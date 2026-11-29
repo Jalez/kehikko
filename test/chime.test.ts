@@ -217,3 +217,16 @@ describe('the settings', () => {
     expect(soundFor(broken, 'done')).toEqual(DEFAULT_SOUNDS.done)
   })
 })
+
+describe('the toast setting', () => {
+  test('how long a toast stays, as a setting: read and patched; a missing or unknown value is until dismissed', () => {
+    expect(DEFAULT_CHIME.toastFor).toBe('dismiss')
+    expect(chimeFrom({}).toastFor).toBe('dismiss')
+    expect(chimeFrom({ toastFor: 7 }).toastFor).toBe('dismiss')
+    expect(chimeFrom({ toastFor: 10 }).toastFor).toBe(10)
+    expect(chimePatched(DEFAULT_CHIME, { toastFor: 30 })?.toastFor).toBe(30)
+    expect(chimePatched(chimePatched(DEFAULT_CHIME, { toastFor: 5 })!, { toastFor: 'dismiss' })?.toastFor).toBe('dismiss')
+    expect(chimePatched(DEFAULT_CHIME, { toastFor: 7 })).toBeNull()
+    expect(chimePatched(DEFAULT_CHIME, { toastFor: '5' })).toBeNull()
+  })
+})
