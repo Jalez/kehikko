@@ -16,6 +16,7 @@ const SERVER = join(import.meta.dir, '..', 'server')
 const QUIET_TIMERS: Record<string, string> = {
   'server.ts: setInterval(() => watchOpenProjects(), 60_000).unref?.()': 'points file watchers at the open projects: no network, no program',
   'server.ts: setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()': 'one stat per project; a moved one is relinked from its bookmark',
+  'inbox/moduleQuiet.ts: setInterval(() => this.check(), every).unref?.()': 'reads what the supervisor and the last sweep hold in memory, and the database',
 }
 
 const code = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')

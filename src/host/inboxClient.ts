@@ -95,9 +95,10 @@ export async function postReport(body: {
   module: string
   name: string
   items: readonly ActivityItem[]
-  silent?: boolean
   /** The module's new page did not say its list again in its grace. */
   unreported?: boolean
+  /** The module was taken off every kehikko of the project. */
+  unplaced?: boolean
   loadedAt: number
 }): Promise<(Snapshot & { news: Entry[] }) | null> {
   const got = (await post('/host/inbox/report', body)) as (Snapshot & { news?: Entry[]; ok?: boolean }) | null

@@ -12,7 +12,9 @@ import {
   applyList,
   isAskable,
   inScope,
+  isDismissable,
   isDismissed,
+  isHostModule,
   isOpen,
   isSeen,
   logRows,
@@ -39,6 +41,7 @@ import {
   type Scope,
 } from '../../src/shared/inbox.ts'
 import type { Where } from '../../src/shared/activity.ts'
+import { TRACKER_NOTICES_MODULE } from '../../src/shared/trackerNotices.ts'
 
 /**
  * The Inbox's record, on this machine and not in the project.
@@ -66,6 +69,17 @@ import type { Where } from '../../src/shared/activity.ts'
  */
 
 const PENDING_MAX = 400
+
+/** How often a list that says nothing new moves the revision, so that pages learn when it was last heard. */
+export const HEARD_SAID_MS = 60_000
+
+/** What is said of an open entry beside what is stored (protocol 2.113.0). */
+export interface Freshness {
+  /** The host knows the module is not running (`moduleQuiet.ts`). */
+  quiet(module: string): boolean
+  /** When a project's trackers were last read, in ms; null when never, or not known. */
+  trackersRead(project: number): number | null
+}
 
 interface ItemRow {
   project: number
@@ -209,6 +223,48 @@ export class Inbox {
     ensureInbox(db)
   }
 
+  #freshness: Freshness = { quiet: () => false, trackersRead: () => null }
+
+  /** Where what is said beside the record comes from. Until told, no module is quiet. */
+  freshBy(freshness: Freshness): void {
+    this.#freshness = freshness
+  }
+
+  /**
+   * The entries with how fresh each is. A module's entry: when its list was last heard, and whether it
+   * is quiet. A tracker notice: when the project's trackers were last read; the host's own lists are
+   * never quiet. An offer is the host's, filed for a session: nothing is said of it.
+   */
+  #fresh(project: number, list: Entry[]): Entry[] {
+    if (!list.length) return list
+    const heard = new Map(
+      this.db.query<{ module: string; at: number }, [number]>('select module, at from inbox_heard where project = ?').all(project).map((row) => [row.module, row.at]),
+    )
+    return list.map((one) => {
+      if (isOffer(one)) return one
+      if (isHostModule(one.module)) {
+        const read = one.module === TRACKER_NOTICES_MODULE ? this.#freshness.trackersRead(project) : null
+        return read === null ? one : { ...one, heard: read }
+      }
+      const at = heard.get(one.module)
+      return { ...one, ...(at !== undefined ? { heard: at } : {}), ...(this.#freshness.quiet(one.module) ? { quiet: true as const } : {}) }
+    })
+  }
+
+  /** These modules became quiet or stopped being so: the revision of each project that holds something of theirs moves. */
+  quietChanged(modules: readonly string[]): { project: number; rev: number }[] {
+    const run = this.db.transaction(() =>
+      this.db
+        .query<{ project: number }, [string]>(
+          `select distinct project from inbox_items
+           where closed is null and origin <> 'offer' and module in (select value from json_each(?)) order by project`,
+        )
+        .all(JSON.stringify(modules))
+        .map(({ project }) => ({ project, rev: this.#bump(project) })),
+    )
+    return run()
+  }
+
   /**
    * Take every item of one module whose id starts with `prefix` out of the record, in every
    * project — the items and their moves — for a kind of item the host no longer files (the
@@ -282,11 +338,14 @@ export class Inbox {
   }
 
   open(project: number): Entry[] {
-    return this.#named(
-      this.db
-        .query<ItemRow, [number]>('select * from inbox_items where project = ? and closed is null')
-        .all(project)
-        .map(toEntry),
+    return this.#fresh(
+      project,
+      this.#named(
+        this.db
+          .query<ItemRow, [number]>('select * from inbox_items where project = ? and closed is null')
+          .all(project)
+          .map(toEntry),
+      ),
     )
   }
 
@@ -437,10 +496,15 @@ export class Inbox {
   /**
    * One module's whole list, as it is now.
    *
-   * `silent` is a module that stopped answering: whatever it had open closes,
-   * as `how: 'silent'`. `unreported` is a module whose new page did not say
-   * its list again in its grace: the same, as `how: 'unreported'`. An empty
-   * list is the same thing said in the module's own words (`how: 'listed'`).
+   * `unreported` is a module whose new page did not say its list again in its
+   * grace: whatever it had open closes, as `how: 'unreported'`. `unplaced` is
+   * one taken off every kehikko of the project: the same, as `how: 'gone'`. An
+   * empty list is the same thing said in the module's own words (`how: 'listed'`).
+   * A module that is not answering closes nothing (`Entry.quiet`).
+   *
+   * A list is also when the module was last heard (`inbox_heard`). One that
+   * says nothing new moves the revision at most once in `HEARD_SAID_MS`, and
+   * only while something of the module's is open.
    *
    * `present` is what is still in the project: an item naming a kehikko or an
    * epic that is gone is not held, and one held for it closes as `gone`.
@@ -451,8 +515,8 @@ export class Inbox {
     name: string,
     items: readonly ActivityItem[],
     options: {
-      silent?: boolean
       unreported?: boolean
+      unplaced?: boolean
       loadedAt?: number
       present?: Present | null
       events?: readonly InboxEvent[]
@@ -466,11 +530,11 @@ export class Inbox {
       const have = this.#entries(project, id)
       const seen = this.#pending(project, 'pending-seen')
       const told = this.#pending(project, 'pending-told')
-      const quiet = options.silent || options.unreported
+      const unsaid = options.unreported || options.unplaced
       const present = options.present ?? null
-      const applied = applyList(have, id, name, quiet ? [] : items, {
+      const applied = applyList(have, id, name, unsaid ? [] : items, {
         now,
-        how: options.silent ? 'silent' : options.unreported ? 'unreported' : 'listed',
+        how: options.unplaced ? 'gone' : options.unreported ? 'unreported' : 'listed',
         ...(present ? { gone: (place: Place | undefined) => placeGone(place, present) } : {}),
         ...(options.loadedAt !== undefined ? { loadedAt: options.loadedAt } : {}),
         told: (module, itemId, state) => told[`${module}\u0000${itemId}\u0000${state}`],
@@ -495,10 +559,25 @@ export class Inbox {
         this.#setPending(project, 'pending-seen', rest)
       }
       if (applied.puts.length) this.#trim(project)
-      const rev = applied.puts.length ? this.#bump(project) : this.rev(project)
+      const changed = applied.puts.length > 0
+      const tell = unsaid ? changed : this.#heard(project, id, now, changed, have.some((one) => isOpen(one) && !isOffer(one)))
+      const rev = tell ? this.#bump(project) : this.rev(project)
       return { rev, open: this.open(project), earlier: this.snapshot(project).earlier, news: applied.news }
     })
     return run()
+  }
+
+  /** A module's list was heard now. Answers whether that is worth a revision: it changed something, or nobody was told of one for a while. */
+  #heard(project: number, module: string, now: number, changed: boolean, open: boolean): boolean {
+    const was = this.db.query<{ told: number }, [number, string]>('select told from inbox_heard where project = ? and module = ?').get(project, module)
+    const tell = changed || (open && now - (was?.told ?? 0) >= HEARD_SAID_MS)
+    this.db
+      .query(
+        `insert into inbox_heard (project, module, at, told) values (?, ?, ?, ?)
+         on conflict (project, module) do update set at = excluded.at, told = excluded.told`,
+      )
+      .run(project, module, now, tell ? now : (was?.told ?? 0))
+    return tell
   }
 
   /**
@@ -655,10 +734,10 @@ export class Inbox {
     return this.#mark(project, keys, (entry) => (entry.state === 'done' && !isSeen(entry) ? { seen: entry.entered } : null))
   }
 
-  /** Put these open entries away without telling the module; they return if their state changes. */
+  /** Put these open entries away without telling the module (`isDismissable`); they return if their state changes. */
   dismiss(project: number, keys: readonly { module: string; id: string }[]): { changed: number; rev: number } {
     return this.#mark(project, keys, (entry) =>
-      isOpen(entry) && entry.state !== 'working' && !isDismissed(entry) ? { dismissed: entry.entered } : null,
+      isOpen(entry) && isDismissable(this.#fresh(project, [entry])[0]!) && !isDismissed(entry) ? { dismissed: entry.entered } : null,
     )
   }
 
@@ -822,6 +901,14 @@ export function ensureInbox(db: Database): void {
       key     text    not null,
       value   text    not null,
       primary key (project, key)
+    );
+    -- When each module's list was last heard for a project, and when a revision last said so (Inbox.report).
+    create table if not exists inbox_heard (
+      project integer not null references projects(id) on delete cascade,
+      module  text    not null,
+      at      integer not null,
+      told    integer not null,
+      primary key (project, module)
     );
     -- "Use inbox" off, per module, for the whole machine: the person's switch (Inbox.use).
     create table if not exists inbox_muted (

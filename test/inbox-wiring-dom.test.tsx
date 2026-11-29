@@ -18,7 +18,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  */
 
 const inChild = process.env.INBOX_WIRING_DOM === '1'
-const TESTS = 10
+const TESTS = 11
 
 if (!inChild) {
   test('the Inbox as the page wires it, in a process of its own', () => {
@@ -283,6 +283,27 @@ describe.if(inChild)('useInboxWiring', () => {
     expect(changedOf(page)).toBe(0)
     await change({ others: [elsewhere(2, 2, [entry('y', 5)])] })
     expect(changedOf(page)).toBe(1)
+    await unmount()
+  })
+
+  test('a module that stopped running is told though the revision did not move, here and elsewhere', async () => {
+    /* Finished ones, so that what Next goes to is not what changed. */
+    const done = { ...entry('x', 5), state: 'done' } as Entry
+    const { page, change, unmount } = await mount({ placed: true, entries: [done], others: [elsewhere(2, 1, [done])] })
+    page.told.length = 0
+    await change({ entries: [{ ...done, quiet: true, heard: 4 }] })
+    expect(changedOf(page)).toBe(1)
+    await change({ others: [elsewhere(2, 1, [{ ...done, quiet: true }])] })
+    expect(changedOf(page)).toBe(2)
+    await change({ entries: [{ ...entry('x', 5), quiet: true } as Entry], others: [elsewhere(2, 2, [{ ...entry('x', 5), quiet: true } as Entry])] })
+    /* It still counts; a space's dot says "working" only of one that is running. */
+    expect(page.hook.inboxCount?.look.number).toBe('2')
+    expect(page.hook.inboxCount?.items[0]!.text).toContain('not running, may be out of date')
+    expect(page.hook.spaceActivity.map((one) => one.live)).toEqual([true])
+    await change({ entries: [{ ...entry('w', 5), state: 'working', quiet: true } as Entry] })
+    expect(page.hook.spaceActivity.map((one) => one.live)).toEqual([false])
+    await change({ entries: [{ ...entry('w', 5), state: 'working' } as Entry] })
+    expect(page.hook.spaceActivity.map((one) => one.live)).toEqual([true])
     await unmount()
   })
 

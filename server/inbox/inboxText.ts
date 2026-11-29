@@ -14,6 +14,7 @@ import {
   isAnswered,
   isSeen,
   logRows,
+  quietWords,
   sections,
   wasWords,
   type Entry,
@@ -57,7 +58,7 @@ export function namerFor(db: Database, project: number): Namer {
 }
 
 /** Everything the inbox holds that is not put away, as `read_canvas` lists it. Newest-entered last is not a thing: urgent first, then waiting. */
-export function activityRowsFor(inbox: Inbox, db: Database, project: number): ActivityRow[] {
+export function activityRowsFor(inbox: Inbox, db: Database, project: number, now = Date.now()): ActivityRow[] {
   const names = namerFor(db, project)
   const open = inbox.open(project).filter((one) => !isDismissed(one))
   const s = sections(open)
@@ -76,6 +77,7 @@ export function activityRowsFor(inbox: Inbox, db: Database, project: number): Ac
     ...(entry.question && entry.state === 'attention' ? { question: entry.question.text, ...(entry.question.choices.length ? { choices: [...entry.question.choices] } : {}) } : {}),
     ...(entry.answered && isAnswered(entry) ? { answered: true } : {}),
     entered: entry.entered,
+    ...(entry.quiet ? { quiet: quietWords(entry, now)! } : {}),
     ...(muted.has(entry.module) ? { muted: true } : {}),
   }))
 }
@@ -126,6 +128,7 @@ function entryLine(entry: Entry, names: Namer, now: number, here: string | null,
     `${quoted(entry.name || entry.module)} says ${quoted(entry.label)} — ${STATE_WORDS[entry.state]}`
     + (entry.named ? ` (event ${entry.named.id}: ${quoted(entry.named.says)})` : '')
     + `, since ${ageWords(now, entry.entered)}`
+    + (entry.quiet ? ` — ${quietWords(entry, now)}` : entry.heard !== undefined ? `, last heard ${ageWords(now, entry.heard)}` : '')
     + (where ? ` — at ${where}` : ' — the project, no place')
     + (entry.refs.length ? ` — refs ${entry.refs.join(', ')}` : '')
     + (flags.length ? ` — ${flags.join(', ')}` : '')

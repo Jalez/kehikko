@@ -212,6 +212,9 @@ export function itemOf(
     project: aboutProject(entry),
     entered: whole(entry.entered),
     seen: false,
+    /* Protocol 2.113.0: how fresh it is, for a page to say in words. */
+    ...(entry.heard !== undefined ? { heard: whole(entry.heard) } : {}),
+    ...(entry.quiet ? { quiet: true as const } : {}),
     ...(entry.question
       ? {
           question: {
@@ -306,16 +309,20 @@ export function logRowsOf(rows: readonly LogRow[], names: Namer, projectName: st
 }
 
 /** One Earlier row in the protocol's words. */
-export function logRowOf(row: LogRow, names: Namer, projectName: string | null, from?: { name?: string | null } | null): InboxLogRow {
+export function logRowOf(row: LogRow, names: Namer, projectName: string | null, from?: { name?: string | null; icon?: string | null } | null): InboxLogRow {
+  const place = placePieces(row.place, names)
+  const icon = from?.icon
   const what = row.kind === 'closed' ? closedWords(row) : row.kind === 'seen' ? 'finished, seen' : wasWords(row.state)
   return {
     key: row.key,
     module: row.module,
     id: row.id,
     by: clip(byName(row, from?.name), LIMITS.TITLE),
+    ...(isModuleIcon(icon) ? { icon } : {}),
     label: clip(row.label, LIMITS.ACTIVITY_LABEL),
     what: clip(what, LIMITS.TITLE),
     where: clip(placeOf(row, names, projectName), LIMITS.TITLE * 2),
+    ...(place ? { place } : {}),
     at: whole(row.at),
     priority: row.priority,
   }

@@ -68,11 +68,14 @@ export function readsNextProject(builtWith: string | null | undefined): boolean 
   return compareVersions(builtWith, INBOX_NEXT_FIELD_SINCE.project) >= 0
 }
 
+/** What the popover says of an item whose module is not running. */
+export const QUIET_SHORT = 'not running, may be out of date'
+
 /** How many items the popover lists. */
 export const TOP_ITEMS = 3
 
 /**
- * The popover's items: what needs the person first (urgent, then longest waiting), then what is
+ * The popover's items: what needs the person first (in `byPressing`'s order), then what is
  * working, then what finished — at most `TOP_ITEMS`, each one line of plain text.
  */
 export function topItems(entries: readonly Entry[], max = TOP_ITEMS): { key: string; text: string }[] {
@@ -81,7 +84,7 @@ export function topItems(entries: readonly Entry[], max = TOP_ITEMS): { key: str
     .filter(isLive)
     .sort((a, b) => order[a.state] - order[b.state] || (a.state === 'attention' ? byPressing(a, b) : b.entered - a.entered))
     .slice(0, max)
-    .map((one) => ({ key: `${one.module}\u0000${one.id}`, text: `${byLine(one)} · ${one.named?.says ?? STATE_WORDS[one.state]}: ${one.label}` }))
+    .map((one) => ({ key: `${one.module}\u0000${one.id}`, text: `${byLine(one)} · ${one.named?.says ?? STATE_WORDS[one.state]}: ${one.label}${one.quiet ? ` · ${QUIET_SHORT}` : ''}` }))
 }
 
 /** A registered module as the bar needs it. */

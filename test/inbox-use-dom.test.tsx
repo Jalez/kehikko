@@ -114,7 +114,8 @@ describe.if(inChild)('a muted module, through the page’s Inbox', () => {
       hook = useInbox({
         project,
         projects: [{ id: project, name: 'a project', path: folder }],
-        alive: new Set(['kehikot.one', 'kehikot.two']),
+        placed: new Set(['kehikot.one', 'kehikot.two']),
+        answering: new Set(['kehikot.one', 'kehikot.two']),
         at: { epic: null, parts: [], kehikko: null },
         nameOf: (module) => module,
         notify: (entry) => told.push(entry),

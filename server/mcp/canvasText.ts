@@ -405,6 +405,7 @@ export function activityText(row: ActivityRow): string {
     (row.place ? ` — at ${row.place}` : ' — the project, no place') +
     (row.priority === 'urgent' ? ' — URGENT' : row.priority === 'low' ? ' — low priority' : '') +
     (row.state === 'done' ? (row.seen ? ' [seen]' : ' [not seen yet]') : '') +
+    (row.quiet ? ` — ${row.quiet}` : '') +
     (row.muted ? ' (muted by the person)' : '') +
     (row.detail ? ` — ${quoted(row.detail)}` : '') +
     (row.question

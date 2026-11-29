@@ -78,6 +78,7 @@ import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
 import { inboxDesk } from './inbox/inboxRoutes.ts'
+import { ModuleQuiet } from './inbox/moduleQuiet.ts'
 import { Adoption } from './agents/adoption.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
@@ -2360,16 +2361,46 @@ const headerDesk = headersDesk({
   sendJump: (order) => wakes.jump(order),
 })
 
+/* Which modules are not running, for their items in the Inbox to say so; never what closes one. `moduleQuiet.ts`. */
+const moduleQuiet = new ModuleQuiet({
+  modules: () => registered.keys(),
+  /* The latest, or a version a container is pinned to. */
+  answering: (id) => {
+    const presence = lastPresences.get(id)
+    if (!presence) return null
+    return presence.condition !== 'silent' || versionRuns.all().some((one) => one.id === id && one.state === 'running')
+  },
+  inFlight: (id) =>
+    supervisor.isStarting(id, Date.now()) || inHand.has(id) || restarts.pressedStarts.has(id) || theirs.has(id) || states.heldAfterEnd(id, Date.now()),
+  asleep: (id) => sleeping.has(id),
+  stopped: (id) => stoppedByPerson.has(id) || failures.has(id),
+  changed: (ids) => {
+    for (const one of inbox.quietChanged(ids)) wakes.inboxChanged(one.project, one.rev)
+  },
+})
+inbox.freshBy({
+  quiet: (id) => moduleQuiet.is(id),
+  trackersRead: (project) => {
+    const root = projectById(db, project)?.path
+    return root ? trackers.fullyReadAt(root) : null
+  },
+})
+moduleQuiet.start()
+
 const inboxRoutes = inboxDesk({
   inbox,
   pathOf: (project) => projectById(db, project)?.path,
   /* What an entry's module and place are checked against: what is installed (as of the last
      sweep; nothing before one), the project's kehikot and its epics. */
-  present: (project) => ({
-    modules: lastRegistry,
-    kehikot: new Set(listCanvases(db).filter((one) => one.project === project).map((one) => one.key)),
-    epics: epicSlugs(projectById(db, project)?.path),
-  }),
+  present: (project) => {
+    const kehikot = listCanvases(db).filter((one) => one.project === project)
+    return {
+      modules: lastRegistry,
+      kehikot: new Set(kehikot.map((one) => one.key)),
+      epics: epicSlugs(projectById(db, project)?.path),
+      placed: new Set(kehikot.flatMap((one) => one.placements.map((p) => p.i))),
+    }
+  },
   /* What a module's items may name as an event: its manifest's, as last seen. */
   eventsOf: (module) => lastPresences.get(module)?.module?.events,
   /* A module that relays other sessions' questions may name their sessions in an item's question. */

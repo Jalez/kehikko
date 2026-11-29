@@ -69,18 +69,18 @@ describe('the life of an entry', () => {
     expect(quiet.puts[0]!.entered).toBe(T0 + 60)
   })
 
-  test('closes when the module drops it, and closes as silent when it stopped answering', () => {
+  test('closes when the module drops it, and as unreported when its new page did not say it', () => {
     const have = applyList([], 'm', 'M', [item('a', 'attention'), item('b', 'done')], { now: T0 }).puts
     const dropped = applyList(have, 'm', 'M', [item('b', 'done')], { now: T0 + 9 })
     expect(dropped.puts).toHaveLength(1)
     expect(dropped.puts[0]).toMatchObject({ id: 'a', closed: T0 + 9, how: 'listed' })
-    const silent = applyList(have, 'm', 'M', [], { now: T0 + 9, how: 'silent' })
-    expect(silent.puts.map((e) => [e.id, e.how])).toEqual([['a', 'silent'], ['b', 'silent']])
+    const unsaid = applyList(have, 'm', 'M', [], { now: T0 + 9, how: 'unreported' })
+    expect(unsaid.puts.map((e) => [e.id, e.how])).toEqual([['a', 'unreported'], ['b', 'unreported']])
   })
 
   test('an id that comes back reopens its record, and is news only when its state is new', () => {
     const have = applyList([], 'm', 'M', [item('a', 'done', { since: T0 })], { now: T0 }).puts
-    const closed = applyList(have, 'm', 'M', [], { now: T0 + 5, how: 'silent' }).puts
+    const closed = applyList(have, 'm', 'M', [], { now: T0 + 5, how: 'unreported' }).puts
     const back = applyList(closed, 'm', 'M', [item('a', 'done', { since: T0 })], { now: T0 + 10 })
     expect(back.puts[0]).toMatchObject({ closed: null, how: null, opened: T0, entered: T0 })
     expect(back.moves).toEqual([])
@@ -361,12 +361,12 @@ describe('the store', () => {
     expect(log.rows.map((r) => r.kind)).toEqual(['closed'])
   })
 
-  test('a module that dies closes what it had, as silent; a module’s list never touches another’s', () => {
+  test('a module taken off the project closes what it had, as gone; a module’s list never touches another’s', () => {
     inbox.report(project, 'm1', 'One', [item('a', 'working')])
     inbox.report(project, 'm2', 'Two', [item('a', 'attention')])
-    inbox.report(project, 'm1', 'One', [], { silent: true })
+    inbox.report(project, 'm1', 'One', [], { unplaced: true })
     expect(inbox.all(project).map((e) => [e.module, e.closed !== null, e.how])).toEqual([
-      ['m1', true, 'silent'],
+      ['m1', true, 'gone'],
       ['m2', false, null],
     ])
   })

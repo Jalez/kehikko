@@ -378,8 +378,12 @@ A module says what it needs, is doing, or has finished with `activity.set`, and
 the host keeps ONE record of it: the Inbox (`src/shared/inbox.ts`, kept by
 `server/inbox/inbox.ts` in the host's machine database, per project, not in the
 project). An item has a life: it opens when first reported, records each state
-it enters with the time, and closes when the module drops it or stops answering
-(a closed item stays in the log, "Earlier", bounded to 2000 entries). A legacy
+it enters with the time, and closes when the module drops it, or when its module,
+kehikko or space is gone (a closed item stays in the log, "Earlier", bounded to
+2000 entries). A module that is not running keeps its items open, because its work
+can outlive its server: they are marked (`quiet`, with `heard`, when its list was
+last heard), come after the running modules' own of the same priority, and can be
+dismissed even when they say working. A legacy
 `kehikot.notifications@1` line from `events.emit` is kept as an item born closed,
 attributed to the sender.
 

@@ -14,7 +14,8 @@ export const readInbox = kehikkoTool({
       + 'in other kehikot and spaces. earlier is how many earlier lines to list (0 to 100, default 10). '
       + 'A line whose module named the case says "(event <id>: \"<what the module calls it>\")", e.g. a finished '
       + 'session that was research. A line whose module the person turned "Use inbox" off for says "(muted by the '
-      + 'person)": it is kept, and the person is not shown it, sounded or counted for it. Read-only: nothing an agent '
+      + 'person)": it is kept, and the person is not shown it, sounded or counted for it. "its module is not running" '
+      + 'says the line may be out of date: its work may go on or have ended, and nothing has said which. Read-only: nothing an agent '
       + 'can do marks anything seen, puts it away or mutes a module — that is the person’s.',
     annotations: { title: 'Read the inbox', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {

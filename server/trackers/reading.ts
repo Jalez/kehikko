@@ -775,6 +775,13 @@ export class Trackers {
     return held.stored.sources.map((s) => ({ tracker: s.tracker, host: s.host, repo: s.repo, default: s.default, listed: s.listed }))
   }
 
+  /** When everything was last read for a project, in ms; null when it has not been. Starts no read. */
+  fullyReadAt(root: string): number | null {
+    const at = this.#of(root).stored.fullAt
+    const ms = at === null ? NaN : Date.parse(at)
+    return Number.isFinite(ms) ? ms : null
+  }
+
   /** Every row the reading holds for a project now, starting no read: what an adoption suggests from. */
   rowsHeld(root: string): readonly TrackerRow[] {
     return this.#of(root).stored.rows

@@ -47,7 +47,7 @@ import {
 export const TRACKER_NOTICES_MODULE = 'kehikko.trackers'
 export const TRACKER_NOTICES_BY = 'Tracker'
 
-/** What a notice of a ref no epic names says for its place, before the tracker's host. */
+/** What a notice of a ref no space names says for its place, before the tracker's host. */
 export const NOT_IN_AN_EPIC = 'Not in any space'
 
 /** The tracker's host an item id names (`itemId`: `<tracker>:<host>/<repo>…`); null for a hashed one. */
@@ -56,7 +56,7 @@ export function noticeHostOf(id: string): string | null {
   return m ? m[1]! : null
 }
 
-/** A notice's place in words when no epic names its ref: "Not in any epic · gitlab.example.org". */
+/** A notice's place in words when no space names its ref: "Not in any space · gitlab.example.org". */
 export function notInAnEpic(id: string): string {
   const host = noticeHostOf(id)
   return host ? `${NOT_IN_AN_EPIC} · ${host}` : NOT_IN_AN_EPIC
