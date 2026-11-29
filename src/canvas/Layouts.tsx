@@ -6,19 +6,11 @@ import { Dialog } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Label } from '@/components/ui/label.tsx'
-import {
-  availability,
-  availabilitySaid,
-  fetchLayouts,
-  saveLayout,
-  toInstall,
-  type Available,
-  type Layout,
-  type OfficialEntry,
-  type Shelves,
-} from '@/host/layouts.ts'
+import { availability, availabilitySaid, toInstall, type Available, type Layout, type OfficialEntry, type Shelves } from '@/host/layouts.ts'
+import { fetchLayouts, saveLayout } from '@/host/layoutsClient.ts'
 import type { LayoutsMode } from '@/host/onboarding.ts'
-import { fetchElsewhere, TAKE_DEFAULT, type CopyTake, type ElsewhereKehikko, type ElsewhereProject } from '@/host/fromProject.ts'
+import { TAKE_DEFAULT, type CopyTake, type ElsewhereKehikko, type ElsewhereProject } from '@/host/fromProject.ts'
+import { fetchElsewhere } from '@/host/fromProjectClient.ts'
 import { FromProject } from './FromProject.tsx'
 import { LayoutPreview } from './LayoutPreview.tsx'
 import { ModuleIcon, setListedIcons } from './ModuleIcon.tsx'

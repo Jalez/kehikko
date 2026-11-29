@@ -27,7 +27,7 @@ import {
   type Handing,
 } from '@/host/address.ts'
 import { makeAsk, type CanvasControls } from '@/host/ask.ts'
-import { addressOrderIn } from '@/host/canvases.ts'
+import { addressOrderIn } from '@/host/canvasesClient.ts'
 import { toWireContext, type Subject } from '@/host/context.ts'
 import { ANSWERED_BY_THE_VIEW } from '@/host/division.ts'
 import { hold } from '@/host/grants.ts'

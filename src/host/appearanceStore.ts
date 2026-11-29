@@ -12,7 +12,8 @@ import {
   type Appearance,
   type AppearanceAnswer,
 } from './appearance.ts'
-import { apply as applyTheme, type Theme } from './theme.ts'
+import { apply as applyTheme } from './theme.ts'
+import type { Theme } from './appearance.ts'
 
 /**
  * Settings › Appearance on the page: drawn as attributes on `<html>` and the

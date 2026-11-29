@@ -36,7 +36,7 @@ import { GitSaid } from './GitSaid.tsx'
 import { Hint } from './Hint.tsx'
 import { IntroButton } from './ModuleHelp.tsx'
 import { RunsFrom, useDevelopment } from './Development.tsx'
-import { openModuleSettings } from '@/host/agentSettings.ts'
+import { openModuleSettings } from '@/host/openSettings.ts'
 import { settingsOf } from '@/host/moduleSettings.ts'
 
 /**

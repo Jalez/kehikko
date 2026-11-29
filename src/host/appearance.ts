@@ -1,5 +1,4 @@
 import { FOLD_ROWS, SHOW_ROWS, type FoldRows, type ShowRows } from './rows.ts'
-import type { Theme } from './theme.ts'
 
 /**
  * How the app looks, settled once for every container: Settings › Appearance.
@@ -37,6 +36,9 @@ import type { Theme } from './theme.ts'
  */
 
 export const THEME_CHOICES = ['system', 'light', 'dark'] as const
+/** What the page is drawn in. `theme.ts` applies it. */
+export type Theme = 'light' | 'dark'
+
 export type ThemeChoice = (typeof THEME_CHOICES)[number]
 
 export const BORDERS = ['none', 'solid', 'rounded', 'dotted', 'dashed'] as const

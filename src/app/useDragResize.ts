@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ItemCallback, Layout } from 'react-grid-layout'
-import { fromGrid, reportArranging, type Placement } from '@/host/canvases.ts'
+import { fromGrid, type Placement } from '@/host/canvases.ts'
+import { reportArranging } from '@/host/canvasesClient.ts'
 import { dragged, granted, redrawn, topEdge, wishing } from '@/host/columns.ts'
 import { cornerOf } from '@/host/corners.ts'
 import { rowsHolding } from '@/host/fit.ts'

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, type Dispatch, type MutableRef
 import type { SharedAddress, SharedLocation } from 'kehikot-module-protocol'
 import type { PressNote } from '@/canvas/HeaderMenus.tsx'
 import type { StorageViews } from '@/canvas/Storage.tsx'
-import { answerPress, postHeaders, type PressOrder } from '@/host/canvases.ts'
+import { answerPress, postHeaders, type PressOrder } from '@/host/canvasesClient.ts'
 import { agentFooterRefusal, footerPressing, footerShape, readoutsWait, type Footers as HeldFooters } from '@/host/footer.ts'
 import type { FooterStore } from '@/host/footerStore.ts'
 import { agentRefusal, headerPosting, NO_HEADER, NOTHING_POSTED, pressing, type Headers, type Pressed, type Pressing } from '@/host/header.ts'

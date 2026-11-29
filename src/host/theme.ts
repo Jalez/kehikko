@@ -1,5 +1,7 @@
 import { THEME_PARAM } from 'kehikot-module-protocol'
 
+import type { Theme } from './appearance.ts'
+
 /**
  * Light or dark, and where that fact lives.
  *
@@ -49,8 +51,6 @@ import { THEME_PARAM } from 'kehikot-module-protocol'
  * no-op — silent, not logged. This page runs in a plain tab far more often than
  * it runs in that window, and a tab is not missing anything.
  */
-
-export type Theme = 'light' | 'dark'
 
 /** Duplicated in the inline script in `index.html`, which cannot import it. */
 export const THEME_COOKIE = 'kehikko.theme'

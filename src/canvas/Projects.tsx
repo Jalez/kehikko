@@ -13,11 +13,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
-import { SETTINGS_TARGETS, openSettings } from '@/host/agentSettings.ts'
-import { onOpenStorage } from '@/host/storage.ts'
+import { SETTINGS_TARGETS } from '@/host/agentSettings.ts'
+import { openSettings } from '@/host/openSettings.ts'
+import { onOpenStorage } from '@/host/openStorage.ts'
 import { ordered, projectVisitKey } from '@/host/pickerOrder.ts'
 import { usePickerSort, useVisits } from '@/host/pickerStore.ts'
-import { fetchFolders, type Entry, type Listing, type Project } from '@/host/projects.ts'
+import type { Entry, Listing, Project } from '@/host/projects.ts'
+import { fetchFolders } from '@/host/projectsClient.ts'
 import { Hint } from './Hint.tsx'
 import { MISSING_SAID, MissingMark } from './MissingProject.tsx'
 import { AddItem, armedSelect, Remove } from './Menu.tsx'

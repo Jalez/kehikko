@@ -244,11 +244,6 @@ export function focusAfter(closing: Closing, inModule = false): FocusAfter {
   return closing === 'away' ? 'nowhere' : 'trigger'
 }
 
-/** Whether the keyboard is in a module's page now: the host's active element is the frame that holds it. */
-export function focusIsInModule(active: Element | null): boolean {
-  return active?.tagName === 'IFRAME'
-}
-
 /* ------------------------------------------------------------------ *
  * A press
  * ------------------------------------------------------------------ */

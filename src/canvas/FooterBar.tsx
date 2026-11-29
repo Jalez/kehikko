@@ -14,7 +14,8 @@ import {
 import { carry } from '@/host/carry.ts'
 import { FOOTER_STEPS, fieldKey, fieldShows, footerCrowded, footerRow, type FooterPressable } from '@/host/footer.ts'
 import type { FooterSource } from '@/host/footerStore.ts'
-import { focusAfter, focusIsInModule, type Pressed, type Pressing } from '@/host/header.ts'
+import { focusAfter, type Pressed, type Pressing } from '@/host/header.ts'
+import { focusIsInModule } from '@/host/headerFocus.ts'
 import { DISARM_AFTER_MS } from './Clearing.tsx'
 import { HEADER_ICONS, HeaderMenus, SAID_FOR_MS } from './HeaderMenus.tsx'
 

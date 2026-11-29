@@ -59,7 +59,7 @@ import { ModuleIcon } from './ModuleIcon.tsx'
 import { MovedNotesDialog, NotesButton, useModuleNotes, useReleaseNotes } from './ReleaseNotes.tsx'
 import { APP_NAME, APP_REPO, tagFor } from '@/host/releaseNotes.ts'
 import { needsNewerSaid, needsNewerTip, releaseInView, releaseSaid, stepBackAsked, worksSaid, type ModuleRelease } from '@/host/moduleReleases.ts'
-import { openWhatsNew, pokeWhatsNew, readInUpdates } from '@/host/whatsNew.ts'
+import { openWhatsNew, pokeWhatsNew, readInUpdates } from '@/host/whatsNewClient.ts'
 import type { JobSaid } from '@/host/jobSteps.ts'
 import { StepList, StepProgress, useJobSteps } from './StepProgress.tsx'
 

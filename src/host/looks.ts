@@ -1,4 +1,4 @@
-import { reportOpen } from './canvases.ts'
+import { reportOpen } from './canvasesClient.ts'
 import type { RegistryView } from './registry.ts'
 
 /**

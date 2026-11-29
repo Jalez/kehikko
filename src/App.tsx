@@ -21,7 +21,7 @@ import { OnboardingHost } from './canvas/Onboarding.tsx'
 import { KehikkoSettingsHost } from './canvas/KehikkoSettings.tsx'
 import { WhatsNewHost } from './canvas/WhatsNew.tsx'
 import { fileOpenerFor } from './host/fileOpener.ts'
-import { openLayouts } from './host/onboarding.ts'
+import { openLayouts } from './host/onboardingClient.ts'
 import { projectPicked } from './host/tour.ts'
 import { Button } from './components/ui/button.tsx'
 import { LayoutTemplate } from 'lucide-react'
@@ -36,23 +36,8 @@ import { WentTo } from './canvas/WentTo.tsx'
 import type { CanvasControls, GotoAnswer } from './host/ask.ts'
 import { EventBus } from './host/events.ts'
 import { Presses } from './host/presses.ts'
-import {
-  chooseOpen,
-  editCanvas,
-  saveConnections,
-  fetchCanvases,
-  inProject,
-  answerPress,
-  place,
-  readOpen,
-  removeCanvas,
-  unplace,
-  type Canvas,
-  type Placement,
-  type AddressOrder,
-  type PressOrder,
-  type JumpOrder,
-} from './host/canvases.ts'
+import { inProject, place, unplace, type Canvas, type Placement } from './host/canvases.ts'
+import { chooseOpen, editCanvas, saveConnections, fetchCanvases, answerPress, readOpen, removeCanvas, type AddressOrder, type PressOrder, type JumpOrder } from './host/canvasesClient.ts'
 import { JumpMark } from './canvas/JumpMark.tsx'
 import { ArrangeMark } from './canvas/ArrangeMark.tsx'
 import { usePinnedPlaces } from './canvas/usePinnedPlaces.ts'
@@ -60,23 +45,8 @@ import { targetOf } from './host/pinnedPlaces.ts'
 import { MISSED_NEWS_MS, oneAfterAnother, stillMoving } from './host/looks.ts'
 import { canBeAsked } from './host/find.ts'
 import { findControls, useFinds } from './canvas/useFinds.ts'
-import {
-  addProject,
-  chooseProject,
-  createEpic,
-  deleteEpic,
-  editParts,
-  fetchEpics,
-  editSpaces,
-  treeOf,
-  fetchProjects,
-  forgetProject,
-  pickedFrom,
-  retitleEpic,
-  shareProject,
-  type Epics as HeldEpics,
-  type Project,
-} from './host/projects.ts'
+import { chooseProject, treeOf, pickedFrom, type Epics as HeldEpics, type Project } from './host/projects.ts'
+import { addProject, createEpic, deleteEpic, editParts, fetchEpics, editSpaces, fetchProjects, forgetProject, retitleEpic, shareProject } from './host/projectsClient.ts'
 import { containersKey, containersOf } from '@/host/showing.ts'
 import { NOTHING_SAID, passageOn, pointed, pointedBy, type Said } from '@/host/said.ts'
 import { NO_LOCATIONS, located, locationOn, readLocations, stillStanding, writeLocations, type Locations } from '@/host/location.ts'
@@ -91,7 +61,8 @@ import { receiverContext, type ContextFacts } from './host/connectionContext.ts'
 import { connectionsOf, delivered, sidesOf, tidy, type ConnectionModule, type ConnectionsSetting } from './host/connections.ts'
 import { settingsOf } from './host/moduleSettings.ts'
 import { partsOnWire, unpicked, type Part, type PartsEdit } from './host/parts.ts'
-import { editSubject, movesEpic, subjectOf, withEdit, type SubjectEdit } from './host/subject.ts'
+import { movesEpic, subjectOf, withEdit, type SubjectEdit } from './host/subject.ts'
+import { editSubject } from './host/subjectClient.ts'
 import { scopeOfContainer, scopeToKeep } from './host/scope.ts'
 /* `settle` is imported under another name: this file already has a `settle`,
    which is the measuring pass after a grid animation, and two of them would be
@@ -113,7 +84,8 @@ import { Reveals } from './host/reveal.ts'
 import { EXPANDED_BODY, shrinksOn, type Expanded as ExpandedOne } from './host/expand.ts'
 import { Expanded } from './canvas/Expanded.tsx'
 import { sawPress } from './host/gesture.ts'
-import { watchClicks, withMode, type ClickEvent, type ShowRows } from './host/rows.ts'
+import { withMode, type ClickEvent, type ShowRows } from './host/rows.ts'
+import { watchClicks } from './host/rowClicks.ts'
 import { NO_HEADERS, type Headers } from './host/header.ts'
 import type { PressNote } from './canvas/HeaderMenus.tsx'
 import { CANVAS_ROWS, MIN_W, rowHeightFor } from './host/fit.ts'

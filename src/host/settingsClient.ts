@@ -1,7 +1,8 @@
 import { AGENT_SETUP_KEYS } from 'kehikot-module-protocol'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { openSettings, type SettingsAnswer, type SettingsSection } from './agentSettings.ts'
+import type { SettingsAnswer, SettingsSection } from './agentSettings.ts'
+import { openSettings } from './openSettings.ts'
 import type { Appearance, AppearancePatch } from './appearance.ts'
 import { adoptAppearance } from './appearanceStore.ts'
 import { forgetRead, hostRead, keepRead } from './hostRead.ts'

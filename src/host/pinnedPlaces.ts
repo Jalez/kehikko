@@ -262,27 +262,6 @@ export const pinnedPlaceSchema = z.object({
   note: z.string().nullable(),
 })
 
-const answerSchema = z.object({ pinned: z.array(pinnedPlaceSchema) })
-
-/** The pins, first first. */
-export async function fetchPinned(signal?: AbortSignal): Promise<PinnedPlace[]> {
-  const response = await fetch('/host/pinned-places', { signal, cache: 'no-store' })
-  if (!response.ok) throw new Error(`pinned places: ${response.status}`)
-  return answerSchema.parse(await response.json()).pinned
-}
-
-/** Make one change; answers the pins as they now are. */
-export async function editPinned(edit: PinEdit): Promise<PinnedPlace[]> {
-  const response = await fetch('/host/pinned-places', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(edit),
-  })
-  const body = (await response.json().catch(() => null)) as { pinned?: unknown; error?: unknown } | null
-  if (!response.ok) throw new Error(typeof body?.error === 'string' ? body.error : `pinned places: ${response.status}`)
-  return answerSchema.parse(body).pinned
-}
-
 /** The pins as lines for an agent: read-only, with what `jump` takes to go to each. */
 export function pinnedWords(pins: readonly PinnedPlace[], projectOf: (id: number) => string | null): string {
   if (!pins.length) return 'The person has pinned no places.'

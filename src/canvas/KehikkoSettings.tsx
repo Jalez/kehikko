@@ -7,15 +7,8 @@ import { Input } from '@/components/ui/input.tsx'
 import { Label } from '@/components/ui/label.tsx'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal.tsx'
 import { DELIVERY_SAID } from '@/host/kehikkoSkills.ts'
-import {
-  fetchKehikkoSettings,
-  KEHIKKO_SECTIONS,
-  postKehikkoSettings,
-  PRIMARY_SAID,
-  type AgentChoice,
-  type KehikkoSection,
-  type KehikkoSettingsAnswer,
-} from '@/host/kehikkoSettings.ts'
+import { KEHIKKO_SECTIONS, PRIMARY_SAID, type AgentChoice, type KehikkoSection, type KehikkoSettingsAnswer } from '@/host/kehikkoSettings.ts'
+import { fetchKehikkoSettings, postKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
 import { KehikkoSkillsPanel } from './KehikkoSkills.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { whenNoDialog } from '@/host/dialogs.ts'

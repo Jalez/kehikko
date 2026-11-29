@@ -32,43 +32,19 @@ import { ScrollArea } from '@/components/ui/scroll-area.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx'
 import { cn } from '@/lib/utils'
-import {
-  active,
-  chordSaid,
-  heldSays,
-  isSettingsChord,
-  moduleOfPage,
-  modulePage,
-  onMac,
-  onOpenSettings,
-  openModuleSettings,
-  scopeHeading,
-  scopeLead,
-  scopeOfPage,
-  SKILL_STATE_SAYS,
-  skillsSaid,
-  START_HOOK_WHERE,
-  toolSays,
-  toolsSaid,
-  type SettingsAnswer,
-  type SetupHolder,
-  type SettingsPage,
-  type SettingsScope,
-  type SettingsSection,
-  SETTINGS_TARGETS,
-  type SkillState,
-  type ToolState,
-} from '@/host/agentSettings.ts'
+import { active, chordSaid, heldSays, moduleOfPage, modulePage, scopeHeading, scopeLead, scopeOfPage, SKILL_STATE_SAYS, skillsSaid, START_HOOK_WHERE, toolSays, toolsSaid, type SettingsAnswer, type SetupHolder, type SettingsPage, type SettingsScope, type SettingsSection, SETTINGS_TARGETS, type SkillState, type ToolState } from '@/host/agentSettings.ts'
+import { isSettingsChord, onMac, onOpenSettings, openModuleSettings } from '@/host/openSettings.ts'
 import { AUTO_UPDATES } from '@/host/autoUpdates.ts'
 import { DevelopmentSetting } from './Development.tsx'
 import { isGitReason } from '@/host/gitSaid.ts'
-import { BASE_BRANCH_SAID, fetchBaseBranch, setBaseBranch, type BaseBranch, type Project } from '@/host/projects.ts'
+import { BASE_BRANCH_SAID, type BaseBranch, type Project } from '@/host/projects.ts'
+import { fetchBaseBranch, setBaseBranch } from '@/host/projectsClient.ts'
 import { notAnswering } from '@/host/reachable.ts'
 import { BUILD_A_MODULE_GUIDE, OWN_SKILLS_MODULE } from '@/host/skills.ts'
 import { SkillsDialog } from './Skills.tsx'
 import { fetchSettings, postSettings, useAgentSettings, type Change } from '@/host/settingsClient.ts'
 import { APP_NAME, APP_REPO, openExternal, releasePage } from '@/host/releaseNotes.ts'
-import { openStorage } from '@/host/storage.ts'
+import { openStorage } from '@/host/openStorage.ts'
 import { TRACKERS_ARE_FOR } from '@/host/trackerSources.ts'
 import { TRACKER_NEWS_WORDS } from '@/host/trackerNews.ts'
 import { LIT_ROW, TrackerSourcesSettings, type TrackersDoor } from './TrackerSettings.tsx'
@@ -82,10 +58,11 @@ import { GITHUB_SHARE, GITHUB_SHARE_TARGET, SHARE_PERCENT, shareFromInput } from
 import { revealTarget, TARGET_ATTR } from '@/host/settingsTarget.ts'
 import { ModuleSettingsForm, type SettingsApi } from './ModuleSettings.tsx'
 import { KEHIKKO_SECTION_SAID, KehikkoPage, kehikkoSectionsOf, type KehikkoRef, type RenameResult } from './KehikkoSettings.tsx'
-import { onOpenKehikkoSettings, type KehikkoSection } from '@/host/kehikkoSettings.ts'
+import type { KehikkoSection } from '@/host/kehikkoSettings.ts'
+import { onOpenKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
 import { onOpenKehikkoSkills } from '@/host/kehikkoSkills.ts'
 import { AppearanceSettings } from './AppearanceSettings.tsx'
-import { announceShow, fetchShowSetting, onShowChanged, openWhatsNew, postWhatsNew } from '@/host/whatsNew.ts'
+import { announceShow, fetchShowSetting, onShowChanged, openWhatsNew, postWhatsNew } from '@/host/whatsNewClient.ts'
 
 /* The settings client is `host/settingsClient.ts`, so a module's Tools and Skills windows
    need not import this one back; the page reads it from here too. */

@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'bun:test'
 import type { TrackerRow } from 'kehikot-module-protocol'
 
-import { heardWake } from '../src/host/canvases.ts'
+import { heardWake } from '../src/host/canvasesClient.ts'
 import {
   activityLines,
   containerMarks,

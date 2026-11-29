@@ -8,8 +8,10 @@ import { Label } from '@/components/ui/label.tsx'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
 import { cn } from '@/lib/utils'
-import { SETTINGS_TARGETS, openSettings } from '@/host/agentSettings.ts'
-import { editTrackers, type TrackerState } from '@/host/projects.ts'
+import { SETTINGS_TARGETS } from '@/host/agentSettings.ts'
+import { openSettings } from '@/host/openSettings.ts'
+import type { TrackerState } from '@/host/projects.ts'
+import { editTrackers } from '@/host/projectsClient.ts'
 import { TARGET_ATTR } from '@/host/settingsTarget.ts'
 import {
   CLOSED_CHOICES,

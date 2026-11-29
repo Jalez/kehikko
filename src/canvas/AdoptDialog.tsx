@@ -10,7 +10,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { conversationRows, dialogPlan, TASK_AGENT_SAID } from '@/host/adoption.ts'
 import { fetchAdoption, postAdopt, postTask, type TaskStarted } from '@/host/adoptClient.ts'
 import { handedSaid } from '@/host/agentHandoff.ts'
-import { postKehikkoSettings } from '@/host/kehikkoSettings.ts'
+import { postKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
 import { AgentCubes } from './KehikkoSettings.tsx'
 
 /**

@@ -7,15 +7,8 @@ import { drawsFooter } from '../src/host/footer.ts'
 import { foldHint } from '../src/host/folds.ts'
 import { REVEAL_ENTER_MS, Reveals, coversFor } from '../src/host/reveal.ts'
 import { ROWS_SAID } from '../src/host/appearance.ts'
-import {
-  clickTo,
-  foldDrawn,
-  frameFocused,
-  pressedAt,
-  rowsHide,
-  SHOW_ROWS,
-  withMode,
-} from '../src/host/rows.ts'
+import { clickTo, foldDrawn, frameFocused, rowsHide, SHOW_ROWS, withMode } from '../src/host/rows.ts'
+import { pressedAt } from '../src/host/rowClicks.ts'
 import { AT_REST, parseView, serializeView, viewOf } from '../server/view.ts'
 
 /*

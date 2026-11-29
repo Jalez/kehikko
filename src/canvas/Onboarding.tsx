@@ -1,30 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { createCanvas, type Canvas, type Placement } from '@/host/canvases.ts'
+import type { Canvas, Placement } from '@/host/canvases.ts'
+import { createCanvas } from '@/host/canvasesClient.ts'
 import { placementsFor, type Available, type Layout } from '@/host/layouts.ts'
-import {
-  fetchOnboarding,
-  introDue,
-  onOpenIntro,
-  onOpenLayouts,
-  onOpenSaveLayout,
-  onOpenTour,
-  openTour,
-  postOnboarding,
-  seenEdit,
-  spacesDue,
-  spacesNews,
-  underway,
-  type LayoutsMode,
-  type Onboarding,
-  type OnboardingEdit,
-  type TourStart,
-} from '@/host/onboarding.ts'
+import { introDue, seenEdit, spacesDue, spacesNews, underway, type LayoutsMode, type Onboarding, type OnboardingEdit, type TourStart } from '@/host/onboarding.ts'
+import { fetchOnboarding, onOpenIntro, onOpenLayouts, onOpenSaveLayout, onOpenTour, openTour, postOnboarding } from '@/host/onboardingClient.ts'
 import { installOfficial } from '@/host/official.ts'
 import { EXPLORING, NO_FACTS, type Facts } from '@/host/tour.ts'
 import { IntroDialog } from './Intro.tsx'
 import { LayoutPicker, SaveLayoutDialog } from './Layouts.tsx'
-import { copyKehikko, type CopyTake, type ElsewhereKehikko } from '@/host/fromProject.ts'
+import type { CopyTake, ElsewhereKehikko } from '@/host/fromProject.ts'
+import { copyKehikko } from '@/host/fromProjectClient.ts'
 import { fetchSettings } from '@/host/settingsClient.ts'
 import { whenAppeared, whenNoDialog } from '@/host/dialogs.ts'
 import { Guide, type Drawer } from './Tour.ts'

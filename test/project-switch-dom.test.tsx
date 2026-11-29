@@ -98,7 +98,7 @@ async function mount() {
     epic: null as string | null,
     held: EPICS as HeldEpics | null,
     hook: null as unknown as ReturnType<typeof Hook.useProjectSwitch>,
-    jumpedRef: null as unknown as { current: ((order: import('../src/host/canvases.ts').JumpOrder) => void) | null },
+    jumpedRef: null as unknown as { current: ((order: import('../src/host/canvasesClient.ts').JumpOrder) => void) | null },
     setHeld: (_: HeldEpics | null) => {},
   }
   function Page() {
@@ -134,7 +134,7 @@ async function mount() {
     const setSelectedByRef = React.useRef(setSelectedBy)
     const gotoHereRef = React.useRef<(call: import('../src/host/ask.ts').GotoCall, from?: string) => import('../src/host/ask.ts').GotoAnswer>(() => ({ outcome: 'declined', epic: null, why: '' }))
     const walkStepRef = React.useRef<(target: { epic: string; step: number }, from: string) => void>(() => {})
-    const jumpedRef = React.useRef<((order: import('../src/host/canvases.ts').JumpOrder) => void) | null>(null)
+    const jumpedRef = React.useRef<((order: import('../src/host/canvasesClient.ts').JumpOrder) => void) | null>(null)
     const presses = React.useMemo(() => new Press.Presses(), [])
     /* Another project, as the person's own switch opens it: its first kehikko. */
     const onProject = (id: number) => {

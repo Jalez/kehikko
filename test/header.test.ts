@@ -1,27 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { headerItemsSchema, pressRefusal } from 'kehikot-module-protocol'
 
-import { fetchCanvases } from '../src/host/canvases.ts'
-import {
-  agentPressable,
-  agentRefusal,
-  agentStanding,
-  declared,
-  focusAfter,
-  focusIsInModule,
-  headerPosting,
-  INLINE_OPTIONS,
-  menusOf,
-  nested,
-  NO_HEADER,
-  NO_HEADERS,
-  NOTHING_POSTED,
-  notStanding,
-  pressing,
-  staysOpen,
-  withdrawn,
-  type Pressing,
-} from '../src/host/header.ts'
+import { fetchCanvases } from '../src/host/canvasesClient.ts'
+import { agentPressable, agentRefusal, agentStanding, declared, focusAfter, headerPosting, INLINE_OPTIONS, menusOf, nested, NO_HEADER, NO_HEADERS, NOTHING_POSTED, notStanding, pressing, staysOpen, withdrawn, type Pressing } from '../src/host/header.ts'
+import { focusIsInModule } from '../src/host/headerFocus.ts'
 
 /*
  * What each module last declared for its container's menus, as the page holds

@@ -1,6 +1,5 @@
 import { z } from 'zod'
 
-import { forgetRead, hostRead, keepRead } from './hostRead.ts'
 
 /**
  * The introduction and the tour: whether the person has seen the one, and
@@ -144,92 +143,12 @@ export function seenEdit(state: Onboarding | null, news: boolean): OnboardingEdi
 
 /* The page's side. */
 
-/** Read once per page load, whoever asks (`hostRead`); afresh with `fresh` — the Help menu opened. */
-export async function fetchOnboarding(signal?: AbortSignal, fresh = false): Promise<Onboarding | null> {
-  try {
-    return await hostRead(
-      'onboarding',
-      async () => {
-        const response = await fetch('/host/onboarding', { cache: 'no-store' })
-        /* An older host has no such route: nothing is shown by itself, and nothing is kept. */
-        if (!response.ok) throw new Error(`the host answered ${response.status}`)
-        return onboardingSchema.parse(await response.json())
-      },
-      { signal, fresh },
-    )
-  } catch {
-    return null
-  }
-}
-
-export async function postOnboarding(edit: OnboardingEdit): Promise<Onboarding | null> {
-  try {
-    const response = await fetch('/host/onboarding', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(edit),
-    })
-    if (!response.ok) return null
-    const state = onboardingSchema.parse(await response.json())
-    keepRead('onboarding', state)
-    return state
-  } catch {
-    forgetRead('onboarding')
-    return null
-  }
-}
-
 /* Opening the introduction, the tour and the layout picker from anywhere —
    the help menu, the empty canvas, the introduction's last step — the way
    `openSettings` opens Settings. */
 
-const OPEN_INTRO = 'kehikot:open-intro'
-const OPEN_TOUR = 'kehikot:open-tour'
-const OPEN_LAYOUTS = 'kehikot:open-layouts'
-
 /** `resume`: from the step it was left at; `over`: from the first step not already done. */
 export type TourStart = 'resume' | 'over'
 
-export function openIntro(): void {
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(OPEN_INTRO))
-}
-
-export function openTour(from: TourStart = 'over'): void {
-  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_TOUR, { detail: from }))
-}
-
 /** `fill`: put the layout on the open kehikko (it is empty); `new`: make a new kehikko from it. */
 export type LayoutsMode = 'new' | 'fill'
-
-export function openLayouts(mode: LayoutsMode = 'new'): void {
-  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_LAYOUTS, { detail: mode }))
-}
-
-export function onOpenIntro(then: () => void): () => void {
-  window.addEventListener(OPEN_INTRO, then)
-  return () => window.removeEventListener(OPEN_INTRO, then)
-}
-
-export function onOpenTour(then: (from: TourStart) => void): () => void {
-  const listener = (event: Event) => then(((event as CustomEvent).detail as TourStart) ?? 'over')
-  window.addEventListener(OPEN_TOUR, listener)
-  return () => window.removeEventListener(OPEN_TOUR, listener)
-}
-
-export function onOpenLayouts(then: (mode: LayoutsMode) => void): () => void {
-  const listener = (event: Event) => then(((event as CustomEvent).detail as LayoutsMode) ?? 'new')
-  window.addEventListener(OPEN_LAYOUTS, listener)
-  return () => window.removeEventListener(OPEN_LAYOUTS, listener)
-}
-
-const OPEN_SAVE_LAYOUT = 'kehikot:open-save-layout'
-
-/** "Save this kehikko as a layout…", for the kehikko that is open. */
-export function openSaveLayout(): void {
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(OPEN_SAVE_LAYOUT))
-}
-
-export function onOpenSaveLayout(then: () => void): () => void {
-  window.addEventListener(OPEN_SAVE_LAYOUT, then)
-  return () => window.removeEventListener(OPEN_SAVE_LAYOUT, then)
-}

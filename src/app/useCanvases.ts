@@ -1,24 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type { ContentChange } from 'kehikot-module-protocol'
-import {
-  chooseOpen,
-  editCanvas,
-  fetchCanvases,
-  readOpen,
-  reportOpen,
-  watchCanvases,
-  writeOpen,
-  type AddressOrder,
-  type Canvas,
-  type JumpOrder,
-  type Placement,
-  type PressOrder,
-} from '@/host/canvases.ts'
+import type { Canvas, Placement } from '@/host/canvases.ts'
+import { chooseOpen, editCanvas, fetchCanvases, readOpen, reportOpen, watchCanvases, writeOpen, type AddressOrder, type JumpOrder, type PressOrder } from '@/host/canvasesClient.ts'
 import type { ArrangeNote } from '@/host/arrange.ts'
 import { forgetRead, hostRead } from '@/host/hostRead.ts'
 import { reread, type FoldNote } from '@/host/folds.ts'
 import { arrive } from '@/host/looks.ts'
-import { chooseProject, fetchEpics, readOpenProject, writeOpenProject, type Epics as HeldEpics, type Project } from '@/host/projects.ts'
+import { chooseProject, readOpenProject, writeOpenProject, type Epics as HeldEpics, type Project } from '@/host/projects.ts'
+import { fetchEpics } from '@/host/projectsClient.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import type { Subjects } from '@/host/subject.ts'
 import { Writer } from '@/host/writer.ts'

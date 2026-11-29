@@ -1,7 +1,8 @@
 import { FolderSync, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-import { followedSaid, sayFollowed, type Project } from '@/host/projects.ts'
+import { followedSaid, type Project } from '@/host/projects.ts'
+import { sayFollowed } from '@/host/projectsClient.ts'
 
 /** How long the line stays before it goes by itself. */
 const SHOWN_MS = 12_000

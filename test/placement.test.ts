@@ -1,15 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  chooseOpen,
-  everyPlaced,
-  OPEN_KEY,
-  place,
-  readOpen,
-  unplace,
-  writeOpen,
-  type Canvas,
-} from '@/host/canvases.ts'
+import { everyPlaced, place, unplace, type Canvas } from '@/host/canvases.ts'
+import { chooseOpen, OPEN_KEY, readOpen, writeOpen } from '@/host/canvasesClient.ts'
 
 /**
  * The page's half of the canvases: where a container lands, what comes off, and

@@ -6,31 +6,10 @@ import { Input } from '@/components/ui/input.tsx'
 import { Label } from '@/components/ui/label.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
 import { cn } from '@/lib/utils'
-import {
-  fetchUnused,
-  sizeSaid,
-  TRASH_BUTTON,
-  trashedSaid,
-  trashUnused,
-  verdictSaid,
-  type UnusedList,
-} from '@/host/unusedFolders.ts'
-import {
-  changeDevelopment,
-  DEVELOPMENT,
-  runsCounted,
-  drifted,
-  fetchDevelopment,
-  MODES,
-  moveNowWarning,
-  moveSaid,
-  pathSaid,
-  runsSaid,
-  showsRuns,
-  type DevModule,
-  type Development,
-  type DevelopmentChange,
-} from '@/host/development.ts'
+import { sizeSaid, TRASH_BUTTON, trashedSaid, verdictSaid, type UnusedList } from '@/host/unusedFolders.ts'
+import { fetchUnused, trashUnused } from '@/host/unusedFoldersClient.ts'
+import { DEVELOPMENT, runsCounted, drifted, MODES, moveNowWarning, moveSaid, pathSaid, runsSaid, showsRuns, type DevModule, type Development, type DevelopmentChange } from '@/host/development.ts'
+import { changeDevelopment, fetchDevelopment } from '@/host/developmentClient.ts'
 
 /**
  * "Kehikko development", as the page draws it: the switch in Settings › Development with each official

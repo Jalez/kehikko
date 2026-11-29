@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { standIn, type HeldSpace } from './spaces.ts'
 
 /* A subject's space as the server sends it (`Subject.space`), absent from an older server. */
-const spaceRow = z.object({ ids: z.array(z.string()).min(1).max(32), picked: z.array(z.string()).max(128).default([]) }).optional().catch(undefined)
+export const spaceRow = z.object({ ids: z.array(z.string()).min(1).max(32), picked: z.array(z.string()).max(128).default([]) }).optional().catch(undefined)
 
 /**
  * What a project is about, on the page's side: one epic, and the refs picked
@@ -80,7 +80,7 @@ export const subjectsSchema = z
   })
 
 /** One subject as the server spells it, with "All epics" holding no epic and no parts. */
-function subjectFrom(row: { epic: string | null; scope?: 'epic' | 'project'; parts: string[]; selection: string[]; space?: HeldSpace }): ProjectSubject {
+export function subjectFrom(row: { epic: string | null; scope?: 'epic' | 'project'; parts: string[]; selection: string[]; space?: HeldSpace }): ProjectSubject {
   if (row.scope === 'project') return { epic: null, scope: 'project', parts: [], selection: row.selection }
   const out: ProjectSubject = { epic: row.epic, parts: row.parts, selection: row.selection }
   if (row.space && row.space.ids[0] === row.epic) out.space = { ids: row.space.ids, picked: row.space.picked }
@@ -161,29 +161,4 @@ export function scopeAfter(was: Pick<ProjectSubject, 'scope'>, edit: SubjectEdit
 /** The record with one project's subject edited, and the others untouched. */
 export function withEdit(subjects: Subjects, project: number, edit: SubjectEdit): Subjects {
   return { ...subjects, [project]: edited(subjectOf(subjects, project), edit) }
-}
-
-/** Write one project's subject. The server answers with what it now is. */
-export async function editSubject(project: number, edit: SubjectEdit): Promise<ProjectSubject> {
-  const response = await fetch('/host/subject', {
-    method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ project, ...edit }),
-  })
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { error?: unknown } | null
-    throw new Error(typeof body?.error === 'string' ? body.error : `the host's server answered ${response.status}`)
-  }
-  const parsed = z
-    .object({
-      subject: z.object({
-        epic: z.string().nullable(),
-        scope: z.enum(['epic', 'project']).optional(),
-        parts: z.array(z.string()).default([]),
-        selection: z.array(z.string()),
-        space: spaceRow,
-      }),
-    })
-    .parse(await response.json())
-  return subjectFrom(parsed.subject)
 }
