@@ -5,6 +5,8 @@ import { clearStored, placeOpened, storedFor, type Where } from '@/shared/activi
 import {
   REREPORT_GRACE_MS,
   applyList,
+  freshness,
+  isDismissable,
   isHostModule,
   isLive,
   isOpen,
@@ -108,10 +110,16 @@ export interface Elsewhere {
 }
 
 /**
- * How long a module may be out of the live set before what it had open
- * closes: a sweep that failed once is not a death.
+ * How long a module may be on no kehikko of the project, having been on one,
+ * before what it had open closes: an undo, or a move to another kehikko, is not a removal.
  */
 export const DROP_GRACE_MS = 6000
+
+/**
+ * How often a list that says nothing new is posted again, so that the record
+ * knows when the module was last heard (the server moves the revision no more often either).
+ */
+export const HEARD_EVERY_MS = 60_000
 
 /**
  * The Inbox as the page holds it: a replica of the server's record of the
@@ -123,11 +131,15 @@ export const DROP_GRACE_MS = 6000
  * What the server answers replaces what this page guessed. A person's seeing,
  * dismissing and forgetting go the same road.
  *
- * `alive` is the set of modules whose container is on a kehikko of the
- * project AND whose server is answering, or `null` while not known. A module
- * with open entries that stays outside it for the grace has them closed as
- * silent — a server that died must not leave `working` standing — and they
- * stay in the log.
+ * A module that stops answering closes nothing: its work can outlive its
+ * server. Its entries stay, marked `quiet` by the server, and count and are
+ * gone to by Next as before.
+ *
+ * `placed` is the set of modules whose container is on a kehikko of the
+ * project, or `null` while not known. One this page saw there that stays off
+ * every kehikko of it for the grace has what it had open closed as `gone`:
+ * nothing would say it again. A module never seen there (it reports on this
+ * project from another) keeps its own.
  *
  * The host's own items (`isHostModule`: the tracker notices)
  * have no container and are never closed for that.
@@ -138,6 +150,8 @@ export const DROP_GRACE_MS = 6000
  * sends none within `rereportMs`, what the record holds open for the module
  * (in the open project and wherever else it holds some) closes as
  * `unreported`: a dot must not stand on what a page that is gone once said.
+ * The grace begins when the module is `answering`: a page whose server is down
+ * has nothing to say its list from.
  *
  * `at` is where the person is. A `done` item is seen when they ARRIVE at its
  * place (a change of epic, parts or kehikko) or press it; one that finishes
@@ -172,7 +186,9 @@ export function useInbox(options: {
   project: number | null
   /** Every project the host knows, to file a tagged item under and to read the record of. */
   projects?: readonly ProjectRef[]
-  alive: ReadonlySet<string> | null
+  placed: ReadonlySet<string> | null
+  /** The modules whose servers answer, or `null` while not known. */
+  answering: ReadonlySet<string> | null
   at: Where
   nameOf: (module: string) => string
   graceMs?: number
@@ -180,7 +196,7 @@ export function useInbox(options: {
   rereportMs?: number
   notify?: (entry: Entry, project: number) => void
 }) {
-  const { project, alive, at, graceMs = DROP_GRACE_MS, rereportMs = REREPORT_GRACE_MS } = options
+  const { project, placed, at, graceMs = DROP_GRACE_MS, rereportMs = REREPORT_GRACE_MS } = options
   const projects = options.projects ?? NO_PROJECTS
   const projectsRef = useRef(projects)
   projectsRef.current = projects
@@ -200,9 +216,11 @@ export function useInbox(options: {
   nameRef.current = options.nameOf
   const notifyRef = useRef(options.notify)
   notifyRef.current = options.notify
+  const answeringRef = useRef(options.answering)
+  answeringRef.current = options.answering
   const loadedAt = useRef(Date.now())
-  /** The last list sent for each (project, module), to send an identical one once. */
-  const sent = useRef(new Map<string, string>())
+  /** The last list sent for each (project, module) and when, to send an identical one once in `HEARD_EVERY_MS`. */
+  const sent = useRef(new Map<string, { json: string; at: number }>())
   /** Posts out, by project; a server answer replaces the page's guess of a project only when none of that project's is waiting. */
   const waiting = useRef(new Map<number, number>())
   const chain = useRef<Promise<unknown>>(Promise.resolve())
@@ -300,7 +318,12 @@ export function useInbox(options: {
         if (rev != null && rev <= (snapsRef.current[one]?.rev ?? -1)) continue
         void fetchInbox(one).then((got) => {
           const was = snapsRef.current[one]
-          if (!got || got.rev === was?.rev) return
+          if (!got) return
+          if (was && got.rev === was.rev) {
+            /* The host started again, say: the record is the same, and what is known of its modules is not. */
+            if (freshness(got.open) !== freshness(was.open)) adopt(one, got)
+            return
+          }
           /* Another project's record has no report of this page's behind it to say what is news:
              what entered attention or done since the last read is. The first read is not news. */
           /* In the open project only the What's new mentions (`MENTIONS_MODULE`) are told this way:
@@ -346,16 +369,19 @@ export function useInbox(options: {
     (id: number, from: string, list: ActivityItem[]) => {
       const key = `${id}\u0000${from}`
       const json = JSON.stringify(list)
-      if (sent.current.get(key) === json) return
-      sent.current.set(key, json)
+      const now = Date.now()
+      const last = sent.current.get(key)
+      if (last?.json === json && now - last.at < HEARD_EVERY_MS) return
+      sent.current.set(key, { json, at: now })
       const name = nameRef.current(from)
       /* Marked now by the same rule the server applies; replaced by its answer. */
-      const now = Date.now()
       setSnap(id, (was) => {
         const base = was ?? { rev: 0, open: [], earlier: 0 }
         const mine = base.open.filter((one) => one.module === from)
         const applied = applyList(mine, from, name, list, { now, loadedAt: loadedAt.current })
-        const rest = base.open.filter((one) => one.module !== from)
+        /* What did not change is not in `puts`, and stands. */
+        const put = new Set(applied.puts.map(rowKey))
+        const rest = base.open.filter((one) => !put.has(rowKey(one)))
         return { rev: base.rev, earlier: base.earlier, open: [...rest, ...applied.puts.filter((one) => one.closed === null)] }
       })
       void queue(id, () => postReport({ project: id, module: from, name, items: list, loadedAt: loadedAt.current })).then(
@@ -454,7 +480,7 @@ export function useInbox(options: {
                     : [one]
                   : what === 'seen' && one.state === 'done'
                     ? [{ ...one, seen: one.entered }]
-                    : what === 'dismiss' && one.state !== 'working'
+                    : what === 'dismiss' && isDismissable(one)
                       ? [{ ...one, dismissed: one.entered }]
                       : [one],
             ),
@@ -497,25 +523,27 @@ export function useInbox(options: {
     [adopt, queue],
   )
 
-  /* What a module that stopped answering had open is closed, after the grace. */
+  /* What a module taken off every kehikko of the project had open is closed, after the grace. */
   const modules = useMemo(
     () => [...new Set(open.filter(isOpen).map((one) => one.module))].sort().join('\u0001'),
     [open],
   )
+  /** The modules this page saw on a kehikko of each project, until what they had open was closed. */
+  const seenPlaced = useRef(new Map<number, Set<string>>())
   useEffect(() => {
     const id = project
-    if (!alive || id === null || !modules) return
-    const gone = modules.split('\u0001').filter((module) => !alive.has(module) && !isHostModule(module))
+    if (!placed || id === null) return
+    const seen = seenPlaced.current.get(id) ?? new Set<string>()
+    seenPlaced.current.set(id, seen)
+    for (const module of placed) seen.add(module)
+    const gone = modules.split('\u0001').filter((module) => seen.has(module) && !placed.has(module) && !isHostModule(module))
     if (!gone.length) return
     const close = () => {
       for (const module of gone) {
+        seen.delete(module)
         sent.current.delete(`${id}\u0000${module}`)
-        setSnap(id, (was) => {
-          const base = was ?? { rev: 0, open: [], earlier: 0 }
-          return { rev: base.rev, earlier: base.earlier, open: base.open.filter((one) => one.module !== module) }
-        })
         void queue(id, () =>
-          postReport({ project: id, module, name: nameRef.current(module), items: [], silent: true, loadedAt: loadedAt.current }),
+          postReport({ project: id, module, name: nameRef.current(module), items: [], unplaced: true, loadedAt: loadedAt.current }),
         ).then((got) => adopt(id, got))
       }
     }
@@ -525,7 +553,7 @@ export function useInbox(options: {
     }
     const timer = setTimeout(close, graceMs)
     return () => clearTimeout(timer)
-  }, [alive, modules, project, graceMs, adopt, queue, setSnap])
+  }, [placed, modules, project, graceMs, adopt, queue])
 
   /* A module's new page that has not said its list again: what the old one said closes. */
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
@@ -537,9 +565,14 @@ export function useInbox(options: {
     (module: string) => {
       if (isHostModule(module)) return
       greetedAt.current.set(module, Date.now())
-      const timer = setTimeout(() => {
-        timers.current.delete(timer)
+      const look = () => {
         if (!unreportedAfter(greetedAt.current, heardAt.current, Date.now(), rereportMs).includes(module)) return
+        /* Its server does not answer, so its page has had nothing to say its list from. */
+        if (!answeringRef.current?.has(module)) {
+          greetedAt.current.set(module, Date.now())
+          later()
+          return
+        }
         greetedAt.current.delete(module)
         const where = [
           ...new Set([
@@ -557,8 +590,15 @@ export function useInbox(options: {
             postReport({ project: id, module, name: nameRef.current(module), items: [], unreported: true, loadedAt: loadedAt.current }),
           ).then((got) => adopt(id, got))
         }
-      }, rereportMs)
-      timers.current.add(timer)
+      }
+      const later = () => {
+        const timer = setTimeout(() => {
+          timers.current.delete(timer)
+          look()
+        }, rereportMs)
+        timers.current.add(timer)
+      }
+      later()
     },
     [rereportMs, adopt, queue, setSnap],
   )

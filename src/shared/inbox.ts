@@ -23,26 +23,32 @@ import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
  *
  * Per (project, module, item id) there is ONE `Entry`. It OPENS when a module
  * first reports it, records each state it enters with the time it entered
- * (`Move`), and CLOSES when the module drops it from its list, or stops
- * answering. A one-off notice is an entry born closed (`noticeEntry`). "Now"
+ * (`Move`), and CLOSES when the module drops it from its list. A one-off
+ * notice is an entry born closed (`noticeEntry`). "Now"
  * is the open entries; "Earlier" is the closed ones and the states an open
  * one has left.
  *
  * ## Nothing outlives the module's word for it
  *
- * What a module said is held only while the module would still say it. Each
- * way it can stop saying it closes the entry, and `how` says which:
+ * Each way a module can take back what it said closes the entry, and `how`
+ * says which:
  *
  *  - `listed`: its latest whole list does not have it.
- *  - `silent`: the module stopped answering, or is on no kehikko of the project.
  *  - `unreported`: the module's page started again (a restart, an update, a
  *    reload of either page) and did not say it again within
  *    `REREPORT_GRACE_MS`. A list is the word of the page that sent it; a new
  *    page that never sends one has said nothing, and what the old one said is
  *    not carried over as if it had (`unreportedAfter`).
- *  - `gone`: its module is no longer installed, or its place — the kehikko or
- *    the epic it names — is no longer in the project (`retire`, `Present`). A
- *    list naming a gone place is not held at all.
+ *  - `gone`: its module is no longer installed, or was taken off the project's
+ *    last kehikko that had it, or its place — the kehikko or the epic it names —
+ *    is no longer in the project (`retire`, `Present`). A list naming a gone
+ *    place is not held at all.
+ *
+ * A module that is not running, or not answering, has taken nothing back: its
+ * work can outlive its server. Its entries stay open and are marked `quiet`
+ * (`server/inbox/moduleQuiet.ts`); they end when it answers again and says so,
+ * when the person dismisses them, or as `gone`. An entry closed as `silent` is
+ * from a host before this, which closed what a module not answering had open.
  *
  * The host's own items (`isHostModule`) are closed by the host's own lists
  * and are never taken for a module that went away.
@@ -165,6 +171,13 @@ export interface Entry {
   /** The `entered` at which it was dismissed; `null` for never. */
   dismissed: number | null
   origin: Origin
+  /**
+   * When its module last reported its list for the project (protocol 2.113.0); for a tracker notice,
+   * when the project's trackers were last read. Said when the record is read, never stored on the entry.
+   */
+  heard?: number
+  /** Its module is not running or not answering now: it may be out of date, and is not closed. Said when read, as `heard` is. */
+  quiet?: true
 }
 
 /** What an offer carries beyond its place: the step to walk the kehikko to, and the step's title. Text only. */
@@ -194,6 +207,12 @@ export const isSeen = (entry: Entry): boolean => entry.state === 'done' && entry
 export const isDismissed = (entry: Entry): boolean => entry.dismissed === entry.entered
 /** Open, and not put away by the person: what still asks for them or reports on something. */
 export const isLive = (entry: Entry): boolean => isOpen(entry) && !isSeen(entry) && !isDismissed(entry)
+
+/** Whether the person may put it away: anything but what is going on, and that too when its module is not running, as nothing else may end it. */
+export const isDismissable = (entry: Pick<Entry, 'state' | 'quiet'>): boolean => entry.state !== 'working' || entry.quiet === true
+/** How fresh each entry is, as one key: what a page compares to see that only this changed. */
+export const freshness = (entries: readonly Pick<Entry, 'module' | 'id' | 'heard' | 'quiet'>[]): string =>
+  JSON.stringify(entries.map((one) => [rowKey(one), one.heard ?? 0, one.quiet ?? false].join(' ')).sort())
 
 /** Whether the person answered the question the entry asks now (not one it asked in an earlier state). */
 export const isAnswered = (entry: Pick<Entry, 'answered' | 'entered'>): boolean => entry.answered?.entered === entry.entered
@@ -264,8 +283,8 @@ const PRIORITY_RANK: Record<Priority, number> = { urgent: 0, normal: 1, low: 2 }
 
 export interface ListOptions {
   now: number
-  /** How an entry that is no longer listed closes. `silent` is a module that stopped answering; `unreported` one whose new page did not say it again. */
-  how?: 'listed' | 'silent' | 'unreported'
+  /** How an entry that is no longer listed closes. `unreported` is a module whose new page did not say it again; `gone` one taken off the project. */
+  how?: 'listed' | 'unreported' | 'gone'
   /** Whether a place is no longer in the project: an item naming one is not held, and an open entry naming one closes as `gone`. */
   gone?(place: Place | undefined): boolean
   /** When this page loaded: the first sight of a module is told only what is newer than that. */
@@ -401,6 +420,8 @@ export interface Present {
   kehikot: ReadonlySet<string> | null
   /** The slugs of the project's epics. */
   epics: ReadonlySet<string> | null
+  /** The ids of the modules with a container on one of the project's kehikot. */
+  placed?: ReadonlySet<string> | null
 }
 
 /** Whether a place names a kehikko or an epic the project no longer has. A place naming neither is never gone. */
@@ -603,12 +624,17 @@ export function inScope(place: Place | undefined, scope: Scope, at: Pick<Where, 
 
 /* ---- ordering, sections, folding ---- */
 
-/** Urgent first, then the longest waiting: 0 for two that press alike. */
-const pressing = (a: Entry, b: Entry): number => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.entered - b.entered
+/**
+ * Urgent first, then what its module stands by now, then the longest waiting: 0 for two that press
+ * alike. A quiet entry still presses, and after the live ones of its own priority only: it may be out
+ * of date, but an urgent thing left by a module that is not running is not less urgent than a normal one.
+ */
+const pressing = (a: Entry, b: Entry): number =>
+  PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || Number(a.quiet ?? false) - Number(b.quiet ?? false) || a.entered - b.entered
 
 const byKey = (a: Entry, b: Entry): number => a.module.localeCompare(b.module) || a.id.localeCompare(b.id)
 
-/** Urgent first, then the longest waiting. */
+/** Urgent first, then the quiet after the rest, then the longest waiting. */
 export function byPressing(a: Entry, b: Entry): number {
   return pressing(a, b) || byKey(a, b)
 }
@@ -782,6 +808,12 @@ export function ageWords(now: number, at: number): string {
   if (ms < DAY) return `${Math.floor(ms / HOUR)} h ago`
   if (ms < 2 * DAY) return 'yesterday'
   return `${Math.floor(ms / DAY)} d ago`
+}
+
+/** What a quiet entry says of itself, in words; null for any other. */
+export function quietWords(entry: Pick<Entry, 'heard' | 'quiet'>, now: number): string | null {
+  if (!entry.quiet) return null
+  return `its module is not running${entry.heard !== undefined ? `, last heard ${ageWords(now, entry.heard)}` : ''}: may be out of date`
 }
 
 /**

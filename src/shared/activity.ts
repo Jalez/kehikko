@@ -255,6 +255,8 @@ export interface ActivityRow {
   event?: { id: string; says: string }
   /** When it entered its state, in ms since the epoch. */
   entered?: number
+  /** Its module is not running, in words: it may be out of date (`quietWords`). */
+  quiet?: string
   /** The person turned "Use inbox" off for its module: kept, and not shown to them. */
   muted?: boolean
   /** The question it asks the person (protocol 2.55.0), answered in their Inbox. */

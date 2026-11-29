@@ -121,7 +121,8 @@ describe.if(inChild)('the same Inbox item', () => {
       hook = useInbox({
         project,
         projects: [{ id: project, name: 'a project', path: folder }],
-        alive: new Set([MODULE]),
+        placed: new Set([MODULE]),
+        answering: new Set([MODULE]),
         at: { epic: null, parts: [], kehikko: null },
         nameOf: () => 'Claude',
         graceMs: 10_000,
@@ -221,7 +222,8 @@ describe.if(inChild)('the same Inbox item', () => {
       hook = useInbox({
         project,
         projects: [{ id: project, name: 'a project', path: folder }, { id: B, name: 'another project', path: otherPath }],
-        alive: new Set([MODULE]),
+        placed: new Set([MODULE]),
+        answering: new Set([MODULE]),
         at: { epic: null, parts: [], kehikko: null },
         nameOf: () => 'Claude',
         graceMs: 10_000,

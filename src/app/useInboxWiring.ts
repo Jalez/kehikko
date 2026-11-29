@@ -11,7 +11,7 @@ import { SETTINGS_INBOX_MODULE } from '@/shared/agentSettings.ts'
 import { openSettings } from '@/host/openSettings.ts'
 import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
-import { foundKey, isOffer, nextOf, walkFirst, type Entry, type LastNext, type NoticeLine } from '@/shared/inbox.ts'
+import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type LastNext, type NoticeLine } from '@/shared/inbox.ts'
 import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
 import { fetchLink, fetchLog } from '@/host/inboxClient.ts'
@@ -105,15 +105,15 @@ export function useInboxRecord({
    * What the modules say they are doing (`activity.set`) and the lines they
    * emit (`kehikot.notifications@1`): ONE record, the Inbox, kept by the server
    * per project (`server/inbox/inbox.ts`) and drawn as small dots on what already
-   * exists plus the one control in the bar. See `shared/inbox.ts`. What a module
-   * had open is closed when its container is on no kehikko of the project or
-   * its server stops answering, and stays in the log.
+   * exists plus the one control in the bar. See `shared/inbox.ts`. A module
+   * that is not answering keeps what it had open, marked; what one taken off
+   * every kehikko of the project had is closed, and stays in the log.
    */
-  const activityAlive = useMemo(() => {
-    if (!registry) return null
-    const on = new Set(here.flatMap((one) => one.placements.map((p) => p.i)))
-    return new Set(registry.presences.filter((p) => p.condition === 'ready' && on.has(p.id)).map((p) => p.id))
-  }, [registry, here])
+  const inboxPlaced = useMemo(() => new Set(here.flatMap((one) => one.placements.map((p) => p.i))), [here])
+  const inboxAnswering = useMemo(
+    () => (registry ? new Set(registry.presences.filter((p) => p.condition === 'ready').map((p) => p.id)) : null),
+    [registry],
+  )
   const activityAt = useMemo(
     () => ({ epic: about.epic, parts: about.parts, kehikko: open?.key ?? null }),
     [about.epic, about.parts, open?.key],
@@ -133,7 +133,8 @@ export function useInboxRecord({
   const inbox = useInbox({
     project: projectId,
     projects: inboxProjects,
-    alive: activityAlive,
+    placed: inboxPlaced,
+    answering: inboxAnswering,
     at: activityAt,
     nameOf: moduleName,
   })
@@ -314,10 +315,11 @@ export function useInboxWiring({
   )
   const nextSaid = nextFound ? foundKey(nextFound) : null
   /* The open project's record as the space picker reads it: every open item for when a space last saw
-     activity (agent sessions, modules, tracker news alike), the live ones for its dots. */
+     activity (agent sessions, modules, tracker news alike), the live ones for its dots. One said to be
+     working by a module that is not running lights none: that dot says it is going on now. */
   const spaceActivity = useMemo<SpaceActivity[]>(() => {
     const live = new Set(inbox.live)
-    return inbox.all.map((one) => ({ state: one.state, ...(one.place ? { place: one.place } : {}), entered: one.entered, live: live.has(one) }))
+    return inbox.all.map((one) => ({ state: one.state, ...(one.place ? { place: one.place } : {}), entered: one.entered, live: live.has(one) && !(one.quiet && one.state === 'working') }))
   }, [inbox.all, inbox.live])
   /*
    * The module that shows the Inbox (protocol 2.79.0): whichever registered module declares
@@ -370,14 +372,16 @@ export function useInboxWiring({
       JSON.stringify(
         inbox.others.map(({ project: { id, name }, rev, entries }) => {
           const names = namesOf(id)
-          return [id, name, rev, entries.map((one) => placePieces(one.place, names))]
+          return [id, name, rev, freshness(entries), entries.map((one) => placePieces(one.place, names))]
         }),
       ),
     [inbox.others, namesOf],
   )
+  /* How fresh the open project's items are can change under one revision (`useInbox`'s `refresh`). */
+  const fresh = useMemo(() => freshness(inbox.open), [inbox.open])
   useEffect(() => {
     for (const id of inboxModulesRef.current) presses.inbox(id, { kind: 'changed', rev: inbox.rev })
-  }, [inbox.rev, othersRev, inbox.muted, nextSaid, aftersElsewhere, presses])
+  }, [inbox.rev, fresh, othersRev, inbox.muted, nextSaid, aftersElsewhere, presses])
   /* What an item offers to adopt is kept (`fetchAdoption`) until the record or the modules here change. */
   const modulesSaid = (registry?.presences ?? []).map((one) => `${one.id}@${one.module?.version ?? ''}:${one.condition}`).join(',')
   /* A change of the record reaches the Inbox modules by the press above; anything else that changes an offer is told below. */

@@ -17,9 +17,11 @@ import type { RouteTable } from '../base/routes.ts'
  *  - `GET  /host/inbox/log?project=N&scope=&epic=&kehikko=&offset=&limit=` — Earlier, a page of it.
  *  - `GET  /host/inbox/link?project=N&module=M&id=I` — where one of the host's own items points
  *    (a tracker notice's ref, forge, project path, number and page: `linkOf`), or `link: null`.
- *  - `POST /host/inbox/report` — one module's whole list, or that it went
- *    silent (`silent: true`), or that its new page did not say it again
- *    (`unreported: true`).
+ *  - `POST /host/inbox/report` — one module's whole list, or that its new
+ *    page did not say it again (`unreported: true`), or that it was taken off
+ *    every kehikko of the project (`unplaced: true`, held to what the project
+ *    has). `silent: true`, which a page loaded before protocol 2.113.0 sends of
+ *    a module that stopped answering, closes nothing.
  *
  * Every read and report first retires what nothing will report again: the
  * entries of a module that is not installed, a kehikko or an epic that is gone
@@ -239,16 +241,18 @@ export function inboxDesk(deps: InboxDeps) {
 
     if (url.pathname === INBOX_ROUTES.report.path) {
       if (module === null) return reply({ ok: false, why: 'A report names the module.' }, 400)
-      const silent = body.silent === true
-      const unreported = !silent && body.unreported === true
-      const items = silent || unreported ? [] : itemsIn(body.items)
+      if (body.silent === true) return reply({ ok: true, ...inbox.snapshot(project), news: [] })
+      const unplaced = body.unplaced === true
+      const unreported = !unplaced && body.unreported === true
+      const items = unplaced || unreported ? [] : itemsIn(body.items)
       if (items === null) return reply({ ok: false, why: 'That is not a list of activity items the protocol takes.' }, 400)
       const loadedAt = typeof body.loadedAt === 'number' && Number.isFinite(body.loadedAt) ? body.loadedAt : undefined
       const now = present(project)
+      if (unplaced && now?.placed?.has(module)) return reply({ ok: true, ...inbox.snapshot(project), news: [] })
       const before = inbox.rev(project)
       const out = inbox.report(project, module, name, items, {
-        silent,
         unreported,
+        unplaced,
         present: now,
         events: deps.eventsOf?.(module) ?? [],
         relays: deps.relays?.(module) ?? false,

@@ -105,7 +105,7 @@ describe.if(inChild)('one list over two projects', () => {
     const projects = [...paths].map(([id, path]) => ({ id, name: `p${id}`, path }))
     let hook: ReturnType<typeof useInbox> | null = null
     function Probe() {
-      hook = useInbox({ project: mine, projects, alive: new Set(['a.module']), at: { epic: null, parts: [], kehikko: null }, nameOf: () => 'A', graceMs: 10_000, rereportMs: 10_000 })
+      hook = useInbox({ project: mine, projects, placed: new Set(['a.module']), answering: new Set(['a.module']), at: { epic: null, parts: [], kehikko: null }, nameOf: () => 'A', graceMs: 10_000, rereportMs: 10_000 })
       return null
     }
     const root = createRoot(document.body.appendChild(document.createElement('div')))

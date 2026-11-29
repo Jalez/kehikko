@@ -70,7 +70,7 @@ beforeEach(() => {
 afterEach(() => spy?.mockRestore())
 
 describe('inbox.read fits the protocol', () => {
-  test('a tracker notice of a ref no epic names: "Tracker" by-line, and "Not in any epic · <host>" for its place', () => {
+  test('a tracker notice of a ref no space names: "Tracker" by-line, and "Not in any space · <host>" for its place', () => {
     const notice = entry('gitlab:gitlab.example.org/group/project!4721', { module: 'kehikko.trackers', name: '', label: '!4721 · changes requested by mona' })
     const item = read(door({ entries: () => [notice] })).items[0]!
     expect(item.by).toBe('Tracker')

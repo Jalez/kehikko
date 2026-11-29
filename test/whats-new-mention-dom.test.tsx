@@ -202,7 +202,8 @@ if (inChild) {
       const inbox = useInbox({
         project: 1,
         projects: [],
-        alive: null,
+        placed: null,
+        answering: null,
         at: { epic: null, parts: [], kehikko: null },
         nameOf: (one) => one,
         notify: (one) => told.push(one.id),

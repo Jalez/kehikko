@@ -219,7 +219,7 @@ describe('the module’s own list never closes or overwrites an offer', () => {
     const [offer] = offers()
     inbox.report(project.id, 'a.agent', 'Agent', [{ id: 'run', state: 'working', label: 'Running' }])
     inbox.report(project.id, 'a.agent', 'Agent', [{ id: offer!.id, state: 'attention', label: 'Hijack' }])
-    inbox.report(project.id, 'a.agent', 'Agent', [], { silent: true })
+    inbox.report(project.id, 'a.agent', 'Agent', [], { unplaced: true })
     expect(offers()).toEqual([offer!])
     /* The pure rule, as the page runs it too. */
     const applied = applyList([offer!], 'a.agent', 'Agent', [], { now: clock })
