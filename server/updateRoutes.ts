@@ -3,7 +3,8 @@ import { PACKAGE_VERSION } from 'kehikot-module-protocol'
 import type { JobSteps } from './jobSteps.ts'
 import type { UpdatePreview } from './restart.ts'
 import { json, moduleIn, routes, type Desk, type RouteTable } from './routes.ts'
-import { readCheckout, topLevels, type Place, type Reading } from './updates.ts'
+import { readCheckout, topLevels } from './updates.ts'
+import type { Place, Reading } from './updatePlaces.ts'
 
 /** Where one update has got. `applying` is the checkout having moved: from there nothing is cancelled. */
 export type UpdateStep = 'updating' | 'applying' | 'installing' | 'preparing' | 'restarting'

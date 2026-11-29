@@ -2,7 +2,7 @@ import { PACKAGE_VERSION } from 'kehikot-module-protocol'
 
 import { githubRepo } from './feedback.ts'
 import { meetsProtocol } from './official.ts'
-import type { Checkout, Place, ReleaseFollower } from './updates.ts'
+import type { Checkout, Place, ReleaseFollower } from './updatePlaces.ts'
 import { remoteOf, run, type Runner, type Tags } from './versions.ts'
 import {
   compareReleases,

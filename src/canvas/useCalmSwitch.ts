@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import type { Framing, Rect } from '@/canvas/Frames.tsx'
+import type { Framing, Rect } from '@/host/framing.ts'
 import {
   ask,
   deadline,

@@ -9,7 +9,7 @@ import { buildBun, markInstalled } from './moduleBuilds.ts'
 import { INCOMING, isBundle, sizeSaid, type BundleDesk } from './moduleBundles.ts'
 import { Cancelled, gitFraction, type Job, type JobSteps, type StepName } from './jobSteps.ts'
 import { splitRemote } from './trackers/sources.ts'
-import type { ReleaseFollower } from './updates.ts'
+import type { ReleaseFollower } from './updatePlaces.ts'
 import type { Runner } from './versions.ts'
 import { firstAppWith, installRefusedSaid, type AppProtocol } from '../src/host/worksWith.ts'
 

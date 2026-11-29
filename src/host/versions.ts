@@ -1,3 +1,5 @@
+import type { PinView, Presence } from './registry.ts'
+
 /**
  * The page's side of module versions: what the picker in a container's header
  * shows, and the two requests behind it. The deciding is all the server's —
@@ -29,16 +31,6 @@ export interface VersionListing {
   versions: VersionEntry[]
   hint: string | null
   error: string | null
-}
-
-/** What one pinned container is doing. Mirrors `PinView` in `server/pins.ts`. */
-export interface PinView {
-  kehikko: number
-  module: string
-  version: string
-  state: 'waiting' | 'preparing' | 'starting' | 'ready' | 'failed' | 'blocked' | 'incompatible'
-  line: string
-  presence: import('./registry.ts').Presence | null
 }
 
 /** One line of the picker. `tag` null is latest. */
@@ -146,10 +138,10 @@ export async function pinVersion(module: string, kehikko: number, version: strin
  * protocol). `waiting` says the page must not frame anything for it.
  */
 export function pinnedPresence(
-  latest: import('./registry.ts').Presence | undefined,
+  latest: Presence | undefined,
   version: string | null,
   pin: PinView | undefined,
-): { presence: import('./registry.ts').Presence | undefined; waiting: boolean } {
+): { presence: Presence | undefined; waiting: boolean } {
   if (!version || !latest) return { presence: latest, waiting: false }
   if (pin?.state === 'ready' && pin.presence?.module) {
     return {

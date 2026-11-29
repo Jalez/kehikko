@@ -1,6 +1,6 @@
 import type { Presence } from '../discover.ts'
 import { bootReadsNow, DEFER_FOR_MS, deferredMayRun, type WantedNow } from '../startOrder.ts'
-import type { Place, Reading } from '../updates.ts'
+import type { Place, Reading } from '../updatePlaces.ts'
 
 /** How long, at most, a module is held back at host start while its copy is read. */
 export const BOOT_READ_MS = 8_000

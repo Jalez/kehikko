@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { EXPANDED_SHARE, SHRINK_WORD } from '@/host/expand.ts'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { FindBar } from './FindBar.tsx'
-import type { FindControls } from './Container.tsx'
+import type { FindControls } from './containerProps.ts'
 
 /**
  * The large panel a container is shown in while it is expanded (`host/expand.ts`): a dimmed canvas

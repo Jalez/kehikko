@@ -10,7 +10,7 @@ import { readOnboarding, writeOnboarding } from './onboarding.ts'
 import { editPinnedPlaces, readPinnedPlaces } from './pinnedPlaces.ts'
 import { projectById } from './projects.ts'
 import { json, routes, type Desk, type RouteTable } from './routes.ts'
-import type { Place, ReleaseFollower } from './updates.ts'
+import type { Place, ReleaseFollower } from './updatePlaces.ts'
 import { editWhatsNew, installedModule, positionOf, readWhatsNew } from './whatsNew.ts'
 import { releasesIn, type mentionsDesk } from './whatsNewMentions.ts'
 

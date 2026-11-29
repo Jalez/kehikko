@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { CLOSED_BAR, FIND_ANSWER_MS, KEY_DIALOGS, containerOf, findAsk, findBar, findKeyOf, type FindAct, type FindBar, type FindResult } from '@/host/find.ts'
 import type { Presses } from '@/host/presses.ts'
-import type { FindControls } from './Container.tsx'
+import type { FindControls } from './containerProps.ts'
 
 /** Whether ⌘ (a Mac) or Ctrl is the find key on this machine. */
 export const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(`${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`)

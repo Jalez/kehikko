@@ -4,7 +4,7 @@ import type { Presence } from '../server/discover.ts'
 import { BOOT_READS_AT_ONCE, DEFER_FOR_MS } from '../server/startOrder.ts'
 import { BOOT_READ_MS, BootWindow, type BootDeps, type Booted } from '../server/supervisor/boot.ts'
 import { Sweeper } from '../server/supervisor/sweep.ts'
-import type { Place, Reading } from '../server/updates.ts'
+import type { Place, Reading } from '../server/updatePlaces.ts'
 
 /*
  * The host's first moments (`server/supervisor/boot.ts`) and the shared sweep

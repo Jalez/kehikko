@@ -85,8 +85,8 @@ describe('the page of a container shown large', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
-    const render = async (over: Partial<import('../src/canvas/Frames.tsx').Framing>, raised: string | null = null) => {
-      const framing: import('../src/canvas/Frames.tsx').Framing = {
+    const render = async (over: Partial<import('../src/host/framing.ts').Framing>, raised: string | null = null) => {
+      const framing: import('../src/host/framing.ts').Framing = {
         module,
         generation: 0,
         rect,

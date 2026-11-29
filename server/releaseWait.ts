@@ -1,4 +1,5 @@
-import { hasUpdate, type Place, type Reading } from './updates.ts'
+import { hasUpdate } from './updates.ts'
+import type { Place, Reading } from './updatePlaces.ts'
 
 /**
  * A module never waits for an update check before it starts.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { CHECK_AT_MOST_EVERY_MS, foundIn, ReleaseWaits, type Found } from '../server/releaseWait.ts'
-import type { Checkout, Place } from '../server/updates.ts'
+import type { Checkout, Place } from '../server/updatePlaces.ts'
 
 /**
  * A module starts first and is checked for a newer release after; what the

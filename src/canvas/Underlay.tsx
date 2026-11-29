@@ -1,4 +1,4 @@
-import type { Rect } from '@/canvas/Frames.tsx'
+import type { Rect } from '@/host/framing.ts'
 import { layerStyle, type Look } from '@/host/switching.ts'
 
 /**

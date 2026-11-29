@@ -2,12 +2,12 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from
 import { join } from 'node:path'
 
 import { PACKAGE_VERSION } from 'kehikot-module-protocol'
-import { BUNDLE_LIMITS, bundleArchiveName, checksumOf, readBundleInfo, sizeOf, unpackBundle, type BundleInfo } from 'kehikot-module-protocol/bundle'
+import { BUNDLE_LIMITS, bundleArchiveName, checksumOf, readBundleInfo, sizeOf, unpackBundle } from 'kehikot-module-protocol/bundle'
 
 import type { Job } from './jobSteps.ts'
 import { meetsProtocol } from './official.ts'
 import { notesBetween, pickNewest, protocolPin, worksOf } from './moduleReleases.ts'
-import type { Checkout, Place } from './updates.ts'
+import type { Checkout, Place, Source, Staged, Swapped } from './updatePlaces.ts'
 import type { Tags } from './versions.ts'
 import { compareReleases, isRelease, releasesNewestFirst, type ModuleRelease } from '../src/host/moduleReleases.ts'
 import type { AppProtocol } from '../src/host/worksWith.ts'
@@ -65,12 +65,6 @@ const PINNABLE = 30
 /** How many of those are asked at once. */
 const ASKS_AT_ONCE = 6
 
-/** Where a module's releases are: its id and the GitHub repository its list entry names. */
-export interface Source {
-  id: string
-  repo: string
-}
-
 export interface BundleDeps {
   /** `installsDir()`. */
   root: string
@@ -91,16 +85,6 @@ export interface BundleDeps {
 }
 
 export type Found = { ok: true; tag: string; url: string; sha256: string } | { ok: false; none: boolean; why: string }
-export type Staged = { ok: true; dir: string; info: BundleInfo; bytes: number } | { ok: false; why: string; none?: boolean }
-
-/** What a swap left behind, to settle or roll back. */
-export interface Swapped {
-  id: string
-  /** The version now at `installed/<id>/`. */
-  to: string
-  /** What was there before, now under `.previous/`, or null when nothing was. */
-  previous: { dir: string; bundle: string | null } | null
-}
 
 /** Whether `dir` holds an unpacked bundle. */
 export function isBundle(dir: string): boolean {

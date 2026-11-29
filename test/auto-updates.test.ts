@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { settingsRoute } from '../server/agentSettings.ts'
 import { AutoUpdates, readAutoUpdates, writeAutoUpdates, type Applied, type Facts } from '../server/autoUpdates.ts'
-import type { Checkout } from '../server/updates.ts'
+import type { Checkout } from '../server/updatePlaces.ts'
 import {
   AUTO_UPDATES_NOTE,
   decide,

@@ -5,8 +5,6 @@ import { spawnBytes } from '../feedback.ts'
 import {
   LIMITS,
   readTrackerRef,
-  trackerBoardSchema,
-  trackerRowSchema,
   trackerSourceSchema,
   type TrackerColumns,
   type TrackerImage,
@@ -18,7 +16,6 @@ import {
   type TrackerSignal,
   type TrackerSource,
 } from 'kehikot-module-protocol'
-import { z } from 'zod'
 
 import type { Runner } from '../feedback.ts'
 import { epicsIn, listEpics, readEpic, readParts } from '../holdings.ts'
@@ -26,10 +23,11 @@ import type { EpicPlace } from '../../src/host/trackerNews.ts'
 import { makeUnderRoot } from '../projectRoot.ts'
 import { closerLink, withContributors, type Adapter, type Me } from './common.ts'
 import { githubAdapter } from './github.ts'
-import { BRANCH_PAGES, branchesOn, columnsOn, gitlabAdapter } from './gitlab.ts'
+import { branchesOn, columnsOn, gitlabAdapter } from './gitlab.ts'
 import { editTrackers, nextStep, startFresh, type Edit, type Edited } from './edit.ts'
 import { withRoles } from './roles.ts'
 import { withStacks } from './stacks.ts'
+import { fileSchema, VERSION, type Stored, type StoredBoards, type StoredBranches } from './stored.ts'
 import { detailCurrent, detailVersion } from './itemDetail.ts'
 import { EVERY_DEFAULT, listSources, readConfig, remotesNamed, remotesOf, sourceFor, sourceKey, sourcesOf, type Source } from './sources.ts'
 import { MODE_REFUSED, trackerModeOf, type TrackerListing, type TrackerMode } from '../../src/host/trackerSources.ts'
@@ -39,7 +37,7 @@ import { basename } from 'node:path'
 import { because } from '../traffic.ts'
 import { identity, rowIdentity } from './identity.ts'
 import { boardKey, boardsAfter, branchesAfter, keptRows, mergeRows, notFoundAfter, readOutcome, sourcesAfter, trimToReads, wantedIdentities } from './merge.ts'
-import { detailFor, planRead, WHOLE_EVERY_MS, type ReadPlan } from './readPlan.ts'
+import { detailFor, planRead, WHOLE_EVERY_MS, type ReadBy, type ReadPlan } from './readPlan.ts'
 import { readBoards, readBranches, readDetail, readSources, type Fetched } from './readSources.ts'
 
 /** Why a tracker read is made, for the record of traffic: whose project and how much of it. */
@@ -130,7 +128,6 @@ export function trackerReason(root: string, scope: Scope): string {
  */
 
 const FILE_NAME = 'tracker-reading'
-const VERSION = 1
 /** How many of each kind a listed source's listing reads. A module's number, measured there. */
 export const LIST_LIMIT = 400
 /** How soon after somebody first looks at a project nobody has read the schedule's tick reads it. */
@@ -151,55 +148,6 @@ const ME_KNOWN_MS = 12 * 60 * 60_000
 /** How long a failure to say who they are is believed before asking again. */
 const ME_UNKNOWN_MS = 30 * 60_000
 export { WHOLE_EVERY_MS }
-
-const storedSource = trackerSourceSchema.omit({ refreshing: true }).extend({
-  /** When its last listing that read cleanly started: what a read of only what changed asks from (#318). */
-  listedAt: z.string().nullable().optional(),
-  /** When its last WHOLE listing that read cleanly started. */
-  wholeAt: z.string().nullable().optional(),
-  /** `readsKey` of what that listing read: a change of it makes the next listing whole. */
-  readsKey: z.string().optional(),
-})
-const heldBoardSchema = trackerBoardSchema.extend({
-  lists: z.array(z.string()).max(LIMITS.TRACKER_COLUMNS).optional(),
-  scope: z.array(z.string()).max(LIMITS.TRACKER_LABELS).optional(),
-  open: z.boolean().optional(),
-  closed: z.boolean().optional(),
-})
-const storedBoards = z.object({
-  /** `sourceKey` of the source these are the boards of. */
-  source: z.string(),
-  boards: z.array(heldBoardSchema).max(LIMITS.TRACKER_BOARDS),
-  /** Why the boards could not be read, in the sentence a person is told; null when they were. */
-  unreadable: z.string().max(LIMITS.REASON).nullable().default(null),
-})
-export type StoredBoards = z.infer<typeof storedBoards>
-/** A source's branch names, for an issue's related branches on a tracker that does not say them (GitLab). */
-const storedBranches = z.object({
-  /** `sourceKey` of the source these are the branches of. */
-  source: z.string(),
-  names: z.array(z.string().min(1).max(LIMITS.BRANCH)).max(BRANCH_PAGES * 100),
-})
-export type StoredBranches = z.infer<typeof storedBranches>
-const fileSchema = z.object({
-  version: z.literal(VERSION),
-  at: z.string().nullable(),
-  /** When the last whole-project read landed, for the schedule. */
-  fullAt: z.string().nullable().default(null),
-  sources: z.array(storedSource).max(LIMITS.TRACKER_SOURCES),
-  rows: z.array(trackerRowSchema).max(LIMITS.TRACKER_ROWS * 2),
-  /** Refs modules have asked about, so a whole read reads them again. */
-  asked: z.array(z.string().max(LIMITS.REF)).max(LIMITS.TRACKER_ROWS),
-  /** Refs somebody asked the detail of, so a read keeps it fresh. */
-  detailed: z.array(z.string().max(LIMITS.REF)).max(LIMITS.TRACKER_ROWS),
-  /** Identities the tracker said do not exist. */
-  notFound: z.array(z.string()).max(LIMITS.TRACKER_ROWS),
-  /** Each source's boards, as last read. Absent in a file from before boards: none known. */
-  boards: z.array(storedBoards).max(LIMITS.TRACKER_SOURCES).default([]),
-  /** Each GitLab source's branch names, as last read (2.19.0). Absent in an older file: none known. */
-  branches: z.array(storedBranches).max(LIMITS.TRACKER_SOURCES).default([]),
-})
-export type Stored = z.infer<typeof fileSchema>
 
 const empty = (): Stored => ({ version: VERSION, at: null, fullAt: null, sources: [], rows: [], asked: [], detailed: [], notFound: [], boards: [], branches: [] })
 
@@ -466,14 +414,6 @@ export function epicPlacesByRef(root: string): Map<string, EpicPlace[]> {
  * refs to answer beside the ones the epic names — what its parts hold.
  */
 export type Scope = { refs: string[] } | { epic: string; also?: readonly string[] } | { project: true }
-
-/**
- * Who a read is for, which the project's mode lets through or not (`Trackers.refusal`): the
- * person's press of Refresh all or Check, the schedule's tick, the one item somebody has open
- * (`looking`, read in any mode but off, rate-limited in `Trackers.#look`), or a module's or an
- * agent's refresh, which no mode reads for.
- */
-export type ReadBy = 'press' | 'schedule' | 'asked' | 'looking'
 
 /** The refs an epic scope covers: the epic's own, then `also` that it does not name. Null for no such epic. */
 function epicScopeRefs(root: string, scope: { epic: string; also?: readonly string[] }): string[] | null {

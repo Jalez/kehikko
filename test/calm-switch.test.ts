@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { Window } from 'happy-dom'
 
-import type { Framing } from '@/canvas/Frames.tsx'
+import type { Framing } from '@/host/framing.ts'
 import { arranged, FOLDED_ROWS, type Wished } from '@/host/columns.ts'
 import { CANVAS_ROWS } from '@/host/fit.ts'
 import {

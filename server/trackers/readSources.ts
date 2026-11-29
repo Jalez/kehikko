@@ -2,8 +2,7 @@ import { LIMITS, type TrackerDetailFacts, type TrackerRow } from 'kehikot-module
 import { UNKNOWN, type Adapter, type BoardsRead, type Probe, type Read } from './common.ts'
 import { checking, identity, rowIdentity } from './identity.ts'
 import { joinBoards } from './merge.ts'
-import { listHowFor, readAgain, type ListedBefore, type ReadPlan, type SourcePlan } from './readPlan.ts'
-import type { ReadBy } from './reading.ts'
+import { listHowFor, readAgain, type ListedBefore, type ReadBy, type ReadPlan, type SourcePlan } from './readPlan.ts'
 import { sourceKey, type Source } from './sources.ts'
 
 /**

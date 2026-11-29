@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { blockedBy, hostNeedsRestart, readCheckout, topLevels, update, type Checkout } from '../server/updates.ts'
+import { blockedBy, hostNeedsRestart, readCheckout, topLevels, update } from '../server/updates.ts'
+import type { Checkout } from '../server/updatePlaces.ts'
 
 /*
  * Catching a checkout up with GitHub — against real repositories, because what

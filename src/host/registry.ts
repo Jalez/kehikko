@@ -262,6 +262,16 @@ export interface HostDoor {
   agent: AgentAwareness
 }
 
+/** What one pinned container is doing. Mirrors `PinView` in `server/pins.ts`. */
+export interface PinView {
+  kehikko: number
+  module: string
+  version: string
+  state: 'waiting' | 'preparing' | 'starting' | 'ready' | 'failed' | 'blocked' | 'incompatible'
+  line: string
+  presence: Presence | null
+}
+
 export interface RegistryView {
   /** Which of the host's sweeps this reading is (`swept` in `server/server.ts`). Absent from an older host. */
   swept?: number
@@ -289,7 +299,7 @@ export interface RegistryView {
    */
   removed?: { id: string; name: string; at: number }[]
   /** What each container pinned to a version is doing — see `server/pins.ts`. Absent from an older host. */
-  pins?: import('./versions.ts').PinView[]
+  pins?: PinView[]
 }
 
 /**

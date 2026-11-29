@@ -100,8 +100,8 @@ describe('the layer of pages', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
-    const render = async (over: Partial<import('../src/canvas/Frames.tsx').Framing>) => {
-      const framing: import('../src/canvas/Frames.tsx').Framing = {
+    const render = async (over: Partial<import('../src/host/framing.ts').Framing>) => {
+      const framing: import('../src/host/framing.ts').Framing = {
         module,
         generation: 0,
         rect,

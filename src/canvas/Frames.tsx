@@ -1,12 +1,12 @@
-import type { FilterChoice, ModuleContext, ModuleScope } from 'kehikot-module-protocol'
+import type { ModuleContext } from 'kehikot-module-protocol'
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 
 import type { CanvasControls } from '@/host/ask.ts'
 import type { ConversationWatcher } from '@/host/conversation.ts'
 import type { EventBus } from '@/host/events.ts'
+import type { Framing } from '@/host/framing.ts'
 import type { Presses } from '@/host/presses.ts'
-import { revealHandlers, type Covers, type Reveals } from '@/host/reveal.ts'
-import type { FramedModule } from '@/host/registry.ts'
+import { revealHandlers, type Reveals } from '@/host/reveal.ts'
 import { ModuleFrame, type DocumentEvent } from './ModuleFrame.tsx'
 import { useRepaintOnUncover } from './repaint.ts'
 
@@ -79,62 +79,6 @@ import { useRepaintOnUncover } from './repaint.ts'
  *     open (`scopeKeeps` in `host/scope.ts`). Such a page is `away` like any
  *     other kept page, in whichever project is open.
  */
-
-export interface Rect {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-export interface Framing {
-  module: FramedModule
-  /**
-   * Counts the restarts the host has done to this module while its frame stayed
-   * mounted. In the key, so each one is a new document from the new server —
-   * see `restarted` in `host/standing.ts`.
-   */
-  generation: number
-  /** Where its container's body is, or `null` if that container is not on screen. */
-  rect: Rect | null
-  /** On the open canvas, greeted, and answering. Anything else is hidden. */
-  shown: boolean
-  /**
-   * Under the container's loading cover after a context change (protocol
-   * 2.84.0): not drawn and not pressable, but still told it is visible — it is
-   * drawing what it was asked for, and a page told it is hidden may wait.
-   */
-  veiled?: boolean
-  /** Its module is on no container of the open kehikko: kept, hidden, and not re-pointed. */
-  away: boolean
-  /** Whatever the host keeps for this module, carried into its greeting. */
-  state: string | null
-  /** Whether this container is pinned, and stops hearing about the canvas. */
-  pinned: boolean
-  /** What this kehikko has to say to this module, composed by the host. */
-  prompt: string | null
-  /**
-   * Which of the filters this module offered are chosen for this container.
-   *
-   * Reconciled against what the module is offering right now before it gets
-   * here — see `host/filters.ts` — so a module is never told about a group or
-   * an option it does not currently have.
-   */
-  filters: FilterChoice
-  /**
-   * What this container is told in `context.scope` (protocol 2.29.0): its
-   * scope, the person's pick or its module's default, and `project` on "All
-   * epics" for one at Epic or Part. See `scopeToTell` in `host/scope.ts`.
-   */
-  scope: ModuleScope
-  /**
-   * For a module that says `reveal: 'over'` (protocol 2.42.0), which of its
-   * container's rows reveal OVER its page in focus mode; `null` for one that is
-   * pushed. The page is told what they cover (`kehikot.covered`) and is never
-   * resized for them. See `host/reveal.ts`.
-   */
-  covers: Covers | null
-}
 
 export function Frames({
   framings,
