@@ -169,7 +169,7 @@ export class AutoUpdates {
 
   /**
    * A copy was moved back on its own outside this queue — the release put in place when its
-   * module stopped (`level` in `server.ts`): said beside the updates this made, and in the Inbox.
+   * module stopped (`level` in `supervisor/moduleUpdate.ts`): said beside the updates this made, and in the Inbox.
    */
   movedBack(id: string, name: string, from: string | null, to: string): void {
     this.#done(id, name, from, to)

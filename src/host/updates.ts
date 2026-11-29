@@ -256,7 +256,7 @@ export async function fetchModuleRelease(
     .parse(await response.json())
 }
 
-/** What the update came to for the module itself — `ModuleOutcome` in `server/server.ts`. */
+/** What the update came to for the module itself — `ModuleOutcome` in `server/supervisor/moduleUpdate.ts`. */
 const moduleOutcomeSchema = z.union([
   z.object({ ran: z.enum(['page', 'restarted', 'started', 'idle']) }),
   z.object({ ran: z.literal('stale'), why: z.string(), kept: z.boolean().optional() }),

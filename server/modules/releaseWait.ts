@@ -7,7 +7,7 @@ import type { Place, Reading } from './updatePlaces.ts'
  * ## What it used to cost
  *
  * Before an installed copy was started, the host brought it level with its
- * newest release (`level` in `server.ts`): `git ls-remote --tags` and, when a
+ * newest release (`level` in `supervisor/moduleUpdate.ts`): `git ls-remote --tags` and, when a
  * tag was new, a fetch. Measured on three modules from this machine, that is
  * 0.6–2.1 seconds of network per module, once per module per ten minutes —
  * which is every module on the first switch to a kehikko after the app
