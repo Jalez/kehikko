@@ -517,10 +517,11 @@ async function updateBySwap(place: Place, before: Checkout, signal: AbortSignal 
  * Whether the host's own server has to be restarted to run what was pulled.
  *
  * The page is served by Vite in dev mode and reloads itself when its files
- * change; the server is a bun process that read its code once, at start.
+ * change; the server is a bun process that read its code once, at start — its
+ * own, and `src/shared/`, which it runs too.
  */
 export function hostNeedsRestart(changed: readonly string[]): boolean {
   return changed.some(
-    (file) => file.startsWith('server/') || file === 'package.json' || file === 'bun.lock' || file === 'run.sh',
+    (file) => file.startsWith('server/') || file.startsWith('src/shared/') || file === 'package.json' || file === 'bun.lock' || file === 'run.sh',
   )
 }
