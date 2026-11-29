@@ -11,7 +11,7 @@ import {
   type Decision,
 } from '../src/host/autoUpdates.ts'
 import { compareReleases, isRelease, releaseVersion } from '../src/host/moduleReleases.ts'
-import type { Checkout, Reading } from './updates.ts'
+import type { Checkout, Reading } from './updatePlaces.ts'
 
 /**
  * "Keep modules up to date automatically": the switch, and the one thing that

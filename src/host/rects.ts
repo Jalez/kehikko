@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
-import type { Rect } from '@/canvas/Frames.tsx'
+import type { Rect } from './framing.ts'
 
 /**
  * Where each container's body is, in the canvas's own coordinates.

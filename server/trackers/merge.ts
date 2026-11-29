@@ -4,7 +4,7 @@ import { BRANCH_PAGES } from './gitlab.ts'
 import { identity, rowIdentity } from './identity.ts'
 import { detailCurrent } from './itemDetail.ts'
 import type { ReadPlan } from './readPlan.ts'
-import type { Stored, StoredBoards, StoredBranches } from './reading.ts'
+import type { Stored, StoredBoards, StoredBranches } from './stored.ts'
 import { sourceFor, sourceKey, type Source } from './sources.ts'
 import { inScope, READS_DEFAULT, readsKey } from '../../src/host/trackerReads.ts'
 

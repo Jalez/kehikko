@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 
-import type { Framing, Rect } from '@/canvas/Frames.tsx'
+import type { Framing, Rect } from './framing.ts'
 
 /**
  * Switching kehikko, or project, without the fidget.

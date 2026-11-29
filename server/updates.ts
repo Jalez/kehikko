@@ -5,20 +5,13 @@ import { whyOfFailure } from './gitAuth.ts'
 import { clearStaleLocks, lockNamedIn, lockSaid } from './gitLocks.ts'
 import type { Job } from './jobSteps.ts'
 import { streamed } from './versions.ts'
+import type { Checkout, Incoming, Place, Reading, Swapped, Unreadable } from './updatePlaces.ts'
 import { QUIET_ENV } from './quietEnv.ts'
 import { because } from './traffic.ts'
 import { adoptedReadyBuilt, buildBun, markInstalled, type Built } from './moduleBuilds.ts'
-/* Types only: moduleBundles.ts reads releases through moduleReleases.ts, which reaches back here. */
-import type { BundleDesk, Swapped } from './moduleBundles.ts'
+import { bundleRelease, isBundle } from './moduleBundles.ts'
 import { readBundleInfo } from 'kehikot-module-protocol/bundle'
-
-const isBundle = (dir: string): boolean => readBundleInfo(dir) !== null
-const bundleRelease = (dir: string): string | null => {
-  const info = readBundleInfo(dir)
-  return info ? `v${info.version}` : null
-}
-import { releasesNewestFirst, type ModuleRelease } from '../src/host/moduleReleases.ts'
-import type { WorksWith } from '../src/host/worksWith.ts'
+import { releasesNewestFirst } from '../src/host/moduleReleases.ts'
 
 /**
  * Whether the programs this host runs are behind what is on GitHub, and
@@ -51,102 +44,6 @@ import type { WorksWith } from '../src/host/worksWith.ts'
  * remote that wants a password fails and says so instead of hanging a server
  * that has no terminal to ask in.
  */
-
-export interface Incoming {
-  hash: string
-  subject: string
-}
-
-export interface Checkout {
-  /** `host`, or the module's registration id. What an update names. */
-  id: string
-  name: string
-  dir: string
-  /** Null when detached. */
-  branch: string | null
-  commit: string
-  /** Changes to tracked files. Untracked files are not counted. */
-  dirty: boolean
-  /**
-   * The only tracked change is `bun.lock`, which a plain `bun install` run by a
-   * `run.sh` rewrites when it re-resolves a git dependency. Nobody edited it,
-   * so an update resets it instead of refusing.
-   */
-  staleLock?: boolean
-  /** `origin/main`, or null when the branch tracks nothing. */
-  upstream: string | null
-  behind: number
-  ahead: number
-  /** The newest commits not yet here, at most `INCOMING_MAX`. */
-  incoming: Incoming[]
-  /** Why the remote could not be read just now, when it could not. */
-  fetchFailed: string | null
-  /**
-   * The automatic check compared the branch on the remote with what this checkout last fetched
-   * (`git ls-remote`), and the remote has moved — but this is a checkout somebody edits, so it was
-   * not fetched: Check now reads what is new. Absent when nothing is waiting, and from an older host.
-   */
-  waiting?: boolean
-  /** Why `update` would refuse, or null when it would go ahead. */
-  blocked: string | null
-  /**
-   * An installed module's releases (`moduleReleases.ts`): which one it is on,
-   * the newest, and the one an update moves it to. Absent for a checkout that
-   * is not an installed copy — the host's own, a module registered by hand —
-   * which follows its branch. When it is here and does not say `main`,
-   * `upstream` is the release tag an update moves to and `behind` counts the
-   * commits up to it.
-   */
-  release?: ModuleRelease
-}
-
-export interface Unreadable {
-  id: string
-  name: string
-  dir: string
-  error: string
-}
-
-export type Reading = Checkout | Unreadable
-
-export interface Place {
-  id: string
-  name: string
-  dir: string
-  /** For an installed module: what reads its releases over the checkout. See `moduleReleases.ts`. */
-  releases?: ReleaseFollower
-  /**
-   * For an installed module: builds the copy after an update moved it
-   * (`moduleBuilds.ts`). Never fatal: a build that does not finish leaves the
-   * module running from source. Absent for a checkout somebody edits.
-   */
-  build?(place: Place): Promise<Built>
-  /**
-   * For an installed module: where its ready-built bundles come from and go
-   * (`moduleBundles.ts`). An update prefers the target release's bundle; a
-   * copy that IS a bundle is read and updated through it, with no git.
-   */
-  bundles?: BundleDesk
-  /**
-   * For an installed bundle whose target release has no bundle: a git copy of
-   * that release made beside it (cloned, installed, built), to swap in the same
-   * way. Absent: such an update says why it waits.
-   */
-  gitCopy?(place: Place, tag: string, job: Job | null, signal?: AbortSignal): Promise<{ ok: true; dir: string } | { ok: false; why: string }>
-}
-
-/** Reads an installed copy's releases over what `readCheckout` found. `releaseFollower` in `moduleReleases.ts`. */
-export interface ReleaseFollower {
-  overlay(place: Place, checkout: Checkout, fetch: boolean): Promise<Checkout>
-  /** A copy just cloned: checked out at its newest release, when it has one. */
-  settle(place: Place): Promise<{ ok: true; tag: string | null } | { ok: false; why: string }>
-  /** The copy's own release tags, newest first: nothing asked of the remote. */
-  local?(place: Place): Promise<string[]>
-  /** Which Kehikot each of these releases works with, by tag. */
-  worksFor?(place: Place, tags: readonly string[]): Promise<Record<string, WorksWith>>
-  /** The person pressed "Step back" for this move (`back.ask`): it no longer waits for them. */
-  allow?(id: string, tag: string): void
-}
 
 /** A place as it is said: without the follower and the builder, which are not data. */
 function said(place: Place): Omit<Place, 'releases' | 'build' | 'bundles' | 'gitCopy'> {

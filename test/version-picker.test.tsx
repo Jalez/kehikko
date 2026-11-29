@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { VersionList, versionHint } from '../src/canvas/Versions.tsx'
-import type { Presence } from '../src/host/registry.ts'
+import type { PinView, Presence } from '../src/host/registry.ts'
 import { indicator, moduleRow, stateText, updateRows } from '../src/host/updateModel.ts'
 import { waiting, type Reading } from '../src/host/updates.ts'
-import { pinnedPresence, versionLabel, versionRows, type PinView, type VersionListing } from '../src/host/versions.ts'
+import { pinnedPresence, versionLabel, versionRows, type VersionListing } from '../src/host/versions.ts'
 
 const listing = (more: Partial<VersionListing> = {}): VersionListing => ({
   module: 'kehikot.notes',

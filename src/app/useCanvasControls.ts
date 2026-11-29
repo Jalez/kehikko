@@ -1,6 +1,6 @@
 import { useMemo, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type { ExpandResult, FilterChoice, SettingsOpenResult } from 'kehikot-module-protocol'
-import type { Framing } from '@/canvas/Frames.tsx'
+import type { Framing } from '@/host/framing.ts'
 import { handed, readersOn, opensOutside, type Addresses, type Asker, type Offer } from '@/host/address.ts'
 import type { CanvasControls, Filtered, Folded, GotoAnswer, GotoCall, Picked } from '@/host/ask.ts'
 import type { Canvas, Placement } from '@/host/canvases.ts'

@@ -2,7 +2,6 @@ import { readTrackerRef, type TrackerRow } from 'kehikot-module-protocol'
 import type { ListHow, Wanted } from './common.ts'
 import { checking, identity } from './identity.ts'
 import { detailCurrent } from './itemDetail.ts'
-import type { ReadBy } from './reading.ts'
 import { sourceFor, sourceKey, type Source } from './sources.ts'
 import { inScope, READS_DEFAULT, readsKey } from '../../src/host/trackerReads.ts'
 
@@ -51,6 +50,14 @@ export function planRead(sources: readonly Source[], refs: readonly string[], wh
   }
   return plan
 }
+
+/**
+ * Who a read is for, which the project's mode lets through or not (`Trackers.refusal`): the
+ * person's press of Refresh all or Check, the schedule's tick, the one item somebody has open
+ * (`looking`, read in any mode but off, rate-limited in `Trackers.#look`), or a module's or an
+ * agent's refresh, which no mode reads for.
+ */
+export type ReadBy = 'press' | 'schedule' | 'asked' | 'looking'
 
 /** What the reading held of a source's last listing: when it listed cleanly, whole or not, and what it read. */
 export interface ListedBefore {
