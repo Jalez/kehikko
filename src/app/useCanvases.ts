@@ -115,7 +115,7 @@ export function useCanvases({
         /* Read before the request, because the server wants it: on the first
            load after the epic moved off the kehikot, the kehikko this browser
            was last on is the best answer to "which epic was this project on".
-           See `hintSubject` in `server/canvases.ts`. */
+           See `hintSubject` in `server/projects/canvases.ts`. */
         const remembered = readOpen(window.localStorage)
         /* Joined: StrictMode runs this twice in development, and one read serves both. */
         const found = await hostRead('canvases:first', () => fetchCanvases(undefined, remembered), { keep: false })
@@ -136,7 +136,7 @@ export function useCanvases({
         /* A project's `kehikot.json` that would not read. Said in the header's error line,
            where the host's own line is, because the person who edited that
            file is the person looking at this page, and it stays until a load
-           finds the file reads again. See `server/kehikot.ts`. */
+           finds the file reads again. See `server/projects/kehikot.ts`. */
         if (found.trouble.length) setTrouble(found.trouble.join(' '))
       } catch (error) {
         if (cancelled) return

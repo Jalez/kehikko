@@ -5,10 +5,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { open as openDb } from '../server/canvases.ts'
-import { Inbox } from '../server/inbox.ts'
-import { inboxDesk } from '../server/inboxRoutes.ts'
-import { addProject } from '../server/projects.ts'
+import { open as openDb } from '../server/projects/canvases.ts'
+import { Inbox } from '../server/inbox/inbox.ts'
+import { inboxDesk } from '../server/inbox/inboxRoutes.ts'
+import { addProject } from '../server/projects/projects.ts'
 
 /*
  * The other projects in the page's Inbox:

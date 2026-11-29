@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { contextSchema, ignoresProjectFile, PROJECT_ID, projectFile, type ActivityItem } from 'kehikot-module-protocol'
 
-import { createCanvas, listCanvases, open } from '../server/canvases.ts'
-import { Inbox } from '../server/inbox.ts'
+import { createCanvas, listCanvases, open } from '../server/projects/canvases.ts'
+import { Inbox } from '../server/inbox/inbox.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { readProjectId, setIdentityLog } from '../server/base/projectIdentity.ts'
@@ -20,7 +20,7 @@ import {
   NOT_THIS_PROJECT,
   projectById,
   relinkProject,
-} from '../server/projects.ts'
+} from '../server/projects/projects.ts'
 import { Wakes } from '../server/wake.ts'
 import { byProject } from '../src/canvas/useInbox.ts'
 import { toWireContext } from '../src/host/context.ts'

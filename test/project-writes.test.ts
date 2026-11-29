@@ -19,8 +19,8 @@ const MAKES_FOLDERS = /\b(?:mkdirSync|cpSync|mkdir|mkdirp|ensureDir)\s*\(/
 
 /** `file: the line's code` → where it writes, which is never a project. */
 const MACHINE_LEVEL: Record<string, string> = {
-  'formerName.ts: mkdirSync(dirname(dest), { recursive: true })': 'the module registry (writeLike, registrations)',
-  'formerName.ts: cpSync(before, tmp, { recursive: true, force: true })':
+  'projects/formerName.ts: mkdirSync(dirname(dest), { recursive: true })': 'the module registry (writeLike, registrations)',
+  'projects/formerName.ts: cpSync(before, tmp, { recursive: true, force: true })':
     'a temporary folder inside .kehikot/host/, made by makeUnderRoot on the line above',
   'versionRuns.ts: mkdirSync(home, { recursive: true })': 'the versions directory',
   'versionRuns.ts: mkdirSync(join(this.#root, id), { recursive: true })': 'the versions directory',
@@ -33,14 +33,14 @@ const MACHINE_LEVEL: Record<string, string> = {
   'moduleBundles.ts: mkdirSync(incoming, { recursive: true })': 'a bundle being checked and unpacked, under the installed-modules directory (installsDir/.incoming)',
   'moduleBundles.ts: mkdirSync(landing, { recursive: true })': 'a bundle being checked and unpacked, under the installed-modules directory or beside a pinned version (versionsDir/<module>/.incoming)',
   'moduleBundles.ts: mkdirSync(previous, { recursive: true })': 'the version before an installed module, kept for rollback (installsDir/.previous)',
-  "canvases.ts: if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })": 'frame.sqlite',
+  "projects/canvases.ts: if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })": 'frame.sqlite',
   'officialSource.ts: mkdirSync(dirname(deps.cache), { recursive: true })': 'the official list cache',
   'appProtocols.ts: mkdirSync(dirname(deps.cache), { recursive: true })': 'the app version → protocol cache',
   'git/github.ts: mkdirSync(dirname(deps.file), { recursive: true })': 'the GitHub answers cache, in the machine directory (githubCacheFile)',
   'git/githubAccount.ts: mkdirSync(dirname(deps.file), { recursive: true })': "what Kehikot spent of its share of the person's GitHub limit, in the machine directory (githubAccountFile)",
   'myModules.ts: mkdirSync(dirname(file), { recursive: true })': 'the My modules list, in the machine directory',
   'chime.ts: mkdirSync(dir, { recursive: true })': "the person's own Inbox sounds, in the machine directory (soundsDir)",
-  'layouts.ts: mkdirSync(dir, { recursive: true })': "the person's own layouts, in the machine directory (layoutsDir)",
+  'projects/layouts.ts: mkdirSync(dir, { recursive: true })': "the person's own layouts, in the machine directory (layoutsDir)",
   'server.ts: mkdirSync(registry, { recursive: true })': 'the module registry',
   'skills.ts: mkdirSync(root, { recursive: true })': "Claude Code's skills directory (~/.claude/skills)",
   'skills.ts: mkdirSync(tmp)': "a temporary folder inside Claude Code's skills directory",

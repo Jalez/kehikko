@@ -16,7 +16,7 @@ import type { Place } from './jump.ts'
  * another project with the calm switch.
  *
  * Pins are this person's on this machine and span projects, so they live in
- * `frame.sqlite` (`server/pinnedPlaces.ts`), never in a project. Only the page
+ * `frame.sqlite` (`server/projects/pinnedPlaces.ts`), never in a project. Only the page
  * pins, unpins and orders them (`POST /host/pinned-places`, `PAGE_ONLY`); an
  * agent reads them in `my_place` and can `jump` to one when asked, and no
  * door tool changes them.

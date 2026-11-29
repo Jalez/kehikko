@@ -8,7 +8,7 @@ import { isKehikkoBound, isSkillName, LIMITS, skillPath, skillTextIssue, type Ev
 import { machineDir, modulesDir } from './base/machineDirs.ts'
 import { agentSays, boundSays, nameFromId, SKILL_STATUS_SAYS, type SkillRow, type SkillStatus } from '../src/shared/skills.ts'
 import { LOADED_SOMEWHERE, loadedWhere } from '../src/shared/providers.ts'
-import type { RouteTable } from './routes.ts'
+import type { RouteTable } from './base/routes.ts'
 
 /**
  * Agent skills a module offers (protocol 2.5.0), installed by the PERSON into

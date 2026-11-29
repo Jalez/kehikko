@@ -93,7 +93,7 @@ export async function addProject(path: string, name?: string): Promise<Project> 
  *
  * `path` is what the person walked to and is sent back verbatim; the server
  * resolves it, contains it, and refuses it if it leaves the roots. The page
- * never decides where it may look — see the four rules in `server/folders.ts`.
+ * never decides where it may look — see the four rules in `server/projects/folders.ts`.
  */
 export async function fetchFolders(path: string | null, signal?: AbortSignal): Promise<Listing> {
   const where = path ? `?path=${encodeURIComponent(path)}` : ''
@@ -214,7 +214,7 @@ export async function refreshTracker(project: number): Promise<TrackerRefreshRes
  *
  * The body is the protocol's own `parts.set`, so the picker asks for exactly
  * what a module may ask for and is answered by the same writer (`editParts`
- * in `server/holdings.ts`). The answer is the protocol's result — `changed`,
+ * in `server/projects/holdings.ts`). The answer is the protocol's result — `changed`,
  * `unchanged`, `declined` with a sentence, `no-such-part` — and the epic's
  * row as the server now reads it, which the caller puts in place of the one
  * it has rather than patching in what it sent, for `retitleEpic`'s reason.
@@ -238,7 +238,7 @@ export async function editParts(project: number, epic: string, edit: PartsEdit):
  * `kehikot.context.epic`, and the modules key their own material by it — a
  * record in `journeys.json`, a file per epic in `checklist/`, a whole directory
  * under `paper/`. Changing that is a migration across programs this host cannot
- * see inside, and `retitleEpic` in `server/holdings.ts` says at length why it
+ * see inside, and `retitleEpic` in `server/projects/holdings.ts` says at length why it
  * is deliberately not offered.
  *
  * The epic comes back as the server re-read it, so a caller replaces its row
@@ -287,7 +287,7 @@ export async function createEpic(
 
 /**
  * Delete one epic's file from a project. What modules filed under its slug
- * stays — see `deleteEpic` in `server/holdings.ts`.
+ * stays — see `deleteEpic` in `server/projects/holdings.ts`.
  */
 export async function deleteEpic(project: number, slug: string): Promise<void> {
   const response = await fetch('/host/epics', {

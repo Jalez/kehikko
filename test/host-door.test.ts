@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { agentKnows, awarenessOf, scopeOf } from '../server/agents.ts'
-import { HOST_ID } from '../server/kehikot.ts'
+import { HOST_ID } from '../server/projects/kehikot.ts'
 import { addArgs, connect, hostDoor, repoint, serverName, type Runner } from '../server/register.ts'
 
 /**

@@ -7,7 +7,7 @@ import { Presses } from '../src/host/presses.ts'
 const unwalked = () => Promise.resolve({ found: false, why: '' })
 /** Nor presses an item of its header. */
 const unpressed = () => Promise.resolve({ ok: false, why: '' })
-import { createCanvas, editCanvas, listCanvases, open } from '../server/canvases.ts'
+import { createCanvas, editCanvas, listCanvases, open } from '../server/projects/canvases.ts'
 
 /**
  * The host's half of the refresh contract, which is two things and neither is

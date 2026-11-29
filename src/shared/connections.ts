@@ -34,7 +34,7 @@ import { asRead, loadsSkillsHere, providesHere, type ReadManifest } from './prov
  *
  * The person may turn a connection off (`off`), or say a consumer takes one kind only from some
  * providers (`only`). Both are the kehikko's, kept in `kehikot.json` with its arrangement
- * (`server/kehikot.ts`), and travel with the project. `delivered` is the one rule every
+ * (`server/projects/kehikot.ts`), and travel with the project. `delivered` is the one rule every
  * enforcement asks; an off connection behaves as if its provider were not on the kehikko.
  */
 

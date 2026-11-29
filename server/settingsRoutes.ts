@@ -4,9 +4,9 @@ import { AGENT_SETUP_CARRIED_PATH, LIMITS, SETTINGS_PASS_PATH } from 'kehikot-mo
 import { carriedValues, isSetupKey, refreshChoice, type SetupDeps } from './agentSetup.ts'
 import type { moduleSettingsDesk } from './moduleSettings.ts'
 import type { PersonGrants } from './personGrants.ts'
-import { projectById } from './projects.ts'
-import { json, moduleIn, routes, type Desk, type RouteTable } from './routes.ts'
-import type { storageDesk } from './storage.ts'
+import { projectById } from './projects/projects.ts'
+import { json, moduleIn, routes, type Desk, type RouteTable } from './base/routes.ts'
+import type { storageDesk } from './projects/storage.ts'
 
 /**
  * The storage overview and a module's settings:

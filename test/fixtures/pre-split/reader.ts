@@ -1,6 +1,6 @@
 /*
  * The reader of `kehikot.json` in every host before the layout was split from
- * the view (`server/view.ts`) — copied from `server/kehikot.ts` as it was, and
+ * the view (`server/projects/view.ts`) — copied from `server/projects/kehikot.ts` as it was, and
  * kept here frozen. `test/view.test.ts` hands it what this host writes now: an
  * older Kehikot on a teammate's machine must still read the file, or the
  * layout stops travelling to everybody who has not updated.

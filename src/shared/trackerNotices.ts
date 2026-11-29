@@ -13,7 +13,7 @@ import {
  * about — approved, changes requested, their review asked for, somebody else
  * commented, merged, closed, reopened, new commits on a change they review —
  * told in the Inbox as the host's own items. Pure, shared by the page (the
- * Settings section's words) and the server (`server/trackerNotices.ts`, which
+ * Settings section's words) and the server (`server/inbox/trackerNotices.ts`, which
  * keeps the last-seen facts and reports the list).
  *
  * ## One item per ref, not one per event

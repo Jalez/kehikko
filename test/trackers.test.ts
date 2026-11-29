@@ -6,11 +6,11 @@ import { LIMITS, methodResults, trackerReadingResult, type TrackerRow, type Trac
 import { dispositionOf, facetsOf } from 'kehikot-module-protocol/facets'
 
 import { answer, answerCall } from '../server/answers.ts'
-import { createCanvas, open } from '../server/canvases.ts'
+import { createCanvas, open } from '../server/projects/canvases.ts'
 import type { Ran, Runner } from '../server/git/feedback.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
-import { addProject, forgetProject } from '../server/projects.ts'
+import { addProject, forgetProject } from '../server/projects/projects.ts'
 import type { Adapter, Wanted } from '../server/trackers/common.ts'
 import { githubAdapter } from '../server/trackers/github.ts'
 import { BATCH, contributedIssues, declaredIssues, detailQuery, gitlabAdapter, refsQuery } from '../server/trackers/gitlab.ts'
@@ -828,7 +828,7 @@ describe('a project removed from the list', () => {
 
   test('the route that removes a project tells the reading, and the watch, after it is forgotten', () => {
     /* `DELETE /host/projects` is `forget` in the projects desk. */
-    const desk = readFileSync(join(import.meta.dir, '..', 'server', 'projectRoutes.ts'), 'utf8')
+    const desk = readFileSync(join(import.meta.dir, '..', 'server', 'projects', 'projectRoutes.ts'), 'utf8')
     expect(desk).toContain("forget: { method: 'DELETE', path: '/host/projects' }")
     const route = desk.indexOf('    forget: async (request) => {')
     expect(route).toBeGreaterThan(-1)

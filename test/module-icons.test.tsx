@@ -3,7 +3,7 @@ import { BRAND_MODULE_ICONS, LUCIDE_MODULE_ICONS, MODULE_ICONS, isModuleIcon } f
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import listed from '../modules.json'
-import { namedByLists } from '../server/known.ts'
+import { namedByLists } from '../server/projects/known.ts'
 import { readOfficial } from '../server/official.ts'
 import { BRAND_MARKS } from '../src/canvas/brandMarks.ts'
 import { KEHIKOT_ITSELF, LUCIDE_DRAWN, ModuleIcon, iconOfModule, setListedIcons, setRegisteredIcons } from '../src/canvas/ModuleIcon.tsx'

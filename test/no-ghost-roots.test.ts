@@ -48,21 +48,21 @@ afterAll(() => {
   watched = null
 })
 
-const { open } = await import('../server/canvases.ts')
+const { open } = await import('../server/projects/canvases.ts')
 const { recordDataVersion } = await import('../server/base/dataVersions.ts')
-const { setDisposition } = await import('../server/dispositions.ts')
-const { createEpic, editParts, retitleEpic } = await import('../server/holdings.ts')
-const { keep, syncEvery, syncProject } = await import('../server/kehikot.ts')
-const { forgetFormerName } = await import('../server/formerName.ts')
+const { setDisposition } = await import('../server/projects/dispositions.ts')
+const { createEpic, editParts, retitleEpic } = await import('../server/projects/holdings.ts')
+const { keep, syncEvery, syncProject } = await import('../server/projects/kehikot.ts')
+const { forgetFormerName } = await import('../server/projects/formerName.ts')
 const { migrateHostData } = await import('../server/base/hostData.ts')
 const { isGhost, makeUnderRoot, MISSING_SAID, projectRootExists, resetMissingSaid, setMissingLog, setRecordedFolders } = await import('../server/base/projectRoot.ts')
 const { readProjectId, setIdentityLog } = await import('../server/base/projectIdentity.ts')
-const { addProject, adopt, followProjects, identifyAll, isProjectAnswer, knowFolders, listProjects, locateProject, projectById, shareKehikot } = await import('../server/projects.ts')
+const { addProject, adopt, followProjects, identifyAll, isProjectAnswer, knowFolders, listProjects, locateProject, projectById, shareKehikot } = await import('../server/projects/projects.ts')
 const { coreFoundation, setBookmarks } = await import('../server/base/bookmarks.ts')
 const { editTrackers } = await import('../server/trackers/edit.ts')
 const { Trackers } = await import('../server/trackers/reading.ts')
-const { ContentWatch, Contents } = await import('../server/content.ts')
-const { Inbox } = await import('../server/inbox.ts')
+const { ContentWatch, Contents } = await import('../server/projects/content.ts')
+const { Inbox } = await import('../server/inbox/inbox.ts')
 
 let scratch: string
 let root: string

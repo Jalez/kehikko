@@ -9,7 +9,7 @@ import { JOURNEYS_MODULE, loadsSkills, providesOf, type ProvidingManifest } from
  * say so, and each is read as saying it while its manifest is from before 2.21.0 and says nothing:
  *
  * - **Journeys** provides an epic's steps: this host reads its old file as a steps provider until it
- *   publishes a `steps.json` (`server/plans.ts`).
+ *   publishes a `steps.json` (`server/projects/plans.ts`).
  * - **Claude** runs agent sessions and loads the kehikko-bound skills into them.
  *
  * Both go when those modules declare it themselves, and from the table in protocol 3.0. Nothing else

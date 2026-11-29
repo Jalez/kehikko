@@ -5,12 +5,12 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { epicPartsOf, spaceWithin, type SpaceNode } from 'kehikot-module-protocol'
 
-import { open as openDb, readSubject, setSubject, spaceOfSubject } from '../server/canvases.ts'
+import { open as openDb, readSubject, setSubject, spaceOfSubject } from '../server/projects/canvases.ts'
 import { epicsDir, hostPath } from '../server/base/hostData.ts'
-import { listEpics } from '../server/holdings.ts'
-import { addProject } from '../server/projects.ts'
-import { SPACES_BACKUP, editSpaces, migrateSpaces, readSpacesFile, spaceEditIn, spaceTree } from '../server/spaces.ts'
-import { parseView, serializeView } from '../server/view.ts'
+import { listEpics } from '../server/projects/holdings.ts'
+import { addProject } from '../server/projects/projects.ts'
+import { SPACES_BACKUP, editSpaces, migrateSpaces, readSpacesFile, spaceEditIn, spaceTree } from '../server/projects/spaces.ts'
+import { parseView, serializeView } from '../server/projects/view.ts'
 import { toWireContext } from '../src/host/context.ts'
 import { edited } from '../src/shared/subject.ts'
 import { spaceHere, standIn } from '../src/shared/spaces.ts'
@@ -262,7 +262,7 @@ describe('what a module is told', () => {
 
 describe('places and jumps carry a space', () => {
   test('a record’s space is kept only while it agrees with its epic and parts', async () => {
-    const { spaceOfRecord } = await import('../server/doorPlaces.ts')
+    const { spaceOfRecord } = await import('../server/messages/doorPlaces.ts')
     expect(spaceOfRecord({ epic: 'auth', parts: ['login'], space: ['auth', 'login', 'errors'] })).toEqual(['auth', 'login', 'errors'])
     /* An older module moved the conversation and kept only epic and parts: the space follows them. */
     expect(spaceOfRecord({ epic: 'auth', parts: ['signup'], space: ['auth', 'login', 'errors'] })).toEqual(['auth', 'signup'])
@@ -285,7 +285,7 @@ describe('places and jumps carry a space', () => {
 
 describe('at the host’s door', () => {
   async function standing() {
-    const { createCanvas } = await import('../server/canvases.ts')
+    const { createCanvas } = await import('../server/projects/canvases.ts')
     const { Openness } = await import('../server/open.ts')
     const { call } = await import('../server/mcp/mcp.ts')
     const db = openDb(':memory:')
@@ -337,7 +337,7 @@ describe('at the host’s door', () => {
     const { call, door, kehikko } = await standing()
     await call('create_epic', { kehikko, title: 'Billing' }, door)
     await call('set_parts', { kehikko, epic: 'billing', add: { name: 'Invoices' } }, door)
-    const dir = (await import('../server/projects.ts')).projectById(door.db, 1)!.path
+    const dir = (await import('../server/projects/projects.ts')).projectById(door.db, 1)!.path
     expect(ids(spaceTree(dir))).toContainEqual(['billing', [['invoices', []]]])
   })
 })

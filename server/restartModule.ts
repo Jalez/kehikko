@@ -1,6 +1,6 @@
 import type { Runnable, Startable } from './launch.ts'
 import type { Registration } from './registrations.ts'
-import { at, type RouteTable } from './routes.ts'
+import { at, type RouteTable } from './base/routes.ts'
 
 /**
  * "Restart module": a row of every container's Container menu, drawn by the host.

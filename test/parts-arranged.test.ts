@@ -5,8 +5,8 @@ import { afterAll, describe, expect, test } from 'bun:test'
 
 import { CONTENT_HOST, JOURNEYS_FILE, JOURNEYS_MODULE, moduleFile, partsOf as protocolPartsOf, slugFrom as protocolSlugFrom } from 'kehikot-module-protocol'
 
-import { Contents } from '../server/content.ts'
-import { listEpics } from '../server/holdings.ts'
+import { Contents } from '../server/projects/content.ts'
+import { listEpics } from '../server/projects/holdings.ts'
 import { epicsDir } from '../server/base/hostData.ts'
 import { slugFrom as epicSlugFrom } from '../src/shared/epics.ts'
 import { focusSaid, goneSaid, partsOf, partsOnWire, pickedIn, slugFrom, unpicked } from '../src/shared/parts.ts'

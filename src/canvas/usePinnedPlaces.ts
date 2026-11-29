@@ -31,7 +31,7 @@ export interface PinnedDeps {
 /**
  * The pinned places: read once, again when the menu opens and when the window
  * comes back to the front, and changed only by the person's presses (and
- * Alt+Shift+P). The store is the server's (`server/pinnedPlaces.ts`); the page
+ * Alt+Shift+P). The store is the server's (`server/projects/pinnedPlaces.ts`); the page
  * holds the last answer and nothing else.
  */
 export function usePinnedPlaces(deps: PinnedDeps): PinnedView {

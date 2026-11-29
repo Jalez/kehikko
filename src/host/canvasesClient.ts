@@ -37,7 +37,7 @@ export async function fetchCanvases(
   /**
    * Which kehikko this browser remembers having open, for the server's one-time
    * move of the epic off the kehikot and onto the project — see `hintSubject`
-   * in `server/canvases.ts`. Only this page knows it; after the first load the
+   * in `server/projects/canvases.ts`. Only this page knows it; after the first load the
    * server ignores it.
    */
   remembered: number | null = null,
@@ -51,7 +51,7 @@ export async function fetchCanvases(
       canvases: z.array(canvasSchema),
       projects: z.array(projectSchema).default([]),
       /* Sentences about a project's `kehikot.json` that would not read — see
-         `server/kehikot.ts`. Defaulted, so an older server still answers. */
+         `server/projects/kehikot.ts`. Defaulted, so an older server still answers. */
       trouble: z.array(z.string()).default([]),
       /* What each project is about. Defaulted, so an older server — whose
          epics were on its kehikot — still answers, with every project about

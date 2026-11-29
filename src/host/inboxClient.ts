@@ -5,7 +5,7 @@ import type { Entry, LogRow, NoticeLine, Scope } from '../shared/inbox.ts'
 import type { NoticeLink } from '../shared/trackerNotices.ts'
 
 /**
- * The page's side of the Inbox routes (`server/inboxRoutes.ts`). Every call
+ * The page's side of the Inbox routes (`server/inbox/inboxRoutes.ts`). Every call
  * answers `null` when the server could not be reached or refused: the page
  * keeps what it has, and the next wake or reopening of the stream reads again.
  */

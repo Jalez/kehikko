@@ -1,4 +1,4 @@
-import { at, type RouteTable } from './routes.ts'
+import { at, type RouteTable } from './base/routes.ts'
 
 /**
  * Whether the person is arranging a kehikko right now: a hand on a container's grip or corner, or

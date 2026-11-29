@@ -7,7 +7,7 @@ import { JOURNEYS_FILE, JOURNEYS_MODULE, moduleFile, planOfJourney, stepsOf, jou
 import { readJourneys } from 'kehikot-module-protocol/serve'
 
 import { answer } from '../server/answers.ts'
-import { createEpic, deleteEpic, listEpics, readEpic, readSteps, readStepsSaid, retitleEpic } from '../server/holdings.ts'
+import { createEpic, deleteEpic, listEpics, readEpic, readSteps, readStepsSaid, retitleEpic } from '../server/projects/holdings.ts'
 import { epicsDir } from '../server/base/hostData.ts'
 import { allEpicRefs, epicRefs, refsInEpic } from '../server/trackers/reading.ts'
 import { partsOf } from '../src/shared/parts.ts'
@@ -16,7 +16,7 @@ import { partsOf } from '../src/shared/parts.ts'
  * One reader.
  *
  * Everything this host says about an epic's steps, its groups and the
- * references it names comes out of `readEpic` in `server/holdings.ts`. This
+ * references it names comes out of `readEpic` in `server/projects/holdings.ts`. This
  * file holds it to that, from two sides.
  *
  * The first half compares the ANSWERS to each other rather than to the file:
@@ -480,12 +480,12 @@ describe('only one file opens an epic', () => {
      `readEpic`, or add the file here with what it does instead. */
   const NAMES_THE_DIRECTORY: Record<string, string> = {
     'server/base/hostData.ts': 'spells the path, and moves a legacy directory into place',
-    'server/holdings.ts': 'the one reader; and creates, retitles and deletes the file',
-    'server/projects.ts': 'asks whether the directory exists',
-    'server/folders.ts': 'asks whether the directory exists',
-    'server/content.ts': 'watches the directory for changes; reads no epic',
+    'server/projects/holdings.ts': 'the one reader; and creates, retitles and deletes the file',
+    'server/projects/projects.ts': 'asks whether the directory exists',
+    'server/projects/folders.ts': 'asks whether the directory exists',
+    'server/projects/content.ts': 'watches the directory for changes; reads no epic',
     'server/server.ts': 'names one file to the content watch after writing it; reads no epic',
-    'server/spaces.ts': 'lists the epic files to copy them aside once, before the first spaces.json; reads no epic',
+    'server/projects/spaces.ts': 'lists the epic files to copy them aside once, before the first spaces.json; reads no epic',
   }
 
   function sources(dir: string): string[] {
@@ -512,11 +512,11 @@ describe('only one file opens an epic', () => {
        titles a pinned place is labelled with and whether its epic is still there; a file that parses an
        epic's JSON without it is not, and the check above is what finds that one. */
     const importing = sources(join(HERE, 'server'))
-      .filter((path) => /import \{[^}]*\b(readEpic|readSteps|listEpics)\b[^}]*\} from '(?:\.\.?\/)+holdings\.ts'/.test(readFileSync(path, 'utf8')))
+      .filter((path) => /import \{[^}]*\b(readEpic|readSteps|listEpics)\b[^}]*\} from '(?:\.\.?\/)+(?:\w+\/)*holdings\.ts'/.test(readFileSync(path, 'utf8')))
       .map((path) => relative(HERE, path))
       .sort()
     /* `spaces.ts` lists the epics (titles and parts) as the top two levels of the tree of spaces. */
-    expect(importing).toEqual(['server/answers.ts', 'server/inboxText.ts', 'server/mcp/tools/jump.ts', 'server/pinnedPlaces.ts', 'server/server.ts', 'server/spaces.ts', 'server/trackers/reading.ts'])
+    expect(importing).toEqual(['server/answers.ts', 'server/inbox/inboxText.ts', 'server/mcp/tools/jump.ts', 'server/projects/pinnedPlaces.ts', 'server/projects/spaces.ts', 'server/server.ts', 'server/trackers/reading.ts'])
   })
 
   test('and only the reader opens the Journeys module’s file, through the protocol', () => {
@@ -527,11 +527,11 @@ describe('only one file opens an epic', () => {
       .filter((path) => /\b(readJourneys?|journeyIn)\(/.test(readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')))
       .map((path) => relative(HERE, path))
       .sort()
-    /* And `server/plans.ts`, which reads it as the steps provider it was before
+    /* And `server/projects/plans.ts`, which reads it as the steps provider it was before
        protocol 2.21.0, until Journeys publishes a `steps.json`. */
-    expect(opening).toEqual(['server/holdings.ts', 'server/plans.ts'])
+    expect(opening).toEqual(['server/projects/holdings.ts', 'server/projects/plans.ts'])
     /* And it spells neither the folder nor the file: the protocol does. */
-    const holdings = readFileSync(join(HERE, 'server/holdings.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
+    const holdings = readFileSync(join(HERE, 'server/projects/holdings.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
     expect(holdings).not.toContain('journeys.json')
     expect(holdings).not.toMatch(/['"`]journeys['"`]/)
   })

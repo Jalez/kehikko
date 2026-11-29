@@ -1,4 +1,4 @@
-import { activityRowsFor, earlierLines } from '../../inboxText.ts'
+import { activityRowsFor, earlierLines } from '../../inbox/inboxText.ts'
 import { canvasText } from '../canvasText.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'

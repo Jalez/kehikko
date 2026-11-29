@@ -269,7 +269,7 @@ export interface WireExtras {
    * The open project's dispositions: people's marks on why refs closed. Per
    * project rather than per canvas — a verdict on a ref is about the work — and
    * only the marks; what a tracker implies is derived on each module's side.
-   * See `server/dispositions.ts`.
+   * See `server/projects/dispositions.ts`.
    */
   dispositions?: readonly Disposition[]
   /**
@@ -282,7 +282,7 @@ export interface WireExtras {
    * What has changed in the material kept for the open project's epics: the
    * last change per source and epic, as the server last said it. Per project,
    * like the tracker signal, and like it only the signal — a module re-reads
-   * the material itself. See `server/content.ts`.
+   * the material itself. See `server/projects/content.ts`.
    */
   content?: readonly ContentChange[]
   /**
@@ -298,7 +298,7 @@ export interface WireExtras {
    * to a list that will not parse.
    *
    * No kehikko is consulted for it, here or anywhere: see `Subject` in
-   * `server/canvases.ts`.
+   * `server/projects/canvases.ts`.
    */
   parts?: readonly EpicPart[]
   /**

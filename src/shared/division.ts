@@ -37,7 +37,7 @@ export const ANSWERED_BY_THE_SERVER = [
   /* A verdict on why a ref closed, written into the project's folder — which
      only the server can name, from the project id the page relays. The page
      hears about it afterwards the way it hears about an agent's write: a wake,
-     and a re-read. See `server/dispositions.ts`. */
+     and a re-read. See `server/projects/dispositions.ts`. */
   'disposition.set',
   /* The shared tracker reading. The server holds the person's CLIs and the
      project's reading, and `tracker.refresh` waits on a tracker, which only a
@@ -49,13 +49,13 @@ export const ANSWERED_BY_THE_SERVER = [
   /* A module saying its own material changed. The server keeps who changed
      what per project and tells every page standing in it — the asking page
      included, which hears it the way it hears an agent's write. See
-     `server/content.ts`. */
+     `server/projects/content.ts`. */
   'content.changed',
   /* One edit of an epic's list of parts: a write into the epic's own file in
      the project's folder, which only the server can name — the same reason
      `disposition.set` is here. The page hears of it as it hears of any write
      to an epic: `context.content` moves and the epics are read again. See
-     `editParts` in `server/holdings.ts`. */
+     `editParts` in `server/projects/holdings.ts`. */
   'parts.set',
   /* The record of traffic (protocol 2.20.0) is this process's: it is what
      made and received the calls. See `server/base/traffic.ts`. */
@@ -64,35 +64,35 @@ export const ANSWERED_BY_THE_SERVER = [
   /* An epic's parts and the project's dispositions by name (protocol 2.21.0):
      what the page is handed in `context.parts` and `context.dispositions`,
      read from the same files, for a module's server, which has no frame. See
-     `readParts` in `server/holdings.ts` and `server/dispositions.ts`. */
+     `readParts` in `server/projects/holdings.ts` and `server/projects/dispositions.ts`. */
   'parts.get',
   'dispositions.get',
   /* Messages between agent sessions (protocol 2.41.0): the record is the
-     server's (`server/agentMessages.ts`), and a module's SERVER asks them for a
-     session its token names (`server/messageRoutes.ts`). A page has no session:
+     server's (`server/messages/agentMessages.ts`), and a module's SERVER asks them for a
+     session its token names (`server/messages/messageRoutes.ts`). A page has no session:
      `answer` declines them there. */
   'messages.send',
   'messages.read',
   /* Protocol 2.50.0: a module's page reads what is addressed to it and posts
      in its own name. The record is the server's; `/host/call` hands both to
-     `server/messageRoutes.ts` (`pageAnswer`) before `answer` is reached. */
+     `server/messages/messageRoutes.ts` (`pageAnswer`) before `answer` is reached. */
   'messages.mine',
   'messages.post',
   /* Protocol 2.54.0: a module's SERVER tells the one session whose token asked
-     it how that came out (`notify` in `server/messageRoutes.ts`). A page has no
+     it how that came out (`notify` in `server/messages/messageRoutes.ts`). A page has no
      asker's token: `answer` declines it there. */
   'messages.notify',
   /* Protocol 2.75.0: a module's SERVER tells every session at a place its own
-     news (`tell` in `server/messageRoutes.ts`), at most one a minute to each
+     news (`tell` in `server/messages/messageRoutes.ts`), at most one a minute to each
      session, the rest merged. A page has no project to name: `answer`
      declines it there. */
   'messages.tell',
   /* Protocol 2.76.0: the projects the asking module keeps its folder in,
      from the person's list in the server's database. See
-     `server/projectsMine.ts`. */
+     `server/projects/projectsMine.ts`. */
   'projects.mine',
   /* Protocol 2.81.0: a module's SERVER tells one session found by its own id
-     (`notifySession` in `server/messageRoutes.ts`). A page watches nothing:
+     (`notifySession` in `server/messages/messageRoutes.ts`). A page watches nothing:
      `answer` declines it there. */
   'messages.notifySession',
   /* Protocol 2.81.0: who provides a service here, from the last sweep's

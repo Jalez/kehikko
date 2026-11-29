@@ -115,7 +115,7 @@ export const DROP_GRACE_MS = 6000
 
 /**
  * The Inbox as the page holds it: a replica of the server's record of the
- * open project (`server/inbox.ts`), kept in step by posting each module's list
+ * open project (`server/inbox/inbox.ts`), kept in step by posting each module's list
  * and by the server's word that something changed.
  *
  * What a module reports goes to the server, which owns the timeline (the same

@@ -52,7 +52,7 @@ import type { Answer } from './conversation.ts'
 
 /**
  * The person's Inbox, answered to a module's PAGE (protocol 2.79.0, `inbox:person`): the record is
- * the server's (`server/inbox.ts`), the page holds the latest of it (`useInbox`), and this is the
+ * the server's (`server/inbox/inbox.ts`), the page holds the latest of it (`useInbox`), and this is the
  * one place a frame's `inbox.*` call is turned into what the page already does for the person —
  * read, see, dismiss, forget, answer, go, mute.
  *

@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import { createCanvas, editCanvas, listCanvases, open, type Placement } from '../server/canvases.ts'
+import { createCanvas, editCanvas, listCanvases, open, type Placement } from '../server/projects/canvases.ts'
 import { call, mcp, type Door, type Sighting } from '../server/mcp/mcp.ts'
-import type { Here } from '../server/doorPlaces.ts'
+import type { Here } from '../server/messages/doorPlaces.ts'
 import { Openness } from '../server/open.ts'
-import { addProject, listProjects, type Project } from '../server/projects.ts'
-import { spaceTree } from '../server/spaces.ts'
+import { addProject, listProjects, type Project } from '../server/projects/projects.ts'
+import { spaceTree } from '../server/projects/spaces.ts'
 
 /*
  * Every tool at the kehikko door reaches any project the host knows, whichever one is on screen and with

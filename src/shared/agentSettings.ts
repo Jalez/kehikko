@@ -468,11 +468,11 @@ export interface SettingsAnswer {
   github?: { share: number }
   /** The Inbox chime (`server/chime.ts`). Absent from an older host. */
   chime?: ChimeSettings
-  /** "Show notification colour and number" on the bar's Inbox count (`server/inboxCount.ts`). Absent from an older host. */
+  /** "Show notification colour and number" on the bar's Inbox count (`server/inbox/inboxCount.ts`). Absent from an older host. */
   inbox?: { colour: boolean }
-  /** How the project, epic and kehikko pickers are ordered (`server/pickerOrder.ts`). Absent from an older host. */
+  /** How the project, epic and kehikko pickers are ordered (`server/projects/pickerOrder.ts`). Absent from an older host. */
   picker?: PickerSorts
-  /** When each place was last visited (`server/pickerOrder.ts`), read with the settings so the pickers need no request of their own at start-up. Absent from an older host. */
+  /** When each place was last visited (`server/projects/pickerOrder.ts`), read with the settings so the pickers need no request of their own at start-up. Absent from an older host. */
   visits?: Visits
   /** Settings › Appearance (`server/appearance.ts`), and whether this machine has a row yet. Absent from an older host. */
   appearance?: AppearanceAnswer

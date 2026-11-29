@@ -1,7 +1,7 @@
 import { PACKAGE_VERSION } from 'kehikot-module-protocol'
 
 import { releaseForAgents } from '../../../src/shared/moduleReleases.ts'
-import type { Canvas } from '../../canvases.ts'
+import type { Canvas } from '../../projects/canvases.ts'
 import type { VersionListing } from '../../pins.ts'
 import { MAX_ID } from '../bounds.ts'
 import type { Door } from '../door.ts'

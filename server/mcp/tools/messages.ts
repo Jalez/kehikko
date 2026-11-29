@@ -1,4 +1,4 @@
-import { answerDoorMessage, doorMessageTools } from '../../doorMessages.ts'
+import { answerDoorMessage, doorMessageTools } from '../../messages/doorMessages.ts'
 import { doorTool } from '../tool.ts'
 
 /**

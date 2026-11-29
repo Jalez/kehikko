@@ -6,7 +6,7 @@ import { happenings, namesSaid, type Happening, type QuietBot, type Seen } from 
  * Tracker news to agents: what somebody other than the person did on an issue
  * or change that belongs to an epic, told to the agent sessions working at that
  * epic — on any of its kehikot — as the host's own message. Pure: the server
- * (`server/trackerNotices.ts`) finds the news in the same comparison of two
+ * (`server/inbox/trackerNotices.ts`) finds the news in the same comparison of two
  * readings the Inbox's tracker notices come from, and sends it through the
  * same delivery as a module's news to a place (`AgentMessages.tell`): at most
  * one message from it a minute per session, the rest merged, an hourly cap,
@@ -30,7 +30,7 @@ import { happenings, namesSaid, type Happening, type QuietBot, type Seen } from 
  * Stamped `TRACKER_NEWS_FROM`: the host's reading of the trackers, not a module.
  * A session reads it under the marker `⟦Trackers · report #N⟧`. The person's
  * switch for it is the "Messages to agents" mute under that id, per project
- * (`server/messageMutes.ts`), shown as "Tracker news to agents".
+ * (`server/messages/messageMutes.ts`), shown as "Tracker news to agents".
  *
  * ## Automated accounts, quietly
  *

@@ -1,10 +1,10 @@
 import type { Database } from 'bun:sqlite'
 
-import { editCanvas, listCanvases, type Canvas } from './canvases.ts'
+import { editCanvas, listCanvases, type Canvas } from './projects/canvases.ts'
 import { readDataVersions, recordDataVersion, recordedFor, refusal } from './base/dataVersions.ts'
 import type { Presence } from './discover.ts'
 import { ManifestCache } from './manifests.ts'
-import { projectById } from './projects.ts'
+import { projectById } from './projects/projects.ts'
 import type { Registration } from './registrations.ts'
 import { githubRepo } from './git/feedback.ts'
 import { compareSemver, isVersionTag, parseTag, remoteOf, type Runner, type Semver, type TagLister } from './git/versions.ts'

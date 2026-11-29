@@ -10,7 +10,7 @@ import { scopeKeeps } from './scope.ts'
  * The page's side of the canvases.
  *
  * Four calls and a rule about when to make them. The shapes are declared here
- * rather than imported from `server/canvases.ts` for the reason given in
+ * rather than imported from `server/projects/canvases.ts` for the reason given in
  * `registry.ts`: the page and the server are two programs that share a
  * repository, what crosses between them is JSON, and typing that JSON as the
  * server's own interface lets a change on one side become a wrong belief on the
@@ -70,7 +70,7 @@ export const placementSchema = z.object({
    * the corner or by the module when `grow` is on — and the two part company
    * whenever a column is over-subscribed. The rule that turns wishes into
    * heights is `granted` in `columns.ts`; the essays on it and on
-   * `Placement.wish` in `server/canvases.ts` say why there are two numbers.
+   * `Placement.wish` in `server/projects/canvases.ts` say why there are two numbers.
    *
    * Required rather than defaulted, unlike its neighbours: the server fills it
    * for every row, migrated or new, so a canvas without one is not an older
@@ -87,7 +87,7 @@ export const placementSchema = z.object({
    * on the canvas is REFS somebody picked out of a tracker, a passage is a
    * place inside a document, and this is which of the containers arranged here
    * are the ones being aimed at. See the essay on `selected` in
-   * `server/canvases.ts` for why it is a field on the placement rather than a
+   * `server/projects/canvases.ts` for why it is a field on the placement rather than a
    * second list on the canvas.
    */
   selected: z.boolean().default(false),
@@ -141,7 +141,7 @@ export const placementSchema = z.object({
   /**
    * Which version of its module this container runs — a semver tag such as
    * `v1.2.0` — or `null` for latest, the module's own checkout. Per container;
-   * see `version` on `Placement` in `server/canvases.ts`. Defaulted, so an
+   * see `version` on `Placement` in `server/projects/canvases.ts`. Defaulted, so an
    * arrangement stored before versions existed runs latest, as it always did.
    */
   version: z.string().nullable().default(null),
@@ -149,7 +149,7 @@ export const placementSchema = z.object({
    * The scope the person picked for this container (protocol 2.29.0), or `null`
    * for its module's default. Kept only when it is not the default
    * (`scopeToKeep` in `shared/scope.ts`); see `scope` on `Placement` in
-   * `server/canvases.ts`. Any string reads here, and one the module does not
+   * `server/projects/canvases.ts`. Any string reads here, and one the module does not
    * list reads as its default where it is used (`scopeOfContainer`).
    */
   scope: z.enum(MODULE_SCOPES).nullable().catch(null).default(null),
@@ -306,7 +306,7 @@ export const canvasSchema = z.object({
   id: z.number().int(),
   /**
    * The kehikko's stable key, from the project's own `kehikot.json` — see
-   * `Canvas.key` in `server/canvases.ts`. Read here so the page can hand it to
+   * `Canvas.key` in `server/projects/canvases.ts`. Read here so the page can hand it to
    * modules (`kehikkoOnWire` in `host/context.ts`), which file what they keep
    * under it. Optional, so an older server still answers.
    */
@@ -320,7 +320,7 @@ export const canvasSchema = z.object({
    *
    * It used to be a project's NAME, typed onto the canvas, and it was null on
    * every canvas that ever existed — see the essay on `project` in
-   * `server/canvases.ts` for why that was the relationship the wrong way round.
+   * `server/projects/canvases.ts` for why that was the relationship the wrong way round.
    * A project is the container; this is the key into it.
    */
   project: z.number().int().nullable(),
@@ -515,7 +515,7 @@ export function unplace(placements: readonly Placement[], id: string): Placement
  * There used to be a `reconcile()` here that took every container for an
  * unregistered module off the arrangement. It is gone on purpose and must not
  * come back: the arrangement now lives in the project's own folder and travels
- * with it — see `server/kehikot.ts` — so a page on one computer filtering by
+ * with it — see `server/projects/kehikot.ts` — so a page on one computer filtering by
  * what THAT computer has registered, and writing the result, would delete the
  * other computer's containers through the shared file. What is drawn for such
  * a container is `canvas/Missing.tsx`.

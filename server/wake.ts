@@ -84,7 +84,7 @@ import type { ContentChange } from 'kehikot-module-protocol'
  * ## The fourth kind, a project's dispositions
  *
  * `dispositions` names a project for `epics`' reason: a mark is kept per
- * project (see `server/dispositions.ts`), and a page standing somewhere else
+ * project (see `server/projects/dispositions.ts`), and a page standing somewhere else
  * has nothing to re-read. What it does on hearing it is fetch the marks and
  * re-send the context — `context.dispositions` is how every framed module,
  * and in particular one that `reacts` to `dispositions`, learns that somebody
@@ -423,7 +423,7 @@ export class Wakes {
 
   /**
    * Say that a project's inbox changed: a module's list was taken, a line was
-   * kept, or a person saw, dismissed or forgot something. See `server/inbox.ts`.
+   * kept, or a person saw, dismissed or forgot something. See `server/inbox/inbox.ts`.
    */
   inboxChanged(project: number, rev: number): void {
     this.#tell({ inbox: project, rev })
@@ -431,7 +431,7 @@ export class Wakes {
 
   /**
    * Say that a project's messages between agent sessions changed: one was sent,
-   * or the person cleared them (`server/messageRoutes.ts`). Only that there is
+   * or the person cleared them (`server/messages/messageRoutes.ts`). Only that there is
    * something to re-read: never what a message says.
    */
   messagesChanged(project: number): void {
@@ -453,7 +453,7 @@ export class Wakes {
   /**
    * Say that the material kept for a project's epics changed: an epic the
    * host wrote, a module's report of its own write, or an edit to the
-   * project's `.kehikot/` by something else. See `server/content.ts`. The
+   * project's `.kehikot/` by something else. See `server/projects/content.ts`. The
    * page puts the list in `context.content`, and every module that `reacts`
    * to `content` re-reads what it shows.
    */

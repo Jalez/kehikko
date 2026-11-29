@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import type { SpaceNode } from 'kehikot-module-protocol'
 
-import { readVisits, recordVisit, visitOf } from '../server/pickerOrder.ts'
+import { readVisits, recordVisit, visitOf } from '../server/projects/pickerOrder.ts'
 import { NO_VISITS, epicVisitKey, spaceVisitKey, visitFor, type Visits } from '../src/shared/pickerOrder.ts'
 import { treeRows } from '../src/shared/spaces.ts'
 import {

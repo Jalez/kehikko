@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { addressOpenResult, type SharedAddress } from 'kehikot-module-protocol'
 
-import { createCanvas, editCanvas, open, type Placement } from '../server/canvases.ts'
+import { createCanvas, editCanvas, open, type Placement } from '../server/projects/canvases.ts'
 import { own, refusal } from '../server/guard.ts'
 import { headersDesk } from '../server/headers.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
-import { addProject } from '../server/projects.ts'
+import { addProject } from '../server/projects/projects.ts'
 import { Wakes, type News } from '../server/wake.ts'
 import {
   NO_ADDRESSES,

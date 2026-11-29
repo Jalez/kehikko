@@ -28,7 +28,7 @@ import { z } from 'zod'
  * A part belongs to the EPIC: an id, a name and a place in an order, one
  * level deep. It is no module's. The list is `parts: [{ id, name }]` in the
  * file this host already keeps for the epic, this host is its only writer
- * (`editParts` in `server/holdings.ts`), and a person edits it in the picker
+ * (`editParts` in `server/projects/holdings.ts`), and a person edits it in the picker
  * in the bar. Nothing in this file, or anywhere in this host, names a module
  * for the purpose of parts.
  *
@@ -321,7 +321,7 @@ function placed(list: readonly ListedPart[], part: ListedPart, after: string | n
  * One edit applied to a list: the whole of what `parts.set` decides, and the
  * only place it is decided — the picker, a module's `parts.set` and the
  * `set_parts` tool at the host's door all arrive here, through the one writer
- * in `server/holdings.ts`.
+ * in `server/projects/holdings.ts`.
  *
  * Pure, so every outcome is a line in a test. What it holds to:
  *
@@ -400,7 +400,7 @@ export function stepTo(parts: readonly { id: string }[], id: string, by: -1 | 1)
 /**
  * Part ids, bounded before they are stored or compared.
  *
- * The same shape of function as `refsIn` in `server/canvases.ts` and for its
+ * The same shape of function as `refsIn` in `server/projects/canvases.ts` and for its
  * reason: this arrives from a request body, a hand-edited `kehikot.json` or a
  * column on somebody's own disk. Anything that is not an id is dropped, a
  * duplicate is not a second pick, and the list stops at `LIMITS.PARTS`.

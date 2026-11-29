@@ -13,12 +13,12 @@ import {
   open as openDb,
   readSubject,
   setSubject,
-} from '../server/canvases.ts'
+} from '../server/projects/canvases.ts'
 import { epicsDir } from '../server/base/hostData.ts'
-import { listEpics } from '../server/holdings.ts'
-import { PORTABLE_CANVAS_FIELDS, PERSONAL_SUBJECT_FIELDS, keep, kehikotFile, parse, syncProject } from '../server/kehikot.ts'
-import { parseView, serializeView, viewFile } from '../server/view.ts'
-import { addProject, type Project } from '../server/projects.ts'
+import { listEpics } from '../server/projects/holdings.ts'
+import { PORTABLE_CANVAS_FIELDS, PERSONAL_SUBJECT_FIELDS, keep, kehikotFile, parse, syncProject } from '../server/projects/kehikot.ts'
+import { parseView, serializeView, viewFile } from '../server/projects/view.ts'
+import { addProject, type Project } from '../server/projects/projects.ts'
 import { toWireContext, whileFrozen } from '../src/host/context.ts'
 import { epicSchema } from '../src/shared/projects.ts'
 import {

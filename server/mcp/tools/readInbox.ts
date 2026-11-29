@@ -1,4 +1,4 @@
-import { readInboxText } from '../../inboxText.ts'
+import { readInboxText } from '../../inbox/inboxText.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
 

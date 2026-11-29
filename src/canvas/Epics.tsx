@@ -75,7 +75,7 @@ import { AddItem, armedSelect, NameForm, Remove, renameKey, RowPencil } from './
  * first is offered, the control says "retitle" rather than "rename", and the
  * form says in words that the slug is staying — because the failure mode here
  * is not an error message, it is a person believing they moved something they
- * did not. `retitleEpic` in `server/holdings.ts` has the long version.
+ * did not. `retitleEpic` in `server/projects/holdings.ts` has the long version.
  *
  * It is not armed. Two-press arming is for what cannot be undone — forgetting a
  * project, removing a kehikko — and a title is a field you can type again, in a
@@ -200,7 +200,7 @@ export function Epics({
    * Delete one epic's file. Armed on its row, as forgetting a project and
    * removing a kehikko are: the first press says what will go, the second
    * does it. What modules filed under the slug stays — see `deleteEpic` in
-   * `server/holdings.ts`.
+   * `server/projects/holdings.ts`.
    */
   onDelete(slug: string): void
   /** What each epic holds that a module said it is doing (`shared/activity.ts`): a small dot on its row. */
@@ -360,7 +360,7 @@ export function Epics({
                   onStart={() => setEditing(one.slug)}
                 />
                 {/* How much it names, when the file says. Never invented — see
-                    `countOf` in `server/holdings.ts`, which answers null rather
+                    `countOf` in `server/projects/holdings.ts`, which answers null rather
                     than zero when there is nothing to count. */}
                 {marks.get(one.slug) ? <ActivityDot state={marks.get(one.slug)!} what={titleOf(one)} /> : null}
                 {one.size ? <EpicSize size={one.size} parts={one.sizeParts} /> : null}

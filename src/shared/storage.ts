@@ -2,7 +2,7 @@
  * How much room Kehikot's data takes on this machine: every module's folder in
  * every project, and the host's own machine-level data. The shapes and the
  * words, shared by the page (`src/canvas/Storage.tsx`) and the server, which
- * computes the report (`server/storage.ts`) and says it at the door (`storage`
+ * computes the report (`server/projects/storage.ts`) and says it at the door (`storage`
  * in `server/mcp/mcp.ts`). One set of sentences, so the page and an agent are told
  * the same thing.
  *

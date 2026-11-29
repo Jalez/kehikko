@@ -7,7 +7,7 @@ import { moduleSkillSchema, skillPath, skillTextIssue } from 'kehikot-module-pro
 
 import { ensureSettings, writeSettings } from '../server/agentSettings.ts'
 import { syncOnce, tidySkills, type ModuleSeen } from '../server/agentSync.ts'
-import { HOST_ID } from '../server/kehikot.ts'
+import { HOST_ID } from '../server/projects/kehikot.ts'
 import { ownSkillAt, ownSkillDeclarations, withHost } from '../server/ownSkills.ts'
 import { claudeSkillsDir, everywhereFor } from '../server/skills.ts'
 import { DEFAULT_SETTINGS } from '../src/shared/agentSettings.ts'

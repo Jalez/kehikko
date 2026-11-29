@@ -1,6 +1,6 @@
 import { ADOPT_ROUTES } from './adoptRoutes.ts'
 import { ROUTE_TABLES } from './routeTables.ts'
-import { pageOnlyPaths } from './routes.ts'
+import { pageOnlyPaths } from './base/routes.ts'
 
 /**
  * What a request must be before this host looks at it.

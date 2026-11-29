@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createCanvas, deleteCanvas, editCanvas, epicFromKehikot, listCanvases, open, readSubject } from '../server/canvases.ts'
-import { addProject, adopt, holdsEpics, listProjects, projectById, within } from '../server/projects.ts'
-import { epicsIn, listEpics } from '../server/holdings.ts'
+import { createCanvas, deleteCanvas, editCanvas, epicFromKehikot, listCanvases, open, readSubject } from '../server/projects/canvases.ts'
+import { addProject, adopt, holdsEpics, listProjects, projectById, within } from '../server/projects/projects.ts'
+import { epicsIn, listEpics } from '../server/projects/holdings.ts'
 import { answer } from '../server/answers.ts'
 
 /**

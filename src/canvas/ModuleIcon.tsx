@@ -74,7 +74,7 @@ import { KehikkoMark } from './Mark.tsx'
 
 /**
  * The id the host's own things go by where modules are listed — its door, its skills, its data
- * (`HOST_ID` in `server/kehikot.ts`, `OWN_SKILLS_MODULE`). Never a module's: module ids are
+ * (`HOST_ID` in `server/projects/kehikot.ts`, `OWN_SKILLS_MODULE`). Never a module's: module ids are
  * `kehikot.<name>`. Drawn with Kehikot's own mark.
  */
 export const KEHIKOT_ITSELF = 'kehikko'

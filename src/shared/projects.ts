@@ -6,7 +6,7 @@ import { z } from 'zod'
 /**
  * The page's side of the projects, the folder browser, and one project's epics.
  *
- * The shapes are declared here rather than imported from `server/projects.ts`,
+ * The shapes are declared here rather than imported from `server/projects/projects.ts`,
  * for the reason `canvases.ts` and `registry.ts` both give: the page and the
  * server are two programs that share a repository, what crosses between them is
  * JSON, and typing that JSON as the server's own interface lets a change on one
@@ -41,7 +41,7 @@ export const projectSchema = z.object({
    * ignored.
    *
    * Read from the project's own `.gitignore` on every list, never stored — see
-   * `sharesKehikot` in `server/projects.ts`. The file is the truth, because it
+   * `sharesKehikot` in `server/projects/projects.ts`. The file is the truth, because it
    * is a file the person can edit themselves.
    */
   shared: z.boolean(),

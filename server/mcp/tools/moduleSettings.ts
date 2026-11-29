@@ -1,5 +1,5 @@
 import { settingsText } from '../../../src/shared/moduleSettings.ts'
-import { projectById } from '../../projects.ts'
+import { projectById } from '../../projects/projects.ts'
 import { MAX_ID } from '../bounds.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'

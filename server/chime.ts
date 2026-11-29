@@ -13,7 +13,7 @@ import {
   type SoundFile,
 } from '../src/shared/chime.ts'
 import { soundsDir } from './base/machineDirs.ts'
-import type { RouteTable } from './routes.ts'
+import type { RouteTable } from './base/routes.ts'
 
 /**
  * The Inbox chime's settings and the person's own sounds. The rules and the

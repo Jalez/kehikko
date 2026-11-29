@@ -175,7 +175,7 @@ startup without refusing to start.
 steps publishes them in its own `.kehikot/<module>/steps.json` (`writePlan`,
 `planSchema`: phases, steps with `under`, `after`, `phase` and gates) and says
 `declares.provides: ['steps']`. The host takes the union of every publisher for
-the epic (`server/plans.ts`): `steps.list` answers it — each step and phase with
+the epic (`server/projects/plans.ts`): `steps.list` answers it — each step and phase with
 the `module` that provides it, and the `providers` — and `epic.get` carries the
 same steps once anybody publishes. Until the Journeys module writes its own
 `steps.json`, its `journeys.json` record (or, with none, the host's own file) is
@@ -199,7 +199,7 @@ The owner decided who owns what:
 | **Journeys** | the steps and the prose around them |
 | **The host** | the epic's slug, its title, whether it exists, and its list of **parts** |
 
-So `epicOf` in `server/holdings.ts` — the one reader, which
+So `epicOf` in `server/projects/holdings.ts` — the one reader, which
 `test/one-reader.test.ts` holds to being one — prefers the project's journey
 record for a slug, and everything the host says about an epic's steps moved
 with that one function: `epic.get`, `steps.list`, the size and parts on a row
@@ -242,7 +242,7 @@ such an epic — a count of what is here would be a count with the steps left ou
 Journeys reports a write, or `.kehikot/journeys/` changes on disk, `context.content`
 gains an entry for `kehikot.journeys` **and** one for `host`, in one telling, so
 a module that listens only for the host's epics re-asks `steps.list` too
-(`server/content.ts`).
+(`server/projects/content.ts`).
 
 Still open: the tracker's scope for an epic is the refs in `refs` arrays and in
 `ref` / `umbrella` fields, as it always was. Journeys keeps more — `watch`,
@@ -307,7 +307,7 @@ Every edit — the picker's (`POST /host/parts`), a module's **`parts.set`**
 (answered by the server; declined for a module whose manifest does not ask for
 `parts:set`, and for an epic that is not one of the open project's) and an
 agent's **`set_parts`** at the host's door — goes through one writer,
-`editParts` in `server/holdings.ts`, which changes that one field of the file
+`editParts` in `server/projects/holdings.ts`, which changes that one field of the file
 and leaves every other byte where it was.
 
 A module built with a protocol before 1.2.0 cannot read more than 32 parts and
@@ -368,7 +368,7 @@ one field: the file is read, one span of text is replaced, and every other byte
 is written back exactly as it was. These are documents somebody wrote by hand,
 under their own name in that repository's history, and a host that reformatted
 one while changing a label would put a hundred-line diff in front of a person
-who changed six characters. `retitleEpic` in `server/holdings.ts` has the
+who changed six characters. `retitleEpic` in `server/projects/holdings.ts` has the
 argument, and `withTitle` beside it has the reason a regular expression will not
 do — `"title"` is also the key on every step in these files.
 
@@ -376,7 +376,7 @@ do — `"title"` is also the key on every step in these files.
 
 A module says what it needs, is doing, or has finished with `activity.set`, and
 the host keeps ONE record of it: the Inbox (`src/shared/inbox.ts`, kept by
-`server/inbox.ts` in the host's machine database, per project, not in the
+`server/inbox/inbox.ts` in the host's machine database, per project, not in the
 project). An item has a life: it opens when first reported, records each state
 it enters with the time, and closes when the module drops it or stops answering
 (a closed item stays in the log, "Earlier", bounded to 2000 entries). A legacy

@@ -4,13 +4,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createCanvas, deleteCanvas, editCanvas, listCanvases, open as openDb, type Placement } from '../server/canvases.ts'
+import { createCanvas, deleteCanvas, editCanvas, listCanvases, open as openDb, type Placement } from '../server/projects/canvases.ts'
 import { dataVersionsFile, readDataVersions, recordDataVersion, recordedFor, refusal } from '../server/base/dataVersions.ts'
 import type { Presence } from '../server/discover.ts'
-import { keep, kehikotFile, syncProject } from '../server/kehikot.ts'
+import { keep, kehikotFile, syncProject } from '../server/projects/kehikot.ts'
 import { machineDir, versionsDir } from '../server/base/machineDirs.ts'
 import { pinSummary, pinsNeeded, pinUses, Pins, preparingLine } from '../server/pins.ts'
-import { addProject } from '../server/projects.ts'
+import { addProject } from '../server/projects/projects.ts'
 import {
   FactsStore,
   SourceMaterialiser,

@@ -10,7 +10,7 @@ import { LOADED_SOMEWHERE } from './providers.ts'
 /**
  * Kehikot's own skills: offered by the host itself, not a module
  * (`server/ownSkills.ts` serves them). Filed under the host's id, which is
- * `HOST_ID` in `server/kehikot.ts`, so the Settings sync, the Skills window and
+ * `HOST_ID` in `server/projects/kehikot.ts`, so the Settings sync, the Skills window and
  * the markers treat them as the host's like any module's are the module's.
  */
 export const OWN_SKILLS_MODULE = 'kehikko'

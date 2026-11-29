@@ -271,7 +271,7 @@ export function Projects({
                   {/*
                    * What the setting means for the kehikot themselves, said
                    * beside it. The layout is written to the project either way
-                   * — see `server/kehikot.ts` — and whether it reaches another
+                   * — see `server/projects/kehikot.ts` — and whether it reaches another
                    * computer is exactly this checkbox. A person who unticked it
                    * and later wonders why their kehikko did not arrive on the
                    * other machine should find the answer here, next to the
@@ -332,7 +332,7 @@ export function Projects({
  * onto it. A handle cannot be turned into that, by any means, on purpose.
  *
  * So the server lists directory NAMES and this draws them. Every refusal lives
- * on that side — see the four rules at the top of `server/folders.ts` — and
+ * on that side — see the four rules at the top of `server/projects/folders.ts` — and
  * this component decides nothing about where it may look. It walks down from
  * home, it walks up as far as the roots allow, and when the server says no it
  * shows the sentence the server gave.

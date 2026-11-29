@@ -17,9 +17,9 @@ import {
 
 import { hold } from '../src/shared/grants.ts'
 import type { Answer } from './answers.ts'
-import type { MessageAsked } from './messageRoutes.ts'
+import type { MessageAsked } from './messages/messageRoutes.ts'
 import { tag, untraced } from './base/traffic.ts'
-import type { RouteTable } from './routes.ts'
+import type { RouteTable } from './base/routes.ts'
 
 /**
  * A module's SERVER asking this host a question (protocol 2.19.0): `POST /host/server-ask`.

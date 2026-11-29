@@ -11,7 +11,7 @@ import { reinstallModule } from '@/host/official.ts'
  * ## Why this is drawn at all
  *
  * The arrangement is kept in the project's own folder and travels with it —
- * see `server/kehikot.ts`. The other computer will not have every module
+ * see `server/projects/kehikot.ts`. The other computer will not have every module
  * registered, and a container for `kehikot.paper` arriving on a machine that
  * has never heard of `kehikot.paper` has two honest fates: drawn as a
  * container that says so, or taken off. The page used to take it off AND write

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 
 import { awarenessOf, pointingAt, tailOf, type AgentAwareness } from './agents.ts'
 import { look, type Presence } from './discover.ts'
-import { HOST_ID } from './kehikot.ts'
+import { HOST_ID } from './projects/kehikot.ts'
 import { readRegistrations, registryDir } from './registrations.ts'
 
 /**

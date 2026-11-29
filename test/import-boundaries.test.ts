@@ -50,11 +50,6 @@ const COMPOSITION = ['server.ts', 'guard.ts', 'routeTables.ts', 'routeFailure.ts
 /** Files still directly under `server/`, and the folder each is on its way to: held to that folder's directions already. */
 const NOT_YET: Record<string, string> = Object.fromEntries(
   Object.entries({
-    base: 'routes',
-    projects:
-      'canvases spaces holdings plans content projects projectsMine kehikot view layouts folders unusedFolders dispositions pinnedPlaces kehikkoSkills kehikkoSettings pickerOrder fromProject known formerName storage spaceRoutes projectRoutes canvasRoutes kehikkoRoutes',
-    messages: 'agentMessages messageMutes messageRoutes doorPlaces doorMessages',
-    inbox: 'inbox inboxCount inboxText inboxRoutes trackerNotices whatsNewMentions',
     modules:
       'registrations launch lifecycle takeover moduleBuilds restart restartHold restartModule restartRoutes stopModule tether ports modulePorts services keepRunning registryWatch startOrder quiet official officialSource moduleReleases moduleBundles moduleIntros moduleSettings moduleAddresses moduleProxy moduleRoutes updatePlaces updates updateRoutes autoUpdates releaseWait stale source versionRuns pins installs uninstall development developmentRoutes myModules proposals appProtocols retired discover manifests portTaken anyway',
     agents: 'agents agentSession agentChanges agentRoutes agentSync register skills ownSkills tools placeRoutes adoption adoptRoutes',
@@ -162,12 +157,12 @@ describe('import boundaries', () => {
       ['src/app/live.ts', 'src/App.tsx'],
       ['server/updates.ts', 'test/setup.ts'],
       ['server/base/traffic.ts', 'server/git/versions.ts'],
-      ['server/git/versions.ts', 'server/projects.ts'],
-      ['server/projects.ts', 'server/trackers/reading.ts'],
+      ['server/git/versions.ts', 'server/projects/projects.ts'],
+      ['server/projects/projects.ts', 'server/trackers/reading.ts'],
       ['server/trackers/reading.ts', 'server/answers.ts'],
       ['server/trackers/reading.ts', 'server/discover.ts'],
-      ['server/inbox.ts', 'server/agents.ts'],
-      ['server/messageRoutes.ts', 'server/inbox.ts'],
+      ['server/inbox/inbox.ts', 'server/agents.ts'],
+      ['server/messages/messageRoutes.ts', 'server/inbox/inbox.ts'],
       ['server/discover.ts', 'server/agentSettings.ts'],
       ['server/agentSettings.ts', 'server/agents.ts'],
       ['server/answers.ts', 'server/mcp/door.ts'],
@@ -177,7 +172,7 @@ describe('import boundaries', () => {
       ['server/mcp/door.ts', 'server/supervisor/state.ts'],
       ['server/supervisor/state.ts', 'server/mcp/door.ts'],
       ['server/mcp/door.ts', 'server/server.ts'],
-      ['server/projects.ts', 'server/guard.ts'],
+      ['server/projects/projects.ts', 'server/guard.ts'],
       ['server/strays.ts', 'server/base/traffic.ts'],
       ['src/new/one.ts', 'src/host/jump.ts'],
     ]
@@ -197,7 +192,7 @@ describe('import boundaries', () => {
     expect(crossed('src/host/jump.ts', "import { x } from '../shared/jump.ts'")).toEqual([])
     expect(crossed('server/server.ts', "import { x } from './mcp/mcp.ts'\nimport { y } from './supervisor/supervisor.ts'\nimport { z } from './guard.ts'")).toEqual([])
     expect(crossed('server/routeTables.ts', "import { x } from './mcp/mcpRoutes.ts'")).toEqual([])
-    expect(crossed('server/mcp/door.ts', "import { x } from '../canvases.ts'\nimport { y } from '../base/traffic.ts'")).toEqual([])
+    expect(crossed('server/mcp/door.ts', "import { x } from '../projects/canvases.ts'\nimport { y } from '../base/traffic.ts'")).toEqual([])
   })
 
   const files = [...sources('src'), ...sources('server')]

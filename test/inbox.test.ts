@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ActivityItem } from 'kehikot-module-protocol'
 
-import { createCanvas, editCanvas, open, type Placement } from '../server/canvases.ts'
-import { Inbox } from '../server/inbox.ts'
-import { inboxDesk } from '../server/inboxRoutes.ts'
+import { createCanvas, editCanvas, open, type Placement } from '../server/projects/canvases.ts'
+import { Inbox } from '../server/inbox/inbox.ts'
+import { inboxDesk } from '../server/inbox/inboxRoutes.ts'
 import { call, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
-import { addProject } from '../server/projects.ts'
+import { addProject } from '../server/projects/projects.ts'
 import {
   applyList,
   ageWords,

@@ -2,7 +2,7 @@ import { METHODS } from 'kehikot-module-protocol'
 
 /**
  * "Messages to agents": the person's switch, per module and per project, for whether the module's
- * OWN messages reach the agent sessions there (`server/messageMutes.ts`). Kept by the server in
+ * OWN messages reach the agent sessions there (`server/messages/messageMutes.ts`). Kept by the server in
  * `frame.sqlite`; set only by a press in the page (`POST /host/messages/mute`, `PAGE_ONLY`).
  *
  * Off, the host declines that module's own messages (a notice to a session, a page's post, news to

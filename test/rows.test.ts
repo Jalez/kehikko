@@ -9,7 +9,7 @@ import { REVEAL_ENTER_MS, Reveals, coversFor } from '../src/host/reveal.ts'
 import { ROWS_SAID } from '../src/shared/appearance.ts'
 import { clickTo, foldDrawn, rowsHide, SHOW_ROWS, withMode } from '../src/shared/rows.ts'
 import { frameFocused, pressedAt } from '../src/host/rowClicks.ts'
-import { AT_REST, parseView, serializeView, viewOf } from '../server/view.ts'
+import { AT_REST, parseView, serializeView, viewOf } from '../server/projects/view.ts'
 
 /*
  * A container's two rows (`shared/rows.ts`): when they show — always, on hover,

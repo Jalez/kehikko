@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { open } from '../server/canvases.ts'
+import { open } from '../server/projects/canvases.ts'
 import { mcp, TOOL_NAMES, type Door } from '../server/mcp/mcp.ts'
 
 /**

@@ -5,24 +5,24 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { headerItemsSchema } from 'kehikot-module-protocol'
 
-import { AgentMessages } from '../server/agentMessages.ts'
-import { createCanvas, editCanvas, open, type Canvas, type Placement } from '../server/canvases.ts'
-import { PLACE_PARAM } from '../server/doorPlaces.ts'
+import { AgentMessages } from '../server/messages/agentMessages.ts'
+import { createCanvas, editCanvas, open, type Canvas, type Placement } from '../server/projects/canvases.ts'
+import { PLACE_PARAM } from '../server/messages/doorPlaces.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
-import { createEpic } from '../server/holdings.ts'
-import { Inbox } from '../server/inbox.ts'
+import { createEpic } from '../server/projects/holdings.ts'
+import { Inbox } from '../server/inbox/inbox.ts'
 import { call, MESSAGES_MUTED_MARK, type Door, type Sighting } from '../server/mcp/mcp.ts'
-import { MessageMutes, MUTED_SAYS } from '../server/messageMutes.ts'
-import { messageDesk } from '../server/messageRoutes.ts'
+import { MessageMutes, MUTED_SAYS } from '../server/messages/messageMutes.ts'
+import { messageDesk } from '../server/messages/messageRoutes.ts'
 import { Openness } from '../server/open.ts'
 import { placeDesk } from '../server/placeRoutes.ts'
-import { addProject, projectById, type Project } from '../server/projects.ts'
+import { addProject, projectById, type Project } from '../server/projects/projects.ts'
 import { FRAME_ENTRIES, layoutOf, modeFor, pinsFor, placesOf } from '../src/host/headerOffer.ts'
 import { MESSAGES_USE, muteWords, offersMessagesUse } from '../src/host/messagesUse.ts'
 
 /*
  * "Messages to agents": the person's switch, per module and per project, for whether a module's OWN
- * messages reach the agent sessions (`server/messageMutes.ts`). Off, the host declines them with
+ * messages reach the agent sessions (`server/messages/messageMutes.ts`). Off, the host declines them with
  * MUTED_SAYS and keeps nothing; the person's own messages through a module and a session's messages
  * to other sessions are never touched.
  */
