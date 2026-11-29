@@ -4,13 +4,13 @@ import { dirname } from 'node:path'
 import { protocolPin } from './moduleReleases.ts'
 import { HOST_REPO } from './official.ts'
 import type { Runner } from './versions.ts'
-import { appsInOrder, compareVersions, type AppProtocol } from '../src/host/worksWith.ts'
+import { appsInOrder, compareVersions, type AppProtocol } from '../src/shared/worksWith.ts'
 import { because } from './traffic.ts'
 
 /**
  * Which protocol package each Kehikot app release shipped — so a module
  * release can be said to work with "Kehikot 0.1.39 and later"
- * (`src/host/worksWith.ts`).
+ * (`src/shared/worksWith.ts`).
  *
  * ## Where it is read
  *

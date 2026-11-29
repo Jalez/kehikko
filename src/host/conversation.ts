@@ -199,7 +199,7 @@ export interface ConversationWatcher {
    * The person pressed, or let go, inside this module's page
    * (`kehikot.pointer`, protocol 2.49.0): `at` is the page's own clock, for
    * the length of a press. How a container's rows are revealed on a click or
-   * a held press inside its page (`host/rows.ts`).
+   * a held press inside its page (`shared/rows.ts`).
    */
   pointer?(phase: 'down' | 'up' | 'cancel', at: number): void
   /**
@@ -478,7 +478,7 @@ export class Conversation {
          none draws the 2.38.0 kinds, so a module sends a field only to a host that says so. */
       footerKinds: [...FOOTER_KINDS],
       /* Protocol 2.49.0: tell me when the person presses inside the page, so a container's rows can be
-         revealed on a click or a held press in it (`host/rows.ts`). An older module sends nothing. */
+         revealed on a click or a held press in it (`shared/rows.ts`). An older module sends nothing. */
       pointer: true,
       /* Protocol 2.69.0: this host draws a find bar over the container (`host/find.ts`), so the
          page hears ⌘F and answers `kehikot.find`. An older module strips it and searches nothing. */
@@ -886,7 +886,7 @@ export class Conversation {
    * twice does not flip twice — and absent for a run.
    *
    * The caller has already asked `pressRefusal` of the header as it stands
-   * (`pressing` in `host/header.ts`); the module's client asks it again on
+   * (`pressing` in `shared/header.ts`); the module's client asks it again on
    * arrival, because the header may have been declared anew in between.
    *
    * No answer is "not taken", as the protocol says a host must read it, and
@@ -1086,7 +1086,7 @@ export class Conversation {
          not really keys, and checked that each group's fallback names one of
          its own options — which is all the host is entitled to know about
          somebody else's vocabulary. What to DRAW is the canvas's business and
-         what any of it MEANS is the module's; see `host/filters.ts`. */
+         what any of it MEANS is the module's; see `shared/filters.ts`. */
       this.watcher.filters(message.groups)
       return true
     }

@@ -2,10 +2,10 @@ import { Compass, RotateCcw } from 'lucide-react'
 import type { CSSProperties, ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
-import { CANVAS_ROWS, COLUMNS } from '@/host/fit.ts'
-import { BUILT_IN_LAYOUTS } from '@/host/layouts.ts'
+import { CANVAS_ROWS, COLUMNS } from '@/shared/fit.ts'
+import { BUILT_IN_LAYOUTS } from '@/shared/layouts.ts'
 import { MODULE_SCOPES } from 'kehikot-module-protocol'
-import { SCOPE_NAMES } from '@/host/scope.ts'
+import { SCOPE_NAMES } from '@/shared/scope.ts'
 import { KehikkoMark } from './Mark.tsx'
 import { IntroModal, type ModalSlide } from './IntroModal.tsx'
 
@@ -20,14 +20,14 @@ import { IntroModal, type ModalSlide } from './IntroModal.tsx'
  * `prefers-reduced-motion` the pictures stand still, and every one is drawn so
  * that its still frame says the same thing.
  *
- * Opened by itself once per `INTRO_VERSION` (`src/host/onboarding.ts`), and
+ * Opened by itself once per `INTRO_VERSION` (`src/shared/onboarding.ts`), and
  * again from Help → Introduction. Closing it any way — Skip, the ✕, Escape,
  * or either button on the last slide — counts as seen. The ✕ has a row of its
  * own above the picture, so it never sits on one.
  *
  * A person who used the app before spaces gets "Introducing: Spaces"
  * (`SPACES_NEWS`) first, once by itself and from then on at the head of the
- * Introduction (`spacesDue` / `spacesNews` in `src/host/onboarding.ts`). It and
+ * Introduction (`spacesDue` / `spacesNews` in `src/shared/onboarding.ts`). It and
  * the regular "Spaces" slide draw the same picture, `SpacesArt`.
  */
 

@@ -22,10 +22,10 @@ import {
   resizedAs,
   undoneTo,
   type ArrangeMark,
-} from '../src/host/arrange.ts'
-import { fromGrid, type Placement as PagePlacement } from '../src/host/canvases.ts'
-import { arranged, dragged, redrawn, wishing } from '../src/host/columns.ts'
-import { COLUMNS } from '../src/host/fit.ts'
+} from '../src/shared/arrange.ts'
+import { fromGrid, type Placement as PagePlacement } from '../src/shared/canvases.ts'
+import { arranged, dragged, redrawn, wishing } from '../src/shared/columns.ts'
+import { COLUMNS } from '../src/shared/fit.ts'
 
 /*
  * `arrange_modules`: an agent resizing, moving and showing containers on its own kehikko, by the

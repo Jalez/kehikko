@@ -1,7 +1,7 @@
 import type { FooterItem } from 'kehikot-module-protocol'
 import { useMemo, useSyncExternalStore } from 'react'
 
-import { NO_FOOTER, NO_FOOTERS, footedIds, footerDeclared, footerWithdrawn, type Footers } from './footer.ts'
+import { NO_FOOTER, NO_FOOTERS, footedIds, footerDeclared, footerWithdrawn, type Footers } from '../shared/footer.ts'
 
 /**
  * What each module last declared for its footer, held OUTSIDE the page's React state.

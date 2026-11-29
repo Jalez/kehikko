@@ -26,7 +26,7 @@ import {
   type InboxScope,
 } from 'kehikot-module-protocol'
 
-import type { Namer } from './activity.ts'
+import type { Namer } from '../shared/activity.ts'
 import {
   PROJECT_GROUP,
   STATE_WORDS,
@@ -41,9 +41,9 @@ import {
   wasWords,
   type Entry,
   type LogRow,
-} from './inbox.ts'
+} from '../shared/inbox.ts'
 import { mayMute } from './inboxUse.ts'
-import { TRACKER_NOTICES_MODULE, notInAnEpic } from './trackerNotices.ts'
+import { TRACKER_NOTICES_MODULE, notInAnEpic } from '../shared/trackerNotices.ts'
 import type { Said } from './inboxClient.ts'
 import type { Answer } from './conversation.ts'
 

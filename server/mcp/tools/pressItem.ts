@@ -1,7 +1,7 @@
 import { LIMITS } from 'kehikot-module-protocol'
 
-import { agentFooterPressable, agentFooterRefusal } from '../../../src/host/footer.ts'
-import { agentPressable, agentRefusal, type Pressing } from '../../../src/host/header.ts'
+import { agentFooterPressable, agentFooterRefusal } from '../../../src/shared/footer.ts'
+import { agentPressable, agentRefusal, type Pressing } from '../../../src/shared/header.ts'
 import { listCanvases, type Canvas } from '../../canvases.ts'
 import { MAX_ID } from '../bounds.ts'
 import type { Door } from '../door.ts'

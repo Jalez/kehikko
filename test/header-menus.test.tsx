@@ -2,7 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { headerItemsSchema, type HeaderItem } from 'kehikot-module-protocol'
 
-import type { Pressed, Pressing } from '../src/host/header.ts'
+import type { Pressed, Pressing } from '../src/shared/header.ts'
 
 /*
  * A container's menus, rendered and pressed: each kind of item drawn as its
@@ -154,7 +154,7 @@ describe('each kind is drawn as its part', () => {
   if (!inChild) return
 
   test('a result is separated from its label in the text, a failed run says its reason in its title, and a go label gives its state to the trigger', async () => {
-    const { menusOf } = await import('../src/host/header.ts')
+    const { menusOf } = await import('../src/shared/header.ts')
     await mount(paper({ compile: { state: 'failed', result: '2 errors' } }))
     await open('run')
     expect(row('compile')!.textContent).toContain('Compile — 2 errors')

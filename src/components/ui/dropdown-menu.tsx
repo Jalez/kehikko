@@ -89,7 +89,7 @@ function DropdownMenuContent({
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event)
           if (shutByTheTour()) event.preventDefault()
-          /* Focus has left for a module's page: the trigger does not take the keyboard back out of it — the `focusAfter` rule in `host/header.ts`. */
+          /* Focus has left for a module's page: the trigger does not take the keyboard back out of it — the `focusAfter` rule in `shared/header.ts`. */
           if (focusIsInFrame(document)) event.preventDefault()
         }}
         {...props}

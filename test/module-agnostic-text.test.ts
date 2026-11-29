@@ -16,7 +16,7 @@ import { namesOf, officialNames as officialNamesOf, wordOf } from '../dev/module
  * What is scanned: every string literal, template and JSX text in the host's
  * person- and agent-facing sources — the MCP door (its instructions and every
  * tool description), the skills the host ships, the intro and the tour,
- * settings, the canvas, and every sentence in `src/host/*` and `server/*` —
+ * settings, the canvas, and every sentence in `src/host/*`, `src/shared/*` and `server/*` —
  * plus the full text of `skills/*\/SKILL.md`. Comments are not scanned (a
  * comment may document why code handles one module, such as the Journeys
  * fallback in `server/plans.ts`); they are kept generic by review.
@@ -68,7 +68,7 @@ function sources(): string[] {
       else if (/\.(ts|tsx)$/.test(entry.name) && !/\.(test|d)\.tsx?$/.test(entry.name)) out.push(path)
     }
   }
-  for (const dir of ['server', 'src/host', 'src/canvas', 'src/app']) walk(dir)
+  for (const dir of ['server', 'src/host', 'src/shared', 'src/canvas', 'src/app']) walk(dir)
   out.push('src/App.tsx')
   return out.sort()
 }

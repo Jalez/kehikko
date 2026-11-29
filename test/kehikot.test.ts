@@ -30,7 +30,7 @@ import {
 } from '../server/kehikot.ts'
 import { addProject, type Project } from '../server/projects.ts'
 import { viewFile } from '../server/view.ts'
-import { FOLDED_ROWS } from '../src/host/columns.ts'
+import { FOLDED_ROWS } from '../src/shared/columns.ts'
 
 /*
  * A project's kehikot in the project's own folder — the copy that travels.

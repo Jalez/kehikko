@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { promptFor, type Placement } from '@/host/canvases.ts'
+import { promptFor, type Placement } from '@/shared/canvases.ts'
 
 /**
  * Composing what one module is told.

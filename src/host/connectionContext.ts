@@ -1,13 +1,13 @@
 import type { ContentChange, Disposition, EpicPart, SharedAddress, SharedLocation, TrackerSignal } from 'kehikot-module-protocol'
 
 import { toWireContext, type Subject, type WireContext } from './context.ts'
-import { withheldFor, type ConnectionsSetting } from './connections.ts'
+import { withheldFor, type ConnectionsSetting } from '../shared/connections.ts'
 import { passageOn, pointedBy, type Said } from './said.ts'
 import { containersOf, type Arranged } from './showing.ts'
 
 /**
  * The context ONE module on the open kehikko is told, when the person switched off a connection
- * into it (`host/connections.ts`): the passage set by a module it does not follow here is not
+ * into it (`shared/connections.ts`): the passage set by a module it does not follow here is not
  * delivered — the passage is the latest pointing among the OTHER modules placed, as if that one
  * were not on the kehikko — nor that module's pointing in its row of `containers`; a selection
  * picked out by a module it does not follow is not delivered (and the code location, which stands

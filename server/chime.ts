@@ -11,13 +11,13 @@ import {
   fellBackWords,
   type ChimeSettings,
   type SoundFile,
-} from '../src/host/chime.ts'
+} from '../src/shared/chime.ts'
 import { soundsDir } from './machineDirs.ts'
 import type { RouteTable } from './routes.ts'
 
 /**
  * The Inbox chime's settings and the person's own sounds. The rules and the
- * shapes are `src/host/chime.ts`.
+ * shapes are `src/shared/chime.ts`.
  *
  * ## Where
  *

@@ -2,10 +2,10 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 
 import { PAGE_ONLY } from '../server/guard.ts'
-import { DEFAULT_SETTINGS, SETTINGS_TARGETS, type SettingsAnswer } from '../src/host/agentSettings.ts'
+import { DEFAULT_SETTINGS, SETTINGS_TARGETS, type SettingsAnswer } from '../src/shared/agentSettings.ts'
 import { forgetEveryRead } from '../src/host/hostRead.ts'
-import type { TrackerState } from '../src/host/projects.ts'
-import type { ListedSource, TrackerListing } from '../src/host/trackerSources.ts'
+import type { TrackerState } from '../src/shared/projects.ts'
+import type { ListedSource, TrackerListing } from '../src/shared/trackerSources.ts'
 
 /*
  * The bar's Trackers menu, which only says what was read, and Settings ›
@@ -43,7 +43,7 @@ let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Settings: typeof import('../src/canvas/Settings.tsx')
 let Reading: typeof import('../src/canvas/TrackerReading.tsx')
-let AgentSettings: typeof import('../src/host/agentSettings.ts')
+let OpenSettings: typeof import('../src/host/openSettings.ts')
 
 const realFetch = globalThis.fetch
 /** What the page posted to `/host/trackers`. */
@@ -58,7 +58,7 @@ beforeAll(async () => {
   ;({ createRoot } = await import('react-dom/client'))
   Settings = await import('../src/canvas/Settings.tsx')
   Reading = await import('../src/canvas/TrackerReading.tsx')
-  AgentSettings = await import('../src/host/agentSettings.ts')
+  OpenSettings = await import('../src/host/openSettings.ts')
 })
 
 afterAll(async () => {
@@ -359,7 +359,7 @@ test('a deep link lands on each moved control: the schedule, the remotes, the ne
     [SETTINGS_TARGETS.githubShare, 'input'],
   ] as const
   for (const [link, control] of cases) {
-    await act(async () => AgentSettings.openSettings(link.section, link.target))
+    await act(async () => OpenSettings.openSettings(link.section, link.target))
     await settle()
     const row = document.querySelector(`[data-settings-target="${link.target}"]`)!
     expect(row.getAttribute('data-lit')).toBe('true')

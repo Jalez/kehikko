@@ -1,8 +1,8 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 
-import { DEFAULT_SETTINGS, type SettingsAnswer } from '../src/host/agentSettings.ts'
-import { APPEARANCE_DEFAULT } from '../src/host/appearance.ts'
+import { DEFAULT_SETTINGS, type SettingsAnswer } from '../src/shared/agentSettings.ts'
+import { APPEARANCE_DEFAULT } from '../src/shared/appearance.ts'
 
 /*
  * Settings › Appearance, rendered: its sections and controls, each drawn on
@@ -331,7 +331,7 @@ test('the preview follows the border, the background and the theme', async () =>
 test('a link into Settings opens the tab at its first control', async () => {
   if (!inChild) return
   await tab()
-  const { APPEARANCE_TARGET } = await import('../src/host/appearance.ts')
+  const { APPEARANCE_TARGET } = await import('../src/shared/appearance.ts')
   const { revealTarget } = await import('../src/host/settingsTarget.ts')
   let shown = false
   await act(async () => void (shown = revealTarget(document, APPEARANCE_TARGET, () => {})))
@@ -341,7 +341,7 @@ test('a link into Settings opens the tab at its first control', async () => {
 
 test('Decide per module: a list of modules, each with its own answer; the ^ button and the preview follow it', async () => {
   if (!inChild) return
-  const { collapseFor } = await import('../src/host/appearance.ts')
+  const { collapseFor } = await import('../src/shared/appearance.ts')
   const changes = await tab([
     { id: 'kehikot.a', name: 'Alpha' },
     { id: 'kehikot.b', name: 'Beta' },

@@ -12,7 +12,7 @@ import { spell } from './trackers/edit.ts'
 import { splitRemote } from './trackers/sources.ts'
 import type { Runner as GitRunner } from './versions.ts'
 import { protocolPin } from './moduleReleases.ts'
-import { firstAppWith, installRefusedSaid, type AppProtocol } from '../src/host/worksWith.ts'
+import { firstAppWith, installRefusedSaid, type AppProtocol } from '../src/shared/worksWith.ts'
 import { at, type RouteTable } from './routes.ts'
 
 /**

@@ -1,6 +1,6 @@
 import { driver, type AllowedButtons, type Driver } from 'driver.js'
 
-import { TOUR_ROWS_CLASS } from '@/host/appearance.ts'
+import { TOUR_ROWS_CLASS } from '@/shared/appearance.ts'
 import { appearance } from '@/host/appearanceStore.ts'
 import {
   bodyOf,

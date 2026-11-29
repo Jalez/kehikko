@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import { forgetReports, reportOpen } from '../src/host/canvases.ts'
+import { forgetReports, reportOpen } from '../src/host/canvasesClient.ts'
 import { arrive, oneAfterAnother } from '../src/host/looks.ts'
 
 /*

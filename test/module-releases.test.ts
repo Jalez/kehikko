@@ -21,8 +21,8 @@ import {
   releasesNewestFirst,
   worksSaid,
   type ModuleRelease,
-} from '../src/host/moduleReleases.ts'
-import type { AppProtocol } from '../src/host/worksWith.ts'
+} from '../src/shared/moduleReleases.ts'
+import type { AppProtocol } from '../src/shared/worksWith.ts'
 import { moduleRow, stateText } from '../src/host/updateModel.ts'
 import { waiting } from '../src/host/updates.ts'
 
@@ -511,7 +511,7 @@ describe('the container header', () => {
   const source = { dir: '/installed/kehikot.journeys', registered: true, branch: null, upstream: null, behind: 0, ahead: 0, dirty: false }
 
   test('a copy on a release is the plain case: quiet, and its version chip says the release', async () => {
-    const { branchWord, offMain, releaseShown, sourceHint } = await import('../src/host/source.ts')
+    const { branchWord, offMain, releaseShown, sourceHint } = await import('../src/shared/source.ts')
     const onRelease = { ...source, release: 'v1.6.0' }
     expect(offMain(onRelease)).toEqual([])
     expect(branchWord(onRelease)).toBe('release')
@@ -524,7 +524,7 @@ describe('the container header', () => {
 })
 
 test('releasesMoved: every release after from up to to, newest first; to alone when the list lacks them', async () => {
-  const { releasesMoved } = await import('../src/host/moduleReleases.ts')
+  const { releasesMoved } = await import('../src/shared/moduleReleases.ts')
   const all = ['v1.4.0', 'v1.5.0', 'v1.5.1', 'v1.6.0', 'v1.7.0', 'v2.0.0-beta.1']
   expect(releasesMoved('1.5.0', '1.6.0', all)).toEqual(['v1.6.0', 'v1.5.1'])
   expect(releasesMoved(null, '1.6.0', all)).toEqual(['v1.6.0', 'v1.5.1', 'v1.5.0', 'v1.4.0'])

@@ -1,7 +1,7 @@
-import { arrangedAs, geometryOf, NAMED_WIDTHS, sameGeometry, type ArrangeAsk, type NamedWidth } from '../../../src/host/arrange.ts'
-import { COLUMNS } from '../../../src/host/canvases.ts'
-import { FOLDED_ROWS } from '../../../src/host/columns.ts'
-import { CANVAS_ROWS, MIN_W } from '../../../src/host/fit.ts'
+import { arrangedAs, geometryOf, NAMED_WIDTHS, sameGeometry, type ArrangeAsk, type NamedWidth } from '../../../src/shared/arrange.ts'
+import { COLUMNS } from '../../../src/shared/canvases.ts'
+import { FOLDED_ROWS } from '../../../src/shared/columns.ts'
+import { CANVAS_ROWS, MIN_W } from '../../../src/shared/fit.ts'
 import { ARRANGING_SAID } from '../../arranging.ts'
 import { editCanvas, type Canvas, type Placement } from '../../canvases.ts'
 import { keep } from '../../kehikot.ts'
@@ -87,7 +87,7 @@ export const arrangeModules = kehikkoTool({
 
 /**
  * `arrange_modules`: containers resized, moved and shown on the conversation's own kehikko, by the
- * rules a person's drag is made by (`arrangedAs` in `src/host/arrange.ts`).
+ * rules a person's drag is made by (`arrangedAs` in `src/shared/arrange.ts`).
  *
  * The person asked for it (agents should "open and resize different modules at will in their
  * kehikko"), and it is held to the bounds the fold's argument set, one tighter:

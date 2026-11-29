@@ -18,7 +18,7 @@ import {
   RETRY_AFTER_MS,
 } from '../server/officialSource.ts'
 import type { Ran, Runner } from '../server/versions.ts'
-import { BUILT_IN_LAYOUTS, readBuiltInLayouts } from '../src/host/layouts.ts'
+import { BUILT_IN_LAYOUTS, readBuiltInLayouts } from '../src/shared/layouts.ts'
 import { staleLine } from '../src/host/official.ts'
 import { rowsOf } from '../src/host/moduleMenu.ts'
 import type { Presence } from '../src/host/registry.ts'

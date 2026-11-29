@@ -169,7 +169,7 @@ describe.skipIf(!inChild)('waiting looks alive', () => {
     const item = {
       id: 'kehikot.factory', kind: 'module', name: 'Factory', repo: 'Jalez/kehikko-factory', from: '0.5.0', to: '0.6.0',
       tags: [], follows: 'release', works: {}, ack: {}, news: true, preparing: true,
-    } as unknown as import('../src/host/whatsNew.ts').NewsItem
+    } as unknown as import('../src/shared/whatsNew.ts').NewsItem
     await render(<TooltipProvider><WhatsNewDialog open items={[item]} show onClose={() => {}} /></TooltipProvider>)
     const row = document.querySelector('[data-preparing]')
     expect(row?.textContent).toContain('Preparing…')

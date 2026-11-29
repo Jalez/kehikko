@@ -18,14 +18,14 @@ import {
   type PlacementInput,
   type Subject,
 } from './canvases.ts'
-import { partIdsIn } from '../src/host/parts.ts'
+import { partIdsIn } from '../src/shared/parts.ts'
 import { listProjects, projectById } from './projects.ts'
 import { makeUnderRoot, projectRootExists, sayMissing } from './projectRoot.ts'
 import { isVersionTag, TAG_MAX } from './versions.ts'
 import { hostPath } from './hostData.ts'
-import { laid, redrawn } from '../src/host/columns.ts'
-import { CANVAS_ROWS, COLUMNS, COLUMNS_BEFORE, ROWS_BEFORE } from '../src/host/fit.ts'
-import { AUTOMATIC, connectionsSettingSchema, isAutomatic, settingIn, tidy } from '../src/host/connections.ts'
+import { laid, redrawn } from '../src/shared/columns.ts'
+import { CANVAS_ROWS, COLUMNS, COLUMNS_BEFORE, ROWS_BEFORE } from '../src/shared/fit.ts'
+import { AUTOMATIC, connectionsSettingSchema, isAutomatic, settingIn, tidy } from '../src/shared/connections.ts'
 import { AT_REST, containerView, readView, viewOf, writeView, type ContainerView, type View } from './view.ts'
 
 /**
@@ -463,7 +463,7 @@ const kehikkoFields = {
   name: z.string().trim().min(1).max(NAME_MAX),
   containers: z.array(containerSchema).max(64).default([]),
   /* The connections between its modules the person switched off or chose a provider for
-     (`src/host/connections.ts`). SHARED: it says how this kehikko works, like the arrangement, so
+     (`src/shared/connections.ts`). SHARED: it says how this kehikko works, like the arrangement, so
      it travels. Written only when the person changed something, so a kehikko on automatic is a file
      an older host still reads; one that carries it is refused by a host before it ("field this
      host does not know (connections)"), the break accepted for `rows`. */

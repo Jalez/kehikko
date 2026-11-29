@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { LIMITS, METHOD_NAMES, MESSAGE, PROTOCOL, helloSchema, navigationResult } from 'kehikot-module-protocol'
 
 import { makeAsk, type CanvasControls } from '../src/host/ask.ts'
-import { answeredFor } from '../src/host/division.ts'
+import { answeredFor } from '../src/shared/division.ts'
 import { Conversation } from '../src/host/conversation.ts'
 import { toWireContext } from '../src/host/context.ts'
 import { enterFullscreen, leaveFullscreen, whenLeft } from '../src/host/surface.ts'

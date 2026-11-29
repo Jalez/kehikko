@@ -7,9 +7,9 @@ import { Separator } from '@/components/ui/separator.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx'
-import { isBuiltFrom, isWorksWithSentence, parseMarkdown, plainText, whatsNew, type Block, type Inline } from '@/host/markdown.ts'
-import { releaseNotesTitle, releaseVersion, releasesMoved } from '@/host/moduleReleases.ts'
-import { markedPieces } from '@/host/whatsNewMentions.ts'
+import { isBuiltFrom, isWorksWithSentence, parseMarkdown, plainText, whatsNew, type Block, type Inline } from '@/shared/markdown.ts'
+import { releaseNotesTitle, releaseVersion, releasesMoved } from '@/shared/moduleReleases.ts'
+import { markedPieces } from '@/shared/whatsNewMentions.ts'
 import {
   fetchNotes,
   fetchReleases,
@@ -46,7 +46,7 @@ import {
  *
  * ## Untrusted text
  *
- * The notes are drawn from the tree `host/markdown.ts` makes, with React
+ * The notes are drawn from the tree `shared/markdown.ts` makes, with React
  * elements whose children are strings. Nothing is ever set as HTML.
  */
 

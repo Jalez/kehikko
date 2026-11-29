@@ -11,12 +11,12 @@ import {
   type PickerSorts,
   type Visit,
   type Visits,
-} from '../src/host/pickerOrder.ts'
+} from '../src/shared/pickerOrder.ts'
 import type { RouteTable } from './routes.ts'
 
 /**
  * How the project, epic and kehikko pickers are ordered, and when each place was
- * last visited (`src/host/pickerOrder.ts` has the rules).
+ * last visited (`src/shared/pickerOrder.ts` has the rules).
  *
  * Both live in `frame.sqlite`, this machine's alone, so they survive a restart
  * and are the same in every window: the choices are one row of `settings`

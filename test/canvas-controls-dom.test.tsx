@@ -41,8 +41,8 @@ let createRoot: typeof import('react-dom/client').createRoot
 let Hook: typeof import('../src/app/useCanvasControls.ts')
 let Events: typeof import('../src/host/events.ts')
 
-type Placement = import('../src/host/canvases.ts').Placement
-type Canvas = import('../src/host/canvases.ts').Canvas
+type Placement = import('../src/shared/canvases.ts').Placement
+type Canvas = import('../src/shared/canvases.ts').Canvas
 
 beforeAll(async () => {
   if (!inChild) return
@@ -93,10 +93,10 @@ async function mount(options: { readers?: string[]; moving?: string | null } = {
       page.writes.push(edit.placements)
       setPlacements(edit.placements)
     }, [])
-    const [addresses, setAddresses] = React.useState<import('../src/host/address.ts').Addresses>({})
+    const [addresses, setAddresses] = React.useState<import('../src/shared/address.ts').Addresses>({})
     const addressesRef = React.useRef(addresses)
     addressesRef.current = addresses
-    const [, setOffer] = React.useState<import('../src/host/address.ts').Offer | null>(null)
+    const [, setOffer] = React.useState<import('../src/shared/address.ts').Offer | null>(null)
     const [, setExpanded] = React.useState<import('../src/host/expand.ts').Expanded | null>(null)
     const expandedRef = React.useRef<import('../src/host/expand.ts').Expanded | null>(null)
     const [, setKeptHere] = React.useState<ReadonlyMap<string, string>>(new Map())

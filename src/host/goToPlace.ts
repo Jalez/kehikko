@@ -1,5 +1,5 @@
-import type { Place } from './inbox.ts'
-import { TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
+import type { Place } from '../shared/inbox.ts'
+import { TRACKER_NOTICES_MODULE } from '../shared/trackerNotices.ts'
 
 /**
  * Where pressing an Inbox item takes the person: the steps from where they are

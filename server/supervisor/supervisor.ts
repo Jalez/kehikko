@@ -1,6 +1,6 @@
 import { buildStamp } from 'kehikot-module-protocol'
 import { fetchManifest, type Presence } from '../discover.ts'
-import { nameFromId } from '../../src/host/skills.ts'
+import { nameFromId } from '../../src/shared/skills.ts'
 import type { Nursery, Startable } from '../launch.ts'
 import {
   endedTooOftenLine,

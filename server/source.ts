@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs'
 
 import { type Processes, within } from './takeover.ts'
 import { readCheckout, releaseAt } from './updates.ts'
-import type { Source } from '../src/host/source.ts'
+import type { Source } from '../src/shared/source.ts'
 
 export type { Source }
 

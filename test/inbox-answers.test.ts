@@ -13,7 +13,7 @@ import { inboxDesk } from '../server/inboxRoutes.ts'
 import { readInboxText } from '../server/inboxText.ts'
 import { HOST_ID } from '../server/kehikot.ts'
 import { addProject } from '../server/projects.ts'
-import { answerFor, askedOf, heldQuestion, isAnswered, type Entry } from '../src/host/inbox.ts'
+import { answerFor, askedOf, heldQuestion, isAnswered, type Entry } from '../src/shared/inbox.ts'
 import { settledToasts, type Toast } from '../src/host/toasts.ts'
 
 /*

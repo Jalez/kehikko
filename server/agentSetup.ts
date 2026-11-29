@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite'
 
 import { AGENT_SETUP_KEYS, agentSetupChoice, agentSetupSchema, agentSetupValues } from 'kehikot-module-protocol'
 
-import { carriedChoice, choiceSettings, type SetupHolder } from '../src/host/agentSettings.ts'
+import { carriedChoice, choiceSettings, type SetupHolder } from '../src/shared/agentSettings.ts'
 import { readSettings, writeSettings } from './agentSettings.ts'
 
 /**

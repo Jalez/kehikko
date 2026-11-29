@@ -11,7 +11,7 @@ import { Cancelled, gitFraction, type Job, type JobSteps, type StepName } from '
 import { splitRemote } from './trackers/sources.ts'
 import type { ReleaseFollower } from './updatePlaces.ts'
 import type { Runner } from './versions.ts'
-import { firstAppWith, installRefusedSaid, type AppProtocol } from '../src/host/worksWith.ts'
+import { firstAppWith, installRefusedSaid, type AppProtocol } from '../src/shared/worksWith.ts'
 
 /**
  * Installing a module from a list: clone it, install it, register it.

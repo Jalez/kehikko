@@ -1,5 +1,5 @@
 import type { OfficialModule } from './official.ts'
-import { scopeOfContainer, type ContainerScope } from './scope.ts'
+import { scopeOfContainer, type ContainerScope } from '../shared/scope.ts'
 import type { Presence } from './registry.ts'
 import { relate, sentenceFor, standingOf } from './relations.ts'
 

@@ -4,7 +4,7 @@ import { skillPath, skillTextIssue, type ModuleSkill } from 'kehikot-module-prot
 
 import kehikkoJump from '../skills/kehikko-jump/SKILL.md' with { type: 'text' }
 import kehikotModule from '../skills/kehikot-module/SKILL.md' with { type: 'text' }
-import { OWN_SKILLS, OWN_SKILLS_MODULE } from '../src/host/skills.ts'
+import { OWN_SKILLS, OWN_SKILLS_MODULE } from '../src/shared/skills.ts'
 
 /**
  * Kehikot's own skills: Claude Code skills the HOST offers, not a module.

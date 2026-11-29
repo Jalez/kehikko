@@ -10,17 +10,17 @@ import {
   ANSWERED_BY_THE_SERVER,
   ANSWERED_BY_THE_VIEW,
   assertEveryMethodIsAnswered,
-} from '../src/host/division.ts'
-import { shaped } from '../src/host/shape.ts'
+} from '../src/shared/division.ts'
+import { shaped } from '../src/shared/shape.ts'
 import type { Marked, Marking } from './dispositions.ts'
 import { epicsIn, listEpics, readEpic, readLive, readParts, readStepsAnswer } from './holdings.ts'
 import { marksOf } from './dispositions.ts'
-import { editIn, type PartsEdit } from '../src/host/parts.ts'
-import { hold } from '../src/host/grants.ts'
+import { editIn, type PartsEdit } from '../src/shared/parts.ts'
+import { hold } from '../src/shared/grants.ts'
 import type { Scope } from './trackers/reading.ts'
 import type { ReadBy } from './trackers/readPlan.ts'
 import type { Edit, Edited } from './trackers/edit.ts'
-import type { TrackerListing } from '../src/host/trackerSources.ts'
+import type { TrackerListing } from '../src/shared/trackerSources.ts'
 import type { PickedProject, ServiceProvider, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
 import type { TrafficDoor } from './traffic.ts'
 
@@ -120,7 +120,7 @@ const TASKS_FROM_A_PAGE = 'What became of a task is reported by the agent module
 const MESSAGES_FROM_A_PAGE = 'Messages are an agent session’s, sent and read by the module that runs it through its server (askHost). A page has no session.'
 
 /* Which half answers what, and the check that nothing falls between them, live
-   in `src/host/division.ts` — one file, because the failure worth catching is a
+   in `src/shared/division.ts` — one file, because the failure worth catching is a
    method that NEITHER half claims. This runs at load and throws. */
 assertEveryMethodIsAnswered()
 
@@ -170,7 +170,7 @@ export interface PartsDoor {
  * Who may ask what: every method held to the capability the protocol files it
  * under (`METHODS`), for a module whose manifest asked for it in
  * `declares.uses`. The rule and its sentence are `hold` in
- * `src/host/grants.ts`, shared with the canvas, which holds the methods it
+ * `src/shared/grants.ts`, shared with the canvas, which holds the methods it
  * answers the same way.
  *
  * Absent, nothing is held: a caller that gave no way to read a manifest is a
@@ -614,7 +614,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
    * Because delivery is not a thing this half of the host can do. Every frame
    * on this canvas is a window in the browser, and the server has never held a
    * window handle. `events.emit` therefore moved to the VIEW — see
-   * `ANSWERED_BY_THE_VIEW` in `src/host/division.ts`, and `src/host/events.ts`
+   * `ANSWERED_BY_THE_VIEW` in `src/shared/division.ts`, and `src/host/events.ts`
    * for the deciding — and it is answered in the same place and for the same
    * reason as `selection.set`: the canvas is what has the frames.
    *

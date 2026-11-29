@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { WELL_KNOWN } from 'kehikot-module-protocol'
 
-import { routeOf } from '@/host/moduleAddress.ts'
+import { routeOf } from '@/shared/moduleAddress.ts'
 import { doorWake, GRACE_MS, Idleness, personStoppedDoorLine, toStop, type Standing } from '../server/lifecycle.ts'
 import { ModuleProxy, type ProxyTarget } from '../server/moduleProxy.ts'
 

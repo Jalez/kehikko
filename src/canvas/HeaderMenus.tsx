@@ -61,7 +61,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react'
-import { scopeTooltip, type ContainerScope } from '@/host/scope.ts'
+import { scopeTooltip, type ContainerScope } from '@/shared/scope.ts'
 import { ScopeIcon } from './Scope.tsx'
 import { RESTART_LABEL, type Restartable, type RestartState } from '@/host/restartModule.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react'
@@ -98,9 +98,10 @@ import { CONTROLS_TITLE, FRAME_TITLE, frameHint, layoutOf, modeFor, pinsFor, siz
 import { HELP_SAID, HELP_TITLE, helpHint, helpRowSaid } from '@/host/helpMenu.ts'
 import { ControlRows, RemoveRow, type ControlParts } from './HeaderControls.tsx'
 import { OverflowSection, OverflowSections, contentClass, onColumnKeys, useColumns, type OverflowPart } from './OverflowColumns.tsx'
-import { focusAfter, focusIsInModule, nested, staysOpen, type Closing, type ModuleMenu, type Pressed, type Pressing, type RunItem } from '@/host/header.ts'
+import { focusAfter, nested, staysOpen, type Closing, type ModuleMenu, type Pressed, type Pressing, type RunItem } from '@/shared/header.ts'
+import { focusIsInModule } from '@/host/headerFocus.ts'
 import type { AgentAwareness } from '@/host/registry.ts'
-import { skillsSaying } from '@/host/skills.ts'
+import { skillsSaying } from '@/shared/skills.ts'
 import { MESSAGES_USE, messagesOffTitle, messagesOnTitle } from '@/host/messagesUse.ts'
 import { carry } from '@/host/carry.ts'
 import { DISARM_AFTER_MS } from './Clearing.tsx'
@@ -117,7 +118,7 @@ import type { StandingRow } from './Standing.tsx'
  * What it declared is drawn here, in the container's header, as shadcn
  * dropdown menus: a `switch` is a radio group, a `toggle` a checkbox item, a
  * `go` a list of places, a `run` an item that says how it is going. The KIND
- * decides the menu — the rule is `menusOf` in `host/header.ts` and the table
+ * decides the menu — the rule is `menusOf` in `shared/header.ts` and the table
  * is the protocol's — so every container reads the same: View, Go, Run, Container.
  *
  * A module that declares nothing draws nothing here, and its header is the
@@ -146,7 +147,7 @@ import type { StandingRow } from './Standing.tsx'
  *
  * A press that was sent hands the keyboard to the module's page
  * (`onKeyboard`); Escape, and a press that was not taken, leave focus on the
- * trigger. `focusAfter` in `host/header.ts` is the rule and has the argument.
+ * trigger. `focusAfter` in `shared/header.ts` is the rule and has the argument.
  * Focus that comes back to a trigger this way does not raise its tooltip —
  * the label would stand over the top of the module's page, which is what the
  * person closed the menu to look at. Tabbing to a trigger still does.
@@ -166,7 +167,7 @@ import type { StandingRow } from './Standing.tsx'
  * ## Pinned runs (protocol 1.6.0)
  *
  * A `run` with `pinned: true` is drawn as a 24 px icon button in this same
- * row, left of the menus (`PinnedRun`; `pinnedOf` in `host/header.ts` is the
+ * row, left of the menus (`PinnedRun`; `pinnedOf` in `shared/header.ts` is the
  * rule: declaration order, at most four). It takes no height and no new row.
  * Not drawn under `PINNED_BELOW` (360 px of measured container), nor in the
  * icons/merged modes, and then it is a row of the Run menu. One or the other,
@@ -363,7 +364,7 @@ export function HeaderMenus({
   /**
    * One item chosen. Answers what became of it: taken, or not and why. The
    * caller judges the press against the header as it stands and sends it —
-   * `pressing` in `host/header.ts`.
+   * `pressing` in `shared/header.ts`.
    */
   onPress(press: Pressing): Promise<Pressed>
   /** Hand the keyboard to the module's page, after a press that closed its menu. Left out, focus stays put. */
@@ -925,7 +926,7 @@ function listed(item: HeaderItem, alone: boolean): boolean {
  * the same way. What stays here is the REASON a close happened: a menu closed
  * while the keyboard is already in a module's page is 'away', not a dismissal
  * — the content's own blur can close the menu a moment before the window's,
- * as `focusAfter` in `host/header.ts` says.
+ * as `focusAfter` in `shared/header.ts` says.
  *
  * A drag needs nothing here. It starts with a press on the header, which is
  * outside the menu, and Radix has closed it before the grid moves anything.

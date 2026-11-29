@@ -6,7 +6,7 @@ import { MISSING_SAID, MISSING_WORDS } from './MissingProject.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal.tsx'
 import { Input } from '@/components/ui/input.tsx'
-import type { Project } from '@/host/projects.ts'
+import type { Project } from '@/shared/projects.ts'
 
 /**
  * The dialog a module gets instead of a list of projects.

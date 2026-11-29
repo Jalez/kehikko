@@ -3,7 +3,7 @@ import { ExternalLink, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal.tsx'
-import { offerWords, type Offer } from '@/host/address.ts'
+import { offerWords, type Offer } from '@/shared/address.ts'
 
 /**
  * A module asked to show a web page (`address.open`, protocol 2.16.0) and

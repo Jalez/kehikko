@@ -5,11 +5,12 @@ import { Button } from '@/components/ui/button.tsx'
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
 import { TooltipProvider } from '@/components/ui/tooltip.tsx'
-import { chordSaid, onMac, openSettings } from '@/host/agentSettings.ts'
-import type { Canvas } from '@/host/canvases.ts'
+import { chordSaid } from '@/shared/agentSettings.ts'
+import { onMac, openSettings } from '@/host/openSettings.ts'
+import type { Canvas } from '@/shared/canvases.ts'
 import type { Subject } from '@/host/context.ts'
-import type { Epics as HeldEpics, Project, TrackerState } from '@/host/projects.ts'
-import type { Part, PartsEdit } from '@/host/parts.ts'
+import type { Epics as HeldEpics, Project, TrackerState } from '@/shared/projects.ts'
+import type { Part, PartsEdit } from '@/shared/parts.ts'
 import { modulesButton } from '@/host/moduleMenu.ts'
 import { onOpenModuleList, type ModuleListAsk } from '@/host/moduleList.ts'
 import type { RegistryView } from '@/host/registry.ts'
@@ -326,7 +327,7 @@ export function Bar({
         {/*
          * There were two buttons here: Headers (whether every container's
          * header and footer hide until the pointer is over it) and light/dark.
-         * Both are Settings › Appearance now (`host/appearance.ts`), with the
+         * Both are Settings › Appearance now (`shared/appearance.ts`), with the
          * containers' borders and background: settled once, for every
          * container, and not a quick toggle on the bar.
          */}

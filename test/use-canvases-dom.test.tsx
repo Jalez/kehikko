@@ -39,7 +39,7 @@ let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Hook: typeof import('../src/app/useCanvases.ts')
-let Canvases: typeof import('../src/host/canvases.ts')
+let CanvasesClient: typeof import('../src/host/canvasesClient.ts')
 
 const realFetch = globalThis.fetch
 
@@ -73,7 +73,7 @@ beforeAll(async () => {
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
   Hook = await import('../src/app/useCanvases.ts')
-  Canvases = await import('../src/host/canvases.ts')
+  CanvasesClient = await import('../src/host/canvasesClient.ts')
 })
 
 afterAll(async () => {
@@ -124,14 +124,14 @@ async function mount(options: { projectNow?: () => number | null; onLook?: () =>
     setOpenId: (_: number | null) => {},
   }
   function Page() {
-    const [canvases, setCanvases] = React.useState<import('../src/host/canvases.ts').Canvas[]>([])
+    const [canvases, setCanvases] = React.useState<import('../src/shared/canvases.ts').Canvas[]>([])
     const [, setSubjects] = React.useState({})
-    const [projects, setProjects] = React.useState<import('../src/host/projects.ts').Project[]>([])
+    const [projects, setProjects] = React.useState<import('../src/shared/projects.ts').Project[]>([])
     const [projectId, setProjectId] = React.useState<number | null>(null)
     const [openId, setOpenId] = React.useState<number | null>(null)
     const [trouble, setTrouble] = React.useState<string | null>(null)
     const [askedFor, setAskedFor] = React.useState<number | null>(null)
-    const [held, setHeld] = React.useState<import('../src/host/projects.ts').Epics | null>(null)
+    const [held, setHeld] = React.useState<import('../src/shared/projects.ts').Epics | null>(null)
     const nothing = React.useRef(null)
     const { writer } = Hook.useCanvases({
       openId,
@@ -178,7 +178,7 @@ async function mount(options: { projectNow?: () => number | null; onLook?: () =>
 describe.if(inChild)('useCanvases', () => {
   test('the first read opens the remembered kehikko within the project opened, then reports it before the sweep', async () => {
     /* Kehikko 7 is remembered but belongs to project 2; project 1 is the one opened. */
-    window.localStorage.setItem(Canvases.OPEN_KEY, '7')
+    window.localStorage.setItem(CanvasesClient.OPEN_KEY, '7')
     const asked = host({
       '/host/canvases': () => ({ canvases: [kehikko(5, 1), kehikko(6, 1), kehikko(7, 2)], projects: [project(1), project(2)], subjects: [] }),
       '/host/open': () => ({ started: true }),
@@ -188,7 +188,7 @@ describe.if(inChild)('useCanvases', () => {
     expect(asked[0]).toBe('GET /host/canvases?open=7')
     expect(seen.projectId).toBe(1)
     expect(seen.openId).toBe(5)
-    expect(window.localStorage.getItem(Canvases.OPEN_KEY)).toBe('5')
+    expect(window.localStorage.getItem(CanvasesClient.OPEN_KEY)).toBe('5')
     /* Reported, then swept (the report started something), then taken as asked. */
     expect(asked.indexOf('POST /host/open')).toBeGreaterThan(0)
     expect(asked.indexOf('look')).toBeGreaterThan(asked.indexOf('POST /host/open'))

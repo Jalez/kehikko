@@ -1,6 +1,6 @@
 import { doorSpace, epicPartsOf, findSpace, spaceAt, spaceSaid } from 'kehikot-module-protocol'
 
-import { pinnedWords } from '../../../src/host/pinnedPlaces.ts'
+import { pinnedWords } from '../../../src/shared/pinnedPlaces.ts'
 import { belongsWords, lookingWords, type Here } from '../../doorPlaces.ts'
 import { readParts } from '../../holdings.ts'
 import { ensurePinnedPlaces, readPinnedPlaces } from '../../pinnedPlaces.ts'
@@ -133,7 +133,7 @@ function myPlace(door: Door): { text: string; failed: boolean } {
   }
 }
 
-/** The person's pinned places, read-only, with what `jump` takes to go to each. See `src/host/pinnedPlaces.ts`. */
+/** The person's pinned places, read-only, with what `jump` takes to go to each. See `src/shared/pinnedPlaces.ts`. */
 function pinnedPlacesWords(door: Door): string {
   try {
     ensurePinnedPlaces(door.db)

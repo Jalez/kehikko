@@ -2,7 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { manifestSchema, type ModuleScope } from 'kehikot-module-protocol'
 
-import { scopeOfContainer } from '../src/host/scope.ts'
+import { scopeOfContainer } from '../src/shared/scope.ts'
 import type { Presence, RegistryView } from '../src/host/registry.ts'
 
 /*

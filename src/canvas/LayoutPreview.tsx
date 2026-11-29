@@ -1,6 +1,6 @@
-import { COLUMNS } from '@/host/canvases.ts'
-import { CANVAS_ROWS } from '@/host/fit.ts'
-import type { Available, LayoutContainer } from '@/host/layouts.ts'
+import { COLUMNS } from '@/shared/canvases.ts'
+import { CANVAS_ROWS } from '@/shared/fit.ts'
+import type { Available, LayoutContainer } from '@/shared/layouts.ts'
 import { KehikkoMark } from './Mark.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
 

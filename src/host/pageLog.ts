@@ -1,4 +1,4 @@
-import { areaIn, errorText, formatArgs, oneLine, redact, type LogLevel } from './logLine.ts'
+import { areaIn, errorText, formatArgs, oneLine, redact, type LogLevel } from '../shared/logLine.ts'
 
 /**
  * What this page tells the host's log (`page.log`, `server/pageLog.ts`).

@@ -1,4 +1,4 @@
-import { nameOf } from '../../../src/host/layouts.ts'
+import { nameOf } from '../../../src/shared/layouts.ts'
 import { createCanvas, listCanvases, type Canvas } from '../../canvases.ts'
 import { copiedSaid, copyKehikko } from '../../fromProject.ts'
 import { keep } from '../../kehikot.ts'
@@ -60,7 +60,7 @@ export const createKehikko = kehikkoTool({
 /**
  * `create_kehikko`: a new kehikko in the project a call is about — empty, or copied from another
  * kehikko with `from` (`copyKehikko` in `server/fromProject.ts`, the writer the New kehikko dialog's
- * "From another project" uses; the rules are `src/host/fromProject.ts`). It only ADDS: a kehikko the
+ * "From another project" uses; the rules are `src/shared/fromProject.ts`). It only ADDS: a kehikko the
  * person sees in their menu and deletes with one press. The view does not move.
  */
 async function createKehikkoAt(at: Canvas, args: Record<string, unknown>, door: Door): Promise<{ text: string; failed: boolean }> {

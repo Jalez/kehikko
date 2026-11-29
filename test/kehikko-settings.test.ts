@@ -10,7 +10,7 @@ import { PAGE_ONLY, refusal, type Own } from '../server/guard.ts'
 import { editKehikkoSettings, readKehikkoSettings, takesNewsAt } from '../server/kehikkoSettings.ts'
 import { messageDesk } from '../server/messageRoutes.ts'
 import { addProject } from '../server/projects.ts'
-import { choiceDue, kehikkoLinkOf, NO_SETTINGS, PRIMARY_SAID, routingPrimary, shownPrimary, takesPlaceNews } from '../src/host/kehikkoSettings.ts'
+import { choiceDue, kehikkoLinkOf, NO_SETTINGS, PRIMARY_SAID, routingPrimary, shownPrimary, takesPlaceNews } from '../src/shared/kehikkoSettings.ts'
 
 /**
  * Which agent module is a kehikko's primary one, and what that changes: news to a place (a module's

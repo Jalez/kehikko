@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
 import { Input } from '@/components/ui/input.tsx'
-import { alone, focusSaid, goneSaid, pickedIn, stepTo, toggled, type Part, type PartsEdit } from '@/host/parts.ts'
+import { alone, focusSaid, goneSaid, pickedIn, stepTo, toggled, type Part, type PartsEdit } from '@/shared/parts.ts'
 import { worstActivity, type ActivityState } from 'kehikot-module-protocol'
 import { ActivityDot } from './Activity.tsx'
 import { Hint } from './Hint.tsx'
@@ -73,7 +73,7 @@ import { AddItem, HIT_AREA, Remove } from './Menu.tsx'
  * The X arms, and says "remove?" where it was; a second press does it. The
  * pattern every header menu uses (`Remove` in `Menu.tsx`), for its reason. A
  * part that was picked when it was removed here is simply no longer picked
- * (`unpicked` in `host/parts.ts`); the bar says a picked part is gone only
+ * (`unpicked` in `shared/parts.ts`); the bar says a picked part is gone only
  * when it went by somebody else's doing — see below.
  *
  * On the keyboard, on a row: F2 renames, Alt+↑ and Alt+↓ move, and Delete
@@ -95,7 +95,7 @@ import { AddItem, HIT_AREA, Remove } from './Menu.tsx'
  *
  * A part can be removed while it is picked. The focus then stops applying,
  * which is right, and used to stop applying in silence, which was not: see
- * `goneSaid` in `host/parts.ts`.
+ * `goneSaid` in `shared/parts.ts`.
  *
  * ## The menu stays open while boxes are pressed
  *
@@ -119,7 +119,7 @@ import { AddItem, HIT_AREA, Remove } from './Menu.tsx'
  * a checkbox, and Enter picks the part alone.
  *
  * Either way it is one `onPick` with the whole list: one write, one context.
- * See `alone` in `host/parts.ts`.
+ * See `alone` in `shared/parts.ts`.
  */
 const NO_MARKS: ReadonlyMap<string, ActivityState> = new Map()
 
@@ -146,7 +146,7 @@ export function Parts({
    * nothing.
    */
   onEdit?: ((edit: PartsEdit) => Promise<boolean>) | null
-  /** What each part holds that a module said it is doing (`host/activity.ts`): a small dot on its row. */
+  /** What each part holds that a module said it is doing (`shared/activity.ts`): a small dot on its row. */
   marks?: ReadonlyMap<string, ActivityState>
 }) {
   /* What is being typed: a new part's name, or another name for one part. */

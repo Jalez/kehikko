@@ -1,6 +1,6 @@
 import { methodParams, spaceAt, spaceSaid } from 'kehikot-module-protocol'
 
-import { editIn } from '../../../src/host/parts.ts'
+import { editIn } from '../../../src/shared/parts.ts'
 import { readSubject, setSubject, spaceOfSubject, type Canvas } from '../../canvases.ts'
 import { createEpic, editParts } from '../../holdings.ts'
 import { keep } from '../../kehikot.ts'

@@ -8,8 +8,8 @@ import { conditionOf, lifecycleOf, overflowParts } from '@/host/containerView.ts
 import type { Standing } from '@/host/coverFit.ts'
 import type { HeaderFit } from '@/host/headerFit.ts'
 import type { HeaderLayout } from '@/host/headerOffer.ts'
-import { settingsHint } from '@/host/moduleSettings.ts'
-import { releaseShown } from '@/host/source.ts'
+import { settingsHint } from '@/shared/moduleSettings.ts'
+import { releaseShown } from '@/shared/source.ts'
 import { ActivityDot } from './Activity.tsx'
 import { BranchMark } from './Branch.tsx'
 import { ClearButton } from './Clearing.tsx'
@@ -271,7 +271,7 @@ export function ContainerHeader({
           />
         </Hint>
 
-        {/* What this module says it is doing (`host/activity.ts`): one dot
+        {/* What this module says it is doing (`shared/activity.ts`): one dot
             beside the condition dot, the same size, drawn only when something
             is held. A finished one can be pressed to say it was seen. */}
         {activity ? (

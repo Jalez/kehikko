@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { FilterGroup } from 'kehikot-module-protocol'
 
 import { makeAsk, type CanvasControls } from '../src/host/ask.ts'
-import { settle } from '../src/host/filters.ts'
+import { settle } from '../src/shared/filters.ts'
 
 /*
  * A module asking where its own container's filters should go.

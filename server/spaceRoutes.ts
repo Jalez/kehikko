@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { methodParams } from 'kehikot-module-protocol'
 
-import { editIn, type PartsEdit } from '../src/host/parts.ts'
+import { editIn, type PartsEdit } from '../src/shared/parts.ts'
 import { readSubject, setSubject } from './canvases.ts'
 import { marksOf } from './dispositions.ts'
 import { createEpic, deleteEpic, epicsIn, retitleEpic, type PartsEdited } from './holdings.ts'

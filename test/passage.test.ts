@@ -3,7 +3,7 @@ import type { Passage } from 'kehikot-module-protocol'
 
 import { makeAsk, type CanvasControls } from '@/host/ask.ts'
 import { toWireContext } from '@/host/context.ts'
-import { ANSWERED_BY_THE_VIEW, unanswered } from '@/host/division.ts'
+import { ANSWERED_BY_THE_VIEW, unanswered } from '@/shared/division.ts'
 
 /**
  * `passage.set`, answered by the canvas, and what the canvas then says.

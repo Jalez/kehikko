@@ -11,7 +11,7 @@ import {
   slugFor,
   type Layout,
   type LayoutSource,
-} from '../src/host/layouts.ts'
+} from '../src/shared/layouts.ts'
 import type { Canvas } from './canvases.ts'
 import { hostPath } from './hostData.ts'
 import { shared } from './kehikot.ts'
@@ -22,7 +22,7 @@ import { makeUnderRoot, projectRootExists } from './projectRoot.ts'
  * The suggested layouts on disk: the project's shelf
  * (`<project>/.kehikot/host/layouts/<slug>.json`, travels with the project) and
  * the person's own (`layoutsDir()`, this machine). The rules and the built-in
- * ones are `src/host/layouts.ts`.
+ * ones are `src/shared/layouts.ts`.
  *
  * Read on every ask — a handful of small files — so a layout a teammate
  * committed is there after a `git pull` without a restart. A file that will not

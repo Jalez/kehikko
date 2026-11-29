@@ -9,13 +9,13 @@ import {
   type AutoWait,
   type Candidate,
   type Decision,
-} from '../src/host/autoUpdates.ts'
-import { compareReleases, isRelease, releaseVersion } from '../src/host/moduleReleases.ts'
+} from '../src/shared/autoUpdates.ts'
+import { compareReleases, isRelease, releaseVersion } from '../src/shared/moduleReleases.ts'
 import type { Checkout, Reading } from './updatePlaces.ts'
 
 /**
  * "Keep modules up to date automatically": the switch, and the one thing that
- * acts on it. The rule (`decide`) and the words are `src/host/autoUpdates.ts`.
+ * acts on it. The rule (`decide`) and the words are `src/shared/autoUpdates.ts`.
  *
  * ## No check of its own
  *

@@ -9,7 +9,7 @@ import { coreFoundation, setBookmarks, type Bookmarks } from '../server/bookmark
 import { open } from '../server/canvases.ts'
 import { readProjectId, setIdentityLog } from '../server/projectIdentity.ts'
 import { addProject, adopt, followedSaid, followProjects, formerPaths, keepBookmark, projectById } from '../server/projects.ts'
-import { followedSaid as followedSentence } from '../src/host/projects.ts'
+import { followedSaid as followedSentence } from '../src/shared/projects.ts'
 
 /*
  * A project folder renamed or moved is followed by its macOS bookmark

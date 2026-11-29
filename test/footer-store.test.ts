@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { footerItemsSchema } from 'kehikot-module-protocol'
 
 import { FooterStore } from '../src/host/footerStore.ts'
-import { NO_FOOTER } from '../src/host/footer.ts'
+import { NO_FOOTER } from '../src/shared/footer.ts'
 
 const rate = (text: string) => footerItemsSchema.parse([{ kind: 'text', id: 'rate', text }])
 

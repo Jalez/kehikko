@@ -5,7 +5,7 @@ import { readableBy } from '@/host/context.ts'
 
 import { whileAway, whileFrozen } from '@/host/context.ts'
 import { Conversation, type ConversationWatcher } from '@/host/conversation.ts'
-import { answeredFor } from '@/host/division.ts'
+import { answeredFor } from '@/shared/division.ts'
 import { makeAsk, type CanvasControls } from '@/host/ask.ts'
 import { forwarded } from '@/host/forwarded.ts'
 import type { EventBus } from '@/host/events.ts'
@@ -14,9 +14,9 @@ import type { FramedModule } from '@/host/registry.ts'
 import { enterFullscreen, leaveFullscreen } from '@/host/surface.ts'
 import { framedAddress } from '@/host/theme.ts'
 import { whyFramed } from '@/host/addressCheck.ts'
-import { addressOnly } from '@/host/logLine.ts'
+import { addressOnly } from '@/shared/logLine.ts'
 import { decide } from '@/host/pageLog.ts'
-import { frameScheme, pageAppearance } from '@/host/appearance.ts'
+import { frameScheme, pageAppearance } from '@/shared/appearance.ts'
 import { useAppearance } from '@/host/appearanceStore.ts'
 import { coveredBy, useRevealed, type Covers, type Reveals } from '@/host/reveal.ts'
 
@@ -290,7 +290,7 @@ export function ModuleFrame({
            host would otherwise be tempted to infer from when it last asked. */
         refreshable: (state) => watcherRef.current.refreshable(state),
         /* The module's menus, as declared. Held by the canvas; see
-           `host/header.ts`. */
+           `shared/header.ts`. */
         header: (items) => watcherRef.current.header(items),
         footer: (items) => watcherRef.current.footer?.(items),
         pointer: (phase, at) => watcherRef.current.pointer?.(phase, at),

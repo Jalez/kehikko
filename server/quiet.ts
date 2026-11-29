@@ -1,4 +1,4 @@
-import { MODULE_HOST_SUFFIX } from '../src/host/moduleAddress.ts'
+import { MODULE_HOST_SUFFIX } from '../src/shared/moduleAddress.ts'
 
 /**
  * Why a module that loaded its page did not answer the greeting.
@@ -141,7 +141,7 @@ const REFUSAL_CHARS = 400
 /**
  * Which address to check for a quiet container: the one its frame was given.
  *
- * Since frames moved to stable addresses (`src/host/moduleAddress.ts`), a page
+ * Since frames moved to stable addresses (`src/shared/moduleAddress.ts`), a page
  * is framed at `<label>.kehikot.localhost:<host port>` and reaches its module
  * through the host's proxy (`moduleProxy.ts`), not at the module's own port.
  * Checking the own port then misses everything the proxy refused — a frame that

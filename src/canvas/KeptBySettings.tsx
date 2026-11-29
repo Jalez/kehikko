@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react'
 
-import { active, automatic, type SettingsAnswer } from '@/host/agentSettings.ts'
+import { active, automatic, type SettingsAnswer } from '@/shared/agentSettings.ts'
 
 /** A native checkbox and its label, as one target. Used by a module's Tools and Skills windows. */
 function Box({ checked, onChange, disabled, children }: { checked: boolean; onChange(on: boolean): void; disabled?: boolean; children: ReactNode }) {

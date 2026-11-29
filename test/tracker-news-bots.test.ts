@@ -11,8 +11,8 @@ import { addProject } from '../server/projects.ts'
 import { TrackerNotices } from '../server/trackerNotices.ts'
 import { activityOf as githubActivity } from '../server/trackers/github.ts'
 import { activityOf as gitlabActivity } from '../server/trackers/gitlab.ts'
-import { factsOf, itemId, type Seen } from '../src/host/trackerNotices.ts'
-import { isBotComment, newsOf, newsReport, quietAdded, quietLine, type EpicPlace } from '../src/host/trackerNews.ts'
+import { factsOf, itemId, type Seen } from '../src/shared/trackerNotices.ts'
+import { isBotComment, newsOf, newsReport, quietAdded, quietLine, type EpicPlace } from '../src/shared/trackerNews.ts'
 
 /**
  * Tracker news to agents, with automated accounts kept quiet: a comment the

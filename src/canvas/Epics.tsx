@@ -12,13 +12,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
 import { Input } from '@/components/ui/input.tsx'
-import { offerOfCreate, slugFrom } from '@/host/epics.ts'
-import { ALL_EPICS } from '@/host/scope.ts'
-import { epicVisitKey, ordered } from '@/host/pickerOrder.ts'
+import { offerOfCreate, slugFrom } from '@/shared/epics.ts'
+import { ALL_EPICS } from '@/shared/scope.ts'
+import { epicVisitKey, ordered } from '@/shared/pickerOrder.ts'
 import { usePickerSort, useVisits } from '@/host/pickerStore.ts'
-import { sizeWords, type Epic, type Epics as Held } from '@/host/projects.ts'
+import { sizeWords, type Epic, type Epics as Held } from '@/shared/projects.ts'
 import type { ActivityState } from 'kehikot-module-protocol'
-import { worstOther } from '@/host/activity.ts'
+import { worstOther } from '@/shared/activity.ts'
 import { ActivityDot } from './Activity.tsx'
 import { Hint } from './Hint.tsx'
 import { SortSwitch } from './SortSwitch.tsx'
@@ -102,7 +102,7 @@ import { AddItem, armedSelect, NameForm, Remove, renameKey, RowPencil } from './
  * for. The trigger is disabled only when there is no project at all, which is
  * the one state with nowhere to create into.
  *
- * `offerOfCreate` in `host/epics.ts` decides what it does per state, and it
+ * `offerOfCreate` in `shared/epics.ts` decides what it does per state, and it
  * is data rather than JSX so each state can be asserted without a DOM.
  *
  * ## The slug is shown while the title is typed, and is not checked here
@@ -135,7 +135,7 @@ import { AddItem, armedSelect, NameForm, Remove, renameKey, RowPencil } from './
  * Choosing it puts the project on every epic at once (`context.scope:
  * 'project'`, protocol 2.9.0): a module that can show a whole project shows
  * every epic, each item labelled with its own, and the host covers one that
- * cannot with a sentence (`host/scope.ts`). It is at the TOP because it is the
+ * cannot with a sentence (`shared/scope.ts`). It is at the TOP because it is the
  * widest of the choices and the list below it is the narrower ones; "no epic"
  * stays at the bottom, apart, because it is the absence of a subject and this
  * is the largest one. Only offered when there are epics: "every epic" of a
@@ -203,7 +203,7 @@ export function Epics({
    * `server/holdings.ts`.
    */
   onDelete(slug: string): void
-  /** What each epic holds that a module said it is doing (`host/activity.ts`): a small dot on its row. */
+  /** What each epic holds that a module said it is doing (`shared/activity.ts`): a small dot on its row. */
   marks?: ReadonlyMap<string, ActivityState>
 }) {
   /** Which epic is being retitled, if any. Null is the ordinary list. */

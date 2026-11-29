@@ -4,7 +4,7 @@ import type { SpaceNode } from 'kehikot-module-protocol'
 
 import { SpacePicker } from '../src/canvas/SpacePicker.tsx'
 import { TooltipProvider } from '../src/components/ui/tooltip.tsx'
-import { branchesTo, breadcrumb, keyOf, spaceHere, treeKey, treeRows, typeAhead } from '../src/host/spaces.ts'
+import { branchesTo, breadcrumb, keyOf, spaceHere, treeKey, treeRows, typeAhead } from '../src/shared/spaces.ts'
 
 /**
  * The space picker: a breadcrumb in the bar, a tree in its list. Every subtree closed until opened,

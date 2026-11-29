@@ -1,4 +1,4 @@
-import type { ArrangeNote } from '../src/host/arrange.ts'
+import type { ArrangeNote } from '../src/shared/arrange.ts'
 import type { ContentChange } from 'kehikot-module-protocol'
 
 /**
@@ -170,7 +170,7 @@ export type News =
 export interface PressOrder {
   /** The server's, unguessable, and what the page's answer is paired by. */
   id: string
-  /** Which page is to press. See `pageId` in `src/host/canvases.ts`. */
+  /** Which page is to press. See `pageId` in `src/host/canvasesClient.ts`. */
   page: string
   kehikko: number
   module: string
@@ -203,7 +203,7 @@ export interface AddressOrder {
  * the frames to walk to a step, and knows where the person was to go back to.
  * Every field left out is "stay where you are". Addressed and answered like
  * `PressOrder`, through `/host/pressed`, with who was told of a step. See
- * `src/host/jump.ts`.
+ * `src/shared/jump.ts`.
  */
 export interface JumpOrder {
   id: string
@@ -245,10 +245,10 @@ export interface FoldNote {
 /**
  * What rides with a wake when an agent arranged a kehikko (`arrange_modules` in `mcp.ts`): who,
  * which containers, and every container's place before and after, so the page can mark them and
- * offer Undo, which puts back the arrangement before exactly. See `src/host/arrange.ts`. A page
+ * offer Undo, which puts back the arrangement before exactly. See `src/shared/arrange.ts`. A page
  * before this ignores it and re-reads.
  */
-export type { ArrangeNote } from '../src/host/arrange.ts'
+export type { ArrangeNote } from '../src/shared/arrange.ts'
 
 /** A listener that has been handed one piece of news. */
 type Woken = (news: News) => void

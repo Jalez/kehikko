@@ -1,7 +1,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
-import { DEFAULT_SETTINGS, type SettingsAnswer } from '../src/host/agentSettings.ts'
+import { DEFAULT_SETTINGS, type SettingsAnswer } from '../src/shared/agentSettings.ts'
 
 /*
  * "Keep modules up to date automatically", rendered: the toggle at the top of

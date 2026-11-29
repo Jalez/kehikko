@@ -30,10 +30,10 @@ const TAILS = [...new Set([...listed.modules.map((one) => one.id), ...UNLISTED].
 
 const ALLOWED: readonly { file: RegExp; id: string; why: string }[] = [
   /* Compatibility, each removed when its condition is met (said at the code). */
-  { file: /^src\/host\/autoUpdates\.ts$/, id: 'kehikot.terminal', why: 'HELD_SESSIONS_BEFORE_2_33: copies released before `holds` (protocol 2.33.0)' },
-  { file: /^src\/host\/autoUpdates\.ts$/, id: 'kehikot.claude', why: 'HELD_SESSIONS_BEFORE_2_33: copies released before `holds` (protocol 2.33.0)' },
-  { file: /^src\/host\/autoUpdates\.ts$/, id: 'kehikot.codex', why: 'HELD_SESSIONS_BEFORE_2_33: copies released before `holds` (protocol 2.33.0)' },
-  { file: /^src\/host\/providers\.ts$/, id: 'kehikot.claude', why: 'SESSIONS_BEFORE_2_21: the agent module released before `agentSessions` (protocol 2.21.0)' },
+  { file: /^src\/shared\/autoUpdates\.ts$/, id: 'kehikot.terminal', why: 'HELD_SESSIONS_BEFORE_2_33: copies released before `holds` (protocol 2.33.0)' },
+  { file: /^src\/shared\/autoUpdates\.ts$/, id: 'kehikot.claude', why: 'HELD_SESSIONS_BEFORE_2_33: copies released before `holds` (protocol 2.33.0)' },
+  { file: /^src\/shared\/autoUpdates\.ts$/, id: 'kehikot.codex', why: 'HELD_SESSIONS_BEFORE_2_33: copies released before `holds` (protocol 2.33.0)' },
+  { file: /^src\/shared\/providers\.ts$/, id: 'kehikot.claude', why: 'SESSIONS_BEFORE_2_21: the agent module released before `agentSessions` (protocol 2.21.0)' },
 ]
 
 function sources(): string[] {

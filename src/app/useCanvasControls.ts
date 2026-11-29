@@ -1,23 +1,23 @@
 import { useMemo, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type { ExpandResult, FilterChoice, SettingsOpenResult } from 'kehikot-module-protocol'
 import type { Framing } from '@/host/framing.ts'
-import { handed, readersOn, opensOutside, type Addresses, type Asker, type Offer } from '@/host/address.ts'
+import { handed, readersOn, opensOutside, type Addresses, type Asker, type Offer } from '@/shared/address.ts'
 import type { CanvasControls, Filtered, Folded, GotoAnswer, GotoCall, Picked } from '@/host/ask.ts'
-import type { Canvas, Placement } from '@/host/canvases.ts'
-import { delivered, readersFor, stepsWithheld } from '@/host/connections.ts'
+import type { Canvas, Placement } from '@/shared/canvases.ts'
+import { delivered, readersFor, stepsWithheld } from '@/shared/connections.ts'
 import type { EventBus } from '@/host/events.ts'
 import { EXPAND_NO_PRESS, expandAsked, type Expanded as ExpandedOne } from '@/host/expand.ts'
-import { sameChoice, settle as settleFilters } from '@/host/filters.ts'
+import { sameChoice, settle as settleFilters } from '@/shared/filters.ts'
 import { asked as foldAsked, type FoldNote } from '@/host/folds.ts'
 import { letGoOfFrame } from '@/host/gesture.ts'
 import { outsideHow } from '@/host/goToPlace.ts'
 import { keptWritten } from '@/host/kept.ts'
-import { settingsOf, settingsOpenAsked } from '@/host/moduleSettings.ts'
+import { settingsOf, settingsOpenAsked } from '@/shared/moduleSettings.ts'
 import type { Presence } from '@/host/registry.ts'
 import { openExternal } from '@/host/releaseNotes.ts'
 import { pointed, shown, type Said } from '@/host/said.ts'
-import type { SubjectEdit } from '@/host/subject.ts'
-import { TRACKER_NOTICES_MODULE, type NoticeLink } from '@/host/trackerNotices.ts'
+import type { SubjectEdit } from '@/shared/subject.ts'
+import { TRACKER_NOTICES_MODULE, type NoticeLink } from '@/shared/trackerNotices.ts'
 import type { Live } from './live.ts'
 
 export interface CanvasControlInputs {
@@ -102,7 +102,7 @@ export function useCanvasControls({
    * `address.open`, and an agent's `open_address`, answered against this
    * render's open kehikko: into a container that shows pages when there is one,
    * an offer to the person when a module asked and there is none, and a
-   * refusal for an agent. See `host/address.ts`. Through a ref for `filterRef`'s reason.
+   * refusal for an agent. See `shared/address.ts`. Through a ref for `filterRef`'s reason.
    */
   const handAddressRef = useRef<(asker: Asker, url: string, title: string | undefined, intent: 'show' | undefined, kehikko?: number) => ReturnType<CanvasControls['openAddress']>>(
     () => ({ outcome: 'declined', why: 'This host is not ready to show an address yet.' }),

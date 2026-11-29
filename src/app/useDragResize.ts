@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ItemCallback, Layout } from 'react-grid-layout'
-import { fromGrid, reportArranging, type Placement } from '@/host/canvases.ts'
-import { dragged, granted, redrawn, topEdge, wishing } from '@/host/columns.ts'
+import { fromGrid, type Placement } from '@/shared/canvases.ts'
+import { reportArranging } from '@/host/canvasesClient.ts'
+import { dragged, granted, redrawn, topEdge, wishing } from '@/shared/columns.ts'
 import { cornerOf } from '@/host/corners.ts'
-import { rowsHolding } from '@/host/fit.ts'
+import { rowsHolding } from '@/shared/fit.ts'
 
 /** How long a fold, an unfold, or a container let go of glides: the grid's 200 ms, and a frame either side. */
 const GLIDE_MS = 260

@@ -8,7 +8,7 @@ import { projectById } from './projects.ts'
 import type { Registration } from './registrations.ts'
 import { githubRepo } from './feedback.ts'
 import { compareSemver, isVersionTag, parseTag, remoteOf, type Runner, type Semver, type TagLister } from './versions.ts'
-import type { ModuleRelease } from '../src/host/moduleReleases.ts'
+import type { ModuleRelease } from '../src/shared/moduleReleases.ts'
 import { versionKey, type FactsStore, type Instance, type Materialiser, type VersionRuns } from './versionRuns.ts'
 
 /**

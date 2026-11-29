@@ -22,13 +22,13 @@ import {
   type SettingField,
   type SettingsAnswer,
   type SettingsListed,
-} from '@/host/moduleSettings.ts'
+} from '@/shared/moduleSettings.ts'
 import { modeFor, type MenuMode } from './HeaderMenus.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { ConnectionsTab, type ConnectionsProps } from './Connections.tsx'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx'
 import type { ModuleScope } from 'kehikot-module-protocol'
-import { scopeTooltip, type ContainerScope } from '@/host/scope.ts'
+import { scopeTooltip, type ContainerScope } from '@/shared/scope.ts'
 import { ScopeControl, ScopeIcon } from './Scope.tsx'
 import { revealTarget, TARGET_ATTR } from '@/host/settingsTarget.ts'
 
@@ -38,7 +38,7 @@ import { revealTarget, TARGET_ATTR } from '@/host/settingsTarget.ts'
  * "saved" or why not. This page holds no value of its own between reads. Reached from the gear in
  * a container's header and the Container menu's "Settings…" (the container's window, with its scope and
  * connections), and as the module's own page of Settings (Settings › Modules › <name>). Rules and
- * words: `host/moduleSettings.ts`.
+ * words: `shared/moduleSettings.ts`.
  */
 
 /* ------------------------------------------------------------------ *
@@ -460,7 +460,7 @@ export function ModuleSettingsDialog({
   /** Whether the module declared settings: the "Settings" tab is drawn only then. */
   hasSettings?: boolean
   /**
-   * The module's connections on the open kehikko (`host/connections.ts`): the "Providers & Consumers"
+   * The module's connections on the open kehikko (`shared/connections.ts`): the "Providers & Consumers"
    * tab. Null, there is no kehikko open, and no tab.
    */
   connections?: ConnectionsProps | null

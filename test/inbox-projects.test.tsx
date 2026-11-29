@@ -4,7 +4,7 @@ import type { ActivityItem } from 'kehikot-module-protocol'
 import { readOf } from '../src/host/inboxDoor.ts'
 import { countLook, needingCount } from '../src/host/inboxBar.ts'
 import { byProject, projectsHolding } from '../src/canvas/useInbox.ts'
-import type { Entry } from '../src/host/inbox.ts'
+import type { Entry } from '../src/shared/inbox.ts'
 
 /** Switching project silences nothing: other projects' items are filed, shown and counted. */
 

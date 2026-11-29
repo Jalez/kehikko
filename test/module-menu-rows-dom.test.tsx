@@ -371,7 +371,7 @@ describe('a module’s own settings', () => {
     const press = row('me.alpha').querySelector<HTMLButtonElement>('[data-row-settings]')!
     expect(press.textContent).toBe('Settings…')
     const heard: unknown[] = []
-    const { onOpenSettings } = await import('../src/host/agentSettings.ts')
+    const { onOpenSettings } = await import('../src/host/openSettings.ts')
     const off = onOpenSettings((_, __, link) => void heard.push(link))
     await act(async () => press.click())
     off()

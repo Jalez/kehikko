@@ -7,7 +7,7 @@ import { Markdown } from '../src/canvas/ReleaseNotes.tsx'
 import { AppRow } from '../src/canvas/Updates.tsx'
 import { VersionList } from '../src/canvas/Versions.tsx'
 import type { AppUpdateStatus } from '../src/host/appUpdate.ts'
-import { parseMarkdown, plainText, safeHref, whatsNew } from '../src/host/markdown.ts'
+import { parseMarkdown, plainText, safeHref, whatsNew } from '../src/shared/markdown.ts'
 import {
   appReleaseRows,
   notesLabel,

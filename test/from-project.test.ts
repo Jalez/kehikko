@@ -13,11 +13,11 @@ import { call, type Door, type Sighting } from '../server/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { recordVisit } from '../server/pickerOrder.ts'
 import { addProject, type Project } from '../server/projects.ts'
-import { byRecent, copiedPlacements, findProjects, notInstalled, takeIn, TAKE_DEFAULT } from '../src/host/fromProject.ts'
+import { byRecent, copiedPlacements, findProjects, notInstalled, takeIn, TAKE_DEFAULT } from '../src/shared/fromProject.ts'
 
 /*
  * A kehikko started from one in another project: the arrangement whole, the kehikko's own settings
- * the person ticks, and nothing of the other project's — `src/host/fromProject.ts`.
+ * the person ticks, and nothing of the other project's — `src/shared/fromProject.ts`.
  */
 
 let root: string

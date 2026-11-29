@@ -30,13 +30,13 @@ import {
   type EpicForAdoption,
   type RowForAdoption,
   type Suggestion,
-} from '../src/host/adoption.ts'
+} from '../src/shared/adoption.ts'
 import { spaceTree } from './spaces.ts'
-import { TRACKER_NOTICES_MODULE, type Seen } from '../src/host/trackerNotices.ts'
+import { TRACKER_NOTICES_MODULE, type Seen } from '../src/shared/trackerNotices.ts'
 
 /**
  * Adopting a tracker item no epic names, and the conversation that worked on it (protocol 2.88.0).
- * The rules are `src/host/adoption.ts`; this reads and writes.
+ * The rules are `src/shared/adoption.ts`; this reads and writes.
  *
  * ## The acts are the person's
  *

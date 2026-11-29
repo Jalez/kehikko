@@ -11,7 +11,7 @@ import { gitlabAdapter, OLD_GITLAB_PEOPLE, refsQuery as glRefsQuery } from '../s
 import { Trackers } from '../server/trackers/reading.ts'
 import { rolesFor, withRoles } from '../server/trackers/roles.ts'
 import type { Source } from '../server/trackers/sources.ts'
-import { listingText } from '../src/host/trackerSources.ts'
+import { listingText } from '../src/shared/trackerSources.ts'
 
 /**
  * Review orchestration, contract C3: the tracker reading names a change's

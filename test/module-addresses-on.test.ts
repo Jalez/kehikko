@@ -15,7 +15,7 @@ import {
   stableDoorUrl,
   stableEntry,
   versionSlug,
-} from '@/host/moduleAddress.ts'
+} from '@/shared/moduleAddress.ts'
 import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type ClientSocket, type ProxyTarget, type SocketData } from '../server/moduleProxy.ts'
 import { moduleAddresses } from '../server/moduleAddresses.ts'
 import { own, PAGE_ONLY, refusal } from '../server/guard.ts'

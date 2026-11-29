@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx'
 import { APP_REPO, fetchNotes, fetchReleases, tagFor } from '@/host/releaseNotes.ts'
-import { appRange } from '@/host/whatsNew.ts'
+import { appRange } from '@/shared/whatsNew.ts'
 import { capped, moreSaid, noteSummaries, summaryLines, type CompatBadge, type SummaryLine } from '@/host/updateSummaries.ts'
 import { cn } from '@/lib/utils'
 

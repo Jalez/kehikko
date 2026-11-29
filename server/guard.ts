@@ -131,7 +131,7 @@ export interface Refusal {
  *    (protocol 2.50.0, `messageRoutes.ts`): stamped as the person's, so only
  *    this page relays it, and only for a press of theirs in the module's frame.
  *  - `/host/connections` — the person's switches of how a kehikko's modules
- *    affect each other (`src/host/connections.ts`). An agent reads them in
+ *    affect each other (`src/shared/connections.ts`). An agent reads them in
  *    `read_canvas`; only the person changes them.
  *  - `/host/updates/step-back` — the person's press of "Step back to …?"
  *    (`moduleReleases.ts`): moving a module to an older release that might

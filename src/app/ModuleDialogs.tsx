@@ -6,9 +6,9 @@ import { ModuleIntroDialog } from '@/canvas/ModuleIntro.tsx'
 import { ModuleSettingsDialog } from '@/canvas/ModuleSettings.tsx'
 import { helpFor as helpOfModule } from '@/host/moduleHelp.ts'
 import { introFor as introOfModule } from '@/host/moduleIntro.ts'
-import { openWhatsNew } from '@/host/whatsNew.ts'
+import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { builtFrom, worksWithOf } from '@/host/moduleMenu.ts'
-import { settingsOf } from '@/host/moduleSettings.ts'
+import { settingsOf } from '@/shared/moduleSettings.ts'
 import type { Presence } from '@/host/registry.ts'
 import type { DialogKind, Dialogs } from './useDialogs.ts'
 
@@ -146,7 +146,7 @@ export function ModuleDialogs({
       ) : null}
 
       {/* A module's settings window: what it declared, saved by the module (protocol 2.15.0), and its
-          Providers & Consumers on the open kehikko (`host/connections.ts`). */}
+          Providers & Consumers on the open kehikko (`shared/connections.ts`). */}
       {settingsFor ? (
         <ModuleSettingsDialog
           open

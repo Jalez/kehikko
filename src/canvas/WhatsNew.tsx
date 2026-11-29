@@ -11,36 +11,17 @@ import { ScrollArea } from '@/components/ui/scroll-area.tsx'
 import { Separator } from '@/components/ui/separator.tsx'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx'
 import { APP_REPO, fetchNotes, fetchReleases, openExternal, releasePage } from '@/host/releaseNotes.ts'
-import {
-  ackFor,
-  announceShow,
-  appRange,
-  APP_ITEM,
-  fetchWhatsNew,
-  FOLLOWING_MAIN,
-  headerSaid,
-  mergeItems,
-  newsItems,
-  noticeSaid,
-  onOpenWhatsNew,
-  onPoke,
-  onShowChanged,
-  postWhatsNew,
-  rangeSaid,
-  releasesSaid,
-  NOTES,
-  type NewsItem,
-  type OpenAt,
-  type WhatsNewAnswer,
-} from '@/host/whatsNew.ts'
-import { postMentions, releasesToCheck, withTag, type Release } from '@/host/whatsNewMentions.ts'
+import { ackFor, appRange, APP_ITEM, FOLLOWING_MAIN, headerSaid, mergeItems, newsItems, noticeSaid, rangeSaid, releasesSaid, NOTES, type NewsItem, type OpenAt, type WhatsNewAnswer } from '@/shared/whatsNew.ts'
+import { announceShow, fetchWhatsNew, onOpenWhatsNew, onPoke, onShowChanged, postWhatsNew } from '@/host/whatsNewClient.ts'
+import { releasesToCheck, withTag, type Release } from '@/shared/whatsNewMentions.ts'
+import { postMentions } from '@/host/whatsNewMentionsClient.ts'
 import { watchApp } from '@/host/appUpdate.ts'
 import { useShownVersion } from './AppVersion.tsx'
 import { Hint } from './Hint.tsx'
 import { KehikkoMark } from './Mark.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { ReleaseSections } from './ReleaseNotes.tsx'
-import { compareVersions } from '@/host/worksWith.ts'
+import { compareVersions } from '@/shared/worksWith.ts'
 import { onUpdatesChanged } from '@/host/updates.ts'
 
 /**

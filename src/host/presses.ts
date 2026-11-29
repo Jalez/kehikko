@@ -37,7 +37,7 @@
  */
 
 import type { DropFrame } from './drops.ts'
-import type { Pressed, Pressing } from './header.ts'
+import type { Pressed, Pressing } from '../shared/header.ts'
 
 /** What one framed module offers the host to press. */
 export interface Pressable {

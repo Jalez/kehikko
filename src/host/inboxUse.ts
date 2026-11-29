@@ -1,4 +1,4 @@
-import { isHostModule, type Entry } from './inbox.ts'
+import { isHostModule, type Entry } from '../shared/inbox.ts'
 
 /**
  * "Use inbox": the person's switch, per module and for the whole machine, for whether what a module

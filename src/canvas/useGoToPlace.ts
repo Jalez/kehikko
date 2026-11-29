@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 
 import { planGo, type GoStep, type Here, type Target } from '@/host/goToPlace.ts'
-import type { Entry } from '@/host/inbox.ts'
+import type { Entry } from '@/shared/inbox.ts'
 
 /** What a move by `view.goto` answered: `moved`, or why it did not. */
 export interface Moved {

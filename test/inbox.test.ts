@@ -29,11 +29,11 @@ import {
   sections,
   tally,
   type Entry,
-} from '../src/host/inbox.ts'
+} from '../src/shared/inbox.ts'
 
 /**
  * The Inbox: one record per (project, module, item id) with a life; kept on
- * the machine, answered to agents, and read by the page. See `host/inbox.ts`.
+ * the machine, answered to agents, and read by the page. See `shared/inbox.ts`.
  */
 
 const item = (id: string, state: ActivityItem['state'], more: Partial<ActivityItem> = {}): ActivityItem => ({

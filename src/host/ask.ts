@@ -48,11 +48,11 @@ export type Picked = ProjectPickResult
  * are what the call changed and nothing it left alone.
  */
 export type Folded = FoldResult
-import { shaped } from './shape.ts'
-import { ANSWERED_BY_THE_VIEW, assertEveryMethodIsAnswered } from './division.ts'
+import { shaped } from '../shared/shape.ts'
+import { ANSWERED_BY_THE_VIEW, assertEveryMethodIsAnswered } from '../shared/division.ts'
 import type { Answer, Ask } from './conversation.ts'
 import { CALL_NOT_MADE } from './reachable.ts'
-import { hold, undeclaredLine } from './grants.ts'
+import { hold, undeclaredLine } from '../shared/grants.ts'
 
 /* The same check the server runs, run here too, because a method that neither
    half answers is a bug that has to be loud on whichever side notices first. */
@@ -97,7 +97,7 @@ const params = new Map<string, (typeof methodParams)[keyof typeof methodParams]>
 
 /**
  * A `view.goto` the canvas checks before it moves. `project` and `show` (protocol 2.28.0): another
- * project to stand in first, and one thing to be shown where the move ends; see `host/navigate.ts`.
+ * project to stand in first, and one thing to be shown where the move ends; see `shared/navigate.ts`.
  * A switch of project is answered once the project's epics are read there, hence the promise.
  */
 export interface GotoCall {
@@ -129,7 +129,7 @@ export interface CanvasControls {
   /**
    * `view.goto { epic, step }`: once the epic is the subject, walk every OTHER
    * container on the open kehikko to that step (`kehikot.goto`) — a person's
-   * press on a step in a module that shows steps turning the whole kehikko. See `host/jump.ts`.
+   * press on a step in a module that shows steps turning the whole kehikko. See `shared/jump.ts`.
    * Absent: the step is not walked, as before.
    */
   walkStep?(target: { epic: string; step: number }, from: string): void
@@ -172,7 +172,7 @@ export interface CanvasControls {
   point(from: string, passage: Passage | null): void
   /**
    * Say where in a change's code somebody is pointing on the open kehikko, and
-   * tell every module (protocol 2.13.0). See `host/location.ts`.
+   * tell every module (protocol 2.13.0). See `shared/location.ts`.
    *
    * Unlike `point`, it CAN come back without being taken: a place in a change
    * nobody picked out is `not-selected`, and a kehikko-less canvas declines.
@@ -182,7 +182,7 @@ export interface CanvasControls {
   locate(from: string, location: CodeLocation | null, intent: LocationIntent | undefined): LocationSetResult
   /**
    * Hand a web address to the open kehikko (protocol 2.16.0). See
-   * `host/address.ts`: `shown` when a container there shows pages, `offered`
+   * `shared/address.ts`: `shown` when a container there shows pages, `offered`
    * when none does and the person was asked instead, `declined` otherwise.
    * `from` is supplied out of the registration and becomes the address's `by`.
    */
@@ -308,7 +308,7 @@ export interface CanvasControls {
   /**
    * What one module may be handed of an answer the server gave, on the open kehikko: the steps of a
    * provider whose steps the person switched off for it there are left out (`stepsWithheld`,
-   * `host/connections.ts`). Absent, every answer goes as the server gave it.
+   * `shared/connections.ts`). Absent, every answer goes as the server gave it.
    */
   withhold?(module: string, method: string, data: unknown): unknown
   /**
@@ -393,7 +393,7 @@ export function makeAsk(
   /**
    * Whether this module's manifest asks for a capability (`declares.uses`).
    * Every method the canvas answers is held to it — the server holds the ones
-   * it answers; see `host/grants.ts`. Absent, nothing is held: a test of what
+   * it answers; see `shared/grants.ts`. Absent, nothing is held: a test of what
    * the canvas does with a call, not a framed module.
    */
   may: ((capability: string) => boolean) | null = null,

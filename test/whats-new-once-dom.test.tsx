@@ -1,7 +1,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
-import type { NewsItem } from '../src/host/whatsNew.ts'
+import type { NewsItem } from '../src/shared/whatsNew.ts'
 
 /*
  * "What's new" says each thing once: a release is drawn once (no header card

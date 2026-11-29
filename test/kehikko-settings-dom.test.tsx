@@ -31,7 +31,8 @@ let createRoot: typeof import('react-dom/client').createRoot
 let UI: typeof import('../src/canvas/KehikkoSettings.tsx')
 let Canvases: typeof import('../src/canvas/Canvases.tsx').Canvases
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
-let links: typeof import('../src/host/kehikkoSettings.ts')
+let links: typeof import('../src/shared/kehikkoSettings.ts')
+let opening: typeof import('../src/host/kehikkoSettingsClient.ts')
 let Settings: typeof import('../src/canvas/Settings.tsx')
 
 beforeAll(async () => {
@@ -44,7 +45,8 @@ beforeAll(async () => {
   UI = await import('../src/canvas/KehikkoSettings.tsx')
   ;({ Canvases } = await import('../src/canvas/Canvases.tsx'))
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
-  links = await import('../src/host/kehikkoSettings.ts')
+  links = await import('../src/shared/kehikkoSettings.ts')
+  opening = await import('../src/host/kehikkoSettingsClient.ts')
   Settings = await import('../src/canvas/Settings.tsx')
 })
 
@@ -126,7 +128,7 @@ test('Later puts the question off', async () => {
   expect(later).toBe(1)
 })
 
-const answer = (over: Partial<import('../src/host/kehikkoSettings.ts').KehikkoSettingsAnswer> = {}) => ({
+const answer = (over: Partial<import('../src/shared/kehikkoSettings.ts').KehikkoSettingsAnswer> = {}) => ({
   settings: { primary: null, later: [] },
   agents: AGENTS.slice(0, 2),
   primary: null,
@@ -224,7 +226,7 @@ test('a deep link opens Settings at that kehikko’s page', async () => {
   const never = (() => new Promise(() => {})) as never
   await mount(<Settings.AgentSettingsHost load={never} save={never} kehikot={canvases} kehikko={canvases[0]!} kehikkoApi={{ load, save: (async () => answer()) as never }} />)
   expect(document.querySelector('[data-settings]')).toBeNull()
-  await act(async () => links.openKehikkoSettings('agents', 'primary-agent', 2))
+  await act(async () => opening.openKehikkoSettings('agents', 'primary-agent', 2))
   await act(async () => {})
   expect(document.querySelector('[data-settings]')).not.toBeNull()
   expect(document.querySelector('[data-settings-scope="kehikko"] h3')!.textContent).toBe('Kehikko “Review”')

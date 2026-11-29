@@ -1,14 +1,14 @@
 import type { Database } from 'bun:sqlite'
 import { HEADER_MENUS, meterSaid, spaceAt, spaceSaid, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation } from 'kehikot-module-protocol'
 
-import type { ActivityRow } from '../../src/host/activity.ts'
-import { addressWords } from '../../src/host/address.ts'
-import { COLUMNS } from '../../src/host/canvases.ts'
-import { connectionsOf, connectionsText } from '../../src/host/connections.ts'
-import { CANVAS_ROWS } from '../../src/host/fit.ts'
-import { agentStanding, MENU_TITLES, pinnedOf } from '../../src/host/header.ts'
-import { locationWords } from '../../src/host/location.ts'
-import { coveredForScope, scopeOfContainer, type ContainerScope } from '../../src/host/scope.ts'
+import type { ActivityRow } from '../../src/shared/activity.ts'
+import { addressWords } from '../../src/shared/address.ts'
+import { COLUMNS } from '../../src/shared/canvases.ts'
+import { connectionsOf, connectionsText } from '../../src/shared/connections.ts'
+import { CANVAS_ROWS } from '../../src/shared/fit.ts'
+import { agentStanding, MENU_TITLES, pinnedOf } from '../../src/shared/header.ts'
+import { locationWords } from '../../src/shared/location.ts'
+import { coveredForScope, scopeOfContainer, type ContainerScope } from '../../src/shared/scope.ts'
 import { readSubject, spaceOfSubject, type Canvas, type Placement, type Subject } from '../canvases.ts'
 import { belongsWords, lookingWords, sameAsLooking, type Here } from '../doorPlaces.ts'
 import { readParts } from '../holdings.ts'
@@ -105,7 +105,7 @@ export function canvasText({ db, canvas, how, seen, declared, describing, activi
   lines.push(...activityLines(canvas.placements, activity, earlier))
 
   /* How the modules here affect each other, as their manifests say, and which of those the person
-     switched off for this kehikko. Read only: no tool here changes them (`src/host/connections.ts`). */
+     switched off for this kehikko. Read only: no tool here changes them (`src/shared/connections.ts`). */
   if (canvas.placements.length) {
     const order = readingOrder(canvas.placements)
     const modules = order.map((p) => ({ id: p.i, name: known.get(p.i)?.name ?? p.i, manifest: known.get(p.i)?.manifest ?? null }))
@@ -201,7 +201,7 @@ export function pickedPartsLines(epic: string, parts: readonly { id: string; hea
 /**
  * Top to bottom, then left to right — the order the canvas is read in, which
  * is the order a person describing it out loud would use. The same ordering
- * `promptFor` uses in `src/host/canvases.ts`.
+ * `promptFor` uses in `src/shared/canvases.ts`.
  */
 function readingOrder(placements: readonly Placement[]): Placement[] {
   return [...placements].sort((a, b) => a.y - b.y || a.x - b.x)

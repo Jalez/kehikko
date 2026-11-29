@@ -7,10 +7,10 @@ import { Dialog } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { conversationRows, dialogPlan, TASK_AGENT_SAID } from '@/host/adoption.ts'
+import { conversationRows, dialogPlan, TASK_AGENT_SAID } from '@/shared/adoption.ts'
 import { fetchAdoption, postAdopt, postTask, type TaskStarted } from '@/host/adoptClient.ts'
 import { handedSaid } from '@/host/agentHandoff.ts'
-import { postKehikkoSettings } from '@/host/kehikkoSettings.ts'
+import { postKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
 import { AgentCubes } from './KehikkoSettings.tsx'
 
 /**

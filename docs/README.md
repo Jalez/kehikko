@@ -144,7 +144,7 @@ brings an older layout there when it starts, adopts or adds a project
 It never overwrites, and leaves both and logs both paths if both exist.
 
 **A kehikko is twenty-four columns by fifty-six rows** (`COLUMNS` and
-`CANVAS_ROWS` in `src/host/fit.ts`), and the rows fill the canvas's height
+`CANVAS_ROWS` in `src/shared/fit.ts`), and the rows fill the canvas's height
 exactly at every window size. It was twelve columns by twenty-eight rows
 before. A `kehikot.json` says `"rows": 56` and `"cols": 24` at its top and a
 layout file is version 3; a `kehikot.json` without `rows` or `cols`, a layout
@@ -323,7 +323,7 @@ neither the epic nor what is picked out of it. Switching epic clears it.
 Modules are told through `context.parts` — every part of the open epic, with
 its refs, its documents and whether it is picked. Keys are absent when empty,
 so a part nobody holds anything for is the same four fields it always was. See
-`src/host/parts.ts`, and `docs/parts.md` in the protocol.
+`src/shared/parts.ts`, and `docs/parts.md` in the protocol.
 
 ## All epics at once (All spaces)
 
@@ -342,7 +342,7 @@ container with one sentence — "This module works on one epic at a time. Pick a
 epic to use it." — while its page stays mounted and hidden underneath, as a
 folded container's does, so its state is there when an epic is picked again. A
 pinned container is not covered: it is still on the epic it was pinned on.
-`read_canvas` and `my_place` say the scope. See `src/host/scope.ts`.
+`read_canvas` and `my_place` say the scope. See `src/shared/scope.ts`.
 
 ## An epic can be retitled here, and cannot be re-slugged
 
@@ -375,7 +375,7 @@ do — `"title"` is also the key on every step in these files.
 ## One inbox
 
 A module says what it needs, is doing, or has finished with `activity.set`, and
-the host keeps ONE record of it: the Inbox (`src/host/inbox.ts`, kept by
+the host keeps ONE record of it: the Inbox (`src/shared/inbox.ts`, kept by
 `server/inbox.ts` in the host's machine database, per project, not in the
 project). An item has a life: it opens when first reported, records each state
 it enters with the time, and closes when the module drops it or stops answering
@@ -699,7 +699,7 @@ with **Go back**, which restores project, kehikko, space and step exactly;
 a second jump keeps the first place to go back to. A jump to where the person
 already is is ignored, jumps are at least 2.5 seconds apart, and each is one line
 in the host log. The conversation's own place (`my_place`) does not follow: it is
-what the conversation is about, and `set_my_place` moves it. `src/host/jump.ts`
+what the conversation is about, and `set_my_place` moves it. `src/shared/jump.ts`
 has the rules.
 
 A tool call is visible immediately on the page, without a refresh — the server

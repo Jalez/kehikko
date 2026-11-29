@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 
-import type { ActivityRow, Namer } from '../src/host/activity.ts'
-import { placeWords } from '../src/host/activity.ts'
+import type { ActivityRow, Namer } from '../src/shared/activity.ts'
+import { placeWords } from '../src/shared/activity.ts'
 import {
   STATE_WORDS,
   ageWords,
@@ -19,7 +19,7 @@ import {
   type Entry,
   type LogRow,
   type Scope,
-} from '../src/host/inbox.ts'
+} from '../src/shared/inbox.ts'
 import { listCanvases, readSubject, type Canvas } from './canvases.ts'
 import { listEpics } from './holdings.ts'
 import type { Inbox } from './inbox.ts'

@@ -7,11 +7,11 @@ import { join } from 'node:path'
 import { settingsRoute } from '../server/agentSettings.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
 import { ensurePickerOrder, readSorts, readVisits, recordVisit, visitsRoute } from '../server/pickerOrder.ts'
-import { DEFAULT_SORTS, epicVisitKey, kehikkoVisitKey, ordered, projectVisitKey, sortsFrom, sortsPatched, visitFor, type Here } from '../src/host/pickerOrder.ts'
+import { DEFAULT_SORTS, epicVisitKey, kehikkoVisitKey, ordered, projectVisitKey, sortsFrom, sortsPatched, visitFor, type Here } from '../src/shared/pickerOrder.ts'
 
 /*
  * How the project, epic and kehikko pickers are ordered, and when a place counts
- * as visited. The rules are pure (`src/host/pickerOrder.ts`); the host keeps the
+ * as visited. The rules are pure (`src/shared/pickerOrder.ts`); the host keeps the
  * choice and the visit times in `frame.sqlite`.
  */
 

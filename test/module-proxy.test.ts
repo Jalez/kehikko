@@ -8,7 +8,7 @@ import { doorsFetch, establishBuild } from 'kehikot-module-protocol/serve'
 import { hostFence, socketFence } from 'kehikot-module-protocol/run'
 
 import { Conversation } from '@/host/conversation.ts'
-import { frameOriginFor, idOfHost, isModuleHost, labelFor, machineBaseFor, routeOf } from '@/host/moduleAddress.ts'
+import { frameOriginFor, idOfHost, isModuleHost, labelFor, machineBaseFor, routeOf } from '@/shared/moduleAddress.ts'
 import { FRAME_REASON, IDENTIFY_REASON, KEEP_MS, ModuleProxy, moduleSockets, type ProxyTarget, type SocketData } from '../server/moduleProxy.ts'
 import { reasonNow } from '../server/traffic.ts'
 import { addressesOn, moduleAddresses } from '../server/moduleAddresses.ts'

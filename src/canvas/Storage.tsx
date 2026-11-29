@@ -17,12 +17,12 @@ import {
   type Share,
   type StorageReport,
   type Tally,
-} from '@/host/storage.ts'
+} from '@/shared/storage.ts'
 import { ModuleIcon } from './ModuleIcon.tsx'
 
 /**
  * Where a module offers its own storage view (`storageViewOf` in
- * `host/storage.ts`): whether it does, and opening it. Only a module on the
+ * `shared/storage.ts`): whether it does, and opening it. Only a module on the
  * open kehikko has declared a header here, so only those are offered.
  */
 export interface StorageViews {

@@ -7,12 +7,12 @@ import { readBundleInfo } from 'kehikot-module-protocol/bundle'
 import { isUnder } from './moduleBuilds.ts'
 import type { Official } from './official.ts'
 import { splitRemote } from './trackers/sources.ts'
-import { startedOnSaid, summaryLines, summarySaid, type DevModule, type Development, type MoveStep, type Tally } from '../src/host/development.ts'
+import { startedOnSaid, summaryLines, summarySaid, type DevModule, type Development, type MoveStep, type Tally } from '../src/shared/development.ts'
 
 /**
  * "Kehikko development": where the official modules run from — Kehikot's releases, or the person's
  * own folders — and the one path that moves a module from one to the other. The words and the
- * shapes are `src/host/development.ts`.
+ * shapes are `src/shared/development.ts`.
  *
  * ## The rule
  *

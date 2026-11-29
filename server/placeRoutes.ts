@@ -1,8 +1,8 @@
 import type { Database } from 'bun:sqlite'
-import { doorsHanded, meetingSkill } from '../src/host/connections.ts'
+import { doorsHanded, meetingSkill } from '../src/shared/connections.ts'
 import { LIMITS, installsSkills, isKehikkoBound, oneLine, skillsThatLoad, type AbsentModule, type AgentChange, type EverywhereSkill, type HostChanges, type Guard, type ModuleSkill, type PlacedGuard, GUARD_LIMITS } from 'kehikot-module-protocol'
 
-import { asRead, loadsSkillsHere, type ReadManifest } from '../src/host/providers.ts'
+import { asRead, loadsSkillsHere, type ReadManifest } from '../src/shared/providers.ts'
 
 import { awarenessOf, type AgentAwareness } from './agents.ts'
 import { listCanvases, type Canvas } from './canvases.ts'
@@ -157,7 +157,7 @@ export function modulesOn(
       door: doors.find((door) => door.module === p.i)?.name ?? null,
       skills: (one?.skills ?? [])
         /* A need is met only by a module whose connection to this skill the person left on here
-           (`meetingSkill`, `src/host/connections.ts`): one switched off is as if it were not here. */
+           (`meetingSkill`, `src/shared/connections.ts`): one switched off is as if it were not here. */
         .filter(
           (skill) =>
             (loadsBound || !isKehikkoBound(skill)) &&
@@ -435,7 +435,7 @@ export function placeDesk(deps: PlaceDeps) {
       kept.delete(token)
       const canvas = kehikko === null ? null : (listCanvases(db).find((one) => one.project === project.id && one.key === kehikko) ?? null)
       /* The doors of modules whose tools the person switched off for this agent module here are
-         not handed to its session (`doorsHanded`, `src/host/connections.ts`). */
+         not handed to its session (`doorsHanded`, `src/shared/connections.ts`). */
       const doors = doorsHanded(canvas?.connections, module, doorsFor({ token, canvas }, deps.hostUrl(), await deps.doors(), deps.known()))
       const about = deps.modules ? await deps.modules() : undefined
       const asker = about?.find((one) => one.id === module)

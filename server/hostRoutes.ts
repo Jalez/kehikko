@@ -1,4 +1,4 @@
-import { frameOriginFor, routeOf, type ModuleRoute } from '../src/host/moduleAddress.ts'
+import { frameOriginFor, routeOf, type ModuleRoute } from '../src/shared/moduleAddress.ts'
 import type { Presence } from './discover.ts'
 import { toStart, type Standing } from './lifecycle.ts'
 import type { ManifestCache } from './manifests.ts'

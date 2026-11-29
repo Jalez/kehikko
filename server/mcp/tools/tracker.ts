@@ -1,7 +1,7 @@
 import { LIMITS, methodParams, type TrackerRow } from 'kehikot-module-protocol'
 
-import { READS_DEFAULT, readsOf, writtenReads } from '../../../src/host/trackerReads.ts'
-import { listingText, rolesOf, sourceName } from '../../../src/host/trackerSources.ts'
+import { READS_DEFAULT, readsOf, writtenReads } from '../../../src/shared/trackerReads.ts'
+import { listingText, rolesOf, sourceName } from '../../../src/shared/trackerSources.ts'
 import type { Canvas } from '../../canvases.ts'
 import { projectById } from '../../projects.ts'
 import type { Edit } from '../../trackers/edit.ts'

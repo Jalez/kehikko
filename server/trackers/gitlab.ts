@@ -47,7 +47,7 @@ import {
   type Read,
   type Wanted,
 } from './common.ts'
-import { closedSince, kindOf, type Reads } from '../../src/host/trackerReads.ts'
+import { closedSince, kindOf, type Reads } from '../../src/shared/trackerReads.ts'
 import { Pace } from './pace.ts'
 import { gitlabApprovals, gitlabBot, gitlabChecks, gitlabComments, gitlabNotesPath, milestoneOf } from './itemDetail.ts'
 import type { Source } from './sources.ts'

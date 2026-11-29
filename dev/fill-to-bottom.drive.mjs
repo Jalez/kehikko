@@ -9,7 +9,7 @@
  * The person's report: "often times kehikko leaves some empty space at the
  * bottom to which you can't expand to." The rows used to be floored to whole
  * pixels (up to one a row left under the last), and twenty-eight of them made a
- * resize move in steps of thirty-odd pixels (`src/host/fit.ts`).
+ * resize move in steps of thirty-odd pixels (`src/shared/fit.ts`).
  *
  * Each height: Beta stands the full height of the right half, Alpha over Gamma
  * on the left, with free rows under Gamma. Gamma's bottom corner is pulled down

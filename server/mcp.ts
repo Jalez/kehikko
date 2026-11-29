@@ -118,7 +118,7 @@ export { PROJECT_HINT, settledWords, spacesText } from './mcp/words.ts'
  * kehikko." So `arrange_modules` resizes, moves and shows containers — and it keeps the fold's
  * argument, tightened. It acts only on the conversation's OWN kehikko (`my_place`'s), never another;
  * only one a page has open; never while the person's hand is on the arrangement
- * (`server/arranging.ts`); by the rules the person's own drag is made by (`src/host/arrange.ts`
+ * (`server/arranging.ts`); by the rules the person's own drag is made by (`src/shared/arrange.ts`
  * runs the grid's own collision and compaction and `columns.ts`'s budget), so what the neighbours
  * give up is what they would give up under a hand. It is signed on the containers and undone with
  * ONE press, Undo, which restores the arrangement before exactly; and it is paced. Removing a
@@ -135,12 +135,12 @@ export { PROJECT_HINT, settledWords, spacesText } from './mcp/words.ts'
  * data; it acts only on the page on screen; it is signed on the kehikko with
  * Go back, which restores the person's place exactly; and it is paced. It is
  * the one door tool that switches project, kehikko or epic. See `jumpOn`
- * in `server/mcp/tools/jump.ts` and `src/host/jump.ts`.
+ * in `server/mcp/tools/jump.ts` and `src/shared/jump.ts`.
  *
  * ## Where a placed container goes, and when it does not go at all
  *
  * The same rule the page's own add button uses — `place` in
- * `src/host/canvases.ts`: beside the last container if the bottom row has
+ * `src/shared/canvases.ts`: beside the last container if the bottom row has
  * room, else a new row under everything. One rule for both, so the agent's
  * container lands where the person's would have. But `place` asks for a fixed
  * twenty rows (`NEW_H`) wherever the arithmetic puts it, and the canvas is a

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { INBOX_ITEMS_MAX, LIMITS, inboxLogResult, inboxReadResult } from 'kehikot-module-protocol'
 
 import { answerInbox, clip, fitChoices, readOf, whole, type InboxDoor } from '../src/host/inboxDoor.ts'
-import type { Entry, LogRow } from '../src/host/inbox.ts'
+import type { Entry, LogRow } from '../src/shared/inbox.ts'
 
 /**
  * `inbox.read` (and every Inbox answer) is read by the module with the protocol's own schema, which

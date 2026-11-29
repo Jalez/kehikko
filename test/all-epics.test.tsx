@@ -16,8 +16,8 @@ import { Wakes } from '../server/wake.ts'
 import { Epics } from '../src/canvas/Epics.tsx'
 import { TooltipProvider } from '../src/components/ui/tooltip.tsx'
 import { toWireContext } from '../src/host/context.ts'
-import { ALL_EPICS, ONE_EPIC_AT_A_TIME, coveredForScope } from '../src/host/scope.ts'
-import { NOTHING, edited, scopeAfter, subjectsSchema } from '../src/host/subject.ts'
+import { ALL_EPICS, ONE_EPIC_AT_A_TIME, coveredForScope } from '../src/shared/scope.ts'
+import { NOTHING, edited, scopeAfter, subjectsSchema } from '../src/shared/subject.ts'
 
 /**
  * "All epics": the project on every epic at once (protocol 2.9.0's

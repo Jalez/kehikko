@@ -37,8 +37,8 @@ import {
   type Present,
   type Priority,
   type Scope,
-} from '../src/host/inbox.ts'
-import type { Where } from '../src/host/activity.ts'
+} from '../src/shared/inbox.ts'
+import type { Where } from '../src/shared/activity.ts'
 
 /**
  * The Inbox's record, on this machine and not in the project.
@@ -56,7 +56,7 @@ import type { Where } from '../src/host/activity.ts'
  * ## What it holds
  *
  * One `inbox_items` row per (project, module, item id) — the item and its
- * life, see `src/host/inbox.ts` — and one `inbox_moves` row for each state it
+ * life, see `src/shared/inbox.ts` — and one `inbox_moves` row for each state it
  * has entered. The server is the authority for the timeline: the page POSTs
  * each module's list, the same pure `applyList` runs here, and what happened
  * while nobody was looking is answerable (`read_inbox`).
@@ -504,7 +504,7 @@ export class Inbox {
   /**
    * Close what nothing will ever report again: the open entries of a module
    * that is no longer installed, and of a kehikko or an epic the project no
-   * longer has (`retire` in `src/host/inbox.ts`), as `how: 'gone'`. Kept in the
+   * longer has (`retire` in `src/shared/inbox.ts`), as `how: 'gone'`. Kept in the
    * log like any closing. Answers how many closed.
    */
   retire(project: number, present: Present): { retired: number; rev: number } {

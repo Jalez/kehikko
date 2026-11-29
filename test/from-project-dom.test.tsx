@@ -35,8 +35,8 @@ let createRoot: typeof import('react-dom/client').createRoot
 let Layouts: typeof import('../src/canvas/Layouts.tsx')
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
 
-type ElsewhereProject = import('../src/host/fromProject.ts').ElsewhereProject
-type CopyTake = import('../src/host/fromProject.ts').CopyTake
+type ElsewhereProject = import('../src/shared/fromProject.ts').ElsewhereProject
+type CopyTake = import('../src/shared/fromProject.ts').CopyTake
 
 beforeAll(async () => {
   if (!inChild) return

@@ -14,7 +14,7 @@ import { PersonGrants } from '../server/personGrants.ts'
 import { addProject, type Project } from '../server/projects.ts'
 import { makeAsk, SAY_SAYS, type CanvasControls } from '../src/host/ask.ts'
 import { Conversation } from '../src/host/conversation.ts'
-import { ANSWERED_BY_THE_SERVER, ANSWERED_BY_THE_VIEW } from '../src/host/division.ts'
+import { ANSWERED_BY_THE_SERVER, ANSWERED_BY_THE_VIEW } from '../src/shared/division.ts'
 import { pressFresh } from '../src/host/gesture.ts'
 
 /**

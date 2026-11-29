@@ -25,12 +25,12 @@ import {
   readersOn,
   type Addresses,
   type Handing,
-} from '@/host/address.ts'
+} from '@/shared/address.ts'
 import { makeAsk, type CanvasControls } from '@/host/ask.ts'
-import { addressOrderIn } from '@/host/canvases.ts'
+import { addressOrderIn } from '@/host/canvasesClient.ts'
 import { toWireContext, type Subject } from '@/host/context.ts'
-import { ANSWERED_BY_THE_VIEW } from '@/host/division.ts'
-import { hold } from '@/host/grants.ts'
+import { ANSWERED_BY_THE_VIEW } from '@/shared/division.ts'
+import { hold } from '@/shared/grants.ts'
 
 /*
  * A web address handed to a kehikko (protocol 2.16.0): into a container that

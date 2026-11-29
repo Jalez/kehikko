@@ -2,13 +2,13 @@ import { Footprints, Undo2, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button.tsx'
 
-import { jumpMarkText, type JumpMark as Mark } from '@/host/jump.ts'
+import { jumpMarkText, type JumpMark as Mark } from '@/shared/jump.ts'
 
 /**
  * The mark an agent's `jump` leaves on the kehikko: "Jumped here by an
  * agent." (or "Moved to step 7 (Cap the rate) by an agent." when only the
  * step changed), and **Go back**, which restores exactly where the person was
- * — project, kehikko, epic, parts and step. See `host/jump.ts`.
+ * — project, kehikko, epic, parts and step. See `shared/jump.ts`.
  *
  * Text only: a step's title is the journey's, drawn as text and never as
  * markup. It stays until Go back, the close, or the person going somewhere

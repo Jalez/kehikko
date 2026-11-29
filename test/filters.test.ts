@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import type { FilterGroup } from 'kehikot-module-protocol'
 
 import { Label, saying } from '../src/canvas/Filters.tsx'
-import { STORED_GROUPS, chosen, narrowed, remembered, sameChoice, settle, switchedOn, toggled } from '../src/host/filters.ts'
+import { STORED_GROUPS, chosen, narrowed, remembered, sameChoice, settle, switchedOn, toggled } from '../src/shared/filters.ts'
 import { whileFrozen } from '../src/host/context.ts'
 import { LIMITS, contextSchema } from 'kehikot-module-protocol'
 

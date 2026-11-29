@@ -10,7 +10,7 @@ import { Inbox } from '../server/inbox.ts'
 import { addProject } from '../server/projects.ts'
 import { mentionsDesk, releasesIn } from '../server/whatsNewMentions.ts'
 import type { Me } from '../server/trackers/common.ts'
-import { APP_ITEM, type NewsItem } from '../src/host/whatsNew.ts'
+import { APP_ITEM, type NewsItem } from '../src/shared/whatsNew.ts'
 import {
   MENTIONS_BY,
   MENTIONS_MODULE,
@@ -22,7 +22,7 @@ import {
   parseMentionId,
   releasesToCheck,
   withTag,
-} from '../src/host/whatsNewMentions.ts'
+} from '../src/shared/whatsNewMentions.ts'
 
 /*
  * "You're mentioned in What's new": the handle found in release notes, told

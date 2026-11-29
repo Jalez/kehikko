@@ -20,7 +20,7 @@ import {
 } from '../server/sharedFiles.ts'
 import { measure } from '../server/storage.ts'
 import { PRUNE_AFTER_MS, SourceMaterialiser } from '../server/versionRuns.ts'
-import { savedSaid } from '../src/host/storage.ts'
+import { savedSaid } from '../src/shared/storage.ts'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'kehikko-shared-')))
 afterAll(() => rmSync(root, { recursive: true, force: true }))

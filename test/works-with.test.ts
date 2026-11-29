@@ -12,7 +12,7 @@ import {
   RETRY_AFTER_MS,
 } from '../server/appProtocols.ts'
 import type { Runner } from '../server/versions.ts'
-import { appVersionsIn, firstAppWith, installRefusedSaid, needsAppSaid, needsNewerKehikotSaid, protocolDetailSaid, needsKehikotSaid, protocolSaid, satisfies, withRunningHost, worksWith, worksWithDetail, worksWithSaid, type AppProtocol } from '../src/host/worksWith.ts'
+import { appVersionsIn, firstAppWith, installRefusedSaid, needsAppSaid, needsNewerKehikotSaid, protocolDetailSaid, needsKehikotSaid, protocolSaid, satisfies, withRunningHost, worksWith, worksWithDetail, worksWithSaid, type AppProtocol } from '../src/shared/worksWith.ts'
 
 /*
  * Which Kehikot a module release works with: the app tags of the host
@@ -357,7 +357,7 @@ describe('what people read says the app, not the protocol', () => {
   })
 
   test('every sentence, old and new, is recognised as the works-with line a release body leaves out', async () => {
-    const { isWorksWithSentence } = await import('../src/host/markdown.ts')
+    const { isWorksWithSentence } = await import('../src/shared/markdown.ts')
     const cases = [worksWith('2.6.0', null), worksWith('2.11.0', APPS), worksWith('1.8.0', APPS), worksWith('1.1.0', APPS), worksWith('2.6.0', APPS)]
     for (const works of cases) expect(isWorksWithSentence(`${worksWithSaid(works)}.`)).toBe(true)
     /* What releases already published say. */

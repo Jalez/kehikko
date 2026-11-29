@@ -349,7 +349,7 @@
  * it is clicked into.
  *
  * Which containers hide them is Settings › Appearance's choice, the same for
- * every container (`host/appearance.ts`): a container whose rows hide carries
+ * every container (`shared/appearance.ts`): a container whose rows hide carries
  * `data-rows="hide"` — "reveal on hover", "on click" or "on long press".
  * `data-revealed` is set from the pointer for one and from the click for the
  * others; the rules below are the same for all.
@@ -395,7 +395,7 @@
  * container is not showing a module, so there is no space to give — and hiding
  * its header would leave a container with nothing visible at all. A container
  * folded to TWO rows keeps its footer too, for the same reason
- * (`data-collapsed` on the footer's wrapper; `host/rows.ts`).
+ * (`data-collapsed` on the footer's wrapper; `shared/rows.ts`).
  *
  * ## And a SELECTED container keeps its header too
  *
@@ -464,7 +464,7 @@
 }
 
 /*
- * Container borders and background: Settings › Appearance (`src/host/appearance.ts`).
+ * Container borders and background: Settings › Appearance (`src/shared/appearance.ts`).
  *
  * Attributes on `<html>`, put there before the first paint by `index.html` and
  * by the page on every change — never a re-render of a module's frame, so a

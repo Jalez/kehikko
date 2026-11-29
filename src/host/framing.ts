@@ -46,14 +46,14 @@ export interface Framing {
    * Which of the filters this module offered are chosen for this container.
    *
    * Reconciled against what the module is offering right now before it gets
-   * here — see `host/filters.ts` — so a module is never told about a group or
+   * here — see `shared/filters.ts` — so a module is never told about a group or
    * an option it does not currently have.
    */
   filters: FilterChoice
   /**
    * What this container is told in `context.scope` (protocol 2.29.0): its
    * scope, the person's pick or its module's default, and `project` on "All
-   * epics" for one at Epic or Part. See `scopeToTell` in `host/scope.ts`.
+   * epics" for one at Epic or Part. See `scopeToTell` in `shared/scope.ts`.
    */
   scope: ModuleScope
   /**

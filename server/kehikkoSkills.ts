@@ -14,7 +14,7 @@ import { makeUnderRoot } from './projectRoot.ts'
  *
  * A kehikko is one canvas in one project, known everywhere by its `key` (`Canvas.key`), which travels
  * in the project's `kehikot.json`. Nothing else is shared between kehikot: a layout made from one
- * leaves nothing behind that remembers it (`src/host/layouts.ts`). So a kehikko's skills belong to
+ * leaves nothing behind that remembers it (`src/shared/layouts.ts`). So a kehikko's skills belong to
  * that key in that project, and every agent session placed on it — each module's, each epic's, each
  * started from this computer or from a clone of the project on another — gets them.
  *

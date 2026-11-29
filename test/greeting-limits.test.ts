@@ -5,7 +5,7 @@ import { hostMessageSchema, LIMITS, MESSAGE } from 'kehikot-module-protocol'
 import { hostMessageSchema as schema285 } from '../node_modules/protocol-2.85.0/src/index.ts'
 import { hostMessageSchema as schema282 } from '../node_modules/protocol-2.82.0/src/index.ts'
 
-import { promptFor, type Placement } from '@/host/canvases.ts'
+import { promptFor, type Placement } from '@/shared/canvases.ts'
 import { Conversation, type ConversationWatcher } from '@/host/conversation.ts'
 import { toWireContext } from '@/host/context.ts'
 import { fitContext } from '@/host/fitContext.ts'

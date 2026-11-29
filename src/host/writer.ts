@@ -1,4 +1,4 @@
-import type { CanvasEdit } from './canvases.ts'
+import type { CanvasEdit } from './canvasesClient.ts'
 
 /**
  * Writes to a canvas, gathered up and sent once the hand stops moving.

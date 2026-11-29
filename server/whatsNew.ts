@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 
-import type { ModuleRelease } from '../src/host/moduleReleases.ts'
-import { worksWithSaid, type WorksWith } from '../src/host/worksWith.ts'
+import type { ModuleRelease } from '../src/shared/moduleReleases.ts'
+import { worksWithSaid, type WorksWith } from '../src/shared/worksWith.ts'
 import {
   acknowledged,
   afterRead,
@@ -13,11 +13,11 @@ import {
   type Position,
   type WhatsNewEdit,
   type WhatsNewRecord,
-} from '../src/host/whatsNew.ts'
+} from '../src/shared/whatsNew.ts'
 
 /**
  * "What's new" after an update, kept: one row of `settings` in `frame.sqlite`
- * (`src/host/whatsNew.ts` has the shape and the rules) — the app version and
+ * (`src/shared/whatsNew.ts` has the shape and the rules) — the app version and
  * each installed module's position the person last acknowledged, and whether
  * they want the dialog after updates. Machine level: it is about this
  * computer's Kehikot, not a project.

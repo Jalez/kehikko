@@ -71,7 +71,7 @@ const nothing = () => {}
 const inert = <T,>() => new Proxy({}, { get: () => nothing }) as T
 
 type FramedModule = import('../src/host/registry.ts').FramedModule
-type Canvas = import('../src/host/canvases.ts').Canvas
+type Canvas = import('../src/shared/canvases.ts').Canvas
 
 /* A module offering This computer and Project, This computer its default. */
 const module = (id: string, port: number) =>

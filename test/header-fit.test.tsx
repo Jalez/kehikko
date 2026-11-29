@@ -2,7 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
 import { BADGE_TEXT_BELOW, NAME_ROOM, QUIET_BELOW, STEPS, VERSION_BELOW, crowded, fitFor, stepDown } from '../src/host/headerFit.ts'
-import { scopeOfContainer } from '../src/host/scope.ts'
+import { scopeOfContainer } from '../src/shared/scope.ts'
 import type { Presence } from '../src/host/registry.ts'
 
 /*

@@ -1,7 +1,7 @@
 import { doorSpace, epicPartsOf, findSpace, LIMITS, spaceWords as placeSpaceWords } from 'kehikot-module-protocol'
 import { createHash } from 'node:crypto'
 
-import { JUMP_SIGNED, paceRefusal, toldWords } from '../../../src/host/jump.ts'
+import { JUMP_SIGNED, paceRefusal, toldWords } from '../../../src/shared/jump.ts'
 import { listCanvases, readSubject, type Canvas } from '../../canvases.ts'
 import { belongsWords } from '../../doorPlaces.ts'
 import { epicsIn, listEpics, readParts, readStepsAnswer } from '../../holdings.ts'
@@ -389,7 +389,7 @@ export function stepNamed(steps: readonly { title?: unknown }[] | null, epic: st
  * any page hears it; a jump to where the person already is is the page's to
  * ignore. Logged in the host log, one line. The conversation's place is not
  * moved: it is what the conversation is ABOUT, and the view is where the
- * person is looking — `set_my_place` moves the first. See `src/host/jump.ts`.
+ * person is looking — `set_my_place` moves the first. See `src/shared/jump.ts`.
  */
 async function jumpOn(args: Record<string, unknown>, door: Door): Promise<{ text: string; failed: boolean }> {
   const refuse = (text: string) => ({ ok: false as const, text: `${text} Nothing moved.`, failed: true as const })

@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { lockSaid } from '../server/gitLocks.ts'
-import { waitSaid } from '../src/host/autoUpdates.ts'
+import { waitSaid } from '../src/shared/autoUpdates.ts'
 import { fromSourceSaid } from '../src/host/moduleBuilds.ts'
-import { releaseSaid, steppedBackSaid, needsNewerSaid, type ModuleRelease } from '../src/host/moduleReleases.ts'
+import { releaseSaid, steppedBackSaid, needsNewerSaid, type ModuleRelease } from '../src/shared/moduleReleases.ts'
 import { keptNote, moduleNote, previewText, staleNote } from '../src/host/updateModel.ts'
-import { installRefusedSaid } from '../src/host/worksWith.ts'
+import { installRefusedSaid } from '../src/shared/worksWith.ts'
 
 /* Every state an update can end in, with the sentence a person reads. Plain words: what happened, and what they will see next. */
 

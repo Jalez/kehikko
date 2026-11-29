@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, type Dispatch, type MutableRef
 import type { SharedAddress, SharedLocation } from 'kehikot-module-protocol'
 import type { PressNote } from '@/canvas/HeaderMenus.tsx'
 import type { StorageViews } from '@/canvas/Storage.tsx'
-import { answerPress, postHeaders, type PressOrder } from '@/host/canvases.ts'
-import { agentFooterRefusal, footerPressing, footerShape, readoutsWait, type Footers as HeldFooters } from '@/host/footer.ts'
+import { answerPress, postHeaders, type PressOrder } from '@/host/canvasesClient.ts'
+import { agentFooterRefusal, footerPressing, footerShape, readoutsWait, type Footers as HeldFooters } from '@/shared/footer.ts'
 import type { FooterStore } from '@/host/footerStore.ts'
-import { agentRefusal, headerPosting, NO_HEADER, NOTHING_POSTED, pressing, type Headers, type Pressed, type Pressing } from '@/host/header.ts'
+import { agentRefusal, headerPosting, NO_HEADER, NOTHING_POSTED, pressing, type Headers, type Pressed, type Pressing } from '@/shared/header.ts'
 import type { Presses } from '@/host/presses.ts'
 import type { Presence } from '@/host/registry.ts'
-import { storageViewOf } from '@/host/storage.ts'
+import { storageViewOf } from '@/shared/storage.ts'
 
 /** How long the page waits after a module's header changed before posting the whole map. */
 const HEADERS_SETTLE_MS = 250
@@ -17,7 +17,7 @@ const HEADERS_SETTLE_MS = 250
  * A module's header and footer, as the page holds them: pressed by the person
  * or by an agent (`useHeaderPresses`), and said to the server so that
  * `read_canvas` and `press_item` can read them (`useHeaderPosting`). The rules
- * are `host/header.ts` and `host/footer.ts`; what is here is the page's half.
+ * are `shared/header.ts` and `shared/footer.ts`; what is here is the page's half.
  *
  * Moved out of `App.tsx` as it was, in two hooks called where their parts
  * stood. An agent's press is still judged twice: by the server against what
@@ -85,7 +85,7 @@ export function useHeaderPresses({ headers, headersRef, footerStore, presses, by
    * selected or added by a press.
    */
   const made = useRef<string[]>([])
-  /* When an agent's press was last handed to each module (protocol 2.28.0, `host/navigate.ts`). */
+  /* When an agent's press was last handed to each module (protocol 2.28.0, `shared/navigate.ts`). */
   const agentPressedAt = useRef(new Map<string, number>())
   orderedRef.current = (order) => {
     /* A page mid-reconnect has two streams for a moment and hears an order on

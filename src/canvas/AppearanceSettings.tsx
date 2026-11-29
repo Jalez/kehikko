@@ -26,9 +26,9 @@ import {
   type Collapse,
   type CollapseChoice,
   type ThemeChoice,
-} from '@/host/appearance.ts'
+} from '@/shared/appearance.ts'
 import { appearance as page, useAppearance, type AppearanceStore } from '@/host/appearanceStore.ts'
-import { FOLD_ROWS, SHOW_ROWS, type FoldRows, type ShowRows } from '@/host/rows.ts'
+import { FOLD_ROWS, SHOW_ROWS, type FoldRows, type ShowRows } from '@/shared/rows.ts'
 import { TARGET_ATTR } from '@/host/settingsTarget.ts'
 import { EXAMPLE_ID } from './appearanceExample.ts'
 import { ModuleIcon } from './ModuleIcon.tsx'
@@ -36,7 +36,7 @@ import { AppearancePreview, usePeek } from './AppearancePreview.tsx'
 
 /**
  * Settings › Appearance: how the app looks on this computer, the same for every
- * container (`host/appearance.ts`). Each choice is drawn at once — through the
+ * container (`shared/appearance.ts`). Each choice is drawn at once — through the
  * attributes on `<html>`, never by re-rendering a module's frame — and then
  * saved (`{ appearance: … }`, `PAGE_ONLY`).
  *

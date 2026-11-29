@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { WELL_KNOWN } from 'kehikot-module-protocol'
 
-import { routeOf } from '@/host/moduleAddress.ts'
+import { routeOf } from '@/shared/moduleAddress.ts'
 import { HOLD_MOST, isMcpDoor, ModuleProxy, type ProxyTarget } from '../server/moduleProxy.ts'
 
 /**

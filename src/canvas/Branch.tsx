@@ -1,6 +1,6 @@
 import { GitBranch } from 'lucide-react'
 
-import { branchWord, offMain, sourceHint, type Source } from '@/host/source.ts'
+import { branchWord, offMain, sourceHint, type Source } from '@/shared/source.ts'
 import { Hint } from './Hint.tsx'
 
 /**

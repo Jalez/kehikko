@@ -1,8 +1,8 @@
 import { spaceFromEpicParts, worstActivity, type ActivityItem, type ActivityState, type SpaceNode } from 'kehikot-module-protocol'
 
-import { DAY, HOUR, JUST_NOW, MINUTE } from './relativeTime.ts'
-import { spaceVisitedAt, type PickerSort, type Visits } from './pickerOrder.ts'
-import { keyOf } from './spaces.ts'
+import { DAY, HOUR, JUST_NOW, MINUTE } from '../shared/relativeTime.ts'
+import { spaceVisitedAt, type PickerSort, type Visits } from '../shared/pickerOrder.ts'
+import { keyOf } from '../shared/spaces.ts'
 
 /**
  * What the space picker shows of each space's life: the activity dot (the worst live state of the

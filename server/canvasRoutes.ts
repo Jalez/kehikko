@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
 
-import { connectionsSettingSchema } from '../src/host/connections.ts'
+import { connectionsSettingSchema } from '../src/shared/connections.ts'
 import { createCanvas, deleteCanvas, editCanvas, ensureCanvases, hintSubject, listCanvases, listSubjects, type CanvasEdit, type PlacementInput } from './canvases.ts'
 import { keep, syncEvery } from './kehikot.ts'
 import { readShelves, saveLayout } from './layouts.ts'
@@ -106,7 +106,7 @@ export function canvasDesk(deps: CanvasRouteDeps): Desk {
     },
 
     /* Suggested layouts: ours, the open project's and the person's own — see
-       `src/host/layouts.ts`. Read on every ask, so a layout a teammate
+       `src/shared/layouts.ts`. Read on every ask, so a layout a teammate
        committed is there after a pull. */
     layouts: (_request, url) => {
       const id = Number(url.searchParams.get('project'))
@@ -131,7 +131,7 @@ export function canvasDesk(deps: CanvasRouteDeps): Desk {
     },
 
     /*
-     * The person's switches of the connections between a kehikko's modules (`src/host/connections.ts`):
+     * The person's switches of the connections between a kehikko's modules (`src/shared/connections.ts`):
      * the whole setting, held to its schema, written with the kehikko into `kehikot.json`. In
      * `PAGE_ONLY`: the person decides how their modules affect each other, and no program — no agent,
      * no module — may change it. A PATCH of the canvas does not carry it.

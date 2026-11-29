@@ -9,7 +9,7 @@ import { epicsDir } from '../server/hostData.ts'
 import { call, type Door } from '../server/mcp.ts'
 import { editPinnedPlaces, ensurePinnedPlaces, readPinnedPlaces } from '../server/pinnedPlaces.ts'
 import { addProject, forgetProject, type Project } from '../server/projects.ts'
-import { planJump, sameView, type Place } from '../src/host/jump.ts'
+import { planJump, sameView, type Place } from '../src/shared/jump.ts'
 import {
   isPinChord,
   labelOf,
@@ -26,11 +26,11 @@ import {
   type PinFacts,
   type PinTarget,
   type StoredPin,
-} from '../src/host/pinnedPlaces.ts'
+} from '../src/shared/pinnedPlaces.ts'
 import { doorSource } from './doorSource.ts'
 
 /*
- * Pinned places: the rules (`src/host/pinnedPlaces.ts`) and the store
+ * Pinned places: the rules (`src/shared/pinnedPlaces.ts`) and the store
  * (`server/pinnedPlaces.ts`, a table in `frame.sqlite`): add, remove, order,
  * and pins whose project, kehikko, epic or parts are gone. The DOM of the
  * menu and the Pin button is `pinned-places-dom.test.tsx`; the bar's fit at

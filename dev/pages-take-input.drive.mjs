@@ -393,7 +393,7 @@ async function headerMenu(page, label) {
   const moved = frame ? await inPage(page, frame, (was) => (document.body.dataset.flag ?? 'false') !== was, was) : false
   const now = moved ? await frame.evaluate(() => document.body.dataset.flag) : was
   const ok = now !== was
-  /* A toggle keeps its menu open (`staysOpen` in `host/header.ts`); Escape
+  /* A toggle keeps its menu open (`staysOpen` in `shared/header.ts`); Escape
      closes it, as a person would. Not a click into the page: measured in
      WebKit, before the calm switch as after it, the click that dismisses an
      open host menu is not one that focuses the page under it. */

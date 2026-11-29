@@ -12,7 +12,7 @@ import { gitlabAdapter } from '../server/trackers/gitlab.ts'
 import { BASE_MS, MAX_MS, Pace, SELF_HOSTED_MS } from '../server/trackers/pace.ts'
 import { Trackers } from '../server/trackers/reading.ts'
 import type { Source } from '../server/trackers/sources.ts'
-import { isTimedOutSaid, timedOutSaid } from '../src/host/trackerSources.ts'
+import { isTimedOutSaid, timedOutSaid } from '../src/shared/trackerSources.ts'
 
 /**
  * Jalez/kehikko#317: a slow tracker host is given longer and asked for less at

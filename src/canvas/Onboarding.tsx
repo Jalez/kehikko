@@ -1,30 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { createCanvas, type Canvas, type Placement } from '@/host/canvases.ts'
-import { placementsFor, type Available, type Layout } from '@/host/layouts.ts'
-import {
-  fetchOnboarding,
-  introDue,
-  onOpenIntro,
-  onOpenLayouts,
-  onOpenSaveLayout,
-  onOpenTour,
-  openTour,
-  postOnboarding,
-  seenEdit,
-  spacesDue,
-  spacesNews,
-  underway,
-  type LayoutsMode,
-  type Onboarding,
-  type OnboardingEdit,
-  type TourStart,
-} from '@/host/onboarding.ts'
+import type { Canvas, Placement } from '@/shared/canvases.ts'
+import { createCanvas } from '@/host/canvasesClient.ts'
+import { placementsFor, type Available, type Layout } from '@/shared/layouts.ts'
+import { introDue, seenEdit, spacesDue, spacesNews, underway, type LayoutsMode, type Onboarding, type OnboardingEdit, type TourStart } from '@/shared/onboarding.ts'
+import { fetchOnboarding, onOpenIntro, onOpenLayouts, onOpenSaveLayout, onOpenTour, openTour, postOnboarding } from '@/host/onboardingClient.ts'
 import { installOfficial } from '@/host/official.ts'
 import { EXPLORING, NO_FACTS, type Facts } from '@/host/tour.ts'
 import { IntroDialog } from './Intro.tsx'
 import { LayoutPicker, SaveLayoutDialog } from './Layouts.tsx'
-import { copyKehikko, type CopyTake, type ElsewhereKehikko } from '@/host/fromProject.ts'
+import type { CopyTake, ElsewhereKehikko } from '@/shared/fromProject.ts'
+import { copyKehikko } from '@/host/fromProjectClient.ts'
 import { fetchSettings } from '@/host/settingsClient.ts'
 import { whenAppeared, whenNoDialog } from '@/host/dialogs.ts'
 import { Guide, type Drawer } from './Tour.ts'
@@ -32,7 +18,7 @@ import { Guide, type Drawer } from './Tour.ts'
 /**
  * Everything a person meets on their way in: the introduction (shown by
  * itself once), the tour, the layout picker and "save as a layout". Each is
- * opened from anywhere by an event (`src/host/onboarding.ts`) — the "?" menu,
+ * opened from anywhere by an event (`src/shared/onboarding.ts`) — the "?" menu,
  * the kehikko menu, the empty canvas, the introduction's last slide — and
  * held here, once, beside the rest of the app's windows.
  *

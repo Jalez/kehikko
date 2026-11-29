@@ -1,4 +1,4 @@
-import { stableEntry } from './moduleAddress.ts'
+import { stableEntry } from '../shared/moduleAddress.ts'
 import { decide } from './pageLog.ts'
 
 /**

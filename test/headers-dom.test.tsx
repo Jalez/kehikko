@@ -42,8 +42,8 @@ let createRoot: typeof import('react-dom/client').createRoot
 let Hook: typeof import('../src/app/useHeaders.ts')
 let Store: typeof import('../src/host/footerStore.ts')
 
-type Headers = import('../src/host/header.ts').Headers
-type PressOrder = import('../src/host/canvases.ts').PressOrder
+type Headers = import('../src/shared/header.ts').Headers
+type PressOrder = import('../src/host/canvasesClient.ts').PressOrder
 
 const realFetch = globalThis.fetch
 const posted: { url: string; body: Record<string, unknown> }[] = []

@@ -39,7 +39,7 @@ let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Hook: typeof import('../src/app/useInboxWiring.ts')
 
-type Entry = import('../src/host/inbox.ts').Entry
+type Entry = import('../src/shared/inbox.ts').Entry
 
 const realFetch = globalThis.fetch
 

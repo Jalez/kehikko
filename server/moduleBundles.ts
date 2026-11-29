@@ -9,8 +9,8 @@ import { meetsProtocol } from './official.ts'
 import { notesBetween, pickNewest, protocolPin, worksOf } from './moduleReleases.ts'
 import type { Checkout, Place, Source, Staged, Swapped } from './updatePlaces.ts'
 import type { Tags } from './versions.ts'
-import { compareReleases, isRelease, releasesNewestFirst, type ModuleRelease } from '../src/host/moduleReleases.ts'
-import type { AppProtocol } from '../src/host/worksWith.ts'
+import { compareReleases, isRelease, releasesNewestFirst, type ModuleRelease } from '../src/shared/moduleReleases.ts'
+import type { AppProtocol } from '../src/shared/worksWith.ts'
 
 /**
  * Installed modules as ready-built bundles: downloaded, checked, unpacked and

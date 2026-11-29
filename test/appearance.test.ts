@@ -18,13 +18,13 @@ import {
   fromCookies,
   lookCookie,
   themeOf,
-} from '../src/host/appearance.ts'
+} from '../src/shared/appearance.ts'
 import { AppearanceStore, adoptAppearance, paint } from '../src/host/appearanceStore.ts'
-import { SETTINGS_SECTIONS, SETTINGS_TARGETS, settingsLinkOf } from '../src/host/agentSettings.ts'
+import { SETTINGS_SECTIONS, SETTINGS_TARGETS, settingsLinkOf } from '../src/shared/agentSettings.ts'
 import { doorSource } from './doorSource.ts'
 
 /*
- * Settings › Appearance (`src/host/appearance.ts`): one setting for every
+ * Settings › Appearance (`src/shared/appearance.ts`): one setting for every
  * container, kept on this machine, changed only by the page. The tab itself
  * is `appearance-dom.test.tsx`.
  */

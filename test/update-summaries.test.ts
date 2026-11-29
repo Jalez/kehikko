@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { ModuleRelease } from '../src/host/moduleReleases.ts'
+import type { ModuleRelease } from '../src/shared/moduleReleases.ts'
 import {
   capped,
   compatBadge,

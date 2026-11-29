@@ -3,7 +3,7 @@ import type { ListHow, Wanted } from './common.ts'
 import { checking, identity } from './identity.ts'
 import { detailCurrent } from './itemDetail.ts'
 import { sourceFor, sourceKey, type Source } from './sources.ts'
-import { inScope, READS_DEFAULT, readsKey } from '../../src/host/trackerReads.ts'
+import { inScope, READS_DEFAULT, readsKey } from '../../src/shared/trackerReads.ts'
 
 /**
  * What a read asks of each tracker, worked out before anything is asked — pure, so each rule can be

@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
-import type { TrackerState } from '@/host/projects.ts'
-import { ago, isTimedOutSaid, sourceName, statusSaid } from '@/host/trackerSources.ts'
-import { SETTINGS_TARGETS, openSettings } from '@/host/agentSettings.ts'
-import { isShareNotice } from '@/host/githubShare.ts'
+import type { TrackerState } from '@/shared/projects.ts'
+import { ago, isTimedOutSaid, sourceName, statusSaid } from '@/shared/trackerSources.ts'
+import { SETTINGS_TARGETS } from '@/shared/agentSettings.ts'
+import { openSettings } from '@/host/openSettings.ts'
+import { isShareNotice } from '@/shared/githubShare.ts'
 import { Hint } from './Hint.tsx'
 
 export { ago }

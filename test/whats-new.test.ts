@@ -21,7 +21,7 @@ import {
   type Position,
   type WhatsNewAnswer,
   type WhatsNewRecord,
-} from '../src/host/whatsNew.ts'
+} from '../src/shared/whatsNew.ts'
 
 /*
  * "What's new" after an update: the rules (what is news, what acknowledging

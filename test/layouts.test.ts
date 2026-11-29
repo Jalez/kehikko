@@ -18,10 +18,10 @@ import {
   slugFor,
   toInstall,
   type Layout,
-} from '../src/host/layouts.ts'
-import { continuable, edited, INTRO_VERSION, introDue, metBefore, NOT_STARTED, onboardingEditSchema, onboardingSchema, seenEdit, spacesDue, spacesNews, underway } from '../src/host/onboarding.ts'
-import { COLUMNS } from '../src/host/canvases.ts'
-import { CANVAS_ROWS } from '../src/host/fit.ts'
+} from '../src/shared/layouts.ts'
+import { continuable, edited, INTRO_VERSION, introDue, metBefore, NOT_STARTED, onboardingEditSchema, onboardingSchema, seenEdit, spacesDue, spacesNews, underway } from '../src/shared/onboarding.ts'
+import { COLUMNS } from '../src/shared/canvases.ts'
+import { CANVAS_ROWS } from '../src/shared/fit.ts'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'kehikko-layouts-')))
 afterAll(() => rmSync(root, { recursive: true, force: true }))

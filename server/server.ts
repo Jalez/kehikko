@@ -6,8 +6,8 @@ import { editSpaces, type SpaceEdit, type SpaceEdited } from './spaces.ts'
 import { Arranging, arrangingRoute } from './arranging.ts'
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { AGENT_DELIVERY, AGENT_SETUP, WORK_QUEUE, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, WELL_KNOWN } from 'kehikot-module-protocol'
-import type { PartsEdit } from '../src/host/parts.ts'
-import { undeclaredLine } from '../src/host/grants.ts'
+import type { PartsEdit } from '../src/shared/parts.ts'
+import { undeclaredLine } from '../src/shared/grants.ts'
 import { answer as answerOne } from './answers.ts'
 import { serverAskDesk } from './serverAsk.ts'
 import { isReadOnlyRoot } from './projectRoot.ts'
@@ -39,12 +39,12 @@ import { agentDesk } from './agentRoutes.ts'
 import { hostDesk } from './hostRoutes.ts'
 import { mcpDesk } from './mcpRoutes.ts'
 import type { Door as McpDoor } from './mcp/door.ts'
-import { nameFromId } from '../src/host/skills.ts'
-import { loadsSkillsHere, providesHere, skillLoaders } from '../src/host/providers.ts'
-import { runsAgents, type ConnectionModule } from '../src/host/connections.ts'
+import { nameFromId } from '../src/shared/skills.ts'
+import { loadsSkillsHere, providesHere, skillLoaders } from '../src/shared/providers.ts'
+import { runsAgents, type ConnectionModule } from '../src/shared/connections.ts'
 import { forgetFormerName } from './formerName.ts'
 import { doorKept, ensureKnown, forgetDoor, forgetUnregistered, known, knownDoors, remember, settle, rememberDoor, rememberedMcp } from './known.ts'
-import { moduleIconFor } from '../src/host/moduleIcon.ts'
+import { moduleIconFor } from '../src/shared/moduleIcon.ts'
 import {
   databaseFile,
   epicFromKehikot,
@@ -64,13 +64,13 @@ import { agentKnows, awarenessOf, type AgentAwareness } from './agents.ts'
 import { look, type FramedModule, type Presence } from './discover.ts'
 import { AcceptedTasks, callModule, reportSaid } from './agentSession.ts'
 import { RestartEnv, RestartHold, takeRestartReason, writeRestartReason, type RestartWhy } from './restartHold.ts'
-import { keptScope } from '../src/host/scope.ts'
+import { keptScope } from '../src/shared/scope.ts'
 import { ManifestCache } from './manifests.ts'
 import { answered, gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv, start, startable as startableAsIs, type Startable } from './launch.ts'
 import { own as ownAddress, refusal } from './guard.ts'
 import { takesAnyPort } from './anyPort.ts'
 import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type Upgrader } from './moduleProxy.ts'
-import { frameOriginFor, idOfHost, sameVersion, stableDoorUrl } from '../src/host/moduleAddress.ts'
+import { frameOriginFor, idOfHost, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
 import { addressesOn, moduleAddresses } from './moduleAddresses.ts'
 import { sourceOf } from './source.ts'
 import { systemProcesses, takeOver } from './takeover.ts'
@@ -111,7 +111,7 @@ import { soundsRoute } from './chime.ts'
 import { ensurePickerOrder, visitsRoute } from './pickerOrder.ts'
 import { readGithubShare } from './githubShare.ts'
 import { AutoUpdates, readAutoUpdates, type Applied } from './autoUpdates.ts'
-import { holdsShells } from '../src/host/autoUpdates.ts'
+import { holdsShells } from '../src/shared/autoUpdates.ts'
 import { builtAt, adoptedReadyBuilt, isUnder, ModuleBuilds, buildBun, runBuild, servedAs, whyNoBuilds, withOwnBun, type Copy } from './moduleBuilds.ts'
 import { previewUpdate, restartDecision, serverGraph, type UpdatePreview } from './restart.ts'
 import { behindCheckout, Staleness } from './stale.ts'
@@ -129,7 +129,7 @@ import {
 import { claudeSkillsDir, everywhereFor, skillsRoute } from './skills.ts'
 import { ownSkillAt, ownSkillDeclarations, withHost } from './ownSkills.ts'
 import { ensureSettings, readSettings, settingsRoute } from './agentSettings.ts'
-import { automatic } from '../src/host/agentSettings.ts'
+import { automatic } from '../src/shared/agentSettings.ts'
 import { AgentSync, settingsInbox, type ModuleSeen, type SyncDeps } from './agentSync.ts'
 import { mcp } from './mcp.ts'
 import { doorPaces } from './mcp/paces.ts'
@@ -137,7 +137,7 @@ import { Openness } from './open.ts'
 import { Wakes } from './wake.ts'
 import { moved, watchRegistry } from './registryWatch.ts'
 import { TrackerNotices } from './trackerNotices.ts'
-import { TRACKER_NOTICES_MODULE } from '../src/host/trackerNotices.ts'
+import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { Contents, ContentWatch, folderSource } from './content.ts'
 import { epicsDir } from './hostData.ts'
 import { hasUpdate, headOf, hostNeedsRestart, incomingFiles, readCheckout, update } from './updates.ts'
@@ -149,7 +149,7 @@ import { feedbackDesk, githubRepo, spawnRunner } from './feedback.ts'
 import { APP_REPO, releaseNotesDesk } from './releaseNotes.ts'
 import { ForgeLogins } from './forgeLogins.ts'
 import { mentionsDesk } from './whatsNewMentions.ts'
-import { APP_ITEM } from '../src/host/whatsNew.ts'
+import { APP_ITEM } from '../src/shared/whatsNew.ts'
 import { githubGateway } from './github.ts'
 import { anonymousBudget, budgetRows, githubAccount, pressed, pressedRequest } from './githubAccount.ts'
 import { PageLog } from './pageLog.ts'
@@ -177,13 +177,13 @@ import { embeddedPage, servePage } from './page.ts'
 import { storageDesk } from './storage.ts'
 import { moduleSettingsDesk, Passes, type SettingsModule } from './moduleSettings.ts'
 import { ensureKehikkoSettings, readKehikkoSettings, takesNewsAt } from './kehikkoSettings.ts'
-import { choiceDue, shownPrimary } from '../src/host/kehikkoSettings.ts'
+import { choiceDue, shownPrimary } from '../src/shared/kehikkoSettings.ts'
 import { ensureOnboarding } from './onboarding.ts'
 import { moduleIntros } from './moduleIntros.ts'
 import { ensurePinnedPlaces } from './pinnedPlaces.ts'
 import { ensureWhatsNew } from './whatsNew.ts'
-import { steppedBackSaid, type ModuleRelease } from '../src/host/moduleReleases.ts'
-import { appVersionsIn } from '../src/host/worksWith.ts'
+import { steppedBackSaid, type ModuleRelease } from '../src/shared/moduleReleases.ts'
+import { appVersionsIn } from '../src/shared/worksWith.ts'
 import { readDataVersions, recordedFor } from './dataVersions.ts'
 import pkg from '../package.json' with { type: 'json' }
 import { JobSteps, SLOTS, type Job } from './jobSteps.ts'
@@ -390,7 +390,7 @@ const trackers = new Trackers({
     for (const project of here) {
       const out = trackerNotices.landed(project.id, { rows, me, epics, places })
       wakes.inboxChanged(project.id, out.rev)
-      /* Tracker news to agents: to the sessions at each epic, as the host's own (`src/host/trackerNews.ts`). */
+      /* Tracker news to agents: to the sessions at each epic, as the host's own (`src/shared/trackerNews.ts`). */
       for (const one of out.news) tellNews(project.id, one.place, one.body)
     }
     /* Who the person is on each forge, kept for "You're mentioned in What's new". */
@@ -1507,7 +1507,7 @@ const lastPresences = new Map<string, Presence>()
  * for the process's life so one that is asleep is still known as one. Never named: read off manifests.
  */
 const agentRunners = new Set<string>()
-/** The agent modules placed on one kehikko, in the order they are placed. See `src/host/kehikkoSettings.ts`. */
+/** The agent modules placed on one kehikko, in the order they are placed. See `src/shared/kehikkoSettings.ts`. */
 function agentModulesOfCanvas(canvas: Canvas): string[] {
   for (const presence of lastPresences.values()) if (presence.module && runsAgents(presence.module)) agentRunners.add(presence.id)
   return [...new Set(canvas.placements.map((one) => one.i))].filter((id) => agentRunners.has(id))
@@ -1580,7 +1580,7 @@ async function rereadDeclared(module: string): Promise<boolean> {
 const lastManifests = () => [...lastPresences.values()].flatMap((presence) => (presence.module ? [presence.module] : []))
 /**
  * The modules that load kehikko-bound skills into the agent sessions they run (protocol 2.21.0,
- * `declares.agentSessions`), by name: where such a skill is routed. See `src/host/providers.ts`.
+ * `declares.agentSessions`), by name: where such a skill is routed. See `src/shared/providers.ts`.
  */
 const skillLoaderNames = (): string[] => skillLoaders(lastManifests()).map((id) => knownName(id) ?? nameFromId(id))
 /**
@@ -3087,7 +3087,7 @@ function elsewhere(): Response {
 }
 
 /*
- * Modules at stable addresses on this host (`moduleProxy.ts`, `src/host/moduleAddress.ts`): a
+ * Modules at stable addresses on this host (`moduleProxy.ts`, `src/shared/moduleAddress.ts`): a
  * frame's at `<label>.kehikot.localhost:<port>`, a program's at `/m/<id>/…`, and a pinned
  * version's at `at--<tag>.<label>…` and `/m/<id>@<tag>/…`. ON unless `KEHIKOT_MODULE_ADDRESSES=0`
  * (`moduleAddresses.ts`): agents' doors are written on the program's address, and the page frames
@@ -3322,7 +3322,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
         modes: presence.module?.modes,
         /* It and this Kehikot do not fit (protocol 2.22.0): the protocol's words for which side is behind. */
         ...(presence.fit ? { fit: `${presence.fit.title}. ${presence.fit.line}` } : {}),
-        /* What the connections between the modules on a kehikko are read from (`src/host/connections.ts`). */
+        /* What the connections between the modules on a kehikko are read from (`src/shared/connections.ts`). */
         ...(presence.module ? { manifest: presence.module as ConnectionModule } : {}),
       })),
   }

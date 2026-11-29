@@ -13,7 +13,7 @@ import {
   type ModuleSync,
   type SyncStatus,
   type ToolState,
-} from '../src/host/agentSettings.ts'
+} from '../src/shared/agentSettings.ts'
 import type { Inbox } from './inbox.ts'
 import {
   boundLeft,
@@ -28,15 +28,15 @@ import {
   recordMade,
   type Made,
 } from './agentSettings.ts'
-import { agentSays, boundSays, nameFromId } from '../src/host/skills.ts'
-import { LOADED_SOMEWHERE, loadedWhere } from '../src/host/providers.ts'
+import { agentSays, boundSays, nameFromId } from '../src/shared/skills.ts'
+import { LOADED_SOMEWHERE, loadedWhere } from '../src/shared/providers.ts'
 import { awarenessAt, connect, disconnect, repoint, runClaude, type Door, type Ran, type Runner } from './register.ts'
 import { fetchSkillText, isMachineRegistry, readLocal, sha256, statusOf, syncSkill, thisRegistry } from './skills.ts'
 
 /**
  * Keeping every module's tools and skills set up in the person's agent, as the
  * agent module that holds the choice says (protocol 2.91.0, `agent.setup`;
- * `agentSetup.ts` reads it into `src/host/agentSettings.ts`' stored copy), so
+ * `agentSetup.ts` reads it into `src/shared/agentSettings.ts`' stored copy), so
  * nobody presses Connect or Install once per module.
  *
  * ## When it runs

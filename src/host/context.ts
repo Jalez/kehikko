@@ -21,8 +21,8 @@ import {
   type Space,
 } from 'kehikot-module-protocol'
 
-import { sameChoice } from './filters.ts'
-import type { Project } from './projects.ts'
+import { sameChoice } from '../shared/filters.ts'
+import type { Project } from '../shared/projects.ts'
 
 /**
  * What the canvas is about, and why that is a harder question here than the
@@ -127,7 +127,7 @@ export interface Subject {
    * once, which goes out as `context.scope: 'project'` with `epic` null and no
    * parts (protocol 2.9.0). Absent, or `'epic'`, is one epic or none. NOT the
    * same as no epic: a module that can show a whole project shows all of it,
-   * and one that cannot is covered by the host (`host/scope.ts`).
+   * and one that cannot is covered by the host (`shared/scope.ts`).
    */
   scope?: ContextScope
   /**
@@ -287,7 +287,7 @@ export interface WireExtras {
   content?: readonly ContentChange[]
   /**
    * The parts of the open epic, each saying whether it is picked out —
-   * composed by `partsOnWire` in `host/parts.ts` out of the epic's own file
+   * composed by `partsOnWire` in `shared/parts.ts` out of the epic's own file
    * and the project's stored focus.
    *
    * Part of what the canvas is ABOUT, like the epic: it changes when a person
@@ -303,7 +303,7 @@ export interface WireExtras {
   parts?: readonly EpicPart[]
   /**
    * Where in a change's code somebody is pointing on this kehikko, or null
-   * (protocol 2.13.0); see `host/location.ts`. Checked on its own for the
+   * (protocol 2.13.0); see `shared/location.ts`. Checked on its own for the
    * passage's reason, and sent only while its change is in the selection this
    * context carries — so the fallback below, which drops the selection, drops
    * it too.
@@ -311,7 +311,7 @@ export interface WireExtras {
   location?: SharedLocation | null
   /**
    * The last web address handed to this kehikko to be shown, or null (protocol
-   * 2.16.0); see `host/address.ts`. Checked on its own for the passage's
+   * 2.16.0); see `shared/address.ts`. Checked on its own for the passage's
    * reason. It survives the fallback below: it is about the kehikko, not the epic.
    */
   address?: SharedAddress | null

@@ -1,5 +1,5 @@
-import { type Placement, place } from './canvases.ts'
-import { pressed, tiledTo } from './columns.ts'
+import { type Placement, place } from '../shared/canvases.ts'
+import { pressed, tiledTo } from '../shared/columns.ts'
 
 /**
  * Handing something to an agent, the page's half (the host's is `startAgentSession` in

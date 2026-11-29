@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalHeader } from '@/components/ui/modal.tsx'
 import { Textarea } from '@/components/ui/textarea.tsx'
-import { promptFor, type Placement } from '@/host/canvases.ts'
+import { promptFor, type Placement } from '@/shared/canvases.ts'
 import type { Presence } from '@/host/registry.ts'
 
 /**

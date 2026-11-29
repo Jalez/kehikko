@@ -57,7 +57,7 @@ afterAll(() => {
   ;(globalThis as { EventSource?: unknown }).EventSource = had.source
 })
 
-const { watchCanvases } = await import('../src/host/canvases.ts')
+const { watchCanvases } = await import('../src/host/canvasesClient.ts')
 
 const listening = () => {
   const woke: number[] = []
@@ -161,7 +161,7 @@ describe('after the host went away', () => {
   const after = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
   test('a closed stream is opened again, on the same url, and says it is a reopening', async () => {
-    const { REOPEN_FIRST_MS } = await import('../src/host/canvases.ts')
+    const { REOPEN_FIRST_MS } = await import('../src/host/canvasesClient.ts')
     const said: boolean[] = []
     let looked = 0
     const stop = watchCanvases(7, { woke: () => {}, looked: () => (looked += 1), opened: (again) => said.push(again) })
@@ -188,7 +188,7 @@ describe('after the host went away', () => {
   })
 
   test('a stream that is only reconnecting by itself is left to do so', async () => {
-    const { REOPEN_FIRST_MS } = await import('../src/host/canvases.ts')
+    const { REOPEN_FIRST_MS } = await import('../src/host/canvasesClient.ts')
     const stop = watchCanvases(7, { woke: () => {} })
     const first = FakeSource.last
     if (!first) throw new Error('no stream was opened')
@@ -200,7 +200,7 @@ describe('after the host went away', () => {
   })
 
   test('a page that stopped listening does not open another stream', async () => {
-    const { REOPEN_FIRST_MS } = await import('../src/host/canvases.ts')
+    const { REOPEN_FIRST_MS } = await import('../src/host/canvasesClient.ts')
     const stop = watchCanvases(7, { woke: () => {} })
     const first = FakeSource.last
     closedForGood(first)

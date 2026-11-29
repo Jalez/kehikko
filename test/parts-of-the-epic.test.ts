@@ -28,9 +28,9 @@ import { addProject } from '../server/projects.ts'
 import { Wakes } from '../server/wake.ts'
 import { editParts, listEpics, readEpic, readParts, retitleEpic, withMember } from '../server/holdings.ts'
 import { epicsDir } from '../server/hostData.ts'
-import { ANSWERED_BY_THE_SERVER, unanswered } from '../src/host/division.ts'
+import { ANSWERED_BY_THE_SERVER, unanswered } from '../src/shared/division.ts'
 import { readableBy, toWireContext } from '../src/host/context.ts'
-import { edited, listedIn, partsHeld, partsOnWire, pickedIn, stepTo, type Part, type PartsEdit } from '../src/host/parts.ts'
+import { edited, listedIn, partsHeld, partsOnWire, pickedIn, stepTo, type Part, type PartsEdit } from '../src/shared/parts.ts'
 
 /**
  * The parts of an epic are the epic's: a list in its own file, edited through

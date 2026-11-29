@@ -10,12 +10,12 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
-import type { Canvas } from '@/host/canvases.ts'
+import type { Canvas } from '@/shared/canvases.ts'
 import type { ActivityState } from 'kehikot-module-protocol'
-import { worstOther } from '@/host/activity.ts'
-import { openKehikkoSettings } from '@/host/kehikkoSettings.ts'
-import { openSaveLayout } from '@/host/onboarding.ts'
-import { kehikkoVisitKey, ordered } from '@/host/pickerOrder.ts'
+import { worstOther } from '@/shared/activity.ts'
+import { openKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
+import { openSaveLayout } from '@/host/onboardingClient.ts'
+import { kehikkoVisitKey, ordered } from '@/shared/pickerOrder.ts'
 import { usePickerSort, useVisits } from '@/host/pickerStore.ts'
 import { ActivityDot } from './Activity.tsx'
 import { Hint } from './Hint.tsx'

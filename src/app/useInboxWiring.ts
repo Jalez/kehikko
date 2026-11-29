@@ -3,13 +3,14 @@ import { schemaFor } from 'kehikot-module-protocol'
 import { useInboxColour, type InboxCountView } from '@/canvas/InboxCount.tsx'
 import { useGoToPlace } from '@/canvas/useGoToPlace.ts'
 import { useInbox } from '@/canvas/useInbox.ts'
-import type { Namer } from '@/host/activity.ts'
+import type { Namer } from '@/shared/activity.ts'
 import { fetchAdoption, fetchAfters, forgetAdoptions, onAdoptionsForgotten, postAdopt, postUndo, postUntrack } from '@/host/adoptClient.ts'
-import { adoptWithStep } from '@/host/adoption.ts'
-import { openSettings, SETTINGS_INBOX_MODULE } from '@/host/agentSettings.ts'
+import { adoptWithStep } from '@/shared/adoption.ts'
+import { SETTINGS_INBOX_MODULE } from '@/shared/agentSettings.ts'
+import { openSettings } from '@/host/openSettings.ts'
 import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
-import { inProject, type Canvas } from '@/host/canvases.ts'
-import { isOffer, nextOf, rowKey, type Entry, type NoticeLine } from '@/host/inbox.ts'
+import { inProject, type Canvas } from '@/shared/canvases.ts'
+import { isOffer, nextOf, rowKey, type Entry, type NoticeLine } from '@/shared/inbox.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, topItems, type InboxListed } from '@/host/inboxBar.ts'
 import { fetchLink, fetchLog } from '@/host/inboxClient.ts'
 import { answerInbox, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
@@ -17,14 +18,14 @@ import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClien
 import { openModuleList } from '@/host/moduleList.ts'
 import { fetchOfficial, installOfficial } from '@/host/official.ts'
 import type { Presses } from '@/host/presses.ts'
-import type { Epics as HeldEpics, Project } from '@/host/projects.ts'
+import type { Epics as HeldEpics, Project } from '@/shared/projects.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import type { SpaceActivity } from '@/host/spaceRecency.ts'
-import type { subjectOf, SubjectEdit } from '@/host/subject.ts'
-import type { NoticeLink } from '@/host/trackerNotices.ts'
+import type { subjectOf, SubjectEdit } from '@/shared/subject.ts'
+import type { NoticeLink } from '@/shared/trackerNotices.ts'
 import { openUpdates } from '@/host/updates.ts'
-import { openWhatsNew } from '@/host/whatsNew.ts'
-import { MENTIONS_MODULE, parseMentionId } from '@/host/whatsNewMentions.ts'
+import { openWhatsNew } from '@/host/whatsNewClient.ts'
+import { MENTIONS_MODULE, parseMentionId } from '@/shared/whatsNewMentions.ts'
 
 /*
  * The Inbox, as the page wires it, in two hooks called where their parts stood
@@ -102,7 +103,7 @@ export function useInboxRecord({
    * What the modules say they are doing (`activity.set`) and the lines they
    * emit (`kehikot.notifications@1`): ONE record, the Inbox, kept by the server
    * per project (`server/inbox.ts`) and drawn as small dots on what already
-   * exists plus the one control in the bar. See `host/inbox.ts`. What a module
+   * exists plus the one control in the bar. See `shared/inbox.ts`. What a module
    * had open is closed when its container is on no kehikko of the project or
    * its server stops answering, and stays in the log.
    */

@@ -2,7 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
 /*
- * A container's two rows, rendered (`host/rows.ts`): reveal on click moving
+ * A container's two rows, rendered (`shared/rows.ts`): reveal on click moving
  * between two containers as the person clicks into one page and then another;
  * the fold control's menu of one row or two, by a long press and by the
  * keyboard; a container folded to two rows with its footer live; and the
@@ -33,11 +33,12 @@ let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Box: typeof import('../src/canvas/Container.tsx')
 let Reveal: typeof import('../src/host/reveal.ts')
-let Rows: typeof import('../src/host/rows.ts')
+let Rows: typeof import('../src/shared/rows.ts')
+let RowClicks: typeof import('../src/host/rowClicks.ts')
 let Protocol: typeof import('kehikot-module-protocol')
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
 let Responsive: typeof import('react-grid-layout').Responsive
-let Columns: typeof import('../src/host/columns.ts')
+let Columns: typeof import('../src/shared/columns.ts')
 let Drag: typeof import('../src/app/useDragResize.ts')
 
 beforeAll(async () => {
@@ -49,11 +50,12 @@ beforeAll(async () => {
   ;({ createRoot } = await import('react-dom/client'))
   Box = await import('../src/canvas/Container.tsx')
   Reveal = await import('../src/host/reveal.ts')
-  Rows = await import('../src/host/rows.ts')
+  Rows = await import('../src/shared/rows.ts')
+  RowClicks = await import('../src/host/rowClicks.ts')
   Protocol = await import('kehikot-module-protocol')
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
   ;({ Responsive } = await import('react-grid-layout'))
-  Columns = await import('../src/host/columns.ts')
+  Columns = await import('../src/shared/columns.ts')
   Drag = await import('../src/app/useDragResize.ts')
 })
 
@@ -182,7 +184,7 @@ describe('reveal on click', () => {
       document.body.appendChild(layer)
       return frame
     })
-    cleanups.push(Rows.watchClicks(document, window, (event) => reveals.click(event)))
+    cleanups.push(RowClicks.watchClicks(document, window, (event) => reveals.click(event)))
     /* A click inside a page: the frame takes the keyboard, and this window is told only that it lost it. */
     const clickInto = async (n: 0 | 1) => {
       await act(async () => {
@@ -336,8 +338,8 @@ describe('folding to two rows on a canvas', () => {
    * the moment the fold lands.
    */
   function Canvas({ footerPressed }: { footerPressed: unknown[] }) {
-    const [placements, setPlacements] = React.useState<import('../src/host/canvases.ts').Placement[]>(() => [
-      { i: 'kehikot.a', x: 0, y: 0, w: 12, h: 20, wish: 20, grow: false, pinned: false, prompt: '', promptFor: null, collapsed: false, selected: false, filters: {}, refreshEvery: null, version: null, scope: null } as import('../src/host/canvases.ts').Placement,
+    const [placements, setPlacements] = React.useState<import('../src/shared/canvases.ts').Placement[]>(() => [
+      { i: 'kehikot.a', x: 0, y: 0, w: 12, h: 20, wish: 20, grow: false, pinned: false, prompt: '', promptFor: null, collapsed: false, selected: false, filters: {}, refreshEvery: null, version: null, scope: null } as import('../src/shared/canvases.ts').Placement,
     ])
     /* Appearance says two rows: stamped on the placements, as `App.tsx` does on `open`. */
     const onCollapse = (id: string, collapsed: boolean) =>
@@ -394,7 +396,7 @@ describe('folding to two rows on a canvas', () => {
   })
 })
 
-type Placement = import('../src/host/canvases.ts').Placement
+type Placement = import('../src/shared/canvases.ts').Placement
 
 /**
  * The page's own hand on the arrangement (`useDragResize`), as `App.tsx` calls it: given the open
@@ -447,7 +449,7 @@ function Board({
   pressed?: unknown[]
   /** Settings › Appearance's, the same for every container. */
   foldRows?: 1 | 2
-  mode?: import('../src/host/rows.ts').ShowRows
+  mode?: import('../src/shared/rows.ts').ShowRows
 }) {
   const [placements, setPlacements] = React.useState<Placement[]>(start)
   const held = React.useRef(placements)
@@ -525,7 +527,7 @@ describe('reveal on click and on long press, press by press', () => {
   const LONG = 60
 
   /* Two containers in the given modes, their pages in the frames layer, a bar and an empty canvas. */
-  async function board(modes: Record<string, import('../src/host/rows.ts').ShowRows>) {
+  async function board(modes: Record<string, import('../src/shared/rows.ts').ShowRows>) {
     const reveals = new Reveal.Reveals(5, 20, LONG)
     const ids = Object.keys(modes)
     await mount(<>{ids.map((id) => box(id, { reveals, rowsMode: modes[id] }))}</>)
@@ -545,8 +547,8 @@ describe('reveal on click and on long press, press by press', () => {
         return [id, frame]
       }),
     )
-    const move = (event: import('../src/host/rows.ts').ClickEvent) => reveals.click(Rows.withMode(event, (id) => modes[id] ?? 'always'))
-    cleanups.push(Rows.watchClicks(document, window, move, POLL))
+    const move = (event: import('../src/shared/rows.ts').ClickEvent) => reveals.click(Rows.withMode(event, (id) => modes[id] ?? 'always'))
+    cleanups.push(RowClicks.watchClicks(document, window, move, POLL))
     let focusedHere = true
     /* An engine that tells the parent nothing when the keyboard moves from one page into another: no `focusin` here then. */
     let between = false

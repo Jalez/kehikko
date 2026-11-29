@@ -2,7 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { headerItemsSchema, settingsDeclarationSchema, type HeaderItem, type SettingField } from 'kehikot-module-protocol'
 
-import type { SetAnswer, SettingsAnswer, SettingsListed } from '../src/host/moduleSettings.ts'
+import type { SetAnswer, SettingsAnswer, SettingsListed } from '../src/shared/moduleSettings.ts'
 
 /*
  * A module's settings, rendered (protocol 2.15.0): the form drawn from what the module declared —

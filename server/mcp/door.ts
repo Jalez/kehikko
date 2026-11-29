@@ -1,10 +1,10 @@
 import type { Database } from 'bun:sqlite'
 import type { FooterItem, HeaderItem, SharedAddress, SharedLocation } from 'kehikot-module-protocol'
 
-import type { ConnectionModule } from '../../src/host/connections.ts'
-import type { Pressed, Pressing } from '../../src/host/header.ts'
-import type { SettingsAnswer, SettingsListed } from '../../src/host/moduleSettings.ts'
-import type { StorageReport } from '../../src/host/storage.ts'
+import type { ConnectionModule } from '../../src/shared/connections.ts'
+import type { Pressed, Pressing } from '../../src/shared/header.ts'
+import type { SettingsAnswer, SettingsListed } from '../../src/shared/moduleSettings.ts'
+import type { StorageReport } from '../../src/shared/storage.ts'
 import type { AgentMessages } from '../agentMessages.ts'
 import type { TrackerDoor } from '../answers.ts'
 import type { DoorMessageDeps } from '../doorMessages.ts'
@@ -63,7 +63,7 @@ export interface Sighting {
   fit?: string
   /**
    * The manifest as the sweep last read it, for the connections between the modules on a kehikko
-   * (`src/host/connections.ts`). Absent for a module that is not answering.
+   * (`src/shared/connections.ts`). Absent for a module that is not answering.
    */
   manifest?: ConnectionModule
 }
@@ -149,7 +149,7 @@ export interface Door {
     /**
      * An agent's `jump`, carried out by the page that has `kehikko` — the one
      * on screen — open, which says what came of it and who followed a step.
-     * `null` when no listening page has it open. See `src/host/jump.ts`.
+     * `null` when no listening page has it open. See `src/shared/jump.ts`.
      */
     jump?(kehikko: number, ask: { project?: number; kehikko?: string; epic?: string; parts?: string[]; step?: number; title?: string }): Promise<Came | null>
   }

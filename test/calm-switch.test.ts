@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs'
 import { Window } from 'happy-dom'
 
 import type { Framing } from '@/host/framing.ts'
-import { arranged, FOLDED_ROWS, type Wished } from '@/host/columns.ts'
-import { CANVAS_ROWS } from '@/host/fit.ts'
+import { arranged, FOLDED_ROWS, type Wished } from '@/shared/columns.ts'
+import { CANVAS_ROWS } from '@/shared/fit.ts'
 import {
   ask,
   deadline,
@@ -427,7 +427,7 @@ describe('the still copy of the kehikko being left', () => {
 
 describe('an epic switch is a switch', () => {
   test('a different epic, or "All epics", moves; picking parts in the same epic does not', async () => {
-    const { movesEpic } = await import('@/host/subject.ts')
+    const { movesEpic } = await import('@/shared/subject.ts')
     const on = { epic: 'methods' }
     expect(movesEpic(on, { epic: 'results' })).toBe(true)
     expect(movesEpic(on, { scope: 'project' })).toBe(true)

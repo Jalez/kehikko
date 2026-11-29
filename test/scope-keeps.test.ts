@@ -2,14 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import type { ModuleScope } from 'kehikot-module-protocol'
 
 import { toStart, toStop, wanted, GRACE_MS, type Standing } from '../server/lifecycle.ts'
-import { framesKept, KEPT_KEHIKOT, recentlyOpen, type Canvas } from '@/host/canvases.ts'
-import { keptScope, scopeKeeps } from '@/host/scope.ts'
+import { framesKept, KEPT_KEHIKOT, recentlyOpen, type Canvas } from '@/shared/canvases.ts'
+import { keptScope, scopeKeeps } from '@/shared/scope.ts'
 
 /**
  * A container's scope is the person's choice, and it says how long its module
  * is wanted: at This computer always, at Project while in its project. Both
  * halves of keeping read it — the host's processes (`wanted`) and the page's
- * frames (`framesKept`). See `scopeKeeps` in `host/scope.ts`.
+ * frames (`framesKept`). See `scopeKeeps` in `shared/scope.ts`.
  */
 
 const NOW = 1_700_000_000_000

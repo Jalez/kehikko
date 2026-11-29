@@ -10,7 +10,7 @@ import { open as openDb } from '../server/canvases.ts'
 import { Inbox } from '../server/inbox.ts'
 import { inboxDesk } from '../server/inboxRoutes.ts'
 import { addProject } from '../server/projects.ts'
-import type { Entry } from '../src/host/inbox.ts'
+import type { Entry } from '../src/shared/inbox.ts'
 
 /*
  * "Use inbox", rendered (`src/host/inboxUse.ts`):
@@ -46,7 +46,7 @@ let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let useInbox: typeof import('../src/canvas/useInbox.ts').useInbox
 let Box: typeof import('../src/canvas/Container.tsx')
-let Rules: typeof import('../src/host/inbox.ts')
+let Rules: typeof import('../src/shared/inbox.ts')
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
 let WIDTH: PropertyDescriptor | undefined
 
@@ -59,7 +59,7 @@ beforeAll(async () => {
   ;({ createRoot } = await import('react-dom/client'))
   ;({ useInbox } = await import('../src/canvas/useInbox.ts'))
   Box = await import('../src/canvas/Container.tsx')
-  Rules = await import('../src/host/inbox.ts')
+  Rules = await import('../src/shared/inbox.ts')
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
   WIDTH = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
 })

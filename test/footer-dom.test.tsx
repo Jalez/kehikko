@@ -2,7 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { footerItemsSchema, type FooterItem } from 'kehikot-module-protocol'
 
-import type { Pressed, Pressing } from '../src/host/header.ts'
+import type { Pressed, Pressing } from '../src/shared/header.ts'
 
 /*
  * A module's declared footer (protocol 2.38.0), rendered: each kind drawn as

@@ -29,7 +29,7 @@ if (!inChild) {
 }
 
 let Gesture: typeof import('../src/host/gesture.ts')
-let Rows: typeof import('../src/host/rows.ts')
+let RowClicks: typeof import('../src/host/rowClicks.ts')
 let Conv: typeof import('../src/host/conversation.ts')
 let Ask: typeof import('../src/host/ask.ts')
 let Expand: typeof import('../src/host/expand.ts')
@@ -39,7 +39,7 @@ beforeAll(async () => {
   if (!inChild) return
   GlobalRegistrator.register({ settings: { disableIframePageLoading: true } })
   Gesture = await import('../src/host/gesture.ts')
-  Rows = await import('../src/host/rows.ts')
+  RowClicks = await import('../src/host/rowClicks.ts')
   Conv = await import('../src/host/conversation.ts')
   Ask = await import('../src/host/ask.ts')
   Expand = await import('../src/host/expand.ts')
@@ -74,7 +74,7 @@ beforeEach(() => {
     }),
   )
   /* What App.tsx listens with: every move this document observed is offered to `sawPress`. */
-  cleanups.push(Rows.watchClicks(document, window, (event) => Gesture.sawPress(event), POLL))
+  cleanups.push(RowClicks.watchClicks(document, window, (event) => Gesture.sawPress(event), POLL))
 })
 
 afterEach(() => {

@@ -15,8 +15,8 @@ import { messageDesk } from '../server/messageRoutes.ts'
 import { addProject } from '../server/projects.ts'
 import { TrackerNotices, writeNotices } from '../server/trackerNotices.ts'
 import { epicPlacesByRef } from '../server/trackers/reading.ts'
-import { DEFAULT_NOTICES, factsOf, itemId, type Seen } from '../src/host/trackerNotices.ts'
-import { newsLine, newsOf, newsTells, TRACKER_NEWS_FROM, type EpicPlace } from '../src/host/trackerNews.ts'
+import { DEFAULT_NOTICES, factsOf, itemId, type Seen } from '../src/shared/trackerNotices.ts'
+import { newsLine, newsOf, newsTells, TRACKER_NEWS_FROM, type EpicPlace } from '../src/shared/trackerNews.ts'
 
 /**
  * Tracker news to agents: what somebody else did on an item an epic holds,

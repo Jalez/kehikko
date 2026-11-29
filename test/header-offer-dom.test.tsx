@@ -36,7 +36,7 @@ let createRoot: typeof import('react-dom/client').createRoot
 let Box: typeof import('../src/canvas/Container.tsx')
 let Protocol: typeof import('kehikot-module-protocol')
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
-let Scope: typeof import('../src/host/scope.ts')
+let Scope: typeof import('../src/shared/scope.ts')
 let WIDTH: PropertyDescriptor | undefined
 
 beforeAll(async () => {
@@ -49,7 +49,7 @@ beforeAll(async () => {
   WIDTH = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
   Box = await import('../src/canvas/Container.tsx')
   Protocol = await import('kehikot-module-protocol')
-  Scope = await import('../src/host/scope.ts')
+  Scope = await import('../src/shared/scope.ts')
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
 })
 

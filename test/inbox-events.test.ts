@@ -23,8 +23,8 @@ import {
   withoutFile,
   type ChimeSettings,
   type Kind,
-} from '../src/host/chime.ts'
-import { applyList, type Entry } from '../src/host/inbox.ts'
+} from '../src/shared/chime.ts'
+import { applyList, type Entry } from '../src/shared/inbox.ts'
 import { toastOf, toastWord, type Arrival } from '../src/host/toasts.ts'
 
 /*

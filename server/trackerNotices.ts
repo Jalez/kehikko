@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import type { TrackerRow } from 'kehikot-module-protocol'
 
-import { isDismissed, isSeen } from '../src/host/inbox.ts'
+import { isDismissed, isSeen } from '../src/shared/inbox.ts'
 import {
   DEFAULT_NOTICES,
   EVENTS_MAX,
@@ -19,12 +19,12 @@ import {
   type NoticeLink,
   type NoticeSettings,
   type Seen,
-} from '../src/host/trackerNotices.ts'
-import { isBotComment, newsLine, newsOf, newsReport, quietAdded, quietLine, type EpicPlace, type NewsItem, type NewsTell } from '../src/host/trackerNews.ts'
+} from '../src/shared/trackerNotices.ts'
+import { isBotComment, newsLine, newsOf, newsReport, quietAdded, quietLine, type EpicPlace, type NewsItem, type NewsTell } from '../src/shared/trackerNews.ts'
 import type { Inbox } from './inbox.ts'
 
 /**
- * Tracker notices, kept (`src/host/trackerNotices.ts` has the rules and the
+ * Tracker notices, kept (`src/shared/trackerNotices.ts` has the rules and the
  * words). Told by the tracker reading each time a read of a project lands —
  * whether or not any module that shows refs is open — it compares the rows
  * with the facts it last saw, and reports the host's own list of items to the
@@ -101,7 +101,7 @@ export interface Landing {
   epics: ReadonlyMap<string, string>
   /**
    * Every epic, and part of one, holding each ref spelling (`epicPlacesByRef`): where tracker news to
-   * agents goes (`src/host/trackerNews.ts`). Absent: no news is found.
+   * agents goes (`src/shared/trackerNews.ts`). Absent: no news is found.
    */
   places?: ReadonlyMap<string, readonly EpicPlace[]>
 }

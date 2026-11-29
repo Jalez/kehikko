@@ -1,5 +1,5 @@
 import { WELL_KNOWN } from 'kehikot-module-protocol'
-import { releaseVersion } from '../../src/host/moduleReleases.ts'
+import { releaseVersion } from '../../src/shared/moduleReleases.ts'
 import { answersAs as answersAsStarted, takesAnyPort } from '../anyPort.ts'
 import { aim, keptSentence, stopAnyway, type AnywayWorld } from '../anyway.ts'
 import { pointRegistrationAt, restoreRegistration, type developmentDesk, type Moved as DevMoved } from '../development.ts'

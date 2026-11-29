@@ -1,4 +1,4 @@
-import { settingsText } from '../../../src/host/moduleSettings.ts'
+import { settingsText } from '../../../src/shared/moduleSettings.ts'
 import { projectById } from '../../projects.ts'
 import { MAX_ID } from '../bounds.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'

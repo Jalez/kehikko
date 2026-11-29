@@ -1,6 +1,6 @@
 import type { ModuleScope } from 'kehikot-module-protocol'
 
-import { scopeKeeps } from '../src/host/scope.ts'
+import { scopeKeeps } from '../src/shared/scope.ts'
 
 /**
  * When a module should be running, and when it should not.
@@ -129,7 +129,7 @@ import { scopeKeeps } from '../src/host/scope.ts'
  * A module the host has not read since it started has no scope in use to go
  * by (its default is its manifest's to say), so nothing is started at boot
  * because of a scope: "Boot starts nothing" stands, and quitting the app lets
- * go of what a scope kept. The rule is `scopeKeeps` in `src/host/scope.ts`,
+ * go of what a scope kept. The rule is `scopeKeeps` in `src/shared/scope.ts`,
  * which the page reads too, to keep the same module's page loaded.
  *
  * ## The one thing this cannot save, and it is worth saying out loud

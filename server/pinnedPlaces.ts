@@ -11,13 +11,13 @@ import {
   type PinnedPlace,
   type PinTarget,
   type StoredPin,
-} from '../src/host/pinnedPlaces.ts'
+} from '../src/shared/pinnedPlaces.ts'
 import { listCanvases } from './canvases.ts'
 import { epicsIn, listEpics, readParts } from './holdings.ts'
 import { listProjects, type Project } from './projects.ts'
 
 /**
- * The person's pinned places (`src/host/pinnedPlaces.ts` has the shape and
+ * The person's pinned places (`src/shared/pinnedPlaces.ts` has the shape and
  * every rule): one table in `frame.sqlite`, this machine's alone, because a
  * pin spans projects and is the person's, never a project's. `GET
  * /host/pinned-places` reads them, resolved against what is there now; `POST`

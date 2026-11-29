@@ -29,7 +29,7 @@ let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let JumpMark: typeof import('../src/canvas/JumpMark.tsx').JumpMark
-let markAfter: typeof import('../src/host/jump.ts').markAfter
+let markAfter: typeof import('../src/shared/jump.ts').markAfter
 
 if (inChild) {
   beforeAll(async () => {
@@ -39,7 +39,7 @@ if (inChild) {
     act = React.act
     createRoot = (await import('react-dom/client')).createRoot
     JumpMark = (await import('../src/canvas/JumpMark.tsx')).JumpMark
-    markAfter = (await import('../src/host/jump.ts')).markAfter
+    markAfter = (await import('../src/shared/jump.ts')).markAfter
   })
   afterAll(() => GlobalRegistrator.unregister())
 

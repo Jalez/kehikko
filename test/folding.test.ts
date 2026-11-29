@@ -10,8 +10,8 @@ import { call, type Door, type Sighting } from '../server/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { addProject } from '../server/projects.ts'
 import { Wakes, type FoldNote } from '../server/wake.ts'
-import { FOLDED_ROWS, SQUEEZED_ROWS, folded, granted, laid, pressed, redrawn, tops } from '../src/host/columns.ts'
-import { CANVAS_ROWS } from '../src/host/fit.ts'
+import { FOLDED_ROWS, SQUEEZED_ROWS, folded, granted, laid, pressed, redrawn, tops } from '../src/shared/columns.ts'
+import { CANVAS_ROWS } from '../src/shared/fit.ts'
 
 /*
  * `fold_modules`: an agent folding containers to their headers and unfolding

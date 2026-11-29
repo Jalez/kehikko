@@ -20,7 +20,7 @@ import { sessionIdOf } from './agentMessages.ts'
 import { issuerOf, type Here } from './doorPlaces.ts'
 import type { Database } from 'bun:sqlite'
 import { MessageMutes, MUTED_SAYS } from './messageMutes.ts'
-import { TRACKER_NEWS_FROM } from '../src/host/trackerNews.ts'
+import { TRACKER_NEWS_FROM } from '../src/shared/trackerNews.ts'
 import { at, type RouteTable } from './routes.ts'
 
 /**
@@ -272,7 +272,7 @@ export function messageDesk(deps: MessageDeps) {
   }
 
   /**
-   * Tracker news to agents (`src/host/trackerNews.ts`): the host's OWN news to
+   * Tracker news to agents (`src/shared/trackerNews.ts`): the host's OWN news to
    * every session at a place, through the same record and bounds as
    * `messages.tell` — one copy a minute per session, the rest merged, the
    * hourly cap, the wake — stamped `TRACKER_NEWS_FROM`. Muted with the

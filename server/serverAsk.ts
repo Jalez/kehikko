@@ -15,7 +15,7 @@ import {
   type ServerAskResult,
 } from 'kehikot-module-protocol'
 
-import { hold } from '../src/host/grants.ts'
+import { hold } from '../src/shared/grants.ts'
 import type { Answer } from './answers.ts'
 import type { MessageAsked } from './messageRoutes.ts'
 import { tag, untraced } from './traffic.ts'

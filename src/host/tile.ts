@@ -5,8 +5,8 @@ import type { ActivityState, FooterItem } from 'kehikot-module-protocol'
  *
  * Every module can be a tile, because the host guarantees one: a module that draws nothing of its
  * own for it gets the host's tile — its icon, its name, the crucial readouts of its footer and its
- * Inbox state. The geometry (a small square cell, the size it is restored to) is `host/columns.ts`;
- * whether the collapse button makes one is Settings › Appearance's (`host/appearance.ts`).
+ * Inbox state. The geometry (a small square cell, the size it is restored to) is `shared/columns.ts`;
+ * whether the collapse button makes one is Settings › Appearance's (`shared/appearance.ts`).
  *
  * ## A module's own tile wins
  *

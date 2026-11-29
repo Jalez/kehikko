@@ -12,10 +12,10 @@ import {
   RETRY_AFTER_MS,
   waitSaid,
   type Candidate,
-} from '../src/host/autoUpdates.ts'
-import type { ModuleRelease } from '../src/host/moduleReleases.ts'
+} from '../src/shared/autoUpdates.ts'
+import type { ModuleRelease } from '../src/shared/moduleReleases.ts'
 import { indicator, moduleRow, restartNowWord } from '../src/host/updateModel.ts'
-import { acknowledged, ackFor, baselined, newsItems, noticeSaid, notesDue, type WhatsNewAnswer } from '../src/host/whatsNew.ts'
+import { acknowledged, ackFor, baselined, newsItems, noticeSaid, notesDue, type WhatsNewAnswer } from '../src/shared/whatsNew.ts'
 
 /**
  * "Keep modules up to date automatically": the decision table, and the one

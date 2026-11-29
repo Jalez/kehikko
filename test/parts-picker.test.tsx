@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { Parts, countOf } from '../src/canvas/Parts.tsx'
 import { TooltipProvider } from '../src/components/ui/tooltip.tsx'
-import type { Part } from '../src/host/parts.ts'
+import type { Part } from '../src/shared/parts.ts'
 
 /**
  * The control in the bar, as it stands before anybody opens it.
