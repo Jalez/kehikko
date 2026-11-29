@@ -11,7 +11,7 @@ import {
 
 import type { Reads } from '../../src/shared/trackerReads.ts'
 import { timedOutSaid } from '../../src/shared/trackerSources.ts'
-import { TIMEOUT_MS, type Ran } from '../feedback.ts'
+import { TIMEOUT_MS, type Ran } from '../git/feedback.ts'
 import type { Source } from './sources.ts'
 
 /**

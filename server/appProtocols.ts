@@ -3,9 +3,9 @@ import { dirname } from 'node:path'
 
 import { protocolPin } from './moduleReleases.ts'
 import { HOST_REPO } from './official.ts'
-import type { Runner } from './versions.ts'
+import type { Runner } from './git/versions.ts'
 import { appsInOrder, compareVersions, type AppProtocol } from '../src/shared/worksWith.ts'
-import { because } from './traffic.ts'
+import { because } from './base/traffic.ts'
 
 /**
  * Which protocol package each Kehikot app release shipped — so a module

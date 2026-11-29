@@ -1,6 +1,6 @@
 /**
- * One line of Kehikot's own logs — the host's (`host.log`, `server/hostLog.ts`)
- * and the page's (`page.log`, `server/pageLog.ts`) — spelled once, here, for
+ * One line of Kehikot's own logs — the host's (`host.log`, `server/base/hostLog.ts`)
+ * and the page's (`page.log`, `server/base/pageLog.ts`) — spelled once, here, for
  * both sides: the page shapes and scrubs what it sends, the server shapes and
  * scrubs again what it writes, and `read_logs` scrubs what it reads.
  *

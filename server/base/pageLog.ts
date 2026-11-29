@@ -1,4 +1,4 @@
-import { areaIn, formatLine, levelIn } from '../src/shared/logLine.ts'
+import { areaIn, formatLine, levelIn } from '../../src/shared/logLine.ts'
 import { LogFile } from './hostLog.ts'
 import { pageLogFile } from './machineDirs.ts'
 

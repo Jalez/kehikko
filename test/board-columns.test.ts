@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { trackerColumnsResult, trackerReadingResult, type TrackerRow } from 'kehikot-module-protocol'
 
 import { answer } from '../server/answers.ts'
-import type { Ran, Runner } from '../server/feedback.ts'
+import type { Ran, Runner } from '../server/git/feedback.ts'
 import { githubAdapter, NEEDS_PROJECT_SCOPE, SCOPE_RECHECK_MS } from '../server/trackers/github.ts'
 import { gitlabAdapter } from '../server/trackers/gitlab.ts'
 import { Trackers } from '../server/trackers/reading.ts'

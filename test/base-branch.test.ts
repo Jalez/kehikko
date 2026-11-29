@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { baseBranchOf, branchNameProblem, forgetOriginDefaults, originDefault, readBaseBranch, setBaseBranch, settingsFile } from '../server/baseBranch.ts'
+import { baseBranchOf, branchNameProblem, forgetOriginDefaults, originDefault, readBaseBranch, setBaseBranch, settingsFile } from '../server/git/baseBranch.ts'
 import { open } from '../server/canvases.ts'
-import type { Ran, Runner } from '../server/feedback.ts'
+import type { Ran, Runner } from '../server/git/feedback.ts'
 import { addProject, listProjects } from '../server/projects.ts'
 import { toWireContext, whileFrozen, type Subject } from '../src/host/context.ts'
 

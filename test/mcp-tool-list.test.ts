@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { open } from '../server/canvases.ts'
-import { mcp, TOOL_NAMES, type Door } from '../server/mcp.ts'
+import { mcp, TOOL_NAMES, type Door } from '../server/mcp/mcp.ts'
 
 /**
  * The host door's tool list, byte for byte.

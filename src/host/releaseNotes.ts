@@ -5,7 +5,7 @@ import { hostRead } from './hostRead.ts'
  * Release notes, the page's side: what the version beside "Kehikot" says,
  * Kehikot's releases as a read-only list, and the two requests behind them.
  * The fetching, the allowlist and the cache are the server's —
- * `server/releaseNotes.ts`. The notes are drawn by `canvas/ReleaseNotes.tsx`
+ * `server/git/releaseNotes.ts`. The notes are drawn by `canvas/ReleaseNotes.tsx`
  * through the safe subset in `markdown.ts`.
  */
 
@@ -13,7 +13,7 @@ import { hostRead } from './hostRead.ts'
 export const APP_REPO = 'Jalez/kehikko-desktop'
 export const APP_NAME = 'Kehikot'
 
-/** One release, as the server reads it. Mirrors `Release` in `server/releaseNotes.ts`. */
+/** One release, as the server reads it. Mirrors `Release` in `server/git/releaseNotes.ts`. */
 export interface Release {
   repo: string
   tag: string

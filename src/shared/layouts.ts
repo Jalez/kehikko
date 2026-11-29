@@ -20,7 +20,7 @@ import { COLUMNS_BEFORE, finer, wider } from './fit.ts'
  *     layout somebody made for this project travels with it, like
  *     `kehikot.json` (`server/layouts.ts`).
  *   - MINE — the same files in the machine directory's `layouts/`
- *     (`layoutsDir` in `server/machineDirs.ts`): this person's, on this
+ *     (`layoutsDir` in `server/base/machineDirs.ts`): this person's, on this
  *     computer, for every project.
  *
  * A layout is only rectangles and modules — what `kehikot.json` would say about

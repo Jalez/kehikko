@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { STAMP_FILE } from 'kehikot-module-protocol/build'
 
 import { installDesk } from '../server/installs.ts'
-import { openRun, startOfRun } from '../server/moduleLog.ts'
+import { openRun, startOfRun } from '../server/base/moduleLog.ts'
 import {
   adoptedReadyBuilt,
   buildBun,
@@ -28,7 +28,7 @@ import type { Official } from '../server/official.ts'
 import { previewUpdate, restartDecision } from '../server/restart.ts'
 import { update } from '../server/updates.ts'
 import type { Place } from '../server/updatePlaces.ts'
-import type { Ran as Runs, Runner } from '../server/versions.ts'
+import type { Ran as Runs, Runner } from '../server/git/versions.ts'
 import { moduleRow, stateText, indicator } from '../src/host/updateModel.ts'
 import { fromSourceSaid, runsAsSaid } from '../src/host/moduleBuilds.ts'
 import type { Checkout } from '../src/host/updates.ts'

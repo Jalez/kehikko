@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
 
-import { SHARE_PERCENT, sharePercentOf } from '../src/shared/githubShare.ts'
+import { SHARE_PERCENT, sharePercentOf } from '../../src/shared/githubShare.ts'
 
 /**
  * Kehikot's share of the person's GitHub hourly limit, as a whole percent:

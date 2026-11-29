@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { trackerRowSchema, type TrackerRow } from 'kehikot-module-protocol'
 
-import type { Ran, Runner } from '../server/feedback.ts'
-import { trackerLine } from '../server/mcp.ts'
+import type { Ran, Runner } from '../server/git/feedback.ts'
+import { trackerLine } from '../server/mcp/mcp.ts'
 import { activityOf as ghActivityOf, githubAdapter, listQuery, PAGE, refsQuery as ghRefsQuery } from '../server/trackers/github.ts'
 import { activityOf as glActivityOf, gitlabAdapter, NOTES, noteKind, refsQuery as glRefsQuery } from '../server/trackers/gitlab.ts'
 import { withRoles } from '../server/trackers/roles.ts'

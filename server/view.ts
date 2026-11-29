@@ -5,8 +5,8 @@ import { LIMITS, MODULE_ID, PART_ID, spaceAgrees, type FilterChoice } from 'kehi
 import { z } from 'zod'
 
 import type { Canvas, Subject } from './canvases.ts'
-import { hostPath } from './hostData.ts'
-import { makeUnderRoot } from './projectRoot.ts'
+import { hostPath } from './base/hostData.ts'
+import { makeUnderRoot } from './base/projectRoot.ts'
 import { partIdsIn } from '../src/shared/parts.ts'
 
 /**

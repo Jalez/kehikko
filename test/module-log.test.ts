@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { RUN_SCRIPT, start } from '../server/launch.ts'
-import { logsDir } from '../server/machineDirs.ts'
-import { installing, lastRun, logFile, openRun, tail, trim } from '../server/moduleLog.ts'
+import { logsDir } from '../server/base/machineDirs.ts'
+import { installing, lastRun, logFile, openRun, tail, trim } from '../server/base/moduleLog.ts'
 import { chmodSync, mkdirSync } from 'node:fs'
 
 /** What a module the host starts prints is kept, bounded, and read back for a failure and for an install. */

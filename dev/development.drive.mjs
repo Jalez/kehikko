@@ -225,7 +225,7 @@ export async function developmentDrive({ check = false } = {}) {
     const post = (path, body) => fetch(`${api}${path}`, { method: 'POST', headers, body: JSON.stringify(body) })
     const state = async () => (await fetch(`${api}/host/development`, { headers })).json()
     /* Where a module answers is its registration's to say: a release bundle built against 2.65.0 or
-       newer is started on a port the host hands and writes where it bound there (`server/anyPort.ts`),
+       newer is started on a port the host hands and writes where it bound there (`server/base/anyPort.ts`),
        and a folder started after it keeps that address. */
     const urlOf = (id) => {
       try {

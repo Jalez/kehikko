@@ -8,12 +8,12 @@ import { checkAddresses, checkedLine, resetAddressCheck, whyFramed } from '@/hos
 import { addressOnly, areaOfMessage, formatLine, LINE_MAX, redact, REDACTED, timeOf } from '@/shared/logLine.ts'
 import { BATCH_LINES, capturePage, decide, flushPageLog, pendingPageLog, resetPageLog, type PageLine } from '@/host/pageLog.ts'
 import { PAGE_ONLY, own, refusal } from '../server/guard.ts'
-import { HostLog, lastLines, LogFile } from '../server/hostLog.ts'
-import { hostLogFile, logsDir, pageLogFile } from '../server/machineDirs.ts'
-import { call, mcp } from '../server/mcp.ts'
-import { logFile } from '../server/moduleLog.ts'
-import { BATCH_MAX, BODY_MAX, PageLog, PER_MINUTE } from '../server/pageLog.ts'
-import { diagnostics, LINES_MAX, readLogs, sinceIn } from '../server/readLogs.ts'
+import { HostLog, lastLines, LogFile } from '../server/base/hostLog.ts'
+import { hostLogFile, logsDir, pageLogFile } from '../server/base/machineDirs.ts'
+import { call, mcp } from '../server/mcp/mcp.ts'
+import { logFile } from '../server/base/moduleLog.ts'
+import { BATCH_MAX, BODY_MAX, PageLog, PER_MINUTE } from '../server/base/pageLog.ts'
+import { diagnostics, LINES_MAX, readLogs, sinceIn } from '../server/base/readLogs.ts'
 
 /**
  * Kehikot's own logs: the host's (`host.log`), the page's (`page.log`), and

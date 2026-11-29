@@ -7,7 +7,7 @@ import { footerItemsSchema } from 'kehikot-module-protocol'
 
 import { createCanvas, editCanvas, listCanvases, open, type Placement } from '../server/canvases.ts'
 import { shared } from '../server/kehikot.ts'
-import { call, type Door, type Sighting } from '../server/mcp.ts'
+import { call, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { addProject } from '../server/projects.ts'
 import { viewOf } from '../server/view.ts'

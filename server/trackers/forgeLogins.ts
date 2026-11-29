@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 
-import type { Me } from './trackers/common.ts'
-import { isLogin } from '../src/shared/whatsNewMentions.ts'
+import type { Me } from './common.ts'
+import { isLogin } from '../../src/shared/whatsNewMentions.ts'
 
 /**
  * Who the person is on each forge, kept for this machine: the login per

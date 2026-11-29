@@ -4,12 +4,12 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, w
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { spawnRunner } from '../server/feedback.ts'
-import { projectFileTracked } from '../server/projectIdentity.ts'
-import { QUIET_ENV } from '../server/quietEnv.ts'
+import { spawnRunner } from '../server/git/feedback.ts'
+import { projectFileTracked } from '../server/base/projectIdentity.ts'
+import { QUIET_ENV } from '../server/base/quietEnv.ts'
 import { inspect, runGit, type UnusedDeps } from '../server/unusedFolders.ts'
 import { readCheckout } from '../server/updates.ts'
-import { run } from '../server/versions.ts'
+import { run } from '../server/git/versions.ts'
 
 /*
  * The host reads people's own repositories (a module's checkout, a folder it no longer uses, a

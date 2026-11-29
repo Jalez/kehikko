@@ -7,7 +7,7 @@ import type { TrackerRow } from 'kehikot-module-protocol'
 
 import { ensureSettings, settingsRoute } from '../server/agentSettings.ts'
 import { open } from '../server/canvases.ts'
-import type { Ran, Runner } from '../server/feedback.ts'
+import type { Ran, Runner } from '../server/git/feedback.ts'
 import { Inbox } from '../server/inbox.ts'
 import { inboxDesk } from '../server/inboxRoutes.ts'
 import { addProject } from '../server/projects.ts'

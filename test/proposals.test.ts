@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { FramedModule } from '../server/discover.ts'
-import type { Ran, Runner } from '../server/feedback.ts'
+import type { Ran, Runner } from '../server/git/feedback.ts'
 import type { Official } from '../server/official.ts'
 import { composeProposal, proposalDesk, titleFor } from '../server/proposals.ts'
 

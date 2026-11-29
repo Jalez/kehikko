@@ -13,9 +13,9 @@ import {
   PeerLookup,
   remoteCaller,
   type Found,
-} from '../server/callers.ts'
-import { parsePs } from '../server/processTable.ts'
-import { receivedRow, tag } from '../server/traffic.ts'
+} from '../server/base/callers.ts'
+import { parsePs } from '../server/base/processTable.ts'
+import { receivedRow, tag } from '../server/base/traffic.ts'
 
 /*
  * Who sent a request the host received (protocol 2.25.0): the client's port → the pid at that end

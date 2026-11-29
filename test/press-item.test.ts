@@ -8,7 +8,7 @@ import { footerItemsSchema, headerItemsSchema, type HeaderItem } from 'kehikot-m
 import { createCanvas, editCanvas, listCanvases, open, type Placement } from '../server/canvases.ts'
 import { own, refusal } from '../server/guard.ts'
 import { Headers, headersDesk } from '../server/headers.ts'
-import { call, mcp, type Door, type Sighting } from '../server/mcp.ts'
+import { call, mcp, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { addProject } from '../server/projects.ts'
 import { Wakes, type News, type PressOrder } from '../server/wake.ts'

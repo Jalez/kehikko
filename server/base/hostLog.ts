@@ -1,7 +1,7 @@
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readSync, renameSync, rmSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 
-import { areaOfMessage, errorText, formatArgs, formatLine, redact, type LogLevel } from '../src/shared/logLine.ts'
+import { areaOfMessage, errorText, formatArgs, formatLine, redact, type LogLevel } from '../../src/shared/logLine.ts'
 import { hostLogFile } from './machineDirs.ts'
 
 /**

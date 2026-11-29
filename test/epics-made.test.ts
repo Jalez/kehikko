@@ -8,7 +8,7 @@ import { EPIC_SLUG } from 'kehikot-module-protocol'
 
 import { createCanvas, editCanvas, listCanvases, open, readSubject, setSubject } from '../server/canvases.ts'
 import { createEpic, deleteEpic, listEpics } from '../server/holdings.ts'
-import { call, mcp, type Door, type Sighting } from '../server/mcp.ts'
+import { call, mcp, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { addProject } from '../server/projects.ts'
 import { Wakes, type News } from '../server/wake.ts'

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { factoryDir, frameDbFile, keysDir, machineDir, modulesDir } from '../server/machineDirs.ts'
+import { factoryDir, frameDbFile, keysDir, machineDir, modulesDir } from '../server/base/machineDirs.ts'
 import { readRegistrations } from '../server/registrations.ts'
 
 const made: string[] = []

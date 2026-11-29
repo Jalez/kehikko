@@ -1,6 +1,6 @@
 import type { BundleInfo } from 'kehikot-module-protocol/bundle'
 
-import type { Job } from './jobSteps.ts'
+import type { Job } from './base/jobSteps.ts'
 import type { Built } from './moduleBuilds.ts'
 import type { ModuleRelease } from '../src/shared/moduleReleases.ts'
 import type { WorksWith } from '../src/shared/worksWith.ts'

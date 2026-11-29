@@ -16,9 +16,9 @@ import { holdingsSpoken, readHoldings, readJourneys, readPlans, type PublishedPl
 import { slugFrom } from '../src/shared/epics.ts'
 
 import { edited, listedIn, partsHeld, type Part, type PartsEdit } from '../src/shared/parts.ts'
-import { EPICS_REL, epicsDir, stateDir } from './hostData.ts'
+import { EPICS_REL, epicsDir, stateDir } from './base/hostData.ts'
 import { epicPlans, stepsAnswer } from './plans.ts'
-import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from './projectRoot.ts'
+import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from './base/projectRoot.ts'
 
 /**
  * What this host actually holds, when it is pointed at something.
@@ -609,7 +609,7 @@ export type Created =
  * ## One implementation, two callers
  *
  * The `+` beside the epic select and the `create_epic` tool on the host's door
- * both come here, through `POST /host/epics` and `server/mcp.ts` respectively,
+ * both come here, through `POST /host/epics` and `server/mcp/mcp.ts` respectively,
  * and neither writes a byte of its own. Two ways to make an epic that could
  * disagree about what a valid one is — a slug rule on the page and a looser
  * one at the door, a `written` stamp from one and not the other — is precisely

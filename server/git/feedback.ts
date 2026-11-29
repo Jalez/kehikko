@@ -1,4 +1,4 @@
-import { QUIET_ENV } from './quietEnv.ts'
+import { QUIET_ENV } from '../base/quietEnv.ts'
 
 /**
  * Feedback on a module, as GitHub issues in that module's own repository.

@@ -191,7 +191,7 @@ export async function uninstallDrive({ check = false, claudeBundle = process.env
       }
     }
     /* Where the sample answers is its registration's to say: its bundle is built against a protocol the
-       host starts on a port it hands, and it writes where it bound there (`server/anyPort.ts`). */
+       host starts on a port it hands, and it writes where it bound there (`server/base/anyPort.ts`). */
     const sampleAt = () => {
       try {
         return JSON.parse(readFileSync(join(root, 'modules', `${SAMPLE}.json`), 'utf8')).url ?? null

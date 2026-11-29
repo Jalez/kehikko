@@ -1,7 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { MODULE_ID } from 'kehikot-module-protocol'
-import { modulesDir } from './machineDirs.ts'
+import { modulesDir } from './base/machineDirs.ts'
 
 /**
  * Where the host looks, and the whole of what it is told.

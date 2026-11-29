@@ -1,5 +1,5 @@
 /**
- * A sentence the host wrote about a git failure (`server/gitAuth.ts`) holds its
+ * A sentence the host wrote about a git failure (`server/git/gitAuth.ts`) holds its
  * command between backticks. The page shows that command as text to copy and
  * never runs it. Plain strings only: nothing here is markup or a link.
  */

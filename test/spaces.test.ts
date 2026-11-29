@@ -6,7 +6,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { epicPartsOf, spaceWithin, type SpaceNode } from 'kehikot-module-protocol'
 
 import { open as openDb, readSubject, setSubject, spaceOfSubject } from '../server/canvases.ts'
-import { epicsDir, hostPath } from '../server/hostData.ts'
+import { epicsDir, hostPath } from '../server/base/hostData.ts'
 import { listEpics } from '../server/holdings.ts'
 import { addProject } from '../server/projects.ts'
 import { SPACES_BACKUP, editSpaces, migrateSpaces, readSpacesFile, spaceEditIn, spaceTree } from '../server/spaces.ts'
@@ -287,7 +287,7 @@ describe('at the host’s door', () => {
   async function standing() {
     const { createCanvas } = await import('../server/canvases.ts')
     const { Openness } = await import('../server/open.ts')
-    const { call } = await import('../server/mcp.ts')
+    const { call } = await import('../server/mcp/mcp.ts')
     const db = openDb(':memory:')
     const dir = project({ auth: AUTH })
     const added = addProject(db, dir, 'Thesis', true)

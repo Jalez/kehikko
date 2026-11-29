@@ -1,6 +1,6 @@
 import type { Presence } from '../discover.ts'
-import { sweepAfter } from '../sweepAfter.ts'
-import { because, reasonNow, SWEEP_REASON } from '../traffic.ts'
+import { sweepAfter } from '../base/sweepAfter.ts'
+import { because, reasonNow, SWEEP_REASON } from '../base/traffic.ts'
 
 /** What the sweeper reads of a survey: the presences, for what each manifest said it holds. */
 export interface Surveyed {

@@ -5,7 +5,7 @@ import { basename, join } from 'node:path'
 
 import type { UnusedFolder } from '../src/shared/unusedFolders.ts'
 import type { Trashed } from '../src/shared/unusedFolders.ts'
-import { QUIET_ENV } from './quietEnv.ts'
+import { QUIET_ENV } from './base/quietEnv.ts'
 
 /**
  * Clearing the folders Kehikot no longer uses (after "Kehikko development" is switched off).

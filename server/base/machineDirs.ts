@@ -102,7 +102,7 @@ export function versionsDir(env: Env = process.env): string {
 
 /**
  * Where the output of the modules this host starts is kept, one file per
- * module — see `server/moduleLog.ts`. `~/Library/Logs/Kehikot` on macOS, where
+ * module — see `server/base/moduleLog.ts`. `~/Library/Logs/Kehikot` on macOS, where
  * Console looks; beside the rest of the machine's Kehikot state elsewhere.
  * `KEHIKOT_LOGS_DIR` overrides it (tests, scratch hosts).
  */
@@ -114,7 +114,7 @@ export function logsDir(env: Env = process.env, platform: string = process.platf
 
 /**
  * The host's own log: what this process printed (its `console`), its uncaught
- * errors and a start line — see `server/hostLog.ts`. Beside the modules' logs
+ * errors and a start line — see `server/base/hostLog.ts`. Beside the modules' logs
  * in `logsDir()`, so `KEHIKOT_LOGS_DIR` moves it with them.
  */
 export function hostLogFile(env: Env = process.env, platform: string = process.platform): string {
@@ -124,7 +124,7 @@ export function hostLogFile(env: Env = process.env, platform: string = process.p
 /**
  * The page's log: the canvas page's console warnings and errors, its uncaught
  * errors and the decisions it made (which address a frame got, and why), told
- * to this host at `POST /host/log` — see `server/pageLog.ts`. Beside `hostLogFile`.
+ * to this host at `POST /host/log` — see `server/base/pageLog.ts`. Beside `hostLogFile`.
  */
 export function pageLogFile(env: Env = process.env, platform: string = process.platform): string {
   return join(logsDir(env, platform), 'page.log')
@@ -231,7 +231,7 @@ export function browserProfileDir(env: Env = process.env): string {
  * answer's ETag and the times of the calls made anonymously this hour: so a
  * restart asks with `If-None-Match` (a 304 is free), keeps within the hourly
  * budget, and can still show the last good release list when GitHub cannot be
- * read — see `server/github.ts`. `KEHIKOT_GITHUB_CACHE` overrides it.
+ * read — see `server/git/github.ts`. `KEHIKOT_GITHUB_CACHE` overrides it.
  */
 export function githubCacheFile(env: Env = process.env): string {
   return env.KEHIKOT_GITHUB_CACHE || join(machineDir(env), 'github-cache.json')
@@ -241,7 +241,7 @@ export function githubCacheFile(env: Env = process.env): string {
  * What Kehikot has spent of its own share of the person's signed-in GitHub
  * limit in the account's current window, and any wait GitHub asked for: so a
  * restart neither spends the share again nor asks while GitHub said to wait —
- * see `server/githubAccount.ts`. Never a token or an answer.
+ * see `server/git/githubAccount.ts`. Never a token or an answer.
  * `KEHIKOT_GITHUB_ACCOUNT` overrides it.
  */
 export function githubAccountFile(env: Env = process.env): string {

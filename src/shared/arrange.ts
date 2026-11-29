@@ -5,7 +5,7 @@ import { CANVAS_ROWS, COLUMNS, MIN_W } from './fit.ts'
 
 /**
  * An agent resizing, moving and showing containers on its own kehikko (`arrange_modules` in
- * `server/mcp.ts`), and the mark it leaves.
+ * `server/mcp/mcp.ts`), and the mark it leaves.
  *
  * ## The same rules as a person's hand
  *

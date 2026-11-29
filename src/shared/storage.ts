@@ -3,7 +3,7 @@
  * every project, and the host's own machine-level data. The shapes and the
  * words, shared by the page (`src/canvas/Storage.tsx`) and the server, which
  * computes the report (`server/storage.ts`) and says it at the door (`storage`
- * in `server/mcp.ts`). One set of sentences, so the page and an agent are told
+ * in `server/mcp/mcp.ts`). One set of sentences, so the page and an agent are told
  * the same thing.
  *
  * Read-only throughout. Clearing a module's data is that module's own job: the
@@ -96,7 +96,7 @@ export interface StorageReport {
 }
 
 /**
- * What keeping the installed copies small has come to (`server/sharedFiles.ts`):
+ * What keeping the installed copies small has come to (`server/base/sharedFiles.ts`):
  * how much the copies' package files count as files and how much of that is
  * their own room on the disk, and what was given back, all passes together.
  */

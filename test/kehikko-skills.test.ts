@@ -17,7 +17,7 @@ import {
   skillsFolder,
   skillsForSession,
 } from '../server/kehikkoSkills.ts'
-import { call, type Door } from '../server/mcp.ts'
+import { call, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { placeDesk } from '../server/placeRoutes.ts'
 import { addProject, projectById, type Project } from '../server/projects.ts'

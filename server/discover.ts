@@ -197,7 +197,7 @@ export interface FramedModule {
   /**
    * The format the module writes its project data in — the protocol's
    * `dataVersion`, 1 when the manifest is silent. Carried for the data guard
-   * on pinned versions; see `server/dataVersions.ts`.
+   * on pinned versions; see `server/base/dataVersions.ts`.
    */
   dataVersion: number
   summary: string

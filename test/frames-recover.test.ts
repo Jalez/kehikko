@@ -7,7 +7,7 @@ import { frameOriginFor, routeOf } from '@/shared/moduleAddress.ts'
 import { RELOAD_CALM_MS, Runs } from '@/host/standing.ts'
 import { ModuleProxy } from '../server/moduleProxy.ts'
 import { framedFetch, quietEntry, whyQuiet } from '../server/quiet.ts'
-import { InFlight, joinsStart } from '../server/startOnce.ts'
+import { InFlight, joinsStart } from '../server/base/startOnce.ts'
 
 /**
  * After an app restart, containers stayed silent until Start was pressed, and

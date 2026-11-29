@@ -8,7 +8,7 @@ import type { Presence } from '../server/discover.ts'
 import { Pins } from '../server/pins.ts'
 import { addProject } from '../server/projects.ts'
 import { FactsStore, type Instance, type VersionRuns } from '../server/versionRuns.ts'
-import { TagLister } from '../server/versions.ts'
+import { TagLister } from '../server/git/versions.ts'
 
 /*
  * `/host/modules` answers with what every pinned container is doing (`Pins.views`), and the page

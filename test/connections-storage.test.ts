@@ -120,7 +120,7 @@ describe('in kehikot.json', () => {
 
 describe('read_canvas', () => {
   test('lists the connections and whether each is on; no tool changes them', async () => {
-    const { call, TOOL_NAMES } = await import('../server/mcp.ts')
+    const { call, TOOL_NAMES } = await import('../server/mcp/mcp.ts')
     const { Openness } = await import('../server/open.ts')
     const store = openDb(':memory:')
     const p = project(store, folder())

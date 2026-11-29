@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /**
- * The page's side of `server/feedback.ts`: a module's GitHub issues opened by
+ * The page's side of `server/git/feedback.ts`: a module's GitHub issues opened by
  * this person, and a new one. Refusals arrive as the server's sentence.
  */
 

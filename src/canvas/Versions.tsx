@@ -27,7 +27,7 @@ import { NotesButton, useReleaseNotes } from './ReleaseNotes.tsx'
  * with the reason written under them, not hidden, so a person can see the
  * version exists and why it is not offered. Choosing a tag pins the container;
  * choosing Latest unpins it. The list is read when it opens — the tags come
- * from the repository, see `server/versions.ts` — so it costs nothing while
+ * from the repository, see `server/git/versions.ts` — so it costs nothing while
  * nobody looks.
  */
 export function VersionPicker({

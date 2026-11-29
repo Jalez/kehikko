@@ -13,7 +13,7 @@ import { barExplained, barValue, cancelSteps, jobLine, stalledSaid, stepsNow, su
  * says so and offers Cancel, which stops only that job's processes.
  *
  * Never just "Updating": every place that shows an install or update in
- * progress shows this. `server/jobSteps.ts` is where the steps come from.
+ * progress shows this. `server/base/jobSteps.ts` is where the steps come from.
  */
 
 /** Every job the host is running or just ended, by module id. */

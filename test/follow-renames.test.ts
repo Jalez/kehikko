@@ -5,15 +5,15 @@ import { platform, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { projectFile } from 'kehikot-module-protocol'
 
-import { coreFoundation, setBookmarks, type Bookmarks } from '../server/bookmarks.ts'
+import { coreFoundation, setBookmarks, type Bookmarks } from '../server/base/bookmarks.ts'
 import { open } from '../server/canvases.ts'
-import { readProjectId, setIdentityLog } from '../server/projectIdentity.ts'
+import { readProjectId, setIdentityLog } from '../server/base/projectIdentity.ts'
 import { addProject, adopt, followedSaid, followProjects, formerPaths, keepBookmark, projectById } from '../server/projects.ts'
 import { followedSaid as followedSentence } from '../src/shared/projects.ts'
 
 /*
  * A project folder renamed or moved is followed by its macOS bookmark
- * (`server/bookmarks.ts`, `followProjects`). The real CoreFoundation is used
+ * (`server/base/bookmarks.ts`, `followProjects`). The real CoreFoundation is used
  * where there is one (macOS); everything else runs against a fake. Every
  * folder is a scratch directory.
  */

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { LISTENERS_MS, ListenerTable } from '../server/trafficProcesses.ts'
+import { LISTENERS_MS, ListenerTable } from '../server/base/trafficProcesses.ts'
 
 /*
  * Which process listens on which port, for a module somebody started by hand (Jalez/kehikko#384):

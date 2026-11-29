@@ -147,7 +147,7 @@ export const NO_SUBJECT: Subject = { epic: null, project: null }
 
 /**
  * A context as this host sends it: the protocol's, and `baseBranch`, the open
- * project's base branch (`server/baseBranch.ts`) — the branch agents start
+ * project's base branch (`server/git/baseBranch.ts`) — the branch agents start
  * their work from and updates are pulled from. Absent when the host cannot say
  * one. The protocol's `contextSchema` does not name it yet, so it is added
  * after the parse, and a module that parses the context with that schema does

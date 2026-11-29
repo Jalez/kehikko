@@ -14,7 +14,7 @@ import {
   readSubject,
   setSubject,
 } from '../server/canvases.ts'
-import { epicsDir } from '../server/hostData.ts'
+import { epicsDir } from '../server/base/hostData.ts'
 import { listEpics } from '../server/holdings.ts'
 import { PORTABLE_CANVAS_FIELDS, PERSONAL_SUBJECT_FIELDS, keep, kehikotFile, parse, syncProject } from '../server/kehikot.ts'
 import { parseView, serializeView, viewFile } from '../server/view.ts'

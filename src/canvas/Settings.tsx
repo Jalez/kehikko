@@ -1283,7 +1283,7 @@ function About({ onClose }: { onClose(): void }) {
 
 /**
  * Kehikot's own logs, for when something went wrong: the folder they are in, and the last lines
- * of the host's and the page's with the versions, copied to paste into a report (`server/readLogs.ts`).
+ * of the host's and the page's with the versions, copied to paste into a report (`server/base/readLogs.ts`).
  */
 function Diagnostics() {
   const [said, setSaid] = useState<string | null>(null)

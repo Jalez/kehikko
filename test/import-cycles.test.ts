@@ -7,8 +7,8 @@ import { cyclesOf, graphOf, importsOf, named, sources } from './importGraph.ts'
  * them) load in an order that depends on who was imported first, and a value read at load time is
  * `undefined` for one of them. Each cycle the audit found was broken at a seam — a helper both sides
  * needed moved into a file of its own (`host/settingsClient.ts`, `host/dialogs.ts`,
- * `canvas/LayoutPreview.tsx`, `server/quietEnv.ts`, `server/trafficContext.ts`,
- * `server/processTable.ts`) — and this keeps them from coming back.
+ * `canvas/LayoutPreview.tsx`, `server/base/quietEnv.ts`, `server/base/trafficContext.ts`,
+ * `server/base/processTable.ts`) — and this keeps them from coming back.
  *
  * Type imports count, and so do dynamic ones. Neither is part of the load order, but a ring of them
  * is still files that can only be read, moved or tested together, and one `type` taken off is a ring

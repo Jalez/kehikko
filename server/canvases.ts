@@ -19,8 +19,8 @@ import { partIdsIn } from '../src/shared/parts.ts'
 import { deepSpace, heldSpaceOf } from '../src/shared/spaces.ts'
 /* The one rule for when a write leaves "All epics", shared with the page. */
 import { scopeAfter } from '../src/shared/subject.ts'
-import { frameDbFile } from './machineDirs.ts'
-import { isVersionTag } from './versions.ts'
+import { frameDbFile } from './base/machineDirs.ts'
+import { isVersionTag } from './git/versions.ts'
 import { AUTOMATIC, settingIn, tidy, type ConnectionsSetting } from '../src/shared/connections.ts'
 import type { FoldRows } from '../src/shared/rows.ts'
 

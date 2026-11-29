@@ -1,6 +1,6 @@
 /**
  * The page's own steps of a start, told to the host for its startup timeline
- * (`server/startupTimeline.ts`): the page's script running, its first paint,
+ * (`server/base/startupTimeline.ts`): the page's script running, its first paint,
  * its first reading of the modules, and each module's first greeting. Each
  * step once per page, and only in the page's first two minutes — after that
  * a greeting is a module restarted, not the start.

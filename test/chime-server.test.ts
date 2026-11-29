@@ -8,7 +8,7 @@ import { importSound, labelOf, looksLike, readChime, soundsRoute, wavSeconds } f
 import { settingsRoute } from '../server/agentSettings.ts'
 import { refusal, PAGE_ONLY } from '../server/guard.ts'
 import { DEFAULT_SOUNDS, FILE_LIMITS } from '../src/shared/chime.ts'
-import { soundsDir } from '../server/machineDirs.ts'
+import { soundsDir } from '../server/base/machineDirs.ts'
 
 /* The chime's host side: the settings row, and the person's own clips. */
 

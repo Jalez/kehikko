@@ -1,6 +1,6 @@
 import { githubGateway, PRIORITY, type GitHubGateway, type Priority } from './github.ts'
 import { isVersionTag } from './versions.ts'
-import { because, noteHit } from './traffic.ts'
+import { because, noteHit } from '../base/traffic.ts'
 
 /**
  * Release notes, read from GitHub for the repositories this host knows.

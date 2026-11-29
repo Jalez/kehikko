@@ -275,7 +275,7 @@ describe('the log', () => {
 
 describe('bytes from a CLI', () => {
   test('stdout is kept as bytes, and stopped past the limit', async () => {
-    const { spawnBytes } = await import('../server/feedback.ts')
+    const { spawnBytes } = await import('../server/git/feedback.ts')
     const ran = await spawnBytes(['/bin/sh', '-c', 'printf "\\211PNG\\r\\n\\032\\n"'], 100)
     expect(ran.code).toBe(0)
     expect(sniffImage(ran.bytes)).toBe('image/png')

@@ -7,7 +7,7 @@ import { nextConnection, WATCH_RETRY_MS, type Openness } from './open.ts'
 import { framedFetch, movedFrom, pageMovedLine, quietEntry, whyQuiet } from './quiet.ts'
 import type { Registration } from './registrations.ts'
 import { json, routes, type Desk, type RouteTable } from './routes.ts'
-import { pageStep, type StartupTimeline } from './startupTimeline.ts'
+import { pageStep, type StartupTimeline } from './base/startupTimeline.ts'
 import type { VersionRuns } from './versionRuns.ts'
 import type { Wakes } from './wake.ts'
 

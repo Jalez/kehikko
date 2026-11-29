@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 /**
  * How far each install and update has got, as the page reads it from
- * `/host/steps` (`server/jobSteps.ts`), and the words for it.
+ * `/host/steps` (`server/base/jobSteps.ts`), and the words for it.
  *
  * One store per page: it reads once when something first listens, again
  * whenever the host says a job began, changed step or ended (`{ steps: true }`

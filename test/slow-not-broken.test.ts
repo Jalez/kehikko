@@ -5,7 +5,7 @@ import { toWireContext } from '@/host/context.ts'
 import { frameOriginFor } from '@/shared/moduleAddress.ts'
 import { EXIT_BACKOFF_MS, EXIT_RESTARTS_MAX, EXIT_RESTARTS_WINDOW_MS, ExitRestarts, toStart, type Standing } from '../server/lifecycle.ts'
 import { filesFetched, movedFrom, pageMovedLine, whyQuiet } from '../server/quiet.ts'
-import { sweepAfter } from '../server/sweepAfter.ts'
+import { sweepAfter } from '../server/base/sweepAfter.ts'
 
 /**
  * "Whenever I restart the app, different modules complain", and "when I reload or restart the

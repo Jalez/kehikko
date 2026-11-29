@@ -1,5 +1,5 @@
 import type { FramedModule } from './discover.ts'
-import { ghTrouble, githubRepo, type Runner } from './feedback.ts'
+import { ghTrouble, githubRepo, type Runner } from './git/feedback.ts'
 import { officialOf, type Official } from './official.ts'
 
 /**

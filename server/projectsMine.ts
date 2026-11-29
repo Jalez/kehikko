@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { LIMITS, moduleDir, type PickedProject } from 'kehikot-module-protocol'
 
 import { pickedFrom } from '../src/shared/projects.ts'
-import { isReadOnlyRoot } from './projectRoot.ts'
+import { isReadOnlyRoot } from './base/projectRoot.ts'
 import type { Project } from './projects.ts'
 
 /**

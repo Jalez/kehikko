@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { installDesk, portFor, type Deps } from '../server/installs.ts'
 import { OFFICIAL, officialOf, readOfficial, type Official } from '../server/official.ts'
 import { readRegistration } from '../server/registrations.ts'
-import type { Ran, Runner } from '../server/versions.ts'
+import type { Ran, Runner } from '../server/git/versions.ts'
 
 /*
  * The official list, and installing from it — against a fake runner, because

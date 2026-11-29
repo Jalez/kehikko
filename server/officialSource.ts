@@ -4,7 +4,7 @@ import { dirname } from 'node:path'
 
 import { BUILT_IN_LAYOUTS, LAYOUT_VERSION, readBuiltInLayouts, type Layout } from '../src/shared/layouts.ts'
 import { HOST_REPO, readOfficial, readRetired, type Official, type Retired } from './official.ts'
-import { because } from './traffic.ts'
+import { because } from './base/traffic.ts'
 
 /**
  * The CURRENT official module list, learned at run time.

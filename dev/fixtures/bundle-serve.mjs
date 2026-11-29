@@ -3,7 +3,7 @@
  * bundle's `serve.ts` does when the protocol's serving runs it, as far as a host can tell.
  *
  * A bundle says in `bundle.json` which protocol it was built against, and from 2.65.0 on the host
- * starts it on a port it hands (`server/anyPort.ts`, `server/modulePorts.ts`) and waits for it to
+ * starts it on a port it hands (`server/base/anyPort.ts`, `server/modulePorts.ts`) and waits for it to
  * answer where its registration says, as the process it started. So this, like the protocol's
  * serving (`claim`, `registerBound`, the start header):
  *

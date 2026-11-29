@@ -464,7 +464,7 @@ export interface SettingsAnswer {
   modules?: { default: boolean; projects: Record<string, boolean> }
   /** "Keep modules up to date automatically" (`server/autoUpdates.ts`). Absent from an older host. */
   updates?: { auto: boolean }
-  /** Kehikot's share of the GitHub limit, a whole percent (`server/githubShare.ts`). Absent from an older host. */
+  /** Kehikot's share of the GitHub limit, a whole percent (`server/git/githubShare.ts`). Absent from an older host. */
   github?: { share: number }
   /** The Inbox chime (`server/chime.ts`). Absent from an older host. */
   chime?: ChimeSettings

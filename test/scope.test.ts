@@ -4,7 +4,7 @@ import { manifestSchema } from 'kehikot-module-protocol'
 
 import { createCanvas, editCanvas, listCanvases, open as openDb, type Placement } from '../server/canvases.ts'
 import { parse, serialize } from '../server/kehikot.ts'
-import { scopeWords } from '../server/mcp.ts'
+import { scopeWords } from '../server/mcp/mcp.ts'
 import { toWireContext, whileFrozen, type Subject } from '../src/host/context.ts'
 import {
   SCOPE_ICONS,

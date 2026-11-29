@@ -51,7 +51,7 @@ export const markDisposition = kehikkoTool({
 /**
  * A disposition, from an agent.
  *
- * On the near side of the door's line (the essay in `server/mcp.ts`): a mark changes no arrangement, adds a
+ * On the near side of the door's line (the essay in `server/mcp/mcp.ts`): a mark changes no arrangement, adds a
  * row a person sees arrive, and is taken back with one press — or by this tool
  * with `value: null`. The arguments go through the protocol's own schema for
  * `disposition.set`, so an agent and a module are refused for the same things

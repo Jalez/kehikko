@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'bun:test'
 
 import { createCanvas, editCanvas, listCanvases, open as openDb, type Placement } from '../server/canvases.ts'
-import { layoutsDir } from '../server/machineDirs.ts'
+import { layoutsDir } from '../server/base/machineDirs.ts'
 import { projectLayoutsDir, readShelves, saveLayout } from '../server/layouts.ts'
 import { readOnboarding, writeOnboarding, ensureOnboarding } from '../server/onboarding.ts'
 import { addProject } from '../server/projects.ts'

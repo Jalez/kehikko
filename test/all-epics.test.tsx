@@ -10,7 +10,7 @@ import { createCanvas, editCanvas, listSubjects, open as openDb, readSubject, se
 import { keep, kehikotFile, parse, syncProject } from '../server/kehikot.ts'
 import { parseView, serializeView, viewFile } from '../server/view.ts'
 import { addProject, type Project } from '../server/projects.ts'
-import { call, type Door, type Sighting } from '../server/mcp.ts'
+import { call, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { Wakes } from '../server/wake.ts'
 import { Epics } from '../src/canvas/Epics.tsx'

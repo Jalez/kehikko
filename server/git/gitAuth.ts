@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 
-import { QUIET_ENV } from './quietEnv.ts'
+import { QUIET_ENV } from '../base/quietEnv.ts'
 
 /**
  * Why a git command that talked to a remote failed, in words a person can act

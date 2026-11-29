@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { aim, anywayDesk, armedSentence, Arms, ARMED_FOR_MS, keptSentence, stopAnyway, type AnywayWorld, type Came } from '../server/anyway.ts'
 import { own, refusal } from '../server/guard.ts'
 import { Nursery, TERM_GRACE_MS, type Runnable, type Startable } from '../server/launch.ts'
-import { mcp } from '../server/mcp.ts'
+import { mcp } from '../server/mcp/mcp.ts'
 import type { Registration } from '../server/registrations.ts'
 import type { Processes } from '../server/takeover.ts'
 

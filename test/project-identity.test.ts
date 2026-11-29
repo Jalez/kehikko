@@ -7,9 +7,9 @@ import { contextSchema, ignoresProjectFile, PROJECT_ID, projectFile, type Activi
 
 import { createCanvas, listCanvases, open } from '../server/canvases.ts'
 import { Inbox } from '../server/inbox.ts'
-import { call, type Door } from '../server/mcp.ts'
+import { call, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
-import { readProjectId, setIdentityLog } from '../server/projectIdentity.ts'
+import { readProjectId, setIdentityLog } from '../server/base/projectIdentity.ts'
 import {
   addProject,
   adopt,

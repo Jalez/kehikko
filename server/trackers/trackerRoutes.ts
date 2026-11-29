@@ -1,8 +1,8 @@
-import { trackerEditSchema } from '../src/shared/trackerSources.ts'
-import { json, routes, type Desk, type RouteTable } from './routes.ts'
-import type { StartupTimeline } from './startupTimeline.ts'
-import { spell } from './trackers/edit.ts'
-import type { Trackers } from './trackers/reading.ts'
+import { trackerEditSchema } from '../../src/shared/trackerSources.ts'
+import { json, routes, type Desk, type RouteTable } from '../routes.ts'
+import type { StartupTimeline } from '../base/startupTimeline.ts'
+import { spell } from './edit.ts'
+import type { Trackers } from './reading.ts'
 
 /**
  * A project's tracker reading and its sources, for the page:

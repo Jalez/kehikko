@@ -91,7 +91,7 @@ nothing has a module list compiled into it.
 **Where this machine's state lives.** The module registry and the canvases
 cache live in `~/Library/Application Support/Kehikot/` (`modules/`,
 `frame.sqlite`; `$XDG_DATA_HOME/kehikot` off macOS), spelled once in
-`server/machineDirs.ts`. `KEHIKOT_MODULES_DIR` and `KEHIKOT_FRAME_DB` point
+`server/base/machineDirs.ts`. `KEHIKOT_MODULES_DIR` and `KEHIKOT_FRAME_DB` point
 either somewhere else.
 
 Then **add a project**: the button at the end of the project list opens a folder
@@ -140,7 +140,7 @@ of a module's is READ by the host and never written: `.kehikot/journeys/journeys
 for an epic's steps, through the protocol's own reader — see the section on
 whose the steps are, below. The host
 brings an older layout there when it starts, adopts or adds a project
-(`server/hostData.ts`): a legacy `<project>/data/epics` or `data/state` is moved.
+(`server/base/hostData.ts`): a legacy `<project>/data/epics` or `data/state` is moved.
 It never overwrites, and leaves both and logs both paths if both exist.
 
 **A kehikko is twenty-four columns by fifty-six rows** (`COLUMNS` and
@@ -590,7 +590,7 @@ set under Settings › Project, kept in `<project>/.kehikot/host/settings.json`
 repository, and checked against origin before it is taken (`git ls-remote`
 with the person's own credentials; origin's last fetch when origin cannot be
 reached). Nothing set is origin's own default branch, `origin/HEAD`, read from
-the project's git and never written down. `server/baseBranch.ts` is the one
+the project's git and never written down. `server/git/baseBranch.ts` is the one
 reader and writer.
 
 Modules are told it three ways:
@@ -660,7 +660,7 @@ belongs to the person looking at it, and what an agent may add is what they
 can see arrive and take off with one press — a container, or a space in the
 picker. `place_modules` refuses rather than squeeze a container somebody
 arranged, and refuses a module this computer has no registration for.
-`server/mcp.ts` has the argument, including the half of the original "cannot
+`server/mcp/mcp.ts` has the argument, including the half of the original "cannot
 add" rule that did not survive and why.
 
 `press_item` is the one tool that reaches into a module, and it is narrow. It
@@ -679,7 +679,7 @@ gets an item pressed. `value` is the option's id for a switch or a go item,
 `true` or `false` for a toggle, and absent for a run. The answer is whether the
 module took the press, not whether a run has finished; the container says
 "an agent pressed Compile" for a few seconds. The arrangement is never changed
-by it. `server/headers.ts` and `server/mcp.ts` have the argument.
+by it. `server/headers.ts` and `server/mcp/mcp.ts` have the argument.
 
 `jump` is how an agent takes the person somewhere when they ask ("take me to the
 auth space", "show me Login", "open the Wide kehikko in project X"), or step by

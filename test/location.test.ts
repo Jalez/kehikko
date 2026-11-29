@@ -23,7 +23,7 @@ import {
 import { createCanvas, editCanvas, open, type Placement } from '../server/canvases.ts'
 import { own, refusal } from '../server/guard.ts'
 import { headersDesk } from '../server/headers.ts'
-import { call, type Door, type Sighting } from '../server/mcp.ts'
+import { call, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { addProject } from '../server/projects.ts'
 import { Wakes } from '../server/wake.ts'

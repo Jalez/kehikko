@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { installDesk } from '../server/installs.ts'
-import { gitFraction, JobSteps, STALLED_AFTER_MS } from '../server/jobSteps.ts'
+import { gitFraction, JobSteps, STALLED_AFTER_MS } from '../server/base/jobSteps.ts'
 import type { Official } from '../server/official.ts'
 import { update } from '../server/updates.ts'
-import { run, type Ran, type Runner } from '../server/versions.ts'
+import { run, type Ran, type Runner } from '../server/git/versions.ts'
 
 /*
- * An install and an update said step by step (`server/jobSteps.ts`): the steps
+ * An install and an update said step by step (`server/base/jobSteps.ts`): the steps
  * in order, git's progress as a fraction, a stall said after a minute, and
  * Cancel stopping the processes of that one job and nothing else.
  */
@@ -262,7 +262,7 @@ describe('an update, step by step', () => {
 })
 
 import { barValue, overallFraction, stepCounter, jobLine, bytesSaid } from '../src/host/jobSteps.ts'
-import { gitBytes } from '../server/jobSteps.ts'
+import { gitBytes } from '../server/base/jobSteps.ts'
 
 describe('overall progress across steps', () => {
   const at = (step: string, fraction: number | null = null, stepMs = 0, kind: 'update' | 'install' = 'update') => ({ kind, step: step as never, fraction, stepMs })

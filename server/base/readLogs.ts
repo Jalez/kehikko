@@ -1,4 +1,4 @@
-import { redact, timeOf } from '../src/shared/logLine.ts'
+import { redact, timeOf } from '../../src/shared/logLine.ts'
 import { lastLines } from './hostLog.ts'
 import { hostLogFile, logsDir, pageLogFile } from './machineDirs.ts'
 import { logFile } from './moduleLog.ts'

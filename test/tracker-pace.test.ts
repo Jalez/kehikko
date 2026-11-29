@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TrackerRow } from 'kehikot-module-protocol'
 
-import type { Ran, Runner } from '../server/feedback.ts'
+import type { Ran, Runner } from '../server/git/feedback.ts'
 import type { Adapter, Read } from '../server/trackers/common.ts'
 import { trouble } from '../server/trackers/common.ts'
 import { githubAdapter } from '../server/trackers/github.ts'

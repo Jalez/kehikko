@@ -336,7 +336,7 @@ export function Bar({
          *
          * This strip is to the host what a container header is to a module, and
          * every module's header has this control — `ToolsMark`, the plug — so
-         * a host that serves a door of its own (`server/mcp.ts`: what is on the
+         * a host that serves a door of its own (`server/mcp/mcp.ts`: what is on the
          * canvas and which containers are picked out) and offered nothing here
          * was the one door on the screen an agent could not be connected to
          * from the screen. The same component, deliberately: a second drawing

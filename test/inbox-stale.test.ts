@@ -7,7 +7,7 @@ import type { ActivityItem } from 'kehikot-module-protocol'
 
 import { open } from '../server/canvases.ts'
 import { epicSlugs } from '../server/holdings.ts'
-import { epicsDir } from '../server/hostData.ts'
+import { epicsDir } from '../server/base/hostData.ts'
 import { Inbox } from '../server/inbox.ts'
 import { inboxDesk } from '../server/inboxRoutes.ts'
 import { addProject } from '../server/projects.ts'

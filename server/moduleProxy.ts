@@ -1,7 +1,7 @@
 import { readBuild, START_HEADER, startVerdict, WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { REFUSAL_HEADER } from './quiet.ts'
-import { because, tag } from './traffic.ts'
+import { because, tag } from './base/traffic.ts'
 import { ADDRESS_CHECK_PATH, frameOriginOf, isModuleHost, machineBaseFor, routeOf, type ModuleRoute } from '../src/shared/moduleAddress.ts'
 
 /**
