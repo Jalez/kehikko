@@ -1,6 +1,6 @@
-import type { FramedModule } from '../discover.ts'
-import { ExitRestarts } from '../lifecycle.ts'
-import { StoppedByPerson } from '../stopModule.ts'
+import type { FramedModule } from '../modules/discover.ts'
+import { ExitRestarts } from '../modules/lifecycle.ts'
+import { StoppedByPerson } from '../modules/stopModule.ts'
 
 /** What the container says about a module the host ran that stopped again without answering. */
 export interface Failure {

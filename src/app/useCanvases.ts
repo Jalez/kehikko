@@ -166,7 +166,7 @@ export function useCanvases({
    * goes away — and the only thing that reads it is the host's own MCP door,
    * which has to answer "which kehikko did you mean" for an agent that named
    * none. Two pages reporting two kehikot is not a fight; it is a refusal with
-   * both ids in it. See `server/open.ts`.
+   * both ids in it. See `server/page/open.ts`.
    *
    * Withdrawn on `pagehide` rather than only on unmount, because a tab being
    * closed does not unmount anything — and a report left standing by a browser
@@ -175,7 +175,7 @@ export function useCanvases({
    *
    * The report is followed by a sweep, and the ORDER is the whole of that. The
    * server now decides which modules to have running from what pages say they
-   * have open — see `server/lifecycle.ts` — so a sweep sent before the report
+   * have open — see `server/modules/lifecycle.ts` — so a sweep sent before the report
    * is a sweep asking about a kehikko the server has not heard of yet. The two
    * requests are otherwise unordered, so they are ordered here rather than
    * hoped about. Switching kehikko is exactly the moment "which modules matter"
@@ -213,7 +213,7 @@ export function useCanvases({
      * screen that still exists and is still showing its containers. Nothing
      * restored it: `openId` had not changed, so this effect never re-ran.
      *
-     * What that cost is the whole of `server/lifecycle.ts`. The host decides
+     * What that cost is the whole of `server/modules/lifecycle.ts`. The host decides
      * which modules to keep running from these reports, so a withdrawn report
      * makes every container on the canvas unneeded, and five minutes later
      * everything the host started is stopped — while somebody is looking at it.
@@ -253,7 +253,7 @@ export function useCanvases({
    * whole time, no `focus` or `visibilitychange` ever fires, and the ring on the
    * container would appear whenever the person next happened to alt-tab away and
    * back. The one moment that mechanism cannot catch is the only moment this
-   * needs, so it gets its own path: see `server/wake.ts`.
+   * needs, so it gets its own path: see `server/page/wake.ts`.
    *
    * Everything is re-read rather than the one kehikko patched, and pending
    * writes are flushed first. The flush is the ordering that matters: an
@@ -276,7 +276,7 @@ export function useCanvases({
    * The answer is the same one `wake.ts` already is: the half that CAN notice
    * says so, and this page sweeps when told. Nothing here polls. The host asks
    * about the containers on the open kehikko and nothing else — see
-   * `WATCH_EVERY_MS` in `server/lifecycle.ts` for why that is a check rather
+   * `WATCH_EVERY_MS` in `server/modules/lifecycle.ts` for why that is a check rather
    * than a heartbeat — and sends this only when an answer came back different.
    * The container then draws whatever it already draws for a module that is not
    * answering: `silent`, or `starting` if the host has just run it again.

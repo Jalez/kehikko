@@ -1,4 +1,4 @@
-import type { Presence } from '../discover.ts'
+import type { Presence } from '../modules/discover.ts'
 import { sweepAfter } from '../base/sweepAfter.ts'
 import { because, reasonNow, SWEEP_REASON } from '../base/traffic.ts'
 

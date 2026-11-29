@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 
 import { MODULE_PORTS, inModulePorts } from 'kehikot-module-protocol/serve'
 
-import { portToHand } from '../server/modulePorts.ts'
+import { portToHand } from '../server/modules/modulePorts.ts'
 
 /**
  * Jalez/kehikko#369: a module the host started on any port took port 0, which the system fills

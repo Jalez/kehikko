@@ -3,10 +3,10 @@ import type { PinView, Presence } from './registry.ts'
 /**
  * The page's side of module versions: what the picker in a container's header
  * shows, and the two requests behind it. The deciding is all the server's —
- * `server/pins.ts` — and this only turns its answer into rows.
+ * `server/modules/pins.ts` — and this only turns its answer into rows.
  */
 
-/** One tag, as the server marks it for this kehikko. Mirrors `VersionEntry` in `server/pins.ts`. */
+/** One tag, as the server marks it for this kehikko. Mirrors `VersionEntry` in `server/modules/pins.ts`. */
 export interface VersionEntry {
   tag: string
   compatible: boolean | null
@@ -19,7 +19,7 @@ export interface VersionEntry {
   release?: boolean
 }
 
-/** Mirrors `VersionListing` in `server/pins.ts`. */
+/** Mirrors `VersionListing` in `server/modules/pins.ts`. */
 export interface VersionListing {
   module: string
   name: string

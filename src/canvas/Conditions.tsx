@@ -29,7 +29,7 @@ import { StepProgress, useJob } from './StepProgress.tsx'
  * in front of it.
  *
  * The sentences themselves are not here. They are written where the fact is
- * established — `server/discover.ts` for a manifest that never came,
+ * established — `server/modules/discover.ts` for a manifest that never came,
  * `src/host/conversation.ts` for a page that was greeted and did not answer —
  * because a sentence written next to the fact stays true when the fact changes,
  * and one written in a component drifts into being decoration.
@@ -37,7 +37,7 @@ import { StepProgress, useJob } from './StepProgress.tsx'
  * ## The fourth word that is not a fourth condition
  *
  * The host now stops a module nothing has needed for a while, and starts one
- * when a kehikko that has it is opened — see `server/lifecycle.ts`. Both leave
+ * when a kehikko that has it is opened — see `server/modules/lifecycle.ts`. Both leave
  * the module `silent`, because nothing is answering at its address, and both
  * would read as a fault if nothing else were said.
  *

@@ -5,11 +5,11 @@ import { join } from 'node:path'
 
 import { moduleSkillSchema, skillPath, skillTextIssue } from 'kehikot-module-protocol'
 
-import { ensureSettings, writeSettings } from '../server/agentSettings.ts'
-import { syncOnce, tidySkills, type ModuleSeen } from '../server/agentSync.ts'
+import { ensureSettings, writeSettings } from '../server/settings/agentSettings.ts'
+import { syncOnce, tidySkills, type ModuleSeen } from '../server/agents/agentSync.ts'
 import { HOST_ID } from '../server/projects/kehikot.ts'
-import { ownSkillAt, ownSkillDeclarations, withHost } from '../server/ownSkills.ts'
-import { claudeSkillsDir, everywhereFor } from '../server/skills.ts'
+import { ownSkillAt, ownSkillDeclarations, withHost } from '../server/agents/ownSkills.ts'
+import { claudeSkillsDir, everywhereFor } from '../server/agents/skills.ts'
 import { DEFAULT_SETTINGS } from '../src/shared/agentSettings.ts'
 import { BUILD_A_MODULE_GUIDE, OWN_SKILLS, OWN_SKILLS_MODULE } from '../src/shared/skills.ts'
 

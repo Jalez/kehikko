@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { RESTART_REASON_ENV, RESTART_VERSION_ENV, WORK_QUEUE } from 'kehikot-module-protocol'
 
-import { BOOT_WINDOW_MS, REASON_FRESH_MS, RestartEnv, RestartHold, takeRestartReason, writeRestartReason, type QueueProvider } from '../server/restartHold.ts'
+import { BOOT_WINDOW_MS, REASON_FRESH_MS, RestartEnv, RestartHold, takeRestartReason, writeRestartReason, type QueueProvider } from '../server/modules/restartHold.ts'
 import { askRestart, heldSaid, restartState } from '../src/host/restartQueue.ts'
 
 /* Protocol 2.110.0: why a module was started again, and an app restart held behind queued work. */

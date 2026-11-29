@@ -7,7 +7,7 @@ import { METHODS } from 'kehikot-module-protocol'
  * protocol maps every method to one (`METHODS`), and this host holds every
  * method to that list: a call under a capability the manifest did not ask for
  * is not answered. `parts.set` was the first held so (see `PartsDoor` in
- * `server/answers.ts`); this is the same rule for the rest, in one place for
+ * `server/answers/answers.ts`); this is the same rule for the rest, in one place for
  * both halves of the host — the server for what it answers, the canvas for
  * what it answers (`division.ts`).
  *

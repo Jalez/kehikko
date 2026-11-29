@@ -56,7 +56,7 @@ export function ModuleDialogs({
     <>
       {/* The tools window, owned by the host for the same reason. It asks the
           host's server what the module's door offers at the moment it opens —
-          never on a sweep; see the essay in `server/tools.ts`. `onChanged` is a
+          never on a sweep; see the essay in `server/agents/tools.ts`. `onChanged` is a
           sweep, so the mark on the container catches up with a connect or a
           disconnect without anybody pressing "look again". */}
       {toolsFor ? (

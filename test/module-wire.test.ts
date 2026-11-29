@@ -4,9 +4,9 @@ import { MESSAGE, PROTOCOL, WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { Conversation, type Answer } from '@/host/conversation.ts'
 import { toWireContext } from '@/host/context.ts'
-import { look } from '../server/discover.ts'
+import { look } from '../server/modules/discover.ts'
 import { serialize } from '../server/projects/kehikot.ts'
-import { originEnv } from '../server/launch.ts'
+import { originEnv } from '../server/modules/launch.ts'
 
 /*
  * How the host finds a module, greets it, and says who may frame it: one

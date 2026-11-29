@@ -1,7 +1,7 @@
 import { buildStamp } from 'kehikot-module-protocol'
-import { fetchManifest, type Presence } from '../discover.ts'
+import { fetchManifest, type Presence } from '../modules/discover.ts'
 import { nameFromId } from '../../src/shared/skills.ts'
-import type { Nursery, Startable } from '../launch.ts'
+import type { Nursery, Startable } from '../modules/launch.ts'
 import {
   endedTooOftenLine,
   EXIT_RESTARTS_WINDOW_MS,
@@ -23,13 +23,13 @@ import {
   type Lifecycle,
   type Standing,
   type Wanted,
-} from '../lifecycle.ts'
-import { probe, type ManifestCache } from '../manifests.ts'
+} from '../modules/lifecycle.ts'
+import { probe, type ManifestCache } from '../modules/manifests.ts'
 import { installing, logFile, tail, trim } from '../base/moduleLog.ts'
-import type { Registration } from '../registrations.ts'
-import { Tethers } from '../tether.ts'
+import type { Registration } from '../modules/registrations.ts'
+import { Tethers } from '../modules/tether.ts'
 import { because } from '../base/traffic.ts'
-import type { Place } from '../updatePlaces.ts'
+import type { Place } from '../modules/updatePlaces.ts'
 import type { Processes } from './processes.ts'
 import { ANSWERS_WITHIN_UPDATE_MS, type Restarts } from './restarts.ts'
 import type { ModuleStates } from './state.ts'

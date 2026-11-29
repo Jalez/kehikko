@@ -3,10 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { installDesk } from '../server/installs.ts'
+import { installDesk } from '../server/modules/installs.ts'
 import { gitFraction, JobSteps, STALLED_AFTER_MS } from '../server/base/jobSteps.ts'
-import type { Official } from '../server/official.ts'
-import { update } from '../server/updates.ts'
+import type { Official } from '../server/modules/official.ts'
+import { update } from '../server/modules/updates.ts'
 import { run, type Ran, type Runner } from '../server/git/versions.ts'
 
 /*

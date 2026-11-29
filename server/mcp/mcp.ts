@@ -18,7 +18,7 @@ export { PROJECT_HINT, settledWords, spacesText } from './words.ts'
  * The host's own door, which it did not have until now.
  *
  * Every module on this canvas can offer an agent a door of its own — that is
- * what `ToolsMark` and `server/tools.ts` are about. The host offered none, so
+ * what `ToolsMark` and `server/agents/tools.ts` are about. The host offered none, so
  * an agent could be told everything about the work and nothing about the
  * workspace: which programs are arranged in front of the person, which project
  * they are standing in, and — the thing that was actually asked for — which of
@@ -118,7 +118,7 @@ export { PROJECT_HINT, settledWords, spacesText } from './words.ts'
  * kehikko." So `arrange_modules` resizes, moves and shows containers — and it keeps the fold's
  * argument, tightened. It acts only on the conversation's OWN kehikko (`my_place`'s), never another;
  * only one a page has open; never while the person's hand is on the arrangement
- * (`server/arranging.ts`); by the rules the person's own drag is made by (`src/shared/arrange.ts`
+ * (`server/page/arranging.ts`); by the rules the person's own drag is made by (`src/shared/arrange.ts`
  * runs the grid's own collision and compaction and `columns.ts`'s budget), so what the neighbours
  * give up is what they would give up under a hand. It is signed on the containers and undone with
  * ONE press, Undo, which restores the arrangement before exactly; and it is paced. Removing a
@@ -169,7 +169,7 @@ export { PROJECT_HINT, settledWords, spacesText } from './words.ts'
  *  - An item that names a `tool` is refused by naming that tool and the
  *    module's own door: there is one way for a program to do each thing, and
  *    the module already built it.
- *  - Judged against the declaration the page posted (`server/headers.ts`),
+ *  - Judged against the declaration the page posted (`server/page/headers.ts`),
  *    never against anything the caller says, and judged again by the page
  *    against what the frame told it.
  *  - Only on a kehikko a page has open, because the press is made BY that

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { Wakes, type News } from '../server/wake.ts'
+import { Wakes, type News } from '../server/page/wake.ts'
 
 /**
  * The one stream a page listens on, and the two things it may carry.

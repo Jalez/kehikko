@@ -14,7 +14,7 @@ import { changeDevelopment, fetchDevelopment } from '@/host/developmentClient.ts
 /**
  * "Kehikko development", as the page draws it: the switch in Settings › Development with each official
  * module's line under it, and the few words a module's row in the modules list says about where it
- * runs from. The rule and the moving are the server's (`server/development.ts`); this reads the
+ * runs from. The rule and the moving are the server's (`server/modules/development.ts`); this reads the
  * state, sends a press, and reads again while modules are being moved.
  */
 

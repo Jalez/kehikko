@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { WATCH_RETRY_MS } from '../server/open.ts'
+import { WATCH_RETRY_MS } from '../server/page/open.ts'
 
 /**
  * A page's `/host/watch` stream across a restart of the server, at the running

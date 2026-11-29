@@ -9,7 +9,7 @@ import { createCanvas, editCanvas, open, type Placement } from '../server/projec
 import { Inbox } from '../server/inbox/inbox.ts'
 import { inboxDesk } from '../server/inbox/inboxRoutes.ts'
 import { call, type Door, type Sighting } from '../server/mcp/mcp.ts'
-import { Openness } from '../server/open.ts'
+import { Openness } from '../server/page/open.ts'
 import { addProject } from '../server/projects/projects.ts'
 import {
   applyList,

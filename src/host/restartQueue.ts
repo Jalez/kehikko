@@ -1,5 +1,5 @@
 /**
- * "Restart to update" through the work queue (protocol 2.110.0, `server/restartHold.ts`).
+ * "Restart to update" through the work queue (protocol 2.110.0, `server/modules/restartHold.ts`).
  *
  * The page asks the host first (`askRestart`): when a work queue holds restarts and has runs ahead,
  * the restart waits there as a run of its own, and the page says so with Restart now. Otherwise the

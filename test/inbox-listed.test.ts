@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { OFFICIAL } from '../server/official.ts'
+import { OFFICIAL } from '../server/modules/official.ts'
 import { HOST_WORDS, namesOf, officialNames } from '../dev/module-agnostic.ts'
 import { inboxModuleOf } from '../src/host/inboxBar.ts'
 

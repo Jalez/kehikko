@@ -9,10 +9,10 @@ import { hostVouches } from 'kehikot-module-protocol/serve'
 
 import { createCanvas, open } from '../server/projects/canvases.ts'
 import { own, PAGE_ONLY, refusal } from '../server/guard.ts'
-import { SETTINGS_ROUTES } from '../server/settingsRoutes.ts'
+import { SETTINGS_ROUTES } from '../server/settings/settingsRoutes.ts'
 import { call, mcp, type Door } from '../server/mcp/mcp.ts'
-import { inside, moduleSettingsDesk, Passes, relativeFile, type SettingsModule } from '../server/moduleSettings.ts'
-import { Openness } from '../server/open.ts'
+import { inside, moduleSettingsDesk, Passes, relativeFile, type SettingsModule } from '../server/modules/moduleSettings.ts'
+import { Openness } from '../server/page/open.ts'
 import { addProject } from '../server/projects/projects.ts'
 import { controlFor, linesOf, listOf, numberOf, savedSaid, settingsPlaceFor, settingsText, valueSaid } from '../src/shared/moduleSettings.ts'
 import { doorSource } from './doorSource.ts'
@@ -97,12 +97,12 @@ describe('the pass', () => {
 
   test('is minted only by a change, and a change is reached only by the page’s route', () => {
     const server = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
-    const desk = readFileSync(join(import.meta.dir, '..', 'server', 'moduleSettings.ts'), 'utf8')
+    const desk = readFileSync(join(import.meta.dir, '..', 'server', 'modules', 'moduleSettings.ts'), 'utf8')
     /* One mint, in the desk's `set`; nothing in the server mints one itself. */
     expect(desk.match(/passes\.issue\(/g)?.length).toBe(1)
     expect(server.includes('settingsPasses.issue')).toBe(false)
     /* `set` is called on one route only, the page's alone: in the settings desk, not in the server. */
-    const routes = readFileSync(join(import.meta.dir, '..', 'server', 'settingsRoutes.ts'), 'utf8')
+    const routes = readFileSync(join(import.meta.dir, '..', 'server', 'settings', 'settingsRoutes.ts'), 'utf8')
     expect(server.includes('moduleSettings.set(')).toBe(false)
     expect(routes.match(/moduleSettings\.set\(/g)?.length).toBe(1)
     const at = routes.indexOf('moduleSettings.set(')

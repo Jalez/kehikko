@@ -47,24 +47,11 @@ const SERVER: Record<string, readonly string[]> = {
 /** The files that put the server together, or are run by name (`claim.ts`, by `run.sh`). */
 const COMPOSITION = ['server.ts', 'guard.ts', 'routeTables.ts', 'routeFailure.ts', 'claim.ts']
 
-/** Files still directly under `server/`, and the folder each is on its way to: held to that folder's directions already. */
-const NOT_YET: Record<string, string> = Object.fromEntries(
-  Object.entries({
-    modules:
-      'registrations launch lifecycle takeover moduleBuilds restart restartHold restartModule restartRoutes stopModule tether ports modulePorts services keepRunning registryWatch startOrder quiet official officialSource moduleReleases moduleBundles moduleIntros moduleSettings moduleAddresses moduleProxy moduleRoutes updatePlaces updates updateRoutes autoUpdates releaseWait stale source versionRuns pins installs uninstall development developmentRoutes myModules proposals appProtocols retired discover manifests portTaken anyway',
-    agents: 'agents agentSession agentChanges agentRoutes agentSync register skills ownSkills tools placeRoutes adoption adoptRoutes',
-    settings: 'agentSettings agentSetup appearance chime onboarding whatsNew personRoutes personGrants settingsRoutes',
-    page: 'open wake headers arranging page hostRoutes logRoutes',
-    answers: 'answers callRoutes serverAsk',
-  }).flatMap(([folder, names]) => names.split(' ').map((name) => [`${name}.ts`, folder])),
-)
-
 /** The parts a file can be in; a file directly under `src/` is the page's entry. */
 export function partOf(file: string): string {
   const [top, next, more] = file.split('/')
   if (top === 'server') {
-    if (more !== undefined) return `server/${next}`
-    return COMPOSITION.includes(next!) ? 'server/(root)' : `server/${NOT_YET[next!] ?? next}`
+    return more === undefined && COMPOSITION.includes(next!) ? 'server/(root)' : `server/${next}`
   }
   if (top !== 'src') return 'outside'
   return more === undefined ? 'src/(entry)' : `src/${next}`
@@ -126,11 +113,11 @@ describe('import boundaries', () => {
 
   test('each rule refuses what it is for', () => {
     const refused: [from: string, to: string][] = [
-      ['src/canvas/Bar.tsx', 'server/updates.ts'],
-      ['src/host/jump.ts', 'server/updates.ts'],
-      ['src/app/live.ts', 'server/updates.ts'],
-      ['src/App.tsx', 'server/updates.ts'],
-      ['server/updates.ts', 'src/host/jump.ts'],
+      ['src/canvas/Bar.tsx', 'server/modules/updates.ts'],
+      ['src/host/jump.ts', 'server/modules/updates.ts'],
+      ['src/app/live.ts', 'server/modules/updates.ts'],
+      ['src/App.tsx', 'server/modules/updates.ts'],
+      ['server/modules/updates.ts', 'src/host/jump.ts'],
       ['server/mcp/door.ts', 'src/host/projectsClient.ts'],
       ['src/shared/jump.ts', 'src/host/jump.ts'],
       ['src/shared/jump.ts', 'src/canvas/Bar.tsx'],
@@ -138,13 +125,13 @@ describe('import boundaries', () => {
       ['src/shared/jump.ts', 'src/components/ui/button.tsx'],
       ['src/shared/jump.ts', 'src/lib/utils.ts'],
       ['src/shared/jump.ts', 'src/App.tsx'],
-      ['src/shared/jump.ts', 'server/updates.ts'],
+      ['src/shared/jump.ts', 'server/modules/updates.ts'],
       ['src/components/ui/button.tsx', 'src/shared/jump.ts'],
-      ['server/updates.ts', 'src/canvas/Bar.tsx'],
+      ['server/modules/updates.ts', 'src/canvas/Bar.tsx'],
       ['server/mcp/door.ts', 'src/app/live.ts'],
-      ['server/updates.ts', 'src/components/ui/button.tsx'],
-      ['server/updates.ts', 'src/lib/utils.ts'],
-      ['server/updates.ts', 'src/App.tsx'],
+      ['server/modules/updates.ts', 'src/components/ui/button.tsx'],
+      ['server/modules/updates.ts', 'src/lib/utils.ts'],
+      ['server/modules/updates.ts', 'src/App.tsx'],
       ['src/host/jump.ts', 'src/canvas/Bar.tsx'],
       ['src/host/jump.ts', 'src/app/live.ts'],
       ['src/host/jump.ts', 'src/components/ui/button.tsx'],
@@ -155,20 +142,20 @@ describe('import boundaries', () => {
       ['src/canvas/Bar.tsx', 'src/app/live.ts'],
       ['src/canvas/Bar.tsx', 'src/App.tsx'],
       ['src/app/live.ts', 'src/App.tsx'],
-      ['server/updates.ts', 'test/setup.ts'],
+      ['server/modules/updates.ts', 'test/setup.ts'],
       ['server/base/traffic.ts', 'server/git/versions.ts'],
       ['server/git/versions.ts', 'server/projects/projects.ts'],
       ['server/projects/projects.ts', 'server/trackers/reading.ts'],
-      ['server/trackers/reading.ts', 'server/answers.ts'],
-      ['server/trackers/reading.ts', 'server/discover.ts'],
-      ['server/inbox/inbox.ts', 'server/agents.ts'],
+      ['server/trackers/reading.ts', 'server/answers/answers.ts'],
+      ['server/trackers/reading.ts', 'server/modules/discover.ts'],
+      ['server/inbox/inbox.ts', 'server/agents/agents.ts'],
       ['server/messages/messageRoutes.ts', 'server/inbox/inbox.ts'],
-      ['server/discover.ts', 'server/agentSettings.ts'],
-      ['server/agentSettings.ts', 'server/agents.ts'],
-      ['server/answers.ts', 'server/mcp/door.ts'],
+      ['server/modules/discover.ts', 'server/settings/agentSettings.ts'],
+      ['server/settings/agentSettings.ts', 'server/agents/agents.ts'],
+      ['server/answers/answers.ts', 'server/mcp/door.ts'],
       ['server/messages/new.ts', 'server/mcp/door.ts'],
-      ['server/headers.ts', 'server/mcp/mcpRoutes.ts'],
-      ['server/discover.ts', 'server/supervisor/supervisor.ts'],
+      ['server/page/headers.ts', 'server/mcp/mcpRoutes.ts'],
+      ['server/modules/discover.ts', 'server/supervisor/supervisor.ts'],
       ['server/mcp/door.ts', 'server/supervisor/state.ts'],
       ['server/supervisor/state.ts', 'server/mcp/door.ts'],
       ['server/mcp/door.ts', 'server/server.ts'],
@@ -186,7 +173,7 @@ describe('import boundaries', () => {
   })
 
   test('and lets through what is allowed', () => {
-    expect(crossed('server/updates.ts', "import { x } from '../src/shared/jump.ts'\nimport list from '../modules.json'\nimport { z } from 'zod'")).toEqual([])
+    expect(crossed('server/modules/updates.ts', "import { x } from '../../src/shared/jump.ts'\nimport list from '../../modules.json'\nimport { z } from 'zod'")).toEqual([])
     expect(crossed('src/App.tsx', "import { x } from './app/live.ts'\nimport './index.css'")).toEqual([])
     expect(crossed('src/canvas/Bar.tsx', "import { x } from '@/host/jump.ts'\nimport { z } from '@/shared/jump.ts'\nimport { y } from './Menu.tsx'")).toEqual([])
     expect(crossed('src/host/jump.ts', "import { x } from '../shared/jump.ts'")).toEqual([])
@@ -215,10 +202,9 @@ describe('import boundaries', () => {
     expect(shared.flatMap((file) => pageOnlyNames(file, readFileSync(join(ROOT, file), 'utf8')))).toEqual([])
   })
 
-  test('every file directly under server/ is one that puts it together, or is on its way to a folder', () => {
+  test('every file directly under server/ is one that puts it together', () => {
     const flat = files.filter((file) => /^server\/[^/]+$/.test(file)).map((file) => file.slice('server/'.length))
-    expect(flat.sort()).toEqual([...COMPOSITION, ...Object.keys(NOT_YET)].sort())
-    expect([...new Set(Object.values(NOT_YET))].filter((folder) => !(folder in SERVER))).toEqual([])
+    expect(flat.sort()).toEqual([...COMPOSITION].sort())
   })
 
   test('the server’s folders are in order: none imports one that imports it, however far round', () => {

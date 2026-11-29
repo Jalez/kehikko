@@ -3,8 +3,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { routeOf } from '@/shared/moduleAddress.ts'
-import { doorWake, GRACE_MS, Idleness, personStoppedDoorLine, toStop, type Standing } from '../server/lifecycle.ts'
-import { ModuleProxy, type ProxyTarget } from '../server/moduleProxy.ts'
+import { doorWake, GRACE_MS, Idleness, personStoppedDoorLine, toStop, type Standing } from '../server/modules/lifecycle.ts'
+import { ModuleProxy, type ProxyTarget } from '../server/modules/moduleProxy.ts'
 
 /**
  * A module the host stopped for being idle is started by a request at its MCP door and answers it;

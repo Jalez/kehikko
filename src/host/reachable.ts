@@ -5,13 +5,13 @@
  *
  * This host is two processes on adjacent ports: `bun run server/server.ts`
  * answers `/host/*`, and Vite serves the page and proxies to it. `run.sh`
- * starts both and `server/ports.ts` claims them together, because a page
+ * starts both and `server/modules/ports.ts` claims them together, because a page
  * pointed at somebody else's API is worse than no page at all.
  *
  * The consequence nobody wrote down until now is that HALF of this host can
  * die. The page is a document that has already been served; it keeps running,
  * keeps drawing, keeps every module's frame alive — and every call it makes
- * to its own server is refused. `server/ports.ts` already has a name for that
+ * to its own server is refused. `server/modules/ports.ts` already has a name for that
  * state on the other side of the same coin: `half`, an API answering with no
  * page behind it. This is the mirror of it, and it is the one a person
  * actually sees, because the surviving half is the half they are looking at.

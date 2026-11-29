@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { STARTING_FOR_MS } from '../server/lifecycle.ts'
-import { Wakes, type News } from '../server/wake.ts'
+import { STARTING_FOR_MS } from '../server/modules/lifecycle.ts'
+import { Wakes, type News } from '../server/page/wake.ts'
 import { MISSED_NEWS_MS, stillMoving } from '../src/host/looks.ts'
 import { newerReading, registryIn, type RegistryView } from '../src/host/registry.ts'
 

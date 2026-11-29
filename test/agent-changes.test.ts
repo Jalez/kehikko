@@ -6,10 +6,10 @@ import { join } from 'node:path'
 
 import { CHANGED_SINCE_HEAD, placeDoorsSchema, sessionNotes, type NotesTold } from 'kehikot-module-protocol'
 
-import { changesOfCopy, hostChanges } from '../server/agentChanges.ts'
+import { changesOfCopy, hostChanges } from '../server/agents/agentChanges.ts'
 import { createCanvas, editCanvas, open, type Canvas } from '../server/projects/canvases.ts'
 import { createEpic } from '../server/projects/holdings.ts'
-import { modulesOn, placeDesk, type ModuleAbout } from '../server/placeRoutes.ts'
+import { modulesOn, placeDesk, type ModuleAbout } from '../server/agents/placeRoutes.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
 
 /**

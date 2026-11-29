@@ -5,13 +5,13 @@ import { join } from 'node:path'
 import { JOURNEYS_FILE, JOURNEYS_MODULE, SERVER_ASK_PATH, moduleFile, serverAskResult, stepsListResult } from 'kehikot-module-protocol'
 import { writePlan } from 'kehikot-module-protocol/serve'
 
-import { answer, type Grants } from '../server/answers.ts'
+import { answer, type Grants } from '../server/answers/answers.ts'
 import { setDisposition } from '../server/projects/dispositions.ts'
 import { editParts, readEpic } from '../server/projects/holdings.ts'
 import { epicRefs } from '../server/trackers/reading.ts'
 import { planOfJourney } from 'kehikot-module-protocol'
-import { modulesOn, type ModuleAbout } from '../server/placeRoutes.ts'
-import { serverAskDesk, type ServerAskDeps } from '../server/serverAsk.ts'
+import { modulesOn, type ModuleAbout } from '../server/agents/placeRoutes.ts'
+import { serverAskDesk, type ServerAskDeps } from '../server/answers/serverAsk.ts'
 import { asRead, builtBefore221, loadsSkillsHere, providesHere, skillLoaders } from '../src/shared/providers.ts'
 
 /**

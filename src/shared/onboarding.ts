@@ -5,7 +5,7 @@ import { z } from 'zod'
  * The introduction and the tour: whether the person has seen the one, and
  * where they left the other.
  *
- * Kept by the host (`server/onboarding.ts`, one row of `settings` in
+ * Kept by the host (`server/settings/onboarding.ts`, one row of `settings` in
  * `frame.sqlite`), not in browser storage: the desktop window's storage is not
  * a record anybody can count on, and "shown once" has to mean once. Machine
  * level, because it is about the person meeting the app, not about a project.

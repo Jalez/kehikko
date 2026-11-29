@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { Presence } from '../server/discover.ts'
-import { ASK_FIRST_MS, ASK_LONGEST_MS } from '../server/launch.ts'
-import { ManifestCache, probe, UNANSWERED_MS } from '../server/manifests.ts'
+import type { Presence } from '../server/modules/discover.ts'
+import { ASK_FIRST_MS, ASK_LONGEST_MS } from '../server/modules/launch.ts'
+import { ManifestCache, probe, UNANSWERED_MS } from '../server/modules/manifests.ts'
 
 /*
- * One kept manifest per module (`server/manifests.ts`): a sweep within the freshness reads it, a
+ * One kept manifest per module (`server/modules/manifests.ts`): a sweep within the freshness reads it, a
  * module nothing answers for is asked again after `UNANSWERED_MS`, `forget` and `fresh` ask again,
  * two reads at once are one request, and a module the host started is asked by its wait alone.
  */

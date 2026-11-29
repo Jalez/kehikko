@@ -21,7 +21,7 @@ import {
   fieldShows,
 } from '../src/shared/footer.ts'
 import type { Pressing } from '../src/shared/header.ts'
-import { Headers } from '../server/headers.ts'
+import { Headers } from '../server/page/headers.ts'
 
 /*
  * A module's declared footer (protocol 2.38.0), as the host holds and judges

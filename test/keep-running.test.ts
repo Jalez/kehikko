@@ -1,8 +1,8 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 
-import { keepingOf, keepRunningChange, keepRunningProjects, readKeepRunning, writeKeepRunning, ensureKeepRunning } from '../server/keepRunning.ts'
-import { GRACE_MS, toStop, wanted, type Standing } from '../server/lifecycle.ts'
+import { keepingOf, keepRunningChange, keepRunningProjects, readKeepRunning, writeKeepRunning, ensureKeepRunning } from '../server/modules/keepRunning.ts'
+import { GRACE_MS, toStop, wanted, type Standing } from '../server/modules/lifecycle.ts'
 
 /**
  * "Keep this project's modules running" is each project's own: stored by

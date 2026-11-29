@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { epicsListResult, LIMITS, METHOD_NAMES } from 'kehikot-module-protocol'
 
-import { answer } from '../server/answers.ts'
+import { answer } from '../server/answers/answers.ts'
 import { unanswered } from '@/shared/division.ts'
 
 /**

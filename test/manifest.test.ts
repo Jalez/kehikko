@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { PROTOCOL, WELL_KNOWN } from 'kehikot-module-protocol'
 
-import { look, resolveOnOrigin, stampOf, tagsOf } from '../server/discover.ts'
-import type { Registration } from '../server/registrations.ts'
+import { look, resolveOnOrigin, stampOf, tagsOf } from '../server/modules/discover.ts'
+import type { Registration } from '../server/modules/registrations.ts'
 
 /**
  * Reading a manifest, and deciding whether it can be honoured.

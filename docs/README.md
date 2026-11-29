@@ -679,7 +679,7 @@ gets an item pressed. `value` is the option's id for a switch or a go item,
 `true` or `false` for a toggle, and absent for a run. The answer is whether the
 module took the press, not whether a run has finished; the container says
 "an agent pressed Compile" for a few seconds. The arrangement is never changed
-by it. `server/headers.ts` and `server/mcp/mcp.ts` have the argument.
+by it. `server/page/headers.ts` and `server/mcp/mcp.ts` have the argument.
 
 `jump` is how an agent takes the person somewhere when they ask ("take me to the
 auth space", "show me Login", "open the Wide kehikko in project X"), or step by
@@ -832,7 +832,7 @@ immediately — a cold host with six down modules on the open kehikko answers in
 under a tenth of a second and every container says what is happening.
 
 The policy — who may be stopped, when, and what is exempt — is a pure function
-in `server/lifecycle.ts`, tested without anything being spawned. What the host
+in `server/modules/lifecycle.ts`, tested without anything being spawned. What the host
 started is held in memory only: a new host process holds nothing and so can stop
 nothing, which is the right answer after a restart or a crash.
 
@@ -854,7 +854,7 @@ seeds the first project, and `epics.list` then honestly answers with nothing —
 failure where every layer reports correctly and the map is simply empty.
 
 **This host is two processes, and one of them can die alone.** `run.sh` starts
-the API and Vite on adjacent ports, and `server/ports.ts` claims them together.
+the API and Vite on adjacent ports, and `server/modules/ports.ts` claims them together.
 The API dying leaves the page perfectly alive with every `/host/*` call refused —
 a fault a person meets as one line in the footer. It used to stay that way:
 `run.sh` backgrounded the API, blocked on Vite, and never noticed it had gone.

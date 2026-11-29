@@ -7,10 +7,10 @@ import { join } from 'node:path'
 import { bundleRunScript, sha256, writeTarGz, type BundleInfo, type TarFile } from 'kehikot-module-protocol/bundle'
 
 import { createCanvas, editCanvas, open as openDb } from '../server/projects/canvases.ts'
-import { Pins } from '../server/pins.ts'
+import { Pins } from '../server/modules/pins.ts'
 import { addProject } from '../server/projects/projects.ts'
 import { unpackBundle } from 'kehikot-module-protocol/bundle'
-import { BundleMaterialiser, FactsStore, SourceMaterialiser, type Source } from '../server/versionRuns.ts'
+import { BundleMaterialiser, FactsStore, SourceMaterialiser, type Source } from '../server/modules/versionRuns.ts'
 
 /*
  * Pinning a container to an older version of a module that was installed as a ready-built bundle:

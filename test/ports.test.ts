@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { claimPair, PREFERRED_API, type Occupant } from '../server/ports.ts'
+import { claimPair, PREFERRED_API, type Occupant } from '../server/modules/ports.ts'
 
 /**
  * The host had none of the port arbitration its own modules got, which is how

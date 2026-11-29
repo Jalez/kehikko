@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { ExitRestarts } from '../server/lifecycle.ts'
+import { ExitRestarts } from '../server/modules/lifecycle.ts'
 import { ModuleStates } from '../server/supervisor/state.ts'
 
 /*

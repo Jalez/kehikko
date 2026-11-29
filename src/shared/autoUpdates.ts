@@ -4,7 +4,7 @@ import { releaseVersion, type ModuleRelease } from './moduleReleases.ts'
 
 /**
  * Modules keep themselves up to date — the rule and the words, shared by the
- * server (`server/autoUpdates.ts`, which acts), the Updates menu, Settings and
+ * server (`server/modules/autoUpdates.ts`, which acts), the Updates menu, Settings and
  * What's new. Pure: nothing here runs git, starts a process or asks GitHub.
  *
  * ## The switch

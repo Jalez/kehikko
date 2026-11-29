@@ -1,7 +1,7 @@
 /* What each registered module's header would say about its branch right now. Read-only. */
-import { readRegistrations } from '../server/registrations.ts'
-import { sourceOf } from '../server/source.ts'
-import { systemProcesses } from '../server/takeover.ts'
+import { readRegistrations } from '../server/modules/registrations.ts'
+import { sourceOf } from '../server/modules/source.ts'
+import { systemProcesses } from '../server/modules/takeover.ts'
 import { offMain, branchWord } from '../src/shared/source.ts'
 
 const { registrations } = await readRegistrations()

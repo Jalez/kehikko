@@ -4,7 +4,7 @@ import { moduleSchema, type OfficialModule } from './official.ts'
 
 /**
  * The page's side of "My modules": the modules this person installed from a
- * repository that is on no official list. See `server/myModules.ts`. Every
+ * repository that is on no official list. See `server/modules/myModules.ts`. Every
  * write here is a route only this page may send (`PAGE_ONLY`); refusals
  * arrive as the server's sentence.
  */

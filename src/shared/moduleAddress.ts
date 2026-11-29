@@ -6,7 +6,7 @@ import { MODULE_ID } from 'kehikot-module-protocol'
  * A module's port is a number anything can take. Another module that drifted, a dev server somebody
  * started, or an older copy of the module can all be holding it. A frame or an agent's door that
  * names the port reaches whatever holds it. The stable address names the MODULE, and this host
- * forwards to the process it knows is that module (`server/moduleProxy.ts`).
+ * forwards to the process it knows is that module (`server/modules/moduleProxy.ts`).
  *
  * There are two kinds of address, both on this host's own port. A pinned version of a module has
  * its own of each (`at--<tag>.<label>…`, `/m/<id>@<tag>/…`):

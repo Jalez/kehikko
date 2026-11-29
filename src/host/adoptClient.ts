@@ -2,7 +2,7 @@ import type { InboxAdoptResult, InboxAdoptionResult } from 'kehikot-module-proto
 
 /**
  * The page's side of adopting a tracker item no epic names (protocol 2.88.0): the server's routes
- * (`server/adoptRoutes.ts`), every one the page's alone. The person's press is checked before any of
+ * (`server/agents/adoptRoutes.ts`), every one the page's alone. The person's press is checked before any of
  * these is called (`answerInbox`, and the dialog's own buttons).
  */
 
@@ -10,7 +10,7 @@ type Key = { module: string; id: string }
 
 /**
  * How long the page waits for one of these routes. None of them waits on a module for longer than a
- * few seconds (`AGENT_START_MS` in `server/agentSession.ts`, `ADOPTION_LIMITS` in `server/adoption.ts`),
+ * few seconds (`AGENT_START_MS` in `server/agents/agentSession.ts`, `ADOPTION_LIMITS` in `server/agents/adoption.ts`),
  * and a module's page that asked through the host gives up after 12 s, so the page gives up before
  * that and says why.
  */
@@ -145,7 +145,7 @@ export async function postUndo(project: number, key: Key): Promise<Done> {
 
 export type TaskStarted = { ok: true; module: string; name: string; session: string; pending: boolean } | { ok: false; why: string; noAgent?: true }
 
-/** How the host says a start went (`TaskState` in `server/adoption.ts`). */
+/** How the host says a start went (`TaskState` in `server/agents/adoption.ts`). */
 type TaskState = { state: 'started'; module: string; name: string; session: string; pending?: boolean } | { state: 'failed'; why: string; noAgent?: true }
 
 /**

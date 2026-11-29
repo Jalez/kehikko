@@ -2,7 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { MESSAGE, PROTOCOL, SERVER_ASK_PATH, WELL_KNOWN, hostTooOld, tooOldOf } from 'kehikot-module-protocol'
 
-import type { Presence as ServerPresence } from '../server/discover.ts'
+import type { Presence as ServerPresence } from '../server/modules/discover.ts'
 import type { Presence } from '../src/host/registry.ts'
 import { doorSource } from './doorSource.ts'
 
@@ -82,7 +82,7 @@ describe('discovery', () => {
   if (inChild) return
 
   test('a compatible module is untouched: ready, framed, no fit', async () => {
-    const { look } = await import('../server/discover.ts')
+    const { look } = await import('../server/modules/discover.ts')
     const presence = await look(registration, serving(manifest()))
     expect(presence.condition).toBe('ready')
     expect(presence.fit).toBeUndefined()
@@ -90,7 +90,7 @@ describe('discovery', () => {
   })
 
   test('a module that needs what this Kehikot does not know needs a newer Kehikot, in the protocol’s words', async () => {
-    const { look } = await import('../server/discover.ts')
+    const { look } = await import('../server/modules/discover.ts')
     const newer = manifest({
       declares: { protocol: '>=2 <3', uses: ['traffic:read', 'traffic:replay'], storage: true },
       build: { version: '0.2.0', commit: null, started: '2026-10-26T00:00:00.000Z', protocol: '9.99.0' },
@@ -109,7 +109,7 @@ describe('discovery', () => {
   })
 
   test('…and so does one built against a newer protocol number, even when this host cannot read its manifest', async () => {
-    const { look } = await import('../server/discover.ts')
+    const { look } = await import('../server/modules/discover.ts')
     const three = await look(registration, serving(manifest({ protocol: 3, declares: { protocol: '>=3', uses: [] } })))
     expect(three.fit).toMatchObject({ kind: 'host-too-old', line: 'It was built against protocol 3; this Kehikot speaks protocol 2.' })
     /* A manifest this host's schema refuses (no modes), from a module that needs a newer host. */
@@ -120,14 +120,14 @@ describe('discovery', () => {
   })
 
   test('a module too old for this Kehikot needs an update', async () => {
-    const { look } = await import('../server/discover.ts')
+    const { look } = await import('../server/modules/discover.ts')
     const presence = await look(registration, serving(manifest({ protocol: 1, declares: { protocol: '>=1', uses: [] } })))
     expect(presence.condition).toBe('incompatible')
     expect(presence.fit).toEqual(NEEDS_UPDATE)
   })
 
   test('a typo from a module built with an older protocol is not a reason to stop it', async () => {
-    const { look } = await import('../server/discover.ts')
+    const { look } = await import('../server/modules/discover.ts')
     const typo = manifest({
       declares: { protocol: '>=2 <3', uses: ['traffic:raed'], storage: true },
       build: { version: '0.1.0', commit: null, started: '2026-10-26T00:00:00.000Z', protocol: '2.20.0' },
@@ -140,7 +140,7 @@ describe('a call this Kehikot does not know', () => {
   if (inChild) return
 
   test('is answered unknown-method, declined host-too-old, and the module reads the version it needs', async () => {
-    const { answer } = await import('../server/answers.ts')
+    const { answer } = await import('../server/answers/answers.ts')
     const said = answer('example.monitor', 'traffic.replay', {}, { knownModule: () => true })
     expect(said).toMatchObject({ ok: false, reason: 'unknown-method', declined: 'host-too-old' })
     /* What the module's own protocol (2.22.0 or later) makes of it: the typed result. */
@@ -151,7 +151,7 @@ describe('a call this Kehikot does not know', () => {
   test('the conversation posts the word to the frame as the host said it', async () => {
     const { Conversation } = await import('../src/host/conversation.ts')
     const { toWireContext } = await import('../src/host/context.ts')
-    const { answer } = await import('../server/answers.ts')
+    const { answer } = await import('../server/answers/answers.ts')
     const sent: Record<string, unknown>[] = []
     const contentWindow = { postMessage: (message: unknown) => void sent.push(message as Record<string, unknown>) } as unknown as Window
     const quiet = { ready() {}, silent() {}, fault() {}, height() {}, filters() {}, clearable() {}, refreshable() {}, header() {} }
@@ -165,13 +165,13 @@ describe('a call this Kehikot does not know', () => {
   })
 
   test('a known method is answered as before, with no word added', async () => {
-    const { answer } = await import('../server/answers.ts')
+    const { answer } = await import('../server/answers/answers.ts')
     const said = answer('example.monitor', 'epics.list', {}, { knownModule: () => true })
     expect('declined' in said).toBe(false)
   })
 
   test('a module’s server asking a method this host does not know is told host-too-old, not "malformed"', async () => {
-    const { serverAskDesk } = await import('../server/serverAsk.ts')
+    const { serverAskDesk } = await import('../server/answers/serverAsk.ts')
     const { route } = serverAskDesk({
       known: () => true,
       originOf: async () => null,

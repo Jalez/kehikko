@@ -3,7 +3,7 @@ import { z } from 'zod'
 /**
  * The page's side of the official module list: what is on it, installing one
  * that is not on this machine, and proposing a module for it. See
- * `server/official.ts`, `server/installs.ts` and `server/proposals.ts`.
+ * `server/modules/official.ts`, `server/modules/installs.ts` and `server/modules/proposals.ts`.
  * Refusals arrive as the server's sentence.
  */
 
@@ -20,7 +20,7 @@ const moduleSchema = z.object({
   tags: z.array(z.string()),
   /* The list's icon for the module (protocol 2.14.0 key); absent from an older host and an entry without one. */
   icon: z.string().nullish().catch(undefined),
-  /* What the module is to the host: `inbox` shows the person's Inbox (`server/official.ts`). */
+  /* What the module is to the host: `inbox` shows the person's Inbox (`server/modules/official.ts`). */
   role: z.string().nullish().catch(undefined),
   installed: z.boolean(),
   install: installingSchema.optional(),

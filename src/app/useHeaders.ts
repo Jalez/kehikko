@@ -21,7 +21,7 @@ const HEADERS_SETTLE_MS = 250
  *
  * Moved out of `App.tsx` as it was, in two hooks called where their parts
  * stood. An agent's press is still judged twice: by the server against what
- * the page posted (`server/headers.ts`), and here against what the frame
+ * the page posted (`server/page/headers.ts`), and here against what the frame
  * itself declared (`agentRefusal`, in `orderedRef`).
  */
 
@@ -72,7 +72,7 @@ export function useHeaderPresses({ headers, headersRef, footerStore, presses, by
    * An agent's `press_item`, made by this page.
    *
    * The door is on the server and the module's frame is here, so the server
-   * hands the press to the one page it chose (`server/headers.ts`) and waits
+   * hands the press to the one page it chose (`server/page/headers.ts`) and waits
    * for this page's answer. It travels the same road as a person's press from
    * here on — `onPressItem` — after one more question the server has already
    * asked: may an agent press this at all (`agentRefusal`). Asked again here

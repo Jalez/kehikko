@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { EXIT_BACKOFF_MS, MIN_RUN_MS, THEIRS_TO_RESTART_MS } from '../server/lifecycle.ts'
+import { EXIT_BACKOFF_MS, MIN_RUN_MS, THEIRS_TO_RESTART_MS } from '../server/modules/lifecycle.ts'
 
 /**
  * Characterisation of the module supervisor in `server/server.ts`: what starts, watches,

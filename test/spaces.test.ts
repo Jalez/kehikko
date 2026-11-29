@@ -286,7 +286,7 @@ describe('places and jumps carry a space', () => {
 describe('at the host’s door', () => {
   async function standing() {
     const { createCanvas } = await import('../server/projects/canvases.ts')
-    const { Openness } = await import('../server/open.ts')
+    const { Openness } = await import('../server/page/open.ts')
     const { call } = await import('../server/mcp/mcp.ts')
     const db = openDb(':memory:')
     const dir = project({ auth: AUTH })

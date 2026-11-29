@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { contextSchema, type ModuleContext } from 'kehikot-module-protocol'
 
-import { answer } from '../server/answers.ts'
+import { answer } from '../server/answers/answers.ts'
 import { createCanvas, editCanvas, keepFor, keepState, open, readKept, readState } from '../server/projects/canvases.ts'
 import { keptAt } from '../src/host/ask.ts'
 import { whileFrozen } from '../src/host/context.ts'

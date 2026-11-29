@@ -3,7 +3,7 @@ import { z } from 'zod'
 /**
  * "Kehikko development": the one switch that says where the official modules run from, and the words
  * a person reads about it. Shared by the page (Settings › Development, the modules list) and the server
- * (`server/development.ts`, which holds the rule and does the moving).
+ * (`server/modules/development.ts`, which holds the rule and does the moving).
  *
  * ## From the person's side
  *

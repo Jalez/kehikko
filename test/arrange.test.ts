@@ -6,12 +6,12 @@ import { join } from 'node:path'
 import { cloneLayout, compact } from 'react-grid-layout/build/utils'
 
 import { createCanvas, editCanvas, listCanvases, open, type Placement } from '../server/projects/canvases.ts'
-import { Arranging, arrangingRoute, ARRANGING_HOLD_MS } from '../server/arranging.ts'
+import { Arranging, arrangingRoute, ARRANGING_HOLD_MS } from '../server/page/arranging.ts'
 import { ARRANGE_PER_MINUTE, call, TOOL_NAMES, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import type { Here } from '../server/messages/doorPlaces.ts'
-import { Openness } from '../server/open.ts'
+import { Openness } from '../server/page/open.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
-import type { ArrangeNote } from '../server/wake.ts'
+import type { ArrangeNote } from '../server/page/wake.ts'
 import {
   arrangeNoted,
   arrangeNoteIn,

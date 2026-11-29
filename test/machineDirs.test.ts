@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { factoryDir, frameDbFile, keysDir, machineDir, modulesDir } from '../server/base/machineDirs.ts'
-import { readRegistrations } from '../server/registrations.ts'
+import { readRegistrations } from '../server/modules/registrations.ts'
 
 const made: string[] = []
 function scratchHome(): string {

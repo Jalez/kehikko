@@ -20,7 +20,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { protocolPin } from '../server/moduleReleases.ts'
+import { protocolPin } from '../server/modules/moduleReleases.ts'
 import { compareVersions, protocolSaid } from '../src/shared/worksWith.ts'
 
 const ROOT = join(import.meta.dir, '..')

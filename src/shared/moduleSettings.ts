@@ -4,7 +4,7 @@ import type { SettingField } from 'kehikot-module-protocol'
  * A module's settings, as this host's page and its door say them (protocol 2.15.0). Pure: the
  * words, the control each type is drawn as, where the header's settings button goes, and the
  * answers the page reads. The form is `src/canvas/ModuleSettings.tsx`; the server is
- * `server/moduleSettings.ts`. The module is the only writer of its files.
+ * `server/modules/moduleSettings.ts`. The module is the only writer of its files.
  */
 
 export type { SettingField }

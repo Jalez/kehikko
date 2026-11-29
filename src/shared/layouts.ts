@@ -15,7 +15,7 @@ import { COLUMNS_BEFORE, finer, wider } from './fit.ts'
  *     `modules.json`'s `layouts` (`BUILT_IN_LAYOUTS`, `readBuiltInLayouts`), so
  *     the app's code names no module. Like an entry of the list, a layout is
  *     published by merging it to `main`: a host reads the published list's
- *     `layouts` over the ones it was built with (`server/officialSource.ts`).
+ *     `layouts` over the ones it was built with (`server/modules/officialSource.ts`).
  *   - THE PROJECT'S — `<project>/.kehikot/host/layouts/<slug>.json`, so a
  *     layout somebody made for this project travels with it, like
  *     `kehikot.json` (`server/projects/layouts.ts`).

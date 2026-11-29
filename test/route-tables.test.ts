@@ -2,14 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { ADOPT_ROUTES } from '../server/adoptRoutes.ts'
+import { ADOPT_ROUTES } from '../server/agents/adoptRoutes.ts'
 import { canvasDesk } from '../server/projects/canvasRoutes.ts'
 import { createCanvas, open } from '../server/projects/canvases.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
 import { mcpDesk } from '../server/mcp/mcpRoutes.ts'
 import { ROUTE_TABLES } from '../server/routeTables.ts'
 import { pageOnlyPaths, routes } from '../server/base/routes.ts'
-import { settingsRouteDesk } from '../server/settingsRoutes.ts'
+import { settingsRouteDesk } from '../server/settings/settingsRoutes.ts'
 
 /*
  * A desk's routes are a table (`server/base/routes.ts`): each declares its method,
@@ -196,7 +196,7 @@ describe('PAGE_ONLY and the route tables say the same', () => {
 
   test('the desks that match by hand match on their tables: no path is spelled outside the table', () => {
     const dir = join(import.meta.dir, '..', 'server')
-    for (const file of ['anyway.ts', 'restartModule.ts', 'stopModule.ts', 'headers.ts', 'arranging.ts', 'inbox/inboxRoutes.ts', 'messages/messageRoutes.ts', 'myModules.ts', 'skills.ts', 'agentSettings.ts', 'projects/pickerOrder.ts', 'chime.ts']) {
+    for (const file of ['modules/anyway.ts', 'modules/restartModule.ts', 'modules/stopModule.ts', 'page/headers.ts', 'page/arranging.ts', 'inbox/inboxRoutes.ts', 'messages/messageRoutes.ts', 'modules/myModules.ts', 'agents/skills.ts', 'settings/agentSettings.ts', 'projects/pickerOrder.ts', 'settings/chime.ts']) {
       const source = readFileSync(join(dir, file), 'utf8')
       const table = source.match(/^export const \w+ = \{\n(?:  .*\n)*?\} as const satisfies RouteTable/m)?.[0] ?? ''
       expect(table.length, file).toBeGreaterThan(0)

@@ -8,7 +8,7 @@ import type { Presence } from './registry.ts'
  *
  * It is the host's, for every module, whatever the module declared: the module
  * never hears of it, and a press is the host's (`/host/restart-module`,
- * `server/restartModule.ts`). It is never hidden. A module this host did not
+ * `server/modules/restartModule.ts`). It is never hidden. A module this host did not
  * start keeps the row, disabled, with the reason (`restartable`). What the page
  * holds is the one word a press is waiting on, per module, and nothing else:
  * whether the module is running is the host's to say, as it always was
@@ -38,7 +38,7 @@ export type Restartable = { ok: true } | { ok: false; why: string }
  * that is the one that can be stopped. A module that is not answering at all
  * and has a directory is started by a restart. Anything else answering at its
  * address was started outside Kehikot, and is not this host's to stop. The
- * server judges again at the press (`server/restartModule.ts`).
+ * server judges again at the press (`server/modules/restartModule.ts`).
  */
 export function restartable(presence: Pick<Presence, 'run' | 'dir' | 'reached'>): Restartable {
   if (presence.run !== undefined) return { ok: true }

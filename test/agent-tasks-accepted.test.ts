@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { SERVER_ASK_PATH, SERVER_PASS_PATH, AGENT_TASKS } from 'kehikot-module-protocol'
 import { mintServerPass, serverPassReply } from 'kehikot-module-protocol/serve'
 
-import { ACCEPTED_KEPT_MS, AcceptedTasks, reportSaid, startAgentSession } from '../server/agentSession.ts'
-import { serverAskDesk } from '../server/serverAsk.ts'
+import { ACCEPTED_KEPT_MS, AcceptedTasks, reportSaid, startAgentSession } from '../server/agents/agentSession.ts'
+import { serverAskDesk } from '../server/answers/serverAsk.ts'
 import { handedSaid } from '../src/host/agentHandoff.ts'
 
 /**

@@ -3,9 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { installDesk, portFor, type Deps } from '../server/installs.ts'
-import { OFFICIAL, officialOf, readOfficial, type Official } from '../server/official.ts'
-import { readRegistration } from '../server/registrations.ts'
+import { installDesk, portFor, type Deps } from '../server/modules/installs.ts'
+import { OFFICIAL, officialOf, readOfficial, type Official } from '../server/modules/official.ts'
+import { readRegistration } from '../server/modules/registrations.ts'
 import type { Ran, Runner } from '../server/git/versions.ts'
 
 /*

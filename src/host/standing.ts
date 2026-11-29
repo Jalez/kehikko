@@ -277,7 +277,7 @@ export function coverSentence(state: Waiting, name: string, label?: string | nul
 /**
  * Whether a framed page is older than the server now answering for its module.
  *
- * THE SEAM, page side (the server's is `Staleness` in `server/stale.ts`).
+ * THE SEAM, page side (the server's is `Staleness` in `server/modules/stale.ts`).
  * `page` is the build the page announced in `kehikot.ready` — the process that
  * served it — and `server` is the build the module's server states now, as the
  * last sweep read it. The protocol's `buildIsStale` says whether they are two

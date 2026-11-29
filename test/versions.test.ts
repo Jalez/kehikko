@@ -6,10 +6,10 @@ import { join } from 'node:path'
 
 import { createCanvas, deleteCanvas, editCanvas, listCanvases, open as openDb, type Placement } from '../server/projects/canvases.ts'
 import { dataVersionsFile, readDataVersions, recordDataVersion, recordedFor, refusal } from '../server/base/dataVersions.ts'
-import type { Presence } from '../server/discover.ts'
+import type { Presence } from '../server/modules/discover.ts'
 import { keep, kehikotFile, syncProject } from '../server/projects/kehikot.ts'
 import { machineDir, versionsDir } from '../server/base/machineDirs.ts'
-import { pinSummary, pinsNeeded, pinUses, Pins, preparingLine } from '../server/pins.ts'
+import { pinSummary, pinsNeeded, pinUses, Pins, preparingLine } from '../server/modules/pins.ts'
 import { addProject } from '../server/projects/projects.ts'
 import {
   FactsStore,
@@ -19,7 +19,7 @@ import {
   type Instance,
   type Materialiser,
   type RunDeps,
-} from '../server/versionRuns.ts'
+} from '../server/modules/versionRuns.ts'
 import type { ModuleRelease } from '../src/shared/moduleReleases.ts'
 import {
   compareSemver,

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { STAMP_FILE } from 'kehikot-module-protocol/build'
 
-import { installDesk } from '../server/installs.ts'
+import { installDesk } from '../server/modules/installs.ts'
 import { openRun, startOfRun } from '../server/base/moduleLog.ts'
 import {
   adoptedReadyBuilt,
@@ -23,11 +23,11 @@ import {
   type Built,
   type Copy,
   type Ran,
-} from '../server/moduleBuilds.ts'
-import type { Official } from '../server/official.ts'
-import { previewUpdate, restartDecision } from '../server/restart.ts'
-import { update } from '../server/updates.ts'
-import type { Place } from '../server/updatePlaces.ts'
+} from '../server/modules/moduleBuilds.ts'
+import type { Official } from '../server/modules/official.ts'
+import { previewUpdate, restartDecision } from '../server/modules/restart.ts'
+import { update } from '../server/modules/updates.ts'
+import type { Place } from '../server/modules/updatePlaces.ts'
 import type { Ran as Runs, Runner } from '../server/git/versions.ts'
 import { moduleRow, stateText, indicator } from '../src/host/updateModel.ts'
 import { fromSourceSaid, runsAsSaid } from '../src/host/moduleBuilds.ts'
@@ -37,7 +37,7 @@ import type { Checkout } from '../src/host/updates.ts'
  * An installed module is built once, here, when it is installed or updated —
  * never at a start — one build at a time, never under the running module, and
  * a build that does not finish leaves it running from source. See
- * `server/moduleBuilds.ts`.
+ * `server/modules/moduleBuilds.ts`.
  */
 
 const root = mkdtempSync(join(tmpdir(), 'kehikot-builds-'))
@@ -522,7 +522,7 @@ describe('none at start', () => {
       expect(code).not.toMatch(/builds\.(build|backfill|stopped)\(|buildPlace\(|runBuild\(/)
     }
     expect(method(supervisor, 'begin')).toContain('builds.busy(id)')
-    const launch = readFileSync(join(import.meta.dir, '..', 'server', 'launch.ts'), 'utf8')
+    const launch = readFileSync(join(import.meta.dir, '..', 'server', 'modules', 'launch.ts'), 'utf8')
     expect(launch).not.toContain('moduleBuilds')
   })
 

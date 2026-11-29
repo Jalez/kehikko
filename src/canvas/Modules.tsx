@@ -66,11 +66,11 @@ import { settingsOf } from '@/shared/moduleSettings.ts'
  *
  * Modules on the official list that are not installed are on their shelves
  * too, under the registered ones and greyed, each with one button that clones,
- * installs and registers it — `server/installs.ts`. A registered module that
+ * installs and registers it — `server/modules/installs.ts`. A registered module that
  * is not on the list can be proposed for it from its details.
  *
  * The list is the one the app came with under the one published now
- * (`server/officialSource.ts`), read again when this opens. A module it lists
+ * (`server/modules/officialSource.ts`), read again when this opens. A module it lists
  * that needs a newer app says so and has no button. When it could not be
  * refreshed, one muted line at the foot says which list this is — and nothing
  * else changes.
@@ -79,7 +79,7 @@ import { settingsOf } from '@/shared/moduleSettings.ts'
  *
  * A module that is on no official list — a private repository, or one still
  * being written — is installed from its repository at the foot of the list
- * ("Install from repository…", `server/myModules.ts`). The repository is read
+ * ("Install from repository…", `server/modules/myModules.ts`). The repository is read
  * with the person's own login and what it holds is shown before anything is
  * written. Such a module is filed on its shelf like any other and marked
  * "added by you", because Kehikot does not vouch for it; its details have

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { Nursery, type Held, type Runnable, type Started } from '../server/launch.ts'
+import { Nursery, type Held, type Runnable, type Started } from '../server/modules/launch.ts'
 import { Processes, type ProcessDeps } from '../server/supervisor/processes.ts'
 import { ModuleStates } from '../server/supervisor/state.ts'
 

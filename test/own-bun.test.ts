@@ -3,10 +3,10 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 
-import type { Startable } from '../server/launch.ts'
-import { buildBun, withOwnBun } from '../server/moduleBuilds.ts'
-import { readCheckout, update } from '../server/updates.ts'
-import { SourceMaterialiser } from '../server/versionRuns.ts'
+import type { Startable } from '../server/modules/launch.ts'
+import { buildBun, withOwnBun } from '../server/modules/moduleBuilds.ts'
+import { readCheckout, update } from '../server/modules/updates.ts'
+import { SourceMaterialiser } from '../server/modules/versionRuns.ts'
 
 /*
  * Installed copies are installed and started with the host's own Bun, never

@@ -1,6 +1,6 @@
 /**
  * Which release an installed module runs, in words — shared by the server
- * (`server/moduleReleases.ts`, which decides), the Updates menu and the MCP
+ * (`server/modules/moduleReleases.ts`, which decides), the Updates menu and the MCP
  * door. Pure: nothing here runs git or asks GitHub.
  *
  * ## What a module release is

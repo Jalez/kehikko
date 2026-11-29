@@ -3,8 +3,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { answered, ASK_LONGEST_MS, nextAsk, RUN_SCRIPT, start, startable } from '../server/launch.ts'
-import type { Registration } from '../server/registrations.ts'
+import { answered, ASK_LONGEST_MS, nextAsk, RUN_SCRIPT, start, startable } from '../server/modules/launch.ts'
+import type { Registration } from '../server/modules/registrations.ts'
 
 /**
  * Whether a module can be started, and every way the answer is no.
@@ -252,7 +252,7 @@ describe('a module is told which host started it (KEHIKOT_HOST, protocol 2.95.0)
     const { mkdtempSync, writeFileSync, chmodSync, readFileSync, existsSync } = await import('node:fs')
     const { join } = await import('node:path')
     const { tmpdir } = await import('node:os')
-    const { setHostOrigin, start, HOST_ENV, hostEnv } = await import('../server/launch.ts')
+    const { setHostOrigin, start, HOST_ENV, hostEnv } = await import('../server/modules/launch.ts')
     const dir = mkdtempSync(join(tmpdir(), 'host-env-'))
     const out = join(dir, 'said')
     const script = join(dir, 'run.sh')

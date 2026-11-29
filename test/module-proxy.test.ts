@@ -9,11 +9,11 @@ import { hostFence, socketFence } from 'kehikot-module-protocol/run'
 
 import { Conversation } from '@/host/conversation.ts'
 import { frameOriginFor, idOfHost, isModuleHost, labelFor, machineBaseFor, routeOf } from '@/shared/moduleAddress.ts'
-import { FRAME_REASON, IDENTIFY_REASON, KEEP_MS, ModuleProxy, moduleSockets, type ProxyTarget, type SocketData } from '../server/moduleProxy.ts'
+import { FRAME_REASON, IDENTIFY_REASON, KEEP_MS, ModuleProxy, moduleSockets, type ProxyTarget, type SocketData } from '../server/modules/moduleProxy.ts'
 import { reasonNow } from '../server/base/traffic.ts'
-import { addressesOn, moduleAddresses } from '../server/moduleAddresses.ts'
+import { addressesOn, moduleAddresses } from '../server/modules/moduleAddresses.ts'
 import { own, refusal } from '../server/guard.ts'
-import { mintStartToken, Nursery, start } from '../server/launch.ts'
+import { mintStartToken, Nursery, start } from '../server/modules/launch.ts'
 
 /**
  * Modules reached at stable addresses on the host (phase 2): a frame's `<label>.kehikot.localhost`,

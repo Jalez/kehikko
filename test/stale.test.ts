@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { behindCheckout, Staleness, type CheckoutReader } from '../server/stale.ts'
+import { behindCheckout, Staleness, type CheckoutReader } from '../server/modules/stale.ts'
 
 /**
  * Whether a module's server is behind its checkout: from the build identity it

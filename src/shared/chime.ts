@@ -37,7 +37,7 @@ import type { Entry } from './inbox.ts'
  *
  * ## Where it is kept
  *
- * Machine-wide, in the host's settings (`server/chime.ts`, key `inbox-chime`),
+ * Machine-wide, in the host's settings (`server/settings/chime.ts`, key `inbox-chime`),
  * never in the browser and never in a project. Mute (`on`) is a separate
  * switch from the choice of sounds, so muting forgets nothing.
  */

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TrackerRow } from 'kehikot-module-protocol'
 
-import { ensureSettings, settingsRoute } from '../server/agentSettings.ts'
+import { ensureSettings, settingsRoute } from '../server/settings/agentSettings.ts'
 import { open } from '../server/projects/canvases.ts'
 import type { Ran, Runner } from '../server/git/feedback.ts'
 import { Inbox } from '../server/inbox/inbox.ts'

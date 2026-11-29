@@ -5,8 +5,8 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSy
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 
-import { developmentDesk, folderRefused, lookForCheckouts, pointRegistrationAt, readDevelopment, restoreRegistration, type Moved } from '../server/development.ts'
-import type { Official } from '../server/official.ts'
+import { developmentDesk, folderRefused, lookForCheckouts, pointRegistrationAt, readDevelopment, restoreRegistration, type Moved } from '../server/modules/development.ts'
+import type { Official } from '../server/modules/official.ts'
 import { drifted, pathSaid, runsSaid, showsRuns, startedOnSaid, summaryLines, summarySaid, SUMMARY_LINE_MAX } from '../src/shared/development.ts'
 import { noticeEntry } from '../src/shared/inbox.ts'
 

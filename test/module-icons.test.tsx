@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import listed from '../modules.json'
 import { namedByLists } from '../server/projects/known.ts'
-import { readOfficial } from '../server/official.ts'
+import { readOfficial } from '../server/modules/official.ts'
 import { BRAND_MARKS } from '../src/canvas/brandMarks.ts'
 import { KEHIKOT_ITSELF, LUCIDE_DRAWN, ModuleIcon, iconOfModule, setListedIcons, setRegisteredIcons } from '../src/canvas/ModuleIcon.tsx'
 import { ModuleList } from '../src/canvas/Modules.tsx'

@@ -15,7 +15,7 @@ import {
   serverName,
   type Door,
   type Runner,
-} from '../server/register.ts'
+} from '../server/agents/register.ts'
 
 /**
  * The press that writes to somebody's agent configuration.

@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 
-import { editWhatsNew, ensureWhatsNew, installedModule, positionOf, readWhatsNew } from '../server/whatsNew.ts'
+import { editWhatsNew, ensureWhatsNew, installedModule, positionOf, readWhatsNew } from '../server/settings/whatsNew.ts'
 import {
   ackFor,
   acknowledged,

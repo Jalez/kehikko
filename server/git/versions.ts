@@ -15,8 +15,8 @@ import { because, noteHit } from '../base/traffic.ts'
  * list is sorted newest first and an unsortable name has no place in it.
  *
  * "Latest" is not a tag. It is the module's own checkout, running exactly as it
- * did before versions existed — see `server/versionRuns.ts` for how a tag is
- * run beside it, and `server/pins.ts` for how a container is pointed at one.
+ * did before versions existed — see `server/modules/versionRuns.ts` for how a tag is
+ * run beside it, and `server/modules/pins.ts` for how a container is pointed at one.
  *
  * ## How the list is read
  *

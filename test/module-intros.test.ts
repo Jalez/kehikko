@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { moduleIntros, releaseCommit } from '../server/moduleIntros.ts'
+import { moduleIntros, releaseCommit } from '../server/modules/moduleIntros.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
 import type { Ran } from '../server/git/versions.ts'
 

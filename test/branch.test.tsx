@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { BranchMark } from '../src/canvas/Branch.tsx'
 import { TooltipProvider } from '../src/components/ui/tooltip.tsx'
 import { offMain, sourceHint, type Source } from '../src/shared/source.ts'
-import { sourceOf } from '../server/source.ts'
+import { sourceOf } from '../server/modules/source.ts'
 
 /** Which branch a module runs from, and when the header marks it. */
 

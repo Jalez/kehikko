@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { FramedModule } from '../server/discover.ts'
+import type { FramedModule } from '../server/modules/discover.ts'
 import type { Ran, Runner } from '../server/git/feedback.ts'
-import type { Official } from '../server/official.ts'
-import { composeProposal, proposalDesk, titleFor } from '../server/proposals.ts'
+import type { Official } from '../server/modules/official.ts'
+import { composeProposal, proposalDesk, titleFor } from '../server/modules/proposals.ts'
 
 /*
  * Proposing a module for the official list — against a fake runner, because
