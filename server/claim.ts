@@ -25,7 +25,7 @@
  * earlier, and a shell that treated that as an error would print a stack trace
  * at a person who did nothing wrong.
  */
-import { claimPair, PREFERRED_API, type Occupant } from './ports.ts'
+import { claimPair, PREFERRED_API, type Occupant } from './modules/ports.ts'
 
 /** How long to wait for an answer before deciding nothing is there. */
 const ASK_MS = 700

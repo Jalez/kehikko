@@ -22,7 +22,7 @@ import { openUpdates } from '@/host/updates.ts'
  * that ran programs because a canvas loaded would be a host that runs programs;
  * the whole argument for a host being allowed to start anything is that someone
  * pressed a button while reading a sentence about a program that is not
- * running. See the essay in `server/launch.ts`.
+ * running. See the essay in `server/modules/launch.ts`.
  *
  * It also does not claim success. `start` reports whether the module's MANIFEST
  * came back afterwards, not whether a process was created — a script that

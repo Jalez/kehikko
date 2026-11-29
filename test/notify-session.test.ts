@@ -7,17 +7,17 @@ import { LIMITS, SERVER_PASS_PATH, WORK_QUEUE, providerOf } from 'kehikot-module
 import { askHost, forgetMessageHosts, serverPassReply } from 'kehikot-module-protocol/serve'
 
 import { AgentMessages } from '../server/messages/agentMessages.ts'
-import { answer } from '../server/answers.ts'
+import { answer } from '../server/answers/answers.ts'
 import { createCanvas, open, type Canvas } from '../server/projects/canvases.ts'
 import { PLACE_PARAM } from '../server/messages/doorPlaces.ts'
 import { createEpic } from '../server/projects/holdings.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
 import { MessageMutes, MUTED_SAYS } from '../server/messages/messageMutes.ts'
 import { messageDesk, MESSAGE_ROUTE_SAYS } from '../server/messages/messageRoutes.ts'
-import { placeDesk } from '../server/placeRoutes.ts'
+import { placeDesk } from '../server/agents/placeRoutes.ts'
 import { addProject, projectById, type Project } from '../server/projects/projects.ts'
-import { serverAskDesk } from '../server/serverAsk.ts'
-import { providersOf } from '../server/services.ts'
+import { serverAskDesk } from '../server/answers/serverAsk.ts'
+import { providersOf } from '../server/modules/services.ts'
 
 /**
  * Protocol 2.81.0. `messages.notifySession`: a module that watches this computer tells one agent session,

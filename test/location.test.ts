@@ -22,11 +22,11 @@ import {
 } from '@/shared/location.ts'
 import { createCanvas, editCanvas, open, type Placement } from '../server/projects/canvases.ts'
 import { own, refusal } from '../server/guard.ts'
-import { headersDesk } from '../server/headers.ts'
+import { headersDesk } from '../server/page/headers.ts'
 import { call, type Door, type Sighting } from '../server/mcp/mcp.ts'
-import { Openness } from '../server/open.ts'
+import { Openness } from '../server/page/open.ts'
 import { addProject } from '../server/projects/projects.ts'
-import { Wakes } from '../server/wake.ts'
+import { Wakes } from '../server/page/wake.ts'
 
 /**
  * `location.set` (protocol 2.13.0): a place in a change's code, held per

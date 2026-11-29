@@ -11,11 +11,11 @@ import { setDisposition } from '../server/projects/dispositions.ts'
 import { createEpic } from '../server/projects/holdings.ts'
 import { keep, syncEvery, syncProject } from '../server/projects/kehikot.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
-import { Openness } from '../server/open.ts'
+import { Openness } from '../server/page/open.ts'
 import { makeUnderRoot, resetMissingSaid, setMissingLog } from '../server/base/projectRoot.ts'
 import { addProject, isMissingProject, isProject, listProjects, projectById, shareKehikot } from '../server/projects/projects.ts'
 import { editTrackers } from '../server/trackers/edit.ts'
-import { Wakes } from '../server/wake.ts'
+import { Wakes } from '../server/page/wake.ts'
 import { MISSING_SAID, MissingMark, MissingProject } from '../src/canvas/MissingProject.tsx'
 
 /**

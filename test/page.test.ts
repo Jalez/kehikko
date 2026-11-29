@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { cacheControl, contentType, servePage } from '../server/page.ts'
+import { cacheControl, contentType, servePage } from '../server/page/page.ts'
 
 /*
  * The page as the desktop app's compiled host serves it. The binary hands over

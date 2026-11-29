@@ -2,7 +2,7 @@ import { arrangedAs, geometryOf, NAMED_WIDTHS, sameGeometry, type ArrangeAsk, ty
 import { COLUMNS } from '../../../src/shared/canvases.ts'
 import { FOLDED_ROWS } from '../../../src/shared/columns.ts'
 import { CANVAS_ROWS, MIN_W } from '../../../src/shared/fit.ts'
-import { ARRANGING_SAID } from '../../arranging.ts'
+import { ARRANGING_SAID } from '../../page/arranging.ts'
 import { editCanvas, type Canvas, type Placement } from '../../projects/canvases.ts'
 import { keep } from '../../projects/kehikot.ts'
 import { MAX_ID, MAX_MODULES, modulesIn } from '../bounds.ts'
@@ -97,7 +97,7 @@ export const arrangeModules = kehikkoTool({
  *    does not belong to is rearranging somebody else's screen.
  *  - **Seen.** Only on a kehikko a page has open, as a fold.
  *  - **Never under the person's hand.** While a page says the person is dragging or resizing on
- *    it, or what they left is not stored yet (`server/arranging.ts`), it is refused.
+ *    it, or what they left is not stored yet (`server/page/arranging.ts`), it is refused.
  *  - **Signed, and undone with one press.** The wake carries every container's place before and
  *    after (`ArrangeNote`); the page marks the containers changed and offers Undo, which puts back
  *    the arrangement before exactly (`undoneTo`).

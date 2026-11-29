@@ -3,10 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { noneRunsSaid, notesBetween, pickNewest, protocolPin, releaseFollower, ASK_AT_MOST_EVERY_MS } from '../server/moduleReleases.ts'
+import { noneRunsSaid, notesBetween, pickNewest, protocolPin, releaseFollower, ASK_AT_MOST_EVERY_MS } from '../server/modules/moduleReleases.ts'
 import { releaseNotesDesk } from '../server/git/releaseNotes.ts'
-import { hasUpdate, readCheckout, update } from '../server/updates.ts'
-import type { Checkout, Place } from '../server/updatePlaces.ts'
+import { hasUpdate, readCheckout, update } from '../server/modules/updates.ts'
+import type { Checkout, Place } from '../server/modules/updatePlaces.ts'
 import { run, tagsFromLsRemote, type Runner, type Tags } from '../server/git/versions.ts'
 import {
   isRelease,

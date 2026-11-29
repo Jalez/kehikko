@@ -6,15 +6,15 @@ import { join, resolve } from 'node:path'
 
 import { skillPath, type ModuleSkill } from 'kehikot-module-protocol'
 
-import { readKeepRunning } from '../server/keepRunning.ts'
-import { claudeSettingsFile, ensureSettings, madeEntries, readSettings, recordMade, settingsRoute, startHook, writeSettings } from '../server/agentSettings.ts'
-import { AgentSync, fingerprintOf, settingsInbox, syncOnce, tidySkills, type ModuleSeen, type SyncDeps } from '../server/agentSync.ts'
+import { readKeepRunning } from '../server/modules/keepRunning.ts'
+import { claudeSettingsFile, ensureSettings, madeEntries, readSettings, recordMade, settingsRoute, startHook, writeSettings } from '../server/settings/agentSettings.ts'
+import { AgentSync, fingerprintOf, settingsInbox, syncOnce, tidySkills, type ModuleSeen, type SyncDeps } from '../server/agents/agentSync.ts'
 import { open } from '../server/projects/canvases.ts'
 import { PAGE_ONLY, refusal, type Own } from '../server/guard.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
 import { addProject } from '../server/projects/projects.ts'
-import type { Runner } from '../server/register.ts'
-import { claudeSkillsDir, isMachineRegistry, MARKER, sha256, thisRegistry } from '../server/skills.ts'
+import type { Runner } from '../server/agents/register.ts'
+import { claudeSkillsDir, isMachineRegistry, MARKER, sha256, thisRegistry } from '../server/agents/skills.ts'
 import {
   DEFAULT_SETTINGS,
   SETTINGS_INBOX_MODULE,

@@ -5,8 +5,8 @@ import { join } from 'node:path'
 
 import { WELL_KNOWN } from 'kehikot-module-protocol'
 
-import { awarenessOf, pointingAt } from '../server/agents.ts'
-import { look } from '../server/discover.ts'
+import { awarenessOf, pointingAt } from '../server/agents/agents.ts'
+import { look } from '../server/modules/discover.ts'
 import { HOST_ID } from '../server/projects/kehikot.ts'
 import {
   addArgs,
@@ -21,7 +21,7 @@ import {
   staleAt,
   type Door,
   type Runner,
-} from '../server/register.ts'
+} from '../server/agents/register.ts'
 import { toolsSaying } from '../src/canvas/HeaderMenus.tsx'
 
 /**

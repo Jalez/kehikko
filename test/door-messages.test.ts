@@ -13,7 +13,7 @@ import { createEpic } from '../server/projects/holdings.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
 import { mcp, TOOL_NAMES, type Door } from '../server/mcp/mcp.ts'
 import { messageDesk } from '../server/messages/messageRoutes.ts'
-import { placeDesk } from '../server/placeRoutes.ts'
+import { placeDesk } from '../server/agents/placeRoutes.ts'
 import { addProject, projectById, type Project } from '../server/projects/projects.ts'
 
 /**

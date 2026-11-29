@@ -7,7 +7,7 @@ import { receiverContext, type ContextFacts } from '../src/host/connectionContex
 import { AUTOMATIC, HOST_NODE, delivered, doorsHanded, readersFor, stepsWithheld, switched, tidy } from '../src/shared/connections.ts'
 import { EventBus } from '../src/host/events.ts'
 import { NOTHING_SAID, passageOn, pointed } from '../src/host/said.ts'
-import { modulesOn, type ModuleAbout } from '../server/placeRoutes.ts'
+import { modulesOn, type ModuleAbout } from '../server/agents/placeRoutes.ts'
 
 /*
  * Each switch kind, ENFORCED: what the host delivers changes, and a module that is switched off from

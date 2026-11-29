@@ -6,15 +6,15 @@ import type { Pressed, Pressing } from '../../src/shared/header.ts'
 import type { SettingsAnswer, SettingsListed } from '../../src/shared/moduleSettings.ts'
 import type { StorageReport } from '../../src/shared/storage.ts'
 import type { AgentMessages } from '../messages/agentMessages.ts'
-import type { TrackerDoor } from '../answers.ts'
+import type { TrackerDoor } from '../answers/answers.ts'
 import type { DoorMessageDeps } from '../messages/doorMessages.ts'
 import type { Here, Looking, Unrecorded } from '../messages/doorPlaces.ts'
-import type { Came } from '../headers.ts'
+import type { Came } from '../page/headers.ts'
 import type { Inbox } from '../inbox/inbox.ts'
-import type { WhichKehikko } from '../open.ts'
-import type { Pinned, VersionListing } from '../pins.ts'
+import type { WhichKehikko } from '../page/open.ts'
+import type { Pinned, VersionListing } from '../modules/pins.ts'
 import type { Project } from '../projects/projects.ts'
-import type { ArrangeNote, FoldNote } from '../wake.ts'
+import type { ArrangeNote, FoldNote } from '../page/wake.ts'
 
 /**
  * What the host's own door is handed, and what a tool answers.
@@ -91,7 +91,7 @@ export interface Door {
   wake(kehikko: number, folded?: FoldNote, arranged?: ArrangeNote): void
   /**
    * Whether the person has a hand in this kehikko's arrangement right now — a drag or a resize, or
-   * what it left not yet stored (`server/arranging.ts`). `arrange_modules` is refused while it does.
+   * what it left not yet stored (`server/page/arranging.ts`). `arrange_modules` is refused while it does.
    * Absent: nobody is known to be arranging.
    */
   arranging?(kehikko: number): boolean
@@ -188,7 +188,7 @@ export interface Door {
   storage?(fresh: boolean): Promise<StorageReport>
   /**
    * Modules' settings (protocol 2.15.0), for `module_settings`: READ only. A change is the
-   * module's, at its own door; nothing here changes one. See `server/moduleSettings.ts`.
+   * module's, at its own door; nothing here changes one. See `server/modules/moduleSettings.ts`.
    */
   moduleSettings?: {
     list(): Promise<readonly SettingsListed[]>

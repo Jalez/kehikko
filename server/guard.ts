@@ -1,4 +1,4 @@
-import { ADOPT_ROUTES } from './adoptRoutes.ts'
+import { ADOPT_ROUTES } from './agents/adoptRoutes.ts'
 import { ROUTE_TABLES } from './routeTables.ts'
 import { pageOnlyPaths } from './base/routes.ts'
 

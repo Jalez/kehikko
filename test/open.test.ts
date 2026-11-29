@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { nextConnection, Openness, STALE_MS } from '../server/open.ts'
+import { nextConnection, Openness, STALE_MS } from '../server/page/open.ts'
 
 /**
  * Which kehikko is open, which the server only knows because pages say so.

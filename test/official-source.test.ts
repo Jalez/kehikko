@@ -3,9 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { installDesk } from '../server/installs.ts'
+import { installDesk } from '../server/modules/installs.ts'
 import { officialListFile } from '../server/base/machineDirs.ts'
-import { meetsProtocol, OFFICIAL, readOfficial, type Official } from '../server/official.ts'
+import { meetsProtocol, OFFICIAL, readOfficial, type Official } from '../server/modules/official.ts'
 import {
   listUrl,
   MAX_BYTES,
@@ -16,7 +16,7 @@ import {
   readFetched,
   REFRESH_EVERY_MS,
   RETRY_AFTER_MS,
-} from '../server/officialSource.ts'
+} from '../server/modules/officialSource.ts'
 import type { Ran, Runner } from '../server/git/versions.ts'
 import { BUILT_IN_LAYOUTS, readBuiltInLayouts } from '../src/shared/layouts.ts'
 import { staleLine } from '../src/host/official.ts'

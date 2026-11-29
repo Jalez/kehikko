@@ -9,7 +9,7 @@ import { AUTO_UPDATES_ANNOUNCED, AUTO_UPDATES_NOTE, isMajor } from './autoUpdate
  *
  * ## What is remembered
  *
- * Machine level, one row of `settings` in `frame.sqlite` (`server/whatsNew.ts`):
+ * Machine level, one row of `settings` in `frame.sqlite` (`server/settings/whatsNew.ts`):
  * the app version and each installed module's position (the release its copy
  * is on, or the commit of a copy that follows `main`) the person last
  * ACKNOWLEDGED, and whether they want the dialog after updates at all. Never

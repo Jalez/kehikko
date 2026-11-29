@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createServer, type Socket } from 'node:net'
 
-import { SETTLED_AFTER_MS, Tethers, type Connect } from '../server/tether.ts'
+import { SETTLED_AFTER_MS, Tethers, type Connect } from '../server/modules/tether.ts'
 
 /**
  * A held connection to a module the host did not start: its closing is heard,

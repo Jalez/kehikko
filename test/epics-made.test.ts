@@ -9,9 +9,9 @@ import { EPIC_SLUG } from 'kehikot-module-protocol'
 import { createCanvas, editCanvas, listCanvases, open, readSubject, setSubject } from '../server/projects/canvases.ts'
 import { createEpic, deleteEpic, listEpics } from '../server/projects/holdings.ts'
 import { call, mcp, type Door, type Sighting } from '../server/mcp/mcp.ts'
-import { Openness } from '../server/open.ts'
+import { Openness } from '../server/page/open.ts'
 import { addProject } from '../server/projects/projects.ts'
-import { Wakes, type News } from '../server/wake.ts'
+import { Wakes, type News } from '../server/page/wake.ts'
 import { offerOfCreate, slugFrom } from '../src/shared/epics.ts'
 
 /*

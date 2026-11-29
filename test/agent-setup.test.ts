@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { AGENT_SETUP_KEYS, agentSetupSettings, settingsValues } from 'kehikot-module-protocol'
 
-import { ensureSettings, readSettings, writeSettings } from '../server/agentSettings.ts'
-import { carriedValues, holderOf, isSetupKey, refreshChoice, WRITES_FOR, type SetupDeps } from '../server/agentSetup.ts'
+import { ensureSettings, readSettings, writeSettings } from '../server/settings/agentSettings.ts'
+import { carriedValues, holderOf, isSetupKey, refreshChoice, WRITES_FOR, type SetupDeps } from '../server/settings/agentSetup.ts'
 import { active, automatic, carriedChoice, DEFAULT_SETTINGS, type AgentSettings } from '../src/shared/agentSettings.ts'
 
 /*

@@ -42,7 +42,7 @@
 #
 # The one build that does exist is the desktop app's: `bun run build:sidecar`
 # compiles the host into a single binary with the page embedded in it (see
-# `dev/build-sidecar.ts` and `server/page.ts`). The built page lives only inside
+# `dev/build-sidecar.ts` and `server/page/page.ts`). The built page lives only inside
 # that binary — it is built to a temporary directory and removed — so nothing
 # here can find one, and this script never serves it.
 set -eu
@@ -275,7 +275,7 @@ trap 'kill $API 2>/dev/null' EXIT
 #
 # ## The half of the host that could die alone
 #
-# `server/ports.ts` already has a word for an API answering with no page behind
+# `server/modules/ports.ts` already has a word for an API answering with no page behind
 # it — `half` — and an essay about the white screen it caused. This is the
 # MIRROR of that state, it is the one people actually meet, and until now
 # nothing in this script had noticed it was possible.

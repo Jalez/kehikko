@@ -329,7 +329,7 @@ export function agentPressable(items: readonly HeaderItem[]): string[] {
  * Why an agent's press is refused, or `null` when it may be sent.
  *
  * The same answer on both sides of the wire: the host's server asks it of the
- * declaration the page posted (`server/headers.ts`), and the page asks it
+ * declaration the page posted (`server/page/headers.ts`), and the page asks it
  * again of what the frame last declared, which is the only copy a module
  * itself wrote. Every sentence names what exists, so the next call is the
  * right one.

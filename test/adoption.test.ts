@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import { HOST_CALLER, SERVICE_CALLER_HEADER, SERVICE_PASS_HEADER, type ServiceProvider, type TrackerRow } from 'kehikot-module-protocol'
 import { mintServerPass } from 'kehikot-module-protocol/serve'
 
-import { Adoption, type AdoptionDeps } from '../server/adoption.ts'
-import { AGENT_PROMPT_MOST } from '../server/agentSession.ts'
-import { adoptRoutes, ADOPT_ROUTES } from '../server/adoptRoutes.ts'
+import { Adoption, type AdoptionDeps } from '../server/agents/adoption.ts'
+import { AGENT_PROMPT_MOST } from '../server/agents/agentSession.ts'
+import { adoptRoutes, ADOPT_ROUTES } from '../server/agents/adoptRoutes.ts'
 import { open } from '../server/projects/canvases.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
 import { editEpicRef, readParts } from '../server/projects/holdings.ts'
@@ -368,7 +368,7 @@ describe('adopting, bringing along, Undo and untrack', () => {
     })
 
     test('an agent that does not answer is given up on within the start limit, in words', async () => {
-      const { startAgentSession } = await import('../server/agentSession.ts')
+      const { startAgentSession } = await import('../server/agents/agentSession.ts')
       const f = fakes([], { agent: true, start: 'hang' })
       const got = await startAgentSession({ providers: f.providers, originOf: async () => 'http://127.0.0.1:9999', fetch: f.fetch }, { module: 'kehikot.agent', root, prompt: 'p', title: 't', ms: 100 })
       expect(got).toEqual({ ok: false, why: 'Agent didn’t start a session: it did not answer within 0 s.' })

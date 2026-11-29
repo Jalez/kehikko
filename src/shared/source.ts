@@ -1,6 +1,6 @@
 /**
  * Which folder and branch a module is running from, as the container's header
- * shows it. Read by `server/source.ts`; pure here, so the page and the tests
+ * shows it. Read by `server/modules/source.ts`; pure here, so the page and the tests
  * share one rule for when it is worth a person's attention.
  *
  * The app runs every module from its installed copy, which is checked out at a

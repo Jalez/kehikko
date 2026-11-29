@@ -210,7 +210,7 @@ export function arrangedAs<T extends Wished>(placements: readonly T[], asks: rea
  * The note a wake carries, and the mark the page keeps
  * ------------------------------------------------------------------ */
 
-/** What travels with a wake when an agent arranged a kehikko — `ArrangeNote` in `server/wake.ts`. */
+/** What travels with a wake when an agent arranged a kehikko — `ArrangeNote` in `server/page/wake.ts`. */
 export interface ArrangeNote {
   by: string
   /** The containers the agent asked about and that changed. */

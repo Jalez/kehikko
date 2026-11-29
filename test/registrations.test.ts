@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { idOfFile, isLoopback, parseRegistrationBody, readRegistration, readRegistrations } from '../server/registrations.ts'
+import { idOfFile, isLoopback, parseRegistrationBody, readRegistration, readRegistrations } from '../server/modules/registrations.ts'
 
 /**
  * How the host finds anything at all.

@@ -4,12 +4,12 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { aim, anywayDesk, armedSentence, Arms, ARMED_FOR_MS, keptSentence, stopAnyway, type AnywayWorld, type Came } from '../server/anyway.ts'
+import { aim, anywayDesk, armedSentence, Arms, ARMED_FOR_MS, keptSentence, stopAnyway, type AnywayWorld, type Came } from '../server/modules/anyway.ts'
 import { own, refusal } from '../server/guard.ts'
-import { Nursery, TERM_GRACE_MS, type Runnable, type Startable } from '../server/launch.ts'
+import { Nursery, TERM_GRACE_MS, type Runnable, type Startable } from '../server/modules/launch.ts'
 import { mcp } from '../server/mcp/mcp.ts'
-import type { Registration } from '../server/registrations.ts'
-import type { Processes } from '../server/takeover.ts'
+import type { Registration } from '../server/modules/registrations.ts'
+import type { Processes } from '../server/modules/takeover.ts'
 
 /**
  * "Restart anyway": a module whose registration says to keep it, restarted

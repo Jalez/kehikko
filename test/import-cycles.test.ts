@@ -13,7 +13,7 @@ import { cyclesOf, graphOf, importsOf, named, sources } from './importGraph.ts'
  * Type imports count, and so do dynamic ones. Neither is part of the load order, but a ring of them
  * is still files that can only be read, moved or tested together, and one `type` taken off is a ring
  * that loads. The shapes both sides needed have files of their own too (`canvas/containerProps.ts`,
- * `server/updatePlaces.ts`, `server/trackers/stored.ts`).
+ * `server/modules/updatePlaces.ts`, `server/trackers/stored.ts`).
  */
 
 describe('import cycles', () => {

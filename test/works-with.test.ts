@@ -10,7 +10,7 @@ import {
   appTagsFromLsRemote,
   REFRESH_EVERY_MS,
   RETRY_AFTER_MS,
-} from '../server/appProtocols.ts'
+} from '../server/modules/appProtocols.ts'
 import type { Runner } from '../server/git/versions.ts'
 import { appVersionsIn, firstAppWith, installRefusedSaid, needsAppSaid, needsNewerKehikotSaid, protocolDetailSaid, needsKehikotSaid, protocolSaid, satisfies, withRunningHost, worksWith, worksWithDetail, worksWithSaid, type AppProtocol } from '../src/shared/worksWith.ts'
 

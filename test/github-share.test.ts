@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 
-import { settingsRoute } from '../server/agentSettings.ts'
+import { settingsRoute } from '../server/settings/agentSettings.ts'
 import { decide, floorOf, SHARE, shareOf, type Limit, type Spend } from '../server/git/githubAccount.ts'
 import { readGithubShare, writeGithubShare } from '../server/git/githubShare.ts'
 import { OPEN_EVENT, SETTINGS_TARGETS, settingsLinkOf } from '../src/shared/agentSettings.ts'

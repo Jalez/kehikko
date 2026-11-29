@@ -16,8 +16,8 @@ import {
   stableEntry,
   versionSlug,
 } from '@/shared/moduleAddress.ts'
-import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type ClientSocket, type ProxyTarget, type SocketData } from '../server/moduleProxy.ts'
-import { moduleAddresses } from '../server/moduleAddresses.ts'
+import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type ClientSocket, type ProxyTarget, type SocketData } from '../server/modules/moduleProxy.ts'
+import { moduleAddresses } from '../server/modules/moduleAddresses.ts'
 import { own, PAGE_ONLY, refusal } from '../server/guard.ts'
 
 /** Phase 3: pinned versions' addresses, agents' doors, the page's self-check, and bounded sockets. */

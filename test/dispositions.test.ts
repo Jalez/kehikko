@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { LIMITS } from 'kehikot-module-protocol'
 
-import { answer } from '../server/answers.ts'
+import { answer } from '../server/answers/answers.ts'
 import { createCanvas, open } from '../server/projects/canvases.ts'
 import { dispositionsFile, marksOf, readDispositions, setDisposition } from '../server/projects/dispositions.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
-import { Openness } from '../server/open.ts'
+import { Openness } from '../server/page/open.ts'
 import { addProject } from '../server/projects/projects.ts'
-import { Wakes, type News } from '../server/wake.ts'
+import { Wakes, type News } from '../server/page/wake.ts'
 import { toWireContext } from '../src/host/context.ts'
 
 /**

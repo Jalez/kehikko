@@ -227,7 +227,7 @@ export function keptNote(name: string): string {
  * The sentence for a module that was updated and that this host could not
  * restart. "May", because the host cannot see which code a running process
  * holds: a module whose Vite restarts in-process on a config change is on the new code with the same pid, and one whose dependencies
- * moved is not. A build identity settles it — see `server/stale.ts`.
+ * moved is not. A build identity settles it — see `server/modules/stale.ts`.
  */
 export function staleNote(why: string): string {
   return `Updated, but it wasn't restarted, so it may still be the old version: ${why}`

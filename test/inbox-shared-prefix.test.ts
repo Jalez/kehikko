@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 
-import { ADOPT_ROUTES } from '../server/adoptRoutes.ts'
+import { ADOPT_ROUTES } from '../server/agents/adoptRoutes.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
 import { INBOX_POSTS, inboxDesk } from '../server/inbox/inboxRoutes.ts'
 

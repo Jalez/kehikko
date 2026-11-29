@@ -18,7 +18,7 @@ import {
   syncSkill,
   type SkillsOf,
   everywhereFor,
-} from '../server/skills.ts'
+} from '../server/agents/skills.ts'
 import { lineDiff, pressFor, removable, skillsSaying, whyNot, type SkillRow } from '../src/shared/skills.ts'
 
 /** A module's Claude Code skills (protocol 2.5.0): read, installed, updated and removed in a scratch CLAUDE_CONFIG. */

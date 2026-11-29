@@ -18,8 +18,8 @@ import {
   skillsForSession,
 } from '../server/projects/kehikkoSkills.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
-import { Openness } from '../server/open.ts'
-import { placeDesk } from '../server/placeRoutes.ts'
+import { Openness } from '../server/page/open.ts'
+import { placeDesk } from '../server/agents/placeRoutes.ts'
 import { addProject, projectById, type Project } from '../server/projects/projects.ts'
 import { draftIssue, previewOf, slugOf } from '../src/host/kehikkoSkills.ts'
 

@@ -4,12 +4,12 @@ import { LOADED_SOMEWHERE } from './providers.ts'
 
 /**
  * The words and the pure parts of the Skills window (protocol 2.5.0), shared by
- * the page (`src/canvas/Skills.tsx`) and the server (`server/skills.ts`).
+ * the page (`src/canvas/Skills.tsx`) and the server (`server/agents/skills.ts`).
  */
 
 /**
  * Kehikot's own skills: offered by the host itself, not a module
- * (`server/ownSkills.ts` serves them). Filed under the host's id, which is
+ * (`server/agents/ownSkills.ts` serves them). Filed under the host's id, which is
  * `HOST_ID` in `server/projects/kehikot.ts`, so the Settings sync, the Skills window and
  * the markers treat them as the host's like any module's are the module's.
  */

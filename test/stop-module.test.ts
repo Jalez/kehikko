@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { PAGE_ONLY } from '../server/guard.ts'
-import { Nursery, start, startable, type Runnable } from '../server/launch.ts'
-import { toStart, toWarm, type Standing } from '../server/lifecycle.ts'
-import { StoppedByPerson, STARTED_OUTSIDE, stopModuleDesk } from '../server/stopModule.ts'
-import type { Registration } from '../server/registrations.ts'
+import { Nursery, start, startable, type Runnable } from '../server/modules/launch.ts'
+import { toStart, toWarm, type Standing } from '../server/modules/lifecycle.ts'
+import { StoppedByPerson, STARTED_OUTSIDE, stopModuleDesk } from '../server/modules/stopModule.ts'
+import type { Registration } from '../server/modules/registrations.ts'
 
 /*
  * "Stop" on a module's row: the held child, by its handle, and nothing else; refused for a module
@@ -171,7 +171,7 @@ describe('what a person stopped stays stopped', () => {
     expect(supervisor).toContain('failed: failures.has(presence.id) || stoppedByPerson.has(presence.id)')
     expect(supervisor).toMatch(/\n  begin\(id: string(?:, why = [^)]*)?\): void \{[\s\S]*?if \(stoppedByPerson\.has\(id\)\) return/)
     /* Start is `POST /host/start` in the modules desk, handed this host's own record. */
-    const modules = readFileSync(join(import.meta.dir, '../server/moduleRoutes.ts'), 'utf8')
+    const modules = readFileSync(join(import.meta.dir, '../server/modules/moduleRoutes.ts'), 'utf8')
     expect(modules).toContain('stoppedByPerson.pressed(named)')
     expect(source).toMatch(/moduleDesk\(\{[\s\S]*?\bstoppedByPerson,[\s\S]*?\}\)/)
     expect(source).toContain('stoppedByPerson.pressed(id)')

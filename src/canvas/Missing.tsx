@@ -67,7 +67,7 @@ export function Missing({ id, onRemove }: { id: string; onRemove(): void }) {
 }
 
 /**
- * A container for a module the person uninstalled on this computer (`server/uninstall.ts`): "Module
+ * A container for a module the person uninstalled on this computer (`server/modules/uninstall.ts`): "Module
  * removed", never a broken frame. The placement stays, for the reason `Missing` gives — the
  * arrangement travels with the project — and the two decisions left are the person's: Reinstall
  * (from the list it came from: `reinstallModule`), or Remove container. Same header shape as a

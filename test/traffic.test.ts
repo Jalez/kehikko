@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test'
 
 import { LIMITS, SERVER_ASK_PATH, TRAFFIC_REDACTED, trafficReadResult } from 'kehikot-module-protocol'
 
-import { answer, type Grants } from '../server/answers.ts'
+import { answer, type Grants } from '../server/answers/answers.ts'
 import { githubGateway } from '../server/git/github.ts'
-import { serverAskDesk } from '../server/serverAsk.ts'
+import { serverAskDesk } from '../server/answers/serverAsk.ts'
 import {
   because,
   noteFree,

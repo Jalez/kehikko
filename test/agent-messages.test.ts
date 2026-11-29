@@ -7,7 +7,7 @@ import { LIMITS, MESSAGES_HEAD, SERVER_ASK_PATH, SERVER_PASS_PATH, sessionNotes,
 import { answerMessageTool, askHost, forgetMessageHosts, messageToolsFor, serverPassReply } from 'kehikot-module-protocol/serve'
 
 import { AgentMessages, isFor, sessionIdOf } from '../server/messages/agentMessages.ts'
-import { answer } from '../server/answers.ts'
+import { answer } from '../server/answers/answers.ts'
 import { createCanvas, open, type Canvas } from '../server/projects/canvases.ts'
 import { PLACE_PARAM } from '../server/messages/doorPlaces.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
@@ -15,9 +15,9 @@ import { createEpic } from '../server/projects/holdings.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
 import { messagingWords } from '../server/mcp/mcp.ts'
 import { messageDesk, MESSAGE_ROUTE_SAYS } from '../server/messages/messageRoutes.ts'
-import { placeDesk } from '../server/placeRoutes.ts'
+import { placeDesk } from '../server/agents/placeRoutes.ts'
 import { addProject, projectById, type Project } from '../server/projects/projects.ts'
-import { serverAskDesk } from '../server/serverAsk.ts'
+import { serverAskDesk } from '../server/answers/serverAsk.ts'
 
 /**
  * Messages between agent sessions (protocol 2.41.0): the host keeps them per

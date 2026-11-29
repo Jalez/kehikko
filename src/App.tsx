@@ -154,7 +154,7 @@ const QUIET_BETWEEN_SWEEPS_MS = 3000
  * `look` is deliberately tied to attention — see the essay on the focus sweep
  * below — because a sweep is N requests to N programs and paying for it while
  * nobody is looking is paying for nothing. This is the one case that rule gets
- * wrong, and it is wrong for the reason `server/wake.ts` was written about: the
+ * wrong, and it is wrong for the reason `server/page/wake.ts` was written about: the
  * moment worth catching is a person SITTING and WATCHING while something
  * changes underneath them. `run.sh` now starts the API again a second or two
  * after it dies, and without this the canvas would go on saying the server is
@@ -708,10 +708,10 @@ export function App() {
    * Look again once, if the host has said nothing for a long while about something it said was
    * moving.
    *
-   * The host starts a module when a kehikko that has it is opened — see `server/lifecycle.ts` —
+   * The host starts a module when a kehikko that has it is opened — see `server/modules/lifecycle.ts` —
    * and tells this page when it is up, or that it gave up waiting, with the reading
    * (`untilAnswered` in `server/server.ts`); an update, a restart and a pinned version being
-   * prepared are told at every step (`server/wake.ts`). So nothing here polls while modules start.
+   * prepared are told at every step (`server/page/wake.ts`). So nothing here polls while modules start.
    * It used to: a look every 1.5 s while anything said "starting", and every 2 s while a version
    * was being prepared, each look asking every module not answering yet — 33 reads of
    * `/host/modules` in 9.1 s after the app started, on the person's Monitor. What is left is one
@@ -2495,7 +2495,7 @@ export function App() {
     trouble: setTrouble,
   })
 
-  /** What each pinned container is doing, by `<kehikko>|<module>`. See `server/pins.ts`. */
+  /** What each pinned container is doing, by `<kehikko>|<module>`. See `server/modules/pins.ts`. */
   const pinViews = useMemo(() => {
     const map = new Map<string, PinView>()
     for (const pin of registry?.pins ?? []) map.set(`${pin.kehikko}|${pin.module}`, pin)
@@ -2990,7 +2990,7 @@ export function App() {
         }}
         /* The host's own door. The id the server answers for it comes from
            the sweep — `registry.host.id` — so the page never spells the host's
-           name itself; see `hostDoor` in `server/register.ts`. */
+           name itself; see `hostDoor` in `server/agents/register.ts`. */
         onTools={() => {
           if (registry?.host) openTools(registry.host.id)
         }}

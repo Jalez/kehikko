@@ -9,7 +9,7 @@ import { forgetRead } from './hostRead.ts'
 
 /**
  * Whether the host and its modules are behind GitHub — the page's side of
- * `server/updates.ts`, which has the rules. Every call takes a signal, because
+ * `server/modules/updates.ts`, which has the rules. Every call takes a signal, because
  * the panel's Cancel is a real cancel: closing the request stops the git the
  * server was running for it.
  */
@@ -108,7 +108,7 @@ const readingSchema = z.union([checkoutSchema, unreadableSchema])
 export type Checkout = z.infer<typeof checkoutSchema>
 export type Reading = z.infer<typeof readingSchema>
 
-/** How many containers pin a module to a version, and which versions. See `pinSummary` in `server/pins.ts`. */
+/** How many containers pin a module to a version, and which versions. See `pinSummary` in `server/modules/pins.ts`. */
 export interface PinCount {
   containers: number
   versions: string[]
@@ -127,7 +127,7 @@ export interface Check {
   stale: Record<string, string>
   /** Modules whose own build identity says their server is behind their checkout, with the sentence. Empty from an older host. */
   older: Record<string, string>
-  /** What each waiting update would do to its running module — `previewUpdate` in `server/restart.ts`. */
+  /** What each waiting update would do to its running module — `previewUpdate` in `server/modules/restart.ts`. */
   previews: Record<string, Preview>
   /** Running modules whose registration says to keep them: an ordinary restart of one is refused. Empty from an older host. */
   kept: string[]
@@ -155,7 +155,7 @@ export function isCheckout(reading: Reading): reading is Checkout {
 /**
  * Read every checkout; `fetch` asks GitHub first, which is the slow part. `quiet`: the automatic
  * check, which only compares each remote with what was fetched and fetches no checkout somebody
- * edits (`readCheckout` in `server/updates.ts`); Check now leaves it out.
+ * edits (`readCheckout` in `server/modules/updates.ts`); Check now leaves it out.
  */
 export async function fetchUpdates(fetch: boolean, signal?: AbortSignal, app?: string | null, quiet = false): Promise<Check> {
   /* `app` is the running app's version: when it is newer than the newest app the host has read the tags of, the host reads them again. */
@@ -404,7 +404,7 @@ export interface Armed {
 /**
  * The first press of "Restart anyway", on a module whose registration says to
  * keep it: the server names the process it would stop and stops nothing — see
- * `server/anyway.ts`. A refusal is its sentence.
+ * `server/modules/anyway.ts`. A refusal is its sentence.
  */
 export async function armRestartAnyway(id: string): Promise<{ armed: Armed } | NotRestarted> {
   const response = await fetch('/host/restart-anyway', {
@@ -443,7 +443,7 @@ export async function requestRestart(): Promise<string | null> {
 /**
  * Whether a checkout has something for an update to do: a newer release for an
  * installed copy that runs releases, new commits on its branch for anything
- * else. The same rule as `hasUpdate` in `server/updates.ts`.
+ * else. The same rule as `hasUpdate` in `server/modules/updates.ts`.
  */
 export function hasUpdate(one: Pick<Checkout, 'behind' | 'release'>): boolean {
   return one.release && one.release.follows !== 'main' ? one.release.target !== null : one.behind > 0

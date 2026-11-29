@@ -9,18 +9,18 @@ import { APPEARANCE_TARGET, type AppearanceAnswer } from './appearance.ts'
 /**
  * Whether the person's agent program uses every module's tools and skills in conversations started
  * outside Kehikot too: the words and the pure parts, shared by the page (`src/canvas/Settings.tsx`)
- * and the server (`server/agentSettings.ts`, `server/agentSetup.ts`, `server/agentSync.ts`).
+ * and the server (`server/settings/agentSettings.ts`, `server/settings/agentSetup.ts`, `server/agents/agentSync.ts`).
  *
  * ## Who owns the choice
  *
  * The agent module whose program it sets up (protocol 2.91.0, `agent.setup`): it is that module's own
  * machine setting, shown in its settings (its page under Settings › Modules, and its container's window). The host never asks for it. It
  * reads the choice at the module's settings door and keeps a copy here (`AgentSettings`, one row of
- * `frame.sqlite`), which the sync acts on while the module sleeps (`server/agentSetup.ts`).
+ * `frame.sqlite`), which the sync acts on while the module sleeps (`server/settings/agentSetup.ts`).
  *
  * ## Who writes the program's configuration
  *
- * This host (`server/agentSync.ts`, through `register.ts` and `skills.ts`): it runs while modules
+ * This host (`server/agents/agentSync.ts`, through `register.ts` and `skills.ts`): it runs while modules
  * sleep, sees modules installed, moved and uninstalled, and a module's Tools and Skills windows write
  * the same configuration through the same code. A setting is a choice the person made, not a default
  * this host made for them: off until they turn it on.
@@ -460,13 +460,13 @@ export interface SettingsAnswer {
   setup?: SetupHolder | null
   /** Tracker notices in the Inbox (`trackerNotices.ts`). Absent from an older host. */
   notices?: NoticeSettings
-  /** "Keep this project's modules running", per project id: a project not listed has `default` (`server/keepRunning.ts`). Absent from an older host. */
+  /** "Keep this project's modules running", per project id: a project not listed has `default` (`server/modules/keepRunning.ts`). Absent from an older host. */
   modules?: { default: boolean; projects: Record<string, boolean> }
-  /** "Keep modules up to date automatically" (`server/autoUpdates.ts`). Absent from an older host. */
+  /** "Keep modules up to date automatically" (`server/modules/autoUpdates.ts`). Absent from an older host. */
   updates?: { auto: boolean }
   /** Kehikot's share of the GitHub limit, a whole percent (`server/git/githubShare.ts`). Absent from an older host. */
   github?: { share: number }
-  /** The Inbox chime (`server/chime.ts`). Absent from an older host. */
+  /** The Inbox chime (`server/settings/chime.ts`). Absent from an older host. */
   chime?: ChimeSettings
   /** "Show notification colour and number" on the bar's Inbox count (`server/inbox/inboxCount.ts`). Absent from an older host. */
   inbox?: { colour: boolean }
@@ -474,6 +474,6 @@ export interface SettingsAnswer {
   picker?: PickerSorts
   /** When each place was last visited (`server/projects/pickerOrder.ts`), read with the settings so the pickers need no request of their own at start-up. Absent from an older host. */
   visits?: Visits
-  /** Settings › Appearance (`server/appearance.ts`), and whether this machine has a row yet. Absent from an older host. */
+  /** Settings › Appearance (`server/settings/appearance.ts`), and whether this machine has a row yet. Absent from an older host. */
   appearance?: AppearanceAnswer
 }

@@ -91,7 +91,7 @@ export function modulesDir(env: Env = process.env): string {
 /**
  * Where module VERSIONS are materialised: one bare mirror per module and one
  * working tree per module and tag, `versions/<module>/repo.git` and
- * `versions/<module>/<tag>/` — see `server/versionRuns.ts`. Machine-level
+ * `versions/<module>/<tag>/` — see `server/modules/versionRuns.ts`. Machine-level
  * because it is program code, not anybody's project data, and because two
  * projects pinned to the same tag run the same tree. `KEHIKOT_VERSIONS_DIR`
  * overrides it (tests, scratch hosts).
@@ -132,7 +132,7 @@ export function pageLogFile(env: Env = process.env, platform: string = process.p
 
 /**
  * Where modules installed from the app are cloned — official ones and the
- * person's own (`myModulesFile`): one checkout per module id, `installed/<id>/` — see `server/installs.ts`. Machine-level for
+ * person's own (`myModulesFile`): one checkout per module id, `installed/<id>/` — see `server/modules/installs.ts`. Machine-level for
  * `versionsDir`'s reason: it is program code, and it must never land in
  * somebody's own working copy. `KEHIKOT_INSTALLS_DIR` overrides it.
  */
@@ -142,7 +142,7 @@ export function installsDir(env: Env = process.env): string {
 
 /**
  * The last official module list this host read from where it is published —
- * see `server/officialSource.ts`. One small file beside the rest: it is what
+ * see `server/modules/officialSource.ts`. One small file beside the rest: it is what
  * the app knows about which modules exist, not anything of a project's, and a
  * host started offline reads it to still offer what it saw before.
  * `KEHIKOT_OFFICIAL_CACHE` overrides it (tests, scratch hosts).
@@ -153,7 +153,7 @@ export function officialListFile(env: Env = process.env): string {
 
 /**
  * Which protocol package each Kehikot app release shipped, as last read from
- * the app tags of the host's repository — see `server/appProtocols.ts`. One
+ * the app tags of the host's repository — see `server/modules/appProtocols.ts`. One
  * small file beside the official list's cache, so a host started offline can
  * still say which Kehikot a module release works with.
  * `KEHIKOT_APP_PROTOCOLS_CACHE` overrides it (tests, scratch hosts).
@@ -164,7 +164,7 @@ export function appProtocolsFile(env: Env = process.env): string {
 
 /**
  * "My modules": the modules this person added from a repository, private or
- * not, that are on no official list — see `server/myModules.ts`. One small
+ * not, that are on no official list — see `server/modules/myModules.ts`. One small
  * file beside the official list's cache. It is this machine's alone: never
  * published, never proposed, never read by another install, and nothing in it
  * leaves the machine. `KEHIKOT_MY_MODULES` overrides it (tests, scratch hosts).
@@ -197,7 +197,7 @@ export function keysDir(env: Env = process.env, platform: string = process.platf
 }
 
 /**
- * The person's own Inbox sounds (`sounds/<id>.<ext>`, `server/chime.ts`): short
+ * The person's own Inbox sounds (`sounds/<id>.<ext>`, `server/settings/chime.ts`): short
  * clips they added for the chime, played on this machine for every project, so
  * they are the machine's and never a project's. Only this host reads or writes
  * them, by id. `KEHIKOT_SOUNDS_DIR` overrides it (tests, scratch hosts).

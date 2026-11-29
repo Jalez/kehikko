@@ -3,8 +3,8 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { Runnable } from '../server/launch.ts'
-import { takeOver, within, type Processes } from '../server/takeover.ts'
+import type { Runnable } from '../server/modules/launch.ts'
+import { takeOver, within, type Processes } from '../server/modules/takeover.ts'
 
 /**
  * Restarting a module the host did not start, and every way that is refused.

@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
-import { CHECK_AT_MOST_EVERY_MS, foundIn, ReleaseWaits, type Found } from '../server/releaseWait.ts'
-import type { Checkout, Place } from '../server/updatePlaces.ts'
+import { CHECK_AT_MOST_EVERY_MS, foundIn, ReleaseWaits, type Found } from '../server/modules/releaseWait.ts'
+import type { Checkout, Place } from '../server/modules/updatePlaces.ts'
 
 /**
  * A module starts first and is checked for a newer release after; what the
  * check finds is put in place only when the module is not running. See
- * `server/releaseWait.ts`.
+ * `server/modules/releaseWait.ts`.
  */
 
 const place: Place = { id: 'kehikot.thing', name: 'Thing', dir: '/nowhere/kehikot.thing' }

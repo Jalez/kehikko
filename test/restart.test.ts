@@ -3,8 +3,8 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { previewUpdate, restartDecision, serverGraph } from '../server/restart.ts'
-import { Staleness } from '../server/stale.ts'
+import { previewUpdate, restartDecision, serverGraph } from '../server/modules/restart.ts'
+import { Staleness } from '../server/modules/stale.ts'
 
 /**
  * Whether an update needs a restart: restart unless every changed file is

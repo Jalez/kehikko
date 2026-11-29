@@ -96,10 +96,10 @@ export const ANSWERED_BY_THE_SERVER = [
      `answer` declines it there. */
   'messages.notifySession',
   /* Protocol 2.81.0: who provides a service here, from the last sweep's
-     manifests and the kehikko's placements. See `server/services.ts`. */
+     manifests and the kehikko's placements. See `server/modules/services.ts`. */
   'services.find',
   /* Protocol 2.85.0: the place a session is filed under, by its own id, from
-     the records the door reads (`placeOfSession` in `server/placeRoutes.ts`).
+     the records the door reads (`placeOfSession` in `server/agents/placeRoutes.ts`).
      A module's SERVER asks it; `answer` declines it from a page. */
   'sessions.placeOf',
   /* Protocol 2.99.0: what became of a task an agent module accepted, from its
@@ -249,7 +249,7 @@ export function assertEveryMethodIsAnswered(): void {
     throw new Error(
       `the protocol names methods this host does not answer: ${missing.join(', ')}. ` +
         'Add each to ANSWERED_BY_THE_SERVER or ANSWERED_BY_THE_VIEW in src/shared/division.ts, ' +
-        'and give it a case in server/answers.ts or src/host/ask.ts.',
+        'and give it a case in server/answers/answers.ts or src/host/ask.ts.',
     )
   }
 }

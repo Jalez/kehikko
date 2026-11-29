@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { PROTOCOL, WELL_KNOWN } from 'kehikot-module-protocol'
 
-import { look } from '../server/discover.ts'
-import type { Registration } from '../server/registrations.ts'
+import { look } from '../server/modules/discover.ts'
+import type { Registration } from '../server/modules/registrations.ts'
 import { Conversation } from '@/host/conversation.ts'
 import { toWireContext } from '@/host/context.ts'
 
@@ -92,7 +92,7 @@ describe('a program that is not running', () => {
        worth more than a taxonomy they cannot. But the lifecycle policy has to
        tell them apart, because starting a module whose port a neighbour has
        taken would spawn a server that cannot bind, once per sweep, forever.
-       See `Presence.reached` and `server/lifecycle.ts`. */
+       See `Presence.reached` and `server/modules/lifecycle.ts`. */
     const refuses = (async () => {
       throw new TypeError('Unable to connect')
     }) as unknown as typeof fetch

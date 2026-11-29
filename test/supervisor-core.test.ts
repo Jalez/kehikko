@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { Presence } from '../server/discover.ts'
-import { Nursery, type Runnable, type Started } from '../server/launch.ts'
+import type { Presence } from '../server/modules/discover.ts'
+import { Nursery, type Runnable, type Started } from '../server/modules/launch.ts'
 import {
   EXIT_BACKOFF_MS,
   EXIT_RESTARTS_MAX,
@@ -10,9 +10,9 @@ import {
   Idleness,
   STARTING_FOR_MS,
   THEIRS_TO_RESTART_MS,
-} from '../server/lifecycle.ts'
-import type { Waited } from '../server/manifests.ts'
-import type { Registration } from '../server/registrations.ts'
+} from '../server/modules/lifecycle.ts'
+import type { Waited } from '../server/modules/manifests.ts'
+import type { Registration } from '../server/modules/registrations.ts'
 import { Processes } from '../server/supervisor/processes.ts'
 import { ModuleStates } from '../server/supervisor/state.ts'
 import { Supervisor, type Seen, type SupervisorDeps } from '../server/supervisor/supervisor.ts'

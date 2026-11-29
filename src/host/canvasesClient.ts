@@ -161,7 +161,7 @@ export function pageId(): string {
  * OUT LOUD to the server anyway — and the difference matters. It is not stored
  * there: it is held in memory, per page, for as long as the process lives, and
  * it exists so that an agent at the host's MCP door can be told which kehikko
- * somebody is looking at instead of guessing. See `server/open.ts`.
+ * somebody is looking at instead of guessing. See `server/page/open.ts`.
  *
  * `null` withdraws, which is what a page sends on its way out.
  *
@@ -171,7 +171,7 @@ export function pageId(): string {
  *
  * It hands back a promise, which it did not need to while only an agent read
  * the report. Now the host also decides which modules to have running from it —
- * see `server/lifecycle.ts` — and the page's next sweep must be the one that
+ * see `server/modules/lifecycle.ts` — and the page's next sweep must be the one that
  * comes AFTER the server knows what is open, or the sweep asks about a kehikko
  * the server has not heard of yet and nothing starts until something else
  * happens to look. The promise resolves whether the report landed or not: a
@@ -210,7 +210,7 @@ export function reportOpen(kehikko: number | null, { again = false }: { again?: 
 
 /**
  * Say that the person started (`true`) or ended (`false`) a drag or a resize on `kehikko`, so no
- * agent's `arrange_modules` lands under their hand (`server/arranging.ts`). Said with `false` only
+ * agent's `arrange_modules` lands under their hand (`server/page/arranging.ts`). Said with `false` only
  * once what the hand left is stored. A failed word is not retried: the host forgets a "started"
  * by itself after a while.
  */
@@ -226,7 +226,7 @@ export function reportArranging(kehikko: number, arranging: boolean): void {
 /**
  * The last report this page made, so one said again on focus, on `pageshow` and by React's
  * StrictMode in development is not sent again. Said anew after `REASSERT_MS`: the server believes
- * a report for half a day (`server/open.ts`), and a page open longer than that says it again.
+ * a report for half a day (`server/page/open.ts`), and a page open longer than that says it again.
  */
 let lastReport: { page: string; kehikko: number | null; at: number; said: Promise<{ started: boolean }> } | null = null
 
@@ -251,30 +251,30 @@ export interface CanvasWatchers {
   looked?: (reading?: RegistryView) => void,
   /**
    * A project's epics are not what this page last read — see `epicsChanged`
-   * in `server/wake.ts`. Given the project's id, so a page standing in a
+   * in `server/page/wake.ts`. Given the project's id, so a page standing in a
    * different one can leave its dropdown alone.
    */
   wrote?: (project: number) => void,
   /**
    * A project's dispositions changed — see `dispositionsChanged` in
-   * `server/wake.ts`. Given the project's id for `wrote`'s reason.
+   * `server/page/wake.ts`. Given the project's id for `wrote`'s reason.
    */
   marked?: (project: number) => void,
   /**
    * A project's tracker reading started or landed a read — see
-   * `trackerChanged` in `server/wake.ts`. The signal comes with the news.
+   * `trackerChanged` in `server/page/wake.ts`. The signal comes with the news.
    */
   read?: (project: number, signal: { at: string | null; refreshing: boolean }) => void,
   /**
    * Material kept for a project's epics changed — see `contentChanged` in
-   * `server/wake.ts`. The list comes with the news, held to the protocol's
+   * `server/page/wake.ts`. The list comes with the news, held to the protocol's
    * shape: a list this page cannot read is news that does not happen.
    */
   rewritten?: (project: number, changes: ContentChange[]) => void,
   /**
    * An agent asked the host's door to press one item of a module's header,
    * and the server picked THIS page to do it — see `press` in
-   * `server/wake.ts`. The one piece of news that is an order rather than a
+   * `server/page/wake.ts`. The one piece of news that is an order rather than a
    * reason to re-read; the page answers it with `answerPress`.
    */
   ordered?: (order: PressOrder) => void,
@@ -286,25 +286,25 @@ export interface CanvasWatchers {
    */
   opened?: (again: boolean) => void,
   /**
-   * A project's inbox changed — see `inboxChanged` in `server/wake.ts`.
+   * A project's inbox changed — see `inboxChanged` in `server/page/wake.ts`.
    * Given the project's id and the revision of the record the news is
    * about; the page re-reads `/host/inbox` unless it already holds that.
    */
   inboxed?: (project: number, rev: number | null) => void,
   /**
    * The list of projects changed — a project was found again where its folder
-   * went. See `projectsChanged` in `server/wake.ts`. Carries nothing.
+   * went. See `projectsChanged` in `server/page/wake.ts`. Carries nothing.
    */
   relisted?: () => void,
   /**
    * An agent asked the host's door to show a web address on a kehikko, and the
-   * server picked THIS page to do it — see `address` in `server/wake.ts`. An
+   * server picked THIS page to do it — see `address` in `server/page/wake.ts`. An
    * order like `ordered`, answered with `answerPress`.
    */
   addressed?: (order: AddressOrder) => void,
   /**
    * An agent asked the host's door to jump the view (`jump`), and the server
-   * picked THIS page, the one on screen — see `jump` in `server/wake.ts`.
+   * picked THIS page, the one on screen — see `jump` in `server/page/wake.ts`.
    * Answered with `answerPress`, with who was told of a step.
    */
   jumped?: (order: JumpOrder) => void,
@@ -314,7 +314,7 @@ export interface CanvasWatchers {
  * Listen for news that something changed under this page, and re-read when it
  * does.
  *
- * The other half of `server/wake.ts`. What arrives is an id, or the bare word
+ * The other half of `server/page/wake.ts`. What arrives is an id, or the bare word
  * `registry`, and nothing else — so the caller re-reads the ordinary way. This
  * stream is deliberately not a second route by which a canvas or a condition
  * can arrive, because a second route is a second shape to keep in step.
@@ -331,7 +331,7 @@ export interface CanvasWatchers {
  *
  * It is not a poll and it does not become one. The page opens no timer, makes
  * no extra request, and hears nothing at all unless the host actually found
- * something out — see `WATCH_EVERY_MS` in `server/lifecycle.ts` for who does
+ * something out — see `WATCH_EVERY_MS` in `server/modules/lifecycle.ts` for who does
  * the finding out and what it costs. What this end contributes is one line: it
  * sweeps, exactly as it would have on focus.
  *
@@ -446,7 +446,7 @@ function heardSignals(wake: Wake, { looked, relisted }: CanvasWatchers): void {
     looked?.(carried === undefined ? undefined : (registryIn(carried) ?? undefined))
   }
   if (wake?.projects === true) relisted?.()
-  /* An automatic module update began, ended or now waits (`server/autoUpdates.ts`): the Updates
+  /* An automatic module update began, ended or now waits (`server/modules/autoUpdates.ts`): the Updates
      menu and What's new read again, each on its own (`onUpdatesChanged`). */
   if (wake?.updates === true) announceUpdatesChanged()
   /* An app restart held behind queued work moved (protocol 2.110.0): the Updates menu reads it again. */
@@ -624,7 +624,7 @@ export function jumpOrderIn(value: unknown, page: string = pageId()): JumpOrder 
  * in — and the host's MCP door is on the server. This is how the door comes
  * to list a container's items in `read_canvas` and to judge a `press_item`
  * before anything is pressed. The whole map every time, like a declaration
- * itself: it replaces what this page said before. See `server/headers.ts`.
+ * itself: it replaces what this page said before. See `server/page/headers.ts`.
  *
  * Failures are swallowed, for `reportOpen`'s reason: a post that did not land
  * costs an agent a refusal it can act on.

@@ -600,7 +600,7 @@ function Host({
     [],
   )
 
-  /* The host updated a module by itself, or began to (`server/autoUpdates.ts`): the notice reads again. */
+  /* The host updated a module by itself, or began to (`server/modules/autoUpdates.ts`): the notice reads again. */
   useEffect(() => onUpdatesChanged(() => void tell.current()), [])
 
   useEffect(

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { createCanvas, editCanvas, listCanvases, open, type Placement } from '../server/projects/canvases.ts'
 import { call, mcp, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import type { Here } from '../server/messages/doorPlaces.ts'
-import { Openness } from '../server/open.ts'
+import { Openness } from '../server/page/open.ts'
 import { addProject, listProjects, type Project } from '../server/projects/projects.ts'
 import { spaceTree } from '../server/projects/spaces.ts'
 

@@ -37,7 +37,7 @@
 
 import { folded, tiledTo, type Wished } from '../shared/columns.ts'
 
-/** What travels with a wake — `FoldNote` in `server/wake.ts`. */
+/** What travels with a wake — `FoldNote` in `server/page/wake.ts`. */
 export interface FoldNote {
   by: string
   fold: string[]

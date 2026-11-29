@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { readMessage, toolsAt, toolsIn } from '../server/tools.ts'
+import { readMessage, toolsAt, toolsIn } from '../server/agents/tools.ts'
 
 /**
  * What a module's MCP door says it offers, and every way that answer goes wrong.

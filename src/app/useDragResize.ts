@@ -15,7 +15,7 @@ const WORTH_GROWING_PX = 12
 export interface DragResizeInputs {
   /** The open kehikko as drawn (`open` in `App.tsx`), or null: what a gesture is measured against. */
   open: { placements: Placement[] } | null
-  /** The kehikko open, for the "arranging" report (`server/arranging.ts`). */
+  /** The kehikko open, for the "arranging" report (`server/page/arranging.ts`). */
   openId: number | null
   /** Change the open canvas (`change` in `App.tsx`): on screen now, written shortly. */
   change: (edit: { placements?: Placement[] }) => void
@@ -274,7 +274,7 @@ export function useDragResize({ open, openId, change, twoRowsFor, rowHeight, row
        once a frame, so a drag costs one measuring pass per painted frame
        and not one per mouse event. */
     onDragStart: (_all, _old, item) => {
-      /* No agent arranges under a hand (`server/arranging.ts`). */
+      /* No agent arranges under a hand (`server/page/arranging.ts`). */
       if (openId !== null) reportArranging(openId, true)
       /* A move is not a resize; whatever a release that changed nothing
          left in `resized` must not be read as this gesture's. */

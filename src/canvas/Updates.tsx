@@ -83,7 +83,7 @@ import { StepList, StepProgress, useJobSteps } from './StepProgress.tsx'
  * ## Who restarts what
  *
  * Updating a module restarts it when that is needed, as part of the update:
- * the server decides from what changed (`server/restart.ts`) and does it, and
+ * the server decides from what changed (`server/modules/restart.ts`) and does it, and
  * the row moves through "Updating…", "Installing what changed…" and
  * "Restarting…" to "Updated and restarted". No row asks for a restart
  * of a module. "Restart to update" is the desktop app's own update and nothing
@@ -104,11 +104,11 @@ import { StepList, StepProgress, useJobSteps } from './StepProgress.tsx'
  * asks the server what it would stop; the row then says that, and what ends
  * with it, in the server's words. The second, on the same button, does it.
  * An arm left alone comes down by itself after `DISARM_ANYWAY_AFTER_MS`, and
- * when the panel closes. `server/anyway.ts` has the rest.
+ * when the panel closes. `server/modules/anyway.ts` has the rest.
  *
  * ## Whether what this app runs is behind GitHub, and catching it up
  *
- * An installed module runs its releases (`server/moduleReleases.ts`), so its
+ * An installed module runs its releases (`server/modules/moduleReleases.ts`), so its
  * row says releases, not commits: "Journeys 1.5.0 → 1.6.0", "up to date ·
  * 1.6.0", "following main · no releases yet" (no release yet: it follows
  * `main` and its row counts commits as before) or "running main ahead of
@@ -127,7 +127,7 @@ import { StepList, StepProgress, useJobSteps } from './StepProgress.tsx'
  * waits, and then shows — in the same panel, which never gives way to a second
  * one — what is behind and what can be done about it. Everything slow in it —
  * the check and each update — can be cancelled, and Cancel closes the request,
- * which stops the git the server was running for it. `server/updates.ts` says
+ * which stops the git the server was running for it. `server/modules/updates.ts` says
  * what a cancel can and cannot undo. Closing the panel cancels a check, but never an
  * update: the server runs that to its end, the header chip says "Updating…"
  * and the reopened panel shows it. Cancel (`POST /host/updates/cancel`) is the only way to stop one.

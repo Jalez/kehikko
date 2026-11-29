@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { leaving, Nursery, TERM_GRACE_MS } from '../server/launch.ts'
+import { leaving, Nursery, TERM_GRACE_MS } from '../server/modules/launch.ts'
 import {
   asleepLine,
   GRACE_MS,
@@ -26,9 +26,9 @@ import {
   THEIRS_TO_RESTART_MS,
   WATCH_EVERY_MS,
   type Standing,
-} from '../server/lifecycle.ts'
-import { look } from '../server/discover.ts'
-import { readRegistration } from '../server/registrations.ts'
+} from '../server/modules/lifecycle.ts'
+import { look } from '../server/modules/discover.ts'
+import { readRegistration } from '../server/modules/registrations.ts'
 
 /**
  * When a module runs and when it does not.

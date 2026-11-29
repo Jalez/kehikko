@@ -6,14 +6,14 @@ import { join } from 'node:path'
 import { SERVER_PASS_PATH } from 'kehikot-module-protocol'
 import { askHost, forgetMessageHosts, serverPassReply } from 'kehikot-module-protocol/serve'
 
-import { answer } from '../server/answers.ts'
+import { answer } from '../server/answers/answers.ts'
 import { createCanvas, open, type Canvas } from '../server/projects/canvases.ts'
 import { PLACE_PARAM } from '../server/messages/doorPlaces.ts'
 import { createEpic } from '../server/projects/holdings.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
-import { placeDesk } from '../server/placeRoutes.ts'
+import { placeDesk } from '../server/agents/placeRoutes.ts'
 import { addProject } from '../server/projects/projects.ts'
-import { serverAskDesk } from '../server/serverAsk.ts'
+import { serverAskDesk } from '../server/answers/serverAsk.ts'
 
 /**
  * Protocol 2.85.0. `sessions.placeOf { session }`: a module's server asks which place an agent session

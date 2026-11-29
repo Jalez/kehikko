@@ -6,7 +6,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { JOURNEYS_FILE, JOURNEYS_MODULE, moduleFile, planOfJourney, stepsOf, journeyIn } from 'kehikot-module-protocol'
 import { readJourneys } from 'kehikot-module-protocol/serve'
 
-import { answer } from '../server/answers.ts'
+import { answer } from '../server/answers/answers.ts'
 import { createEpic, deleteEpic, listEpics, readEpic, readSteps, readStepsSaid, retitleEpic } from '../server/projects/holdings.ts'
 import { epicsDir } from '../server/base/hostData.ts'
 import { allEpicRefs, epicRefs, refsInEpic } from '../server/trackers/reading.ts'
@@ -516,7 +516,7 @@ describe('only one file opens an epic', () => {
       .map((path) => relative(HERE, path))
       .sort()
     /* `spaces.ts` lists the epics (titles and parts) as the top two levels of the tree of spaces. */
-    expect(importing).toEqual(['server/answers.ts', 'server/inbox/inboxText.ts', 'server/mcp/tools/jump.ts', 'server/projects/pinnedPlaces.ts', 'server/projects/spaces.ts', 'server/server.ts', 'server/trackers/reading.ts'])
+    expect(importing).toEqual(['server/answers/answers.ts', 'server/inbox/inboxText.ts', 'server/mcp/tools/jump.ts', 'server/projects/pinnedPlaces.ts', 'server/projects/spaces.ts', 'server/server.ts', 'server/trackers/reading.ts'])
   })
 
   test('and only the reader opens the Journeys module’s file, through the protocol', () => {

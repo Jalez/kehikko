@@ -8,7 +8,7 @@ import { spawnRunner } from '../server/git/feedback.ts'
 import { projectFileTracked } from '../server/base/projectIdentity.ts'
 import { QUIET_ENV } from '../server/base/quietEnv.ts'
 import { inspect, runGit, type UnusedDeps } from '../server/projects/unusedFolders.ts'
-import { readCheckout } from '../server/updates.ts'
+import { readCheckout } from '../server/modules/updates.ts'
 import { run } from '../server/git/versions.ts'
 
 /*

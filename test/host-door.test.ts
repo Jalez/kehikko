@@ -3,9 +3,9 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { agentKnows, awarenessOf, scopeOf } from '../server/agents.ts'
+import { agentKnows, awarenessOf, scopeOf } from '../server/agents/agents.ts'
 import { HOST_ID } from '../server/projects/kehikot.ts'
-import { addArgs, connect, hostDoor, repoint, serverName, type Runner } from '../server/register.ts'
+import { addArgs, connect, hostDoor, repoint, serverName, type Runner } from '../server/agents/register.ts'
 
 /**
  * The host's own door, and the plug on the host's strip that connects it.
@@ -160,7 +160,7 @@ describe('nothing writes to the agent’s configuration except a press', () => {
   })
 
   test('agents.ts can only read: it imports nothing that writes or spawns', () => {
-    const source = readFileSync(join(import.meta.dir, '..', 'server', 'agents.ts'), 'utf8')
+    const source = readFileSync(join(import.meta.dir, '..', 'server', 'agents', 'agents.ts'), 'utf8')
     const imports = source.match(/^import .*$/gm) ?? []
     expect(imports.some((line) => line.includes("from 'node:fs'"))).toBe(true)
     for (const line of imports) {
@@ -175,18 +175,18 @@ describe('nothing writes to the agent’s configuration except a press', () => {
     const dir = join(import.meta.dir, '..', 'server')
     const files = readdirSync(dir, { recursive: true }).map(String).filter((file) => file.endsWith('.ts'))
     expect(files.length).toBeGreaterThan(200)
-    expect(files).toContain('register.ts')
+    expect(files).toContain('agents/register.ts')
     for (const file of files) {
       const source = readFileSync(join(dir, file), 'utf8')
       const spawnsClaude = /spawn\(\s*['"]claude['"]/.test(source)
-      expect(spawnsClaude, `${file} spawns claude`).toBe(file === 'register.ts')
+      expect(spawnsClaude, `${file} spawns claude`).toBe(file === 'agents/register.ts')
     }
   })
 
   test('the server calls a writer from the /host/agent route and from nowhere else', () => {
     const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
     /* `POST /host/agent` is `agent` in the agent desk; the server only wires it. */
-    const desk = readFileSync(join(import.meta.dir, '..', 'server', 'agentRoutes.ts'), 'utf8')
+    const desk = readFileSync(join(import.meta.dir, '..', 'server', 'agents', 'agentRoutes.ts'), 'utf8')
     expect(desk).toContain("agent: { method: 'POST', path: '/host/agent' }")
     expect(source).not.toMatch(/\bawait (connect|disconnect|repoint)\(/)
 

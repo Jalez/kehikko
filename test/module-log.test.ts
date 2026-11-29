@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { RUN_SCRIPT, start } from '../server/launch.ts'
+import { RUN_SCRIPT, start } from '../server/modules/launch.ts'
 import { logsDir } from '../server/base/machineDirs.ts'
 import { installing, lastRun, logFile, openRun, tail, trim } from '../server/base/moduleLog.ts'
 import { chmodSync, mkdirSync } from 'node:fs'

@@ -214,7 +214,7 @@ export const SCOPE_ORDER: readonly ModuleScope[] = MODULE_SCOPES
  * project. Epic, Part and Kehikko keep nothing beyond the kehikko.
  *
  * Both halves of keeping read this one rule: the host's process policy (a
- * module kept is NEEDED and never stopped, `wanted` in `server/lifecycle.ts`)
+ * module kept is NEEDED and never stopped, `wanted` in `server/modules/lifecycle.ts`)
  * and the page's (its page stays loaded, hidden and inert, not counted
  * against `KEPT_KEHIKOT`: `framesKept` in `shared/canvases.ts`). It is let go
  * when the container is removed, its scope changes or the app quits.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ModuleScope } from 'kehikot-module-protocol'
 
-import { toStart, toStop, wanted, GRACE_MS, type Standing } from '../server/lifecycle.ts'
+import { toStart, toStop, wanted, GRACE_MS, type Standing } from '../server/modules/lifecycle.ts'
 import { framesKept, KEPT_KEHIKOT, recentlyOpen, type Canvas } from '@/shared/canvases.ts'
 import { keptScope, scopeKeeps } from '@/shared/scope.ts'
 

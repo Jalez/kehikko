@@ -10,8 +10,8 @@ import { createEpic, editParts } from '../server/projects/holdings.ts'
 import { epicsDir } from '../server/base/hostData.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
 import { call, mcp, type Door } from '../server/mcp/mcp.ts'
-import { Openness } from '../server/open.ts'
-import { ASK_PREFIX, absentFrom, doorsFor, guardsOn, modulesOn, nameFor, placeDesk, withToken, type ModuleAbout } from '../server/placeRoutes.ts'
+import { Openness } from '../server/page/open.ts'
+import { ASK_PREFIX, absentFrom, doorsFor, guardsOn, modulesOn, nameFor, placeDesk, withToken, type ModuleAbout } from '../server/agents/placeRoutes.ts'
 import { addProject, projectById, relinkProject, type Project } from '../server/projects/projects.ts'
 
 /**

@@ -3,9 +3,9 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { answersAs, judge, movedLine, newPort, repoint } from '../server/portTaken.ts'
-import { proveListener, systemProcesses, type Proof } from '../server/takeover.ts'
-import type { Runnable } from '../server/launch.ts'
+import { answersAs, judge, movedLine, newPort, repoint } from '../server/modules/portTaken.ts'
+import { proveListener, systemProcesses, type Proof } from '../server/modules/takeover.ts'
+import type { Runnable } from '../server/modules/launch.ts'
 
 /**
  * "start it" on a module whose port another program holds: which listener is

@@ -5,11 +5,11 @@ import { join } from 'node:path'
 import { PROTOCOL, WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { open } from '../server/projects/canvases.ts'
-import { look } from '../server/discover.ts'
+import { look } from '../server/modules/discover.ts'
 import { forgetFormerName, migrateRegistrations } from '../server/projects/formerName.ts'
 import { ensureInbox } from '../server/inbox/inbox.ts'
 import { ensureKnown } from '../server/projects/known.ts'
-import { readRegistrations } from '../server/registrations.ts'
+import { readRegistrations } from '../server/modules/registrations.ts'
 import { attention } from '../src/host/moduleMenu.ts'
 
 /**

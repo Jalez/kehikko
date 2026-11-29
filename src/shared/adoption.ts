@@ -2,7 +2,7 @@ import { confidentMatch, sameConversationPlace, type ConversationCandidate, type
 
 /**
  * Adopting a tracker item no epic names (protocol 2.88.0): the rules, pure, shared by the server
- * (`server/adoption.ts`, which reads and writes) and the page (the dialog's words).
+ * (`server/agents/adoption.ts`, which reads and writes) and the page (the dialog's words).
  *
  * ## Suggested, never adopted
  *
@@ -134,7 +134,7 @@ export function placeSaid(place: ConversationPlace | null, epicTitle: (slug: str
 
 /**
  * The prompt an agent is started with to place a tracker item (`startAgentSession` in
- * `server/agentSession.ts`): what the person would type in a new session. Short on purpose — the
+ * `server/agents/agentSession.ts`): what the person would type in a new session. Short on purpose — the
  * item, what adopting means, and the Kehikot tools the agent finds the rest with: the spaces
  * (`my_place`, `read_canvas`), the item (`read_inbox`, `read_tracker`), the conversations that worked
  * on it (its own session history), and the one tool that proposes (`propose_adoption`). Every tool

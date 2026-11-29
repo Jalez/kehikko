@@ -5,8 +5,8 @@ import { Conversation, type ConversationWatcher } from '@/host/conversation.ts'
 import { toWireContext } from '@/host/context.ts'
 import { frameOriginFor, routeOf } from '@/shared/moduleAddress.ts'
 import { RELOAD_CALM_MS, Runs } from '@/host/standing.ts'
-import { ModuleProxy } from '../server/moduleProxy.ts'
-import { framedFetch, quietEntry, whyQuiet } from '../server/quiet.ts'
+import { ModuleProxy } from '../server/modules/moduleProxy.ts'
+import { framedFetch, quietEntry, whyQuiet } from '../server/modules/quiet.ts'
 import { InFlight, joinsStart } from '../server/base/startOnce.ts'
 
 /**

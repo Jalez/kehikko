@@ -7,11 +7,11 @@ import { footerItemsSchema, headerItemsSchema, type HeaderItem } from 'kehikot-m
 
 import { createCanvas, editCanvas, listCanvases, open, type Placement } from '../server/projects/canvases.ts'
 import { own, refusal } from '../server/guard.ts'
-import { Headers, headersDesk } from '../server/headers.ts'
+import { Headers, headersDesk } from '../server/page/headers.ts'
 import { call, mcp, type Door, type Sighting } from '../server/mcp/mcp.ts'
-import { Openness } from '../server/open.ts'
+import { Openness } from '../server/page/open.ts'
 import { addProject } from '../server/projects/projects.ts'
-import { Wakes, type News, type PressOrder } from '../server/wake.ts'
+import { Wakes, type News, type PressOrder } from '../server/page/wake.ts'
 import { pressOrderIn, type PressOrder as PageOrder } from '../src/host/canvasesClient.ts'
 import { agentRefusal, pressing, type Pressed } from '../src/shared/header.ts'
 

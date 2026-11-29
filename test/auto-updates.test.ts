@@ -1,9 +1,9 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 
-import { settingsRoute } from '../server/agentSettings.ts'
-import { AutoUpdates, readAutoUpdates, writeAutoUpdates, type Applied, type Facts } from '../server/autoUpdates.ts'
-import type { Checkout } from '../server/updatePlaces.ts'
+import { settingsRoute } from '../server/settings/agentSettings.ts'
+import { AutoUpdates, readAutoUpdates, writeAutoUpdates, type Applied, type Facts } from '../server/modules/autoUpdates.ts'
+import type { Checkout } from '../server/modules/updatePlaces.ts'
 import {
   AUTO_UPDATES_NOTE,
   decide,
@@ -19,7 +19,7 @@ import { acknowledged, ackFor, baselined, newsItems, noticeSaid, notesDue, type 
 
 /**
  * "Keep modules up to date automatically": the decision table, and the one
- * thing that acts on it (`server/autoUpdates.ts`), with every process and git
+ * thing that acts on it (`server/modules/autoUpdates.ts`), with every process and git
  * call handed in. Nothing here touches a real install.
  */
 

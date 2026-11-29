@@ -74,7 +74,7 @@ export { fetchSettings, postSettings } from '@/host/settingsClient.ts'
  * one module's own settings. A setting sits under the scope it is stored at, and
  * each page begins with one sentence of what it affects (`scopeLead`).
  * (`shared/agentSettings.ts` has the shape and the words of the agent setup,
- * `server/agentSync.ts` what is done with it.) Whether the person's agent uses every module's tools and skills
+ * `server/agents/agentSync.ts` what is done with it.) Whether the person's agent uses every module's tools and skills
  * outside Kehikot is the agent module's own setting (protocol 2.91.0,
  * `agent.setup`): the Module tools and Skills sections show what is set up, and
  * say where it is chosen.
@@ -97,7 +97,7 @@ export { fetchSettings, postSettings } from '@/host/settingsClient.ts'
  * nav is a tab list a keyboard walks with the arrows, and focus is always ringed.
  */
 
-/** The words of "Keep this project's modules running" (`server/keepRunning.ts`). */
+/** The words of "Keep this project's modules running" (`server/modules/keepRunning.ts`). */
 export const KEEP_RUNNING = {
   label: 'Keep this project’s modules running',
   description:
@@ -759,7 +759,7 @@ function Section({ which, answer, onChange }: { which: SectionKey; answer: Setti
   }
 
   if (which === 'skills') {
-    /* Kehikot's own skills (the host's row) apart from the modules': `server/ownSkills.ts`. */
+    /* Kehikot's own skills (the host's row) apart from the modules': `server/agents/ownSkills.ts`. */
     const own = status.modules.find((one) => one.id === OWN_SKILLS_MODULE && one.skills.length > 0)
     const offering = status.modules.filter((one) => one.id !== OWN_SKILLS_MODULE && one.skills.length > 0)
     return (
@@ -1033,7 +1033,7 @@ function ProjectTrackers({ door, projectName, projectId }: { door: TrackersDoor 
 
 /**
  * Project › Modules: whether this project's modules are kept running. Saved on this computer for this
- * project only (`server/keepRunning.ts`), so it is the person's memory choice for one project and
+ * project only (`server/modules/keepRunning.ts`), so it is the person's memory choice for one project and
  * never the project's own file, which everyone working on it shares.
  */
 function ProjectModules({ project, answer, onChange }: { project: SettingsProject; answer: SettingsAnswer | null; onChange(what: Change): void }) {

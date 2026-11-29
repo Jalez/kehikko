@@ -303,7 +303,7 @@ export interface Placement {
    * the same module at two versions, and that is what makes comparing them
    * possible. Containers pinned to the same tag share one process; a second
    * process exists only when a second version is wanted. See
-   * `server/versionRuns.ts`.
+   * `server/modules/versionRuns.ts`.
    *
    * Not to be confused with `pinned`, which is older and means something else
    * entirely: a container that stops hearing about the canvas. A container is
@@ -1748,7 +1748,7 @@ function cleaned(placements: PlacementInput[]): Placement[] {
          here is not a reason to trust what arrives. */
       refreshEvery: everyIn(p.refreshEvery),
       /* A semver tag or latest. Whether the tag exists and may run here is
-         decided where a pin is MADE — `server/pins.ts` — and this only keeps
+         decided where a pin is MADE — `server/modules/pins.ts` — and this only keeps
          a row from holding something that is not a version at all. */
       version: isVersionTag(p.version) ? p.version : null,
       /* One of the protocol's scope words, or the default. Whether the module

@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 /**
  * How an installed module is said to run, in words — the page's side of
- * `server/moduleBuilds.ts`, which builds them. Pure.
+ * `server/modules/moduleBuilds.ts`, which builds them. Pure.
  *
  * An installed copy that can be built is built once, on this machine, when it
  * is installed or updated; its `run.sh` then serves that build ("ready-built")

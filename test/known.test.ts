@@ -214,7 +214,7 @@ describe('a module that is not answering', () => {
     const { mkdtempSync, writeFileSync } = await import('node:fs')
     const { tmpdir } = await import('node:os')
     const { join } = await import('node:path')
-    const { describeFolder } = await import('../server/myModules.ts')
+    const { describeFolder } = await import('../server/modules/myModules.ts')
     const dir = mkdtempSync(join(tmpdir(), 'known-'))
     writeFileSync(
       join(dir, 'manifest.ts'),

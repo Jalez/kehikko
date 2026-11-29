@@ -15,7 +15,7 @@ import { FOLD_ROWS, SHOW_ROWS, type FoldRows, type ShowRows } from './rows.ts'
  *
  * ## Where it is kept
  *
- * On this machine, one row of `settings` in `frame.sqlite` (`server/appearance.ts`),
+ * On this machine, one row of `settings` in `frame.sqlite` (`server/settings/appearance.ts`),
  * changed only through `POST /host/settings` (`{ appearance: { … } }`), which
  * is `PAGE_ONLY`. No MCP tool changes it. It styles the host's own chrome
  * around a module's page, never the page — but every module is told the

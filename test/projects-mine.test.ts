@@ -5,10 +5,10 @@ import { join } from 'node:path'
 import { SERVER_ASK_PATH, SERVER_PASS_PATH, serverAskResult } from 'kehikot-module-protocol'
 import { askHost, serverPassReply } from 'kehikot-module-protocol/serve'
 
-import { answer } from '../server/answers.ts'
+import { answer } from '../server/answers/answers.ts'
 import type { Project } from '../server/projects/projects.ts'
 import { projectsMine } from '../server/projects/projectsMine.ts'
-import { serverAskDesk } from '../server/serverAsk.ts'
+import { serverAskDesk } from '../server/answers/serverAsk.ts'
 
 /**
  * `projects.mine` (protocol 2.76.0): the person's projects in which the asking module keeps its own

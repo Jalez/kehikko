@@ -211,7 +211,7 @@ export interface ConversationWatcher {
   retry?(): void
   /**
    * Read the modules again: the host's server says the frame holds a page from an address the
-   * module no longer answers at (`moved` in `server/quiet.ts`) — it was started again elsewhere
+   * module no longer answers at (`moved` in `server/modules/quiet.ts`) — it was started again elsewhere
    * since. A fresh reading gives the frame the new address. Absent: the sentence is said instead.
    */
   behind?(): void
@@ -234,7 +234,7 @@ export interface ConversationWatcher {
 
 /**
  * How long a page has to answer a greeting before the host LOOKS — asks its server what it can
- * see (`server/quiet.ts`) — and before a page loaded ahead of its module is loaded once again.
+ * see (`server/modules/quiet.ts`) — and before a page loaded ahead of its module is loaded once again.
  * Not a verdict: a page that is only slow is not complained about at this point.
  */
 export const READY_TIMEOUT_MS = 4000
@@ -373,7 +373,7 @@ export class Conversation {
    * is a key; this is only ever printed.
    */
   private readonly name: string
-  /** The address the frame was given (`server/quiet.ts` checks that one), or null when not said. */
+  /** The address the frame was given (`server/modules/quiet.ts` checks that one), or null when not said. */
   private readonly entry: string | null
   private readonly readyTimeoutMs: number
   private readonly quietForMs: number
@@ -398,7 +398,7 @@ export class Conversation {
     options: {
       /** What the module calls itself, for the sentences a person reads. */
       name?: string
-      /** The address the frame was given, for the server to check when it goes quiet (`server/quiet.ts`). */
+      /** The address the frame was given, for the server to check when it goes quiet (`server/modules/quiet.ts`). */
       entry?: string
       session?: string
       readyTimeoutMs?: number

@@ -3,7 +3,7 @@ import { pressed, tiledTo } from '../shared/columns.ts'
 
 /**
  * Handing something to an agent, the page's half (the host's is `startAgentSession` in
- * `server/agentSession.ts`): the agent module's container is on the kehikko and open, so the person
+ * `server/agents/agentSession.ts`): the agent module's container is on the kehikko and open, so the person
  * sees the session it starts, as if they had pressed "New session" there themselves.
  *
  * `shownFor`: the arrangement with the module's container added where a new one goes (`place`) when

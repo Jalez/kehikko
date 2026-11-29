@@ -8,7 +8,7 @@ import { contextSchema, ignoresProjectFile, PROJECT_ID, projectFile, type Activi
 import { createCanvas, listCanvases, open } from '../server/projects/canvases.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
-import { Openness } from '../server/open.ts'
+import { Openness } from '../server/page/open.ts'
 import { readProjectId, setIdentityLog } from '../server/base/projectIdentity.ts'
 import {
   addProject,
@@ -21,7 +21,7 @@ import {
   projectById,
   relinkProject,
 } from '../server/projects/projects.ts'
-import { Wakes } from '../server/wake.ts'
+import { Wakes } from '../server/page/wake.ts'
 import { byProject } from '../src/canvas/useInbox.ts'
 import { toWireContext } from '../src/host/context.ts'
 import { pickedFrom, projectSchema } from '../src/shared/projects.ts'

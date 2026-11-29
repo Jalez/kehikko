@@ -14,7 +14,7 @@
  * page's stream for the host to say so.
  *
  * It takes about a minute, because the thing being demonstrated is deliberately
- * slow — see `WATCH_EVERY_MS` in `server/lifecycle.ts` for why thirty seconds
+ * slow — see `WATCH_EVERY_MS` in `server/modules/lifecycle.ts` for why thirty seconds
  * is the right number and why making it fast enough to test comfortably would
  * be making it the polling loop this host refuses.
  *

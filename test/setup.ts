@@ -4,7 +4,7 @@
  * This host keeps machine-level state — the module registry, the canvases
  * database, the materialised module versions, the installed official modules
  * and the logs of the modules it starts (`server/base/machineDirs.ts`), and it edits
- * Claude Code's own configuration (`server/agents.ts`). The DEFAULT location of
+ * Claude Code's own configuration (`server/agents/agents.ts`). The DEFAULT location of
  * each is the real one, under the home directory of whoever runs the suite, and
  * a host they are using at that moment reads the same files: a registration
  * written there is a module appearing in somebody's app.
@@ -31,8 +31,8 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 
-import { agentConfigFile } from '../server/agents.ts'
-import { claudeSkillsDir } from '../server/skills.ts'
+import { agentConfigFile } from '../server/agents/agents.ts'
+import { claudeSkillsDir } from '../server/agents/skills.ts'
 import {
   appProtocolsFile,
   githubCacheFile,

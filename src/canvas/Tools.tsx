@@ -560,7 +560,7 @@ function Connection({
 
       {/* Which scope, and what will be run, in full, before it is run. The host
           does not edit `~/.claude.json` itself; it runs the CLI that owns that
-          file — see the essay in `server/register.ts`. */}
+          file — see the essay in `server/agents/register.ts`. */}
       {door.agent.kind === 'told' ? null : (
         <>
           <p className="text-xs leading-relaxed">

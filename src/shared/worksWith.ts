@@ -1,6 +1,6 @@
 /**
  * Which Kehikot apps a module release works with, in words — shared by the
- * server (`server/appProtocols.ts` reads the apps, `server/moduleReleases.ts`
+ * server (`server/modules/appProtocols.ts` reads the apps, `server/modules/moduleReleases.ts`
  * says it per release), the Updates menu, "What's new", the modules list and
  * the MCP door. Pure: nothing here asks git or GitHub.
  *

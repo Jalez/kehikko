@@ -3,7 +3,7 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { agentConfigFile, agentKnows, awarenessOf, scopeOf } from '../server/agents.ts'
+import { agentConfigFile, agentKnows, awarenessOf, scopeOf } from '../server/agents/agents.ts'
 
 /**
  * Whether the agent has been told about a module's tools.

@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { settingsRoute } from '../server/agentSettings.ts'
-import { readAppearance, writeAppearance } from '../server/appearance.ts'
+import { settingsRoute } from '../server/settings/agentSettings.ts'
+import { readAppearance, writeAppearance } from '../server/settings/appearance.ts'
 import { PAGE_ONLY, refusal } from '../server/guard.ts'
 import {
   APPEARANCE_DEFAULT,

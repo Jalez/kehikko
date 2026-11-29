@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { importsIn, scriptsIn, whyQuiet } from '../server/quiet.ts'
+import { importsIn, scriptsIn, whyQuiet } from '../server/modules/quiet.ts'
 
 /**
  * Four different faults used to share one sentence, and the sentence named none
- * of them. See the essay in `server/quiet.ts` — the one that actually happened
+ * of them. See the essay in `server/modules/quiet.ts` — the one that actually happened
  * was a dependency rebuild leaving open pages holding stale script addresses,
  * against which the only offered remedy, Start, is powerless.
  */

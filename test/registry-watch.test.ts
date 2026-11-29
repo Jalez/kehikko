@@ -3,7 +3,7 @@ import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { moved, watchRegistry } from '../server/registryWatch.ts'
+import { moved, watchRegistry } from '../server/modules/registryWatch.ts'
 
 describe('a registration that changed on disk (moved)', () => {
   const known = new Map([['kehikot.a', 'http://127.0.0.1:8010'], ['kehikot.b', 'http://127.0.0.1:8020']])

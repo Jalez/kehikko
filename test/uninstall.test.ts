@@ -7,11 +7,11 @@ import { join } from 'node:path'
 import { UNINSTALL_MARK } from 'kehikot-module-protocol'
 
 import { createCanvas, editCanvas, listCanvases, open } from '../server/projects/canvases.ts'
-import { readDevelopment, writeDevelopment } from '../server/development.ts'
+import { readDevelopment, writeDevelopment } from '../server/modules/development.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
 import { ensureKnown, remember } from '../server/projects/known.ts'
 import { addProject } from '../server/projects/projects.ts'
-import { forgetModule, isOwnCheckout, runCleanUp, uninstallDesk, uninstalledModules, uninstallSaid, type CleanUpRan, type UninstallDeps } from '../server/uninstall.ts'
+import { forgetModule, isOwnCheckout, runCleanUp, uninstallDesk, uninstalledModules, uninstallSaid, type CleanUpRan, type UninstallDeps } from '../server/modules/uninstall.ts'
 
 const GONE = 'kehikot.gone'
 

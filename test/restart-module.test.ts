@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { PAGE_ONLY } from '../server/guard.ts'
-import { Nursery, start, startable } from '../server/launch.ts'
-import { STARTED_OUTSIDE, restartModuleDesk, RESTART_WITHIN_MS, type Restarted } from '../server/restartModule.ts'
-import type { Registration } from '../server/registrations.ts'
+import { Nursery, start, startable } from '../server/modules/launch.ts'
+import { STARTED_OUTSIDE, restartModuleDesk, RESTART_WITHIN_MS, type Restarted } from '../server/modules/restartModule.ts'
+import type { Registration } from '../server/modules/registrations.ts'
 
 /**
  * "Restart module": the door in front of the host's one `restart`.
@@ -58,7 +58,7 @@ const press = (desk: ReturnType<typeof restartModuleDesk>, module = ID) =>
 
 /** A `restart` built from the pieces the host's is built from: the nursery's stop by handle, then `start`. */
 function realRestart(calls: string[]) {
-  return async (id: string, _registration: Registration, run: import('../server/launch.ts').Runnable): Promise<Restarted> => {
+  return async (id: string, _registration: Registration, run: import('../server/modules/launch.ts').Runnable): Promise<Restarted> => {
     calls.push(id)
     const before = pids(run.dir).length
     calls.push(`stop ${nursery.stop(id)}`)
@@ -81,7 +81,7 @@ describe('Restart module', () => {
     /* A bystander in the same directory name space: a process of the same program that is NOT the module's. */
     const bystander = Bun.spawn(['sleep', '300'], { stdio: ['ignore', 'ignore', 'ignore'] })
     try {
-      const first = start(startable(registration).ok ? (startable(registration) as { run: import('../server/launch.ts').Runnable }).run : (undefined as never))
+      const first = start(startable(registration).ok ? (startable(registration) as { run: import('../server/modules/launch.ts').Runnable }).run : (undefined as never))
       nursery.keep(ID, { child: first.child!, at: Date.now(), url: registration.url })
       await until(() => pids(root).length === 1)
       const [old] = pids(root)
@@ -265,7 +265,7 @@ describe('Restart module', () => {
     const one = module()
     const other = module()
     const OTHER = 'kehikot.other'
-    const otherRun = (startable({ ...other.registration, id: OTHER }) as { run: import('../server/launch.ts').Runnable }).run
+    const otherRun = (startable({ ...other.registration, id: OTHER }) as { run: import('../server/modules/launch.ts').Runnable }).run
     const otherStarted = start(otherRun)
     nursery.keep(OTHER, { child: otherStarted.child!, at: Date.now(), url: other.registration.url })
     try {

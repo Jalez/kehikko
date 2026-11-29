@@ -7,8 +7,8 @@ import { basename, join } from 'node:path'
 import { createCanvas, editCanvas, listCanvases, open, readSubject, setSubject } from '../server/projects/canvases.ts'
 import { addProject } from '../server/projects/projects.ts'
 import { call, mcp, type Door, type Sighting } from '../server/mcp/mcp.ts'
-import { Openness } from '../server/open.ts'
-import { Wakes } from '../server/wake.ts'
+import { Openness } from '../server/page/open.ts'
+import { Wakes } from '../server/page/wake.ts'
 
 /**
  * The host's own door.
@@ -322,7 +322,7 @@ describe('setting the module selection', () => {
     const id = aCanvas()
     const heard: number[] = []
     wakes.listen((news) => {
-      /* The stream carries two shapes now — see `News` in `server/wake.ts` —
+      /* The stream carries two shapes now — see `News` in `server/page/wake.ts` —
          and only one of them is a kehikko. */
       if (!('kehikko' in news)) return
       const kehikko = news.kehikko

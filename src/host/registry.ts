@@ -5,7 +5,7 @@ import { checkAddresses, onAddresses } from './addressCheck.ts'
 /**
  * What the page knows about what is registered.
  *
- * The shapes here mirror `server/discover.ts`. They are declared rather than
+ * The shapes here mirror `server/modules/discover.ts`. They are declared rather than
  * imported because the page and the server are two programs that happen to
  * share a repository: the page receives JSON over HTTP, and typing that JSON as
  * the server's own interface would let a change on one side become a wrong
@@ -146,7 +146,7 @@ export interface Presence {
    *
    * The page uses it for the icon and the dot, and to know that offering a
    * press to start would be offering to do what is already happening. See
-   * `server/lifecycle.ts`.
+   * `server/modules/lifecycle.ts`.
    */
   lifecycle?: 'starting' | 'installing' | 'updating' | 'restarting' | 'asleep'
   /**
@@ -204,7 +204,7 @@ export interface Presence {
   /**
    * On an `incompatible` module, which side is behind and the protocol's words
    * for it (`fitSaid`, protocol 2.22.0): drawn in the container in place of the
-   * page, and on the module's row. See `Presence.fit` in `server/discover.ts`.
+   * page, and on the module's row. See `Presence.fit` in `server/modules/discover.ts`.
    */
   fit?: {
     kind: 'host-too-old' | 'module-too-old'
@@ -241,7 +241,7 @@ export interface Presence {
    * Which folder and branch the module is actually running from — the
    * container's header shows the branch, and marks it when it is not `main`,
    * level, clean and the registered folder. Null when it cannot be read;
-   * absent from an older host. See `server/source.ts`.
+   * absent from an older host. See `server/modules/source.ts`.
    */
   source?: import('../shared/source.ts').Source | null
 }
@@ -251,7 +251,7 @@ export interface Presence {
  *
  * `id` is what to send to `/host/tools` and `/host/agent` — the server answers
  * it from its own port rather than from the registry; see `hostDoor` in
- * `server/register.ts`. `agent` is read against the same configuration file,
+ * `server/agents/register.ts`. `agent` is read against the same configuration file,
  * in the same sweep, as every module's, which is what lets the strip draw one
  * control with the same states as a container's.
  */
@@ -262,7 +262,7 @@ export interface HostDoor {
   agent: AgentAwareness
 }
 
-/** What one pinned container is doing. Mirrors `PinView` in `server/pins.ts`. */
+/** What one pinned container is doing. Mirrors `PinView` in `server/modules/pins.ts`. */
 export interface PinView {
   kehikko: number
   module: string
@@ -293,12 +293,12 @@ export interface RegistryView {
    */
   scanned?: boolean
   /**
-   * The modules uninstalled on this computer and not registered again (`server/uninstall.ts`): a
+   * The modules uninstalled on this computer and not registered again (`server/modules/uninstall.ts`): a
    * container of one says "Module removed" with Reinstall, rather than "not installed". Absent from an
    * older host.
    */
   removed?: { id: string; name: string; at: number }[]
-  /** What each container pinned to a version is doing — see `server/pins.ts`. Absent from an older host. */
+  /** What each container pinned to a version is doing — see `server/modules/pins.ts`. Absent from an older host. */
   pins?: PinView[]
 }
 
@@ -311,7 +311,7 @@ export interface RegistryView {
  */
 export async function fetchRegistry(signal?: AbortSignal, fresh = false): Promise<RegistryView> {
   /* `fresh`: a person pressed something, so the host asks every module again rather than reading
-     the manifests it keeps (`server/manifests.ts`). */
+     the manifests it keeps (`server/modules/manifests.ts`). */
   /* Once per page, before the first reading is used: whether frames can be on their stable addresses.
      Asked beside the reading rather than before it — the first reading of a start is what every
      container waits for, and the check can take a while (`CHECK_TIMEOUT_MS`). */

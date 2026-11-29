@@ -13,13 +13,13 @@
  *
  * How the page gets in: an entry module is generated beside the built files.
  * It imports each one `with { type: 'file' }`, which `bun build --compile`
- * embeds, hands the map to `server/page.ts`'s `embed`, and only then loads
+ * embeds, hands the map to `server/page/page.ts`'s `embed`, and only then loads
  * `server/server.ts`. The server sees a page and knows it is bundled.
  *
  * ## The Bun inside it
  *
  * The binary IS a Bun — the one this script runs on — and the host builds
- * installed modules with it (`buildBun` in `server/moduleBuilds.ts`). A
+ * installed modules with it (`buildBun` in `server/modules/moduleBuilds.ts`). A
  * ready-built module needs `READY_BUILT_BUN` or later, so an older Bun is
  * refused here rather than shipped.
  */
@@ -27,7 +27,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 
-import { olderBun, READY_BUILT_BUN } from '../server/moduleBuilds.ts'
+import { olderBun, READY_BUILT_BUN } from '../server/modules/moduleBuilds.ts'
 
 const ROOT = resolve(import.meta.dir, '..')
 
@@ -98,7 +98,7 @@ try {
        (`server/base/asBun.ts`). It never reaches the server below. */
     `import { asBun, beBun } from ${JSON.stringify(join(ROOT, 'server', 'base', 'asBun.ts'))}`,
     `{ const args = asBun(process.argv, Bun.main); if (args) beBun(args) }`,
-    `import { embed } from ${JSON.stringify(join(ROOT, 'server', 'page.ts'))}`,
+    `import { embed } from ${JSON.stringify(join(ROOT, 'server', 'page', 'page.ts'))}`,
     ...files.map((file, i) => `import f${i} from ${JSON.stringify(file)} with { type: 'file' }`),
     'embed(new Map<string, string>([',
     ...files.map((file, i) => `  [${JSON.stringify('/' + relative(page, file).split(sep).join('/'))}, f${i}],`),

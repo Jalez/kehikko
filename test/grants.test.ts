@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { expandResult, foldResult, messageSendResult, METHOD_NAMES, METHODS, navigationResult, projectPickResult, settingsOpenResult, trackerRefreshResult } from 'kehikot-module-protocol'
 
-import { answer, answerCall, type Grants } from '../server/answers.ts'
+import { answer, answerCall, type Grants } from '../server/answers/answers.ts'
 import { makeAsk, type CanvasControls } from '@/host/ask.ts'
 import { ANSWERED_BY_THE_SERVER, ANSWERED_BY_THE_VIEW } from '@/shared/division.ts'
 import { ANSWERED_UNDECLARED, capabilityOf, hold } from '@/shared/grants.ts'
