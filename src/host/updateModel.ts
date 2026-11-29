@@ -235,7 +235,7 @@ export function staleNote(why: string): string {
 
 /**
  * The sentence a module's row ends on after an update — `ModuleOutcome` in
- * `server/server.ts` has what each one means. Never a request to restart it.
+ * `server/supervisor/moduleUpdate.ts` has what each one means. Never a request to restart it.
  */
 export function moduleNote(module: { ran: 'page' | 'restarted' | 'started' | 'idle' }): string {
   switch (module.ran) {

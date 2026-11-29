@@ -43,7 +43,7 @@ export type Restarted =
   | { ok: true; answered: boolean; detail: string[]; presence: Presence | null; moved?: Moved }
   | { ok: false; why: string; detail?: string[]; refused?: boolean; kept?: boolean }
 
-/** What an update's outcome is when the module did not come back (`ModuleOutcome` in `server.ts`). */
+/** What an update's outcome is when the module did not come back (`ModuleOutcome` in `moduleUpdate.ts`). */
 export type Failed = { ran: 'failed'; why: string; detail: string[] }
 
 /** What the restarts read of a sweep: the presences. */
