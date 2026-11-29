@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 
 import { ADOPT_ROUTES } from '../server/adoptRoutes.ts'
-import { Inbox } from '../server/inbox.ts'
-import { INBOX_POSTS, inboxDesk } from '../server/inboxRoutes.ts'
+import { Inbox } from '../server/inbox/inbox.ts'
+import { INBOX_POSTS, inboxDesk } from '../server/inbox/inboxRoutes.ts'
 
 /**
  * The inbox desk and the adopt desk share `/host/inbox/…`, and the inbox desk is asked first. It read

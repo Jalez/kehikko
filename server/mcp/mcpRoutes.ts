@@ -1,6 +1,6 @@
 import type { mcp } from './mcp.ts'
 import type { Door } from './door.ts'
-import { json, routes, type Desk, type RouteTable } from '../routes.ts'
+import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 
 /**
  * `POST /mcp` — the host's own door, for an agent. Any other method there is refused with a 405.

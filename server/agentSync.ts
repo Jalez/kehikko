@@ -14,7 +14,7 @@ import {
   type SyncStatus,
   type ToolState,
 } from '../src/shared/agentSettings.ts'
-import type { Inbox } from './inbox.ts'
+import type { Inbox } from './inbox/inbox.ts'
 import {
   boundLeft,
   forgetBoundLeft,

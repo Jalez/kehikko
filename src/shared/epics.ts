@@ -12,7 +12,7 @@ import type { Epics as Held } from './projects.ts'
  * would be the disagreement this workspace keeps meeting — a person shown
  * `the-page-is-components` and an agent creating `thepageiscomponents` for the
  * same words — so there is one, here, with no `node:fs` and no `window` in it,
- * and `server/holdings.ts` imports it the way `server/server.ts` imports
+ * and `server/projects/holdings.ts` imports it the way `server/server.ts` imports
  * `division.ts`.
  *
  * ## What the page does NOT do with it

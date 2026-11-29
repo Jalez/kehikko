@@ -6,8 +6,8 @@ import { SERVER_ASK_PATH, SERVER_PASS_PATH, serverAskResult } from 'kehikot-modu
 import { askHost, serverPassReply } from 'kehikot-module-protocol/serve'
 
 import { answer } from '../server/answers.ts'
-import type { Project } from '../server/projects.ts'
-import { projectsMine } from '../server/projectsMine.ts'
+import type { Project } from '../server/projects/projects.ts'
+import { projectsMine } from '../server/projects/projectsMine.ts'
 import { serverAskDesk } from '../server/serverAsk.ts'
 
 /**

@@ -112,7 +112,7 @@ fi
 #
 # ## It is a SEED, and only a seed
 #
-# It used to be the answer: `server/holdings.ts` read the epics under it on
+# It used to be the answer: `server/projects/holdings.ts` read the epics under it on
 # every call, so this one variable decided what every module was told about
 # epics for the life of the process.
 #
@@ -122,7 +122,7 @@ fi
 # brings a legacy one over when it starts, adopts or adds the project — see
 # `server/base/hostData.ts`) — so a
 # person with two projects open gets two different answers, which is the whole
-# point. See `server/projects.ts`.
+# point. See `server/projects/projects.ts`.
 #
 # What this variable does now is seed the FIRST project, on a database that has
 # none: `adopt()` reads it once at startup, makes a project out of it, and files

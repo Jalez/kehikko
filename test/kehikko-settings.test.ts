@@ -4,12 +4,12 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { AgentMessages, type Reader } from '../server/agentMessages.ts'
-import { createCanvas, open, type Canvas } from '../server/canvases.ts'
+import { AgentMessages, type Reader } from '../server/messages/agentMessages.ts'
+import { createCanvas, open, type Canvas } from '../server/projects/canvases.ts'
 import { PAGE_ONLY, refusal, type Own } from '../server/guard.ts'
-import { editKehikkoSettings, readKehikkoSettings, takesNewsAt } from '../server/kehikkoSettings.ts'
-import { messageDesk } from '../server/messageRoutes.ts'
-import { addProject } from '../server/projects.ts'
+import { editKehikkoSettings, readKehikkoSettings, takesNewsAt } from '../server/projects/kehikkoSettings.ts'
+import { messageDesk } from '../server/messages/messageRoutes.ts'
+import { addProject } from '../server/projects/projects.ts'
 import { choiceDue, kehikkoLinkOf, NO_SETTINGS, PRIMARY_SAID, routingPrimary, shownPrimary, takesPlaceNews } from '../src/shared/kehikkoSettings.ts'
 
 /**

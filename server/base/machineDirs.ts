@@ -176,7 +176,7 @@ export function myModulesFile(env: Env = process.env): string {
 /**
  * The person's own suggested layouts ("Save this kehikko as a layout…" → just
  * me), one `<slug>.json` each — see `src/shared/layouts.ts` and
- * `server/layouts.ts`. Machine-level because they are this person's for every
+ * `server/projects/layouts.ts`. Machine-level because they are this person's for every
  * project; a layout for one project goes in that project's
  * `.kehikot/host/layouts/` instead. `KEHIKOT_LAYOUTS_DIR` overrides it (tests,
  * scratch hosts).
@@ -220,7 +220,7 @@ export function factoryDir(env: Env = process.env, platform: string = process.pl
  * Where the Browser module keeps its Chromium profile, so its logins survive a
  * restart (kehikko-browser `browser/engine.ts`, `profileDir`). Not this host's
  * to write: the host only measures it for the storage overview
- * (`server/storage.ts`). `KEHIKOT_BROWSER_PROFILE` points it elsewhere (tests).
+ * (`server/projects/storage.ts`). `KEHIKOT_BROWSER_PROFILE` points it elsewhere (tests).
  */
 export function browserProfileDir(env: Env = process.env): string {
   return env.KEHIKOT_BROWSER_PROFILE || join(machineDir(env), 'browser-profile') // kehikot-storage: allow the Browser module's profile, measured read-only for the storage overview

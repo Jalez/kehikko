@@ -18,7 +18,7 @@ import {
   slimPass,
   writeRecord,
 } from '../server/base/sharedFiles.ts'
-import { measure } from '../server/storage.ts'
+import { measure } from '../server/projects/storage.ts'
 import { PRUNE_AFTER_MS, SourceMaterialiser } from '../server/versionRuns.ts'
 import { savedSaid } from '../src/shared/storage.ts'
 

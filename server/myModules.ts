@@ -13,7 +13,7 @@ import { splitRemote } from './trackers/sources.ts'
 import type { Runner as GitRunner } from './git/versions.ts'
 import { protocolPin } from './moduleReleases.ts'
 import { firstAppWith, installRefusedSaid, type AppProtocol } from '../src/shared/worksWith.ts'
-import { at, type RouteTable } from './routes.ts'
+import { at, type RouteTable } from './base/routes.ts'
 
 /**
  * "My modules": modules a person installs from a repository they can read,

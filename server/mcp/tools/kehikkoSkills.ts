@@ -1,7 +1,7 @@
 import { isSkillName } from 'kehikot-module-protocol'
 
-import { kehikkoSkillsText, listKehikkoSkills } from '../../kehikkoSkills.ts'
-import { projectById } from '../../projects.ts'
+import { kehikkoSkillsText, listKehikkoSkills } from '../../projects/kehikkoSkills.ts'
+import { projectById } from '../../projects/projects.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
 

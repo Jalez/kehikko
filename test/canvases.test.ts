@@ -18,7 +18,7 @@ import {
   listCanvases,
   open,
   setSubject,
-} from '../server/canvases.ts'
+} from '../server/projects/canvases.ts'
 
 /**
  * The canvases survive everything: a reload, a restart, a cleared browser.

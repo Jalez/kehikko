@@ -3,10 +3,10 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createCanvas, editCanvas, open as openDb } from '../server/canvases.ts'
+import { createCanvas, editCanvas, open as openDb } from '../server/projects/canvases.ts'
 import type { Presence } from '../server/discover.ts'
 import { Pins } from '../server/pins.ts'
-import { addProject } from '../server/projects.ts'
+import { addProject } from '../server/projects/projects.ts'
 import { FactsStore, type Instance, type VersionRuns } from '../server/versionRuns.ts'
 import { TagLister } from '../server/git/versions.ts'
 

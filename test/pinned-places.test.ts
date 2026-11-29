@@ -4,11 +4,11 @@ import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createCanvas, deleteCanvas, listCanvases, open } from '../server/canvases.ts'
+import { createCanvas, deleteCanvas, listCanvases, open } from '../server/projects/canvases.ts'
 import { epicsDir } from '../server/base/hostData.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
-import { editPinnedPlaces, ensurePinnedPlaces, readPinnedPlaces } from '../server/pinnedPlaces.ts'
-import { addProject, forgetProject, type Project } from '../server/projects.ts'
+import { editPinnedPlaces, ensurePinnedPlaces, readPinnedPlaces } from '../server/projects/pinnedPlaces.ts'
+import { addProject, forgetProject, type Project } from '../server/projects/projects.ts'
 import { planJump, sameView, type Place } from '../src/shared/jump.ts'
 import {
   isPinChord,
@@ -31,7 +31,7 @@ import { doorSource } from './doorSource.ts'
 
 /*
  * Pinned places: the rules (`src/shared/pinnedPlaces.ts`) and the store
- * (`server/pinnedPlaces.ts`, a table in `frame.sqlite`): add, remove, order,
+ * (`server/projects/pinnedPlaces.ts`, a table in `frame.sqlite`): add, remove, order,
  * and pins whose project, kehikko, epic or parts are gone. The DOM of the
  * menu and the Pin button is `pinned-places-dom.test.tsx`; the bar's fit at
  * narrow widths is measured on bee (`dev/header-fit.drive.mjs`).

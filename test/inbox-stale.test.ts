@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ActivityItem } from 'kehikot-module-protocol'
 
-import { open } from '../server/canvases.ts'
-import { epicSlugs } from '../server/holdings.ts'
+import { open } from '../server/projects/canvases.ts'
+import { epicSlugs } from '../server/projects/holdings.ts'
 import { epicsDir } from '../server/base/hostData.ts'
-import { Inbox } from '../server/inbox.ts'
-import { inboxDesk } from '../server/inboxRoutes.ts'
-import { addProject } from '../server/projects.ts'
+import { Inbox } from '../server/inbox/inbox.ts'
+import { inboxDesk } from '../server/inbox/inboxRoutes.ts'
+import { addProject } from '../server/projects/projects.ts'
 import {
   REREPORT_GRACE_MS,
   applyList,

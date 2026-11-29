@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { folderSize, inspect, runGit, trashUnused, type UnusedDeps } from '../server/unusedFolders.ts'
+import { folderSize, inspect, runGit, trashUnused, type UnusedDeps } from '../server/projects/unusedFolders.ts'
 import { sizeSaid, trashedSaid, verdictSaid } from '../src/shared/unusedFolders.ts'
 import { doorSource } from './doorSource.ts'
 

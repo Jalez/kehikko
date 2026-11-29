@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { baseBranchOf, branchNameProblem, forgetOriginDefaults, originDefault, readBaseBranch, setBaseBranch, settingsFile } from '../server/git/baseBranch.ts'
-import { open } from '../server/canvases.ts'
+import { open } from '../server/projects/canvases.ts'
 import type { Ran, Runner } from '../server/git/feedback.ts'
-import { addProject, listProjects } from '../server/projects.ts'
+import { addProject, listProjects } from '../server/projects/projects.ts'
 import { toWireContext, whileFrozen, type Subject } from '../src/host/context.ts'
 
 let folder: string

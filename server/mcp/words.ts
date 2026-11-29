@@ -1,9 +1,9 @@
 import type { Database } from 'bun:sqlite'
 import type { SpaceNode } from 'kehikot-module-protocol'
 
-import { listCanvases, type Canvas } from '../canvases.ts'
-import type { Here, Unrecorded } from '../doorPlaces.ts'
-import { MISSING_SAID, projectById } from '../projects.ts'
+import { listCanvases, type Canvas } from '../projects/canvases.ts'
+import type { Here, Unrecorded } from '../messages/doorPlaces.ts'
+import { MISSING_SAID, projectById } from '../projects/projects.ts'
 import type { Door } from './door.ts'
 
 /**

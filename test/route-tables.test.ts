@@ -3,16 +3,16 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { ADOPT_ROUTES } from '../server/adoptRoutes.ts'
-import { canvasDesk } from '../server/canvasRoutes.ts'
-import { createCanvas, open } from '../server/canvases.ts'
+import { canvasDesk } from '../server/projects/canvasRoutes.ts'
+import { createCanvas, open } from '../server/projects/canvases.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
 import { mcpDesk } from '../server/mcp/mcpRoutes.ts'
 import { ROUTE_TABLES } from '../server/routeTables.ts'
-import { pageOnlyPaths, routes } from '../server/routes.ts'
+import { pageOnlyPaths, routes } from '../server/base/routes.ts'
 import { settingsRouteDesk } from '../server/settingsRoutes.ts'
 
 /*
- * A desk's routes are a table (`server/routes.ts`): each declares its method,
+ * A desk's routes are a table (`server/base/routes.ts`): each declares its method,
  * its path, and whether only this host's page may write to it. `PAGE_ONLY` in
  * `guard.ts` is built from those declarations, so a route moved into a table
  * keeps the guard it had, and one added to a table says in one place who may
@@ -196,7 +196,7 @@ describe('PAGE_ONLY and the route tables say the same', () => {
 
   test('the desks that match by hand match on their tables: no path is spelled outside the table', () => {
     const dir = join(import.meta.dir, '..', 'server')
-    for (const file of ['anyway.ts', 'restartModule.ts', 'stopModule.ts', 'headers.ts', 'arranging.ts', 'inboxRoutes.ts', 'messageRoutes.ts', 'myModules.ts', 'skills.ts', 'agentSettings.ts', 'pickerOrder.ts', 'chime.ts']) {
+    for (const file of ['anyway.ts', 'restartModule.ts', 'stopModule.ts', 'headers.ts', 'arranging.ts', 'inbox/inboxRoutes.ts', 'messages/messageRoutes.ts', 'myModules.ts', 'skills.ts', 'agentSettings.ts', 'projects/pickerOrder.ts', 'chime.ts']) {
       const source = readFileSync(join(dir, file), 'utf8')
       const table = source.match(/^export const \w+ = \{\n(?:  .*\n)*?\} as const satisfies RouteTable/m)?.[0] ?? ''
       expect(table.length, file).toBeGreaterThan(0)

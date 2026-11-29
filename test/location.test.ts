@@ -20,12 +20,12 @@ import {
   writeLocations,
   type Locations,
 } from '@/shared/location.ts'
-import { createCanvas, editCanvas, open, type Placement } from '../server/canvases.ts'
+import { createCanvas, editCanvas, open, type Placement } from '../server/projects/canvases.ts'
 import { own, refusal } from '../server/guard.ts'
 import { headersDesk } from '../server/headers.ts'
 import { call, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
-import { addProject } from '../server/projects.ts'
+import { addProject } from '../server/projects/projects.ts'
 import { Wakes } from '../server/wake.ts'
 
 /**

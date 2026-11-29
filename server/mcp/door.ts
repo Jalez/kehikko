@@ -5,15 +5,15 @@ import type { ConnectionModule } from '../../src/shared/connections.ts'
 import type { Pressed, Pressing } from '../../src/shared/header.ts'
 import type { SettingsAnswer, SettingsListed } from '../../src/shared/moduleSettings.ts'
 import type { StorageReport } from '../../src/shared/storage.ts'
-import type { AgentMessages } from '../agentMessages.ts'
+import type { AgentMessages } from '../messages/agentMessages.ts'
 import type { TrackerDoor } from '../answers.ts'
-import type { DoorMessageDeps } from '../doorMessages.ts'
-import type { Here, Looking, Unrecorded } from '../doorPlaces.ts'
+import type { DoorMessageDeps } from '../messages/doorMessages.ts'
+import type { Here, Looking, Unrecorded } from '../messages/doorPlaces.ts'
 import type { Came } from '../headers.ts'
-import type { Inbox } from '../inbox.ts'
+import type { Inbox } from '../inbox/inbox.ts'
 import type { WhichKehikko } from '../open.ts'
 import type { Pinned, VersionListing } from '../pins.ts'
-import type { Project } from '../projects.ts'
+import type { Project } from '../projects/projects.ts'
 import type { ArrangeNote, FoldNote } from '../wake.ts'
 
 /**
@@ -109,7 +109,7 @@ export interface Door {
   watched?(): number[]
   /** Say that a project's epics are not what the page last read. See `wake.ts`. */
   epicsChanged(project: number): void
-  /** The door wrote this epic: every container showing it reads it again. See `server/content.ts`. */
+  /** The door wrote this epic: every container showing it reads it again. See `server/projects/content.ts`. */
   epicWritten?(project: number, slug: string): void
   /** A project's dispositions file changed; see `dispositionsChanged` in `wake.ts`. */
   dispositionsChanged(project: number): void
@@ -167,7 +167,7 @@ export interface Door {
   now?(): number
   /**
    * The Inbox: what the modules said they are doing, and what happened while
-   * nobody was looking. Read-only here. See `server/inbox.ts`.
+   * nobody was looking. Read-only here. See `server/inbox/inbox.ts`.
    */
   inbox?: Inbox
   /**
@@ -183,7 +183,7 @@ export interface Door {
   messages?: Pick<AgentMessages, 'count'>
   /**
    * The storage overview, for `storage`: every project's `.kehikot/` by module
-   * and this machine's Kehikot data. Read-only. See `server/storage.ts`.
+   * and this machine's Kehikot data. Read-only. See `server/projects/storage.ts`.
    */
   storage?(fresh: boolean): Promise<StorageReport>
   /**

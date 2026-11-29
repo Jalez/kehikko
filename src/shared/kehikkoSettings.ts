@@ -4,7 +4,7 @@ import { z } from 'zod'
 /**
  * A kehikko's own settings, as the page and the server both read them: its name and skills (kept
  * where they always were) and which agent module is the PRIMARY one when more than one is placed
- * on it. The store is `server/kehikkoSettings.ts` (frame.sqlite, per project and kehikko key); the
+ * on it. The store is `server/projects/kehikkoSettings.ts` (frame.sqlite, per project and kehikko key); the
  * window is `src/canvas/KehikkoSettings.tsx`, opened with `openKehikkoSettings`.
  *
  * ## Which modules are agent modules

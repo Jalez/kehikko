@@ -4,15 +4,15 @@ import { mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createCanvas, editCanvas, open, setSubject, type Canvas } from '../server/canvases.ts'
-import { openSession, PLACE_PARAM, projectByUid, sessionOf, settledPlace } from '../server/doorPlaces.ts'
-import { createEpic, editParts } from '../server/holdings.ts'
+import { createCanvas, editCanvas, open, setSubject, type Canvas } from '../server/projects/canvases.ts'
+import { openSession, PLACE_PARAM, projectByUid, sessionOf, settledPlace } from '../server/messages/doorPlaces.ts'
+import { createEpic, editParts } from '../server/projects/holdings.ts'
 import { epicsDir } from '../server/base/hostData.ts'
-import { Inbox } from '../server/inbox.ts'
+import { Inbox } from '../server/inbox/inbox.ts'
 import { call, mcp, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { ASK_PREFIX, absentFrom, doorsFor, guardsOn, modulesOn, nameFor, placeDesk, withToken, type ModuleAbout } from '../server/placeRoutes.ts'
-import { addProject, projectById, relinkProject, type Project } from '../server/projects.ts'
+import { addProject, projectById, relinkProject, type Project } from '../server/projects/projects.ts'
 
 /**
  * Each conversation knows its OWN place (protocol 2.4.0): what a record says,

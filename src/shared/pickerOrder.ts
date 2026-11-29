@@ -2,7 +2,7 @@
  * How the three pickers in the bar (projects, epics, kehikot) are ordered, and
  * when a place counts as visited. Pure: the page and the server both read it.
  *
- * The host keeps the truth (`server/pickerOrder.ts`, in `frame.sqlite`); the
+ * The host keeps the truth (`server/projects/pickerOrder.ts`, in `frame.sqlite`); the
  * page's copy is `pickerStore.ts`. Nothing here is written to the browser.
  */
 

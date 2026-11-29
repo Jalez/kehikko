@@ -6,8 +6,8 @@ import { join } from 'node:path'
 
 import { KEHIKKO_SKILL_LIMITS, placeDoorsSchema, skillTextIssue } from 'kehikot-module-protocol'
 
-import { createCanvas, open, type Canvas } from '../server/canvases.ts'
-import { createEpic } from '../server/holdings.ts'
+import { createCanvas, open, type Canvas } from '../server/projects/canvases.ts'
+import { createEpic } from '../server/projects/holdings.ts'
 import { PAGE_ONLY, refusal, type Own } from '../server/guard.ts'
 import {
   listKehikkoSkills,
@@ -16,11 +16,11 @@ import {
   saveKehikkoSkill,
   skillsFolder,
   skillsForSession,
-} from '../server/kehikkoSkills.ts'
+} from '../server/projects/kehikkoSkills.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { placeDesk } from '../server/placeRoutes.ts'
-import { addProject, projectById, type Project } from '../server/projects.ts'
+import { addProject, projectById, type Project } from '../server/projects/projects.ts'
 import { draftIssue, previewOf, slugOf } from '../src/host/kehikkoSkills.ts'
 
 /**

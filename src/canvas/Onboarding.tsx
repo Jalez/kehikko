@@ -220,7 +220,7 @@ export function OnboardingHost({
     [picker, project, onFill, onMade],
   )
 
-  /* "From another project": the server copies (`server/fromProject.ts`); nothing is installed here. */
+  /* "From another project": the server copies (`server/projects/fromProject.ts`); nothing is installed here. */
   const copy = useCallback(
     async (from: ElsewhereKehikko, name: string, take: CopyTake): Promise<string | null> => {
       try {

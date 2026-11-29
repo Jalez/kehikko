@@ -1,7 +1,7 @@
 import type { developmentDesk } from './development.ts'
-import { json, routes, type Desk, type RouteTable } from './routes.ts'
+import { json, routes, type Desk, type RouteTable } from './base/routes.ts'
 import type { uninstallDesk } from './uninstall.ts'
-import { folderSize, inspect as inspectUnused, moveToTrash, runGit, trashUnused as trashUnusedFolders, type UnusedDeps } from './unusedFolders.ts'
+import { folderSize, inspect as inspectUnused, moveToTrash, runGit, trashUnused as trashUnusedFolders, type UnusedDeps } from './projects/unusedFolders.ts'
 
 /**
  * Taking modules and their folders off this machine, and where the official modules run from:

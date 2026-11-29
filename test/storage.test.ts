@@ -3,11 +3,11 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, sy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { measure, ownerOf, storageDesk, type Locations, type Measured, type Named } from '../server/storage.ts'
+import { measure, ownerOf, storageDesk, type Locations, type Measured, type Named } from '../server/projects/storage.ts'
 import { bytesSaid, storageText, storageViewOf } from '../src/shared/storage.ts'
 
 /**
- * The storage overview (`server/storage.ts`): sizes per module folder in every
+ * The storage overview (`server/projects/storage.ts`): sizes per module folder in every
  * project, folders named by module, a missing project skipped, the budget
  * honoured, a symbolic link never followed, the machine's own data, and the
  * cache. All in a scratch directory; nothing here is the real machine.
@@ -213,7 +213,7 @@ describe('the words', () => {
 describe('the door’s storage tool', () => {
   test('says the same numbers, names no kehikko, refuses a bad argument, and asks fresh only when told', async () => {
     const { call } = await import('../server/mcp/mcp.ts')
-    const { open } = await import('../server/canvases.ts')
+    const { open } = await import('../server/projects/canvases.ts')
     const asked: boolean[] = []
     const report = await measure([here(1, 'alpha', join(ROOT, 'alpha')), here(3, 'gone', join(ROOT, 'gone'), true)], MODULES, { at: machine('m10') })
     const door = {

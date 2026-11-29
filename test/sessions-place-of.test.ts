@@ -7,12 +7,12 @@ import { SERVER_PASS_PATH } from 'kehikot-module-protocol'
 import { askHost, forgetMessageHosts, serverPassReply } from 'kehikot-module-protocol/serve'
 
 import { answer } from '../server/answers.ts'
-import { createCanvas, open, type Canvas } from '../server/canvases.ts'
-import { PLACE_PARAM } from '../server/doorPlaces.ts'
-import { createEpic } from '../server/holdings.ts'
-import { Inbox } from '../server/inbox.ts'
+import { createCanvas, open, type Canvas } from '../server/projects/canvases.ts'
+import { PLACE_PARAM } from '../server/messages/doorPlaces.ts'
+import { createEpic } from '../server/projects/holdings.ts'
+import { Inbox } from '../server/inbox/inbox.ts'
 import { placeDesk } from '../server/placeRoutes.ts'
-import { addProject } from '../server/projects.ts'
+import { addProject } from '../server/projects/projects.ts'
 import { serverAskDesk } from '../server/serverAsk.ts'
 
 /**

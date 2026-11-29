@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { browse, rootsFor } from '../server/folders.ts'
+import { browse, rootsFor } from '../server/projects/folders.ts'
 
 /**
  * The one endpoint on this host that enumerates somebody's disk.

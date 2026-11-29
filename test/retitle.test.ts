@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'bun:test'
 
-import { listEpics, retitleEpic, withTitle } from '../server/holdings.ts'
+import { listEpics, retitleEpic, withTitle } from '../server/projects/holdings.ts'
 
 /*
  * Changing what an epic is CALLED, without changing what it IS.

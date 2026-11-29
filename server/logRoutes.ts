@@ -4,7 +4,7 @@ import { logsDir } from './base/machineDirs.ts'
 import { moduleAddresses } from './moduleAddresses.ts'
 import { BODY_MAX as PAGE_LOG_BODY_MAX, type PageLog } from './base/pageLog.ts'
 import { diagnostics, readLogs } from './base/readLogs.ts'
-import { json, routes, type Desk, type RouteTable } from './routes.ts'
+import { json, routes, type Desk, type RouteTable } from './base/routes.ts'
 import { fromThePage } from './base/traffic.ts'
 
 /**

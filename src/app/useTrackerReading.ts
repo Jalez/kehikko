@@ -54,7 +54,7 @@ export function useTrackerReading(projectId: number | null): TrackerReading {
    * What has changed in the material kept for the open project's epics, for
    * `context.content`. Empty until the server says something changed: a
    * module loads what it shows when its epic opens, and this is only ever the
-   * reason to read it again. See `server/content.ts`.
+   * reason to read it again. See `server/projects/content.ts`.
    */
   const [rewritten, setRewritten] = useState<ContentChange[]>([])
 

@@ -13,19 +13,19 @@ import {
   type SyncStatus,
 } from '../src/shared/agentSettings.ts'
 import { noticesPatched } from '../src/shared/trackerNotices.ts'
-import { readNotices, writeNotices } from './trackerNotices.ts'
+import { readNotices, writeNotices } from './inbox/trackerNotices.ts'
 import { keepRunningChange, keepRunningProjects, KEEP_RUNNING_DEFAULT, readKeepRunning, writeKeepRunning } from './keepRunning.ts'
 import { chimePatched } from '../src/shared/chime.ts'
 import { readChime, writeChime } from './chime.ts'
-import { readSorts, readVisits, writeSorts } from './pickerOrder.ts'
+import { readSorts, readVisits, writeSorts } from './projects/pickerOrder.ts'
 import { sortsPatched } from '../src/shared/pickerOrder.ts'
 import { autoUpdatesChange, readAutoUpdates, writeAutoUpdates } from './autoUpdates.ts'
 import { readGithubShare, writeGithubShare } from './git/githubShare.ts'
 import { shareChange } from '../src/shared/githubShare.ts'
-import { inboxColourChange, readInboxColour, writeInboxColour } from './inboxCount.ts'
+import { inboxColourChange, readInboxColour, writeInboxColour } from './inbox/inboxCount.ts'
 import { readAppearance, writeAppearance } from './appearance.ts'
 import { appearancePatched } from '../src/shared/appearance.ts'
-import type { RouteTable } from './routes.ts'
+import type { RouteTable } from './base/routes.ts'
 
 /**
  * The copy of the agent setup choice (`src/shared/agentSettings.ts` has the shape

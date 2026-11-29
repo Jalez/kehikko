@@ -18,7 +18,7 @@ import { COLUMNS_BEFORE, finer, wider } from './fit.ts'
  *     `layouts` over the ones it was built with (`server/officialSource.ts`).
  *   - THE PROJECT'S — `<project>/.kehikot/host/layouts/<slug>.json`, so a
  *     layout somebody made for this project travels with it, like
- *     `kehikot.json` (`server/layouts.ts`).
+ *     `kehikot.json` (`server/projects/layouts.ts`).
  *   - MINE — the same files in the machine directory's `layouts/`
  *     (`layoutsDir` in `server/base/machineDirs.ts`): this person's, on this
  *     computer, for every project.
@@ -91,7 +91,7 @@ export const layoutContainerSchema = z.object({
  * An older file is read in the units of now (`layoutFromFile`): `y` and `h`
  * doubled from version 1, `x` and `w` doubled from versions 1 and 2. The same
  * moves, for the same reason, as a `kehikot.json` without `rows` or `cols`
- * (`server/kehikot.ts`). The version and not a `cols` field, because a host
+ * (`server/projects/kehikot.ts`). The version and not a `cols` field, because a host
  * from before strips a field it does not know from a layout (it is not strict)
  * and would read twenty-fourths as twelfths, a container twice as wide; a
  * version it does not know it reads as "not a layout" and leaves off its shelf,

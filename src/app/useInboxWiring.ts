@@ -104,7 +104,7 @@ export function useInboxRecord({
   /*
    * What the modules say they are doing (`activity.set`) and the lines they
    * emit (`kehikot.notifications@1`): ONE record, the Inbox, kept by the server
-   * per project (`server/inbox.ts`) and drawn as small dots on what already
+   * per project (`server/inbox/inbox.ts`) and drawn as small dots on what already
    * exists plus the one control in the bar. See `shared/inbox.ts`. What a module
    * had open is closed when its container is on no kehikko of the project or
    * its server stops answering, and stays in the log.

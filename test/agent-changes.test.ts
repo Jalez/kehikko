@@ -7,10 +7,10 @@ import { join } from 'node:path'
 import { CHANGED_SINCE_HEAD, placeDoorsSchema, sessionNotes, type NotesTold } from 'kehikot-module-protocol'
 
 import { changesOfCopy, hostChanges } from '../server/agentChanges.ts'
-import { createCanvas, editCanvas, open, type Canvas } from '../server/canvases.ts'
-import { createEpic } from '../server/holdings.ts'
+import { createCanvas, editCanvas, open, type Canvas } from '../server/projects/canvases.ts'
+import { createEpic } from '../server/projects/holdings.ts'
 import { modulesOn, placeDesk, type ModuleAbout } from '../server/placeRoutes.ts'
-import { addProject, type Project } from '../server/projects.ts'
+import { addProject, type Project } from '../server/projects/projects.ts'
 
 /**
  * What changed for agent sessions (protocol 2.61.0): each module's version and its releases' "For

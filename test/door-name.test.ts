@@ -7,7 +7,7 @@ import { WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { awarenessOf, pointingAt } from '../server/agents.ts'
 import { look } from '../server/discover.ts'
-import { HOST_ID } from '../server/kehikot.ts'
+import { HOST_ID } from '../server/projects/kehikot.ts'
 import {
   addArgs,
   awarenessAt,

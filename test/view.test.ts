@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'bun:test'
 
-import { createCanvas, editCanvas, listCanvases, open as openDb, readSubject, setSubject, type Placement } from '../server/canvases.ts'
-import { keep, kehikotFile, parse, serialize, syncProject } from '../server/kehikot.ts'
-import { addProject, type Project } from '../server/projects.ts'
-import { parseView, viewFile } from '../server/view.ts'
+import { createCanvas, editCanvas, listCanvases, open as openDb, readSubject, setSubject, type Placement } from '../server/projects/canvases.ts'
+import { keep, kehikotFile, parse, serialize, syncProject } from '../server/projects/kehikot.ts'
+import { addProject, type Project } from '../server/projects/projects.ts'
+import { parseView, viewFile } from '../server/projects/view.ts'
 import { FOLDED_ROWS } from '../src/shared/columns.ts'
 import { olderHostReads } from './fixtures/pre-split/reader.ts'
 
@@ -256,7 +256,7 @@ describe('a file written before the split', () => {
 describe('an older host and the new file', () => {
   /*
    * The split did not bump the version, so every host before it read what this
-   * host wrote. The finer rows added `rows` at the top (`server/kehikot.ts`,
+   * host wrote. The finer rows added `rows` at the top (`server/projects/kehikot.ts`,
    * "And the rows it counts in"): a host from before them reading fifty-sixths
    * as twenty-eighths would draw every container twice as tall and write that
    * back. So the frozen reader of those hosts must REFUSE what this host

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { open } from '../server/canvases.ts'
+import { open } from '../server/projects/canvases.ts'
 import { mcp, type Door } from '../server/mcp/mcp.ts'
 
 /**

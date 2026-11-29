@@ -2,8 +2,8 @@ import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { manifestSchema } from 'kehikot-module-protocol'
 
-import { createCanvas, editCanvas, listCanvases, open as openDb, type Placement } from '../server/canvases.ts'
-import { parse, serialize } from '../server/kehikot.ts'
+import { createCanvas, editCanvas, listCanvases, open as openDb, type Placement } from '../server/projects/canvases.ts'
+import { parse, serialize } from '../server/projects/kehikot.ts'
 import { scopeWords } from '../server/mcp/mcp.ts'
 import { toWireContext, whileFrozen, type Subject } from '../src/host/context.ts'
 import {

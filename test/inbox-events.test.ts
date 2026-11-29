@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ActivityItem, InboxEvent } from 'kehikot-module-protocol'
 
-import { createCanvas, open } from '../server/canvases.ts'
-import { Inbox } from '../server/inbox.ts'
-import { inboxDesk } from '../server/inboxRoutes.ts'
-import { readInboxText } from '../server/inboxText.ts'
-import { addProject } from '../server/projects.ts'
+import { createCanvas, open } from '../server/projects/canvases.ts'
+import { Inbox } from '../server/inbox/inbox.ts'
+import { inboxDesk } from '../server/inbox/inboxRoutes.ts'
+import { readInboxText } from '../server/inbox/inboxText.ts'
+import { addProject } from '../server/projects/projects.ts'
 import {
   Burst,
   DEFAULT_CHIME,

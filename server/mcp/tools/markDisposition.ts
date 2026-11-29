@@ -1,8 +1,8 @@
 import { DISPOSITIONS, LIMITS, methodParams } from 'kehikot-module-protocol'
 
-import type { Canvas } from '../../canvases.ts'
-import { setDisposition } from '../../dispositions.ts'
-import { projectById } from '../../projects.ts'
+import type { Canvas } from '../../projects/canvases.ts'
+import { setDisposition } from '../../projects/dispositions.ts'
+import { projectById } from '../../projects/projects.ts'
 import type { Door } from '../door.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'

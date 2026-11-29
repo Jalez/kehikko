@@ -19,7 +19,7 @@ import { forgetRead } from './hostRead.ts'
 /**
  * The page's one copy of how the pickers are ordered and when places were last
  * visited, so the three pickers, every window and the thing that records a
- * visit all see the same. The host keeps the truth (`server/pickerOrder.ts`);
+ * visit all see the same. The host keeps the truth (`server/projects/pickerOrder.ts`);
  * this is what it last said. Nothing here is written to the browser.
  */
 

@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'bun:test'
 
-import { createCanvas, editCanvas, listCanvases, open as openDb, type Placement } from '../server/canvases.ts'
+import { createCanvas, editCanvas, listCanvases, open as openDb, type Placement } from '../server/projects/canvases.ts'
 import { layoutsDir } from '../server/base/machineDirs.ts'
-import { projectLayoutsDir, readShelves, saveLayout } from '../server/layouts.ts'
+import { projectLayoutsDir, readShelves, saveLayout } from '../server/projects/layouts.ts'
 import { readOnboarding, writeOnboarding, ensureOnboarding } from '../server/onboarding.ts'
-import { addProject } from '../server/projects.ts'
+import { addProject } from '../server/projects/projects.ts'
 import { OFFICIAL } from '../server/official.ts'
 import {
   availability,

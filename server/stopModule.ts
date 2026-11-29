@@ -1,5 +1,5 @@
 import type { Registration } from './registrations.ts'
-import { at, type RouteTable } from './routes.ts'
+import { at, type RouteTable } from './base/routes.ts'
 
 /**
  * "Stop" on a module's row in the Kehikko modules menu, and what remembers it.

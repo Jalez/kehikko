@@ -62,7 +62,7 @@ describe('what the scanner flags', () => {
     /* A key or a rule file anywhere else is still flagged. */
     expect(rules("const key = join(homedir(), '.review-factory', 'key')")).toEqual(['home-path'])
     /* File-scoped entries only hold in their file. */
-    expect(scanText('const db = new Database(file, { create: true })', 'server/canvases.ts')).toEqual([])
+    expect(scanText('const db = new Database(file, { create: true })', 'server/projects/canvases.ts')).toEqual([])
     expect(rules('const db = new Database(file, { create: true })', 'server/other.ts')).toEqual(['database'])
     expect(rules('db = new Database(somewhere, { create: true })', 'src/requests.ts')).toEqual(['database'])
   })

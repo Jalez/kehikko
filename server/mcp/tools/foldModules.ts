@@ -1,6 +1,6 @@
 import { folded, laid, tiledTo } from '../../../src/shared/columns.ts'
-import { editCanvas, listCanvases, type Canvas } from '../../canvases.ts'
-import { keep } from '../../kehikot.ts'
+import { editCanvas, listCanvases, type Canvas } from '../../projects/canvases.ts'
+import { keep } from '../../projects/kehikot.ts'
 import { modulesIn } from '../bounds.ts'
 import { canvasText } from '../canvasText.ts'
 import type { Door } from '../door.ts'

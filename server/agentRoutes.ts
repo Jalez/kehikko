@@ -3,9 +3,9 @@ import type { Database } from 'bun:sqlite'
 import { agentKnows, scopeOf } from './agents.ts'
 import { forgetMade, recordMade } from './agentSettings.ts'
 import type { Presence } from './discover.ts'
-import { HOST_ID } from './kehikot.ts'
+import { HOST_ID } from './projects/kehikot.ts'
 import { addArgs, awarenessAt, connect, disconnect, repoint, SCOPE, staleAt, type Door, type NoDoor } from './register.ts'
-import { json, moduleIn, routes, type Desk, type RouteTable } from './routes.ts'
+import { json, moduleIn, routes, type Desk, type RouteTable } from './base/routes.ts'
 import { toolsAt } from './tools.ts'
 
 /**

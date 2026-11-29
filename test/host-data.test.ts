@@ -3,12 +3,12 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { open } from '../server/canvases.ts'
-import { listEpics } from '../server/holdings.ts'
-import { addProject, adopt } from '../server/projects.ts'
+import { open } from '../server/projects/canvases.ts'
+import { listEpics } from '../server/projects/holdings.ts'
+import { addProject, adopt } from '../server/projects/projects.ts'
 import { moduleFolder } from 'kehikot-module-protocol'
 
-import { HOST_ID } from '../server/kehikot.ts'
+import { HOST_ID } from '../server/projects/kehikot.ts'
 import { HOST_FOLDER, LEGACY_HOST_FOLDER, epicsDir, hostPath, hostRoot, migrateHostData, stateDir } from '../server/base/hostData.ts'
 import { moveHostFolder } from '../server/base/hostFolderMove.ts'
 

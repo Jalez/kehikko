@@ -14,7 +14,7 @@ import {
   setSubject,
   type Canvas,
   type Placement,
-} from '../server/canvases.ts'
+} from '../server/projects/canvases.ts'
 import {
   LOCAL_CANVAS_FIELDS,
   PORTABLE_CANVAS_FIELDS,
@@ -27,9 +27,9 @@ import {
   serialize,
   syncEvery,
   syncProject,
-} from '../server/kehikot.ts'
-import { addProject, type Project } from '../server/projects.ts'
-import { viewFile } from '../server/view.ts'
+} from '../server/projects/kehikot.ts'
+import { addProject, type Project } from '../server/projects/projects.ts'
+import { viewFile } from '../server/projects/view.ts'
 import { FOLDED_ROWS } from '../src/shared/columns.ts'
 
 /*
@@ -435,7 +435,7 @@ describe('a file that will not read', () => {
       prompt: '',
       promptFor: null,
       /* Not yet the height: a `null` here is "the height it has", and it is
-         `cleaned` in `server/canvases.ts` that says so, once, on the way into
+         `cleaned` in `server/projects/canvases.ts` that says so, once, on the way into
          the database — see `fromContainer`. */
       wish: null,
       refreshEvery: null,

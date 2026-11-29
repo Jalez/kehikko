@@ -4,7 +4,7 @@ import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createCanvas, editCanvas, listCanvases, open, readSubject, setSubject } from '../server/canvases.ts'
+import { createCanvas, editCanvas, listCanvases, open, readSubject, setSubject } from '../server/projects/canvases.ts'
 
 /**
  * Which containers on a kehikko have been picked out as targets.

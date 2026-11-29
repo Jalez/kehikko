@@ -31,7 +31,7 @@ import {
   type RowForAdoption,
   type Suggestion,
 } from '../src/shared/adoption.ts'
-import { spaceTree } from './spaces.ts'
+import { spaceTree } from './projects/spaces.ts'
 import { TRACKER_NOTICES_MODULE, type Seen } from '../src/shared/trackerNotices.ts'
 
 /**

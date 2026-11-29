@@ -1,6 +1,6 @@
 import { addressRefusal, LIMITS } from 'kehikot-module-protocol'
 
-import type { Canvas } from '../../canvases.ts'
+import type { Canvas } from '../../projects/canvases.ts'
 import type { Door } from '../door.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'

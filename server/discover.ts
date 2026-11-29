@@ -19,7 +19,7 @@ import {
 } from 'kehikot-module-protocol'
 import type { Lifecycle } from './lifecycle.ts'
 import type { Registration } from './registrations.ts'
-import { formerRegistration } from './formerName.ts'
+import { formerRegistration } from './projects/formerName.ts'
 import { moduleIconFor } from '../src/shared/moduleIcon.ts'
 
 /**

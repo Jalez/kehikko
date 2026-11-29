@@ -2,7 +2,7 @@ import type { AgentMessage } from 'kehikot-module-protocol'
 
 /**
  * The page's side of the messages between agent sessions (protocol 2.41.0,
- * `server/messageRoutes.ts`): read the project's, newest first, and clear them
+ * `server/messages/messageRoutes.ts`): read the project's, newest first, and clear them
  * on the person's press. Every call answers `null` when the server could not be
  * reached or refused. Nothing here sends: messages are an agent session's.
  */

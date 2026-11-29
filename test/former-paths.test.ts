@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import { PROJECT_ID } from 'kehikot-module-protocol'
 import { isProjectResult } from 'kehikot-module-protocol/serve'
 
-import { open } from '../server/canvases.ts'
+import { open } from '../server/projects/canvases.ts'
 import { setIdentityLog } from '../server/base/projectIdentity.ts'
-import { addProject, forgetProject, formerProjectAt, isProjectAnswer, projectById, relinkProject } from '../server/projects.ts'
+import { addProject, forgetProject, formerProjectAt, isProjectAnswer, projectById, relinkProject } from '../server/projects/projects.ts'
 
 /*
  * `/host/is-project` for a path a project HAD (protocol 2.3.0): a module's door

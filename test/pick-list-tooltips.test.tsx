@@ -8,7 +8,7 @@ import { sizeWords } from '../src/shared/projects.ts'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { listEpics, sizePartsOf } from '../server/holdings.ts'
+import { listEpics, sizePartsOf } from '../server/projects/holdings.ts'
 
 const noop = () => {}
 

@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 /**
  * A kehikko's own skills, as the page sees them: the person's instructions for every agent session on
- * one kehikko (protocol 2.53.0; the store is `server/kehikkoSkills.ts`). The window is
+ * one kehikko (protocol 2.53.0; the store is `server/projects/kehikkoSkills.ts`). The window is
  * `src/canvas/KehikkoSkills.tsx`, opened from the kehikko menu with `openKehikkoSkills`.
  */
 

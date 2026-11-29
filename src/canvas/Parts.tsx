@@ -27,7 +27,7 @@ import { AddItem, HIT_AREA, Remove } from './Menu.tsx'
  * of it". It sits immediately after it in the bar and before the kehikko, and
  * that order is the argument: it depends on the epic and on nothing to its
  * right. Switching kehikko leaves it exactly where it is, for the reason it
- * leaves the epic — see `Subject` in `server/canvases.ts`.
+ * leaves the epic — see `Subject` in `server/projects/canvases.ts`.
  *
  * ## Checkboxes, and nothing ticked means everything
  *
@@ -55,7 +55,7 @@ import { AddItem, HIT_AREA, Remove } from './Menu.tsx'
  * nowhere to walk to now.
  *
  * Every edit is one `onEdit`, which is one `parts.set` to the one writer
- * (`editParts` in `server/holdings.ts`). The id a part gets is the server's
+ * (`editParts` in `server/projects/holdings.ts`). The id a part gets is the server's
  * to make and is never changed by a rename, so what is picked stays picked.
  *
  * ## Editing is in the row, and the menu is held still for it

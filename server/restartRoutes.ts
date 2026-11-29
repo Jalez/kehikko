@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs'
 import type { Database } from 'bun:sqlite'
 
 import { writeRestartReason, type RestartHold, type RestartWhy } from './restartHold.ts'
-import { json, routes, type Desk, type RouteTable } from './routes.ts'
+import { json, routes, type Desk, type RouteTable } from './base/routes.ts'
 
 /**
  * Restarting the whole app:

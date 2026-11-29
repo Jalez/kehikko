@@ -4,13 +4,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { open } from '../server/canvases.ts'
+import { open } from '../server/projects/canvases.ts'
 import { mergeLists, mergeRetired } from '../server/officialSource.ts'
 import { OFFICIAL, RETIRED, readOfficial, readRetired } from '../server/official.ts'
 import { noteOf, retiredItem, retiredOffer, retiredStill, retiredWords, RETIRED_INBOX_MODULE, RETIRED_ITEM } from '../server/retired.ts'
-import { addProject } from '../server/projects.ts'
-import { Inbox } from '../server/inbox.ts'
-import { inboxDesk } from '../server/inboxRoutes.ts'
+import { addProject } from '../server/projects/projects.ts'
+import { Inbox } from '../server/inbox/inbox.ts'
+import { inboxDesk } from '../server/inbox/inboxRoutes.ts'
 
 const LIST = [
   { id: 'kehikot.gone', name: 'Gone', says: 'the Inbox does its job.' },

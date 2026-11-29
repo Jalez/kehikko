@@ -4,17 +4,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PROTOCOL, WELL_KNOWN } from 'kehikot-module-protocol'
 
-import { open } from '../server/canvases.ts'
+import { open } from '../server/projects/canvases.ts'
 import { look } from '../server/discover.ts'
-import { forgetFormerName, migrateRegistrations } from '../server/formerName.ts'
-import { ensureInbox } from '../server/inbox.ts'
-import { ensureKnown } from '../server/known.ts'
+import { forgetFormerName, migrateRegistrations } from '../server/projects/formerName.ts'
+import { ensureInbox } from '../server/inbox/inbox.ts'
+import { ensureKnown } from '../server/projects/known.ts'
 import { readRegistrations } from '../server/registrations.ts'
 import { attention } from '../src/host/moduleMenu.ts'
 
 /**
  * The once-at-start clean-up of what was stored under the app's former name
- * (`server/formerName.ts`). Every location is a scratch directory handed in
+ * (`server/projects/formerName.ts`). Every location is a scratch directory handed in
  * through `env`; nothing here reads the real registry or the real home.
  */
 

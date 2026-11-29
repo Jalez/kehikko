@@ -6,8 +6,8 @@ import { afterAll, describe, expect, test } from 'bun:test'
 
 import { KEHIKOT_IGNORE, PROJECT_FILE_IGNORE, ignoresKehikot, ignoresProjectFile, withProjectFileIgnored } from 'kehikot-module-protocol'
 
-import { addProject, forgetProject, listProjects, named, shareKehikot } from '../server/projects.ts'
-import { open as openDb } from '../server/canvases.ts'
+import { addProject, forgetProject, listProjects, named, shareKehikot } from '../server/projects/projects.ts'
+import { open as openDb } from '../server/projects/canvases.ts'
 
 /*
  * Whether a project's `.kehikot/` is committed with it.

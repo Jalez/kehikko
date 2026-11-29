@@ -149,7 +149,7 @@ export function movesEpic(was: Pick<ProjectSubject, 'epic' | 'scope'>, edit: Sub
 
 /**
  * The scope after an edit, by the server's rule (`scopeAfter` in
- * `server/canvases.ts`): what the edit says; else one epic when it names an
+ * `server/projects/canvases.ts`): what the edit says; else one epic when it names an
  * epic or none; else what it was.
  */
 export function scopeAfter(was: Pick<ProjectSubject, 'scope'>, edit: SubjectEdit): 'epic' | 'project' {

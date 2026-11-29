@@ -5,7 +5,7 @@ import { pathSaid } from './development.ts'
 /**
  * "Move unused folders to the Trash": after development is switched off, the folders Kehikot no
  * longer uses are the person's to keep or to clear. This is the words and shapes the page and the
- * server share; the checks and the moving are `server/unusedFolders.ts`.
+ * server share; the checks and the moving are `server/projects/unusedFolders.ts`.
  *
  * ## From the person's side
  *

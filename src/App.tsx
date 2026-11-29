@@ -117,7 +117,7 @@ import { useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
  *
  * ## Where the arrangement lives
  *
- * On the server, in a small database — see the essay in `server/canvases.ts`
+ * On the server, in a small database — see the essay in `server/projects/canvases.ts`
  * for what changed and why. This component is the optimistic side of that: an
  * edit lands in local state immediately and is written a beat later by
  * `Writer`, because a canvas that waited for a round trip before showing a container
@@ -734,7 +734,7 @@ export function App() {
    * arrangement was written back without it. That write is now the most
    * dangerous thing this page could do. The arrangement lives in the project's
    * own `.kehikot/host/kehikot.json` and travels with the project — see
-   * `server/kehikot.ts` — and the other computer will not have every module
+   * `server/projects/kehikot.ts` — and the other computer will not have every module
    * registered. Reconciling there would have written machine A's containers
    * out of the file on machine B, and the next push would have deleted them
    * from A. So no placement is ever taken off by this page on its own; a
@@ -768,7 +768,7 @@ export function App() {
 
   /* How far a fold goes is Settings › Appearance's, not the placement's: stamped here, two rows only
      where the host draws the module's footer, so every height worked out on this page agrees with what
-     is drawn. Never stored (`server/canvases.ts` drops it). */
+     is drawn. Never stored (`server/projects/canvases.ts` drops it). */
   const open = useMemo(() => {
     const canvas = canvases.find((one) => one.id === openId) ?? null
     if (!canvas) return null
@@ -1906,7 +1906,7 @@ export function App() {
    * a claim about the arrangement, the arrangement is exactly what this host
    * stores, and a container that has been picked out is still on the canvas
    * tomorrow. So it rides with the placement — see `selected` in
-   * `server/canvases.ts` for why it is a field on the row rather than a second
+   * `server/projects/canvases.ts` for why it is a field on the row rather than a second
    * list beside it, which is what stops it ever naming a container that is not
    * there.
    *
@@ -2006,7 +2006,7 @@ export function App() {
    * Add a folder as a project, and go and stand in it.
    *
    * The canvases are re-read rather than patched, because adding a project also
-   * makes its first kehikko — see `addProject` in `server/projects.ts` — and
+   * makes its first kehikko — see `addProject` in `server/projects/projects.ts` — and
    * the page has no way to know its id without asking.
    */
   /**
@@ -2075,7 +2075,7 @@ export function App() {
    * One edit of the open epic's list of parts, from the picker in the bar:
    * add, rename, move or remove. Answers whether it was made.
    *
-   * The server decides and writes (`editParts` in `server/holdings.ts`); the
+   * The server decides and writes (`editParts` in `server/projects/holdings.ts`); the
    * row it answers with replaces the one this page has, so the picker shows
    * the edit at once and `context.parts` carries it to every module in the
    * same render. Every other page standing in the project hears through
@@ -2453,7 +2453,7 @@ export function App() {
    * a pinned place, Inbox Open, an agent's jump, Go back, a jump into another
    * project all end in the screen showing a different place, and this is asked
    * of that (`visitFor`, `shared/pickerOrder.ts`). The host stamps and keeps it
-   * (`server/pickerOrder.ts`). A kehikko of another project, which shows for a
+   * (`server/projects/pickerOrder.ts`). A kehikko of another project, which shows for a
    * moment while a switch settles, is not this project's visit.
    */
   const visitedHere: Here | null =

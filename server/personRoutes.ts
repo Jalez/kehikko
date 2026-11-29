@@ -7,12 +7,12 @@ import { editSchema as whatsNewEditSchema, notesDue, type Position } from '../sr
 import { readAutoUpdates, type AutoUpdates } from './autoUpdates.ts'
 import type { moduleIntros } from './moduleIntros.ts'
 import { readOnboarding, writeOnboarding } from './onboarding.ts'
-import { editPinnedPlaces, readPinnedPlaces } from './pinnedPlaces.ts'
-import { projectById } from './projects.ts'
-import { json, routes, type Desk, type RouteTable } from './routes.ts'
+import { editPinnedPlaces, readPinnedPlaces } from './projects/pinnedPlaces.ts'
+import { projectById } from './projects/projects.ts'
+import { json, routes, type Desk, type RouteTable } from './base/routes.ts'
 import type { Place, ReleaseFollower } from './updatePlaces.ts'
 import { editWhatsNew, installedModule, positionOf, readWhatsNew } from './whatsNew.ts'
-import { releasesIn, type mentionsDesk } from './whatsNewMentions.ts'
+import { releasesIn, type mentionsDesk } from './inbox/whatsNewMentions.ts'
 
 /**
  * What the page keeps for the person, and what it introduces them to:
@@ -71,7 +71,7 @@ export function personDesk(deps: PersonRouteDeps): Desk {
       return json(writeOnboarding(db, edit.data))
     },
 
-    /* The person's pinned places (`server/pinnedPlaces.ts`), resolved against
+    /* The person's pinned places (`server/projects/pinnedPlaces.ts`), resolved against
        what is there now. The POST — pin, unpin, order — is in `PAGE_ONLY`. */
     pinnedPlaces: () => json({ pinned: readPinnedPlaces(db) }),
     editPinnedPlaces: async (request) => {
@@ -108,7 +108,7 @@ export function personDesk(deps: PersonRouteDeps): Desk {
       return json({ record, modules, updating: [...progress.keys()], notes, auto: [...new Set(auto.said().updated.map((one) => one.id))] })
     },
     /* "You're mentioned in What's new": the releases the person gets, named by
-       the page, read for their handle (`server/whatsNewMentions.ts`). In `PAGE_ONLY`. */
+       the page, read for their handle (`server/inbox/whatsNewMentions.ts`). In `PAGE_ONLY`. */
     mentions: async (request) => {
       const body = (await request.json().catch(() => null)) as { project?: unknown; releases?: unknown } | null
       const releases = releasesIn(body?.releases)

@@ -148,8 +148,8 @@
  * the move is a migration that nobody can see: every `y`, `h` and `wish`
  * stored in 28ths is doubled once, and every arrangement draws where it drew.
  * The migration is that doubling, applied by the database
- * (`placements.rows` in `server/canvases.ts`), by the project's file (a
- * `kehikot.json` with no `"rows": 56` at its top, in `server/kehikot.ts`) and
+ * (`placements.rows` in `server/projects/canvases.ts`), by the project's file (a
+ * `kehikot.json` with no `"rows": 56` at its top, in `server/projects/kehikot.ts`) and
  * by a layout file (version 1 → 2 in `src/shared/layouts.ts`). Each says which
  * rows it counts in, so nothing is doubled twice.
  *
@@ -205,8 +205,8 @@ export function finer(oldRows: number): number {
  * container rather than accumulating, so a container `w` wide at column `x` of
  * twelve draws exactly where one `2w` wide at column `2x` of twenty-four does.
  * Every stored `x` and `w` in twelfths is doubled once: the database
- * (`placements.cols`, `server/canvases.ts`), a `kehikot.json` without
- * `"cols": 24` (`server/kehikot.ts`), a layout file before version 3 and a
+ * (`placements.cols`, `server/projects/canvases.ts`), a `kehikot.json` without
+ * `"cols": 24` (`server/projects/kehikot.ts`), a layout file before version 3 and a
  * published layout without `cols` (`src/shared/layouts.ts`). Each says which
  * columns it counts in, so nothing is doubled twice.
  *

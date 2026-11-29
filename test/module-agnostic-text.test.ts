@@ -19,7 +19,7 @@ import { namesOf, officialNames as officialNamesOf, wordOf } from '../dev/module
  * settings, the canvas, and every sentence in `src/host/*`, `src/shared/*` and `server/*` —
  * plus the full text of `skills/*\/SKILL.md`. Comments are not scanned (a
  * comment may document why code handles one module, such as the Journeys
- * fallback in `server/plans.ts`); they are kept generic by review.
+ * fallback in `server/projects/plans.ts`); they are kept generic by review.
  *
  * What counts: an official module's name from `modules.json`, a few more
  * module names that are not on that list, and the vendor names in

@@ -17,7 +17,7 @@ import { MessagesSection, type MessagesView } from './Messages.tsx'
  * The icon is the Inbox module's own, in the colour the module draws what needs the person in, so
  * the two read as one thing. Pressing it goes to the Inbox's container when one is on this kehikko;
  * otherwise a small popover offers to place it and lists the top items as plain text. Its checkbox,
- * "Show notification colour and number", is the person's on this machine (`server/inboxCount.ts`).
+ * "Show notification colour and number", is the person's on this machine (`server/inbox/inboxCount.ts`).
  */
 
 /** The attention colour: the same amber the Inbox module draws "needs you" in. */

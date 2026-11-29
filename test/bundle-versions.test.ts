@@ -6,9 +6,9 @@ import { join } from 'node:path'
 
 import { bundleRunScript, sha256, writeTarGz, type BundleInfo, type TarFile } from 'kehikot-module-protocol/bundle'
 
-import { createCanvas, editCanvas, open as openDb } from '../server/canvases.ts'
+import { createCanvas, editCanvas, open as openDb } from '../server/projects/canvases.ts'
 import { Pins } from '../server/pins.ts'
-import { addProject } from '../server/projects.ts'
+import { addProject } from '../server/projects/projects.ts'
 import { unpackBundle } from 'kehikot-module-protocol/bundle'
 import { BundleMaterialiser, FactsStore, SourceMaterialiser, type Source } from '../server/versionRuns.ts'
 

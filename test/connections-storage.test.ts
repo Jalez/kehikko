@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'bun:test'
 
-import { createCanvas, editCanvas, listCanvases, open as openDb } from '../server/canvases.ts'
-import { kehikotFile, keep, parse, serialize, syncProject } from '../server/kehikot.ts'
-import { addProject, type Project } from '../server/projects.ts'
+import { createCanvas, editCanvas, listCanvases, open as openDb } from '../server/projects/canvases.ts'
+import { kehikotFile, keep, parse, serialize, syncProject } from '../server/projects/kehikot.ts'
+import { addProject, type Project } from '../server/projects/projects.ts'
 import { AUTOMATIC, HOST_NODE, switched, type ConnectionsSetting } from '../src/shared/connections.ts'
 import { olderHostReads } from './fixtures/pre-split/reader.ts'
 

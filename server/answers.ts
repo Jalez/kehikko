@@ -12,9 +12,9 @@ import {
   assertEveryMethodIsAnswered,
 } from '../src/shared/division.ts'
 import { shaped } from '../src/shared/shape.ts'
-import type { Marked, Marking } from './dispositions.ts'
-import { epicsIn, listEpics, readEpic, readLive, readParts, readStepsAnswer } from './holdings.ts'
-import { marksOf } from './dispositions.ts'
+import type { Marked, Marking } from './projects/dispositions.ts'
+import { epicsIn, listEpics, readEpic, readLive, readParts, readStepsAnswer } from './projects/holdings.ts'
+import { marksOf } from './projects/dispositions.ts'
 import { editIn, type PartsEdit } from '../src/shared/parts.ts'
 import { hold } from '../src/shared/grants.ts'
 import type { Scope } from './trackers/reading.ts'
@@ -235,7 +235,7 @@ export interface AnswerDeps {
    *
    * Injected for `keep`'s reason: this file decides, and the server writes —
    * into `<project>/.kehikot/host/dispositions.json`, see
-   * `server/dispositions.ts` — and wakes every page standing in that project.
+   * `server/projects/dispositions.ts` — and wakes every page standing in that project.
    * The default refuses, so a caller that gave nothing gets the sentence that is
    * true of it rather than a mark that went nowhere.
    */
@@ -246,7 +246,7 @@ export interface AnswerDeps {
    * Where a module's report of its own write goes: `content.changed`.
    *
    * Injected for `mark`'s reason — this file decides, the server keeps the
-   * list and wakes the pages; see `server/content.ts`. Given the module that
+   * list and wakes the pages; see `server/projects/content.ts`. Given the module that
    * asked, which is the source: a report names an epic and never whose
    * material it is. The default refuses, as `mark`'s does.
    */
@@ -262,7 +262,7 @@ export interface AnswerDeps {
   traffic?: { door: TrafficDoor; via: TrafficVia } | null
   /**
    * The person's projects in which this module keeps its own folder (`projects.mine`, protocol
-   * 2.76.0; `server/projectsMine.ts`). Absent, it is refused with a sentence saying so.
+   * 2.76.0; `server/projects/projectsMine.ts`). Absent, it is refused with a sentence saying so.
    */
   mine?: ((module: string) => PickedProject[]) | null
   /**
@@ -347,7 +347,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
    * and the providers (`stepsListResult`). While the Journeys module has not
    * published, its record — or this host's own file — is read as one more
    * provider, marked `fallback`, so nothing changes for anybody mid-move. See
-   * `server/plans.ts`.
+   * `server/projects/plans.ts`.
    *
    * An epic nobody has written steps for is `{ steps: [], … }`: the host
    * looked, and the empty list is the true answer.
@@ -467,7 +467,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
    * not: a disposition has a place of its own beside the arrangement, one row
    * per ref, and nothing about keeping it asks this host to be a tracker. `by`
    * and `at` are filled in by the writer, never taken from the call — see
-   * `server/dispositions.ts`. A project-less call is refused with a sentence,
+   * `server/projects/dispositions.ts`. A project-less call is refused with a sentence,
    * because a mark kept nowhere is the green button this file refuses.
    */
   'disposition.set': ({ module, params, root, mark }) => {
@@ -567,7 +567,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
 
   /**
    * The projects this module keeps its own folder in (protocol 2.76.0), held to `agents:message`
-   * above like every method. Never the person's whole list: see `server/projectsMine.ts`.
+   * above like every method. Never the person's whole list: see `server/projects/projectsMine.ts`.
    */
   'projects.mine': ({ module, mine }) => {
     if (!mine) return notMineToSay('This host was not given the list of projects to answer from.')
@@ -629,25 +629,25 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
   /**
    * Messages between agent sessions (protocol 2.41.0) are a SESSION's, sent and
    * read by the module that runs it from its server, where `/host/server-ask`
-   * hands them to `server/messageRoutes.ts` before this table is reached. A page
+   * hands them to `server/messages/messageRoutes.ts` before this table is reached. A page
    * has no session to send from, so it is told so: `declined` for a send, a
    * refusal for a read (whose answer has no outcome).
    */
   'messages.send': () => nothingToShow('messages.send', { outcome: 'declined', why: MESSAGES_FROM_A_PAGE }),
   'messages.read': () => notMineToSay(MESSAGES_FROM_A_PAGE),
   /* Protocol 2.50.0: answered from the record by `/host/call` before this
-     table (`pageAnswer` in `server/messageRoutes.ts`); reached only by a
+     table (`pageAnswer` in `server/messages/messageRoutes.ts`); reached only by a
      caller that gave no record. */
   'messages.mine': () => notMineToSay(NO_MESSAGES),
   'messages.post': () => nothingToShow('messages.post', { outcome: 'declined', why: NO_MESSAGES }),
   /* Protocol 2.54.0: a module's server's notice to the session that asked it;
-     `/host/server-ask` hands it to `server/messageRoutes.ts`. A page is no asker. */
+     `/host/server-ask` hands it to `server/messages/messageRoutes.ts`. A page is no asker. */
   'messages.notify': () => nothingToShow('messages.notify', { outcome: 'declined', why: NOTICE_FROM_A_PAGE }),
   /* Protocol 2.75.0: a module's server's news to the sessions at a place;
-     `/host/server-ask` hands it to `server/messageRoutes.ts`. A page tells no one. */
+     `/host/server-ask` hands it to `server/messages/messageRoutes.ts`. A page tells no one. */
   'messages.tell': () => nothingToShow('messages.tell', { outcome: 'declined', why: TELL_FROM_A_PAGE }),
   /* Protocol 2.81.0: a module's server's notice to one session found by its
-     id; `/host/server-ask` hands it to `server/messageRoutes.ts`. */
+     id; `/host/server-ask` hands it to `server/messages/messageRoutes.ts`. */
   'messages.notifySession': () => nothingToShow('messages.notifySession', { outcome: 'declined', why: OBSERVED_FROM_A_PAGE }),
   /* Protocol 2.85.0: answered by `/host/server-ask` (`serverAsk.ts`), which can wait on a module. */
   'sessions.placeOf': () => notMineToSay(PLACE_FROM_A_PAGE),

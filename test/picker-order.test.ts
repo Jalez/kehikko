@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { settingsRoute } from '../server/agentSettings.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
-import { ensurePickerOrder, readSorts, readVisits, recordVisit, visitsRoute } from '../server/pickerOrder.ts'
+import { ensurePickerOrder, readSorts, readVisits, recordVisit, visitsRoute } from '../server/projects/pickerOrder.ts'
 import { DEFAULT_SORTS, epicVisitKey, kehikkoVisitKey, ordered, projectVisitKey, sortsFrom, sortsPatched, visitFor, type Here } from '../src/shared/pickerOrder.ts'
 
 /*

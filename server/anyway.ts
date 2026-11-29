@@ -4,7 +4,7 @@ import { WELL_KNOWN } from 'kehikot-module-protocol'
 import type { Runnable, Startable, Stopped } from './launch.ts'
 import type { Registration } from './registrations.ts'
 import { proveListener, stopProven, type Processes } from './takeover.ts'
-import { at, type RouteTable } from './routes.ts'
+import { at, type RouteTable } from './base/routes.ts'
 
 /**
  * Restarting a module whose registration says to keep it, because a person

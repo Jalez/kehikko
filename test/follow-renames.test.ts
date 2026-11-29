@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import { projectFile } from 'kehikot-module-protocol'
 
 import { coreFoundation, setBookmarks, type Bookmarks } from '../server/base/bookmarks.ts'
-import { open } from '../server/canvases.ts'
+import { open } from '../server/projects/canvases.ts'
 import { readProjectId, setIdentityLog } from '../server/base/projectIdentity.ts'
-import { addProject, adopt, followedSaid, followProjects, formerPaths, keepBookmark, projectById } from '../server/projects.ts'
+import { addProject, adopt, followedSaid, followProjects, formerPaths, keepBookmark, projectById } from '../server/projects/projects.ts'
 import { followedSaid as followedSentence } from '../src/shared/projects.ts'
 
 /*

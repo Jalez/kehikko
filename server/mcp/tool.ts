@@ -1,4 +1,4 @@
-import type { Canvas } from '../canvases.ts'
+import type { Canvas } from '../projects/canvases.ts'
 import type { Answer, Door, Placed } from './door.ts'
 import type { ToolName } from './names.ts'
 

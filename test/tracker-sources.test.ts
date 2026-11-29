@@ -3,11 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createCanvas, editCanvas, open, setSubject } from '../server/canvases.ts'
+import { createCanvas, editCanvas, open, setSubject } from '../server/projects/canvases.ts'
 import type { Ran, Runner } from '../server/git/feedback.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
-import { addProject } from '../server/projects.ts'
+import { addProject } from '../server/projects/projects.ts'
 import { editTrackers, nextStep, spell } from '../server/trackers/edit.ts'
 import { Trackers } from '../server/trackers/reading.ts'
 import { listSources, readConfig, sourcesOf, splitRemote, type Source } from '../server/trackers/sources.ts'

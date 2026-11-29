@@ -1,5 +1,5 @@
-import { editCanvas, type Canvas } from '../../canvases.ts'
-import { keep } from '../../kehikot.ts'
+import { editCanvas, type Canvas } from '../../projects/canvases.ts'
+import { keep } from '../../projects/kehikot.ts'
 import { modulesIn } from '../bounds.ts'
 import { canvasText } from '../canvasText.ts'
 import type { Door, Placed } from '../door.ts'

@@ -1,5 +1,5 @@
 import { trackerEditSchema } from '../../src/shared/trackerSources.ts'
-import { json, routes, type Desk, type RouteTable } from '../routes.ts'
+import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import type { StartupTimeline } from '../base/startupTimeline.ts'
 import { spell } from './edit.ts'
 import type { Trackers } from './reading.ts'

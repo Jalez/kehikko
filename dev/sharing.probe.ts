@@ -8,7 +8,7 @@
  *
  *     bun run dev/sharing.probe.ts
  */
-import { hasGit, sharesKehikot } from '../server/projects.ts'
+import { hasGit, sharesKehikot } from '../server/projects/projects.ts'
 
 const projects = [
   '/Users/jaakkorajala/Projects/kehikko',

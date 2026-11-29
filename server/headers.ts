@@ -4,7 +4,7 @@ import type { Pressed, Pressing } from '../src/shared/header.ts'
 import { toldIn, type Told } from '../src/shared/jump.ts'
 import { ARRIVAL_WAIT_MS } from '../src/shared/navigate.ts'
 import type { AddressOrder, JumpOrder, PressOrder } from './wake.ts'
-import { at, type RouteTable } from './routes.ts'
+import { at, type RouteTable } from './base/routes.ts'
 
 /**
  * How long a `jump` waits for the page: a switch of project may take

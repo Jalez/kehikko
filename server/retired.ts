@@ -1,6 +1,6 @@
 import type { ActivityItem } from 'kehikot-module-protocol'
 
-import type { Inbox } from './inbox.ts'
+import type { Inbox } from './inbox/inbox.ts'
 import type { Retired } from './official.ts'
 import type { UninstallOutcome } from './uninstall.ts'
 

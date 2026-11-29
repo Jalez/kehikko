@@ -5,7 +5,7 @@ import { LIMITS, installsSkills, isKehikkoBound, oneLine, skillsThatLoad, type A
 import { asRead, loadsSkillsHere, type ReadManifest } from '../src/shared/providers.ts'
 
 import { awarenessOf, type AgentAwareness } from './agents.ts'
-import { listCanvases, type Canvas } from './canvases.ts'
+import { listCanvases, type Canvas } from './projects/canvases.ts'
 import {
   doorPlaceOf,
   ensureDoorPlaces,
@@ -27,12 +27,12 @@ import {
   type Here,
   type Recorded,
   type Unrecorded,
-} from './doorPlaces.ts'
-import { epicSlugs } from './holdings.ts'
-import { skillsForSession } from './kehikkoSkills.ts'
-import type { Inbox } from './inbox.ts'
-import { HOST_ID } from './kehikot.ts'
-import { projectAt, type Project } from './projects.ts'
+} from './messages/doorPlaces.ts'
+import { epicSlugs } from './projects/holdings.ts'
+import { skillsForSession } from './projects/kehikkoSkills.ts'
+import type { Inbox } from './inbox/inbox.ts'
+import { HOST_ID } from './projects/kehikot.ts'
+import { projectAt, type Project } from './projects/projects.ts'
 import { doorName } from './register.ts'
 
 /**

@@ -3,7 +3,7 @@ import { availability, type LayoutContainer, type OfficialEntry } from './layout
 /**
  * A kehikko started from one in another project ("From another project" in the New kehikko dialog,
  * and `create_kehikko` with `from` at the door). The rules, shared by the page and the server; the
- * store is `server/fromProject.ts`.
+ * store is `server/projects/fromProject.ts`.
  *
  * ## What is copied
  *

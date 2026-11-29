@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 
-import { doorAt, doorKept, ensureKnown, forgetDoor, forgetUnregistered, known, knownDoors, remember, rememberDoor, rememberedMcp } from '../server/known.ts'
+import { doorAt, doorKept, ensureKnown, forgetDoor, forgetUnregistered, known, knownDoors, remember, rememberDoor, rememberedMcp } from '../server/projects/known.ts'
 
 /**
  * Remembering what a module is called.
@@ -156,7 +156,7 @@ describe('where a module’s door was', () => {
 
 describe('a module installed from a repository, never awake', () => {
   test('is named by the lists, not by its id', async () => {
-    const { namedByLists } = await import('../server/known.ts')
+    const { namedByLists } = await import('../server/projects/known.ts')
     const mine = [{ id: 'kehikot.antigravity', name: 'Antigravity', summary: 'A terminal.', tags: ['agents'] }]
     const official = [{ id: 'kehikot.codex', name: 'Codex' }]
     expect(namedByLists('kehikot.antigravity', [official, mine])).toEqual({ name: 'Antigravity', summary: 'A terminal.', tags: ['agents'] })
@@ -170,18 +170,18 @@ describe('a module that is not answering', () => {
   const listed = { name: 'Codex', summary: 'new', tags: ['agents'], icon: 'brand:openai' }
 
   test('the module’s own icon, as it last declared it, outranks the list’s', async () => {
-    const { settle } = await import('../server/known.ts')
+    const { settle } = await import('../server/projects/known.ts')
     expect(settle({ listed, was: stale })).toEqual({ name: 'Codex', summary: 'new', tags: ['agents'], icon: 'lucide:bot', own: 'lucide:bot' })
   })
 
   test('the installed copy outranks what was remembered, and both outrank the list', async () => {
-    const { settle } = await import('../server/known.ts')
+    const { settle } = await import('../server/projects/known.ts')
     expect(settle({ installed: { name: 'Codex', icon: 'brand:openai' }, was: stale })?.icon).toBe('brand:openai')
     expect(settle({ listed, installed: { name: 'Codex', icon: 'brand:claude' }, was: stale })?.icon).toBe('brand:claude')
   })
 
   test('the list’s icon only for a module that never declared one, and it is never what is remembered', async () => {
-    const { settle } = await import('../server/known.ts')
+    const { settle } = await import('../server/projects/known.ts')
     const said = settle({ listed, installed: { name: 'Codex' } })!
     expect(said.icon).toBe('brand:openai')
     expect(said.own).toBeNull()
@@ -191,7 +191,7 @@ describe('a module that is not answering', () => {
   })
 
   test('the same icon before the module answers and after', async () => {
-    const { settle } = await import('../server/known.ts')
+    const { settle } = await import('../server/projects/known.ts')
     const declared = { name: 'Vibe', icon: 'lucide:zap' }
     const before = settle({ listed: { name: 'Vibe', icon: 'brand:mistralai' }, installed: declared })!.icon
     const after = settle({ live: declared, listed: { name: 'Vibe', icon: 'brand:mistralai' } })!.icon
@@ -200,12 +200,12 @@ describe('a module that is not answering', () => {
   })
 
   test('a live manifest still wins', async () => {
-    const { settle } = await import('../server/known.ts')
+    const { settle } = await import('../server/projects/known.ts')
     expect(settle({ live: { name: 'Codex', icon: 'brand:claude' }, listed, was: stale })?.icon).toBe('brand:claude')
   })
 
   test('a module on no list keeps its remembered icon', async () => {
-    const { settle } = await import('../server/known.ts')
+    const { settle } = await import('../server/projects/known.ts')
     expect(settle({ installed: { name: 'Mine' }, was: { ...stale, name: 'Mine', icon: 'lucide:rocket' } })?.icon).toBe('lucide:rocket')
     expect(settle({})).toBeNull()
   })
@@ -225,7 +225,7 @@ describe('a module that is not answering', () => {
     expect(read?.icon).toBe('brand:openai')
     const db = fresh()
     remember(db, 'kehikot.codex', 'Codex', { icon: 'lucide:bot' })
-    const { settle } = await import('../server/known.ts')
+    const { settle } = await import('../server/projects/known.ts')
     const said = settle({ installed: read, was: known(db).get('kehikot.codex') })!
     remember(db, 'kehikot.codex', said.name, said)
     expect(known(db).get('kehikot.codex')?.icon).toBe('brand:openai')

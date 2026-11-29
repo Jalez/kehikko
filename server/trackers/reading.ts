@@ -18,7 +18,7 @@ import {
 } from 'kehikot-module-protocol'
 
 import type { Runner } from '../git/feedback.ts'
-import { epicsIn, listEpics, readEpic, readParts } from '../holdings.ts'
+import { epicsIn, listEpics, readEpic, readParts } from '../projects/holdings.ts'
 import type { EpicPlace } from '../../src/shared/trackerNews.ts'
 import { makeUnderRoot } from '../base/projectRoot.ts'
 import { closerLink, withContributors, type Adapter, type Me } from './common.ts'
@@ -465,7 +465,7 @@ export interface TrackersOptions {
   told?: (projectPath: string, signal: TrackerSignal) => void
   /**
    * Told when a read's rows are stored, with who the person is per
-   * `tracker|host` where known: what tracker notices compare (`server/trackerNotices.ts`).
+   * `tracker|host` where known: what tracker notices compare (`server/inbox/trackerNotices.ts`).
    */
   landed?: (projectPath: string, rows: readonly TrackerRow[], me: ReadonlyMap<string, string>) => void
   adapters?: Partial<Record<Source['tracker'], Adapter>>
