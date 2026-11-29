@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { BUDGET, GH_BACKOFF_MS, githubGateway, PRIORITY, RESERVE, WINDOW_MS, type GhRan } from '../server/github.ts'
+import { BUDGET, GH_BACKOFF_MS, githubGateway, PRIORITY, RESERVE, WINDOW_MS, type GhRan } from '../server/git/github.ts'
 
 /* GitHub, stubbed: every request recorded with the headers it carried. */
 function world(

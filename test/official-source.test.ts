@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { installDesk } from '../server/installs.ts'
-import { officialListFile } from '../server/machineDirs.ts'
+import { officialListFile } from '../server/base/machineDirs.ts'
 import { meetsProtocol, OFFICIAL, readOfficial, type Official } from '../server/official.ts'
 import {
   listUrl,
@@ -17,7 +17,7 @@ import {
   REFRESH_EVERY_MS,
   RETRY_AFTER_MS,
 } from '../server/officialSource.ts'
-import type { Ran, Runner } from '../server/versions.ts'
+import type { Ran, Runner } from '../server/git/versions.ts'
 import { BUILT_IN_LAYOUTS, readBuiltInLayouts } from '../src/shared/layouts.ts'
 import { staleLine } from '../src/host/official.ts'
 import { rowsOf } from '../src/host/moduleMenu.ts'

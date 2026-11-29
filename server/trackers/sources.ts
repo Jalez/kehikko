@@ -5,8 +5,8 @@ import { z } from 'zod'
 
 import { isDefaultReads, readsOf, type Reads } from '../../src/shared/trackerReads.ts'
 import { TRACKER_MODES } from '../../src/shared/trackerSources.ts'
-import type { Runner } from '../feedback.ts'
-import { hostPath } from '../hostData.ts'
+import type { Runner } from '../git/feedback.ts'
+import { hostPath } from '../base/hostData.ts'
 
 /**
  * Which places a project's trackers are read from.

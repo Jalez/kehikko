@@ -102,6 +102,8 @@ export const sameItem = (project: number, entry: Pick<Entry, 'module' | 'id' | '
 /** Another project's live entries, for the Inbox to show under that project's name. */
 export interface Elsewhere {
   project: ProjectRef
+  /** The revision of that project's record these are of. */
+  rev: number
   entries: readonly Entry[]
 }
 
@@ -201,8 +203,8 @@ export function useInbox(options: {
   const loadedAt = useRef(Date.now())
   /** The last list sent for each (project, module), to send an identical one once. */
   const sent = useRef(new Map<string, string>())
-  /** Posts out; a server answer replaces the page's guess only when none is waiting. */
-  const waiting = useRef(0)
+  /** Posts out, by project; a server answer replaces the page's guess of a project only when none of that project's is waiting. */
+  const waiting = useRef(new Map<number, number>())
   const chain = useRef<Promise<unknown>>(Promise.resolve())
 
   /**
@@ -227,20 +229,20 @@ export function useInbox(options: {
       if (!snap) return
       for (const entry of snap.open) held.current.add(sameItem(id, entry))
       takeMuted(snap.muted)
-      if (waiting.current > 0) return
+      if ((waiting.current.get(id) ?? 0) > 0) return
       setSnap(id, snap)
     },
     [setSnap, takeMuted],
   )
-  const queue = useCallback(<T,>(work: () => Promise<T>): Promise<T> => {
-    waiting.current += 1
+  const queue = useCallback(<T,>(id: number, work: () => Promise<T>): Promise<T> => {
+    waiting.current.set(id, (waiting.current.get(id) ?? 0) + 1)
     const run = chain.current.then(work, work)
     chain.current = run.then(
       () => undefined,
       () => undefined,
     )
     return run.finally(() => {
-      waiting.current -= 1
+      waiting.current.set(id, (waiting.current.get(id) ?? 1) - 1)
     })
   }, [])
 
@@ -356,7 +358,7 @@ export function useInbox(options: {
         const rest = base.open.filter((one) => one.module !== from)
         return { rev: base.rev, earlier: base.earlier, open: [...rest, ...applied.puts.filter((one) => one.closed === null)] }
       })
-      void queue(() => postReport({ project: id, module: from, name, items: list, loadedAt: loadedAt.current })).then(
+      void queue(id, () => postReport({ project: id, module: from, name, items: list, loadedAt: loadedAt.current })).then(
         (got) => {
           if (!got) {
             sent.current.delete(key)
@@ -418,7 +420,7 @@ export function useInbox(options: {
     (from: string, line: NoticeLine, kehikko?: string) => {
       const id = projectRef.current
       if (id === null) return
-      void queue(() =>
+      void queue(id, () =>
         postNotice({ project: id, module: from, name: nameRef.current(from), line, ...(kehikko ? { kehikko } : {}) }),
       ).then((got) => adopt(id, got))
     },
@@ -459,7 +461,7 @@ export function useInbox(options: {
           }
         })
       }
-      void queue(() => postAct({ project: id, do: what, ...(keys ? { keys } : {}), narrowing: narrowing ?? null })).then((got) =>
+      void queue(id, () => postAct({ project: id, do: what, ...(keys ? { keys } : {}), narrowing: narrowing ?? null })).then((got) =>
         adopt(id, got),
       )
     },
@@ -487,7 +489,7 @@ export function useInbox(options: {
       if (!pressed) return { ok: false, why: 'An answer is sent only on your own press.' }
       const id = inProject ?? projectRef.current
       if (id === null) return { ok: false, why: 'No project is open.' }
-      const got = await queue(() => postAnswer({ project: id, module: entry.module, item: entry.id, said, pressed: true }))
+      const got = await queue(id, () => postAnswer({ project: id, module: entry.module, item: entry.id, said, pressed: true }))
       if (!got.ok) return got
       adopt(id, got.snapshot)
       return { ok: true }
@@ -512,7 +514,7 @@ export function useInbox(options: {
           const base = was ?? { rev: 0, open: [], earlier: 0 }
           return { rev: base.rev, earlier: base.earlier, open: base.open.filter((one) => one.module !== module) }
         })
-        void queue(() =>
+        void queue(id, () =>
           postReport({ project: id, module, name: nameRef.current(module), items: [], silent: true, loadedAt: loadedAt.current }),
         ).then((got) => adopt(id, got))
       }
@@ -551,7 +553,7 @@ export function useInbox(options: {
             const base = was ?? { rev: 0, open: [], earlier: 0 }
             return { rev: base.rev, earlier: base.earlier, open: base.open.filter((one) => one.module !== module) }
           })
-          void queue(() =>
+          void queue(id, () =>
             postReport({ project: id, module, name: nameRef.current(module), items: [], unreported: true, loadedAt: loadedAt.current }),
           ).then((got) => adopt(id, got))
         }
@@ -584,7 +586,7 @@ export function useInbox(options: {
     () =>
       projects
         .filter((one) => one.id !== project)
-        .map((one) => ({ project: one, entries: unmuted(snaps[one.id]?.open ?? NONE, muted).filter(isLive) }))
+        .map((one) => ({ project: one, rev: snaps[one.id]?.rev ?? 0, entries: unmuted(snaps[one.id]?.open ?? NONE, muted).filter(isLive) }))
         .filter((one) => one.entries.length > 0),
     [projects, project, snaps, muted],
   )

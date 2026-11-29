@@ -1,4 +1,4 @@
-import { readLogs, readLogsText } from '../../readLogs.ts'
+import { readLogs, readLogsText } from '../../base/readLogs.ts'
 import { doorTool } from '../tool.ts'
 
 export const readLogsTool = doorTool({

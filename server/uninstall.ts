@@ -8,7 +8,7 @@ import { LIMITS, UNINSTALL_SCRIPT, moduleDir, readUninstallReport, type Uninstal
 
 import { readDevelopment, writeDevelopment } from './development.ts'
 import { INCOMING, PREVIOUS, sizeSaid } from './moduleBundles.ts'
-import { logFile } from './moduleLog.ts'
+import { logFile } from './base/moduleLog.ts'
 import { idOfFile } from './registrations.ts'
 
 /**

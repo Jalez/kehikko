@@ -5,7 +5,7 @@ import { LIMITS, TRACKERS, type Tracker } from 'kehikot-module-protocol'
 
 import { readsOf, readsSaid, writtenReads, type ReadsWritten } from '../../src/shared/trackerReads.ts'
 import { trackerModeSaid, type TrackerMode } from '../../src/shared/trackerSources.ts'
-import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../projectRoot.ts'
+import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../base/projectRoot.ts'
 import { configFile, EVERY_DEFAULT, listSources, readConfig, sourceKey, sourceOfRemote, splitRemote, type Listed } from './sources.ts'
 
 /**

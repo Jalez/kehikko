@@ -439,7 +439,7 @@ export function wishing(
  * This is the ONE place a height is written from a rule, and everything that
  * changes a wish or a fold goes through it: a drag's release, a press on the
  * fold control, a module asking for room, and an agent folding or unfolding
- * at the host's door — `fold_modules` in `server/mcp.ts`. The rule is
+ * at the host's door — `fold_modules` in `server/mcp/mcp.ts`. The rule is
  * `granted`, and the essay there is why the wish and the height are two
  * numbers. A placement whose height does not change is returned as the same
  * object, so an arrangement that was already drawn right is the same as
@@ -478,7 +478,7 @@ export function arranged<T extends Wished>(placements: readonly T[]): T[] {
  *
  * The ONE write a fold is, whoever asks for it — a person's press on the
  * control (`pressed`, below), an agent at the host's door (`fold_modules` in
- * `server/mcp.ts`), and a module asking the host to bring itself or a
+ * `server/mcp/mcp.ts`), and a module asking the host to bring itself or a
  * neighbour into view (`view.fold`; `asked` in `folds.ts`). Nothing but
  * `collapsed` and the drawn heights changes: no wish, position or width. An id
  * that is not here is ignored, and a container already as asked stays the same

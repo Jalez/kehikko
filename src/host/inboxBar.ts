@@ -1,3 +1,5 @@
+import { INBOX_NEXT_FIELD_SINCE, compareVersions, versionParts } from 'kehikot-module-protocol'
+
 import { STATE_WORDS, byLine, byPressing, isLive, type Entry } from '../shared/inbox.ts'
 
 /**
@@ -55,6 +57,16 @@ export const pressGoes = (placedHere: boolean): 'focus' | 'popover' => (placedHe
  * the next thing that needs the person (`kehikot.inbox` with `next`); with none placed, the popover.
  */
 export const chordGoes = (placedHere: boolean): 'tell' | 'popover' => (placedHere ? 'tell' : 'popover')
+
+/**
+ * Whether a page reads a Next in another project (`next.project`, protocol 2.112.0), from the protocol
+ * its module was built with. One that does not, or does not say, would read the key as this project's
+ * and open that one; the host then goes to the item itself (the press was the person's, in this page).
+ */
+export function readsNextProject(builtWith: string | null | undefined): boolean {
+  if (!builtWith || !versionParts(builtWith)) return false
+  return compareVersions(builtWith, INBOX_NEXT_FIELD_SINCE.project) >= 0
+}
 
 /** How many items the popover lists. */
 export const TOP_ITEMS = 3

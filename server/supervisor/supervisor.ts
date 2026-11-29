@@ -25,10 +25,10 @@ import {
   type Wanted,
 } from '../lifecycle.ts'
 import { probe, type ManifestCache } from '../manifests.ts'
-import { installing, logFile, tail, trim } from '../moduleLog.ts'
+import { installing, logFile, tail, trim } from '../base/moduleLog.ts'
 import type { Registration } from '../registrations.ts'
 import { Tethers } from '../tether.ts'
-import { because } from '../traffic.ts'
+import { because } from '../base/traffic.ts'
 import type { Place } from '../updatePlaces.ts'
 import type { Processes } from './processes.ts'
 import { ANSWERS_WITHIN_UPDATE_MS, type Restarts } from './restarts.ts'

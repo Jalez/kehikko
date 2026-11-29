@@ -239,6 +239,9 @@ describe('the rules, as data', () => {
 
   test('only server-side changes need the host restarted', () => {
     expect(hostNeedsRestart(['src/canvas/Bar.tsx'])).toBe(false)
+    expect(hostNeedsRestart(['src/host/ask.ts'])).toBe(false)
+    /* The server runs the shared rules too, and read them once, at start. */
+    expect(hostNeedsRestart(['src/shared/inbox.ts'])).toBe(true)
     expect(hostNeedsRestart(['bun.lock'])).toBe(true)
     expect(hostNeedsRestart(['run.sh'])).toBe(true)
   })

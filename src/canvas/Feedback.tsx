@@ -17,7 +17,7 @@ import { AddItem } from './Menu.tsx'
  * menu — the bar's for Kehikot (`Help.tsx`), a container's for its module (`HeaderMenus.tsx`) — with
  * the list beside it. A host control rather than the module's: every module has a repository and
  * none has to ask for this. The repository and the account are the server's business; see
- * `server/feedback.ts`.
+ * `server/git/feedback.ts`.
  */
 
 /**

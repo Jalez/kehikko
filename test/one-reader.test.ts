@@ -8,7 +8,7 @@ import { readJourneys } from 'kehikot-module-protocol/serve'
 
 import { answer } from '../server/answers.ts'
 import { createEpic, deleteEpic, listEpics, readEpic, readSteps, readStepsSaid, retitleEpic } from '../server/holdings.ts'
-import { epicsDir } from '../server/hostData.ts'
+import { epicsDir } from '../server/base/hostData.ts'
 import { allEpicRefs, epicRefs, refsInEpic } from '../server/trackers/reading.ts'
 import { partsOf } from '../src/shared/parts.ts'
 
@@ -479,7 +479,7 @@ describe('only one file opens an epic', () => {
      fails the test below, and the fix is one of two things: go through
      `readEpic`, or add the file here with what it does instead. */
   const NAMES_THE_DIRECTORY: Record<string, string> = {
-    'server/hostData.ts': 'spells the path, and moves a legacy directory into place',
+    'server/base/hostData.ts': 'spells the path, and moves a legacy directory into place',
     'server/holdings.ts': 'the one reader; and creates, retitles and deletes the file',
     'server/projects.ts': 'asks whether the directory exists',
     'server/folders.ts': 'asks whether the directory exists',

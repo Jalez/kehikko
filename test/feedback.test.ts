@@ -11,7 +11,7 @@ import {
   statusOf,
   type Ran,
   type Runner,
-} from '../server/feedback.ts'
+} from '../server/git/feedback.ts'
 
 /*
  * Feedback as GitHub issues — against a fake runner, because the real one

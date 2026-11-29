@@ -172,7 +172,7 @@ function drawn(since: number, signal: AbortSignal, markMs: number): Promise<void
   })
 }
 
-/** How many of an "Update all" this page runs at once. The server takes its own turns as well (`server/jobSteps.ts`). */
+/** How many of an "Update all" this page runs at once. The server takes its own turns as well (`server/base/jobSteps.ts`). */
 export const UPDATES_AT_ONCE = 2
 
 /**

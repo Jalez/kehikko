@@ -19,7 +19,7 @@ import type { ArrangeNote, FoldNote } from '../wake.ts'
 /**
  * What the host's own door is handed, and what a tool answers.
  *
- * `server/mcp.ts` is the door (its essay says what is on it and why); this is the shape of the
+ * `server/mcp/mcp.ts` is the door (its essay says what is on it and why); this is the shape of the
  * rest of the host as the door sees it, shared by every tool under `server/mcp/tools/`.
  */
 

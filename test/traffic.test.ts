@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { LIMITS, SERVER_ASK_PATH, TRAFFIC_REDACTED, trafficReadResult } from 'kehikot-module-protocol'
 
 import { answer, type Grants } from '../server/answers.ts'
-import { githubGateway } from '../server/github.ts'
+import { githubGateway } from '../server/git/github.ts'
 import { serverAskDesk } from '../server/serverAsk.ts'
 import {
   because,
@@ -18,10 +18,10 @@ import {
   TrafficRecord,
   untraced,
   type Unnumbered,
-} from '../server/traffic.ts'
-import { parseLsof, parseNettop, ProcessSampler } from '../server/trafficProcesses.ts'
-import { parseListeners, parsePs } from '../server/processTable.ts'
-import { owners } from '../server/callers.ts'
+} from '../server/base/traffic.ts'
+import { parseLsof, parseNettop, ProcessSampler } from '../server/base/trafficProcesses.ts'
+import { parseListeners, parsePs } from '../server/base/processTable.ts'
+import { owners } from '../server/base/callers.ts'
 import { trackerReason } from '../server/trackers/reading.ts'
 
 const TOKEN = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789'

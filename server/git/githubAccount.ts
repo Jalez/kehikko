@@ -6,7 +6,7 @@ import { LIMITS, trafficCommand, type TrafficAccount, type TrafficAllowance, typ
 
 import type { Ran, Runner } from './feedback.ts'
 import type { Stats } from './github.ts'
-import { because } from './traffic.ts'
+import { because } from '../base/traffic.ts'
 
 /**
  * Kehikot's own budget for the calls it makes to GitHub AS THE PERSON, through their signed-in `gh`.

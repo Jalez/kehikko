@@ -9,7 +9,7 @@ const SHOWN_MS = 12_000
 
 /**
  * The quiet line that says a project's folder was renamed or moved and the
- * host followed it there by itself (its bookmark; see `server/bookmarks.ts`).
+ * host followed it there by itself (its bookmark; see `server/base/bookmarks.ts`).
  *
  * Said once: the moment a project with `followed` reaches the page, the host
  * is told (`sayFollowed`) and does not hand it out again, here or on another

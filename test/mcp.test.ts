@@ -6,7 +6,7 @@ import { basename, join } from 'node:path'
 
 import { createCanvas, editCanvas, listCanvases, open, readSubject, setSubject } from '../server/canvases.ts'
 import { addProject } from '../server/projects.ts'
-import { call, mcp, type Door, type Sighting } from '../server/mcp.ts'
+import { call, mcp, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { Wakes } from '../server/wake.ts'
 

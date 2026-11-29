@@ -1,4 +1,4 @@
-import type { Ran, Runner } from '../server/feedback.ts'
+import type { Ran, Runner } from '../server/git/feedback.ts'
 
 /**
  * A fixture tracker: a fake `gh` and a fake `glab` answering for one repository

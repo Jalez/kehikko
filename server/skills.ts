@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 
 import { isKehikkoBound, isSkillName, LIMITS, skillPath, skillTextIssue, type EverywhereSkill, type ModuleSkill } from 'kehikot-module-protocol'
 
-import { machineDir, modulesDir } from './machineDirs.ts'
+import { machineDir, modulesDir } from './base/machineDirs.ts'
 import { agentSays, boundSays, nameFromId, SKILL_STATUS_SAYS, type SkillRow, type SkillStatus } from '../src/shared/skills.ts'
 import { LOADED_SOMEWHERE, loadedWhere } from '../src/shared/providers.ts'
 import type { RouteTable } from './routes.ts'

@@ -6,12 +6,12 @@ import { join } from 'node:path'
 import { bundleArchiveName, bundleRunScript, checksumLine, sha256, writeTarGz, type BundleInfo, type TarFile } from 'kehikot-module-protocol/bundle'
 
 import { installDesk } from '../server/installs.ts'
-import { Job } from '../server/jobSteps.ts'
+import { Job } from '../server/base/jobSteps.ts'
 import { bundleDesk, INCOMING, isBundle, PREVIOUS, type BundleDeps } from '../server/moduleBundles.ts'
 import type { Official } from '../server/official.ts'
 import { readCheckout, update } from '../server/updates.ts'
 import type { Place } from '../server/updatePlaces.ts'
-import type { Runner } from '../server/versions.ts'
+import type { Runner } from '../server/git/versions.ts'
 import { barExplained, overallFraction, stepCounter } from '../src/host/jobSteps.ts'
 
 /*

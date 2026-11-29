@@ -6,7 +6,7 @@ import { ADOPT_ROUTES } from '../server/adoptRoutes.ts'
 import { canvasDesk } from '../server/canvasRoutes.ts'
 import { createCanvas, open } from '../server/canvases.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
-import { mcpDesk } from '../server/mcpRoutes.ts'
+import { mcpDesk } from '../server/mcp/mcpRoutes.ts'
 import { ROUTE_TABLES } from '../server/routeTables.ts'
 import { pageOnlyPaths, routes } from '../server/routes.ts'
 import { settingsRouteDesk } from '../server/settingsRoutes.ts'
@@ -186,7 +186,8 @@ describe('PAGE_ONLY and the route tables say the same', () => {
 
   test('every route table in server/ is one PAGE_ONLY is built from', () => {
     const dir = join(import.meta.dir, '..', 'server')
-    const declared = readdirSync(dir)
+    const declared = readdirSync(dir, { recursive: true })
+      .map(String)
       .filter((file) => file.endsWith('.ts'))
       .flatMap((file) => [...readFileSync(join(dir, file), 'utf8').matchAll(/^export const (\w+) = \{\n(?:  .*\n)*?\} as const satisfies RouteTable/gm)].map((hit) => hit[1]!))
       .sort()

@@ -3,8 +3,8 @@ import { join } from 'node:path'
 
 import { KEHIKKO_SKILL_LIMITS, isSkillName, kehikkoSkillIssue, kehikkoSkillText, LIMITS, type KehikkoSkill } from 'kehikot-module-protocol'
 
-import { hostPath } from './hostData.ts'
-import { makeUnderRoot } from './projectRoot.ts'
+import { hostPath } from './base/hostData.ts'
+import { makeUnderRoot } from './base/projectRoot.ts'
 
 /**
  * A kehikko's own skills (protocol 2.53.0): instructions the PERSON wrote for every agent session on

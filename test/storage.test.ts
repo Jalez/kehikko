@@ -212,7 +212,7 @@ describe('the words', () => {
 
 describe('the door’s storage tool', () => {
   test('says the same numbers, names no kehikko, refuses a bad argument, and asks fresh only when told', async () => {
-    const { call } = await import('../server/mcp.ts')
+    const { call } = await import('../server/mcp/mcp.ts')
     const { open } = await import('../server/canvases.ts')
     const asked: boolean[] = []
     const report = await measure([here(1, 'alpha', join(ROOT, 'alpha')), here(3, 'gone', join(ROOT, 'gone'), true)], MODULES, { at: machine('m10') })

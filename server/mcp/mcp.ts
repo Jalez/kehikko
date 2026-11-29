@@ -1,18 +1,18 @@
-import type { Door } from './mcp/door.ts'
-import { TOOL_NAMES, type ToolName } from './mcp/names.ts'
-import { registered, toolList } from './mcp/registry.ts'
-import { decide, placedOf } from './mcp/where.ts'
-import { settledWords, UNPLACED_LINE, unreadLine } from './mcp/words.ts'
+import type { Door } from './door.ts'
+import { TOOL_NAMES, type ToolName } from './names.ts'
+import { registered, toolList } from './registry.ts'
+import { decide, placedOf } from './where.ts'
+import { settledWords, UNPLACED_LINE, unreadLine } from './words.ts'
 
 /* What the rest of the host and the tests have always imported from here. */
-export type { Door, Sighting } from './mcp/door.ts'
-export { MESSAGES_MUTED_MARK, scopeWords } from './mcp/canvasText.ts'
-export { TOOL_NAMES, type ToolName } from './mcp/names.ts'
-export { ARRANGE_PER_MINUTE } from './mcp/tools/arrangeModules.ts'
-export { messagingWords } from './mcp/tools/myPlace.ts'
-export { trackerLine } from './mcp/tools/tracker.ts'
-export { projectIn } from './mcp/where.ts'
-export { PROJECT_HINT, settledWords, spacesText } from './mcp/words.ts'
+export type { Door, Sighting } from './door.ts'
+export { MESSAGES_MUTED_MARK, scopeWords } from './canvasText.ts'
+export { TOOL_NAMES, type ToolName } from './names.ts'
+export { ARRANGE_PER_MINUTE } from './tools/arrangeModules.ts'
+export { messagingWords } from './tools/myPlace.ts'
+export { trackerLine } from './tools/tracker.ts'
+export { projectIn } from './where.ts'
+export { PROJECT_HINT, settledWords, spacesText } from './words.ts'
 
 /**
  * The host's own door, which it did not have until now.

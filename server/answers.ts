@@ -22,7 +22,7 @@ import type { ReadBy } from './trackers/readPlan.ts'
 import type { Edit, Edited } from './trackers/edit.ts'
 import type { TrackerListing } from '../src/shared/trackerSources.ts'
 import type { PickedProject, ServiceProvider, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
-import type { TrafficDoor } from './traffic.ts'
+import type { TrafficDoor } from './base/traffic.ts'
 
 /**
  * The shared tracker reading, as this file needs it. Injected for `keep`'s
@@ -551,7 +551,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
   /**
    * The record of traffic: the rows after a cursor, with the budgets and, asked with `sample`, the
    * connections on this host's processes. Held to `traffic:read` above like every method, so only a
-   * module that shows traffic reads it. See `server/traffic.ts`.
+   * module that shows traffic reads it. See `server/base/traffic.ts`.
    */
   'traffic.read': ({ params, traffic }) => {
     if (!traffic) return notMineToSay('This host keeps no record of traffic to read.')

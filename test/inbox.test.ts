@@ -8,7 +8,7 @@ import type { ActivityItem } from 'kehikot-module-protocol'
 import { createCanvas, editCanvas, open, type Placement } from '../server/canvases.ts'
 import { Inbox } from '../server/inbox.ts'
 import { inboxDesk } from '../server/inboxRoutes.ts'
-import { call, type Door, type Sighting } from '../server/mcp.ts'
+import { call, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { addProject } from '../server/projects.ts'
 import {
@@ -23,9 +23,13 @@ import {
   isSeen,
   logRows,
   needing,
+  foundKey,
+  needingAcross,
   nextOf,
+  walkFirst,
+  type Found,
+  type LastNext,
   noticeEntry,
-  rowKey,
   sections,
   tally,
   type Entry,
@@ -221,6 +225,60 @@ describe('what is shown, and in what order', () => {
     expect(t).toEqual({ needHere: 2, needElsewhere: 2, working: 1, finished: 1, unknown: 3 })
   })
 
+  describe('Next across projects', () => {
+    const ids = (list: readonly Found[]) => list.map((one) => `${one.project}:${one.entry.id}`)
+
+    test('one order for every project: urgent, then the longest waiting, wherever it is', () => {
+      const projects = [
+        { project: 1, entries: [make('a', 'attention', { entered: at + 5 }), make('d', 'done')] },
+        { project: 2, entries: [make('u', 'attention', { priority: 'urgent', entered: at + 9 }), make('b', 'attention', { entered: at + 1 })] },
+      ]
+      expect(ids(needingAcross(projects, 1))).toEqual(['2:u', '2:b', '1:a'])
+      expect(nextOf(projects, null, 1)).toMatchObject({ project: 2, entry: { id: 'u' } })
+    })
+
+    test('two that press alike: the open project first, whichever it is', () => {
+      const projects = [
+        { project: 1, entries: [make('z', 'attention')] },
+        { project: 2, entries: [make('a', 'attention')] },
+      ]
+      expect(ids(needingAcross(projects, 1))).toEqual(['1:z', '2:a'])
+      expect(ids(needingAcross(projects, 2))).toEqual(['2:a', '1:z'])
+    })
+
+    test('the same module and id in two projects are two items, each reached once', () => {
+      const projects = [
+        { project: 1, entries: [make('same', 'attention')] },
+        { project: 2, entries: [make('same', 'attention'), make('later', 'attention', { entered: at + 1 })] },
+      ]
+      const walked: Found[] = []
+      for (let n = 0; n < 3; n += 1) walked.push(nextOf(projects, walked.length ? foundKey(walked[n - 1]!) : null, 1)!)
+      expect(ids(walked)).toEqual(['1:same', '2:same', '2:later'])
+    })
+
+    test('a walk keeps its order through the projects it opens, and reaches what comes after items that press alike', () => {
+      const projects = [
+        { project: 1, entries: [make('a', 'attention')] },
+        { project: 2, entries: [make('b', 'attention')] },
+        { project: 3, entries: [make('c', 'attention', { entered: at + 1 })] },
+      ]
+      let open = 1
+      let last: LastNext | null = null
+      const walked: string[] = []
+      for (let n = 0; n < 4; n += 1) {
+        const first = walkFirst(last, open)
+        const found: Found = nextOf(projects, last?.key ?? null, first)!
+        last = { key: foundKey(found), first, from: open, to: found.project }
+        walked.push(`${found.project}:${found.entry.id}`)
+        open = found.project!
+      }
+      expect(walked).toEqual(['1:a', '2:b', '3:c', '1:a'])
+      /* The person opens a project themselves: that one's first again. */
+      expect(walkFirst(last, 9)).toBe(9)
+      expect(walkFirst(null, 9)).toBe(9)
+    })
+  })
+
   test('Next goes to the most pressing, then the next, wraps, and skips what left; none is null', () => {
     const list = [
       make('a', 'attention', { entered: at + 5 }),
@@ -229,13 +287,14 @@ describe('what is shown, and in what order', () => {
       make('w', 'working'),
     ]
     expect(needing(list).map((e) => e.id)).toEqual(['u', 'a', 'b'])
-    const first = nextOf(list, null)!
-    expect(first.id).toBe('u')
-    const second = nextOf(list, rowKey(first))!
-    expect(second.id).toBe('a')
-    expect(nextOf(list, rowKey(nextOf(list, rowKey(second))!))!.id).toBe('u')
-    expect(nextOf(list, 'gone\u0000x')!.id).toBe('u')
-    expect(nextOf([make('w', 'working')], null)).toBeNull()
+    const mine = [{ project: 1, entries: list }]
+    const first = nextOf(mine, null)!
+    expect(first.entry.id).toBe('u')
+    const second = nextOf(mine, foundKey(first))!
+    expect(second.entry.id).toBe('a')
+    expect(nextOf(mine, foundKey(nextOf(mine, foundKey(second))!))!.entry.id).toBe('u')
+    expect(nextOf(mine, '1\u0000gone\u0000x')!.entry.id).toBe('u')
+    expect(nextOf([{ project: 1, entries: [make('w', 'working')] }], null)).toBeNull()
   })
 
   test('the log: a closed entry is one row; an open one contributes the states it left; seen done is a row', () => {

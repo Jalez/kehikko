@@ -6,13 +6,13 @@ import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { createCanvas, open } from '../server/canvases.ts'
-import { recordDataVersion } from '../server/dataVersions.ts'
+import { recordDataVersion } from '../server/base/dataVersions.ts'
 import { setDisposition } from '../server/dispositions.ts'
 import { createEpic } from '../server/holdings.ts'
 import { keep, syncEvery, syncProject } from '../server/kehikot.ts'
-import { call, type Door } from '../server/mcp.ts'
+import { call, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
-import { makeUnderRoot, resetMissingSaid, setMissingLog } from '../server/projectRoot.ts'
+import { makeUnderRoot, resetMissingSaid, setMissingLog } from '../server/base/projectRoot.ts'
 import { addProject, isMissingProject, isProject, listProjects, projectById, shareKehikot } from '../server/projects.ts'
 import { editTrackers } from '../server/trackers/edit.ts'
 import { Wakes } from '../server/wake.ts'
@@ -194,7 +194,7 @@ describe('the page', () => {
   })
 
   test('the page and the server say the same sentence', async () => {
-    const server = await import('../server/projectRoot.ts')
+    const server = await import('../server/base/projectRoot.ts')
     expect(server.MISSING_SAID).toBe(MISSING_SAID)
   })
 })

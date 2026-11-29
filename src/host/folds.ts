@@ -5,7 +5,7 @@
  *
  * A fold made by a press needs no signature: the hand that made it is the eye
  * that sees it. A fold made by an agent at the host's door (`fold_modules` in
- * `server/mcp.ts`), or by a module asking the host to bring itself or a
+ * `server/mcp/mcp.ts`), or by a module asking the host to bring itself or a
  * neighbour into view (`view.fold`, answered by `asked` below), happens to
  * somebody: a container they were reading
  * shuts, and nothing on the canvas says why. The arrangement belongs to the

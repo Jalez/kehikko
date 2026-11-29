@@ -18,7 +18,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  */
 
 const inChild = process.env.INBOX_WIRING_DOM === '1'
-const TESTS = 4
+const TESTS = 10
 
 if (!inChild) {
   test('the Inbox as the page wires it, in a process of its own', () => {
@@ -85,10 +85,24 @@ const entry = (id: string, entered: number): Entry =>
 const ENTRIES = [entry('a', 1), entry('b', 2)]
 
 /** The page around the hook: what it pressed, lit, opened and drew, readable. */
-async function mount({ placed }: { placed: boolean }) {
+interface Around {
+  placed: boolean
+  /** The protocol the Inbox's module says it was built with. */
+  built?: string
+  projectId?: number
+  entries?: readonly Entry[]
+  others?: readonly import('../src/canvas/useInbox.ts').Elsewhere[]
+  namesOf?: (project: number) => import('../src/shared/activity.ts').Namer
+}
+const NAMELESS = { epic: () => null, part: () => null, kehikko: () => null }
+const namesOf = () => NAMELESS
+const NO_ONE: Around['others'] = []
+async function mount(around: Around) {
+  let set: (next: Partial<Around>) => void = () => {}
   const page = {
     told: [] as unknown[],
     opened: [] as Entry[],
+    openedIn: [] as (number | null | undefined)[],
     inboxOpen: false,
     hook: null as unknown as ReturnType<typeof Hook.useInboxWiring>,
     inboxAskRef: null as unknown as { current: NonNullable<import('../src/host/ask.ts').CanvasControls['inbox']> },
@@ -103,43 +117,54 @@ async function mount({ placed }: { placed: boolean }) {
       return true
     },
   } as unknown as import('../src/host/presses.ts').Presses
-  const inbox = {
-    open: ENTRIES,
-    others: [],
-    all: ENTRIES,
-    live: ENTRIES,
+  const muted = new Set<string>()
+  const inboxOf = (entries: readonly Entry[], others: NonNullable<Around['others']>) =>
+    ({
+    open: entries,
+    others,
+    all: entries,
+    live: entries,
     earlier: [],
     rev: 1,
-    muted: new Set<string>(),
+    muted,
     act: () => {},
     answer: () => {},
     use: () => {},
     see: () => {},
-  } as unknown as Parameters<typeof Hook.useInboxWiring>[0]['inbox']
+  }) as unknown as Parameters<typeof Hook.useInboxWiring>[0]['inbox']
   const registry = {
-    presences: [{ id: INBOX, name: 'Inbox', condition: 'ready', icon: null, module: { version: '1.0.0', declares: { uses: ['inbox:person'] } } }],
+    presences: [{ id: INBOX, name: 'Inbox', condition: 'ready', icon: null, module: { version: '1.0.0', build: { protocol: around.built ?? '2.112.0' }, declares: { uses: ['inbox:person'] } } }],
     sweep: { dir: '', rejected: [] },
   } as unknown as import('../src/host/registry.ts').RegistryView
-  const open = { key: 'main', placements: placed ? [{ i: INBOX }] : [] }
+  const open = { key: 'main', placements: around.placed ? [{ i: INBOX }] : [] }
+  const project = { name: 'p1' }
+  const projects = [1, 2, 3].map((id) => ({ id, name: `p${id}`, path: `/w/p${id}`, epics: true, git: true, shared: false }))
   const about = { epic: null, parts: [], selection: [] } as unknown as Parameters<typeof Hook.useInboxWiring>[0]['about']
   function Page() {
     const [inboxOpen, setInboxOpen] = React.useState(false)
+    const [now, setNow] = React.useState(around)
+    set = (next) => setNow((was) => ({ ...was, ...next }))
+    const inbox = React.useMemo(() => inboxOf(now.entries ?? ENTRIES, now.others ?? NO_ONE!), [now.entries, now.others])
     const inboxAskRef = React.useRef<NonNullable<import('../src/host/ask.ts').CanvasControls['inbox']>>(() => Promise.resolve({ ok: false, reason: 'failed', error: '' }) as never)
     const hook = Hook.useInboxWiring({
       inbox,
       registry,
       open,
-      projectId: 1,
-      project: { name: 'p1' },
-      projects: [{ id: 1, name: 'p1', path: '/w/p1', epics: true, git: true, shared: false }],
+      projectId: now.projectId ?? 1,
+      project,
+      projects,
       about,
       presses,
       moduleName: (id) => id,
       activityNames: { epic: () => null, part: () => null, kehikko: () => null },
+      namesOf: now.namesOf ?? namesOf,
       flashContainer: (module) => page.told.push(['flash', module]),
       inboxOpen,
       setInboxOpen,
-      goToEntry: (one) => page.opened.push(one),
+      goToEntry: (one, project) => {
+        page.opened.push(one)
+        page.openedIn.push(project)
+      },
       setTrouble: () => {},
       onPlaceRef: { current: () => {} },
       inboxAskRef,
@@ -151,7 +176,7 @@ async function mount({ placed }: { placed: boolean }) {
   document.body.append(node)
   const root = createRoot(node)
   await act(async () => root.render(<Page />))
-  return { page, unmount: () => act(async () => root.unmount()) }
+  return { page, change: (next: Partial<Around>) => act(async () => set(next)), unmount: () => act(async () => root.unmount()) }
 }
 
 const chord = (more: Partial<KeyboardEventInit> = {}, target: EventTarget = window) =>
@@ -202,6 +227,110 @@ describe.if(inChild)('useInboxWiring', () => {
     const told = await page.inboxAskRef.current(INBOX, 'inbox.open', { module: 'kehikot.agent', id: 'a' }, false)
     expect(told).toMatchObject({ ok: true, data: { outcome: 'opened' } })
     expect(page.opened.map((one) => one.id)).toEqual(['a'])
+    await unmount()
+  })
+
+  const elsewhere = (id: number, rev: number, entries: readonly Entry[]) => ({ project: { id, name: `p${id}`, path: `/w/p${id}` }, rev, entries })
+  const nextsOf = (page: { told: unknown[] }) =>
+    (page.told as unknown[][]).filter((one) => one[0] === 'inbox' && (one[2] as { kind: string }).kind === 'next').map((one) => (one[2] as { next: unknown }).next)
+  const changedOf = (page: { told: unknown[] }) => (page.told as unknown[][]).filter((one) => one[0] === 'inbox' && (one[2] as { kind: string }).kind === 'changed').length
+
+  test('Next goes on through every project, with its project when it is another, and after the switch that makes', async () => {
+    /* The same key in two projects, pressing alike; a later one in a third. */
+    const mine = [entry('same', 1)]
+    const { page, change, unmount } = await mount({ placed: true, entries: mine, others: [elsewhere(2, 1, [entry('same', 1)]), elsewhere(3, 1, [entry('late', 2)])] })
+    await chord()
+    await chord()
+    expect(nextsOf(page)).toEqual([{ module: 'kehikot.agent', id: 'same' }, { module: 'kehikot.agent', id: 'same', project: 2 }])
+    /* Its page opens it without a press of its own: that project's, and not this one's of the same key. */
+    const wrong = await page.inboxAskRef.current(INBOX, 'inbox.open', { module: 'kehikot.agent', id: 'same' }, false)
+    expect(wrong).toMatchObject({ ok: true, data: { outcome: 'declined' } })
+    const right = await page.inboxAskRef.current(INBOX, 'inbox.open', { module: 'kehikot.agent', id: 'same', project: 2 }, false)
+    expect(right).toMatchObject({ ok: true, data: { outcome: 'opened' } })
+    expect(page.openedIn).toEqual([2])
+    /* Project 2 is open now: the walk goes on to the third, never back to the one it came from. */
+    await change({ projectId: 2, entries: [entry('same', 1)], others: [elsewhere(1, 1, mine), elsewhere(3, 1, [entry('late', 2)])] })
+    await chord()
+    expect(nextsOf(page).at(-1)).toEqual({ module: 'kehikot.agent', id: 'late', project: 3 })
+    await unmount()
+  })
+
+  test('a page from before the project was said is not told another project’s item: the host goes there', async () => {
+    for (const built of ['2.104.1', 'unsaid']) {
+      const { page, unmount } = await mount({ placed: true, built, entries: [], others: [elsewhere(2, 1, [entry('x', 1)])] })
+      await chord()
+      expect(nextsOf(page)).toEqual([])
+      expect(page.opened.map((one) => one.id)).toEqual(['x'])
+      expect(page.openedIn).toEqual([2])
+      await unmount()
+    }
+    const mine = await mount({ placed: true, built: '2.104.1', entries: [entry('a', 1)], others: [elsewhere(2, 1, [entry('x', 2)])] })
+    await chord()
+    expect(nextsOf(mine.page)).toEqual([{ module: 'kehikot.agent', id: 'a' }])
+    expect(mine.page.opened).toEqual([])
+    /* Once the host went on, the one it told before is not open to the page any more. */
+    await chord()
+    expect(mine.page.opened.map((one) => one.id)).toEqual(['x'])
+    expect(await mine.page.inboxAskRef.current(INBOX, 'inbox.open', { module: 'kehikot.agent', id: 'a' }, false)).toMatchObject({ data: { outcome: 'declined' } })
+    await mine.unmount()
+  })
+
+  test('another project’s record that changed at the same count is told, and one that did not change is not', async () => {
+    const was = [entry('x', 5)]
+    const { page, change, unmount } = await mount({ placed: true, others: [elsewhere(2, 1, was)] })
+    page.told.length = 0
+    await change({ others: [elsewhere(2, 1, was)] })
+    expect(changedOf(page)).toBe(0)
+    await change({ others: [elsewhere(2, 2, [entry('y', 5)])] })
+    expect(changedOf(page)).toBe(1)
+    await unmount()
+  })
+
+  test('what another project’s places are called is told when it is read', async () => {
+    const placed = [{ ...entry('x', 5), place: { kehikko: 'k1' } } as Entry]
+    const others = [elsewhere(2, 1, placed)]
+    const { page, change, unmount } = await mount({ placed: true, others })
+    page.told.length = 0
+    await change({ namesOf: () => ({ ...NAMELESS, kehikko: () => 'Wide' }) })
+    expect(changedOf(page)).toBe(1)
+    const read = (await page.inboxAskRef.current(INBOX, 'inbox.read', {}, false)) as { data: { elsewhere: { items: { place?: unknown }[] }[] } }
+    expect(read.data.elsewhere[0]!.items[0]!.place).toEqual({ kehikko: 'Wide' })
+    await unmount()
+  })
+
+  test('the line after an adopt in another project is read for that project, and again when its record changes', async () => {
+    const asked: string[] = []
+    const before = globalThis.fetch
+    let said = 'Added to Auth'
+    globalThis.fetch = (async (url: string) => {
+      if (!String(url).startsWith('/host/inbox/afters')) return new Response('{}', { status: 404 })
+      asked.push(String(url))
+      const mine = String(url).endsWith('project=2')
+      return Response.json({ afters: mine ? [{ module: 'kehikko.trackers', id: 'n', said, undo: true }] : [] })
+    }) as unknown as typeof fetch
+    const notice = { ...entry('n', 5), module: 'kehikko.trackers', place: { epic: 'auth' } } as Entry
+    const { page, change, unmount } = await mount({ placed: true, entries: [notice], others: [elsewhere(2, 1, [notice]), elsewhere(3, 1, [entry('x', 5)])] })
+    const lines = async () => {
+      const read = (await page.inboxAskRef.current(INBOX, 'inbox.read', {}, false)) as { data: { items: { after?: unknown }[]; elsewhere: { items: { after?: unknown }[] }[] } }
+      return [read.data.items[0]!.after, read.data.elsewhere[0]!.items[0]!.after]
+    }
+    expect(await lines()).toEqual([undefined, { said: 'Added to Auth', undo: true }])
+    /* A project with no tracker item is not asked. */
+    expect(asked.some((url) => url.endsWith('project=3'))).toBe(false)
+    said = 'Not tracked any more'
+    page.told.length = 0
+    await change({ others: [elsewhere(2, 2, [notice])] })
+    expect((await lines())[1]).toEqual({ said: 'Not tracked any more', undo: true })
+    /* Told once for the record and once for the line. */
+    expect(changedOf(page)).toBe(2)
+    globalThis.fetch = before
+    await unmount()
+  })
+
+  test('items say who by the registered name, and its icon’s key', async () => {
+    const { page, unmount } = await mount({ placed: true, entries: [{ ...entry('a', 1), module: INBOX, name: 'Old name' } as Entry], others: [] })
+    const read = (await page.inboxAskRef.current(INBOX, 'inbox.read', {}, false)) as { data: { items: { by: string }[] } }
+    expect(read.data.items[0]!.by).toBe('Inbox')
     await unmount()
   })
 

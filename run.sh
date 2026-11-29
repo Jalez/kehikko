@@ -120,7 +120,7 @@ fi
 # project is a folder, and epics are read from `<project>/.kehikot/kehikko/epics`
 # (once `<project>/data/epics`; the host
 # brings a legacy one over when it starts, adopts or adds the project — see
-# `server/hostData.ts`) — so a
+# `server/base/hostData.ts`) — so a
 # person with two projects open gets two different answers, which is the whole
 # point. See `server/projects.ts`.
 #

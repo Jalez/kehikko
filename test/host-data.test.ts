@@ -9,8 +9,8 @@ import { addProject, adopt } from '../server/projects.ts'
 import { moduleFolder } from 'kehikot-module-protocol'
 
 import { HOST_ID } from '../server/kehikot.ts'
-import { HOST_FOLDER, LEGACY_HOST_FOLDER, epicsDir, hostPath, hostRoot, migrateHostData, stateDir } from '../server/hostData.ts'
-import { moveHostFolder } from '../server/hostFolderMove.ts'
+import { HOST_FOLDER, LEGACY_HOST_FOLDER, epicsDir, hostPath, hostRoot, migrateHostData, stateDir } from '../server/base/hostData.ts'
+import { moveHostFolder } from '../server/base/hostFolderMove.ts'
 
 /**
  * A project's epics and state moved from `<project>/data/{epics,state}` to

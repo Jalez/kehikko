@@ -12,7 +12,7 @@ import {
   type ChimeSettings,
   type SoundFile,
 } from '../src/shared/chime.ts'
-import { soundsDir } from './machineDirs.ts'
+import { soundsDir } from './base/machineDirs.ts'
 import type { RouteTable } from './routes.ts'
 
 /**

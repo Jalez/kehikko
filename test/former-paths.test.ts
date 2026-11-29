@@ -7,7 +7,7 @@ import { PROJECT_ID } from 'kehikot-module-protocol'
 import { isProjectResult } from 'kehikot-module-protocol/serve'
 
 import { open } from '../server/canvases.ts'
-import { setIdentityLog } from '../server/projectIdentity.ts'
+import { setIdentityLog } from '../server/base/projectIdentity.ts'
 import { addProject, forgetProject, formerProjectAt, isProjectAnswer, projectById, relinkProject } from '../server/projects.ts'
 
 /*

@@ -1,6 +1,6 @@
 import { PACKAGE_VERSION } from 'kehikot-module-protocol'
 
-import type { JobSteps } from './jobSteps.ts'
+import type { JobSteps } from './base/jobSteps.ts'
 import type { UpdatePreview } from './restart.ts'
 import { json, moduleIn, routes, type Desk, type RouteTable } from './routes.ts'
 import { readCheckout, topLevels } from './updates.ts'

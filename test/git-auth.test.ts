@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 
-import { checkOnOrigin } from '../server/baseBranch.ts'
-import type { Runner } from '../server/feedback.ts'
-import { existingIdentity, explainGitFailure, forgetIdentities, hostOfRemote, identityFor, identityInSaid, isSshRemote, whyOfFailure } from '../server/gitAuth.ts'
-import { QUIET_ENV } from '../server/quietEnv.ts'
-import { run } from '../server/versions.ts'
+import { checkOnOrigin } from '../server/git/baseBranch.ts'
+import type { Runner } from '../server/git/feedback.ts'
+import { existingIdentity, explainGitFailure, forgetIdentities, hostOfRemote, identityFor, identityInSaid, isSshRemote, whyOfFailure } from '../server/git/gitAuth.ts'
+import { QUIET_ENV } from '../server/base/quietEnv.ts'
+import { run } from '../server/git/versions.ts'
 import { isGitReason, splitSaid } from '../src/host/gitSaid.ts'
 
 const keyAt = (path: string | null) => () => path

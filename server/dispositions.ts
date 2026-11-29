@@ -7,10 +7,10 @@ import {
   type DispositionValue,
 } from 'kehikot-module-protocol'
 
-import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, sayMissing, sayReadOnly } from './projectRoot.ts'
+import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, sayMissing, sayReadOnly } from './base/projectRoot.ts'
 import { z } from 'zod'
 
-import { hostPath } from './hostData.ts'
+import { hostPath } from './base/hostData.ts'
 
 /**
  * Why a project's closed references closed, in people's words.

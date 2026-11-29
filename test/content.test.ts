@@ -6,7 +6,7 @@ import { CONTENT_HOST, CONTENT_STEPS, LIMITS, contentSignalSchema, contentStamp,
 
 import { answer } from '../server/answers.ts'
 import { CONTENT_QUIET_MS, Contents, ContentWatch, folderSource, stepsAreKeptBy } from '../server/content.ts'
-import { epicsDir, stateDir } from '../server/hostData.ts'
+import { epicsDir, stateDir } from '../server/base/hostData.ts'
 import { Wakes, type News } from '../server/wake.ts'
 import { toWireContext, whileFrozen, type WireExtras } from '../src/host/context.ts'
 

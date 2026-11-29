@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { LIMITS } from 'kehikot-module-protocol'
 
 import { within } from './projects.ts'
-import { epicsDir } from './hostData.ts'
+import { epicsDir } from './base/hostData.ts'
 
 /**
  * Walking the disk to pick a project, and why the server has to be the one

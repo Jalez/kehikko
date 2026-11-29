@@ -6,7 +6,7 @@ import { SERVER_ASK_PATH, SERVER_PASS_PATH, serverAskResult, trackerReadingResul
 import { writeHoldings } from 'kehikot-module-protocol/serve'
 
 import { answer } from '../server/answers.ts'
-import type { Ran, Runner } from '../server/feedback.ts'
+import type { Ran, Runner } from '../server/git/feedback.ts'
 import { editParts } from '../server/holdings.ts'
 import { serverAskDesk, SERVER_ASK_SAYS, type ServerAskDeps } from '../server/serverAsk.ts'
 import type { Adapter, Wanted } from '../server/trackers/common.ts'

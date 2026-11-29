@@ -11,7 +11,7 @@ import {
   REFRESH_EVERY_MS,
   RETRY_AFTER_MS,
 } from '../server/appProtocols.ts'
-import type { Runner } from '../server/versions.ts'
+import type { Runner } from '../server/git/versions.ts'
 import { appVersionsIn, firstAppWith, installRefusedSaid, needsAppSaid, needsNewerKehikotSaid, protocolDetailSaid, needsKehikotSaid, protocolSaid, satisfies, withRunningHost, worksWith, worksWithDetail, worksWithSaid, type AppProtocol } from '../src/shared/worksWith.ts'
 
 /*

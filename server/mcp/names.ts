@@ -1,6 +1,6 @@
 /**
  * Every tool the host's door answers, by name. The order is the one a refusal for an unknown tool
- * lists them in (`mcp` in `server/mcp.ts`); the order `tools/list` gives them in is the registry's
+ * lists them in (`mcp` in `server/mcp/mcp.ts`); the order `tools/list` gives them in is the registry's
  * (`registry.ts`).
  */
 export const TOOL_NAMES = [

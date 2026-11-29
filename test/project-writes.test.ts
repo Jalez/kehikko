@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 /*
- * Only `server/projectRoot.ts` makes folders under a project.
+ * Only `server/base/projectRoot.ts` makes folders under a project.
  *
  * A project's folder is made again by exactly one kind of call: one that makes
  * folders (`mkdirSync(…, { recursive: true })`, `cpSync`, `fs/promises`'
@@ -24,8 +24,8 @@ const MACHINE_LEVEL: Record<string, string> = {
     'a temporary folder inside .kehikot/host/, made by makeUnderRoot on the line above',
   'versionRuns.ts: mkdirSync(home, { recursive: true })': 'the versions directory',
   'versionRuns.ts: mkdirSync(join(this.#root, id), { recursive: true })': 'the versions directory',
-  'moduleLog.ts: mkdirSync(dirname(file), { recursive: true })': 'the logs directory',
-  'hostLog.ts: mkdirSync(dirname(this.file), { recursive: true })': 'the logs directory (host.log, page.log)',
+  'base/moduleLog.ts: mkdirSync(dirname(file), { recursive: true })': 'the logs directory',
+  'base/hostLog.ts: mkdirSync(dirname(this.file), { recursive: true })': 'the logs directory (host.log, page.log)',
   'logRoutes.ts: mkdirSync(dir, { recursive: true })': 'the logs directory, made before it is opened for the person (/host/logs/open)',
   'installs.ts: mkdirSync(deps.root, { recursive: true })': 'the installed-modules directory',
   'installs.ts: mkdirSync(deps.registry, { recursive: true })': 'the module registry',
@@ -36,8 +36,8 @@ const MACHINE_LEVEL: Record<string, string> = {
   "canvases.ts: if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })": 'frame.sqlite',
   'officialSource.ts: mkdirSync(dirname(deps.cache), { recursive: true })': 'the official list cache',
   'appProtocols.ts: mkdirSync(dirname(deps.cache), { recursive: true })': 'the app version → protocol cache',
-  'github.ts: mkdirSync(dirname(deps.file), { recursive: true })': 'the GitHub answers cache, in the machine directory (githubCacheFile)',
-  'githubAccount.ts: mkdirSync(dirname(deps.file), { recursive: true })': "what Kehikot spent of its share of the person's GitHub limit, in the machine directory (githubAccountFile)",
+  'git/github.ts: mkdirSync(dirname(deps.file), { recursive: true })': 'the GitHub answers cache, in the machine directory (githubCacheFile)',
+  'git/githubAccount.ts: mkdirSync(dirname(deps.file), { recursive: true })': "what Kehikot spent of its share of the person's GitHub limit, in the machine directory (githubAccountFile)",
   'myModules.ts: mkdirSync(dirname(file), { recursive: true })': 'the My modules list, in the machine directory',
   'chime.ts: mkdirSync(dir, { recursive: true })': "the person's own Inbox sounds, in the machine directory (soundsDir)",
   'layouts.ts: mkdirSync(dir, { recursive: true })': "the person's own layouts, in the machine directory (layoutsDir)",
@@ -61,7 +61,7 @@ describe('folders under a project', () => {
     const found: string[] = []
     for (const file of sources(SERVER)) {
       const name = relative(SERVER, file)
-      if (name === 'projectRoot.ts') continue
+      if (name === 'base/projectRoot.ts') continue
       for (const line of readFileSync(file, 'utf8').split('\n')) {
         const code = line.trim()
         if (code.startsWith('*') || code.startsWith('//') || code.startsWith('/*')) continue

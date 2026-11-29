@@ -6,15 +6,15 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { LIMITS, ignoresKehikot, withKehikotIgnored, withoutKehikotIgnored } from 'kehikot-module-protocol'
 
 import { createCanvas, listCanvases } from './canvases.ts'
-import { baseBranchOf, readBaseBranch } from './baseBranch.ts'
-import { epicsDir, migrateHostData } from './hostData.ts'
+import { baseBranchOf, readBaseBranch } from './git/baseBranch.ts'
+import { epicsDir, migrateHostData } from './base/hostData.ts'
 import { migrateSpaces } from './spaces.ts'
-import { scratchHost } from './machineDirs.ts'
-import { bookmarks, type Bookmarks } from './bookmarks.ts'
-import { isHome, projectFileTracked, readProjectId, sayIdentity, writeProjectId } from './projectIdentity.ts'
-import { folderIdentity, looksMadeByAHost, MISSING_SAID, projectRootExists, READ_ONLY_SAID, setReadOnlyRoots, setRecordedFolders } from './projectRoot.ts'
+import { scratchHost } from './base/machineDirs.ts'
+import { bookmarks, type Bookmarks } from './base/bookmarks.ts'
+import { isHome, projectFileTracked, readProjectId, sayIdentity, writeProjectId } from './base/projectIdentity.ts'
+import { folderIdentity, looksMadeByAHost, MISSING_SAID, projectRootExists, READ_ONLY_SAID, setReadOnlyRoots, setRecordedFolders } from './base/projectRoot.ts'
 
-export { MISSING_SAID, projectRootExists } from './projectRoot.ts'
+export { MISSING_SAID, projectRootExists } from './base/projectRoot.ts'
 
 /**
  * Projects: the containers, and the thing this host had the wrong way round.

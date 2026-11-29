@@ -59,7 +59,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
-import { modulesDir } from '../server/machineDirs.ts'
+import { modulesDir } from '../server/base/machineDirs.ts'
 
 export interface Violation {
   repo: string
@@ -85,13 +85,13 @@ export interface Repo {
  * A project's data lives under `.kehikot/<module>/`, written by that module —
  * with ONE exception: `<project>/.kehikot/project.json` (protocol 2.1.0,
  * `projectFile`), the project's permanent id, written only by the host
- * (`server/projectIdentity.ts`) and never committed. Nothing else goes at the
+ * (`server/base/projectIdentity.ts`) and never committed. Nothing else goes at the
  * top of `.kehikot/`, and no module writes that file; a module reads the id
  * from `context.projectId`.
  *
  * The host's own folder is `.kehikot/host/` (protocol 2.2.0, `hostDir` /
- * `hostFile`; `server/hostData.ts`), a folder like a module's but named for its
- * role. It was `.kehikot/kehikko/` before; `server/hostFolderMove.ts` renames it.
+ * `hostFile`; `server/base/hostData.ts`), a folder like a module's but named for its
+ * role. It was `.kehikot/kehikko/` before; `server/base/hostFolderMove.ts` renames it.
  *
  * Machine-level state that is allowed outside `.kehikot/`. Matched against the
  * code on the line (comments already stripped). Each entry needs its reason.
@@ -100,7 +100,7 @@ export const ALLOW: ReadonlyArray<{ id: string; match: RegExp; reason: string; f
   {
     id: 'machine-dir',
     match: /Application Support['"`]?\s*,\s*['"`]Kehikot|Application Support\/Kehikot|['"`]\.local['"`]\s*,\s*['"`]share|XDG_DATA_HOME/,
-    reason: '~/Library/Application Support/Kehikot (XDG data dir elsewhere) is this machine\'s Kehikot state: the module registry, the canvases cache, the materialised module versions, the official modules installed from the app, keys/, factory/ and layouts/ (host server/machineDirs.ts)',
+    reason: '~/Library/Application Support/Kehikot (XDG data dir elsewhere) is this machine\'s Kehikot state: the module registry, the canvases cache, the materialised module versions, the official modules installed from the app, keys/, factory/ and layouts/ (host server/base/machineDirs.ts)',
   },
   {
     id: 'browser-profile',
@@ -111,47 +111,47 @@ export const ALLOW: ReadonlyArray<{ id: string; match: RegExp; reason: string; f
   {
     id: 'official-list-cache',
     match: /official-modules\.json/,
-    reason: 'official-modules.json (Application Support/Kehikot) is the last official module list the host read from GitHub, kept so an offline start still knows the modules it saw (host server/machineDirs.ts `officialListFile`)',
+    reason: 'official-modules.json (Application Support/Kehikot) is the last official module list the host read from GitHub, kept so an offline start still knows the modules it saw (host server/base/machineDirs.ts `officialListFile`)',
   },
   {
     id: 'app-protocols-cache',
     match: /app-protocols\.json|KEHIKOT_APP_PROTOCOLS_CACHE/,
-    reason: 'app-protocols.json (Application Support/Kehikot) is the last mapping of Kehikot app versions to the protocol each shipped, read from the host repository\'s app tags, kept so an offline start can still say which Kehikot a module release works with (host server/machineDirs.ts `appProtocolsFile`)',
+    reason: 'app-protocols.json (Application Support/Kehikot) is the last mapping of Kehikot app versions to the protocol each shipped, read from the host repository\'s app tags, kept so an offline start can still say which Kehikot a module release works with (host server/base/machineDirs.ts `appProtocolsFile`)',
   },
   {
     id: 'github-cache',
     match: /github-cache\.json|KEHIKOT_GITHUB_CACHE/,
-    reason: 'github-cache.json (Application Support/Kehikot) is the last answers the host read from GitHub\'s API with their ETags, and the hour\'s anonymous calls, so a restart asks conditionally, stays within the hourly budget and can still show the last good release list (host server/machineDirs.ts `githubCacheFile`)',
+    reason: 'github-cache.json (Application Support/Kehikot) is the last answers the host read from GitHub\'s API with their ETags, and the hour\'s anonymous calls, so a restart asks conditionally, stays within the hourly budget and can still show the last good release list (host server/base/machineDirs.ts `githubCacheFile`)',
   },
   {
     id: 'github-account',
     match: /github-account\.json|KEHIKOT_GITHUB_ACCOUNT/,
-    reason: 'github-account.json (Application Support/Kehikot) is what Kehikot spent of its own share of the person\'s signed-in GitHub limit this window, and any wait GitHub asked for, so a restart keeps to the share (host server/machineDirs.ts `githubAccountFile`)',
+    reason: 'github-account.json (Application Support/Kehikot) is what Kehikot spent of its own share of the person\'s signed-in GitHub limit this window, and any wait GitHub asked for, so a restart keeps to the share (host server/base/machineDirs.ts `githubAccountFile`)',
   },
   {
     id: 'my-modules',
     match: /my-modules\.json|KEHIKOT_MY_MODULES/,
-    reason: 'my-modules.json (Application Support/Kehikot) is the person\'s own list of modules added from a repository: this machine\'s alone, never published (host server/machineDirs.ts `myModulesFile`)',
+    reason: 'my-modules.json (Application Support/Kehikot) is the person\'s own list of modules added from a repository: this machine\'s alone, never published (host server/base/machineDirs.ts `myModulesFile`)',
   },
   {
     id: 'my-layouts',
     match: /KEHIKOT_LAYOUTS_DIR/,
-    reason: 'Application Support/Kehikot/layouts holds the person\'s own suggested layouts, for every project on this machine; a project\'s own layouts are in its .kehikot/host/layouts/ (host server/machineDirs.ts `layoutsDir`)',
+    reason: 'Application Support/Kehikot/layouts holds the person\'s own suggested layouts, for every project on this machine; a project\'s own layouts are in its .kehikot/host/layouts/ (host server/base/machineDirs.ts `layoutsDir`)',
   },
   {
     id: 'my-sounds',
     match: /KEHIKOT_SOUNDS_DIR/,
-    reason: 'Application Support/Kehikot/sounds holds the clips the person added for the Inbox chime, played on this machine for every project and never uploaded; only the host reads them, by id (host server/machineDirs.ts `soundsDir`)',
+    reason: 'Application Support/Kehikot/sounds holds the clips the person added for the Inbox chime, played on this machine for every project and never uploaded; only the host reads them, by id (host server/base/machineDirs.ts `soundsDir`)',
   },
   {
     id: 'keys',
     match: /KEHIKOT_KEYS_DIR|review-factory\.key/,
-    reason: 'Application Support/Kehikot/keys holds per-install secrets one module presents to another — Review\'s Factory key, readable only by the user (host server/machineDirs.ts `keysDir`)',
+    reason: 'Application Support/Kehikot/keys holds per-install secrets one module presents to another — Review\'s Factory key, readable only by the user (host server/base/machineDirs.ts `keysDir`)',
   },
   {
     id: 'factory-rules',
     match: /KEHIKOT_FACTORY_DIR|author-rules\.json/,
-    reason: 'Application Support/Kehikot/factory holds Factory\'s per-author re-review rules, shared across projects (host server/machineDirs.ts `factoryDir`)',
+    reason: 'Application Support/Kehikot/factory holds Factory\'s per-author re-review rules, shared across projects (host server/base/machineDirs.ts `factoryDir`)',
   },
   {
     id: 'frame-db',
@@ -177,7 +177,7 @@ export const ALLOW: ReadonlyArray<{ id: string; match: RegExp; reason: string; f
   {
     id: 'launchd',
     match: /Library['"`]?\s*,\s*['"`]Logs|Library\/Logs/,
-    reason: '~/Library/Logs/Kehikot is where macOS keeps the output of the modules the host starts, the host\'s own host.log and the page\'s page.log (host server/machineDirs.ts `logsDir`, `hostLogFile`, `pageLogFile`)',
+    reason: '~/Library/Logs/Kehikot is where macOS keeps the output of the modules the host starts, the host\'s own host.log and the page\'s page.log (host server/base/machineDirs.ts `logsDir`, `hostLogFile`, `pageLogFile`)',
   },
   {
     id: 'temp',

@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { PAGE_FILES_REASON, receivedRow, routeReason } from '../server/traffic.ts'
+import { PAGE_FILES_REASON, receivedRow, routeReason } from '../server/base/traffic.ts'
 
 /*
- * Every request this host answers is filed with a reason (`routeReason` in `server/traffic.ts`).
+ * Every request this host answers is filed with a reason (`routeReason` in `server/base/traffic.ts`).
  * Monitor's record on 0.1.72 showed 578 of Kehikot's own 1261 calls in the fifteen minutes after a
  * start as "no reason given": the reasons were looked up by the exact path, so `/host/canvases/3`,
  * `/host/inbox/notice`, the module settings and the desktop app's own page files had none.

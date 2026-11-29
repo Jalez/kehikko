@@ -3,17 +3,19 @@ import { schemaFor } from 'kehikot-module-protocol'
 import { useInboxColour, type InboxCountView } from '@/canvas/InboxCount.tsx'
 import { useGoToPlace } from '@/canvas/useGoToPlace.ts'
 import { useInbox } from '@/canvas/useInbox.ts'
-import type { Namer } from '@/shared/activity.ts'
+import { useInboxNames } from './useInboxNames.ts'
+import { placePieces, type Namer } from '@/shared/activity.ts'
 import { fetchAdoption, fetchAfters, forgetAdoptions, onAdoptionsForgotten, postAdopt, postUndo, postUntrack } from '@/host/adoptClient.ts'
 import { adoptWithStep } from '@/shared/adoption.ts'
 import { SETTINGS_INBOX_MODULE } from '@/shared/agentSettings.ts'
 import { openSettings } from '@/host/openSettings.ts'
 import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
-import { isOffer, nextOf, rowKey, type Entry, type NoticeLine } from '@/shared/inbox.ts'
-import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, topItems, type InboxListed } from '@/host/inboxBar.ts'
+import { foundKey, isOffer, nextOf, walkFirst, type Entry, type LastNext, type NoticeLine } from '@/shared/inbox.ts'
+import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
+import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
 import { fetchLink, fetchLog } from '@/host/inboxClient.ts'
-import { answerInbox, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
+import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
 import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClient.ts'
 import { openModuleList } from '@/host/moduleList.ts'
 import { fetchOfficial, installOfficial } from '@/host/official.ts'
@@ -22,7 +24,7 @@ import type { Epics as HeldEpics, Project } from '@/shared/projects.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import type { SpaceActivity } from '@/host/spaceRecency.ts'
 import type { subjectOf, SubjectEdit } from '@/shared/subject.ts'
-import type { NoticeLink } from '@/shared/trackerNotices.ts'
+import { TRACKER_NOTICES_MODULE, type NoticeLink } from '@/shared/trackerNotices.ts'
 import { openUpdates } from '@/host/updates.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { MENTIONS_MODULE, parseMentionId } from '@/shared/whatsNewMentions.ts'
@@ -137,25 +139,22 @@ export function useInboxRecord({
   })
   activityRef.current = inbox.receive
   inboxGreetedRef.current = inbox.greeted
-  inboxWokeRef.current = (id, rev) => inbox.refresh(id < 0 ? undefined : id, rev)
+  inboxWokeRef.current = (id, rev) => {
+    /* The stream reopened: what changed meanwhile was told to nobody, the names of spaces among it. */
+    if (id < 0) spacesChanged(null)
+    inbox.refresh(id < 0 ? undefined : id, rev)
+  }
   legacyNoticeRef.current = (from, payload) => {
     const parsed = schemaFor('kehikot.notifications@1')?.safeParse(payload)
     if (!parsed?.success) return
     inbox.notice(from, parsed.data as NoticeLine, kehikkoRef.current?.key)
   }
-  const activityNames = useMemo<Namer>(
-    () => ({
-      epic: (slug) => {
-        const row = held?.epics.find((one) => one.slug === slug)
-        return row ? (row.title ?? row.slug) : null
-      },
-      part: (epic, id) => {
-        const rows = epic === null ? [] : (held?.epics.find((one) => one.slug === epic)?.parts ?? [])
-        return rows.find((part) => part.id === id)?.heading ?? null
-      },
-      kehikko: (key) => here.find((one) => one.key === key)?.name ?? null,
-    }),
-    [held, here],
+  const activityNames = useMemo<Namer>(() => namerOf(held, here), [held, here])
+  /* The other projects' names, for their items' places. */
+  const spacesElsewhere = useInboxNames(inbox.others)
+  const namesOf = useCallback(
+    (project: number): Namer => namerOf(spacesElsewhere[project] ?? null, inProject(canvases, project)),
+    [spacesElsewhere, canvases],
   )
   /* Light a module's container on the open kehikko: after a move, once the screen has caught up. */
   const flashContainer = useCallback((module: string, later: boolean) => {
@@ -257,7 +256,7 @@ export function useInboxRecord({
     [inbox, projectId, placeGo.go],
   )
 
-  return { inbox, inboxGreetedRef, moduleName, activityNames, flashContainer, inboxOpen, setInboxOpen, goElsewhere, placeGo, goToEntry }
+  return { inbox, inboxGreetedRef, moduleName, activityNames, namesOf, flashContainer, inboxOpen, setInboxOpen, goElsewhere, placeGo, goToEntry }
 }
 
 export interface InboxWiringInputs {
@@ -271,6 +270,8 @@ export interface InboxWiringInputs {
   presses: Presses
   moduleName: (module: string) => string
   activityNames: Namer
+  /** Another project's names. */
+  namesOf: (project: number) => Namer
   flashContainer: (module: string, later: boolean) => void
   inboxOpen: boolean
   setInboxOpen: Dispatch<SetStateAction<boolean>>
@@ -293,6 +294,7 @@ export function useInboxWiring({
   presses,
   moduleName,
   activityNames,
+  namesOf,
   flashContainer,
   inboxOpen,
   setInboxOpen,
@@ -302,9 +304,15 @@ export function useInboxWiring({
   inboxAskRef,
 }: InboxWiringInputs) {
   /* "Next that needs me": the most pressing open item and, pressed again, the
-     next, across kehikot, epics and parts. See `nextOf`. */
-  const [lastNext, setLastNext] = useState<string | null>(null)
-  const nextEntry = useMemo(() => nextOf(inbox.open, lastNext), [inbox.open, lastNext])
+     next, across projects, kehikot, epics and parts. See `nextOf`. What it last went to names its
+     project, so that the walk goes on after the switch that going there makes. */
+  const [lastNext, setLastNext] = useState<LastNext | null>(null)
+  const first = walkFirst(lastNext, projectId)
+  const nextFound = useMemo(
+    () => nextOf([{ project: projectId, entries: inbox.open }, ...inbox.others.map((one) => ({ project: one.project.id, entries: one.entries }))], lastNext?.key ?? null, first),
+    [projectId, inbox.open, inbox.others, lastNext, first],
+  )
+  const nextSaid = nextFound ? foundKey(nextFound) : null
   /* The open project's record as the space picker reads it: every open item for when a space last saw
      activity (agent sessions, modules, tracker news alike), the live ones for its dots. */
   const spaceActivity = useMemo<SpaceActivity[]>(() => {
@@ -338,13 +346,38 @@ export function useInboxWiring({
   }, [inboxOpen, listed.length, inboxModule])
   /* The Inbox modules on the open kehikko: who is told the record changed (`kehikot.inbox`). */
   const inboxModulesRef = useRef<readonly string[]>([])
+  /* The other projects' lines after an adopt or untrack (protocol 2.88.0): read for each revision of a
+     record that holds a tracker item, as the open project's are below. */
+  const [aftersElsewhere, setAftersElsewhere] = useState<Readonly<Record<number, ReadonlyMap<string, { said: string; undo: boolean }>>>>({})
+  const aftersFor = useRef(new Map<number, number>())
+  useEffect(() => {
+    for (const { project: { id }, rev, entries } of inbox.others) {
+      if (aftersFor.current.get(id) === rev || !entries.some((one) => one.module === TRACKER_NOTICES_MODULE)) continue
+      aftersFor.current.set(id, rev)
+      void fetchAfters(id).then((got) => {
+        if (aftersFor.current.get(id) !== rev) return
+        setAftersElsewhere((was) => (JSON.stringify([...(was[id] ?? [])]) === JSON.stringify([...got]) ? was : { ...was, [id]: got }))
+      })
+    }
+  }, [inbox.others])
   inboxModulesRef.current = (registry?.presences ?? [])
     .filter((one) => one.module?.declares?.uses?.includes(INBOX_CAPABILITY))
     .map((one) => one.id)
-  const othersRev = useMemo(() => inbox.others.map((one) => `${one.project.id}:${one.entries.length}`).join(','), [inbox.others])
+  /* The other projects' records by their revision, and what their places are called: the two things a
+     page reads of them. Not how many items they hold: one that changed at the same count is news too. */
+  const othersRev = useMemo(
+    () =>
+      JSON.stringify(
+        inbox.others.map(({ project: { id, name }, rev, entries }) => {
+          const names = namesOf(id)
+          return [id, name, rev, entries.map((one) => placePieces(one.place, names))]
+        }),
+      ),
+    [inbox.others, namesOf],
+  )
   useEffect(() => {
     for (const id of inboxModulesRef.current) presses.inbox(id, { kind: 'changed', rev: inbox.rev })
-  }, [inbox.rev, othersRev, inbox.muted, nextEntry, presses])
+  }, [inbox.rev, othersRev, inbox.muted, nextSaid, aftersElsewhere, presses])
   /* What an item offers to adopt is kept (`fetchAdoption`) until the record or the modules here change. */
   const modulesSaid = (registry?.presences ?? []).map((one) => `${one.id}@${one.module?.version ?? ''}:${one.condition}`).join(',')
   /* A change of the record reaches the Inbox modules by the press above; anything else that changes an offer is told below. */
@@ -373,10 +406,17 @@ export function useInboxWiring({
       setInboxOpen(true)
       return
     }
-    const next = nextEntry ? { module: nextEntry.module, id: nextEntry.id } : null
-    if (nextEntry) {
-      setLastNext(rowKey(nextEntry))
-      nextToldRef.current = { module: inboxModule.id, key: rowKey(nextEntry), at: Date.now() }
+    const next = nextFound ? nextKeyOf(nextFound, projectId) : null
+    if (nextFound) {
+      const key = foundKey(nextFound)
+      setLastNext({ key, first, from: projectId, to: nextFound.project })
+      /* A page from before `next.project` would open this project's item by that key, or none. */
+      if (next?.project !== undefined && !readsNextProject(registry?.presences.find((one) => one.id === inboxModule.id)?.module?.build?.protocol)) {
+        nextToldRef.current = null
+        goToEntry(nextFound.entry, nextFound.project)
+        return
+      }
+      nextToldRef.current = { module: inboxModule.id, key, at: Date.now() }
     }
     focusInbox()
     presses.inbox(inboxModule.id, { kind: 'next', rev: inbox.rev, next })
@@ -513,9 +553,12 @@ export function useInboxWiring({
     muted: () => mutedModules,
     earlier: () => inbox.earlier,
     rev: () => inbox.rev,
-    next: () => nextEntry,
+    next: () => nextFound,
     at: () => ({ epic: about.epic, kehikko: open?.key ?? null }),
     names: () => activityNames,
+    namesOf,
+    moduleOf: (id) => registry?.presences.find((one) => one.id === id) ?? null,
+    projectId: () => projectId,
     projectName: () => project?.name ?? null,
     log: (scope, offset, limit) =>
       projectId === null ? Promise.resolve(null) : fetchLog(projectId, { scope, epic: about.epic, kehikko: open?.key ?? null }, offset, limit),
@@ -525,7 +568,7 @@ export function useInboxWiring({
     use: (module, on) => inbox.use(module, on),
     hasProject: (id) => projects.some((one) => one.id === id),
     adopting: {
-      afters: () => afters,
+      afters: (inProject) => (inProject === undefined || inProject === projectId ? afters : (aftersElsewhere[inProject] ?? new Map())),
       /* The kehikko the person is on names the agent that would do the task: in this project only. */
       adoption: (key, inProject) => fetchAdoption(inProject ?? projectId ?? 0, key, (inProject ?? projectId) === projectId ? (open?.key ?? null) : null),
       adopt: (key, epic, parts, inProject) => postAdopt(inProject ?? projectId ?? 0, key, epic, parts, open?.key ?? null),

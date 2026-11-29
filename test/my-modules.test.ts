@@ -4,15 +4,15 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { Ran as GhRan, Runner as GhRunner } from '../server/feedback.ts'
+import type { Ran as GhRan, Runner as GhRunner } from '../server/git/feedback.ts'
 import { PAGE_ONLY, refusal, type Own } from '../server/guard.ts'
 import { installDesk, MINE_PORT_FLOOR, minePort, portForMine } from '../server/installs.ts'
-import { myModulesFile } from '../server/machineDirs.ts'
-import { mcp } from '../server/mcp.ts'
+import { myModulesFile } from '../server/base/machineDirs.ts'
+import { mcp } from '../server/mcp/mcp.ts'
 import { describeModule, myModulesDesk, readMine, whereOf, type Mine } from '../server/myModules.ts'
 import type { Official } from '../server/official.ts'
 import { readRegistration } from '../server/registrations.ts'
-import type { Ran, Runner } from '../server/versions.ts'
+import type { Ran, Runner } from '../server/git/versions.ts'
 import { doorSource } from './doorSource.ts'
 
 /*
@@ -535,9 +535,9 @@ describe('the list goes nowhere', () => {
     const readers = readdirSync(server, { recursive: true })
       .map(String)
       .filter((name) => name.endsWith('.ts'))
-      .filter((name) => /myModulesFile|my-modules\.json|from '\.\/myModules\.ts'/.test(readFileSync(join(server, name), 'utf8')))
+      .filter((name) => /myModulesFile|my-modules\.json|from '(?:\.{1,2}\/)+(?:\w+\/)*myModules\.ts'/.test(readFileSync(join(server, name), 'utf8')))
       .sort()
-    expect(readers).toEqual(['machineDirs.ts', 'myModules.ts', 'routeTables.ts', 'server.ts'])
+    expect(readers).toEqual(['base/machineDirs.ts', 'myModules.ts', 'routeTables.ts', 'server.ts'])
     /* The route tables take the desk's table of routes and nothing else of it (`PAGE_ONLY` is built from it). */
     const tables = readFileSync(join(server, 'routeTables.ts'), 'utf8')
     expect(tables.match(/^import .* from '\.\/myModules\.ts'$/gm)).toEqual(["import { MINE_ROUTES } from './myModules.ts'"])
