@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited } from './projects/spaces.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { AGENT_DELIVERY, AGENT_SETUP, WORK_QUEUE, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, WELL_KNOWN } from 'kehikot-module-protocol'
 import type { PartsEdit } from '../src/shared/parts.ts'
 import { undeclaredLine } from '../src/shared/grants.ts'
@@ -104,7 +104,7 @@ import {
   type Wanted,
   type Standing,
 } from './modules/lifecycle.ts'
-import { logFile, readyLog, startOfRun } from './base/moduleLog.ts'
+import { logFile, readyLog } from './base/moduleLog.ts'
 import { ensureKeepRunning, keepingOf } from './modules/keepRunning.ts'
 import { foundIn, ReleaseWaits } from './modules/releaseWait.ts'
 import { soundsRoute } from './settings/chime.ts'
@@ -112,7 +112,8 @@ import { ensurePickerOrder, visitsRoute } from './projects/pickerOrder.ts'
 import { readGithubShare } from './git/githubShare.ts'
 import { AutoUpdates, readAutoUpdates, type Applied } from './modules/autoUpdates.ts'
 import { holdsShells } from '../src/shared/autoUpdates.ts'
-import { builtAt, adoptedReadyBuilt, isUnder, ModuleBuilds, buildBun, runBuild, servedAs, whyNoBuilds, withOwnBun, type Copy } from './modules/moduleBuilds.ts'
+import { buildPass } from './modules/buildPass.ts'
+import { builtAt, adoptedReadyBuilt, isUnder, ModuleBuilds, buildBun, runBuild, whyNoBuilds, withOwnBun } from './modules/moduleBuilds.ts'
 import { previewUpdate, restartDecision, serverGraph, type UpdatePreview } from './modules/restart.ts'
 import { behindCheckout, Staleness } from './modules/stale.ts'
 import { idOfFile, readRegistrations, registryDir, type Registration, type RegistrationSweep } from './modules/registrations.ts'
@@ -169,7 +170,6 @@ import { appProtocolsFile, githubAccountFile, githubCacheFile, installsDir, myMo
 import { appProtocolSource, appProtocolsOn } from './modules/appProtocols.ts'
 import { run as runQuietly, remoteOf, TagLister } from './git/versions.ts'
 import { BundleMaterialiser, FactsStore, SourceMaterialiser, VersionRuns, type Instance, type Tree } from './modules/versionRuns.ts'
-import { ownBytes, packageCache, privateBytes, recordVersions, slimPass, type PassCopy } from './base/sharedFiles.ts'
 import { pinSummary, pinsNeeded, pinUses, Pins } from './modules/pins.ts'
 import { within } from './modules/takeover.ts'
 import { resolve } from 'node:path'
@@ -1721,7 +1721,7 @@ const restarts: Restarts<Swept> = new Restarts<Swept>({
 /**
  * The module supervisor (`supervisor/supervisor.ts`): which module to start and stop, and when; what
  * a run that ended means; the tethers, the watch and the reaper. What it reads of the rest of the
- * host is handed over here. `releases`, `auto`, `builds`, `boot` and `backfilled` are made further
+ * host is handed over here. `releases`, `auto`, `builds`, `boot` and `copiesPass` are made further
  * down, so they are handed over as getters and functions, read when they are used.
  */
 const supervisor: Supervisor<Swept> = new Supervisor<Swept>({
@@ -1749,8 +1749,8 @@ const supervisor: Supervisor<Swept> = new Supervisor<Swept>({
     pump: () => boot.pump(),
     checkWhenUp: (place) => boot.checkWhenUp(place),
     runHeldChecks: () => boot.runHeldChecks(),
-    backfilled: () => backfilled,
-    backfill,
+    backfilled: () => copiesPass.backfilled(),
+    backfill: () => copiesPass.backfill(),
   },
   development,
   restarts,
@@ -1973,116 +1973,31 @@ function buildPlace(place: Place) {
   return builds.build({ id: place.id, name: place.name, dir: place.dir })
 }
 
-/**
- * How a module runs, for its details: ready-built or from source; whether it
- * is being built; and why its build did not finish, with the last of what it
- * printed and where the rest is.
- *
- * Ready-built describes what is RUNNING. For a process this host started, it
- * is what that process said when it started (`servedAs`, from this run's part
- * of the module's log): the protocol's `run` names the build it serves, and
- * anything else is source. Only for a module the host did not start — nothing
- * of its output is here — is it read from the disk instead: whether `dist/` is
- * a build of the commit checked out, which is what its `run.sh` would serve.
- */
-async function buildOf(id: string, dir: string, installed: boolean) {
-  const started = nursery.holds(id)
-  const head = await headOf(dir)
-  const served = started ? servedAs(startOfRun(logFile(id)), !starting.has(id)) : null
-  const failure = installed ? builds.failure(id) : null
-  return {
-    ready: served !== null ? served === 'built' : head !== null && builtAt(dir, head),
-    seen: served !== null ? ('running' as const) : ('disk' as const),
-    preparing: installed && builds.state(id) !== null,
-    failed: failure && (failure.commit === null || failure.commit === head) ? { why: failure.why, lines: failure.lines, log: logFile(id) } : null,
-  }
-}
-
 /** Whether a module's page is served ready-built once it is updated: an installed copy with a `build` script. */
 function readyBuilt(dir: string): boolean {
   return isInstalled(dir) && adoptedReadyBuilt(dir)
 }
 
 /**
- * The copies installed before modules were built, built once per host start:
- * in the background, at low priority, once the open kehikko's modules are up,
- * and never one that is running or wanted (`skip`) — that one is built when it
- * next stops. Never holds up a start.
+ * The pass over the installed copies, once per start, and how a copy runs, for its details. See
+ * `buildPass.ts`.
  */
-let backfilled = false
-const BACKFILL_AFTER_MS = 5_000
-const BACKFILL_AT_THE_LATEST_MS = 2 * 60_000
-function backfill(): void {
-  if (backfilled) return
-  backfilled = true
-  setTimeout(() => because('the host builds installed copies', () => {
-    startup.mark('build backfill begins')
-    const copies: Copy[] = []
-    for (const registration of registered.values()) {
-      if (registration.dir && isInstalled(registration.dir)) copies.push({ id: registration.id, name: knownName(registration.id) ?? registration.id, dir: registration.dir })
-    }
-    if (!copies.length) return
-    void builds
-      .backfill(copies, (id) => {
-        const { needed, warm } = wantedNow()
-        return needed.has(id) || warm.has(id)
-      })
-      .then((done) => {
-        const built = done.filter((one) => one.kind === 'built').length
-        if (built) console.log(`kehikko: built ${built} installed module${built === 1 ? '' : 's'} that had no build of their release`)
-      })
-      .finally(() => void because('the host slims installed copies', () => slim(copies)))
-  }), BACKFILL_AFTER_MS).unref?.()
-}
-
-/**
- * After the background builds: installed copies and prepared versions that
- * are not running share identical package files again, a built copy loses the
- * Vite cache it does not use, and versions no container has pinned for two
- * weeks are taken away. See `sharedFiles.ts` and `prune` in `versionRuns.ts`.
- * Never a checkout somebody registered, never a module running or wanted.
- */
-async function slim(copies: readonly Copy[]): Promise<void> {
-  const own = privateBytes()
-  const cache = copies[0] ? await packageCache(runQuietly, buildBun(), copies[0].dir) : null
-  const wanted = () => {
-    const { needed, warm } = wantedNow()
-    return new Set([...needed, ...warm])
-  }
-  const byDir = new Map(copies.map((copy) => [copy.dir, copy.id]))
-  const versionTrees: PassCopy[] = []
-  for (const id of (existsSync(VERSIONS) ? readdirSync(VERSIONS, { withFileTypes: true }) : []).filter((one) => one.isDirectory()).map((one) => one.name)) {
-    for (const tag of readdirSync(join(VERSIONS, id)).filter((name) => existsSync(join(VERSIONS, id, `${name}.ready`)))) {
-      const dir = join(VERSIONS, id, tag)
-      byDir.set(dir, `${id}@${tag}`)
-      versionTrees.push({ dir, head: tag, built: false })
-    }
-  }
-  const pass: PassCopy[] = [
-    ...(await Promise.all(copies.map(async (copy) => {
-      const head = await headOf(copy.dir)
-      return { dir: copy.dir, head, built: head !== null && builtAt(copy.dir, head) }
-    }))),
-    ...versionTrees,
-  ]
-  await slimPass(pass, {
-    root: installsDir(),
-    cache,
-    privateBytes: own,
-    busy(dir) {
-      const key = byDir.get(dir)
-      if (!key) return true
-      if (key.includes('@')) return versionRuns.all().some((one) => one.key === key)
-      return nursery.holds(key) || builds.state(key) !== null || wanted().has(key)
-    },
-    log: (line) => console.log(line),
-  })
-  const pinned = new Set(pinUses(listCanvases(db)).keys())
-  const freed = await materialiser.prune(pinned, new Set(versionRuns.all().map((one) => one.key)), { measure: (dir) => ownBytes(dir, own) })
-  recordVersions(installsDir(), freed)
-}
-/* With no page open nothing is ever "up", so it happens anyway, later. */
-setTimeout(backfill, BACKFILL_AT_THE_LATEST_MS).unref?.()
+const copiesPass = buildPass({
+  registered,
+  knownName,
+  isInstalled,
+  builds,
+  nursery,
+  starting,
+  wantedNow,
+  versionRuns,
+  materialiser,
+  pinned: () => new Set(pinUses(listCanvases(db)).keys()),
+  versions: VERSIONS,
+  installs: installsDir,
+  run: runQuietly,
+  startup,
+})
 
 /**
  * Put a waiting release in place, on a module that is not running. Local: the
@@ -3198,7 +3113,7 @@ const updateRoutes = updateDesk({
   builds,
   registrationOf,
   isInstalled,
-  buildOf,
+  buildOf: copiesPass.buildOf,
   jobSteps,
   updateCancels,
   patient,
