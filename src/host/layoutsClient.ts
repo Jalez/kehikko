@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { layoutContainerSchema, type Layout, type Shelves } from './layouts.ts'
+import { layoutContainerSchema, type Layout, type Shelves } from '../shared/layouts.ts'
 
 /** The page's requests about saved layouts. The rules are `layouts.ts`. */
 

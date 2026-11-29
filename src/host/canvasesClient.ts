@@ -1,17 +1,17 @@
-import type { ConnectionsSetting } from './connections.ts'
+import type { ConnectionsSetting } from '../shared/connections.ts'
 import { z } from 'zod'
 import { EPIC_SLUG, LIMITS, contentSignalSchema, isWebAddress, type ContentChange, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation } from 'kehikot-module-protocol'
-import { projectSchema, type Project } from './projects.ts'
-import { subjectsSchema, type Subjects } from './subject.ts'
+import { projectSchema, type Project } from '../shared/projects.ts'
+import { subjectsSchema, type Subjects } from '../shared/subject.ts'
 import { foldNoteIn, type FoldNote } from './folds.ts'
-import { arrangeNoteIn, type ArrangeNote } from './arrange.ts'
+import { arrangeNoteIn, type ArrangeNote } from '../shared/arrange.ts'
 import { announceUpdatesChanged } from './updates.ts'
 import { announceRestartChanged } from './restartQueue.ts'
 import { announceStepsChanged } from './jobSteps.ts'
 import { announceMessagesChanged } from './messagesClient.ts'
 import { registryIn, type RegistryView } from './registry.ts'
-import type { Told } from './jump.ts'
-import { canvasSchema, type Canvas, type Placement } from './canvases.ts'
+import type { Told } from '../shared/jump.ts'
+import { canvasSchema, type Canvas, type Placement } from '../shared/canvases.ts'
 
 /** The page's requests about kehikot, and the host's stream of news it listens to. The shapes and rules are `canvases.ts`. */
 
@@ -65,7 +65,7 @@ export async function createCanvas(name?: string, project?: number | null, place
   const response = await fetch('/host/canvases', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    /* `placements`: made from a suggested layout (`src/host/layouts.ts`). */
+    /* `placements`: made from a suggested layout (`src/shared/layouts.ts`). */
     body: JSON.stringify({ name, project, ...(placements ? { placements } : {}) }),
   })
   if (!response.ok) throw new Error(`Kehikot answered with error ${response.status}`)

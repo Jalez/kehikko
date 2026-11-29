@@ -150,7 +150,7 @@
  * The migration is that doubling, applied by the database
  * (`placements.rows` in `server/canvases.ts`), by the project's file (a
  * `kehikot.json` with no `"rows": 56` at its top, in `server/kehikot.ts`) and
- * by a layout file (version 1 → 2 in `src/host/layouts.ts`). Each says which
+ * by a layout file (version 1 → 2 in `src/shared/layouts.ts`). Each says which
  * rows it counts in, so nothing is doubled twice.
  *
  * The things that are COUNTS of rows doubled with it, for the same reason: the
@@ -207,7 +207,7 @@ export function finer(oldRows: number): number {
  * Every stored `x` and `w` in twelfths is doubled once: the database
  * (`placements.cols`, `server/canvases.ts`), a `kehikot.json` without
  * `"cols": 24` (`server/kehikot.ts`), a layout file before version 3 and a
- * published layout without `cols` (`src/host/layouts.ts`). Each says which
+ * published layout without `cols` (`src/shared/layouts.ts`). Each says which
  * columns it counts in, so nothing is doubled twice.
  *
  * The counts of columns doubled with it, the same pixels as before: a new

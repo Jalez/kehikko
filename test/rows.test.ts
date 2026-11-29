@@ -1,18 +1,18 @@
 import { describe, expect, jest, test } from 'bun:test'
 import { footerItemsSchema } from 'kehikot-module-protocol'
 
-import { fromGrid } from '../src/host/canvases.ts'
-import { FOLDED_ROWS, FOLDED_TWO_ROWS, foldedHeight, granted, pressed, redrawn, type Wished } from '../src/host/columns.ts'
-import { drawsFooter } from '../src/host/footer.ts'
+import { fromGrid } from '../src/shared/canvases.ts'
+import { FOLDED_ROWS, FOLDED_TWO_ROWS, foldedHeight, granted, pressed, redrawn, type Wished } from '../src/shared/columns.ts'
+import { drawsFooter } from '../src/shared/footer.ts'
 import { foldHint } from '../src/host/folds.ts'
 import { REVEAL_ENTER_MS, Reveals, coversFor } from '../src/host/reveal.ts'
-import { ROWS_SAID } from '../src/host/appearance.ts'
-import { clickTo, foldDrawn, frameFocused, rowsHide, SHOW_ROWS, withMode } from '../src/host/rows.ts'
-import { pressedAt } from '../src/host/rowClicks.ts'
+import { ROWS_SAID } from '../src/shared/appearance.ts'
+import { clickTo, foldDrawn, rowsHide, SHOW_ROWS, withMode } from '../src/shared/rows.ts'
+import { frameFocused, pressedAt } from '../src/host/rowClicks.ts'
 import { AT_REST, parseView, serializeView, viewOf } from '../server/view.ts'
 
 /*
- * A container's two rows (`host/rows.ts`): when they show — always, on hover,
+ * A container's two rows (`shared/rows.ts`): when they show — always, on hover,
  * on click or on a long press, as Settings › Appearance says for every
  * container — and how far a fold goes — the header, or the
  * header and the footer. The state machines are pure and tested here; the DOM

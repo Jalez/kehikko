@@ -8,9 +8,9 @@ import { Label } from '@/components/ui/label.tsx'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
 import { cn } from '@/lib/utils'
-import { SETTINGS_TARGETS } from '@/host/agentSettings.ts'
+import { SETTINGS_TARGETS } from '@/shared/agentSettings.ts'
 import { openSettings } from '@/host/openSettings.ts'
-import type { TrackerState } from '@/host/projects.ts'
+import type { TrackerState } from '@/shared/projects.ts'
 import { editTrackers } from '@/host/projectsClient.ts'
 import { TARGET_ATTR } from '@/host/settingsTarget.ts'
 import {
@@ -23,7 +23,7 @@ import {
   writtenReads,
   type ReadKind,
   type Reads,
-} from '@/host/trackerReads.ts'
+} from '@/shared/trackerReads.ts'
 import {
   ago,
   boardSaid,
@@ -37,7 +37,7 @@ import {
   type TrackerMode,
   type TrackerEdited,
   type TrackerListing,
-} from '@/host/trackerSources.ts'
+} from '@/shared/trackerSources.ts'
 import { useNow, WithLimitLink } from './TrackerReading.tsx'
 
 /**
@@ -51,7 +51,7 @@ import { useNow, WithLimitLink } from './TrackerReading.tsx'
  * (`SETTINGS_TARGETS.tracker*`).
  */
 
-/** "Tracker news to agents" in this project (`host/trackerNews.ts`): on unless the person turned it off. */
+/** "Tracker news to agents" in this project (`shared/trackerNews.ts`): on unless the person turned it off. */
 export interface TrackerNewsSwitch {
   on: boolean
   onChange(on: boolean): void

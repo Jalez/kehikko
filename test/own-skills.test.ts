@@ -10,8 +10,8 @@ import { syncOnce, tidySkills, type ModuleSeen } from '../server/agentSync.ts'
 import { HOST_ID } from '../server/kehikot.ts'
 import { ownSkillAt, ownSkillDeclarations, withHost } from '../server/ownSkills.ts'
 import { claudeSkillsDir, everywhereFor } from '../server/skills.ts'
-import { DEFAULT_SETTINGS } from '../src/host/agentSettings.ts'
-import { BUILD_A_MODULE_GUIDE, OWN_SKILLS, OWN_SKILLS_MODULE } from '../src/host/skills.ts'
+import { DEFAULT_SETTINGS } from '../src/shared/agentSettings.ts'
+import { BUILD_A_MODULE_GUIDE, OWN_SKILLS, OWN_SKILLS_MODULE } from '../src/shared/skills.ts'
 
 /** Kehikot's own skills: declared and served by the host, kept by the same sync as a module's. */
 

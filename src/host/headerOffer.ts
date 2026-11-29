@@ -3,7 +3,7 @@
  * drawn at a width.
  *
  * A header holds two kinds of menus: the module's own (View, Go, Run, from what
- * it declared — `menusOf` in `host/header.ts`) and the host's: Help (the app's
+ * it declared — `menusOf` in `shared/header.ts`) and the host's: Help (the app's
  * own Help menu, scoped to the module — `HELP_ENTRIES`) and the Container menu
  * (the container’s scope, the module’s settings, its tools, skills,
  * whether it uses the Inbox, whether its messages reach
@@ -52,7 +52,7 @@
 
 import type { HeaderItem, HeaderMenu } from 'kehikot-module-protocol'
 
-import { menusOf, pinnedOf, type ModuleMenu, type RunItem } from './header.ts'
+import { menusOf, pinnedOf, type ModuleMenu, type RunItem } from '../shared/header.ts'
 
 /* ------------------------------------------------------------------ *
  * How wide

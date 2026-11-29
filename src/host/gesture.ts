@@ -1,4 +1,5 @@
-import { frameFocused, type ClickEvent } from './rows.ts'
+import { frameFocused } from './rowClicks.ts'
+import type { ClickEvent } from '../shared/rows.ts'
 
 /**
  * Whether the person has just pressed something in this page or in a frame
@@ -25,7 +26,7 @@ import { frameFocused, type ClickEvent } from './rows.ts'
  * The page sees a press INTO a container's frame without the frame's help:
  * the window's blur with that frame left as the active element, the active
  * element moving to it while the window is blurred, and a press on the
- * container's own chrome (`watchClicks` in `host/rows.ts`, the same events
+ * container's own chrome (`watchClicks` in `rowClicks.ts`, the same events
  * reveal on click reads). `FramePresses` keeps when each container was last
  * pressed into, and a request from that frame within `FRESH_PRESS_MS` of it is
  * fresh. None of those can be made by the module: they are this document's own

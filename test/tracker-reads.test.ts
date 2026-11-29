@@ -23,8 +23,8 @@ import {
   READS_DEFAULT,
   readsSaid,
   writtenReads,
-} from '../src/host/trackerReads.ts'
-import { listingText, trackerEditSchema } from '../src/host/trackerSources.ts'
+} from '../src/shared/trackerReads.ts'
+import { listingText, trackerEditSchema } from '../src/shared/trackerSources.ts'
 
 /**
  * Jalez/kehikko#318: a person chooses what a tracker source reads — kinds,

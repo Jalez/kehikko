@@ -27,7 +27,7 @@ export interface FramedModule {
   /** When an agent should use it, in one line (protocol 2.36.0): read here only for "About <name>". Absent: it says none. */
   agentSays?: string
   entry: string
-  /** Its stable frame address on the host, when it has one (`src/host/moduleAddress.ts`). `addressCheck.ts` moves `entry` onto it once the page reached the host there. */
+  /** Its stable frame address on the host, when it has one (`src/shared/moduleAddress.ts`). `addressCheck.ts` moves `entry` onto it once the page reached the host there. */
   address?: string
   icon: string | null
   health: string | null
@@ -35,7 +35,7 @@ export interface FramedModule {
   /**
    * The scopes the module can work at, one mode each, its default first (protocol 2.29.0), with
    * what it shows at each (`scopeSays`). `scope` is a string here: an older server sends `global`,
-   * which reads as `epic`. Read through `scopeOfContainer` (`host/scope.ts`), never directly.
+   * which reads as `epic`. Read through `scopeOfContainer` (`shared/scope.ts`), never directly.
    */
   modes: { id: string; label: string; scope: string; scopeSays?: string }[]
   extensions: { emits: string[]; consumes: string[] }
@@ -94,12 +94,12 @@ export interface FramedModule {
      * Which scopes the module can show (protocol 2.9.0): `project` is "All
      * epics". Absent means one epic at a time — from an older module, and from
      * an older server. Deprecated since protocol 2.29.0 for a mode with `scope: 'project'`; read
-     * through `scopeOfContainer`; see `host/scope.ts`.
+     * through `scopeOfContainer`; see `shared/scope.ts`.
      */
     scopes?: ('epic' | 'project')[]
-    /** The settings the module declared (protocol 2.15.0), drawn as one form. Absent: none. See `host/moduleSettings.ts`. */
+    /** The settings the module declared (protocol 2.15.0), drawn as one form. Absent: none. See `shared/moduleSettings.ts`. */
     settings?: SettingField[]
-    /** What its `view.goto` carries (protocol 2.28.0): `project`, `show`. Absent: neither. See `host/navigate.ts`. */
+    /** What its `view.goto` carries (protocol 2.28.0): `project`, `show`. Absent: neither. See `shared/navigate.ts`. */
     navigates?: string[]
   }
   /**
@@ -243,7 +243,7 @@ export interface Presence {
    * level, clean and the registered folder. Null when it cannot be read;
    * absent from an older host. See `server/source.ts`.
    */
-  source?: import('./source.ts').Source | null
+  source?: import('../shared/source.ts').Source | null
 }
 
 /**

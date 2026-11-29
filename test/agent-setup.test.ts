@@ -4,7 +4,7 @@ import { AGENT_SETUP_KEYS, agentSetupSettings, settingsValues } from 'kehikot-mo
 
 import { ensureSettings, readSettings, writeSettings } from '../server/agentSettings.ts'
 import { carriedValues, holderOf, isSetupKey, refreshChoice, WRITES_FOR, type SetupDeps } from '../server/agentSetup.ts'
-import { active, automatic, carriedChoice, DEFAULT_SETTINGS, type AgentSettings } from '../src/host/agentSettings.ts'
+import { active, automatic, carriedChoice, DEFAULT_SETTINGS, type AgentSettings } from '../src/shared/agentSettings.ts'
 
 /*
  * The agent setup choice moved to the agent module that provides `agent.setup` (protocol 2.91.0):

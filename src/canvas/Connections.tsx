@@ -17,12 +17,12 @@ import {
   type ConnectionsSetting,
   type ModuleSide,
   type Row,
-} from '@/host/connections.ts'
+} from '@/shared/connections.ts'
 import { ModuleIcon } from './ModuleIcon.tsx'
 
 /**
  * Providers & Consumers: how the modules on the open kehikko affect each other, as their manifests
- * say (`host/connections.ts`), and the person's switches for this kehikko. One module's side is the
+ * say (`shared/connections.ts`), and the person's switches for this kehikko. One module's side is the
  * tab of its settings window (`ModuleSettingsDialog`); "See all on this kehikko" lists every module.
  *
  * Every connection is a sentence and a switch; an off one says "off" in words beside its switch, never

@@ -45,7 +45,7 @@ import {
   type Wanted,
   UNKNOWN,
 } from './common.ts'
-import { closedSince } from '../../src/host/trackerReads.ts'
+import { closedSince } from '../../src/shared/trackerReads.ts'
 import { Pace } from './pace.ts'
 import { githubBot, githubItemFacts, githubItemQuery } from './itemDetail.ts'
 import type { Source } from './sources.ts'

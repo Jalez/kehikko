@@ -17,10 +17,10 @@ import { TOOL_NAMES } from '../server/mcp.ts'
 import { addProject } from '../server/projects.ts'
 import { TrackerNotices, writeNotices } from '../server/trackerNotices.ts'
 import { epicsByRef } from '../server/trackers/reading.ts'
-import { adoptPrompt, adoptedSaid, conversationRows, dialogPlan, suggestEpic, taskAgentFor, toBring } from '../src/host/adoption.ts'
-import type { Entry } from '../src/host/inbox.ts'
+import { adoptPrompt, adoptedSaid, conversationRows, dialogPlan, suggestEpic, taskAgentFor, toBring } from '../src/shared/adoption.ts'
+import type { Entry } from '../src/shared/inbox.ts'
 import { answerInbox, readOf, type InboxDoor } from '../src/host/inboxDoor.ts'
-import { DEFAULT_NOTICES, TRACKER_NOTICES_MODULE, noticeItem, type Seen } from '../src/host/trackerNotices.ts'
+import { DEFAULT_NOTICES, TRACKER_NOTICES_MODULE, noticeItem, type Seen } from '../src/shared/trackerNotices.ts'
 
 /**
  * Adopting a tracker item no epic names (protocol 2.88.0): the suggestion, the one writer of an
@@ -576,7 +576,7 @@ describe('which agent does the task: the kehikko’s primary (2.91.0)', () => {
 describe('“Adopt with…” is never a dead end (2.91.0)', () => {
   const read = (over: Record<string, unknown>) => ({ outcome: 'ok', agent: null, ...over })
   test('the agent’s dialog, the choice, the update, or adding an agent module', async () => {
-    const { adoptWithStep } = await import('../src/host/adoption.ts')
+    const { adoptWithStep } = await import('../src/shared/adoption.ts')
     expect(adoptWithStep(read({ agent: { module: 'kehikot.a' } }))).toEqual({ kind: 'dialog' })
     expect(adoptWithStep(read({ taskAgents: [{ module: 'kehikot.a' }, { module: 'kehikot.b' }] }))).toEqual({ kind: 'dialog' })
     expect(adoptWithStep(read({ taskAgents: [], agentsToUpdate: [{ module: 'kehikot.old' }] }))).toEqual({ kind: 'update', module: 'kehikot.old' })

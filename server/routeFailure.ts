@@ -1,4 +1,4 @@
-import { errorText, type LogLevel } from '../src/host/logLine.ts'
+import { errorText, type LogLevel } from '../src/shared/logLine.ts'
 
 /**
  * A host route that answers 5xx is never silent, and never only a number.

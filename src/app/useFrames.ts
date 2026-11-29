@@ -5,24 +5,24 @@ import type { Framing } from '@/host/framing.ts'
 import type { Finds } from '@/canvas/useFinds.ts'
 import type { useRestarts } from '@/canvas/useRestarts.ts'
 import type { useAppearance } from '@/host/appearanceStore.ts'
-import { everyPlaced, framesKept, promptFor, recentlyOpen, type Canvas, type Placement } from '@/host/canvases.ts'
+import { everyPlaced, framesKept, promptFor, recentlyOpen, type Canvas, type Placement } from '@/shared/canvases.ts'
 import type { ConversationWatcher } from '@/host/conversation.ts'
 import { handOnDrop } from '@/host/drops.ts'
 import { EXPANDED_BODY, type Expanded as ExpandedOne } from '@/host/expand.ts'
-import { chosen, remembered } from '@/host/filters.ts'
+import { chosen, remembered } from '@/shared/filters.ts'
 import type { FooterStore } from '@/host/footerStore.ts'
-import { declared, withdrawn, type Headers } from '@/host/header.ts'
+import { declared, withdrawn, type Headers } from '@/shared/header.ts'
 import { keptFor } from '@/host/kept.ts'
 import type { Presses } from '@/host/presses.ts'
 import type { useRects } from '@/host/rects.ts'
 import type { PinView, Presence } from '@/host/registry.ts'
 import { coversFor, type Reveals } from '@/host/reveal.ts'
-import type { ClickEvent } from '@/host/rows.ts'
+import type { ClickEvent } from '@/shared/rows.ts'
 import { forgotten, type Said } from '@/host/said.ts'
-import { coveredForScope, keptScope, scopeOfContainer, scopeToTell } from '@/host/scope.ts'
+import { coveredForScope, keptScope, scopeOfContainer, scopeToTell } from '@/shared/scope.ts'
 import { Covers, showing } from '@/host/standing.ts'
 import { tellStartup } from '@/host/startupReport.ts'
-import type { subjectOf } from '@/host/subject.ts'
+import type { subjectOf } from '@/shared/subject.ts'
 import { drawsOwnTile, tileHidesPage } from '@/host/tile.ts'
 import { pinnedPresence } from '@/host/versions.ts'
 import type { Live } from './live.ts'
@@ -126,7 +126,7 @@ export function useFramings({
    * kept while the module is on the open kehikko or on one of the last
    * `KEPT_KEHIKOT` left — which is what makes switching back free — and, by
    * its container's scope, always at This computer and while in its project at
-   * Project (`scopeKeeps`, `host/scope.ts`). It is dropped when none of those
+   * Project (`scopeKeeps`, `shared/scope.ts`). It is dropped when none of those
    * has it any more (the oldest kehikko left falls off the list), when the
    * last canvas holding it lets go, or when its registration disappears.
    *
@@ -222,7 +222,7 @@ export function useFramings({
             /* "All epics", and a module that works on one epic at a time: its
                container draws the sentence and the page is hidden under it —
                kept, as a folded page is, so it is all still there when an epic
-               is picked again. See `host/scope.ts`. */
+               is picked again. See `shared/scope.ts`. */
             !coveredForScope(about.scope, module, placements.find((p) => p.i === id)?.pinned ?? false, placements.find((p) => p.i === id)?.scope ?? null),
           /* Under its loading cover after a context change (2.84.0): hidden from sight, still told it is shown. */
           veiled: !drawing.has(id) && loadingCovers.has(id),
@@ -254,7 +254,7 @@ export function useFramings({
              has offered nothing yet — including one that has not been greeted —
              is told what is stored, unreconciled, so it does not draw
              unnarrowed for the round trip until its offer arrives; it falls
-             back on an id it does not know. See `host/filters.ts`. */
+             back on an id it does not know. See `shared/filters.ts`. */
           filters: found?.filters
             ? chosen(found.filters, placements.find((p) => p.i === id)?.filters ?? {})
             : remembered(placements.find((p) => p.i === id)?.filters ?? {}),
@@ -356,7 +356,7 @@ export function useFrameWatchers({
       silent: (sentence, more) => {
         setDrawingOf(id, false)
         setLoadingOf(id, undefined)
-        /* Its menus go with its offers: see `host/header.ts`. And its footer. */
+        /* Its menus go with its offers: see `shared/header.ts`. And its footer. */
         setHeaders((was) => withdrawn(was, id))
         footerStore.withdraw(id)
         setLive((was) => ({
@@ -390,10 +390,10 @@ export function useFrameWatchers({
       filters: (groups) => onOffer(id, groups),
       clearable: (label) => onClearable(id, label),
       refreshable: (state) => onRefreshable(id, state),
-      /* Held whole, and drawn as the container's menus — see `host/header.ts`. */
+      /* Held whole, and drawn as the container's menus — see `shared/header.ts`. */
       header: (items) => setHeaders((was) => declared(was, id, items)),
       footer: (items) => footerStore.declare(id, items),
-      /* A press inside the page: reveal on click and on long press (`host/rows.ts`). */
+      /* A press inside the page: reveal on click and on long press (`shared/rows.ts`). */
       pointer: (phase, at) => {
         if (phase === 'down') {
           pressedAtRef.current.set(id, at)

@@ -8,10 +8,10 @@ import { createCanvas, editCanvas, finerRows, listCanvases, open as openDb, type
 import { keep, kehikotFile, parse, serialize, syncProject } from '../server/kehikot.ts'
 import { projectLayoutsDir, readShelves, saveLayout } from '../server/layouts.ts'
 import { addProject, type Project } from '../server/projects.ts'
-import { FOLDED_ROWS, SQUEEZED_ROWS, arranged } from '../src/host/columns.ts'
-import { GAP_MIN_H, NEW_H, place } from '../src/host/canvases.ts'
-import { CANVAS_ROWS, COLUMNS, finer, ROWS_BEFORE } from '../src/host/fit.ts'
-import { BUILT_IN_LAYOUTS, LAYOUT_VERSION, layoutFromFile } from '../src/host/layouts.ts'
+import { FOLDED_ROWS, SQUEEZED_ROWS, arranged } from '../src/shared/columns.ts'
+import { GAP_MIN_H, NEW_H, place } from '../src/shared/canvases.ts'
+import { CANVAS_ROWS, COLUMNS, finer, ROWS_BEFORE } from '../src/shared/fit.ts'
+import { BUILT_IN_LAYOUTS, LAYOUT_VERSION, layoutFromFile } from '../src/shared/layouts.ts'
 
 /**
  * A canvas was twenty-eight rows tall and is fifty-six (`fit.ts`), and every

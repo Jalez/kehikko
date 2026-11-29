@@ -11,7 +11,7 @@ import {
   shownBy,
   type HeldProject,
   type JumpFacts,
-} from '../src/host/navigate.ts'
+} from '../src/shared/navigate.ts'
 
 /** Protocol 2.28.0, the host's half: `view.goto { project, show }` and `context.show`. */
 

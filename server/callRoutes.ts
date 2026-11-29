@@ -1,8 +1,8 @@
 import type { Database } from 'bun:sqlite'
 import { LIMITS } from 'kehikot-module-protocol'
 
-import { hold, undeclaredLine } from '../src/host/grants.ts'
-import type { PartsEdit } from '../src/host/parts.ts'
+import { hold, undeclaredLine } from '../src/shared/grants.ts'
+import type { PartsEdit } from '../src/shared/parts.ts'
 import { answerCall, type AnswerDeps } from './answers.ts'
 import { keepFor, keepState } from './canvases.ts'
 import { setDisposition } from './dispositions.ts'

@@ -1,16 +1,16 @@
 import { ChevronDown, ChevronUp, Maximize2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button.tsx'
-import type { Collapse } from '@/host/appearance.ts'
+import type { Collapse } from '@/shared/appearance.ts'
 import { foldHint, tileHint } from '@/host/folds.ts'
-import type { FoldRows } from '@/host/rows.ts'
+import type { FoldRows } from '@/shared/rows.ts'
 import { Hint } from './Hint.tsx'
 
 /**
  * Fold a container, make it a tile, or open it again: the collapse button (^).
  *
  * What a press on an open container does is Settings › Appearance's, the same for every container
- * (`host/appearance.ts`): fold it to its header, or make it a tile (`host/columns.ts`). How far a
+ * (`shared/appearance.ts`): fold it to its header, or make it a tile (`shared/columns.ts`). How far a
  * fold goes is Appearance's too, and `rows` only says in its words where the fold goes. A folded
  * container's press unfolds it and a tile's restores it, whatever the setting says now, so the
  * press that undoes a state is always the one on this button.

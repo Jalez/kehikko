@@ -13,7 +13,7 @@ import { Openness } from '../server/open.ts'
 import { addProject } from '../server/projects.ts'
 import { Wakes, type News, type PressOrder } from '../server/wake.ts'
 import { pressOrderIn, type PressOrder as PageOrder } from '../src/host/canvasesClient.ts'
-import { agentRefusal, pressing, type Pressed } from '../src/host/header.ts'
+import { agentRefusal, pressing, type Pressed } from '../src/shared/header.ts'
 
 /*
  * An agent pressing one item of a module's header, and reading what there is

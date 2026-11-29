@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { Place } from '@/host/jump.ts'
-import { isPinChord, pinnedHere, placeOf, type PinEdit, type PinnedPlace, type PinTarget } from '@/host/pinnedPlaces.ts'
+import type { Place } from '@/shared/jump.ts'
+import { isPinChord, pinnedHere, placeOf, type PinEdit, type PinnedPlace, type PinTarget } from '@/shared/pinnedPlaces.ts'
 import { editPinned, fetchPinned } from '@/host/pinnedPlacesClient.ts'
 
 /** What the bar is given to draw the pinned places and the Pin button. See `PinnedPlaces.tsx`. */

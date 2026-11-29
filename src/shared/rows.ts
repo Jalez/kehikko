@@ -1,7 +1,7 @@
 /**
  * A container's two rows — its header and its footer — and the two things
  * Settings › Appearance says about them, the same for every container
- * (`host/appearance.ts`).
+ * (`shared/appearance.ts`).
  *
  * ## When the rows show
  *
@@ -127,16 +127,6 @@ export function withMode(event: ClickEvent, modeOf: (id: string) => ShowRows): C
 export function startsHold(event: ClickEvent): event is { kind: 'press' | 'chrome'; id: string; mode?: ShowRows } {
   return (event.kind === 'press' || event.kind === 'chrome') && event.mode === 'longpress'
 }
-
-/** The container whose page the keyboard is in: the active element is the frame of `[data-frame]`. */
-export function frameFocused(doc: Pick<Document, 'activeElement'>): string | null {
-  const active = doc.activeElement
-  if (!active || active.tagName !== 'IFRAME') return null
-  return active.closest('[data-frame]')?.getAttribute('data-frame') ?? null
-}
-
-/** How often the active element is read while a module's page has the keyboard: see `watchClicks`. */
-export const FRAME_POLL_MS = 120
 
 /** How long a press is held to reveal a container's rows on long press. */
 export const LONG_PRESS_MS = 500

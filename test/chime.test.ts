@@ -21,9 +21,9 @@ import {
   type ChimeSettings,
   type Kind,
   type Tune,
-} from '../src/host/chime.ts'
-import { placeOpened } from '../src/host/activity.ts'
-import { applyList } from '../src/host/inbox.ts'
+} from '../src/shared/chime.ts'
+import { placeOpened } from '../src/shared/activity.ts'
+import { applyList } from '../src/shared/inbox.ts'
 
 /* The decision to chime: which entries are news, which kind they are, what a burst plays, which window. */
 

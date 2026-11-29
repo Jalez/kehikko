@@ -20,7 +20,7 @@ import {
   type Materialiser,
   type RunDeps,
 } from '../server/versionRuns.ts'
-import type { ModuleRelease } from '../src/host/moduleReleases.ts'
+import type { ModuleRelease } from '../src/shared/moduleReleases.ts'
 import {
   compareSemver,
   isVersionTag,

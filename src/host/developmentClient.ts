@@ -1,4 +1,4 @@
-import { developmentSchema, type Development, type DevelopmentChange } from './development.ts'
+import { developmentSchema, type Development, type DevelopmentChange } from '../shared/development.ts'
 
 /** The page's requests about developing modules. The shapes and words are `development.ts`. */
 

@@ -12,10 +12,10 @@ import { Openness } from '../server/open.ts'
 import { addProject } from '../server/projects.ts'
 import { viewOf } from '../server/view.ts'
 import { type FoldNote } from '../server/wake.ts'
-import { APPEARANCE_DEFAULT, appearanceIn, appearancePatched } from '../src/host/appearance.ts'
-import { fromGrid } from '../src/host/canvases.ts'
-import { TILE_COLUMNS, TILE_ROWS, arranged, drawnWidth, folded, granted, tiledTo, type Wished } from '../src/host/columns.ts'
-import { COLUMNS } from '../src/host/fit.ts'
+import { APPEARANCE_DEFAULT, appearanceIn, appearancePatched } from '../src/shared/appearance.ts'
+import { fromGrid } from '../src/shared/canvases.ts'
+import { TILE_COLUMNS, TILE_ROWS, arranged, drawnWidth, folded, granted, tiledTo, type Wished } from '../src/shared/columns.ts'
+import { COLUMNS } from '../src/shared/fit.ts'
 import { asked, foldNoteIn, noted, signedBy, standing, tileHint } from '../src/host/folds.ts'
 import { containersOf } from '../src/host/showing.ts'
 import { foldsOnlyChanged } from '../src/host/switching.ts'
@@ -24,7 +24,7 @@ import { expandAsked } from '../src/host/expand.ts'
 import { TILE_BELOW } from 'kehikot-module-protocol'
 
 /*
- * A container as a tile (`host/columns.ts`, `host/tile.ts`): a state like a fold, drawn as a small
+ * A container as a tile (`shared/columns.ts`, `host/tile.ts`): a state like a fold, drawn as a small
  * square, restored to exactly the size and place it had; the host's tile for every module; an
  * agent's tile at the door, marked and put back with one press; and the Appearance setting.
  */

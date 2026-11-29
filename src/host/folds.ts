@@ -35,7 +35,7 @@
  * ordinary folded container with an ordinary control.
  */
 
-import { folded, tiledTo, type Wished } from './columns.ts'
+import { folded, tiledTo, type Wished } from '../shared/columns.ts'
 
 /** What travels with a wake — `FoldNote` in `server/wake.ts`. */
 export interface FoldNote {
@@ -245,7 +245,7 @@ function sameState(mark: FoldMark, placement: { collapsed: boolean; tiled?: bool
 
 /**
  * What the fold control says when it is hovered: who, and what a press does.
- * `rows` is how far a press folds (Settings › Appearance, `host/appearance.ts`).
+ * `rows` is how far a press folds (Settings › Appearance, `shared/appearance.ts`).
  */
 export function foldHint(collapsed: boolean, by: string | null, rows: 1 | 2 = 1): string {
   if (by === null) {

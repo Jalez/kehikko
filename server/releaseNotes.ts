@@ -30,7 +30,7 @@ import { because, noteHit } from './traffic.ts'
  * (`FAILED_MS`, `MISSING_MS`), a good one for `FRESH_MS`.
  *
  * The notes are returned as GitHub has them — markdown, untrusted. The page
- * renders them as text through `src/host/markdown.ts` and never as markup.
+ * renders them as text through `src/shared/markdown.ts` and never as markup.
  */
 
 /** The desktop app: where Kehikot's own releases are published. */

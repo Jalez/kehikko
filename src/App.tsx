@@ -1,8 +1,8 @@
-import { TRACKER_NEWS_FROM } from '@/host/trackerNews.ts'
+import { TRACKER_NEWS_FROM } from '@/shared/trackerNews.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Layout } from 'react-grid-layout'
 import { REFRESH_EVERY_MAX, REFRESH_EVERY_MIN, own, type ModuleScope, type Space } from 'kehikot-module-protocol'
-import { heldSpaceOf, spaceHere } from './host/spaces.ts'
+import { heldSpaceOf, spaceHere } from './shared/spaces.ts'
 import type { SpaceEditAnswer, SpaceEditAsked } from './canvas/SpacePicker.tsx'
 import type { EpicPart, FilterGroup, ModuleContext } from 'kehikot-module-protocol'
 
@@ -36,59 +36,59 @@ import { WentTo } from './canvas/WentTo.tsx'
 import type { CanvasControls, GotoAnswer } from './host/ask.ts'
 import { EventBus } from './host/events.ts'
 import { Presses } from './host/presses.ts'
-import { inProject, place, unplace, type Canvas, type Placement } from './host/canvases.ts'
+import { inProject, place, unplace, type Canvas, type Placement } from './shared/canvases.ts'
 import { chooseOpen, editCanvas, saveConnections, fetchCanvases, answerPress, readOpen, removeCanvas, type AddressOrder, type PressOrder, type JumpOrder } from './host/canvasesClient.ts'
 import { JumpMark } from './canvas/JumpMark.tsx'
 import { ArrangeMark } from './canvas/ArrangeMark.tsx'
 import { usePinnedPlaces } from './canvas/usePinnedPlaces.ts'
-import { targetOf } from './host/pinnedPlaces.ts'
+import { targetOf } from './shared/pinnedPlaces.ts'
 import { MISSED_NEWS_MS, oneAfterAnother, stillMoving } from './host/looks.ts'
 import { canBeAsked } from './host/find.ts'
 import { findControls, useFinds } from './canvas/useFinds.ts'
-import { chooseProject, treeOf, pickedFrom, type Epics as HeldEpics, type Project } from './host/projects.ts'
+import { chooseProject, treeOf, pickedFrom, type Epics as HeldEpics, type Project } from './shared/projects.ts'
 import { addProject, createEpic, deleteEpic, editParts, fetchEpics, editSpaces, fetchProjects, forgetProject, retitleEpic, shareProject } from './host/projectsClient.ts'
 import { containersKey, containersOf } from '@/host/showing.ts'
 import { NOTHING_SAID, passageOn, pointed, pointedBy, type Said } from '@/host/said.ts'
-import { NO_LOCATIONS, located, locationOn, readLocations, stillStanding, writeLocations, type Locations } from '@/host/location.ts'
-import { ARRIVAL_WAIT_MS, NAVIGATE_SAYS, planJump, showReceivers, type HeldShow } from '@/host/navigate.ts'
+import { NO_LOCATIONS, located, locationOn, readLocations, stillStanding, writeLocations, type Locations } from '@/shared/location.ts'
+import { ARRIVAL_WAIT_MS, NAVIGATE_SAYS, planJump, showReceivers, type HeldShow } from '@/shared/navigate.ts'
 import { navigatesOf, type ShowingManifest } from 'kehikot-module-protocol'
-import { NO_ADDRESSES, accepted, addressOn, noteReacts, SHOWS_PAGES, type Addresses, type Offer } from '@/host/address.ts'
+import { NO_ADDRESSES, accepted, addressOn, noteReacts, SHOWS_PAGES, type Addresses, type Offer } from '@/shared/address.ts'
 import { AddressOffer } from './canvas/AddressOffer.tsx'
 import { openExternal } from './host/releaseNotes.ts'
 import { AdoptDialog } from './canvas/AdoptDialog.tsx'
 import { kehikkoOnWire, toWireContext, type Subject } from './host/context.ts'
 import { receiverContext, type ContextFacts } from './host/connectionContext.ts'
-import { connectionsOf, delivered, sidesOf, tidy, type ConnectionModule, type ConnectionsSetting } from './host/connections.ts'
-import { settingsOf } from './host/moduleSettings.ts'
-import { partsOnWire, unpicked, type Part, type PartsEdit } from './host/parts.ts'
-import { movesEpic, subjectOf, withEdit, type SubjectEdit } from './host/subject.ts'
+import { connectionsOf, delivered, sidesOf, tidy, type ConnectionModule, type ConnectionsSetting } from './shared/connections.ts'
+import { settingsOf } from './shared/moduleSettings.ts'
+import { partsOnWire, unpicked, type Part, type PartsEdit } from './shared/parts.ts'
+import { movesEpic, subjectOf, withEdit, type SubjectEdit } from './shared/subject.ts'
 import { editSubject } from './host/subjectClient.ts'
-import { scopeOfContainer, scopeToKeep } from './host/scope.ts'
+import { scopeOfContainer, scopeToKeep } from './shared/scope.ts'
 /* `settle` is imported under another name: this file already has a `settle`,
    which is the measuring pass after a grid animation, and two of them would be
    one of the least readable name collisions available. */
-import { sameChoice, settle as settleFilters } from './host/filters.ts'
+import { sameChoice, settle as settleFilters } from './shared/filters.ts'
 import type { Picked } from './host/ask.ts'
 import { useRects } from './host/rects.ts'
 import { useRestarts } from './canvas/useRestarts.ts'
-import { visitFor, type Here } from './host/pickerOrder.ts'
+import { visitFor, type Here } from './shared/pickerOrder.ts'
 import { noteVisit } from './host/pickerStore.ts'
-import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './host/trackerNotices.ts'
+import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './shared/trackerNotices.ts'
 import { fetchRegistry, newerReading, type PinView, type Presence, type RegistryView } from './host/registry.ts'
 import { setRegisteredIcons } from './canvas/ModuleIcon.tsx'
 import { isNotAnswering, notAnswering } from './host/reachable.ts'
 import { shownFor } from './host/agentHandoff.ts'
-import { arranged as settledOn, drawnWidth, mostFor, mostUp, pressed, tiledTo } from './host/columns.ts'
+import { arranged as settledOn, drawnWidth, mostFor, mostUp, pressed, tiledTo } from './shared/columns.ts'
 import { FooterStore, useFooted } from './host/footerStore.ts'
 import { Reveals } from './host/reveal.ts'
 import { EXPANDED_BODY, shrinksOn, type Expanded as ExpandedOne } from './host/expand.ts'
 import { Expanded } from './canvas/Expanded.tsx'
 import { sawPress } from './host/gesture.ts'
-import { withMode, type ClickEvent, type ShowRows } from './host/rows.ts'
+import { withMode, type ClickEvent, type ShowRows } from './shared/rows.ts'
 import { watchClicks } from './host/rowClicks.ts'
-import { NO_HEADERS, type Headers } from './host/header.ts'
+import { NO_HEADERS, type Headers } from './shared/header.ts'
 import type { PressNote } from './canvas/HeaderMenus.tsx'
-import { CANVAS_ROWS, MIN_W, rowHeightFor } from './host/fit.ts'
+import { CANVAS_ROWS, MIN_W, rowHeightFor } from './shared/fit.ts'
 import { useAppearance, useDrawnTheme } from './host/appearanceStore.ts'
 import { useTrackerReading } from './app/useTrackerReading.ts'
 import { useAgentMarks } from './app/useAgentMarks.ts'
@@ -127,7 +127,7 @@ import { useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
 /* The grid's gaps, `MARGIN`, are beside the grid, in `app/CanvasGrid.tsx`. */
 
 /* How tall a folded container is, in grid rows, is `FOLDED_ROWS` in
-   `host/columns.ts`, beside the floor a neighbour may be squeezed to — the two
+   `shared/columns.ts`, beside the floor a neighbour may be squeezed to — the two
    are one judgement seen from two sides, and the essay is there. */
 
 /* What the canvas currently believes about one module: `Live`, in `app/live.ts`. */
@@ -321,7 +321,7 @@ export function App() {
   /**
    * What each module last declared for its container's menus
    * (`kehikot.header`), by module id. Held and handed to the container, which
-   * draws it as its View, Go and Run menus — see `host/header.ts`, which also
+   * draws it as its View, Go and Run menus — see `shared/header.ts`, which also
    * says when an entry goes.
    */
   const [headers, setHeaders] = useState<Headers>(NO_HEADERS)
@@ -332,7 +332,7 @@ export function App() {
   /* What each module declared for its container's footer (protocol 2.38.0), held as the headers are. */
   /* Held outside React's state (`host/footerStore.ts`): a module re-declares its footer whenever a
      readout moves, and that re-renders its footer row, never this page. */
-  /* Settings › Appearance (`host/appearance.ts`): the theme drawn now (a `system` choice resolved),
+  /* Settings › Appearance (`shared/appearance.ts`): the theme drawn now (a `system` choice resolved),
      and when every container's header and footer show and how far a fold goes. The same for every
      container; changed only in Settings. Read once from the server here, over the pre-paint cookies. */
   const theme = useDrawnTheme()
@@ -345,7 +345,7 @@ export function App() {
   const footed = useFooted(footerStore)
   /* In focus mode, which containers have their header and footer revealed (`host/reveal.ts`). One for the page. */
   const reveals = useMemo(() => new Reveals(), [])
-  /* Reveal on click (`host/rows.ts`): a click into a module's page or onto a container's own chrome
+  /* Reveal on click (`shared/rows.ts`): a click into a module's page or onto a container's own chrome
      moves the click there; Escape or a press on nothing takes it away. One listener for the page. */
   /* Each container's mode, read at the moment of the press (set below, where the placements are). */
   const rowsModeRef = useRef<(id: string) => ShowRows>(() => 'click')
@@ -739,7 +739,7 @@ export function App() {
    * out of the file on machine B, and the next push would have deleted them
    * from A. So no placement is ever taken off by this page on its own; a
    * container for a module this computer lacks is drawn as one — see
-   * `Missing.tsx` and `missing()` in `host/canvases.ts` — and comes off only
+   * `Missing.tsx` and `missing()` in `shared/canvases.ts` — and comes off only
    * when a person presses the button on it.
    *
    * ## What it still does
@@ -907,7 +907,7 @@ export function App() {
      projects. */
   const setSubject = useCallback(
     /* "All epics" is a scope and not an epic: it clears the epic. Any epic, or
-       none, is one epic's scope again — see `scopeAfter` in `host/subject.ts`. */
+       none, is one epic's scope again — see `scopeAfter` in `shared/subject.ts`. */
     (next: Subject) => changeSubject(next.scope === 'project' ? { scope: 'project' } : { epic: next.epic }),
     [changeSubject],
   )
@@ -1038,7 +1038,7 @@ export function App() {
   const [selectedBy, setSelectedBy] = useState<Record<number, string | null>>({})
   /**
    * Where in a change's code somebody is pointing, per kehikko (protocol
-   * 2.13.0) — see `host/location.ts`. In memory and in this tab's
+   * 2.13.0) — see `shared/location.ts`. In memory and in this tab's
    * `sessionStorage`, so a reload keeps it; never in `kehikot.json`.
    */
   const [locations, setLocations] = useState<Locations>(() =>
@@ -1051,7 +1051,7 @@ export function App() {
   }, [locations])
   /**
    * The last web address handed to each kehikko (protocol 2.16.0) — see
-   * `host/address.ts`. In memory only: opening a page is a request made once,
+   * `shared/address.ts`. In memory only: opening a page is a request made once,
    * and a reload is not the person asking again.
    */
   const [addresses, setAddresses] = useState<Addresses>(NO_ADDRESSES)
@@ -1210,7 +1210,7 @@ export function App() {
 
   /**
    * What each module on the open kehikko is told when the person switched off a connection into it
-   * (`host/connections.ts`, `receiverContext`): a context of its own, only for those modules; every
+   * (`shared/connections.ts`, `receiverContext`): a context of its own, only for those modules; every
    * other frame is sent the shared one. By value, like the shared one.
    */
   const switches = open?.connections ?? null
@@ -1279,7 +1279,7 @@ export function App() {
   const switchesRef = useRef(switches)
   switchesRef.current = switches
   /* An extension switched off from its sender to a receiver on this kehikko is not relayed to it
-     (`host/connections.ts`). */
+     (`shared/connections.ts`). */
   bus.holds = (from, to, extension) => !delivered(switchesRef.current, 'extension', from, to, extension)
 
   /**
@@ -1558,7 +1558,7 @@ export function App() {
    *
    * And the stored choice is pruned against it, which is the only moment this
    * host is in a position to do that. Anything the module is no longer offering
-   * stops being carried — see `settle` in `host/filters.ts` for why reconciling
+   * stops being carried — see `settle` in `shared/filters.ts` for why reconciling
    * on read alone would leave a dead value in the database forever, invisible,
    * ready to come back to life under the same spelling two versions later.
    *
@@ -1665,7 +1665,7 @@ export function App() {
    * quitting the app, it is about ONE container rather than about the module,
    * and the module cannot hold it because it is not always running. The same
    * three reasons as the filter choice, and the essay is on `refreshEvery` in
-   * `host/canvases.ts`.
+   * `shared/canvases.ts`.
    *
    * `null` clears it. Bounded here as well as at the server's door, because the
    * thing on the other end of this number spends a subprocess or somebody's
@@ -1821,7 +1821,7 @@ export function App() {
    * asked for — is left exactly as it was, which is what unfolding returns it
    * towards: not a height remembered at the moment of folding and put back,
    * but the same wish every other gesture is drawn from, granted by the same
-   * rule. See `granted` in `host/columns.ts` for why there is no remembered
+   * rule. See `granted` in `shared/columns.ts` for why there is no remembered
    * height: there used to be one, `openH`, and it was thrown away on unfold
    * exactly when a squeezed container needed it.
    *
@@ -1858,7 +1858,7 @@ export function App() {
    * `host/showing.ts` from the same `collapsed` this press writes — and a
    * module may ask for a fold with `view.fold` (`foldRef`, above). A press
    * here, that ask and an agent's `fold_modules` are one write, `folded` in
-   * `host/columns.ts`, and this press is what wins over the other two.
+   * `shared/columns.ts`, and this press is what wins over the other two.
    */
   const onCollapse = useCallback(
     (id: string, collapsed: boolean) => {
@@ -1870,7 +1870,7 @@ export function App() {
 
   /**
    * Make a container a tile, or restore it: the collapse button when Settings › Appearance says it
-   * makes a tile, and a tile's restore. A state like a fold (`tiledTo` in `host/columns.ts`): the
+   * makes a tile, and a tile's restore. A state like a fold (`tiledTo` in `shared/columns.ts`): the
    * width and the wish are left alone, so restoring returns it to exactly the size and place it had.
    */
   const onTile = useCallback(
@@ -2317,7 +2317,7 @@ export function App() {
   }, [registry])
 
   /* How the modules on the open kehikko affect each other, from their manifests, and the person's
-     switches for it (`host/connections.ts`): the Providers & Consumers tab of each module's window. */
+     switches for it (`shared/connections.ts`): the Providers & Consumers tab of each module's window. */
   const connectionSides = useMemo(() => {
     const order = [...(open?.placements ?? [])].sort((a, b) => a.y - b.y || a.x - b.x)
     const modules = order.map((p) => {
@@ -2452,7 +2452,7 @@ export function App() {
    * project, its epic and its kehikko, whichever way it was reached — a picker,
    * a pinned place, Inbox Open, an agent's jump, Go back, a jump into another
    * project all end in the screen showing a different place, and this is asked
-   * of that (`visitFor`, `host/pickerOrder.ts`). The host stamps and keeps it
+   * of that (`visitFor`, `shared/pickerOrder.ts`). The host stamps and keeps it
    * (`server/pickerOrder.ts`). A kehikko of another project, which shows for a
    * moment while a switch settles, is not this project's visit.
    */
@@ -2529,7 +2529,7 @@ export function App() {
 
   /**
    * `view.goto`, as a module asks it (protocol 2.28.0 adds `project` and
-   * `show`; `host/navigate.ts` holds every rule). Another project is switched
+   * `show`; `shared/navigate.ts` holds every rule). Another project is switched
    * to as the person's own switch does (`onProject`, the calm switch), and the
    * rest of the call is gone to there once its epics are read; the answer waits
    * for that.
@@ -2748,7 +2748,7 @@ export function App() {
     inboxAskRef,
   })
 
-  /* "Tracker news to agents" (`host/trackerNews.ts`): the "Messages to agents" mute under the host's own id. */
+  /* "Tracker news to agents" (`shared/trackerNews.ts`): the "Messages to agents" mute under the host's own id. */
   const trackerNews = useMemo(
     () =>
       projectId === null

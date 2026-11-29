@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ContentChange, Disposition } from 'kehikot-module-protocol'
-import type { TrackerListing } from '@/host/trackerSources.ts'
-import type { TrackerState } from '@/host/projects.ts'
+import type { TrackerListing } from '@/shared/trackerSources.ts'
+import type { TrackerState } from '@/shared/projects.ts'
 import { fetchDispositions, fetchTracker, refreshTracker } from '@/host/projectsClient.ts'
 
 /**

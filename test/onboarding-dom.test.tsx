@@ -1,5 +1,5 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
-import { scopeOfContainer } from '../src/host/scope.ts'
+import { scopeOfContainer } from '../src/shared/scope.ts'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
@@ -39,13 +39,14 @@ let Box: typeof import('../src/canvas/Container.tsx')
 let Tour: typeof import('../src/canvas/Tour.ts')
 let Look: typeof import('../src/host/appearanceStore.ts')
 let tour: typeof import('../src/host/tour.ts')
-let onboarding: typeof import('../src/host/onboarding.ts')
-let layouts: typeof import('../src/host/layouts.ts')
+let onboarding: typeof import('../src/shared/onboarding.ts')
+let onboardingClient: typeof import('../src/host/onboardingClient.ts')
+let layouts: typeof import('../src/shared/layouts.ts')
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
 
 type TourView = import('../src/canvas/Tour.ts').TourView
 type Facts = import('../src/host/tour.ts').Facts
-type OnboardingState = import('../src/host/onboarding.ts').Onboarding
+type OnboardingState = import('../src/shared/onboarding.ts').Onboarding
 
 /** Every request the page made, and what the fake host answers. */
 let asked: Array<{ url: string; method: string; body: unknown }> = []
@@ -77,8 +78,9 @@ beforeAll(async () => {
   Box = await import('../src/canvas/Container.tsx')
   Tour = await import('../src/canvas/Tour.ts')
   tour = await import('../src/host/tour.ts')
-  onboarding = await import('../src/host/onboarding.ts')
-  layouts = await import('../src/host/layouts.ts')
+  onboarding = await import('../src/shared/onboarding.ts')
+  onboardingClient = await import('../src/host/onboardingClient.ts')
+  layouts = await import('../src/shared/layouts.ts')
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
 })
 
@@ -247,7 +249,7 @@ describe('the introduction', () => {
         removeEventListener: nothing,
       })) as never
       await render(host())
-      await act(async () => onboarding.openIntro())
+      await act(async () => onboardingClient.openIntro())
       expect(document.querySelector('[data-intro]')?.getAttribute('data-motion')).toBe('still')
       for (let i = 0; i < Intro.INTRO_SLIDES.findIndex((one) => one.id === 'ways'); i++) await press(document.querySelector('[data-intro-next]'))
       expect(document.querySelector('[data-intro]')?.getAttribute('data-intro')).toBe('ways')
@@ -268,7 +270,7 @@ describe('the introduction', () => {
   test('the close has a row of its own, above the picture, and never sits on it', async () => {
     remembering()
     await render(host())
-    await act(async () => onboarding.openIntro())
+    await act(async () => onboardingClient.openIntro())
     const close = document.querySelector('[data-intro-close]')!
     const top = document.querySelector('[data-intro-top]')!
     const art = document.querySelector('[data-intro-art]')!
@@ -288,7 +290,7 @@ describe('the introduction', () => {
     await render(host())
     await settle()
     expect(document.querySelector('[data-intro]')).toBeNull()
-    await act(async () => onboarding.openIntro())
+    await act(async () => onboardingClient.openIntro())
     expect(document.querySelector('[data-intro]')?.getAttribute('data-intro')).toBe('welcome')
     await press(document.querySelector('[data-intro-skip]'))
     expect(document.querySelector('[data-intro]')).toBeNull()
@@ -344,7 +346,7 @@ describe('Introducing: Spaces', () => {
     await settle()
     expect(shownId()).toBeNull()
     /* Help → Introduction starts on it. */
-    await act(async () => onboarding.openIntro())
+    await act(async () => onboardingClient.openIntro())
     expect(shownId()).toBe('spaces-news')
   })
 
@@ -370,7 +372,7 @@ describe('Introducing: Spaces', () => {
     await settle()
     expect(posted().at(-1)).toEqual({ intro: 'seen', spaces: 'taught' })
     expect(store.state.spaces).toBe('taught')
-    await act(async () => onboarding.openIntro())
+    await act(async () => onboardingClient.openIntro())
     expect(shownId()).toBe('welcome')
     expect(onboarding.spacesDue(store.state)).toBe(false)
   })
@@ -721,7 +723,7 @@ describe('the tour in the app', () => {
     const facts = { project: true, projects: 1, epic: false, parts: false, kehikko: false }
     const { again } = await render(controls(facts, rec.drawer))
     await settle()
-    await act(async () => onboarding.openTour('over'))
+    await act(async () => onboardingClient.openTour('over'))
     await settle()
     expect(store.state.tour).toEqual({ step: 'space', paused: false, finished: false })
     /* The space is made: the app's facts move, the tour with them. */
@@ -732,11 +734,11 @@ describe('the tour in the app', () => {
     await settle()
     expect(store.state.tour).toEqual({ step: 'sub-space', paused: true, finished: false })
     expect(rec.last?.title).toBe('Tour paused!')
-    await act(async () => onboarding.openTour('resume'))
+    await act(async () => onboardingClient.openTour('resume'))
     await settle()
     expect(rec.last?.title).toBe('Spaces hold spaces — if you like')
     expect(store.state.tour).toEqual({ step: 'sub-space', paused: false, finished: false })
-    await act(async () => onboarding.openTour('over'))
+    await act(async () => onboardingClient.openTour('over'))
     await settle()
     expect(store.state.tour.step).toBe('sub-space')
   })

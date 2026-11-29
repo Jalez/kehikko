@@ -9,7 +9,7 @@ import { BRAND_MARKS } from '../src/canvas/brandMarks.ts'
 import { KEHIKOT_ITSELF, LUCIDE_DRAWN, ModuleIcon, iconOfModule, setListedIcons, setRegisteredIcons } from '../src/canvas/ModuleIcon.tsx'
 import { ModuleList } from '../src/canvas/Modules.tsx'
 import { TooltipProvider } from '../src/components/ui/tooltip.tsx'
-import { initialOf, moduleIconFor } from '../src/host/moduleIcon.ts'
+import { initialOf, moduleIconFor } from '../src/shared/moduleIcon.ts'
 import { rowsOf } from '../src/host/moduleMenu.ts'
 import type { Presence, RegistryView } from '../src/host/registry.ts'
 

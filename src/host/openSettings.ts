@@ -1,4 +1,4 @@
-import { OPEN_EVENT, settingsLinkOf, type SettingsLink, type SettingsSection } from './agentSettings.ts'
+import { OPEN_EVENT, settingsLinkOf, type SettingsLink, type SettingsSection } from '../shared/agentSettings.ts'
 
 /** Opening the Settings dialog from anywhere on the page, and the chord that does. What is in it is `agentSettings.ts`. */
 

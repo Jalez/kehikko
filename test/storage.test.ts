@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { measure, ownerOf, storageDesk, type Locations, type Measured, type Named } from '../server/storage.ts'
-import { bytesSaid, storageText, storageViewOf } from '../src/host/storage.ts'
+import { bytesSaid, storageText, storageViewOf } from '../src/shared/storage.ts'
 
 /**
  * The storage overview (`server/storage.ts`): sizes per module folder in every

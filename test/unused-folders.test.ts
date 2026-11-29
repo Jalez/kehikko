@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { folderSize, inspect, runGit, trashUnused, type UnusedDeps } from '../server/unusedFolders.ts'
-import { sizeSaid, trashedSaid, verdictSaid } from '../src/host/unusedFolders.ts'
+import { sizeSaid, trashedSaid, verdictSaid } from '../src/shared/unusedFolders.ts'
 import { doorSource } from './doorSource.ts'
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...args], { stdio: 'pipe' })

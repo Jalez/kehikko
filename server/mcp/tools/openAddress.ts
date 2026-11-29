@@ -53,7 +53,7 @@ export const openAddress = kehikkoTool({
  * Held tighter than a module's `address.open`: an agent's address goes only
  * into a container that shows pages. With none the page refuses it and offers
  * the person nothing, so no agent can open a page outside the canvas or put a
- * question in front of the person by itself. See `src/host/address.ts`.
+ * question in front of the person by itself. See `src/shared/address.ts`.
  */
 async function openAddressOn(
   canvas: Canvas,

@@ -1,6 +1,6 @@
-import { BURST, KIND_WORDS, URGENCY, kindOf, type Kind, type ToastFor } from './chime.ts'
-import type { Namer } from './activity.ts'
-import { isAnswered, isDismissed, isSeen, placeLines, rowKey, type Entry } from './inbox.ts'
+import { BURST, KIND_WORDS, URGENCY, kindOf, type Kind, type ToastFor } from '../shared/chime.ts'
+import type { Namer } from '../shared/activity.ts'
+import { isAnswered, isDismissed, isSeen, placeLines, rowKey, type Entry } from '../shared/inbox.ts'
 
 /**
  * The Inbox toast: a brief glimpse of what just arrived, with no record of

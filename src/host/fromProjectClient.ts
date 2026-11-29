@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { canvasSchema, type Canvas } from './canvases.ts'
-import type { CopyTake, ElsewhereProject } from './fromProject.ts'
+import { canvasSchema, type Canvas } from '../shared/canvases.ts'
+import type { CopyTake, ElsewhereProject } from '../shared/fromProject.ts'
 
 /** The page's requests for starting a kehikko from another project's. The rules are `fromProject.ts`. */
 

@@ -3,8 +3,8 @@ import { expandResult, foldResult, messageSendResult, METHOD_NAMES, METHODS, nav
 
 import { answer, answerCall, type Grants } from '../server/answers.ts'
 import { makeAsk, type CanvasControls } from '@/host/ask.ts'
-import { ANSWERED_BY_THE_SERVER, ANSWERED_BY_THE_VIEW } from '@/host/division.ts'
-import { ANSWERED_UNDECLARED, capabilityOf, hold } from '@/host/grants.ts'
+import { ANSWERED_BY_THE_SERVER, ANSWERED_BY_THE_VIEW } from '@/shared/division.ts'
+import { ANSWERED_UNDECLARED, capabilityOf, hold } from '@/shared/grants.ts'
 
 /**
  * Every method is held to the capability the protocol files it under: a module

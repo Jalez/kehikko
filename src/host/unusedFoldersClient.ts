@@ -1,4 +1,4 @@
-import { trashedSchema, unusedListSchema, type Trashed, type UnusedList } from './unusedFolders.ts'
+import { trashedSchema, unusedListSchema, type Trashed, type UnusedList } from '../shared/unusedFolders.ts'
 
 /** The page's requests about unused folders. The shapes are `unusedFolders.ts`. */
 

@@ -8,16 +8,16 @@ import type { PressNote } from '@/canvas/HeaderMenus.tsx'
 import { findControls, type Finds } from '@/canvas/useFinds.ts'
 import type { useInbox } from '@/canvas/useInbox.ts'
 import type { useRestarts } from '@/canvas/useRestarts.ts'
-import { collapseFor } from '@/host/appearance.ts'
+import { collapseFor } from '@/shared/appearance.ts'
 import type { useAppearance } from '@/host/appearanceStore.ts'
 import type { rememberedModules } from '@/host/arriving.ts'
-import { COLUMNS, type Placement } from '@/host/canvases.ts'
+import { COLUMNS, type Placement } from '@/shared/canvases.ts'
 import type { Expanded as ExpandedOne } from '@/host/expand.ts'
-import { chosen } from '@/host/filters.ts'
-import { CANVAS_ROWS } from '@/host/fit.ts'
+import { chosen } from '@/shared/filters.ts'
+import { CANVAS_ROWS } from '@/shared/fit.ts'
 import { signedBy } from '@/host/folds.ts'
 import type { FooterStore } from '@/host/footerStore.ts'
-import { NO_HEADER, type Headers } from '@/host/header.ts'
+import { NO_HEADER, type Headers } from '@/shared/header.ts'
 import { offersInboxUse } from '@/host/inboxUse.ts'
 import { offersMessagesUse } from '@/host/messagesUse.ts'
 import type { Presses } from '@/host/presses.ts'
@@ -25,9 +25,9 @@ import type { useRects } from '@/host/rects.ts'
 import type { PinView, Presence, RegistryView } from '@/host/registry.ts'
 import { PINNED_VERSION } from '@/host/restartModule.ts'
 import type { Reveals } from '@/host/reveal.ts'
-import { coveredForScope, scopeOfContainer } from '@/host/scope.ts'
+import { coveredForScope, scopeOfContainer } from '@/shared/scope.ts'
 import { showing } from '@/host/standing.ts'
-import type { subjectOf } from '@/host/subject.ts'
+import type { subjectOf } from '@/shared/subject.ts'
 import { pinnedPresence } from '@/host/versions.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import type { Live } from './live.ts'
@@ -276,7 +276,7 @@ function CanvasContainer({ placement, wiring }: { placement: Placement; wiring: 
          has a say now, so the reveal is handed to all of them. */
       reveals={reveals}
       /* And the keyboard to that frame after a press that closed
-         its menu — see `focusAfter` in `host/header.ts`. */
+         its menu — see `focusAfter` in `shared/header.ts`. */
       onKeyboard={() => presses.focus(presence.id)}
       /* Full screen for a run that asks for it, on THIS frame; an
          agent's `press_item` never comes this way. */

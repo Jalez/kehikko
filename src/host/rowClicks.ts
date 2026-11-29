@@ -1,6 +1,16 @@
-import { FRAME_POLL_MS, frameFocused, type ClickEvent } from './rows.ts'
+import type { ClickEvent } from '../shared/rows.ts'
 
 /** Which row of a container a click was on, read from the document. The rules of the rows are `rows.ts`. */
+
+/** The container whose page the keyboard is in: the active element is the frame of `[data-frame]`. */
+export function frameFocused(doc: Pick<Document, 'activeElement'>): string | null {
+  const active = doc.activeElement
+  if (!active || active.tagName !== 'IFRAME') return null
+  return active.closest('[data-frame]')?.getAttribute('data-frame') ?? null
+}
+
+/** How often the active element is read while a module's page has the keyboard: see `watchClicks`. */
+export const FRAME_POLL_MS = 120
 
 /** Overlays a press may land in without being "outside": a menu, a dialog, a list a container opened. */
 const OVERLAY = '[data-radix-popper-content-wrapper], [role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], [role="tooltip"]'

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { DEFAULT_CHIME, chimeFrom, chimePatched, kindOf } from '../src/host/chime.ts'
-import type { Entry } from '../src/host/inbox.ts'
+import { DEFAULT_CHIME, chimeFrom, chimePatched, kindOf } from '../src/shared/chime.ts'
+import type { Entry } from '../src/shared/inbox.ts'
 import { Gather, TOAST_MAX, countWords, placeWords, settledToasts, toastMs, toastOf, withToast, type Arrival, type Toast } from '../src/host/toasts.ts'
 
 const entry = (id: string, state: Entry['state'], more: Partial<Entry> = {}): Entry => ({

@@ -8,7 +8,7 @@ import { createCanvas, editCanvas, listCanvases, open as openDb, readSubject, se
 import { keep, kehikotFile, parse, serialize, syncProject } from '../server/kehikot.ts'
 import { addProject, type Project } from '../server/projects.ts'
 import { parseView, viewFile } from '../server/view.ts'
-import { FOLDED_ROWS } from '../src/host/columns.ts'
+import { FOLDED_ROWS } from '../src/shared/columns.ts'
 import { olderHostReads } from './fixtures/pre-split/reader.ts'
 
 /*

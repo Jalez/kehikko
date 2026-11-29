@@ -1,8 +1,8 @@
 import type { Database } from 'bun:sqlite'
 
-import { containersOf } from '../src/host/layouts.ts'
-import { copiedPlacements, takeIn, type CopyTake, type ElsewhereKehikko, type ElsewhereProject } from '../src/host/fromProject.ts'
-import { projectVisitKey } from '../src/host/pickerOrder.ts'
+import { containersOf } from '../src/shared/layouts.ts'
+import { copiedPlacements, takeIn, type CopyTake, type ElsewhereKehikko, type ElsewhereProject } from '../src/shared/fromProject.ts'
+import { projectVisitKey } from '../src/shared/pickerOrder.ts'
 import { createCanvas, editCanvas, listCanvases, type Canvas } from './canvases.ts'
 import { editKehikkoSettings, readKehikkoSettings } from './kehikkoSettings.ts'
 import { listKehikkoSkills, saveKehikkoSkill } from './kehikkoSkills.ts'
@@ -13,7 +13,7 @@ import { listProjects, projectById } from './projects.ts'
 /**
  * A kehikko made from one in another project: what the New kehikko dialog lists under "From another
  * project" (`elsewhere`) and what its Create and the door's `create_kehikko` with `from` do
- * (`copyKehikko`). The rules — what is copied and what is not — are `src/host/fromProject.ts`.
+ * (`copyKehikko`). The rules — what is copied and what is not — are `src/shared/fromProject.ts`.
  *
  * Everything read here is the frame's (`frame.sqlite`: the kehikot, their settings, the visits) and
  * the source kehikko's skill files; nothing of the other project's data is read, and nothing is

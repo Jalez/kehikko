@@ -11,14 +11,14 @@ import {
   themeOf,
   type Appearance,
   type AppearanceAnswer,
-} from './appearance.ts'
+  type Theme,
+} from '../shared/appearance.ts'
 import { apply as applyTheme } from './theme.ts'
-import type { Theme } from './appearance.ts'
 
 /**
  * Settings › Appearance on the page: drawn as attributes on `<html>` and the
  * theme's class, kept in the cookies the pre-paint script reads, and read by
- * React. `host/appearance.ts` has the shape, the words and the argument.
+ * React. `shared/appearance.ts` has the shape, the words and the argument.
  */
 
 const A_YEAR = 60 * 60 * 24 * 365

@@ -1,7 +1,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
-import type { InstalledModule, Position, WhatsNewEdit, WhatsNewRecord } from '../src/host/whatsNew.ts'
+import type { InstalledModule, Position, WhatsNewEdit, WhatsNewRecord } from '../src/shared/whatsNew.ts'
 
 /*
  * "What's new" after an update, rendered: the bar's notice (there at once
@@ -14,7 +14,7 @@ import type { InstalledModule, Position, WhatsNewEdit, WhatsNewRecord } from '..
  *
  * In a process of its own for the reason `updates-panel.test.tsx` gives:
  * Radix decides at load whether it has a DOM. The host behind it is a fake
- * kept with the same rules the server uses (`src/host/whatsNew.ts`).
+ * kept with the same rules the server uses (`src/shared/whatsNew.ts`).
  */
 
 const inChild = process.env.WHATS_NEW_DOM === '1'
@@ -38,7 +38,8 @@ let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let WhatsNew: typeof import('../src/canvas/WhatsNew.tsx')
-let Rules: typeof import('../src/host/whatsNew.ts')
+let Rules: typeof import('../src/shared/whatsNew.ts')
+let WhatsNewClient: typeof import('../src/host/whatsNewClient.ts')
 let Settings: typeof import('../src/canvas/Settings.tsx')
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
 
@@ -55,7 +56,8 @@ beforeAll(async () => {
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
   WhatsNew = await import('../src/canvas/WhatsNew.tsx')
-  Rules = await import('../src/host/whatsNew.ts')
+  Rules = await import('../src/shared/whatsNew.ts')
+  WhatsNewClient = await import('../src/host/whatsNewClient.ts')
   Settings = await import('../src/canvas/Settings.tsx')
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
 })
@@ -457,7 +459,7 @@ describe.skipIf(!inChild)('updates from the Updates menu', () => {
       await tick(30 + i * 25)
       one.position = at('v1.1.0')
       host.updating = []
-      Rules.pokeWhatsNew({ updated: one.id })
+      WhatsNewClient.pokeWhatsNew({ updated: one.id })
       await until(() => notice()?.querySelector('[data-notice-text]')?.textContent === `What’s new · ${i + 1} module${i ? 's' : ''}`)
       expect(notice()!.querySelector('[data-notice-text]')!.textContent).toBe(`What’s new · ${i + 1} module${i ? 's' : ''}`)
       expect(dialog()).toBeNull()
@@ -482,7 +484,7 @@ describe.skipIf(!inChild)('updates from the Updates menu', () => {
     /* B's update failed after its copy had moved; C's and D's are still running. */
     host.updating = ['kehikot.c', 'kehikot.d']
     await render(<Host />)
-    Rules.pokeWhatsNew({ failed: 'kehikot.b' })
+    WhatsNewClient.pokeWhatsNew({ failed: 'kehikot.b' })
     await until(() => notice()?.querySelector('[data-notice-text]')?.textContent === 'What’s new · 3 modules')
     expect(notice()!.querySelector('[data-notice-text]')!.textContent).toBe('What’s new · 3 modules')
     expect(notice()!.getAttribute('aria-label')).toBe('What’s new: 3 modules, 2 still preparing — press to read')
@@ -497,7 +499,7 @@ describe.skipIf(!inChild)('updates from the Updates menu', () => {
     /* C finishes and the Updates menu says so: its row fills in, no second dialog. */
     host.copies[2]!.position = at('v1.1.0')
     host.updating = ['kehikot.d']
-    Rules.pokeWhatsNew({ updated: 'kehikot.c' })
+    WhatsNewClient.pokeWhatsNew({ updated: 'kehikot.c' })
     await until(() => document.querySelector('[data-item="kehikot.c"] [data-preparing]') === null)
     expect(document.querySelector('[data-item="kehikot.c"]')!.textContent).toContain('1.0.0 → 1.1.0')
     /* D finishes with nobody saying so: asked again while it was preparing, it fills in too. */
@@ -522,11 +524,11 @@ describe.skipIf(!inChild)('updates from the Updates menu', () => {
     ])
     await render(<Host />)
     await tick(100)
-    Rules.readInUpdates('kehikot.a', 'v1.0.0', 'v1.1.0')
+    WhatsNewClient.readInUpdates('kehikot.a', 'v1.0.0', 'v1.1.0')
     await tick(30)
     for (const one of host.copies) {
       one.position = at('v1.1.0')
-      Rules.pokeWhatsNew({ updated: one.id })
+      WhatsNewClient.pokeWhatsNew({ updated: one.id })
     }
     await openFromNotice()
     await tick(100)
@@ -565,7 +567,7 @@ describe.skipIf(!inChild)('the dialog', () => {
     await render(<Host />)
     await tick(200)
     expect(dialog()).toBeNull()
-    act(() => Rules.openWhatsNew())
+    act(() => WhatsNewClient.openWhatsNew())
     await until(() => dialog() !== null)
     expect(items()).toEqual(['kehikot', 'kehikot.journeys'])
     expect(document.querySelector('[data-testid="whats-new-range"]')!.textContent).toBe('0.1.43')
@@ -580,7 +582,7 @@ describe.skipIf(!inChild)('the dialog', () => {
     await openFromNotice()
     expect(items()).toEqual(['kehikot.monitor'])
     expect(document.querySelectorAll('[data-whats-new] [role="tab"]')).toHaveLength(1)
-    act(() => Rules.openWhatsNew())
+    act(() => WhatsNewClient.openWhatsNew())
     await tick(100)
     expect(items().filter((one) => one === 'kehikot.monitor')).toHaveLength(1)
   })

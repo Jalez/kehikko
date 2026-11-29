@@ -10,8 +10,8 @@ import {
   releasesNewestFirst,
   releaseVersion,
   type ModuleRelease,
-} from '../src/host/moduleReleases.ts'
-import { higherNeed, needsAppSaid, withRunningHost, worksWith, type AppProtocol, type WorksWith } from '../src/host/worksWith.ts'
+} from '../src/shared/moduleReleases.ts'
+import { higherNeed, needsAppSaid, withRunningHost, worksWith, type AppProtocol, type WorksWith } from '../src/shared/worksWith.ts'
 
 /**
  * Installed modules run their RELEASES, not `main`.

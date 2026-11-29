@@ -1,4 +1,4 @@
-import { folded, laid, tiledTo } from '../../../src/host/columns.ts'
+import { folded, laid, tiledTo } from '../../../src/shared/columns.ts'
 import { editCanvas, listCanvases, type Canvas } from '../../canvases.ts'
 import { keep } from '../../kehikot.ts'
 import { modulesIn } from '../bounds.ts'

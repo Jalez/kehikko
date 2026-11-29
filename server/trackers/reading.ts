@@ -19,7 +19,7 @@ import {
 
 import type { Runner } from '../feedback.ts'
 import { epicsIn, listEpics, readEpic, readParts } from '../holdings.ts'
-import type { EpicPlace } from '../../src/host/trackerNews.ts'
+import type { EpicPlace } from '../../src/shared/trackerNews.ts'
 import { makeUnderRoot } from '../projectRoot.ts'
 import { closerLink, withContributors, type Adapter, type Me } from './common.ts'
 import { githubAdapter } from './github.ts'
@@ -30,9 +30,9 @@ import { withStacks } from './stacks.ts'
 import { fileSchema, VERSION, type Stored, type StoredBoards, type StoredBranches } from './stored.ts'
 import { detailCurrent, detailVersion } from './itemDetail.ts'
 import { EVERY_DEFAULT, listSources, readConfig, remotesNamed, remotesOf, sourceFor, sourceKey, sourcesOf, type Source } from './sources.ts'
-import { MODE_REFUSED, trackerModeOf, type TrackerListing, type TrackerMode } from '../../src/host/trackerSources.ts'
+import { MODE_REFUSED, trackerModeOf, type TrackerListing, type TrackerMode } from '../../src/shared/trackerSources.ts'
 import { hostPath } from '../hostData.ts'
-import { writtenReads } from '../../src/host/trackerReads.ts'
+import { writtenReads } from '../../src/shared/trackerReads.ts'
 import { basename } from 'node:path'
 import { because } from '../traffic.ts'
 import { identity, rowIdentity } from './identity.ts'
@@ -389,7 +389,7 @@ export function epicsByRef(root: string): Map<string, string> {
 /**
  * Every epic holding each ref spelling, and which of its parts: none when the
  * epic names the ref itself, else the parts whose refs hold it. Where tracker
- * news to agents goes (`src/host/trackerNews.ts`); an item no epic holds is
+ * news to agents goes (`src/shared/trackerNews.ts`); an item no epic holds is
  * told to nobody.
  */
 export function epicPlacesByRef(root: string): Map<string, EpicPlace[]> {

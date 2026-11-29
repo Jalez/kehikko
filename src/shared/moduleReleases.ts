@@ -22,7 +22,7 @@
  *
  * ## Which Kehikot a release works with
  *
- * `works` says it per release (`src/host/worksWith.ts`): the first app whose
+ * `works` says it per release (`src/shared/worksWith.ts`): the first app whose
  * protocol meets the release's need, "Works with Kehikot 0.1.39 and later".
  */
 

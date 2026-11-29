@@ -5,7 +5,7 @@ import type { Help, Intro } from 'kehikot-module-protocol'
 import { Button } from '@/components/ui/button.tsx'
 import { fetchOfficial, installOfficial, type OfficialModule } from '@/host/official.ts'
 import { fetchMine, installMine } from '@/host/myModules.ts'
-import { needsNewerSaid, releaseVersion, worksSaid, type ModuleRelease } from '@/host/moduleReleases.ts'
+import { needsNewerSaid, releaseVersion, worksSaid, type ModuleRelease } from '@/shared/moduleReleases.ts'
 import { fetchModuleRelease } from '@/host/updates.ts'
 import { appEngine } from '@/host/appUpdate.ts'
 import {

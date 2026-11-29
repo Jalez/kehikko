@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 import { revealModeOf } from 'kehikot-module-protocol'
 
-import { LONG_PRESS_MS, clickTo, rowsHide, startsHold, type ClickEvent, type ShowRows } from './rows.ts'
+import { LONG_PRESS_MS, clickTo, rowsHide, startsHold, type ClickEvent, type ShowRows } from '../shared/rows.ts'
 
 /**
  * Which containers have their header and footer showing, when Settings › Appearance says they hide.
@@ -56,7 +56,7 @@ export class Reveals {
   readonly #shown = new Set<string>()
   readonly #timers = new Map<string, Timer>()
   readonly #hearers = new Set<() => void>()
-  /* Reveal on click (`host/rows.ts`): the one container clicked into, or none. */
+  /* Reveal on click (`shared/rows.ts`): the one container clicked into, or none. */
   #clicked: string | null = null
   /* Reveal on long press: the press being held, when it began on this clock, and its timer. */
   #holding: { id: string; since: number; timer: Timer } | null = null
@@ -256,7 +256,7 @@ export const REVEAL_ROW_PX = 32
 export interface Covers {
   header: boolean
   footer: boolean
-  /** What reveals them: the pointer over the container (the default), or a press into it — a click or a held press (`host/rows.ts`). */
+  /** What reveals them: the pointer over the container (the default), or a press into it — a click or a held press (`shared/rows.ts`). */
   by?: 'hover' | 'click'
 }
 

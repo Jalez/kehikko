@@ -2,11 +2,11 @@ import { readBuild, START_HEADER, startVerdict, WELL_KNOWN } from 'kehikot-modul
 
 import { REFUSAL_HEADER } from './quiet.ts'
 import { because, tag } from './traffic.ts'
-import { ADDRESS_CHECK_PATH, frameOriginOf, isModuleHost, machineBaseFor, routeOf, type ModuleRoute } from '../src/host/moduleAddress.ts'
+import { ADDRESS_CHECK_PATH, frameOriginOf, isModuleHost, machineBaseFor, routeOf, type ModuleRoute } from '../src/shared/moduleAddress.ts'
 
 /**
  * The host forwarding a request for a module to the process it knows is that module, at whatever
- * port it bound (`src/host/moduleAddress.ts` says which addresses).
+ * port it bound (`src/shared/moduleAddress.ts` says which addresses).
  *
  * ## What it checks before forwarding anything
  *

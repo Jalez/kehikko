@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalHeader } from '@/components/ui/modal.tsx'
 import { notAnswering } from '@/host/reachable.ts'
-import { lineDiff, NEXT_SESSION_SKILLS, OWN_SKILLS_MODULE, pressFor, removable, whyNot, type SkillRow } from '@/host/skills.ts'
+import { lineDiff, NEXT_SESSION_SKILLS, OWN_SKILLS_MODULE, pressFor, removable, whyNot, type SkillRow } from '@/shared/skills.ts'
 
 /**
  * A module's agent skills, and the person's presses on them (protocol 2.5.0).

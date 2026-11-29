@@ -42,7 +42,7 @@ if (!inChild) {
     const act = React.act
     const { SpacePicker } = await import('../src/canvas/SpacePicker.tsx')
     const { TooltipProvider } = await import('../src/components/ui/tooltip.tsx')
-    const { spaceHere } = await import('../src/host/spaces.ts')
+    const { spaceHere } = await import('../src/shared/spaces.ts')
     const store = await import('../src/host/pickerStore.ts')
     type Activity = import('../src/host/spaceRecency.ts').SpaceActivity
     const sent: Array<{ url: string; body: unknown }> = []

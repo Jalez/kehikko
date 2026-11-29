@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
-import type { Canvas } from '@/host/canvases.ts'
-import type { Project } from '@/host/projects.ts'
-import type { Subjects } from '@/host/subject.ts'
+import type { Canvas } from '@/shared/canvases.ts'
+import type { Project } from '@/shared/projects.ts'
+import type { Subjects } from '@/shared/subject.ts'
 
 /**
  * What the page is showing, as state: every kehikko of every project, which
@@ -48,7 +48,7 @@ export function usePageState() {
   /**
    * What each project is about — its epic and the refs picked out of it — by
    * project id. Beside the projects and NOT inside the kehikot: the kehikko is
-   * a layout and switching it must not move the epic. See `host/subject.ts`.
+   * a layout and switching it must not move the epic. See `shared/subject.ts`.
    */
   const [subjects, setSubjects] = useState<Subjects>({})
 

@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu.tsx'
 import { CONTROLS_TITLE, type Control } from '@/host/headerOffer.ts'
 import type { FilterGroup } from 'kehikot-module-protocol'
-import type { Choice } from '@/host/filters.ts'
+import type { Choice } from '@/shared/filters.ts'
 import { DISARM_AFTER_MS, saying as clearSaying } from './Clearing.tsx'
 import { FilterChoices, saying as filterSaying } from './Filters.tsx'
 import { RefreshChoices } from './Refreshing.tsx'

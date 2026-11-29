@@ -46,7 +46,7 @@ export type Border = (typeof BORDERS)[number]
 
 /**
  * What the collapse button (^) in a container's header does: fold the container to its header, or
- * make it a tile — a small square with its module's icon, name and footer readout (`host/columns.ts`,
+ * make it a tile — a small square with its module's icon, name and footer readout (`shared/columns.ts`,
  * `canvas/Tile.tsx`). The app's default, the same for every container.
  */
 export const COLLAPSES = ['fold', 'tile'] as const

@@ -1,8 +1,8 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 
-import type { Entry } from '../src/host/inbox.ts'
-import type { InstalledModule, WhatsNewRecord } from '../src/host/whatsNew.ts'
+import type { Entry } from '../src/shared/inbox.ts'
+import type { InstalledModule, WhatsNewRecord } from '../src/shared/whatsNew.ts'
 
 /*
  * "You're mentioned in What's new", rendered: the Inbox item opens What's new
@@ -35,8 +35,9 @@ let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let WhatsNew: typeof import('../src/canvas/WhatsNew.tsx')
-let Rules: typeof import('../src/host/whatsNew.ts')
-let Mentions: typeof import('../src/host/whatsNewMentions.ts')
+let Rules: typeof import('../src/shared/whatsNew.ts')
+let WhatsNewClient: typeof import('../src/host/whatsNewClient.ts')
+let Mentions: typeof import('../src/shared/whatsNewMentions.ts')
 let useInbox: typeof import('../src/canvas/useInbox.ts').useInbox
 let TRACKER_NOTICES_MODULE: string
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
@@ -83,10 +84,11 @@ beforeAll(async () => {
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
   WhatsNew = await import('../src/canvas/WhatsNew.tsx')
-  Rules = await import('../src/host/whatsNew.ts')
-  Mentions = await import('../src/host/whatsNewMentions.ts')
+  Rules = await import('../src/shared/whatsNew.ts')
+  WhatsNewClient = await import('../src/host/whatsNewClient.ts')
+  Mentions = await import('../src/shared/whatsNewMentions.ts')
   ;({ useInbox } = await import('../src/canvas/useInbox.ts'))
-  ;({ TRACKER_NOTICES_MODULE } = await import('../src/host/trackerNotices.ts'))
+  ;({ TRACKER_NOTICES_MODULE } = await import('../src/shared/trackerNotices.ts'))
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
 })
 
@@ -142,7 +144,7 @@ if (inChild) {
     modules = [module('v1.3.0', [])]
     await render(<WhatsNew.WhatsNewHost app={null} />)
     const id = Mentions.mentionId({ item: 'kehikot.example', tag: 'v1.2.0' }, 'tp-coder')!
-    await act(async () => Rules.openWhatsNew(Mentions.parseMentionId(id)!))
+    await act(async () => WhatsNewClient.openWhatsNew(Mentions.parseMentionId(id)!))
     await until(() => !!document.querySelector('[data-focus] [data-mention]'))
     const selected = document.querySelector('[data-whats-new] [data-item][data-state="active"]')
     expect(selected?.getAttribute('data-item')).toBe('kehikot.example')
@@ -163,7 +165,7 @@ if (inChild) {
     record = { app: null, modules: { 'kehikot.example': { release: 'v1.3.0', commit: null } }, show: true, told: Object.keys(Rules.NOTES) }
     modules = [module('v1.3.0', [])]
     await render(<WhatsNew.WhatsNewHost app={null} />)
-    await act(async () => Rules.openWhatsNew())
+    await act(async () => WhatsNewClient.openWhatsNew())
     await until(() => !!document.querySelector('[data-tag="v1.3.0"] .release-notes'))
     expect(document.querySelector('mark')).toBeNull()
     expect(document.querySelector('[data-focus]')).toBeNull()

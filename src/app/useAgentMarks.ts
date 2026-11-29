@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Wished } from '@/host/columns.ts'
+import type { Wished } from '@/shared/columns.ts'
 import { noted, standing, type FoldMarks, type FoldNote } from '@/host/folds.ts'
-import { arrangeNoted, arrangeStands, undoneTo, type ArrangeMark, type ArrangeNote } from '@/host/arrange.ts'
+import { arrangeNoted, arrangeStands, undoneTo, type ArrangeMark, type ArrangeNote } from '@/shared/arrange.ts'
 
 type Drawn<P> = { id: number; placements: readonly P[] } | null
 
@@ -9,7 +9,7 @@ type Drawn<P> = { id: number; placements: readonly P[] } | null
  * The marks on the open kehikko of what somebody other than the person did to
  * its arrangement, with what puts it back: who folded or unfolded which
  * containers (`host/folds.ts`), and what an agent's `arrange_modules` changed
- * (`host/arrange.ts`). The page's alone, never stored: a fact about one screen
+ * (`shared/arrange.ts`). The page's alone, never stored: a fact about one screen
  * at one time.
  *
  * Moved out of `App.tsx` as it was. `open` is the open kehikko as drawn: every
@@ -25,7 +25,7 @@ export function useAgentMarks<P extends Wished>(open: Drawn<P>) {
    * `view.fold`. See `host/folds.ts`.
    */
   const [signed, setSigned] = useState<{ kehikko: number; marks: FoldMarks } | null>(null)
-  /* What an agent's `arrange_modules` changed on the open kehikko, and what Undo puts back (`host/arrange.ts`). */
+  /* What an agent's `arrange_modules` changed on the open kehikko, and what Undo puts back (`shared/arrange.ts`). */
   const [arrangeMark, setArrangeMark] = useState<ArrangeMark | null>(null)
 
   /* A mark stands only while its container is as it was left — `standing` in

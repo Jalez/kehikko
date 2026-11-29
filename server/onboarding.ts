@@ -1,10 +1,10 @@
 import type { Database } from 'bun:sqlite'
 
-import { edited, INTRO_VERSION, NOT_STARTED, onboardingSchema, type Onboarding, type OnboardingEdit } from '../src/host/onboarding.ts'
+import { edited, INTRO_VERSION, NOT_STARTED, onboardingSchema, type Onboarding, type OnboardingEdit } from '../src/shared/onboarding.ts'
 
 /**
  * Whether the person has seen the introduction, and where they left the tour:
- * one row of `settings` in `frame.sqlite` (`src/host/onboarding.ts` has the
+ * one row of `settings` in `frame.sqlite` (`src/shared/onboarding.ts` has the
  * shape and the rules). `GET /host/onboarding` reads it; `POST` changes it, and
  * is in `PAGE_ONLY` — no program but this host's page says the person saw
  * something.

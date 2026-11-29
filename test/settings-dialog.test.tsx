@@ -1,9 +1,9 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 
-import { DEFAULT_SETTINGS, type SettingsAnswer } from '../src/host/agentSettings.ts'
+import { DEFAULT_SETTINGS, type SettingsAnswer } from '../src/shared/agentSettings.ts'
 import { forgetEveryRead } from '../src/host/hostRead.ts'
-import { DEFAULT_NOTICES } from '../src/host/trackerNotices.ts'
+import { DEFAULT_NOTICES } from '../src/shared/trackerNotices.ts'
 
 /*
  * Settings and the one-time question, rendered. In a process of its own for
@@ -34,7 +34,8 @@ let createRoot: typeof import('react-dom/client').createRoot
 let Settings: typeof import('../src/canvas/Settings.tsx')
 let Tools: typeof import('../src/canvas/Tools.tsx')
 let Bar: typeof import('../src/canvas/Bar.tsx')
-let AgentSettings: typeof import('../src/host/agentSettings.ts')
+let AgentSettings: typeof import('../src/shared/agentSettings.ts')
+let OpenSettings: typeof import('../src/host/openSettings.ts')
 let TrackerReading: typeof import('../src/canvas/TrackerReading.tsx')
 
 beforeAll(async () => {
@@ -47,7 +48,8 @@ beforeAll(async () => {
   Settings = await import('../src/canvas/Settings.tsx')
   Tools = await import('../src/canvas/Tools.tsx')
   Bar = await import('../src/canvas/Bar.tsx')
-  AgentSettings = await import('../src/host/agentSettings.ts')
+  AgentSettings = await import('../src/shared/agentSettings.ts')
+  OpenSettings = await import('../src/host/openSettings.ts')
   TrackerReading = await import('../src/canvas/TrackerReading.tsx')
 })
 
@@ -405,7 +407,7 @@ test('the gear, ⌘, and openSettings(section) open Settings; the bare shell eve
   expect(document.querySelector('[data-settings]')).toBeNull()
 
   /* The chord, by the platform this page is on. */
-  const mac = AgentSettings.onMac()
+  const mac = OpenSettings.onMac()
   await act(async () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: mac, ctrlKey: !mac, bubbles: true }))
   })
@@ -414,7 +416,7 @@ test('the gear, ⌘, and openSettings(section) open Settings; the bare shell eve
   await act(async () => closeIt())
 
   /* Named section: a module's Tools window lands on Module tools. */
-  await act(async () => AgentSettings.openSettings('tools'))
+  await act(async () => OpenSettings.openSettings('tools'))
   await act(async () => {})
   const selected = document.querySelector('[role="tab"][aria-selected="true"]')!
   expect(selected.textContent).toBe('Module tools1 left alone')
@@ -429,13 +431,13 @@ test('the gear, ⌘, and openSettings(section) open Settings; the bare shell eve
 test('the chord is ⌘, on a Mac and Ctrl+, elsewhere, never with Shift or Alt', () => {
   if (!inChild) return
   const key = (over: Partial<KeyboardEvent>) => ({ key: ',', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...over })
-  expect(AgentSettings.isSettingsChord(key({ metaKey: true }), true)).toBe(true)
-  expect(AgentSettings.isSettingsChord(key({ ctrlKey: true }), true)).toBe(false)
-  expect(AgentSettings.isSettingsChord(key({ ctrlKey: true }), false)).toBe(true)
-  expect(AgentSettings.isSettingsChord(key({ metaKey: true }), false)).toBe(false)
-  expect(AgentSettings.isSettingsChord(key({ metaKey: true, shiftKey: true }), true)).toBe(false)
-  expect(AgentSettings.isSettingsChord(key({ metaKey: true, altKey: true }), true)).toBe(false)
-  expect(AgentSettings.isSettingsChord(key({ key: 'n', altKey: true, shiftKey: true }), true)).toBe(false)
+  expect(OpenSettings.isSettingsChord(key({ metaKey: true }), true)).toBe(true)
+  expect(OpenSettings.isSettingsChord(key({ ctrlKey: true }), true)).toBe(false)
+  expect(OpenSettings.isSettingsChord(key({ ctrlKey: true }), false)).toBe(true)
+  expect(OpenSettings.isSettingsChord(key({ metaKey: true }), false)).toBe(false)
+  expect(OpenSettings.isSettingsChord(key({ metaKey: true, shiftKey: true }), true)).toBe(false)
+  expect(OpenSettings.isSettingsChord(key({ metaKey: true, altKey: true }), true)).toBe(false)
+  expect(OpenSettings.isSettingsChord(key({ key: 'n', altKey: true, shiftKey: true }), true)).toBe(false)
   expect(AgentSettings.chordSaid(true)).toBe('⌘,')
   expect(AgentSettings.chordSaid(false)).toBe('Ctrl+,')
 })
@@ -695,7 +697,7 @@ test('entry points land on the right scope, the page’s tab focused; Escape clo
   }
 
   /* A module's row in Kehikko modules: its own page. */
-  await act(async () => AgentSettings.openModuleSettings('kehikot.agent'))
+  await act(async () => OpenSettings.openModuleSettings('kehikot.agent'))
   await act(async () => {})
   expect(active()!.getAttribute('data-section')).toBe('module:kehikot.agent')
   expect(lead()).toBe('module')
@@ -703,21 +705,21 @@ test('entry points land on the right scope, the page’s tab focused; Escape clo
   await escape()
 
   /* The tracker notice's "Change sources": the project's Trackers. */
-  await act(async () => AgentSettings.openSettings(AgentSettings.SETTINGS_TARGETS.trackerSources.section, AgentSettings.SETTINGS_TARGETS.trackerSources.target))
+  await act(async () => OpenSettings.openSettings(AgentSettings.SETTINGS_TARGETS.trackerSources.section, AgentSettings.SETTINGS_TARGETS.trackerSources.target))
   await act(async () => {})
   expect(active()!.getAttribute('data-section')).toBe('trackers')
   expect(lead()).toBe('project')
   await escape()
 
   /* The kehikko menu's gear on another kehikko's row: that kehikko's pages. */
-  await act(async () => (await import('../src/host/kehikkoSettings.ts')).openKehikkoSettings('general', undefined, 5))
+  await act(async () => (await import('../src/host/kehikkoSettingsClient.ts')).openKehikkoSettings('general', undefined, 5))
   await act(async () => {})
   expect(active()!.getAttribute('data-section')).toBe('kehikko-general')
   expect(document.querySelector('[data-settings-scope="kehikko"] h3')!.textContent).toBe('Kehikko “Review”')
   await escape()
 
   /* The share link: This computer › Trackers. */
-  await act(async () => AgentSettings.openSettings(AgentSettings.SETTINGS_TARGETS.githubShare.section, AgentSettings.SETTINGS_TARGETS.githubShare.target))
+  await act(async () => OpenSettings.openSettings(AgentSettings.SETTINGS_TARGETS.githubShare.section, AgentSettings.SETTINGS_TARGETS.githubShare.target))
   await act(async () => {})
   expect(active()!.getAttribute('data-section')).toBe('notices')
   expect(lead()).toBe('app')

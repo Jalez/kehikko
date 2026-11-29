@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { METHOD_NAMES } from 'kehikot-module-protocol'
 
-import { ANSWERED_BY_THE_SERVER, ANSWERED_BY_THE_VIEW, unanswered } from '../src/host/division.ts'
+import { ANSWERED_BY_THE_SERVER, ANSWERED_BY_THE_VIEW, unanswered } from '../src/shared/division.ts'
 import { makeAsk, type CanvasControls, type Picked } from '../src/host/ask.ts'
 
 /**

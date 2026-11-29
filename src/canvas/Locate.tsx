@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
-import type { Project } from '@/host/projects.ts'
+import type { Project } from '@/shared/projects.ts'
 import { locateProject } from '@/host/projectsClient.ts'
 import { Browser } from './Projects.tsx'
 

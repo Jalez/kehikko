@@ -6,7 +6,7 @@ import { detailCurrent } from './itemDetail.ts'
 import type { ReadPlan } from './readPlan.ts'
 import type { Stored, StoredBoards, StoredBranches } from './stored.ts'
 import { sourceFor, sourceKey, type Source } from './sources.ts'
-import { inScope, READS_DEFAULT, readsKey } from '../../src/host/trackerReads.ts'
+import { inScope, READS_DEFAULT, readsKey } from '../../src/shared/trackerReads.ts'
 
 /**
  * What a read that landed comes to, beside what the reading held: the rows, the boards, the branch

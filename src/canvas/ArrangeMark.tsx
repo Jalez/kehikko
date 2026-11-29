@@ -2,13 +2,13 @@ import { LayoutGrid, Undo2, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button.tsx'
 
-import { arrangeMarkText, type ArrangeMark as Mark } from '@/host/arrange.ts'
+import { arrangeMarkText, type ArrangeMark as Mark } from '@/shared/arrange.ts'
 
 /**
  * The mark an agent's `arrange_modules` leaves on the kehikko: "Arranged by an agent: …", the
  * containers it changed (each also outlined on the canvas, `Container.tsx`), and **Undo**, which
  * puts back the arrangement before exactly — every container's place, size and fold. See
- * `host/arrange.ts`. It stays until Undo, the close, or the person arranging the kehikko
+ * `shared/arrange.ts`. It stays until Undo, the close, or the person arranging the kehikko
  * themselves (`arrangeStands`).
  *
  * Text only: module names are drawn as text, never as markup. Sits above a jump's mark when both

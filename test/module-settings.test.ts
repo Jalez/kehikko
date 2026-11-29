@@ -14,7 +14,7 @@ import { call, mcp, type Door } from '../server/mcp.ts'
 import { inside, moduleSettingsDesk, Passes, relativeFile, type SettingsModule } from '../server/moduleSettings.ts'
 import { Openness } from '../server/open.ts'
 import { addProject } from '../server/projects.ts'
-import { controlFor, linesOf, listOf, numberOf, savedSaid, settingsPlaceFor, settingsText, valueSaid } from '../src/host/moduleSettings.ts'
+import { controlFor, linesOf, listOf, numberOf, savedSaid, settingsPlaceFor, settingsText, valueSaid } from '../src/shared/moduleSettings.ts'
 import { doorSource } from './doorSource.ts'
 
 /**

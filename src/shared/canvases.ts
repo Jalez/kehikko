@@ -50,7 +50,7 @@ export const placementSchema = z.object({
   collapsed: z.boolean().default(false),
   /**
    * How far a fold goes, as the page draws it: Settings › Appearance's, the
-   * same for every container (`host/appearance.ts`), stamped on by the page so
+   * same for every container (`shared/appearance.ts`), stamped on by the page so
    * the heights it works out agree with what is drawn. Never stored; the
    * server drops it. A per-container `showRows` stored by an older host is
    * ignored the same way.
@@ -58,7 +58,7 @@ export const placementSchema = z.object({
   foldRows: z.union([z.literal(1), z.literal(2)]).optional(),
   /**
    * Whether this container is drawn as a tile: a small square with its module's icon, name and
-   * footer readout (`host/columns.ts`, `TILE_COLUMNS`). A state like `collapsed`, personal like it,
+   * footer readout (`shared/columns.ts`, `TILE_COLUMNS`). A state like `collapsed`, personal like it,
    * and never at the same time as it; `w` and `wish` keep the size it is restored to. Optional, so
    * an older server's answer reads as no tile.
    */
@@ -95,7 +95,7 @@ export const placementSchema = z.object({
    * Which of the filters this container's module offers are chosen for it.
    *
    * Group id to option id, in the module's own words, and the host knows what
-   * none of them mean — see `src/host/filters.ts`, which is the whole of what
+   * none of them mean — see `src/shared/filters.ts`, which is the whole of what
    * this host does with them.
    *
    * ## A fourth axis, and it is per CONTAINER for a reason with a bug behind it
@@ -148,7 +148,7 @@ export const placementSchema = z.object({
   /**
    * The scope the person picked for this container (protocol 2.29.0), or `null`
    * for its module's default. Kept only when it is not the default
-   * (`scopeToKeep` in `host/scope.ts`); see `scope` on `Placement` in
+   * (`scopeToKeep` in `shared/scope.ts`); see `scope` on `Placement` in
    * `server/canvases.ts`. Any string reads here, and one the module does not
    * list reads as its default where it is used (`scopeOfContainer`).
    */
@@ -264,7 +264,7 @@ export function fromGrid(
     /*
      * What the hand said, if this is the container it was on: a drag to
      * the folded height is a fold, a drag out of it is an unfold, and any
-     * other drag is a new wish. `dragged` in `host/columns.ts` has the
+     * other drag is a new wish. `dragged` in `shared/columns.ts` has the
      * argument; a container that was not the one being resized has said
      * nothing, and keeps what it had.
      */
@@ -313,7 +313,7 @@ export const canvasSchema = z.object({
   key: z.string().optional(),
   name: z.string(),
   /* No epic and no selection: those are the project's, not the kehikko's.
-     See `host/subject.ts`. An older server still sends them, and zod drops
+     See `shared/subject.ts`. An older server still sends them, and zod drops
      what is not named here, so they cannot leak back in from one. */
   /**
    * Which project this kehikko is in, as a project id.
@@ -327,7 +327,7 @@ export const canvasSchema = z.object({
   placements: z.array(placementSchema).max(64),
   /**
    * The connections between its modules the person switched off or chose a provider for
-   * (`host/connections.ts`). Read through `settingIn`, so an older server — which sends none —
+   * (`shared/connections.ts`). Read through `settingIn`, so an older server — which sends none —
    * and a setting that will not read are both automatic.
    */
   connections: z.unknown().optional().transform((value) => settingIn(value)),
@@ -541,7 +541,7 @@ export function recentlyOpen(recent: readonly number[], open: number | null, kep
 /**
  * The modules whose pages may stay loaded: every module on a kehikko in
  * `recent`, and every module a container's scope keeps (`scopeKeeps` in
- * `host/scope.ts`) — at This computer on any kehikko of any project, at
+ * `shared/scope.ts`) — at This computer on any kehikko of any project, at
  * Project on any kehikko of the open kehikko's project — without counting
  * against `KEPT_KEHIKOT`. `scopeOf` is the scope in use for one container, or
  * null when its module has not been read. A page outside all of it is let go

@@ -3,8 +3,8 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { LIMITS, TRACKERS, readTrackerRef, type Tracker } from 'kehikot-module-protocol'
 import { z } from 'zod'
 
-import { isDefaultReads, readsOf, type Reads } from '../../src/host/trackerReads.ts'
-import { TRACKER_MODES } from '../../src/host/trackerSources.ts'
+import { isDefaultReads, readsOf, type Reads } from '../../src/shared/trackerReads.ts'
+import { TRACKER_MODES } from '../../src/shared/trackerSources.ts'
 import type { Runner } from '../feedback.ts'
 import { hostPath } from '../hostData.ts'
 
@@ -57,7 +57,7 @@ export interface Source {
   listed: boolean
   /**
    * What its listing reads (Jalez/kehikko#318): kinds, states, only what
-   * changed. Absent: everything, whole, every time. See `src/host/trackerReads.ts`.
+   * changed. Absent: everything, whole, every time. See `src/shared/trackerReads.ts`.
    */
   reads?: Reads
 }

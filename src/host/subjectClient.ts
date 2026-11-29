@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { spaceRow, subjectFrom, type ProjectSubject, type SubjectEdit } from './subject.ts'
+import { spaceRow, subjectFrom, type ProjectSubject, type SubjectEdit } from '../shared/subject.ts'
 
 /** The page's request that changes what a kehikko is about. The rules are `subject.ts`. */
 

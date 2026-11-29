@@ -4,9 +4,9 @@ import { describe, expect, test } from 'bun:test'
 import { settingsRoute } from '../server/agentSettings.ts'
 import { decide, floorOf, SHARE, shareOf, type Limit, type Spend } from '../server/githubAccount.ts'
 import { readGithubShare, writeGithubShare } from '../server/githubShare.ts'
-import { OPEN_EVENT, SETTINGS_TARGETS, settingsLinkOf } from '../src/host/agentSettings.ts'
+import { OPEN_EVENT, SETTINGS_TARGETS, settingsLinkOf } from '../src/shared/agentSettings.ts'
 import { openSettings, onOpenSettings } from '../src/host/openSettings.ts'
-import { isShareNotice, shareChange, shareFromInput, sharePercentOf, SHARE_PERCENT } from '../src/host/githubShare.ts'
+import { isShareNotice, shareChange, shareFromInput, sharePercentOf, SHARE_PERCENT } from '../src/shared/githubShare.ts'
 import { revealTarget, targetIn } from '../src/host/settingsTarget.ts'
 
 const T0 = 1_700_000_000_000

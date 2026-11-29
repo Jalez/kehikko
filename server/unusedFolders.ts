@@ -3,8 +3,8 @@ import { existsSync, readdirSync, renameSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 
-import type { UnusedFolder } from '../src/host/unusedFolders.ts'
-import type { Trashed } from '../src/host/unusedFolders.ts'
+import type { UnusedFolder } from '../src/shared/unusedFolders.ts'
+import type { Trashed } from '../src/shared/unusedFolders.ts'
 import { QUIET_ENV } from './quietEnv.ts'
 
 /**

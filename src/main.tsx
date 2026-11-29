@@ -12,7 +12,7 @@ import { App } from './App.tsx'
 import { announce } from './host/theme.ts'
 import { tellStartup } from './host/startupReport.ts'
 import { capturePage, decide } from './host/pageLog.ts'
-import { addressOnly } from './host/logLine.ts'
+import { addressOnly } from './shared/logLine.ts'
 
 /* The page's console warnings and errors and its decisions, to the host's page log (`host/pageLog.ts`). */
 capturePage()

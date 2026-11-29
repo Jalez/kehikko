@@ -1,5 +1,5 @@
 import { forgetRead, hostRead, keepRead } from './hostRead.ts'
-import { onboardingSchema, type LayoutsMode, type Onboarding, type OnboardingEdit, type TourStart } from './onboarding.ts'
+import { onboardingSchema, type LayoutsMode, type Onboarding, type OnboardingEdit, type TourStart } from '../shared/onboarding.ts'
 
 /** The page's requests about the introduction, and opening it, the tour and the layouts. The record is `onboarding.ts`. */
 

@@ -9,8 +9,8 @@ import {
   type TrackerRow,
 } from 'kehikot-module-protocol'
 
-import type { Reads } from '../../src/host/trackerReads.ts'
-import { timedOutSaid } from '../../src/host/trackerSources.ts'
+import type { Reads } from '../../src/shared/trackerReads.ts'
+import { timedOutSaid } from '../../src/shared/trackerSources.ts'
 import { TIMEOUT_MS, type Ran } from '../feedback.ts'
 import type { Source } from './sources.ts'
 

@@ -6,9 +6,9 @@ import { Input } from '@/components/ui/input.tsx'
 import { Label } from '@/components/ui/label.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
 import { cn } from '@/lib/utils'
-import { sizeSaid, TRASH_BUTTON, trashedSaid, verdictSaid, type UnusedList } from '@/host/unusedFolders.ts'
+import { sizeSaid, TRASH_BUTTON, trashedSaid, verdictSaid, type UnusedList } from '@/shared/unusedFolders.ts'
 import { fetchUnused, trashUnused } from '@/host/unusedFoldersClient.ts'
-import { DEVELOPMENT, runsCounted, drifted, MODES, moveNowWarning, moveSaid, pathSaid, runsSaid, showsRuns, type DevModule, type Development, type DevelopmentChange } from '@/host/development.ts'
+import { DEVELOPMENT, runsCounted, drifted, MODES, moveNowWarning, moveSaid, pathSaid, runsSaid, showsRuns, type DevModule, type Development, type DevelopmentChange } from '@/shared/development.ts'
 import { changeDevelopment, fetchDevelopment } from '@/host/developmentClient.ts'
 
 /**

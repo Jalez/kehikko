@@ -62,7 +62,7 @@ export interface Wished extends Box {
   wish: number
   /** Folded down to its header, which is a state and not a height. */
   collapsed: boolean
-  /** How far it folds: its header alone (1, the default) or its header and footer (2). See `host/rows.ts`. */
+  /** How far it folds: its header alone (1, the default) or its header and footer (2). See `shared/rows.ts`. */
   foldRows?: 1 | 2
 }
 
@@ -119,7 +119,7 @@ export const SQUEEZED_ROWS = 6
 export const FOLDED_ROWS = 2
 
 /**
- * The height of a container folded to TWO rows (`foldRows: 2`, `host/rows.ts`):
+ * The height of a container folded to TWO rows (`foldRows: 2`, `shared/rows.ts`):
  * its header and its footer, each as dense as a one-row fold's header. Twice
  * `FOLDED_ROWS`, and for the same reason a count: two of whatever a row is,
  * and the gap between them.
@@ -134,7 +134,7 @@ export function foldedHeight(box: Pick<Wished, 'foldRows'>): number {
 /**
  * A container made a TILE: a small square cell, its module's icon, name and footer readout, or the
  * module's own tile where it draws one (`canvas/Tile.tsx`). The other thing the collapse button can
- * do, as Settings › Appearance says (`host/appearance.ts`).
+ * do, as Settings › Appearance says (`shared/appearance.ts`).
  *
  * Counts, like `FOLDED_ROWS`, and for the same reason: two of whatever a row is, never a number of
  * pixels read off the screen. Three of the twenty-four columns and twelve of the fifty-six rows are

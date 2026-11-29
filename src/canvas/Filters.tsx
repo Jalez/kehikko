@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
-import { narrowed, switchedOn, toggled, type Choice } from '@/host/filters.ts'
+import { narrowed, switchedOn, toggled, type Choice } from '@/shared/filters.ts'
 import { Hint } from './Hint.tsx'
 
 /**
@@ -21,7 +21,7 @@ import { Hint } from './Hint.tsx'
  *
  * A module says what it can be narrowed by; the host draws this; a press goes
  * back as `context.filters`. Nothing here knows what any of it means — see
- * `host/filters.ts` and the protocol's essay on `filterOptionSchema`.
+ * `shared/filters.ts` and the protocol's essay on `filterOptionSchema`.
  *
  * ## Absent by default, and that is the whole shape of the feature
  *

@@ -28,7 +28,7 @@
  *   2. folded: from the fold, the stream is closed and the page makes no request at all for
  *      FOLDED_MS; an edit made while folded is in the page within ARRIVE_MS of the unfold.
  *   3. another kehikko: switched to one Paper is not on, the same; and switched back.
- *   4. scrolled off: the window made short enough that the canvas scrolls (`host/fit.ts`), Paper
+ *   4. scrolled off: the window made short enough that the canvas scrolls (`shared/fit.ts`), Paper
  *      at the bottom of it and the canvas scrolled to the top: the same for OFF_MS; and scrolled
  *      back into view.
  *
@@ -73,7 +73,7 @@ const BUN = process.env.BUN ?? 'bun'
 const KEEP = process.env.KEEP === '1'
 const ID = 'kehikot.paper'
 const VIEW = { width: 1400, height: 900 }
-/* Short enough that the canvas rows are at their floor and the canvas scrolls (`host/fit.ts`). */
+/* Short enough that the canvas rows are at their floor and the canvas scrolls (`shared/fit.ts`). */
 const SHORT = { width: 1400, height: 320 }
 const CEILING = 30_000
 

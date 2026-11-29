@@ -1,6 +1,6 @@
-import { isBuiltFrom, isWorksWithSentence, parseMarkdown, plainText, whatsNew, type Inline } from './markdown.ts'
-import type { ModuleRelease } from './moduleReleases.ts'
-import { compareVersions, satisfies, worksWithDetail, worksWithSaid } from './worksWith.ts'
+import { isBuiltFrom, isWorksWithSentence, parseMarkdown, plainText, whatsNew, type Inline } from '../shared/markdown.ts'
+import type { ModuleRelease } from '../shared/moduleReleases.ts'
+import { compareVersions, satisfies, worksWithDetail, worksWithSaid } from '../shared/worksWith.ts'
 
 /**
  * What an update brings, in a few lines under its row in the Updates menu:

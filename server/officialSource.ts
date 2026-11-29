@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 
-import { BUILT_IN_LAYOUTS, LAYOUT_VERSION, readBuiltInLayouts, type Layout } from '../src/host/layouts.ts'
+import { BUILT_IN_LAYOUTS, LAYOUT_VERSION, readBuiltInLayouts, type Layout } from '../src/shared/layouts.ts'
 import { HOST_REPO, readOfficial, readRetired, type Official, type Retired } from './official.ts'
 import { because } from './traffic.ts'
 
@@ -27,7 +27,7 @@ import { because } from './traffic.ts'
  *    offers it. A module is never taken away by the list — one that is
  *    installed is a registration on this machine, which nothing here touches.
  *
- * The built-in layouts (`layouts`, beside `modules`; `src/host/layouts.ts`)
+ * The built-in layouts (`layouts`, beside `modules`; `src/shared/layouts.ts`)
  * are taken whole: a fetched list whose layouts read replaces the ones the host
  * was built with; one without them, or with any that does not read, leaves the
  * host's own. The module list is used either way.

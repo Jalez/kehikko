@@ -12,7 +12,7 @@ import { editTrackers, nextStep, spell } from '../server/trackers/edit.ts'
 import { Trackers } from '../server/trackers/reading.ts'
 import { listSources, readConfig, sourcesOf, splitRemote, type Source } from '../server/trackers/sources.ts'
 import { Wakes } from '../server/wake.ts'
-import { listingText, rolesOf, readSaid, trackerEditSchema, trackerModeOf } from '../src/host/trackerSources.ts'
+import { listingText, rolesOf, readSaid, trackerEditSchema, trackerModeOf } from '../src/shared/trackerSources.ts'
 
 /**
  * A project's tracker sources, understood and edited in the app: the words,

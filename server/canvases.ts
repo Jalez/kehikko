@@ -13,16 +13,16 @@ import {
   MODULE_SCOPES,
   type ModuleScope,
 } from 'kehikot-module-protocol'
-import { STORED_GROUPS } from '../src/host/filters.ts'
-import { CANVAS_ROWS, COLUMNS, COLUMNS_BEFORE, finer, ROWS_BEFORE, wider } from '../src/host/fit.ts'
-import { partIdsIn } from '../src/host/parts.ts'
-import { deepSpace, heldSpaceOf } from '../src/host/spaces.ts'
+import { STORED_GROUPS } from '../src/shared/filters.ts'
+import { CANVAS_ROWS, COLUMNS, COLUMNS_BEFORE, finer, ROWS_BEFORE, wider } from '../src/shared/fit.ts'
+import { partIdsIn } from '../src/shared/parts.ts'
+import { deepSpace, heldSpaceOf } from '../src/shared/spaces.ts'
 /* The one rule for when a write leaves "All epics", shared with the page. */
-import { scopeAfter } from '../src/host/subject.ts'
+import { scopeAfter } from '../src/shared/subject.ts'
 import { frameDbFile } from './machineDirs.ts'
 import { isVersionTag } from './versions.ts'
-import { AUTOMATIC, settingIn, tidy, type ConnectionsSetting } from '../src/host/connections.ts'
-import type { FoldRows } from '../src/host/rows.ts'
+import { AUTOMATIC, settingIn, tidy, type ConnectionsSetting } from '../src/shared/connections.ts'
+import type { FoldRows } from '../src/shared/rows.ts'
 
 /**
  * The canvases, which are the one thing this host does store.
@@ -139,7 +139,7 @@ export interface Placement {
   collapsed: boolean
   /**
    * How far a fold goes, as a page draws it: Settings › Appearance's, the
-   * same for every container (`src/host/appearance.ts`), stamped on by the
+   * same for every container (`src/shared/appearance.ts`), stamped on by the
    * page. Never stored and never read back: the `fold_rows` and `show_rows`
    * columns a host before Appearance wrote per container are left as they
    * are and ignored, and written at rest.
@@ -147,7 +147,7 @@ export interface Placement {
   foldRows?: FoldRows
   /**
    * Whether this container is drawn as a tile — a small square with its module's icon, name and
-   * footer readout (`src/host/columns.ts`, `TILE_COLUMNS`). Per placement and personal, like
+   * footer readout (`src/shared/columns.ts`, `TILE_COLUMNS`). Per placement and personal, like
    * `collapsed`, and never at the same time as it. `w` and `wish` keep the size it is restored to.
    * Optional: absent is no tile, which is what every container written before tiles was.
    */
@@ -163,7 +163,7 @@ export interface Placement {
    * container's `h` and leaves its `wish` alone, so that when the neighbour
    * folds and the rows are free again, this container comes back to the height
    * it wanted. The rule that turns wishes into heights is `granted` in
-   * `src/host/columns.ts`, and the essay there is the reason this column
+   * `src/shared/columns.ts`, and the essay there is the reason this column
    * exists: a squeeze that wrote itself into the stored height destroyed the
    * evidence of what the person had wanted, and nothing could give it back.
    *
@@ -263,7 +263,7 @@ export interface Placement {
    * between one run and the next leaves values here naming things it no longer
    * offers, and this table cannot know: it never knew what they meant. Deciding
    * what to do about that is the page's, at the moment it has the live offer in
-   * front of it — see `src/host/filters.ts`. What is stored is what was pressed.
+   * front of it — see `src/shared/filters.ts`. What is stored is what was pressed.
    */
   filters: FilterChoice
   /**
@@ -401,7 +401,7 @@ export interface Canvas {
   placements: Placement[]
   /**
    * Which connections between its modules the person switched off, or whose provider they chose
-   * (`src/host/connections.ts`). The kehikko's, like its arrangement: it says how this kehikko
+   * (`src/shared/connections.ts`). The kehikko's, like its arrangement: it says how this kehikko
    * works, so it is in `kehikot.json` and travels. Automatic (`{ off: [], only: [] }`) for every
    * kehikko nobody changed.
    */
@@ -493,7 +493,7 @@ export interface CanvasEdit {
  *
  * ## And the parts of the epic picked out, between the two
  *
- * An epic may be divided into parts — see `src/host/parts.ts` — and a person
+ * An epic may be divided into parts — see `src/shared/parts.ts` — and a person
  * may point the project at one or several of them. That is a third width of
  * the same fact: narrower than the epic, wider than a selection. So it is the
  * third field here, held on the PROJECT for the reason the other two are.
@@ -687,7 +687,7 @@ export function open(file = databaseFile()): Database {
   /* How far a container folds (1: its header, 2: its header and footer) and
      when its rows show (NULL: as the bar says). Every row written before these
      existed folds to its header and follows the bar, which is what all of them
-     did. See `src/host/rows.ts`. */
+     did. See `src/shared/rows.ts`. */
   add(db, 'placements', 'fold_rows', 'integer not null default 1')
   add(db, 'placements', 'show_rows', 'text')
   /* Whether a container is drawn as a tile (`Placement.tiled`). Every row written before tiles
@@ -715,7 +715,7 @@ export function open(file = databaseFile()): Database {
   finerRows(db)
   finerColumns(db)
   add(db, 'canvases', 'selection', 'text')
-  /* The connections switched off on a kehikko (`src/host/connections.ts`), as JSON; empty is automatic. */
+  /* The connections switched off on a kehikko (`src/shared/connections.ts`), as JSON; empty is automatic. */
   add(db, 'canvases', 'connections', "text not null default ''")
   /*
    * Which project a kehikko is in, added to databases written before projects
@@ -1426,7 +1426,7 @@ export function setSubject(db: Database, project: number, edit: SubjectEdit): Su
  * answer is the epic of the kehikko the person was last ON in that project —
  * the one they would have seen had they reloaded before this change — and that
  * is remembered per browser, in `localStorage`, never on the server (see
- * `readOpen` in `src/host/canvases.ts`). So the page says which kehikko it
+ * `readOpen` in `src/host/canvasesClient.ts`). So the page says which kehikko it
  * remembers on its first read of the canvases, and this applies it, once.
  *
  * Once for the whole machine, not once per project: the hint names one kehikko

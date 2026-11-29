@@ -3,9 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import { foldResult } from 'kehikot-module-protocol'
 
 import { makeAsk, type CanvasControls } from '../src/host/ask.ts'
-import { ANSWERED_BY_THE_VIEW, unanswered } from '../src/host/division.ts'
+import { ANSWERED_BY_THE_VIEW, unanswered } from '../src/shared/division.ts'
 import { asked, foldHint, foldNoteIn, noted, reread, signedBy, standing } from '../src/host/folds.ts'
-import { FOLDED_ROWS } from '../src/host/columns.ts'
+import { FOLDED_ROWS } from '../src/shared/columns.ts'
 import { Writer } from '../src/host/writer.ts'
 
 /*

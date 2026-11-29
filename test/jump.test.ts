@@ -15,7 +15,7 @@ import { makeAsk, type CanvasControls } from '../src/host/ask.ts'
 import { jumpOrderIn } from '../src/host/canvasesClient.ts'
 import { NOT_GREETED } from '../src/host/conversation.ts'
 import type { Walked } from '../src/host/presses.ts'
-import { JUMP_MIN_INTERVAL_MS, jumpMarkText, markAfter, markStands, paceRefusal, planJump, toldIn, walkersOf, type JumpFacts, type Place } from '../src/host/jump.ts'
+import { JUMP_MIN_INTERVAL_MS, jumpMarkText, markAfter, markStands, paceRefusal, planJump, toldIn, walkersOf, type JumpFacts, type Place } from '../src/shared/jump.ts'
 import { walkAll, walkSoon } from '../src/host/jumpWalk.ts'
 
 /*

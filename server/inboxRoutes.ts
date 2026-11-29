@@ -3,10 +3,10 @@ import { INBOX_VIA, messageFromPlaceSchema, type InboxEvent } from 'kehikot-modu
 
 import type { AgentMessages } from './agentMessages.ts'
 import type { Narrowing, Inbox } from './inbox.ts'
-import { answerFor, isHostModule, type Entry, type Present, type Scope } from '../src/host/inbox.ts'
+import { answerFor, isHostModule, type Entry, type Present, type Scope } from '../src/shared/inbox.ts'
 import { itemsIn } from './inbox.ts'
 import { HOST_ID } from './kehikot.ts'
-import type { NoticeLink } from '../src/host/trackerNotices.ts'
+import type { NoticeLink } from '../src/shared/trackerNotices.ts'
 import type { RouteTable } from './routes.ts'
 
 /**

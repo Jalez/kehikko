@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { ConnectionModule, ConnectionsSetting, OnKehikko } from '../src/host/connections.ts'
+import type { ConnectionModule, ConnectionsSetting, OnKehikko } from '../src/shared/connections.ts'
 
 /*
  * Providers & Consumers, rendered: the tab of a module's settings window — with or without the
@@ -36,7 +36,7 @@ let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let UI: typeof import('../src/canvas/ModuleSettings.tsx')
-let C: typeof import('../src/host/connections.ts')
+let C: typeof import('../src/shared/connections.ts')
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
 
 beforeAll(async () => {
@@ -47,7 +47,7 @@ beforeAll(async () => {
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
   UI = await import('../src/canvas/ModuleSettings.tsx')
-  C = await import('../src/host/connections.ts')
+  C = await import('../src/shared/connections.ts')
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
 })
 

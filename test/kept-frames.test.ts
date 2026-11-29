@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
 import { giveBackFocus, hiddenFrame } from '@/canvas/Frames.tsx'
-import { framesKept, KEPT_KEHIKOT, recentlyOpen } from '@/host/canvases.ts'
+import { framesKept, KEPT_KEHIKOT, recentlyOpen } from '@/shared/canvases.ts'
 import { toWireContext, whileAway } from '@/host/context.ts'
-import type { Canvas } from '@/host/canvases.ts'
+import type { Canvas } from '@/shared/canvases.ts'
 
 /**
  * Switching back to a kehikko shows its pages at once: they are kept, hidden

@@ -9,8 +9,8 @@ import {
   type CopyTake,
   type ElsewhereKehikko,
   type ElsewhereProject,
-} from '@/host/fromProject.ts'
-import type { OfficialEntry } from '@/host/layouts.ts'
+} from '@/shared/fromProject.ts'
+import type { OfficialEntry } from '@/shared/layouts.ts'
 import { LayoutPreview } from './LayoutPreview.tsx'
 
 /**
@@ -19,7 +19,7 @@ import { LayoutPreview } from './LayoutPreview.tsx'
  * would come along, and "Not installed: …" for a module this computer lacks — pick one, and say which
  * of its settings to take. The name and Create are the dialog's footer (`LayoutPicker`).
  *
- * The rules are `src/host/fromProject.ts`; this file only draws them. Everything is `min-w-0` and
+ * The rules are `src/shared/fromProject.ts`; this file only draws them. Everything is `min-w-0` and
  * wraps: the dialog must not scroll sideways at any width (`test/from-project-dom.test.tsx`).
  */
 

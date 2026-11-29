@@ -15,9 +15,9 @@ import { call, TOOL_NAMES, type Door } from '../server/mcp.ts'
 import { MessageMutes } from '../server/messageMutes.ts'
 import { Openness } from '../server/open.ts'
 import { addProject, type Project } from '../server/projects.ts'
-import { applyList, closedWords, isLive, isOffer, type Entry } from '../src/host/inbox.ts'
+import { applyList, closedWords, isLive, isOffer, type Entry } from '../src/shared/inbox.ts'
 import { answerInbox, itemOf, readOf, type InboxDoor } from '../src/host/inboxDoor.ts'
-import { jumpMarkText, markAfter, offerAsk, planJump, type JumpFacts, type Place } from '../src/host/jump.ts'
+import { jumpMarkText, markAfter, offerAsk, planJump, type JumpFacts, type Place } from '../src/shared/jump.ts'
 
 /*
  * `offer_jump`: an agent OFFERS to take the person somewhere instead of jumping them unasked. It

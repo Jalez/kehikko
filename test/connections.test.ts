@@ -23,7 +23,7 @@ import {
   withheldFor,
   type ConnectionModule,
   type OnKehikko,
-} from '../src/host/connections.ts'
+} from '../src/shared/connections.ts'
 
 /*
  * The connections between the modules on a kehikko, derived from REAL manifests: each fixture in

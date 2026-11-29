@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { nodeAt } from 'kehikot-module-protocol'
 import type { GotoAnswer, GotoCall } from '@/host/ask.ts'
-import { inProject, type Canvas } from '@/host/canvases.ts'
+import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { answerPress, type JumpOrder } from '@/host/canvasesClient.ts'
-import type { Entry } from '@/host/inbox.ts'
+import type { Entry } from '@/shared/inbox.ts'
 import type { useInbox } from '@/canvas/useInbox.ts'
-import { JUMP_SIGNED, markAfter, markStands, offerAsk, planJump as planAgentJump, sameView, walkersOf, type JumpMark as JumpMarkShape, type Place as ViewPlace, type Told } from '@/host/jump.ts'
+import { JUMP_SIGNED, markAfter, markStands, offerAsk, planJump as planAgentJump, sameView, walkersOf, type JumpMark as JumpMarkShape, type Place as ViewPlace, type Told } from '@/shared/jump.ts'
 import { walkAll, walkSoon } from '@/host/jumpWalk.ts'
-import { ARRIVAL_WAIT_MS, NAVIGATE_SAYS, shownBy, type HeldShow } from '@/host/navigate.ts'
+import { ARRIVAL_WAIT_MS, NAVIGATE_SAYS, shownBy, type HeldShow } from '@/shared/navigate.ts'
 import type { Presses } from '@/host/presses.ts'
-import type { Epics as HeldEpics, Project } from '@/host/projects.ts'
-import { subjectOf, type SubjectEdit, type Subjects } from '@/host/subject.ts'
+import type { Epics as HeldEpics, Project } from '@/shared/projects.ts'
+import { subjectOf, type SubjectEdit, type Subjects } from '@/shared/subject.ts'
 import type { SpaceNode } from 'kehikot-module-protocol'
 
 export interface ProjectSwitchInputs {
@@ -84,7 +84,7 @@ export function useProjectSwitch({
   /**
    * An agent's jump of the view (`jump`), with where the person was, and the
    * step the open kehikko was last walked to. The page's alone; see
-   * `host/jump.ts`.
+   * `shared/jump.ts`.
    */
   const [jumpMark, setJumpMark] = useState<JumpMarkShape | null>(null)
   const jumpMarkRef = useRef(jumpMark)
@@ -97,7 +97,7 @@ export function useProjectSwitch({
    * Where the person is now, as a jump moves it and Go back restores it. The
    * step is the last one the open kehikko was walked to on this epic. Through
    * a ref, so that a jump's later half — after a switch has arrived — reads
-   * the screen as it is then. See `host/jump.ts`.
+   * the screen as it is then. See `shared/jump.ts`.
    */
   const placeNow: ViewPlace | null =
     projectId === null
@@ -197,7 +197,7 @@ export function useProjectSwitch({
 
   /**
    * An agent's `jump`, made by this page: planned from where the person is
-   * (`planJump` in `host/jump.ts`, which refuses what this page does not hold
+   * (`planJump` in `shared/jump.ts`, which refuses what this page does not hold
    * and ignores a jump to where they already are), gone to as the person's
    * own pickers go, and marked with Go back. Answered like a press.
    */

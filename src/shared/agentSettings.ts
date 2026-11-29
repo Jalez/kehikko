@@ -394,7 +394,7 @@ const isSection = (value: unknown): value is SettingsSection => (SETTINGS_SECTIO
  * and `SettingsDialog` scrolls it into view, focuses it and lights it for a moment
  * (`src/host/settingsTarget.ts`). Controls a link may name are listed in `SETTINGS_TARGETS`.
  * `module` opens one module's page instead (`openModuleSettings`). The Kehikko pages are opened with
- * `openKehikkoSettings` (`host/kehikkoSettings.ts`), which names the kehikko.
+ * `openKehikkoSettings` (`host/kehikkoSettingsClient.ts`), which names the kehikko.
  */
 export interface SettingsLink {
   section: SettingsSection | null

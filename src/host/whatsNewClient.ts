@@ -1,5 +1,5 @@
 import { hostRead } from './hostRead.ts'
-import { recordSchema, type OpenAt, type Poke, type WhatsNewAnswer, type WhatsNewEdit, type WhatsNewRecord } from './whatsNew.ts'
+import { recordSchema, type OpenAt, type Poke, type WhatsNewAnswer, type WhatsNewEdit, type WhatsNewRecord } from '../shared/whatsNew.ts'
 
 /** The page's requests about What's new, and opening it. The rules are `whatsNew.ts`. */
 

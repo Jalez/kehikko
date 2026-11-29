@@ -1,15 +1,15 @@
 import type { ActivityState, FilterGroup, FooterItem, HeaderItem } from 'kehikot-module-protocol'
 
-import type { Collapse } from '@/host/appearance.ts'
-import type { Choice } from '@/host/filters.ts'
+import type { Collapse } from '@/shared/appearance.ts'
+import type { Choice } from '@/shared/filters.ts'
 import type { FindBar as FindBarState } from '@/host/find.ts'
 import type { FooterSource } from '@/host/footerStore.ts'
-import type { Pressed, Pressing } from '@/host/header.ts'
+import type { Pressed, Pressing } from '@/shared/header.ts'
 import type { Presence } from '@/host/registry.ts'
 import type { RestartState } from '@/host/restartModule.ts'
 import type { Reveals } from '@/host/reveal.ts'
-import type { FoldRows, ShowRows } from '@/host/rows.ts'
-import type { ContainerScope } from '@/host/scope.ts'
+import type { FoldRows, ShowRows } from '@/shared/rows.ts'
+import type { ContainerScope } from '@/shared/scope.ts'
 import type { Showing } from '@/host/standing.ts'
 import type { PressNote, Surface } from './HeaderMenus.tsx'
 
@@ -24,7 +24,7 @@ export interface ContainerProps {
   /**
    * The project is on "All epics" and this module works on one epic at a
    * time: the body says so over the page, which is kept hidden underneath.
-   * Decided by `coveredForScope` in `host/scope.ts`, for this body and the
+   * Decided by `coveredForScope` in `shared/scope.ts`, for this body and the
    * frames layer alike.
    */
   oneEpic?: boolean
@@ -61,18 +61,18 @@ export interface ContainerProps {
   collapsed: boolean
   onCollapse(collapsed: boolean): void
   /**
-   * Whether this container is drawn as a tile (`host/columns.ts`, `canvas/Tile.tsx`): its header,
+   * Whether this container is drawn as a tile (`shared/columns.ts`, `canvas/Tile.tsx`): its header,
    * then a small square — the module's own tile where it draws one (`host/tile.ts`), else the host's.
    * The module keeps running; the collapse button restores it.
    */
   tiled?: boolean
   onTile?(tiled: boolean): void
-  /** What the collapse button does to an open container: Settings › Appearance's (`host/appearance.ts`). */
+  /** What the collapse button does to an open container: Settings › Appearance's (`shared/appearance.ts`). */
   collapseMakes?: Collapse
   /**
    * How far a fold goes: the header (1), or the header and footer (2, drawn
    * only while the footer is). Settings › Appearance's, the same for every
-   * container (`host/appearance.ts`).
+   * container (`shared/appearance.ts`).
    */
   foldRows?: FoldRows
   /**
@@ -89,14 +89,14 @@ export interface ContainerProps {
   /**
    * Who resized, moved or showed this container, when it was an agent's `arrange_modules` and
    * the kehikko is still as it left it. Drawn as a dashed outline that takes no room; the mark at
-   * the foot of the kehikko names it and has Undo. See `host/arrange.ts`.
+   * the foot of the kehikko names it and has Undo. See `shared/arrange.ts`.
    */
   arrangedBy?: string | null
   /**
    * What the module last declared for this container's menus
    * (`kehikot.header`): its view switches, toggles, jumps and runs, drawn as
    * View, Go and Run. Empty for a module that has declared nothing, which
-   * draws no module menu at all. See `HeaderMenus.tsx` and `host/header.ts`.
+   * draws no module menu at all. See `HeaderMenus.tsx` and `shared/header.ts`.
    */
   header?: readonly HeaderItem[]
   /**
@@ -116,7 +116,7 @@ export interface ContainerProps {
    * starts or stops declaring a footer at all.
    */
   footerSource?: FooterSource
-  /** Send one press on a footer item. See `footerPressing` in `host/footer.ts`. */
+  /** Send one press on a footer item. See `footerPressing` in `shared/footer.ts`. */
   onFooterPress?(press: Pressing): Promise<Pressed>
   /**
    * Which containers have their header and footer revealed in focus mode
@@ -127,7 +127,7 @@ export interface ContainerProps {
   /**
    * Hand the keyboard to the module's page: called after a press that closed
    * the menu it was made in, instead of focus going back to the menu's
-   * trigger. See `focusAfter` in `host/header.ts`.
+   * trigger. See `focusAfter` in `shared/header.ts`.
    */
   onKeyboard?(): void
   /** Full screen for a run that asks for it. See `HeaderMenus` and `host/surface.ts`. */
@@ -243,7 +243,7 @@ export interface ContainerProps {
   current?: string | null
   /** A pin or unpin went through. */
   onVersion?(): void
-  /** The worst state this module's items hold (`host/activity.ts`), or null. Drawn as one dot beside the condition dot. */
+  /** The worst state this module's items hold (`shared/activity.ts`), or null. Drawn as one dot beside the condition dot. */
   activity?: ActivityState | null
   /** The finished dot was pressed: this module's finished items were seen. */
   onActivitySeen?(): void

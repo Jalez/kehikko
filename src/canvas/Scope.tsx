@@ -2,14 +2,14 @@ import { Flag, Folder, Laptop, LayoutGrid, Puzzle, type LucideIcon } from 'lucid
 import type { ModuleScope } from 'kehikot-module-protocol'
 
 import { cn } from '@/lib/utils.ts'
-import { onlyScopeSaid, scopeRowTooltip, type ContainerScope } from '@/host/scope.ts'
+import { onlyScopeSaid, scopeRowTooltip, type ContainerScope } from '@/shared/scope.ts'
 import { Hint } from './Hint.tsx'
 
 /**
  * A module's scope, drawn (protocol 2.29.0): what its content belongs to — This
  * computer, Project, Epic, Part or Kehikko — as a small label with its icon.
  * Every rule (which scope is active, what the tooltip says) is in
- * `host/scope.ts`; this file only draws it — the Container menu's row icon, the
+ * `shared/scope.ts`; this file only draws it — the Container menu's row icon, the
  * modules-menu chip and the settings window's control (not the header row). The scope is said in words in the
  * label, its tooltip and its accessible name, never only by its icon.
  */

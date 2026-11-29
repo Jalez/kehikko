@@ -18,8 +18,8 @@ import {
   storedFor,
   type HeldItem,
   type Namer,
-} from '../src/host/activity.ts'
-import { answeredFor } from '../src/host/division.ts'
+} from '../src/shared/activity.ts'
+import { answeredFor } from '../src/shared/division.ts'
 import { makeAsk, type CanvasControls } from '../src/host/ask.ts'
 
 /*

@@ -10,10 +10,10 @@ import { createCanvas, editCanvas, finerColumns, listCanvases, open as openDb, t
 import { keep, kehikotFile, parse, serialize, syncProject } from '../server/kehikot.ts'
 import { projectLayoutsDir, readShelves, saveLayout } from '../server/layouts.ts'
 import { addProject, type Project } from '../server/projects.ts'
-import { arranged } from '../src/host/columns.ts'
-import { GAP_MIN_W, NEW_W, place } from '../src/host/canvases.ts'
-import { CANVAS_ROWS, COLUMNS, COLUMNS_BEFORE, MIN_W, wider } from '../src/host/fit.ts'
-import { BUILT_IN_LAYOUTS, layoutFileSchema, LAYOUT_VERSION, layoutFromFile, readBuiltInLayouts } from '../src/host/layouts.ts'
+import { arranged } from '../src/shared/columns.ts'
+import { GAP_MIN_W, NEW_W, place } from '../src/shared/canvases.ts'
+import { CANVAS_ROWS, COLUMNS, COLUMNS_BEFORE, MIN_W, wider } from '../src/shared/fit.ts'
+import { BUILT_IN_LAYOUTS, layoutFileSchema, LAYOUT_VERSION, layoutFromFile, readBuiltInLayouts } from '../src/shared/layouts.ts'
 import listed from '../modules.json'
 
 /**

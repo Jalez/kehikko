@@ -162,11 +162,11 @@ export const ANSWERED_BY_THE_VIEW = [
   'passage.set',
   /* A place in a change's code (protocol 2.13.0), held per kehikko and put in
      the context — the passage's reason, with the selection beside it to say
-     whether it still stands. See `host/location.ts`. */
+     whether it still stands. See `shared/location.ts`. */
   'location.set',
   /* A web address handed to the canvas (protocol 2.16.0): whether anything
      takes it depends on what is on the open kehikko, and the offer when
-     nothing does is drawn for the person looking. See `host/address.ts`. */
+     nothing does is drawn for the person looking. See `shared/address.ts`. */
   'address.open',
   /* A container's own filters live in the canvas's placements, which only the
      page has. The server holds no opinion about what is narrowed. */
@@ -203,7 +203,7 @@ export const ANSWERED_BY_THE_VIEW = [
   'settings.open',
   /* What a module's things are doing now. Held per project beside the seen
      set, marked on the pickers and containers and listed in one menu — all of
-     which are the page's. See `host/activity.ts`. */
+     which are the page's. See `shared/activity.ts`. */
   'activity.set',
   /* The person's own message (protocol 2.50.0): it needs a PERSON'S PRESS in
      the module's frame, which only this page can see (`pressFresh` in
@@ -248,7 +248,7 @@ export function assertEveryMethodIsAnswered(): void {
   if (missing.length) {
     throw new Error(
       `the protocol names methods this host does not answer: ${missing.join(', ')}. ` +
-        'Add each to ANSWERED_BY_THE_SERVER or ANSWERED_BY_THE_VIEW in src/host/division.ts, ' +
+        'Add each to ANSWERED_BY_THE_SERVER or ANSWERED_BY_THE_VIEW in src/shared/division.ts, ' +
         'and give it a case in server/answers.ts or src/host/ask.ts.',
     )
   }

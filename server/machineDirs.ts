@@ -175,7 +175,7 @@ export function myModulesFile(env: Env = process.env): string {
 
 /**
  * The person's own suggested layouts ("Save this kehikko as a layout…" → just
- * me), one `<slug>.json` each — see `src/host/layouts.ts` and
+ * me), one `<slug>.json` each — see `src/shared/layouts.ts` and
  * `server/layouts.ts`. Machine-level because they are this person's for every
  * project; a layout for one project goes in that project's
  * `.kehikot/host/layouts/` instead. `KEHIKOT_LAYOUTS_DIR` overrides it (tests,

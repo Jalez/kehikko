@@ -1,6 +1,6 @@
 import { NOT_GREETED } from './conversation.ts'
 import type { Presses, Walked } from './presses.ts'
-import { TOLD_WHY_MAX, type Told } from './jump.ts'
+import { TOLD_WHY_MAX, type Told } from '../shared/jump.ts'
 
 /** Walking the frames on a kehikko to a step, after the jump `jump.ts` planned. */
 

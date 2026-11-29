@@ -24,7 +24,7 @@ import {
   toolSays,
   toolsSaid,
   type AgentSettings,
-} from '../src/host/agentSettings.ts'
+} from '../src/shared/agentSettings.ts'
 
 /**
  * The app-wide agent settings and the sync that keeps every module's tools and

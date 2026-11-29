@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { checkAddresses, checkedLine, resetAddressCheck, whyFramed } from '@/host/addressCheck.ts'
-import { addressOnly, areaOfMessage, formatLine, LINE_MAX, redact, REDACTED, timeOf } from '@/host/logLine.ts'
+import { addressOnly, areaOfMessage, formatLine, LINE_MAX, redact, REDACTED, timeOf } from '@/shared/logLine.ts'
 import { BATCH_LINES, capturePage, decide, flushPageLog, pendingPageLog, resetPageLog, type PageLine } from '@/host/pageLog.ts'
 import { PAGE_ONLY, own, refusal } from '../server/guard.ts'
 import { HostLog, lastLines, LogFile } from '../server/hostLog.ts'

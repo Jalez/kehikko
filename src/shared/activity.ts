@@ -3,7 +3,7 @@ import { worstActivity, type ActivityItem, type ActivityState } from 'kehikot-mo
 /**
  * What the modules say they are doing (protocol 1.5.0, `activity.set`): the
  * words, the marks and the places. The record itself — the lists, their life,
- * seen and dismissed — is the Inbox (`host/inbox.ts`, kept by `server/inbox.ts`);
+ * seen and dismissed — is the Inbox (`shared/inbox.ts`, kept by `server/inbox.ts`);
  * what is here is what draws a mark from it.
  *
  * Pure, and importable from both halves like `parts.ts`; nothing here names a

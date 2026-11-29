@@ -135,7 +135,7 @@ export class EventBus {
 
   /**
    * Whether an event is held back from one receiver: the person switched that connection off on the
-   * kehikko it happened on (`delivered` in `host/connections.ts`). Set by the page; absent, nothing
+   * kehikko it happened on (`delivered` in `shared/connections.ts`). Set by the page; absent, nothing
    * is held back. A held-back receiver is told nothing and not counted, as if it did not consume it.
    */
   holds: ((from: string, to: string, extension: string, kehikko: Kehikko | null) => boolean) | null = null

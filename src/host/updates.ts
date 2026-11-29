@@ -2,9 +2,9 @@ import { decide } from './pageLog.ts'
 import { z } from 'zod'
 
 import { buildDetailsSchema, buildToldSchema, type BuildDetails, type BuildTold } from './moduleBuilds.ts'
-import type { ModuleRelease } from './moduleReleases.ts'
-import type { WorksWith } from './worksWith.ts'
-import type { AutoTold } from './autoUpdates.ts'
+import type { ModuleRelease } from '../shared/moduleReleases.ts'
+import type { WorksWith } from '../shared/worksWith.ts'
+import type { AutoTold } from '../shared/autoUpdates.ts'
 import { forgetRead } from './hostRead.ts'
 
 /**

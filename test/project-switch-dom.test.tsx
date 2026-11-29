@@ -39,11 +39,11 @@ let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Hook: typeof import('../src/app/useProjectSwitch.ts')
-let Subject: typeof import('../src/host/subject.ts')
+let Subject: typeof import('../src/shared/subject.ts')
 let Press: typeof import('../src/host/presses.ts')
 
-type Canvas = import('../src/host/canvases.ts').Canvas
-type HeldEpics = import('../src/host/projects.ts').Epics
+type Canvas = import('../src/shared/canvases.ts').Canvas
+type HeldEpics = import('../src/shared/projects.ts').Epics
 
 const realFetch = globalThis.fetch
 
@@ -55,7 +55,7 @@ beforeAll(async () => {
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
   Hook = await import('../src/app/useProjectSwitch.ts')
-  Subject = await import('../src/host/subject.ts')
+  Subject = await import('../src/shared/subject.ts')
   Press = await import('../src/host/presses.ts')
 })
 
@@ -104,10 +104,10 @@ async function mount() {
   function Page() {
     const [projectId, setProjectId] = React.useState<number | null>(1)
     const [openId, setOpenId] = React.useState<number | null>(1)
-    const [subjects, setSubjects] = React.useState<import('../src/host/subject.ts').Subjects>({})
+    const [subjects, setSubjects] = React.useState<import('../src/shared/subject.ts').Subjects>({})
     const [held, setHeld] = React.useState<HeldEpics | null>(EPICS)
     const [, setSelectedBy] = React.useState<Record<number, string | null>>({})
-    const [, setShownTo] = React.useState<import('../src/host/navigate.ts').HeldShow | null>(null)
+    const [, setShownTo] = React.useState<import('../src/shared/navigate.ts').HeldShow | null>(null)
     const [, setTrouble] = React.useState<string | null>(null)
     /* The project's epics are cleared when it changes and read again there, as `App.tsx` does. */
     const first = React.useRef(true)
@@ -125,7 +125,7 @@ async function mount() {
     const canvasesRef = React.useRef(CANVASES)
     const projectRef = React.useRef(projectId)
     projectRef.current = projectId
-    const changeSubject = (edit: import('../src/host/subject.ts').SubjectEdit) => {
+    const changeSubject = (edit: import('../src/shared/subject.ts').SubjectEdit) => {
       const id = projectRef.current
       if (id !== null) setSubjects((was) => Subject.withEdit(was, id, edit))
     }

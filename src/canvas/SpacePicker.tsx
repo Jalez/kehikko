@@ -14,8 +14,8 @@ import {
   treeKey,
   treeRows,
   typeAhead,
-} from '@/host/spaces.ts'
-import { SORT_WORDS, type PickerSort } from '@/host/pickerOrder.ts'
+} from '@/shared/spaces.ts'
+import { SORT_WORDS, type PickerSort } from '@/shared/pickerOrder.ts'
 import { loadVisits, setSort, usePickerSort, useVisits } from '@/host/pickerStore.ts'
 import {
   BUCKET_WORDS,
@@ -56,7 +56,7 @@ import { Hint } from './Hint.tsx'
  * its `epics` entry). Recent sorts each level's siblings by the later of the person's last visit and
  * the last activity by anyone, in the space or under it, and groups them under time headings.
  *
- * Every rule is in `src/host/spaces.ts` and `src/host/spaceRecency.ts`; this draws.
+ * Every rule is in `src/shared/spaces.ts` and `src/host/spaceRecency.ts`; this draws.
  */
 
 export type SpaceEditAsked =

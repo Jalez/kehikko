@@ -1,8 +1,8 @@
 import { LIMITS, dispositionSchema, partsSetResult, trackerRefreshResult, trackerSourceSchema, type Disposition, type PartsSetResult, type TrackerRefreshResult, spaceTreeSchema } from 'kehikot-module-protocol'
-import type { PartsEdit } from './parts.ts'
-import { trackerEditedSchema, trackerListingSchema, type TrackerEdit, type TrackerEdited } from './trackerSources.ts'
+import type { PartsEdit } from '../shared/parts.ts'
+import { trackerEditedSchema, trackerListingSchema, type TrackerEdit, type TrackerEdited } from '../shared/trackerSources.ts'
 import { z } from 'zod'
-import { baseBranchSchema, epicSchema, listingSchema, projectSchema, type BaseBranch, type BaseBranchSet, type Epic, type Epics, type Listing, type Located, type Project, type TrackerState } from './projects.ts'
+import { baseBranchSchema, epicSchema, listingSchema, projectSchema, type BaseBranch, type BaseBranchSet, type Epic, type Epics, type Listing, type Located, type Project, type TrackerState } from '../shared/projects.ts'
 
 /** The page's requests about projects, their spaces and what their trackers hold. The shapes are `projects.ts`. */
 
@@ -264,7 +264,7 @@ export async function retitleEpic(project: number, slug: string, title: string):
  * is the one rule about what a slug and a title may be, and its sentence is
  * what the error line shows when it refuses; a check on this side would be a second
  * copy of that rule, and the copy nobody tests against a real file is the one
- * that drifts. See `src/host/epics.ts`.
+ * that drifts. See `src/shared/epics.ts`.
  *
  * The epic comes back as the server wrote and re-read it, for the reason
  * `retitleEpic` gives. `madeDirectory` says whether `.kehikot/host/epics` had to be

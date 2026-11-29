@@ -4,7 +4,7 @@ import { createRef } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { CornerHandle, cornerHandle } from '../src/canvas/CornerHandle.tsx'
-import { FOLDED_ROWS, SQUEEZED_ROWS, mostUp, onTopOf, redrawn, topEdge, type Wished } from '../src/host/columns.ts'
+import { FOLDED_ROWS, SQUEEZED_ROWS, mostUp, onTopOf, redrawn, topEdge, type Wished } from '../src/shared/columns.ts'
 import { cornerOf } from '../src/host/corners.ts'
 
 /**

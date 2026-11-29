@@ -1,7 +1,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 
-import type { Development } from '../src/host/development.ts'
+import type { Development } from '../src/shared/development.ts'
 
 /*
  * Settings › Development, rendered: where every official module runs from is said whether Kehikko

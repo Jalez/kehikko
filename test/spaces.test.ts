@@ -12,8 +12,8 @@ import { addProject } from '../server/projects.ts'
 import { SPACES_BACKUP, editSpaces, migrateSpaces, readSpacesFile, spaceEditIn, spaceTree } from '../server/spaces.ts'
 import { parseView, serializeView } from '../server/view.ts'
 import { toWireContext } from '../src/host/context.ts'
-import { edited } from '../src/host/subject.ts'
-import { spaceHere, standIn } from '../src/host/spaces.ts'
+import { edited } from '../src/shared/subject.ts'
+import { spaceHere, standIn } from '../src/shared/spaces.ts'
 
 /**
  * Spaces (protocol 2.89.0): one tree of spaces, to any depth, in place of epic → parts.
@@ -271,7 +271,7 @@ describe('places and jumps carry a space', () => {
   })
 
   test('an agent’s jump to a deep space lands there, and staying put keeps a deep space', async () => {
-    const { planJump } = await import('../src/host/jump.ts')
+    const { planJump } = await import('../src/shared/jump.ts')
     const facts = { projects: [{ id: 1, name: 'P' }], kehikotOf: () => [], subjectOf: () => ({ epic: 'auth', parts: [] }) }
     const now = { project: 1, kehikko: null, epic: 'auth', parts: [], step: null }
     const went = planJump({ epic: 'auth', parts: ['login'], space: ['auth', 'login', 'errors'] }, now, facts)

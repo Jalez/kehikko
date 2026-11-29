@@ -7,7 +7,7 @@ import { boardsAfter, keptRows, mergeRows, notFoundAfter, readOutcome, sourcesAf
 import { detailFor, listHowFor, planRead, readAgain, WHOLE_EVERY_MS } from '../server/trackers/readPlan.ts'
 import { readSource, type ReadAt } from '../server/trackers/readSources.ts'
 import { sourceKey, type Source } from '../server/trackers/sources.ts'
-import { READS_DEFAULT, readsKey } from '../src/host/trackerReads.ts'
+import { READS_DEFAULT, readsKey } from '../src/shared/trackerReads.ts'
 
 /**
  * The phases of one tracker read, each on its own and without a tracker: what is asked of each

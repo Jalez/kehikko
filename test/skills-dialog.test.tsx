@@ -1,7 +1,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 
-import type { SkillRow } from '../src/host/skills.ts'
+import type { SkillRow } from '../src/shared/skills.ts'
 
 /*
  * The Skills window, rendered: every status in words, and Install and Update

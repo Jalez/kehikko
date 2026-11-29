@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { everyPlaced, place, unplace, type Canvas } from '@/host/canvases.ts'
+import { everyPlaced, place, unplace, type Canvas } from '@/shared/canvases.ts'
 import { chooseOpen, OPEN_KEY, readOpen, writeOpen } from '@/host/canvasesClient.ts'
 
 /**

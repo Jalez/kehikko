@@ -46,7 +46,7 @@ export interface ProjectSubject {
   /** Part ids picked out of the epic. Empty is the whole epic. */
   parts: string[]
   selection: string[]
-  /** The space when epic and parts cannot say it (deeper than a part); absent otherwise. See `src/host/spaces.ts`. */
+  /** The space when epic and parts cannot say it (deeper than a part); absent otherwise. See `src/shared/spaces.ts`. */
   space?: HeldSpace
 }
 

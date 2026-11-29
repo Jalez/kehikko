@@ -1,7 +1,7 @@
 import { veilOf } from '@/host/containerView.ts'
 import { standingOf, type Standing } from '@/host/coverFit.ts'
 import type { FooterSource } from '@/host/footerStore.ts'
-import { ONE_EPIC_AT_A_TIME } from '@/host/scope.ts'
+import { ONE_EPIC_AT_A_TIME } from '@/shared/scope.ts'
 import type { noticeOf } from '@/host/standing.ts'
 import { OWN_TILE_BOX } from '@/host/tile.ts'
 import type { ContainerProps } from './containerProps.ts'
@@ -23,7 +23,7 @@ export type ContainerBodyProps = Pick<
     name: string
     /** The header's width, for the find bar. */
     width: number | null
-    /** How the fold is drawn: 2 is the header and the footer (`host/rows.ts`). */
+    /** How the fold is drawn: 2 is the header and the footer (`shared/rows.ts`). */
     fold: 0 | 1 | 2
     /** The rows are revealed in focus mode (`host/reveal.ts`). */
     revealed: boolean
@@ -100,7 +100,7 @@ export function ContainerBody({
         document is untouched and comes back exactly as it was.
       */}
       {/* Folded to two rows: the footer under the header, each half of the folded container, and
-          still live — the page is hidden, the footer's presses still reach it (`host/rows.ts`). */}
+          still live — the page is hidden, the footer's presses still reach it (`shared/rows.ts`). */}
       {fold === 2 ? (
         <div className="container-footer-reveal min-h-0 flex-1" data-collapsed="true" data-revealed={revealed ? 'true' : undefined}>
           {/* No `onKeyboard`: the page is hidden, so the keyboard stays where the press was made. */}
@@ -162,7 +162,7 @@ export function ContainerBody({
         {/* "All epics", and a module that cannot show them: one quiet sentence
             in place of a page that would be blank or on the last epic. Opaque
             and taking the pointer, like a notice; the page is hidden beneath
-            it, not unloaded. See `host/scope.ts`. */}
+            it, not unloaded. See `shared/scope.ts`. */}
         {showing.kind === 'page' && oneEpic ? (
           <div className="bg-card pointer-events-auto absolute inset-0 flex items-center justify-center p-4">
             <p className="text-muted-foreground max-w-64 text-center text-xs text-balance">{ONE_EPIC_AT_A_TIME}</p>

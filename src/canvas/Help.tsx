@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
 import { APP_HELP_HINT, HELP_SAID, HELP_TITLE, TOUR_SAID } from '@/host/helpMenu.ts'
-import { continuable, type Onboarding } from '@/host/onboarding.ts'
+import { continuable, type Onboarding } from '@/shared/onboarding.ts'
 import { fetchOnboarding, openIntro, openTour } from '@/host/onboardingClient.ts'
 import { TOUR_STEPS } from '@/host/tour.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'

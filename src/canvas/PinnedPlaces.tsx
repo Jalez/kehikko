@@ -3,14 +3,14 @@ import { useState, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu.tsx'
-import { movedBy, movedOnto, PIN_CHORD, PINNED_SAYS } from '@/host/pinnedPlaces.ts'
+import { movedBy, movedOnto, PIN_CHORD, PINNED_SAYS } from '@/shared/pinnedPlaces.ts'
 import { Hint } from './Hint.tsx'
 import { HIT_AREA } from './Menu.tsx'
 import type { PinnedView } from './usePinnedPlaces.ts'
 
 /**
  * The pinned places, right after the breadcrumb, and the Pin button beside
- * them (`src/host/pinnedPlaces.ts` has every rule).
+ * them (`src/shared/pinnedPlaces.ts` has every rule).
  *
  * The menu lists each pin by its label — project › epic › parts · kehikko —
  * newest first unless the person put them in another order (drag a row onto

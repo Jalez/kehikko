@@ -20,7 +20,7 @@ import {
   retire,
   unreportedAfter,
   type Present,
-} from '../src/host/inbox.ts'
+} from '../src/shared/inbox.ts'
 
 /**
  * Jalez/kehikko#195: attention that outlives its reason. A dot stays yellow

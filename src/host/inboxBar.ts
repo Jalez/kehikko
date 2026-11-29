@@ -1,4 +1,4 @@
-import { STATE_WORDS, byLine, byPressing, isLive, type Entry } from './inbox.ts'
+import { STATE_WORDS, byLine, byPressing, isLive, type Entry } from '../shared/inbox.ts'
 
 /**
  * The bar's small count of what needs the person, and what pressing it, or the "Next that needs me"

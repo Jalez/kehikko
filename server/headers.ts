@@ -1,8 +1,8 @@
 import { footerItemsSchema, headerItemsSchema, sharedAddressSchema, sharedLocationSchema, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation } from 'kehikot-module-protocol'
 
-import type { Pressed, Pressing } from '../src/host/header.ts'
-import { toldIn, type Told } from '../src/host/jump.ts'
-import { ARRIVAL_WAIT_MS } from '../src/host/navigate.ts'
+import type { Pressed, Pressing } from '../src/shared/header.ts'
+import { toldIn, type Told } from '../src/shared/jump.ts'
+import { ARRIVAL_WAIT_MS } from '../src/shared/navigate.ts'
 import type { AddressOrder, JumpOrder, PressOrder } from './wake.ts'
 import { at, type RouteTable } from './routes.ts'
 
@@ -30,7 +30,7 @@ export type Came = Pressed & { told?: Told[]; ignored?: boolean }
  * `press_item` judges a press against it before anything is sent anywhere.
  *
  * The same posting carries where in a change's code somebody is pointing on
- * that kehikko (`location`, protocol 2.13.0; see `src/host/location.ts`), so
+ * that kehikko (`location`, protocol 2.13.0; see `src/shared/location.ts`), so
  * `read_canvas` can say it. The same kind of fact, the same trust: a page's
  * word, parsed with the protocol's schema, dropped when it does not parse.
  *

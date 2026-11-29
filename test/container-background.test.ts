@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { frameScheme, pageAppearance } from '@/host/appearance.ts'
+import { frameScheme, pageAppearance } from '@/shared/appearance.ts'
 import { toWireContext, whileAway, whileFrozen } from '@/host/context.ts'
 
 /**

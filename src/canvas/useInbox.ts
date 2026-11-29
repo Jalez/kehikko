@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ActivityItem } from 'kehikot-module-protocol'
 
-import { clearStored, placeOpened, storedFor, type Where } from '@/host/activity.ts'
+import { clearStored, placeOpened, storedFor, type Where } from '@/shared/activity.ts'
 import {
   REREPORT_GRACE_MS,
   applyList,
@@ -14,7 +14,7 @@ import {
   unreportedAfter,
   type Entry,
   type NoticeLine,
-} from '@/host/inbox.ts'
+} from '@/shared/inbox.ts'
 import {
   fetchInbox,
   postAct,
@@ -28,7 +28,7 @@ import {
   type Snapshot,
 } from '@/host/inboxClient.ts'
 import { unmuted } from '@/host/inboxUse.ts'
-import { MENTIONS_MODULE } from '@/host/whatsNewMentions.ts'
+import { MENTIONS_MODULE } from '@/shared/whatsNewMentions.ts'
 
 const NONE: readonly Entry[] = []
 const NO_MODULES: ReadonlySet<string> = new Set()

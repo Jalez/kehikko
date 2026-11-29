@@ -12,7 +12,7 @@ import { call, mcp, type Door, type Sighting } from '../server/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { addProject } from '../server/projects.ts'
 import { Wakes, type News } from '../server/wake.ts'
-import { offerOfCreate, slugFrom } from '../src/host/epics.ts'
+import { offerOfCreate, slugFrom } from '../src/shared/epics.ts'
 
 /*
  * Making an epic — from the page, from the door, and the rule that both are

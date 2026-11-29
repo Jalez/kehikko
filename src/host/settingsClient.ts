@@ -1,14 +1,14 @@
 import { AGENT_SETUP_KEYS } from 'kehikot-module-protocol'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { SettingsAnswer, SettingsSection } from './agentSettings.ts'
+import type { SettingsAnswer, SettingsSection } from '../shared/agentSettings.ts'
 import { openSettings } from './openSettings.ts'
-import type { Appearance, AppearancePatch } from './appearance.ts'
+import type { Appearance, AppearancePatch } from '../shared/appearance.ts'
 import { adoptAppearance } from './appearanceStore.ts'
 import { forgetRead, hostRead, keepRead } from './hostRead.ts'
 import { adoptSorts, adoptVisits } from './pickerStore.ts'
 import { notAnswering } from './reachable.ts'
-import type { NoticeEvent, NoticeScope } from './trackerNotices.ts'
+import type { NoticeEvent, NoticeScope } from '../shared/trackerNotices.ts'
 
 /**
  * How the page reads and changes the host's settings (`/host/settings`), shared by

@@ -10,7 +10,7 @@ import { githubAdapter, NEEDS_PROJECT_SCOPE, SCOPE_RECHECK_MS } from '../server/
 import { gitlabAdapter } from '../server/trackers/gitlab.ts'
 import { Trackers } from '../server/trackers/reading.ts'
 import type { Source } from '../server/trackers/sources.ts'
-import { listingText } from '../src/host/trackerSources.ts'
+import { listingText } from '../src/shared/trackerSources.ts'
 
 /**
  * Board columns: where each issue and change stands on the project's own

@@ -34,16 +34,17 @@ if (!inChild) {
   }, 60_000)
 }
 
-type Part = import('../src/host/parts.ts').Part
+type Part = import('../src/shared/parts.ts').Part
 
 let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Parts: typeof import('../src/canvas/Parts.tsx').Parts
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
-let partsOnWire: typeof import('../src/host/parts.ts').partsOnWire
-let edited: typeof import('../src/host/parts.ts').edited
-let subject: typeof import('../src/host/subject.ts')
+let partsOnWire: typeof import('../src/shared/parts.ts').partsOnWire
+let edited: typeof import('../src/shared/parts.ts').edited
+let subject: typeof import('../src/shared/subject.ts')
+let subjectClient: typeof import('../src/host/subjectClient.ts')
 
 /** Every write to the server: the body of each `PATCH /host/subject`. */
 let written: { parts?: string[] }[] = []
@@ -65,8 +66,9 @@ beforeAll(async () => {
   ;({ createRoot } = await import('react-dom/client'))
   ;({ Parts } = await import('../src/canvas/Parts.tsx'))
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
-  ;({ partsOnWire, edited } = await import('../src/host/parts.ts'))
-  subject = await import('../src/host/subject.ts')
+  ;({ partsOnWire, edited } = await import('../src/shared/parts.ts'))
+  subject = await import('../src/shared/subject.ts')
+  subjectClient = await import('../src/host/subjectClient.ts')
 })
 
 afterAll(async () => {
@@ -121,7 +123,7 @@ async function open(stored: string[], from: readonly Part[] = parts, editable = 
           onPick={(ids) => {
             picks.push(ids)
             setSubjects((was) => subject.withEdit(was, PROJECT, { parts: ids }))
-            void subject.editSubject(PROJECT, { parts: ids })
+            void subjectClient.editSubject(PROJECT, { parts: ids })
           }}
           onEdit={
             editable

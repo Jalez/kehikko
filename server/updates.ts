@@ -11,7 +11,7 @@ import { because } from './traffic.ts'
 import { adoptedReadyBuilt, buildBun, markInstalled, type Built } from './moduleBuilds.ts'
 import { bundleRelease, isBundle } from './moduleBundles.ts'
 import { readBundleInfo } from 'kehikot-module-protocol/bundle'
-import { releasesNewestFirst } from '../src/host/moduleReleases.ts'
+import { releasesNewestFirst } from '../src/shared/moduleReleases.ts'
 
 /**
  * Whether the programs this host runs are behind what is on GitHub, and

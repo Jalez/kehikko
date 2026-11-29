@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { shownFor, handedSaid } from '../src/host/agentHandoff.ts'
-import { place, type Placement } from '../src/host/canvases.ts'
+import { place, type Placement } from '../src/shared/canvases.ts'
 
 /** Handing something to an agent, the page's half: its container is on the kehikko and open. */
 

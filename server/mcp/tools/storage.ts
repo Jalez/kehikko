@@ -1,4 +1,4 @@
-import { storageText } from '../../../src/host/storage.ts'
+import { storageText } from '../../../src/shared/storage.ts'
 import { doorTool } from '../tool.ts'
 
 export const storage = doorTool({

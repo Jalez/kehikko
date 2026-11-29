@@ -7,7 +7,7 @@ import { z } from 'zod'
 import type { Canvas, Subject } from './canvases.ts'
 import { hostPath } from './hostData.ts'
 import { makeUnderRoot } from './projectRoot.ts'
-import { partIdsIn } from '../src/host/parts.ts'
+import { partIdsIn } from '../src/shared/parts.ts'
 
 /**
  * A person's own view of a project: `<project>/.kehikot/host/view.json`.

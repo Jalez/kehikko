@@ -2,7 +2,7 @@
 import { readRegistrations } from '../server/registrations.ts'
 import { sourceOf } from '../server/source.ts'
 import { systemProcesses } from '../server/takeover.ts'
-import { offMain, branchWord } from '../src/host/source.ts'
+import { offMain, branchWord } from '../src/shared/source.ts'
 
 const { registrations } = await readRegistrations()
 for (const r of registrations) {

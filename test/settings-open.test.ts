@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { settingsDeclarationSchema } from 'kehikot-module-protocol'
 
 import { makeAsk, type CanvasControls } from '@/host/ask.ts'
-import { ANSWERED_BY_THE_VIEW } from '@/host/division.ts'
-import { SETTINGS_OPEN_SAYS, settingsOpenAsked } from '@/host/moduleSettings.ts'
+import { ANSWERED_BY_THE_VIEW } from '@/shared/division.ts'
+import { SETTINGS_OPEN_SAYS, settingsOpenAsked } from '@/shared/moduleSettings.ts'
 
 /**
  * A module's page opening its own settings at one setting (protocol 2.90.0, `settings.open`): the

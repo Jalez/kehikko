@@ -68,7 +68,7 @@ import {
 import { moduleIconParts, type LUCIDE_MODULE_ICONS, type ModuleIcon as IconKey } from 'kehikot-module-protocol'
 import { useSyncExternalStore } from 'react'
 
-import { initialOf, moduleIconFor } from '../host/moduleIcon.ts'
+import { initialOf, moduleIconFor } from '../shared/moduleIcon.ts'
 import { BRAND_MARKS } from './brandMarks.ts'
 import { KehikkoMark } from './Mark.tsx'
 

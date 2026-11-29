@@ -10,7 +10,7 @@ import { answer } from '../server/answers.ts'
 import { createEpic, deleteEpic, listEpics, readEpic, readSteps, readStepsSaid, retitleEpic } from '../server/holdings.ts'
 import { epicsDir } from '../server/hostData.ts'
 import { allEpicRefs, epicRefs, refsInEpic } from '../server/trackers/reading.ts'
-import { partsOf } from '../src/host/parts.ts'
+import { partsOf } from '../src/shared/parts.ts'
 
 /**
  * One reader.

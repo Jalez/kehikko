@@ -16,7 +16,7 @@ import type { Adapter, Wanted } from '../server/trackers/common.ts'
 import { epicsByRef, Trackers } from '../server/trackers/reading.ts'
 import type { Source } from '../server/trackers/sources.ts'
 import { outsideHow, planGo } from '../src/host/goToPlace.ts'
-import { isLive } from '../src/host/inbox.ts'
+import { isLive } from '../src/shared/inbox.ts'
 import {
   DEFAULT_NOTICES,
   factsOf,
@@ -29,7 +29,7 @@ import {
   TRACKER_NOTICES_MODULE,
   notInAnEpic,
   type Seen,
-} from '../src/host/trackerNotices.ts'
+} from '../src/shared/trackerNotices.ts'
 
 /**
  * Tracker notices: what happened on the person's issues and changes between

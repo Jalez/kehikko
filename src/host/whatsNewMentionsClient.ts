@@ -1,4 +1,4 @@
-import type { Release } from './whatsNewMentions.ts'
+import type { Release } from '../shared/whatsNewMentions.ts'
 
 /** The page's request about mentions in release notes. The rules are `whatsNewMentions.ts`. */
 

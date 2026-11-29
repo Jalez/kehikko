@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 import { INBOX_NEXT_MS, PERSON_METHODS, SERVER_METHODS, serverAskSchema } from 'kehikot-module-protocol'
 
-import { answeredFor, ANSWERED_BY_THE_SERVER, ANSWERED_BY_THE_VIEW } from '../src/host/division.ts'
+import { answeredFor, ANSWERED_BY_THE_SERVER, ANSWERED_BY_THE_VIEW } from '../src/shared/division.ts'
 import { makeAsk, type CanvasControls } from '../src/host/ask.ts'
 import { DOOR_SAYS, answerInbox, readOf, type InboxDoor } from '../src/host/inboxDoor.ts'
 import { addWords, chordGoes, countLook, inboxModuleOf, needingCount, pressGoes, topItems } from '../src/host/inboxBar.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
 import { inboxColourChange, readInboxColour, writeInboxColour, INBOX_COLOUR_DEFAULT } from '../server/inboxCount.ts'
 import { Database } from 'bun:sqlite'
-import type { Entry } from '../src/host/inbox.ts'
+import type { Entry } from '../src/shared/inbox.ts'
 
 /**
  * The Inbox moved into a module (protocol 2.79.0): the host keeps the record and the bar's small

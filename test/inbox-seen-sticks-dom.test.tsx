@@ -46,7 +46,7 @@ let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let useInbox: typeof import('../src/canvas/useInbox.ts').useInbox
-let isSeen: typeof import('../src/host/inbox.ts').isSeen
+let isSeen: typeof import('../src/shared/inbox.ts').isSeen
 
 beforeAll(async () => {
   if (!inChild) return
@@ -56,7 +56,7 @@ beforeAll(async () => {
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
   ;({ useInbox } = await import('../src/canvas/useInbox.ts'))
-  ;({ isSeen } = await import('../src/host/inbox.ts'))
+  ;({ isSeen } = await import('../src/shared/inbox.ts'))
 })
 
 afterAll(async () => {

@@ -216,7 +216,7 @@ export const SCOPE_ORDER: readonly ModuleScope[] = MODULE_SCOPES
  * Both halves of keeping read this one rule: the host's process policy (a
  * module kept is NEEDED and never stopped, `wanted` in `server/lifecycle.ts`)
  * and the page's (its page stays loaded, hidden and inert, not counted
- * against `KEPT_KEHIKOT`: `framesKept` in `host/canvases.ts`). It is let go
+ * against `KEPT_KEHIKOT`: `framesKept` in `shared/canvases.ts`). It is let go
  * when the container is removed, its scope changes or the app quits.
  *
  * A container whose module has not been read since the host started keeps

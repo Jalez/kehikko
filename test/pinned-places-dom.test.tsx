@@ -30,9 +30,9 @@ if (!inChild) {
   }, 60_000)
 }
 
-type PinnedPlace = import('../src/host/pinnedPlaces.ts').PinnedPlace
-type PinTarget = import('../src/host/pinnedPlaces.ts').PinTarget
-type Place = import('../src/host/jump.ts').Place
+type PinnedPlace = import('../src/shared/pinnedPlaces.ts').PinnedPlace
+type PinTarget = import('../src/shared/pinnedPlaces.ts').PinTarget
+type Place = import('../src/shared/jump.ts').Place
 
 let React: typeof import('react')
 let act: typeof import('react').act

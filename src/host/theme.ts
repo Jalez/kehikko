@@ -1,6 +1,6 @@
 import { THEME_PARAM } from 'kehikot-module-protocol'
 
-import type { Theme } from './appearance.ts'
+import type { Theme } from '../shared/appearance.ts'
 
 /**
  * Light or dark, and where that fact lives.

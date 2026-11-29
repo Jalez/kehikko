@@ -12,8 +12,8 @@ import {
   tops,
   wishing,
   type Wished,
-} from '../src/host/columns.ts'
-import { CANVAS_ROWS } from '../src/host/fit.ts'
+} from '../src/shared/columns.ts'
+import { CANVAS_ROWS } from '../src/shared/fit.ts'
 
 /**
  * A column is a fixed height budget, and growing a container spends it.

@@ -2,9 +2,9 @@ import { helpFor } from '@/host/moduleHelp.ts'
 import { introFor } from '@/host/moduleIntro.ts'
 
 import { restartable } from '@/host/restartModule.ts'
-import { NO_HEADER, type Pressed } from '@/host/header.ts'
+import { NO_HEADER, type Pressed } from '@/shared/header.ts'
 import { revealModeOf } from 'kehikot-module-protocol'
-import { NO_FOOTER, footerRowDrawn } from '@/host/footer.ts'
+import { NO_FOOTER, footerRowDrawn } from '@/shared/footer.ts'
 import { fixedFooter } from '@/host/footerStore.ts'
 import { focusHandlers, revealHandlers, useRevealed } from '@/host/reveal.ts'
 import { standingRows, useStandingPress } from './Standing.tsx'
@@ -14,9 +14,9 @@ import { controlsOf, type ControlParts } from './HeaderControls.tsx'
 import { useFeedback } from './Feedback.tsx'
 import { layoutOf, modeFor, pinsFor } from '@/host/headerOffer.ts'
 import { noticeOf } from '@/host/standing.ts'
-import { foldDrawn, rowsHide, type ShowRows } from '@/host/rows.ts'
+import { foldDrawn, rowsHide, type ShowRows } from '@/shared/rows.ts'
 import { useSyncExternalStore } from 'react'
-import { releaseShown } from '@/host/source.ts'
+import { releaseShown } from '@/shared/source.ts'
 import { versionLabel } from '@/host/versions.ts'
 import { drawsOwnTile } from '@/host/tile.ts'
 import { headerContent } from '@/host/containerView.ts'
@@ -149,7 +149,7 @@ export function Container({
   const mode: ShowRows = rowsMode ?? (reveals ? 'hover' : 'always')
   const revealed = useRevealed(reveals, presence.id, mode)
   /* Whether the module's footer can be drawn at all, and then how the fold is drawn: two rows only
-     when that was chosen and there is a footer to draw (`host/rows.ts`). */
+     when that was chosen and there is a footer to draw (`shared/rows.ts`). */
   const source = footerSource ?? fixedFooter(footer)
   const declaredFooter = useSyncExternalStore(source.subscribe, () => source.get().length > 0)
   const footerDrawn = footerRowDrawn(declaredFooter, showing.kind === 'page' && !oneEpic, false)
@@ -282,7 +282,7 @@ export function Container({
          `host/reveal.ts`). */
       data-reveal={revealModeOf(presence.module) === 'over' ? 'over' : undefined}
       /* Whether this container's rows hide until revealed — on hover, click or long press, as
-         Settings › Appearance says (`host/appearance.ts`); the `[data-rows='hide']` rules in `index.css`. */
+         Settings › Appearance says (`shared/appearance.ts`); the `[data-rows='hide']` rules in `index.css`. */
       data-rows={rowsHide(mode) ? 'hide' : undefined}
       data-rows-mode={mode}
       data-fold={fold || undefined}

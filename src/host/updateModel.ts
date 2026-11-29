@@ -1,7 +1,7 @@
 import type { AppUpdateStatus } from './appUpdate.ts'
-import { waitSaid, type AutoWait } from './autoUpdates.ts'
+import { waitSaid, type AutoWait } from '../shared/autoUpdates.ts'
 import { fromSourceSaid, preparingSaid, type BuildTold } from './moduleBuilds.ts'
-import { releaseSaid, releaseVersion, type ModuleRelease } from './moduleReleases.ts'
+import { releaseSaid, releaseVersion, type ModuleRelease } from '../shared/moduleReleases.ts'
 import { hasUpdate, isCheckout, runsReleases, type Outcome, type Phase, type PinCount, type Preview, type Reading } from './updates.ts'
 
 /**

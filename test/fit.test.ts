@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { CANVAS_ROWS, finer, FLOOR_ROW, NOMINAL_ROW, roomBelow, ROWS_BEFORE, rowHeightFor, rowsHolding } from '../src/host/fit.ts'
+import { CANVAS_ROWS, finer, FLOOR_ROW, NOMINAL_ROW, roomBelow, ROWS_BEFORE, rowHeightFor, rowsHolding } from '../src/shared/fit.ts'
 
 /**
  * A canvas is twelve columns wide and fifty-six rows tall, and both of those

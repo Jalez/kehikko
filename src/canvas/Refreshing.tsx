@@ -37,7 +37,7 @@ import { Hint } from './Hint.tsx'
  * is loaded once and shown wherever it is asked for, so a module holding the
  * setting would give every container of itself the same one. The host stores it
  * per container, beside the filter choice, for exactly the reasons in the essay
- * on `refreshEvery` in `host/canvases.ts`.
+ * on `refreshEvery` in `shared/canvases.ts`.
  *
  * ## The freshness line is the MODULE's sentence, formatted here
  *

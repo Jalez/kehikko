@@ -1,5 +1,5 @@
 import { forgetAdoptions } from './adoptClient.ts'
-import { kehikkoLinkOf, kehikkoSettingsAnswerSchema, type KehikkoSection, type KehikkoSettingsAnswer, type KehikkoSettingsLink } from './kehikkoSettings.ts'
+import { kehikkoLinkOf, kehikkoSettingsAnswerSchema, type KehikkoSection, type KehikkoSettingsAnswer, type KehikkoSettingsLink } from '../shared/kehikkoSettings.ts'
 
 /** The page's requests about a kehikko's settings, and opening them. The rules are `kehikkoSettings.ts`. */
 

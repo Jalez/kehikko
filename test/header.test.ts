@@ -2,12 +2,12 @@ import { describe, expect, test } from 'bun:test'
 import { headerItemsSchema, pressRefusal } from 'kehikot-module-protocol'
 
 import { fetchCanvases } from '../src/host/canvasesClient.ts'
-import { agentPressable, agentRefusal, agentStanding, declared, focusAfter, headerPosting, INLINE_OPTIONS, menusOf, nested, NO_HEADER, NO_HEADERS, NOTHING_POSTED, notStanding, pressing, staysOpen, withdrawn, type Pressing } from '../src/host/header.ts'
+import { agentPressable, agentRefusal, agentStanding, declared, focusAfter, headerPosting, INLINE_OPTIONS, menusOf, nested, NO_HEADER, NO_HEADERS, NOTHING_POSTED, notStanding, pressing, staysOpen, withdrawn, type Pressing } from '../src/shared/header.ts'
 import { focusIsInModule } from '../src/host/headerFocus.ts'
 
 /*
  * What each module last declared for its container's menus, as the page holds
- * it until the menus are drawn. See `src/host/header.ts`.
+ * it until the menus are drawn. See `src/shared/header.ts`.
  */
 
 const paper = headerItemsSchema.parse([
@@ -256,12 +256,12 @@ describe('pinned runs (protocol 1.6.0)', () => {
   ])
 
   test('the first four pinned runs, in declaration order; a pin on another kind is nothing', async () => {
-    const { pinnedOf } = await import('../src/host/header.ts')
+    const { pinnedOf } = await import('../src/shared/header.ts')
     expect(pinnedOf(items).map((item) => item.id)).toEqual(['a', 'c', 'd', 'e'])
   })
 
   test('a pinned run is still in the Run menu', async () => {
-    const { menusOf } = await import('../src/host/header.ts')
+    const { menusOf } = await import('../src/shared/header.ts')
     const run = menusOf(items).find((menu) => menu.menu === 'run')!
     expect(run.groups.flatMap((group) => group.items.map((item) => item.id))).toEqual(['a', 'b', 'c', 'd', 'e', 'f'])
   })

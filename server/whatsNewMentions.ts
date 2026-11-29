@@ -1,7 +1,7 @@
 import type { ActivityItem } from 'kehikot-module-protocol'
 
-import { isDismissed, isOpen, isSeen, type Entry } from '../src/host/inbox.ts'
-import { isRelease } from '../src/host/moduleReleases.ts'
+import { isDismissed, isOpen, isSeen, type Entry } from '../src/shared/inbox.ts'
+import { isRelease } from '../src/shared/moduleReleases.ts'
 import {
   MENTIONS_BY,
   MENTIONS_MODULE,
@@ -10,11 +10,11 @@ import {
   mentionItem,
   mentionsIn,
   type Release,
-} from '../src/host/whatsNewMentions.ts'
+} from '../src/shared/whatsNewMentions.ts'
 import type { Inbox } from './inbox.ts'
 
 /**
- * "You're mentioned in What's new", kept (`src/host/whatsNewMentions.ts` has the
+ * "You're mentioned in What's new", kept (`src/shared/whatsNewMentions.ts` has the
  * rules and the words).
  *
  * The page names the releases the person gets (`POST /host/whats-new/mentions`,

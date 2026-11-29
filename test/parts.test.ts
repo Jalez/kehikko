@@ -20,7 +20,7 @@ import { PORTABLE_CANVAS_FIELDS, PERSONAL_SUBJECT_FIELDS, keep, kehikotFile, par
 import { parseView, serializeView, viewFile } from '../server/view.ts'
 import { addProject, type Project } from '../server/projects.ts'
 import { toWireContext, whileFrozen } from '../src/host/context.ts'
-import { epicSchema } from '../src/host/projects.ts'
+import { epicSchema } from '../src/shared/projects.ts'
 import {
   focusSaid,
   partIdsIn,
@@ -32,8 +32,8 @@ import {
   toggled,
   alone,
   type Part,
-} from '../src/host/parts.ts'
-import { edited, subjectsSchema, NOTHING } from '../src/host/subject.ts'
+} from '../src/shared/parts.ts'
+import { edited, subjectsSchema, NOTHING } from '../src/shared/subject.ts'
 
 /**
  * The parts of an epic, and the ones a project is pointed at.

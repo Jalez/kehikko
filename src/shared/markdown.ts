@@ -260,7 +260,7 @@ export function whatsNew(body: string): string {
 
 /**
  * Whether a paragraph's text is wholly one of the sentences `worksWithSaid`
- * (`host/worksWith.ts`) writes: "Works with Kehikot 0.1.65 and later.", "Works
+ * (`shared/worksWith.ts`) writes: "Works with Kehikot 0.1.65 and later.", "Works
  * with Kehikot 0.1.15 to 0.1.21 (not 0.1.22 and later).", "Needs a Kehikot
  * newer than 0.1.41." — and the older spellings that still said the protocol, which releases
  * already published carry. A dialog that draws that

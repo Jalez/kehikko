@@ -19,8 +19,8 @@ import {
   footerWithdrawn,
   fieldKey,
   fieldShows,
-} from '../src/host/footer.ts'
-import type { Pressing } from '../src/host/header.ts'
+} from '../src/shared/footer.ts'
+import type { Pressing } from '../src/shared/header.ts'
 import { Headers } from '../server/headers.ts'
 
 /*

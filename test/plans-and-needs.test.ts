@@ -12,7 +12,7 @@ import { epicRefs } from '../server/trackers/reading.ts'
 import { planOfJourney } from 'kehikot-module-protocol'
 import { modulesOn, type ModuleAbout } from '../server/placeRoutes.ts'
 import { serverAskDesk, type ServerAskDeps } from '../server/serverAsk.ts'
-import { asRead, builtBefore221, loadsSkillsHere, providesHere, skillLoaders } from '../src/host/providers.ts'
+import { asRead, builtBefore221, loadsSkillsHere, providesHere, skillLoaders } from '../src/shared/providers.ts'
 
 /**
  * Protocol 2.21.0, the host's half:
@@ -20,7 +20,7 @@ import { asRead, builtBefore221, loadsSkillsHere, providesHere, skillLoaders } f
  *  - an epic's steps are the union of every module that publishes a plan (`steps.json`), with
  *    Journeys' old file read as one more provider until Journeys publishes (`server/plans.ts`);
  *  - a skill's needs are matched against what the modules on the kehikko provide, say or ask for,
- *    and kehikko-bound skills go only to a module that loads skills (`src/host/providers.ts`);
+ *    and kehikko-bound skills go only to a module that loads skills (`src/shared/providers.ts`);
  *  - a module's server reads epics, steps, parts and dispositions with no page open, held to the
  *    same capability as its page (`/host/server-ask`).
  */

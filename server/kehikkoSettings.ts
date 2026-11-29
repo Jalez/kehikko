@@ -1,9 +1,9 @@
 import type { Database } from 'bun:sqlite'
 
-import { NO_SETTINGS, takesPlaceNews, type KehikkoSettings } from '../src/host/kehikkoSettings.ts'
+import { NO_SETTINGS, takesPlaceNews, type KehikkoSettings } from '../src/shared/kehikkoSettings.ts'
 
 /**
- * A kehikko's own settings (`src/host/kehikkoSettings.ts`): today, which agent module is the
+ * A kehikko's own settings (`src/shared/kehikkoSettings.ts`): today, which agent module is the
  * primary one, and whether the person put that choice off.
  *
  * ## Where they live, and why there

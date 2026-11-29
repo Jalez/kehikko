@@ -6,10 +6,10 @@ import { Dialog } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Label } from '@/components/ui/label.tsx'
-import { availability, availabilitySaid, toInstall, type Available, type Layout, type OfficialEntry, type Shelves } from '@/host/layouts.ts'
+import { availability, availabilitySaid, toInstall, type Available, type Layout, type OfficialEntry, type Shelves } from '@/shared/layouts.ts'
 import { fetchLayouts, saveLayout } from '@/host/layoutsClient.ts'
-import type { LayoutsMode } from '@/host/onboarding.ts'
-import { TAKE_DEFAULT, type CopyTake, type ElsewhereKehikko, type ElsewhereProject } from '@/host/fromProject.ts'
+import type { LayoutsMode } from '@/shared/onboarding.ts'
+import { TAKE_DEFAULT, type CopyTake, type ElsewhereKehikko, type ElsewhereProject } from '@/shared/fromProject.ts'
 import { fetchElsewhere } from '@/host/fromProjectClient.ts'
 import { FromProject } from './FromProject.tsx'
 import { LayoutPreview } from './LayoutPreview.tsx'
@@ -19,7 +19,7 @@ import { ModuleIcon, setListedIcons } from './ModuleIcon.tsx'
  * Starting a kehikko from a suggested layout, and saving one as a layout.
  *
  * The rules — which layouts there are, what "will install" means — are
- * `src/host/layouts.ts`; this file only draws them. Nothing is installed by
+ * `src/shared/layouts.ts`; this file only draws them. Nothing is installed by
  * choosing a card: a layout naming a module on the official list that is not
  * here says "will install Review", and the press on Create asks once more,
  * naming every module and where it comes from, before the existing install
@@ -91,7 +91,7 @@ interface PickerProps {
   load?: (project: number | null) => Promise<Shelves>
   loadOfficial?: () => Promise<OfficialEntry[]>
   /**
-   * Make the kehikko from one of another project's ("From another project", `src/host/fromProject.ts`).
+   * Make the kehikko from one of another project's ("From another project", `src/shared/fromProject.ts`).
    * Resolves to a refusal or null. Absent, the dialog offers templates only.
    */
   onCopy?(from: ElsewhereKehikko, name: string, take: CopyTake): Promise<string | null>

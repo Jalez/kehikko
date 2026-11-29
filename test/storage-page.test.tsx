@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { StorageBody } from '../src/canvas/Storage.tsx'
-import type { StorageReport, Tally } from '../src/host/storage.ts'
+import type { StorageReport, Tally } from '../src/shared/storage.ts'
 
 /**
  * The Storage view drawn (`src/canvas/Storage.tsx`): totals per module across

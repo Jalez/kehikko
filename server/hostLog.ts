@@ -1,7 +1,7 @@
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readSync, renameSync, rmSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 
-import { areaOfMessage, errorText, formatArgs, formatLine, redact, type LogLevel } from '../src/host/logLine.ts'
+import { areaOfMessage, errorText, formatArgs, formatLine, redact, type LogLevel } from '../src/shared/logLine.ts'
 import { hostLogFile } from './machineDirs.ts'
 
 /**
@@ -12,7 +12,7 @@ import { hostLogFile } from './machineDirs.ts'
  * problem seen in the app could not be traced afterwards. Now everything this
  * process says on its `console`, every uncaught error and rejection, and one
  * line at every start (versions, pid, port) go to this file too, one line each
- * in the shape `src/host/logLine.ts` spells.
+ * in the shape `src/shared/logLine.ts` spells.
  *
  * ## Bounded
  *

@@ -250,7 +250,7 @@ export interface Seen {
   /**
    * Comments by automated accounts on it that tracker news to agents has not told yet: held back
    * while no report with people's news goes out to its space, and said in the next one that does
-   * (`src/host/trackerNews.ts`). Absent: none waiting.
+   * (`src/shared/trackerNews.ts`). Absent: none waiting.
    */
   quiet?: QuietBot[]
 }

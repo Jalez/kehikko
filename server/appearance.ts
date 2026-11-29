@@ -1,9 +1,9 @@
 import type { Database } from 'bun:sqlite'
 
-import { appearanceIn, type Appearance, type AppearanceAnswer } from '../src/host/appearance.ts'
+import { appearanceIn, type Appearance, type AppearanceAnswer } from '../src/shared/appearance.ts'
 
 /**
- * Settings › Appearance (`src/host/appearance.ts`): when every container's
+ * Settings › Appearance (`src/shared/appearance.ts`): when every container's
  * header and footer show, how far a fold goes, the theme, the containers'
  * borders and background. The person's, on this machine: one row of
  * `settings` in `frame.sqlite`, changed only through `POST /host/settings`

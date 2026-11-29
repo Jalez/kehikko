@@ -20,7 +20,7 @@ import {
 import type { Lifecycle } from './lifecycle.ts'
 import type { Registration } from './registrations.ts'
 import { formerRegistration } from './formerName.ts'
-import { moduleIconFor } from '../src/host/moduleIcon.ts'
+import { moduleIconFor } from '../src/shared/moduleIcon.ts'
 
 /**
  * Ask each registered program what it is, and decide whether it can be
@@ -208,7 +208,7 @@ export interface FramedModule {
   /** Absolute, on the module's own origin, ready to be a frame's `src`. */
   entry: string
   /**
-   * The module's stable frame address on this host (`src/host/moduleAddress.ts`), when the host
+   * The module's stable frame address on this host (`src/shared/moduleAddress.ts`), when the host
    * gives it one. Never set here: `server.ts` adds it to the page's view. The page frames the
    * module there, on `entry`'s path, once its self-check reached the host at such an address.
    */

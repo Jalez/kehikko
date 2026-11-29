@@ -1,8 +1,8 @@
 import type { ActivityItem } from 'kehikot-module-protocol'
 
 import { hostRead } from './hostRead.ts'
-import type { Entry, LogRow, NoticeLine, Scope } from './inbox.ts'
-import type { NoticeLink } from './trackerNotices.ts'
+import type { Entry, LogRow, NoticeLine, Scope } from '../shared/inbox.ts'
+import type { NoticeLink } from '../shared/trackerNotices.ts'
 
 /**
  * The page's side of the Inbox routes (`server/inboxRoutes.ts`). Every call

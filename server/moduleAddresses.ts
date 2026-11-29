@@ -1,4 +1,4 @@
-import { ADDRESS_CHECK_LABEL, ADDRESS_CHECK_PATH, frameOriginFor, machineBaseFor, MODULE_HOST_SUFFIX } from '../src/host/moduleAddress.ts'
+import { ADDRESS_CHECK_LABEL, ADDRESS_CHECK_PATH, frameOriginFor, machineBaseFor, MODULE_HOST_SUFFIX } from '../src/shared/moduleAddress.ts'
 
 /**
  * Whether modules are reached at stable addresses on this host (`moduleProxy.ts`), and whether a

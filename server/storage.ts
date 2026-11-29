@@ -14,7 +14,7 @@ import {
   type Sized,
   type StorageReport,
   type Tally,
-} from '../src/host/storage.ts'
+} from '../src/shared/storage.ts'
 import { HOST_ID } from './kehikot.ts'
 import { readRecord } from './sharedFiles.ts'
 import {
@@ -31,7 +31,7 @@ import {
 /**
  * The storage overview: how much room every module's data takes in every
  * project this host knows, and how much the host's own machine-level data
- * takes. Shapes and words are in `src/host/storage.ts`.
+ * takes. Shapes and words are in `src/shared/storage.ts`.
  *
  * ## Read-only, and bounded
  *

@@ -15,7 +15,7 @@ import { useEffect } from 'react'
  * container's menus alike — rather than each menu hearing the blur itself.
  */
 
-/** Whether the keyboard has left this document for a module's page: the active element is the frame that holds it. The same fact `focusIsInModule` in `host/header.ts` answers for the header's rules. */
+/** Whether the keyboard has left this document for a module's page: the active element is the frame that holds it. The same fact `focusIsInModule` in `host/headerFocus.ts` answers for the header's rules. */
 export function focusIsInFrame(doc: Document): boolean {
   return doc.activeElement?.tagName === 'IFRAME'
 }
@@ -44,7 +44,7 @@ export function blurWentToFrame(event: Event, doc: Document): boolean {
  * The menu hands focus back to its trigger as it closes, which is wrong here:
  * the keyboard is in the page just clicked, and is not pulled back out of it.
  * The content wrappers prevent that return the same way (`focusIsInFrame` at
- * `onCloseAutoFocus`), as `focusAfter` in `host/header.ts` rules for the
+ * `onCloseAutoFocus`), as `focusAfter` in `shared/header.ts` rules for the
  * header's menus.
  */
 export function useCloseOnFrameBlur(open: boolean, close: () => void): void {

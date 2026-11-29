@@ -1,14 +1,14 @@
 import type { ActivityState } from 'kehikot-module-protocol'
 
 import { cn } from '@/lib/utils'
-import { markWords } from '@/host/activity.ts'
+import { markWords } from '@/shared/activity.ts'
 import { Hint } from './Hint.tsx'
 
 /**
  * What the modules are doing, drawn as small dots on what already exists —
  * the container's header, an epic's row, a part's row, a kehikko's row — and
  * as ONE control in the bar that opens the Inbox (`Inbox.tsx`). No standing
- * row anywhere; see `host/activity.ts` and `host/inbox.ts`.
+ * row anywhere; see `shared/activity.ts` and `shared/inbox.ts`.
  *
  * Yellow is "needs you", green is "finished and not yet seen", grey is
  * "working". A working dot pulses only where the person has not asked for

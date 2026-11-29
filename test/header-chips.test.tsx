@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { BranchMark } from '../src/canvas/Branch.tsx'
 import { VersionPicker } from '../src/canvas/Versions.tsx'
 import { TooltipProvider } from '../src/components/ui/tooltip.tsx'
-import type { Source } from '../src/host/source.ts'
+import type { Source } from '../src/shared/source.ts'
 
 /**
  * The version and the branch sit side by side in a container's header, and a

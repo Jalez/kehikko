@@ -7,8 +7,8 @@ import { join, relative } from 'node:path'
 
 import { developmentDesk, folderRefused, lookForCheckouts, pointRegistrationAt, readDevelopment, restoreRegistration, type Moved } from '../server/development.ts'
 import type { Official } from '../server/official.ts'
-import { drifted, pathSaid, runsSaid, showsRuns, startedOnSaid, summaryLines, summarySaid, SUMMARY_LINE_MAX } from '../src/host/development.ts'
-import { noticeEntry } from '../src/host/inbox.ts'
+import { drifted, pathSaid, runsSaid, showsRuns, startedOnSaid, summaryLines, summarySaid, SUMMARY_LINE_MAX } from '../src/shared/development.ts'
+import { noticeEntry } from '../src/shared/inbox.ts'
 
 const entry = (name: string, port: number): Official =>
   ({ id: `kehikot.${name}`, name: name[0]!.toUpperCase() + name.slice(1), repo: `Jalez/kehikko-${name}`, port, summary: `${name}.`, tags: [] }) as Official

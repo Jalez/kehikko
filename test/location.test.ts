@@ -7,8 +7,8 @@ import type { CodeLocation, SharedLocation } from 'kehikot-module-protocol'
 
 import { makeAsk, type CanvasControls } from '@/host/ask.ts'
 import { toWireContext } from '@/host/context.ts'
-import { ANSWERED_BY_THE_VIEW, answeredFor } from '@/host/division.ts'
-import { hold } from '@/host/grants.ts'
+import { ANSWERED_BY_THE_VIEW, answeredFor } from '@/shared/division.ts'
+import { hold } from '@/shared/grants.ts'
 import {
   LOCATIONS_KEY,
   NO_LOCATIONS,
@@ -19,7 +19,7 @@ import {
   stillStanding,
   writeLocations,
   type Locations,
-} from '@/host/location.ts'
+} from '@/shared/location.ts'
 import { createCanvas, editCanvas, open, type Placement } from '../server/canvases.ts'
 import { own, refusal } from '../server/guard.ts'
 import { headersDesk } from '../server/headers.ts'

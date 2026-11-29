@@ -12,9 +12,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { carry } from '@/host/carry.ts'
-import { FOOTER_STEPS, fieldKey, fieldShows, footerCrowded, footerRow, type FooterPressable } from '@/host/footer.ts'
+import { FOOTER_STEPS, fieldKey, fieldShows, footerCrowded, footerRow, type FooterPressable } from '@/shared/footer.ts'
 import type { FooterSource } from '@/host/footerStore.ts'
-import { focusAfter, type Pressed, type Pressing } from '@/host/header.ts'
+import { focusAfter, type Pressed, type Pressing } from '@/shared/header.ts'
 import { focusIsInModule } from '@/host/headerFocus.ts'
 import { DISARM_AFTER_MS } from './Clearing.tsx'
 import { HEADER_ICONS, HeaderMenus, SAID_FOR_MS } from './HeaderMenus.tsx'
@@ -23,7 +23,7 @@ import { HEADER_ICONS, HeaderMenus, SAID_FOR_MS } from './HeaderMenus.tsx'
  * A module's declared footer (protocol 2.38.0), drawn as one row at the bottom
  * of its container in the header's look: the same 32-pixel height at rest
  * (`h-8`), the same card colour and border, the same 11–12 px words and 24 px
- * controls. `host/footer.ts` holds every rule; this file draws.
+ * controls. `shared/footer.ts` holds every rule; this file draws.
  *
  * ## One row at every width
  *
@@ -48,7 +48,7 @@ import { HEADER_ICONS, HeaderMenus, SAID_FOR_MS } from './HeaderMenus.tsx'
  * replace it — and leaving the field without Enter shows `value` again. Enter
  * submits the text as a press; Escape puts `value` back. Every key typed in
  * it stays in it, so no chord of the host's fires from a field. The rules are
- * `fieldShows` and `fieldKey` in `host/footer.ts`.
+ * `fieldShows` and `fieldKey` in `shared/footer.ts`.
  */
 /**
  * The row, reading its module's footer from where the page holds it (`FooterStore.source`): a
@@ -69,7 +69,7 @@ export function FooterBar({
   /** What the module last declared. Never empty here: `drawsFooter` decides whether this is drawn at all. */
   items: readonly FooterItem[]
   name: string
-  /** Folded to two rows (`host/rows.ts`): the row fills its half of the folded container, as dense as the header. */
+  /** Folded to two rows (`shared/rows.ts`): the row fills its half of the folded container, as dense as the header. */
   dense?: boolean
   /** Send one press on a footer item (`footerPressing`). */
   onPress(press: Pressing): Promise<Pressed>

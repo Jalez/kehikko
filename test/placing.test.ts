@@ -10,8 +10,8 @@ import { call, type Door, type Sighting } from '../server/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { addProject } from '../server/projects.ts'
 import { Wakes } from '../server/wake.ts'
-import { granted, SQUEEZED_ROWS, tops } from '../src/host/columns.ts'
-import { CANVAS_ROWS, COLUMNS } from '../src/host/fit.ts'
+import { granted, SQUEEZED_ROWS, tops } from '../src/shared/columns.ts'
+import { CANVAS_ROWS, COLUMNS } from '../src/shared/fit.ts'
 
 /*
  * `place_modules`: an agent putting containers on a kehikko.

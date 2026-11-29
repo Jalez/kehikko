@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { LIMITS, footerItemsSchema, headerItemsSchema } from 'kehikot-module-protocol'
 
 import { CARRIES, carry, type CarryIo } from '../src/host/carry.ts'
-import { footerPressing } from '../src/host/footer.ts'
+import { footerPressing } from '../src/shared/footer.ts'
 
 /*
  * Acts the host carries out for a run (protocol 2.40.0): the copy or the open is started in the

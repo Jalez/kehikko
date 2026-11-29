@@ -8,8 +8,8 @@ import { declaredDataVersion, pickStepBack, releaseFollower, type StepBackGuard 
 import { hasUpdate, readCheckout, update } from '../server/updates.ts'
 import type { Checkout, Place } from '../server/updatePlaces.ts'
 import { tagsFromLsRemote, type Tags } from '../server/versions.ts'
-import { doneSaid } from '../src/host/autoUpdates.ts'
-import { releaseForAgents, releaseSaid, stepBackAsked, steppedBackSaid, type ModuleRelease } from '../src/host/moduleReleases.ts'
+import { doneSaid } from '../src/shared/autoUpdates.ts'
+import { releaseForAgents, releaseSaid, stepBackAsked, steppedBackSaid, type ModuleRelease } from '../src/shared/moduleReleases.ts'
 import { needsAttention, stepBackWaits } from '../src/host/updates.ts'
 
 /*

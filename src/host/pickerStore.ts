@@ -13,7 +13,7 @@ import {
   type PickerSorts,
   type Visit,
   type Visits,
-} from './pickerOrder.ts'
+} from '../shared/pickerOrder.ts'
 import { forgetRead } from './hostRead.ts'
 
 /**

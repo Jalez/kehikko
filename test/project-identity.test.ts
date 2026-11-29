@@ -24,7 +24,7 @@ import {
 import { Wakes } from '../server/wake.ts'
 import { byProject } from '../src/canvas/useInbox.ts'
 import { toWireContext } from '../src/host/context.ts'
-import { pickedFrom, projectSchema } from '../src/host/projects.ts'
+import { pickedFrom, projectSchema } from '../src/shared/projects.ts'
 
 /*
  * A project's permanent id (protocol 2.1.0): `.kehikot/project.json`, kept in

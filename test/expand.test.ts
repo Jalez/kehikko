@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { expandResult } from 'kehikot-module-protocol'
 
 import { makeAsk, type CanvasControls } from '@/host/ask.ts'
-import { ANSWERED_BY_THE_VIEW } from '@/host/division.ts'
+import { ANSWERED_BY_THE_VIEW } from '@/shared/division.ts'
 import { EXPANDED_BODY, EXPAND_NO_PRESS, EXPAND_WORD, SHRINK_WORD, expandAsked, expandedHere, shrinksOn, type Expanded } from '@/host/expand.ts'
 import { FRAME_ENTRIES, FRAME_SAID, layoutOf, reachable } from '@/host/headerOffer.ts'
 import { frameEntriesOf, type FrameParts } from '@/canvas/HeaderMenus.tsx'

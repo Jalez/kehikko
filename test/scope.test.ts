@@ -15,9 +15,9 @@ import {
   scopeToKeep,
   scopeToTell,
   scopeTooltip,
-} from '../src/host/scope.ts'
+} from '../src/shared/scope.ts'
 import { arrange, rowsOf } from '../src/host/moduleMenu.ts'
-import { placementSchema } from '../src/host/canvases.ts'
+import { placementSchema } from '../src/shared/canvases.ts'
 import type { Presence } from '../src/host/registry.ts'
 
 /*

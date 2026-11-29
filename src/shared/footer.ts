@@ -122,7 +122,7 @@ export function footerWithdrawn(held: Footers, id: string): Footers {
  * Whether a container draws a footer row at all: only for a module that
  * declared at least one item, whose page is the thing showing, on a container
  * that is not folded — or is folded to two rows, its header and its footer
- * (`foldRows: 2`, `host/rows.ts`). Anything else draws nothing — never an
+ * (`foldRows: 2`, `shared/rows.ts`). Anything else draws nothing — never an
  * empty row. `folded` is how the fold is drawn: `false` or `0` open, `1` (or
  * `true`) to the header alone, `2` to header and footer.
  */

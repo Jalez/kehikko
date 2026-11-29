@@ -13,9 +13,9 @@ import {
 } from 'kehikot-module-protocol'
 import { holdingsSpoken, readHoldings, readJourneys, readPlans, type PublishedPlans } from 'kehikot-module-protocol/serve'
 
-import { slugFrom } from '../src/host/epics.ts'
+import { slugFrom } from '../src/shared/epics.ts'
 
-import { edited, listedIn, partsHeld, type Part, type PartsEdit } from '../src/host/parts.ts'
+import { edited, listedIn, partsHeld, type Part, type PartsEdit } from '../src/shared/parts.ts'
 import { EPICS_REL, epicsDir, stateDir } from './hostData.ts'
 import { epicPlans, stepsAnswer } from './plans.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from './projectRoot.ts'
@@ -143,7 +143,7 @@ export interface EpicSummary {
    * The parts of this epic: the list its own file keeps — or, for an epic
    * whose file keeps none yet, the one read off its record as before — each
    * with what the modules hold for it. Present only when there are some. See
-   * `partsHeld` in `src/host/parts.ts`.
+   * `partsHeld` in `src/shared/parts.ts`.
    */
   parts?: Part[]
 }
@@ -634,7 +634,7 @@ export type Created =
  *
  * ## The slug is derived unless somebody says otherwise
  *
- * `slugFrom` in `src/host/epics.ts`, which the page also uses to show the slug
+ * `slugFrom` in `src/shared/epics.ts`, which the page also uses to show the slug
  * it is about to send. Derived HERE when none was given, and not on the page
  * alone, so that an agent giving a title and no slug gets the same slug a
  * person would have watched appear. Checked against this host's own `SLUG`,
@@ -783,7 +783,7 @@ export interface PartsEdited {
  * (`POST /host/parts`), a module's `parts.set` (`answers.ts`) and `set_parts`
  * at the host's door (`mcp.ts`) all come here, and what an edit DOES is
  * decided in one pure function they therefore share: `edited` in
- * `src/host/parts.ts`. Three ways to add a part that could give it three ids
+ * `src/shared/parts.ts`. Three ways to add a part that could give it three ids
  * is the disagreement that file describes having deleted once already.
  *
  * ## Adopted once
