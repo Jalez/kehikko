@@ -129,7 +129,8 @@ export interface Pressable {
 export interface InboxSignal {
   kind: 'changed' | 'next'
   rev: number
-  next?: { module: string; id: string } | null
+  /** With its `project` when it is in another than the open one (protocol 2.112.0). */
+  next?: { module: string; id: string; project?: number } | null
 }
 
 export interface FindAsk {

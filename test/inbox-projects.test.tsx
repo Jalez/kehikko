@@ -87,6 +87,7 @@ describe('other projects in the Inbox', () => {
       next: () => null,
       at: () => ({ epic: 'thesis', kehikko: 'k1' }),
       names: () => ({ epic: () => null, part: () => null, kehikko: () => null }),
+      namesOf: (project) => ({ epic: (slug) => (project === PORTAL.id && slug === 'kiosk-info-reel' ? 'Kiosk info reel' : null), part: () => null, kehikko: () => null }),
       projectName: () => 'Thesis',
       log: async () => null,
       act: () => {},
@@ -97,7 +98,7 @@ describe('other projects in the Inbox', () => {
     })
     expect(read.elsewhere[0]?.project).toEqual({ id: PORTAL.id, name: PORTAL.name })
     expect(read.elsewhere[0]?.items.map((one) => one.label)).toEqual(['Building the reel', 'Kiosk reel'])
-    expect(read.elsewhere[0]?.items[1]?.where).toBe('kiosk-info-reel')
+    expect(read.elsewhere[0]?.items[1]?.where).toBe('Kiosk info reel')
     expect(read.elsewhere[0]?.items.every((one) => !one.here)).toBe(true)
   })
 
