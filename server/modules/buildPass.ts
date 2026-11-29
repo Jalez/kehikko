@@ -118,7 +118,7 @@ export function buildPass(deps: BuildPassDeps) {
     const cache = copies[0] ? await packageCache(run, buildBun(), copies[0].dir) : null
     const wanted = () => {
       const { needed, warm } = wantedNow()
-      return new Set([...needed, ...warm])
+      return new Set([...needed, ...warm.keys()])
     }
     const byDir = new Map(copies.map((copy) => [copy.dir, copy.id]))
     const versionTrees: PassCopy[] = []
