@@ -175,6 +175,20 @@ describe('what is slimmed', () => {
     for (const id of ['kehikot.running', 'kehikot.building', 'kehikot.needed', 'kehikot.unbuilt']) expect(w.cache(id)).toBe(true)
   })
 
+  test('nor one kept warm for another kehikko, though it is not running; let go, it is slimmed', async () => {
+    const w = world(['kehikot.free', 'kehikot.warm'])
+    w.wanted.warm.set('kehikot.warm', 0)
+    await w.fire()
+    expect(Object.keys(readRecord(w.installs).copies)).toEqual([join(w.installs, 'kehikot.free')])
+    expect(w.cache('kehikot.free')).toBe(false)
+    expect(w.cache('kehikot.warm')).toBe(true)
+
+    const letGo = world(['kehikot.free', 'kehikot.warm'])
+    await letGo.fire()
+    expect(Object.keys(readRecord(letGo.installs).copies)).toHaveLength(2)
+    expect(letGo.cache('kehikot.warm')).toBe(false)
+  })
+
   test('a prepared version that is not running; pinned and running are handed to the prune, and what it gave back is kept', async () => {
     const w = world(['kehikot.named'])
     for (const tag of ['v1.0.0', 'v2.0.0', 'v3.0.0']) mkdirSync(join(w.versions, 'kehikot.named', tag), { recursive: true })
