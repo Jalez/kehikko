@@ -8,7 +8,8 @@ import { addWords, chordGoes, countLook, inboxModuleOf, needingCount, pressGoes,
 import { PAGE_ONLY } from '../server/guard.ts'
 import { inboxColourChange, readInboxColour, writeInboxColour, INBOX_COLOUR_DEFAULT } from '../server/inboxCount.ts'
 import { Database } from 'bun:sqlite'
-import type { Entry } from '../src/shared/inbox.ts'
+import { foundKey, type Entry } from '../src/shared/inbox.ts'
+import { namerOf } from '../src/host/inboxNames.ts'
 
 /**
  * The Inbox moved into a module (protocol 2.79.0): the host keeps the record and the bar's small
@@ -112,7 +113,8 @@ function door(more: Partial<InboxDoor> = {}): InboxDoor & { did: string[] } {
     muted: () => [{ id: 'kehikot.quiet', name: 'Quiet' }],
     earlier: () => 2,
     rev: () => 7,
-    next: () => entries[0]!,
+    next: () => ({ project: 1, entry: entries[0]! }),
+    projectId: () => 1,
     at: () => ({ epic: null, kehikko: null }),
     names: () => ({ epic: () => null, part: () => null, kehikko: () => null }),
     projectName: () => 'Thesis',
@@ -200,12 +202,142 @@ describe('the page methods', () => {
 
   test('the host’s Next stands for a press: open of the item it named, for a while, and nothing else', async () => {
     const d = door()
-    const told = { module: 'kehikot.shows', key: 'kehikot.asker\u0000q', at: 10_000 }
+    const told = { module: 'kehikot.shows', key: foundKey({ project: 1, entry: { module: 'kehikot.asker', id: 'q' } }), at: 10_000 }
     expect(await answerInbox('inbox.open', { module: 'kehikot.asker', id: 'q' }, false, d, told, 10_000 + INBOX_NEXT_MS)).toMatchObject({ data: { outcome: 'opened' } })
     expect(await answerInbox('inbox.open', { module: 'kehikot.asker', id: 'q' }, false, d, told, 10_001 + INBOX_NEXT_MS)).toMatchObject({ data: { outcome: 'declined' } })
     expect(await answerInbox('inbox.open', { module: 'kehikot.asker', id: 'd' }, false, d, told, 10_000)).toMatchObject({ data: { outcome: 'declined' } })
     expect(await answerInbox('inbox.act', { do: 'dismiss', keys: [{ module: 'kehikot.asker', id: 'q' }] }, false, d, told, 10_000)).toMatchObject({ data: { outcome: 'declined' } })
     expect(d.did).toEqual(['open q'])
+  })
+
+  describe('an item of another project', () => {
+    const OTHER = { id: 2, name: 'Portal', path: '/w/portal' }
+    const theirs = entry('q', 'attention', { label: 'theirs' })
+    const both = (more: Partial<InboxDoor> = {}) => {
+      const opened: string[] = []
+      const d = door({
+        elsewhere: () => [{ project: OTHER, entries: [theirs] }],
+        hasProject: (id) => id === 1 || id === 2,
+        open: (one, project) => void opened.push(`${project ?? 'here'} ${one.label}`),
+        ...more,
+      })
+      return { d, opened }
+    }
+    const toldOf = (project: number) => ({ module: 'kehikot.shows', key: foundKey({ project, entry: theirs }), at: 10_000 })
+    const key = { module: 'kehikot.asker', id: 'q' }
+
+    test('the host’s Next there opens that one, with its project, and not this project’s of the same key', async () => {
+      const { d, opened } = both()
+      expect(await answerInbox('inbox.open', key, false, d, toldOf(2), 10_000)).toMatchObject({ data: { outcome: 'declined', why: DOOR_SAYS.noPress } })
+      expect(await answerInbox('inbox.open', { ...key, project: 2 }, false, d, toldOf(2), 10_000)).toMatchObject({ data: { outcome: 'opened' } })
+      expect(opened).toEqual(['2 theirs'])
+    })
+
+    test('the host’s Next here does not open the other project’s of the same key', async () => {
+      const { d, opened } = both()
+      expect(await answerInbox('inbox.open', { ...key, project: 2 }, false, d, toldOf(1), 10_000)).toMatchObject({ data: { outcome: 'declined', why: DOOR_SAYS.noPress } })
+      expect(await answerInbox('inbox.open', key, false, d, toldOf(1), 10_000)).toMatchObject({ data: { outcome: 'opened' } })
+      expect(opened).toEqual(['here q'])
+    })
+
+    test('a Next told in a project that is no longer the open one is not this project’s item of the same key', async () => {
+      const { d, opened } = both({ projectId: () => 3 })
+      expect(await answerInbox('inbox.open', key, false, d, toldOf(1), 10_000)).toMatchObject({ data: { outcome: 'declined' } })
+      expect(opened).toEqual([])
+    })
+
+    test('the open project named by its id is the open project', async () => {
+      const { d, opened } = both()
+      expect(await answerInbox('inbox.open', { ...key, project: 1 }, true, d)).toMatchObject({ data: { outcome: 'opened' } })
+      expect(opened).toEqual(['here q'])
+    })
+
+    test('next says the project when it is another, and only then', () => {
+      expect(readOf(both({ next: () => ({ project: 2, entry: theirs }) }).d).next).toEqual({ ...key, project: 2 })
+      expect(readOf(both().d).next).toEqual(key)
+    })
+
+    test('its line after an adopt is its project’s, never this one’s of the same key', () => {
+      const adopting = { afters: (project?: number) => new Map(project === 2 ? [['kehikot.asker\u0000q', { said: 'Added there', undo: true }]] : []) } as unknown as NonNullable<InboxDoor['adopting']>
+      const read = readOf(both({ adopting }).d)
+      expect(read.elsewhere[0]!.items[0]!.after).toEqual({ said: 'Added there', undo: true })
+      expect(read.items.find((one) => one.id === 'q')!.after).toBeUndefined()
+    })
+  })
+
+  describe('where an item is, and who says it', () => {
+    const held = {
+      holds: true,
+      epics: [{ slug: 'auth', title: 'Sign-in', parts: [{ id: 'p1', heading: 'Errors' }, { id: 'p2', heading: 'Retries' }] }],
+      spaces: [{ id: 'auth', name: 'Sign-in', children: [{ id: 'p1', name: 'Errors', children: [{ id: 'deep', name: 'Timeouts', children: [] }] }, { id: 'p2', name: 'Retries', children: [] }] }],
+    } as unknown as Parameters<typeof namerOf>[0]
+    const names = namerOf(held, [{ key: 'k1', name: 'Wide' }])
+    const said = (place: Entry['place'], more: Partial<InboxDoor> = {}) =>
+      readOf(door({ entries: () => [entry('x', 'attention', place ? { place } : {})], names: () => names, ...more })).items[0]!
+
+    test('the space’s path by name, as deep as it goes, and the kehikko’s name', () => {
+      expect(said({ epic: 'auth', parts: ['p1'], kehikko: 'k1' })).toMatchObject({
+        where: 'Errors · Wide · Sign-in',
+        place: { space: [{ id: 'auth', name: 'Sign-in' }, { id: 'p1', name: 'Errors' }], kehikko: 'Wide' },
+      })
+      expect(said({ epic: 'auth', space: ['auth', 'p1', 'deep'] }).place).toEqual({
+        space: [{ id: 'auth', name: 'Sign-in' }, { id: 'p1', name: 'Errors' }, { id: 'deep', name: 'Timeouts' }],
+      })
+      /* Several parts: the space they are in. */
+      expect(said({ epic: 'auth', parts: ['p1', 'p2'] })).toMatchObject({ where: 'Errors, Retries · Sign-in', place: { space: [{ id: 'auth', name: 'Sign-in' }] } })
+      expect(said(undefined).place).toBeUndefined()
+    })
+
+    test('what has no name is never said by its id', () => {
+      const one = said({ epic: 'gone-epic', parts: ['gone-part'], kehikko: 'gone-kehikko' })
+      expect(one.where).toBe('Thesis')
+      expect(one.place).toBeUndefined()
+      const deep = said({ epic: 'auth', space: ['auth', 'p1', 'gone-space'] })
+      expect(deep.place).toEqual({ space: [{ id: 'auth', name: 'Sign-in' }, { id: 'p1', name: 'Errors' }] })
+      const elsewhere = { project: { id: 2, name: 'Portal' }, entries: [entry('y', 'attention', { place: { epic: 'raw-epic', parts: ['raw-part'], kehikko: 'raw-key' } })] }
+      const read = readOf(door({ elsewhere: () => [elsewhere], names: () => names }))
+      expect(read.elsewhere[0]!.items[0]!.where).toBe('Portal')
+      expect(JSON.stringify(read.elsewhere)).not.toContain('raw-')
+    })
+
+    test('a step of the path without a name ends it: drawn, it would be its id', () => {
+      const nameless = { ...names, space: () => [{ id: 'auth', name: 'Sign-in' }, { id: 'raw', name: ' ' }, { id: 'p', name: 'P' }] }
+      expect(said({ epic: 'auth', space: ['auth', 'raw', 'p'] }, { names: () => nameless }).place).toEqual({ space: [{ id: 'auth', name: 'Sign-in' }] })
+    })
+
+    test('each project’s items are named by that project: the same epic, part and kehikko key in two', () => {
+      const place = { epic: 'auth', parts: ['p1'], kehikko: 'k1' }
+      const other = namerOf({ holds: true, epics: [{ slug: 'auth', title: 'Doors', parts: [{ id: 'p1', heading: 'Locks' }] }] } as unknown as Parameters<typeof namerOf>[0], [{ key: 'k1', name: 'Tall' }])
+      const read = readOf(
+        door({
+          entries: () => [entry('x', 'attention', { place })],
+          elsewhere: () => [{ project: { id: 2, name: 'Portal' }, entries: [entry('x', 'attention', { place })] }],
+          names: () => names,
+          namesOf: (project) => (project === 2 ? other : names),
+        }),
+      )
+      expect(read.items[0]!.where).toBe('Errors · Wide · Sign-in')
+      expect(read.elsewhere[0]!.items[0]).toMatchObject({
+        where: 'Locks · Tall · Doors',
+        place: { space: [{ id: 'auth', name: 'Doors' }, { id: 'p1', name: 'Locks' }], kehikko: 'Tall' },
+        here: false,
+      })
+    })
+
+    test('the project is not said twice: a space or kehikko called as it is, is left out of the words', () => {
+      const twice = namerOf({ holds: true, epics: [{ slug: 'auth', title: 'Thesis', parts: [] }] } as unknown as Parameters<typeof namerOf>[0], [{ key: 'k1', name: 'thesis' }, { key: 'k2', name: 'Wide' }])
+      expect(said({ epic: 'auth', kehikko: 'k2' }, { names: () => twice }).where).toBe('Wide')
+      expect(said({ epic: 'auth', kehikko: 'k1' }, { names: () => twice }).where).toBe('Thesis')
+    })
+
+    test('by is the registered name alone, and the icon is a key or nothing', () => {
+      const registered = (icon: string | null) => said(undefined, { moduleOf: () => ({ name: 'Asks', icon }) })
+      expect(registered('lucide:inbox')).toMatchObject({ by: 'Asks', icon: 'lucide:inbox' })
+      for (const icon of ['https://example.org/x.svg', '../x.svg', 'nothing:like-this', null]) expect('icon' in registered(icon)).toBe(false)
+      /* Not registered any more: the name it had. */
+      expect(said(undefined, { moduleOf: () => null }).by).toBe('Asker')
+      expect(said(undefined).by).toBe('Asker')
+    })
   })
 
   test('another project must be one of the person’s; malformed params are refused', async () => {

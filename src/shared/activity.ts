@@ -1,4 +1,4 @@
-import { worstActivity, type ActivityItem, type ActivityState } from 'kehikot-module-protocol'
+import { LIMITS, spaceFromEpicParts, worstActivity, type ActivityItem, type ActivityState, type InboxPlace, type SpaceStep } from 'kehikot-module-protocol'
 
 /**
  * What the modules say they are doing (protocol 1.5.0, `activity.set`): the
@@ -135,6 +135,8 @@ export interface Namer {
   epic(slug: string): string | null
   part(epic: string | null, id: string): string | null
   kehikko(key: string): string | null
+  /** A space's path with its names, root first, as far as the project's tree has it; null for none. Absent: a namer without the tree. */
+  space?(ids: readonly string[]): SpaceStep[] | null
 }
 
 export function placeWords(place: Place | undefined, names: Namer): string {
@@ -149,19 +151,39 @@ export function placeWords(place: Place | undefined, names: Namer): string {
 }
 
 /**
- * The place in two lines for the menu: `here` is the specific part (picked
+ * The place in two lines, for a person: `here` is the specific part (picked
  * parts · kehikko), which tells two rows apart, and `epic` is the long title
- * that may be cut. `placeWords` is these two joined, the other way round.
+ * that may be cut. What has no name is left out, never said by its id; and so
+ * is what is called as `project` is, which the reader says by itself.
  */
-export function placeSplit(place: Place | undefined, names: Namer): { epic: string; here: string } {
+export function placeSplit(place: Place | undefined, names: Namer, project: string | null = null): { epic: string; here: string } {
   if (!place) return { epic: '', here: '' }
-  const here: string[] = []
-  if (place.parts?.length) here.push(place.parts.map((id) => names.part(place.epic ?? null, id) ?? id).join(', '))
-  if (place.kehikko !== undefined) here.push(names.kehikko(place.kehikko) ?? place.kehikko)
+  const said = (name: string | null): string => (name && name.trim().toLocaleLowerCase() !== project?.trim().toLocaleLowerCase() ? name : '')
+  const parts = (place.parts ?? []).map((id) => said(names.part(place.epic ?? null, id))).filter(Boolean)
   return {
-    epic: place.epic !== undefined ? (names.epic(place.epic) ?? place.epic) : '',
-    here: here.join(' · '),
+    epic: place.epic !== undefined ? said(names.epic(place.epic)) : '',
+    here: [parts.join(', '), place.kehikko !== undefined ? said(names.kehikko(place.kehikko)) : ''].filter(Boolean).join(' · '),
   }
+}
+
+/**
+ * The place in pieces (protocol 2.112.0, `inboxItemSchema.place`): the path of the space it names, as
+ * deep as every step has a name, and the kehikko's name. Several parts are the space they are in: a
+ * path names one. A piece with no name is left out, never said by its id; null when neither has one.
+ */
+export function placePieces(place: Place | undefined, names: Namer): InboxPlace | null {
+  if (!place) return null
+  const ids = place.space ?? spaceFromEpicParts(place.epic, place.parts)?.ids ?? []
+  const space: SpaceStep[] = []
+  /* A step without a name would be drawn by its id (`spaceSaid`), so the path ends before it. */
+  for (const step of (ids.length && names.space?.(ids)) || []) {
+    const name = step.name.trim().slice(0, LIMITS.TITLE)
+    if (!name) break
+    space.push({ id: step.id, name })
+  }
+  const kehikko = place.kehikko !== undefined ? names.kehikko(place.kehikko) : null
+  if (!space.length && !kehikko) return null
+  return { ...(space.length ? { space } : {}), ...(kehikko ? { kehikko } : {}) }
 }
 
 /** A title for a mark: the state's words, and the label when there is one. */

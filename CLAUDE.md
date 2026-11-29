@@ -1221,6 +1221,15 @@
 - Next that needs me is `Alt+Shift+N` (`src/App.tsx`). Do not take that chord. The host
   keeps it: with an Inbox module on the kehikko it focuses it and sends it
   `kehikot.inbox` `next`; without one it opens the count's popover (`chordGoes`).
+  Next goes through EVERY project in one order (`nextOf`, `needingAcross`: urgent, then longest
+  waiting; the open project first only where two press alike). An item across projects is its
+  `foundKey` (project, module, id): never `rowKey` alone, which two projects may share. The told item
+  a page may open without a press is held to that key. A walk keeps its order through the projects it
+  opens (`walkFirst`). A page built before `next.project` (2.112.0, `readsNextProject`) is not told
+  another project's item; the host goes there itself.
+- An item's place and by-line are names (`placePieces`, `placeSplit`, `byName`): another project's are
+  that project's own (`namerOf` with `useInboxNames`), and what has no name is left out, never an id.
+  What the Inbox module is told of other projects is keyed on their records' revisions, not on counts.
 - Tracker notices are the host's own items (`kehikko.trackers`, by-line "Tracker", never "… says" — `byLine`):
   `server/trackerNotices.ts` compares each landed tracker reading with the facts
   it last saw (`tracker_seen` in `frame.sqlite`, per project; the first reading

@@ -170,7 +170,7 @@ describe('inbox.read fits the protocol', () => {
   })
 
   test('muted names clipped, and a Next the protocol cannot name is none', () => {
-    const data = read(door({ muted: () => [{ id: 'kehikot.q', name: 'Q'.repeat(300) }], next: () => entry('i'.repeat(200)) }))
+    const data = read(door({ muted: () => [{ id: 'kehikot.q', name: 'Q'.repeat(300) }], next: () => ({ project: null, entry: entry('i'.repeat(200)) }) }))
     expect(data.muted[0]!.name.length).toBe(LIMITS.TITLE)
     expect(data.next).toBeNull()
   })
