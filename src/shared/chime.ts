@@ -200,7 +200,7 @@ export const toastForOf = (value: unknown): ToastFor => (TOAST_FOR as readonly u
 export interface ChimeSettings {
   /** Not muted. */
   on: boolean
-  /** Show a toast for a new Inbox item (`host/toasts.ts`). A switch of its own: muting the sound does not touch it. */
+  /** Show a toast for a new Inbox item. The host draws none since the Inbox is a module; what was chosen is kept. A switch of its own: muting the sound does not touch it. */
   toast: boolean
   /** How long a toast stays: until it is dismissed, or this many seconds. */
   toastFor: ToastFor

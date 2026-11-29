@@ -25,13 +25,12 @@ import {
   type Kind,
 } from '../src/shared/chime.ts'
 import { applyList, type Entry } from '../src/shared/inbox.ts'
-import { toastOf, toastWord, type Arrival } from '../src/host/toasts.ts'
 
 /*
  * Named Inbox events (protocol 2.31.0): an item a module names as one of its
  * declared events — "Research complete", a `done` — keeps its state, carries the
- * event's words, can have a sound of its own, and is said by name in the toast
- * and to an agent.
+ * event's words, can have a sound of its own, and is said by name
+ * to an agent.
  */
 
 const RESEARCH: InboxEvent = { id: 'research-complete', says: 'Research complete', state: 'done' }
@@ -189,30 +188,5 @@ describe('an event’s own sound', () => {
     burst.offer('done', 'kehikot.tests')
     run!()
     expect(played).toEqual([['done', 'kehikot.claude', 'research-complete']])
-  })
-})
-
-describe('the toast says the event', () => {
-  const entry = (id: string, more: Partial<Entry> = {}): Entry => ({
-    module: 'kehikot.claude', name: 'Claude', id, state: 'done', label: id, priority: 'normal', refs: [],
-    entered: 1, opened: 1, closed: null, how: null, seen: null, dismissed: null, origin: 'activity', ...more,
-  })
-  const arrival = (e: Entry): Arrival => ({ entry: e, project: 1, by: 'Claude', place: 'the project' })
-
-  test('its words in place of the kind’s', () => {
-    const toast = toastOf(1, [arrival(entry('s', { label: 'Protocol audit', named: { id: 'research-complete', says: 'Research complete' } }))])!
-    expect(toast.says).toBe('Research complete')
-    expect(toast.kind).toBe('done')
-    expect(toastWord(toast)).toBe('Research complete')
-  })
-
-  test('no event: the kind’s word', () => {
-    expect(toastWord(toastOf(1, [arrival(entry('s'))])!)).toBe('Finished')
-  })
-
-  test('a burst headed by the named one of equals', () => {
-    const toast = toastOf(1, [arrival(entry('a')), arrival(entry('b', { named: { id: 'research-complete', says: 'Research complete' } }))])!
-    expect(toast.count).toBe(2)
-    expect(toast.says).toBe('Research complete')
   })
 })

@@ -14,7 +14,6 @@ import { readInboxText } from '../server/inboxText.ts'
 import { HOST_ID } from '../server/kehikot.ts'
 import { addProject } from '../server/projects.ts'
 import { answerFor, askedOf, heldQuestion, isAnswered, type Entry } from '../src/shared/inbox.ts'
-import { settledToasts, type Toast } from '../src/host/toasts.ts'
 
 /*
  * Answering an agent's question from the Inbox (protocol 2.55.0, `question` on an activity item):
@@ -225,14 +224,6 @@ describe('the record and the answer route', () => {
     expect(before).not.toContain('the person answered it')
     await post('/host/inbox/answer', { project, module: ME, item: 'a', choice: 0, pressed: true })
     expect(readInboxText(inbox, db, canvas, 'test', { scope: 'everywhere', earlier: 0 })).toContain('the person answered it')
-  })
-
-  test('an answered item’s toast is settled', async () => {
-    await report(ME, [asking('a')])
-    await post('/host/inbox/answer', { project, module: ME, item: 'a', choice: 0, pressed: true })
-    const entry = inbox.open(project)[0]!
-    const toast = { id: 7, kind: 'attention', by: 'Asker', label: 'a', place: '', count: 1, entry: { ...entry, answered: undefined }, project } as Toast
-    expect(settledToasts([toast], [entry], project)).toEqual([7])
   })
 })
 
