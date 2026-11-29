@@ -7,6 +7,7 @@ import { forgetRead, hostRead } from '@/host/hostRead.ts'
 import { reread, type FoldNote } from '@/host/folds.ts'
 import { arrive } from '@/host/looks.ts'
 import { chooseProject, readOpenProject, writeOpenProject, type Epics as HeldEpics, type Project } from '@/shared/projects.ts'
+import { spacesChanged } from '@/host/inboxNames.ts'
 import { fetchEpics } from '@/host/projectsClient.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import type { Subjects } from '@/shared/subject.ts'
@@ -342,6 +343,8 @@ export function useCanvases({
          open project changed. `held` is not cleared first, as `onRetitleEpic`
          explains — the list stays until the new one lands. */
       wrote: (project) => {
+        /* Another project's names are drawn too, on its items in the Inbox. */
+        spacesChanged(project)
         if (project !== later.projectNow()) return
         void (async () => {
           try {
@@ -361,6 +364,7 @@ export function useCanvases({
          with the news and goes straight into the context. */
       rewritten: (project, changes) => {
         later.heard.rewritten(project, changes)
+        spacesChanged(project)
         if (project !== later.projectNow()) return
         /* And the list of epics is read again, because the parts of an epic
            are read off it — the list in the epic's own file, and for each

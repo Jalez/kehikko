@@ -2673,7 +2673,7 @@ export function App() {
   /* "Restart module" in the Container menu: one word per module while it is out, and a look when it is in. */
   const restarts = useRestarts(useCallback(() => void look(true), [look]))
   /* The Inbox's record, and going to an item of it: see `useInboxRecord` in `app/useInboxWiring.ts`. */
-  const { inbox, inboxGreetedRef, moduleName, activityNames, flashContainer, inboxOpen, setInboxOpen, goElsewhere, placeGo, goToEntry } = useInboxRecord({
+  const { inbox, inboxGreetedRef, moduleName, activityNames, namesOf, flashContainer, inboxOpen, setInboxOpen, goElsewhere, placeGo, goToEntry } = useInboxRecord({
     registry,
     here,
     canvases,
@@ -2739,6 +2739,7 @@ export function App() {
     presses,
     moduleName,
     activityNames,
+    namesOf,
     flashContainer,
     inboxOpen,
     setInboxOpen,

@@ -16,30 +16,33 @@ import {
   inboxAdoptWithResult,
   inboxUntrackResult,
   inboxUndoResult,
+  isModuleIcon,
   methodParams,
   type InboxAdoptionResult,
   type InboxAdoptResult,
   type InboxItem,
+  type InboxNextKey,
   type InboxLogResult,
   type InboxLogRow,
   type InboxReadResult,
   type InboxScope,
 } from 'kehikot-module-protocol'
 
-import type { Namer } from '../shared/activity.ts'
+import { placePieces, type Namer } from '../shared/activity.ts'
 import {
   PROJECT_GROUP,
   STATE_WORDS,
   aboutProject,
-  byLine,
+  byName,
   closedWords,
+  foundKey,
   inScope,
   isLive,
   isOffer,
   placeLines,
-  rowKey,
   wasWords,
   type Entry,
+  type Found,
   type LogRow,
 } from '../shared/inbox.ts'
 import { mayMute } from './inboxUse.ts'
@@ -71,10 +74,18 @@ export interface InboxDoor {
   /** How many closed entries the log holds. */
   earlier(): number
   rev(): number
-  next(): Entry | null
+  /** What the host's Next goes to now, in any project. */
+  next(): Found | null
   /** Where the frame stands: the epic and kehikko key. */
   at(): { epic: string | null; kehikko: string | null }
+  /** The open project's names. */
   names(): Namer
+  /** Another project's names, as far as they are known; absent, its items name no space and no kehikko. */
+  namesOf?(project: number): Namer
+  /** A module as the host knows it: its registered name, and its icon's key. */
+  moduleOf?(module: string): { name?: string | null; icon?: string | null } | null
+  /** The open project's id. */
+  projectId?(): number | null
   projectName(): string | null
   log(scope: InboxScope, offset: number, limit: number): Promise<{ rows: LogRow[]; more: boolean; total: number } | null>
   act(what: 'seen' | 'dismiss' | 'forget' | 'seen-all', keys: readonly { module: string; id: string }[] | undefined, scope: InboxScope, project?: number): void
@@ -89,8 +100,8 @@ export interface InboxDoor {
    * Absent on a page built without it: the methods are declined.
    */
   adopting?: {
-    /** Each item's line after its last adopt or untrack, by `module\u0000id`. */
-    afters(): ReadonlyMap<string, { said: string; undo: boolean }>
+    /** Each item's line after its last adopt or untrack, by `module\u0000id`, in the open project or another. */
+    afters(project?: number): ReadonlyMap<string, { said: string; undo: boolean }>
     adoption(key: { module: string; id: string }, project?: number): Promise<InboxAdoptionResult>
     adopt(key: { module: string; id: string }, epic: string, parts: readonly string[], project?: number): Promise<InboxAdoptResult>
     /** Open the host's dialog with the person's agent; `no-agent` when none is picked. */
@@ -101,7 +112,7 @@ export interface InboxDoor {
   }
 }
 
-/** The item the host's Next last told a page to go to, and when; `null` before any. */
+/** The item the host's Next last told a page to go to (its `foundKey`, so its project too), and when; `null` before any. */
 export interface NextTold {
   module: string
   key: string
@@ -168,7 +179,7 @@ function fitted(item: InboxItem, method = 'inbox.read'): InboxItem | null {
 const placeOf = (entry: Pick<Entry, 'place' | 'module' | 'id'>, names: Namer, projectName: string | null): string => {
   /* A tracker notice of a ref no epic names says so, and where it is: not the project's name. */
   if (entry.module === TRACKER_NOTICES_MODULE && entry.place?.epic === undefined && entry.place?.kehikko === undefined) return notInAnEpic(entry.id)
-  const { here, epic } = placeLines(entry, names)
+  const { here, epic } = placeLines(entry, names, projectName)
   return [here, epic].filter(Boolean).join(' · ') || projectName || PROJECT_GROUP
 }
 
@@ -179,19 +190,24 @@ export function itemOf(
   at: { epic: string | null; kehikko: string | null },
   projectName: string | null,
   after?: { said: string; undo: boolean },
+  from?: { name?: string | null; icon?: string | null } | null,
 ): InboxItem {
+  const place = placePieces(entry.place, names)
+  const icon = from?.icon
   const detail = entry.detail ? clip(entry.detail, LIMITS.ACTIVITY_DETAIL) : ''
   const label = clip(entry.label, LIMITS.ACTIVITY_LABEL)
   return {
     module: entry.module,
     id: entry.id,
-    by: clip(byLine(entry), LIMITS.TITLE),
+    by: clip(byName(entry, from?.name), LIMITS.TITLE),
+    ...(isModuleIcon(icon) ? { icon } : {}),
     state: entry.state,
     ...(entry.named?.says ? { says: clip(entry.named.says, LIMITS.TITLE) } : {}),
     label,
     ...(detail ? { detail } : {}),
     priority: entry.priority,
     where: clip(placeOf(entry, names, projectName), LIMITS.TITLE * 2),
+    ...(place ? { place } : {}),
     here: inScope(entry.place, 'here', at),
     project: aboutProject(entry),
     entered: whole(entry.entered),
@@ -240,26 +256,18 @@ export function readOf(door: InboxDoor): InboxReadResult {
       continue
     }
     const name = clip(project.name, LIMITS.TITLE)
+    const theirs = door.namesOf?.(project.id) ?? NAMELESS
+    const after = aftersOf(door.adopting?.afters(project.id))
     elsewhere.push({
       project: { id: project.id, name },
-      items: items(entries, (entry) => ({
-        ...itemOf(entry, names, at, name),
-        where: clip(
-          [entry.place?.epic, entry.place?.parts?.join(' + ')].filter(Boolean).join(' · ') ||
-            (entry.module === TRACKER_NOTICES_MODULE ? notInAnEpic(entry.id) : name),
-          LIMITS.TITLE * 2,
-        ),
-        here: false,
-      })),
+      items: items(entries, (entry) => ({ ...itemOf(entry, theirs, at, name, after(entry), door.moduleOf?.(entry.module)), here: false })),
     })
   }
-  const nextKey = next ? inboxKeyOf(next) : null
-  const afters = door.adopting?.afters()
-  const afterOf = (entry: Entry) => afters?.get(`${entry.module}\u0000${entry.id}`)
+  const after = aftersOf(door.adopting?.afters())
   return {
     rev: whole(door.rev()),
-    items: items(door.entries().filter(isLive), (entry) => itemOf(entry, names, at, projectName, afterOf(entry))),
-    next: nextKey,
+    items: items(door.entries().filter(isLive), (entry) => itemOf(entry, names, at, projectName, after(entry), door.moduleOf?.(entry.module))),
+    next: next ? nextKeyOf(next, door.projectId?.() ?? null) : null,
     elsewhere,
     earlier: whole(door.earlier()),
     muted: door
@@ -270,18 +278,27 @@ export function readOf(door: InboxDoor): InboxReadResult {
   }
 }
 
-/** An item's key, when it is one the protocol can name (`next`); null for one it cannot. */
-function inboxKeyOf(entry: Pick<Entry, 'module' | 'id'>): { module: string; id: string } | null {
+/** Names nothing: another project's names, before any are known. */
+const NAMELESS: Namer = { epic: () => null, part: () => null, kehikko: () => null }
+
+/** An item's line after its last act, from a project's lines. */
+const aftersOf = (lines: ReadonlyMap<string, { said: string; undo: boolean }> | undefined) => (entry: Entry) => lines?.get(`${entry.module}\u0000${entry.id}`)
+
+/**
+ * What Next goes to as a page is told it (protocol 2.112.0): its key, and its `project` when that is
+ * not `open`. Null for one the protocol cannot name.
+ */
+export function nextKeyOf({ entry, project }: Found, open: number | null): InboxNextKey | null {
   const fits = entry.module.length > 0 && entry.module.length <= 64 && entry.id.length > 0 && entry.id.length <= LIMITS.ACTIVITY_ID
-  return fits ? { module: entry.module, id: entry.id } : null
+  return fits ? { module: entry.module, id: entry.id, ...(project !== null && project !== open ? { project } : {}) } : null
 }
 
 /** Earlier's rows in the protocol's words: at most a page of them, each held to its schema. */
-export function logRowsOf(rows: readonly LogRow[], names: Namer, projectName: string | null): InboxLogRow[] {
+export function logRowsOf(rows: readonly LogRow[], names: Namer, projectName: string | null, moduleOf?: InboxDoor['moduleOf']): InboxLogRow[] {
   const out: InboxLogRow[] = []
   for (const row of rows) {
     if (out.length >= 100) break
-    const got = inboxLogRowSchema.safeParse(logRowOf(row, names, projectName))
+    const got = inboxLogRowSchema.safeParse(logRowOf(row, names, projectName, moduleOf?.(row.module)))
     if (got.success) out.push(got.data)
     else leftOut('inbox.log', `row ${clip(row.module, 64)}/${clip(row.id, 128)}`, got.error.issues[0])
   }
@@ -289,13 +306,13 @@ export function logRowsOf(rows: readonly LogRow[], names: Namer, projectName: st
 }
 
 /** One Earlier row in the protocol's words. */
-export function logRowOf(row: LogRow, names: Namer, projectName: string | null): InboxLogRow {
+export function logRowOf(row: LogRow, names: Namer, projectName: string | null, from?: { name?: string | null } | null): InboxLogRow {
   const what = row.kind === 'closed' ? closedWords(row) : row.kind === 'seen' ? 'finished, seen' : wasWords(row.state)
   return {
     key: row.key,
     module: row.module,
     id: row.id,
-    by: clip(byLine(row), LIMITS.TITLE),
+    by: clip(byName(row, from?.name), LIMITS.TITLE),
     label: clip(row.label, LIMITS.ACTIVITY_LABEL),
     what: clip(what, LIMITS.TITLE),
     where: clip(placeOf(row, names, projectName), LIMITS.TITLE * 2),
@@ -385,16 +402,17 @@ async function answerUnchecked(
   if (!parsed.success) return malformed(method, parsed.error.issues[0])
   const params = parsed.data as Record<string, unknown>
 
+  const open = door.projectId?.() ?? null
+  /* The open project by its id is the open project: a page may hand back what it read before arriving there. */
+  const project = typeof params.project === 'number' && params.project !== open ? params.project : undefined
   if (actNeedsPress(method, params) && !pressed) {
     const byNext =
       method === 'inbox.open' &&
       told !== null &&
       now - told.at <= INBOX_NEXT_MS &&
-      told.key === rowKey({ module: String(params.module), id: String(params.id) }) &&
-      params.project === undefined
+      told.key === foundKey({ project: project ?? open, entry: { module: String(params.module), id: String(params.id) } })
     if (!byNext) return declined(method, DOOR_SAYS.noPress)
   }
-  const project = typeof params.project === 'number' ? params.project : undefined
   if (project !== undefined && !door.hasProject(project)) return declined(method, DOOR_SAYS.noProject)
 
   switch (method) {
@@ -404,7 +422,7 @@ async function answerUnchecked(
       const got = await door.log(params.scope as InboxScope, params.offset as number, params.limit as number)
       const names = door.names()
       const result: InboxLogResult = got
-        ? { rows: logRowsOf(got.rows, names, door.projectName()), more: got.more, total: whole(got.total) }
+        ? { rows: logRowsOf(got.rows, names, door.projectName(), door.moduleOf), more: got.more, total: whole(got.total) }
         : { rows: [], more: false, total: 0 }
       return ok(result)
     }

@@ -152,8 +152,9 @@ describe.if(inChild)('a muted module, through the page’s Inbox', () => {
     expect(told).toEqual([])
     expect(hook!.open.map((e) => e.id)).toEqual(['b'])
     expect(Rules.tally(hook!.open, { epic: null, kehikko: null }).needHere + Rules.tally(hook!.open, { epic: null, kehikko: null }).needElsewhere).toBe(1)
-    expect(Rules.nextOf(hook!.open, null)?.id).toBe('b')
-    expect(Rules.nextOf(hook!.open, Rules.rowKey(Rules.nextOf(hook!.open, null)!))?.module).not.toBe('kehikot.one')
+    const mine = [{ project: 1, entries: hook!.open }]
+    expect(Rules.nextOf(mine, null)?.entry.id).toBe('b')
+    expect(Rules.nextOf(mine, Rules.foundKey(Rules.nextOf(mine, null)!))?.entry.module).not.toBe('kehikot.one')
     /* The other module is still told. */
     await act(async () => {
       void hook!.receive('kehikot.two', [item('b'), item('d', 'done', 9)])

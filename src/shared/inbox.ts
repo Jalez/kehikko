@@ -603,14 +603,14 @@ export function inScope(place: Place | undefined, scope: Scope, at: Pick<Where, 
 
 /* ---- ordering, sections, folding ---- */
 
+/** Urgent first, then the longest waiting: 0 for two that press alike. */
+const pressing = (a: Entry, b: Entry): number => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.entered - b.entered
+
+const byKey = (a: Entry, b: Entry): number => a.module.localeCompare(b.module) || a.id.localeCompare(b.id)
+
 /** Urgent first, then the longest waiting. */
 export function byPressing(a: Entry, b: Entry): number {
-  return (
-    PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
-    a.entered - b.entered ||
-    a.module.localeCompare(b.module) ||
-    a.id.localeCompare(b.id)
-  )
+  return pressing(a, b) || byKey(a, b)
 }
 
 const newestFirst = (a: Entry, b: Entry): number =>
@@ -696,17 +696,64 @@ export function needing(entries: readonly Entry[]): Entry[] {
   return entries.filter((one) => isLive(one) && one.state === 'attention').sort(byPressing)
 }
 
+/** An entry and the project whose record holds it: the same module and id may be in two. */
+export interface Found {
+  project: number | null
+  entry: Entry
+}
+
+/** An entry across projects, as one key. */
+export const foundKey = (one: { project: number | null; entry: { module: string; id: string } }): string => `${one.project ?? ''}\u0000${rowKey(one.entry)}`
+
+/** One project's entries, as Next goes through them. */
+export interface ProjectEntries {
+  project: number | null
+  entries: readonly Entry[]
+}
+
 /**
- * The entry Next goes to: the one after `last` in the order of what needs a
- * person (wrapping), or the first when `last` is gone or null. `null` when
- * nothing needs anybody.
+ * What Next last went to, and the walk it was part of: `key` is its `foundKey`, `to` its project,
+ * `from` the project open when it was pressed, and `first` the project whose items came first where
+ * two pressed alike. Going to another project's item opens that project; `first` stays, so the order
+ * walked is the same order before and after (`walkFirst`).
  */
-export function nextOf(entries: readonly Entry[], last: string | null): Entry | null {
-  const list = needing(entries)
+export interface LastNext {
+  key: string
+  first: number | null
+  from: number | null
+  to: number | null
+}
+
+/**
+ * Whose items come first where two press alike: the open project's, except while a walk with Next is
+ * what opened it. Reordered on arrival, two items pressing alike in two projects would each put the
+ * other next, and Next would go between them and reach nothing after them.
+ */
+export const walkFirst = (last: LastNext | null, open: number | null): number | null =>
+  last && (open === last.first || open === last.from || open === last.to) ? last.first : open
+
+/** What needs a person in every project, in the order Next goes through it: `needing`'s, `first`'s own first where two press alike. */
+export function needingAcross(projects: readonly ProjectEntries[], first: number | null): Found[] {
+  return projects
+    .flatMap(({ project, entries }) => needing(entries).map((entry): Found => ({ project, entry })))
+    .sort(
+      (a, b) =>
+        pressing(a.entry, b.entry) ||
+        Number(a.project !== first) - Number(b.project !== first) ||
+        byKey(a.entry, b.entry) ||
+        (a.project ?? 0) - (b.project ?? 0),
+    )
+}
+
+/**
+ * What Next goes to, in any project: the one after `last` (a `foundKey`) in the order of what needs a
+ * person (wrapping), or the first when `last` is gone or null. `null` when nothing needs anybody.
+ */
+export function nextOf(projects: readonly ProjectEntries[], last: string | null, first: number | null = null): Found | null {
+  const list = needingAcross(projects, first)
   if (!list.length) return null
-  if (last === null) return list[0]!
-  const at = list.findIndex((one) => rowKey(one) === last)
-  return list[(at + 1) % list.length] ?? list[0]!
+  const at = last === null ? -1 : list.findIndex((one) => foundKey(one) === last)
+  return list[(at + 1) % list.length]!
 }
 
 /** The sentence of what is going on when nothing needs a person. */
@@ -745,6 +792,10 @@ export function ageWords(now: number, at: number): string {
 export const byLine = (entry: Pick<Entry, 'name' | 'module'>): string =>
   entry.module === TRACKER_NOTICES_MODULE ? TRACKER_NOTICES_BY : `${entry.name || entry.module} says`
 
+/** Who says an entry, alone: the module's registered name, or the tracker notices'. No words added. */
+export const byName = (entry: Pick<Entry, 'name' | 'module'>, registered?: string | null): string =>
+  entry.module === TRACKER_NOTICES_MODULE ? TRACKER_NOTICES_BY : registered || entry.name || entry.module
+
 /**
  * An entry about the project as a whole: it names no kehikko and no epic (a tracker notice of a ref
  * no epic names, a question about which epic a conversation is for). In "This kehikko" these are
@@ -756,8 +807,8 @@ export const aboutProject = (entry: Pick<Entry, 'place'>): boolean => entry.plac
 export const PROJECT_GROUP = 'This project'
 
 /** The place in words for a row: parts · kehikko first, then the epic. */
-export function placeLines(entry: Pick<Entry, 'place'>, names: Namer): { here: string; epic: string } {
-  return placeSplit(entry.place, names)
+export function placeLines(entry: Pick<Entry, 'place'>, names: Namer, project: string | null = null): { here: string; epic: string } {
+  return placeSplit(entry.place, names, project)
 }
 
 /** One closing of an entry, in the words of its last state. */

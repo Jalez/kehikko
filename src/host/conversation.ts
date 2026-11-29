@@ -742,7 +742,7 @@ export class Conversation {
    * still loading reads the Inbox when it is ready anyway, and a `next` it missed is the person's
    * to press again. The caller sends it only to a module that declares `inbox:person`.
    */
-  sendInbox(signal: { kind: 'changed' | 'next'; rev: number; next?: { module: string; id: string } | null }): void {
+  sendInbox(signal: { kind: 'changed' | 'next'; rev: number; next?: { module: string; id: string; project?: number } | null }): void {
     if (this.closed || !this.greeted || !this.answered) return
     this.post({
       type: MESSAGE.INBOX,
