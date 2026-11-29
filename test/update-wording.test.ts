@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { lockSaid } from '../server/gitLocks.ts'
+import { lockSaid } from '../server/git/gitLocks.ts'
 import { waitSaid } from '../src/shared/autoUpdates.ts'
 import { fromSourceSaid } from '../src/host/moduleBuilds.ts'
 import { releaseSaid, steppedBackSaid, needsNewerSaid, type ModuleRelease } from '../src/shared/moduleReleases.ts'

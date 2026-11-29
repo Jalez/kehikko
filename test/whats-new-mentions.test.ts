@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { open } from '../server/canvases.ts'
-import { FRESH_MS, ForgeLogins, RETRY_MS } from '../server/forgeLogins.ts'
+import { FRESH_MS, ForgeLogins, RETRY_MS } from '../server/trackers/forgeLogins.ts'
 import { Inbox } from '../server/inbox.ts'
 import { addProject } from '../server/projects.ts'
 import { mentionsDesk, releasesIn } from '../server/whatsNewMentions.ts'

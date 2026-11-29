@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { LIMITS, nodeAt, spaceIdFor, spaceTreeSchema, type SpaceNode } from 'kehikot-module-protocol'
 
 import { createEpic, deleteEpic, editParts, listEpics, retitleEpic, type EpicSummary } from './holdings.ts'
-import { epicsDir, hostPath } from './hostData.ts'
-import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID } from './projectRoot.ts'
+import { epicsDir, hostPath } from './base/hostData.ts'
+import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID } from './base/projectRoot.ts'
 
 /**
  * A project's spaces: one tree, to any depth, in place of the two fixed levels epic → parts.

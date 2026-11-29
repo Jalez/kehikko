@@ -12,7 +12,7 @@ import {
   kehikotDir,
   type ContentChange,
 } from 'kehikot-module-protocol'
-import { HOST_FOLDER, LEGACY_HOST_FOLDER, epicsDir, stateDir } from './hostData.ts'
+import { HOST_FOLDER, LEGACY_HOST_FOLDER, epicsDir, stateDir } from './base/hostData.ts'
 
 /**
  * Telling every container that the material it shows for an epic has changed.

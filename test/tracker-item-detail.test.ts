@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { LIMITS, trackerDetailSchema, type TrackerRow } from 'kehikot-module-protocol'
 
-import type { Ran, Runner } from '../server/feedback.ts'
+import type { Ran, Runner } from '../server/git/feedback.ts'
 import { githubAdapter } from '../server/trackers/github.ts'
 import { gitlabAdapter } from '../server/trackers/gitlab.ts'
 import {

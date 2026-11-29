@@ -4,11 +4,11 @@ import { join } from 'node:path'
 import { PACKAGE_VERSION } from 'kehikot-module-protocol'
 import { BUNDLE_LIMITS, bundleArchiveName, checksumOf, readBundleInfo, sizeOf, unpackBundle } from 'kehikot-module-protocol/bundle'
 
-import type { Job } from './jobSteps.ts'
+import type { Job } from './base/jobSteps.ts'
 import { meetsProtocol } from './official.ts'
 import { notesBetween, pickNewest, protocolPin, worksOf } from './moduleReleases.ts'
 import type { Checkout, Place, Source, Staged, Swapped } from './updatePlaces.ts'
-import type { Tags } from './versions.ts'
+import type { Tags } from './git/versions.ts'
 import { compareReleases, isRelease, releasesNewestFirst, type ModuleRelease } from '../src/shared/moduleReleases.ts'
 import type { AppProtocol } from '../src/shared/worksWith.ts'
 

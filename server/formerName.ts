@@ -15,11 +15,11 @@ import { basename, dirname, join } from 'node:path'
 
 import { KEHIKOT_DIR, MODULE_ID } from 'kehikot-module-protocol'
 
-import { dataVersionsFile } from './dataVersions.ts'
-import { hostRoot } from './hostData.ts'
+import { dataVersionsFile } from './base/dataVersions.ts'
+import { hostRoot } from './base/hostData.ts'
 import { kehikotFile } from './kehikot.ts'
-import { modulesDir } from './machineDirs.ts'
-import { makeUnderRoot, projectRootExists } from './projectRoot.ts'
+import { modulesDir } from './base/machineDirs.ts'
+import { makeUnderRoot, projectRootExists } from './base/projectRoot.ts'
 
 /**
  * The leftovers from before the app was called Kehikot, cleaned up once, at

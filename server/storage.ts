@@ -16,7 +16,7 @@ import {
   type Tally,
 } from '../src/shared/storage.ts'
 import { HOST_ID } from './kehikot.ts'
-import { readRecord } from './sharedFiles.ts'
+import { readRecord } from './base/sharedFiles.ts'
 import {
   browserProfileDir,
   frameDbFile,
@@ -26,7 +26,7 @@ import {
   modulesDir,
   officialListFile,
   versionsDir,
-} from './machineDirs.ts'
+} from './base/machineDirs.ts'
 
 /**
  * The storage overview: how much room every module's data takes in every

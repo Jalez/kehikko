@@ -12,7 +12,7 @@ import {
   type TrackerRow,
 } from 'kehikot-module-protocol'
 
-import type { Ran, Runner } from '../feedback.ts'
+import type { Ran, Runner } from '../git/feedback.ts'
 import {
   chunks,
   clip,

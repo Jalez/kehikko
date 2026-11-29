@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { open } from '../server/canvases.ts'
-import { mcp, type Door } from '../server/mcp.ts'
+import { mcp, type Door } from '../server/mcp/mcp.ts'
 
 /**
  * What agents read of this host's door says spaces. A project holds a tree of

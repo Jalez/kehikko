@@ -1,11 +1,11 @@
 import { mkdirSync } from 'node:fs'
 
-import { logsDir } from './machineDirs.ts'
+import { logsDir } from './base/machineDirs.ts'
 import { moduleAddresses } from './moduleAddresses.ts'
-import { BODY_MAX as PAGE_LOG_BODY_MAX, type PageLog } from './pageLog.ts'
-import { diagnostics, readLogs } from './readLogs.ts'
+import { BODY_MAX as PAGE_LOG_BODY_MAX, type PageLog } from './base/pageLog.ts'
+import { diagnostics, readLogs } from './base/readLogs.ts'
 import { json, routes, type Desk, type RouteTable } from './routes.ts'
-import { fromThePage } from './traffic.ts'
+import { fromThePage } from './base/traffic.ts'
 
 /**
  * The host's own logs and self-checks, for the page:

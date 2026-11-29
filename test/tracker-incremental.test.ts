@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { Ran } from '../server/feedback.ts'
+import type { Ran } from '../server/git/feedback.ts'
 import { etags } from '../server/trackers/common.ts'
 import type { TrackerRow } from 'kehikot-module-protocol'
 import { Trackers, WHOLE_EVERY_MS, rowIdentity, unsettledLines } from '../server/trackers/reading.ts'

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { trafficAccountSchema, trafficReadResult } from 'kehikot-module-protocol'
 
-import type { Ran } from '../server/feedback.ts'
+import type { Ran } from '../server/git/feedback.ts'
 import {
   anonymousBudget,
   budgetRows,
@@ -25,11 +25,11 @@ import {
   withInclude,
   type Limit,
   type Spend,
-} from '../server/githubAccount.ts'
-import { noteHeld, TrafficRecord, trafficDoor } from '../server/traffic.ts'
+} from '../server/git/githubAccount.ts'
+import { noteHeld, TrafficRecord, trafficDoor } from '../server/base/traffic.ts'
 
 /**
- * Kehikot's own budget for the person's signed-in GitHub calls (`server/githubAccount.ts`). Every
+ * Kehikot's own budget for the person's signed-in GitHub calls (`server/git/githubAccount.ts`). Every
  * `gh` here is a stub: nothing reaches GitHub and no credential is read.
  */
 

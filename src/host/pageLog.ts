@@ -1,7 +1,7 @@
 import { areaIn, errorText, formatArgs, oneLine, redact, type LogLevel } from '../shared/logLine.ts'
 
 /**
- * What this page tells the host's log (`page.log`, `server/pageLog.ts`).
+ * What this page tells the host's log (`page.log`, `server/base/pageLog.ts`).
  *
  * Its console warnings and errors, its uncaught errors and rejections, and a
  * few DECISIONS — the lines nobody could see before, when a page framed its

@@ -2,7 +2,7 @@
  * How much of the person's GitHub hourly limit Kehikot may spend on its own
  * background reads — the bounds, the words, the change the settings route
  * takes, and how a sentence that says the share is used up is recognised.
- * Pure; shared by the server (`server/githubShare.ts`, `server/githubAccount.ts`)
+ * Pure; shared by the server (`server/git/githubShare.ts`, `server/git/githubAccount.ts`)
  * and the page (Settings › Trackers, and the Trackers menu's "Change limit").
  */
 
@@ -40,7 +40,7 @@ export function shareFromInput(text: string): number | null {
   return Math.min(SHARE_PERCENT.max, Math.max(SHARE_PERCENT.min, Math.round(n)))
 }
 
-/** Whether a sentence says Kehikot's share of the account's limit is used up (`decide` in `server/githubAccount.ts`). */
+/** Whether a sentence says Kehikot's share of the account's limit is used up (`decide` in `server/git/githubAccount.ts`). */
 export function isShareNotice(text: string | null | undefined): boolean {
   return typeof text === 'string' && /share of your GitHub (?:GraphQL )?limit is used/.test(text)
 }

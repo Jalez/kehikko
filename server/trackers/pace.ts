@@ -1,4 +1,4 @@
-import type { Ran, Runner } from '../feedback.ts'
+import type { Ran, Runner } from '../git/feedback.ts'
 
 /**
  * How long a tracker host is given to answer, and how much one query asks of

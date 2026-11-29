@@ -18,7 +18,7 @@ import {
 import { hold } from '../src/shared/grants.ts'
 import type { Answer } from './answers.ts'
 import type { MessageAsked } from './messageRoutes.ts'
-import { tag, untraced } from './traffic.ts'
+import { tag, untraced } from './base/traffic.ts'
 import type { RouteTable } from './routes.ts'
 
 /**

@@ -17,7 +17,7 @@ import {
   sameBytes,
   slimPass,
   writeRecord,
-} from '../server/sharedFiles.ts'
+} from '../server/base/sharedFiles.ts'
 import { measure } from '../server/storage.ts'
 import { PRUNE_AFTER_MS, SourceMaterialiser } from '../server/versionRuns.ts'
 import { savedSaid } from '../src/shared/storage.ts'
@@ -271,7 +271,7 @@ describe('pruning versions nobody pins', () => {
 
 describe('where the package cache is', () => {
   test('asked of the host’s own Bun inside a copy, and only a folder that is there is taken', async () => {
-    const { packageCache } = await import('../server/sharedFiles.ts')
+    const { packageCache } = await import('../server/base/sharedFiles.ts')
     const there = scratch('cache-there')
     const asked: { argv: readonly string[]; cwd?: string }[] = []
     const own = { bun: '/the/bun', env: { BUN_BE_BUN: '1' } }

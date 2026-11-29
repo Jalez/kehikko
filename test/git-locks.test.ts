@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, w
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { clearStaleLocks, gitRunningIn, lockNamedIn, lockSaid, STALE_LOCK_MS } from '../server/gitLocks.ts'
+import { clearStaleLocks, gitRunningIn, lockNamedIn, lockSaid, STALE_LOCK_MS } from '../server/git/gitLocks.ts'
 import { update } from '../server/updates.ts'
 
 /* Leftover git locks in an installed copy: cleared when stale and unused, otherwise kept and said plainly. */

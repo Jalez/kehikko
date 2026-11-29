@@ -431,7 +431,7 @@ export function awarenessAt(door: Door, known: Map<string, unknown>): AgentAware
  *
  * ## The gap
  *
- * `server/mcp.ts` serves a door on the host's own API — `read_canvas` and
+ * `server/mcp/mcp.ts` serves a door on the host's own API — `read_canvas` and
  * `select_modules`, the two tools an agent needs to know which containers a
  * person has picked out. Every module's door got a plug on its container
  * header; this one got nothing, because everything above reads the REGISTRY,

@@ -451,7 +451,7 @@ function heardSignals(wake: Wake, { looked, relisted }: CanvasWatchers): void {
   if (wake?.updates === true) announceUpdatesChanged()
   /* An app restart held behind queued work moved (protocol 2.110.0): the Updates menu reads it again. */
   if (wake?.restart === true) announceRestartChanged()
-  /* An install or update began, changed step or ended (`server/jobSteps.ts`): the steps are read again. */
+  /* An install or update began, changed step or ended (`server/base/jobSteps.ts`): the steps are read again. */
   if (wake?.steps === true) announceStepsChanged()
 }
 

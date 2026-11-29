@@ -8,7 +8,7 @@ import {
   releaseNotesDesk,
   releasePage,
   type Deps,
-} from '../server/releaseNotes.ts'
+} from '../server/git/releaseNotes.ts'
 
 /* GitHub, stubbed: every request is recorded, and answered by `reply`. */
 function world(reply: (url: string) => Response | Promise<Response>, allowed: Deps['allowed'] = () => false) {

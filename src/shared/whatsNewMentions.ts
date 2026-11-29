@@ -12,7 +12,7 @@ import { APP_ITEM, type NewsItem } from './whatsNew.ts'
  *
  * Pure, shared by the page and the server like `inbox.ts`:
  *
- *  - who the person is comes from the server (`server/forgeLogins.ts`), the
+ *  - who the person is comes from the server (`server/trackers/forgeLogins.ts`), the
  *    login the tracker reads already know, kept machine-wide;
  *  - which releases are looked at is what the page's What's new holds as news
  *    (`releasesToCheck`), plus the app version the desktop app is bringing;

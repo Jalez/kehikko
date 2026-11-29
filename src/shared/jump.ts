@@ -5,7 +5,7 @@
  *
  * The person asked for an agent to be able to jump them to another epic,
  * part, project or kehikko. So the host's door has `jump { project?,
- * kehikko?, epic?, parts?, step? }` (`server/mcp.ts`), and this file holds
+ * kehikko?, epic?, parts?, step? }` (`server/mcp/mcp.ts`), and this file holds
  * every rule the page keeps when it carries one out. What is left out stays
  * where the person is: a jump naming only a step turns the kehikko to that
  * step and moves nothing else; one naming only parts picks them in the epic
@@ -47,7 +47,7 @@
 /** The least time between two agents' jumps. Long enough to read what arrived, short enough to follow a conversation. */
 export const JUMP_MIN_INTERVAL_MS = 2500
 
-/** Who signs a jump. The fold mark's word: `SIGNED` in `server/mcp.ts`. */
+/** Who signs a jump. The fold mark's word: `SIGNED` in `server/mcp/mcp.ts`. */
 export const JUMP_SIGNED = 'an agent'
 
 /** Where the person is: what a jump moves, and what Go back restores. */

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { createCanvas, editCanvas, listCanvases, open, type Placement } from '../server/canvases.ts'
-import { call, mcp, type Door, type Sighting } from '../server/mcp.ts'
+import { call, mcp, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import type { Here } from '../server/doorPlaces.ts'
 import { Openness } from '../server/open.ts'
 import { addProject, listProjects, type Project } from '../server/projects.ts'

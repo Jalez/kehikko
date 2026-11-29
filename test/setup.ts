@@ -3,7 +3,7 @@
  *
  * This host keeps machine-level state — the module registry, the canvases
  * database, the materialised module versions, the installed official modules
- * and the logs of the modules it starts (`server/machineDirs.ts`), and it edits
+ * and the logs of the modules it starts (`server/base/machineDirs.ts`), and it edits
  * Claude Code's own configuration (`server/agents.ts`). The DEFAULT location of
  * each is the real one, under the home directory of whoever runs the suite, and
  * a host they are using at that moment reads the same files: a registration
@@ -51,7 +51,7 @@ import {
   myModulesFile,
   officialListFile,
   versionsDir,
-} from '../server/machineDirs.ts'
+} from '../server/base/machineDirs.ts'
 
 /* Read once, before any test can set `HOME` to something else. */
 const REAL_HOME = realpathSync(homedir())

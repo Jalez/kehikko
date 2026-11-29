@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { moduleIntros, releaseCommit } from '../server/moduleIntros.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
-import type { Ran } from '../server/versions.ts'
+import type { Ran } from '../server/git/versions.ts'
 
 /*
  * A module's introduction read without running it (protocol 2.57.0): the running manifest, else the

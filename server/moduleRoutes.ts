@@ -3,7 +3,7 @@ import type { Runnable, Startable } from './launch.ts'
 import type { Pins } from './pins.ts'
 import { readRegistrations, type Registration } from './registrations.ts'
 import { json, moduleIn, routes, type Desk, type RouteTable } from './routes.ts'
-import type { StartupTimeline } from './startupTimeline.ts'
+import type { StartupTimeline } from './base/startupTimeline.ts'
 
 /**
  * What is registered, and starting one:

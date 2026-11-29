@@ -4,7 +4,7 @@ import { at, type RouteTable } from './routes.ts'
  * Whether the person is arranging a kehikko right now: a hand on a container's grip or corner, or
  * the arrangement it left not yet stored.
  *
- * An agent's `arrange_modules` (`server/mcp.ts`) is refused while this says so. The grid owns the
+ * An agent's `arrange_modules` (`server/mcp/mcp.ts`) is refused while this says so. The grid owns the
  * layout for the whole of a drag and stores what the hand left a moment after it lets go, as a
  * whole arrangement; an agent's change written in between would be overwritten by that save, or —
  * worse — would move a container out from under the pointer. So the page says when a drag or a

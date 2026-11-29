@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { bootReadsNow, DEFER_FOR_MS, deferredMayRun } from '../server/startOrder.ts'
-import { pageStep, StartupTimeline } from '../server/startupTimeline.ts'
+import { pageStep, StartupTimeline } from '../server/base/startupTimeline.ts'
 
 const wanted = (needed: string[], warm: [string, number][] = []) => ({ needed: new Set(needed), warm: new Map(warm) })
 

@@ -75,7 +75,7 @@ import { ModuleIcon } from './ModuleIcon.tsx'
  *
  * ## The host's own door, and what it changed here
  *
- * The host serves a door of its own — `server/mcp.ts`, `read_canvas` and
+ * The host serves a door of its own — `server/mcp/mcp.ts`, `read_canvas` and
  * `select_modules` — and for a while it was the one door on the screen with no
  * plug: every container header had this control and the host's strip had
  * nothing, because everything here was typed against a `Presence` from the

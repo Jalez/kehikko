@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { asBun } from '../server/asBun.ts'
+import { asBun } from '../server/base/asBun.ts'
 
 describe('the compiled host given arguments runs them as Bun (asBun)', () => {
   const main = '/$bunfs/root/kehikko-host'

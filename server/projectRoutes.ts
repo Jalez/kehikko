@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
 
-import { baseBranchOf, setBaseBranch } from './baseBranch.ts'
+import { baseBranchOf, setBaseBranch } from './git/baseBranch.ts'
 import { setSubject } from './canvases.ts'
 import { browse, rootsFor } from './folders.ts'
 import { keep, syncProject } from './kehikot.ts'

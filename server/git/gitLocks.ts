@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { join, sep } from 'node:path'
 
-import { installsDir } from './machineDirs.ts'
+import { installsDir } from '../base/machineDirs.ts'
 
 /**
  * A git that crashed leaves `.git/index.lock` (or `HEAD.lock`, a ref's lock)

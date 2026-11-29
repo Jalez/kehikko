@@ -11,7 +11,7 @@ import { known } from './known.ts'
 import { listProjects, projectById } from './projects.ts'
 import { projectsMine } from './projectsMine.ts'
 import { json, routes, type Desk, type RouteTable } from './routes.ts'
-import { tag, type TrafficDoor } from './traffic.ts'
+import { tag, type TrafficDoor } from './base/traffic.ts'
 
 /**
  * `POST /host/call` — one question from one framed module, relayed by the page.

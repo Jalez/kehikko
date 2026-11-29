@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { noneRunsSaid, notesBetween, pickNewest, protocolPin, releaseFollower, ASK_AT_MOST_EVERY_MS } from '../server/moduleReleases.ts'
-import { releaseNotesDesk } from '../server/releaseNotes.ts'
+import { releaseNotesDesk } from '../server/git/releaseNotes.ts'
 import { hasUpdate, readCheckout, update } from '../server/updates.ts'
 import type { Checkout, Place } from '../server/updatePlaces.ts'
-import { run, tagsFromLsRemote, type Runner, type Tags } from '../server/versions.ts'
+import { run, tagsFromLsRemote, type Runner, type Tags } from '../server/git/versions.ts'
 import {
   isRelease,
   needsNewerSaid,

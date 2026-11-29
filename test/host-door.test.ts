@@ -170,10 +170,11 @@ describe('nothing writes to the agent’s configuration except a press', () => {
   })
 
   test('only register.ts spawns `claude`', () => {
-    /* Every file in the directory, read off the disk, so a new file that
+    /* Every file under the directory, read off the disk, so a new file that
        spawned the CLI could not be left off a list. */
     const dir = join(import.meta.dir, '..', 'server')
-    const files = readdirSync(dir).filter((file) => file.endsWith('.ts'))
+    const files = readdirSync(dir, { recursive: true }).map(String).filter((file) => file.endsWith('.ts'))
+    expect(files.length).toBeGreaterThan(200)
     expect(files).toContain('register.ts')
     for (const file of files) {
       const source = readFileSync(join(dir, file), 'utf8')

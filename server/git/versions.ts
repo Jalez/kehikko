@@ -1,7 +1,7 @@
 import { whyOfFailure } from './gitAuth.ts'
-import type { Watch } from './jobSteps.ts'
-import { QUIET_ENV } from './quietEnv.ts'
-import { because, noteHit } from './traffic.ts'
+import type { Watch } from '../base/jobSteps.ts'
+import { QUIET_ENV } from '../base/quietEnv.ts'
+import { because, noteHit } from '../base/traffic.ts'
 
 /**
  * A module's versions: the semver tags on its repository, read without a token.

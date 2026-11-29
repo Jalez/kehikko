@@ -7,7 +7,7 @@ import { CONTENT_HOST, JOURNEYS_FILE, JOURNEYS_MODULE, moduleFile, partsOf as pr
 
 import { Contents } from '../server/content.ts'
 import { listEpics } from '../server/holdings.ts'
-import { epicsDir } from '../server/hostData.ts'
+import { epicsDir } from '../server/base/hostData.ts'
 import { slugFrom as epicSlugFrom } from '../src/shared/epics.ts'
 import { focusSaid, goneSaid, partsOf, partsOnWire, pickedIn, slugFrom, unpicked } from '../src/shared/parts.ts'
 

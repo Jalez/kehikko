@@ -10,7 +10,7 @@
 import { LIMITS, MODULE_ID, PART_ID, REFRESH_EVERY_MAX } from 'kehikot-module-protocol'
 import { z } from 'zod'
 
-import { isVersionTag, TAG_MAX } from '../../../server/versions.ts'
+import { isVersionTag, TAG_MAX } from '../../../server/git/versions.ts'
 
 const VERSION = 2
 const KEY = /^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$/

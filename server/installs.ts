@@ -7,10 +7,10 @@ import { HOST_REPO, meetsProtocol, officialOf, type Official } from './official.
 import type { Standing } from './officialSource.ts'
 import { buildBun, markInstalled } from './moduleBuilds.ts'
 import { INCOMING, isBundle, sizeSaid, type BundleDesk } from './moduleBundles.ts'
-import { Cancelled, gitFraction, type Job, type JobSteps, type StepName } from './jobSteps.ts'
+import { Cancelled, gitFraction, type Job, type JobSteps, type StepName } from './base/jobSteps.ts'
 import { splitRemote } from './trackers/sources.ts'
 import type { ReleaseFollower } from './updatePlaces.ts'
-import type { Runner } from './versions.ts'
+import type { Runner } from './git/versions.ts'
 import { firstAppWith, installRefusedSaid, type AppProtocol } from '../src/shared/worksWith.ts'
 
 /**

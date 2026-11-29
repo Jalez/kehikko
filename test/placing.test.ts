@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { createCanvas, editCanvas, listCanvases, open, type Placement } from '../server/canvases.ts'
 import { kehikotFile, parse, serialize } from '../server/kehikot.ts'
-import { call, type Door, type Sighting } from '../server/mcp.ts'
+import { call, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/open.ts'
 import { addProject } from '../server/projects.ts'
 import { Wakes } from '../server/wake.ts'

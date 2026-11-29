@@ -133,7 +133,7 @@ export async function rollbackDrive({ check = false } = {}) {
     const headers = { origin: new URL(pageUrl).origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }
     const post = (path, body) => fetch(`${api}${path}`, { method: 'POST', headers, body: JSON.stringify(body) })
     /* Where the module answers is its registration's to say: a bundle built against 2.65.0 or newer is
-       started on a port the host hands, and writes where it bound there (`server/anyPort.ts`). */
+       started on a port the host hands, and writes where it bound there (`server/base/anyPort.ts`). */
     const registered = () => {
       try {
         return JSON.parse(readFileSync(join(scratch.root, 'modules', `${ID}.json`), 'utf8')).url ?? null

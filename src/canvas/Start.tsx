@@ -106,7 +106,7 @@ export function useStart(module: string, onStarted: () => void) {
       }
 
       /* Ran, and still not answering. Said plainly, with what it has printed
-         so far — the host keeps a module's output now (`server/moduleLog.ts`) —
+         so far — the host keeps a module's output now (`server/base/moduleLog.ts`) —
          and the command, for running it by hand. */
       setSaid(`${moved}It was started and has not answered yet. To run it yourself: ${body.command ?? ''}`)
       setPrinted(Array.isArray(body.detail) ? body.detail : [])

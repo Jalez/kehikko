@@ -13,10 +13,10 @@ import {
   type LayoutSource,
 } from '../src/shared/layouts.ts'
 import type { Canvas } from './canvases.ts'
-import { hostPath } from './hostData.ts'
+import { hostPath } from './base/hostData.ts'
 import { shared } from './kehikot.ts'
-import { layoutsDir } from './machineDirs.ts'
-import { makeUnderRoot, projectRootExists } from './projectRoot.ts'
+import { layoutsDir } from './base/machineDirs.ts'
+import { makeUnderRoot, projectRootExists } from './base/projectRoot.ts'
 
 /**
  * The suggested layouts on disk: the project's shelf

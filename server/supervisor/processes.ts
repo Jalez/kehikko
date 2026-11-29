@@ -1,6 +1,6 @@
-import { takesAnyPort as takesAnyPortIn } from '../anyPort.ts'
+import { takesAnyPort as takesAnyPortIn } from '../base/anyPort.ts'
 import { leaving, start as startProcess, type Held, type Nursery, type Runnable, type Started, type Stopped } from '../launch.ts'
-import { logFile as logFileOf, openRun as openRunAt } from '../moduleLog.ts'
+import { logFile as logFileOf, openRun as openRunAt } from '../base/moduleLog.ts'
 import { portToHand } from '../modulePorts.ts'
 import type { ModuleStates } from './state.ts'
 

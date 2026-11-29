@@ -348,7 +348,7 @@ describe('the page methods', () => {
 
 describe('agents', () => {
   test('no MCP tool sees, dismisses, forgets, answers or opens for the person: the door reads the Inbox only', async () => {
-    const { TOOL_NAMES } = await import('../server/mcp.ts')
+    const { TOOL_NAMES } = await import('../server/mcp/mcp.ts')
     const inboxTools = TOOL_NAMES.filter((one) => /inbox|seen|dismiss|forget|answer/.test(one))
     expect(inboxTools).toEqual(['read_inbox'])
   })

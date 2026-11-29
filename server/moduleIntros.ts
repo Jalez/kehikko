@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { INTRO_FILE, INTRO_FILE_BYTES, introFromFile, introOf, type Intro } from 'kehikot-module-protocol'
 
-import { newestFirst, type Runner } from './versions.ts'
+import { newestFirst, type Runner } from './git/versions.ts'
 
 /**
  * A module's own introduction (protocol 2.57.0), read WITHOUT running the module.

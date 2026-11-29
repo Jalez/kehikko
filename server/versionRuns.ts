@@ -5,7 +5,7 @@ import { MODULE_ID } from 'kehikot-module-protocol'
 import { GRACE_MS } from './lifecycle.ts'
 import { buildBun } from './moduleBuilds.ts'
 import { RUN_SCRIPT } from './launch.ts'
-import { isVersionTag, run, type Runner } from './versions.ts'
+import { isVersionTag, run, type Runner } from './git/versions.ts'
 
 /**
  * Running a tagged version of a module beside its checkout.

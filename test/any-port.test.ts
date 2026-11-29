@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { manifestSchema } from 'kehikot-module-protocol'
 import { doorsFetch, establishBuild } from 'kehikot-module-protocol/serve'
 
-import { ANY_PORT_SINCE, answersAs, atLeast, installedProtocol, takesAnyPort } from '../server/anyPort.ts'
+import { ANY_PORT_SINCE, answersAs, atLeast, installedProtocol, takesAnyPort } from '../server/base/anyPort.ts'
 
 /** Phase 4: a module that reads `PORT=0` as any free port is started so, and found where it registers. */
 
