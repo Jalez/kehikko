@@ -7,6 +7,7 @@
  * starts and sees the port each was handed. It serves the protocol's doors on `PORT` (a manifest,
  * `/healthz`), saying back the start token the host gave it, and `POST /die` ends it with exit
  * code 1, as a module that crashed. `broken` exits with code 3 at once, without ever answering.
+ * `MODULE_COMMIT` in its environment is the commit its build identity states; none, as most here.
  */
 import { appendFileSync } from 'node:fs'
 import { manifestSchema } from 'kehikot-module-protocol'
@@ -28,7 +29,7 @@ const manifest = manifestSchema.parse({
   partless: 'A module for a test: nothing in it belongs to a part.',
   health: '/healthz',
 })
-const doors = doorsFetch({ manifest, build: establishBuild({ version: '1', commit: null }), page: { title: id }, answer: () => null })
+const doors = doorsFetch({ manifest, build: establishBuild({ version: '1', commit: process.env.MODULE_COMMIT || null }), page: { title: id }, answer: () => null })
 
 Bun.serve({
   hostname: '127.0.0.1',
