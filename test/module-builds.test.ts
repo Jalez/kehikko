@@ -527,8 +527,10 @@ describe('none at start', () => {
   })
 
   test("a module's details read what the process the host started said, and the disk only for one it did not start", () => {
-    const at = server.indexOf('\nasync function buildOf(')
-    const code = server.slice(at, server.indexOf('\n}\n', at))
+    const pass = readFileSync(join(import.meta.dir, '..', 'server', 'modules', 'buildPass.ts'), 'utf8')
+    const at = pass.indexOf('\n  async function buildOf(')
+    expect(at).toBeGreaterThan(-1)
+    const code = pass.slice(at, pass.indexOf('\n  }\n', at))
     expect(code).toContain('const started = nursery.holds(id)')
     expect(code).toContain('started ? servedAs(startOfRun(logFile(id))')
     expect(code).toMatch(/served !== null \? served === 'built' : head !== null && builtAt\(dir, head\)/)
