@@ -55,6 +55,12 @@
   A write only the page may make says `pageOnly: true` there; `PAGE_ONLY` in
   `server/guard.ts` is built from those (and the adopt desk's `ADOPT_ROUTES`), so
   add nothing to it by hand.
+- `test/complexity.test.ts` holds every function of `src/` and `server/` to a
+  cognitive complexity of 60. Those over it when the guard came are in
+  `test/complexity-baseline.json` with the score each may not exceed. A failure is
+  answered by splitting the function, never by changing the limit; delete an entry
+  when its function comes under the limit or is gone, and rename it with its
+  function. Raising or adding an entry is a deliberate edit, its reason in the PR.
 - `test/doc-paths.test.ts` fails on a path this file, `FOR_AGENTS.md`,
   `for-agents/` or `docs/README.md` names that is not here: a file that moves takes its mentions along.
 
