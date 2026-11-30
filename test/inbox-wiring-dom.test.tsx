@@ -18,7 +18,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  */
 
 const inChild = process.env.INBOX_WIRING_DOM === '1'
-const TESTS = 12
+const TESTS = 11
 
 if (!inChild) {
   test('the Inbox as the page wires it, in a process of its own', () => {
@@ -355,7 +355,7 @@ describe.if(inChild)('useInboxWiring', () => {
     await unmount()
   })
 
-  test('the bar’s count writes the chord as this computer does', async () => {
+  test('the bar’s count says what needs the person, writes the chord as this computer does, and offers to add the Inbox where it is not', async () => {
     const was = Object.getOwnPropertyDescriptor(navigator, 'platform')
     for (const [platform, said] of [['MacIntel', '⌥⇧N'], ['Win32', 'Alt+Shift+N'], ['Linux x86_64', 'Alt+Shift+N']] as const) {
       Object.defineProperty(navigator, 'platform', { value: platform, configurable: true })
@@ -365,9 +365,7 @@ describe.if(inChild)('useInboxWiring', () => {
     }
     if (was) Object.defineProperty(navigator, 'platform', was)
     else delete (navigator as unknown as Record<string, unknown>)['platform']
-  })
 
-  test('the bar’s count says what needs the person, and offers to add the Inbox where it is not', async () => {
     const away = await mount({ placed: false })
     expect(away.page.hook.inboxCount?.placedHere).toBe(false)
     expect(away.page.hook.inboxCount?.offer?.label).toBe('Add Inbox to this kehikko')
