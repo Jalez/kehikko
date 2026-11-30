@@ -41,7 +41,7 @@ export function Followed({ projects }: { projects: readonly Project[] }) {
     <div
       role="status"
       data-followed=""
-      className="bg-popover text-popover-foreground fixed bottom-3 left-1/2 z-50 flex max-w-[min(90vw,32rem)] -translate-x-1/2 items-start gap-2 rounded-md border px-3 py-2 text-xs shadow-sm"
+      className="bg-popover text-popover-foreground pointer-events-auto flex max-w-[min(90vw,32rem)] items-start gap-2 rounded-md border px-3 py-2 text-xs shadow-sm"
     >
       <FolderSync className="text-muted-foreground mt-px size-3.5 shrink-0" aria-hidden />
       <div className="min-w-0 space-y-0.5">

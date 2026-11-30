@@ -2,8 +2,9 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 
 /*
- * The mark an agent's `jump` leaves on the kehikko, drawn: who jumped the view,
- * the step when that is all that changed, and Go back.
+ * The mark an agent's `jump`, or a go from the Inbox, leaves on the kehikko,
+ * drawn: who jumped the view or where the person came from, the step when that
+ * is all that changed, Go back, and what of the way back is gone.
  *
  * In a process of its own, as the other DOM tests are: a global DOM is not
  * something to leave behind for the rest of the suite.
@@ -21,7 +22,7 @@ if (!inChild) {
     const out = `${run.stdout.toString()}${run.stderr.toString()}`
     if (run.exitCode !== 0) console.error(out)
     expect(run.exitCode).toBe(0)
-    expect(out).toMatch(/\b3 pass/)
+    expect(out).toMatch(/\b5 pass/)
   }, 60_000)
 }
 
@@ -30,6 +31,7 @@ let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let JumpMark: typeof import('../src/canvas/JumpMark.tsx').JumpMark
 let markAfter: typeof import('../src/shared/jump.ts').markAfter
+let goMark: typeof import('../src/shared/jump.ts').goMark
 
 if (inChild) {
   beforeAll(async () => {
@@ -39,7 +41,7 @@ if (inChild) {
     act = React.act
     createRoot = (await import('react-dom/client')).createRoot
     JumpMark = (await import('../src/canvas/JumpMark.tsx')).JumpMark
-    markAfter = (await import('../src/shared/jump.ts')).markAfter
+    ;({ markAfter, goMark } = await import('../src/shared/jump.ts'))
   })
   afterAll(() => GlobalRegistrator.unregister())
 
@@ -75,6 +77,36 @@ if (inChild) {
     expect(host.textContent).toContain('Moved to step 7 (<b>Cap</b> the rate) by an agent.')
     expect(host.querySelector('b')).toBeNull()
     await done()
+  })
+
+  const from = { place: here, names: { project: 'Thesis', space: '<b>Share</b> › Auth', kehikko: 'Wide' } }
+  const there = { project: 2, kehikko: 'draft', epic: 'thesis', parts: [], step: null }
+
+  test('a go from the Inbox says where the person came from and why it stopped short, as text, in one mark with Go back', async () => {
+    const mark = goMark(from, there, { note: 'Agent is not on Draft any more, so nothing is lit.' })!
+    const { host, done } = await draw(<JumpMark mark={mark} onBack={() => {}} onClose={() => {}} />)
+    expect(host.querySelectorAll('[data-jump-mark]')).toHaveLength(1)
+    expect(host.textContent).toContain('Went here from the Inbox. You were at Thesis › <b>Share</b> › Auth · Wide, step 2.')
+    expect(host.querySelector('[data-jump-note]')!.textContent).toBe('Agent is not on Draft any more, so nothing is lit.')
+    expect(host.querySelector('b')).toBeNull()
+    /* A button, in the Tab order. */
+    const back = host.querySelector<HTMLButtonElement>('button[data-jump-back]')!
+    expect(back.tabIndex).toBe(0)
+    expect(back.disabled).toBe(false)
+    await done()
+  })
+
+  test('what of the way back is gone is said; with none of it left there is no Go back, and the close stays', async () => {
+    const mark = goMark(from, there)!
+    const part = await draw(<JumpMark mark={mark} gone={{ words: 'The kehikko Wide is gone; Go back returns to the rest.', target: here }} onBack={() => {}} onClose={() => {}} />)
+    expect(part.host.querySelector('[data-jump-gone]')!.textContent).toBe('The kehikko Wide is gone; Go back returns to the rest.')
+    expect(part.host.querySelector('[data-jump-back]')).not.toBeNull()
+    await part.done()
+    const none = await draw(<JumpMark mark={mark} gone={{ words: 'Thesis is no longer a project here, so there is no going back.', target: null }} onBack={() => {}} onClose={() => {}} />)
+    expect(none.host.textContent).toContain('no longer a project here')
+    expect(none.host.querySelector('[data-jump-back]')).toBeNull()
+    expect(none.host.querySelector('[aria-label="Close"]')).not.toBeNull()
+    await none.done()
   })
 
   test('no mark, nothing drawn', async () => {

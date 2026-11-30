@@ -24,6 +24,7 @@ import { fetchOfficial, installOfficial } from '@/host/official.ts'
 import type { Presses } from '@/host/presses.ts'
 import type { Epics as HeldEpics, Project } from '@/shared/projects.ts'
 import type { RegistryView } from '@/host/registry.ts'
+import type { Origin } from '@/shared/jump.ts'
 import type { SpaceActivity } from '@/host/spaceRecency.ts'
 import type { subjectOf, SubjectEdit } from '@/shared/subject.ts'
 import { NOTICES_MODULE } from '@/shared/noticeBoard.ts'
@@ -69,7 +70,10 @@ export interface InboxRecordInputs {
   projectRef: { readonly current: number | null }
   setSelectedByRef: { readonly current: Dispatch<SetStateAction<Record<number, string | null>>> }
   showLinkRef: { readonly current: (link: NoticeLink) => void }
-  takeOfferRef: { readonly current: (entry: Entry, project: number) => void }
+  takeOfferRef: { readonly current: (entry: Entry, project: number, from?: Origin | null) => void }
+  /** Where the person is as a go begins, and the Go back mark it leaves (`useProjectSwitch`). */
+  origin: () => Origin | null
+  leaveMark: (from: Origin, note: string | null, taken: () => void) => void
   kehikkoRef: { readonly current: { key?: string } | null }
   /* Assigned here: what reaches the record from a module, the stream, and a legacy notice. */
   activityRef: MutableRefObject<NonNullable<CanvasControls['activity']>>
@@ -99,6 +103,8 @@ export function useInboxRecord({
   setSelectedByRef,
   showLinkRef,
   takeOfferRef,
+  origin,
+  leaveMark,
   kehikkoRef,
   activityRef,
   inboxWokeRef,
@@ -185,6 +191,8 @@ export function useInboxRecord({
    * item is gone to as any other. Never on the epics of the project left.
    */
   const goElsewhere = useRef<{ project: number; entry: Entry; cleared: boolean } | null>(null)
+  /* Where the person was when the go being made began: the Go back mark it leaves is to there. */
+  const goFrom = useRef<Origin | null>(null)
   /*
    * Pressing an item goes to where it happened (`host/goToPlace.ts`): its
    * project, its kehikko by key, its epic and parts, and then its module's
@@ -226,6 +234,11 @@ export function useInboxRecord({
       const id = projectRef.current
       if (id !== null) setSelectedByRef.current((was) => (was[id] === null ? was : { ...was, [id]: null }))
     },
+    landed: (note, clearNote) => {
+      const from = goFrom.current
+      goFrom.current = null
+      if (from) leaveMark(from, note, clearNote)
+    },
     outside: (entry, project) => {
       void fetchLink(project, entry.module, entry.id).then((link) => {
         if (link) showLinkRef.current(link)
@@ -236,10 +249,15 @@ export function useInboxRecord({
   const goToEntry = useCallback(
     (entry: Entry, project: number | null = projectId) => {
       if (project === null) return
+      /* A go pressed while another is on its way to its project takes its place: the person is back
+         from both where the first began, which is the last place they stood. */
+      const from = goElsewhere.current && goFrom.current ? goFrom.current : origin()
+      goElsewhere.current = null
+      goFrom.current = null
       /* An agent's offer goes as its jump would, with Go back, and is closed once taken. */
       if (isOffer(entry)) {
         setInboxOpen(false)
-        takeOfferRef.current(entry, project)
+        takeOfferRef.current(entry, project, from)
         return
       }
       if (entry.state === 'done') inbox.see([entry], project)
@@ -257,12 +275,41 @@ export function useInboxRecord({
       }
       /* A notice proposed to be kept is about no place: Keep and Decline are where it is drawn. */
       if (entry.module === NOTICES_MODULE) return
+      goFrom.current = from
       placeGo.go(entry, project)
     },
-    [inbox, projectId, placeGo.go],
+    [inbox, projectId, placeGo.go, origin],
   )
 
   return { inbox, inboxGreetedRef, moduleName, activityNames, namesOf, flashContainer, inboxOpen, setInboxOpen, goElsewhere, placeGo, goToEntry }
+}
+
+/**
+ * An item of another project, gone to once that project's epics are read there: the rule of the
+ * page's other arrivals (`useAgentArrival`), and called in `App.tsx` just before them.
+ */
+export function useInboxArrival(
+  goElsewhere: ReturnType<typeof useInboxRecord>['goElsewhere'],
+  projectId: number | null,
+  held: HeldEpics | null,
+  go: (entry: Entry, project: number) => void,
+) {
+  useEffect(() => {
+    const pending = goElsewhere.current
+    if (!pending) return
+    if (pending.project !== projectId) {
+      /* They left again before it was read: the go is over, and never made on a later visit. */
+      if (pending.cleared) goElsewhere.current = null
+      return
+    }
+    if (held === null) {
+      pending.cleared = true
+      return
+    }
+    if (!pending.cleared) return
+    goElsewhere.current = null
+    go(pending.entry, pending.project)
+  }, [projectId, held, go])
 }
 
 export interface InboxWiringInputs {

@@ -702,7 +702,9 @@ the kehikko with `kehikot.goto`, and the answer names those that followed
 the journey's tree in Flows makes, through `view.goto { epic, step }`. The page
 says "Jumped here by an agent" (or "Moved to step 7 (Cap the rate) by an agent")
 with **Go back**, which restores project, kehikko, space and step exactly;
-a second jump keeps the first place to go back to. A jump to where the person
+a second jump keeps the first place to go back to. A go from the Inbox (a row,
+Next, an offer's "Take me there") leaves the same mark, saying where the person
+was; a second go goes back to where the second began. A jump to where the person
 already is is ignored, jumps are at least 2.5 seconds apart, and each is one line
 in the host log. The conversation's own place (`my_place`) does not follow: it is
 what the conversation is about, and `set_my_place` moves it. `src/shared/jump.ts`

@@ -5,7 +5,7 @@
  */
 import { applyTheme, connect, keepInView } from 'kehikot-module-protocol/client'
 
-const { id, origins, jump, activity, footer, over } = (window as unknown as { __standin: { id: string; origins: string[]; jump: Record<string, unknown> | null; activity: unknown[] | null; footer: unknown[] | null; over?: boolean } }).__standin
+const { id, origins, jump, activity, footer, over, inbox } = (window as unknown as { __standin: { id: string; origins: string[]; jump: Record<string, unknown> | null; activity: unknown[] | null; footer: unknown[] | null; over?: boolean; inbox?: boolean } }).__standin
 
 /* A terminal-like page (`reveal: 'over'`): what a pty would be told is every size this page sees, so
    it counts them — a `ResizeObserver` on its screen and the window's `resize` — for a driver to read
@@ -62,11 +62,18 @@ const connection = connect(
       document.getElementById('greeted')!.textContent = 'greeted'
       told(context)
       connection.header(header())
+      if (inbox) void rows()
       /* Its footer (protocol 2.38.0), only where the host says it draws one. */
       if (footer && facts?.footer === true) connection.footer(footer as Parameters<typeof connection.footer>[0])
     },
     onContext: (context) => told(context),
     onCovered: (covered) => keepLast(covered),
+    /* The Inbox (`STANDIN_INBOX`): read again when it changed, and the host's Next opened at once. */
+    onInbox: ({ kind, next }) => {
+      if (!inbox) return
+      if (kind === 'next' && next) void connection.request('inbox.open', next)
+      else void rows()
+    },
     onPress: ({ item, place }) => {
       if (place === 'footer') {
         document.body.dataset.footerPressed = item
@@ -81,6 +88,24 @@ const connection = connect(
   { origins },
 )
 connection.listen()
+
+/** A button per item of the Inbox, whose press goes to it (`inbox.open`). */
+async function rows() {
+  type Row = { module: string; id: string; label: string; project?: number }
+  const read = (await connection.request('inbox.read', {})) as { items: Row[]; elsewhere: { project: { id: number }; items: Row[] }[] }
+  const all = [...read.items, ...read.elsewhere.flatMap((one) => one.items.map((item) => ({ ...item, project: one.project.id })))]
+  document.getElementById('inbox')!.replaceChildren(
+    ...all.map((item) => {
+      const button = document.createElement('button')
+      button.dataset.item = item.id
+      button.textContent = item.label
+      button.addEventListener('click', () => {
+        void connection.request('inbox.open', { module: item.module, id: item.id, ...(typeof item.project === 'number' ? { project: item.project } : {}) })
+      })
+      return button
+    }),
+  )
+}
 
 /* The jump: a person's click asks the host to go there (`view.goto`), and the answer is drawn. */
 document.getElementById('jump')?.addEventListener('click', () => {
@@ -100,5 +125,5 @@ document.getElementById('jump')?.addEventListener('click', () => {
 
 /* The report: a press says what is going on (`activity.set`), so the Inbox has news (stamped now: the first list is a baseline unless it says it is newer than the page). */
 document.getElementById('report')?.addEventListener('click', () => {
-  if (activity) void connection.request('activity.set', { items: (activity as object[]).map((item) => ({ ...item, since: Date.now() })) })
+  if (activity) void connection.request('activity.set', { items: (activity as object[]).map((item) => ({ ...item, since: Date.now() })) }).then((got) => void (document.body.dataset.reported = JSON.stringify(got)), (error: unknown) => void (document.body.dataset.reported = String(error)))
 })

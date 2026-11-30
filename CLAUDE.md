@@ -1212,6 +1212,11 @@
   makes no sound, comes after the live ones of its priority (`byPressing`), can
   be dismissed even while `working` (`isDismissable`), and lights no "working"
   dot on a space.
+- Every go from the Inbox (`goToEntry`: a row, Next, an offer) moves at once and leaves
+  the jump's ONE Go back mark (`goMark` in `src/shared/jump.ts`; `origin`/`leaveMark` in
+  `useProjectSwitch`): back to where THAT go began, the older mark dropped. An agent's
+  jumps in a row keep the first way back. Landing where the person is leaves none; their
+  own move takes it away. A go that stopped short says why in the mark. No second mark.
 - The host's own lists (`isHostModule`: `kehikko`, `kehikko.*`) are never closed
   for having no container.
 - The page posts a module's whole list (`/host/inbox/report`), a legacy notice

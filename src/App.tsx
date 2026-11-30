@@ -101,7 +101,7 @@ import { useAgentReloads } from './app/useAgentReloads.ts'
 import { useFrameStates, useFramings, useFrameWatchers } from './app/useFrames.ts'
 import { useCanvases } from './app/useCanvases.ts'
 import { usePageState } from './app/usePageState.ts'
-import { useInboxRecord, useInboxWiring } from './app/useInboxWiring.ts'
+import { useInboxArrival, useInboxRecord, useInboxWiring } from './app/useInboxWiring.ts'
 import { useCanvasControls } from './app/useCanvasControls.ts'
 import { useHeaderPosting, useHeaderPresses } from './app/useHeaders.ts'
 import { useProjectActions } from './app/useProjectActions.ts'
@@ -406,7 +406,7 @@ export function App() {
 
   /* Where each container's body ended up, measured. The module pages are positioned
      over these from a layer that outlives the containers. */
-  const { rects, room, width, surface, body, measure, remeasure, settle } = useRects()
+  const { rects, room, width, surface, surfaceRef, body, measure, remeasure, settle } = useRects()
 
   /*
    * How tall a row is DRAWN: the room, divided into `CANVAS_ROWS` of them.
@@ -2112,7 +2112,7 @@ export function App() {
 
   /* Going places — where the person is, `goPlace`, `gotoHere`, an agent's jump and Go back:
      see `app/useProjectSwitch.ts`. */
-  const { placeNow, goPlace, gotoHere, agentArrival, shownJumpMark, jumpBack, setJumpMark, takeOfferRef } = useProjectSwitch({
+  const { placeNow, goPlace, gotoHere, agentArrival, origin, leaveMark, shownJumpMark, shownJumpGone, jumpBack, setJumpMark, takeOfferRef } = useProjectSwitch({
     projectId,
     openId,
     open,
@@ -2134,6 +2134,8 @@ export function App() {
     gotoHereRef,
     walkStepRef,
     jumpedRef,
+    surface: surfaceRef,
+    whenShownRef,
     later: {
       here: () => here,
       inbox: () => inbox,
@@ -2387,22 +2389,15 @@ export function App() {
     setSelectedByRef,
     showLinkRef,
     takeOfferRef,
+    origin,
+    leaveMark,
     kehikkoRef,
     activityRef,
     inboxWokeRef,
     legacyNoticeRef,
   })
-  useEffect(() => {
-    const pending = goElsewhere.current
-    if (!pending || pending.project !== projectId) return
-    if (held === null) {
-      pending.cleared = true
-      return
-    }
-    if (!pending.cleared) return
-    goElsewhere.current = null
-    placeGo.go(pending.entry, pending.project)
-  }, [projectId, held, placeGo.go])
+  /* An item in another project, carried on there (`useInboxArrival`). */
+  useInboxArrival(goElsewhere, projectId, held, placeGo.go)
   /* An agent's jump into another project, carried on there the same way (`useAgentArrival`). */
   useAgentArrival(agentArrival, projectId, held)
   /* A module's `view.goto` into another project, gone to once that project's
@@ -2980,20 +2975,22 @@ export function App() {
         />
       ) : null}
 
-      {/* A project whose folder was renamed or moved, followed there by the
-          host itself; said once. See `Followed.tsx`. */}
-      <Followed projects={projects} />
-      <WentTo note={placeGo.note} onClose={placeGo.clearNote} />
-      {/* An agent's jump, signed, with Go back. See `JumpMark.tsx`. */}
-      <JumpMark mark={shownJumpMark} onBack={jumpBack} onClose={() => setJumpMark(null)} />
-      {/* An agent's arrangement, signed, with Undo. See `ArrangeMark.tsx`. */}
-      <ArrangeMark
-        mark={arrangeMark && arrangeMark.kehikko === openId ? arrangeMark : null}
-        names={(id) => byId.get(id)?.name ?? id}
-        raised={shownJumpMark !== null}
-        onUndo={arrangeUndo}
-        onClose={agentMarks.clearArranged}
-      />
+      {/* The lines at the foot of the page: one column, so that none covers another. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-50 flex flex-col items-center gap-2">
+        {/* A project whose folder was renamed or moved, followed there by the
+            host itself; said once. See `Followed.tsx`. */}
+        <Followed projects={projects} />
+        {/* An agent's arrangement, signed, with Undo. See `ArrangeMark.tsx`. */}
+        <ArrangeMark
+          mark={arrangeMark && arrangeMark.kehikko === openId ? arrangeMark : null}
+          names={(id) => byId.get(id)?.name ?? id}
+          onUndo={arrangeUndo}
+          onClose={agentMarks.clearArranged}
+        />
+        <WentTo note={placeGo.note} onClose={placeGo.clearNote} />
+        {/* An agent's jump, signed, or a go from the Inbox, with Go back. See `JumpMark.tsx`. */}
+        <JumpMark mark={shownJumpMark} gone={shownJumpGone} onBack={jumpBack} onClose={() => setJumpMark(null)} />
+      </div>
 
       {/* The project picker a module gets instead of a listing. Owned by the
           host for the reason every dialog here is — a modal inside a 220-pixel
