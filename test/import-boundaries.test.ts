@@ -32,6 +32,8 @@ const SERVER: Record<string, readonly string[]> = {
   projects: ['base', 'git'],
   trackers: ['base', 'git', 'projects'],
   messages: ['base', 'projects'],
+  /* A project's notice board: what is true there for a while. */
+  notices: ['base', 'messages', 'projects'],
   inbox: ['base', 'messages', 'projects'],
   /* Modules: registered, found, started, installed, updated. */
   modules: ['base', 'git', 'inbox', 'projects', 'trackers'],
@@ -41,7 +43,7 @@ const SERVER: Record<string, readonly string[]> = {
   answers: ['base', 'messages', 'projects', 'trackers'],
   settings: ['base', 'git', 'inbox', 'modules', 'projects'],
   agents: ['base', 'inbox', 'messages', 'modules', 'projects', 'settings'],
-  mcp: ['answers', 'base', 'inbox', 'messages', 'modules', 'page', 'projects', 'trackers'],
+  mcp: ['answers', 'base', 'inbox', 'messages', 'modules', 'notices', 'page', 'projects', 'trackers'],
 }
 
 /** The files that put the server together, or are run by name (`claim.ts`, by `run.sh`). */
@@ -150,6 +152,8 @@ describe('import boundaries', () => {
       ['server/trackers/reading.ts', 'server/modules/discover.ts'],
       ['server/inbox/inbox.ts', 'server/agents/agents.ts'],
       ['server/messages/messageRoutes.ts', 'server/inbox/inbox.ts'],
+      ['server/messages/messageRoutes.ts', 'server/notices/notices.ts'],
+      ['server/notices/notices.ts', 'server/inbox/inbox.ts'],
       ['server/modules/discover.ts', 'server/settings/agentSettings.ts'],
       ['server/settings/agentSettings.ts', 'server/agents/agents.ts'],
       ['server/answers/answers.ts', 'server/mcp/door.ts'],

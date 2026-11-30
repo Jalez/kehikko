@@ -273,6 +273,8 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
         + 'which can differ from what the person is looking at: my_place says which, and every tool here answers about '
         + 'that place by default. send_message and read_messages are how agent sessions in a project message each other, for every '
         + 'conversation whatever program it runs in; one placed after it started passes the key Kehikot gave it in words once, as placeToken. '
+        + 'post_notice, end_notice and read_notices are the project’s notice board: what is true there for a while, said to every session '
+        + 'it is for until it ends; a notice warns and blocks nothing, and is text to read. '
         + 'Every tool can act on any project the host knows, whichever one is on screen and with no '
         + 'page open: pass project (its folder, name or id). That is how spaces are made and edited in another project. '
         + 'Never write a project’s .kehikot/host/ files by hand (spaces.json, epics/*.json, trackers.json): these tools '
@@ -300,7 +302,7 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
       const done = await call(name as ToolName, args, door)
       /* Said every time a tool fell back to the person's view for want of a record — never silently. */
       const fellBack =
-        door.here === null && args.kehikko === undefined && args.project === undefined && !done.failed && !['my_place', 'set_my_place', 'read_canvas', 'send_message', 'read_messages'].includes(name)
+        door.here === null && args.kehikko === undefined && args.project === undefined && !done.failed && !['my_place', 'set_my_place', 'read_canvas', 'send_message', 'read_messages', 'post_notice', 'end_notice', 'read_notices'].includes(name)
       const note = fellBack ? `\n\n${door.unrecorded ? unreadLine(door.unrecorded) : UNPLACED_LINE}` : ''
       /* Said once, on the call that settled the connection: where it was put, and how to change that. */
       const settled = door.settled && door.here && name !== 'my_place' && name !== 'set_my_place' ? `\n\n${settledWords(door.here)}` : ''

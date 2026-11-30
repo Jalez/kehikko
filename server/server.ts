@@ -92,6 +92,10 @@ import { withoutForAgents } from 'kehikot-module-protocol'
 import { free, modulePort } from 'kehikot-module-protocol/serve'
 import { AgentMessages } from './messages/agentMessages.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
+import { noticeDesk } from './notices/noticeRoutes.ts'
+import { Notices } from './notices/notices.ts'
+import { branchesThere } from './git/branches.ts'
+import { NOTICES_BY, NOTICES_MODULE, proposalItem } from '../src/shared/noticeBoard.ts'
 import { PersonGrants } from './settings/personGrants.ts'
 import { AgentReloads, agentReloadDesk } from './modules/agentReloads.ts'
 import { PLACE_PARAM, doorToken, tokensOf } from './messages/doorPlaces.ts'
@@ -322,6 +326,8 @@ const inbox = new Inbox(db)
 /* News to a place goes to the primary agent module's sessions on a kehikko that has one chosen (`kehikkoSettings.ts`). */
 ensureKehikkoSettings(db)
 const agentMessages = new AgentMessages(db, undefined, (project, reader) => takesNewsAt(db, project, reader.kehikko, reader.module, agentModulesOn))
+/* Each project's notice board (protocol 2.114.0): what is true there for a while. `notices.ts`. */
+const noticeBoard = new Notices(db)
 /* Which modules the person allowed to send messages as them, as this host saw it (protocol 2.50.0). `personGrants.ts`. */
 const personGrants = new PersonGrants(db)
 /* What agents reloaded, and what the person lets them. `agentReloads.ts`. */
@@ -379,6 +385,8 @@ const jobSteps = new JobSteps({ changed: () => wakes.stepsChanged() })
  */
 /* Bound once the messages desk exists (below): a reading that landed before then tells nothing. */
 let tellNews: (project: number, place: { epic: string; parts?: string[] }, body: string) => void = () => {}
+/* The notice board's desk, below, for the same reason: what a reading says closed ends the notices about it. */
+let noticesOnRead: (project: number) => void = () => {}
 const trackers = new Trackers({
   run: account.run,
   told: (root, signal) => {
@@ -397,6 +405,7 @@ const trackers = new Trackers({
       wakes.inboxChanged(project.id, out.rev)
       /* Tracker news to agents: to the sessions at each epic, as the host's own (`src/shared/trackerNews.ts`). */
       for (const one of out.news) tellNews(project.id, one.place, one.body)
+      noticesOnRead(project.id)
     }
     /* Who the person is on each forge, kept for "You're mentioned in What's new". */
     forgeLogins.learned(me)
@@ -2451,6 +2460,7 @@ const uninstalling = uninstallDesk({
   },
   forgetInbox: (id) => {
     for (const changed of inbox.forgetAll(id, '')) wakes.inboxChanged(changed.project, changed.rev)
+    noticeRoutes.moduleGone(id)
   },
   log: (line) => console.log(line),
 })
@@ -2539,6 +2549,11 @@ const placeRoutes = placeDesk({
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   /* A session's unread messages, for its notes (protocol 2.41.0). */
   messagesFor: (here, token) => messageRoutes.forNotes(here, token),
+  /* The project's notice board for a session (protocol 2.114.0); its module is knocked on when the board changes. */
+  noticesFor: (here, token, module) => {
+    saysNotices.add(module)
+    return noticeRoutes.boardFor(here, token)
+  },
   /* Kehikot's own changes for agents (protocol 2.61.0), from FOR_AGENTS.md. */
   host: () => HOST_CHANGES,
 })
@@ -2569,6 +2584,50 @@ const messageRoutes = messageDesk({
 })
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
 
+/*
+ * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true
+ * there now. See `noticeRoutes.ts`.
+ */
+/** The modules that asked for a board since this host started: the ones knocked on when one changes. */
+const saysNotices = new Set<string>()
+const noticeRoutes = noticeDesk({
+  db,
+  notices: noticeBoard,
+  resolve: (token) => placeRoutes.resolve(token, null),
+  nameOf: (module) => {
+    const presence = lastPresences.get(module)
+    return presence?.module?.name ?? presence?.name ?? null
+  },
+  known: (module) => callers.has(module),
+  quiet: (module) => moduleQuiet.is(module),
+  hasProject: (project) => projectById(db, project) !== null,
+  projects: () => listProjects(db).map((one) => one.id),
+  projectIdAt: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
+  closedRefs: (project, refs) => {
+    const root = projectById(db, project)?.path
+    return root ? trackers.closedAmong(root, refs) : []
+  },
+  branches: async (project, names) => {
+    const root = projectById(db, project)?.path
+    return root ? branchesThere(root, names) : null
+  },
+  changed: (project) => noticesChanged(project),
+  rev: (project) => inbox.rev(project),
+  messages: agentMessages,
+  messagesChanged: (project) => {
+    wakes.messagesChanged(project)
+    knocker.knock(project)
+  },
+})
+/** The board changed: the proposals the Inbox holds are what the board says, its revision moves, and the modules that say it are knocked on. */
+function noticesChanged(project: number): void {
+  inbox.report(project, NOTICES_MODULE, NOTICES_BY, noticeRoutes.proposals(project).map(proposalItem))
+  wakes.inboxChanged(project, inbox.touched(project))
+  knocker.knock(project, 'notices')
+}
+noticesOnRead = (project) => noticeRoutes.trackersRead(project)
+setInterval(() => void because('notices: what ends by itself', () => noticeRoutes.tick()).catch(() => undefined), 60_000).unref?.()
+
 /* The knock on each delivering module after a message is kept (protocol 2.95.0). `doorMessages.ts`. */
 const knocker = deliveryKnocker({
   deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
@@ -2578,6 +2637,7 @@ const knocker = deliveryKnocker({
   },
   pathOf: (project) => projectById(db, project)?.path ?? null,
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
+  saysNotices: (module) => saysNotices.has(module),
 })
 
 /*
@@ -2666,6 +2726,11 @@ const serverAsk = serverAskDesk({
       services: servicesHere,
     }),
   messages: (module, method, params, root) => messageRoutes.serverAnswer(module, method, params, root ?? null),
+  /* The notice board (protocol 2.114.0): a module's own notice, and the board for a session it runs. */
+  notices: (module, method, params, root) => {
+    if (method === 'notices.read') saysNotices.add(module)
+    return noticeRoutes.serverAnswer(module, method, params, root ?? null)
+  },
   /* Where a session is filed (protocol 2.85.0): the records the door reads. */
   placeOf: (root, session) => placeRoutes.placeOfSession(root, session),
   /* What became of a task a module accepted (protocol 2.99.0). */
@@ -2967,6 +3032,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       serverAnswer: (module, method, params) => messageRoutes.serverAnswer(module, method, params),
       deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
     },
+    notices: { desk: noticeRoutes.door, deliverers: () => servicesHere(AGENT_DELIVERY, null, null) },
     which: () => openness.open(),
     watched: () => openness.every(),
     wake: (kehikko, folded, arranged) =>
@@ -3247,6 +3313,10 @@ async function answerRequest(request: Request): Promise<Response> {
     /* Messages between agent sessions, for the person's view, and their clearing. `messageRoutes.ts`. */
     const messagesAnswer = await messageRoutes.route(request, url)
     if (messagesAnswer) return messagesAnswer
+
+    /* A project's notice board, and the person's acts on it. `noticeRoutes.ts`. */
+    const noticesAnswer = await noticeRoutes.route(request, url)
+    if (noticesAnswer) return noticesAnswer
 
     /* The inbox: what the modules said they are doing, held per project. `inbox.ts`. */
     const inboxAnswer = await inboxRoutes.route(request, url)

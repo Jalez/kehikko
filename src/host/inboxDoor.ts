@@ -11,6 +11,11 @@ import {
   inboxOpenResult,
   inboxReadResult,
   inboxUseResult,
+  inboxNoticesResult,
+  inboxNoticeActResult,
+  inboxNoticeWriteResult,
+  inboxNoticeReplyResult,
+  inboxNoticeUseResult,
   inboxAdoptionResult,
   inboxAdoptResult,
   inboxAdoptWithResult,
@@ -46,7 +51,9 @@ import {
   type LogRow,
 } from '../shared/inbox.ts'
 import { mayMute } from './inboxUse.ts'
+import { proposalOf } from '../shared/noticeBoard.ts'
 import { TRACKER_NOTICES_MODULE, notInAnEpic } from '../shared/trackerNotices.ts'
+import { noticesSaid, type NoticesDoor } from './noticesDoor.ts'
 import type { Said } from './inboxClient.ts'
 import type { Answer } from './conversation.ts'
 
@@ -95,6 +102,8 @@ export interface InboxDoor {
   use(module: string, on: boolean): void
   /** Whether a project id is one of the person's (another project named by `project`). */
   hasProject(project: number): boolean
+  /** The project's notice board (protocol 2.114.0). Absent on a page built without it: the methods are declined. */
+  notices?: NoticesDoor
   /**
    * Adopting a tracker item no epic names (protocol 2.88.0): the server's answers, by the item's key.
    * Absent on a page built without it: the methods are declined.
@@ -124,6 +133,7 @@ export const DOOR_SAYS = {
   noProject: 'That names no project of yours.',
   noItem: 'That names no open item in the Inbox.',
   muteHost: 'Kehikot’s own lists are not muted here; they have their own settings.',
+  noNotices: 'This Kehikot could not read the notice board now.',
   noAdopting: 'This Kehikot does not adopt items into spaces.',
   notAdoptable: 'That names no open item about a change that no space names.',
   noAgent: 'No agent module on this kehikko can find where it belongs. Add one to let it find the right space, or choose the space here.',
@@ -194,6 +204,7 @@ export function itemOf(
 ): InboxItem {
   const place = placePieces(entry.place, names)
   const icon = from?.icon
+  const proposal = proposalOf(entry)
   const detail = entry.detail ? clip(entry.detail, LIMITS.ACTIVITY_DETAIL) : ''
   const label = clip(entry.label, LIMITS.ACTIVITY_LABEL)
   return {
@@ -229,6 +240,8 @@ export function itemOf(
     ...(isOffer(entry) ? { go: {} } : {}),
     /* A tracker item no epic names (protocol 2.88.0): Add to an epic, Don't track this. */
     adoptable: adoptable(entry),
+    /* A notice its author proposes to keep (protocol 2.114.0): Keep and Decline, at the rev it was filed at. */
+    ...(proposal ? { notice: proposal } : {}),
     ...(after?.said ? { after: { said: clip(after.said, LIMITS.REASON), undo: after.undo } } : {}),
   }
 }
@@ -338,7 +351,9 @@ const malformed = (method: string, issue: { path: PropertyKey[]; message: string
 /** The refusal each method says when it is declined. */
 const declined = (method: string, rawWhy: string): Answer => {
   const why = clip(rawWhy, LIMITS.REASON)
-  if (method === 'inbox.adoption') return ok({ outcome: 'declined', why })
+  if (method === 'inbox.notices') return { ok: false, reason: 'failed', error: why }
+  if (method === 'inbox.noticeWrite') return ok({ outcome: 'declined', id: null, why })
+  if (method === 'inbox.adoption' || method === 'inbox.noticeAct' || method === 'inbox.noticeReply') return ok({ outcome: 'declined', why })
   if (method === 'inbox.adopt') return ok({ outcome: 'declined', said: '', brought: [], why })
   return ok(method === 'inbox.answer' || method === 'inbox.open' || method === 'inbox.adoptWith' ? { outcome: 'declined', why } : { outcome: 'declined', changed: 0, why })
 }
@@ -377,6 +392,11 @@ const RESULTS: Record<string, { safeParse(data: unknown): { success: true; data:
   'inbox.adoptWith': inboxAdoptWithResult,
   'inbox.untrack': inboxUntrackResult,
   'inbox.undo': inboxUndoResult,
+  'inbox.notices': inboxNoticesResult,
+  'inbox.noticeAct': inboxNoticeActResult,
+  'inbox.noticeWrite': inboxNoticeWriteResult,
+  'inbox.noticeReply': inboxNoticeReplyResult,
+  'inbox.noticeUse': inboxNoticeUseResult,
 }
 
 /**
@@ -479,6 +499,26 @@ async function answerUnchecked(
       const opened = await adopting.adoptWith(key, project)
       if (typeof opened === 'object') return ok({ outcome: 'declined', why: clip(opened.why, LIMITS.REASON) })
       return ok(opened === 'opened' ? { outcome: 'opened', why: '' } : { outcome: 'no-agent', why: DOOR_SAYS.noAgent })
+    }
+    case 'inbox.notices': {
+      const board = await door.notices?.read(project)
+      if (!board) return declined(method, DOOR_SAYS.noNotices)
+      const names = project === undefined ? door.names() : (door.namesOf?.(project) ?? NAMELESS)
+      return ok(noticesSaid(board, { at: project === undefined ? door.at() : null, names, ...(door.moduleOf ? { moduleOf: door.moduleOf } : {}) }))
+    }
+    case 'inbox.noticeAct':
+    case 'inbox.noticeWrite':
+    case 'inbox.noticeReply':
+    case 'inbox.noticeUse': {
+      const board = door.notices
+      if (!board) return declined(method, DOOR_SAYS.noNotices)
+      const { project: _named, ...said } = params
+      const got =
+        method === 'inbox.noticeAct' ? await board.act(said, project)
+        : method === 'inbox.noticeWrite' ? await board.write(said, project)
+        : method === 'inbox.noticeReply' ? await board.reply(said, project)
+        : await board.use(said)
+      return got.ok ? ok(got.data) : declined(method, got.why)
     }
     case 'inbox.use': {
       const module = String(params.module)

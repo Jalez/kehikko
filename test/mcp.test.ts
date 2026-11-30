@@ -77,7 +77,7 @@ describe('the door says what it is and what it offers', () => {
     expect(result.capabilities).toEqual({ tools: {} })
   })
 
-  test('sixteen tools and no more', async () => {
+  test('these tools and no more', async () => {
     const reply = await mcp({ id: 2, method: 'tools/list' }, door(), { name: 'kehikko', version: '0.1.0' })
     const tools = (reply.body as { result: { tools: { name: string }[] } }).result.tools
     /* The surface is still narrow on purpose, and the line has moved once:
@@ -112,6 +112,7 @@ describe('the door says what it is and what it offers', () => {
       'create_epic',
       'create_kehikko',
       'edit_space',
+      'end_notice',
       'fold_modules',
       'jump',
       'kehikko_skills',
@@ -123,12 +124,14 @@ describe('the door says what it is and what it offers', () => {
       'open_address',
       'pin_version',
       'place_modules',
+      'post_notice',
       'press_item',
       'propose_adoption',
       'read_canvas',
       'read_inbox',
       'read_logs',
       'read_messages',
+      'read_notices',
       'read_tracker',
       'select_modules',
       'send_message',

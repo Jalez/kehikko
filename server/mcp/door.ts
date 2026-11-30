@@ -8,6 +8,7 @@ import type { StorageReport } from '../../src/shared/storage.ts'
 import type { AgentMessages } from '../messages/agentMessages.ts'
 import type { TrackerDoor } from '../answers/answers.ts'
 import type { DoorMessageDeps } from '../messages/doorMessages.ts'
+import type { DoorNoticeDeps } from '../notices/doorNotices.ts'
 import type { Here, Looking, Unrecorded } from '../messages/doorPlaces.ts'
 import type { AgentReloads } from '../modules/agentReloads.ts'
 import type { Came } from '../page/headers.ts'
@@ -94,6 +95,8 @@ export interface Door {
   db: Database
   /** Messages between agent sessions (protocol 2.95.0): the desk and the modules that deliver. `doorMessages.ts`. */
   messaging?: DoorMessageDeps
+  /** The project's notice board (protocol 2.114.0): post, end and read, for the session the call's key names. `doorNotices.ts`. */
+  notices?: DoorNoticeDeps
   /** Which kehikko a call that named none means. See `open.ts`. */
   which(): WhichKehikko
   /**

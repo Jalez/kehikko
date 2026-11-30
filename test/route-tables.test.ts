@@ -153,9 +153,10 @@ describe('PAGE_ONLY and the route tables say the same', () => {
   })
 
   test('the page-only paths are exactly the ones they were, all of them from the desks', () => {
-    /* Byte for byte what `PAGE_ONLY` held as a literal list before the tables, and what was added since. */
+    /* Byte for byte what `PAGE_ONLY` held as a literal list before the tables: 65 paths, and the ones added since. */
     expect([...PAGE_ONLY].sort()).toEqual(
       [
+        '/host/notices/act', '/host/notices/reply', '/host/notices/use', '/host/notices/write',
         '/host/agent-reload', '/host/arranging', '/host/base-branch', '/host/connections', '/host/development', '/host/headers',
         '/host/inbox/act', '/host/inbox/adopt', '/host/inbox/adoption', '/host/inbox/afters', '/host/inbox/answer',
         '/host/inbox/migrate', '/host/inbox/notice', '/host/inbox/report', '/host/inbox/retrack', '/host/inbox/task',
