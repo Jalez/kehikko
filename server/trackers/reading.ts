@@ -796,8 +796,11 @@ export class Trackers {
   /** One spelling for a ref of the project, whichever of its spellings it came in: to compare two by. As it came when it names no source read here. */
   spelled(root: string, ref: string): string {
     const name = readTrackerRef(ref)
-    const source = name ? sourceFor(this.#sourcesFor(this.#of(root)), ref) : null
-    return name && source ? spellTrackerRef({ tracker: source.tracker, repo: source.repo, kind: name.kind ?? 'change', number: name.number, isDefault: false }) : ref
+    const found = name ? refAt(this.#sourcesFor(this.#of(root)), ref) : null
+    if (!name || !found) return ref
+    /* Read by an owner-wide source, the repository is the ref's own, in one case: GitHub reads either. */
+    const repo = found.at === found.source ? found.source.repo : found.at.repo.toLowerCase()
+    return spellTrackerRef({ tracker: found.at.tracker, repo, kind: name.kind ?? 'change', number: name.number, isDefault: false })
   }
 
   /**

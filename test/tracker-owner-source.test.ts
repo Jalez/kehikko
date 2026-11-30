@@ -404,6 +404,8 @@ describe('reading it', () => {
     Object.assign(items[0]!, { state: 'CLOSED', closedAt: iso(START - MIN) })
     const t = reading(items)
     await t.read()
+    expect(t.trackers.spelled(folder, 'gh:ACME/mod-0#1')).toBe('gh:acme/mod-0#1')
+    expect(t.trackers.spelled(folder, 'gh:acme/mod-1#1')).toBe('gh:acme/mod-1#1')
     expect(t.trackers.closedAmong(folder, ['gh:acme/mod-0#1', 'gh:acme/mod-1#1', 'gh:acme/nothing#1'])).toEqual(['gh:acme/mod-0#1'])
   })
 

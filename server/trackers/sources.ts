@@ -408,7 +408,7 @@ export function refAt(sources: readonly Source[], ref: string): { source: Source
   return wide ? { source: wide, at: { tracker: wide.tracker, host: wide.host, repo } } : null
 }
 
-/** The source a ref spelling is read by, among these, or null. */
+/** The source a ref spelling is read by, among these, or null. Its `repo` may be a pattern: where the ref IS is `refAt`'s `at`. */
 export const sourceFor = (sources: readonly Source[], ref: string): Source | null => refAt(sources, ref)?.source ?? null
 
 /** What a source's listing reads, in one spelling: a change of it makes the next listing whole (`readsKey`). */
