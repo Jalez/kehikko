@@ -28,7 +28,7 @@ if (!inChild) {
     const out = `${run.stdout.toString()}${run.stderr.toString()}`
     if (run.exitCode !== 0) console.error(out)
     expect(run.exitCode).toBe(0)
-    expect(out).toMatch(/\b5 pass/)
+    expect(out).toMatch(/\b6 pass/)
   }, 60_000)
 }
 
@@ -125,6 +125,28 @@ describe.skipIf(!inChild)('a move carried on in another project', () => {
     calm().leaving()
     await sleep(ceiling())
     expect(phases).toEqual(['preparing', 'leaving', 'arriving', 'shown'])
+    await end()
+  })
+
+  test('a space picked while the pages are on their way out is the same switch; another kehikko is a new one', async () => {
+    const { calm, phases, end } = await mountPainted(() => false)
+    const until = async (phase: string) => {
+      for (let n = 0; n < 200 && calm().phase !== phase; n += 1) await sleep(4)
+      expect(calm().phase).toBe(phase as Calm['phase'])
+    }
+    calm().leaving()
+    await until('leaving')
+    calm().leaving(true)
+    await sleep(8)
+    expect(calm().pagesStill).toBe(true)
+    await sleep(ceiling())
+    expect(phases).toEqual(['preparing', 'leaving', 'arriving', 'shown'])
+    phases.length = 0
+    calm().leaving()
+    await until('leaving')
+    calm().leaving()
+    await sleep(ceiling())
+    expect(phases).toEqual(['preparing', 'leaving', 'preparing', 'leaving', 'arriving', 'shown'])
     await end()
   })
 

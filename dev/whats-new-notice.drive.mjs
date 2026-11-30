@@ -87,6 +87,7 @@ async function context(browser, { scheme = 'light', width = 1400, height = 900 }
   )
   const page = await made.newPage()
   page.on('pageerror', (error) => failures.push(`the page threw: ${error.message}`))
+  page.on('framenavigated', (one) => say(`  nav +${Date.now() % 1000000} ${one.url()}`))
   return { made, page }
 }
 
@@ -179,11 +180,16 @@ try {
     const field = frame.locator('#field')
     await field.waitFor({ state: 'visible', timeout: 10000 })
     /* Until the page is what a press there would reach: greeted, still, and on top. */
+    let lately = ''
     const ready = async () => {
-      if ((await frame.locator('#greeted').innerText()) !== 'greeted') return null
+      const greeted = await frame.locator('#greeted').innerText()
       const at = await field.boundingBox()
-      const top = at && (await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName ?? 'nothing', [at.x + 10, at.y + at.height / 2]))
-      return top === 'IFRAME' ? at : null
+      const top = at && (await page.evaluate(([x, y]) => {
+        const hit = document.elementFromPoint(x, y)
+        return { tag: hit?.tagName ?? 'nothing', said: (hit?.outerHTML ?? '').slice(0, 300), switch: document.querySelector('[data-switch]')?.getAttribute('data-switch'), frames: [...document.querySelectorAll('[data-frame]')].map((one) => `${one.getAttribute('data-frame')} ${JSON.stringify(one.getBoundingClientRect())} ${getComputedStyle(one).visibility} ${getComputedStyle(one).pointerEvents} inert ${one.hasAttribute('inert')}`) }
+      }, [at.x + 10, at.y + at.height / 2]))
+      lately = JSON.stringify({ greeted, at, top })
+      return greeted === 'greeted' && top?.tag === 'IFRAME' ? at : null
     }
     let box = null
     for (const until = Date.now() + 20000; Date.now() < until; ) {
@@ -192,7 +198,7 @@ try {
       if (box && was && box.x === was.x && box.y === was.y) break
       await page.waitForTimeout(100)
     }
-    if (!box) throw new Error('no module’s page could be pressed in 20 s')
+    if (!box) throw new Error(`no module’s page could be pressed in 20 s: ${lately}`)
     await page.mouse.click(box.x + 10, box.y + box.height / 2)
     const first = 'typing in a module, '
     const second = 'and the notice arrives meanwhile'

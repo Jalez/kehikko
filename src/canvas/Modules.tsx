@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ModuleListAsk } from '@/host/moduleList.ts'
 import { cn } from '@/lib/utils'
 import { ModuleUpdates, useUpdates, type UpdatesEngine } from './Updates.tsx'
@@ -96,6 +96,26 @@ export interface IntroAbout {
 /** What a press elsewhere opened the list on (`openModuleList`): every module, or the Updates filter at one. */
 export const ModuleListAsked = createContext<ModuleListAsk>({})
 
+/**
+ * A module placed from its row moves to the list's first section, as a new row without the button that was
+ * pressed: the keyboard, when it was on that button, follows to the row's name rather than falling to the page.
+ */
+function useFollowedRow(onCanvas: ReadonlySet<string>, onPlace: (id: string) => void) {
+  const list = useRef<HTMLDivElement>(null)
+  const follow = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const id = follow.current
+    if (id === null || !onCanvas.has(id)) return
+    follow.current = null
+    list.current?.querySelector<HTMLElement>(`[data-module-row="${CSS.escape(id)}"] [data-module-row-toggle]`)?.focus()
+  }, [onCanvas])
+  const place = (id: string, keyboard: boolean) => {
+    follow.current = keyboard ? id : null
+    onPlace(id)
+  }
+  return { list, place }
+}
+
 export function ModuleList({
   registry,
   onCanvas,
@@ -145,6 +165,8 @@ export function ModuleList({
       else now.delete(id)
       return now
     })
+
+  const { list, place } = useFollowedRow(onCanvas, onPlace)
 
   if (!registry) return <p className="text-muted-foreground p-4 text-sm">Reading the modules…</p>
 
@@ -203,7 +225,7 @@ export function ModuleList({
   }
 
   return (
-    <div className="flex max-h-[70vh] min-w-0 flex-col" data-module-list="">
+    <div ref={list} className="flex max-h-[70vh] min-w-0 flex-col" data-module-list="">
       <div className="space-y-2 border-b p-3">
         <h2 className="text-sm font-medium">Kehikko modules</h2>
         {updates ? <FilterChips filter={filter} onFilter={setFilter} updates={updates.attention.filter((one) => one.id !== 'host').length} /> : null}
@@ -266,7 +288,7 @@ export function ModuleList({
                       row={row}
                       open={isOpen(row.id)}
                       onToggle={() => toggle(row.id)}
-                      onPlace={() => onPlace(row.id)}
+                      onPlace={(keyboard) => place(row.id, keyboard)}
                       onUnplace={() => onUnplace(row.id)}
                       onRemove={row.mine ? () => official.remove(row.id) : undefined}
                       onUninstall={(projects) => official.uninstall(row.id, projects)}
@@ -638,7 +660,8 @@ function ModuleRow({
   update?: ReactNode
   open: boolean
   onToggle(): void
-  onPlace(): void
+  /** `keyboard`: the keyboard was on the button, which goes with the press. */
+  onPlace(keyboard: boolean): void
   onUnplace(): void
   /** One of the person's own: take it off this computer. */
   onRemove?(): void
@@ -713,11 +736,7 @@ function ModuleRow({
               size="sm"
               className="h-6 px-2 text-xs"
               data-row-primary=""
-              onClick={(event) => {
-                /* Placed, the row has no such button: the keyboard goes to the row's name, not to the page. */
-                event.currentTarget.closest('[data-module-row]')?.querySelector<HTMLElement>('[data-module-row-toggle]')?.focus({ preventScroll: true })
-                onPlace()
-              }}
+              onClick={(event) => onPlace(event.currentTarget === document.activeElement)}
             >
               Add to this kehikko
             </Button>

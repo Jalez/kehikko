@@ -452,7 +452,7 @@ describe('an epic switch is a switch', () => {
 
   test('the page calls the switch before it changes the epic, and holds the pages’ context only while they are held', () => {
     const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
-    expect(app).toMatch(/if \(movesEpic\(aboutRef\.current, edit\)\) leavingRef\.current\(\)\s*\n\s*setSubjects\(/)
+    expect(app).toMatch(/if \(movesEpic\(aboutRef\.current, edit\)\) leavingRef\.current\(true\)\s*\n\s*setSubjects\(/)
     expect(app).toContain('if (!calm.pagesStill) heldContext.current = context')
     expect(app).toContain('context={calm.pagesStill ? heldContext.current : context}')
   })

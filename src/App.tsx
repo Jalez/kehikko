@@ -890,7 +890,7 @@ export function App() {
       /* A different epic — or "All epics" — redraws every module: switched
          like a kehikko, with the pages being left fading out as they were
          (`useCalmSwitch`). A pick of parts is not a switch. */
-      if (movesEpic(aboutRef.current, edit)) leavingRef.current()
+      if (movesEpic(aboutRef.current, edit)) leavingRef.current(true)
       setSubjects((was) => withEdit(was, id, edit))
       editSubject(id, edit).catch((error: unknown) =>
         setTrouble(

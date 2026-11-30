@@ -215,23 +215,32 @@ describe('a row', () => {
     expect(badges.children.length).toBeGreaterThanOrEqual(1)
   })
 
-  test('Add to this kehikko leaves the keyboard on the row: the button pressed is gone once the module is placed', async () => {
-    await render()
+  test('Add to this kehikko keeps the keyboard on the module’s row, which moves to the first section without that button', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    function Canvas() {
+      const [here, setHere] = React.useState(new Set<string>(['me.alpha']))
+      return (
+        <TooltipProvider>
+          <Lists.ModuleList registry={registry} onCanvas={here} onPlace={(id) => setHere((was) => new Set([...was, id]))} onUnplace={() => {}} onIntro={() => {}} />
+        </TooltipProvider>
+      )
+    }
+    await act(async () => root.render(<Canvas />))
+    unmount = () => root.unmount()
     await act(async () => toggle('me.beta').click())
     const add = row('me.beta').querySelector<HTMLButtonElement>('[data-row-primary]')!
     expect(add.textContent).toBe('Add to this kehikko')
     add.focus()
-    placed.length = 0
-    let at: Element | null = null
-    const push = placed.push.bind(placed)
-    placed.push = (id: string) => ((at = document.activeElement), push(id))
     await act(async () => add.click())
-    placed.push = push
-    expect(placed).toEqual(['me.beta'])
-    placed.length = 0
-    /* Moved before the button goes, so it never falls to the page. */
-    expect(at as Element | null).toBe(toggle('me.beta'))
-    expect(document.activeElement).toBe(toggle('me.beta'))
+    expect(add.isConnected).toBe(false)
+    expect(document.activeElement === toggle('me.beta')).toBe(true)
+    /* A press that did not have the keyboard takes it nowhere. */
+    await act(async () => toggle('me.long').click())
+    toggle('me.alpha').focus()
+    await act(async () => row('me.long').querySelector<HTMLButtonElement>('[data-row-primary]')!.click())
+    expect(document.activeElement === toggle('me.long')).toBe(false)
   })
 
   test('the dot says in words what it means, and its shape is not colour alone', async () => {

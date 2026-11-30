@@ -75,8 +75,12 @@ export function useCalmSwitch({
   incomingRef: (element: HTMLElement | null) => void
   /** Give the element the still copy of the outgoing grid is put in. */
   outgoingRef: (element: HTMLElement | null) => void
-  /** Call before changing which kehikko (or project) is open. */
-  leaving: () => void
+  /**
+   * Call before changing which kehikko (or project) is open — or, with `epicOnly`, what the kehikko that
+   * is open is about: the same containers in the same places, so while the pages being left are still
+   * held there is nothing to prepare again, and they are told it as they are released.
+   */
+  leaving: (epicOnly?: boolean) => void
   /** Run `then` once the kehikko is shown: at once if it is. */
   whenShown: (then: () => void) => void
 } {
@@ -125,7 +129,7 @@ export function useCalmSwitch({
     seen.current = null
   }, [])
 
-  const leaving = useCallback(() => {
+  const leaving = useCallback((epicOnly = false) => {
     /* The press is now, before the still copy is made: the cap counts from the press, and copying
        a whole kehikko's grid is part of the switch it caps, not time before it. */
     const pressedAt = now()
@@ -136,6 +140,9 @@ export function useCalmSwitch({
       move(ask(was, pressedAt, false))
       return
     }
+    /* The pages are on their way out, at their old places: what the kehikko arriving is about is told to
+       them when they are released. Begun again here, they were put in their new places in full sight. */
+    if (epicOnly && was.phase === 'leaving') return
     /* Mid-fade: the fade is finished at once, and what is now on screen is
        what is left. */
     clear()
