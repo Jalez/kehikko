@@ -21,9 +21,10 @@ import { covers, type Source } from './sources.ts'
  *
  * ## What search leaves out, and what is left out of it
  *
- * Search gives at most `SEARCH_MOST` results for one query and cannot filter a repository's name by a
- * prefix or say it is a fork. A listing that meets the limit says so (`note`), and the prefix, forks,
- * archived repositories (also `archived:false` in the query) and the repositories that are sources
+ * Search gives at most `SEARCH_MOST` results for one query and has no wildcard for a repository's name.
+ * So a whole listing of a prefix asks the owner's repositories first (`reposOf`, a request per hundred)
+ * and searches those by name, in as many searches as keep each under the limit (`scopesOf`); the whole
+ * owner is one scope. A listing that meets the limit says so (`note`). The prefix, forks, archived repositories (also `archived:false` in the query) and the repositories that are sources
  * themselves (`Source.wide`) are left out of what came back. The index may lag, so a read of what
  * changed starts `LAG_MS` earlier than a repository's does.
  */
@@ -39,6 +40,10 @@ export const SEARCH_MOST = 1000
  * gives, and a page of fifty takes GitHub seconds: what is open is what the listing is for.
  */
 export const CLOSED_MOST = 300
+/** Repositories named in one search: GitHub took thirty (862 characters) when measured, 2026-11-30. */
+export const SCOPE_REPOS = 30
+/** Pages of a hundred repositories asked of an owner at most. */
+const REPO_PAGES = 10
 /** Newest items a probe compares: more than one, so an item indexed late still shows. */
 export const PROBE = 10
 const LAG_MS = 8 * 60_000
@@ -66,24 +71,82 @@ const REPO_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 /** One repository of an owner-wide source, as the source its rows are made for. */
 const oneOf = (source: Source, repo: string): Source => ({ tracker: source.tracker, host: source.host, repo, default: false, listed: true })
 
-/** What every query of an owner asks: the owner, nothing archived, newest updated first. */
-const base = (source: Source): string => `user:${ownerWide(source.repo)!.owner} archived:false sort:updated-desc`
+/** What every query asks, whatever its scope: nothing archived, newest updated first. */
+const EVERY = 'archived:false sort:updated-desc'
+/** The scope of a query of everything the owner has. */
+const wholeOwner = (source: Source): string => `user:${ownerWide(source.repo)!.owner}`
+
+/** A repository of the owner's, and how many open items it has. */
+export interface OwnerRepo {
+  repo: string
+  issues: number
+  pulls: number
+}
 
 /**
- * The searches one listing makes: what changed since; or what is open, its issues and its pull
- * requests apart, so that each may reach `SEARCH_MOST`, and what closed in the window; or all.
+ * The owner's repositories a prefix names, without archived ones, forks unless they are read, and
+ * the ones that are sources themselves: a page of a hundred to a request, one point each.
  */
-export function searchesFor(source: Source, now: string, how?: ListHow): Array<{ q: string; closed?: true }> {
-  const q = base(source)
+export async function reposOf(tools: Pick<WideTools, 'ask' | 'trouble'>, source: Source): Promise<OwnerRepo[] | { why: string }> {
+  const { owner } = ownerWide(source.repo)!
+  const out: OwnerRepo[] = []
+  let after: string | null = null
+  for (let page = 0; page < REPO_PAGES; page += 1) {
+    const got = await tools.ask(
+      source,
+      `query { repositoryOwner(login: "${owner}") { repositories(first: 100${after ? `, after: "${after}"` : ''}, ownerAffiliations: OWNER, isArchived: false${source.wide?.forks ? '' : ', isFork: false'}) { pageInfo { hasNextPage endCursor } nodes { nameWithOwner issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount } } } } }`,
+    )
+    const listed = obj(obj(obj(obj(got.answer).data).repositoryOwner).repositories)
+    if (!Array.isArray(listed.nodes)) return { why: tools.trouble(got.ran, source.host) }
+    for (const raw of nodes(listed).map(obj)) {
+      const repo = str(raw.nameWithOwner)
+      if (!REPO_NAME.test(repo) || !covers(source, { tracker: source.tracker, host: source.host, repo })) continue
+      const open = (v: unknown) => (typeof obj(v).totalCount === 'number' ? (obj(v).totalCount as number) : 0)
+      out.push({ repo, issues: open(raw.issues), pulls: open(raw.pullRequests) })
+    }
+    const info = obj(listed.pageInfo)
+    const cursor = str(info.endCursor)
+    if (info.hasNextPage !== true || !CURSOR.test(cursor)) break
+    after = cursor
+  }
+  return out
+}
+
+/** Repositories as search scopes: at most `SCOPE_REPOS` in one, and no more items than a search gives. */
+export function scopesOf(repos: readonly OwnerRepo[], count: (one: OwnerRepo) => number): string[] {
+  const out: Array<{ names: string[]; items: number }> = []
+  for (const one of repos) {
+    const last = out.at(-1)
+    if (last && last.names.length < SCOPE_REPOS && last.items + count(one) <= SEARCH_MOST) {
+      last.names.push(`repo:${one.repo}`)
+      last.items += count(one)
+    } else out.push({ names: [`repo:${one.repo}`], items: count(one) })
+  }
+  return out.map((one) => one.names.join(' '))
+}
+
+/**
+ * The searches one listing makes. What changed since is asked of the whole owner and filtered (a
+ * handful of items, and a repository made since is among them). A whole listing asks what is open,
+ * its issues and its pull requests apart so that each may reach `SEARCH_MOST`, and what closed in
+ * the window; or everything. `repos`, for a prefix, narrows each to those repositories: search has
+ * no wildcard for a repository's name, and filtering afterwards would spend the limit on the rest.
+ */
+export function searchesFor(source: Source, now: string, how?: ListHow, repos: readonly OwnerRepo[] | null = null): Array<{ q: string; closed?: true }> {
   const reads = how?.reads
   const issues = !reads || reads.kinds.includes('issues')
   const changes = !reads || reads.kinds.includes('changes')
   const only = issues === changes ? '' : issues ? ' is:issue' : ' is:pr'
-  if (how?.since) return [{ q: `${q}${only} updated:>=${new Date(Date.parse(how.since) - LAG_MS).toISOString()}` }]
-  if (!reads || reads.closed === true) return [{ q: `${q}${only}` }]
-  const open = (only ? [only] : [' is:issue', ' is:pr']).map((kind) => ({ q: `${q}${kind} is:open` }))
+  const scopes = (count: (one: OwnerRepo) => number) => (repos ? scopesOf(repos, count) : [wholeOwner(source)])
+  if (how?.since) return [{ q: `${wholeOwner(source)} ${EVERY}${only} updated:>=${new Date(Date.parse(how.since) - LAG_MS).toISOString()}` }]
+  if (!reads || reads.closed === true) return scopes(() => 0).map((one) => ({ q: `${one} ${EVERY}${only}` }))
+  const open = [
+    ...(only !== ' is:pr' ? scopes((one) => one.issues).map((one) => ({ q: `${one} ${EVERY} is:issue is:open` })) : []),
+    ...(only !== ' is:issue' ? scopes((one) => one.pulls).map((one) => ({ q: `${one} ${EVERY} is:pr is:open` })) : []),
+  ]
   if (reads.closed === false) return open
-  return [...open, { q: `${q}${only} is:closed closed:>=${closedSince(reads, Date.parse(now))!}`, closed: true }]
+  const from = closedSince(reads, Date.parse(now))!
+  return [...open, ...scopes(() => 0).map((one) => ({ q: `${one} ${EVERY}${only} is:closed closed:>=${from}`, closed: true as const }))]
 }
 
 /** One page of a search. The query is this host's own words: an owner name, instants and qualifiers. */
@@ -107,9 +170,11 @@ function rowOf(tools: WideTools, source: Source, raw: unknown, now: string): Tra
 export async function listWide(tools: WideTools, source: Source, limit: number, now: string, how?: ListHow): Promise<Read> {
   const items: unknown[] = []
   let boards = true
-  let note: string | null = null
   let partial: string | undefined
-  for (const { q, closed } of searchesFor(source, now, how)) {
+  const counts = { open: { read: 0, found: 0, cut: false }, closed: { read: 0, found: 0, cut: false } }
+  const repos = ownerWide(source.repo)!.prefix && !how?.since ? await reposOf(tools, source) : null
+  if (repos && 'why' in repos) return { ok: false, why: repos.why }
+  for (const { q, closed } of searchesFor(source, now, how, repos)) {
     const most = closed ? Math.min(limit, CLOSED_MOST) : limit
     let after: string | null = null
     let read = 0
@@ -137,13 +202,18 @@ export async function listWide(tools: WideTools, source: Source, limit: number, 
       if (info.hasNextPage !== true || !CURSOR.test(cursor)) break
       after = cursor
     }
-    if (found > read && read >= most) {
-      note = closed
-        ? `${note ? `${note} ` : ''}The newest ${read} of ${found} recently closed items are held.`
-        : `GitHub’s search gives at most ${SEARCH_MOST} items: the newest ${read} of ${found} were read. Read fewer kinds or states here, or add the repositories that matter as sources of their own.`
-    }
+    const count = closed ? counts.closed : counts.open
+    count.read += read
+    count.found += found
+    if (found > read && read >= most) count.cut = true
     if (partial) break
   }
+  const note = [
+    ...(counts.open.cut
+      ? [`GitHub’s search gives at most ${SEARCH_MOST} items: the newest ${counts.open.read} of ${counts.open.found} were read. Read fewer kinds or states here, name a prefix (owner/prefix*), or add the repositories that matter as sources of their own.`]
+      : []),
+    ...(counts.closed.cut ? [`The newest ${counts.closed.read} of ${counts.closed.found} recently closed items are held.`] : []),
+  ].join(' ')
   const seen = new Map<string, TrackerRow>()
   for (const one of items) {
     const row = rowOf(tools, source, one, now)
@@ -155,7 +225,7 @@ export async function listWide(tools: WideTools, source: Source, limit: number, 
     notFound: [],
     boards: tools.boardsRead(boards, items),
     ...(partial ? { partial } : {}),
-    note: note === null ? null : clip(note, LIMITS.REASON),
+    note: note ? clip(note, LIMITS.REASON) : null,
   }
 }
 
@@ -200,7 +270,7 @@ export async function refsWide(tools: WideTools, source: Source, wanted: readonl
 
 /** Whether anything of the owner's was updated since the probe kept: its newest items, by id and time. */
 export async function changedWide(tools: WideTools, source: Source, kept: Map<string, string>): Promise<Probe> {
-  const q = base(source)
+  const q = `${wholeOwner(source)} ${EVERY}`
   const key = `${source.host}|${q}`
   const got = await tools.ask(
     source,

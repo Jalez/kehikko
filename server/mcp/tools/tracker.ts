@@ -47,8 +47,9 @@ export const setTrackerSource = kehikkoTool({
       + 'references like gh#41 or !7 are looked up, and every module that shows issues or changes reads from '
       + 'them (read_tracker lists them and what each is for). action "add" takes a repository link '
       + '(https://github.com/owner/repo, git@host:group/proj.git) or owner/repo with tracker (and host for a '
-      + 'self-hosted GitLab), or owner/* (owner/prefix*) for every GitHub repository of an owner the person’s login can '
-      + 'read, without archived ones and forks: one search instead of a request per repository, its items spelled gh:owner/repo#n; "default" makes a source the one short spellings mean for its tracker (value: '
+      + 'self-hosted GitLab), or owner/prefix* for every GitHub repository of an owner whose name starts so and the '
+      + 'person’s login can read, without archived ones and forks: a search instead of a request per repository, its items '
+      + 'spelled gh:owner/repo#n (owner/* is all of them: costlier, so name a prefix when one fits); "default" makes a source the one short spellings mean for its tracker (value: '
       + 'false does not leave a tracker without one); "list" sets whether its recent issues and changes are '
       + 'listed; "reads" narrows what a listed source\'s listing reads — kinds (issues, tasks, changes), closed '
       + '(false: open only; a number: open and closed within that many days; true: every state) and since (only '
@@ -64,7 +65,7 @@ export const setTrackerSource = kehikkoTool({
         action: { type: 'string', enum: ['add', 'remove', 'default', 'list', 'off', 'reads', 'forks'] },
         source: {
           type: 'string',
-          description: 'For add: a repository link, owner/repo or owner/*. For the rest: a source as read_tracker names it (owner/repo or host/group/project).',
+          description: 'For add: a repository link, owner/repo or owner/prefix*. For the rest: a source as read_tracker names it (owner/repo or host/group/project).',
         },
         tracker: { type: 'string', enum: ['github', 'gitlab'], description: 'For add of owner/repo, or a link on a host that does not say.' },
         host: { type: 'string', description: 'For add of owner/repo on a self-hosted GitLab.' },

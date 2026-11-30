@@ -6,7 +6,7 @@ import { z } from 'zod'
 
 import type { Ran } from '../server/git/feedback.ts'
 import { editTrackers, spell } from '../server/trackers/edit.ts'
-import { CLOSED_MOST, SEARCH_MOST, WIDE_FIRST } from '../server/trackers/githubWide.ts'
+import { CLOSED_MOST, SCOPE_REPOS, scopesOf, SEARCH_MOST, WIDE_FIRST } from '../server/trackers/githubWide.ts'
 import { Trackers, WHOLE_EVERY_MS } from '../server/trackers/reading.ts'
 import { covers, holds, readConfig, refAt, rowKeys, sourcesOf } from '../server/trackers/sources.ts'
 import { ownerWide, rolesOf } from '../src/shared/trackerSources.ts'
@@ -78,13 +78,22 @@ function fakeGh(items: It[], options: { origin?: string; total?: () => number } 
     asked.push(query || argv.join(' '))
     if (argv[1] === 'api' && argv[2] === 'user') return ok({ login: 'alice' })
     if (argv[1] === 'issue') return ok({ body: `body of ${argv[3]} in ${argv[5]}` })
+    const listed = /repositoryOwner\(login: "([^"]+)"\) \{ repositories\(first: (\d+)(?:, after: "c(\d+)")?, ownerAffiliations: OWNER, isArchived: false(, isFork: false)?\)/.exec(query)
+    if (listed) {
+      const of = [...new Map(items.filter((it) => it.repo.toLowerCase().startsWith(`${listed[1]!.toLowerCase()}/`) && !it.isArchived && !(listed[4] && it.isFork)).map((it) => [it.repo, it])).keys()]
+      const from = Number(listed[3] ?? 0)
+      const to = from + Number(listed[2])
+      const open = (repo: string, kind: It['kind']) => ({ totalCount: items.filter((it) => it.repo === repo && it.kind === kind && it.state === 'OPEN').length })
+      return ok({ data: { repositoryOwner: { repositories: { pageInfo: { hasNextPage: to < of.length, endCursor: to < of.length ? `c${to}` : null }, nodes: of.slice(from, to).map((repo) => ({ nameWithOwner: repo, issues: open(repo, 'issue'), pullRequests: open(repo, 'change') })) } } } })
+    }
     const search = /search\(query: ("(?:[^"\\]|\\.)*"), type: ISSUE, first: (\d+)(?:, after: "c(\d+)")?\)/.exec(query)
     if (search) {
       const q = JSON.parse(search[1]!) as string
       const since = /updated:>=(\S+)/.exec(q)?.[1]
       const closed = /closed:>=(\S+)/.exec(q)?.[1]
-      const owner = /user:(\S+)/.exec(q)![1]!
-      let found = items.filter((it) => it.repo.toLowerCase().startsWith(`${owner.toLowerCase()}/`))
+      const owner = /user:(\S+)/.exec(q)?.[1]
+      const named = new Set([...q.matchAll(/repo:(\S+)/g)].map((m) => m[1]!.toLowerCase()))
+      let found = items.filter((it) => (owner ? it.repo.toLowerCase().startsWith(`${owner.toLowerCase()}/`) : named.has(it.repo.toLowerCase())))
       if (since) found = found.filter((it) => it.updatedAt >= since)
       if (q.includes('is:open')) found = found.filter((it) => it.state === 'OPEN')
       if (closed) found = found.filter((it) => it.state === 'CLOSED' && (it.closedAt ?? '') >= closed)
@@ -149,7 +158,7 @@ describe('in the file', () => {
     put({ version: 1, sources: [{ tracker: 'github', repo: 'x/y', mine: 1 }], every: 5, theirs: true })
     const key = { tracker: 'github', host: 'github.com', repo: 'acme/*' } as const
     const edit = (e: Parameters<typeof editTrackers>[1]) => editTrackers(folder, e, [])
-    expect(edit({ kind: 'add', input: 'https://github.com/acme/*' }).said).toBe('acme/* is added.')
+    expect(edit({ kind: 'add', input: 'https://github.com/acme/*' }).said).toStartWith('acme/* is added. Name a prefix')
     expect(edit({ kind: 'add', input: 'acme/*' }).outcome).toBe('unchanged')
     expect(edit({ kind: 'set', ...key, forks: true }).outcome).toBe('changed')
     expect(json().owners).toEqual([{ tracker: 'github', repo: 'acme/*', forks: true }])
@@ -250,6 +259,70 @@ describe('reading it', () => {
     expect(t.gh.graphs()[1]).toContain('archived:false sort:updated-desc updated:>=')
     expect(t.refs()).toContain('gh:acme/brand-new#1')
     expect(t.trackers.rowsHeld(folder).find((r) => r.ref === 'gh:acme/mod-0#1')?.lastActivity?.login).toBe('bob')
+  })
+
+  test('a prefix reads only its repositories: searched by name on a whole listing, the owner filtered for what changed', async () => {
+    put({ version: 1, owners: [{ tracker: 'github', repo: 'acme/mod-*' }] })
+    /* Thirty-four to read, and one repository beside them that would fill a search on its own. */
+    const items = many(SCOPE_REPOS + 4)
+    for (let i = 1; i <= SEARCH_MOST + 50; i += 1) items.push({ repo: 'acme/busy', number: i, kind: 'issue', state: 'OPEN', updatedAt: iso(START - i * 1000) })
+    const t = reading(items)
+    await t.read()
+    /* The probe, the repositories, and the open issues, open changes and closed items of two groups of repositories. */
+    expect(t.gh.graphs()).toHaveLength(8)
+    expect(t.gh.graphs()[1]).toContain('repositoryOwner(login: "acme")')
+    const searches = t.gh.graphs().slice(2)
+    expect(searches.every((q) => q.includes('repo:acme/mod-') && !q.includes('user:') && !q.includes('acme/busy'))).toBe(true)
+    expect(t.refs()).toHaveLength(2 * (SCOPE_REPOS + 4))
+    expect((await t.trackers.describe(folder)).sources[0]?.note).toBeNull()
+    t.gh.asked.length = 0
+    t.later(15 * MIN)
+    await t.read()
+    expect(t.gh.graphs()).toHaveLength(1)
+    /* A new repository of the prefix, and one beside it, both since: two requests, one row more. */
+    items.push({ repo: 'acme/mod-new', number: 1, kind: 'issue', state: 'OPEN', updatedAt: iso(t.now() + MIN) })
+    items.push({ repo: 'acme/other', number: 1, kind: 'issue', state: 'OPEN', updatedAt: iso(t.now() + MIN) })
+    t.gh.asked.length = 0
+    t.later(15 * MIN)
+    await t.read()
+    expect(t.gh.graphs()).toHaveLength(2)
+    expect(t.refs()).toContain('gh:acme/mod-new#1')
+    expect(t.refs()).not.toContain('gh:acme/other#1')
+  })
+
+  test('more than a hundred repositories are asked for page by page; none by that name reads nothing', async () => {
+    put({ version: 1, owners: [{ tracker: 'github', repo: 'acme/z-*' }] })
+    const items: It[] = Array.from({ length: 130 }, (_, i) => ({ repo: `acme/a-${i}`, number: 1, kind: 'issue', state: 'OPEN', updatedAt: iso(START - i * MIN) }))
+    items.push({ repo: 'acme/z-last', number: 1, kind: 'issue', state: 'OPEN', updatedAt: iso(START - 300 * MIN) })
+    const t = reading(items)
+    await t.read()
+    expect(t.refs()).toEqual(['gh:acme/z-last#1'])
+    expect(t.gh.graphs().filter((q) => q.includes('repositoryOwner'))).toHaveLength(2)
+    put({ version: 1, owners: [{ tracker: 'github', repo: 'acme/none-*' }] })
+    t.gh.asked.length = 0
+    t.later(15 * MIN)
+    expect((await t.read()).outcome).toBe('read')
+    expect(t.gh.graphs().filter((q) => q.includes('issueCount'))).toHaveLength(0)
+    expect(t.refs()).toEqual([])
+  })
+
+  test('repositories that could not be listed fail the read and keep the rows', async () => {
+    put({ version: 1, owners: [{ tracker: 'github', repo: 'acme/mod-*' }] })
+    const t = reading(many(2))
+    await t.read()
+    const run = t.gh.run
+    t.gh.run = async (argv) => (argv.some((a) => a.includes('repositoryOwner')) ? { code: 1, out: '', err: 'dial tcp: no such host' } : run(argv))
+    t.later(WHOLE_EVERY_MS)
+    expect((await t.read()).outcome).toBe('failed')
+    expect(t.refs()).toHaveLength(4)
+  })
+
+  test('a search’s repositories: no more than it takes, and no more items than it gives', () => {
+    const repo = (n: number, issues: number) => ({ repo: `a/r${n}`, issues, pulls: 0 })
+    const sizes = (list: ReturnType<typeof repo>[]) => scopesOf(list, (one) => one.issues).map((one) => one.split(' ').length)
+    expect(sizes(Array.from({ length: SCOPE_REPOS + 1 }, (_, i) => repo(i, 1)))).toEqual([SCOPE_REPOS, 1])
+    expect(sizes([repo(1, 600), repo(2, 400), repo(3, 1), repo(4, 2000), repo(5, 1)])).toEqual([2, 1, 1, 1])
+    expect(scopesOf([], () => 0)).toEqual([])
   })
 
   test('a failed read keeps the rows and does not make the next probe say nothing changed', async () => {

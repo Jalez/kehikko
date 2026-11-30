@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { LIMITS, TRACKERS, type Tracker } from 'kehikot-module-protocol'
 
 import { readsOf, readsSaid, writtenReads, type ReadsWritten } from '../../src/shared/trackerReads.ts'
-import { isOwnerWide, trackerModeSaid, type TrackerMode } from '../../src/shared/trackerSources.ts'
+import { isOwnerWide, ownerWide, OWNER_WIDE_STEER, trackerModeSaid, type TrackerMode } from '../../src/shared/trackerSources.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../base/projectRoot.ts'
 import { configFile, EVERY_DEFAULT, listSources, readConfig, sourceKey, sourceOfRemote, splitRemote, type Listed } from './sources.ts'
 
@@ -264,7 +264,7 @@ export function editTrackers(
       if (wide && edit.forks) entry.forks = true
       kept.push(entry)
       if (edit.default) makeDefault(tracker, entryKey(entry))
-      said = `${repo} is added.`
+      said = `${repo} is added.${wide && !ownerWide(repo)!.prefix ? ` ${OWNER_WIDE_STEER}` : ''}`
     }
   } else if (edit.kind === 'remove') {
     const there = at(edit.tracker, edit.host, edit.repo)

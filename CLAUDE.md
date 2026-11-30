@@ -1348,7 +1348,9 @@
   `trackers.json` under `owners` (its own key: an older host strips it, and would call the whole
   file broken over such a `repo` in `sources`), read by search (`githubWide.ts`) and never asked
   per repository: one probe, one listing when it moved, named refs of many repositories in one
-  query. Which source a row or a ref is read by is `rowKeys` / `refAt` / `holds` in `sources.ts`;
+  query. A prefix's whole listing asks the owner's repositories (`reposOf`) and searches them by
+  name (`repo:`), never the owner filtered afterwards: the rest would spend the search's 1000.
+  A listing of what changed is the owner's, filtered, so a new repository shows. Which source a row or a ref is read by is `rowKeys` / `refAt` / `holds` in `sources.ts`;
   never `sourceKey(row)`, which is its repository. A repository that is a source itself, or off,
   is left out of it (`wide.except`). It is never a default, and unlike a file's other sources it
   can be turned off as well as removed.

@@ -29,7 +29,7 @@ import {
   boardSaid,
   EVERY_CHOICES,
   isOwnerWide,
-  OWNER_WIDE_COST,
+  ownerWideSaid,
   readSaid,
   rolesOf,
   sourceName,
@@ -357,7 +357,7 @@ function SourceRow({
       )}
       {!s.off && wide ? (
         <div className="text-muted-foreground leading-relaxed" data-tracker-owner-wide>
-          {OWNER_WIDE_COST} Its items are written gh:owner/repo#12.
+          {ownerWideSaid(s.repo)} Its items are written gh:owner/repo#12.
           {s.note ? ` ${s.note}` : ''}
           <label className="flex items-center gap-1.5 pt-1 text-foreground">
             <input type="checkbox" checked={s.forks === true} disabled={busy} onChange={(e) => void send({ kind: 'set', ...key, forks: e.target.checked })} />
@@ -545,7 +545,7 @@ function AddRow({
         id={id}
         aria-label="A repository link, or owner/repo"
         className="h-8 font-mono text-xs md:text-xs"
-        placeholder="https://github.com/owner/repo, owner/repo or owner/*"
+        placeholder="https://github.com/owner/repo, owner/repo or owner/prefix*"
         value={input}
         onChange={(e) => {
           setInput(e.target.value)

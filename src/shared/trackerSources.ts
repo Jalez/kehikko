@@ -24,7 +24,13 @@ export const isOwnerWide = (repo: string): boolean => ownerWide(repo) !== null
 
 /** What an owner-wide source costs to read, for Settings and an agent. */
 export const OWNER_WIDE_COST =
-  'Read all together: one request to see whether anything changed, and one more when something did, instead of asking each repository.'
+  'Read all together: one request to see whether anything changed, and one more when something did, instead of asking each repository. Once a day everything open is read again, a request per fifty items.'
+/** What a source of a whole owner is told beside it: the cheaper spelling. */
+export const OWNER_WIDE_STEER =
+  'Name a prefix (owner/prefix*) when only some of its repositories matter: only those are read, which costs less and keeps within the 1000 items a search gives.'
+
+/** What an owner-wide source costs, and for a whole owner the steer to a prefix. */
+export const ownerWideSaid = (repo: string): string => (ownerWide(repo)?.prefix ? OWNER_WIDE_COST : `${OWNER_WIDE_COST} ${OWNER_WIDE_STEER}`)
 
 export const listedSourceSchema = z.object({
   tracker: z.enum(trackerNames),
@@ -194,7 +200,7 @@ export function listingText(listing: TrackerListing, now: number): string {
       `- ${s.tracker} ${sourceName(s)}: ${rolesOf(s).join('; ')}.`
       + (s.off ? '' : ` ${s.error ? `Last read failed — ${s.error}` : `Last read: ${readSaid(s, now)}.`}`)
       + (!s.off && s.listed ? ` Its listing reads ${readsSaid(readsOf(s.reads ?? {}), s.tracker)}.` : '')
-      + (!s.off && isOwnerWide(s.repo) ? ` ${OWNER_WIDE_COST}` : '')
+      + (!s.off && isOwnerWide(s.repo) ? ` ${ownerWideSaid(s.repo)}` : '')
       + (!s.off && s.note ? ` ${s.note}` : '')
       + (!s.off && s.boards?.length ? ` Boards — ${s.boards.map(boardSaid).join('; ')}.` : ''),
   )

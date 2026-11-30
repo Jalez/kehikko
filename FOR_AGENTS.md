@@ -10,7 +10,7 @@ the agent's terms. Name no module and no vendor. Nothing else here is read.
 
 ## 7
 
-- `set_tracker_source` takes `owner/*` or `owner/prefix*` (`action: "add"`): every GitHub repository of that owner the person's login can read is one source, read with one search instead of a request per repository. Its items are spelled `gh:owner/repo#n`, in `read_tracker` and everywhere else. `forks` (an action) reads its forks too; archived repositories never are.
+- `set_tracker_source` takes `owner/prefix*` (`action: "add"`): every GitHub repository of that owner whose name starts so and the person's login can read is one source, read with a search instead of a request per repository. `owner/*` is all of them and costs more: name a prefix when one fits. Its items are spelled `gh:owner/repo#n`, in `read_tracker` and everywhere else. `forks` (an action) reads its forks too; archived repositories never are.
 
 ## 5
 
