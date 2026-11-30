@@ -98,7 +98,7 @@ export function RowCheckouts({ rows, ids, open }: { rows: CheckoutRows | null; i
   const details = rows.details(key)
   return (
     <>
-      <bdi data-space-checkouts className="text-muted-foreground min-w-0 max-w-[48%] shrink-0 truncate text-[11px] font-normal" title={details.join('\n') || line}>
+      <bdi data-space-checkouts className="text-muted-foreground max-w-[48%] min-w-0 shrink-0 max-[420px]:max-w-[36%] truncate text-[11px] font-normal" title={details.join('\n') || line}>
         {line}
       </bdi>
       {details.length ? (
@@ -110,12 +110,12 @@ export function RowCheckouts({ rows, ids, open }: { rows: CheckoutRows | null; i
   )
 }
 
-/** The current space's line, beside its path at the top of the list: its own checkouts only. */
+/** The current space’s line, beside its path at the top of the list: its own checkouts only. Where there is no room for both, its row says it. */
 export function CurrentCheckouts({ all, ids }: { all: Checkouts | null; ids: readonly string[] }) {
   const line = all && ids.length ? spaceLine(all, keyOf(ids)) : null
   if (line === null) return null
   return (
-    <bdi data-current-checkouts className="text-muted-foreground min-w-0 max-w-[48%] shrink-0 truncate text-[11px] font-normal" title={line}>
+    <bdi data-current-checkouts className="text-muted-foreground max-w-[48%] min-w-0 shrink-0 truncate text-[11px] font-normal max-[420px]:hidden" title={line}>
       {line}
     </bdi>
   )

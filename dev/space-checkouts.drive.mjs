@@ -178,6 +178,12 @@ async function drive(kind) {
     const said = await spills()
     expect(said.length === 0, `${kind} ${width}×${height}: nothing spills out of the list${said.length ? ` (${said.join('; ')})` : ''}`)
     await shot(`${width}x${height}`)
+    /* And the rows that have one, at this width: their names are still there. */
+    await page.locator('[data-space-row="results"]').scrollIntoViewIfNeeded()
+    await page.locator('[data-space-row="results"]').hover()
+    const name = await page.evaluate(() => [...document.querySelectorAll('[data-space-row="results"] button')].find((one) => one.textContent === 'Results')?.getBoundingClientRect().width ?? 0)
+    expect(name >= 24 && (await spills()).length === 0, `${kind} ${width}×${height}: a row with a checkout keeps room for its name (${Math.round(name)})`)
+    await shot(`${width}x${height}-rows`)
     await closeList()
   }
 
