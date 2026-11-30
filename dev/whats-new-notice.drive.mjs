@@ -167,10 +167,13 @@ try {
     await canvasShown(page)
     await page.waitForTimeout(1500)
     /* A module's page, by the address its frame is at: the module's stable one, on the host. */
-    const src = await page.evaluate(() => {
-      const holder = [...document.querySelectorAll('[data-frame]')].find((one) => getComputedStyle(one).visibility === 'visible' && one.querySelector('iframe')?.src)
-      return holder?.querySelector('iframe').src ?? ''
-    })
+    const src = await (
+      await page.waitForFunction(() => {
+        /* Drawn: a page is hidden until the host has greeted it. */
+        const holder = [...document.querySelectorAll('[data-frame]')].find((one) => getComputedStyle(one).visibility === 'visible' && one.querySelector('iframe')?.src)
+        return holder?.querySelector('iframe').src ?? null
+      }, null, { timeout: 20000 })
+    ).jsonValue()
     const frame = page.frames().find((one) => one !== page.mainFrame() && src && new URL(one.url() || 'about:blank').origin === new URL(src).origin)
     if (!frame) throw new Error(`no module's page is framed at "${src}" (frames: ${page.frames().map((one) => one.url()).join(', ')})`)
     const field = frame.locator('#field')

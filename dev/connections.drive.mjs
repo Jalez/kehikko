@@ -79,7 +79,7 @@ async function drive(kind, browserType) {
       if (await gear.count()) await gear.click()
       else {
         /* Narrow: the gear is a Container row, in Container's own menu or in the "⋯" (`layoutOf`). */
-        await page.locator('[data-module="kehikot.beta"] :is([data-menu="frame"], [data-menu="more"])').last().click()
+        await page.locator('[data-module="kehikot.beta"] header.container-grip :is([data-menu="frame"], [data-menu="more"])').last().click()
         await page.locator('[data-frame="settings"]').first().click()
       }
       await page.waitForSelector('[data-connections-tab]', { timeout: 15000 })

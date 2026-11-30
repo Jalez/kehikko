@@ -89,8 +89,8 @@ async function drive(kind, browserType, PAGE) {
       await page.locator('button[aria-label="Kehikko modules"]').click()
       /* A module's row is folded: its name opens it, and the one thing to do is in it. */
       const row = page.locator('[data-module-row="kehikot.gamma"]')
-      const name = row.locator('[data-module-row-toggle]')
-      if ((await name.getAttribute('aria-expanded')) !== 'true') await name.click()
+      const rowName = row.locator('[data-module-row-toggle]')
+      if ((await rowName.getAttribute('aria-expanded')) !== 'true') await rowName.click()
       const add = row.locator('[data-row-primary]', { hasText: /^Add to this kehikko$/ })
       await add.focus()
       await add.click()

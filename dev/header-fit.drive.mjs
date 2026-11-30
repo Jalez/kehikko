@@ -345,7 +345,7 @@ async function drive(kind, browserType) {
       }, [MODULE, 220])
       await page.waitForTimeout(250)
       await page.mouse.move(5, 5)
-      await page.locator(`[data-module="${MODULE}"] [data-menu="more"]`).click()
+      await page.locator(`[data-module="${MODULE}"] header.container-grip [data-menu="more"]`).click()
       const row = page.locator('[data-frame="scope"]')
       try {
         await row.waitFor({ timeout: 4000 })

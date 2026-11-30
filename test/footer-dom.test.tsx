@@ -15,7 +15,7 @@ import type { Pressed, Pressing } from '../src/shared/header.ts'
  */
 
 const inChild = process.env.FOOTER_DOM === '1'
-const TESTS = 10
+const TESTS = 11
 
 if (!inChild) {
   test('the footer, rendered in a process of its own', () => {
@@ -146,6 +146,33 @@ describe('the row', () => {
     expect(narrow.host.firstElementChild?.getAttribute('data-footer-mode')).toBe('merged')
     expect(item('compact')).toBeNull()
     expect(narrow.host.querySelector('[data-footer-overflow]')).not.toBeNull()
+  })
+
+  /* At 160 pixels a meter with a bar, a mark and a value is wider than what the "⋯" leaves: it was cut
+     through its value (`dev/header-fit.drive.mjs` measures it). */
+  test('in the narrowest row the text gives way, then the meter’s bar, never its value; wider, a meter is whole', async () => {
+    const classes = (of: string) => (document.querySelector(of)?.getAttribute('class') ?? '').split(/\s+/)
+    const bar_ = '[data-footer-item="context"] [data-meter-bar]'
+    const value = '[data-footer-item="context"] .tabular-nums'
+    width = 160
+    const narrow = await bar(agent())
+    expect(narrow.host.firstElementChild?.getAttribute('data-footer-mode')).toBe('merged')
+    expect(classes('[data-footer-item="model"]')).toContain('shrink-[1000]')
+    for (const of of ['[data-footer-item="context"]', bar_]) {
+      expect(classes(of)).toEqual(expect.arrayContaining(['min-w-0', 'shrink']))
+      expect(classes(of)).not.toContain('shrink-0')
+    }
+    expect(classes(value)).toContain('shrink-0')
+    act(() => unmount?.())
+    for (const wide of [280, 480]) {
+      width = wide
+      await bar(agent())
+      expect(classes('[data-footer-item="context"]')).toContain('shrink-0')
+      expect(classes(bar_)).toContain('shrink-0')
+      act(() => unmount?.())
+      unmount = null
+      document.body.innerHTML = ''
+    }
   })
 })
 

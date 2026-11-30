@@ -123,6 +123,8 @@ async function rows() {
 /* The jump: a person's click asks the host to go there (`view.goto`), and the answer is drawn. */
 document.getElementById('jump')?.addEventListener('click', () => {
   if (!jump) return
+  /* That the press reached the page, whatever the host then answers. */
+  document.body.dataset.jumpPressed = 'pressed'
   void connection.request('view.goto', jump).then(
     (answer) => {
       const outcome = (answer as { outcome?: string; why?: string } | null)?.outcome ?? 'unknown'
