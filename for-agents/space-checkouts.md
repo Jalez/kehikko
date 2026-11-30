@@ -1,0 +1,1 @@
+- `my_place` also says the git checkouts of your space, as they are now: each one's branch, folder, the state of its change and how many agents work in it, and how many of the project's are in no space. A space may have none, one or several; your place stays the space. It is read only: it makes, moves and removes no worktree, and starts no read of a tracker.

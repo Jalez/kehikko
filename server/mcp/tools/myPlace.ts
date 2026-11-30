@@ -1,6 +1,8 @@
 import { doorSpace, epicPartsOf, findSpace, spaceAt, spaceSaid } from 'kehikot-module-protocol'
 
+import { checkoutsSaid } from '../../../src/shared/checkouts.ts'
 import { pinnedWords } from '../../../src/shared/pinnedPlaces.ts'
+import { keyOf } from '../../../src/shared/spaces.ts'
 import { belongsWords, lookingWords, type Here } from '../../messages/doorPlaces.ts'
 import { readParts } from '../../projects/holdings.ts'
 import { ensurePinnedPlaces, readPinnedPlaces } from '../../projects/pinnedPlaces.ts'
@@ -21,7 +23,9 @@ export const myPlaceTool = doorTool({
       + 'they switch spaces while several conversations work. A conversation started from a place in Kehikot is '
       + 'recorded there; one that is not recorded says so, and is recorded with set_my_place (or by the person, '
       + 'from the ask this puts in their Inbox). Says the project’s base branch, the one to start work from and '
-      + 'pull updates from, when it has one. Also says what the person is looking at now, labelled as that, and '
+      + 'pull updates from, when it has one, and the git checkouts of that space as git, the trackers’ last reading '
+      + 'and the live conversations say them now (branch, folder, its change, agents in it; a space may have none or '
+      + 'several, and the place stays the space). Also says what the person is looking at now, labelled as that, and '
       + 'the places the person pinned (read-only: jump to one only when they ask; pins are theirs and no tool pins '
       + 'or unpins). Ask this before acting on "the space"; every tool here answers about the recorded place, and '
       + 'says when it fell back to the person’s view.',
@@ -95,7 +99,24 @@ function spaceWords(here: Here): string {
   return path ? `Its space: ${spaceSaid(path)} (${here.space.join('/')}).` : ''
 }
 
-function myPlace(door: Door): { text: string; failed: boolean } {
+/** The space's git checkouts and how many are in no space. Nothing when they cannot be said: no repository, or git did not answer. */
+async function checkoutWords(door: Door, here: Here): Promise<string> {
+  if (!door.checkouts) return ''
+  try {
+    const all = await door.checkouts(here.project)
+    if (!all) return ''
+    const tree = spaceTree(here.project.path)
+    const nameOf = (key: string): string => {
+      const path = spaceAt(tree, key.split('/'))
+      return path ? spaceSaid(path) : key
+    }
+    return checkoutsSaid(all, here.space?.length ? keyOf(here.space) : null, nameOf)
+  } catch {
+    return ''
+  }
+}
+
+async function myPlace(door: Door): Promise<{ text: string; failed: boolean }> {
   const now = looking(door)
   const here = door.here ?? null
   if (here) {
@@ -104,6 +125,7 @@ function myPlace(door: Door): { text: string; failed: boolean } {
         belongsWords(here),
         spaceWords(here),
         baseBranchWords(here.project),
+        await checkoutWords(door, here),
         lookingWords(here, now),
         here.via === 'session'
           ? `Recorded for this connection${door.settled ? ' just now' : ''}: set by Kehikot from what it knows (the project, and its top-level space only when the project has just one) or with set_my_place. If it is not right, call set_my_place with the space this conversation is for (or epic: null, the older name, for the whole project). If the agent restarts or reconnects, it is a new connection and is placed again.`

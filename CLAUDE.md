@@ -601,6 +601,13 @@
   (`epicPartsOf`).
 - Kehikkos are per project as before and work in every space at any depth.
 - Person-facing text says "space", never "epic" or "part"; wire names stay.
+- A space's git checkouts (0, 1 or several) are DERIVED at each ask, in the space picker and `my_place`:
+  `git worktree list` (`server/git/worktrees.ts`), the branch of the changes the space holds in the trackers'
+  last reading, and the folders the modules say their live conversations work in, joined in
+  `src/shared/checkouts.ts` (`GET /host/checkouts`). Nothing of it is stored, no git write, no read of a
+  tracker; nothing here makes, removes or opens one. The list never waits for git, and no row moves when the
+  answer comes (a line inside the row's height, the rest under everything). A repository's text goes through
+  `plain` and is drawn as text. `projectPath` never follows a checkout.
 
 ## The official module list
 

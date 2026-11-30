@@ -32,6 +32,7 @@ import {
 import { ActivityDot } from './Activity.tsx'
 import { Hint } from './Hint.tsx'
 import { CurrentPlace, NoOthers } from './Menu.tsx'
+import { CurrentCheckouts, describedBy, LooseCheckouts, RowCheckouts, useCheckoutRows, useCheckouts, type ReadCheckouts } from './SpaceCheckouts.tsx'
 
 /**
  * The space picker in the bar: one breadcrumb, "Project › Space › Sub-space", in place of the epic and
@@ -63,6 +64,9 @@ import { CurrentPlace, NoOthers } from './Menu.tsx'
  * open. "All spaces" is only in the list when it is not what is open. With several siblings picked, what
  * is current is those; the space above them stays a choice, one press up to the whole of it.
  *
+ * A space's git checkouts stand beside it in words, and the ones in no space at the foot
+ * (`SpaceCheckouts.tsx`): read while the list is open, never waited for.
+ *
  * Every rule is in `src/shared/spaces.ts` and `src/host/spaceRecency.ts`; this draws.
  */
 
@@ -93,6 +97,10 @@ export interface SpacePickerProps {
   defaultOpen?: boolean
   /** The open project's Inbox record, for the dots and for when each space last saw activity. */
   activity?: readonly SpaceActivity[]
+  /** Reads the project's git checkouts by space. Absent: nothing is said of them. */
+  readCheckouts?: ReadCheckouts | null
+  /** For tests: how often they are read again while the list is open. */
+  checkoutsEvery?: number
   /** For tests: the clock the time headings are read against. */
   clock?: () => number
   /** For tests: how often the headings are regrouped while the list is open. */
@@ -104,6 +112,7 @@ const ORDER_WORDS: Record<PickerSort, string> = { recent: 'Recent activity', az:
 const ORDERS: readonly PickerSort[] = ['recent', 'az']
 const NO_ACTIVITY: readonly SpaceActivity[] = []
 const REGROUP_MS = 15_000
+const CHECKOUTS_MS = 60_000
 const NONE: ReadonlySet<string> = new Set()
 
 /** Where an edit was begun: on a row of the tree (or the list's own foot), or in the block of the current space. */
@@ -120,6 +129,8 @@ export function SpacePicker({
   onEdit,
   defaultOpen = false,
   activity = NO_ACTIVITY,
+  readCheckouts = null,
+  checkoutsEvery = CHECKOUTS_MS,
   clock = Date.now,
   regroupEvery = REGROUP_MS,
 }: SpacePickerProps) {
@@ -153,6 +164,8 @@ export function SpacePicker({
     const tick = setInterval(() => setNow(clock()), regroupEvery)
     return () => clearInterval(tick)
   }, [isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
+  const checkouts = useCheckouts(projectId, isOpen, readCheckouts, checkoutsEvery)
+  const checkoutRows = useCheckoutRows(checkouts, tree)
   const lives = useMemo(() => spaceLives(tree, projectId, visits, activity, now), [tree, projectId, visits, activity, now])
 
   /* Another project starts collapsed too. */
@@ -328,7 +341,12 @@ export function SpacePicker({
               ))}
             </span>
           }
-          marks={!all && hereLife?.mark ? <ActivityDot state={hereLife.mark} what={hereName} /> : null}
+          marks={
+            <>
+              <CurrentCheckouts all={checkouts} ids={hereIds} />
+              {!all && hereLife?.mark ? <ActivityDot state={hereLife.mark} what={hereName} /> : null}
+            </>
+          }
           actions={
             onEdit && here && !all ? (
               <>
@@ -445,7 +463,7 @@ export function SpacePicker({
       </Hint>
       <PopoverContent
         align="start"
-        className="w-80 p-1"
+        className="w-96 max-w-[calc(100vw-1rem)] p-1"
         data-space-picker
         /* Typing is finding a space, whatever stands above the box. */
         onOpenAutoFocus={(event) => {
@@ -572,7 +590,7 @@ export function SpacePicker({
                   ) : null}
                   <div
                     id={`space-row-${key}`}
-                    aria-describedby={headingId}
+                    aria-describedby={describedBy(headingId, checkoutRows, row.ids)}
                     role="treeitem"
                     aria-level={row.depth + 1}
                     aria-expanded={row.children ? row.open : undefined}
@@ -633,6 +651,7 @@ export function SpacePicker({
                         {row.name}
                       </button>
                     )}
+                    <RowCheckouts rows={checkoutRows} ids={row.ids} open={row.open} />
                     {dot ? <ActivityDot state={dot} what={dot === life?.mark ? row.name : `inside ${row.name}`} /> : null}
                     {under ? (
                       <span className="text-muted-foreground shrink-0 tabular-nums" title={`${under} space${under === 1 ? '' : 's'} under it`}>
@@ -733,6 +752,7 @@ export function SpacePicker({
             </button>
           )
         ) : null}
+        <LooseCheckouts all={checkouts} nameOf={checkoutRows?.nameOf} />
         {trouble ? (
           <p role="alert" className="text-destructive px-2 py-1 text-[11px]">
             {trouble}
