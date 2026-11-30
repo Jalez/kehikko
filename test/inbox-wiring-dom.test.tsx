@@ -355,7 +355,17 @@ describe.if(inChild)('useInboxWiring', () => {
     await unmount()
   })
 
-  test('the bar’s count says what needs the person, and offers to add the Inbox where it is not', async () => {
+  test('the bar’s count says what needs the person, writes the chord as this computer does, and offers to add the Inbox where it is not', async () => {
+    const was = Object.getOwnPropertyDescriptor(navigator, 'platform')
+    for (const [platform, said] of [['MacIntel', '⌥⇧N'], ['Win32', 'Alt+Shift+N'], ['Linux x86_64', 'Alt+Shift+N']] as const) {
+      Object.defineProperty(navigator, 'platform', { value: platform, configurable: true })
+      const { page, unmount } = await mount({ placed: false })
+      expect(page.hook.inboxCount?.look.label).toBe(`Inbox — 2 need you (${said} for the next that needs you)`)
+      await unmount()
+    }
+    if (was) Object.defineProperty(navigator, 'platform', was)
+    else delete (navigator as unknown as Record<string, unknown>)['platform']
+
     const away = await mount({ placed: false })
     expect(away.page.hook.inboxCount?.placedHere).toBe(false)
     expect(away.page.hook.inboxCount?.offer?.label).toBe('Add Inbox to this kehikko')

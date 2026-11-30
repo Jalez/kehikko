@@ -7,8 +7,8 @@ import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
 import { fetchAdoption, fetchAfters, forgetAdoptions, onAdoptionsForgotten, postAdopt, postUndo, postUntrack } from '@/host/adoptClient.ts'
 import { adoptWithStep } from '@/shared/adoption.ts'
-import { SETTINGS_INBOX_MODULE } from '@/shared/agentSettings.ts'
-import { openSettings } from '@/host/openSettings.ts'
+import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
+import { onMac, openSettings } from '@/host/openSettings.ts'
 import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type LastNext, type NoticeLine } from '@/shared/inbox.ts'
@@ -496,7 +496,7 @@ export function useInboxWiring({
     if (projectId === null) return null
     const needing = needingCount(inbox.open, inbox.others)
     return {
-      look: countLook(needing, inboxColour),
+      look: countLook(needing, inboxColour, nextChordSaid(onMac())),
       module: inboxModule ? { id: inboxModule.id, name: inboxModule.name, icon: inboxModule.icon } : null,
       placedHere: inboxPlacedHere,
       onFocusInbox: focusInbox,

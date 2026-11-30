@@ -440,6 +440,8 @@ test('the chord is ⌘, on a Mac and Ctrl+, elsewhere, never with Shift or Alt',
   expect(OpenSettings.isSettingsChord(key({ key: 'n', altKey: true, shiftKey: true }), true)).toBe(false)
   expect(AgentSettings.chordSaid(true)).toBe('⌘,')
   expect(AgentSettings.chordSaid(false)).toBe('Ctrl+,')
+  expect(AgentSettings.nextChordSaid(true)).toBe('⌥⇧N')
+  expect(AgentSettings.nextChordSaid(false)).toBe('Alt+Shift+N')
 })
 
 test('About: the version, the protocol, and the release notes and storage overview', async () => {

@@ -43,14 +43,14 @@ describe('the bar’s count', () => {
   })
 
   test('with colour and number on: the number in the attention colour, and the count in words', () => {
-    const look = countLook(3, true)
+    const look = countLook(3, true, 'Alt+Shift+N')
     expect(look).toEqual({ number: '3', attention: true, label: expect.stringContaining('3 need you') })
-    expect(countLook(1, true).label).toContain('1 needs you')
-    expect(countLook(120, true).number).toBe('99+')
+    expect(countLook(1, true, 'Alt+Shift+N').label).toContain('1 needs you')
+    expect(countLook(120, true, 'Alt+Shift+N').number).toBe('99+')
   })
 
   test('off: the plain icon, no number and no colour, and still the count in words', () => {
-    const look = countLook(3, false)
+    const look = countLook(3, false, 'Alt+Shift+N')
     expect(look.number).toBeNull()
     expect(look.attention).toBe(false)
     expect(look.label).toContain('3 need you')
@@ -58,10 +58,11 @@ describe('the bar’s count', () => {
 
   test('the colour never comes without the number, and nothing needing is plain', () => {
     for (const [n, on] of [[0, true], [0, false], [5, true], [5, false]] as const) {
-      const look = countLook(n, on)
+      const look = countLook(n, on, 'Alt+Shift+N')
       if (look.attention) expect(look.number).not.toBeNull()
     }
-    expect(countLook(0, true)).toMatchObject({ number: null, attention: false, label: expect.stringContaining('nothing needs you') })
+    expect(countLook(0, true, '⌥⇧N').label).toContain('(⌥⇧N for the next that needs you)')
+    expect(countLook(0, true, 'Alt+Shift+N')).toMatchObject({ number: null, attention: false, label: expect.stringContaining('nothing needs you') })
   })
 
   test('a press focuses the Inbox placed here, else opens the popover; the chord tells it, else the popover', () => {
