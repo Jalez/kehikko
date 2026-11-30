@@ -47,6 +47,8 @@ import {
 } from './common.ts'
 import { closedSince } from '../../src/shared/trackerReads.ts'
 import { Pace } from './pace.ts'
+import { changedWide, listWide, refsWide, SEARCH_MOST, type WideTools } from './githubWide.ts'
+import { isOwnerWide } from '../../src/shared/trackerSources.ts'
 import { githubBot, githubItemFacts, githubItemQuery } from './itemDetail.ts'
 import type { Source } from './sources.ts'
 
@@ -748,16 +750,24 @@ interface GithubClient {
   noScope: Map<string, number>
   /** Hosts that have no `linkedBranches` (an older Enterprise Server), until when that is believed. */
   noBranches: Map<string, number>
+  /** What an owner-wide source's probe last found, by host and search (`changedWide`). */
+  wide: Map<string, string>
 }
 
 function githubClient(run: Runner, clock: () => number, pace: Pace): GithubClient {
-  return { clock, pace, timed: pace.runner(run, clock), probes: etags(), noScope: new Map(), noBranches: new Map() }
+  return { clock, pace, timed: pace.runner(run, clock), probes: etags(), noScope: new Map(), noBranches: new Map(), wide: new Map() }
 }
 
 const gh = (hub: GithubClient, args: string[], source: Source) => hub.timed(['gh', ...args], source.host).then((ran) => ({ ran, source }))
 const believedNot = (hub: GithubClient, map: Map<string, number>, host: string) => {
   const until = map.get(host)
   return until !== undefined && hub.clock() < until
+}
+/** One GraphQL query, and its answer parsed. */
+function askGraph(hub: GithubClient, source: Source, query: string) {
+  const args = ['api', 'graphql', '-f', `query=${query}`]
+  if (source.host !== 'github.com') args.push('--hostname', source.host)
+  return gh(hub, args, source).then(({ ran }) => ({ ran, answer: parsed(ran) }))
 }
 const notOwnerRepo = (source: Source) => source.repo.split('/').length !== 2
 
@@ -768,11 +778,7 @@ const notOwnerRepo = (source: Source) => source.repo.split('/').length !== 2
  * it says it has not. Says which boards it got.
  */
 async function graph(hub: GithubClient, source: Source, build: (boards: boolean, branches: boolean) => string) {
-  const call = (query: string) => {
-    const args = ['api', 'graphql', '-f', `query=${query}`]
-    if (source.host !== 'github.com') args.push('--hostname', source.host)
-    return gh(hub, args, source).then(({ ran }) => ({ ran, answer: parsed(ran) }))
-  }
+  const call = (query: string) => askGraph(hub, source, query)
   /* The branches first: a host without the field refuses every query that names it, boards or not. */
   const ask = async (boards: boolean) => {
     const branches = !believedNot(hub, hub.noBranches, source.host)
@@ -987,17 +993,19 @@ function detailFacts(one: TrackerRow, r: Record<string, unknown>, now: string): 
 async function detail(hub: GithubClient, source: Source, rows: readonly TrackerRow[], now: string): Promise<Map<string, TrackerDetailFacts> | { why: string }> {
   const out = new Map<string, TrackerDetailFacts>()
   for (const one of rows) {
+    /* Its own repository: the source may be an owner's every one. */
+    const at: Source = { ...source, repo: one.repo }
     const args =
       one.kind === 'change'
-        ? ['pr', 'view', String(one.number), '--repo', repoArg(source), '--json', 'body,files,headRefOid,latestReviews']
-        : ['issue', 'view', String(one.number), '--repo', repoArg(source), '--json', 'body']
+        ? ['pr', 'view', String(one.number), '--repo', repoArg(at), '--json', 'body,files,headRefOid,latestReviews']
+        : ['issue', 'view', String(one.number), '--repo', repoArg(at), '--json', 'body']
     const { ran } = await gh(hub, args, source)
     if (ran.code !== 0) return { why: trouble(ran, 'gh', source.host) }
     out.set(one.ref, detailFacts(one, obj(parsed(ran)), now))
     /* What a person reads the item for (protocol 2.98.0), one GraphQL query. One that fails
        leaves those fields absent and keeps the rest of the detail. */
-    if (!notOwnerRepo(source)) {
-      const args = ['api', 'graphql', '-f', `query=${githubItemQuery(source, one.number)}`]
+    if (!notOwnerRepo(at)) {
+      const args = ['api', 'graphql', '-f', `query=${githubItemQuery(at, one.number)}`]
       if (source.host !== 'github.com') args.push('--hostname', source.host)
       const item = await gh(hub, args, source)
       const node = obj(obj(obj(parsed(item.ran)).data).repository).issueOrPullRequest
@@ -1011,11 +1019,25 @@ async function detail(hub: GithubClient, source: Source, rows: readonly TrackerR
 /** The GitHub adapter: the parts above, over one client. */
 export function githubAdapter(run: Runner, clock: () => number = Date.now, pace: Pace = new Pace()): Adapter {
   const hub = githubClient(run, clock, pace)
+  /* An owner's every repository is read by search (`githubWide.ts`), with these. */
+  const wide: WideTools = {
+    graph: (source, build) => graph(hub, source, build),
+    ask: (source, query) => askGraph(hub, source, query),
+    issueGraph: ISSUE_GRAPH,
+    pullGraph: PULL_GRAPH,
+    issueRow,
+    pullRow,
+    link: linkClosers,
+    boardsRead,
+    trouble: (ran, host) => trouble(ran, 'gh', host),
+    size: (host, full) => hub.pace.size(host, full),
+  }
   return {
-    changed: (source) => changed(hub, source),
+    changed: (source) => (isOwnerWide(source.repo) ? changedWide(wide, source, hub.wide) : changed(hub, source)),
     me: (host) => me(hub, host),
-    list: (source, limit, now, how) => listSource(hub, source, limit, now, how),
-    refs: (source, wanted, now) => refs(hub, source, wanted, now),
+    /* A one-off Check (no `how`) reads its own few; a listing, as much as search gives. */
+    list: (source, limit, now, how) => (isOwnerWide(source.repo) ? listWide(wide, source, how ? SEARCH_MOST : limit, now, how) : listSource(hub, source, limit, now, how)),
+    refs: (source, wanted, now) => (isOwnerWide(source.repo) ? refsWide(wide, source, wanted, now) : refs(hub, source, wanted, now)),
     detail: (source, rows, now) => detail(hub, source, rows, now),
   }
 }
