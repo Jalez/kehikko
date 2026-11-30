@@ -14,7 +14,7 @@ import { addProject, type Project } from '../server/projects/projects.ts'
 
 /**
  * What changed for agent sessions (protocol 2.61.0): each module's version and its releases' "For
- * agents" lines, read from the copy it runs, and Kehikot's own from FOR_AGENTS.md, handed beside the
+ * agents" lines, read from the copy it runs, and Kehikot's own from FOR_AGENTS.md and for-agents/, handed beside the
  * modules on a session's kehikko so its next prompt after an update is told them, once.
  */
 
@@ -83,7 +83,6 @@ describe('Kehikot’s own', () => {
     expect(read).not.toBeNull()
     const numbers = [...text.matchAll(/^## (\d+)\s*$/gm)].map((match) => `${match[1]}.0.0`)
     expect(read!.changes.map((one) => one.version)).toEqual(numbers)
-    expect(hostChanges()).toEqual(read)
   })
 })
 

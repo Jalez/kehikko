@@ -55,8 +55,8 @@
   A write only the page may make says `pageOnly: true` there; `PAGE_ONLY` in
   `server/guard.ts` is built from those (and the adopt desk's `ADOPT_ROUTES`), so
   add nothing to it by hand.
-- `test/doc-paths.test.ts` fails on a path this file, `FOR_AGENTS.md` or
-  `docs/README.md` names that is not here: a file that moves takes its mentions along.
+- `test/doc-paths.test.ts` fails on a path this file, `FOR_AGENTS.md`,
+  `for-agents/` or `docs/README.md` names that is not here: a file that moves takes its mentions along.
 
 ## Where data lives
 
@@ -1908,11 +1908,19 @@
   changed for it (protocol 2.61.0). The host hands it: each module's version and
   the "For agents" section of its `notes/<version>.md` files, read from the copy
   it runs (`server/agents/agentChanges.ts`, beside the modules in `POST /host/place`),
-  and Kehikot's own as `host`, from `FOR_AGENTS.md`.
+  and Kehikot's own as `host`, from `FOR_AGENTS.md` and `for-agents/` (`server/agents/forAgents.ts`).
 - A host PR that changes what an agent session sees or may do (a tool on the
-  kehikko door, a rule, a guard) adds a `## <next number>` section at the top of
-  `FOR_AGENTS.md`, one or two bullets in the agent's terms, no module or vendor
-  named. People read a module's notes without that section (`withoutForAgents`
+  kehikko door, a rule, a guard) ADDS A FILE, `for-agents/<short-name>.md`: one or two
+  one-line bullets of at most 300 characters in the agent's terms, no number, no heading,
+  no module or vendor named. Never edit `FOR_AGENTS.md`: its numbered sections are frozen.
+- The number is the file's place in main's first-parent order of additions, after the
+  frozen top, counted at assembly (`assembleForAgents`: in `dev/build-sidecar.ts` for the
+  app, at start in development). On a PR branch, in CI too, it is PROVISIONAL. Merged, it
+  never changes: a deleted file's number stays taken. Never rename a file
+  (`test/for-agents.test.ts` refuses it) and never move main except by merging into it.
+  A shallow clone refuses to assemble (the build stops; a development host says only the
+  frozen sections), so a checkout that builds the host needs `fetch-depth: 0`.
+- People read a module's notes without that section (`withoutForAgents`
   in the release-notes `shown` transform).
 
 ## Kehikko settings and the primary agent

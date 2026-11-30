@@ -4,9 +4,10 @@ What changed in Kehikot itself for agent sessions, newest first. A session that 
 update is told the changes after the one it was told, once, at its next prompt (protocol 2.61.0,
 `server/agents/agentChanges.ts`). A module says its own in the "For agents" section of its release notes.
 
-A host PR that changes what an agent session sees or may do — a tool on the kehikko door, a rule it
-is held to, a guard — adds a section at the top: `## <the next number>`, then one or two bullets in
-the agent's terms. Name no module and no vendor. Nothing else here is read.
+The numbered sections below are frozen: add none and change none. A host PR that changes what an
+agent session sees or may do — a tool on the kehikko door, a rule it is held to, a guard — adds a file
+`for-agents/<short-name>.md`: one or two bullets in the agent's terms, no number and no heading. Name
+no module and no vendor. It gets its number when it is merged (`server/agents/forAgents.ts`).
 
 ## 11
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
@@ -9,7 +9,8 @@ import { join } from 'node:path'
  */
 
 const ROOT = join(import.meta.dir, '..')
-const DOCS = ['CLAUDE.md', 'FOR_AGENTS.md', 'docs/README.md']
+const FOR_AGENTS = existsSync(join(ROOT, 'for-agents')) ? readdirSync(join(ROOT, 'for-agents')).map((name) => `for-agents/${name}`) : []
+const DOCS = ['CLAUDE.md', 'FOR_AGENTS.md', 'docs/README.md', ...FOR_AGENTS]
 
 /** Paths named that are not in this repository, and why. One nobody names any more goes. */
 const ELSEWHERE: Readonly<Record<string, string>> = {
