@@ -7,6 +7,8 @@ import { join } from 'node:path'
 
 import { QUIET_ENV } from '../server/base/quietEnv.ts'
 import { forgetOriginDefaults } from '../server/git/baseBranch.ts'
+import { linksOf } from '../server/git/checkoutPlace.ts'
+import { relink } from '../server/git/ownCheckout.ts'
 import { environment, runOwnGit, type OwnGit } from '../server/git/ownGit.ts'
 import { PAGE_ONLY, refusal } from '../server/guard.ts'
 import { open } from '../server/projects/canvases.ts'
@@ -715,6 +717,12 @@ describe('moved', () => {
     writeFileSync(join(checkout.folder, '.git'), 'gitdir: /nowhere/.git/worktrees/auth\n')
     writeFileSync(join(entry, 'gitdir'), '/another/folder/.git\n')
     expect(why(await one.make('auth'))).toContain('is held by git for another folder')
+    /* Said so when it is only looked at, and refused again where it would be written. */
+    expect(await one.checkouts.find(one.project.id, ['auth'])).toMatchObject({ outcome: 'found', checkout: { state: 'other' } })
+    const links = linksOf(checkout.folder, join(one.dir, '.git'))
+    if (links.ok || links.reason !== 'moved') throw new Error('not as it was prepared')
+    expect(relink(checkout.folder, links, checkout.folder)).toMatchObject({ ok: false })
+    expect(readFileSync(join(checkout.folder, '.git'), 'utf8')).toBe('gitdir: /nowhere/.git/worktrees/auth\n')
     expect(readFileSync(join(entry, 'gitdir'), 'utf8')).toBe('/another/folder/.git\n')
   })
 })
