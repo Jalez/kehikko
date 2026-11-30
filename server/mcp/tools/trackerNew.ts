@@ -19,7 +19,7 @@ export const NEW_PROPERTIES = {
     description:
       'Only what was opened or changed since this conversation last asked with new (the first time: in the last 24 hours), '
       + 'in every source of the project, the person’s own items included: one short line each, issues first. Open items only '
-      + 'unless closed: true. Not with refs, epic or text.',
+      + 'unless closed: true. Not with refs, a space or text.',
   },
   since: { type: 'string', description: 'With new: look back to this instant (ISO 8601) instead.' },
   closed: { type: 'boolean', description: 'With new: closed and merged items too.' },
