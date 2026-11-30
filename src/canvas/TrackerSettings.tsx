@@ -263,7 +263,7 @@ function Schedule({ every, busy, onChange }: { every: number; busy: boolean; onC
           Read again every
         </Label>
         <p id={`${id}-about`} className="text-muted-foreground text-xs leading-relaxed">
-          While somebody is looking at this project. A reference nobody has read yet is read by the next one.
+          While somebody is looking at this project. A reference a space or a module names and nobody has read yet is read by the next one; one an agent names, only when it is of these sources.
         </p>
       </div>
       <div className="w-36 shrink-0">

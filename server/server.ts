@@ -2723,12 +2723,14 @@ const serverAsk = serverAskDesk({
     const at = projectAt(db, folder)
     return at && !isReadOnlyRoot(at.path) ? at.path : null
   },
-  answer: (module, method, params, root) =>
+  own: (root) => trackers.own(root),
+  answer: (module, method, params, root, asker) =>
     answerOne(module, method, params, {
       knownModule: (id) => callers.has(id),
       keep: () => {},
       root,
       trackers,
+      asker: asker ?? null,
       grants: { may: declared, undeclared: () => {} },
       /* The record of traffic (protocol 2.20.0): the Monitor's door reads it, a module's server notes into it. */
       traffic: { door: trafficReading, via: 'server' },

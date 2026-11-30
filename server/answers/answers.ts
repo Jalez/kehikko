@@ -17,9 +17,10 @@ import { epicsIn, listEpics, readEpic, readLive, readParts, readStepsAnswer } fr
 import { marksOf } from '../projects/dispositions.ts'
 import { editIn, type PartsEdit } from '../../src/shared/parts.ts'
 import { hold } from '../../src/shared/grants.ts'
-import type { Scope, ReadOne } from '../trackers/reading.ts'
+import type { Asker, Scope, ReadOne } from '../trackers/reading.ts'
 import type { ReadBy } from '../trackers/readPlan.ts'
 import type { Edit, Edited } from '../trackers/edit.ts'
+import type { Source } from '../trackers/sources.ts'
 import type { TrackerListing } from '../../src/shared/trackerSources.ts'
 import type { PickedProject, ServiceProvider, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
 import type { TrafficDoor } from '../base/traffic.ts'
@@ -30,7 +31,9 @@ import type { TrafficDoor } from '../base/traffic.ts'
  * test can answer with rows it wrote.
  */
 export interface TrackerDoor {
-  get(root: string, scope: Scope, detail: 'summary' | 'detail', asker?: 'agent'): TrackerReading | { refused: string }
+  get(root: string, scope: Scope, detail: 'summary' | 'detail', asker?: Asker): TrackerReading | { refused: string }
+  /** The project's own sources, which are all an agent's question may name; see `Trackers.own`. */
+  own(root: string): Promise<readonly Source[]>
   refresh(root: string, scope: Scope, by: ReadBy): Promise<TrackerRefreshResult>
   /** The one item whose text an agent asked, read now if it is not held; see `Trackers.readOne`. Absent in a test's stand-in. */
   readOne?(root: string, ref: string): Promise<ReadOne>
@@ -44,6 +47,11 @@ export interface TrackerDoor {
   describe?(root: string): Promise<TrackerListing>
   /** One edit of the project's tracker sources; see `Trackers.edit`. */
   edit?(root: string, edit: Edit): Promise<Edited & { listing: TrackerListing }>
+}
+
+/** The same for an agent's door, which cannot ask the reading without saying it is an agent (`Asker`). */
+export type AgentTrackers = Omit<TrackerDoor, 'get' | 'live'> & {
+  get(root: string, scope: Scope, detail: 'summary' | 'detail', asker: Asker & { by: 'agent' }): TrackerReading | { refused: string }
 }
 
 /**
@@ -245,6 +253,8 @@ export interface AnswerDeps {
   mark?: (module: string, root: string | null, marking: Marking) => Marked
   /** The shared tracker reading. Absent, the tracker methods are refused with a sentence saying so. */
   trackers?: TrackerDoor | null
+  /** What a module's SERVER's question of the reading is held to (`Asker`). Absent: its page asked. */
+  asker?: Asker | null
   /**
    * Where a module's report of its own write goes: `content.changed`.
    *
@@ -485,13 +495,13 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
    * project. Answered at once; what is not read yet comes back `pending`, and
    * `context.tracker` moves when it lands. See `server/trackers/reading.ts`.
    */
-  'tracker.get': ({ params, root, trackers }) => {
+  'tracker.get': ({ params, root, trackers, asker }) => {
     if (!trackers) return notMineToSay('This host was not given a tracker reading to answer from.')
     if (!root) return notMineToSay('This call is standing in no project, so there is no tracker reading to answer from.')
     const { detail, parts, ...scope } = params as { detail: 'summary' | 'detail'; parts?: boolean } & Partial<Record<'refs' | 'epic' | 'project', unknown>>
     const asked = scopeOf(scope)
     /* `parts: true` (protocol 2.19.0): the refs the epic's parts hold beside the epic's own, in one answer. */
-    const reading = trackers.get(root, parts === true && 'epic' in asked ? { epic: asked.epic, also: partRefsOf(root, asked.epic) } : asked, detail)
+    const reading = trackers.get(root, parts === true && 'epic' in asked ? { epic: asked.epic, also: partRefsOf(root, asked.epic) } : asked, detail, asker ?? undefined)
     if ('refused' in reading) return notMineToSay(reading.refused)
     return nothingToShow('tracker.get', reading)
   },
@@ -768,6 +778,7 @@ export function answer(moduleId: string, method: string, rawParams: unknown, dep
     keep: deps.keep ?? (() => {}),
     mark: deps.mark ?? markNowhere,
     trackers: deps.trackers ?? null,
+    asker: deps.asker ?? null,
     report: deps.report ?? null,
     divide: deps.divide ?? null,
     traffic: deps.traffic ?? null,

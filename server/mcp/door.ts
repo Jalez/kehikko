@@ -6,7 +6,7 @@ import type { Pressed, Pressing } from '../../src/shared/header.ts'
 import type { SettingsAnswer, SettingsListed } from '../../src/shared/moduleSettings.ts'
 import type { StorageReport } from '../../src/shared/storage.ts'
 import type { AgentMessages } from '../messages/agentMessages.ts'
-import type { TrackerDoor } from '../answers/answers.ts'
+import type { AgentTrackers } from '../answers/answers.ts'
 import type { DoorMessageDeps } from '../messages/doorMessages.ts'
 import type { DoorNoticeDeps } from '../notices/doorNotices.ts'
 import type { Here, Looking, Unrecorded } from '../messages/doorPlaces.ts'
@@ -231,7 +231,7 @@ export interface Door {
     read(module: string, project: string | null): Promise<SettingsAnswer>
   }
   /** The shared tracker reading, for `read_tracker`. Absent, the tool says so. */
-  trackers?: TrackerDoor
+  trackers?: AgentTrackers
   /** A module's versions and a container's pin, for `module_versions` and `pin_version`. See `pins.ts`. */
   versions?: {
     list(module: string, kehikko: number): Promise<VersionListing | { why: string; status: number }>

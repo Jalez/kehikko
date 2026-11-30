@@ -41,7 +41,8 @@ import { z } from 'zod'
  * call the whole file broken.
  *
  * A ref somebody named — in an epic, by a module, a row a person picked — is
- * always read by name, whatever the source's `reads` leaves out.
+ * always read by name, whatever the source's `reads` leaves out. One an agent
+ * names too, of the project's own sources only (`Asker` in `server/trackers/reading.ts`).
  */
 
 export const READ_KINDS = ['issues', 'tasks', 'changes'] as const

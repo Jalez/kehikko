@@ -49,6 +49,9 @@ export const fileSchema = z.object({
   asked: z.array(z.string().max(LIMITS.REF)).max(LIMITS.TRACKER_ROWS),
   /** Refs somebody asked the detail of, so a read keeps it fresh. */
   detailed: z.array(z.string().max(LIMITS.REF)).max(LIMITS.TRACKER_ROWS),
+  /** The same two of what an agent named (`Asker`), read only among the project's own sources. Absent in a file that does not say who named a ref. */
+  agentAsked: z.array(z.string().max(LIMITS.REF)).max(LIMITS.TRACKER_ROWS).optional(),
+  agentDetailed: z.array(z.string().max(LIMITS.REF)).max(LIMITS.TRACKER_ROWS).optional(),
   /** Identities the tracker said do not exist. */
   notFound: z.array(z.string()).max(LIMITS.TRACKER_ROWS),
   /** Each source's boards, as last read. Absent in a file from before boards: none known. */
@@ -56,4 +59,7 @@ export const fileSchema = z.object({
   /** Each GitLab source's branch names, as last read (2.19.0). Absent in an older file: none known. */
   branches: z.array(storedBranches).max(LIMITS.TRACKER_SOURCES).default([]),
 })
-export type Stored = z.infer<typeof fileSchema>
+/** The file as it is read. */
+export type FileStored = z.infer<typeof fileSchema>
+/** The reading as it is held, where whose asking each ref was is known (`loadReading`). */
+export type Stored = FileStored & { agentAsked: string[]; agentDetailed: string[] }
