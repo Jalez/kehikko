@@ -91,7 +91,7 @@ async function openMenu(label: string) {
   expect(document.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull()
 }
 
-const rows = () => [...document.querySelectorAll('[role="menuitem"]')].map((one) => (one.textContent ?? '').trim())
+const rows = () => [...document.querySelectorAll('[role="menuitem"]')].filter((one) => !one.closest('[data-current-place]')).map((one) => (one.textContent ?? '').trim())
 const firstWords = (list: string[]) => list.map((text) => (text.split(/\s+/)[0] ?? '').replace(/\d+$/, ''))
 const choice = (word: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((one) => one.textContent === word)!
 const press = async (element: HTMLElement) => {
@@ -117,7 +117,7 @@ describe('the sort switch in each dropdown', () => {
     store.noteVisit({ project: 2 }, 200)
     await drawProjects()
     await openMenu('switch project')
-    expect(firstWords(rows().slice(0, 4))).toEqual(['mango', 'quince', 'apple', 'zebra'])
+    expect(firstWords(rows().slice(0, 3))).toEqual(['mango', 'quince', 'apple'])
   })
 
   test('projects: A–Z reorders at once, keeps the menu open, and is sent to the host', async () => {
@@ -127,7 +127,7 @@ describe('the sort switch in each dropdown', () => {
     await openMenu('switch project')
     await press(choice('A–Z'))
     expect(document.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull()
-    expect(firstWords(rows().slice(0, 4))).toEqual(['apple', 'mango', 'quince', 'zebra'])
+    expect(firstWords(rows().slice(0, 3))).toEqual(['apple', 'mango', 'quince'])
     expect(sent.find((one) => one.url === '/host/settings')?.body).toEqual({ picker: { projects: 'az' } })
   })
 

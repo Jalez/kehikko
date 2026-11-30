@@ -1,5 +1,5 @@
 import { ChevronRight, CornerLeftUp, FolderGit2, FolderOpen, FolderPlus, FolderSearch, HardDrive, Layers, Palette, Settings2 } from 'lucide-react'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
@@ -22,7 +22,7 @@ import type { Entry, Listing, Project } from '@/shared/projects.ts'
 import { fetchFolders } from '@/host/projectsClient.ts'
 import { Hint } from './Hint.tsx'
 import { MISSING_SAID, MissingMark } from './MissingProject.tsx'
-import { AddItem, armedSelect, Remove } from './Menu.tsx'
+import { AddItem, armedSelect, CurrentAction, CurrentPlace, CurrentRemove, NoOthers, Remove } from './Menu.tsx'
 import { SortSwitch } from './SortSwitch.tsx'
 import { Storage, type StorageViews } from './Storage.tsx'
 
@@ -43,6 +43,11 @@ import { Storage, type StorageViews } from './Storage.tsx'
  * the place a person goes when they want a different project, and "the one I
  * want is not here" is answered where the question was asked — one press, in
  * the menu already open, below the last entry.
+ *
+ * The open project is not in that list: it stands apart at the top
+ * (`CurrentPlace`), where a press on it is not a choice. What the menu says
+ * about its `.kehikot/` stays at the bottom, out of the way of the pointer on
+ * its way down the list: that press writes a file.
  */
 export function Projects({
   projects,
@@ -93,9 +98,53 @@ export function Projects({
   const visits = useVisits()
   const listed = ordered(projects, sort, (one) => one.name, (one) => visits.projects[projectVisitKey(one.id)])
 
+  const others = listed.filter((one) => one.id !== open?.id)
+  /* Opened by the keyboard, the menu starts on the order switch and not on the
+     first item there is: for the open project that is forgetting it. */
+  const byKey = useRef(false)
+  /*
+   * Forget a project, in two presses.
+   *
+   * Armed rather than confirmed, for the reason every destructive control in
+   * this workspace is: `confirm()` is unavailable inside a module frame and the
+   * host should not be less careful than its modules. The first press says what
+   * will happen and to what; the second does it.
+   *
+   * What it destroys is this project's kehikot — an arrangement somebody built
+   * by hand — and nothing else. No file is touched.
+   */
+  const removal = (project: Project): Parameters<typeof Remove>[0] => ({
+    armed: arming === project.id,
+    label: `forget ${project.name}`,
+    question: 'forget it, and its kehikot?',
+    onArm: () => setArming(project.id),
+    onConfirm: () => {
+      setArming(null)
+      onForget(project.id)
+    },
+  })
+  /* Greyed when its folder is gone, and still openable: opening it shows why
+     there is no canvas, and forgetting it still works. */
+  const gone = (project: Project) => (project.missing ? ' text-muted-foreground line-through decoration-1' : '')
+  /* Whether a kehikko here would have epics to pick. Said in the list rather
+     than only after switching, because "this project has none" is the
+     difference between a picker worth opening and one that looks broken. */
+  const holds = (project: Project) =>
+    project.missing ? (
+      <MissingMark />
+    ) : project.epics ? (
+      <Layers className="text-muted-foreground size-3 shrink-0" />
+    ) : (
+      <span className="text-muted-foreground shrink-0 text-[10px]">no spaces</span>
+    )
+
   return (
     <div className="flex min-w-6 shrink-[0.01] items-center max-[400px]:min-w-5">
-      <DropdownMenu>
+      <DropdownMenu
+        onOpenChange={(next) => {
+          if (!next) setArming(null)
+        }}
+      >
         <Hint
           label={
             open
@@ -106,7 +155,15 @@ export function Projects({
           }
           align="start"
         >
-          <DropdownMenuTrigger asChild>
+          <DropdownMenuTrigger
+            asChild
+            onKeyDown={() => {
+              byKey.current = true
+            }}
+            onPointerDown={() => {
+              byKey.current = false
+            }}
+          >
             <Button
               variant="ghost"
               size="sm"
@@ -126,68 +183,62 @@ export function Projects({
             </Button>
           </DropdownMenuTrigger>
         </Hint>
-        <DropdownMenuContent align="start" className="w-72">
-          <DropdownMenuLabel>projects</DropdownMenuLabel>
-          <SortSwitch picker="projects" label="projects" />
-          {listed.map((project) => (
+        <DropdownMenuContent
+          align="start"
+          className="w-72"
+          onFocus={(event) => {
+            if (!byKey.current || event.target === event.currentTarget) return
+            byKey.current = false
+            event.currentTarget.querySelector<HTMLElement>('[role="menuitemradio"], [data-tour="add-project"]')?.focus({ preventScroll: true })
+          }}
+        >
+          {open ? (
+            <CurrentPlace
+              label="Current project"
+              name={<span className={gone(open)}>{open.name}</span>}
+              said={open.name}
+              marks={holds(open)}
+              actions={
+                <>
+                  {open.missing && onLocate ? (
+                    <CurrentAction label={`locate ${open.name}`} title="point it at where its folder went" onPress={() => onLocate(open.id)}>
+                      locate…
+                    </CurrentAction>
+                  ) : null}
+                  <CurrentRemove {...removal(open)} />
+                </>
+              }
+            />
+          ) : null}
+          {open && others.length === 0 ? (
+            <NoOthers>No other projects.</NoOthers>
+          ) : (
+            <>
+              <DropdownMenuLabel>{open ? 'Other projects' : 'projects'}</DropdownMenuLabel>
+              <SortSwitch picker="projects" label="projects" />
+            </>
+          )}
+          {others.map((project) => (
             <DropdownMenuItem
               key={project.id}
               onSelect={armedSelect(arming === project.id, () => setArming(null), () => onOpen(project.id))}
             >
-              <DropdownMenuCheck checked={project.id === open?.id} />
-              {/* Greyed when its folder is gone, and still openable: opening it
-                  shows why there is no canvas, and forgetting it still works. */}
-              <span className={`min-w-0 truncate${project.missing ? ' text-muted-foreground line-through decoration-1' : ''}`}>
-                {project.name}
-              </span>
+              <span className={`min-w-0 truncate${gone(project)}`}>{project.name}</span>
               <span className="flex-1" />
-              {/*
-               * Forget this project, in two presses.
-               *
-               * Armed rather than confirmed, for the reason every destructive
-               * control in this workspace is: `confirm()` is unavailable inside
-               * a module frame and the host should not be less careful than its
-               * modules. The first press says what will happen and to what; the
-               * second does it.
-               *
-               * What it destroys is this project's kehikot — an arrangement
-               * somebody built by hand — and nothing else. No file is touched.
-               */}
-              <Remove
-                armed={arming === project.id}
-                label={`forget ${project.name}`}
-                question="forget it, and its kehikot?"
-                onArm={() => setArming(project.id)}
-                onConfirm={() => {
-                  setArming(null)
-                  onForget(project.id)
-                }}
-              />
-              {/* Whether a kehikko here would have epics to pick. Said in the
-                  list rather than only after switching, because "this project
-                  has none" is the difference between a picker worth opening and
-                  one that looks broken. */}
-              {project.missing ? (
-                <>
-                  <MissingMark />
-                  {/* Not stopped: the press also opens the project, which is
-                      where the person is about to be standing anyway. */}
-                  {onLocate ? (
-                    <button
-                      type="button"
-                      className="text-muted-foreground hover:text-foreground shrink-0 text-[10px] underline-offset-2 hover:underline"
-                      aria-label={`locate ${project.name}`}
-                      onClick={() => onLocate(project.id)}
-                    >
-                      locate…
-                    </button>
-                  ) : null}
-                </>
-              ) : project.epics ? (
-                <Layers className="text-muted-foreground size-3 shrink-0" />
-              ) : (
-                <span className="text-muted-foreground shrink-0 text-[10px]">no spaces</span>
-              )}
+              <Remove {...removal(project)} />
+              {holds(project)}
+              {/* Not stopped: the press also opens the project, which is
+                  where the person is about to be standing anyway. */}
+              {project.missing && onLocate ? (
+                <button
+                  type="button"
+                  className="text-muted-foreground hover:text-foreground shrink-0 text-[10px] underline-offset-2 hover:underline"
+                  aria-label={`locate ${project.name}`}
+                  onClick={() => onLocate(project.id)}
+                >
+                  locate…
+                </button>
+              ) : null}
             </DropdownMenuItem>
           ))}
           {/* At the end of the list of projects, which is where it was asked
