@@ -65,8 +65,11 @@ export class Processes {
    * the host is told when it ends — see `ended`. Whatever was believed about the
    * module before (asleep, failed, behind its checkout) stops being believed: a
    * process started now runs the checkout as it is now.
+   *
+   * `samePort`: a module that takes any port is handed the one it is registered at again, not a new
+   * one (`Restarts.restartPlain`). It still says where it went, if something took that one meanwhile.
    */
-  run(id: string, runnable: Runnable): Started {
+  run(id: string, runnable: Runnable, how: { samePort?: boolean } = {}): Started {
     const { states, nursery, manifests, staleness, startup } = this.#deps
     const log = this.#logFile(id)
     let logged = true
@@ -85,7 +88,7 @@ export class Processes {
        other programs' servers are given theirs from (`modulePorts.ts`). */
     const anyPort = this.#deps.addresses() && runnable.port !== null && this.#takesAnyPort(runnable.dir)
     if (anyPort) {
-      const port = portToHand(this.#deps.namedPorts()) ?? 0
+      const port = how.samePort ? runnable.port : portToHand(this.#deps.namedPorts()) ?? 0
       runnable = { ...runnable, port, command: `PORT=${port} ${runnable.script}` }
     }
     const ran = this.#start(logged ? { ...runnable, log } : runnable, (code) => {
