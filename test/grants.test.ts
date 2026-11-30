@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { expandResult, foldResult, messageSendResult, METHOD_NAMES, METHODS, navigationResult, projectPickResult, settingsOpenResult, trackerRefreshResult } from 'kehikot-module-protocol'
+import { expandResult, foldResult, messageSendResult, METHOD_NAMES, METHODS, navigationResult, projectPickResult, servicesCallResult, settingsOpenResult, trackerRefreshResult } from 'kehikot-module-protocol'
 
 import { answer, answerCall, type Grants } from '../server/answers/answers.ts'
 import { makeAsk, type CanvasControls } from '@/host/ask.ts'
@@ -58,6 +58,7 @@ const PARAMS: Record<string, unknown> = {
   'projects.mine': {},
   'messages.notifySession': { session: 'conv-alpha-0001', body: 'hi' },
   'services.find': { service: 'work.queue' },
+  'services.call': { service: 'agent.tasks', op: 'start', body: { title: 't', brief: 'b' } },
   'sessions.placeOf': { session: 'conv-alpha-0001' },
   'tasks.report': { session: 'h-1', outcome: 'failed', why: 'no' },
   'restart.release': { token: 'abcdefghij0123456789', go: true },
@@ -189,6 +190,7 @@ describe('the canvas holds every method it answers', () => {
     openSettings: () => (calls.push('openSettings'), { outcome: 'opened', why: '' }),
     activity: () => (calls.push('activity'), { outcome: 'taken', taken: 0, why: '' }),
     inbox: async () => (calls.push('inbox'), { ok: true, data: {} }),
+    callService: async () => (calls.push('callService'), { outcome: 'asked', why: '', answer: null }),
     project: () => null,
   }
 
@@ -197,7 +199,7 @@ describe('the canvas holds every method it answers', () => {
       calls.length = 0
       const out = await makeAsk(ME, canvas, () => false)(method, PARAMS[method])
       expect(calls).toEqual([])
-      const shapes = { 'view.goto': navigationResult, 'view.fold': foldResult, 'view.expand': expandResult, 'settings.open': settingsOpenResult, 'projects.pick': projectPickResult, 'messages.say': messageSendResult }
+      const shapes = { 'view.goto': navigationResult, 'view.fold': foldResult, 'view.expand': expandResult, 'settings.open': settingsOpenResult, 'projects.pick': projectPickResult, 'messages.say': messageSendResult, 'services.call': servicesCallResult }
       if (Object.hasOwn(shapes, method)) {
         expect(out.ok).toBe(true)
         if (!out.ok) return

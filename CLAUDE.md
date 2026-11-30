@@ -1993,6 +1993,29 @@
   module or the project are untouched. No primary chosen, or the chosen one gone: everyone, as before.
   Keep `PRIMARY_SAID.implications` true to that rule.
 
+## A module's call of another module's service (protocol 2.116.0)
+
+- `services.call` is read by the protocol (`readServiceCall`) and relayed with its `relayServiceCall`; what is open
+  is its closed table (`SERVICE_OPS`: `agent.tasks.start`). Never widen it here, and never read a body key the host
+  says. `server/agents/serviceCalls.ts` is the server's half, `src/host/serviceCalls.ts` the page's.
+- **From a page**: the person's fresh press, then this host's own dialog EVERY time (`StartDialog.tsx`), showing the
+  whole brief as plain text exactly as it is sent. No "do not ask again", no default focus on Start, one at a time;
+  three dismissals in ten minutes mute the module until the page loads again. Start is `POST /host/service-calls/start`,
+  `pageOnly` as `offer` is. No MCP tool reaches either.
+- **From a module's server**: only for the conversation a place token names; project, place and asker are that
+  conversation's. No dialog; limits (`START_LIMITS`) counted per PROJECT from `agent_starts` rows, so a restart forgets
+  none: depth 1, 4 at work, 12 an hour, the same title and brief once in ten minutes, and the person's rule
+  (Settings › Conversations, `startsRule.ts`; an unreadable row is Never). A place token is a pointer, not a
+  credential: any module a conversation called holds it, which is why no limit is per conversation or module.
+- `agent_starts` (`frame.sqlite`) keeps what was started, by whom, with which agent and what became of the START.
+  Whether one works now is asked of its module each time (`atWork.ts`), never stored; not known counts as at work.
+- Which agent is `Adoption.taskAgent`, asked with `AgentPick` — Adopt's own. Never a second choice of agent.
+- Where it works is `runsIn` (`src/shared/serviceCalls.ts`): the project folder today, said in the dialog. It is the
+  one seam for a checkout.
+- Conversations' starts are the host's own Inbox list (`kehikko.starts`), whole; Open goes to the agent's container.
+  No provider offers a stop in the protocol, so none is shown.
+
+
 ## Adopting a tracker item
 
 - `server/agents/adoption.ts`. No call of the page waits on a module longer than a few

@@ -8,6 +8,7 @@ import { adoptAppearance } from './appearanceStore.ts'
 import { forgetRead, hostRead, keepRead } from './hostRead.ts'
 import { adoptSorts, adoptVisits } from './pickerStore.ts'
 import { notAnswering } from './reachable.ts'
+import type { StartsRule } from '../shared/serviceCalls.ts'
 import type { NoticeEvent, NoticeScope } from '../shared/trackerNotices.ts'
 
 /**
@@ -22,6 +23,7 @@ export type Change =
   | { updates: { auto: boolean } }
   | { github: { share: number } }
   | { appearance: AppearancePatch }
+  | { starts: { rule: StartsRule } }
   | { inbox: { colour: boolean } }
 
 /**

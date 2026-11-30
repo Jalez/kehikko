@@ -29,6 +29,8 @@ import type { SpaceActivity } from '@/host/spaceRecency.ts'
 import type { subjectOf, SubjectEdit } from '@/shared/subject.ts'
 import { NOTICES_MODULE } from '@/shared/noticeBoard.ts'
 import { TRACKER_NOTICES_MODULE, type NoticeLink } from '@/shared/trackerNotices.ts'
+import { STARTS_MODULE, startOfItem } from '@/shared/serviceCalls.ts'
+import { fetchStart } from '@/host/serviceCallsClient.ts'
 import { openUpdates } from '@/host/updates.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { MENTIONS_MODULE, parseMentionId } from '@/shared/whatsNewMentions.ts'
@@ -79,6 +81,14 @@ export interface InboxRecordInputs {
   activityRef: MutableRefObject<NonNullable<CanvasControls['activity']>>
   inboxWokeRef: MutableRefObject<((project: number, rev: number | null) => void) | null>
   legacyNoticeRef: MutableRefObject<(from: string, payload: unknown) => void>
+}
+
+/** Going to what a conversation had started: its agent's container at its place, told which conversation. */
+function goToStart(entry: Entry, project: number, go: (entry: Entry, project: number) => void, trouble: (said: string) => void): void {
+  void fetchStart(project, startOfItem(entry.id) ?? 0).then((got) => {
+    if (!got) return trouble('What was started there could not be read. Try again in a moment.')
+    go({ ...entry, module: got.agent.module, name: got.agent.name, id: got.session ?? entry.id }, project)
+  })
 }
 
 /** The record, and going to an item of it. */
@@ -271,6 +281,12 @@ export function useInboxRecord({
       if (entry.module === MENTIONS_MODULE) {
         const at = parseMentionId(entry.id)
         openWhatsNew(at ?? undefined)
+        return
+      }
+      /* What a conversation had started: its agent's container at its place, told which conversation. */
+      if (entry.module === STARTS_MODULE) {
+        goFrom.current = from
+        goToStart(entry, project, placeGo.go, setTrouble)
         return
       }
       /* A notice proposed to be kept is about no place: Keep and Decline are where it is drawn. */

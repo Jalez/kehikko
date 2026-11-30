@@ -206,6 +206,10 @@ export const ANSWERED_BY_THE_VIEW = [
   /* A module's own settings opened at one setting (protocol 2.90.0): the page's dialog, on the person's
      press in the frame, which only this page sees. Reads and writes nothing. */
   'settings.open',
+  /* Another module's service, called from a page (protocol 2.116.0): only on the person's press in the
+     frame, and then in this page's own dialog, so the page answers it (`host/serviceCalls.ts`). A module's
+     SERVER asks for a conversation, through `/host/server-ask` (`server/agents/serviceCalls.ts`). */
+  'services.call',
   /* What a module's things are doing now. Held per project beside the seen
      set, marked on the pickers and containers and listed in one menu — all of
      which are the page's. See `shared/activity.ts`. */

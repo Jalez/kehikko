@@ -10,7 +10,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ADOPT_SAID, conversationRows, dialogPlan, taskSaid, TASK_AGENT_SAID, type AdoptTask } from '@/shared/adoption.ts'
 import { fetchAdoption, postAdopt, postTask, type AdoptionRead, type StandingAt } from '@/host/adoptClient.ts'
 import { postKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
-import { AgentCubes } from './KehikkoSettings.tsx'
+import { AgentPick } from './AgentPick.tsx'
 
 /**
  * Adopting a tracker item no space names, with the agent of the kehikko the person is on (protocol
@@ -189,7 +189,18 @@ export function AdoptDialog(props: AdoptDialogProps) {
         />
         <ModalBody>
           {asking && read ? (
-            <AskAgent read={read} picked={askedAgent} onPick={setAgent} primary={canBePrimary === null ? null : primary} onPrimary={setPrimary} />
+            <div data-adopt-choose="">
+              <AgentPick
+                id="adopt-primary"
+                agents={agents}
+                title={TASK_AGENT_SAID.title}
+                label="Agents that can find its space"
+                picked={askedAgent}
+                onPick={setAgent}
+                primary={canBePrimary === null ? null : primary}
+                onPrimary={setPrimary}
+              />
+            </div>
           ) : null}
           {read && !asking ? (
             <Standing read={read} task={task} label={proposed?.label ?? null} frame={task && !picking ? (frameOf?.(task.module) ?? null) : null} picking={picking} onShow={onShow} />
@@ -269,42 +280,6 @@ function Standing({
       {read.conversations.length ? <ConversationList read={read} /> : null}
       {task?.phase === 'started' && !picking ? <AgentView task={task} frame={frame} item={read.item?.ref ?? 'the item'} /> : null}
     </>
-  )
-}
-
-/** Which agent: the cubes, and whether the one chosen becomes the kehikko's primary (`primary` null: none of them can). */
-function AskAgent({
-  read,
-  picked,
-  onPick,
-  primary,
-  onPrimary,
-}: {
-  read: AdoptionRead
-  picked: string | null
-  onPick(module: string): void
-  primary: boolean | null
-  onPrimary(on: boolean): void
-}) {
-  return (
-    <div className="flex flex-col gap-3" data-adopt-choose="">
-      <div>
-        <p className="text-sm font-medium">{TASK_AGENT_SAID.title}</p>
-        <p className="text-muted-foreground mt-1 text-xs leading-relaxed">{primary === null ? TASK_AGENT_SAID.elsewhere : TASK_AGENT_SAID.lede}</p>
-      </div>
-      <AgentCubes agents={(read.taskAgents ?? []).map((one) => ({ id: one.module, name: one.name, icon: null }))} picked={picked} onPick={onPick} label="Agents that can find its space" />
-      {primary === null ? null : (
-        <div className="flex items-start gap-2" data-adopt-becomes="">
-          <Checkbox id="adopt-primary" checked={primary} onCheckedChange={(on) => onPrimary(on === true)} />
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="adopt-primary" className="text-sm font-normal">
-              {TASK_AGENT_SAID.primary}
-            </Label>
-            <p className="text-muted-foreground text-xs leading-relaxed">{TASK_AGENT_SAID.becomes}</p>
-          </div>
-        </div>
-      )}
-    </div>
   )
 }
 

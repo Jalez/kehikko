@@ -5,7 +5,7 @@
  */
 import { applyTheme, connect, keepInView } from 'kehikot-module-protocol/client'
 
-const { id, origins, jump, activity, footer, over, inbox } = (window as unknown as { __standin: { id: string; origins: string[]; jump: Record<string, unknown> | null; activity: unknown[] | null; footer: unknown[] | null; over?: boolean; inbox?: boolean } }).__standin
+const { id, origins, jump, activity, footer, over, inbox, starts } = (window as unknown as { __standin: { id: string; origins: string[]; jump: Record<string, unknown> | null; activity: unknown[] | null; footer: unknown[] | null; over?: boolean; inbox?: boolean; starts?: Record<string, unknown> | null } }).__standin
 
 /* A terminal-like page (`reveal: 'over'`): what a pty would be told is every size this page sees, so
    it counts them — a `ResizeObserver` on its screen and the window's `resize` — for a driver to read
@@ -119,6 +119,23 @@ async function rows() {
     }),
   )
 }
+
+/* A start: a person's click asks the host to have an agent started; `?` on the body says what it answered. */
+const askStart = (title?: string) =>
+  connection.request('services.call', { service: 'agent.tasks', op: 'start', body: { ...starts, ...(title ? { title } : {}) } }).then(
+    (answer) => {
+      const said = answer as { outcome: string; why: string }
+      document.body.dataset.asked = said.outcome
+      document.getElementById('asked')!.textContent = `${said.outcome} ${said.why}`
+    },
+    (error: unknown) => {
+      document.body.dataset.asked = 'failed'
+      document.getElementById('asked')!.textContent = String(error)
+    },
+  )
+document.getElementById('start')?.addEventListener('click', () => void askStart())
+/* With no press: what a page that asks by itself gets. */
+;(window as unknown as { __askStart: typeof askStart }).__askStart = askStart
 
 /* The jump: a person's click asks the host to go there (`view.goto`), and the answer is drawn. */
 document.getElementById('jump')?.addEventListener('click', () => {

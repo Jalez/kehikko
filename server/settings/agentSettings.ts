@@ -25,6 +25,8 @@ import { shareChange } from '../../src/shared/githubShare.ts'
 import { inboxColourChange, readInboxColour, writeInboxColour } from '../inbox/inboxCount.ts'
 import { readAppearance, writeAppearance } from './appearance.ts'
 import { appearancePatched } from '../../src/shared/appearance.ts'
+import { startsRuleChange } from '../../src/shared/serviceCalls.ts'
+import { readStartsRule, writeStartsRule } from './startsRule.ts'
 import type { RouteTable } from '../base/routes.ts'
 
 /**
@@ -228,7 +230,7 @@ export interface SettingsDeps {
  * `autoUpdates.ts`), how the project, epic and kehikko pickers are ordered
  * (`{ picker: { epics: 'recent' } }`, `pickerOrder.ts`), Settings › Appearance
  * (`{ appearance: { rows, foldRows, theme, border, background } }`, any subset;
- * `appearance.ts`). Turning the agent setup on or off, and leaving a module
+ * `appearance.ts`), whether agents may start agents (`{ starts: { rule } }`, `startsRule.ts`). Turning the agent setup on or off, and leaving a module
  * out of it, are the agent module's own settings (`agentSetup.ts`): the page
  * changes them through `/host/module-settings/set`, and a `{ settings }` or
  * `{ except }` change here is refused.
@@ -238,6 +240,21 @@ export const AGENT_SETTINGS_ROUTES = {
   settings: { method: 'GET', path: '/host/settings' },
   editSettings: { method: 'POST', path: '/host/settings', pageOnly: true },
 } as const satisfies RouteTable
+
+/** A change that is only a row to write: null when it was written, why not in words, or undefined when the body names none. */
+function written(db: Database, body: { github?: unknown; starts?: unknown }): string | null | undefined {
+  if (body.github !== undefined) {
+    const share = shareChange(body.github)
+    if (share === null) return 'A change of the GitHub share is { share: <whole percent from 5 to 50> }.'
+    writeGithubShare(db, share)
+    return null
+  }
+  if (body.starts === undefined) return undefined
+  const rule = startsRuleChange(body.starts)
+  if (rule === null) return 'A change of whether agents may start agents is { rule: "never" | "limits" }.'
+  writeStartsRule(db, rule)
+  return null
+}
 
 export function settingsRoute(deps: SettingsDeps) {
   const answer = (): SettingsAnswer => ({
@@ -251,6 +268,7 @@ export function settingsRoute(deps: SettingsDeps) {
     github: { share: readGithubShare(deps.db) },
     chime: readChime(deps.db),
     inbox: { colour: readInboxColour(deps.db) },
+    starts: { rule: readStartsRule(deps.db) },
     appearance: readAppearance(deps.db),
     picker: readSorts(deps.db),
     visits: readVisits(deps.db),
@@ -265,7 +283,7 @@ export function settingsRoute(deps: SettingsDeps) {
 
     const raw = await request.text()
     if (raw.length > BODY_MAX) return json({ ok: false, why: 'That request is too large.' }, 413)
-    let body: { settings?: unknown; except?: unknown; notices?: unknown; modules?: unknown; updates?: unknown; github?: unknown; chime?: unknown; picker?: unknown; inbox?: unknown; appearance?: unknown }
+    let body: { settings?: unknown; except?: unknown; notices?: unknown; modules?: unknown; updates?: unknown; github?: unknown; chime?: unknown; picker?: unknown; inbox?: unknown; appearance?: unknown; starts?: unknown }
     try {
       body = JSON.parse(raw)
     } catch {
@@ -330,12 +348,8 @@ export function settingsRoute(deps: SettingsDeps) {
       return json(answer())
     }
 
-    if (body.github !== undefined) {
-      const share = shareChange(body.github)
-      if (share === null) return json({ ok: false, why: 'A change of the GitHub share is { share: <whole percent from 5 to 50> }.' }, 400)
-      writeGithubShare(deps.db, share)
-      return json(answer())
-    }
+    const why = written(deps.db, body)
+    if (why !== undefined) return why === null ? json(answer()) : json({ ok: false, why }, 400)
 
     if (body.settings !== undefined || body.except !== undefined) {
       return json({ ok: false, why: 'Whether your agent is set up outside Kehikot, and which modules are left out, are chosen in the settings of the agent module that offers it.' }, 400)

@@ -11,6 +11,7 @@ import {
   restartReleaseParams, tasksReportParams,
   type ServerAskRefusal,
   type RestartReleaseParams, type RestartReleaseResult, type TasksReportParams,
+  type ServicesCallResult,
   type TasksReportResult,
   type ServerAskResult,
 } from 'kehikot-module-protocol'
@@ -93,6 +94,12 @@ export interface ServerAskDeps {
    */
   restart?(module: string, params: RestartReleaseParams): RestartReleaseResult
   /**
+   * `services.call` (protocol 2.116.0): another module's service, for the conversation the call's token
+   * names (`server/agents/serviceCalls.ts`). `named`: the question names a project, which is then the
+   * conversation's or it is declined. Absent: refused.
+   */
+  calls?(module: string, params: unknown, asked: { named: boolean; project: string | null }): Promise<ServicesCallResult>
+  /**
    * Read this module's manifest again now, when a question would be refused for a capability the last
    * sweep's reading does not hold: a module that has just started (or was just updated) asks at once,
    * before the next sweep has read what it declares. True when the reading changed. At most once every
@@ -105,7 +112,8 @@ export interface ServerAskDeps {
 
 /** How long a module gets to say whether it minted a pass. */
 const VOUCH_MS = LIMITS.HOST_ASK_MS
-const BODY_MAX = 64 * 1024
+/** A `services.call` body of `SERVICE_CALL_BYTES`, and the question around it: past it the call is declined in words, not here. */
+const BODY_MAX = 2 * LIMITS.SERVICE_CALL_BYTES
 
 const reply = (body: ServerAskResult | { ok: false; error: string }, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
@@ -134,6 +142,28 @@ async function answered(deps: ServerAskDeps, asked: { module: string; method: st
   if (asker && deps.projectAt(asked.project) !== root) return refused('project', SERVER_ASK_SAYS.project)
   const said = deps.answer(module, method, params, root, asker)
   return reply(said.ok ? { ok: true, data: said.data } : { ok: false, reason: said.reason, error: said.error.slice(0, LIMITS.REASON) })
+}
+
+/** The questions that are about something this host itself started or holds, whose project the host knows; null for any other. */
+async function ofTheHost(deps: ServerAskDeps, module: string, method: string, params: unknown, project: string | undefined): Promise<Response | null> {
+  /* Protocol 2.99.0: what became of a task this host handed the module. The host knows its project. */
+  if (method === 'tasks.report') {
+    const report = tasksReportParams.safeParse(params)
+    if (!report.success) return reply({ ok: false, reason: 'failed', error: 'tasks.report takes { session, outcome: started | failed, conversation?, why? }.' })
+    return reply({ ok: true, data: deps.tasks?.(module, report.data) ?? { outcome: 'unknown', why: 'This host started no such task with this module.' } })
+  }
+  /* Protocol 2.116.0: another module's service, for the conversation a token names: the project is that conversation's. */
+  if (method === 'services.call') {
+    if (!deps.calls) return reply({ ok: false, reason: 'failed', error: 'This host relays no calls.' })
+    return reply({ ok: true, data: await deps.calls(module, params, { named: project !== undefined, project: project === undefined ? null : deps.projectAt(project) }) })
+  }
+  /* Protocol 2.110.0: a restart this host asked a work queue to hold. Names no project. */
+  if (method === 'restart.release') {
+    const release = restartReleaseParams.safeParse(params)
+    if (!release.success) return reply({ ok: false, reason: 'failed', error: 'restart.release takes { token, go }.' })
+    return reply({ ok: true, data: deps.restart?.(module, release.data) ?? { outcome: 'unknown', why: 'This host holds no restart.' } })
+  }
+  return null
 }
 
 export function serverAskDesk(deps: ServerAskDeps) {
@@ -237,18 +267,8 @@ export function serverAskDesk(deps: ServerAskDeps) {
       const place = deps.placeOf ? await deps.placeOf(root, asked.data.session).catch(() => null) : null
       return reply({ ok: true, data: { place } })
     }
-    /* Protocol 2.99.0: what became of a task this host handed the module. The host knows its project. */
-    if (method === 'tasks.report') {
-      const report = tasksReportParams.safeParse(params)
-      if (!report.success) return reply({ ok: false, reason: 'failed', error: 'tasks.report takes { session, outcome: started | failed, conversation?, why? }.' })
-      return reply({ ok: true, data: deps.tasks?.(module, report.data) ?? { outcome: 'unknown', why: 'This host started no such task with this module.' } })
-    }
-    /* Protocol 2.110.0: a restart this host asked a work queue to hold. Names no project. */
-    if (method === 'restart.release') {
-      const release = restartReleaseParams.safeParse(params)
-      if (!release.success) return reply({ ok: false, reason: 'failed', error: 'restart.release takes { token, go }.' })
-      return reply({ ok: true, data: deps.restart?.(module, release.data) ?? { outcome: 'unknown', why: 'This host holds no restart.' } })
-    }
+    const own = await ofTheHost(deps, module, method, params, project)
+    if (own) return own
     /* A question about this computer names no project (protocol 2.20.0); the schema holds the rest to one. */
     /* `services.find` (protocol 2.81.0) names a project only to ask about a kehikko in it. */
     const root = needsProject(method) || (method === 'services.find' && project) ? deps.projectAt(project ?? '') : null

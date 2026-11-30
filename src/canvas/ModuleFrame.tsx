@@ -256,6 +256,18 @@ export function ModuleFrame({
       makeAsk(framed.id, forwarded(canvasRef, {
         /* The kehikko THIS frame was last told it is on, pinned or not (protocol 2.51.0). */
         kehikko: () => contextRef.current.kehikko?.id ?? null,
+        /* Where this frame stands, pinned or not, for a call of another module's service (protocol 2.116.0):
+           what its page was last sent, which a pin holds still. */
+        stands: () => {
+          const sent = sentContext.current ?? contextRef.current
+          return {
+            pinned: sentPinned.current === true,
+            projectId: sent.projectId ?? null,
+            epic: sent.epic ?? null,
+            parts: (sent.parts ?? []).filter((part) => part.picked).map((part) => part.id),
+            ...(sent.space ? { space: sent.space.path.map((one) => one.id) } : {}),
+          }
+        },
         /* Where this frame stands, for the by-line of the person's message (protocol 2.50.0). */
         place: () => {
           const told = contextRef.current
