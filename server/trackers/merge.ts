@@ -46,6 +46,8 @@ export function mergeRows(
     /** Sources listed whole and cleanly on this read. */
     listedNow: ReadonlySet<string>
     wanted: ReadonlySet<string>
+    /** Identities kept for an agent: what is held of one stays, though its repository is no source that is read (`Asker`). */
+    kept?: ReadonlySet<string>
     /** Identities a read handed back without everything (`unread`). */
     thin: ReadonlySet<string>
   },
@@ -55,7 +57,10 @@ export function mergeRows(
   for (const row of held) {
     const key = keyOf(row)
     /* A source that is no longer read (removed, or turned off) takes its rows with it. */
-    if (key === null) continue
+    if (key === null) {
+      if (at.kept?.has(rowIdentity(row))) byId.set(rowIdentity(row), row)
+      continue
+    }
     if (at.listedNow.has(key) && !at.wanted.has(rowIdentity(row))) continue
     byId.set(rowIdentity(row), row)
   }

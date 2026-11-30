@@ -244,6 +244,7 @@ describe('a module’s server asks the host: /host/server-ask', () => {
       originOf: async (id) => (id === 'kehikot.kanban' ? ORIGIN : null),
       may: (_module, capability) => (over.uses ?? ['trackers:read']).includes(capability),
       projectAt: (path) => (path === folder ? folder : null),
+      own: async () => [gh],
       answer: (module, method, params, root) => {
         answered.push({ module, method, params, root })
         return { ok: true, data: READING }

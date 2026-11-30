@@ -5,12 +5,13 @@ import { listingText, rolesOf, sourceName } from '../../../src/shared/trackerSou
 import type { Canvas } from '../../projects/canvases.ts'
 import { projectById } from '../../projects/projects.ts'
 import type { Edit } from '../../trackers/edit.ts'
+import { elsewhere } from '../../trackers/reading.ts'
 import type { Door } from '../door.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
 import { missingSaid } from '../words.ts'
 import { askedNew, NEW_PROPERTIES, readNew } from './trackerNew.ts'
-import { readOneSaid, readText, TEXT_PROPERTY, TEXT_REFS } from './trackerText.ts'
+import { elsewhereSaid, readOneSaid, readText, TEXT_PROPERTY, TEXT_REFS } from './trackerText.ts'
 
 export const readTracker = kehikkoTool({
   name: 'read_tracker',
@@ -27,7 +28,7 @@ export const readTracker = kehikkoTool({
       type: 'object',
       properties: {
         ...KEHIKKO_PROPERTY,
-        refs: { type: 'array', items: { type: 'string' }, description: `Up to ${LIMITS.TRACKER_ASK} refs.` },
+        refs: { type: 'array', items: { type: 'string' }, description: `Up to ${LIMITS.TRACKER_ASK} refs, of the project’s own sources (its git remotes and the sources added to it); one of any other repository is answered only if it is held already.` },
         epic: { type: 'string', description: 'Older name, still accepted: a top-level space’s id (an epic’s slug) — every ref it names.' },
         refresh: { type: 'boolean', description: 'Read the trackers again before answering.' },
         whole: {
@@ -170,7 +171,7 @@ async function readTrackerAt(
     return { text: `nothing was read — ${issue?.path.join('.') || 'the call'}: ${issue?.message ?? 'malformed'}.`, failed: true }
   }
   const scope = Array.isArray(asked.data.refs)
-    ? { refs: asked.data.refs }
+    ? { refs: asked.data.refs, agent: true as const }
     : asked.data.epic
       ? { epic: asked.data.epic }
       : { project: true as const }
@@ -190,15 +191,21 @@ async function readTrackerAt(
   /* An agent's question starts no read, but of the one item whose text it asks and the reading does not hold (`Trackers.readOne`). */
   const one = text && 'refs' in scope && scope.refs?.length === 1 ? scope.refs[0]! : null
   const readNow = one !== null && door.trackers.readOne ? await door.trackers.readOne(project.path, one) : null
-  if (readNow && !projectById(door.db, project.id)) {
+  const own = await door.trackers.own(project.path)
+  if (!projectById(door.db, project.id)) {
     return { text: `${project.name} is no longer on the project list, so there is no tracker reading for it.`, failed: true }
   }
-  /* Refused before the reading is asked: a ref it is asked is kept, and the next scheduled read would read it. */
   if (readNow?.outcome === 'elsewhere') return { text: `${refreshed}${readOneSaid(readNow)}`, failed: true }
-  const reading = door.trackers.get(project.path, scope, text ? 'detail' : 'summary', 'agent')
-  if ('refused' in reading) return { text: reading.refused, failed: true }
+  /* What an agent names leads only to reads of the project's own sources (`Asker`): the rest is refused in words, and what is held of it answered. */
+  const whole = door.trackers.get(project.path, scope, text ? 'detail' : 'summary', { by: 'agent', own })
+  if ('refused' in whole) return { text: whole.refused, failed: true }
+  const unread = new Set(whole.missing.filter((m) => m.reason === 'no-tracker').map((m) => m.ref))
+  if (text) for (const ref of [...whole.rows.filter((row) => !row.detail).map((row) => row.ref), ...whole.missing.map((m) => m.ref)]) unread.add(ref)
+  const away = ('refs' in scope ? [...new Set(scope.refs)] : []).filter((ref) => unread.has(ref) && elsewhere(own, ref))
+  const reading = { ...whole, missing: whole.missing.filter((m) => !away.includes(m.ref)) }
+  if (away.length && !reading.rows.length && !reading.missing.length) return { text: `${refreshed}${elsewhereSaid(away)}`, failed: true }
   if (asksNew) return readNew(asksNew, door, project, reading, refreshed, now)
-  if (text) return readText(reading, refreshed, readNow)
+  if (text) return readText(reading, refreshed, readNow, away)
   const sources = reading.sources
     .map((s) => `${s.tracker} ${s.host}/${s.repo}${s.default ? ' (default)' : ''}: ${s.error ? `FAILED — ${s.error}` : s.at ? `read ${s.at}` : 'never read'}`)
     .join('\n')
@@ -206,7 +213,7 @@ async function readTrackerAt(
   const listing = door.trackers.describe ? await door.trackers.describe(project.path) : null
   return {
     text:
-      `${ownEpic ? `This conversation's top-level space, ${ownEpic}: the refs it names. whole: true reads the whole project.\n` : ''}${refreshed}${listing ? `${listingText(listing, Date.now())}\n\n` : ''}Tracker reading for ${project.name}, ${reading.at ? `last changed ${reading.at}` : 'never read'}`
+      `${ownEpic ? `This conversation's top-level space, ${ownEpic}: the refs it names. whole: true reads the whole project.\n` : ''}${refreshed}${away.length ? `${elsewhereSaid(away)}\n` : ''}${listing ? `${listingText(listing, Date.now())}\n\n` : ''}Tracker reading for ${project.name}, ${reading.at ? `last changed ${reading.at}` : 'never read'}`
       + `${reading.refreshing ? ' (a read is running now)' : ''}.\n${sources || 'No sources.'}\n\n`
       + (shown.length ? shown.map(trackerLine).join('\n') : 'No rows.')
       + (reading.rows.length > shown.length ? `\n…and ${reading.rows.length - shown.length} more.` : '')

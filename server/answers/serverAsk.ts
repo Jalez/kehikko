@@ -16,6 +16,8 @@ import {
 } from 'kehikot-module-protocol'
 
 import { hold } from '../../src/shared/grants.ts'
+import type { Asker } from '../trackers/reading.ts'
+import type { Source } from '../trackers/sources.ts'
 import type { Answer } from './answers.ts'
 import type { MessageAsked } from '../messages/messageRoutes.ts'
 import { tag, untraced } from '../base/traffic.ts'
@@ -41,7 +43,10 @@ import type { RouteTable } from '../base/routes.ts'
  * `SERVER_METHODS` only — reads that need no frame — each held to the manifest the last sweep read
  * (`hold`, the same rule `/host/call` and the canvas use), about a project this host holds. The
  * answer is `answer()` in `answers.ts`, the page's own decision table, so the two cannot differ. It
- * reads the stored reading: a question costs no tracker request a page's question would not.
+ * reads the stored reading: a question costs no tracker request a page's question would not. One
+ * difference: a ref a server names may be an agent's at the module's own door, which nothing here can
+ * tell, so `tracker.get` is held to the agent's rule (`Asker`): no repository but the project's own
+ * sources comes to be read for it.
  */
 
 export interface ServerAskDeps {
@@ -56,7 +61,9 @@ export interface ServerAskDeps {
   /** The project this host holds at that folder, or null. Never the unpicked home fallback. */
   projectAt(folder: string): string | null
   /** The page's answer to the call, in that project — or in none, for a question about this computer (`traffic.*`, 2.20.0). */
-  answer(module: string, method: string, params: unknown, root: string | null): Answer
+  answer(module: string, method: string, params: unknown, root: string | null, asker?: Asker): Answer
+  /** The project's own sources (`Trackers.own`). Absent: none, so no ref that names its repository is read for a server. */
+  own?(root: string): Promise<readonly Source[]>
   /**
    * `messages.send` and `messages.read` (protocol 2.41.0), and `messages.notify` (2.54.0), answered for
    * the session the call's token names (`messageRoutes.ts`): the project is the token's, so these name
@@ -237,7 +244,10 @@ export function serverAskDesk(deps: ServerAskDeps) {
     const root = needsProject(method) || (method === 'services.find' && project) ? deps.projectAt(project ?? '') : null
     if (needsProject(method) && !root) return refused('project', SERVER_ASK_SAYS.project)
 
-    const said = deps.answer(module, method, params, root)
+    const asker: Asker | undefined = method === 'tracker.get' && root ? { by: 'server', own: (await deps.own?.(root)) ?? [] } : undefined
+    /* Taken off the list while its remotes were asked: asking the reading now would hold it again. */
+    if (asker && deps.projectAt(project ?? '') !== root) return refused('project', SERVER_ASK_SAYS.project)
+    const said = deps.answer(module, method, params, root, asker)
     return reply(said.ok ? { ok: true, data: said.data } : { ok: false, reason: said.reason, error: said.error.slice(0, LIMITS.REASON) })
   }
 

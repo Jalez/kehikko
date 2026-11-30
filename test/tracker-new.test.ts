@@ -398,7 +398,7 @@ describe('text: true of one item alone', () => {
     await call('read_tracker', { kehikko, refs: [ref, open(t, 1).ref], text: true }, t.door())
     await call('read_tracker', { kehikko, new: true }, t.door())
     await call('read_tracker', { kehikko, whole: true }, t.door())
-    t.trackers.get(folder, { refs: [ref] }, 'detail', 'agent')
+    t.trackers.get(folder, { refs: [ref] }, 'detail', { by: 'agent', own: await t.trackers.own(folder) })
     await new Promise((done) => setTimeout(done, 20))
     expect(gh(t)).toEqual([])
   })
