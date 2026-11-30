@@ -89,7 +89,12 @@
   `projectFile`), the project's permanent id, written only by the host
   (`server/base/projectIdentity.ts`; `identify` in `server/projects/projects.ts`) and kept
   out of git with `withProjectFileIgnored`. Never in the home folder; a
-  read-only folder keeps its id in `projects.uid` only. Nothing else goes at
+  read-only folder keeps its id in `projects.uid` only. Nor is it ever written
+  where git tracks it (a committed `.kehikot/`: every worktree and clone carries
+  one id): the folder met second keeps its id in `projects.uid`, with what the
+  file says in `projects.carries` (`keepId`, `idFileIsOurs`). Opening a project
+  must never change what git tracks; whether a folder is a project is
+  `isFolderOf`, never a comparison of ids of your own. Nothing else goes at
   the top of `.kehikot/`. A project is its id: `projects.uid` beside the path,
   a moved folder is relinked (`relinkProject`, "Locate…"), and the paths it had
   are in `project_paths`. `/host/is-project` (`isProjectAnswer`) answers a
