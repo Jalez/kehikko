@@ -13,6 +13,12 @@ import { LIMITS, type ActivityItem, type Notice } from 'kehikot-module-protocol'
 export const NOTICES_MODULE = 'kehikko.notices'
 export const NOTICES_BY = 'Notice board'
 
+/**
+ * Who the host's own message is from when a session's work met a notice, under the marker
+ * `⟦Notices · report #N⟧`. Its own id, so that muting it in "Messages to agents" mutes this alone.
+ */
+export const NOTICES_FROM = { module: 'kehikot.host.notices', name: 'Notices' } as const
+
 const ITEM = /^notice:([1-9]\d{0,14}):([1-9]\d{0,14})$/
 
 export const proposalItemId = (notice: { id: number; rev: number }): string => `notice:${notice.id}:${notice.rev}`

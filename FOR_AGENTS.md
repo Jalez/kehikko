@@ -8,9 +8,13 @@ A host PR that changes what an agent session sees or may do — a tool on the ke
 is held to, a guard — adds a section at the top: `## <the next number>`, then one or two bullets in
 the agent's terms. Name no module and no vendor. Nothing else here is read.
 
-## 8
+## 9
 
 - `set_tracker_source` takes `owner/prefix*` (`action: "add"`): every GitHub repository of that owner whose name starts so and the person's login can read is one source, read with a search instead of a request per repository. `owner/*` is all of them and costs more: name a prefix when one fits. Its items are spelled `gh:owner/repo#n`, in `read_tracker` and everywhere else. `forks` (an action) reads its forks too; archived repositories never are.
+
+## 8
+
+- When a file you changed, your branch or a change you made meets a notice on the project's board, Kehikot tells you once: a message under ⟦Notices · report #N⟧ while you work, or a line in your notes. Nothing is blocked; read the notice, and ask your person when it matters. `read_notices` also lists the other sessions working now that share your space, worktree, branch or change.
 
 ## 7
 

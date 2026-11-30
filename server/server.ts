@@ -95,7 +95,7 @@ import { messageDesk } from './messages/messageRoutes.ts'
 import { noticeDesk } from './notices/noticeRoutes.ts'
 import { Notices } from './notices/notices.ts'
 import { branchesThere } from './git/branches.ts'
-import { NOTICES_BY, NOTICES_MODULE, proposalItem } from '../src/shared/noticeBoard.ts'
+import { NOTICES_BY, NOTICES_FROM, NOTICES_MODULE, proposalItem } from '../src/shared/noticeBoard.ts'
 import { PersonGrants } from './settings/personGrants.ts'
 import { PLACE_PARAM, doorToken, tokensOf } from './messages/doorPlaces.ts'
 import { restartModuleDesk } from './modules/restartModule.ts'
@@ -2546,7 +2546,7 @@ const placeRoutes = placeDesk({
   messagesFor: (here, token) => messageRoutes.forNotes(here, token),
   /* The project's notice board for a session (protocol 2.114.0); its module is knocked on when the board changes. */
   noticesFor: (here, token, module) => {
-    saysNotices.add(module)
+    noticeBoard.says(module)
     return noticeRoutes.boardFor(here, token)
   },
   /* Kehikot's own changes for agents (protocol 2.61.0), from FOR_AGENTS.md. */
@@ -2583,8 +2583,6 @@ tellNews = (project, place, body) => void messageRoutes.hostTell(project, place,
  * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true
  * there now. See `noticeRoutes.ts`.
  */
-/** The modules that asked for a board since this host started: the ones knocked on when one changes. */
-const saysNotices = new Set<string>()
 const noticeRoutes = noticeDesk({
   db,
   notices: noticeBoard,
@@ -2609,9 +2607,23 @@ const noticeRoutes = noticeDesk({
   changed: (project) => noticesChanged(project),
   rev: (project) => inbox.rev(project),
   messages: agentMessages,
+  /* A message about a notice was kept (the person's reply, the host's own): as any message. */
   messagesChanged: (project) => {
     wakes.messagesChanged(project)
     knocker.knock(project)
+  },
+  projectOf: (project) => {
+    const at = projectById(db, project)
+    return at?.uid && !at.missing ? { uid: at.uid, path: at.path } : null
+  },
+  muted: (project) => messageRoutes.mutes.has(project, NOTICES_FROM.module),
+  /* Who shares what, or which notice may be out of date: pages read it again, and no module is knocked on. */
+  looked: (project) => wakes.inboxChanged(project, inbox.touched(project)),
+  originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
+  baseBranch: (project) => projectById(db, project)?.baseBranch ?? null,
+  spelled: (project, ref) => {
+    const root = projectById(db, project)?.path
+    return root ? trackers.spelled(root, ref) : ref
   },
 })
 /** The board changed: the proposals the Inbox holds are what the board says, its revision moves, and the modules that say it are knocked on. */
@@ -2632,7 +2644,7 @@ const knocker = deliveryKnocker({
   },
   pathOf: (project) => projectById(db, project)?.path ?? null,
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
-  saysNotices: (module) => saysNotices.has(module),
+  saysNotices: (module) => noticeBoard.saysBoard(module),
 })
 
 /*
@@ -2723,7 +2735,7 @@ const serverAsk = serverAskDesk({
   messages: (module, method, params, root) => messageRoutes.serverAnswer(module, method, params, root ?? null),
   /* The notice board (protocol 2.114.0): a module's own notice, and the board for a session it runs. */
   notices: (module, method, params, root) => {
-    if (method === 'notices.read') saysNotices.add(module)
+    if (method === 'notices.read') noticeBoard.says(module)
     return noticeRoutes.serverAnswer(module, method, params, root ?? null)
   },
   /* Where a session is filed (protocol 2.85.0): the records the door reads. */

@@ -7,6 +7,9 @@
  * starts and sees the port each was handed. It serves the protocol's doors on `PORT` (a manifest,
  * `/healthz`), saying back the start token the host gave it, and `POST /die` ends it with exit
  * code 1, as a module that crashed. `broken` exits with code 3 at once, without ever answering.
+ * `POST /hang` blocks it for good with SIGTERM ignored: it listens, answers nothing, and only SIGKILL
+ * ends it. `POST /mute` has it answer nothing from then on, and take two seconds to leave on SIGTERM
+ * (it writes its pid to `<runs file>.left` as it goes).
  * `MODULE_COMMIT` in its environment is the commit its build identity states; none, as most here.
  */
 import { appendFileSync } from 'node:fs'
@@ -31,11 +34,31 @@ const manifest = manifestSchema.parse({
 })
 const doors = doorsFetch({ manifest, build: establishBuild({ version: '1', commit: process.env.MODULE_COMMIT || null }), page: { title: id }, answer: () => null })
 
+/** A hung module takes the connection and says nothing on it. */
+let mute = false
+
 Bun.serve({
   hostname: '127.0.0.1',
   port: Number(process.env.PORT),
   fetch: async (request) => {
-    if (new URL(request.url).pathname === '/die' && request.method === 'POST') {
+    if (mute) return new Promise<Response>(() => {})
+    const { pathname } = new URL(request.url)
+    if (pathname === '/hang' && request.method === 'POST') {
+      process.on('SIGTERM', () => {})
+      setTimeout(() => Bun.sleepSync(600_000), 50)
+      return new Response('hanging')
+    }
+    if (pathname === '/mute' && request.method === 'POST') {
+      process.on('SIGTERM', () => {
+        setTimeout(() => {
+          appendFileSync(`${runs}.left`, `${process.pid}\n`)
+          process.exit(0)
+        }, 2000)
+      })
+      setTimeout(() => (mute = true), 20)
+      return new Response('muted')
+    }
+    if (pathname === '/die' && request.method === 'POST') {
       setTimeout(() => process.exit(1), 20)
       return new Response('bye')
     }
