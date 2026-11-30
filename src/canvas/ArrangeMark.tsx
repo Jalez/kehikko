@@ -11,20 +11,17 @@ import { arrangeMarkText, type ArrangeMark as Mark } from '@/shared/arrange.ts'
  * `shared/arrange.ts`. It stays until Undo, the close, or the person arranging the kehikko
  * themselves (`arrangeStands`).
  *
- * Text only: module names are drawn as text, never as markup. Sits above a jump's mark when both
- * are up, so neither covers the other.
+ * Text only: module names are drawn as text, never as markup. Drawn above a jump's mark in
+ * one column (`App.tsx`), so neither covers the other.
  */
 export function ArrangeMark({
   mark,
   names,
-  raised,
   onUndo,
   onClose,
 }: {
   mark: Mark | null
   names(id: string): string
-  /** A jump's mark is up below it. */
-  raised: boolean
   onUndo(): void
   onClose(): void
 }) {
@@ -33,7 +30,7 @@ export function ArrangeMark({
     <div
       role="status"
       data-arrange-mark=""
-      className={`bg-popover text-popover-foreground fixed left-1/2 z-50 flex max-w-[min(90vw,32rem)] -translate-x-1/2 items-center gap-2 rounded-md border px-3 py-2 text-xs shadow-sm ${raised ? 'bottom-14' : 'bottom-3'}`}
+      className="bg-popover text-popover-foreground pointer-events-auto flex max-w-[min(90vw,32rem)] items-center gap-2 rounded-md border px-3 py-2 text-xs shadow-sm"
     >
       <LayoutGrid className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
       <p className="min-w-0">{arrangeMarkText(mark, names)}</p>

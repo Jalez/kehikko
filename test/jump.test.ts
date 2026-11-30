@@ -15,7 +15,7 @@ import { makeAsk, type CanvasControls } from '../src/host/ask.ts'
 import { jumpOrderIn } from '../src/host/canvasesClient.ts'
 import { NOT_GREETED } from '../src/host/conversation.ts'
 import type { Walked } from '../src/host/presses.ts'
-import { JUMP_MIN_INTERVAL_MS, jumpMarkText, markAfter, markStands, paceRefusal, planJump, toldIn, walkersOf, type JumpFacts, type Place } from '../src/shared/jump.ts'
+import { JUMP_MIN_INTERVAL_MS, backGone, goMark, jumpMarkText, markAfter, markStands, paceRefusal, planJump, toldIn, walkersOf, type JumpFacts, type Place } from '../src/shared/jump.ts'
 import { walkAll, walkSoon } from '../src/host/jumpWalk.ts'
 
 /*
@@ -107,6 +107,50 @@ describe('the mark and Go back', () => {
     const moved: Place = { ...there, parts: [] }
     expect(markStands(mark, moved)).toBeNull()
     expect(markAfter(mark, moved, here).back).toEqual(moved)
+  })
+})
+
+describe('a go from the Inbox leaves the same mark', () => {
+  const there: Place = { project: 2, kehikko: 'draft', epic: 'thesis', parts: ['ch1'], step: null }
+  const names = { project: 'Kehikko', space: 'Share › Auth', kehikko: 'Main' }
+  const stood: Place = { ...here, step: null }
+  const from = (place: Place = here) => ({ place, names })
+  test('it says where the person came from, with the project only when it is another', () => {
+    expect(jumpMarkText(goMark(from({ ...here, step: 2 }), there)!)).toBe('Went here from the Inbox. You were at Kehikko › Share › Auth · Main, step 2.')
+    expect(jumpMarkText(goMark(from(stood), { ...stood, kehikko: 'side' })!)).toBe('Went here from the Inbox. You were at Share › Auth · Main.')
+    const nowhere = goMark({ place: { ...stood, epic: null, parts: [] }, names: { ...names, space: null } }, here)!
+    expect(jumpMarkText(nowhere)).toBe('Went here from the Inbox. You were at Kehikko · Main.')
+    expect(jumpMarkText(goMark(from(stood), there, { offer: 'Agent' })!)).toBe('Went here on Agent’s offer. You were at Kehikko › Share › Auth · Main.')
+  })
+  test('a go that lands where the person already is leaves none; one that only picks or only turns the step leaves one', () => {
+    expect(goMark(from(), { ...here })).toBeNull()
+    expect(goMark(from({ ...here, selection: ['#1', '#2'] }), { ...here, selection: ['#2', '#1'] })).toBeNull()
+    const picked = goMark(from({ ...here, selection: ['#1'] }), { ...here, selection: ['#7'] })!
+    expect(jumpMarkText(picked)).toBe('Picked #7 from the Inbox. You had #1 picked.')
+    expect(markStands(picked, { ...here, selection: ['#7'] })).toBe(picked)
+    expect(markStands(picked, { ...here, selection: ['#8'] })).toBeNull()
+    expect(goMark(from(), { ...here, step: 9 }, { offer: 'Agent' })!.stepOnly).toBe(true)
+  })
+  test('it goes back to where the person was before THIS go, whatever mark stood; an agent’s next jump goes back to where the go put them', () => {
+    const jumped = markAfter(null, here, there)
+    const elsewhere: Place = { ...there, kehikko: 'wide' }
+    const went = goMark(from(there), elsewhere)!
+    expect(markStands(jumped, there)).toBe(jumped)
+    expect(went.back).toEqual(there)
+    expect(markAfter(went, elsewhere, here).back).toEqual(elsewhere)
+    expect(markAfter(goMark(from(there), elsewhere, { offer: 'Agent' }), elsewhere, here).back).toEqual(elsewhere)
+  })
+  test('what is gone meanwhile is said, and how far Go back still goes', () => {
+    const facts = (projects: JumpFacts['projects'], keys: string[]) => ({ projects, kehikotOf: () => keys.map((key) => ({ key, name: key })) })
+    const mark = goMark(from(), there)!
+    const all = [{ id: 1, name: 'Kehikko' }, { id: 2, name: 'Paper' }]
+    expect(backGone(mark, facts(all, [here.kehikko!]))).toBeNull()
+    expect(backGone(mark, facts([all[1]!], [here.kehikko!]))).toEqual({ words: 'Kehikko is no longer a project here, so there is no going back.', target: null })
+    expect(backGone(mark, facts([{ ...all[0]!, missing: true }], [here.kehikko!]))!.target).toBeNull()
+    expect(backGone(mark, facts(all, []))).toEqual({ words: 'The kehikko Main is gone; Go back returns to the rest.', target: { ...here, kehikko: null, step: null } })
+    /* Only the kehikko was another: nothing of the way back is left. */
+    const within = goMark(from(), { ...here, kehikko: 'side' })!
+    expect(backGone(within, facts(all, ['side']))).toEqual({ words: 'The kehikko Main is gone, so there is no going back.', target: null })
   })
 })
 

@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { nodeAt } from 'kehikot-module-protocol'
 import type { GotoAnswer, GotoCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { answerPress, type JumpOrder } from '@/host/canvasesClient.ts'
 import type { Entry } from '@/shared/inbox.ts'
 import type { useInbox } from '@/canvas/useInbox.ts'
-import { JUMP_SIGNED, markAfter, markStands, offerAsk, planJump as planAgentJump, sameView, walkersOf, type JumpMark as JumpMarkShape, type Place as ViewPlace, type Told } from '@/shared/jump.ts'
+import { JUMP_SIGNED, backGone, goMark, markAfter, markStands, offerAsk, planJump as planAgentJump, sameView, walkersOf, type BackGone, type JumpMark as JumpMarkShape, type Origin, type Place as ViewPlace, type PlaceNames, type Told } from '@/shared/jump.ts'
+import { placePieces } from '@/shared/activity.ts'
+import { namerOf } from '@/host/inboxNames.ts'
+import { PINNED_SAYS } from '@/shared/pinnedPlaces.ts'
 import { walkAll, walkSoon } from '@/host/jumpWalk.ts'
 import { ARRIVAL_WAIT_MS, NAVIGATE_SAYS, shownBy, type HeldShow } from '@/shared/navigate.ts'
 import type { Presses } from '@/host/presses.ts'
@@ -36,6 +39,9 @@ export interface ProjectSwitchInputs {
   gotoHereRef: MutableRefObject<(call: GotoCall, from?: string) => GotoAnswer>
   walkStepRef: MutableRefObject<(target: { epic: string; step: number }, from: string) => void>
   jumpedRef: MutableRefObject<((order: JumpOrder) => void) | null>
+  /** The canvas that scrolls, for where Go back puts it; and once a switch has shown the kehikko it is on. */
+  surface?: { readonly current: HTMLElement | null }
+  whenShownRef?: { readonly current: (then: () => void) => void }
   /**
    * What the page declares further down — the open project's kehikot and the Inbox — each read
    * when it is called, as the code read them when it lived in `App.tsx`.
@@ -50,9 +56,10 @@ export interface ProjectSwitchInputs {
  * Going places: where the person is now (`placeNow`), going somewhere as the
  * person's own pickers go (`goPlace`, into another project with the calm
  * switch, then `gotoHere` within it, then the step walked), an agent's `jump`
- * and a taken offer made with it and marked with Go back, and Go back itself.
+ * and a taken offer made with it and marked with Go back, a go from the Inbox
+ * marked the same (`origin`, `leaveMark`), and Go back itself.
  *
- * Moved out of `App.tsx` as it was. It runs no effect of its own, so where it
+ * Moved out of `App.tsx`. Its own effects only keep the mark, so where it
  * is called changes no order; the effect that carries an agent's jump on once
  * the other project's epics are read stays in `App.tsx` beside its two
  * siblings, reading `agentArrival` from here.
@@ -79,6 +86,8 @@ export function useProjectSwitch({
   gotoHereRef,
   walkStepRef,
   jumpedRef,
+  surface,
+  whenShownRef,
   later,
 }: ProjectSwitchInputs) {
   /**
@@ -109,10 +118,64 @@ export function useProjectSwitch({
           ...(about.scope === 'project' ? { scope: 'project' as const } : {}),
           parts: [...about.parts],
           ...(about.space ? { space: [...about.space.ids] } : {}),
+          ...(about.space?.picked.length ? { spacePicked: [...about.space.picked] } : {}),
+          selection: [...about.selection],
           step: standingStep.current && standingStep.current.kehikko === openId && standingStep.current.epic === about.epic ? standingStep.current.step : null,
         }
   const placeRef = useRef(placeNow)
   placeRef.current = placeNow
+
+  /** What the place on screen is called now, for a mark to say once the person has left it. */
+  const namesNow = (place: ViewPlace): PlaceNames => {
+    const names = namerOf(held, later.here())
+    const pieces = placePieces(
+      {
+        ...(place.epic !== null ? { epic: place.epic } : {}),
+        parts: place.parts,
+        ...(place.space ? { space: place.space } : {}),
+        ...(place.kehikko !== null ? { kehikko: place.kehikko } : {}),
+      },
+      names,
+    )
+    const several = !place.space && place.parts.length > 1 ? place.parts.flatMap((id) => names.part(place.epic, id) ?? []) : []
+    const path = [...(pieces?.space ?? []).map((one) => one.name), ...(several.length ? [several.join(', ')] : [])].join(' › ')
+    return {
+      project: projects.find((one) => one.id === place.project)?.name ?? 'the project you were in',
+      space: place.scope === 'project' ? PINNED_SAYS.allEpics : path || null,
+      kehikko: pieces?.kehikko ?? null,
+    }
+  }
+  /** Where the person is as a go begins: what Go back returns to, with its names and the canvas's scroll. */
+  const originRef = useRef<() => Origin | null>(() => null)
+  originRef.current = () => {
+    const place = placeRef.current
+    if (!place) return null
+    const box = surface?.current
+    return { place, names: namesNow(place), ...(box ? { scroll: { top: box.scrollTop, left: box.scrollLeft } } : {}) }
+  }
+  const origin = useCallback(() => originRef.current(), [])
+  /*
+   * A go from the Inbox is done moving: its mark is made of the render that shows where it landed, so
+   * that the mark and the place are one. `taken` is called when the mark carries `note`, which is
+   * then not said beside it.
+   */
+  const [went, setWent] = useState<{ from: Origin; note: string | null; taken(): void } | null>(null)
+  const leaveMark = useCallback((from: Origin, note: string | null, taken: () => void) => setWent({ from, note, taken }), [])
+  useLayoutEffect(() => {
+    if (!went) return
+    setWent(null)
+    const now = placeRef.current
+    const mark = now ? goMark(went.from, now, { note: went.note }) : null
+    if (!mark) return
+    setJumpMark(mark)
+    if (mark.note) went.taken()
+  }, [went])
+  /* Once the person is somewhere else the mark is gone, also if they come back by themselves — but not
+     while an agent's jump is being made, which keeps the first one's way back (`markAfter`). */
+  const jumpsMaking = useRef(0)
+  useEffect(() => {
+    if (jumpMark && placeNow && jumpsMaking.current === 0 && !markStands(jumpMark, placeNow)) setJumpMark((was) => (was === jumpMark ? null : was))
+  })
 
   /** The containers on the open kehikko, but `except`, walked to a step: a person's press on a step in a module that shows steps. */
   const turnHere = (target: { epic: string; step: number }, except?: string) => {
@@ -157,7 +220,7 @@ export function useProjectSwitch({
         changeSubjectRef.current(target.scope === 'project' ? { scope: 'project' } : { epic: null })
         return { outcome: 'moved', epic: null, why: '' }
       }
-      return gotoHereRef.current({ epic: target.epic, parts: target.parts, ...(target.space ? { space: target.space } : {}), ...(target.kehikko !== null ? { kehikko: target.kehikko } : {}) })
+      return gotoHereRef.current({ epic: target.epic, parts: target.parts, ...(target.space ? { space: target.space } : {}), ...(target.spacePicked ? { spacePicked: target.spacePicked } : {}), ...(target.kehikko !== null ? { kehikko: target.kehikko } : {}) })
     }
     let went: GotoAnswer
     if (target.project !== start.project) {
@@ -178,6 +241,11 @@ export function useProjectSwitch({
     if (went.outcome !== 'moved') return { ok: false, why: went.why || 'It did not move.' }
     const at = await untilThere(target)
     if (!at) return { ok: false, why: 'The view did not arrive there in time.' }
+    /* What was picked there, when the place says (Go back): after the move, which clears it. */
+    if (target.selection && target.selection.join('+') !== (at.selection ?? []).join('+')) {
+      changeSubjectRef.current({ selection: [...target.selection] })
+      setSelectedByRef.current((was) => (was[target.project] === null ? was : { ...was, [target.project]: null }))
+    }
     if (target.step === null || target.epic === null) return { ok: true, at }
     const epic = target.epic
     const step = target.step
@@ -219,13 +287,17 @@ export function useProjectSwitch({
       void answerPress(order.id, plan.kind === 'ignored' ? { ok: true, ignored: true, why: plan.why } : { ok: false, why: plan.why })
       return
     }
+    const from = originRef.current() ?? undefined
     void (async () => {
+      jumpsMaking.current += 1
       const came = await goPlace(plan.target)
+      jumpsMaking.current -= 1
       if (!came.ok) {
+        setJumpMark((was) => markStands(was, placeRef.current))
         await answerPress(order.id, { ok: false, why: came.why })
         return
       }
-      setJumpMark((was) => markAfter(was, before, came.at, order.title))
+      setJumpMark((was) => markAfter(was, before, came.at, order.title, JUMP_SIGNED, from))
       await answerPress(order.id, { ok: true, why: '', ...(came.told ? { told: came.told } : {}) })
     })()
   }
@@ -235,10 +307,11 @@ export function useProjectSwitch({
    * — an offer is done once taken. Already there: taken, nothing moves. Refused or not arrived: the
    * offer stays, and the page says why.
    */
-  const takeOfferRef = useRef<(entry: Entry, project: number) => void>(() => {})
-  takeOfferRef.current = (entry, project) => {
+  const takeOfferRef = useRef<(entry: Entry, project: number, from?: Origin | null) => void>(() => {})
+  takeOfferRef.current = (entry, project, asked) => {
     const before = placeRef.current
-    if (!before) return
+    const from = asked ?? originRef.current()
+    if (!before || !from) return
     const took = () => later.inbox().act('took', [{ module: entry.module, id: entry.id }], null, project)
     const plan = planAgentJump(offerAsk(entry, project, before.project), before, {
       projects,
@@ -253,27 +326,61 @@ export function useProjectSwitch({
       setTrouble(`That offer could not be taken: ${plan.why}`)
       return
     }
+    const leave = (at: ViewPlace) => {
+      const mark = goMark(from, at, { offer: entry.name || JUMP_SIGNED, ...(entry.go?.title ? { title: entry.go.title } : {}) })
+      if (mark) setJumpMark(mark)
+    }
     void goPlace(plan.target).then((came) => {
       if (!came.ok) {
         setTrouble(`That offer could not be taken: ${came.why}`)
+        /* Stopped part of the way, in its project: the way back is left all the same. */
+        const now = placeRef.current
+        if (now && now.project === plan.target.project) leave(now)
         return
       }
-      setJumpMark((was) => ({ ...markAfter(was, before, came.at, entry.go?.title, entry.name || JUMP_SIGNED), offer: true }))
+      leave(came.at)
       took()
     })
   }
-  /* Go back: the person's place, exactly — project, kehikko, epic, parts and step. Theirs, so not paced or marked. */
+  /* Go back: the person's place, exactly — project, kehikko, epic, parts, picks, step and the canvas's
+     scroll. Theirs, so not paced or marked. What of it is gone is said, and the rest is gone back to. */
+  const goneOf = (mark: JumpMarkShape): BackGone | null =>
+    backGone(mark, { projects, kehikotOf: (project) => inProject(canvasesRef.current, project).flatMap((one) => (one.key ? [{ key: one.key, name: one.name }] : [])) })
   const jumpBack = () => {
     const mark = jumpMarkRef.current
     setJumpMark(null)
-    if (mark) void goPlace(mark.back)
+    if (!mark) return
+    const gone = goneOf(mark)
+    const target = gone ? gone.target : mark.back
+    if (!target) {
+      setTrouble(gone!.words)
+      return
+    }
+    void goPlace(target).then((came) => {
+      if (came.ok) {
+        const scroll = mark.scroll
+        if (!scroll || gone) return
+        const put = () => {
+          const box = surface?.current
+          if (box) Object.assign(box, { scrollTop: scroll.top, scrollLeft: scroll.left })
+        }
+        if (whenShownRef) whenShownRef.current(put)
+        else put()
+        return
+      }
+      setTrouble(`Go back stopped short: ${came.why}`)
+      /* As far as it can: the kehikko, where the space is what is gone. */
+      const there = inProject(canvasesRef.current, target.project).find((one) => one.key === target.kehikko)
+      if (there && placeRef.current?.project === target.project) setOpenId(there.id)
+    })
   }
   const shownJumpMark = markStands(jumpMark, placeNow)
+  const shownJumpGone = shownJumpMark ? goneOf(shownJumpMark) : null
 
   /* The move within the open project: what `view.goto` always did, and what
      the Inbox's press uses. With a `show` (2.28.0), the show is handed to the
      kehikko the move ended on once it moved. */
-  const gotoHere = ({ epic, parts, kehikko: key, show, space }: GotoCall & { space?: string[] }, from?: string): GotoAnswer => {
+  const gotoHere = ({ epic, parts, kehikko: key, show, space, spacePicked }: GotoCall & { space?: string[]; spacePicked?: string[] }, from?: string): GotoAnswer => {
     const now = about.epic
     const row = held?.epics.find((one) => one.slug === epic)
     if (held === null) {
@@ -296,7 +403,7 @@ export function useProjectSwitch({
     if (canvas !== null) setOpenId(canvas.id)
     changeSubjectRef.current(
       space && space[0] === epic
-        ? { space: { ids: space }, selection: [] }
+        ? { space: { ids: space, ...(spacePicked ? { picked: spacePicked } : {}) }, selection: [] }
         : { epic, selection: [], ...(parts ? { parts: [...new Set(parts)] } : {}) },
     )
     const id = projectRef.current
@@ -307,7 +414,7 @@ export function useProjectSwitch({
   }
   gotoHereRef.current = gotoHere
 
-  return { placeNow, goPlace, gotoHere, agentArrival, shownJumpMark, jumpBack, setJumpMark, takeOfferRef }
+  return { placeNow, goPlace, gotoHere, agentArrival, origin, leaveMark, shownJumpMark, shownJumpGone, jumpBack, setJumpMark, takeOfferRef }
 }
 
 /**

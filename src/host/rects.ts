@@ -43,6 +43,8 @@ export function useRects(): {
   width: number | null
   /** Give the surface — the scrolling element the layer sits inside. */
   surface: (element: HTMLElement | null) => void
+  /** The surface itself, for who reads or puts back where it is scrolled to. */
+  surfaceRef: { readonly current: HTMLElement | null }
   /** Give one container's body, or `null` when that container goes away. */
   body: (id: string) => (element: HTMLElement | null) => void
   /** Measure now, before the next paint. */
@@ -231,7 +233,7 @@ export function useRects(): {
     [measure],
   )
 
-  return { rects, room, width, surface, body, measure, remeasure: soon, settle }
+  return { rects, room, width, surface, surfaceRef, body, measure, remeasure: soon, settle }
 }
 
 function same(a: Record<string, Rect>, b: Record<string, Rect>): boolean {

@@ -34,6 +34,11 @@ export interface GoToPlaceDeps {
   pick?(refs: readonly string[]): void
   /** No kehikko takes the item's ref: show its page — a module that shows pages, or an offer (`outside`). */
   outside?(entry: Entry, project: number): void
+  /**
+   * The go is done moving, all the way or short of it (`note`): the page leaves its Go back mark.
+   * `clearNote` takes the line away when the mark says it. Not called on the way to another project.
+   */
+  landed?(note: string | null, clearNote: () => void): void
 }
 
 /** A short line the page shows after a press; `n` makes the same words said twice a new line. */
@@ -58,6 +63,10 @@ export function useGoToPlace(deps: GoToPlaceDeps) {
   const go = useCallback(
     (entry: Entry, project: number) => {
       const d = depsRef.current
+      const finish = (said: string | null) => {
+        say(said)
+        d.landed?.(said, () => say(null))
+      }
       const plan = planGo(entry, d.here, d.targetOf(project), d.reactsOf)
       const first = plan.steps[0]
       if (first?.kind === 'project') {
@@ -76,7 +85,7 @@ export function useGoToPlace(deps: GoToPlaceDeps) {
       if (epic) {
         const moved = d.goto({ epic: epic.epic, parts: epic.parts, ...(kehikko ? { kehikko: kehikko.key } : {}) })
         if (moved.outcome !== 'moved') {
-          say([plan.note, moved.why].filter(Boolean).join(' ') || 'This notice could not be gone to.')
+          finish([plan.note, moved.why].filter(Boolean).join(' ') || 'This notice could not be gone to.')
           return
         }
       } else if (kehikko) {
@@ -89,7 +98,7 @@ export function useGoToPlace(deps: GoToPlaceDeps) {
       /* After the move: a different epic clears the selection, so the pick comes last. */
       if (pick) d.pick?.(pick.refs)
       if (outside) d.outside?.(entry, project)
-      say(plan.note)
+      finish(plan.note)
     },
     [say],
   )
