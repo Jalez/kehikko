@@ -15,12 +15,12 @@ import {
   REREPORT_GRACE_MS,
   applyList,
   closedWords,
-  isHostModule,
   placeGone,
   retire,
   unreportedAfter,
   type Present,
 } from '../src/shared/inbox.ts'
+import { isReservedId } from '../src/shared/hostIds.ts'
 
 /**
  * Jalez/kehikko#195: attention that outlives its reason. A dot stays yellow
@@ -76,8 +76,8 @@ describe('the rules', () => {
     const have = [
       ...applyList([], 'kehikot.gone', 'Gone', [item('a', 'attention')], { now: T0 }).puts,
       ...applyList([], 'kehikot.here', 'Here', [item('b', 'attention', { place: { kehikko: 'old' } }), item('c', 'attention', { place: { epic: 'deleted' } }), item('d', 'attention', { place: { kehikko: 'k1', epic: 'e1' } })], { now: T0 }).puts,
-      ...applyList([], 'kehikko', 'Kehikot', [item('place-ask:s', 'attention')], { now: T0 }).puts,
-      ...applyList([], 'kehikko.trackers', 'Kehikot', [item('t', 'done', { place: { epic: 'deleted' } })], { now: T0 }).puts,
+      ...applyList([], 'kehikko', 'Kehikot', [item('place-ask:s', 'attention')], { now: T0, host: true }).puts,
+      ...applyList([], 'kehikko.trackers', 'Kehikot', [item('t', 'done', { place: { epic: 'deleted' } })], { now: T0, host: true }).puts,
     ]
     const present: Present = { modules: new Set(['kehikot.here']), kehikot: new Set(['k1']), epics: new Set(['e1']) }
     const out = retire(have, present, T0 + 9)
@@ -97,8 +97,8 @@ describe('the rules', () => {
     expect(unreportedAfter(greeted, heard, T0 + REREPORT_GRACE_MS - 1)).toEqual([])
   })
 
-  test('the host’s own lists are known as such', () => {
-    expect(['kehikko', 'kehikko.trackers', 'kehikko.settings', 'kehikot.claude', 'kehikkox'].map(isHostModule)).toEqual([true, true, true, false, false])
+  test('the host’s own ids are known as such', () => {
+    expect(['kehikko', 'kehikko.trackers', 'kehikko.settings', 'kehikot.claude', 'kehikkox'].map(isReservedId)).toEqual([true, true, true, false, false])
   })
 
   test('each closing says how, in words', () => {
@@ -210,7 +210,7 @@ describe('over the routes', () => {
   test('a read retires what is gone; a report for a gone place is not held; the host’s own stays', async () => {
     await send('/host/inbox/report', { project, module: 'kehikot.uninstalled', name: 'U', items: [item('a', 'attention')] })
     await send('/host/inbox/report', { project, module: 'kehikot.m', name: 'M', items: [item('b', 'attention', { place: { kehikko: 'removed' } }), item('c', 'attention', { place: { epic: 'mcp-support-tickets', kehikko: 'k1' } })] })
-    await send('/host/inbox/report', { project, module: 'kehikko', name: 'Kehikot', items: [item('place-ask:s', 'attention')] })
+    inbox.report(project, 'kehikko', 'Kehikot', [item('place-ask:s', 'attention')], { origin: 'host' })
     present = { modules: new Set(['kehikot.m']), kehikot: new Set(['k1']), epics: new Set(['mcp-support-tickets']) }
     const read = await send(`/host/inbox?project=${project}`)
     expect(read.body.open.map((e: { id: string }) => e.id).sort()).toEqual(['c', 'place-ask:s'])

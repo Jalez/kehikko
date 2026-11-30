@@ -1276,8 +1276,14 @@
   `events:emit`, or is muted), and in the Inbox module "Stop showing <name> here"
   on a row (`mutable`) and "N modules muted" with Show again (`inbox.read`'s
   `muted`, `inbox.use`). `read_inbox` and `read_canvas` still list a muted
-  module's lines, marked "(muted by the person)". The host's own lists
-  (`isHostModule`) are not muted here; they have their own settings.
+  module's lines, marked "(muted by the person)". What the host wrote
+  (`isHostEntry`) is not muted here; it has its own settings.
+- An entry is the host's word only when its stored `origin` is `host`, which only
+  this process's own call sets (`inbox.report(…, { origin: 'host' })`, `inbox.notice(…,
+  'host')`, for `HOST_LISTS` alone). Never trust an id, a prefix, an item id or words,
+  and pass `origin` on from no route. What the host answers itself is the exact
+  `HOST_QUESTIONS` table. `kehikko` and `kehikko.*` in any spelling (`isReservedId`)
+  are refused to a module wherever an id comes in. All in `src/shared/hostIds.ts`.
 - The host names no module and no vendor: the by-line is the module's registered
   name, the label is its claim. Never colour alone; no standing rows.
 - A module's named event (protocol 2.31.0, `events` in its manifest, `event` on an

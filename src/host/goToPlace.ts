@@ -1,4 +1,5 @@
 import type { Place } from '../shared/inbox.ts'
+import { isHostEntry } from '../shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../shared/trackerNotices.ts'
 
 /**
@@ -79,7 +80,7 @@ const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.l
  * own way of showing an address.
  */
 export function planGo(
-  item: { module: string; name?: string; place?: Place; refs?: readonly string[] },
+  item: { module: string; origin?: string; name?: string; place?: Place; refs?: readonly string[] },
   here: Here,
   target: Target,
   reactsOf?: (module: string) => readonly string[] | undefined,
@@ -94,7 +95,7 @@ export function planGo(
 
   const named = place?.kehikko !== undefined || place?.epic !== undefined
   /* The host's own tracker notices are on no kehikko: they go to the epic naming the ref, and light nothing. */
-  const own = item.module === TRACKER_NOTICES_MODULE
+  const own = isHostEntry(item) && item.module === TRACKER_NOTICES_MODULE
   if (own) return planNotice(item, at, target, steps, reactsOf)
   if (!named) {
     /* Today's behaviour: the module where it is, this kehikko first. */

@@ -56,9 +56,9 @@ export const KIND_WORDS: Record<Kind, { label: string; hint: string }> = {
 }
 
 /** The sound kind of an entry that entered the Inbox; `null` when it is nothing to hear (still working). */
-export function kindOf(entry: Pick<Entry, 'state' | 'priority' | 'origin'>): Kind | null {
+export function kindOf(entry: Pick<Entry, 'state' | 'priority' | 'origin'> & Partial<Pick<Entry, 'how'>>): Kind | null {
   if (entry.state === 'working') return null
-  if (entry.origin === 'notice' && entry.state !== 'attention') return 'notice'
+  if ((entry.origin === 'notice' || entry.how === 'notice') && entry.state !== 'attention') return 'notice'
   if (entry.state === 'attention') return entry.priority === 'urgent' ? 'urgent' : 'attention'
   return 'done'
 }

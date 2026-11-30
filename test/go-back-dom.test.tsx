@@ -377,7 +377,7 @@ describe.if(inChild)('Go back after a go from the Inbox', () => {
     const { page, run, unmount } = await mount()
     await run(() => page.setOpenId(2))
     await run(() => page.edit({ epic: 'alpha', selection: ['#1'] }))
-    const notice = entry('n', { epic: 'alpha' }, { module: 'kehikko.trackers', refs: ['#9'] } as Partial<Entry>)
+    const notice = entry('n', { epic: 'alpha' }, { module: 'kehikko.trackers', origin: 'host', refs: ['#9'] } as Partial<Entry>)
     await run(() => page.go(notice))
     expect(page.about.selection).toEqual(['#9'])
     expect(text()).toBe('Picked #9 from the Inbox. You had #1 picked.')

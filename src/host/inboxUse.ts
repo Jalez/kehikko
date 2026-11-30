@@ -1,4 +1,5 @@
-import { isHostModule, type Entry } from '../shared/inbox.ts'
+import { isHostEntry, isHostList, isMuted } from '../shared/hostIds.ts'
+import type { Entry } from '../shared/inbox.ts'
 
 /**
  * "Use inbox": the person's switch, per module and for the whole machine, for whether what a module
@@ -11,18 +12,23 @@ import { isHostModule, type Entry } from '../shared/inbox.ts'
  * Container menu's row says the state, and the Inbox panel says how many modules are muted, with
  * the way back.
  *
- * The host's own lists (`isHostModule`) have their own settings and are never muted here.
+ * What the host itself wrote (`isHostEntry`) has its own settings and is never muted here. The id
+ * alone is no exemption: what stands under one of the host's ids and is not its word can be muted.
  */
 
 /** A muted module's entries left out; the same list back when nothing is muted. */
-export function unmuted<T extends Pick<Entry, 'module'>>(entries: readonly T[], muted: ReadonlySet<string>): readonly T[] {
+export function unmuted<T extends Pick<Entry, 'module' | 'origin'>>(entries: readonly T[], muted: ReadonlySet<string>): readonly T[] {
   if (!muted.size) return entries
-  const kept = entries.filter((one) => !muted.has(one.module))
+  const kept = entries.filter((one) => !isMuted(one, muted))
   return kept.length === entries.length ? entries : kept
 }
 
 /** Whether "Stop showing it here" is offered for an entry: a module's, never the host's own. */
-export const mayMute = (module: string): boolean => !isHostModule(module)
+export const mayMute = (entry: Pick<Entry, 'module' | 'origin'>): boolean => !isHostEntry(entry)
+
+/** Whether a module may be muted by its id, given what is open: one of the host's lists only when something in it is not the host's. */
+export const mayMuteModule = (module: string, open: readonly Pick<Entry, 'module' | 'origin'>[]): boolean =>
+  !isHostList(module) || open.some((one) => one.module === module && mayMute(one))
 
 /**
  * Whether a container's Container menu has the "Use inbox" row: a module that can say something to

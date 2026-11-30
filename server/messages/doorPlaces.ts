@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Database } from 'bun:sqlite'
 
-import { isHostModule } from '../../src/shared/inbox.ts'
+import { isReservedId } from '../../src/shared/hostIds.ts'
 import { listCanvases, readSubject, spaceOfSubject, type Canvas } from '../projects/canvases.ts'
 import { spaceTree } from '../projects/spaces.ts'
 import { spaceAgrees, spaceAt, spaceFromEpicParts } from 'kehikot-module-protocol'
@@ -166,7 +166,7 @@ export function wellFormed(place: { epic: unknown; parts: unknown; kehikko: unkn
 /** Where to ask about a token: the module that issued it, in a project. Kept again on every issue. */
 export function issue(db: Database, token: string, module: string, projectUid: string, now = Date.now()): boolean {
   /* The host's own ids run no sessions: a token under one would speak as the host, or as a conversation outside Kehikot. */
-  if (!PLACE_TOKEN.test(token) || !MODULE_ID.test(module) || isHostModule(module) || !projectUid) return false
+  if (!PLACE_TOKEN.test(token) || !MODULE_ID.test(module) || isReservedId(module) || !projectUid) return false
   db.query(
     `insert into door_tokens (token, module, project_uid, made, used) values (?, ?, ?, ?, ?)
      on conflict (token) do update set module = excluded.module, project_uid = excluded.project_uid, used = excluded.used`,

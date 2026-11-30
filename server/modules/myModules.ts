@@ -12,6 +12,7 @@ import { spell } from '../trackers/edit.ts'
 import { splitRemote } from '../trackers/sources.ts'
 import type { Runner as GitRunner } from '../git/versions.ts'
 import { protocolPin } from './moduleReleases.ts'
+import { isReservedId } from '../../src/shared/hostIds.ts'
 import { firstAppWith, installRefusedSaid, type AppProtocol } from '../../src/shared/worksWith.ts'
 import { at, type RouteTable } from '../base/routes.ts'
 
@@ -208,6 +209,7 @@ export function describeModule(manifest: string, pkg: string | null): Described 
   const name = stringAt(manifest, 'name', start)
   if (!id || !name) return { ok: false, why: 'the id or the name in its manifest.ts could not be read here' }
   if (!MODULE_ID.test(id) || id.startsWith('.')) return { ok: false, why: `its manifest calls it ${JSON.stringify(id.slice(0, 80))}, which is not a module id` }
+  if (isReservedId(id)) return { ok: false, why: `its manifest calls it ${id}, and Kehikot keeps that name for itself` }
   const summary = (stringAt(manifest, 'summary', start) ?? '').replace(/\s+/g, ' ').trim()
   const tagList = /\btags\s*:\s*\[([^\]]*)\]/.exec(manifest.slice(start))?.[1] ?? ''
   const tags = [...tagList.matchAll(/['"]([^'"]+)['"]/g)].map((one) => one[1]!).filter((one) => TAG.test(one)).slice(0, 5)

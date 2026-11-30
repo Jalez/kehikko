@@ -50,7 +50,8 @@ import {
   type Found,
   type LogRow,
 } from '../shared/inbox.ts'
-import { mayMute } from './inboxUse.ts'
+import { mayMute, mayMuteModule } from './inboxUse.ts'
+import { isHostEntry, isHostQuestion } from '../shared/hostIds.ts'
 import { proposalOf } from '../shared/noticeBoard.ts'
 import { TRACKER_NOTICES_MODULE, notInAnEpic } from '../shared/trackerNotices.ts'
 import { noticesSaid, type NoticesDoor } from './noticesDoor.ts'
@@ -186,9 +187,9 @@ function fitted(item: InboxItem, method = 'inbox.read'): InboxItem | null {
   return null
 }
 
-const placeOf = (entry: Pick<Entry, 'place' | 'module' | 'id'>, names: Namer, projectName: string | null): string => {
+const placeOf = (entry: Pick<Entry, 'place' | 'module' | 'id' | 'origin'>, names: Namer, projectName: string | null): string => {
   /* A tracker notice of a ref no epic names says so, and where it is: not the project's name. */
-  if (entry.module === TRACKER_NOTICES_MODULE && entry.place?.epic === undefined && entry.place?.kehikko === undefined) return notInAnEpic(entry.id)
+  if (isHostEntry(entry) && entry.module === TRACKER_NOTICES_MODULE && entry.place?.epic === undefined && entry.place?.kehikko === undefined) return notInAnEpic(entry.id)
   const { here, epic } = placeLines(entry, names, projectName)
   return [here, epic].filter(Boolean).join(' · ') || projectName || PROJECT_GROUP
 }
@@ -235,7 +236,7 @@ export function itemOf(
           },
         }
       : {}),
-    mutable: mayMute(entry.module),
+    mutable: mayMute(entry),
     /* An agent's offer (protocol 2.87.0): its press goes there with Go back and closes it. */
     ...(isOffer(entry) ? { go: {} } : {}),
     /* A tracker item no epic names (protocol 2.88.0): Add to an epic, Don't track this. */
@@ -246,8 +247,8 @@ export function itemOf(
   }
 }
 
-/** Whether a page may offer to adopt an entry: a tracker notice whose ref no epic names. */
-export const adoptable = (entry: Pick<Entry, 'module' | 'place'>): boolean => entry.module === TRACKER_NOTICES_MODULE && entry.place?.epic === undefined
+/** Whether a page may offer to adopt an entry: a tracker notice the host wrote, whose ref no epic names. */
+export const adoptable = (entry: Pick<Entry, 'module' | 'id' | 'origin' | 'place'>): boolean => isHostQuestion(entry, 'adopt') && entry.place?.epic === undefined
 
 /** `inbox.read`, from what the page holds: every item held to the protocol's schema, and the whole answer too. */
 export function readOf(door: InboxDoor): InboxReadResult {
@@ -522,7 +523,7 @@ async function answerUnchecked(
     }
     case 'inbox.use': {
       const module = String(params.module)
-      if (!mayMute(module)) return declined(method, DOOR_SAYS.muteHost)
+      if (!mayMuteModule(module, [...door.entries(), ...door.elsewhere().flatMap((one) => one.entries)])) return declined(method, DOOR_SAYS.muteHost)
       door.use(module, params.use === true)
       return ok({ outcome: 'done', changed: 1, why: '' })
     }

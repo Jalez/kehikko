@@ -7,7 +7,6 @@ import {
   applyList,
   freshness,
   isDismissable,
-  isHostModule,
   isLive,
   isOpen,
   isOffer,
@@ -30,6 +29,7 @@ import {
   type Snapshot,
 } from '@/host/inboxClient.ts'
 import { unmuted } from '@/host/inboxUse.ts'
+import { isMuted, isReservedId } from '@/shared/hostIds.ts'
 import { NOTICES_MODULE } from '@/shared/noticeBoard.ts'
 import { MENTIONS_MODULE } from '@/shared/whatsNewMentions.ts'
 
@@ -142,8 +142,8 @@ export const HEARD_EVERY_MS = 60_000
  * nothing would say it again. A module never seen there (it reports on this
  * project from another) keeps its own.
  *
- * The host's own items (`isHostModule`: the tracker notices)
- * have no container and are never closed for that.
+ * The host's own items (the tracker notices) have no container and are never
+ * closed for that: no page is a module under one of the host's ids (`isReservedId`).
  *
  * `greeted(module)` is told when a module's page answers a greeting — a page
  * that is new: the host page loaded, the module restarted or was updated, its
@@ -302,7 +302,7 @@ export function useInbox(options: {
       if (told.current.has(said)) continue
       told.current.add(said)
       /* Muted: held and told, so turning it back on does not sound what happened meanwhile. */
-      if (mutedRef.current.has(entry.module)) continue
+      if (isMuted(entry, mutedRef.current)) continue
       /* A place can only be open on screen in the open project. */
       if (id === projectRef.current && placeOpened(entry.place, atRef.current)) continue
       notifyRef.current?.(entry, id)
@@ -538,7 +538,7 @@ export function useInbox(options: {
     const seen = seenPlaced.current.get(id) ?? new Set<string>()
     seenPlaced.current.set(id, seen)
     for (const module of placed) seen.add(module)
-    const gone = modules.split('\u0001').filter((module) => seen.has(module) && !placed.has(module) && !isHostModule(module))
+    const gone = modules.split('\u0001').filter((module) => seen.has(module) && !placed.has(module) && !isReservedId(module))
     if (!gone.length) return
     const close = () => {
       for (const module of gone) {
@@ -565,7 +565,7 @@ export function useInbox(options: {
   }, [])
   const greeted = useCallback(
     (module: string) => {
-      if (isHostModule(module)) return
+      if (isReservedId(module)) return
       greetedAt.current.set(module, Date.now())
       const look = () => {
         if (!unreportedAfter(greetedAt.current, heardAt.current, Date.now(), rereportMs).includes(module)) return

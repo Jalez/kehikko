@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 
 import type { ActivityRow, Namer } from '../../src/shared/activity.ts'
 import { placeWords } from '../../src/shared/activity.ts'
+import { isMuted, isUnverified, unverifiedName } from '../../src/shared/hostIds.ts'
 import {
   STATE_WORDS,
   ageWords,
@@ -39,6 +40,9 @@ import { projectById } from '../projects/projects.ts'
 const quoted = (text: string): string =>
   JSON.stringify(text.replace(/[\s\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').trim())
 
+/** Who said it, as an agent reads it: the registered name; of what stands under one of the host's ids and is not its word, nobody's. */
+const saidBy = (one: Pick<Entry, 'module' | 'origin' | 'name'>): string => quoted(isUnverified(one) ? unverifiedName(one) : one.name || one.module)
+
 /** Names for a project's epics, parts and kehikot, read now. */
 export function namerFor(db: Database, project: number): Namer {
   const path = projectById(db, project)?.path
@@ -65,7 +69,7 @@ export function activityRowsFor(inbox: Inbox, db: Database, project: number, now
   const muted = new Set(inbox.muted())
   return [...s.needs, ...s.working, ...s.finished, ...s.seen].map((entry) => ({
     module: entry.module,
-    name: entry.name,
+    name: isUnverified(entry) ? unverifiedName(entry) : entry.name,
     id: entry.id,
     state: entry.state,
     label: entry.label,
@@ -78,7 +82,7 @@ export function activityRowsFor(inbox: Inbox, db: Database, project: number, now
     ...(entry.answered && isAnswered(entry) ? { answered: true } : {}),
     entered: entry.entered,
     ...(entry.quiet ? { quiet: quietWords(entry, now)! } : {}),
-    ...(muted.has(entry.module) ? { muted: true } : {}),
+    ...(isMuted(entry, muted) ? { muted: true } : {}),
   }))
 }
 
@@ -95,9 +99,9 @@ export const MUTED_WORDS = '(muted by the person)'
 function logLine(row: LogRow, names: Namer, now: number, muted: ReadonlySet<string>): string {
   const where = placeWords(row.place, names)
   return (
-    `${quoted(row.name || row.module)} says ${quoted(row.label)} — ${word(row)}, ${ageWords(now, row.at)}` +
+    `${saidBy(row)} says ${quoted(row.label)} — ${word(row)}, ${ageWords(now, row.at)}` +
     (where ? ` — at ${where}` : '') +
-    (muted.has(row.module) ? ` ${MUTED_WORDS}` : '')
+    (isMuted(row, muted) ? ` ${MUTED_WORDS}` : '')
   )
 }
 
@@ -122,10 +126,10 @@ function entryLine(entry: Entry, names: Namer, now: number, here: string | null,
     entry.priority === 'urgent' ? 'URGENT' : entry.priority === 'low' ? 'low priority' : null,
     entry.state === 'done' ? (isSeen(entry) ? 'seen' : 'not seen yet') : null,
     here,
-    muted.has(entry.module) ? MUTED_WORDS : null,
+    isMuted(entry, muted) ? MUTED_WORDS : null,
   ].filter(Boolean)
   return (
-    `${quoted(entry.name || entry.module)} says ${quoted(entry.label)} — ${STATE_WORDS[entry.state]}`
+    `${saidBy(entry)} says ${quoted(entry.label)} — ${STATE_WORDS[entry.state]}`
     + (entry.named ? ` (event ${entry.named.id}: ${quoted(entry.named.says)})` : '')
     + `, since ${ageWords(now, entry.entered)}`
     + (entry.quiet ? ` — ${quietWords(entry, now)}` : entry.heard !== undefined ? `, last heard ${ageWords(now, entry.heard)}` : '')
@@ -197,7 +201,7 @@ export function readInboxText(
       if (row.members.length === 1) {
         lines.push(`  ${entryLine(row.head, names, now, label(row.head), muted)}`)
       } else {
-        lines.push(`  ${row.members.length} from ${quoted(row.head.name || row.head.module)} in one group:`)
+        lines.push(`  ${row.members.length} from ${saidBy(row.head)} in one group:`)
         for (const member of row.members) lines.push(`    ${entryLine(member, names, now, label(member), muted)}`)
       }
     }

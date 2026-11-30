@@ -11,6 +11,7 @@ import { Cancelled, gitFraction, type Job, type JobSteps, type StepName } from '
 import { splitRemote } from '../trackers/sources.ts'
 import type { ReleaseFollower } from './updatePlaces.ts'
 import type { Runner } from '../git/versions.ts'
+import { isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
 import { firstAppWith, installRefusedSaid, type AppProtocol } from '../../src/shared/worksWith.ts'
 
 /**
@@ -190,6 +191,12 @@ export function repoSaid(entry: Pick<Installable, 'host' | 'repo'>): string {
 export function remoteSaid(remote: string): string | null {
   const found = splitRemote(remote)
   return found ? repoSaid({ host: found.host.replace(/:\d+$/, ''), repo: found.repo }) : null
+}
+
+/** Why an entry's id cannot be installed under: the host keeps it, or it is registered already. Null when it can. */
+function idTaken(entry: Installable, registered: readonly { id: string }[]): string | null {
+  if (isReservedId(entry.id)) return reservedSaid(entry.id)
+  return registered.some((one) => one.id === entry.id) ? `${entry.name} is already registered on this computer.` : null
 }
 
 export function installDesk(deps: Deps) {
@@ -452,9 +459,8 @@ export function installDesk(deps: Deps) {
    * read from its own list by id, never a request's.
    */
   async function begin(entry: Installable): Promise<Begun> {
-    if ((await deps.registered()).some((one) => one.id === entry.id)) {
-      return { ok: false, why: `${entry.name} is already registered on this computer.`, status: 409 }
-    }
+    const taken = idTaken(entry, await deps.registered())
+    if (taken) return { ok: false, why: taken, status: 409 }
     const newer = unmet(entry)
     if (newer) {
       return { ok: false, why: installRefusedSaid(entry.name, newer), status: 409 }

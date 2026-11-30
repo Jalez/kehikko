@@ -509,7 +509,7 @@ describe('only the person\'s fresh press in a page adopts', () => {
     how: null,
     seen: null,
     dismissed: null,
-    origin: 'activity',
+    origin: 'host',
     ...more,
   })
   const door = (entries: Entry[], ran: string[]): InboxDoor => ({

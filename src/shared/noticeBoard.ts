@@ -1,5 +1,7 @@
 import { LIMITS, type ActivityItem, type Notice } from 'kehikot-module-protocol'
 
+import { isHostQuestion } from './hostIds.ts'
+
 /**
  * A project's notice board (protocol 2.114.0), as both halves of the host spell it. The board itself is
  * the server's (`server/notices/`); what is here is the one thing of it the Inbox holds: a notice whose
@@ -23,9 +25,9 @@ const ITEM = /^notice:([1-9]\d{0,14}):([1-9]\d{0,14})$/
 
 export const proposalItemId = (notice: { id: number; rev: number }): string => `notice:${notice.id}:${notice.rev}`
 
-/** The notice and the rev an Inbox entry proposes to keep, or null for any other entry. */
-export function proposalOf(entry: { module: string; id: string }): { id: number; rev: number } | null {
-  const read = entry.module === NOTICES_MODULE ? ITEM.exec(entry.id) : null
+/** The notice and the rev an Inbox entry the host wrote proposes to keep, or null for any other entry. */
+export function proposalOf(entry: { module: string; id: string; origin: string }): { id: number; rev: number } | null {
+  const read = isHostQuestion(entry, 'keep') ? ITEM.exec(entry.id) : null
   return read ? { id: Number(read[1]), rev: Number(read[2]) } : null
 }
 

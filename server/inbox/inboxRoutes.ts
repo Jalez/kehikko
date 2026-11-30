@@ -3,7 +3,8 @@ import { INBOX_VIA, messageFromPlaceSchema, type InboxEvent } from 'kehikot-modu
 
 import type { AgentMessages } from '../messages/agentMessages.ts'
 import type { Narrowing, Inbox } from './inbox.ts'
-import { answerFor, isHostModule, type Entry, type Present, type Scope } from '../../src/shared/inbox.ts'
+import { answerFor, type Entry, type Present, type Scope } from '../../src/shared/inbox.ts'
+import { isHostEntry, isHostQuestion, isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
 import { itemsIn } from './inbox.ts'
 import { HOST_ID } from '../projects/kehikot.ts'
 import type { NoticeLink } from '../../src/shared/trackerNotices.ts'
@@ -72,9 +73,9 @@ export interface InboxDeps {
   /** Where one of the host's own items points (a tracker notice's `NoticeLink`), or null. */
   linkOf?(project: number, module: string, id: string): NoticeLink | null
   /**
-   * The answer to a question one of the HOST's own items asks (`isHostModule`): the host acts on it
-   * itself rather than sending it to a session — the retired modules' "Uninstall them?" (`retired.ts`).
-   * Null when the item is not one the host answers.
+   * The answer to a question of the host's own (`isHostQuestion`: the host wrote it, and it is in the
+   * exact table): the host acts on it itself rather than sending it to a session — the retired modules'
+   * "Uninstall them?" (`retired.ts`). Asked of no other item. Null when there is nobody to act on it.
    */
   hostAnswer?(project: number, entry: Entry, text: string): Promise<{ ok: true; said: string } | { ok: false; why: string }> | null
 }
@@ -82,6 +83,7 @@ export interface InboxDeps {
 export const ANSWER_SAYS = {
   noPress: 'An answer from the Inbox goes only on the person’s own press in this page, and none came with it. Nothing was sent.',
   noItem: 'That names no open item of this module in this project.',
+  noHost: 'That is not a question Kehikot answers here. Nothing was sent.',
   noMessages: 'This host keeps no messages between agent sessions, so there is nowhere to send an answer.',
 } as const
 
@@ -116,6 +118,18 @@ const reply = (body: unknown, status = 200): Response =>
     status,
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   })
+
+/** Whether a report or a notice may come from a module: the host's own lists are said in this process, never over a route (`Inbox.report`). */
+const mayReport = (module: string | null): module is string => module !== null && !isReservedId(module)
+const notReported = (what: string, module: string | null): Response =>
+  module === null ? reply({ ok: false, why: `${what} names the module.` }, 400) : reply({ ok: false, why: reservedSaid(module) }, 403)
+
+/** The host's own act on an answer to what it wrote; null for an entry it did not write. What it wrote asks no session: acted on here, or not at all. */
+function hostActs(deps: InboxDeps, project: number, entry: Entry, text: string): Promise<{ ok: true; said: string } | { ok: false; why: string }> | null {
+  if (!isHostEntry(entry)) return null
+  const acted = isHostQuestion(entry, 'answer') ? deps.hostAnswer?.(project, entry, text) : null
+  return acted ?? Promise.resolve({ ok: false as const, why: ANSWER_SAYS.noHost })
+}
 
 const projectIn = (value: unknown): number | null =>
   typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
@@ -240,7 +254,7 @@ export function inboxDesk(deps: InboxDeps) {
     const name = typeof body.name === 'string' ? body.name.slice(0, NAME_MAX) : ''
 
     if (url.pathname === INBOX_ROUTES.report.path) {
-      if (module === null) return reply({ ok: false, why: 'A report names the module.' }, 400)
+      if (!mayReport(module)) return notReported('A report', module)
       if (body.silent === true) return reply({ ok: true, ...inbox.snapshot(project), news: [] })
       const unplaced = body.unplaced === true
       const unreported = !unplaced && body.unreported === true
@@ -263,7 +277,7 @@ export function inboxDesk(deps: InboxDeps) {
     }
 
     if (url.pathname === INBOX_ROUTES.notice.path) {
-      if (module === null) return reply({ ok: false, why: 'A notice names the module.' }, 400)
+      if (!mayReport(module)) return notReported('A notice', module)
       const line = lineSchema.safeParse(body.line)
       if (!line.success) return reply({ ok: false, why: 'That is not a notification line.' }, 400)
       const kehikko = typeof body.kehikko === 'string' && body.kehikko.length <= 200 ? body.kehikko : undefined
@@ -312,7 +326,7 @@ export function inboxDesk(deps: InboxDeps) {
       if (!entry || entry.closed !== null) return reply({ ok: false, why: ANSWER_SAYS.noItem }, 404)
       const said = answerFor(entry, { answer: body.answer, choice: body.choice })
       if (!said.ok) return reply({ ok: false, why: said.why }, 409)
-      const acted = isHostModule(module) ? deps.hostAnswer?.(project, entry, said.text) ?? null : null
+      const acted = hostActs(deps, project, entry, said.text)
       if (acted) {
         const done = await acted
         if (!done.ok) return reply({ ok: false, why: done.why }, 409)

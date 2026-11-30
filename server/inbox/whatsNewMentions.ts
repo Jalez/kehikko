@@ -1,6 +1,7 @@
 import type { ActivityItem } from 'kehikot-module-protocol'
 
 import { isDismissed, isOpen, isSeen, type Entry } from '../../src/shared/inbox.ts'
+import { isHostEntry } from '../../src/shared/hostIds.ts'
 import { isRelease } from '../../src/shared/moduleReleases.ts'
 import {
   MENTIONS_BY,
@@ -28,6 +29,9 @@ import type { Inbox } from './inbox.ts'
  * open, seen, dismissed or closed. A release already told is not read at all.
  * The host's list in a project is what is still open and not put away, plus
  * what is new; what was put away closes and stays in the log.
+ *
+ * Only what the host wrote (`isHostEntry`) is said again as it stands. A row from before that was
+ * stored is read again in the release's notes first, and is not new; one that cannot be closes with the list.
  */
 export interface MentionsDeps {
   inbox: Pick<Inbox, 'report' | 'all' | 'holds'>
@@ -68,9 +72,11 @@ export function mentionsDesk(deps: MentionsDeps) {
     const login = await deps.login()
     if (!login) return { told: 0, rev: null }
     const fresh: ActivityItem[] = []
+    const standing = deps.inbox.all(project).filter((one) => one.module === MENTIONS_MODULE && isOpen(one) && !isSeen(one) && !isDismissed(one))
+    const before = new Set(standing.filter((one) => !isHostEntry(one)).map((one) => one.id))
     for (const release of releases) {
       const id = mentionId(release, login)
-      if (!id || deps.inbox.holds(MENTIONS_MODULE, id)) continue
+      if (!id || (deps.inbox.holds(MENTIONS_MODULE, id) && !before.has(id))) continue
       const row = await deps.resolve(release.item)
       if (!row) continue
       const body = await deps.notes(row.repo, release.tag).catch(() => null)
@@ -81,12 +87,9 @@ export function mentionsDesk(deps: MentionsDeps) {
       if (item && !fresh.some((one) => one.id === item.id)) fresh.push(item)
     }
     if (!fresh.length) return { told: 0, rev: null }
-    const kept = deps.inbox
-      .all(project)
-      .filter((one) => one.module === MENTIONS_MODULE && isOpen(one) && !isSeen(one) && !isDismissed(one))
-      .map(itemOf)
-    const out = deps.inbox.report(project, MENTIONS_MODULE, MENTIONS_BY, [...kept, ...fresh])
-    return { told: fresh.length, rev: out.rev }
+    const kept = standing.filter(isHostEntry).map(itemOf)
+    const out = deps.inbox.report(project, MENTIONS_MODULE, MENTIONS_BY, [...kept, ...fresh], { origin: 'host' })
+    return { told: fresh.filter((one) => !before.has(one.id)).length, rev: out.rev }
   }
 
   return { check }

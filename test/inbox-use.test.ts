@@ -141,10 +141,10 @@ describe('the store', () => {
 
 describe('the rules', () => {
   test('unmuted leaves out the muted modules, and hands back the same list when nothing is muted', () => {
-    const list = [{ module: 'kehikot.one' }, { module: 'kehikot.two' }]
+    const list = [{ module: 'kehikot.one', origin: 'activity' as const }, { module: 'kehikot.two', origin: 'activity' as const }]
     expect(unmuted(list, new Set())).toBe(list)
     expect(unmuted(list, new Set(['kehikot.three']))).toBe(list)
-    expect(unmuted(list, new Set(['kehikot.one']))).toEqual([{ module: 'kehikot.two' }])
+    expect(unmuted(list, new Set(['kehikot.one']))).toEqual([{ module: 'kehikot.two', origin: 'activity' }])
   })
 
   test('the row is offered to a module that can say something to the Inbox, or one muted now', () => {
@@ -155,10 +155,10 @@ describe('the rules', () => {
     expect(offersInboxUse(undefined, true)).toBe(true)
   })
 
-  test('the host’s own lists are never muted from the Inbox; the words say what happens', () => {
-    expect(mayMute('kehikko')).toBe(false)
-    expect(mayMute('kehikko.trackers')).toBe(false)
-    expect(mayMute('kehikot.one')).toBe(true)
+  test('what the host wrote is never muted from the Inbox; the words say what happens', () => {
+    expect(mayMute({ module: 'kehikko', origin: 'host' })).toBe(false)
+    expect(mayMute({ module: 'kehikko.trackers', origin: 'host' })).toBe(false)
+    expect(mayMute({ module: 'kehikot.one', origin: 'activity' })).toBe(true)
     expect(mutedWords(1)).toBe('1 module muted')
     expect(mutedWords(3)).toBe('3 modules muted')
     expect(stopWords('One')).toBe('Stop showing One here')

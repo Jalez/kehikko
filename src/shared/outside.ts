@@ -9,7 +9,7 @@ import { LIMITS, type AgentMessage } from 'kehikot-module-protocol'
  * That its calls came on ONE connection of the host's door (the `Mcp-Session-Id` the door gave at
  * `initialize`, 24 random bytes nobody else is told), and where that connection said it stands. Not
  * which program it is, which conversation, or whose. So it is stamped with none of them: `from.module`
- * is this id, the host's own (`isHostModule`), which no token is issued under (`issue` in
+ * is this id, the host's own (`isReservedId`), which no token is issued under (`issue` in
  * `server/messages/doorPlaces.ts`) and no module speaks as; `from.session` is an address the host made
  * for the connection, which is not its `Mcp-Session-Id` and cannot be used as one.
  */
