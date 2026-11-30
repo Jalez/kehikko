@@ -7,8 +7,8 @@ import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
 import { fetchAdoption, fetchAfters, forgetAdoptions, onAdoptionsForgotten, postAdopt, postUndo, postUntrack } from '@/host/adoptClient.ts'
 import { adoptWithStep } from '@/shared/adoption.ts'
-import { SETTINGS_INBOX_MODULE } from '@/shared/agentSettings.ts'
-import { openSettings } from '@/host/openSettings.ts'
+import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
+import { onMac, openSettings } from '@/host/openSettings.ts'
 import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type LastNext, type NoticeLine } from '@/shared/inbox.ts'
@@ -19,6 +19,7 @@ import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/in
 import { fetchNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClient.ts'
 import { openModuleList } from '@/host/moduleList.ts'
+import { onNextEvent } from '@/host/nextEvent.ts'
 import { fetchOfficial, installOfficial } from '@/host/official.ts'
 import type { Presses } from '@/host/presses.ts'
 import type { Epics as HeldEpics, Project } from '@/shared/projects.ts'
@@ -431,7 +432,8 @@ export function useInboxWiring({
   }
   /* Alt+Shift+N. By `code`, so the Option key's dead keys on a Mac do not
      matter; not in a text field. The host keeps the chord; the Inbox module
-     goes to the item (`chordGoes`). */
+     goes to the item (`chordGoes`). The desktop app's menu item does the same
+     through `onNextEvent`, wherever the keyboard is: it was pressed as a menu. */
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || event.code !== 'KeyN') return
@@ -441,7 +443,11 @@ export function useInboxWiring({
       goNextRef.current()
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    const off = onNextEvent(() => goNextRef.current())
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      off()
+    }
   }, [])
   /* Whether the open project has messages between agent sessions (protocol 2.41.0): the Inbox's
      control is then there to reach them, even with nothing else in it. */
@@ -496,7 +502,7 @@ export function useInboxWiring({
     if (projectId === null) return null
     const needing = needingCount(inbox.open, inbox.others)
     return {
-      look: countLook(needing, inboxColour),
+      look: countLook(needing, inboxColour, nextChordSaid(onMac())),
       module: inboxModule ? { id: inboxModule.id, name: inboxModule.name, icon: inboxModule.icon } : null,
       placedHere: inboxPlacedHere,
       onFocusInbox: focusInbox,

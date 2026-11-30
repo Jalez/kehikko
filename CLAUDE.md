@@ -1270,7 +1270,8 @@
   `Conversation.sendOpened`). `attention` still ends only by the module's word;
   the message is how a module learns the person came for it.
 - Next that needs me is `Alt+Shift+N` (`src/app/useInboxWiring.ts`). Do not take that chord. The host
-  keeps it: with an Inbox module on the kehikko it focuses it and sends it
+  keeps it, and so does the window event `kehikot:next` (`src/host/nextEvent.ts`, the desktop shell's menu
+  item): with an Inbox module on the kehikko it focuses it and sends it
   `kehikot.inbox` `next`; without one it opens the count's popover (`chordGoes`).
   Next goes through EVERY project in one order (`nextOf`, `needingAcross`: urgent, then longest
   waiting; the open project first only where two press alike). An item across projects is its
