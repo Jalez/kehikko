@@ -321,6 +321,7 @@ describe('one reading per project', () => {
     await settle()
     expect(trackers.rowsHeld(folder)).toEqual([])
     await trackers.refresh(folder, { refs: ['gh#41', 'gh#42'] }, 'press')
+    expect(['gh#41', 'gh:jalez/KEHIKKO#41', 'gh:o/other#1', 'not a ref'].map((ref) => trackers.spelled(folder, ref))).toEqual(['gh:Jalez/kehikko#41', 'gh:Jalez/kehikko#41', 'gh:o/other#1', 'not a ref'])
     expect(trackers.closedAmong(folder, ['gh#41', 'gh:Jalez/kehikko#41', 'gh#42', 'gh#43', 'not a ref'])).toEqual(['gh#41', 'gh:Jalez/kehikko#41'])
   })
 

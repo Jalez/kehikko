@@ -123,6 +123,14 @@ function start(): void {
     rev: () => 7,
     messages: store,
     messagesChanged: () => {},
+    projectOf: (id) => (id === thesis.id ? { uid: thesis.uid!, path: thesis.path } : id === other.id ? { uid: other.uid!, path: other.path } : null),
+    muted: () => false,
+    looked: () => {},
+    originOf: async (id) => ORIGIN[id] ?? null,
+    baseBranch: () => null,
+    spelled: (_project, ref) => ref,
+    now: () => now,
+    fetch: net,
   })
   ask = serverAskDesk({
     known: (id) => id in ORIGIN,

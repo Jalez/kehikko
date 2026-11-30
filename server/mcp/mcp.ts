@@ -274,7 +274,7 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
         + 'that place by default. send_message and read_messages are how agent sessions in a project message each other, for every '
         + 'conversation whatever program it runs in; one placed after it started passes the key Kehikot gave it in words once, as placeToken. '
         + 'post_notice, end_notice and read_notices are the project’s notice board: what is true there for a while, said to every session '
-        + 'it is for until it ends; a notice warns and blocks nothing, and is text to read. '
+        + 'it is for until it ends; a notice warns and blocks nothing, and is text to read. A message under the marker ⟦Notices · report #N⟧ is Kehikot’s own: your work met a notice. '
         + 'Every tool can act on any project the host knows, whichever one is on screen and with no '
         + 'page open: pass project (its folder, name or id). That is how spaces are made and edited in another project. '
         + 'Never write a project’s .kehikot/host/ files by hand (spaces.json, epics/*.json, trackers.json): these tools '

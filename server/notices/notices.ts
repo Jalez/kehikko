@@ -138,6 +138,19 @@ export function ensureNotices(db: Database): void {
       module text primary key,
       at     integer not null
     );
+    -- The modules that say the board to their sessions: they asked for one.
+    create table if not exists notice_modules (
+      module text primary key
+    );
+    -- What a session's work met, said once to it ever: as the host's message, or in its notes.
+    create table if not exists notice_met (
+      notice  integer not null references notices(id) on delete cascade,
+      module  text    not null,
+      session text    not null,
+      token   text    not null,
+      how     text    not null,
+      primary key (notice, module, session)
+    );
   `)
 }
 
@@ -224,6 +237,31 @@ export class Notices {
     if (on) this.db.query('delete from notices_off where module = ?').run(module)
     else this.db.query('insert into notices_off (module, at) values (?, ?)').run(module, this.clock())
     return true
+  }
+
+  /* ---- the modules that say the board ---- */
+
+  /** A module asked for a board: it says it to its sessions, also after this host restarts. */
+  says(module: string): void {
+    this.db.query('insert or ignore into notice_modules (module) values (?)').run(module)
+  }
+
+  saysBoard(module: string): boolean {
+    return this.db.query<{ n: number }, [string]>('select 1 as n from notice_modules where module = ?').get(module) !== null
+  }
+
+  /* ---- what was said to a session of a notice its work met ---- */
+
+  /** How a session was told that its work met this notice, or null. By its id or its key: also after a resume. */
+  metSaid(notice: number, to: { module: string; session: string; token: string }): 'message' | 'notes' | null {
+    const row = this.db
+      .query<{ how: string }, [number, string, string, string]>("select how from notice_met where notice = ? and module = ? and (session = ? or token = ?) order by how limit 1")
+      .get(notice, to.module, to.session, to.token)
+    return row ? (row.how as 'message' | 'notes') : null
+  }
+
+  sayMet(notice: number, to: { module: string; session: string; token: string }, how: 'message' | 'notes'): void {
+    this.db.query('insert or ignore into notice_met (notice, module, session, token, how) values (?, ?, ?, ?, ?)').run(notice, to.module, to.session, to.token, how)
   }
 
   /* ---- posting ---- */

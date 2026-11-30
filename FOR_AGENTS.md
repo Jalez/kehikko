@@ -8,9 +8,13 @@ A host PR that changes what an agent session sees or may do — a tool on the ke
 is held to, a guard — adds a section at the top: `## <the next number>`, then one or two bullets in
 the agent's terms. Name no module and no vendor. Nothing else here is read.
 
-## 8
+## 9
 
 - `reload_container` on the kehikko door gives one module's page a new document, when the person asks or its container is visibly stuck, with a reason the person is shown. It is refused once the person has used the page since it loaded, while the module runs something or Kehikot cannot tell, and for the module your own conversation runs in: ask the person to press Reload page in its Container menu then. The person can turn it off for a module.
+
+## 8
+
+- When a file you changed, your branch or a change you made meets a notice on the project's board, Kehikot tells you once: a message under ⟦Notices · report #N⟧ while you work, or a line in your notes. Nothing is blocked; read the notice, and ask your person when it matters. `read_notices` also lists the other sessions working now that share your space, worktree, branch or change.
 
 ## 7
 

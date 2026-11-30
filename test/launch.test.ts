@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { answered, ASK_LONGEST_MS, nextAsk, RUN_SCRIPT, start, startable } from '../server/modules/launch.ts'
+import { answered, ASK_LONGEST_MS, gone, nextAsk, RUN_SCRIPT, start, startable } from '../server/modules/launch.ts'
 import type { Registration } from '../server/modules/registrations.ts'
 
 /**
@@ -245,6 +245,21 @@ describe('waiting for a module to answer', () => {
       server.stop(true)
     }
   }, 15_000)
+})
+
+describe('waiting for a module to let go of its port', () => {
+  test('a server that takes the connection and does not answer is still there; one that refuses it is gone', async () => {
+    let connections = 0
+    const server = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { open: () => void connections++, data() {} } })
+    const origin = `http://127.0.0.1:${server.port}`
+    let said: boolean | null = null
+    const waiting = gone(origin, '/.well-known/kehikot-module.json').then((is) => (said = is))
+    await Bun.sleep(1200)
+    expect(connections).toBeGreaterThan(0)
+    expect(said).toBeNull()
+    server.stop(true)
+    expect(await waiting).toBe(true)
+  })
 })
 
 describe('a module is told which host started it (KEHIKOT_HOST, protocol 2.95.0)', () => {
