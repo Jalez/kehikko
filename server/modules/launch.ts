@@ -288,6 +288,10 @@ export async function answered(
  * `true` means the address is free. `false` means it never went quiet, and the
  * start that follows will report whatever it finds -- which is the honest
  * outcome rather than one this function invented.
+ *
+ * Only a connection that is REFUSED (or cut) is an address nothing is serving.
+ * One that is taken and then not answered in time is a server that hangs: its
+ * process is there and has the port, so it counts as still there.
  */
 export async function gone(origin: string, wellKnown: string): Promise<boolean> {
   const until = Date.now() + ANSWERS_WITHIN_MS
@@ -295,10 +299,11 @@ export async function gone(origin: string, wellKnown: string): Promise<boolean> 
     try {
       await fetch(new URL(wellKnown, origin), { signal: AbortSignal.timeout(ASK_EVERY_MS * 2) })
       /* Something answered, so it is still there. */
-    } catch {
-      /* Refused, reset, or timed out. All of them mean nothing is serving that
-         address any more, which is the whole question being asked. */
-      return true
+    } catch (error) {
+      /* Refused or reset: nothing is serving that address any more, which is the
+         whole question being asked. Timed out is the other thing: somebody took
+         the connection and is not answering on it. */
+      if ((error as Error).name !== 'TimeoutError') return true
     }
     await new Promise((wake) => setTimeout(wake, ASK_EVERY_MS))
   }
@@ -556,10 +561,15 @@ export interface Held {
 /** How long a module gets to leave on its own before it is killed outright. */
 export const TERM_GRACE_MS = 5000
 
+/** How long a process that was stopped is waited for before it counts as one that cannot be: the grace, and what SIGKILL takes. */
+export const ENDED_WITHIN_MS = TERM_GRACE_MS + 1000
+
 export type Stopped = 'stopped' | 'not-ours' | 'already-gone'
 
 export class Nursery {
   #held = new Map<string, Held>()
+  /** What `stop` has signalled and has not been seen to exit, by id. Waited for by `ended`; never signalled from here. */
+  #ending = new Map<string, Set<Held['child']>>()
   readonly #signal: (pid: number, signal: NodeJS.Signals | 0) => void
   readonly #after: (ms: number, run: () => void) => void
 
@@ -641,6 +651,8 @@ export class Nursery {
     } catch {
       return 'already-gone'
     }
+    const ending = this.#ending.get(id) ?? new Set()
+    this.#ending.set(id, ending.add(held.child))
     this.#after(TERM_GRACE_MS, () => {
       /* Asked again, of the same handle, for the same reason: between the two
          signals the child may have exited and its number been reused, and the
@@ -653,6 +665,28 @@ export class Nursery {
       }
     })
     return 'stopped'
+  }
+
+  /**
+   * Wait until every process of that module that `stop` signalled has exited, for at most `within`:
+   * false when one is still there then. `stop` signals and returns, and the kill is `TERM_GRACE_MS`
+   * later, so a module started again straight after is started beside the one before it: two
+   * copies, one of them hung and holding the port. The exit is asked of the handle, as everything
+   * here is, and nothing is signalled by waiting.
+   */
+  async ended(id: string, within: number = ENDED_WITHIN_MS): Promise<boolean> {
+    const until = performance.now() + within
+    for (;;) {
+      const ending = this.#ending.get(id)
+      for (const child of ending ?? []) if (!child.alive()) ending!.delete(child)
+      if (!ending?.size) {
+        this.#ending.delete(id)
+        return true
+      }
+      const left = until - performance.now()
+      if (left <= 0) return false
+      await new Promise((wake) => setTimeout(wake, Math.min(50, left)))
+    }
   }
 
   /** Forget one — its registration is gone, so nothing here refers to it. */

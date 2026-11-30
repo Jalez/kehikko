@@ -287,6 +287,11 @@
   WAITS, and is put in place (tags already fetched, `git checkout --detach
   refs/tags/<tag>`) only while the module is not running: when the reaper next
   stops it, when it is restarted, or when the person presses Update.
+- A stopped process has gone when it has EXITED (`Nursery.ended`), not when it was
+  signalled: `stop` sends SIGTERM and returns, and SIGKILL is five seconds later.
+  Nothing starts a module again before that (`haltForRestart`, and every start
+  that did not answer), and a connection that is taken and not answered is a
+  server that hangs, never a free port (`gone`).
 - A repository with no release yet: the copy follows `main` as before ("following
   main · no releases yet"), fast-forward only. A copy on `main` moves to the
   newest release that contains its commit; one AHEAD of the newest release is

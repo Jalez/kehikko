@@ -20,6 +20,7 @@ import { EXIT_BACKOFF_MS, MIN_RUN_MS, THEIRS_TO_RESTART_MS } from '../server/mod
  *  - `kehikot.theirs` on the open kehikko; running before the page opens, started by the test.
  *  - `kehikot.moved`  on no kehikko; a stranger has its port when Start is pressed.
  *  - `kehikot.twin`   on no kehikko; a copy of it runs from another folder when Start is pressed.
+ *  - `kehikot.hung`   on no kehikko; made to hang, once ignoring SIGTERM and once slow to leave on it.
  *
  * Every module process is in its own process group (`start` spawns detached). The host is told
  * it is the app's (`KEHIKKO_RESTART_FILE`), so on `SIGTERM` it stops what it started; the test
@@ -29,7 +30,7 @@ import { EXIT_BACKOFF_MS, MIN_RUN_MS, THEIRS_TO_RESTART_MS } from '../server/mod
 const ROOT = realpathSync(mkdtempSync(join(tmpdir(), 'kehikko-supervisor-')))
 const at = (...parts: string[]) => join(ROOT, ...parts)
 const MODULE = join(import.meta.dir, 'fixtures', 'supervisor', 'module.ts')
-const IDS = ['kehikot.alpha', 'kehikot.beta', 'kehikot.broken', 'kehikot.theirs', 'kehikot.moved', 'kehikot.twin'] as const
+const IDS = ['kehikot.alpha', 'kehikot.beta', 'kehikot.broken', 'kehikot.theirs', 'kehikot.moved', 'kehikot.twin', 'kehikot.hung'] as const
 type Id = (typeof IDS)[number]
 
 let api = ''
@@ -61,12 +62,21 @@ function runs(id: Id): { pid: number; port: number }[] {
     })
 }
 
+const startsFile = (id: Id) => at('runs', `${id}.starts`)
+/** Every start of a module's script: whether its run before was still there, and the reason the host gave. */
+const starts = (id: Id): string[] => (existsSync(startsFile(id)) ? readFileSync(startsFile(id), 'utf8').split('\n').filter(Boolean) : [])
+/** Written by `run.sh` before anything else runs, so a start beside the process before it is seen as one. */
+const notes = (id: Id) =>
+  `before=$(tail -1 "${runsFile(id)}" 2>/dev/null | cut -d" " -f1)\n`
+  + `if [ -n "$before" ] && kill -0 "$before" 2>/dev/null; then beside=beside; else beside=alone; fi\n`
+  + `echo "$beside \${KEHIKOT_RESTART_REASON:-none}" >> "${startsFile(id)}"\n`
+
 /** A module folder with its `run.sh`, and its registration. */
 function register(id: Id, broken = false): void {
   const dir = at('modules-src', id)
   mkdirSync(dir, { recursive: true })
   const script = join(dir, 'run.sh')
-  writeFileSync(script, `#!/bin/sh\nexec bun "${MODULE}" "${id}" "${runsFile(id)}"${broken ? ' broken' : ''}\n`)
+  writeFileSync(script, `#!/bin/sh\n${notes(id)}exec bun "${MODULE}" "${id}" "${runsFile(id)}"${broken ? ' broken' : ''}\n`)
   chmodSync(script, 0o755)
   const port = freePort()
   ports.set(id, port)
@@ -121,6 +131,7 @@ beforeAll(async () => {
   register('kehikot.theirs')
   register('kehikot.moved')
   register('kehikot.twin')
+  register('kehikot.hung')
 
   const port = freePort()
   api = `http://127.0.0.1:${port}`
@@ -144,6 +155,8 @@ beforeAll(async () => {
       KEHIKKO_RESTART_FILE: at('restart'),
       KEHIKOT_ORIGIN: '',
       KEHIKOT_ORIGINS: '',
+      /* This test's own, when it was itself started by a host that had restarted: not the module's. */
+      KEHIKOT_RESTART_REASON: '',
     },
     stdout: 'pipe',
     stderr: 'ignore',
@@ -309,4 +322,71 @@ describe('the supervisor, from outside', () => {
     expect(runs('kehikot.twin')[0]!.pid).toBe(copy.pid)
     expect(await answers('kehikot.twin')).toBe(true)
   }, 30000)
+
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const tell = (id: Id, path: string) => fetch(`http://127.0.0.1:${ports.get(id)}${path}`, { method: 'POST' })
+
+  test('Restart module, on one that answers: its process goes, and a new one starts alone, told why', async () => {
+    expect((await press('/host/start', { module: 'kehikot.hung' })).body.ok).toBe(true)
+    expect(starts('kehikot.hung')).toEqual(['alone none'])
+    const [first] = runs('kehikot.hung')
+    const began = Date.now()
+    expect((await press('/host/restart-module', { module: 'kehikot.hung' })).body).toMatchObject({ ok: true })
+    /* Nothing was waited for that did not have to be. */
+    expect(Date.now() - began).toBeLessThan(5000)
+    expect(alive(first!.pid)).toBe(false)
+    expect(starts('kehikot.hung')).toEqual(['alone none', 'alone module-restart'])
+    expect(await answers('kehikot.hung')).toBe(true)
+  }, 30000)
+
+  test('Restart module, on one that hangs and ignores SIGTERM: killed, and the new one starts only after it has gone', async () => {
+    const before = runs('kehikot.hung')
+    const old = before.at(-1)!
+    await tell('kehikot.hung', '/hang')
+    await Bun.sleep(200)
+    expect(await answers('kehikot.hung')).toBe(false)
+    expect(alive(old.pid)).toBe(true)
+    const done = await press('/host/restart-module', { module: 'kehikot.hung' })
+    expect(done.body).toMatchObject({ ok: true })
+    expect(alive(old.pid)).toBe(false)
+    expect(runs('kehikot.hung')).toHaveLength(before.length + 1)
+    expect(runs('kehikot.hung').at(-1)!.port).toBe(ports.get('kehikot.hung')!)
+    expect(starts('kehikot.hung').at(-1)).toBe('alone module-restart')
+    expect(await answers('kehikot.hung')).toBe(true)
+  }, 40000)
+
+  test('one that hangs and is slow to leave on SIGTERM is waited for, and not killed', async () => {
+    const old = runs('kehikot.hung').at(-1)!
+    await tell('kehikot.hung', '/mute')
+    await Bun.sleep(200)
+    expect(await answers('kehikot.hung')).toBe(false)
+    expect((await press('/host/restart-module', { module: 'kehikot.hung' })).body).toMatchObject({ ok: true })
+    expect(alive(old.pid)).toBe(false)
+    /* It left by itself, after its two seconds. */
+    expect(readFileSync(`${runsFile('kehikot.hung')}.left`, 'utf8')).toBe(`${old.pid}\n`)
+    expect(starts('kehikot.hung').at(-1)).toBe('alone module-restart')
+    expect(await answers('kehikot.hung')).toBe(true)
+  }, 40000)
+
+  test('Stop on one that hangs, then Start at once: the start waits for the one still going', async () => {
+    const old = runs('kehikot.hung').at(-1)!
+    await tell('kehikot.hung', '/hang')
+    await Bun.sleep(200)
+    expect(await answers('kehikot.hung')).toBe(false)
+    const stopping = press('/host/stop-module', { module: 'kehikot.hung' })
+    expect(await until(() => log.includes('kehikko: stopped kehikot.hung'), 5000)).toBe(true)
+    expect(alive(old.pid)).toBe(true)
+    expect((await press('/host/start', { module: 'kehikot.hung' })).body.ok).toBe(true)
+    await stopping
+    expect(alive(old.pid)).toBe(false)
+    expect(starts('kehikot.hung').at(-1)!.split(' ')[0]).toBe('alone')
+    expect(await answers('kehikot.hung')).toBe(true)
+  }, 40000)
 })
