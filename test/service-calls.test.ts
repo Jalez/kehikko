@@ -983,6 +983,14 @@ describe('Settings: how many agents may start', () => {
     expect(await asServer(of, { ...BODY, title: 'x' })).toMatchObject({ outcome: 'answered' })
     expect([asked.length, most]).toEqual([rows, ASKED_AT_ONCE])
     expect(asked[0]).toBe(`tok-${rows - 1}`)
+    /* A few of the newest at work, under the person's number: the older ones are asked too, and there is room. */
+    asked = []
+    const busy = new Set([`tok-${rows - 1}`, `tok-${rows - 2}`])
+    const plain = look.deps.atWork
+    look.deps.atWork = async (one) => (await plain(one), busy.has(one.token) ? 'yes' : 'no')
+    expect(await asServer(of, { ...BODY, title: 'z' })).toMatchObject({ outcome: 'answered' })
+    expect(asked.length).toBe(rows)
+    look.deps.atWork = plain
     asked = []
     say = 'unknown'
     expect(await asServer(of, { ...BODY, title: 'y' })).toEqual(declined(START_SAYS.running(4)))
