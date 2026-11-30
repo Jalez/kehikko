@@ -10,6 +10,8 @@
  *   is lit or focused.
  * - A proposal made at the host's door reaches the open dialog, and one press adopts.
  * - An agent that cannot start says why in the dialog, with another try and the picker.
+ * - An agent's page whose answers take longer than its looks (`STANDIN_PAGE_MS`) has one out at every reload
+ *   of the canvas, and throws nothing for it: WebKit ends it with “Load failed”.
  * - With no agent on the kehikko: the installed ones, one of them not running, which is started for it.
  *
  * `INBOX_DIR=<a built Inbox module's folder>` presses in that instead of the stand-in Inbox.
@@ -49,7 +51,7 @@ const PAGE = await bootHost('kehikko-adopt', {
     scratchEnv = env
     const out = []
     for (const [id, name, more] of [
-      ['kehikot.helper', 'Helper', { STANDIN_BOOT_MS: '1200' }],
+      ['kehikot.helper', 'Helper', { STANDIN_BOOT_MS: '1200', STANDIN_PAGE_MS: '700' }],
       ['kehikot.broken', 'Broken', { STANDIN_BOOT_MS: '300', STANDIN_FAILS: 'its program is not signed in.' }],
     ]) {
       const port = (ports[id] = await freePort())

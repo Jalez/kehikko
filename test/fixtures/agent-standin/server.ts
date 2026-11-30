@@ -15,6 +15,8 @@ if (!id || !name || !portText || !origins) throw new Error('usage: server.ts <id
 const env = { ...process.env, KEHIKOT_ORIGINS: origins }
 const bootMs = Number(process.env.STANDIN_BOOT_MS ?? 400)
 const fails = process.env.STANDIN_FAILS ?? null
+/* How long its own page waits for `/seen?page`: a request of the page's is then out whenever the page goes away. */
+const pageMs = Number(process.env.STANDIN_PAGE_MS ?? 0)
 
 const manifest = manifestSchema.parse({
   kind: MANIFEST_KIND,
@@ -72,7 +74,10 @@ Bun.serve({
     if (pass) return Response.json(pass.body, { status: pass.status })
     if (url.pathname === '/pid') return Response.json(process.pid)
     if (url.pathname === '/healthz') return new Response('ok')
-    if (url.pathname === '/seen') return Response.json(started)
+    if (url.pathname === '/seen') {
+      if (url.searchParams.has('page')) await Bun.sleep(pageMs)
+      return Response.json(started)
+    }
     if (url.pathname === '/record' && request.method === 'POST') {
       const { token, place } = (await request.json()) as { token: string; place: Record<string, unknown> }
       records.set(token, place)

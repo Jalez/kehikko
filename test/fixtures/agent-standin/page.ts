@@ -16,7 +16,7 @@ interface One {
   conversation: string | null
 }
 const NOWHERE: Place = { epic: null, parts: [], kehikko: null }
-const seen = async () => (await (await fetch('./seen')).json()) as One[]
+const seen = async () => (await (await fetch('./seen?page')).json()) as One[]
 
 if (session) {
   const theme = new URLSearchParams(location.search).get('theme')
