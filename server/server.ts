@@ -84,6 +84,12 @@ import { ModuleQuiet } from './inbox/moduleQuiet.ts'
 import { Adoption, kehikkoOf } from './agents/adoption.ts'
 import { wakeForTask } from './agents/agentWake.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
+import { AgentStarts } from './agents/agentStarts.ts'
+import { atWork } from './agents/atWork.ts'
+import { ServiceCalls } from './agents/serviceCalls.ts'
+import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
+import { readStartsRule } from './settings/startsRule.ts'
+import { STARTS_BY, STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
 import { holderOf, refreshChoice, type SetupDeps } from './settings/agentSetup.ts'
 import { BY as HOST_BY, noteOf, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
@@ -2393,7 +2399,10 @@ const acceptedTasks = new AcceptedTasks()
 function taskReported(module: string, report: import('kehikot-module-protocol').TasksReportParams): import('kehikot-module-protocol').TasksReportResult {
   /* The dialog of an item being adopted follows its conversation (`adoptTasks.ts`). */
   adoption.reported(module, report)
+  /* And one started for a module that asked, whichever run of this host started it (`serviceCalls.ts`). */
+  const called = serviceCalls.reported(module, report)
   const task = acceptedTasks.take(module, report.session)
+  if (called && !task) return { outcome: 'told', why: '' }
   if (!task) return { outcome: 'unknown', why: 'This host started no such task with this module, or no longer waits for it.' }
   const message = reportSaid(task, report)
   const project = message ? (listProjects(db).find((one) => one.path === task.root) ?? null) : null
@@ -2403,6 +2412,25 @@ function taskReported(module: string, report: import('kehikot-module-protocol').
   }
   return { outcome: 'told', why: '' }
 }
+
+/** Bring an agent's module up for a task, when it is not running. `agentWake.ts`. */
+const wakeAgent = (module: string, why: string, within?: number) =>
+  wakeForTask(
+    {
+      nameOf: personName,
+      ready: answering,
+      stoppedByPerson: (id) => stoppedByPerson.has(id),
+      startable: (id) => startable(registered.get(id) ?? null),
+      begin: (id) => {
+        idleness.noted([id])
+        begin(id, why)
+      },
+      starting: (id) => supervisor.isStarting(id, Date.now()) || theirs.has(id),
+      look: async () => void (await sweepSince(Date.now())),
+    },
+    module,
+    within,
+  )
 
 const adoption = new Adoption({
   accepted: acceptedTasks,
@@ -2440,22 +2468,7 @@ const adoption = new Adoption({
     return { agents, primary: readKehikkoSettings(db, project, key).primary, names }
   },
   resting: restingAgents,
-  wake: (module) =>
-    wakeForTask(
-      {
-        nameOf: personName,
-        ready: answering,
-        stoppedByPerson: (id) => stoppedByPerson.has(id),
-        startable: (id) => startable(registered.get(id) ?? null),
-        begin: (id) => {
-          idleness.noted([id])
-          begin(id, 'the person is adopting an item with it')
-        },
-        starting: (id) => supervisor.isStarting(id, Date.now()) || theirs.has(id),
-        look: async () => void (await sweepSince(Date.now())),
-      },
-      module,
-    ),
+  wake: (module) => wakeAgent(module, 'the person is adopting an item with it'),
   kehikkoAt: (project, key) => kehikkoOf(listCanvases(db), project, key),
   news: (project) => wakes.inboxChanged(project, inbox.touched(project)),
   changed: (project) => {
@@ -2469,6 +2482,37 @@ const adoptDesk = adoptRoutes({
   untracked: (project) => trackerNotices.untracked(project),
   hasProject: (project) => projectById(db, project) !== null,
 })
+
+/*
+ * A module's call of another module's service, relayed (protocol 2.116.0): from a page on the person's
+ * press and Start in the dialog, from a module's server for a conversation, within limits. `serviceCalls.ts`.
+ */
+const serviceCalls = new ServiceCalls({
+  starts: new AgentStarts(db),
+  known: (module) => callers.has(module),
+  may: (module, capability) => declared(module, capability),
+  nameOf: personName,
+  pathOf: (project) => {
+    const at = projectById(db, project)
+    return at && !at.missing && !isReadOnlyRoot(at.path) ? at.path : null
+  },
+  kehikkoAt: (project, key) => kehikkoOf(listCanvases(db), project, key),
+  taskAgent: (project, root, kehikko) => adoption.taskAgent(project, root, kehikko),
+  providers: (service, root) => servicesHere(service, root, null),
+  originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
+  wake: (module, within) => wakeAgent(module, 'it is being started for work a module asked for', within),
+  resolve: (token) => placeRoutes.resolve(token, null),
+  uidOf: (project) => projectById(db, project)?.uid ?? null,
+  rule: () => readStartsRule(db),
+  atWork: (one) => atWork({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one),
+  list: (project, items) => wakes.inboxChanged(project, inbox.report(project, STARTS_MODULE, STARTS_BY, items).rev),
+  failed: (row, why) => {
+    const out = inbox.notice(row.project, row.agent.module, row.agent.name, { epic: row.place?.epic ?? '', message: why, level: 'attention', refs: [] }, row.place?.kehikko ?? undefined)
+    wakes.inboxChanged(row.project, out.rev)
+  },
+  news: (project) => wakes.inboxChanged(project, inbox.touched(project)),
+})
+const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
 
 /* Uninstall, for any module, on a person's press (`/host/uninstall`): everything Kehikot put on this
    computer for it, its own clean-up run, and a summary in words. See `uninstall.ts`. */
@@ -2611,7 +2655,10 @@ const placeRoutes = placeDesk({
   changed: (project, rev) => wakes.inboxChanged(project, rev),
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   /* A session's unread messages, for its notes (protocol 2.41.0). */
-  messagesFor: (here, token) => messageRoutes.forNotes(here, token),
+  messagesFor: (here, token) => {
+    serviceCalls.saw(here, token)
+    return messageRoutes.forNotes(here, token)
+  },
   /* The project's notice board for a session (protocol 2.114.0); its module is knocked on when the board changes. */
   noticesFor: (here, token, module) => {
     noticeBoard.says(module)
@@ -2815,6 +2862,8 @@ const serverAsk = serverAskDesk({
   placeOf: (root, session) => placeRoutes.placeOfSession(root, session),
   /* What became of a task a module accepted (protocol 2.99.0). */
   tasks: taskReported,
+  /* Another module's service, called for a conversation (protocol 2.116.0). */
+  calls: (module, params, asked) => serviceCalls.server(module, params, asked),
   /* A restart this host asked a work queue to hold may go, or was cancelled (protocol 2.110.0). */
   restart: (module, params) => restartReleased(module, params),
   /* A module that asked before this host read what it declares: its manifest, read now. */
@@ -3406,6 +3455,10 @@ async function answerRequest(request: Request): Promise<Response> {
     /* Adopting a tracker item no epic names, and this host's passes for the modules it calls. `adoptRoutes.ts`. */
     const adoptAnswer = await adoptDesk(request, url)
     if (adoptAnswer) return adoptAnswer
+
+    /* A module's page calling another module's service: what its dialog shows, and Start in it. `serviceCallRoutes.ts`. */
+    const serviceCallAnswer = await serviceCallRoutes.route(request, url)
+    if (serviceCallAnswer) return serviceCallAnswer
 
     /* A module's server asking what its page would be told. `serverAsk.ts`. */
     if (url.pathname === SERVER_ASK_PATH) {

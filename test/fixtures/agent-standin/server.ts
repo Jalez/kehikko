@@ -7,7 +7,7 @@
  *
  *     bun test/fixtures/agent-standin/server.ts <id> <name> [<port> <host origins, space-separated>]
  */
-import { MANIFEST_KIND, PROTOCOL, WELL_KNOWN, agentTaskStartParams, manifestSchema } from 'kehikot-module-protocol'
+import { MANIFEST_KIND, PLACE_PARAM, PROTOCOL, RECORDED_PLACE_PATH, WELL_KNOWN, agentTaskStartParams, manifestSchema } from 'kehikot-module-protocol'
 import { acceptTask, serverPassReply, vouchHost } from 'kehikot-module-protocol/serve'
 
 const [id, name, portText = process.env.PORT, origins = process.env.KEHIKOT_ORIGINS] = process.argv.slice(2)
@@ -48,8 +48,11 @@ interface Started {
   brief: string
   session: string
   conversation: string | null
+  asker?: { module: string; session?: string }
 }
 const started: Started[] = []
+/* The conversations a drive says this one keeps, by their place tokens: what it answers the host about one. */
+const records = new Map<string, Record<string, unknown>>()
 
 const built = await Bun.build({ entrypoints: [`${import.meta.dir}/page.ts`], target: 'browser', minify: true })
 if (!built.success) throw new Error(built.logs.join('\n'))
@@ -70,6 +73,12 @@ Bun.serve({
     if (url.pathname === '/pid') return Response.json(process.pid)
     if (url.pathname === '/healthz') return new Response('ok')
     if (url.pathname === '/seen') return Response.json(started)
+    if (url.pathname === '/record' && request.method === 'POST') {
+      const { token, place } = (await request.json()) as { token: string; place: Record<string, unknown> }
+      records.set(token, place)
+      return Response.json({ ok: true })
+    }
+    if (url.pathname === RECORDED_PLACE_PATH) return Response.json({ ok: true, place: records.get(url.searchParams.get(PLACE_PARAM) ?? '') ?? null })
     if (url.pathname === '/app') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8' } })
     if (url.pathname === '/api/tasks/start' && request.method === 'POST') {
       const vouched = await vouchHost(request.headers, { env })

@@ -41,7 +41,7 @@ if (session) {
     at = { epic: context.epic ?? null, parts: (context.parts ?? []).map((one) => one.id), kehikko: context.kehikko?.key ?? null }
     void draw()
   }
-  const connection = connect(id, { onHello: (context) => told(context as never), onContext: (context) => told(context as never) }, { origins })
+  const connection = connect(id, { onHello: (context) => told(context as never), onContext: (context) => told(context as never), onOpened: ({ item }) => void (document.body.dataset.opened = item) }, { origins })
   connection.listen()
   setInterval(() => void draw(), 500)
 }

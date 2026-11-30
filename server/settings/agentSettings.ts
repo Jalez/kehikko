@@ -25,6 +25,8 @@ import { shareChange } from '../../src/shared/githubShare.ts'
 import { inboxColourChange, readInboxColour, writeInboxColour } from '../inbox/inboxCount.ts'
 import { readAppearance, writeAppearance } from './appearance.ts'
 import { appearancePatched } from '../../src/shared/appearance.ts'
+import { startsRuleChange } from '../../src/shared/serviceCalls.ts'
+import { readStartsRule, writeStartsRule } from './startsRule.ts'
 import type { RouteTable } from '../base/routes.ts'
 
 /**
@@ -228,7 +230,7 @@ export interface SettingsDeps {
  * `autoUpdates.ts`), how the project, epic and kehikko pickers are ordered
  * (`{ picker: { epics: 'recent' } }`, `pickerOrder.ts`), Settings › Appearance
  * (`{ appearance: { rows, foldRows, theme, border, background } }`, any subset;
- * `appearance.ts`). Turning the agent setup on or off, and leaving a module
+ * `appearance.ts`), whether agents may start agents (`{ starts: { rule } }`, `startsRule.ts`). Turning the agent setup on or off, and leaving a module
  * out of it, are the agent module's own settings (`agentSetup.ts`): the page
  * changes them through `/host/module-settings/set`, and a `{ settings }` or
  * `{ except }` change here is refused.
@@ -251,6 +253,7 @@ export function settingsRoute(deps: SettingsDeps) {
     github: { share: readGithubShare(deps.db) },
     chime: readChime(deps.db),
     inbox: { colour: readInboxColour(deps.db) },
+    starts: { rule: readStartsRule(deps.db) },
     appearance: readAppearance(deps.db),
     picker: readSorts(deps.db),
     visits: readVisits(deps.db),
@@ -265,7 +268,7 @@ export function settingsRoute(deps: SettingsDeps) {
 
     const raw = await request.text()
     if (raw.length > BODY_MAX) return json({ ok: false, why: 'That request is too large.' }, 413)
-    let body: { settings?: unknown; except?: unknown; notices?: unknown; modules?: unknown; updates?: unknown; github?: unknown; chime?: unknown; picker?: unknown; inbox?: unknown; appearance?: unknown }
+    let body: { settings?: unknown; except?: unknown; notices?: unknown; modules?: unknown; updates?: unknown; github?: unknown; chime?: unknown; picker?: unknown; inbox?: unknown; appearance?: unknown; starts?: unknown }
     try {
       body = JSON.parse(raw)
     } catch {
@@ -303,6 +306,13 @@ export function settingsRoute(deps: SettingsDeps) {
       const colour = inboxColourChange(body.inbox)
       if (colour === null) return json({ ok: false, why: 'A change of the bar’s Inbox count is { colour: true } or { colour: false }.' }, 400)
       writeInboxColour(deps.db, colour)
+      return json(answer())
+    }
+
+    if (body.starts !== undefined) {
+      const rule = startsRuleChange(body.starts)
+      if (rule === null) return json({ ok: false, why: 'A change of whether agents may start agents is { rule: "never" | "limits" }.' }, 400)
+      writeStartsRule(deps.db, rule)
       return json(answer())
     }
 

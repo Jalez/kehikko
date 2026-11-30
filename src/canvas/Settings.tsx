@@ -45,6 +45,7 @@ import { SkillsDialog } from './Skills.tsx'
 import { fetchSettings, postSettings, useAgentSettings, type Change } from '@/host/settingsClient.ts'
 import { APP_NAME, APP_REPO, openExternal, releasePage } from '@/host/releaseNotes.ts'
 import { openStorage } from '@/host/openStorage.ts'
+import { STARTS_RULES, STARTS_WORDS, type StartsRule } from '@/shared/serviceCalls.ts'
 import { TRACKERS_ARE_FOR } from '@/shared/trackerSources.ts'
 import { TRACKER_NEWS_WORDS } from '@/shared/trackerNews.ts'
 import { LIT_ROW, TrackerSourcesSettings, type TrackersDoor } from './TrackerSettings.tsx'
@@ -850,6 +851,34 @@ function Section({ which, answer, onChange }: { which: SectionKey; answer: Setti
         </div>
       ) : null}
       <p className="text-muted-foreground font-mono text-[11px] break-all">{hook.file}</p>
+      {answer.starts ? <AgentStartsRule rule={answer.starts.rule} onChange={(rule) => onChange({ starts: { rule } })} /> : null}
+    </>
+  )
+}
+
+/** "Agents may start agents": never, or within the limits, which are said (`src/shared/serviceCalls.ts`). The person's alone to change. */
+function AgentStartsRule({ rule, onChange }: { rule: StartsRule; onChange(rule: StartsRule): void }) {
+  const name = useId()
+  return (
+    <>
+      <Heading id="agent-starts" lead={STARTS_WORDS.lead}>
+        {STARTS_WORDS.title}
+      </Heading>
+      <fieldset className="min-w-0" data-agent-starts={rule}>
+        <legend className="mb-2 text-sm font-medium">{STARTS_WORDS.legend}</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {STARTS_RULES.map((one) => (
+            <label
+              key={one}
+              className="hover:bg-accent/50 has-[:checked]:border-primary has-[:checked]:bg-accent/60 has-[:focus-visible]:ring-ring/50 flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs leading-snug has-[:focus-visible]:ring-[3px]"
+            >
+              <input type="radio" name={name} value={one} className="accent-primary mt-0.5 size-3.5 shrink-0 outline-none" checked={rule === one} onChange={() => onChange(one)} />
+              <span className="min-w-0">{STARTS_WORDS.rules[one]}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <p className="text-muted-foreground text-xs leading-relaxed">{STARTS_WORDS.press}</p>
     </>
   )
 }

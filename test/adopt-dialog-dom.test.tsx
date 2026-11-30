@@ -241,7 +241,7 @@ test('several agents and none primary: the cubes, made primary unless the person
     await settle()
     const ask = document.querySelector('[data-adopt-choose]')!
     expect([...ask.querySelectorAll('[data-agent-cube]')].map((one) => one.getAttribute('data-agent-cube'))).toEqual(['kehikot.a', 'kehikot.b'])
-    expect(ask.querySelector('[data-adopt-becomes]')!.textContent).toContain('Make it this kehikko’s primary agent')
+    expect(ask.querySelector('[data-agent-becomes]')!.textContent).toContain('Make it this kehikko’s primary agent')
     /* Nothing is started, and the picker waits, until the person chooses. */
     expect(seen.some((one) => one.path === '/host/inbox/task')).toBe(false)
     expect(document.querySelector('[data-adopt-picker]')).toBeNull()

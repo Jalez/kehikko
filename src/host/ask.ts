@@ -1,5 +1,7 @@
 import {
   LIMITS,
+  callDeclined,
+  callUnavailable,
   methodParams,
   type ActivityItem,
   type AddressIntent,
@@ -13,6 +15,7 @@ import {
   type SettingsOpenResult,
   type Passage,
   type ProjectPickResult,
+  type ServicesCallResult,
   type Showing,
   type ShowAsk,
 } from 'kehikot-module-protocol'
@@ -52,6 +55,7 @@ import { shaped } from '../shared/shape.ts'
 import { ANSWERED_BY_THE_VIEW, assertEveryMethodIsAnswered } from '../shared/division.ts'
 import type { Answer, Ask } from './conversation.ts'
 import { CALL_NOT_MADE } from './reachable.ts'
+import { SERVICE_CALL_PAGE_SAYS } from './serviceCalls.ts'
 import { hold, undeclaredLine } from '../shared/grants.ts'
 
 /* The same check the server runs, run here too, because a method that neither
@@ -111,6 +115,17 @@ export interface GotoAnswer {
   outcome: 'moved' | 'declined' | 'no-such-target'
   epic: string | null
   why: string
+}
+
+/** Where a frame stands, as its page was last told: a pinned one stays where it was pinned. */
+export interface FrameStands {
+  pinned: boolean
+  /** The project's id that travels (`context.projectId`); null when it was told none. */
+  projectId: string | null
+  epic: string | null
+  parts: string[]
+  /** The space by its path of ids, when it was told one. */
+  space?: string[]
 }
 
 /** What the canvas can do when a module asks it to move. */
@@ -289,6 +304,14 @@ export interface CanvasControls {
    */
   inbox?(from: string, method: string, params: unknown, pressed: boolean): Promise<Answer>
   /**
+   * Another module's service, called from this module's page (`services.call`, protocol 2.116.0): on the
+   * person's fresh press, and then in the host's own dialog, every time. `stands` is what the frame that
+   * asked was last told of where it is. See `host/serviceCalls.ts`. Absent: declined.
+   */
+  callService?(from: string, params: unknown, pressed: boolean, stands: FrameStands | null): Promise<ServicesCallResult>
+  /** What the frame that asked was last told of where it stands; a pinned one is told its own place. */
+  stands?(): FrameStands | null
+  /**
    * Which project the canvas is standing in, as an id, read at call time.
    *
    * A function rather than a value because it is read when the call is MADE,
@@ -415,6 +438,12 @@ export function makeAsk(
         /* Fails closed: with no manifest read, nothing is sent as the person. */
         if (!may) return notAskedFor(method, SAY_SAYS.noManifest)
         return sayAsPerson(moduleId, rawParams, how, canvas)
+      }
+      if (method === 'services.call') {
+        /* Fails closed: with no manifest read, nothing is relayed for it. */
+        if (!may) return notAskedFor(method, SERVICE_CALL_PAGE_SAYS.noManifest)
+        if (!canvas.callService) return succeeded(method, callUnavailable('This canvas relays no calls.'))
+        return succeeded(method, await canvas.callService(moduleId, rawParams, how?.pressed === true, canvas.stands?.() ?? null))
       }
       return answerInTheView(moduleId, method, rawParams, canvas, how)
     }
@@ -757,6 +786,7 @@ function notAskedFor(method: string, why: string): Answer {
   if (method === 'settings.open') return succeeded(method, { outcome: 'declined', why })
   if (method === 'projects.pick') return succeeded(method, { outcome: 'declined', project: null, why })
   if (method === 'messages.say') return succeeded(method, { outcome: 'declined', id: null, why })
+  if (method === 'services.call') return succeeded(method, callDeclined(why))
   return failed(why)
 }
 

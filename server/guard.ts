@@ -152,6 +152,10 @@ export interface Refusal {
  *  - `/host/inbox/adoption`, `/afters`, `/adopt`, `/untrack`, `/undo`, `/untracked`, `/retrack`,
  *    `/task` — adopting a tracker item no epic names (`adoptRoutes.ts`): conversation titles are read and
  *    the person's acts taken only here. An agent only proposes, at the door's `propose_adoption`.
+ *  - `/host/service-calls/offer`, `/host/service-calls/start` — a module's page calling another module's
+ *    service (`services.call`, `serviceCallRoutes.ts`): what the host's dialog shows, and the person's
+ *    press on Start in it, which starts an agent. A conversation's own starts go through
+ *    `/host/server-ask`, within the limits.
  *  - `/host/kehikko-settings` — a kehikko's own settings (`kehikkoSettings.ts`):
  *    which agent module is primary, and so who is handed the kehikko's shared
  *    news. Only the person chooses; no MCP tool reads or changes it.

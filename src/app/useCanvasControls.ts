@@ -1,5 +1,5 @@
 import { useMemo, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
-import type { ExpandResult, FilterChoice, SettingsOpenResult } from 'kehikot-module-protocol'
+import { callUnavailable, type ExpandResult, type FilterChoice, type SettingsOpenResult } from 'kehikot-module-protocol'
 import type { Framing } from '@/host/framing.ts'
 import { handed, readersOn, opensOutside, type Addresses, type Asker, type Offer } from '@/shared/address.ts'
 import type { CanvasControls, Filtered, Folded, GotoAnswer, GotoCall, Picked } from '@/host/ask.ts'
@@ -317,6 +317,8 @@ export function useCanvasControls({
   const inboxAskRef = useRef<NonNullable<CanvasControls['inbox']>>(() =>
     Promise.resolve({ ok: false, reason: 'failed', error: 'This host is not ready to show the Inbox yet.' }),
   )
+  /* `services.call` (protocol 2.116.0), answered by the page's door (`useServiceCalls`). */
+  const callServiceRef = useRef<NonNullable<CanvasControls['callService']>>(() => Promise.resolve(callUnavailable('This host is not ready to relay a call yet.')))
   /* `activity.set`, answered by the lists held further down (`useActivity`);
      through a ref for the reason `gotoRef` is one. */
   const activityRef = useRef<NonNullable<CanvasControls['activity']>>(() => ({
@@ -415,6 +417,8 @@ export function useCanvasControls({
       activity: (from, items) => activityRef.current(from, items),
       /* The person's Inbox (protocol 2.79.0): answered from what this page holds, through a ref. */
       inbox: (from, method, params, pressed) => inboxAskRef.current(from, method, params, pressed),
+      /* Another module's service, in the host's dialog, on the person's press: through a ref for the same reason. */
+      callService: (from, params, pressed, stands) => callServiceRef.current(from, params, pressed, stands),
       /* The steps of a provider the person switched off for this module here are not handed to it. */
       withhold: (module, method, data) =>
         method === 'steps.list' || method === 'epic.get'
@@ -424,5 +428,5 @@ export function useCanvasControls({
     [change, bus],
   )
 
-  return { controls, handAddressRef, showLinkRef, gotoRef, gotoHereRef, jumping, inboxAskRef, activityRef }
+  return { controls, handAddressRef, showLinkRef, gotoRef, gotoHereRef, jumping, inboxAskRef, activityRef, callServiceRef }
 }

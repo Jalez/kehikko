@@ -56,6 +56,8 @@ import { NO_ADDRESSES, accepted, addressOn, noteReacts, SHOWS_PAGES, type Addres
 import { AddressOffer } from './canvas/AddressOffer.tsx'
 import { openExternal } from './host/releaseNotes.ts'
 import { Adopting, standingAt } from './app/Adopting.tsx'
+import { Starting } from './app/Starting.tsx'
+import { useServiceCalls } from './app/useServiceCalls.ts'
 import { kehikkoOnWire, toWireContext, type Subject } from './host/context.ts'
 import { receiverContext, type ContextFacts } from './host/connectionContext.ts'
 import { connectionsOf, delivered, sidesOf, type ConnectionModule } from './shared/connections.ts'
@@ -1486,7 +1488,7 @@ export function App() {
 
   /* What a module may ask the canvas to do, and the page's half of each ask: see
      `app/useCanvasControls.ts`. */
-  const { controls, handAddressRef, showLinkRef, gotoRef, gotoHereRef, jumping, inboxAskRef, activityRef } = useCanvasControls({
+  const { controls, handAddressRef, showLinkRef, gotoRef, gotoHereRef, jumping, inboxAskRef, activityRef, callServiceRef } = useCanvasControls({
     openId,
     open,
     live,
@@ -2525,6 +2527,15 @@ export function App() {
     guidance,
   })
   framingsRef.current = framings
+  /* A module's page calling another module's service: the person's press, and the host's own dialog. See `app/useServiceCalls.ts`. */
+  const starting = useServiceCalls({
+    callServiceRef,
+    project,
+    kehikko: open?.key ?? null,
+    from: standingAt(about, spaceNow),
+    framings,
+    busy: asking !== null || adopting !== null,
+  })
   /* The container shown large now: on the open kehikko and showing its page. One that is not
      (folded, removed, another kehikko, its page gone to a cover) is put back. */
   const expandedNow = expanded !== null && open !== null && expanded.kehikko === open.id ? (framings.find((one) => one.module.id === expanded.id && one.shown) ?? null) : null
@@ -2918,6 +2929,20 @@ export function App() {
           focusContainer(module)
         }}
         onClose={() => setAdopting(null)}
+      />
+      {/* A module asks to have an agent started: the host's own question, every time. See `canvas/StartDialog.tsx`. */}
+      <Starting
+        asking={starting.asking}
+        news={adoptionNews}
+        open={open ?? null}
+        space={spaceNow}
+        onPlacements={(placements) => change({ placements })}
+        onShown={(module, session) => {
+          showLanded([module])
+          focusContainer(module)
+          presses.opened(module, session)
+        }}
+        onClosed={starting.closed}
       />
       <AddressOffer
         offer={offer !== null && offer.kehikko === openId ? offer : null}

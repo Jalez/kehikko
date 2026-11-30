@@ -1,0 +1,73 @@
+import { z } from 'zod'
+import { KEHIKKO_KEY, LIMITS, MODULE_ID, conversationPlaceSchema } from 'kehikot-module-protocol'
+
+import { json, routes, type RouteTable } from '../base/routes.ts'
+import type { ServiceCalls } from './serviceCalls.ts'
+
+/**
+ * The routes of a module's page calling another module's service (`services.call`, protocol 2.116.0;
+ * `serviceCalls.ts`). The page relays the call; the person decides in its dialog.
+ *
+ *  - `POST /host/service-calls/offer` — `{ module, project, kehikko, params }`: what the dialog shows
+ *    (`StartOffer`), or the answer the call gets instead. Starts nothing.
+ *  - `POST /host/service-calls/start` — the same with `from` (where the person stands), `agent` (the one
+ *    chosen of those offered) and `again` (one nothing is known of is made again): the person's press on
+ *    Start. Answered within a few seconds with how far it got (`StartState`).
+ *  - `GET  /host/service-calls/start?project=N&id=I` — one start as it stands, read again on news.
+ *
+ * Both POSTs are the page's alone (`PAGE_ONLY`): a program that could start one would be an agent that
+ * starts agents with no limit, and what `offer` answers is what the person is asked about. No MCP tool
+ * reaches any of them.
+ */
+export const SERVICE_CALL_ROUTES = {
+  offer: { method: 'POST', path: '/host/service-calls/offer', pageOnly: true },
+  start: { method: 'POST', path: '/host/service-calls/start', pageOnly: true },
+  state: { method: 'GET', path: '/host/service-calls/start' },
+} as const satisfies RouteTable
+
+/** A body of 64 KB as JSON, and what says where it is from. */
+const BODY_MAX = LIMITS.SERVICE_CALL_BYTES + 16 * 1024
+
+const callBody = z.object({
+  module: z.string().regex(MODULE_ID),
+  project: z.number().int().positive(),
+  kehikko: z.string().regex(KEHIKKO_KEY).nullable().catch(null).default(null),
+  params: z.unknown(),
+})
+const startBody = callBody.extend({
+  from: conversationPlaceSchema.pick({ epic: true, parts: true, space: true }).catch({ epic: null, parts: [] }).default({ epic: null, parts: [] }),
+  agent: z.string().regex(MODULE_ID).nullable().catch(null).default(null),
+  again: z.boolean().catch(false).default(false),
+})
+
+async function bodyOf(request: Request): Promise<unknown> {
+  const text = await request.text().catch(() => '')
+  if (!text || text.length > BODY_MAX) return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
+export function serviceCallDesk({ calls, hasProject }: { calls: ServiceCalls; hasProject(project: number): boolean }) {
+  const malformed = () => json({ ok: false, error: 'That is not a call this host takes.' }, 400)
+  return routes(SERVICE_CALL_ROUTES, {
+    offer: async (request) => {
+      const got = callBody.safeParse(await bodyOf(request))
+      if (!got.success || !hasProject(got.data.project)) return malformed()
+      return json({ ok: true, ...calls.offer({ ...got.data, params: got.data.params ?? null }) })
+    },
+    start: async (request) => {
+      const got = startBody.safeParse(await bodyOf(request))
+      if (!got.success || !hasProject(got.data.project)) return malformed()
+      return json({ ok: true, start: await calls.start({ ...got.data, params: got.data.params ?? null }) })
+    },
+    state: (_request, url) => {
+      const project = Number(url.searchParams.get('project'))
+      const id = Number(url.searchParams.get('id'))
+      const state = Number.isInteger(project) && Number.isInteger(id) ? calls.state(project, id) : null
+      return state ? json({ ok: true, start: state }) : json({ ok: false, error: 'That names nothing that was started in this project.' }, 404)
+    },
+  })
+}

@@ -29,6 +29,8 @@ import type { SpaceActivity } from '@/host/spaceRecency.ts'
 import type { subjectOf, SubjectEdit } from '@/shared/subject.ts'
 import { NOTICES_MODULE } from '@/shared/noticeBoard.ts'
 import { TRACKER_NOTICES_MODULE, type NoticeLink } from '@/shared/trackerNotices.ts'
+import { STARTS_MODULE, startOfItem } from '@/shared/serviceCalls.ts'
+import { fetchStart } from '@/host/serviceCallsClient.ts'
 import { openUpdates } from '@/host/updates.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { MENTIONS_MODULE, parseMentionId } from '@/shared/whatsNewMentions.ts'
@@ -271,6 +273,16 @@ export function useInboxRecord({
       if (entry.module === MENTIONS_MODULE) {
         const at = parseMentionId(entry.id)
         openWhatsNew(at ?? undefined)
+        return
+      }
+      /* What a conversation had started: its agent's container at its place, told which conversation. */
+      const start = entry.module === STARTS_MODULE ? startOfItem(entry.id) : null
+      if (start !== null) {
+        goFrom.current = from
+        void fetchStart(project, start).then((got) => {
+          if (got) placeGo.go({ ...entry, module: got.agent.module, name: got.agent.name, ...(got.session ? { id: got.session } : {}) }, project)
+          else setTrouble('What was started there could not be read. Try again in a moment.')
+        })
         return
       }
       /* A notice proposed to be kept is about no place: Keep and Decline are where it is drawn. */

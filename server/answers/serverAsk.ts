@@ -11,6 +11,7 @@ import {
   restartReleaseParams, tasksReportParams,
   type ServerAskRefusal,
   type RestartReleaseParams, type RestartReleaseResult, type TasksReportParams,
+  type ServicesCallResult,
   type TasksReportResult,
   type ServerAskResult,
 } from 'kehikot-module-protocol'
@@ -93,6 +94,12 @@ export interface ServerAskDeps {
    */
   restart?(module: string, params: RestartReleaseParams): RestartReleaseResult
   /**
+   * `services.call` (protocol 2.116.0): another module's service, for the conversation the call's token
+   * names (`server/agents/serviceCalls.ts`). `named`: the question names a project, which is then the
+   * conversation's or it is declined. Absent: refused.
+   */
+  calls?(module: string, params: unknown, asked: { named: boolean; project: string | null }): Promise<ServicesCallResult>
+  /**
    * Read this module's manifest again now, when a question would be refused for a capability the last
    * sweep's reading does not hold: a module that has just started (or was just updated) asks at once,
    * before the next sweep has read what it declares. True when the reading changed. At most once every
@@ -105,7 +112,8 @@ export interface ServerAskDeps {
 
 /** How long a module gets to say whether it minted a pass. */
 const VOUCH_MS = LIMITS.HOST_ASK_MS
-const BODY_MAX = 64 * 1024
+/** A `services.call` body of `SERVICE_CALL_BYTES`, and the question around it: past it the call is declined in words, not here. */
+const BODY_MAX = 2 * LIMITS.SERVICE_CALL_BYTES
 
 const reply = (body: ServerAskResult | { ok: false; error: string }, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
@@ -242,6 +250,11 @@ export function serverAskDesk(deps: ServerAskDeps) {
       const report = tasksReportParams.safeParse(params)
       if (!report.success) return reply({ ok: false, reason: 'failed', error: 'tasks.report takes { session, outcome: started | failed, conversation?, why? }.' })
       return reply({ ok: true, data: deps.tasks?.(module, report.data) ?? { outcome: 'unknown', why: 'This host started no such task with this module.' } })
+    }
+    /* Protocol 2.116.0: another module's service, for the conversation a token names: the project is that conversation's. */
+    if (method === 'services.call') {
+      if (!deps.calls) return reply({ ok: false, reason: 'failed', error: 'This host relays no calls.' })
+      return reply({ ok: true, data: await deps.calls(module, params, { named: project !== undefined, project: project === undefined ? null : deps.projectAt(project) }) })
     }
     /* Protocol 2.110.0: a restart this host asked a work queue to hold. Names no project. */
     if (method === 'restart.release') {

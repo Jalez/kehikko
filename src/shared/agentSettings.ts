@@ -5,6 +5,7 @@ import { GITHUB_SHARE_TARGET } from './githubShare.ts'
 import type { PickerSorts, Visits } from './pickerOrder.ts'
 import type { NoticeSettings } from './trackerNotices.ts'
 import { APPEARANCE_TARGET, type AppearanceAnswer } from './appearance.ts'
+import type { StartsRule } from './serviceCalls.ts'
 
 /**
  * Whether the person's agent program uses every module's tools and skills in conversations started
@@ -475,6 +476,8 @@ export interface SettingsAnswer {
   chime?: ChimeSettings
   /** "Show notification colour and number" on the bar's Inbox count (`server/inbox/inboxCount.ts`). Absent from an older host. */
   inbox?: { colour: boolean }
+  /** "Agents may start agents" (`server/settings/startsRule.ts`). Absent from an older host. */
+  starts?: { rule: StartsRule }
   /** How the project, epic and kehikko pickers are ordered (`server/projects/pickerOrder.ts`). Absent from an older host. */
   picker?: PickerSorts
   /** When each place was last visited (`server/projects/pickerOrder.ts`), read with the settings so the pickers need no request of their own at start-up. Absent from an older host. */
