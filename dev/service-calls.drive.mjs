@@ -126,7 +126,8 @@ async function drive(kind) {
   }, title)
 
   /* 1. With no press, no dialog. */
-  await planner.locator('body').evaluate((_body, t) => window.__askStart(t), title)
+  /* On a timer, past every activation: what a driver evaluates is run as a person's gesture. */
+  await planner.locator('body').evaluate((_body, t) => void setTimeout(() => void window.__askStart(t), 7000), title)
   expect(await until(async () => (await asked()) === 'declined'), `${kind}: asked with no press, it is declined`)
   expect((await dialog.count()) === 0, `${kind}: and no dialog opens`)
 
