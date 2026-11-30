@@ -5,7 +5,7 @@ import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited } from './projects/spaces.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { AGENT_DELIVERY, AGENT_SETUP, WORK_QUEUE, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
+import { AGENT_DELIVERY, AGENT_SETUP, AGENT_TASKS, WORK_QUEUE, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
 import type { PartsEdit } from '../src/shared/parts.ts'
 import { undeclaredLine } from '../src/shared/grants.ts'
 import { answer as answerOne } from './answers/answers.ts'
@@ -81,6 +81,7 @@ import { Inbox } from './inbox/inbox.ts'
 import { inboxDesk } from './inbox/inboxRoutes.ts'
 import { ModuleQuiet } from './inbox/moduleQuiet.ts'
 import { Adoption } from './agents/adoption.ts'
+import { wakeForTask } from './agents/agentWake.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
 import { holderOf, refreshChoice, type SetupDeps } from './settings/agentSetup.ts'
@@ -959,7 +960,7 @@ async function survey(kept = false): Promise<{
         summary: presence.summary,
         tags: presence.tags,
         icon: presence.icon ?? null,
-        ...(presence.module ? { reacts: presence.module.reacts } : {}),
+        ...(presence.module ? { reacts: presence.module.reacts, services: providedBy(presence.module) } : {}),
       })
     } else {
       const was = remembered.get(presence.id)
@@ -1524,8 +1525,19 @@ const agentRunners = new Set<string>()
 /** The agent modules placed on one kehikko, in the order they are placed. See `src/shared/kehikkoSettings.ts`. */
 function agentModulesOfCanvas(canvas: Canvas): string[] {
   for (const presence of lastPresences.values()) if (presence.module && runsAgents(presence.module)) agentRunners.add(presence.id)
+  /* And one that has not answered since the host started, when it was one the last time it did. */
+  for (const one of restingAgents()) agentRunners.add(one.module)
   return [...new Set(canvas.placements.map((one) => one.i))].filter((id) => agentRunners.has(id))
 }
+/** The names of the services a module's manifest provides. */
+const providedBy = (module: { services?: Record<string, unknown> }): string[] => Object.keys(module.services ?? {})
+/** What the person calls a module, running or not. */
+const personName = (id: string): string => lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)
+/** Whether a module answered as itself at the last look. */
+const answering = (id: string): boolean => lastPresences.get(id)?.condition === 'ready' && Boolean(lastPresences.get(id)?.module)
+/** The installed agent modules that take a task (`agent.tasks`) and are not answering now. */
+const restingAgents = (): { module: string; name: string }[] =>
+  [...known(db)].flatMap(([id, one]) => (one.services?.includes(AGENT_TASKS) && registered.has(id) && !answering(id) ? [{ module: id, name: personName(id) }] : []))
 function agentModulesOn(project: number, key: string): string[] {
   const canvas = listCanvases(db).find((one) => one.project === project && one.key === key)
   return canvas ? agentModulesOfCanvas(canvas) : []
@@ -2349,6 +2361,8 @@ const acceptedTasks = new AcceptedTasks()
 
 /** What became of an accepted task, from its module's server: a failure said in the project's Inbox, by the module's name. */
 function taskReported(module: string, report: import('kehikot-module-protocol').TasksReportParams): import('kehikot-module-protocol').TasksReportResult {
+  /* The dialog of an item being adopted follows its conversation (`adoptTasks.ts`). */
+  adoption.reported(module, report)
   const task = acceptedTasks.take(module, report.session)
   if (!task) return { outcome: 'unknown', why: 'This host started no such task with this module, or no longer waits for it.' }
   const message = reportSaid(task, report)
@@ -2395,6 +2409,29 @@ const adoption = new Adoption({
     const names = Object.fromEntries(agents.map((id) => [id, lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)]))
     return { agents, primary: readKehikkoSettings(db, project, key).primary, names }
   },
+  resting: restingAgents,
+  wake: (module) =>
+    wakeForTask(
+      {
+        nameOf: personName,
+        ready: answering,
+        stoppedByPerson: (id) => stoppedByPerson.has(id),
+        startable: (id) => startable(registered.get(id) ?? null),
+        begin: (id) => {
+          idleness.noted([id])
+          begin(id, 'the person is adopting an item with it')
+        },
+        starting: (id) => supervisor.isStarting(id, Date.now()) || theirs.has(id),
+        look: async () => void (await sweepSince(Date.now())),
+      },
+      module,
+    ),
+  kehikkoAt: (project, key) => {
+    const own = listCanvases(db).filter((one) => one.project === project)
+    const canvas = key === null ? own[0] : own.find((one) => one.key === key)
+    return canvas?.key ? { id: canvas.id, key: canvas.key, name: canvas.name } : null
+  },
+  news: (project) => wakes.inboxChanged(project, inbox.touched(project)),
   changed: (project) => {
     const root = projectById(db, project)?.path
     const out = trackerNotices.restateOne(project, root ? epicsByRef(root) : undefined)
@@ -3082,6 +3119,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       propose: (project, ref, proposal) => {
         const id = trackerNotices.idOfRef(project, ref)
         if (!id) return { ok: false, why: `No tracker item ${ref} is held in this project. Spell the ref as your brief does.` }
+        if (trackerNotices.seen(project, id)?.epic) return { ok: false, why: `${ref} is in a space already: the person adopted it.` }
         const root = projectById(db, project)?.path
         if (!root || !epicsIn(root) || !listEpics(epicsIn(root)!).some((one) => one.slug === proposal.epic)) return { ok: false, why: `This project has no epic ${proposal.epic}.` }
         adoption.propose(project, id, proposal)

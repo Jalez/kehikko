@@ -197,13 +197,16 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
   const page = sidecar ? api : api + 1
   const origins = [`http://127.0.0.1:${page}`, `http://localhost:${page}`, `http://127.0.0.1:${api}`, `http://localhost:${api}`]
   /* Nothing this shell says about where a host is goes through: a scratch module told the real
-     app's origins (`KEHIKOT_ORIGINS`, on 4170) once talked to it. Every location is set below. */
+     app's origins (`KEHIKOT_ORIGINS`, on 4170) once talked to it, and one whose shell the real app had
+     started (`KEHIKOT_HOST`) asked it about a pass. Every location is set below. */
   const inherited = { ...process.env }
-  for (const key of ['PORT', 'HOST_PORT', 'KEHIKOT_ORIGIN', 'KEHIKOT_ORIGINS', 'KEHIKKO_RESTART_FILE', 'KEHIKKO_PORT', 'KEHIKKO_API_PORT', 'KEHIKKO_HOST_DIR']) delete inherited[key]
+  for (const key of ['PORT', 'HOST_PORT', 'KEHIKOT_ORIGIN', 'KEHIKOT_ORIGINS', 'KEHIKOT_HOST', 'KEHIKKO_RESTART_FILE', 'KEHIKKO_PORT', 'KEHIKKO_API_PORT', 'KEHIKKO_HOST_DIR']) delete inherited[key]
   const env = {
     ...inherited,
     KEHIKOT_ORIGIN: origins.join(' '),
     KEHIKOT_ORIGINS: origins.join(' '),
+    /* The host the modules run beside it ask (`askedHosts` in the protocol): this one, never another. */
+    KEHIKOT_HOST: `http://127.0.0.1:${api}`,
     HOME: at('home'),
     PORT: String(api),
     HOST_PORT: String(api),

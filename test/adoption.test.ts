@@ -288,12 +288,12 @@ describe('adopting, bringing along, Undo and untrack', () => {
   test('the agent is started in one call: a new session with a short prompt naming the item and the tools, no finder asked', async () => {
     const f = fakes([{ session: 's1', title: 'Fix login', match: 'created', reason: 'created !4721', lastActive: 5 }], { agent: true })
     const got = await make(f).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')
-    expect(got).toEqual({ state: 'started', module: 'kehikot.agent', name: 'Agent', session: 'task-1' })
+    expect(got).toEqual({ module: 'kehikot.agent', name: 'Agent', phase: 'started', view: '/app?session=task-1', why: '', where: null })
     expect(f.calls.map((one) => one.path)).toEqual(['/api/tasks'])
     const start = f.calls[0]!
     expect(start.headers[SERVICE_CALLER_HEADER]).toBe(HOST_CALLER)
     expect(start.headers[SERVICE_PASS_HEADER]).toMatch(/^[A-Za-z0-9_-]{32,64}$/)
-    expect(start.body).toMatchObject({ project: root, place: null, title: 'Place !4721 in a space' })
+    expect(start.body).toMatchObject({ project: root, place: { epic: null, parts: [], kehikko: 'k1' }, title: 'Place !4721 in a space' })
     const prompt: string = start.body.brief
     for (const line of ['!4721', 'Fix login', 'https://gitlab.example.org/group/app/-/merge_requests/4721', 'gitlab.example.org/group/app', 'propose_adoption', 'read_inbox', 'read_tracker', 'my_place', `project: "${root}"`]) {
       expect(prompt).toContain(line)
@@ -301,12 +301,73 @@ describe('adopting, bringing along, Undo and untrack', () => {
     expect(prompt.length).toBeLessThan(2000)
     expect(prompt.length).toBeLessThanOrEqual(AGENT_PROMPT_MOST)
     /* The agent the person chose, by its module. */
-    expect((await make(f).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1', 'kehikot.agent')).state).toBe('started')
-    /* No agent module on the kehikko, or no kehikko at all, and none chosen: said, with nothing called. */
-    expect(await make(f, { agentsOn: () => ({ agents: [], primary: null }) }).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')).toMatchObject({ state: 'failed', noAgent: true })
-    expect((await make(f).startTask(project, TRACKER_NOTICES_MODULE, id, null)).state).toBe('failed')
+    expect((await make(f).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1', 'kehikot.agent')).phase).toBe('started')
+    /* No agent module on the kehikko and none installed that can, or no kehikko at all, and none chosen: said, with nothing called. */
+    expect(await make(fakes([], { agent: false }), { agentsOn: () => ({ agents: [], primary: null }) }).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')).toMatchObject({ phase: 'failed', why: expect.stringContaining('No agent module') })
+    expect((await make(f).startTask(project, TRACKER_NOTICES_MODULE, id, null)).phase).toBe('failed')
     /* One chosen that cannot take a session: said, naming it. */
-    expect(await make(fakes([], { agent: false })).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1', 'kehikot.agent')).toMatchObject({ state: 'failed', noAgent: true })
+    expect(await make(fakes([], { agent: false })).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1', 'kehikot.agent')).toMatchObject({ phase: 'failed', why: expect.stringContaining('cannot start a session') })
+  })
+
+  test('it is filed where the person stands on the kehikko, so its container lists it; never at no kehikko', async () => {
+    const f = fakes([], { agent: true })
+    const named = (key: string | null) => ({ id: 3, key: key ?? 'own', name: 'Wide' })
+    const got = await make(f, { kehikkoAt: (_p, key) => named(key) }).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1', null, { epic: 'auth', parts: ['login'], space: ['auth', 'login'] })
+    expect(got).toMatchObject({ phase: 'started', where: 'Wide' })
+    expect(f.calls[0]!.body.place).toEqual({ epic: 'auth', parts: ['login'], kehikko: 'k1', space: ['auth', 'login'] })
+    /* In a project the person is not in: that project's own kehikko. */
+    const other = fakes([], { agent: true })
+    await make(other, { kehikkoAt: (_p, key) => named(key) }).startTask(project, TRACKER_NOTICES_MODULE, id, null)
+    expect(other.calls[0]!.body.place).toEqual({ epic: null, parts: [], kehikko: 'own' })
+    const brought = fakes([{ session: 's1', title: 'Fix login', match: 'created', reason: 'created !4721', lastActive: 5 }])
+    await make(brought, { kehikkoAt: (_p, key) => named(key) }).adopt(project, TRACKER_NOTICES_MODULE, id, 'auth', [], null)
+    expect(brought.calls.find((one) => one.path === '/api/bring')!.body.to).toMatchObject({ epic: 'auth', kehikko: 'own' })
+  })
+
+  test('a proposal is told to every page though no item changed, and is the item\'s line until the person decides', async () => {
+    const f = fakes([], { agent: true })
+    const news: number[] = []
+    const changed: number[] = []
+    const adoption = make(f, { news: (p) => news.push(p), changed: (p) => changed.push(p) })
+    await adoption.startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')
+    expect(adoption.afters(project)).toEqual([{ module: TRACKER_NOTICES_MODULE, id, said: 'Agent is working out which space it belongs in.', undo: false }])
+    news.length = 0
+    adoption.propose(project, id, { epic: 'auth', parts: ['login'], conversations: [], why: 'Same repository.' })
+    expect(news).toEqual([project])
+    expect(adoption.afters(project)[0]!.said).toBe('Agent proposes Auth › login. Press Adopt to confirm it or choose another.')
+    /* Opened again: the same task and the proposal, nothing started twice. */
+    const again = await adoption.startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')
+    expect(again.phase).toBe('started')
+    expect(f.calls.filter((one) => one.path === '/api/tasks')).toHaveLength(1)
+    expect((await adoption.adoption(project, TRACKER_NOTICES_MODULE, id, 'k1')).task).toMatchObject({ module: 'kehikot.agent', phase: 'started' })
+    await adoption.adopt(project, TRACKER_NOTICES_MODULE, id, 'auth', [], 'k1')
+    expect(adoption.afters(project)).toEqual([{ module: TRACKER_NOTICES_MODULE, id, said: 'Added to Auth', undo: true }])
+    expect((await adoption.adoption(project, TRACKER_NOTICES_MODULE, id, 'k1')).task).toBeNull()
+  })
+
+  test('an agent not running, or on no container of the kehikko, can still do it: brought up for it', async () => {
+    const asleep = { resting: () => [{ module: 'kehikot.rest', name: 'Rest' }] }
+    const none = fakes([], { agent: false })
+    const on = await make(none, { ...asleep, agentsOn: () => ({ agents: ['kehikot.rest'], primary: null }) }).adoption(project, TRACKER_NOTICES_MODULE, id, 'k1')
+    expect(on.agent).toEqual({ module: 'kehikot.rest', name: 'Rest' })
+    expect(on.agentsToUpdate).toBeUndefined()
+    expect(on.placed).toBeUndefined()
+    /* None on the kehikko: the installed one, which cannot be its primary; two are asked between. */
+    const off = await make(none, { ...asleep, agentsOn: () => ({ agents: [], primary: null }) }).adoption(project, TRACKER_NOTICES_MODULE, id, 'k1')
+    expect(off.agent).toEqual({ module: 'kehikot.rest', name: 'Rest' })
+    expect(off.placed).toBe(false)
+    const two = await make(fakes([], { agent: true }), { ...asleep, agentsOn: () => ({ agents: [], primary: null }) }).adoption(project, TRACKER_NOTICES_MODULE, id, 'k1')
+    expect(two.agent).toBeNull()
+    expect(two.taskAgents!.map((one) => one.module)).toEqual(['kehikot.rest', 'kehikot.agent'])
+    /* Brought up, then asked; one that cannot be is said, and nothing is asked. */
+    const woken: string[] = []
+    const f = fakes([], { agent: true })
+    expect((await make(f, { wake: async (module) => (woken.push(module), { ok: true }) }).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')).phase).toBe('started')
+    expect(woken).toEqual(['kehikot.agent'])
+    const stopped = fakes([], { agent: true })
+    const said = await make(stopped, { wake: async () => ({ ok: false, why: 'Agent is stopped.' }) }).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')
+    expect(said).toMatchObject({ phase: 'failed', why: 'Agent is stopped.' })
+    expect(stopped.calls).toEqual([])
   })
 
   test('the prompt stays short for a long title and path', () => {
@@ -354,13 +415,13 @@ describe('adopting, bringing along, Undo and untrack', () => {
         new URL('http://127.0.0.1/host/inbox/task'),
       )
       expect(performance.now() - t0).toBeLessThan(500)
-      expect(await answer!.json()).toEqual({ ok: true, result: { state: 'started', module: 'kehikot.agent', name: 'Agent', session: 'task-1' } })
+      expect(await answer!.json()).toEqual({ ok: true, result: { module: 'kehikot.agent', name: 'Agent', phase: 'started', view: '/app?session=task-1', why: '', where: null } })
       expect(f.calls.map((one) => one.path)).toEqual(['/api/tasks'])
     }, 3000)
 
     test('an agent that refuses, answers wrongly or does not answer is said in words, naming it', async () => {
       const said = async (start: 'hang' | { status: number; body: unknown }) =>
-        (await make(fakes([], { agent: true, start })).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')) as { state: 'failed'; why: string }
+        await make(fakes([], { agent: true, start })).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')
       expect((await said({ status: 200, body: { outcome: 'declined', session: null, why: 'its program is not signed in.' } })).why).toBe('Agent didn’t start a session: its program is not signed in.')
       expect((await said({ status: 403, body: { ok: false, error: 'the host did not vouch for that call' } })).why).toBe('Agent didn’t start a session: the host did not vouch for that call.')
       expect((await said({ status: 500, body: 'oops' })).why).toBe('Agent didn’t start a session: it answered HTTP 500.')
@@ -564,7 +625,9 @@ describe('which agent does the task: the kehikko’s primary (2.91.0)', () => {
       expect(asked.taskAgents).toEqual([{ module: 'kehikot.a', name: 'A' }, { module: 'kehikot.b', name: 'B' }])
       const none = await read([], null)
       expect(none.agent).toBeNull()
-      expect(none.taskAgents).toEqual([])
+      /* None on the kehikko: the installed ones that can, none of which can be its primary. */
+      expect(none.taskAgents).toEqual([{ module: 'kehikot.a', name: 'A' }, { module: 'kehikot.b', name: 'B' }])
+      expect(none.placed).toBe(false)
       /* At no kehikko, nothing is said of agents. */
       expect((await read(['kehikot.a'], null, null)).taskAgents).toBeUndefined()
     } finally {
@@ -608,7 +671,7 @@ describe('“Adopt with…” is never a dead end (2.91.0)', () => {
       expect(got.taskAgents).toEqual([])
       expect(got.agentsToUpdate).toEqual([{ module: 'kehikot.old', name: 'Old agent' }])
       const task = await adoption.startTask(1, TRACKER_NOTICES_MODULE, 'x', 'k1')
-      expect(task.state).toBe('failed')
+      expect(task.phase).toBe('failed')
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

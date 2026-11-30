@@ -91,18 +91,31 @@ connection.listen()
 
 /** A button per item of the Inbox, whose press goes to it (`inbox.open`). */
 async function rows() {
-  type Row = { module: string; id: string; label: string; project?: number }
+  type Row = { module: string; id: string; label: string; project?: number; adoptable?: boolean; after?: { said: string } }
   const read = (await connection.request('inbox.read', {})) as { items: Row[]; elsewhere: { project: { id: number }; items: Row[] }[] }
   const all = [...read.items, ...read.elsewhere.flatMap((one) => one.items.map((item) => ({ ...item, project: one.project.id })))]
   document.getElementById('inbox')!.replaceChildren(
-    ...all.map((item) => {
+    ...all.flatMap((item) => {
       const button = document.createElement('button')
       button.dataset.item = item.id
       button.textContent = item.label
       button.addEventListener('click', () => {
         void connection.request('inbox.open', { module: item.module, id: item.id, ...(typeof item.project === 'number' ? { project: item.project } : {}) })
       })
-      return button
+      if (!item.adoptable) return [button]
+      /* An item no space names: "Adopt", the host's dialog (`dev/adopt.drive.mjs`). */
+      const adopt = document.createElement('button')
+      adopt.dataset.adopt = item.id
+      adopt.textContent = 'Adopt'
+      adopt.addEventListener('click', () => {
+        void connection.request('inbox.adoptWith', { module: item.module, id: item.id, ...(typeof item.project === 'number' ? { project: item.project } : {}) }).then((got) => {
+          document.body.dataset.adopted = JSON.stringify(got)
+        })
+      })
+      const line = document.createElement('span')
+      line.dataset.after = item.id
+      line.textContent = item.after?.said ?? ''
+      return [button, adopt, line]
     }),
   )
 }

@@ -335,6 +335,32 @@ export interface InboxWiringInputs {
   inboxAskRef: MutableRefObject<NonNullable<CanvasControls['inbox']>>
 }
 
+type Lines = ReadonlyMap<string, { said: string; undo: boolean }>
+const NO_LINES: Lines = new Map()
+/** Whether two readings of the items' lines say the same. */
+const sameLines = (a: Lines, b: Lines): boolean => a.size === b.size && [...a].every(([key, one]) => b.get(key)?.said === one.said && b.get(key)?.undo === one.undo)
+
+/**
+ * Each tracker item's line after its last adopt or untrack (protocol 2.88.0), or while an agent has it,
+ * read again with the Inbox. They are read after the record they belong to was told, so the Inbox
+ * modules are told again (`tell`) when a line differs; a page showed the one before otherwise.
+ */
+function useAfters(projectId: number | null, rev: number, tell: () => void): Lines {
+  const [afters, setAfters] = useState<Lines>(NO_LINES)
+  const tellRef = useRef(tell)
+  tellRef.current = tell
+  useEffect(() => {
+    if (projectId === null) return
+    let live = true
+    void fetchAfters(projectId).then((got) => live && setAfters((was) => (sameLines(was, got) ? was : got)))
+    return () => {
+      live = false
+    }
+  }, [projectId, rev])
+  useEffect(() => tellRef.current(), [afters])
+  return afters
+}
+
 /** Next, the bar's count, the messages' mutes, and the Inbox a module's page is answered. */
 export function useInboxWiring({
   inbox,
@@ -589,25 +615,15 @@ export function useInboxWiring({
    * 2.79.0): from what this page holds, through the page's own routes. See `host/inboxDoor.ts`.
    */
   const inboxDoorRef = useRef<InboxDoor | null>(null)
-  /* Each tracker item's line after its last adopt or untrack (protocol 2.88.0), read again with the Inbox. */
-  const [afters, setAfters] = useState<ReadonlyMap<string, { said: string; undo: boolean }>>(new Map())
-  useEffect(() => {
-    if (projectId === null) return
-    let live = true
-    void fetchAfters(projectId).then((got) => live && setAfters(got))
-    return () => {
-      live = false
-    }
-  }, [projectId, inbox.rev])
+  const afters = useAfters(projectId, inbox.rev, () => {
+    for (const id of inboxModulesRef.current) presses.inbox(id, { kind: 'changed', rev: inboxRevRef.current })
+  })
   /* The adoption dialog with the person's agent for Kehikot's own tasks, when one is open. */
   const [adopting, setAdopting] = useState<{ project: number; item: { module: string; id: string } } | null>(null)
-  /** What the adopt dialog closed on when an agent took the item: said for a few seconds. */
-  const [handedOff, setHandedOff] = useState<string | null>(null)
-  useEffect(() => {
-    if (handedOff === null) return
-    const timer = window.setTimeout(() => setHandedOff(null), 6000)
-    return () => window.clearTimeout(timer)
-  }, [handedOff])
+  /** Moves when any project's record does: what the dialog of an adoption reads again on. */
+  const adoptionNews = `${inbox.rev}|${othersRev}`
+  /** The open kehikko's key, for the open project alone: another project's item is adopted on a kehikko of its own. */
+  const keyHere = (project: number | null): string | null => (project === projectId ? (open?.key ?? null) : null)
   inboxDoorRef.current = {
     entries: () => inbox.open,
     elsewhere: () => inbox.others,
@@ -638,14 +654,15 @@ export function useInboxWiring({
     adopting: {
       afters: (inProject) => (inProject === undefined || inProject === projectId ? afters : (aftersElsewhere[inProject] ?? new Map())),
       /* The kehikko the person is on names the agent that would do the task: in this project only. */
-      adoption: (key, inProject) => fetchAdoption(inProject ?? projectId ?? 0, key, (inProject ?? projectId) === projectId ? (open?.key ?? null) : null),
-      adopt: (key, epic, parts, inProject) => postAdopt(inProject ?? projectId ?? 0, key, epic, parts, open?.key ?? null),
+      adoption: (key, inProject) => fetchAdoption(inProject ?? projectId ?? 0, key, keyHere(inProject ?? projectId)),
+      /* In another project, a kehikko of that project: never the key of the one open here. */
+      adopt: (key, epic, parts, inProject) => postAdopt(inProject ?? projectId ?? 0, key, epic, parts, keyHere(inProject ?? projectId)),
       adoptWith: async (key, inProject) => {
         const at = inProject ?? projectId
         if (at === null) return 'no-agent'
         /* Never a dead end (`adoptWithStep`): the agent's dialog, the choice of agent in it, the update
            the agent module needs, or the module list to add one. */
-        const got = await fetchAdoption(at, key, at === projectId ? (open?.key ?? null) : null, { fresh: true })
+        const got = await fetchAdoption(at, key, keyHere(at), { fresh: true })
         /* The host's server did not answer: say so in its words, not as "no agent". */
         if (got.outcome === 'declined' && got.why) return { why: got.why }
         const step = adoptWithStep(got)
@@ -665,5 +682,5 @@ export function useInboxWiring({
     return answerInbox(method, params, pressed, door, told)
   }
 
-  return { spaceActivity, inboxCount, messagesMuted, muteMessages, adopting, setAdopting, handedOff, setHandedOff }
+  return { spaceActivity, inboxCount, messagesMuted, muteMessages, adopting, setAdopting, adoptionNews }
 }

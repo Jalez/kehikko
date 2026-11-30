@@ -1,5 +1,7 @@
 import type { InboxAdoptResult, InboxAdoptionResult } from 'kehikot-module-protocol'
 
+import type { AdoptTask, AdoptionExtras } from '../shared/adoption.ts'
+
 /**
  * The page's side of adopting a tracker item no epic names (protocol 2.88.0): the server's routes
  * (`server/agents/adoptRoutes.ts`), every one the page's alone. The person's press is checked before any of
@@ -8,9 +10,19 @@ import type { InboxAdoptResult, InboxAdoptionResult } from 'kehikot-module-proto
 
 type Key = { module: string; id: string }
 
+/** What the host says of one item's adoption: what a module is told of it, and what this page alone is. */
+export type AdoptionRead = InboxAdoptionResult & AdoptionExtras
+
+/** Where the person stands in a project: the place a conversation started for them is filed at. */
+export interface StandingAt {
+  epic: string | null
+  parts: readonly string[]
+  space?: readonly string[]
+}
+
 /**
  * How long the page waits for one of these routes. None of them waits on a module for longer than a
- * few seconds (`AGENT_START_MS` in `server/agents/agentSession.ts`, `ADOPTION_LIMITS` in `server/agents/adoption.ts`),
+ * few seconds (`ANSWER_WITHIN_MS` in `server/agents/adoptTasks.ts`, `ADOPTION_LIMITS` in `server/agents/adoption.ts`),
  * and a module's page that asked through the host gives up after 12 s, so the page gives up before
  * that and says why.
  */
@@ -64,7 +76,7 @@ export async function fetchAfters(project: number): Promise<Map<string, { said: 
  * when something the page hears changes it (`forgetAdoptions`), so the rest are answered from here
  * (Jalez/kehikko#384). A failed ask is not kept.
  */
-const adoptions = new Map<string, Promise<InboxAdoptionResult>>()
+const adoptions = new Map<string, Promise<AdoptionRead>>()
 
 /** Who hears that what an item offers may have changed: the page, which tells the Inbox modules on the kehikko. */
 const forgotten = new Set<() => void>()
@@ -89,11 +101,11 @@ export function forgetAdoptions({ tell = true }: { tell?: boolean } = {}): void 
  * What to offer for one item; `kehikko` (its key) is the one the person is on, whose agent would do
  * the task. Kept until `forgetAdoptions`; `fresh` asks again, for a person's press.
  */
-export function fetchAdoption(project: number, key: Key, kehikko: string | null = null, { fresh = false }: { fresh?: boolean } = {}): Promise<InboxAdoptionResult> {
+export function fetchAdoption(project: number, key: Key, kehikko: string | null = null, { fresh = false }: { fresh?: boolean } = {}): Promise<AdoptionRead> {
   const id = `${project}\u0000${key.module}\u0000${key.id}\u0000${kehikko ?? ''}`
   const kept = fresh ? undefined : adoptions.get(id)
   if (kept) return kept
-  const asking: Promise<InboxAdoptionResult> = askAdoption(project, key, kehikko).then((got) => {
+  const asking: Promise<AdoptionRead> = askAdoption(project, key, kehikko).then((got) => {
     if (!got.ok && adoptions.get(id) === asking) adoptions.delete(id)
     return got.adoption
   })
@@ -101,9 +113,9 @@ export function fetchAdoption(project: number, key: Key, kehikko: string | null 
   return asking
 }
 
-async function askAdoption(project: number, key: Key, kehikko: string | null): Promise<{ ok: boolean; adoption: InboxAdoptionResult }> {
+async function askAdoption(project: number, key: Key, kehikko: string | null): Promise<{ ok: boolean; adoption: AdoptionRead }> {
   const at = kehikko ? `&kehikko=${encodeURIComponent(kehikko)}` : ''
-  const got = await asked<{ adoption?: InboxAdoptionResult }>(
+  const got = await asked<{ adoption?: AdoptionRead }>(
     `/host/inbox/adoption?project=${project}&module=${encodeURIComponent(key.module)}&id=${encodeURIComponent(key.id)}${at}`,
   )
   if (got.ok && got.body.adoption) return { ok: true, adoption: got.body.adoption }
@@ -143,27 +155,20 @@ export async function postUndo(project: number, key: Key): Promise<Done> {
   return got?.result ?? { outcome: 'declined', changed: 0, why: NO_ANSWER }
 }
 
-export type TaskStarted = { ok: true; module: string; name: string; session: string; pending: boolean } | { ok: false; why: string; noAgent?: true }
-
-/** How the host says a start went (`TaskState` in `server/agents/adoption.ts`). */
-type TaskState = { state: 'started'; module: string; name: string; session: string; pending?: boolean } | { state: 'failed'; why: string; noAgent?: true }
-
 /**
  * Start a new session of `agent` (or, null, the kehikko's own agent) on the item, with the host's
- * short prompt (`adoptPrompt`). One call; the answer is the session, or why not in words.
+ * short prompt (`adoptPrompt`), filed where the person stands. The answer is how far it got; every
+ * failure is a `failed` task, in words.
  */
-export async function postTask(project: number, key: Key, kehikko: string | null = null, agent: string | null = null): Promise<TaskStarted> {
-  const got = await asked<{ result?: TaskState }>('/host/inbox/task', {
+export async function postTask(project: number, key: Key, kehikko: string | null, agent: { module: string; name: string } | null = null, from: StandingAt = { epic: null, parts: [] }): Promise<AdoptTask> {
+  const got = await asked<{ result?: AdoptTask }>('/host/inbox/task', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ project, ...key, kehikko, ...(agent ? { agent } : {}) }),
+    body: JSON.stringify({ project, ...key, kehikko, from, ...(agent ? { agent: agent.module } : {}) }),
   })
   forgetAdoptions()
-  if (!got.ok) return { ok: false, why: got.why }
-  const state = got.body.result
-  if (state?.state === 'started') return { ok: true, module: state.module, name: state.name, session: state.session, pending: state.pending === true }
-  if (state?.state === 'failed') return { ok: false, why: state.why, ...(state.noAgent ? { noAgent: true as const } : {}) }
-  return { ok: false, why: NO_ANSWER }
+  if (got.ok && got.body.result?.phase) return got.body.result
+  return { module: agent?.module ?? '', name: agent?.name ?? '', phase: 'failed', view: null, why: got.ok ? NO_ANSWER : got.why, where: null }
 }
 
 export async function fetchUntracked(project: number): Promise<{ id: string; ref: string; title: string; at: number }[]> {

@@ -67,6 +67,9 @@ export function ensureKnown(db: Database): void {
      pages (`reacts: ['address']`) and is still starting is where an address waits, not a reason to
      tell the person that nothing shows pages. It is what the module IS, as the name is. */
   if (!has.has('reacts')) db.exec('alter table known_modules add column reacts text')
+  /* The names of the services its manifest provided (`agent.tasks`), null for never seen. What the module IS,
+     for one reason: an agent module that is not running can still be handed a task, once it is started. */
+  if (!has.has('services')) db.exec('alter table known_modules add column services text')
   db.exec(`
     create table if not exists known_doors (
       id        text primary key,
@@ -88,6 +91,8 @@ export interface Known {
   icon: string | null
   /** The context kinds its manifest said it reacts to, or null when it was never seen answering. */
   reacts: string[] | null
+  /** The names of the services its manifest provided, or null when it was never seen answering. */
+  services: string[] | null
 }
 
 /**
@@ -101,15 +106,15 @@ export function remember(
   db: Database,
   id: string,
   name: string,
-  about: { summary?: string; tags?: readonly string[]; icon?: string | null; reacts?: readonly string[] } = {},
+  about: { summary?: string; tags?: readonly string[]; icon?: string | null; reacts?: readonly string[]; services?: readonly string[] } = {},
   now = Date.now(),
 ): void {
   if (!id || !name) return
   db.query(
-    `insert into known_modules (id, name, summary, tags, icon, reacts, seen) values (?, ?, ?, ?, ?, ?, ?)
+    `insert into known_modules (id, name, summary, tags, icon, reacts, services, seen) values (?, ?, ?, ?, ?, ?, ?, ?)
      on conflict(id) do update set name = excluded.name, summary = excluded.summary, tags = excluded.tags, icon = excluded.icon,
-       reacts = coalesce(excluded.reacts, known_modules.reacts), seen = excluded.seen`,
-  ).run(id, name, about.summary ?? '', JSON.stringify(about.tags ?? []), about.icon ?? null, about.reacts ? JSON.stringify(about.reacts) : null, now)
+       reacts = coalesce(excluded.reacts, known_modules.reacts), services = coalesce(excluded.services, known_modules.services), seen = excluded.seen`,
+  ).run(id, name, about.summary ?? '', JSON.stringify(about.tags ?? []), about.icon ?? null, about.reacts ? JSON.stringify(about.reacts) : null, about.services ? JSON.stringify(about.services) : null, now)
 }
 
 /**
@@ -170,14 +175,14 @@ export function settle(
 /** Everything the host has been told, by module id. */
 export function known(db: Database): Map<string, Known> {
   const rows = db
-    .query<{ id: string; name: string; summary: string; tags: string; icon: string | null; reacts: string | null }, []>(
-      'select id, name, summary, tags, icon, reacts from known_modules',
+    .query<{ id: string; name: string; summary: string; tags: string; icon: string | null; reacts: string | null; services: string | null }, []>(
+      'select id, name, summary, tags, icon, reacts, services from known_modules',
     )
     .all()
   return new Map(
     rows.map((row) => [
       row.id,
-      { name: row.name, summary: row.summary, tags: tagsIn(row.tags), icon: row.icon ?? null, reacts: row.reacts === null ? null : tagsIn(row.reacts) },
+      { name: row.name, summary: row.summary, tags: tagsIn(row.tags), icon: row.icon ?? null, reacts: row.reacts === null ? null : tagsIn(row.reacts), services: row.services === null ? null : tagsIn(row.services) },
     ]),
   )
 }

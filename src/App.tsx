@@ -55,7 +55,7 @@ import { navigatesOf, type ShowingManifest } from 'kehikot-module-protocol'
 import { NO_ADDRESSES, accepted, addressOn, noteReacts, SHOWS_PAGES, type Addresses, type Offer } from '@/shared/address.ts'
 import { AddressOffer } from './canvas/AddressOffer.tsx'
 import { openExternal } from './host/releaseNotes.ts'
-import { AdoptDialog } from './canvas/AdoptDialog.tsx'
+import { Adopting, standingAt } from './app/Adopting.tsx'
 import { kehikkoOnWire, toWireContext, type Subject } from './host/context.ts'
 import { receiverContext, type ContextFacts } from './host/connectionContext.ts'
 import { connectionsOf, delivered, sidesOf, type ConnectionModule } from './shared/connections.ts'
@@ -77,7 +77,6 @@ import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './shared/trackerNoti
 import { fetchRegistry, newerReading, type PinView, type Presence, type RegistryView } from './host/registry.ts'
 import { setRegisteredIcons } from './canvas/ModuleIcon.tsx'
 import { isNotAnswering, notAnswering } from './host/reachable.ts'
-import { shownFor } from './host/agentHandoff.ts'
 import { arranged as settledOn, drawnWidth, mostFor, mostUp, pressed, tiledTo } from './shared/columns.ts'
 import { FooterStore, useFooted } from './host/footerStore.ts'
 import { Reveals } from './host/reveal.ts'
@@ -2416,7 +2415,7 @@ export function App() {
   }, [projectId, held])
   /* "Next that needs me", the bar's count, "Messages to agents" and the Inbox a module's page is
      answered: see `useInboxWiring` in `app/useInboxWiring.ts`. */
-  const { spaceActivity, inboxCount, messagesMuted, muteMessages, adopting, setAdopting, handedOff, setHandedOff } = useInboxWiring({
+  const { spaceActivity, inboxCount, messagesMuted, muteMessages, adopting, setAdopting, adoptionNews } = useInboxWiring({
     inbox,
     registry,
     open,
@@ -2905,31 +2904,21 @@ export function App() {
 
       {/* A module asked to show a page and nothing here shows pages: the person
           chooses. Nothing is opened before a press. See `AddressOffer.tsx`. */}
-      {adopting ? (
-        <AdoptDialog
-          project={adopting.project}
-          item={adopting.item}
-          kehikko={adopting.project === projectId ? (open?.key ?? null) : null}
-          kehikkoId={adopting.project === projectId ? openId : null}
-          /* Hand it to the agent (`agentHandoff.ts`): its container on this kehikko and open, then in view and focused. */
-          showAgent={(module) => {
-            if (adopting.project !== projectId) return
-            const placements = shownFor(open?.placements ?? [], module)
-            if (placements) change({ placements })
-          }}
-          onStarted={(module, said) => {
-            setHandedOff(said)
-            showLanded([module])
-            focusContainer(module)
-          }}
-          onClose={() => setAdopting(null)}
-        />
-      ) : null}
-      {handedOff ? (
-        <div role="status" className="text-muted-foreground pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center text-xs" data-adopt-handed="">
-          <span className="bg-background/90 rounded-full border px-2 py-0.5">{handedOff}</span>
-        </div>
-      ) : null}
+      <Adopting
+        adopting={adopting}
+        projectId={projectId}
+        open={open ?? null}
+        from={standingAt(about, spaceNow)}
+        news={adoptionNews}
+        registry={registry}
+        theme={theme}
+        onPlacements={(placements) => change({ placements })}
+        onShown={(module) => {
+          showLanded([module])
+          focusContainer(module)
+        }}
+        onClose={() => setAdopting(null)}
+      />
       <AddressOffer
         offer={offer !== null && offer.kehikko === openId ? offer : null}
         askerName={offer?.by === TRACKER_NOTICES_MODULE ? TRACKER_NOTICES_BY : (registry?.presences.find((one) => one.id === offer?.by)?.name ?? offer?.by ?? '')}

@@ -1972,11 +1972,17 @@
   held to `findMs`, once per item for `freshMs` (`ADOPTION_LIMITS`). A module's page gives
   up after 12 s and the server closes an unanswered GET after 30 s, and the page
   then said only "Kehikot did not answer".
-- `POST /host/inbox/task` is one call (`startTask`) to the agent module, held to
-  `AGENT_START_MS` (`server/agents/agentSession.ts`, under the page's own wait):
-  no finder is asked and nothing runs in the background. Every failure names the
-  agent and says why, in words. Never add another module round trip to the path
-  of a page's call.
+- `POST /host/inbox/task` (`startTask`, `server/agents/adoptTasks.ts`) starts the agent's
+  session once per item and answers within `ANSWER_WITHIN_MS` with how far it got; no
+  finder is asked. What becomes of it (the module brought up, `tasks.report`) is told as
+  news: `inbox.touched` moves the revision, so every page reads again. News told with a
+  revision that did not move is ignored by every page. Every failure names the agent and
+  says why, in words. Never add another module round trip to the path of a page's call.
+- A session started for the person is filed at THEIR place (`startAgentSession`'s `place`),
+  never at none: one at no kehikko is in no container's list.
+- The dialog (`AdoptDialog.tsx`) closes on the person's close and on an adoption, nothing
+  else, and starting moves, lights and focuses nothing. `dev/adopt.drive.mjs` presses it
+  all on a scratch host.
 
 ## A kehikko from another project
 
