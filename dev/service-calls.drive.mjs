@@ -169,7 +169,9 @@ async function drive(kind) {
   await dialog.waitFor({ state: 'detached', timeout: CEILING })
   expect((await seen('kehikot.helper')).length === before, `${kind}: Escape starts nothing`)
 
-  /* 3. Started by the keyboard, and opened. */
+  /* 3. Started by the keyboard, and opened. Once the press that closed the dialog is no activation any more:
+     a press into a frame that has the keyboard already is not one the host sees (`ServiceCallDoor`). */
+  await sleep(6500)
   await press()
   await until(async () => dialog.locator('[data-start-go]').isEnabled())
   for (let i = 0; i < 12 && !(await page.evaluate(() => document.activeElement?.hasAttribute('data-start-go'))); i += 1) await page.keyboard.press('Tab')
