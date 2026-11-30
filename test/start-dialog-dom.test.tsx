@@ -170,6 +170,9 @@ test('Start sends what was shown, says how far it got, and reads it again on new
   expect(seen[0]).toEqual({ path: '/host/service-calls/start', body: { ...asking().call, from: { epic: 'methods', parts: [] }, agent: 'stand.one', again: false } })
   expect(get('[role="status"]')!.textContent).toBe('One is starting it.')
   expect(get('[data-start-go]')).toBeNull()
+  /* In view whatever was scrolled, and where the keyboard is now that Start is gone. */
+  expect(get('[data-modal-body]')!.contains(get('[role="status"]'))).toBe(false)
+  expect(document.activeElement).toBe(get('[role="status"]'))
   const reads = () => seen.filter((one) => one.path === '/host/service-calls/start' && typeof one.body === 'string').length
   const before = reads()
   now = state({ phase: 'started', session: 'c-1' })

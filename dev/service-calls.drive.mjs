@@ -137,6 +137,7 @@ async function drive(kind) {
   expect((await dialog.locator('[data-start-brief] *').count()) === 0, `${kind}: none of it is markup`)
   expect(await page.evaluate(() => Boolean(document.activeElement?.hasAttribute('data-start-brief'))), `${kind}: the focus is on the text, not on Start`)
   expect(await until(async () => (await asked()) === 'asked'), `${kind}: the module is told that the person was asked`)
+  expect(await dialog.locator('[data-modal-body]').evaluate((node) => node.scrollTop === 0), `${kind}: and who asks and where it works are in view`)
   await shot('1-dialog')
   for (const [width, height] of [
     [900, 700],
@@ -174,6 +175,14 @@ async function drive(kind) {
   await dialog.locator('[data-start-state="starting"], [data-start-state="started"]').first().waitFor({ timeout: CEILING })
   await shot('3-starting')
   await dialog.locator('[data-start-state="started"]').waitFor({ timeout: CEILING })
+  expect(
+    await dialog.evaluate((node) => {
+      const said = node.querySelector('[data-start-state]').getBoundingClientRect()
+      const box = node.getBoundingClientRect()
+      return said.height > 0 && said.top >= box.top && said.bottom <= box.bottom && node.contains(document.activeElement)
+    }),
+    `${kind}: what became of it is in view, and the keyboard stayed in the dialog`,
+  )
   await shot('4-started')
   const given = (await seen('kehikot.helper')).slice(before)
   expect(given.length === 1, `${kind}: one conversation was started (${given.length})`)

@@ -129,10 +129,9 @@ export function StartDialog({ asking, kept, news, onOpen, onClose, armedAfter = 
 
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <ModalContent data-start-dialog="" className="sm:max-w-2xl">
+      <ModalContent data-start-dialog="" className="sm:max-w-2xl" onOpenAutoFocus={onText}>
         <ModalHeader title={START_DIALOG.title} titleClassName="text-base" description={`${offer.from.name} asks Kehikot to start a conversation with an agent.`} descriptionClassName="text-sm" />
         <ModalBody>
-          {state ? <Outcome state={state} had={offer.had !== null && state.id === offer.had.id} /> : null}
           {!agent && !state ? <NoAgent update={offer.update} /> : null}
           {choosing && state === null ? (
             <AgentPick
@@ -149,6 +148,7 @@ export function StartDialog({ asking, kept, news, onOpen, onClose, armedAfter = 
           <About offer={offer} agent={state?.agent ?? agent} kept={kept} />
           <Brief offer={offer} />
         </ModalBody>
+        {state ? <Outcome state={state} had={offer.had !== null && state.id === offer.had.id} /> : null}
         <ModalFooter>
           <Button variant="ghost" size="sm" onClick={close} data-start-cancel="">
             {state === null && agent ? START_DIALOG.cancel : START_DIALOG.close}
@@ -175,10 +175,23 @@ export function StartDialog({ asking, kept, news, onOpen, onClose, armedAfter = 
   )
 }
 
-/** How far it got; said to a reader as it changes. */
+/** The focus, as the dialog opens: the text or the first cube, and never so that who asks and where it works scroll away above it. */
+function onText(event: Event): void {
+  const dialog = event.currentTarget as HTMLElement | null
+  const first = dialog?.querySelector<HTMLElement>('[data-agent-pick] [role="radio"][tabindex="0"]') ?? dialog?.querySelector<HTMLElement>('[data-start-brief]')
+  if (!first) return
+  event.preventDefault()
+  first.focus({ preventScroll: true })
+}
+
+/** How far it got, always in view over the buttons; said to a reader as it changes, and focused once Start, which had the focus, is gone. */
 function Outcome({ state, had }: { state: StartState; had: boolean }) {
+  const line = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!had) line.current?.focus()
+  }, [])
   return (
-    <div role="status" data-start-state={state.phase} className="bg-muted/40 rounded-md border px-3 py-2 text-sm [overflow-wrap:anywhere]">
+    <div ref={line} tabIndex={-1} role="status" data-start-state={state.phase} className="bg-muted/40 max-h-32 shrink-0 overflow-y-auto border-t px-4 py-2 text-sm [overflow-wrap:anywhere] outline-hidden sm:px-5">
       {had ? <p className="text-muted-foreground mb-1 text-xs">{START_DIALOG.had}</p> : null}
       <p>{startSaid(state)}</p>
     </div>
