@@ -178,7 +178,21 @@ try {
     if (!frame) throw new Error(`no module's page is framed at "${src}" (frames: ${page.frames().map((one) => one.url()).join(', ')})`)
     const field = frame.locator('#field')
     await field.waitFor({ state: 'visible', timeout: 10000 })
-    const box = await field.boundingBox()
+    /* Until the page is what a press there would reach: greeted, still, and on top. */
+    const ready = async () => {
+      if ((await frame.locator('#greeted').innerText()) !== 'greeted') return null
+      const at = await field.boundingBox()
+      const top = at && (await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName ?? 'nothing', [at.x + 10, at.y + at.height / 2]))
+      return top === 'IFRAME' ? at : null
+    }
+    let box = null
+    for (const until = Date.now() + 20000; Date.now() < until; ) {
+      const was = box
+      box = await ready()
+      if (box && was && box.x === was.x && box.y === was.y) break
+      await page.waitForTimeout(100)
+    }
+    if (!box) throw new Error('no module’s page could be pressed in 20 s')
     await page.mouse.click(box.x + 10, box.y + box.height / 2)
     const first = 'typing in a module, '
     const second = 'and the notice arrives meanwhile'

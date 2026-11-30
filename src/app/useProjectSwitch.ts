@@ -417,6 +417,11 @@ export function useProjectSwitch({
   return { placeNow, goPlace, gotoHere, agentArrival, origin, leaveMark, shownJumpMark, shownJumpGone, jumpBack, setJumpMark, takeOfferRef }
 }
 
+/** Whether a move into this project is still to be carried on there, once its epics are read: what a switch waits for (`useCalmSwitch`). */
+export function arrivalPending(project: number | null, ...arrivals: readonly { readonly current: { project: number } | null }[]): boolean {
+  return arrivals.some(({ current }) => current !== null && current.project === project)
+}
+
 /**
  * An agent's jump into another project, carried on once that project's epics
  * are read there: the same rule as the page's other arrivals (`goElsewhere`,

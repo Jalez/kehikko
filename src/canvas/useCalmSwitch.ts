@@ -39,9 +39,17 @@ import {
  */
 export function useCalmSwitch({
   ready,
+  waits,
   framings,
 }: {
   ready: boolean
+  /**
+   * Whether the kehikko arriving is still being decided: a move into another project whose space there
+   * is picked once that project's epics are read. Asked on every frame; while it says so nothing
+   * settles, and the cap runs all the same, as for `ready`. Shown before, the pick was a second switch
+   * in the middle of the first: the pages, half faded, were put in their new places at once.
+   */
+  waits?: () => boolean
   /** The pages as the page would draw them now, to know where each was seen when a switch begins. */
   framings: readonly Framing[]
 }): {
@@ -101,6 +109,8 @@ export function useCalmSwitch({
   framingsRef.current = framings
   const readyRef = useRef(ready)
   readyRef.current = ready
+  const waitsRef = useRef(waits)
+  waitsRef.current = waits
   const waiting = useRef<Array<() => void>>([])
 
   const incomingRef = useCallback((element: HTMLElement | null) => {
@@ -149,7 +159,7 @@ export function useCalmSwitch({
     let frame = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     const tick = () => {
-      const layout = readyRef.current ? (layoutOf(incoming.current) ?? '') : null
+      const layout = readyRef.current && !waitsRef.current?.() ? (layoutOf(incoming.current) ?? '') : null
       const next = step(stateRef.current, now(), layout, timing)
       move(next)
       /* A new phase is a new run of this effect, which schedules its own. */

@@ -16,7 +16,7 @@ import type { Presence, RegistryView } from '../src/host/registry.ts'
  */
 
 const inChild = process.env.MODULE_MENU_ROWS_DOM === '1'
-const TESTS = 12
+const TESTS = 13
 
 const LONG = 'Your standing lists for every change, kept per epic. Agents answer each line as they work, and you see what is owed.'
 
@@ -213,6 +213,25 @@ describe('a row', () => {
     expect(name.className).not.toContain('truncate')
     /* Its short badges share the line too: the scope chip and the Deprecated one are in one group. */
     expect(badges.children.length).toBeGreaterThanOrEqual(1)
+  })
+
+  test('Add to this kehikko leaves the keyboard on the row: the button pressed is gone once the module is placed', async () => {
+    await render()
+    await act(async () => toggle('me.beta').click())
+    const add = row('me.beta').querySelector<HTMLButtonElement>('[data-row-primary]')!
+    expect(add.textContent).toBe('Add to this kehikko')
+    add.focus()
+    placed.length = 0
+    let at: Element | null = null
+    const push = placed.push.bind(placed)
+    placed.push = (id: string) => ((at = document.activeElement), push(id))
+    await act(async () => add.click())
+    placed.push = push
+    expect(placed).toEqual(['me.beta'])
+    placed.length = 0
+    /* Moved before the button goes, so it never falls to the page. */
+    expect(at as Element | null).toBe(toggle('me.beta'))
+    expect(document.activeElement).toBe(toggle('me.beta'))
   })
 
   test('the dot says in words what it means, and its shape is not colour alone', async () => {

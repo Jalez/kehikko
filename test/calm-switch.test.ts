@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { Window } from 'happy-dom'
 
+import { arrivalPending } from '@/app/useProjectSwitch.ts'
 import type { Framing } from '@/host/framing.ts'
 import { arranged, FOLDED_ROWS, type Wished } from '@/shared/columns.ts'
 import { CANVAS_ROWS } from '@/shared/fit.ts'
@@ -233,7 +234,7 @@ describe('what each layer looks like', () => {
     /* Their fade ends before the phase that moves them begins. */
     expect(look.pages.ms).toBeLessThan(TIMING.leaveMs)
     const arriving = looks({ ...leaving, phase: 'arriving' })
-    expect(arriving.pages).toMatchObject({ opacity: 1, ms: TIMING.arriveMs })
+    expect(arriving.pages).toMatchObject({ opacity: 1, ms: TIMING.arriveMs, fromNothing: true })
     /* The pages arriving take input: never a filter on them, not even blur(0). */
     expect(arriving.pages.blur).toBeUndefined()
     expect(looks({ ...leaving, phase: 'shown' })).toMatchObject({
@@ -269,6 +270,10 @@ describe('what each layer looks like', () => {
     expect(rest).toEqual({ opacity: 1, transition: 'none' })
     expect('filter' in rest || 'willChange' in rest).toBe(false)
     const arriving = layerStyle(looks({ ...ask(shown(0), 0, true), phase: 'arriving', since: 0 }).pages)
+    /* From nothing, however far the fade out had been PAINTED when its time was up: a transition starts from
+       there, and the pages were drawn in their new places as visible as they still were. */
+    expect(arriving).toEqual({ opacity: 1, transition: 'none', animation: `pages-arrive ${TIMING.arriveMs}ms ease-out both` })
+    expect(readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')).toMatch(/@keyframes pages-arrive \{\s*from \{ opacity: 0; \}\s*\}/)
     expect('filter' in arriving).toBe(false)
   })
 
@@ -435,6 +440,14 @@ describe('an epic switch is a switch', () => {
     expect(movesEpic(on, { epic: 'methods' })).toBe(false)
     expect(movesEpic(on, { parts: ['a'] })).toBe(false)
     expect(movesEpic(on, { selection: ['a', 'b'] })).toBe(false)
+  })
+
+  test('a move into another project is one switch: the page waits for each kind of arrival in the project it shows', () => {
+    const at = (project: number) => ({ current: { project } })
+    expect(arrivalPending(2, { current: null }, at(2), { current: null })).toBe(true)
+    expect(arrivalPending(2, at(1), { current: null })).toBe(false)
+    expect(arrivalPending(null, { current: null })).toBe(false)
+    expect(readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')).toContain('waits: () => arrivalPending(projectRef.current, jumping, agentArrival, goElsewhere),')
   })
 
   test('the page calls the switch before it changes the epic, and holds the pages’ context only while they are held', () => {

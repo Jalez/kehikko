@@ -104,7 +104,7 @@ import { useInboxArrival, useInboxRecord, useInboxWiring } from './app/useInboxW
 import { useCanvasControls } from './app/useCanvasControls.ts'
 import { useHeaderPosting, useHeaderPresses } from './app/useHeaders.ts'
 import { useProjectActions } from './app/useProjectActions.ts'
-import { useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
+import { arrivalPending, useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
 
 /**
  * The canvas.
@@ -2549,9 +2549,16 @@ export function App() {
    * stays on screen, still, while the next is drawn out of sight at its final
    * size, and the two cross once it has settled. See `host/switching.ts` for
    * what moved before, and `canvas/useCalmSwitch.ts` for how. Ready once the
-   * canvas has a width — before that there is nothing to draw a grid in.
+   * canvas has a width — before that there is nothing to draw a grid in. A move
+   * into another project is one switch: it waits for what it goes to there (a
+   * module's `view.goto`, an agent's jump, an item of the Inbox), as long as
+   * the cap lets it.
    */
-  const calm = useCalmSwitch({ ready: width !== null, framings })
+  const calm = useCalmSwitch({
+    ready: width !== null,
+    waits: () => arrivalPending(projectRef.current, jumping, agentArrival, goElsewhere),
+    framings,
+  })
   leavingRef.current = calm.leaving
   whenShownRef.current = calm.whenShown
   /* While a switch holds them, the pages that were seen stay where they were

@@ -708,7 +708,17 @@ function ModuleRow({
       <div data-row-actions="" className="flex flex-wrap items-center gap-1.5">
         {placed ? null : (
           <Hint label="put it on this kehikko" side="bottom">
-            <Button variant="secondary" size="sm" className="h-6 px-2 text-xs" data-row-primary="" onClick={onPlace}>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="h-6 px-2 text-xs"
+              data-row-primary=""
+              onClick={(event) => {
+                /* Placed, the row has no such button: the keyboard goes to the row's name, not to the page. */
+                event.currentTarget.closest('[data-module-row]')?.querySelector<HTMLElement>('[data-module-row-toggle]')?.focus({ preventScroll: true })
+                onPlace()
+              }}
+            >
               Add to this kehikko
             </Button>
           </Hint>
