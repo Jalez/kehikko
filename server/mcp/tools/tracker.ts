@@ -187,11 +187,16 @@ async function readTrackerAt(
     }
     refreshed =`Refreshed: ${result.outcome}${result.why ? ` — ${result.why.replace(/\.$/, '')}` : ''}.\n`
   }
-  /* An agent's question starts no read: not even of the one ref whose text it asks (`Trackers.get`). */
+  /* An agent's question starts no read, but of the one item whose text it asks and the reading does not hold (`Trackers.readOne`). */
+  const one = text && 'refs' in scope && scope.refs?.length === 1 ? scope.refs[0]! : null
+  const readNow = one !== null && door.trackers.readOne ? await door.trackers.readOne(project.path, one) : null
+  if (readNow && !projectById(door.db, project.id)) {
+    return { text: `${project.name} is no longer on the project list, so there is no tracker reading for it.`, failed: true }
+  }
   const reading = door.trackers.get(project.path, scope, text ? 'detail' : 'summary', 'agent')
   if ('refused' in reading) return { text: reading.refused, failed: true }
   if (asksNew) return readNew(asksNew, door, project, reading, refreshed, now)
-  if (text) return readText(reading, refreshed)
+  if (text) return readText(reading, refreshed, readNow)
   const sources = reading.sources
     .map((s) => `${s.tracker} ${s.host}/${s.repo}${s.default ? ' (default)' : ''}: ${s.error ? `FAILED — ${s.error}` : s.at ? `read ${s.at}` : 'never read'}`)
     .join('\n')

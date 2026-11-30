@@ -54,8 +54,8 @@ export function planRead(sources: readonly Source[], refs: readonly string[], wh
 
 /**
  * Who a read is for, which the project's mode lets through or not (`Trackers.refusal`): the
- * person's press of Refresh all or Check, the schedule's tick, the one item somebody has open
- * (`looking`, read in any mode but off, rate-limited in `Trackers.#look`), or a module's or an
+ * person's press of Refresh all or Check, the schedule's tick, the one item somebody has open or
+ * whose text an agent asks (`looking`, read in any mode but off, rate-limited in `Trackers.#look`), or a module's or an
  * agent's refresh, which no mode reads for.
  */
 export type ReadBy = 'press' | 'schedule' | 'asked' | 'looking'

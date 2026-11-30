@@ -212,8 +212,8 @@ const MODE_CHOICES: ReadonlyArray<{ mode: TrackerMode; said: string }> = [
 
 /** What each mode means, under the picker. */
 const MODE_ABOUT: Readonly<Record<TrackerMode, string>> = {
-  schedule: 'At the interval below while somebody is looking, and when you press Refresh all. An item you open is read then if it needs to be.',
-  manual: 'Only when you press Refresh all, or open an item that was not read yet. Otherwise modules are shown what was last read.',
+  schedule: 'At the interval below while somebody is looking, and when you press Refresh all. An item you open, or whose text an agent asks for, is read then if it needs to be.',
+  manual: 'Only when you press Refresh all, or when you open, or an agent asks the text of, an item that was not read yet. Otherwise modules are shown what was last read.',
   off: 'Never, not even on Refresh all. Modules are shown what was last read.',
 }
 

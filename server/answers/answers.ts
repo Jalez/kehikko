@@ -17,7 +17,7 @@ import { epicsIn, listEpics, readEpic, readLive, readParts, readStepsAnswer } fr
 import { marksOf } from '../projects/dispositions.ts'
 import { editIn, type PartsEdit } from '../../src/shared/parts.ts'
 import { hold } from '../../src/shared/grants.ts'
-import type { Scope } from '../trackers/reading.ts'
+import type { Scope, ReadOne } from '../trackers/reading.ts'
 import type { ReadBy } from '../trackers/readPlan.ts'
 import type { Edit, Edited } from '../trackers/edit.ts'
 import type { TrackerListing } from '../../src/shared/trackerSources.ts'
@@ -32,6 +32,8 @@ import type { TrafficDoor } from '../base/traffic.ts'
 export interface TrackerDoor {
   get(root: string, scope: Scope, detail: 'summary' | 'detail', asker?: 'agent'): TrackerReading | { refused: string }
   refresh(root: string, scope: Scope, by: ReadBy): Promise<TrackerRefreshResult>
+  /** The one item whose text an agent asked, read now if it is not held; see `Trackers.readOne`. Absent in a test's stand-in. */
+  readOne?(root: string, ref: string): Promise<ReadOne>
   /** `live.get`'s four bags for one epic, from the reading, or null when it holds nothing for it. */
   live(root: string, epic: string): Record<string, unknown> | null
   /** `tracker.columns`: the boards of the project's sources and their columns. Absent in a test's stand-in. */
