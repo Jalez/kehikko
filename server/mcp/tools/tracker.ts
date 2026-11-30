@@ -9,6 +9,8 @@ import type { Door } from '../door.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
 import { missingSaid } from '../words.ts'
+import { askedNew, NEW_PROPERTIES, readNew } from './trackerNew.ts'
+import { readText, TEXT_PROPERTY, TEXT_REFS } from './trackerText.ts'
 
 export const readTracker = kehikkoTool({
   name: 'read_tracker',
@@ -19,7 +21,8 @@ export const readTracker = kehikkoTool({
       + 'gh and glab. Name refs (e.g. "gh#41", "#2274", "!1848", "gh:owner/repo#12"), or a top-level space (epic, its older name), or neither for '
       + 'the whole project. Says when the reading is from and which sources failed. refresh: true reads the '
       + 'trackers again first and waits for it, which every module on the canvas then sees; leave it off to '
-      + 'answer from what was last read.',
+      + 'answer from what was last read. new: true lists only what is new since you last asked, one line each — the '
+      + 'cheap way to find what needs doing; text: true with refs reads what is written on the few you need.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -33,6 +36,8 @@ export const readTracker = kehikkoTool({
             'For a conversation that belongs to a space, where leaving out refs reads its top-level space: true '
             + 'reads the whole project instead.',
         },
+        ...NEW_PROPERTIES,
+        ...TEXT_PROPERTY,
       },
     },
   },
@@ -149,9 +154,12 @@ async function readTrackerAt(
     return { text: `kehikko ${canvas.id} (${canvas.name}) is in no project, so there is no tracker reading for it. Pass project (a project’s folder, name or id) to act on any project this host knows.`, failed: true }
   }
   if (project.missing) return { text: missingSaid(project), failed: true }
+  const now = door.now?.() ?? Date.now()
+  const asksNew = args.new === true ? askedNew(args, now) : null
+  if (asksNew && !asksNew.ok) return { text: asksNew.why, failed: true }
   /* A conversation that belongs to an epic of this project reads that epic unless it asks for more. */
   const here = door.here && door.here.project.id === project.id && door.here.epic ? door.here : null
-  const ownEpic = args.refs === undefined && args.epic === undefined && args.whole !== true && here ? here.epic : null
+  const ownEpic = !asksNew && args.refs === undefined && args.epic === undefined && args.whole !== true && here ? here.epic : null
   const asked = methodParams['tracker.get'].safeParse(
     args.refs !== undefined ? { refs: args.refs } : args.epic !== undefined ? { epic: args.epic } : ownEpic ? { epic: ownEpic } : { project: true },
   )
@@ -164,6 +172,10 @@ async function readTrackerAt(
     : asked.data.epic
       ? { epic: asked.data.epic }
       : { project: true as const }
+  const text = args.text === true
+  if (text && !(Array.isArray(asked.data.refs) && asked.data.refs.length <= TEXT_REFS)) {
+    return { text: `text reads what is written on the items named: pass refs, at most ${TEXT_REFS}. Nothing was read.`, failed: true }
+  }
   let refreshed = ''
   if (args.refresh === true) {
     const result = await door.trackers.refresh(project.path, scope, 'asked')
@@ -173,8 +185,11 @@ async function readTrackerAt(
     }
     refreshed =`Refreshed: ${result.outcome}${result.why ? ` — ${result.why.replace(/\.$/, '')}` : ''}.\n`
   }
-  const reading = door.trackers.get(project.path, scope, 'summary')
+  /* An agent's question starts no read: not even of the one ref whose text it asks (`Trackers.get`). */
+  const reading = door.trackers.get(project.path, scope, text ? 'detail' : 'summary', 'agent')
   if ('refused' in reading) return { text: reading.refused, failed: true }
+  if (asksNew) return readNew(asksNew, door, project, reading, refreshed, now)
+  if (text) return readText(reading, refreshed)
   const sources = reading.sources
     .map((s) => `${s.tracker} ${s.host}/${s.repo}${s.default ? ' (default)' : ''}: ${s.error ? `FAILED — ${s.error}` : s.at ? `read ${s.at}` : 'never read'}`)
     .join('\n')

@@ -904,7 +904,7 @@
     },
     {
       "name": "read_tracker",
-      "description": "What GitHub and GitLab last said about issues, merge requests and pull requests in the project a kehikko is standing in — the one reading every module on the canvas shows, read with the person’s own logged-in gh and glab. Name refs (e.g. \"gh#41\", \"#2274\", \"!1848\", \"gh:owner/repo#12\"), or a top-level space (epic, its older name), or neither for the whole project. Says when the reading is from and which sources failed. refresh: true reads the trackers again first and waits for it, which every module on the canvas then sees; leave it off to answer from what was last read.",
+      "description": "What GitHub and GitLab last said about issues, merge requests and pull requests in the project a kehikko is standing in — the one reading every module on the canvas shows, read with the person’s own logged-in gh and glab. Name refs (e.g. \"gh#41\", \"#2274\", \"!1848\", \"gh:owner/repo#12\"), or a top-level space (epic, its older name), or neither for the whole project. Says when the reading is from and which sources failed. refresh: true reads the trackers again first and waits for it, which every module on the canvas then sees; leave it off to answer from what was last read. new: true lists only what is new since you last asked, one line each — the cheap way to find what needs doing; text: true with refs reads what is written on the few you need.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -934,6 +934,26 @@
           "whole": {
             "type": "boolean",
             "description": "For a conversation that belongs to a space, where leaving out refs reads its top-level space: true reads the whole project instead."
+          },
+          "new": {
+            "type": "boolean",
+            "description": "Only what was opened or changed since this conversation last asked with new (the first time: in the last 24 hours), in every source of the project, the person’s own items included: one short line each, issues first. Open items only unless closed: true. Not with refs, a space or text."
+          },
+          "since": {
+            "type": "string",
+            "description": "With new: look back to this instant (ISO 8601) instead."
+          },
+          "closed": {
+            "type": "boolean",
+            "description": "With new: closed and merged items too."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "With new: how many lines, at most 200 (default 30). What does not fit is listed by the next ask."
+          },
+          "text": {
+            "type": "boolean",
+            "description": "With refs (at most 5): what is written on each — its description and newest 5 comments, bounded — quoted as other people’s text. From what was last read: an item whose text is not held says so, and the next read brings it."
           }
         }
       }
