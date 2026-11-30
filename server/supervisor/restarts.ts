@@ -43,6 +43,9 @@ export type Restarted =
   | { ok: true; answered: boolean; detail: string[]; presence: Presence | null; moved?: Moved }
   | { ok: false; why: string; detail?: string[]; refused?: boolean; kept?: boolean }
 
+/** Why a plain restart was refused: something waits that this start would have to settle (`restartPlain`). */
+const UNSETTLED = (name: string) => `${name} has a version that was put in place while it was not running and has not been started yet, so only the person starts it.`
+
 /** What an update's outcome is when the module did not come back (`ModuleOutcome` in `moduleUpdate.ts`). */
 export type Failed = { ran: 'failed'; why: string; detail: string[] }
 
@@ -216,6 +219,7 @@ export class Restarts<V extends Viewed = Viewed> {
     runnable: Runnable,
     anyway?: { pid: number },
     heldOnly = false,
+    plain = false,
   ): Promise<Halted> {
     const { nursery } = this.#deps
     const halt = (one: string) => this.#deps.processes.halt(one)
@@ -238,6 +242,7 @@ export class Restarts<V extends Viewed = Viewed> {
     if (registration && !(registration.keep === true && nursery.holds(id))) {
       const occupied = judge(id, await proveListener(runnable, systemProcesses), await answersAs(runnable.url))
       if (occupied.kind === 'foreign') {
+        if (plain) return { ok: false, why: `Another program answers at ${registration.url}, so ${this.#deps.spokenName(id)} was left as it is.` }
         const moved = await this.#moveOff(id, registration, runnable)
         if (!moved.ok) return { ok: false, why: moved.why }
         /* A copy this host started that never got the port goes too, or it and the new one are two. */
@@ -329,11 +334,11 @@ export class Restarts<V extends Viewed = Viewed> {
    * asked. The wait ends early when the process ends: a script that has exited
    * will not answer, and the reason is in what it printed.
    */
-  async bringUpOnce(id: string, runnable: Runnable, within: number, onInstalling?: () => void, onStarted?: () => void): Promise<Came> {
+  async bringUpOnce(id: string, runnable: Runnable, within: number, onInstalling?: () => void, onStarted?: () => void, samePort = false): Promise<Came> {
     const { exits, starting, runs, failures } = this.#deps.states
     const spokenName = (one: string) => this.#deps.spokenName(one)
     exits.delete(id)
-    const ran = this.#deps.processes.run(id, runnable)
+    const ran = this.#deps.processes.run(id, runnable, { samePort })
     if (!ran.ok) return { ok: false, why: ran.why ?? 'it could not be started' }
     onStarted?.()
     const alive = () => !ran.child || ran.child.alive()
@@ -413,6 +418,7 @@ export class Restarts<V extends Viewed = Viewed> {
     within: number,
     anyway?: { pid: number },
     heldOnly = false,
+    plain = false,
   ): Promise<Restarted> {
     const { states, releases, builds, wakes } = this.#deps
     const { inHand, working } = states
@@ -421,7 +427,7 @@ export class Restarts<V extends Viewed = Viewed> {
     const mine = !inHand.has(id)
     inHand.add(id)
     try {
-      const halted = await this.haltForRestart(id, registration, runnable, anyway, heldOnly)
+      const halted = await this.haltForRestart(id, registration, runnable, anyway, heldOnly, plain)
       if (!halted.ok) return { ...halted, refused: true }
       /* Said only of a module that was running: one that was not is starting. */
       if (halted.was === 'running') {
@@ -429,6 +435,8 @@ export class Restarts<V extends Viewed = Viewed> {
         this.#deps.restartEnv.note(id, 'module-restart')
       }
       wakes.registryChanged()
+      /* Plain: the process, and nothing else. What waits goes on waiting. */
+      if (plain) return await this.bringUpOnce(id, runnable, within, undefined, undefined, true)
       /* A release a check found while it ran goes in now, while it is down
          (and is built as it goes in); else a build put off while it ran. */
       const waiting = releases.waiting(id) === null ? null : this.#deps.installedPlace(id)
@@ -446,6 +454,23 @@ export class Restarts<V extends Viewed = Viewed> {
       if (mine) inHand.delete(id)
       wakes.registryChanged()
     }
+  }
+
+  /**
+   * Restart a module as it is installed now, at the port it is registered at: only its process is
+   * new. A waiting release, a build put off, the move of a module set to keep running and a new port
+   * are the person's own presses' (`restart`), and go on waiting here; so a start that does not answer
+   * has nothing to put back, and the module is left as it is, its log saying why.
+   *
+   * Held to the child this host started, or a module that is not running at all, as "Restart module"
+   * is (`heldOnly`). Refused, with nothing stopped: a module set to keep running, answering or not;
+   * one whose swapped-in version has not had its first start (`unsettled`), which this start would
+   * neither settle nor roll back; and one whose address another program answers at.
+   */
+  async restartPlain(id: string, registration: Registration | null, runnable: Runnable, within: number): Promise<Restarted> {
+    if (registration?.keep === true && this.#deps.nursery.holds(id)) return { ok: false, refused: true, kept: true, why: keptSentence(id, runnable.url) }
+    if (this.unsettled.has(id)) return { ok: false, refused: true, why: UNSETTLED(this.#deps.spokenName(id)) }
+    return this.restart(id, registration, runnable, within, undefined, true, true)
   }
 
   /**
