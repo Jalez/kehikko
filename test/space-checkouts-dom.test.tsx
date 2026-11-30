@@ -21,12 +21,18 @@ const change = (n: number, branch: string, spaces: string[], state = 'open') => 
 const ALL: Checkouts = joinCheckouts({
   project: '/p',
   own: '/p',
-  baseBranch: 'main',
   repositories: [{
     name: 'p',
+    key: '.',
     remotes: [{ host: 'h', repo: 'a/b' }],
     worktrees: [tree('/p', 'main', { main: true }), tree('/p/a', LONG), tree('/p/l1', 'l1'), tree('/p/l2', 'l2'), tree('/p/i', 'index'), tree(`/x/${HOSTILE}`, HOSTILE, { locked: 'by hand' }), tree('/p/g', null, { gone: true })],
   }],
+  owned: [
+    { space: 'auth', repository: '.', folder: '/p/a', branch: LONG },
+    { space: 'auth/login', repository: '.', folder: '/p/l1', branch: 'l1' },
+    { space: 'search/index', repository: '.', folder: '/p/i', branch: 'index' },
+  ],
+  /* l2 is a checkout somebody made, on the branch of a change Login holds: not Login's own. */
   changes: [change(1, LONG, ['auth']), change(2, 'l1', ['auth/login']), change(3, 'l2', ['auth/login'], 'merged'), change(4, 'index', ['search/index'])],
   sessions: [{ key: 's', folders: ['/p/l1'], space: null }],
 })
@@ -116,7 +122,7 @@ if (!inChild) {
       view.done()
     })
 
-    test('a row says its checkout, or how many; a closed branch what is inside', async () => {
+    test('a row says its own checkout; a closed branch what is inside', async () => {
       const view = draw()
       await view.reads[0]!.answer(ALL)
       expect(line('auth')).toBe(`${LONG} · gh#1 open`)
@@ -126,20 +132,21 @@ if (!inChild) {
       expect(line('search')).toBeNull()
       expect(line('search/index')).toBe('index · gh#4 open')
       click(row('auth').querySelector('[data-space-chevron]')!)
-      expect(line('auth/login')).toBe('2 checkouts · 1 agent')
+      expect(line('auth/login')).toBe('l1 · gh#2 open · 1 agent')
       expect(document.querySelector('[data-current-checkouts]')!.textContent).toBe(`${LONG} · gh#1 open`)
       view.done()
     })
 
-    test('a screen reader hears the line in the row’s name and every checkout in its description', async () => {
+    test('a screen reader hears the line in the row’s name and the whole of its own checkout in its description', async () => {
       const view = draw()
       await view.reads[0]!.answer(ALL)
       click(row('auth').querySelector('[data-space-chevron]')!)
       const login = row('auth/login')
       const ids = login.getAttribute('aria-describedby')!.split(' ')
       const said = ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
-      expect(said).toContain('l1 · l1 · gh#2 open · 1 agent in it; l2 · l2 · gh#3 merged')
-      expect(login.querySelector('[data-space-checkouts]')!.getAttribute('title')).toBe('l1 · l1 · gh#2 open · 1 agent in it\nl2 · l2 · gh#3 merged')
+      expect(said).toContain('l1 · l1 · gh#2 open · 1 agent in it')
+      expect(said).not.toContain('l2')
+      expect(login.querySelector('[data-space-checkouts]')!.getAttribute('title')).toBe('l1 · l1 · gh#2 open · 1 agent in it')
       /* A row with none is described by what it was. */
       expect(row('billing').getAttribute('aria-describedby') ?? '').not.toContain('checkouts')
       view.done()
@@ -149,14 +156,15 @@ if (!inChild) {
       const view = draw()
       await view.reads[0]!.answer(ALL)
       const button = loose()!.querySelector('button')!
-      expect(button.textContent).toContain('Not in a space (2)')
+      expect(button.textContent).toBe('Other checkouts (3): git checkouts of this project that are no space’s own')
+      expect(document.body.textContent).not.toContain('Not in a space')
       expect(button.getAttribute('aria-expanded')).toBe('false')
       click(button)
       expect(button.getAttribute('aria-expanded')).toBe('true')
       const list = document.getElementById('loose-checkouts')!
       expect(list.getAttribute('tabindex')).toBe('0')
       expect(list.getAttribute('aria-label')).toBeTruthy()
-      expect([...list.querySelectorAll('li')].map((one) => one.textContent)).toEqual([`${HOSTILE}/x/${HOSTILE}locked: by hand · outside the project`, 'no branch (at 1234567)gits folder is not there'])
+      expect([...list.querySelectorAll('li')].map((one) => one.textContent)).toEqual(['l2l2gh#3 merged · about Auth › Login', `${HOSTILE}/x/${HOSTILE}locked: by hand · outside the project`, 'no branch (at 1234567)gits folder is not there'])
       expect(list.querySelector('img, a, button, input')).toBeNull()
       expect(view.picks).toEqual([])
       view.done()
@@ -214,8 +222,9 @@ if (!inChild) {
     test('2000 spaces and 100 checkouts: every row is there, and only those with a checkout say one', async () => {
       const many: SpaceNode[] = Array.from({ length: 2000 }, (_one, i) => ({ id: i === 0 ? 'auth' : `s${i}`, name: `Space ${i}`, children: [] }))
       const all = joinCheckouts({
-        project: '/p', own: '/p', baseBranch: 'main', sessions: [],
-        repositories: [{ name: 'p', remotes: [{ host: 'h', repo: 'a/b' }], worktrees: Array.from({ length: 100 }, (_one, i) => tree(`/p/w${i}`, `b${i}`)) }],
+        project: '/p', own: '/p', sessions: [],
+        repositories: [{ name: 'p', key: '.', remotes: [{ host: 'h', repo: 'a/b' }], worktrees: Array.from({ length: 100 }, (_one, i) => tree(`/p/w${i}`, `b${i}`)) }],
+        owned: Array.from({ length: 60 }, (_one, i) => ({ space: `s${i + 1}`, repository: '.', folder: `/p/w${i}`, branch: `b${i}` })),
         changes: Array.from({ length: 60 }, (_one, i) => change(i, `b${i}`, [`s${i + 1}`])),
       })
       const view = draw({ tree: many })
@@ -224,7 +233,7 @@ if (!inChild) {
       await view.reads[0]!.answer(all)
       console.log(`checkouts drawn into 2000 rows in ${Math.round(performance.now() - began)} ms`)
       expect(document.querySelectorAll('[data-space-checkouts]')).toHaveLength(60)
-      expect(loose()!.textContent).toContain('Not in a space (40)')
+      expect(loose()!.textContent).toContain('Other checkouts (40)')
       view.done()
     }, 30_000)
   })

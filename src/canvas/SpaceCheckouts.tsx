@@ -6,8 +6,8 @@ import { checkoutsUnder, onWords, rowLine, spaceDetails, spaceLine, stateWords, 
 import { keyOf } from '@/shared/spaces.ts'
 
 /**
- * The git checkouts in the space picker: a short line beside a space that has any, and the ones in no
- * space at the list's foot. Read only — nothing here makes, removes or opens one.
+ * The git checkouts in the space picker: a short line beside a space that has its own, and the project's
+ * other ones at the list's foot. Read only — nothing here makes, removes or opens one.
  *
  * The list never waits for git: it opens with what was last said of the project (or nothing) and fills in.
  * A line stands in its row's own height, and the foot is under everything, so no row moves when they come.
@@ -121,7 +121,7 @@ export function CurrentCheckouts({ all, ids }: { all: Checkouts | null; ids: rea
   )
 }
 
-/** The checkouts in no space, at the list's foot: how many, and one press shows them. */
+/** The checkouts that are no space's own, at the list's foot: how many, and one press shows them. */
 export function LooseCheckouts({ all, nameOf }: { all: Checkouts | null; nameOf: ((key: string) => string) | undefined }) {
   const [open, setOpen] = useState(false)
   if (!all || !nameOf || (all.loose.length === 0 && all.unread === 0)) return null
@@ -137,11 +137,11 @@ export function LooseCheckouts({ all, nameOf }: { all: Checkouts | null; nameOf:
             onClick={() => setOpen(!open)}
           >
             {open ? <ChevronDown aria-hidden className="size-3 shrink-0" /> : <ChevronRight aria-hidden className="size-3 shrink-0" />}
-            <span className="min-w-0 truncate">Not in a space ({all.loose.length})</span>
-            <span className="sr-only">: git checkouts of this project</span>
+            <span className="min-w-0 truncate">Other checkouts ({all.loose.length})</span>
+            <span className="sr-only">: git checkouts of this project that are no space’s own</span>
           </button>
           {open ? (
-            <ul id="loose-checkouts" aria-label="git checkouts in no space" tabIndex={0} className="max-h-[min(12rem,24vh)] overflow-auto px-2 pb-1 text-[11px] outline-hidden focus-visible:ring-1">
+            <ul id="loose-checkouts" aria-label="git checkouts that are no space’s own" tabIndex={0} className="max-h-[min(12rem,24vh)] overflow-auto px-2 pb-1 text-[11px] outline-hidden focus-visible:ring-1">
               {all.loose.map((at) => (
                 <LooseRow key={at} one={all.checkouts[at]!} nameOf={nameOf} />
               ))}

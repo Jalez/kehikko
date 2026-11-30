@@ -28,6 +28,7 @@ import { SERVER_ASK_ROUTES } from './answers/serverAsk.ts'
 import { SERVICE_CALL_ROUTES } from './agents/serviceCallRoutes.ts'
 import { SETTINGS_ROUTES } from './settings/settingsRoutes.ts'
 import { SKILL_ROUTES } from './agents/skills.ts'
+import { SPACE_CHECKOUT_ROUTES } from './projects/spaceCheckout.ts'
 import { SPACE_ROUTES } from './projects/spaceRoutes.ts'
 import { STOP_MODULE_ROUTES } from './modules/stopModule.ts'
 import { TRACKER_ROUTES } from './trackers/trackerRoutes.ts'
@@ -68,6 +69,7 @@ export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   SETTINGS_ROUTES,
   SKILL_ROUTES,
   SOUND_ROUTES,
+  SPACE_CHECKOUT_ROUTES,
   SPACE_ROUTES,
   STOP_MODULE_ROUTES,
   TRACKER_ROUTES,
