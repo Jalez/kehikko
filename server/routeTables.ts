@@ -1,3 +1,4 @@
+import { AGENT_RELOAD_ROUTES } from './modules/agentReloads.ts'
 import { AGENT_ROUTES } from './agents/agentRoutes.ts'
 import { AGENT_SETTINGS_ROUTES } from './settings/agentSettings.ts'
 import { ANYWAY_ROUTES } from './modules/anyway.ts'
@@ -37,6 +38,7 @@ import { UPDATE_ROUTES } from './modules/updateRoutes.ts'
  * whether only this host's page may write to it.
  */
 export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
+  AGENT_RELOAD_ROUTES,
   AGENT_ROUTES,
   AGENT_SETTINGS_ROUTES,
   ANYWAY_ROUTES,

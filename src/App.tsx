@@ -28,6 +28,7 @@ import { rememberedModules, rememberModules } from './host/arriving.ts'
 import { tellStartup } from './host/startupReport.ts'
 import { decide } from './host/pageLog.ts'
 import { framesWaiting, frameUseIn, onAddressesChange, SETTLE_MS, settledLine, settleFrames } from './host/addressCheck.ts'
+import { FrameUses } from './host/frameUse.ts'
 import { MissingProject } from './canvas/MissingProject.tsx'
 import { Locate } from './canvas/Locate.tsx'
 import { Followed } from './canvas/Followed.tsx'
@@ -36,7 +37,7 @@ import type { CanvasControls, GotoAnswer } from './host/ask.ts'
 import { EventBus } from './host/events.ts'
 import { Presses } from './host/presses.ts'
 import { inProject, place, unplace, type Canvas, type Placement } from './shared/canvases.ts'
-import { fetchCanvases, answerPress, type AddressOrder, type PressOrder, type JumpOrder } from './host/canvasesClient.ts'
+import { fetchCanvases, answerPress, type AddressOrder, type FrameOrder, type PressOrder, type JumpOrder } from './host/canvasesClient.ts'
 import { JumpMark } from './canvas/JumpMark.tsx'
 import { ArrangeMark } from './canvas/ArrangeMark.tsx'
 import { usePinnedPlaces } from './canvas/usePinnedPlaces.ts'
@@ -96,6 +97,7 @@ import { ModuleDialogs } from './app/ModuleDialogs.tsx'
 import { samePlacements, useDragResize } from './app/useDragResize.ts'
 import { CanvasGrid, MARGIN } from './app/CanvasGrid.tsx'
 import type { Live } from './app/live.ts'
+import { useAgentReloads } from './app/useAgentReloads.ts'
 import { useFrameStates, useFramings, useFrameWatchers } from './app/useFrames.ts'
 import { useCanvases } from './app/useCanvases.ts'
 import { usePageState } from './app/usePageState.ts'
@@ -357,6 +359,7 @@ export function App() {
     () =>
       watchClicks(document, window, (event) => {
         sawPress(event)
+        if (event.kind === 'frame') frameUses.used(event.id)
         onClickMove(event)
       }),
     [onClickMove],
@@ -376,6 +379,9 @@ export function App() {
   const orderedRef = useRef<((order: PressOrder) => void) | null>(null)
   const addressedRef = useRef<((order: AddressOrder) => void) | null>(null)
   const jumpedRef = useRef<((order: JumpOrder) => void) | null>(null)
+  const framedRef = useRef<((order: FrameOrder) => void) | null>(null)
+  /* Whether the person has been in each module's page since it loaded (`host/frameUse.ts`). */
+  const frameUses = useRef(new FrameUses()).current
   /* A module's `view.goto { epic, step }`: walk the others there. Assigned where the frames are. */
   const walkStepRef = useRef<(target: { epic: string; step: number }, from: string) => void>(() => {})
   const repostRef = useRef<(() => void) | null>(null)
@@ -439,6 +445,7 @@ export function App() {
     orderedRef,
     addressedRef,
     jumpedRef,
+    framedRef,
     repostRef,
     inboxWokeRef,
     relistRef,
@@ -2084,7 +2091,10 @@ export function App() {
     openRef,
     setPressNotes,
     orderedRef,
+    onUse: (id) => frameUses.used(id),
   })
+  /* An agent's `reload_container`, judged again here and made by this page: `app/useAgentReloads.ts`. */
+  const { reloadMarks, clearReloadMark } = useAgentReloads({ uses: frameUses, headersRef, byIdRef, openRef, expandedRef, setGenerations, framedRef })
 
 
   /**
@@ -2611,6 +2621,7 @@ export function App() {
     pressedAtRef,
     lookRef,
     findsRef,
+    uses: frameUses,
   })
 
   return (
@@ -2808,6 +2819,8 @@ export function App() {
             reveals,
             presses,
             pressNotes,
+            reloadMarks,
+            clearReloadMark,
             inbox,
             messagesMuted,
             muteMessages,

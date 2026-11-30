@@ -18,6 +18,7 @@ export const TOOL_NAMES = [
   'fold_modules',
   'arrange_modules',
   'press_item',
+  'reload_container',
   'jump',
   'offer_jump',
   'propose_adoption',

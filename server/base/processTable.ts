@@ -25,6 +25,22 @@ export function parsePs(text: string): Proc[] {
   return out
 }
 
+/**
+ * The programs a process is running: everything under it, and with `group` (it leads a process group
+ * of its own) everything else in that group. Null when the process is not in the table.
+ */
+export function programsUnder(procs: readonly Proc[], pid: number, group: boolean): Proc[] | null {
+  const root = procs.find((one) => one.pid === pid)
+  if (!root) return null
+  const under = new Set<number>([pid])
+  /* A table is in no order: walk until nothing more is found under what was found. */
+  for (let before = 0; before !== under.size; ) {
+    before = under.size
+    for (const one of procs) if (under.has(one.ppid) || (group && one.pgid === root.pgid)) under.add(one.pid)
+  }
+  return procs.filter((one) => one.pid !== pid && under.has(one.pid))
+}
+
 /** `lsof -nP -iTCP -sTCP:LISTEN -F pn`: which pid listens on each port. */
 export function parseListeners(text: string): Map<number, number> {
   const out = new Map<number, number>()

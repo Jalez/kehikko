@@ -133,6 +133,7 @@ describe('the door says what it is and what it offers', () => {
       'read_messages',
       'read_notices',
       'read_tracker',
+      'reload_container',
       'select_modules',
       'send_message',
       'set_my_place',

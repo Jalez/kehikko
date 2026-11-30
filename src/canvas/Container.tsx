@@ -1,6 +1,8 @@
 import { helpFor } from '@/host/moduleHelp.ts'
 import { introFor } from '@/host/moduleIntro.ts'
 
+import { holdsShells } from '@/shared/autoUpdates.ts'
+import { reloadable } from '@/shared/frameReload.ts'
 import { restartable } from '@/host/restartModule.ts'
 import { NO_HEADER, type Pressed } from '@/shared/header.ts'
 import { revealModeOf } from 'kehikot-module-protocol'
@@ -88,6 +90,8 @@ export function Container({
   onRestart,
   restartBlocked,
   onReload,
+  reloaded = null,
+  onReloadSeen = () => {},
   filters,
   chosen,
   onChoose,
@@ -193,6 +197,11 @@ export function Container({
     expand: expand && showing.kind === 'page' && !collapsed && !oneEpic ? expand : undefined,
     standing: collapsed && standing ? standingRows(standing, pressing, () => onCollapse(false)) : undefined,
     controls: controlParts,
+    reload: {
+      can: reloadable({ pinned: version !== null, framed: presence.module !== undefined && presence.condition === 'ready' }),
+      ends: holdsShells({ id: presence.id, holds: presence.module?.holds }),
+      onReload: () => onReload?.(),
+    },
     restart: { can, state: restart, onRestart: () => onRestart?.() },
     onRemove,
   }
@@ -322,6 +331,8 @@ export function Container({
         onKeyboard={onKeyboard}
         surface={surface}
         pressNote={pressNote}
+        reloaded={reloaded}
+        onReloadSeen={onReloadSeen}
         filters={filters}
         chosen={chosen}
         onChoose={onChoose}

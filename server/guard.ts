@@ -81,6 +81,9 @@ export interface Refusal {
  *
  *  - `/host/restart-anyway` — a person's two presses (`anyway.ts`). There is
  *    no tool for it at the door, and a script is not a person pressing.
+ *  - `/host/agent-reload` — the person saying whether agents may reload a
+ *    module's page (`modules/agentReloads.ts`). An agent that could would
+ *    give itself the leave it was refused.
  *  - `/host/restart-module` — a person's press on a module's Run menu
  *    (`restartModule.ts`). It stops a process and runs a program, so only the page.
  *  - `/host/stop-module` — a person's press on Stop in the modules menu

@@ -1,9 +1,10 @@
 import { footerItemsSchema, headerItemsSchema, sharedAddressSchema, sharedLocationSchema, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation } from 'kehikot-module-protocol'
 
 import type { Pressed, Pressing } from '../../src/shared/header.ts'
+import { frameFactsIn, type FrameFacts } from '../../src/shared/frameReload.ts'
 import { toldIn, type Told } from '../../src/shared/jump.ts'
 import { ARRIVAL_WAIT_MS } from '../../src/shared/navigate.ts'
-import type { AddressOrder, JumpOrder, PressOrder } from './wake.ts'
+import type { AddressOrder, FrameOrder, JumpOrder, PressOrder } from './wake.ts'
 import { at, type RouteTable } from '../base/routes.ts'
 
 /**
@@ -12,8 +13,21 @@ import { at, type RouteTable } from '../base/routes.ts'
  */
 export const JUMP_ANSWER_MS = ARRIVAL_WAIT_MS + 8000
 
-/** A page's answer to an order: a press's, and for a jump, who was told of a step (`jump`). */
-export type Came = Pressed & { told?: Told[]; ignored?: boolean }
+/**
+ * How long a frame order waits for the page: a reload waits there for the new document to answer
+ * (`PAGE_ANSWERS_MS` in `src/app/useAgentReloads.ts`, ten seconds), and this outlasts it.
+ */
+export const FRAME_ANSWER_MS = 14_000
+
+/** What a frame order nobody answered comes to: whether it was carried out is not known. */
+export const FRAME_LATE = 'The window showing this kehikko did not answer in time.'
+
+/**
+ * A page's answer to an order: a press's; for a jump, who was told of a step (`jump`); and about a
+ * frame, what the page knows of it and, for a reload, how long its new document took to answer
+ * (null: it has not).
+ */
+export type Came = Pressed & { told?: Told[]; ignored?: boolean; frame?: FrameFacts; reloaded?: { ms: number | null } }
 
 /**
  * What the modules on an open kehikko have declared for their headers, as
@@ -191,6 +205,13 @@ export class Headers {
       : null
   }
 
+  /** How many pages that are listening have said they have this kehikko open. */
+  windows(kehikko: number, hears: (page: string) => boolean): number {
+    let count = 0
+    for (const [page, posting] of this.#pages) if (posting.kehikko === kehikko && hears(page)) count += 1
+    return count
+  }
+
   /**
    * Ask one page to press, and wait for what it says came of it.
    *
@@ -251,6 +272,20 @@ export class Headers {
     )
   }
 
+  /**
+   * Ask one page what it knows of a module's frame, or to reload it, and wait for what came of it:
+   * the same road and the same answer as a press. `null` when the page went away before it could be
+   * asked.
+   */
+  frame(
+    page: string,
+    order: Omit<FrameOrder, 'id' | 'page'>,
+    send: (order: FrameOrder) => boolean,
+    waitMs = FRAME_ANSWER_MS,
+  ): Promise<Came | null> {
+    return this.#ask(page, (id) => send({ ...order, id, page }), FRAME_LATE, waitMs)
+  }
+
   #ask(page: string, send: (id: string) => boolean, late: string, waitMs: number): Promise<Came | null> {
     const id = crypto.randomUUID()
     return new Promise((resolve) => {
@@ -291,6 +326,8 @@ export interface HeadersDeps {
   sendAddress?(order: AddressOrder): boolean
   /** Write a jump to that page's streams. Absent: no agent may jump the view. */
   sendJump?(order: JumpOrder): boolean
+  /** Write a frame order to that page's streams. Absent: no agent may reload a page. */
+  sendFrame?(order: FrameOrder): boolean
   /** Override `PRESS_ANSWER_MS`, for a test. */
   waitMs?: number
 }
@@ -343,7 +380,20 @@ export function headersDesk(deps: HeadersDeps, held = new Headers()) {
     const told = body.told === undefined ? null : toldIn(body.told)
     /* `ignored`: a jump to where the person already is, left alone. */
     const ignored = body.ignored === true
-    return reply({ ok: held.answered(body.page, body.id, { ok: body.ok, why, ...(told ? { told } : {}), ...(ignored ? { ignored } : {}) }) })
+    /* About a frame: what the page knows of it, and how long a reloaded page took. What does not parse is none. */
+    const frame = frameFactsIn(body.frame)
+    const ms = typeof body.reloaded === 'object' && body.reloaded !== null ? (body.reloaded as { ms?: unknown }).ms : undefined
+    const reloaded = ms === null || (typeof ms === 'number' && Number.isFinite(ms) && ms >= 0) ? { ms } : null
+    return reply({
+      ok: held.answered(body.page, body.id, {
+        ok: body.ok,
+        why,
+        ...(told ? { told } : {}),
+        ...(ignored ? { ignored } : {}),
+        ...(frame ? { frame } : {}),
+        ...(reloaded ? { reloaded } : {}),
+      }),
+    })
   }
 
   return {
@@ -380,6 +430,15 @@ export function headersDesk(deps: HeadersDeps, held = new Headers()) {
         if (!found || !send) return Promise.resolve(null)
         return held.jump(found.page, ask, send, deps.waitMs)
       },
+      /* An agent's `reload_container`, handed to the page that has the kehikko open. `null`: no such page. */
+      frame: (kehikko: number, ask: Omit<FrameOrder, 'id' | 'page' | 'kehikko'>): Promise<Came | null> => {
+        const found = held.on(kehikko, deps.hears)
+        const send = deps.sendFrame
+        if (!found || !send) return Promise.resolve(null)
+        return held.frame(found.page, { ...ask, kehikko }, send, deps.waitMs)
+      },
+      /* How many listening windows have a kehikko open. */
+      windows: (kehikko: number): number => held.windows(kehikko, deps.hears),
       press: (kehikko: number, module: string, press: Pressing): Promise<Pressed | null> => {
         const found = held.on(kehikko, deps.hears)
         if (!found) return Promise.resolve(null)

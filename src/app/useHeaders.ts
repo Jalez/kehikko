@@ -36,19 +36,33 @@ export interface HeaderPressInputs {
   setPressNotes: Dispatch<SetStateAction<Readonly<Record<string, PressNote>>>>
   /* Assigned here: an agent's `press_item`, handed to this page by the stream. */
   orderedRef: MutableRefObject<((order: PressOrder) => void) | null>
+  /** A run was pressed in a module's header or footer, or text was submitted in its footer: its page may now hold or run something (`host/frameUse.ts`). */
+  onUse?(id: string): void
 }
 
+/** Whether a press may leave something in the page: a run, or text submitted. A switch, a toggle and a jump leave a view. */
+const leavesSomething = (items: readonly { id: string; kind: string }[], press: Pressing): boolean =>
+  press.text !== undefined || items.some((item) => item.id === press.item && item.kind === 'run')
+
 /** A press on a header or footer item, the person's or an agent's. It runs no effect. */
-export function useHeaderPresses({ headers, headersRef, footerStore, presses, byIdRef, openRef, setPressNotes, orderedRef }: HeaderPressInputs) {
+export function useHeaderPresses({ headers, headersRef, footerStore, presses, byIdRef, openRef, setPressNotes, orderedRef, onUse }: HeaderPressInputs) {
+  const onUseRef = useRef(onUse)
+  onUseRef.current = onUse
   const onPressItem = useCallback(
-    (id: string, press: Pressing): Promise<Pressed> =>
-      pressing(headersRef.current[id] ?? NO_HEADER, press, byIdRef.current.get(id)?.name ?? id, (one) => presses.item(id, one)),
+    (id: string, press: Pressing): Promise<Pressed> => {
+      const items = headersRef.current[id] ?? NO_HEADER
+      if (leavesSomething(items, press)) onUseRef.current?.(id)
+      return pressing(items, press, byIdRef.current.get(id)?.name ?? id, (one) => presses.item(id, one))
+    },
     [presses],
   )
   /* A press on a footer item: the same road, judged against the footer and sent with `place: 'footer'`. */
   const onFooterPressItem = useCallback(
-    (id: string, press: Pressing): Promise<Pressed> =>
-      footerPressing(footerStore.get(id), press, byIdRef.current.get(id)?.name ?? id, (one) => presses.item(id, one)),
+    (id: string, press: Pressing): Promise<Pressed> => {
+      const items = footerStore.get(id)
+      if (leavesSomething(items, press)) onUseRef.current?.(id)
+      return footerPressing(items, press, byIdRef.current.get(id)?.name ?? id, (one) => presses.item(id, one))
+    },
     [presses, footerStore],
   )
 

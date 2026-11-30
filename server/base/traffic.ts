@@ -345,6 +345,7 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/agent-setup/carried': 'an agent module carries over the agent setup choice',
   '/host/server-ask': 'a module’s server asks',
   '/host/headers': 'the page reports a module’s header',
+  '/host/agent-reload': 'whether agents may reload a module’s page',
   '/host/arranging': 'the page says the person is arranging a kehikko',
   '/host/pressed': 'the page reports a press',
   '/host/open': 'the page says what it has open',
