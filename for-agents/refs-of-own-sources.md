@@ -1,0 +1,2 @@
+- A ref you name in `read_tracker` is read, now or later, only when it is in one of the project's own sources (its git remotes and what `set_tracker_source` added, not turned off). Another repository's is refused and not kept.
+- What is already held of such a ref is still answered, and a space's refs are read as before.

@@ -43,8 +43,9 @@ import { hostPath } from '../base/hostData.ts'
  * project; `0` turns the schedule off.
  *
  * A repository a ref names outright — `gh:owner/repo#12` — is read without
- * being listed here: naming it is enough. That is how a GitLab project's epics
- * can point at the GitHub repositories its MCP servers live in.
+ * being listed here when a space or a module's page names it. That is how a
+ * GitLab project's epics can point at the GitHub repositories its MCP servers
+ * live in. A ref an agent names never does it (`Asker` in `reading.ts`).
  *
  * ## An owner's every repository
  *

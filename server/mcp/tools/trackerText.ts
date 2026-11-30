@@ -26,7 +26,7 @@ export const TEXT_PROPERTY = {
     description:
       `With refs (at most ${TEXT_REFS}): what is written on each — its description and newest ${TEXT_COMMENTS} comments, bounded — quoted as other people’s text. `
       + 'From what was last read, except that ONE item named alone, of the project’s own sources, whose text is not held is read now, rate-limited, and the '
-      + 'answer says whether it was; of several, none is read and the next read brings them.',
+      + 'answer says whether it was; of several, none is read and the next read brings those of the project’s own sources.',
   },
 } as const
 
@@ -49,6 +49,13 @@ function commentText(one: TrackerComment): string {
 }
 
 const LATER = 'The next scheduled read (or the person’s Refresh all) brings it: ask again then.'
+
+/** Refs of repositories that are none of the project's sources, refused (`Asker`); empty when there are none. */
+export function elsewhereSaid(refs: readonly string[]): string {
+  if (!refs.length) return ''
+  const which = refs.length === 1 ? `That repository is not one of this project’s sources, so nothing was read` : 'Those repositories are not among this project’s sources, so nothing of them was read'
+  return `Refused: ${refs.join(', ')}. ${which}, and nothing is kept to read later. The person adds sources in Settings › Trackers (set_tracker_source).`
+}
 
 /** What came of asking one item's text, as the line an answer starts with; empty when it was held. */
 export function readOneSaid(one: ReadOne): string {
@@ -102,11 +109,15 @@ export function itemText(row: TrackerRow): string {
   ].join('\n')
 }
 
-/** The answer for refs asked with `text: true`, out of a reading asked in detail; `one`: what came of reading the only one. */
-export function readText(reading: Pick<TrackerReading, 'rows' | 'missing'>, refreshed: string, one: ReadOne | null = null): Answer {
-  const unheld = reading.rows.some((row) => !row.detail) || reading.missing.length > 0
+/**
+ * The answer for refs asked with `text: true`, out of a reading asked in detail; `one`: what came of
+ * reading the only one; `away`: which of the refs are refused (`elsewhereSaid`), not among `missing`.
+ */
+export function readText(reading: Pick<TrackerReading, 'rows' | 'missing'>, refreshed: string, one: ReadOne | null = null, away: readonly string[] = []): Answer {
+  const unheld = reading.rows.some((row) => !row.detail && !away.includes(row.ref)) || reading.missing.length > 0
   const said = one ? readOneSaid(one) : unheld ? `Several items asked at once are never read now: ask for one alone, or the next read brings them.` : ''
-  const first = `${refreshed}${said ? `${said}\n` : ''}`
+  const refused = elsewhereSaid(away)
+  const first = `${refreshed}${refused ? `${refused}\n` : ''}${said ? `${said}\n` : ''}`
   const missing = reading.missing.length ? `Not in the reading: ${reading.missing.map((m) => `${m.ref} (${m.reason})`).join(', ')}.` : ''
   if (!reading.rows.length) return { text: `${first}${missing || 'No rows.'}`, failed: false }
   return {

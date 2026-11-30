@@ -1123,7 +1123,7 @@
   nothing); the folder is a project here and not the unpicked home fallback.
   Then the page's own `answer()` in `answers.ts`, so the two cannot differ.
 - It reads the stored reading: no tracker request a page's question would not
-  make. Never add a write method to the list, and never let it answer a program
+  make, and for refs fewer (an agent's rule, "Tracker sources"). Never add a write method to the list, and never let it answer a program
   the module did not vouch for.
 - `tracker.get { epic, parts: true }`: the epic's refs and its parts' refs
   (`partRefsOf`, what `context.parts[].refs` carries) in one answer, through
@@ -1362,12 +1362,21 @@
   And the item an agent names alone: `read_tracker` with exactly ONE ref and `text: true`,
   only while the reading does not hold its text (`Trackers.readOne`, the person's decision,
   2026-11-30): the same `#look`, the same limits, no budget of its own, and only an item of the
-  project's OWN sources (remotes and the file, an `owner/prefix*`'s repositories, nothing turned
-  off; never a repository read merely because a ref names it: any other is refused, kept nowhere
-  and read by nothing), waited for
-  at most `READ_ONE_MS`, and the answer says whether it was read, is still being read or was
+  project's OWN sources (the next rule), waited for at most `READ_ONE_MS`, and the answer says whether it was read, is still being read or was
   limited (`readOneSaid`). Several refs, a summary, an epic, the whole project and `new: true`
   never start a read. Never widen it to lists, epics, or an agent's second ref.
+- A ref an AGENT names leads only to reads of the project's OWN sources (`Trackers.own`: remotes and
+  the file, listed or not, an `owner/prefix*`'s repositories, nothing turned off), now and at every
+  later read (the person's decision, 2026-11-30); never of a repository that only the ref names. The
+  one rule is `Asker` in `server/trackers/reading.ts`: what an agent's question has kept is
+  `agentAsked`/`agentDetailed` in the reading, apart from `asked`, judged again at each read (a source
+  removed since is not read), and names no source (`naming` in `#read`). Another repository's ref is
+  answered from what is held, `pending` only while a space or a module names it too, else refused in
+  words and kept nowhere. Held to it: the door (`AgentTrackers`: a tool cannot `get` without an
+  `Asker`) and a module's SERVER naming refs (`/host/server-ask`), which cannot say who named them.
+  Not held to it, so any repository: a space's refs, whoever asks the space, and a module's PAGE
+  (the person's typed or picked ref). A reading from before this does not say who named a ref: all of
+  it is held to the agent's rule until a module's page names the ref again; its rows stay answered.
 - `read_tracker { new: true }` (`server/mcp/tools/trackerNew.ts`) is what is new for ONE
   conversation in the reading as held: `server/trackers/newItems.ts` numbers the versions it has
   held (`tracker_moves`) and what each conversation was told (`tracker_asks`), both in
