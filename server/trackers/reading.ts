@@ -5,6 +5,7 @@ import { spawnBytes } from '../git/feedback.ts'
 import {
   LIMITS,
   readTrackerRef,
+  spellTrackerRef,
   trackerSourceSchema,
   type TrackerColumns,
   type TrackerImage,
@@ -785,6 +786,13 @@ export class Trackers {
   /** Every row the reading holds for a project now, starting no read: what an adoption suggests from. */
   rowsHeld(root: string): readonly TrackerRow[] {
     return this.#of(root).stored.rows
+  }
+
+  /** One spelling for a ref of the project, whichever of its spellings it came in: to compare two by. As it came when it names no source read here. */
+  spelled(root: string, ref: string): string {
+    const name = readTrackerRef(ref)
+    const source = name ? sourceFor(this.#sourcesFor(this.#of(root)), ref) : null
+    return name && source ? spellTrackerRef({ tracker: source.tracker, repo: source.repo, kind: name.kind ?? 'change', number: name.number, isDefault: false }) : ref
   }
 
   /**

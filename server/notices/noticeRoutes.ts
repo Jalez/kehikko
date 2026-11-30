@@ -9,6 +9,7 @@ import {
   inboxNoticeReplyParams,
   inboxNoticeUseParams,
   inboxNoticeWriteParams,
+  metMessage,
   noticeBoardSchema,
   noticeEndParams,
   noticeIsFor,
@@ -18,17 +19,19 @@ import {
   type Notice,
   type NoticeBoard,
   type NoticeEndResult,
+  type NoticeMet,
   type NoticePostResult,
-  type NoticeReader,
 } from 'kehikot-module-protocol'
 
 import { isHostModule } from '../../src/shared/inbox.ts'
+import { NOTICES_FROM } from '../../src/shared/noticeBoard.ts'
 import { at, json, type RouteTable } from '../base/routes.ts'
 import { sessionIdOf, type AgentMessages } from '../messages/agentMessages.ts'
-import { issuerOf, type Here } from '../messages/doorPlaces.ts'
+import { issuerOf, tokensOf, type Here } from '../messages/doorPlaces.ts'
 import { MESSAGE_ROUTE_SAYS, type MessageAsked } from '../messages/messageRoutes.ts'
 import { HOST_ID } from '../projects/kehikot.ts'
 import { endedOf, NOTICES_SAY, NOWHERE, type Held, type Notices, type Poster } from './notices.ts'
+import { Sessions, type SessionsDeps } from './sessions.ts'
 
 /**
  * A project's notice board (protocol 2.114.0): who may post, end and read, what a session is handed, and
@@ -47,6 +50,11 @@ import { endedOf, NOTICES_SAY, NOWHERE, type Held, type Notices, type Poster } f
  *
  * A module turned off posts nothing, is shown nothing, and its notices are said to no session: a session
  * that was told one hears it ended (`off`). They are still listed for the person and end as any.
+ *
+ * Once a minute (`tick`): what ends by itself; what the modules say of the sessions they run
+ * (`sessions.ts`); and, to a session that works and whose work met a notice, the host's own message, once
+ * per notice and session ever. Any other session hears it in its notes (`met` on its board). Overlaps are
+ * worked out when they are asked for and never stored.
  *
  * Nothing here acts on what a notice says.
  */
@@ -77,12 +85,25 @@ export interface NoticeDeps {
   rev(project: number): number
   messages: Pick<AgentMessages, 'send'>
   messagesChanged(project: number): void
-  log?(line: string): void
+  /** A project's id and folder, to ask modules of its sessions. */
+  projectOf(project: number): { uid: string; path: string } | null
+  /** Whether the person muted the host's own messages about notices (`NOTICES_FROM`) in this project. */
+  muted(project: number): boolean
+  /** What is shown of the sessions changed (who shares what, which notice may be out of date), and no notice did. */
+  looked(project: number): void
+  originOf: SessionsDeps['originOf']
+  baseBranch: SessionsDeps['baseBranch']
+  spelled: SessionsDeps['spelled']
+  /** Injected by tests. */
+  now?: () => number
+  spent?: () => number
+  fetch?: typeof fetch
 }
 
 export const NOTICE_ROUTE_SAYS = {
   noPress: 'A notice is acted on only on the person’s own press, and none came with it. Nothing was done.',
   noReply: 'That notice has no session to reply to.',
+  sessionClosed: 'That notice’s session is closed, so there is nobody to reply to.',
   alreadyClosed: 'Every ref it names is merged or closed already, so it would end at once. Nothing was posted: leave out the refs that are done.',
   hostOwn: 'Kehikot’s own notices are not turned off.',
 } as const
@@ -97,6 +118,9 @@ export const NOTICE_ROUTES = {
 } as const satisfies RouteTable
 
 const BODY_MAX = 64 * 1024
+/** How many of a project's sessions are asked for their facts, the most recently used; and among how many tokens a poster's is found. */
+const SESSIONS_ASKED = 64
+const TOKENS_LOOKED = 4000
 
 interface Issue {
   path: PropertyKey[]
@@ -120,24 +144,37 @@ const bounded = (board: Omit<NoticeBoard, 'rev'>): NoticeBoard => noticeBoardSch
 
 export function noticeDesk(deps: NoticeDeps) {
   const { db, notices } = deps
+  const sessions = new Sessions({
+    asksOf: (module) => deps.known(module) && notices.saysBoard(module),
+    originOf: deps.originOf,
+    nameOf: deps.nameOf,
+    baseBranch: deps.baseBranch,
+    spelled: deps.spelled,
+    now: deps.now ?? Date.now,
+    ...(deps.spent ? { spent: deps.spent } : {}),
+    ...(deps.fetch ? { fetch: deps.fetch } : {}),
+  })
 
   /** The session a resolved place is, as a poster and a reader. A conversation carried on under another id keeps what it posted. */
   function posterOf(here: Here & { module: string }, token: string): Poster {
     const session = sessionIdOf(here.conversation, token)
+    sessions.heard(token)
     if (here.conversation) notices.follow(here.project.id, here.module, token, session)
     return { module: here.module, name: deps.nameOf(here.module) ?? here.module, session, token, place: { epic: here.epic, parts: here.parts, kehikko: here.key, space: here.space ?? null } }
   }
 
   const isSession = (here: Here | null | undefined): here is Here & { module: string; token: string } => Boolean(here && here.via === 'token' && here.module && here.token)
 
-  /** The session's module may be behind: said in words beside the notice, and nothing ends. */
-  const asIs = (held: Held): Notice => (held.notice.from.session !== null && deps.quiet(held.notice.from.module) ? { ...held.notice, stale: true } : held.notice)
+  /** Its session is known not to work now, or its module not to run: said in words beside the notice, and nothing ends. */
+  const asIs = (held: Held): Notice =>
+    held.notice.from.session !== null && (deps.quiet(held.notice.from.module) || sessions.stale(held.token)) ? { ...held.notice, stale: true } : held.notice
 
   /** End what ends by itself now, before anything is said. `gone`: branches just read to be gone. */
   function settle(project: number, gone: ReadonlySet<string> = new Set()): void {
-    const ended = notices.settle(project, ({ notice, branchSeen }) => ({
+    const ended = notices.settle(project, ({ notice, branchSeen, token }) => ({
       ...(notice.about.refs?.length ? { closedRefs: deps.closedRefs(project, notice.about.refs) } : {}),
       ...(notice.about.branch !== undefined ? { branchGone: branchSeen && gone.has(notice.about.branch) } : {}),
+      sessionClosed: sessions.closed(token),
     }))
     if (ended) deps.changed(project)
   }
@@ -153,11 +190,76 @@ export function noticeDesk(deps: NoticeDeps) {
     settle(project, new Set(names.filter((one) => !there.has(one))))
   }
 
-  /** Once a minute: end what ends by itself, so that a session hears of it without anybody reading the board. */
+  /** Whether a notice names what facts are needed to tell: paths, a branch or refs. */
+  const namesSomething = ({ about }: Notice): boolean => Boolean(about.paths?.length || about.refs?.length || about.branch !== undefined)
+
+  /** What the modules say of the project's sessions, when it is due; and what follows from it: ends, and the host's messages. */
+  async function ask(project: number): Promise<void> {
+    const at = deps.projectOf(project)
+    if (!at) return
+    const facts = said(project).some(({ notice }) => namesSomething(notice))
+    /* The project's own tokens, most recently used first: one filed under another project since is not asked here. */
+    const filed = tokensOf(db, at.uid, TOKENS_LOOKED)
+    const posters = new Set(notices.open(project).flatMap(({ notice, token }) => (token !== null && !notice.permanent ? [token] : [])))
+    const tokens = filed.filter((one, i) => posters.has(one.token) || (facts && i < SESSIONS_ASKED))
+    await sessions.look({ id: project, path: at.path }, tokens, facts, (module, token, session) => notices.follow(project, module, token, session))
+    settle(project)
+    await tellMet(project)
+    const shown = `${sessions.shown(project)} ${JSON.stringify(notices.open(project).map((held) => [held.notice.id, asIs(held).stale ?? false]))}`
+    const was = shownBefore.get(project)
+    shownBefore.set(project, shown)
+    if (was !== undefined && was !== shown) deps.looked(project)
+  }
+  const shownBefore = new Map<number, string>()
+
+  /** The notices that may be met by this session's work and were not said to it: never by one of a module turned off. */
+  const unsaid = (project: number, to: { module: string; session: string; token: string }, but: 'message' | null): Held[] =>
+    notices.off().has(to.module) ? [] : said(project).filter(({ notice }) => namesSomething(notice) && (but === null ? notices.metSaid(notice.id, to) === null : notices.metSaid(notice.id, to) !== but))
+
+  /** To each session that works: one message for each notice its work met, once. One not kept is left for its notes. */
+  async function tellMet(project: number): Promise<void> {
+    if (deps.muted(project)) return
+    for (const to of sessions.workers(project)) {
+      const open = unsaid(project, to, null)
+      let told = 0
+      for (const met of sessions.met(to.token, open)) {
+        const { notice } = open.find((one) => one.notice.id === met.id)!
+        const you = { module: to.module, session: to.session }
+        const sent = deps.messages.send(project, { ...NOTICES_FROM, session: '', epic: null, parts: [], kehikko: null }, metMessage(notice, met, you), { session: you }, null, { kind: 'report', notice: true })
+        if (!sent.ok) continue
+        notices.sayMet(notice.id, to, 'message')
+        told += 1
+      }
+      if (told) deps.messagesChanged(project)
+      /* Matching many files is the host's own time: others are answered between two sessions. */
+      await new Promise((done) => setTimeout(done, 0))
+    }
+  }
+
+  /** What its work met, for a session's notes: not what it was told as a message, and nothing while it works (it is told so). */
+  function metFor(project: number, reader: Poster, handed: readonly Notice[]): NoticeMet[] {
+    if (reader.session === null || reader.token === null || sessions.working(reader.token)) return []
+    const to = { module: reader.module, session: reader.session, token: reader.token }
+    const here = new Set(handed.map((one) => one.id))
+    const met = sessions.met(reader.token, unsaid(project, to, 'message').filter(({ notice }) => here.has(notice.id)))
+    /* Handed to a session at a prompt is said to it: no message follows. */
+    for (const one of met) notices.sayMet(one.id, to, 'notes')
+    return met
+  }
+
+  /** Once a minute: what ends by itself, and what the modules say of their sessions, so that a session hears of it without anybody reading the board. */
+  let ticking = false
   async function tick(): Promise<void> {
-    for (const project of notices.projects()) {
-      settle(project)
-      await look(project)
+    if (ticking) return
+    ticking = true
+    try {
+      for (const project of notices.projects()) {
+        settle(project)
+        await look(project)
+        await ask(project)
+      }
+    } finally {
+      ticking = false
     }
   }
 
@@ -168,7 +270,7 @@ export function noticeDesk(deps: NoticeDeps) {
   }
 
   /** What one session is handed; null while its module's notices are off. */
-  function boardOf(project: number, reader: NoticeReader & { module: string }): NoticeBoard | null {
+  function boardOf(project: number, reader: Poster): NoticeBoard | null {
     const off = notices.off()
     if (off.has(reader.module)) return null
     settle(project)
@@ -180,12 +282,13 @@ export function noticeDesk(deps: NoticeDeps) {
       .filter(({ notice }) => !notice.from.person && off.has(notice.from.module) && noticeIsFor(notice, reader))
       .map(({ notice }) => ({ id: notice.id, at: new Date(off.get(notice.from.module)!).toISOString(), why: 'off' as const }))
     const ended = notices.ended(project).filter(({ notice }) => noticeIsFor(notice, reader)).map(endedOf)
+    const handed = open.slice(0, NOTICE_LIMITS.BOARD)
     return bounded({
-      notices: open.slice(0, NOTICE_LIMITS.BOARD),
+      notices: handed,
       more: Math.max(0, open.length - NOTICE_LIMITS.BOARD),
       ended: [...silenced, ...ended].slice(0, NOTICE_LIMITS.BOARD_ENDED),
-      overlaps: [],
-      met: [],
+      overlaps: reader.session === null ? [] : sessions.overlaps(project, { ...reader, session: reader.session }),
+      met: metFor(project, reader, handed),
     })
   }
 
@@ -237,7 +340,7 @@ export function noticeDesk(deps: NoticeDeps) {
       const listed = said(project)
         .map(asIs)
         .filter((notice) => !onlyHere || own(notice) || noticeIsFor(notice, reader))
-      return { board: { rev: 0, notices: listed, more: 0, ended: [], overlaps: [], met: [] }, you }
+      return { board: { rev: 0, notices: listed, more: 0, ended: [], overlaps: sessions.overlaps(project, { ...reader, ...you }), met: [] }, you }
     },
   }
 
@@ -287,8 +390,8 @@ export function noticeDesk(deps: NoticeDeps) {
         notices: notices
           .open(project)
           .slice(0, INBOX_NOTICES_MAX)
-          .map((held) => ({ ...asIs(held), replies: held.notice.from.session !== null && deps.known(held.notice.from.module) })),
-        overlaps: [],
+          .map((held) => ({ ...asIs(held), replies: held.notice.from.session !== null && deps.known(held.notice.from.module) && !sessions.closed(held.token) })),
+        overlaps: sessions.pairs(project).slice(0, INBOX_NOTICES_MAX),
         off: [...notices.off().keys()],
         ended: notices.ended(project).length,
       })
@@ -342,6 +445,11 @@ export function noticeDesk(deps: NoticeDeps) {
     if (!held) return json({ ok: true, data: { outcome: 'no-such-notice', why: NOTICES_SAY.none } })
     const { module, session } = held.notice.from
     if (session === null || !deps.known(module)) return json({ ok: true, data: { outcome: 'declined', why: NOTICE_ROUTE_SAYS.noReply } })
+    const there = deps.projectOf(project)
+    if (held.token !== null && there && notices.saysBoard(module) && (await sessions.closedNow(module, held.token, there.path))) {
+      settle(project)
+      return json({ ok: true, data: { outcome: 'declined', why: NOTICE_ROUTE_SAYS.sessionClosed } })
+    }
     /* As an answer from the Inbox is sent: the person's own message, to that session alone. The notice stays. */
     const sent = deps.messages.send(
       project,
