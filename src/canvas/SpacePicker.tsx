@@ -463,7 +463,7 @@ export function SpacePicker({
       </Hint>
       <PopoverContent
         align="start"
-        className="w-96 max-w-[calc(100vw-1rem)] p-1"
+        className="max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-1rem)] overflow-x-hidden overflow-y-auto p-1"
         data-space-picker
         /* Typing is finding a space, whatever stands above the box. */
         onOpenAutoFocus={(event) => {
@@ -554,8 +554,10 @@ export function SpacePicker({
           tabIndex={0}
           aria-activedescendant={rows[focus] ? `space-row-${keyOf(rows[focus]!.ids)}` : undefined}
           onKeyDown={onKey}
-          /* The block above takes its height out of the tree's, so the list is no taller for it. */
-          className={`${currentBlock ? 'max-h-[calc(50vh-3.5rem)]' : 'max-h-[50vh]'} overflow-auto outline-none`}
+          /* The block above takes its height out of the tree's, so the list is no taller for it; and in a low
+             window the tree leaves room for what stands under it, the checkouts in no space among it, so
+             that nothing has to scroll when they come. */
+          className={`${currentBlock ? 'max-h-[min(calc(50vh-3.5rem),max(4rem,calc(100vh-19rem)))]' : 'max-h-[min(50vh,max(4rem,calc(100vh-15.5rem)))]'} overflow-auto outline-none`}
         >
           {rows.length === 0 ? (
             <p className="text-muted-foreground px-2 py-1 text-xs">{filter ? 'No space matches.' : 'No spaces yet.'}</p>

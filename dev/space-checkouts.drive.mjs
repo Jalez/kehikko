@@ -35,10 +35,11 @@ const git = (cwd, ...args) =>
 const LONG = `feat/${'a-name-nobody-meant-to-read-'.repeat(5)}end`
 const HOSTILE = 'fix/<b>bold</b>'
 const change = (number, headBranch, state) => ({
-  ref: `gh#${number}`, tracker: 'github', host: 'github.com', repo: 'a/b', number, kind: 'change', state, title: `Change ${number}`, url: `https://github.com/a/b/pull/${number}`, headBranch,
+  ref: `gh#${number}`, tracker: 'github', host: 'github.com', repo: 'a/b', number, kind: 'change', state, title: `Change ${number}`, url: `https://github.com/a/b/pull/${number}`, headBranch, readAt: new Date().toISOString(),
 })
 
 const PAGE = await bootHost('kehikko-space-checkouts', {
+  env: { KEHIKOT_ONBOARDING: 'off' },
   before: async ({ root }) => {
     const dir = join(root, 'project-a')
     execFileSync('git', ['init', '-q', '-b', 'main', dir])
@@ -126,6 +127,7 @@ async function drive(kind) {
   }
   const picker = page.locator('[data-space-picker]')
   const openList = async () => {
+    await settle()
     await page.locator('[data-tour="space"]').click({ timeout: CEILING })
     await picker.waitFor({ timeout: CEILING })
     await page.locator('[role="treeitem"]').first().waitFor({ timeout: CEILING })
@@ -149,6 +151,7 @@ async function drive(kind) {
       const out = []
       if (list.scrollWidth > list.clientWidth + 1) out.push(`the list is ${list.scrollWidth} in ${list.clientWidth}`)
       const edge = list.getBoundingClientRect()
+      if (edge.bottom > window.innerHeight + 1) out.push(`the list ends at ${edge.bottom} of ${window.innerHeight}`)
       if (edge.left < -1 || edge.right > window.innerWidth + 1) out.push(`the list is at ${edge.left}–${edge.right} of ${window.innerWidth}`)
       for (const one of list.querySelectorAll('[data-space-checkouts], [data-loose-checkouts] li, [role="tree"]')) if (one.getBoundingClientRect().right > edge.right + 1) out.push(one.textContent.slice(0, 40))
       return out
@@ -211,13 +214,25 @@ async function drive(kind) {
   expect(text.includes(HOSTILE) && text.includes('locked: kept for a review') && text.includes('outside the project') && text.includes('no branch (at '), `${kind}: each in words, a branch called markup as it is spelled`)
   expect((await page.locator('[data-loose-checkouts] a, [data-loose-checkouts] b, [data-space-checkouts] b').count()) === 0, `${kind}: nothing in it is markup or a link`)
   const fits = await page.evaluate(() => {
-    const at = document.querySelector('#loose-checkouts').getBoundingClientRect()
+    const open = document.querySelector('#loose-checkouts')
+    open.scrollIntoView({ block: 'nearest' })
+    const at = open.getBoundingClientRect()
     return at.bottom <= window.innerHeight + 1
   })
   expect(fits, `${kind}: the open list is within the window`)
   expect((await spills()).length === 0, `${kind}: nothing spills out of it`)
   await shot('not-in-a-space')
   await closeList()
+  /* In a low window the open list scrolls into reach. */
+  await page.setViewportSize({ width: 900, height: 360 })
+  await openList()
+  await page.locator('[data-loose-checkouts] button').click()
+  await list.waitFor({ timeout: CEILING })
+  await list.locator('li').last().scrollIntoViewIfNeeded()
+  expect(await list.locator('li').last().isVisible() && (await spills()).length === 0, `${kind}: and in a low window its last line can be reached`)
+  await shot('not-in-a-space-low')
+  await closeList()
+  await page.setViewportSize({ width: 900, height: 800 })
   /* Opened again: at once, from what was last said. */
   holdAnswers()
   await openList()
