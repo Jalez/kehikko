@@ -16,6 +16,7 @@
  * `SHOTS=<folder>` keeps pictures; `SHOTS_PRINT=1` prints each as a line of base64 instead.
  */
 import { join } from 'node:path'
+import { untilPressable } from './module-page.mjs'
 import { HOST, bootHost, freePort, scratch } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -88,7 +89,7 @@ async function drive(kind) {
   const browser = await pw[kind].launch()
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: 'dark' })
   const page = await context.newPage()
-  page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
+  page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message} ${error.stack ?? ''}`))
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   const settle = async () => {
     await page.waitForSelector(`iframe[data-frame="${PLANNER}"], [data-frame="${PLANNER}"] iframe`, { state: 'attached', timeout: CEILING })
@@ -113,6 +114,7 @@ async function drive(kind) {
   }
   const asked = () => planner.locator('body').getAttribute('data-asked')
   const press = async () => {
+    await untilPressable(page, planner, planner.locator('#start'), CEILING)
     await planner.locator('#start').click({ timeout: CEILING })
     await dialog.waitFor({ timeout: CEILING })
   }

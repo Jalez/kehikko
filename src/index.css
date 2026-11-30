@@ -689,6 +689,11 @@ html.tour-rows .react-grid-item [data-rows='hide'] > .container-reveal:not([data
     animation: landed-fade 1.2s ease-out forwards;
   }
 }
+/* The pages arriving on a switch, from nothing (`fromNothing` in `host/switching.ts`). */
+@keyframes pages-arrive {
+  from { opacity: 0; }
+}
+
 @keyframes landed-fade {
   from { outline-color: var(--color-amber-500, #f59e0b); }
   to { outline-color: transparent; }

@@ -41,8 +41,28 @@ describe('the version and the branch in a header', () => {
   }
 
   test('the branch gives way before the version, and both before the name', () => {
-    expect(branch(source)).toContain('shrink-[50]')
-    expect(version('v1.2.3')).toContain('shrink-[20]')
+    expect(branch(source)).toContain('shrink-[1000]')
+    expect(version('v1.2.3')).toContain('shrink-[400]')
+  })
+
+  /* A flex line whose unfrozen items' factors add up to less than one shrinks by only that share of
+     what is missing (CSS Flexbox, "resolve the flexible lengths"). With the chips at their floors the
+     name is the only one left: at 0.05 it kept 95% of what did not fit and was clipped with no
+     ellipsis, the version and branch pushed out of sight after it. `dev/header-fit.drive.mjs` measures it. */
+  test('the name alone can take all that is missing: no shrink factor under one on the header’s left', () => {
+    const header = readFileSync(new URL('../src/canvas/ContainerHeader.tsx', import.meta.url), 'utf8')
+    const names = [...header.matchAll(/data-testid="header-name"[^>]*className="([^"]*)"/g)].map((one) => one[1]!.split(/\s+/))
+    expect(names.length).toBe(2)
+    for (const classes of names) {
+      expect(classes).toContain('shrink')
+      expect(classes).toContain('min-w-0')
+      expect(classes).toContain('truncate')
+    }
+    for (const file of ['ContainerHeader', 'Versions', 'Branch', 'Standing']) {
+      const source = readFileSync(new URL(`../src/canvas/${file}.tsx`, import.meta.url), 'utf8')
+      const factors = [...source.matchAll(/\bshrink-\[([\d.]+)\]/g)].map((one) => Number(one[1]))
+      expect(factors.filter((one) => one < 1)).toEqual([])
+    }
   })
 
   test('the version is marked as a chip, which the folded header does not square to eighteen pixels', () => {

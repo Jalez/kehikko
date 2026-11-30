@@ -24,6 +24,7 @@ export type Change =
   | { github: { share: number } }
   | { appearance: AppearancePatch }
   | { starts: { rule: StartsRule } }
+  | { inbox: { colour: boolean } }
 
 /**
  * The settings, read once per page load whoever asks (the one-time question, the introduction),

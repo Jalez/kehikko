@@ -11,8 +11,8 @@
  *     PAGES=1 DURATION_MS=20000 CHECK=1 node dev/traffic-counts.drive.mjs   # what the test runs, on bee
  *     MARKDOWN=1 node dev/traffic-counts.drive.mjs            # the tables as Markdown
  *
- * Before the count, one page is opened and closed so a fresh host's first-run questions are
- * answered; what is counted is pages loading on a host that has been used.
+ * Before the count, one page is opened and closed, so what is counted is pages loading on a host
+ * that has been used.
  *
  * With CHECK=1 it fails when a page load asks one of the host's page endpoints more than once (or
  * more than the `LOAD_ONCE` allowance, with its reason), when a module's manifest is fetched for the
@@ -157,18 +157,25 @@ try {
   await context.route((url) => url.pathname === '/host/releases', (r) => r.fulfill({ status: 503, body: '{}' }))
   context.on('page', (one) => one.on('pageerror', (error) => failures.push(`the page threw: ${error.message}`)))
 
-  /* A host that has been used: the first-run questions answered on a page that is then closed. */
+  /* A host that has been used: a page opened, and closed. */
   {
     const first = await context.newPage()
+    const errors = []
+    first.on('console', (one) => one.type() === 'error' && errors.push(one.text()))
+    first.on('requestfailed', (one) => errors.push(`${one.method()} ${one.url()}: ${one.failure()?.errorText}`))
     await first.goto(page, { waitUntil: 'domcontentloaded' })
-    await first.waitForSelector('[data-frame]', { state: 'attached', timeout: 30_000 })
-    for (let tries = 0; tries < 8; tries += 1) {
-      await first.waitForTimeout(400)
-      if (!(await first.locator('[role="dialog"]').count())) break
-      const myself = first.locator('[role="dialog"] button', { hasText: 'do it myself' })
-      if (await myself.count()) await myself.first().click()
-      else await first.keyboard.press('Escape')
-    }
+    await first.waitForSelector('[data-frame]', { state: 'attached', timeout: 30_000 }).catch(async (error) => {
+      /* No frame on the first page has been seen once, unexplained: what there was instead. */
+      const within = (read) => Promise.race([read.catch((why) => `could not be read: ${why.message}`), new Promise((done) => setTimeout(() => done('did not answer in 5 s'), 5_000))])
+      const drawn = await within(first.evaluate(() => new Promise((done) => {
+        const at = performance.now()
+        const say = (painted) => done(`${painted}; switch ${document.querySelector('[data-switch]')?.getAttribute('data-switch')}; "${document.body.innerText.slice(0, 600)}"`)
+        requestAnimationFrame(() => say(`a frame was painted after ${Math.round(performance.now() - at)} ms`))
+        setTimeout(() => say('no frame was painted in 3 s'), 3_000)
+      })))
+      const modules = await within(fetch(`http://127.0.0.1:${scratch.api}/host/modules`).then((one) => one.json()).then((got) => JSON.stringify(got.presences.map((one) => [one.id, one.condition, one.line])) + JSON.stringify(got.sweep)))
+      throw new Error(`${error.message}; the page: ${drawn}; the modules: ${modules}; errors: ${errors.join(' | ') || 'none'}`)
+    })
     await first.close()
     await new Promise((done) => setTimeout(done, 2_000))
   }

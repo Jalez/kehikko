@@ -118,7 +118,7 @@ async function drive(kind, numbers) {
   const browser = await pw[kind].launch()
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: 'dark' })
   const page = await context.newPage()
-  page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
+  page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message} ${error.stack ?? ''}`))
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   /* Until the canvas takes a press: the pages greeted (no cover over them), and what the host shows a
      person who just arrived (the welcome, the question about a primary agent) put off, as they may. */

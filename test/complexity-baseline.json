@@ -52,7 +52,6 @@
   {"file":"src/canvas/HeaderMenus.tsx","name":"Row","score":63},
   {"file":"src/canvas/Layouts.tsx","name":"LayoutPicker","score":92},
   {"file":"src/canvas/Modules.tsx","name":"ModuleList","score":104},
-  {"file":"src/canvas/Onboarding.tsx","name":"OnboardingHost","score":74},
   {"file":"src/canvas/Parts.tsx","name":"Parts","score":112},
   {"file":"src/canvas/ReleaseNotes.tsx","name":"ReleaseSections","score":67},
   {"file":"src/canvas/SpacePicker.tsx","name":"SpacePicker","score":371},

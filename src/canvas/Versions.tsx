@@ -121,7 +121,7 @@ export function VersionPicker({
             onMouseDown={(event) => event.stopPropagation()}
             className={`pointer-events-auto cursor-default items-center gap-0.5 overflow-hidden font-mono text-[10px] ${
               text || pinned ? 'inline-flex' : 'hidden'
-            } ${text ? (pinned ? 'max-w-[16ch] min-w-[7ch] shrink-[20]' : 'max-w-[12ch] min-w-[7ch] shrink-[20]') : 'shrink-0'} ${
+            } ${text ? (pinned ? 'max-w-[16ch] min-w-[7ch] shrink-[400]' : 'max-w-[12ch] min-w-[7ch] shrink-[400]') : 'shrink-0'} ${
               pinned
                 ? `text-amber-700 dark:text-amber-300${tight && !text ? '' : ' rounded border border-amber-500/50 bg-amber-500/10 px-1'}`
                 : 'text-muted-foreground hover:text-foreground'

@@ -1,9 +1,10 @@
 /*
- * Focus mode's reveal, for real (`src/host/reveal.ts`, the `.focus-mode` rules in `src/index.css`).
+ * Reveal on hover (Settings › Appearance), for real (`src/host/reveal.ts`, the `[data-rows='hide']` rules in
+ * `src/index.css`).
  *
  * In WebKit and Chromium, light and dark, with the stand-in Alpha declaring a footer:
  *
- *   - at rest in focus mode the header and footer rows are 0 px tall and the module's page fills
+ *   - at rest the header and footer rows are 0 px tall and the module's page fills
  *     the container's body;
  *   - the pointer over the MIDDLE of the page (not an edge) reveals both, and they PUSH: the page's
  *     box shrinks by the two rows, its top is at the header's bottom and its bottom at the footer's
@@ -21,17 +22,15 @@
  *
  *     node dev/focus-reveal.drive.mjs            # BROWSERS=webkit to pick one
  *
- * Screenshots go to `FOCUS_REVEAL_SHOTS`, else beside the shared port claims, else `/tmp/kehikko-focus-reveal`.
+ * Screenshots go to `FOCUS_REVEAL_SHOTS`, else `SHOTS` (bee's, copied back on a failure), else `/tmp/kehikko-focus-reveal`.
  */
 import { mkdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
-import { bootHost, stop } from './scratch-host.mjs'
+import { appearance, bootHost, drawnIn, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
-const SHOTS =
-  process.env.FOCUS_REVEAL_SHOTS ??
-  (process.env.KEHIKOT_SCRATCH_PORTS ? join(dirname(process.env.KEHIKOT_SCRATCH_PORTS), 'focus-reveal-shots') : (process.env.SHOTS ?? '/tmp/kehikko-focus-reveal'))
+const SHOTS = process.env.FOCUS_REVEAL_SHOTS ?? process.env.SHOTS ?? '/tmp/kehikko-focus-reveal'
 const MODULE = 'kehikot.alpha'
 const OVER = 'kehikot.beta'
 const FOOTER = [
@@ -134,22 +133,22 @@ async function drive(kind, browserType) {
     for (const reduced of [false, true]) {
       const run = `${kind} ${scheme}${reduced ? ' reduced-motion' : ''}`
       const context = await browser.newContext({ viewport: { width: 1400, height: 800 }, colorScheme: scheme, reducedMotion: reduced ? 'reduce' : 'no-preference' })
-      await context.addCookies([
-        { name: 'kehikko.theme', value: scheme, url: PAGE },
-        { name: 'kehikko.focus', value: 'on', url: PAGE },
-      ])
+      /* When the rows show is one choice for every container, kept by the host. */
+      await appearance({ rows: 'hover', theme: scheme })
       const page = await context.newPage()
       page.on('pageerror', (error) => failures.push(`${run}: the page threw: ${error.message}`))
       try {
         await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
         await page.waitForSelector(`[data-module="${MODULE}"] .container-footer-reveal`, { state: 'attached', timeout: 30000 })
-        for (let tries = 0; tries < 6 && (await page.locator('[role="dialog"]').count()); tries += 1) {
-          const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-          if (await myself.count()) await myself.first().click()
-          else await page.keyboard.press('Escape')
-          await page.waitForTimeout(400)
+        await drawnIn(page, scheme)
+        for (const id of [MODULE, OVER]) {
+          await page.waitForFunction((id) => {
+            const box = document.querySelector(`[data-module="${id}"]`)
+            return box?.getAttribute('data-rows') === 'hide' && box.getAttribute('data-rows-mode') === 'hover'
+          }, id, { timeout: 15000 }).catch(() => {
+            throw new Error(`${id} does not reveal on hover`)
+          })
         }
-        if (!(await page.evaluate(() => document.documentElement.classList.contains('focus-mode')))) throw new Error('focus mode is not on')
         await page.mouse.move(2, 790)
         await page.waitForTimeout(600)
         const rest = await page.evaluate(BOXES, MODULE)

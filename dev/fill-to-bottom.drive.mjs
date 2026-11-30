@@ -128,12 +128,6 @@ async function drive(kind, browserType, PAGE) {
     page.on('pageerror', (error) => failures.push(`${run}: the page threw: ${error.message}`))
     await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
     await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
-    for (let tries = 0; tries < 6 && (await page.locator('[role="dialog"]').count()); tries += 1) {
-      const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-      if (await myself.count()) await myself.first().click()
-      else await page.keyboard.press('Escape')
-      await page.waitForTimeout(400)
-    }
     await page.waitForSelector('[data-module="kehikot.gamma"]', { timeout: 15000 })
     await page.waitForTimeout(800)
 

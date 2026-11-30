@@ -140,6 +140,8 @@ document.getElementById('start')?.addEventListener('click', () => void askStart(
 /* The jump: a person's click asks the host to go there (`view.goto`), and the answer is drawn. */
 document.getElementById('jump')?.addEventListener('click', () => {
   if (!jump) return
+  /* That the press reached the page, whatever the host then answers. */
+  document.body.dataset.jumpPressed = 'pressed'
   void connection.request('view.goto', jump).then(
     (answer) => {
       const outcome = (answer as { outcome?: string; why?: string } | null)?.outcome ?? 'unknown'
@@ -155,5 +157,6 @@ document.getElementById('jump')?.addEventListener('click', () => {
 
 /* The report: a press says what is going on (`activity.set`), so the Inbox has news (stamped now: the first list is a baseline unless it says it is newer than the page). */
 document.getElementById('report')?.addEventListener('click', () => {
+  document.body.dataset.reportPressed = 'pressed'
   if (activity) void connection.request('activity.set', { items: (activity as object[]).map((item) => ({ ...item, since: Date.now() })) }).then((got) => void (document.body.dataset.reported = JSON.stringify(got)), (error: unknown) => void (document.body.dataset.reported = String(error)))
 })

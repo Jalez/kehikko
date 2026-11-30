@@ -75,6 +75,15 @@ describe('the browser gate', () => {
     }
   })
 
+  /* `process.exit` in a `finally` ends the process before a throw is reported. A drive whose try had no
+     catch said "all good" and exited 0 when a click timed out: two tests passed that way for a month. */
+  test('a drive that exits in its finally says what it threw first', () => {
+    const silent = (source: string) => [...code(source).matchAll(/^try \{([\s\S]*?)^\} finally \{([\s\S]*?)^\}/gm)].some((one) => one[2]!.includes('process.exit(') && !/^\} catch/m.test(one[1]!))
+    expect(silent(`try {\n  await drive()\n} finally {\n  process.exit(failures.length ? 1 : 0)\n}\n`)).toBe(true)
+    expect(silent(`try {\n  await drive()\n} catch (error) {\n  failures.push(error)\n} finally {\n  process.exit(failures.length ? 1 : 0)\n}\n`)).toBe(false)
+    expect(names.filter((name) => silent(readFileSync(join(ROOT, 'dev', name), 'utf8')))).toEqual([])
+  })
+
   test('the rule itself: a spawned drive or Playwright without the gate is caught, a comment is not', () => {
     const spawn = (decl: string) =>
       `${decl}\nconst run = Bun.spawnSync(['node', join(root, 'dev/pages-take-input.drive.mjs')])`

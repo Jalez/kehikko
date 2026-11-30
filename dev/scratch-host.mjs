@@ -173,6 +173,10 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exi
 export const scratch = { api: 0, page: 0, root: '', modules: [], extra: [] }
 
 /**
+ * The introduction counts as seen (`KEHIKOT_ONBOARDING=off`): it opens over the page a moment after it
+ * has read what the person has seen, so a drive that looked for it once and went on was clicked into it
+ * or not by the machine's pace. A drive that is about it sets `env: { KEHIKOT_ONBOARDING: 'on' }`.
+ *
  * `env` is added to every process's environment. `modules` adds real modules beside the stand-ins:
  * an async function called once the ports are claimed and before the host starts, with
  * `{ root, origins, env, start }` — the scratch directory, the origins the host's page answers on,
@@ -221,6 +225,7 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
     KEHIKOT_OFFICIAL_LIST: 'off',
     KEHIKOT_SEED_PROJECT: at('project-a'),
     KEHIKKO_RESTART_FILE: at('restart'),
+    KEHIKOT_ONBOARDING: 'off',
     ...more,
   }
   const run = (cmd, args, log, extra = {}, cwd = HOST) => {
@@ -314,5 +319,29 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
   await send('POST', '/host/epics', { project: a, slug: 'results', title: 'Results' })
   await send('PATCH', '/host/subject', { project: a, epic: 'methods' })
   return `http://127.0.0.1:${page}/`
+}
+
+/**
+ * How the app looks from the next page on (Settings › Appearance, kept by the host, one for every
+ * page): `appearance({ theme: 'light', rows: 'hover' })`. The theme's cookie only paints before the
+ * host has answered, and a fresh host takes it once, from the first page: a drive that set the cookie
+ * alone for a second scheme was drawn in the first. Nothing to say for a page this did not boot.
+ */
+export async function appearance(patch) {
+  if (!scratch.page) return
+  const response = await fetch(`http://127.0.0.1:${scratch.api}/host/settings`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${scratch.page}` },
+    body: JSON.stringify({ appearance: patch }),
+  })
+  if (!response.ok) throw new Error(`POST /host/settings: ${response.status} ${await response.text()}`)
+}
+
+/** Until the page is drawn in this scheme; throws when it never is. */
+export async function drawnIn(page, scheme) {
+  if (!scratch.page) return
+  await page.waitForFunction((dark) => document.documentElement.classList.contains('dark') === dark, scheme === 'dark', { timeout: 15_000 }).catch(() => {
+    throw new Error(`the page is not drawn in ${scheme}`)
+  })
 }
 

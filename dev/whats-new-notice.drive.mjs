@@ -27,7 +27,8 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { bootHost, stop } from './scratch-host.mjs'
+import { untilPressable } from './module-page.mjs'
+import { appearance, bootHost, drawnIn, stop } from './scratch-host.mjs'
 
 const pw = await import('playwright-core')
 const SHOTS = process.env.SHOTS ?? null
@@ -65,20 +66,20 @@ async function press(page, locator) {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
 }
 
-/** A fresh host asks, once, whether to keep the agent set up; the introduction may follow. */
+/** The introduction, which opens over a fresh host's first page, put away as a person does, and recorded as seen. */
 async function clearFirstRun(page) {
-  for (let tries = 0; tries < 8; tries += 1) {
-    await page.waitForTimeout(400)
-    if (!(await page.locator('[role="dialog"]').count())) return
-    const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-    if (await myself.count()) await press(page, myself.first())
-    else await page.keyboard.press('Escape')
-  }
+  const intro = page.locator('[data-intro]')
+  await intro.waitFor({ state: 'visible', timeout: 10000 })
+  const seen = page.waitForResponse((one) => one.request().method() === 'POST' && new URL(one.url()).pathname === '/host/onboarding')
+  await page.keyboard.press('Escape')
+  await intro.waitFor({ state: 'detached', timeout: 10000 })
+  await seen
+  await page.waitForFunction(() => document.querySelectorAll('[role="dialog"], [data-state].fixed.inset-0').length === 0, null, { timeout: 10000 })
 }
 
 async function context(browser, { scheme = 'light', width = 1400, height = 900 } = {}) {
   const made = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, deviceScaleFactor: 2 })
-  await made.addCookies([{ name: 'kehikko.theme', value: scheme, url: PAGE }])
+  await appearance({ theme: scheme })
   await made.addInitScript(SHELL)
   /* GitHub's release list never answers: the notice must not wait for it. */
   await made.route(
@@ -111,7 +112,8 @@ const barRow = (page) => page.evaluate(() => document.querySelector('header')?.g
 let PAGE
 let API
 try {
-  PAGE = await bootHost('whats-new-notice')
+  /* The introduction opens here, as it does for a person: the notice must not be behind it. */
+  PAGE = await bootHost('whats-new-notice', { env: { KEHIKOT_ONBOARDING: 'on' } })
   API = `http://127.0.0.1:${Number(new URL(PAGE).port) - 1}`
   /* What an app that has since updated would have recorded: 0.1.60 acknowledged. */
   const recorded = await fetch(`${API}/host/whats-new`, {
@@ -165,14 +167,24 @@ try {
     await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
     await canvasShown(page)
     await page.waitForTimeout(1500)
-    const frame = page.frames().find((one) => one !== page.mainFrame() && one.url().includes('127.0.0.1') && !one.url().startsWith(PAGE))
+    /* A module's page, by the address its frame is at: the module's stable one, on the host. */
+    const src = await (
+      await page.waitForFunction(() => {
+        /* Drawn: a page is hidden until the host has greeted it. */
+        const holder = [...document.querySelectorAll('[data-frame]')].find((one) => getComputedStyle(one).visibility === 'visible' && one.querySelector('iframe')?.src)
+        return holder?.querySelector('iframe').src ?? null
+      }, null, { timeout: 20000 })
+    ).jsonValue()
+    const frame = page.frames().find((one) => one !== page.mainFrame() && src && new URL(one.url() || 'about:blank').origin === new URL(src).origin)
+    if (!frame) throw new Error(`no module's page is framed at "${src}" (frames: ${page.frames().map((one) => one.url()).join(', ')})`)
     const field = frame.locator('#field')
-    await field.waitFor({ state: 'visible', timeout: 10000 })
-    const box = await field.boundingBox()
+    const box = await untilPressable(page, frame, field)
     await page.mouse.click(box.x + 10, box.y + box.height / 2)
     const first = 'typing in a module, '
     const second = 'and the notice arrives meanwhile'
     await page.keyboard.type(first, { delay: 25 })
+    const where = () => page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.closest('[data-frame]')?.getAttribute('data-frame') ?? document.activeElement?.getAttribute('aria-label') ?? ''}, ${document.querySelectorAll('[role="dialog"]').length} dialogs (${[...document.querySelectorAll('[role="dialog"]')].map((one) => (one.textContent ?? '').slice(0, 60)).join(' / ')})`)
+    const heldAt = `${await where()}; the field holds "${await field.inputValue()}"`
     check((await page.locator(NOTICE).count()) === 0, 'no notice while its read was held')
     const releasedAt = await page.evaluate(() => performance.now())
     release()
@@ -181,9 +193,10 @@ try {
     const after = noticeAt === undefined ? null : Math.round(noticeAt - releasedAt)
     check(after !== null && after <= 1000, `the notice was drawn ${after} ms after its read was let through, mid-typing`)
     check(await page.locator(NOTICE).isVisible(), 'the notice is visible while focus is in the module')
-    check((await page.evaluate(() => document.activeElement?.tagName)) === 'IFRAME', 'focus stayed in the module’s frame')
-    check((await field.inputValue()) === first + second, 'every key reached the module’s field')
+    check((await page.evaluate(() => document.activeElement?.tagName)) === 'IFRAME', `focus stayed in the module’s frame (${await where()}; before the notice ${heldAt})`)
+    check((await field.inputValue()) === first + second, `every key reached the module’s field ("${await field.inputValue()}")`)
     check((await page.locator('[data-whats-new]').count()) === 0, 'and no dialog opened')
+    await shot(page, 'typing')
     await made.close()
   }
 
@@ -192,6 +205,7 @@ try {
     const { made, page } = await context(browser, { scheme: 'dark' })
     await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
     await canvasShown(page)
+    await drawnIn(page, 'dark')
     await page.locator(NOTICE).waitFor({ state: 'visible', timeout: 10000 })
     await page.waitForTimeout(600)
     await shot(page, 'dark')
