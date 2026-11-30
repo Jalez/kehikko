@@ -160,8 +160,22 @@ try {
   /* A host that has been used: a page opened, and closed. */
   {
     const first = await context.newPage()
+    const errors = []
+    first.on('console', (one) => one.type() === 'error' && errors.push(one.text()))
+    first.on('requestfailed', (one) => errors.push(`${one.method()} ${one.url()}: ${one.failure()?.errorText}`))
     await first.goto(page, { waitUntil: 'domcontentloaded' })
-    await first.waitForSelector('[data-frame]', { state: 'attached', timeout: 30_000 })
+    await first.waitForSelector('[data-frame]', { state: 'attached', timeout: 30_000 }).catch(async (error) => {
+      /* No frame on the first page has been seen once, unexplained: what there was instead. */
+      const within = (read) => Promise.race([read.catch((why) => `could not be read: ${why.message}`), new Promise((done) => setTimeout(() => done('did not answer in 5 s'), 5_000))])
+      const drawn = await within(first.evaluate(() => new Promise((done) => {
+        const at = performance.now()
+        const say = (painted) => done(`${painted}; switch ${document.querySelector('[data-switch]')?.getAttribute('data-switch')}; "${document.body.innerText.slice(0, 600)}"`)
+        requestAnimationFrame(() => say(`a frame was painted after ${Math.round(performance.now() - at)} ms`))
+        setTimeout(() => say('no frame was painted in 3 s'), 3_000)
+      })))
+      const modules = await within(fetch(`http://127.0.0.1:${scratch.api}/host/modules`).then((one) => one.json()).then((got) => JSON.stringify(got.presences.map((one) => [one.id, one.condition, one.line])) + JSON.stringify(got.sweep)))
+      throw new Error(`${error.message}; the page: ${drawn}; the modules: ${modules}; errors: ${errors.join(' | ') || 'none'}`)
+    })
     await first.close()
     await new Promise((done) => setTimeout(done, 2_000))
   }
