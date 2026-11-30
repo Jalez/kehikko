@@ -37,6 +37,7 @@ const MACHINE_LEVEL: Record<string, string> = {
   'modules/officialSource.ts: mkdirSync(dirname(deps.cache), { recursive: true })': 'the official list cache',
   'modules/appProtocols.ts: mkdirSync(dirname(deps.cache), { recursive: true })': 'the app version → protocol cache',
   'git/github.ts: mkdirSync(dirname(deps.file), { recursive: true })': 'the GitHub answers cache, in the machine directory (githubCacheFile)',
+  'git/ownCheckout.ts: mkdirSync(container)': "<repository>-worktrees beside a repository that is there (`space-worktrees` in dev/storage-boundary.ts): one level, never recursive, so it makes no root that is gone",
   'git/githubAccount.ts: mkdirSync(dirname(deps.file), { recursive: true })': "what Kehikot spent of its share of the person's GitHub limit, in the machine directory (githubAccountFile)",
   'modules/myModules.ts: mkdirSync(dirname(file), { recursive: true })': 'the My modules list, in the machine directory',
   'settings/chime.ts: mkdirSync(dir, { recursive: true })': "the person's own Inbox sounds, in the machine directory (soundsDir)",
