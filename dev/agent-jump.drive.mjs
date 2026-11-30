@@ -96,7 +96,7 @@ async function drive(kind) {
   const seen = await stopSampling(page)
   expect(shownAtIn(seen.samples) > 0, `${kind}: it went by the calm switch (prepared out of sight, then shown)`)
   const moves = movesAfterShown(seen)
-  expect(moves?.length === 0, `${kind}: nothing visible moved after the incoming kehikko was shown (${movesSaid(moves)})`)
+  expect(moves?.length === 0, `${kind}: nothing visible moved after the incoming kehikko was shown (${movesSaid(moves, seen)})`)
   expect((await space()).trim() === 'Plan', `${kind}: landed on project-b's space Plan (${await space()})`)
 
   const mark = page.locator('[data-jump-mark]')

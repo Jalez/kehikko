@@ -37,7 +37,7 @@ export const SAMPLER = () => {
       places.set(element, now)
       if (was === undefined || was === now) continue
       /* In the microtask after the commit that moved it: what it is painted at, before any frame. */
-      relocated.push({ what: `page ${element.getAttribute('data-frame')}`, from: was, to: now, seen: seen(element), at: samples.length, phase: phase() })
+      relocated.push({ what: `page ${element.getAttribute('data-frame')}`, from: was, to: now, seen: seen(element), at: samples.length, t: Math.round(performance.now()), phase: phase() })
     }
   })
   watching.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['style'] })
@@ -76,7 +76,7 @@ export function movesAfterShown({ samples, relocated }) {
   for (let i = shownAt + 1; i < samples.length; i += 1) {
     const before = new Map(samples[i - 1].rows.map((row) => [row.what, row]))
     /* The pages are handed over here, between these two frames: judged by `relocated` below. */
-    const handOver = samples[i - 1].phase === 'leaving' && samples[i].phase !== 'leaving'
+    const handOver = samples[i - 1].phase === 'leaving' && (samples[i].phase === 'arriving' || samples[i].phase === 'shown')
     for (const row of samples[i].rows) {
       const was = before.get(row.what)
       if (!was || was.seen <= VISIBLE || row.seen <= VISIBLE) continue
@@ -92,5 +92,17 @@ export function movesAfterShown({ samples, relocated }) {
   return moves
 }
 
-/** What `movesAfterShown` answered, for a check's line. */
-export const movesSaid = (moves) => (moves === null ? 'never shown' : moves.length ? moves.join('; ') : '0')
+/** What `movesAfterShown` answered, for a check's line; after a move, the frames of the first page too. */
+export function movesSaid(moves, { samples, relocated }) {
+  if (moves === null) return 'never shown'
+  if (!moves.length) return '0'
+  const from = Math.max(0, samples.findIndex((one) => one.phase === 'preparing') - 1)
+  const at = samples[from]?.t ?? 0
+  const line = samples
+    .slice(from, from + 60)
+    .map((one, i) => {
+      const row = one.rows.find((each) => each.what.startsWith('page '))
+      return `${i + from}:+${one.t - at} ${one.phase} ${row ? `${row.x},${row.y} ${row.w}x${row.h} @${row.seen.toFixed(2)}` : 'no page'}`
+    })
+  return `${moves.join('; ')}\n      frames: ${line.join(' | ')}\n      put: ${relocated.map((one) => `${one.what} before frame ${one.at} +${one.t - at} @${one.seen.toFixed(2)} ${one.phase}`).join(' | ')}`
+}

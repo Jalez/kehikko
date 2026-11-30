@@ -242,6 +242,19 @@ const MEASURE_BAR = () => {
 }
 
 async function driveBar(page, kind, scheme) {
+  /* Nothing pinned: no menu, only the Pin button. Pinned, both are there at every width below. */
+  const pin = page.locator('[data-testid="pin-here"]')
+  const menu = page.locator('[data-testid="pinned-menu"]')
+  try {
+    if ((await pin.getAttribute('aria-pressed')) !== 'false') throw new Error('a place is pinned before any was')
+    if (await menu.count()) throw new Error('the Pinned menu is drawn with nothing pinned')
+    await pin.click()
+    await menu.waitFor({ timeout: 6000 })
+    await page.mouse.move(5, 400)
+  } catch (error) {
+    failures.push(`${kind} ${scheme} bar: nothing pinned, then one (${error.message})`)
+    say(`FAIL ${kind} ${scheme} bar: nothing pinned, then one (${error.message})`)
+  }
   for (const width of BAR_WIDTHS) {
     const run = `${kind} ${scheme} bar ${width}px`
     await page.setViewportSize({ width, height: 700 })
@@ -254,18 +267,16 @@ async function driveBar(page, kind, scheme) {
   /* Narrow: the Pin button pins the place on screen (filled), and the menu lists it with its unpin. */
   try {
     await page.setViewportSize({ width: 400, height: 700 })
-    const pin = page.locator('[data-testid="pin-here"]')
-    if ((await pin.getAttribute('aria-pressed')) !== 'true') await pin.click()
     await page.waitForFunction(() => document.querySelector('[data-testid="pin-here"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 6000 })
-    await page.locator('[data-testid="pinned-menu"]').click()
+    await menu.click()
     const unpin = page.locator('[data-testid="pinned-unpin"]').first()
     await unpin.waitFor({ timeout: 6000 })
     const said = await unpin.getAttribute('aria-label')
     if (!said?.startsWith('Unpin ')) throw new Error(`the unpin says "${said}"`)
     await page.screenshot({ path: join(SHOTS, `${kind}-${scheme}-pinned-menu-400.png`), clip: { x: 0, y: 0, width: 400, height: 260 } })
     await unpin.click()
-    await page.locator('[data-testid="pinned-empty"]').waitFor({ timeout: 6000 })
-    await page.keyboard.press('Escape')
+    /* The last one unpinned takes the menu with it. */
+    await menu.waitFor({ state: 'detached', timeout: 6000 })
     await page.waitForFunction(() => document.querySelector('[data-testid="pin-here"]')?.getAttribute('aria-pressed') === 'false', null, { timeout: 6000 })
     say(`ok   ${kind} ${scheme} bar 400px: pinned the place, listed it ("${said}"), unpinned it from the menu`)
   } catch (error) {

@@ -183,6 +183,8 @@ try {
     const first = 'typing in a module, '
     const second = 'and the notice arrives meanwhile'
     await page.keyboard.type(first, { delay: 25 })
+    const where = () => page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.closest('[data-frame]')?.getAttribute('data-frame') ?? document.activeElement?.getAttribute('aria-label') ?? ''}, ${document.querySelectorAll('[role="dialog"]').length} dialogs (${[...document.querySelectorAll('[role="dialog"]')].map((one) => (one.textContent ?? '').slice(0, 60)).join(' / ')})`)
+    const heldAt = `${await where()}; the field holds "${await field.inputValue()}"`
     check((await page.locator(NOTICE).count()) === 0, 'no notice while its read was held')
     const releasedAt = await page.evaluate(() => performance.now())
     release()
@@ -191,9 +193,10 @@ try {
     const after = noticeAt === undefined ? null : Math.round(noticeAt - releasedAt)
     check(after !== null && after <= 1000, `the notice was drawn ${after} ms after its read was let through, mid-typing`)
     check(await page.locator(NOTICE).isVisible(), 'the notice is visible while focus is in the module')
-    check((await page.evaluate(() => document.activeElement?.tagName)) === 'IFRAME', 'focus stayed in the module’s frame')
-    check((await field.inputValue()) === first + second, 'every key reached the module’s field')
+    check((await page.evaluate(() => document.activeElement?.tagName)) === 'IFRAME', `focus stayed in the module’s frame (${await where()}; before the notice ${heldAt})`)
+    check((await field.inputValue()) === first + second, `every key reached the module’s field ("${await field.inputValue()}")`)
     check((await page.locator('[data-whats-new]').count()) === 0, 'and no dialog opened')
+    await shot(page, 'typing')
     await made.close()
   }
 

@@ -96,6 +96,7 @@ async function drive(kind, browserType, PAGE) {
       await add.click()
       const focused = () => page.evaluate(() => document.activeElement?.tagName + '|' + (document.activeElement?.getAttribute('aria-label') ?? ''))
       const focusAfterClick = await focused()
+      expect(!focusAfterClick.startsWith('BODY'), `${run}: the press left the keyboard somewhere in the list (${focusAfterClick})`)
       if (BEFORE) {
         await page.keyboard.press('Escape')
         await page.waitForTimeout(1800)
