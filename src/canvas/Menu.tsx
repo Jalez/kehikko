@@ -1,4 +1,4 @@
-import { Pencil, Plus, X } from 'lucide-react'
+import { Check, Pencil, Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -9,8 +9,8 @@ import { Hint } from './Hint.tsx'
 /**
  * The row grammar the three header menus share — project, epic, kehikko.
  *
- * Each of them is a list with a check on what is open, and the same three
- * things done to a row: renamed by a pencil (or F2) that puts a form where the
+ * Each of them is what is open, apart at the top (`CurrentPlace`), over a list
+ * of the others, and the same three things done to a row: renamed by a pencil (or F2) that puts a form where the
  * list was, removed by an X in two presses, and made by an item at the end of
  * the list. They used to be written three times over. They are written here
  * once, and what stays in each menu is only what is particular to it: what a
@@ -212,6 +212,119 @@ export function RowButton({
         <Icon className="size-3" />
       </span>
     </Hint>
+  )
+}
+
+/**
+ * The open one, in a block of its own at the top of its menu: "Current
+ * project", its name, and its own actions, over a separator.
+ *
+ * It used to be a checked row among the others, and a press meant for the row
+ * beside it landed on it: nothing happened but the menu closing. So the block
+ * is not a choice. It is a group and not an item — the arrow keys pass over it
+ * to its actions, the pointer finds nothing to light up, and a press on it
+ * neither does anything nor closes the menu. A screen reader hears its name
+ * ("Current project: thesis") on the way into its actions, and the name itself
+ * is marked `aria-current`.
+ *
+ * Used by the project and kehikko menus and, in its popover, the space picker.
+ */
+export function CurrentPlace({
+  label,
+  name,
+  said,
+  marks,
+  actions,
+  after,
+  onKeyDown,
+}: {
+  /** "Current project". */
+  label: string
+  /** What it is called, as drawn. */
+  name: ReactNode
+  /** What it is called, in words: for a screen reader, and whole on hover when there is no room for it. */
+  said: string
+  /** What its row showed beside its name: dots, counts, "moved or renamed". */
+  marks?: ReactNode
+  /** Its own actions: menu items in a menu (`CurrentAction`), buttons in a popover. */
+  actions?: ReactNode
+  /** Under the name: a form, or the sentence of a removal being asked about. */
+  after?: ReactNode
+  onKeyDown?(event: React.KeyboardEvent<HTMLDivElement>): void
+}) {
+  return (
+    <>
+      <div role="group" aria-label={`${label}: ${said}`} data-current-place="" className="cursor-default px-2 pt-1 pb-0.5 select-none" onKeyDown={onKeyDown}>
+        <p className="text-muted-foreground text-[11px] leading-tight font-medium">{label}</p>
+        <div className="flex min-h-6 items-center gap-2 text-sm">
+          <Check aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+          <span aria-current="true" title={said} className="min-w-0 flex-1 truncate font-medium">
+            {name}
+          </span>
+          {marks}
+          {actions ? <span className="flex shrink-0 items-center gap-0.5">{actions}</span> : null}
+        </div>
+        {after}
+      </div>
+      <DropdownMenuSeparator />
+    </>
+  )
+}
+
+/** One of the open one's own actions: an item of the menu, so the arrow keys reach it. */
+export function CurrentAction({
+  label,
+  title,
+  onPress,
+  children,
+  ...data
+}: {
+  label: string
+  title: string
+  onPress(): void
+  children: ReactNode
+} & { [key: `data-${string}`]: string | number | undefined }) {
+  return (
+    <Hint label={title}>
+      <DropdownMenuItem aria-label={label} className="text-muted-foreground min-h-6 min-w-6 justify-center px-1 py-0 text-[11px]" onSelect={onPress} {...data}>
+        {children}
+      </DropdownMenuItem>
+    </Hint>
+  )
+}
+
+/**
+ * The open one's remove: `Remove`'s two presses, as an item. Both presses keep
+ * the menu open, as a row's do. Enter held down is one press — the repeats of
+ * the key that armed it must not answer the question it asks.
+ */
+export function CurrentRemove({ armed, label, question, disabled = false, why, onArm, onConfirm }: Parameters<typeof Remove>[0]) {
+  const item = (
+    <DropdownMenuItem
+      aria-label={armed ? `${label}: ${question}` : disabled && why ? why : label}
+      disabled={disabled}
+      className={`${armed ? 'text-destructive focus:text-destructive text-[10px] font-medium' : 'text-muted-foreground'} min-h-6 min-w-6 justify-center px-1 py-0`}
+      onSelect={(event) => {
+        event.preventDefault()
+        if (armed) onConfirm()
+        else onArm()
+      }}
+      onKeyDown={(event) => {
+        if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
+      }}
+    >
+      {armed ? question : <X className="size-3" />}
+    </DropdownMenuItem>
+  )
+  return <Hint label={armed ? question : removeWords({ label, why })}>{disabled ? <span className="inline-flex shrink-0">{item}</span> : item}</Hint>
+}
+
+/** One line where the list would be, when there is nothing else to pick. */
+export function NoOthers({ children }: { children: ReactNode }) {
+  return (
+    <p data-no-others="" className="text-muted-foreground px-2 py-1.5 text-xs">
+      {children}
+    </p>
   )
 }
 

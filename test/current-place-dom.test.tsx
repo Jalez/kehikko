@@ -1,0 +1,468 @@
+import { GlobalRegistrator } from '@happy-dom/global-registrator'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import type { SpaceNode } from 'kehikot-module-protocol'
+
+/*
+ * The open project, space and kehikko apart at the top of their menus, rendered
+ * and pressed: the block is no choice, its actions are reached by mouse and by
+ * keyboard, and the list under it is the others. In a process of its own, as
+ * `header-menus.test.tsx` explains: Radix decides at load whether it has a DOM.
+ */
+
+const inChild = process.env.CURRENT_PLACE_DOM === '1'
+const TESTS = 23
+
+if (!inChild) {
+  test('the current place in each menu, rendered in a process of its own', () => {
+    const run = Bun.spawnSync([process.execPath, 'test', import.meta.path], {
+      env: { ...process.env, CURRENT_PLACE_DOM: '1' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const out = `${run.stdout.toString()}${run.stderr.toString()}`
+    if (run.exitCode !== 0) console.error(out)
+    expect(run.exitCode).toBe(0)
+    expect(out).toMatch(new RegExp(`\\b${TESTS} pass`))
+  }, 60_000)
+}
+
+let React: typeof import('react')
+let act: typeof import('react').act
+let createRoot: typeof import('react-dom/client').createRoot
+let Projects: typeof import('../src/canvas/Projects.tsx').Projects
+let Canvases: typeof import('../src/canvas/Canvases.tsx').Canvases
+let SpacePicker: typeof import('../src/canvas/SpacePicker.tsx').SpacePicker
+let spaceHere: typeof import('../src/shared/spaces.ts').spaceHere
+let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
+let store: typeof import('../src/host/pickerStore.ts')
+const realFetch = globalThis.fetch
+
+beforeAll(async () => {
+  if (!inChild) return
+  GlobalRegistrator.register()
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  globalThis.fetch = (async () => Response.json({ ok: false })) as never
+  React = await import('react')
+  act = React.act
+  ;({ createRoot } = await import('react-dom/client'))
+  ;({ Projects } = await import('../src/canvas/Projects.tsx'))
+  ;({ Canvases } = await import('../src/canvas/Canvases.tsx'))
+  ;({ SpacePicker } = await import('../src/canvas/SpacePicker.tsx'))
+  ;({ spaceHere } = await import('../src/shared/spaces.ts'))
+  ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
+  store = await import('../src/host/pickerStore.ts')
+})
+
+afterAll(async () => {
+  if (!inChild) return
+  globalThis.fetch = realFetch
+  await GlobalRegistrator.unregister()
+})
+
+let unmount: (() => void) | null = null
+let heard: string[] = []
+afterEach(() => {
+  if (!inChild) return
+  act(() => unmount?.())
+  unmount = null
+  document.body.innerHTML = ''
+  store.resetPickerStore()
+  heard = []
+})
+
+async function mount(node: React.ReactNode) {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  await act(async () => root.render(<TooltipProvider>{node}</TooltipProvider>))
+  unmount = () => root.unmount()
+}
+
+const trigger = (label: string) => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)!
+const menu = () => document.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]')
+const popover = () => document.querySelector<HTMLElement>('[data-space-picker]')
+const block = () => document.querySelector<HTMLElement>('[data-current-place]')!
+const inBlock = (label: string) => block().querySelector<HTMLElement>(`[aria-label="${label}"]`)
+const others = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter((one) => !one.closest('[data-current-place]'))
+const named = (word: string) => others().find((one) => (one.textContent ?? '').includes(word))!
+const focused = () => document.activeElement as HTMLElement
+const labelOf = (el: HTMLElement) => el.getAttribute('aria-label') ?? el.textContent ?? ''
+
+async function openMenu(label: string) {
+  await act(async () => void trigger(label).dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
+  expect(menu()).not.toBeNull()
+}
+/* Radix reads the keyboard from the document and opens on Enter. */
+async function openByKey(label: string) {
+  await act(async () => {
+    trigger(label).focus()
+    trigger(label).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  })
+  await act(async () => void (await new Promise((done) => setTimeout(done, 20))))
+  expect(menu()).not.toBeNull()
+}
+/* The whole of a press, as the pointer makes it: what Radix listens for and the click. */
+async function press(el: Element) {
+  await act(async () => {
+    el.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }))
+    el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
+    el.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }))
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+  })
+  await act(async () => void (await new Promise((done) => setTimeout(done, 5))))
+}
+const key = (name: string, init: KeyboardEventInit = {}) =>
+  act(async () => {
+    focused().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init }))
+    await new Promise((done) => setTimeout(done, 5))
+  })
+
+const project = (id: number, name: string, more: object = {}) => ({ id, name, path: `/p/${name}`, epics: true, git: true, shared: true, ...more })
+const canvas = (id: number, name: string, placements = 0) => ({ id, key: `k${id}`, name, project: 1, placements: Array.from({ length: placements }, (_, i) => ({ i: `m${i}` })), connections: undefined }) as never
+
+function drawProjects(projects = [project(1, 'mango'), project(2, 'apple'), project(3, 'zebra')], open: ReturnType<typeof project> | null = projects[0]!) {
+  return mount(
+    <Projects
+      projects={projects as never}
+      open={open as never}
+      onOpen={(id) => heard.push(`open ${id}`)}
+      onAdd={() => heard.push('add')}
+      onShare={() => heard.push('share')}
+      onForget={(id) => heard.push(`forget ${id}`)}
+      onLocate={(id) => heard.push(`locate ${id}`)}
+    />,
+  )
+}
+
+function drawKehikot(canvases = [canvas(1, 'Wide', 3), canvas(2, 'Narrow'), canvas(3, 'Alpha')], open = canvases[0]) {
+  return mount(
+    <Canvases
+      canvases={canvases}
+      open={open ?? null}
+      onOpen={(id) => heard.push(`open ${id}`)}
+      onSettings={(id) => heard.push(`settings ${id}`)}
+      onCreate={() => heard.push('create')}
+      onDelete={(id) => heard.push(`delete ${id}`)}
+      marks={new Map([['k1', 'working' as const]])}
+      counts={new Map([['k1', 2]])}
+    />,
+  )
+}
+
+const leaf = (id: string, name: string, children: SpaceNode[] = []): SpaceNode => ({ id, name, children })
+const TREE = [leaf('auth', 'Auth', [leaf('login', 'Login', [leaf('errors', 'Errors')]), leaf('signup', 'Sign-up')]), leaf('billing', 'Billing'), leaf('search', 'Search')]
+async function drawSpaces({ epic = 'auth', parts = ['login'], tree = TREE, all = false, edit = true }: { epic?: string; parts?: string[]; tree?: SpaceNode[]; all?: boolean; edit?: boolean } = {}) {
+  await mount(
+    <SpacePicker
+      tree={tree}
+      here={all ? null : spaceHere(tree, { epic, parts })}
+      all={all}
+      project={{ id: 1, name: 'Thesis' }}
+      onPick={(ids, picked) => heard.push(`pick ${ids.join('/')}${picked ? ` [${picked.join(',')}]` : ''}`)}
+      onPickAll={() => heard.push('all')}
+      onEdit={
+        edit
+          ? async (asked) => {
+              heard.push(JSON.stringify(asked))
+              if ('remove' in asked && !asked.remove.confirm) return { outcome: 'confirm', why: 'Two spaces go with it.', path: null }
+              return { outcome: 'changed', why: '', path: null }
+            }
+          : null
+      }
+      defaultOpen
+    />,
+  )
+  await act(async () => void (await new Promise((done) => setTimeout(done, 20))))
+}
+const row = (path: string) => document.querySelector<HTMLElement>(`[data-space-row="${path}"]`)!
+const chevron = (path: string) => row(path).querySelector<HTMLElement>('[data-space-chevron]')!
+const typeIn = (el: HTMLInputElement, text: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, text)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+
+describe('the project menu', () => {
+  if (!inChild) return
+
+  test('the open one stands apart and is not a choice: no item, no pressed look, pressing it does nothing', async () => {
+    await drawProjects()
+    await openMenu('switch project')
+    expect(block().getAttribute('role')).toBe('group')
+    expect(block().getAttribute('aria-label')).toBe('Current project: mango')
+    expect(block().querySelector('[aria-current="true"]')!.textContent).toBe('mango')
+    expect(block().closest('[role="menuitem"]')).toBeNull()
+    for (const part of [block(), block().querySelector('p')!, block().querySelector('[aria-current]')!]) {
+      await press(part)
+      expect(menu()).not.toBeNull()
+      expect(focused().getAttribute('role')).not.toBe('menuitem')
+    }
+    expect(heard).toEqual([])
+    /* A separator under it. */
+    expect(block().nextElementSibling!.getAttribute('role')).toBe('separator')
+  })
+
+  test('the list under it is the others, in the chosen order', async () => {
+    store.noteVisit({ project: 3 }, 100)
+    await drawProjects()
+    await openMenu('switch project')
+    expect(menu()!.textContent).toContain('Other projects')
+    expect(others().slice(0, 2).map((one) => one.textContent)).toEqual(['zebra', 'apple'])
+    expect(others().some((one) => one.textContent === 'mango')).toBe(false)
+    await press(named('zebra'))
+    expect(heard).toEqual(['open 3'])
+    expect(menu()).toBeNull()
+  })
+
+  test('its remove keeps its two presses, and shutting the menu disarms it', async () => {
+    await drawProjects()
+    await openMenu('switch project')
+    await press(inBlock('forget mango')!)
+    expect(heard).toEqual([])
+    expect(menu()).not.toBeNull()
+    expect(block().textContent).toContain('forget it, and its kehikot?')
+    await key('Escape')
+    await openMenu('switch project')
+    expect(inBlock('forget mango')).not.toBeNull()
+    await press(inBlock('forget mango')!)
+    await press(inBlock('forget mango: forget it, and its kehikot?')!)
+    expect(heard).toEqual(['forget 1'])
+  })
+
+  test('the keyboard: opened on the order switch, up to its action, down to the others; Enter held arms and no more', async () => {
+    await drawProjects()
+    await openByKey('switch project')
+    expect(focused().getAttribute('role')).toBe('menuitemradio')
+    await key('ArrowUp')
+    expect(labelOf(focused())).toBe('forget mango')
+    await key('Enter')
+    expect(heard).toEqual([])
+    await key('Enter', { repeat: true })
+    expect(heard).toEqual([])
+    await key('Enter')
+    expect(heard).toEqual(['forget 1'])
+    const seen: string[] = []
+    for (let i = 0; i < 4; i += 1) {
+      await key('ArrowDown')
+      seen.push(labelOf(focused()))
+    }
+    expect(seen.slice(2)).toEqual(['apple', 'zebra'])
+  })
+
+  test('a project whose folder is gone keeps its words and its locate', async () => {
+    await drawProjects([project(1, 'mango', { missing: true }), project(2, 'apple')])
+    await openMenu('switch project')
+    expect(block().textContent).toContain('moved or renamed')
+    await press(inBlock('locate mango')!)
+    expect(heard).toEqual(['locate 1'])
+  })
+
+  test('no others: one line says so, and the keyboard starts past the removal', async () => {
+    await drawProjects([project(1, 'mango')])
+    await openByKey('switch project')
+    expect(document.querySelector('[data-no-others]')!.textContent).toBe('No other projects.')
+    expect(focused().getAttribute('data-tour')).toBe('add-project')
+  })
+
+  test('with none open there is no block, and every project is listed', async () => {
+    await drawProjects(undefined, null)
+    await openMenu('switch project')
+    expect(block()).toBeNull()
+    expect(others().slice(0, 3).map((one) => one.textContent)).toEqual(['apple', 'mango', 'zebra'])
+  })
+})
+
+describe('the kehikko menu', () => {
+  if (!inChild) return
+
+  test('the open one is not a choice: pressing it does nothing and leaves the menu open', async () => {
+    await drawKehikot()
+    await openMenu('switch kehikko')
+    expect(block().getAttribute('aria-label')).toBe('Current kehikko: Wide')
+    expect(block().querySelector('[aria-current="true"]')!.textContent).toBe('Wide')
+    for (const part of [block(), block().querySelector('[aria-current]')!]) {
+      await press(part)
+      expect(menu()).not.toBeNull()
+      expect(focused().getAttribute('role')).not.toBe('menuitem')
+    }
+    expect(heard).toEqual([])
+    expect(menu()!.textContent).toContain('Other kehikot')
+    expect(others().slice(0, 2).map((one) => one.textContent)).toEqual(['Alpha0', 'Narrow0'])
+  })
+
+  test('its dot, its count of what needs the person and its size stay', async () => {
+    await drawKehikot()
+    await openMenu('switch kehikko')
+    expect(block().querySelector('[data-activity]')!.getAttribute('data-activity')).toBe('working')
+    expect(block().querySelector('[data-attention-count="2"]')).not.toBeNull()
+    expect(block().textContent).toContain('3')
+  })
+
+  test('its gear opens its settings', async () => {
+    await drawKehikot()
+    await openMenu('switch kehikko')
+    await press(inBlock('settings for Wide')!)
+    expect(heard).toEqual(['settings 1'])
+    expect(menu()).toBeNull()
+  })
+
+  test('the keyboard: its actions first, then the order, then the others', async () => {
+    await drawKehikot()
+    await openByKey('switch kehikko')
+    const seen = [labelOf(focused())]
+    for (let i = 0; i < 5; i += 1) {
+      await key('ArrowDown')
+      seen.push(labelOf(focused()))
+    }
+    expect(seen).toEqual(['settings for Wide', 'remove Wide', 'A–Z', 'Recent', 'Alpha0', 'Narrow0'])
+    await key('Enter')
+    expect(heard).toEqual(['open 2'])
+  })
+
+  test('F2 is the current one’s settings on its actions, and another’s on its row', async () => {
+    await drawKehikot()
+    await openByKey('switch kehikko')
+    await key('F2')
+    expect(heard).toEqual(['settings 1'])
+    await openByKey('switch kehikko')
+    for (let i = 0; i < 4; i += 1) await key('ArrowDown')
+    expect(labelOf(focused())).toBe('Alpha0')
+    await key('F2')
+    expect(heard).toEqual(['settings 1', 'settings 3'])
+  })
+
+  test('its remove is two presses; the repeats of a held Enter are none', async () => {
+    await drawKehikot()
+    await openByKey('switch kehikko')
+    await key('ArrowDown')
+    await key('Enter')
+    await key('Enter', { repeat: true })
+    expect(heard).toEqual([])
+    expect(labelOf(focused())).toBe('remove Wide: remove it?')
+    await key('Enter')
+    expect(heard).toEqual(['delete 1'])
+  })
+
+  test('the only one: its remove is flat with the reason, and one line says there are no others', async () => {
+    await drawKehikot([canvas(1, 'Wide')])
+    await openMenu('switch kehikko')
+    const flat = inBlock('the only kehikko cannot be removed')!
+    expect(flat.getAttribute('aria-disabled')).toBe('true')
+    await press(flat)
+    await press(flat)
+    expect(heard).toEqual([])
+    expect(document.querySelector('[data-no-others]')!.textContent).toBe('No other kehikot.')
+    expect(document.querySelector('[data-sort-switch]')).toBeNull()
+  })
+})
+
+describe('the space picker', () => {
+  if (!inChild) return
+
+  test('the block says the whole path, is no choice, and typing still goes to the filter', async () => {
+    await drawSpaces()
+    expect(block().getAttribute('aria-label')).toBe('Current space: Auth › Login')
+    expect(block().querySelector('[aria-current="true"]')!.textContent).toBe('Auth›Login')
+    expect(focused().hasAttribute('data-space-filter')).toBe(true)
+    for (const part of [block(), block().querySelector('[aria-current]')!]) await press(part)
+    expect(heard).toEqual([])
+    expect(popover()).not.toBeNull()
+  })
+
+  test('in the tree the current one is drawn as current and is not pressable; its chevron and its parent are', async () => {
+    await drawSpaces()
+    await press(chevron('auth'))
+    const current = row('auth/login')
+    expect(current.getAttribute('aria-current')).toBe('location')
+    for (const part of [current, current.querySelector('span.truncate')!]) await press(part)
+    expect([...current.querySelectorAll('button')].some((one) => one.textContent === 'Login')).toBe(false)
+    expect(heard).toEqual([])
+    expect(popover()).not.toBeNull()
+    /* Not lit under the pointer. */
+    await act(async () => void current.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
+    expect(current.hasAttribute('data-focused')).toBe(false)
+    await press(chevron('auth/login'))
+    expect(row('auth/login/errors')).not.toBeNull()
+    /* Up to the parent is one press. */
+    await press([...row('auth').querySelectorAll('button')].find((one) => one.textContent === 'Auth')!)
+    expect(heard).toEqual(['pick auth'])
+    expect(popover()).toBeNull()
+  })
+
+  test('Enter on the current one does nothing, in the tree and from the filter', async () => {
+    await drawSpaces({ epic: 'billing', parts: [] })
+    await act(async () => document.querySelector<HTMLElement>('[role="tree"]')!.focus())
+    expect(row('billing').hasAttribute('data-focused')).toBe(true)
+    await key('Enter')
+    const filter = document.querySelector<HTMLInputElement>('[data-space-filter]')!
+    await typeIn(filter, 'bill')
+    await act(async () => filter.focus())
+    await key('Enter')
+    expect(heard).toEqual([])
+    expect(popover()).not.toBeNull()
+    await typeIn(filter, 'sear')
+    await key('Enter')
+    expect(heard).toEqual(['pick search'])
+  })
+
+  test('the keyboard: up from the filter to its actions, across them, and down again; F2 renames it', async () => {
+    await drawSpaces()
+    await press(chevron('auth'))
+    await act(async () => document.querySelector<HTMLElement>('[data-space-filter]')!.focus())
+    await key('ArrowUp')
+    expect(labelOf(focused())).toBe('add a space under Login')
+    await key('ArrowRight')
+    await key('ArrowRight')
+    expect(labelOf(focused())).toBe('remove Login')
+    await key('ArrowDown')
+    expect(focused().hasAttribute('data-space-filter')).toBe(true)
+    await key('ArrowUp')
+    await key('F2')
+    const box = block().querySelector<HTMLInputElement>('input')!
+    expect(box.value).toBe('Login')
+    /* One box, in the block and not on the row as well. */
+    expect(document.querySelectorAll('[aria-label="the space\'s name"]').length).toBe(1)
+    await typeIn(box, 'Sign in')
+    await key('Enter')
+    expect(heard).toEqual([JSON.stringify({ rename: { path: ['auth', 'login'], name: 'Sign in' } })])
+    expect(labelOf(focused())).toBe('rename Login')
+  })
+
+  test('its remove is asked about once in the block and done on the second press', async () => {
+    await drawSpaces()
+    await press(inBlock('remove Login')!)
+    expect(block().textContent).toContain('Two spaces go with it.')
+    await press(inBlock('really remove Login')!)
+    expect(heard.map((one) => JSON.parse(one).remove.confirm)).toEqual([false, true])
+  })
+
+  test('a removal asked about on the row is not answered by the block’s X', async () => {
+    await drawSpaces({ epic: 'billing', parts: [] })
+    await press(row('billing').querySelector('[data-space-remove]')!)
+    await press(inBlock('remove Billing')!)
+    expect(heard.map((one) => JSON.parse(one).remove.confirm)).toEqual([false, false])
+  })
+
+  test('"All spaces" when it is what is open: the block says it, and it is not a choice', async () => {
+    await drawSpaces({ all: true })
+    expect(block().getAttribute('aria-label')).toBe('Current space: All spaces')
+    expect(document.querySelector('[data-space-all]')).toBeNull()
+    await press(block())
+    expect(heard).toEqual([])
+    expect(block().querySelector('button')).toBeNull()
+  })
+
+  test('several picked: the block names them, and the space above them is one press up', async () => {
+    await drawSpaces({ parts: ['login', 'signup'] })
+    expect(block().getAttribute('aria-label')).toBe('Current spaces: Auth › Login + Sign-up')
+    expect(row('auth').getAttribute('aria-current')).toBeNull()
+    await press([...row('auth').querySelectorAll('button')].find((one) => one.textContent === 'Auth')!)
+    expect(heard).toEqual(['pick auth'])
+  })
+
+  test('no others: one line says so; no actions where nothing may be edited', async () => {
+    await drawSpaces({ tree: [leaf('auth', 'Auth')], parts: [], edit: false })
+    expect(document.querySelector('[data-no-others]')!.textContent).toBe('No other spaces.')
+    expect(block().querySelector('button')).toBeNull()
+  })
+})
