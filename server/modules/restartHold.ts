@@ -38,6 +38,31 @@ import {
  * `restart.release` with its token: `go: true` restarts, `go: false` (the person cancelled it in the
  * queue) does not. No provider, none that holds, or one that does not answer: the restart goes now.
  * "Restart now" goes past a hold (`drop`); a release for a token no longer held is `unknown`.
+ *
+ * Several modules may hold restarts. One is asked, the first by module id, whatever order they are
+ * read in. The others are never asked about this restart, also not when that one stops: what the
+ * person asked for is the restart, and a second queue's runs are not what it waited behind.
+ *
+ * ## A hold whose holder is gone
+ *
+ * Only the holder lets a hold go, so one that is no longer there would have the app wait for good.
+ * `check` (every `HOLD_CHECK_MS`) lets the hold go, and the restart goes:
+ *
+ * - **at once** when the holder is not coming back by itself: it was uninstalled; or the person stopped
+ *   it, or its process ended and the host does not start it again, and nothing answers as it; or it
+ *   answers and no longer says it holds restarts.
+ * - **after `HOLD_GRACE_MS`** in which it never once answered: crashed, hung, or another program at its
+ *   address. One answer in between starts the count again. So does a gap between two checks (the
+ *   computer slept), and so does anything this host has in hand for it (its start, restart, update or
+ *   install). In the host's own first minutes (`BOOT_WINDOW_MS`) not answering counts for nothing.
+ *
+ * There is no longest time. A holder that answers may have an hour of builds ahead, and the host is
+ * told nothing of how far it has got, so no age tells a long queue from a stuck one; "Restart now" is
+ * the person's. The host does not stop the holder for being idle while it holds (`holder`): a long
+ * queue that nobody looks at would end its own hold.
+ *
+ * `check` judges the hold it began with and no other, so what a person cancelled, or went past, while
+ * the holder was looked at stays so. After it let one go a late `restart.release` is `unknown`.
  */
 
 const SETTING = 'restart-reason'
@@ -47,6 +72,14 @@ export const REASON_FRESH_MS = 10 * 60_000
 export const BOOT_WINDOW_MS = 10 * 60_000
 /** How long a work queue gets to answer a hold. */
 export const HOLD_ANSWER_MS = 3_000
+/** How often a hold is looked over, while there is one. */
+export const HOLD_CHECK_MS = 10_000
+/** How long the holder gets to answer one look: more than a manifest takes on a computer full of builds. */
+export const HOLD_LOOK_MS = 8_000
+/** How long the holder may go without one answer before it is taken to be gone: past any restart of it by hand. */
+export const HOLD_GRACE_MS = 60_000
+/** Two checks further apart than this are not one run of no answers: the computer slept, or the host was stuck. */
+export const HOLD_GAP_MS = 3 * HOLD_CHECK_MS
 
 export interface RestartWhy {
   reason: RestartReason
@@ -118,9 +151,38 @@ export interface HoldDeps {
   providers(): QueueProvider[]
   /** POST to a module's service path as this host, vouched (`callModule`). Throws with words. */
   call(module: string, path: string, body: unknown, ms: number): Promise<unknown>
+  /** What is seen of the holder now, for `check` (`restartHolder.ts`). Absent: a hold waits for its holder. */
+  look?(module: string): Promise<HolderSeen>
+  /** When this host started: for `BOOT_WINDOW_MS` from it, not answering counts for nothing. */
+  bootAt?: number
   clock?: () => number
   token?: () => string
 }
+
+/**
+ * The module holding a restart, as this host sees it. `in-hand`: the host is starting, restarting,
+ * updating or installing it. `answers`: it answered as itself and says it holds restarts. `silent`:
+ * nothing answered as it. The rest are settled: it is not coming back to let the hold go.
+ */
+export type HolderSeen = 'in-hand' | 'answers' | 'silent' | 'stopped' | 'uninstalled' | 'withdrawn'
+type HolderGone = Exclude<HolderSeen, 'in-hand' | 'answers'>
+
+/** A hold let go because its holder is gone: what to restart for, and why, as a sentence begins. */
+export interface HoldOver {
+  restart: RestartWhy
+  why: string
+}
+
+const GONE_SAID: Record<HolderGone, string> = {
+  silent: 'does not answer',
+  stopped: 'stopped',
+  uninstalled: 'was uninstalled',
+  withdrawn: 'no longer holds restarts',
+}
+
+/** Said in the Inbox when a hold was let go: that the restart goes, or why it did not. */
+export const overSaid = (over: HoldOver, failed: string | null = null): string =>
+  failed === null ? `${over.why}, so the restart goes now.` : `${over.why}, so the restart it held was let go, but Kehikot did not restart. ${failed}`
 
 /** What a held restart is, as the page reads it. */
 export interface HeldRestart {
@@ -136,7 +198,18 @@ export type HoldAsked = { held: true; restart: HeldRestart } | { held: false; wh
 
 export class RestartHold {
   #held: (HeldRestart & { token: string; module: string }) | null = null
-  constructor(readonly deps: HoldDeps) {}
+  /** The run of checks the holder has not answered: the first, and the latest. */
+  #silent: { since: number; last: number } | null = null
+  #checking = false
+  readonly #clock: () => number
+  constructor(readonly deps: HoldDeps) {
+    this.#clock = deps.clock ?? Date.now
+  }
+
+  /** The module holding a restart now: needed while it does. */
+  holder(): string | null {
+    return this.#held?.module ?? null
+  }
 
   /** The restart held now, without its token; null when none is. */
   state(): HeldRestart | null {
@@ -145,24 +218,34 @@ export class RestartHold {
     return rest
   }
 
+  /** The one work queue that is asked: of those that hold restarts, the first by module id. */
+  #provider(): { module: string; name: string; hold: string } | null {
+    const holding = this.deps.providers().flatMap(({ module, name, descriptor }) => {
+      const hold = serviceDescriptor(WORK_QUEUE, descriptor)?.hold
+      return hold ? [{ module, name, hold }] : []
+    })
+    return holding.sort((a, b) => (a.module < b.module ? -1 : 1))[0] ?? null
+  }
+
   /**
    * Ask the work queue to hold this restart behind the runs ahead of it. Not held (go now) when no
    * provider holds, nothing is ahead, or the provider could not be asked; `why` says which.
    */
   async ask(why: { reason: 'app-update' | 'app-restart'; version: string | null; label: string }): Promise<HoldAsked> {
-    const provider = this.deps.providers().map((one) => ({ one, descriptor: serviceDescriptor(WORK_QUEUE, one.descriptor) })).find((it) => it.descriptor?.hold)
+    const provider = this.#provider()
     if (!provider) return { held: false, why: null }
     const token = (this.deps.token ?? (() => randomBytes(18).toString('base64url')))()
     try {
       const got = workHoldResult.safeParse(
-        await this.deps.call(provider.one.module, provider.descriptor!.hold!, { token, reason: why.reason, label: why.label.slice(0, LIMITS.TITLE) }, HOLD_ANSWER_MS),
+        await this.deps.call(provider.module, provider.hold, { token, reason: why.reason, label: why.label.slice(0, LIMITS.TITLE) }, HOLD_ANSWER_MS),
       )
-      if (!got.success) return { held: false, why: `${provider.one.name} answered in a shape Kehikot does not read.` }
+      if (!got.success) return { held: false, why: `${provider.name} answered in a shape Kehikot does not read.` }
       if (!got.data.held) return { held: false, why: got.data.why || null }
-      this.#held = { token, module: provider.one.module, reason: why.reason, version: versionOrNull(why.version), by: provider.one.name, ahead: got.data.ahead, at: (this.deps.clock ?? Date.now)() }
+      this.#held = { token, module: provider.module, reason: why.reason, version: versionOrNull(why.version), by: provider.name, ahead: got.data.ahead, at: this.#clock() }
+      this.#silent = null
       return { held: true, restart: this.state()! }
     } catch (error) {
-      return { held: false, why: `${provider.one.name} could not be asked to hold it (${error instanceof Error ? error.message : String(error)}).` }
+      return { held: false, why: `${provider.name} could not be asked to hold it (${error instanceof Error ? error.message : String(error)}).` }
     }
   }
 
@@ -183,5 +266,39 @@ export class RestartHold {
     const was = this.state()
     this.#held = null
     return was
+  }
+
+  /**
+   * Whether the holder is gone (see "A hold whose holder is gone"): then the hold is let go, and what
+   * to restart for is handed back, once. Null when nothing is held, or the hold stands.
+   */
+  async check(): Promise<HoldOver | null> {
+    const held = this.#held
+    if (!held || !this.deps.look || this.#checking) return null
+    this.#checking = true
+    try {
+      const seen = await this.deps.look(held.module)
+      /* Let go, cancelled, gone past or asked again while the holder was looked at: not this hold's to end. */
+      if (this.#held !== held) return null
+      const gone = this.#gone(seen)
+      if (!gone) return null
+      this.#held = null
+      return { restart: { reason: held.reason, version: held.version }, why: `${held.by} ${GONE_SAID[gone]}` }
+    } finally {
+      this.#checking = false
+    }
+  }
+
+  /** How the holder is gone, by what was just seen and by how long it has not answered; null when it is not. */
+  #gone(seen: HolderSeen): HolderGone | null {
+    const now = this.#clock()
+    const booting = this.deps.bootAt !== undefined && now - this.deps.bootAt <= BOOT_WINDOW_MS
+    if (seen === 'silent' && !booting) {
+      const since = this.#silent && now - this.#silent.last <= HOLD_GAP_MS ? this.#silent.since : now
+      this.#silent = { since, last: now }
+      return now - since >= HOLD_GRACE_MS ? 'silent' : null
+    }
+    this.#silent = null
+    return seen === 'in-hand' || seen === 'answers' || seen === 'silent' ? null : seen
   }
 }
