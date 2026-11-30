@@ -1,0 +1,2 @@
+- `read_tracker` with ONE ref and `text: true` reads that item now if its text is not held and it is in one of the project's own sources (any other repository is refused), in any mode but off, rate-limited. It waits a few seconds and says whether it was read, is still being read or was limited.
+- Nothing else you ask starts a read: not several refs, not the whole project, not `new: true`, not `refresh`.

@@ -7,12 +7,12 @@ import type { TrackerRow } from 'kehikot-module-protocol'
 
 import { call, type Door } from '../server/mcp/mcp.ts'
 import { conversationOf } from '../server/mcp/tools/trackerNew.ts'
-import { asData } from '../server/mcp/tools/trackerText.ts'
+import { asData, readOneSaid } from '../server/mcp/tools/trackerText.ts'
 import { Openness } from '../server/page/open.ts'
 import { createCanvas, open } from '../server/projects/canvases.ts'
 import { addProject, projectById, type Project } from '../server/projects/projects.ts'
 import { ASKS_MAX, changesOf, newItems, rankOf } from '../server/trackers/newItems.ts'
-import { Trackers } from '../server/trackers/reading.ts'
+import { LOOK_CAP, LOOK_REF_MS, Trackers } from '../server/trackers/reading.ts'
 import { fixtureTracker } from './trackerFixture.ts'
 
 /**
@@ -303,7 +303,7 @@ describe('what happened, and what comes first', () => {
 })
 
 describe('text: true', () => {
-  test('an item whose text is not held says so, starts no read, and the next read brings it quoted', async () => {
+  test('of several items none is read now; the next read brings them, quoted', async () => {
     const t = await setUp()
     const [one] = [...t.f.items.values()].filter((it) => it.kind === 'issue' && it.state === 'open')
     const ref = `gh#${one!.number}`
@@ -317,8 +317,9 @@ describe('text: true', () => {
       return run(argv, o)
     }
     t.f.reset()
-    const before = await t.text({ refs: [ref] })
+    const before = await t.text({ refs: [ref, 'gh#1'] })
     expect(before.text).toContain('Its text is not held yet')
+    expect(before.text).toContain('Several items asked at once are never read now')
     await new Promise((done) => setTimeout(done, 20))
     expect(t.f.asked).toEqual([])
     t.later(15 * MIN)
@@ -340,11 +341,259 @@ describe('text: true', () => {
       expect(said.failed).toBe(true)
       expect(said.text).toContain('at most 5')
     }
-    expect((await t.text({ refs: ['gh#99999'] })).text).toContain('gh#99999 (pending)')
+    expect((await t.text({ refs: ['gh#99999', 'gh#1'] })).text).toContain('gh#99999 (pending)')
   })
 
   test('no separator in somebody’s text makes a line of its own without the mark', () => {
     const text = asData(`a\r\nb\rc d e\u0085f\u0000g`)
     expect(text.split('\n')).toEqual(['> a', '> b', '> c', '> d', '> e', '> fg'])
+  })
+})
+
+describe('text: true of one item alone', () => {
+  const open = (t: Awaited<ReturnType<typeof setUp>>, n = 0) => {
+    const it = [...t.f.items.values()].filter((one) => one.kind === 'issue' && one.state === 'open')[n]!
+    return { it, ref: `gh#${it.number}` }
+  }
+  /** The reads by name that were made: one per `issueOrPullRequest` query of the reading (not the detail's own). */
+  const byName = (t: Awaited<ReturnType<typeof setUp>>) => t.f.asked.filter((argv) => argv.some((a) => /n\d+: issueOrPullRequest/.test(a))).length
+  const gh = (t: Awaited<ReturnType<typeof setUp>>) => t.f.asked.filter((argv) => argv[0] === 'gh')
+  const mode = (value: Record<string, unknown>) => {
+    mkdirSync(join(folder, '.kehikot', 'host'), { recursive: true })
+    writeFileSync(join(folder, '.kehikot', 'host', 'trackers.json'), JSON.stringify({ version: 1, ...value }))
+  }
+
+  test('not held: it is read now and said so; held: it is not read again', async () => {
+    const t = await setUp()
+    const { ref } = open(t)
+    t.f.reset()
+    const first = (await t.text({ refs: [ref] })).text
+    expect(first).toStartWith('Read now, because its text was not held.')
+    expect(first).toContain('> A body.')
+    expect(byName(t)).toBe(1)
+    t.f.reset()
+    const again = (await t.text({ refs: [ref] })).text
+    expect(again).toStartWith('Lines starting with')
+    expect(again).toContain('> A body.')
+    expect(gh(t)).toEqual([])
+  })
+
+  test('an item the reading does not hold at all is read too; one that does not exist is said', async () => {
+    const t = await setUp()
+    const old = [...t.f.items.values()].find((it) => it.kind === 'issue' && it.state === 'closed')!
+    expect(t.trackers.rowsHeld(folder).some((r) => r.number === old.number)).toBe(false)
+    expect((await t.text({ refs: [`gh#${old.number}`] })).text).toContain('> A body.')
+    const none = (await t.text({ refs: ['gh#99999'] })).text
+    expect(none).toContain('The tracker answered, and it has no such issue or change.')
+    expect(none).toContain('gh#99999 (not-found)')
+  })
+
+  test('a summary, refresh, new and several refs start no read', async () => {
+    const t = await setUp()
+    const { ref } = open(t)
+    t.f.reset()
+    const kehikko = t.trackers && createCanvas(db, 'k2', project.id).id
+    await call('read_tracker', { kehikko, refs: [ref] }, t.door())
+    await call('read_tracker', { kehikko, refs: [ref], refresh: true }, t.door())
+    await call('read_tracker', { kehikko, refs: [ref, open(t, 1).ref], text: true }, t.door())
+    await call('read_tracker', { kehikko, new: true }, t.door())
+    await call('read_tracker', { kehikko, whole: true }, t.door())
+    t.trackers.get(folder, { refs: [ref] }, 'detail', 'agent')
+    await new Promise((done) => setTimeout(done, 20))
+    expect(gh(t)).toEqual([])
+  })
+
+  test('two agents asking for one item at once, however spelled, are one read that answers both', async () => {
+    const t = await setUp()
+    const { it, ref } = open(t)
+    t.f.reset()
+    const [a, b] = await Promise.all([t.text({ refs: [ref] }), t.text({ refs: [`gh:Acme/widgets#${it.number}`] })])
+    expect(byName(t)).toBe(1)
+    for (const said of [a, b]) {
+      expect(said.text).toStartWith('Read now')
+      expect(said.text).toContain('> A body.')
+    }
+  })
+
+  test('the budget is the one the open item has: used up there, an agent is limited and told, and the read waits', async () => {
+    const t = await setUp()
+    const numbers = [...t.f.items.values()].map((it) => it.number)
+    for (const n of numbers.slice(0, LOOK_CAP)) t.trackers.get(folder, { refs: [`gh#${n}`] }, 'detail')
+    await new Promise((done) => setTimeout(done, 100))
+    const left = numbers[LOOK_CAP]!
+    t.f.reset()
+    const said = (await t.text({ refs: [`gh#${left}`] })).text
+    expect(said).toContain(`Not read now: the limit of ${LOOK_CAP} single items a minute`)
+    expect(said).toContain('ask again then')
+    expect(gh(t)).toEqual([])
+    t.later(61_000)
+    expect((await t.text({ refs: [`gh#${left}`] })).text).toStartWith('Read now')
+  })
+
+  test('an item read for a question less than a minute ago, or tried at this version, is not read again', async () => {
+    const t = await setUp()
+    const { it, ref } = open(t)
+    const run = t.f.run
+    t.f.run = async (argv, o) => (argv[1] === 'issue' ? { code: 1, out: '', err: 'HTTP 500' } : run(argv, o))
+    /* It moved, so the read brings another version than the one the question was about. */
+    t.f.touch(it.number, new Date(t.now()).toISOString())
+    expect((await t.text({ refs: [ref] })).text).toContain('It could not be read: HTTP 500')
+    t.f.run = run
+    t.f.reset()
+    expect((await t.text({ refs: [ref] })).text).toContain('Not read now: it was read for a question less than a minute ago')
+    expect(gh(t)).toEqual([])
+    /* A minute on, the version now held has not been tried: read, and it comes. */
+    t.later(LOOK_REF_MS + 1)
+    expect((await t.text({ refs: [ref] })).text).toStartWith('Read now')
+    const other = open(t, 1).ref
+    t.f.run = async (argv, o) => (argv[1] === 'issue' ? { code: 1, out: '', err: 'HTTP 500' } : run(argv, o))
+    await t.text({ refs: [other] })
+    t.later(LOOK_REF_MS + 1)
+    t.f.reset()
+    expect((await t.text({ refs: [other] })).text).toContain('its text was asked for at this version and did not come')
+    expect(gh(t)).toEqual([])
+  })
+
+  test('a source that is down is said in its own words', async () => {
+    const t = await setUp()
+    const run = t.f.run
+    t.f.run = async (argv, o) => (argv[0] === 'gh' ? { code: 1, out: '', err: 'dial tcp: no such host' } : run(argv, o))
+    const said = (await t.text({ refs: [open(t).ref] })).text
+    expect(said).toContain('It could not be read: github.com could not be reached')
+    expect(said).toContain('Its text is not held yet')
+    const old = [...t.f.items.values()].find((it) => it.kind === 'issue' && it.state === 'closed')!
+    const unheld = (await t.text({ refs: [`gh#${old.number}`] })).text
+    expect(unheld).toContain('It could not be read: github.com could not be reached')
+    expect(unheld).toContain('(failed)')
+  })
+
+  test('a ref of no source, or of a repository that is turned off, is not read', async () => {
+    const t = await setUp()
+    t.f.reset()
+    const said = (await t.text({ refs: ['#5'] })).text
+    expect(said).toContain('It names no source this project reads, so it was not read.')
+    expect(gh(t)).toEqual([])
+    mode({ sources: [{ tracker: 'github', repo: 'acme/quiet', off: true }] })
+    t.f.reset()
+    const quiet = await t.text({ refs: ['gh:acme/quiet#5'] })
+    expect(quiet.failed).toBe(true)
+    expect(quiet.text).toContain('That repository is not one of this project’s sources, so nothing was read.')
+    expect(gh(t)).toEqual([])
+  })
+
+  test('a repository that is none of the project’s sources is refused: nothing read, then or at the next scheduled read', async () => {
+    const t = await setUp()
+    const queries = () => t.f.asked.filter((argv) => argv.some((a) => a.includes('other') || a.includes('"else"')))
+    t.f.reset()
+    const said = await t.text({ refs: ['gh:other/else#11'] })
+    expect(said.failed).toBe(true)
+    expect(said.text).toContain('That repository is not one of this project’s sources, so nothing was read.')
+    expect(gh(t)).toEqual([])
+    t.later(15 * MIN)
+    await t.read()
+    expect(queries()).toEqual([])
+    /* Nor when a ref already named it, so the reading reads it and holds its row. */
+    t.trackers.get(folder, { refs: ['gh:other/else#11'] })
+    t.later(15 * MIN)
+    await t.read()
+    expect(t.trackers.rowsHeld(folder).some((r) => r.repo === 'other/else')).toBe(true)
+    t.f.reset()
+    expect((await t.text({ refs: ['gh:other/else#11'] })).text).toContain('not one of this project’s sources')
+    expect(gh(t)).toEqual([])
+    /* What is held already is answered: that reads nothing. */
+    t.trackers.get(folder, { refs: ['gh:other/else#11'] }, 'detail')
+    await new Promise((done) => setTimeout(done, 100))
+    t.f.reset()
+    expect((await t.text({ refs: ['gh:other/else#11'] })).text).toContain('> A body.')
+    expect(gh(t)).toEqual([])
+  })
+
+  test('a repository only an owner-wide source covers is the project’s; one beside its prefix is not', async () => {
+    const t = await setUp()
+    mode({ owners: [{ tracker: 'github', repo: 'team/app-*' }] })
+    const run = t.f.run
+    /* Several repositories in one query are answered under `r0`, as GitHub answers the aliases asked. */
+    t.f.run = async (argv, o) => {
+      const ran = await run(argv, o)
+      if (!argv.some((a) => a.includes('r0: repository('))) return ran
+      return { ...ran, out: JSON.stringify({ data: { r0: JSON.parse(ran.out).data.repository } }) }
+    }
+    t.f.reset()
+    const said = (await t.text({ refs: ['gh:Team/app-one#11'] })).text
+    expect(said).toStartWith('Read now')
+    expect(said).toContain('> A body.')
+    expect(t.f.asked.some((argv) => argv.includes('Team/app-one') || argv.includes('team/app-one'))).toBe(true)
+    t.f.reset()
+    expect((await t.text({ refs: ['gh:team/else#11'] })).text).toContain('not one of this project’s sources')
+    expect(gh(t)).toEqual([])
+    mode({ owners: [{ tracker: 'github', repo: 'team/app-*' }], sources: [{ tracker: 'github', repo: 'team/app-two', off: true }] })
+    expect((await t.text({ refs: ['gh:team/app-two#11'] })).text).toContain('not one of this project’s sources')
+    expect(gh(t)).toEqual([])
+  })
+
+  test('a source somebody added and does not list is the project’s too', async () => {
+    const t = await setUp()
+    mode({ sources: [{ tracker: 'github', repo: 'other/else', list: false }] })
+    expect((await t.text({ refs: ['gh:other/else#11'] })).text).toStartWith('Read now')
+  })
+
+  test('off reads nothing and says so; manual reads it, as it reads the item somebody opens', async () => {
+    const t = await setUp()
+    const { ref } = open(t)
+    mode({ reading: 'off' })
+    t.f.reset()
+    expect((await t.text({ refs: [ref] })).text).toContain('Tracker reading is off for this project')
+    expect(gh(t)).toEqual([])
+    mode({ reading: 'manual' })
+    expect((await t.text({ refs: [ref] })).text).toStartWith('Read now')
+  })
+
+  test('it never waits long: a slow read is said, and its text is there once it lands', async () => {
+    const t = await setUp()
+    const { ref } = open(t)
+    const run = t.f.run
+    let release = () => {}
+    const gate = new Promise<void>((done) => (release = done))
+    t.f.run = async (argv, o) => {
+      if (argv[0] === 'gh') await gate
+      return run(argv, o)
+    }
+    const started = Date.now()
+    expect(await t.trackers.readOne(folder, ref, 30)).toEqual({ outcome: 'slow' })
+    expect(Date.now() - started).toBeLessThan(2000)
+    expect(readOneSaid({ outcome: 'slow' })).toContain('did not land within 10 s')
+    expect(readOneSaid({ outcome: 'slow' })).toContain('the next scheduled read brings it')
+    /* Asked again while it runs: the same read, not another. */
+    const again = t.trackers.readOne(folder, ref, 2000)
+    release()
+    expect(await again).toEqual({ outcome: 'read' })
+    expect(byName(t)).toBe(1)
+    expect(await t.trackers.readOne(folder, ref, 30)).toEqual({ outcome: 'held' })
+  })
+
+  test('a project forgotten while its item is read is not held or asked again', async () => {
+    const t = await setUp()
+    const { ref } = open(t)
+    const run = t.f.run
+    let release = () => {}
+    const gate = new Promise<void>((done) => (release = done))
+    t.f.run = async (argv, o) => {
+      if (argv[0] === 'gh') await gate
+      return run(argv, o)
+    }
+    const asked = t.trackers.readOne(folder, ref, 2000)
+    await new Promise((done) => setTimeout(done, 20))
+    t.trackers.forget(folder)
+    release()
+    expect(await asked).toEqual({ outcome: 'unknown' })
+    /* Or while its remotes are asked: nothing is read then either. */
+    t.f.run = run
+    await t.trackers.refresh(folder, { project: true }, 'schedule')
+    t.later(2 * MIN)
+    t.f.reset()
+    const early = t.trackers.readOne(folder, open(t, 1).ref, 2000)
+    t.trackers.forget(folder)
+    expect(await early).toEqual({ outcome: 'unknown' })
+    expect(gh(t)).toEqual([])
   })
 })

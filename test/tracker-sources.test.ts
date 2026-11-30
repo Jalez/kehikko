@@ -187,7 +187,7 @@ describe('the writer', () => {
     expect(trackerModeOf(manualByNever.config)).toBe('manual')
     expect(editTrackers(folder, { kind: 'mode', mode: 'off' }, ORIGIN).outcome).toBe('changed')
     expect(json()).toEqual({ version: 1, every: 0, reading: 'off' })
-    expect(editTrackers(folder, { kind: 'mode', mode: 'manual' }, ORIGIN).said).toBe('The host reads only when you press Refresh all, or open an item it has not read yet.')
+    expect(editTrackers(folder, { kind: 'mode', mode: 'manual' }, ORIGIN).said).toBe('The host reads only when you press Refresh all, or when you open, or an agent asks the text of, an item of these sources it has not read yet.')
     expect(editTrackers(folder, { kind: 'mode', mode: 'schedule' }, ORIGIN).outcome).toBe('changed')
     expect(json()).toEqual({ version: 1, every: 15 })
     const read = readConfig(folder)

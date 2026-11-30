@@ -1339,23 +1339,31 @@
   `refusal(root, by)`; a new read path goes through it, never around it. No
   question starts a read, in any mode: not a module's `tracker.get` or
   `tracker.refresh`, an agent's `read_tracker`, a first look or an edit of the
-  sources. A ref not read yet, or a detail, is answered `pending` (detail absent)
+  sources (but for the two below). A ref not read yet, or a detail, is answered `pending` (detail absent)
   and kept among the asked, so the next allowed read reads it. A project nobody
   has read is read by the tick `FIRST_LOOK_MS` after somebody first looks.
-- The one exception is the item somebody has open: a module's `tracker.get`
+- Two questions are the exception, out of ONE budget. The item somebody has open: a module's `tracker.get`
   for the detail of exactly ONE ref reads that ref now (`Trackers.#look`,
   `ReadBy 'looking'`) in any mode but off — at most once per ref per
   `LOOK_REF_MS`, `LOOK_CAP` per `LOOK_WINDOW_MS` across projects, once per
   version of a detail, never when a running read covers it. Modules ask again
   whenever the reading moves; those limits are what keep that from looping.
-  Never widen it to lists, epics or agents.
+  And the item an agent names alone: `read_tracker` with exactly ONE ref and `text: true`,
+  only while the reading does not hold its text (`Trackers.readOne`, the person's decision,
+  2026-11-30): the same `#look`, the same limits, no budget of its own, and only an item of the
+  project's OWN sources (remotes and the file, an `owner/prefix*`'s repositories, nothing turned
+  off; never a repository read merely because a ref names it: any other is refused, kept nowhere
+  and read by nothing), waited for
+  at most `READ_ONE_MS`, and the answer says whether it was read, is still being read or was
+  limited (`readOneSaid`). Several refs, a summary, an epic, the whole project and `new: true`
+  never start a read. Never widen it to lists, epics, or an agent's second ref.
 - `read_tracker { new: true }` (`server/mcp/tools/trackerNew.ts`) is what is new for ONE
   conversation in the reading as held: `server/trackers/newItems.ts` numbers the versions it has
   held (`tracker_moves`) and what each conversation was told (`tracker_asks`), both in
   `frame.sqlite`, never in the project. Compare numbers, never "updated since you asked": a reading
   is behind, and a late one would be lost. What is cut for length is not told. `text: true`
-  (`trackerText.ts`) is the held detail as prefixed lines, and reads nothing: `Trackers.get` with
-  `'agent'` is never `#look`'s exception.
+  (`trackerText.ts`) is the held detail as prefixed lines: `Trackers.get` with `'agent'` is never
+  `#look`'s exception, and the one read it may start is `readOne`, above.
 - A reading holds at most `TRACKER_ROWS`; the rows somebody names are kept first
   (`keptRows`). A ref read by name and then cut would be read again on every
   question (#384).

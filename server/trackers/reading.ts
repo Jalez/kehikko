@@ -135,13 +135,30 @@ export const LIST_LIMIT = 400
 const FIRST_LOOK_MS = 1000
 /**
  * An item somebody has open (a module asking the detail of exactly one ref, `Trackers.#look`) is read
- * at once rather than at the next tick, which may be an hour away: at most once per ref in
+ * at once rather than at the next tick, which may be an hour away; so is the one item whose text an
+ * agent asks and the reading does not hold (`readOne`), out of the same budget: at most once per ref in
  * `LOOK_REF_MS`, at most `LOOK_CAP` such reads across every project in `LOOK_WINDOW_MS`, once per
  * version of a ref's detail, and never when the project's trackers are off.
  */
 export const LOOK_REF_MS = 60_000
 export const LOOK_CAP = 10
 export const LOOK_WINDOW_MS = 60_000
+/** How long an agent's question waits for the one item it had read (`readOne`). */
+export const READ_ONE_MS = 10_000
+
+/** Whether a question had its one item read (`#look`): the read to wait for, or why there is none. */
+type Looked = { ok: true; landed: Promise<unknown> } | { ok: false; why: 'off' | 'tried' | 'recent' | 'cap' }
+
+/**
+ * What came of an agent asking the text of one item (`readOne`): held already, read now, still being
+ * read, not read for a limit (`recent`: this ref, less than a minute ago; `cap`: every project's ten a
+ * minute; `tried`: at this version, and it did not come), off, its source failing (`why`), nothing the
+ * tracker has, no source to look it up in, or a repository that is none of the project's (`elsewhere`).
+ */
+export interface ReadOne {
+  outcome: 'held' | 'read' | 'slow' | 'recent' | 'cap' | 'tried' | 'off' | 'failed' | 'gone' | 'unknown' | 'elsewhere' | 'pending'
+  why?: string
+}
 /** How long a project counts as looked at after its last question, for the schedule. */
 const LOOKED_AT_MS = 30 * 60_000
 /** How long who the person is on a tracker host is believed. */
@@ -437,6 +454,8 @@ interface Held {
   lookedAt: number
   /** Per ref: when it was last read because somebody had it open (`#look`). */
   looks: Map<string, number>
+  /** Per ref: the read running because somebody had it open or an agent asked its text, which a second question joins. */
+  looking: Map<string, Promise<unknown>>
   /** Identity@version of the details already read because somebody had them open, so an unreadable one is not read again until it changes. */
   lookTried: Set<string>
   /** Per source key: why the person's roles there are not whole, in the sentence they are told. */
@@ -590,6 +609,7 @@ export class Trackers {
         soon: null,
         lookedAt: 0,
         looks: new Map(),
+        looking: new Map(),
         lookTried: new Set(),
         peopleNotes: new Map(),
       }
@@ -673,7 +693,7 @@ export class Trackers {
    * nothing when the mode is off): why a read asked `by` may not be made in this project now, or
    * null when it may. Off reads nothing, a press included; manual reads only on the person's
    * press; the schedule reads on its tick and on the person's press. The one item somebody has
-   * open is read in either (`#look`, which holds its rate). Nothing else starts a read: any other
+   * open, or whose text an agent asks, is read in either (`#look`, which holds its rate). Nothing else starts a read: any other
    * question, a module's or an agent's refresh, a first look or an edit waits for one of those.
    */
   refusal(root: string, by: ReadBy): string | null {
@@ -823,9 +843,77 @@ export class Trackers {
    * What the reading holds for one scope, at once. What it does not hold yet is answered
    * `pending` and read by the next read the mode allows; the one exception is a single ref's
    * detail, which somebody has open, read now within its limits (`#look`). An agent's question
-   * (`asker`) has nothing open in front of anybody, so it never is that exception.
+   * (`asker`) is not that exception; the one it has is `readOne`.
    */
   get(root: string, scope: Scope, detail: 'summary' | 'detail' = 'summary', asker?: 'agent'): TrackerReading | { refused: string } {
+    const got = this.#answer(root, scope, detail)
+    if ('refused' in got) return got
+    if (got.look && asker !== 'agent') this.#look(root, got.look.ref, got.look.tried)
+    return got.reading
+  }
+
+  /**
+   * An agent asked the text of exactly one item (`read_tracker` with `text`): what the reading holds
+   * stands, and an item whose text it does not hold is read now through `#look`, with its limits and
+   * on its sources, waited for at most `waitMs`. The answer is what came of it; what was read is then
+   * in `get`. Two agents asking for one item at once wait for one read.
+   *
+   * Only an item of the project's own sources: its remotes and what its file adds, an owner-wide
+   * source's repositories included, nothing turned off. Not a repository that is read merely because
+   * a ref names it (`sourcesOf`'s `namedRefs`): an agent's question is such a ref, and would make any
+   * repository the login can see one. Such an item is refused, kept nowhere, and not read.
+   */
+  async readOne(root: string, ref: string, waitMs: number = READ_ONE_MS): Promise<ReadOne> {
+    if (this.#heldRow(root, ref)?.detail) return { outcome: 'held' }
+    const config = readConfig(root)
+    const own = sourcesOf(config.ok ? config.config : { version: 1, sources: [], remotes: true, every: EVERY_DEFAULT }, await remotesOf(root, this.#run))
+    /* Forgotten while its remotes, or its item, were read: asking the reading now would hold the project anew. */
+    if (!this.#held.has(root)) return { outcome: 'unknown' }
+    const name = readTrackerRef(ref)
+    if (name?.repo && !refAt(own, ref)) return { outcome: 'elsewhere' }
+    const before = this.#answer(root, { refs: [ref] }, 'detail')
+    if ('refused' in before) return { outcome: 'unknown' }
+    if (!before.look) return this.#unread(root, ref, before.reading)
+    const looked = this.#look(root, before.look.ref, before.look.tried)
+    if (!looked.ok) return looked.why === 'off' ? { outcome: 'off', why: MODE_REFUSED.off } : { outcome: looked.why }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const landed = await Promise.race([
+      looked.landed.then(() => true, () => true),
+      new Promise<false>((done) => (timer = setTimeout(() => done(false), waitMs))),
+    ])
+    clearTimeout(timer)
+    if (!this.#held.has(root)) return { outcome: 'unknown' }
+    const after = this.#answer(root, { refs: [ref] }, 'detail')
+    if ('refused' in after) return { outcome: 'unknown' }
+    if (after.reading.rows[0]?.detail) return { outcome: 'read' }
+    return landed ? this.#unread(root, ref, after.reading) : { outcome: 'slow' }
+  }
+
+  /** The row held for a ref, whichever of its spellings; asking keeps nothing. */
+  #heldRow(root: string, ref: string): TrackerRow | undefined {
+    const held = this.#of(root)
+    const name = readTrackerRef(ref)
+    const at = refAt(this.#sourcesFor(held), ref)?.at
+    return name && at ? this.#find(new Map(held.stored.rows.map((row) => [rowIdentity(row), row])), at, name.kind, name.number) : undefined
+  }
+
+  /** Why the one item a reading was asked for has no text in it, when nothing more is being read for it. */
+  #unread(root: string, ref: string, reading: TrackerReading): ReadOne {
+    const held = this.#of(root)
+    const at = refAt(this.#sourcesFor(held), ref)
+    const reason = reading.missing[0]?.reason
+    if (reason === 'not-found') return { outcome: 'gone' }
+    const failed = at ? held.stored.sources.find((s) => sourceKey(s) === sourceKey(at.source))?.error : null
+    if (failed) return { outcome: 'failed', why: failed }
+    return reason === 'no-tracker' || !at ? { outcome: 'unknown' } : { outcome: 'pending' }
+  }
+
+  /** `get`, starting nothing: the reading, and the one item a question about it may have read (`#look`). */
+  #answer(
+    root: string,
+    scope: Scope,
+    detail: 'summary' | 'detail',
+  ): { reading: TrackerReading; look: { ref: string; tried: string | null } | null } | { refused: string } {
     const held = this.#of(root)
     held.lookedAt = Date.now()
     const sources = this.#sourcesFor(held)
@@ -839,7 +927,7 @@ export class Trackers {
 
     /* A module asking the detail of exactly one ref has that item open in front of somebody: the one
        question that may start a read (`#look`). Set below when that ref is not read, or its detail is not current. */
-    const looking = asker !== 'agent' && detail === 'detail' && 'refs' in scope && scope.refs.length === 1
+    const looking = detail === 'detail' && 'refs' in scope && scope.refs.length === 1
     let look: { ref: string; tried: string | null } | null = null
 
     let rows: TrackerRow[] = []
@@ -917,14 +1005,15 @@ export class Trackers {
       }
     }
 
-    if (look) this.#look(root, look.ref, look.tried)
-
     return {
-      at: held.stored.at,
-      refreshing: held.running !== null,
-      sources: this.#sourceRows(held),
-      rows: rows.slice(0, LIMITS.TRACKER_ROWS),
-      missing: missing.slice(0, LIMITS.TRACKER_ROWS),
+      look,
+      reading: {
+        at: held.stored.at,
+        refreshing: held.running !== null,
+        sources: this.#sourceRows(held),
+        rows: rows.slice(0, LIMITS.TRACKER_ROWS),
+        missing: missing.slice(0, LIMITS.TRACKER_ROWS),
+      },
     }
   }
 
@@ -1042,31 +1131,39 @@ export class Trackers {
   }
 
   /**
-   * Read the one ref somebody has open now, so the item they opened shows instead of "pending"
-   * until the next tick (which may be an hour away) — unless that would be churn: the mode is off,
+   * Read the one ref somebody has open now, or whose text an agent asked (`readOne`), so it shows
+   * instead of "pending" until the next tick (which may be an hour away) — unless that would be churn: the mode is off,
    * a read already running covers it, it was read for this within `LOOK_REF_MS`, its detail at
    * this version was already read for this (`tried`; an unreadable one waits for the schedule), or
    * `LOOK_CAP` such reads started across every project in the last `LOOK_WINDOW_MS`. A module asks
-   * again whenever the reading moves, so this is what keeps that from becoming a loop.
+   * again whenever the reading moves, so this is what keeps that from becoming a loop. A question
+   * about an item already being read joins that read, whichever spelling it came in.
    */
-  #look(root: string, ref: string, tried: string | null): void {
+  #look(root: string, ref: string, tried: string | null): Looked {
     const held = this.#of(root)
-    if (this.refusal(root, 'looking')) return
-    if (held.running && held.runningScope && ('project' in held.runningScope || ('refs' in held.runningScope && held.runningScope.refs.includes(ref)))) return
-    if (tried !== null && held.lookTried.has(tried)) return
+    if (this.refusal(root, 'looking')) return { ok: false, why: 'off' }
+    const key = this.spelled(root, ref)
+    const joined = held.looking.get(key)
+    if (joined) return { ok: true, landed: joined }
+    if (held.running && held.runningScope && ('project' in held.runningScope || ('refs' in held.runningScope && held.runningScope.refs.includes(ref)))) {
+      return { ok: true, landed: held.running }
+    }
+    if (tried !== null && held.lookTried.has(tried)) return { ok: false, why: 'tried' }
     const now = this.#now().getTime()
-    const last = held.looks.get(ref)
-    if (last !== undefined && now - last < LOOK_REF_MS) return
+    const last = held.looks.get(key)
+    if (last !== undefined && now - last < LOOK_REF_MS) return { ok: false, why: 'recent' }
     this.#looksAt = this.#looksAt.filter((at) => now - at < LOOK_WINDOW_MS)
-    if (this.#looksAt.length >= LOOK_CAP) return
+    if (this.#looksAt.length >= LOOK_CAP) return { ok: false, why: 'cap' }
     this.#looksAt.push(now)
     for (const [one, at] of held.looks) if (now - at >= LOOK_REF_MS) held.looks.delete(one)
-    held.looks.set(ref, now)
+    held.looks.set(key, now)
     if (tried !== null) {
       if (held.lookTried.size >= LIMITS.TRACKER_ROWS) held.lookTried.clear()
       held.lookTried.add(tried)
     }
-    void this.refresh(root, { refs: [ref] }, 'looking').catch(() => {})
+    const landed = this.refresh(root, { refs: [ref] }, 'looking').catch(() => {}).finally(() => held.looking.delete(key))
+    held.looking.set(key, landed)
+    return { ok: true, landed }
   }
 
   /**
