@@ -102,11 +102,13 @@ export const runOwnGit: OwnGit = async (folder, args, { ms = ASK_MS, input, conf
   } catch {
     return { ...NONE, err: 'git could not be run', missing: true }
   }
+  let timedOut = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let hard: ReturnType<typeof setTimeout> | undefined
   /* Told to stop, then stopped, then not waited for: a program it left may hold its pipes. */
   const stopped = new Promise<null>((done) => {
     timer = setTimeout(() => {
+      timedOut = true
       child.kill()
       hard = setTimeout(() => (child.kill('SIGKILL'), done(null)), STOP_MS)
       void child.exited.then(() => setTimeout(() => done(null), 100))
@@ -115,7 +117,7 @@ export const runOwnGit: OwnGit = async (folder, args, { ms = ASK_MS, input, conf
   const ran = await Promise.race([Promise.all([new Response(child.stdout).arrayBuffer(), new Response(child.stderr).text(), child.exited]), stopped])
   clearTimeout(timer)
   clearTimeout(hard)
-  if (ran === null) return { ...NONE, err: 'git took too long', timedOut: true }
+  if (ran === null || timedOut) return { ...NONE, err: 'git took too long', timedOut: true }
   const [buffer, err, code] = ran
   const bytes = new Uint8Array(buffer)
   return { code: child.signalCode ? null : code, bytes, out: new TextDecoder().decode(bytes), err: err.trim() }

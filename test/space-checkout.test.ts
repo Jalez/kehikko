@@ -423,14 +423,17 @@ describe('no program of the repository’s is run', () => {
     const one = world()
     const bin = join(one.at, 'bin')
     mkdirSync(bin)
-    writeFileSync(join(bin, 'git'), '#!/bin/sh\nsleep 8 &\nsleep 8\n', { mode: 0o755 })
     const quiet = QUIET_ENV as Record<string, string | undefined>
     const path = quiet.PATH
-    quiet.PATH = `${bin}:${path}`
-    const began = performance.now()
-    const ran = await runOwnGit(one.dir, ['status'], { ms: 100 }).finally(() => (quiet.PATH = path))
-    expect(ran).toMatchObject({ code: null, timedOut: true })
-    expect(performance.now() - began).toBeLessThan(5_000)
+    /* One that leaves such a program, and one that leaves none and so ends with its output whole. */
+    for (const program of ['sleep 8 &\nsleep 8', 'exec sleep 8']) {
+      writeFileSync(join(bin, 'git'), `#!/bin/sh\n${program}\n`, { mode: 0o755 })
+      quiet.PATH = `${bin}:${path}`
+      const began = performance.now()
+      const ran = await runOwnGit(one.dir, ['status'], { ms: 400 }).finally(() => (quiet.PATH = path))
+      expect(ran).toMatchObject({ code: null, timedOut: true })
+      expect(performance.now() - began).toBeLessThan(5_000)
+    }
   })
 })
 
