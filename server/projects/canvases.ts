@@ -597,10 +597,10 @@ export function open(file = databaseFile()): Database {
      * reasonably be called "notes", and refusing the second would be this
      * host having an opinion about somebody's disk.
      *
-     * A git worktree gets no special column and needs none. A worktree is a
-     * folder; opening one is opening a folder; the browser in folders.ts says
-     * which folders are worktrees so a person can tell them apart, and nothing
-     * downstream has to know.
+     * A git worktree is a folder; opening one is opening a folder; the browser
+     * in folders.ts says which folders are worktrees so a person can tell them
+     * apart. Opening one must not write what git tracks in it: its id is in
+     * uid when the file that would say it is committed (carries, below).
      */
     create table if not exists projects (
       id   integer primary key autoincrement,
@@ -840,6 +840,15 @@ export function open(file = databaseFile()): Database {
    * for a row from before, and off a disk that keeps no inodes.
    */
   add(db, 'projects', 'folder', 'text')
+  /*
+   * Set when this project's id is kept here and not in its folder: what the
+   * folder's `.kehikot/project.json` says instead ('' for no id), null when the
+   * file says the id. The file was left alone because git tracks it — a worktree, a
+   * clone or a copy of a project whose `.kehikot/` is committed — or could not be
+   * written (`identify`). With it and `folder` the project is still found after a
+   * move, though the file does not name it. An older host ignores the column.
+   */
+  add(db, 'projects', 'carries', 'text')
   db.exec(`
     create table if not exists project_paths (
       project_id integer not null references projects(id) on delete cascade,

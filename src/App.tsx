@@ -37,6 +37,7 @@ import type { CanvasControls, GotoAnswer } from './host/ask.ts'
 import { EventBus } from './host/events.ts'
 import { Presses } from './host/presses.ts'
 import { inProject, place, unplace, type Canvas, type Placement } from './shared/canvases.ts'
+import { fetchCheckouts } from './host/checkoutsClient.ts'
 import { fetchCanvases, answerPress, type AddressOrder, type FrameOrder, type PressOrder, type JumpOrder } from './host/canvasesClient.ts'
 import { JumpMark } from './canvas/JumpMark.tsx'
 import { ArrangeMark } from './canvas/ArrangeMark.tsx'
@@ -2682,6 +2683,7 @@ export function App() {
           onPickAll: () => changeSubject({ scope: 'project' }),
           onEdit: project && !project.missing ? onEditSpaces : null,
           activity: spaceActivity,
+          readCheckouts: fetchCheckouts,
         }}
         /* The host's own door. The id the server answers for it comes from
            the sweep — `registry.host.id` — so the page never spells the host's

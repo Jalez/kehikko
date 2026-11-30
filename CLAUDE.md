@@ -89,7 +89,12 @@
   `projectFile`), the project's permanent id, written only by the host
   (`server/base/projectIdentity.ts`; `identify` in `server/projects/projects.ts`) and kept
   out of git with `withProjectFileIgnored`. Never in the home folder; a
-  read-only folder keeps its id in `projects.uid` only. Nothing else goes at
+  read-only folder keeps its id in `projects.uid` only. Nor is it ever written
+  where git tracks it (a committed `.kehikot/`: every worktree and clone carries
+  one id): the folder met second keeps its id in `projects.uid`, with what the
+  file says in `projects.carries` (`keepId`, `idFileIsOurs`). Opening a project
+  must never change what git tracks; whether a folder is a project is
+  `isFolderOf`, never a comparison of ids of your own. Nothing else goes at
   the top of `.kehikot/`. A project is its id: `projects.uid` beside the path,
   a moved folder is relinked (`relinkProject`, "Locate…"), and the paths it had
   are in `project_paths`. `/host/is-project` (`isProjectAnswer`) answers a
@@ -609,6 +614,13 @@
   (`epicPartsOf`).
 - Kehikkos are per project as before and work in every space at any depth.
 - Person-facing text says "space", never "epic" or "part"; wire names stay.
+- A space's git checkouts (0, 1 or several) are DERIVED at each ask, in the space picker and `my_place`:
+  `git worktree list` (`server/git/worktrees.ts`), the branch of the changes the space holds in the trackers'
+  last reading, and the folders the modules say their live conversations work in, joined in
+  `src/shared/checkouts.ts` (`GET /host/checkouts`). Nothing of it is stored, no git write, no read of a
+  tracker; nothing here makes, removes or opens one. The list never waits for git, and no row moves when the
+  answer comes (a line inside the row's height, the rest under everything). A repository's text goes through
+  `plain` and is drawn as text. `projectPath` never follows a checkout.
 
 ## The official module list
 

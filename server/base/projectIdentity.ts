@@ -1,8 +1,9 @@
-import { readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 
-import { PROJECT_FILE, projectFile, readProjectFile, withProjectFileIgnored } from 'kehikot-module-protocol'
+import { PROJECT_FILE, ignoresProjectFile, projectFile, readProjectFile, withProjectFileIgnored } from 'kehikot-module-protocol'
+import { checkoutRootOf } from 'kehikot-module-protocol/serve'
 
 import { makeUnderRoot, projectRootExists } from './projectRoot.ts'
 import { QUIET_ENV } from './quietEnv.ts'
@@ -23,6 +24,9 @@ import { QUIET_ENV } from './quietEnv.ts'
  * - The host writes the file once, when it meets a project without one (or
  *   with one that does not parse), and never rewrites it — except for a COPY:
  *   two folders carrying one id, where the one met second is given a fresh id.
+ * - Meeting a folder never changes what git tracks in it. Where the file is
+ *   committed all the same — so every clone, worktree and copy carries one id —
+ *   the folder met second keeps its id in the database only (`idFileIsOurs`).
  * - Never committed: whenever the file is written in a git project, the
  *   project's `.gitignore` gets `withProjectFileIgnored`, append-only. It is
  *   the same file and the same scope `shareKehikot` writes (the project root,
@@ -112,18 +116,75 @@ function keepOutOfGit(root: string): void {
   }
 }
 
+/** What git says of a folder's `.kehikot/project.json`. `unknown`: git could not be asked, or would not say. */
+export type InGit = 'tracked' | 'untracked' | 'unknown'
+
+/** How long git may take to say it: this is asked while a project is being opened. */
+const ASKED_MS = 5_000
+
+/**
+ * Ask git whether it tracks the file. Only the index is read: no hook and no
+ * file monitor of the repository is started.
+ */
+export function projectFileInGit(root: string): InGit {
+  try {
+    const run = Bun.spawnSync(
+      ['git', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-C', root, 'ls-files', '--error-unmatch', '--', `.kehikot/${PROJECT_FILE}`],
+      { env: QUIET_ENV, stdout: 'ignore', stderr: 'ignore', timeout: ASKED_MS },
+    )
+    if (run.exitCode === 0) return 'tracked'
+    return run.exitCode === 1 ? 'untracked' : 'unknown'
+  } catch {
+    return 'unknown'
+  }
+}
+
 /** Whether git tracks `.kehikot/project.json` in this folder — a copy made before the rule existed. */
 export function projectFileTracked(root: string): boolean {
+  return projectFileInGit(root) === 'tracked'
+}
+
+/**
+ * Whether this host may write the folder's `project.json`: not when that would
+ * change what git tracks there. So not a file git tracks, not one that is there
+ * when git cannot say, and in a linked worktree not one the `.gitignore` there
+ * would first have to be changed for — the branch is somebody's work in progress.
+ */
+export function idFileIsOurs(root: string, git: boolean): boolean {
+  if (!git) return true
+  const file = projectFile(root)
+  const said = projectFileInGit(root)
+  if (said === 'tracked') return false
+  if (said === 'unknown' && file !== null && existsSync(file)) return false
+  return mainFolderOf(root) === null || ignored(root)
+}
+
+/** Whether the project's own `.gitignore` already keeps `project.json` out of git. */
+function ignored(root: string): boolean {
   try {
-    const run = Bun.spawnSync(['git', '-C', root, 'ls-files', '--error-unmatch', `.kehikot/${PROJECT_FILE}`], {
-      env: QUIET_ENV,
-      stdout: 'ignore',
-      stderr: 'ignore',
-    })
-    return run.exitCode === 0
+    return ignoresProjectFile(readFileSync(resolve(root, '.gitignore'), 'utf8'))
   } catch {
     return false
   }
+}
+
+const real = (path: string): string => {
+  try {
+    return realpathSync(path)
+  } catch {
+    return resolve(path)
+  }
+}
+
+/**
+ * For a folder in a linked git worktree, the same folder in the repository's
+ * main checkout, whether or not it is there; null for any other folder.
+ */
+export function mainFolderOf(root: string): string | null {
+  const here = real(root)
+  const at = checkoutRootOf(here)
+  if (at === null || at.root === at.main) return null
+  return real(join(at.main, relative(at.root, here)))
 }
 
 let log: (line: string) => void = (line) => console.warn(line)
