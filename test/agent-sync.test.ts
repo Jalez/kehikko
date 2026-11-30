@@ -514,6 +514,22 @@ describe('the Inbox', () => {
     expect(at.inbox.open(at.one)).toEqual([])
     expect(at.inbox.open(at.two)).toEqual([])
   })
+
+  test('one put up before a restart, or before the person moved on twice, is cleared too', () => {
+    const at = inboxed()
+    at.say.trouble(['one'])
+    at.where.now = [at.two]
+    at.say.trouble(['one', 'two'])
+    expect(at.inbox.open(at.one).map((one) => one.label)).toEqual(at.inbox.open(at.two).map((one) => one.label))
+    const next = settingsInbox(at.inbox, () => [at.two], (project) => at.changed.push(project))
+    at.changed.length = 0
+    next.trouble([])
+    expect(at.inbox.open(at.one)).toEqual([])
+    expect(at.inbox.open(at.two)).toEqual([])
+    expect(at.changed).toEqual([at.one, at.two])
+    next.trouble([])
+    expect(at.changed).toEqual([at.one, at.two])
+  })
 })
 
 describe('the loop', () => {

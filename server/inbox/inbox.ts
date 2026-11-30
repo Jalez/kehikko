@@ -337,6 +337,14 @@ export class Inbox {
     return this.db.query<{ n: number }, [string, string]>('select 1 as n from inbox_items where module = ? and id = ? limit 1').get(module, id) !== null
   }
 
+  /** The projects that hold an open entry of this module and id: where a host's item stands, whichever run put it there. */
+  openIn(module: string, id: string): number[] {
+    return this.db
+      .query<{ project: number }, [string, string]>('select project from inbox_items where module = ? and id = ? and closed is null order by project')
+      .all(module, id)
+      .map((row) => row.project)
+  }
+
   /** Every entry of a project, open and closed. For the log and for tests. */
   all(project: number): Entry[] {
     return this.#named(this.#entries(project))
