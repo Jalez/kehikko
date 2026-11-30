@@ -64,7 +64,8 @@ import { editEpicRef, editParts, epicSlugs, epicsIn, listEpics, readParts, type 
 import { agentKnows, awarenessOf, type AgentAwareness } from './agents/agents.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
 import { AcceptedTasks, callModule, reportSaid } from './agents/agentSession.ts'
-import { RestartEnv, RestartHold, takeRestartReason, writeRestartReason, type RestartWhy } from './modules/restartHold.ts'
+import { HOLD_CHECK_MS, HOLD_LOOK_MS, overSaid, RestartEnv, RestartHold, takeRestartReason, writeRestartReason, type RestartWhy } from './modules/restartHold.ts'
+import { holderLook } from './modules/restartHolder.ts'
 import { keptScope } from '../src/shared/scope.ts'
 import { ManifestCache } from './modules/manifests.ts'
 import { answered, gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv, start, startable as startableAsIs, type Startable } from './modules/launch.ts'
@@ -1665,6 +1666,28 @@ const processes = new Processes({
   onEnded: (id, at, code) => void supervisor.ended(id, at, code),
 })
 
+/*
+ * An app restart held behind queued work (protocol 2.110.0, `restartHold.ts`): "Restart to update"
+ * asks the work queue that holds restarts, and the queue's server says when it may go. Looked over
+ * below (`restartHoldOver`), so one whose queue is gone goes all the same.
+ */
+const restartHold = new RestartHold({
+  providers: () => servicesHere(WORK_QUEUE, null, null).map((one) => ({ module: one.module, name: one.name, descriptor: one.descriptor })),
+  call: (module, path, body, ms) => callModule({ originOf: async (id) => (await readRegistrations()).registrations.find((r) => r.id === id)?.url ?? null }, module, path, body, ms),
+  look: holderLook({
+    inHand: (id) => moduleInFlight(id) || working.has(id) || jobSteps.get(id)?.ended === false,
+    stopped: (id) => stoppedByPerson.has(id) || failures.has(id),
+    uninstalled: (id) => /* None said to be registered: what is, is the sweep's to forget. */ uninstalledModules(db, new Set()).some((one) => one.id === id),
+    registration: async (id) => (await readRegistrations()).registrations.find((r) => r.id === id) ?? null,
+    look: (registration) => look(registration, fetch, HOLD_LOOK_MS),
+  }),
+  bootAt: restartEnv.bootAt,
+})
+
+/** The host is starting, updating or restarting a module, or is about to. */
+const moduleInFlight = (id: string): boolean =>
+  supervisor.isStarting(id, Date.now()) || inHand.has(id) || restarts.pressedStarts.has(id) || theirs.has(id) || states.heldAfterEnd(id, Date.now())
+
 /**
  * Which modules are on a kehikko that a live page says it has open.
  *
@@ -1689,13 +1712,21 @@ function neededNow(now = Date.now()): Set<string> {
  * kehikot in their order, then each one's containers — unless the person
  * turned "Keep this project's modules running" off (`keepRunning.ts`). A
  * module on both is needed, not warm. Local, like `neededNow`.
+ *
+ * The module holding an app restart is needed too (`restartHold.ts`): stopped for being idle, it could
+ * never let the restart go.
  */
 function wantedNow(now = Date.now()): Wanted {
-  return wanted(listCanvases(db), new Set(openness.every(now)), keepingOf(db), (placement) =>
+  const holder = restartHold.holder()
+  const out = wanted(listCanvases(db), new Set(openness.every(now)), keepingOf(db), (placement) =>
     keptScope(scopeRead.get(placement.i), placement.scope),
   )
+  if (holder !== null && registered.has(holder)) {
+    out.needed.add(holder)
+    out.warm.delete(holder)
+  }
+  return out
 }
-
 
 /**
  * The press path (`supervisor/restarts.ts`): a person's Start or Restart, an update's restart, the
@@ -1727,7 +1758,7 @@ const restarts: Restarts<Swept> = new Restarts<Swept>({
   spokenName,
   knownName,
   firstPort: (id) => official.current().find((one) => one.id === id)?.port ?? null,
-  tellRolledBack,
+  tellRolledBack: tellInboxes,
   sweepSince,
   told: (view: Swept): Swept => supervisor.told(view),
 })
@@ -2104,8 +2135,8 @@ const anywayWorld: AnywayWorld = {
   answersAs: (url) => answersAs(url),
 }
 
-/** Said in every project's Inbox, by the host: a new version did not start, and the one before runs again. */
-function tellRolledBack(sentence: string): void {
+/** Said in every project's Inbox, by the host: a new version did not start and the one before runs again; a held restart goes. */
+function tellInboxes(sentence: string): void {
   for (const project of listProjects(db)) {
     const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message: sentence, level: 'done', refs: [] }, undefined, 'normal')
     wakes.inboxChanged(project.id, out.rev)
@@ -2292,8 +2323,7 @@ const moduleQuiet = new ModuleQuiet({
     if (!presence) return null
     return presence.condition !== 'silent' || versionRuns.all().some((one) => one.id === id && one.state === 'running')
   },
-  inFlight: (id) =>
-    supervisor.isStarting(id, Date.now()) || inHand.has(id) || restarts.pressedStarts.has(id) || theirs.has(id) || states.heldAfterEnd(id, Date.now()),
+  inFlight: moduleInFlight,
   asleep: (id) => sleeping.has(id),
   stopped: (id) => stoppedByPerson.has(id) || failures.has(id),
   changed: (ids) => {
@@ -2665,20 +2695,6 @@ const servicesHere = (service: string, root: string | null, kehikko: string | nu
   return providersOf(service, ready, kehikko ? (placedOn ?? (() => false)) : null)
 }
 
-/*
- * A module's server asking what its page would be told (protocol 2.19.0): the
- * tracker reading for its MCP door, with no page open. Held to the same grant
- * and answered by the page's own `answer`. See `serverAsk.ts`.
- */
-/*
- * An app restart held behind queued work (protocol 2.110.0, `restartHold.ts`): "Restart to update"
- * asks the work queue that holds restarts, and the queue's server says when it may go.
- */
-const restartHold = new RestartHold({
-  providers: () => servicesHere(WORK_QUEUE, null, null).map((one) => ({ module: one.module, name: one.name, descriptor: one.descriptor })),
-  call: (module, path, body, ms) => callModule({ originOf: async (id) => (await readRegistrations()).registrations.find((r) => r.id === id)?.url ?? null }, module, path, body, ms),
-})
-
 /** Restart the app now for `why`: saved for the next host; a plain restart is this host's to do, an update the page's (it applies it). */
 function restartFor(why: RestartWhy, released = false): { ok: true; page: boolean } | { ok: false; why: string } {
   writeRestartReason(db, why)
@@ -2700,7 +2716,7 @@ function restartFor(why: RestartWhy, released = false): { ok: true; page: boolea
   return { ok: true, page: false }
 }
 
-/** An app update the queue let go, for the page to apply (it alone can): set until the page reads it. */
+/** An app update the queue let go, or this host did when the queue was gone, for the page to apply (it alone can): set until the page reads it. */
 let restartGo: (RestartWhy & { at: number }) | null = null
 
 function restartReleased(module: string, params: Parameters<RestartHold['release']>[1]) {
@@ -2713,6 +2729,23 @@ function restartReleased(module: string, params: Parameters<RestartHold['release
   return { outcome: said.outcome, why: said.why }
 }
 
+/** A held restart whose holder is gone goes now, as when it is let go, and why is said in the Inbox: it is there after the restart. */
+async function restartHoldOver(): Promise<void> {
+  const over = going ? null : await restartHold.check()
+  if (!over) return
+  const went = restartFor(over.restart, true)
+  const said = overSaid(over, went.ok ? null : went.why)
+  console.log(`kehikko: ${said}`)
+  tellInboxes(said)
+  wakes.restartChanged()
+}
+setInterval(() => void because('is the holder of a held restart still there', restartHoldOver).catch(() => undefined), HOLD_CHECK_MS).unref?.()
+
+/*
+ * A module's server asking what its page would be told (protocol 2.19.0): the
+ * tracker reading for its MCP door, with no page open. Held to the same grant
+ * and answered by the page's own `answer`. See `serverAsk.ts`.
+ */
 const serverAsk = serverAskDesk({
   known: (id) => callers.has(id),
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,

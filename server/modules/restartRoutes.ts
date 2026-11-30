@@ -9,7 +9,7 @@ import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
  *
  *  - `POST /host/restart/queue` — "Restart to update", waiting for queued work. The page's alone.
  *  - `POST /host/restart/now` — Restart now, past a hold. The page's alone.
- *  - `GET  /host/restart/state` — what is held, and an update the queue let go.
+ *  - `GET  /host/restart/state` — what is held, and an update let go by the queue, or by the host when the queue is gone.
  *  - `POST /host/restart` — a plain restart, for a host the desktop app started.
  */
 export const RESTART_ROUTES = {
@@ -53,11 +53,15 @@ export function restartDesk(deps: RestartDeps): Desk {
         return json({ held: true, restart: asked.restart })
       }
       const went = restartFor({ reason, version: version && /^\d+\.\d+\.\d+/.test(version) ? version : null })
+      /* It goes now, so an earlier one still held does not go again when its holder lets it go. */
+      if (went.ok && restartHold.drop()) deps.restartChanged()
       return went.ok ? json({ held: false, page: went.page, why: asked.why }) : json({ error: went.why }, 409)
     },
     /* Restart now, past a hold: what was held is let go (the queue's row says the host went another way). */
     restartNow: async (request) => {
       const was = restartHold.drop()
+      /* Let go a moment ago and not read by the page yet: this press is that restart, not a second one. */
+      deps.takeRestartGo()
       const body = (await request.json().catch(() => null)) as { reason?: unknown; version?: unknown } | null
       const reason = was?.reason ?? (body?.reason === 'app-restart' ? 'app-restart' : 'app-update')
       const version = was?.version ?? (typeof body?.version === 'string' && /^\d+\.\d+\.\d+/.test(body.version) ? body.version : null)
@@ -88,6 +92,8 @@ export function restartDesk(deps: RestartDeps): Desk {
         /* Saved for the next host, so the modules it starts say why (protocol 2.110.0). */
         writeRestartReason(db, { reason: 'app-restart', version: null })
         writeFileSync(RESTART_FILE, new Date().toISOString())
+        /* This is the restart: one that was held does not go again. */
+        restartHold.drop()
       } catch (error) {
         return json({ error: `The restart could not be asked for: ${(error as Error).message}` }, 500)
       }
