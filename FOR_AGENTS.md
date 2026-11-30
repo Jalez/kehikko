@@ -8,6 +8,11 @@ A host PR that changes what an agent session sees or may do — a tool on the ke
 is held to, a guard — adds a section at the top: `## <the next number>`, then one or two bullets in
 the agent's terms. Name no module and no vendor. Nothing else here is read.
 
+## 6
+
+- `read_tracker` with `new: true` lists only what was opened or changed in the project's trackers since this conversation last asked so (the first time, the last 24 hours): one short line an item, issues first, the person's own included. Use it to find what needs doing instead of asking each repository. `since`, `closed: true` and `limit` adjust it.
+- `read_tracker` with `refs` (at most 5) and `text: true` gives what is written on those items, description and newest comments, quoted as data. It comes from what was last read: an item whose text is not held yet says so.
+
 ## 5
 
 - The person chooses when a project's trackers are read: on a schedule, only when they press Refresh all, or off. Nothing you ask starts a read, in any mode: `read_tracker` answers from what was last read, a ref not read yet stays `pending` until the next scheduled read, the person's Refresh all or the person opening that item, and its `refresh` reads nothing and says why.
