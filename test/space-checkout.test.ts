@@ -844,10 +844,12 @@ describe('which repository', () => {
     writeFileSync(join(source, 'a.md'), 'newer\n')
     git(source, 'commit', '-qam', 'newer')
     git(join(at, 'partial'), 'fetch', '-q')
-    const objects = () => files(join(at, 'partial/.git/objects')).length
-    const before = objects()
+    const blob = git(source, 'rev-parse', 'HEAD:a.md').trim()
+    /* The file itself, not how many objects there are: git tidies those up behind a fetch. */
+    const has = () => Bun.spawnSync(['git', '-C', join(at, 'partial'), 'cat-file', '-e', blob], { env: { ...process.env, GIT_NO_LAZY_FETCH: '1' }, stdout: 'ignore', stderr: 'ignore' }).exitCode === 0
+    expect(has()).toBe(false)
     expect(why(await asked(join(at, 'partial'), at))).toContain('partial clone')
-    expect(objects()).toBe(before)
+    expect(has()).toBe(false)
     expect(existsSync(join(at, 'partial-worktrees'))).toBe(false)
   })
 
