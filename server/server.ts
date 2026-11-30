@@ -3,6 +3,9 @@
 import { homedir } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited } from './projects/spaces.ts'
+import { setSpaceChanges } from './projects/spaceChanges.ts'
+import { SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
+import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { AGENT_DELIVERY, AGENT_SETUP, AGENT_TASKS, WORK_QUEUE, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
@@ -339,6 +342,10 @@ const inbox = new Inbox(db)
 /* News to a place goes to the primary agent module's sessions on a kehikko that has one chosen (`kehikkoSettings.ts`). */
 ensureKehikkoSettings(db)
 const agentMessages = new AgentMessages(db, undefined, (project, reader) => takesNewsAt(db, project, reader.kehikko, reader.module, agentModulesOn))
+/* The worktree each space has, made when work starts in it. What is kept of it follows the space. `spaceCheckout.ts`. */
+const spaceCheckoutRows = new SpaceCheckoutRows(db)
+setSpaceChanges((root, change) => spaceCheckoutRows.follow(root, change))
+const spaceCheckouts = new SpaceCheckouts({ rows: spaceCheckoutRows, projectById: (id) => projectById(db, id), home: homedir(), log: (line) => console.log(line) })
 /* Each project's notice board (protocol 2.114.0): what is true there for a while. `notices.ts`. */
 const noticeBoard = new Notices(db)
 /* Which modules the person allowed to send messages as them, as this host saw it (protocol 2.50.0). `personGrants.ts`. */
@@ -3104,7 +3111,8 @@ const canvasRoutes = canvasDesk({ db, official })
 const kehikkoRoutes = kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer })
 const projectRoutes = projectDesk({ db, wakes, trackers, followMoved, watchOpenProjects })
 const spaceRoutes = spaceDesk({ db, wakes, listEpics, epicWritten, partsEdited, spacesEdited })
-/* Which git checkouts each space has: read each time, kept nowhere. `trackers/checkouts.ts`. */
+const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })
+/* Each space's own checkout and the project's other ones: read each time, kept nowhere. `trackers/checkouts.ts`. */
 const workingIn = workOf({
   db,
   projectOf: (project) => {
@@ -3118,6 +3126,7 @@ const workingIn = workOf({
 const checkoutRoutes = checkoutDesk({
   db,
   worktrees: new Worktrees(),
+  owned: (project) => spaceCheckouts.ownedIn(project),
   trackers,
   run: spawnRunner,
   sessions: async (project) => (await workingIn(project)).map((one) => ({ ...one, space: one.space && keyOf(one.space) })),
@@ -3440,6 +3449,10 @@ async function answerRequest(request: Request): Promise<Response> {
     /* One project's epics, spaces and parts, and the marks on its refs. `spaceRoutes.ts`. */
     const spaceAnswer = await spaceRoutes.route(request, url)
     if (spaceAnswer) return spaceAnswer
+
+    /* A space's own worktree, made. `projects/spaceCheckout.ts`. */
+    const spaceCheckoutAnswer = await spaceCheckoutRoutes.route(request, url)
+    if (spaceCheckoutAnswer) return spaceCheckoutAnswer
 
     /* Which git checkouts each space has. `trackers/checkouts.ts`. */
     const checkoutsAnswer = await checkoutRoutes.route(request, url)

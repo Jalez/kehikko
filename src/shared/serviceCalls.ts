@@ -18,27 +18,79 @@ export type StartsRule = (typeof STARTS_RULES)[number]
 export const STARTS_RULE_DEFAULT: StartsRule = 'limits'
 
 /**
- * What a conversation may start without the person being asked, held by the host in `frame.sqlite` so
- * that a restart forgets none of it.
+ * How many a conversation may start without the person being asked: theirs to change, for this computer
+ * (Settings › Conversations, `server/settings/startsRule.ts`), and counted in each project.
  *
  *  - `running`: how many conversations started so may be at work at once in a project. One whose module
  *    does not say whether it is counts as one that is, for `countsMs`.
  *  - `hour`: how many may be started in a project within an hour, whatever became of them.
+ *
+ * A whole number within the bounds, or it is not one. Zero is what Never is for.
+ */
+export const STARTS_MOST = { running: { min: 1, max: 10, default: 4 }, hour: { min: 1, max: 60, default: 12 } } as const
+export type StartsCount = keyof typeof STARTS_MOST
+export type StartsMost = Record<StartsCount, number>
+export const STARTS_COUNTS = ['running', 'hour'] as const satisfies readonly StartsCount[]
+export const STARTS_MOST_DEFAULT: StartsMost = { running: STARTS_MOST.running.default, hour: STARTS_MOST.hour.default }
+
+/** One of the numbers as it is kept: a whole number inside its bounds, else null. */
+export function startsCountOf(which: StartsCount, value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isInteger(value)) return null
+  return value >= STARTS_MOST[which].min && value <= STARTS_MOST[which].max ? value : null
+}
+
+/** What the person typed, inside the bounds (clamped), or null when it is not a number. */
+export function startsCountFromInput(which: StartsCount, text: string): number | null {
+  if (text.trim() === '') return null
+  const n = Number(text)
+  if (!Number.isFinite(n)) return null
+  return Math.min(STARTS_MOST[which].max, Math.max(STARTS_MOST[which].min, Math.round(n)))
+}
+
+/**
+ * The rest of what a conversation's start is held to, held by the host in `frame.sqlite` so that a
+ * restart forgets none of it. Not the person's to change.
+ *
  *  - `sameMs`: how long the same title and brief is the same start, for a conversation and for a press.
  *  - Depth is 1: a conversation that was started so starts none.
  */
-export const START_LIMITS = { running: 4, hour: 12, hourMs: 60 * 60_000, sameMs: 10 * 60_000, countsMs: 24 * 60 * 60_000 } as const
+export const START_LIMITS = { hourMs: 60 * 60_000, sameMs: 10 * 60_000, countsMs: 24 * 60 * 60_000 } as const
 
 export const STARTS_WORDS = {
   title: 'Agents starting agents',
   lead: 'A conversation can have a module start a conversation with your agent, without asking you each time. Each one leaves a line in your Inbox, with Open.',
   legend: 'Agents may start agents',
   rules: {
-    never: 'Never. Only you start one, in Kehikot’s own window.',
-    limits: `Within limits: at most ${START_LIMITS.running} at work at once and ${START_LIMITS.hour} an hour in a project, never the same one twice within ten minutes, and one that was started so starts none itself.`,
-  } satisfies Record<StartsRule, string>,
+    never: () => 'Never. Only you start one, in Kehikot’s own window.',
+    limits: (most) => `Within limits: at most ${most.running} at work at once and ${most.hour} an hour in a project, never the same one twice within ten minutes, and one that was started so starts none itself.`,
+  } satisfies Record<StartsRule, (most: StartsMost) => string>,
+  counts: {
+    running: { before: 'At most', after: 'at work at once' },
+    hour: { before: 'At most', after: 'an hour' },
+  } satisfies Record<StartsCount, { before: string; after: string }>,
+  countAbout: (which: StartsCount) => `In each project. ${STARTS_MOST[which].min} to ${STARTS_MOST[which].max}; ${STARTS_MOST[which].default} unless you change it.`,
+  change: 'A change holds from the next start on. A smaller number ends none that is at work.',
   press: 'What you start yourself is not counted: a module’s page asks, and Kehikot shows you what it would start every time.',
 } as const
+
+/** A change of the numbers the settings route takes: `{ most: { running, hour } }`, either or both, or null for anything else. */
+export function startsMostChange(body: unknown): Partial<StartsMost> | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null
+  const keys = Object.keys(body)
+  if (keys.length !== 1 || keys[0] !== 'most') return null
+  const { most } = body as { most?: unknown }
+  if (typeof most !== 'object' || most === null || Array.isArray(most)) return null
+  const said = Object.entries(most)
+  if (said.length === 0) return null
+  const change: Partial<StartsMost> = {}
+  for (const [which, value] of said) {
+    if (which !== 'running' && which !== 'hour') return null
+    const count = startsCountOf(which, value)
+    if (count === null) return null
+    change[which] = count
+  }
+  return change
+}
 
 /** A change the settings route takes: `{ rule }`, or null for anything else. */
 export function startsRuleChange(body: unknown): StartsRule | null {
@@ -99,8 +151,11 @@ export const START_SAYS = {
   never: 'Nothing was started: the person said agents may not start agents (Settings › Conversations). They can start it themselves.',
   depth: 'Nothing was started: a conversation that another one started may not start others. Ask the person.',
   perhapsDepth: 'Nothing was started: Kehikot does not know yet whether this conversation was started by another one. Ask again in a moment.',
-  running: `Nothing was started: ${START_LIMITS.running} conversations started by agents are at work in this project, which is as many as may be. Wait for one, or ask the person.`,
-  hour: `Nothing was started: agents have started ${START_LIMITS.hour} conversations in this project within the hour, which is as many as may be. Ask the person.`,
+  /** `most`: the person's number, as it is now. */
+  running: (most: number) =>
+    `Nothing was started: ${most === 1 ? 'a conversation started by an agent is' : `${most} conversations started by agents are`} at work in this project, and the person said at most ${most} at once (Settings › Conversations). Wait for one, or ask the person.`,
+  hour: (most: number) =>
+    `Nothing was started: agents have started ${most === 1 ? 'a conversation' : `${most} conversations`} in this project within the hour, and the person said at most ${most} an hour (Settings › Conversations). Ask the person.`,
   same: 'Nothing was started: the same title and brief was started here within the last ten minutes.',
   elsewhere: 'Nothing was done: that conversation is in another project.',
   noProject: 'Nothing was done: that conversation’s project is not one Kehikot can start work in.',

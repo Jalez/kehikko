@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import type { Database } from 'bun:sqlite'
 import type { ConversationPlace, TasksReportParams } from 'kehikot-module-protocol'
 
-import { START_LIMITS, START_SAYS, type StartPhase } from '../../src/shared/serviceCalls.ts'
+import { START_LIMITS, START_SAYS, type StartPhase, type StartsMost } from '../../src/shared/serviceCalls.ts'
+import { readStartsMost } from '../settings/startsRule.ts'
 import { reportSaid } from './agentSession.ts'
 import { STARTING_MOST_MS } from './adoptTasks.ts'
 
@@ -70,8 +71,8 @@ interface Row {
   at: number
 }
 
-/** How many rows are kept; the oldest go first. At the limits' own pace that is weeks of one project's. */
-const KEPT = 5000
+/** How many rows are kept; the oldest go first. At the most a person can set that is two weeks of one project's (60 an hour), far past `countsMs`. */
+const KEPT = 20_000
 /** How soon after a start its module issues the new conversation's place token, at the latest. */
 const RIGHT_AFTER_MS = 120_000
 const OUTCOMES = new Set<string>(['starting', 'accepted', 'started', 'failed', 'unknown'])
@@ -157,6 +158,11 @@ export class AgentStarts {
     return this.clock()
   }
 
+  /** How many may be started, as the person has it now: read on every ask, so a change holds from the next one. */
+  most(): StartsMost {
+    return readStartsMost(this.db)
+  }
+
   get(id: number): StartRow | null {
     const row = this.db.query<Row, [number]>('select * from agent_starts where id = ?').get(id)
     return row ? read(row) : null
@@ -213,19 +219,21 @@ export class AgentStarts {
 
   /**
    * A conversation's start, held to the limits in one step with the row that counts against them, so
-   * that two at once cannot both be the last. `atWork` is what was asked a moment ago of the ones that
+   * that two at once cannot both be the last. The numbers are the person's, read here: one made smaller a
+   * moment ago holds, and ends none that is at work. `atWork` is what was asked a moment ago of the ones that
    * may be at work: one not in it (made since) counts as one that is.
    */
   byConversation(ask: StartAsk & { asker: { module: string; session: string } }, atWork: ReadonlyMap<number, boolean>): { ok: true; row: StartRow } | Refused {
     return this.db.transaction((): { ok: true; row: StartRow } | Refused => {
       if (this.same(ask.project, ask.title, ask.brief)) return { ok: false, why: START_SAYS.same }
       const now = this.clock()
+      const most = this.most()
       const { n } = this.db
         .query<{ n: number }, [number, number]>('select count(*) as n from agent_starts where project = ? and at > ? and asker_session is not null')
         .get(ask.project, now - START_LIMITS.hourMs)!
-      if (n >= START_LIMITS.hour) return { ok: false, why: START_SAYS.hour }
+      if (n >= most.hour) return { ok: false, why: START_SAYS.hour(most.hour) }
       const running = this.maybeAtWork(ask.project).filter((row) => atWork.get(row.id) ?? true)
-      if (running.length >= START_LIMITS.running) return { ok: false, why: START_SAYS.running }
+      if (running.length >= most.running) return { ok: false, why: START_SAYS.running(most.running) }
       return { ok: true, row: this.#insert(ask) }
     })()
   }

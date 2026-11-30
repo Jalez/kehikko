@@ -165,6 +165,12 @@ export const ALLOW: ReadonlyArray<{ id: string; match: RegExp; reason: string; f
     reason: 'the host opening the frame.sqlite path above (canvases.ts `frameDb`)',
   },
   {
+    id: 'space-worktrees',
+    match: /-worktrees[`'"/]/,
+    file: /(^|\/)server\/git\/checkoutPlace\.ts$/,
+    reason: '<folder above a repository>/<repository>-worktrees/ holds the git worktrees this host makes for spaces (host server/git/checkoutPlace.ts `containerOf`): copies of the repository\'s own files on a branch, which is what git keeps and not data of Kehikot\'s; beside the repository because one inside a working tree is found by that tree\'s tools and its git. What Kehikot keeps of them is in frame.sqlite, and a project\'s .kehikot is always its main checkout\'s',
+  },
+  {
     id: 'claude-config',
     match: /\.claude\b/,
     reason: '~/.claude* is Claude Code\'s own configuration, read (and hooks installed) where Claude looks for it',

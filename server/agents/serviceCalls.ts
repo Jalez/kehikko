@@ -62,16 +62,16 @@ import type { AtWork } from './atWork.ts'
  * ## From a module's server: for a conversation, within limits, with no dialog
  *
  * `server` answers one only for the conversation a place token names. The project, the place and who
- * asked are that conversation's, whatever the call says. The limits (`START_LIMITS`) are counted from the
- * rows of `agent_starts`, so a restart forgets none of them, and the person's rule (Settings ›
- * Conversations) turns it off. Each leaves a line in the Inbox (`kehikko.starts`).
+ * asked are that conversation's, whatever the call says. The limits (`START_LIMITS`, and the person's two
+ * numbers, `STARTS_MOST`) are counted from the rows of `agent_starts`, so a restart forgets none of them, and
+ * the person's rule (Settings › Conversations, where the numbers are) turns it off. Each leaves a line in the Inbox (`kehikko.starts`).
  *
  * What a place token proves, and does not: it names one conversation's record, and the module that issued
  * it vouches for that record at its registered address. It is not a credential. Every module whose door a
  * conversation called holds its token, and may call as that conversation at any time; and a module that
  * runs conversations can say it has ones it does not. So the limits are counted per PROJECT, not per
- * conversation or module: a module's server that forges everything it can still starts at most four at
- * work and twelve an hour there, each one said in the Inbox, with an agent the person chose, and none at
+ * conversation or module: a module's server that forges everything it can still starts at most as many at
+ * work and an hour there as the person said, each one said in the Inbox, with an agent the person chose, and none at
  * all when the person says Never. A program on this computer that does as it likes is not held by this.
  */
 
@@ -134,6 +134,8 @@ interface StartBody {
 
 /** How long a module's server waits here for an agent that is not running to come up: what is left of its own wait is the relay's. */
 export const WAKE_FOR_CONVERSATION_MS = 3000
+/** How many started conversations are asked about at once: at 60 an hour a project may have had 1440 of them in a day. */
+export const ASKED_AT_ONCE = 64
 
 /** The only operation this host knows how to relay: one the protocol opens later is not relayed by this one. */
 const isStart = (call: Call): boolean => call.service === AGENT_TASKS && call.op === 'start'
@@ -249,6 +251,8 @@ export class ServiceCalls {
     const { title, brief } = bodyOf(call)
     const asker = { module: who.module, session: sessionIdOf(who.conversation, who.token) }
     const atWork = await this.#atWork(by.project.id, root)
+    /* The person may have said Never while they were asked about. */
+    if (this.deps.rule() === 'never') return callDeclined(START_SAYS.never)
     const claimed = this.deps.starts.byConversation(
       { project: by.project.id, module, asker, agent: picked.agent, title, brief, place: placeOf(by), folder: runsIn(root).folder },
       atWork,
@@ -267,22 +271,30 @@ export class ServiceCalls {
     return was === 'yes' ? START_SAYS.depth : was === 'perhaps' ? START_SAYS.perhapsDepth : null
   }
 
-  /** Which of the conversations started in a project are at work, each asked of its module now; one nothing says it of is taken to be. */
+  /**
+   * Which of the conversations started in a project are at work, each asked of its module now; one nothing
+   * says it of is taken to be. The newest are asked first, so many at once, and no more once there is no
+   * room for another: the ones left count as at work, which changes nothing then.
+   */
   async #atWork(project: number, root: string): Promise<ReadonlyMap<number, boolean>> {
-    const rows = this.deps.starts.maybeAtWork(project)
+    const rows = this.deps.starts.maybeAtWork(project).reverse()
+    const most = this.deps.starts.most().running
     const uid = this.deps.uidOf(project)
-    const found = await Promise.all(
-      rows.map(async (row): Promise<[number, boolean]> => {
-        const { phase } = phaseOf(row, this.deps.starts.now())
-        if (phase === 'failed') return [row.id, false]
-        if (phase === 'starting') return [row.id, true]
-        const token = row.token ?? (uid ? await this.#find(uid, row) : null)
-        /* Never said to have started, and found nowhere: it holds its place for an hour, not for the day. */
-        if (token === null && phase === 'unknown') return [row.id, this.deps.starts.now() - row.at <= START_LIMITS.hourMs]
-        return [row.id, token === null || (await this.deps.atWork({ module: row.agent.module, token, project: root })) !== 'no']
-      }),
-    )
-    return new Map(found)
+    const ask = async (row: StartRow): Promise<[number, boolean]> => {
+      const { phase } = phaseOf(row, this.deps.starts.now())
+      if (phase === 'failed') return [row.id, false]
+      if (phase === 'starting') return [row.id, true]
+      const token = row.token ?? (uid ? await this.#find(uid, row) : null)
+      /* Never said to have started, and found nowhere: it holds its place for an hour, not for the day. */
+      if (token === null && phase === 'unknown') return [row.id, this.deps.starts.now() - row.at <= START_LIMITS.hourMs]
+      return [row.id, token === null || (await this.deps.atWork({ module: row.agent.module, token, project: root })) !== 'no']
+    }
+    const found = new Map<number, boolean>()
+    const full = () => [...found.values()].filter(Boolean).length >= most
+    for (let from = 0; from < rows.length && !full(); from += ASKED_AT_ONCE) {
+      for (const [id, working] of await Promise.all(rows.slice(from, from + ASKED_AT_ONCE).map(ask))) found.set(id, working)
+    }
+    return found
   }
 
   /** The token of a conversation that was started: one its module issued since, whose record is about it. Kept. */

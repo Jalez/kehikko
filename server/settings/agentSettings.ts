@@ -25,8 +25,8 @@ import { shareChange } from '../../src/shared/githubShare.ts'
 import { inboxColourChange, readInboxColour, writeInboxColour } from '../inbox/inboxCount.ts'
 import { readAppearance, writeAppearance } from './appearance.ts'
 import { appearancePatched } from '../../src/shared/appearance.ts'
-import { startsRuleChange } from '../../src/shared/serviceCalls.ts'
-import { readStartsRule, writeStartsRule } from './startsRule.ts'
+import { STARTS_MOST, startsMostChange, startsRuleChange } from '../../src/shared/serviceCalls.ts'
+import { readStartsMost, readStartsRule, writeStartsMost, writeStartsRule } from './startsRule.ts'
 import type { RouteTable } from '../base/routes.ts'
 
 /**
@@ -230,7 +230,7 @@ export interface SettingsDeps {
  * `autoUpdates.ts`), how the project, epic and kehikko pickers are ordered
  * (`{ picker: { epics: 'recent' } }`, `pickerOrder.ts`), Settings › Appearance
  * (`{ appearance: { rows, foldRows, theme, border, background } }`, any subset;
- * `appearance.ts`), whether agents may start agents (`{ starts: { rule } }`, `startsRule.ts`). Turning the agent setup on or off, and leaving a module
+ * `appearance.ts`), whether agents may start agents and how many (`{ starts: { rule } }`, `{ starts: { most: { running, hour } } }`, `startsRule.ts`). Turning the agent setup on or off, and leaving a module
  * out of it, are the agent module's own settings (`agentSetup.ts`): the page
  * changes them through `/host/module-settings/set`, and a `{ settings }` or
  * `{ except }` change here is refused.
@@ -251,8 +251,10 @@ function written(db: Database, body: { github?: unknown; starts?: unknown }): st
   }
   if (body.starts === undefined) return undefined
   const rule = startsRuleChange(body.starts)
-  if (rule === null) return 'A change of whether agents may start agents is { rule: "never" | "limits" }.'
-  writeStartsRule(db, rule)
+  const most = startsMostChange(body.starts)
+  if (rule !== null) writeStartsRule(db, rule)
+  else if (most !== null) writeStartsMost(db, most)
+  else return `A change of agents starting agents is { rule: "never" | "limits" }, or { most: { running: <1 to ${STARTS_MOST.running.max}>, hour: <1 to ${STARTS_MOST.hour.max}> } }, either or both.`
   return null
 }
 
@@ -268,7 +270,7 @@ export function settingsRoute(deps: SettingsDeps) {
     github: { share: readGithubShare(deps.db) },
     chime: readChime(deps.db),
     inbox: { colour: readInboxColour(deps.db) },
-    starts: { rule: readStartsRule(deps.db) },
+    starts: { rule: readStartsRule(deps.db), most: readStartsMost(deps.db) },
     appearance: readAppearance(deps.db),
     picker: readSorts(deps.db),
     visits: readVisits(deps.db),

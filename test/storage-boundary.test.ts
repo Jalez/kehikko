@@ -65,6 +65,10 @@ describe('what the scanner flags', () => {
     expect(scanText('const db = new Database(file, { create: true })', 'server/projects/canvases.ts')).toEqual([])
     expect(rules('const db = new Database(file, { create: true })', 'server/other.ts')).toEqual(['database'])
     expect(rules('db = new Database(somewhere, { create: true })', 'src/requests.ts')).toEqual(['database'])
+    /* A space's worktree is made beside its repository, by the one file that says where; nowhere else. */
+    const beside = 'mkdirSync(join(HERE, `${name}-worktrees`))'
+    expect(rules(beside, 'server/git/checkoutPlace.ts')).toEqual([])
+    expect(rules(beside, 'server/git/ownCheckout.ts')).toEqual(['anchored-write'])
   })
 
   test('the inline escape hatch needs a reason', () => {
