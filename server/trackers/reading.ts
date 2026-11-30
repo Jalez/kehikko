@@ -802,8 +802,8 @@ export class Trackers {
     const byId = new Map(held.stored.rows.map((row) => [rowIdentity(row), row]))
     return refs.filter((ref) => {
       const name = readTrackerRef(ref)
-      const source = name ? sourceFor(sources, ref) : null
-      const row = name && source ? this.#find(byId, source, name.kind, name.number) : undefined
+      const at = refAt(sources, ref)?.at
+      const row = name && at ? this.#find(byId, at, name.kind, name.number) : undefined
       return row !== undefined && row.state !== 'open'
     })
   }

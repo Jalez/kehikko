@@ -399,6 +399,14 @@ describe('reading it', () => {
     expect(t.trackers.rowsHeld(folder).filter((r) => r.kind === 'change').map((r) => r.pipeline)).toEqual(['success', 'success', 'success'])
   })
 
+  test('a notice’s refs that closed are known by their own repository', async () => {
+    const items = many(2)
+    Object.assign(items[0]!, { state: 'CLOSED', closedAt: iso(START - MIN) })
+    const t = reading(items)
+    await t.read()
+    expect(t.trackers.closedAmong(folder, ['gh:acme/mod-0#1', 'gh:acme/mod-1#1', 'gh:acme/nothing#1'])).toEqual(['gh:acme/mod-0#1'])
+  })
+
   test('an item’s detail is read from its own repository', async () => {
     const t = reading(many(2))
     await t.read()
