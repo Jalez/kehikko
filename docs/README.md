@@ -396,10 +396,11 @@ cannot tell the kehikko it says so and shows everything. Seen is for `done` only
 (arriving at its place, or pressing it); dismiss hides an open item until its
 state changes; forget removes a closed one from the log.
 
-**Next that needs me** is `Alt+Shift+N` (and the first row of the panel): it goes
+**Next that needs me** is `Alt+Shift+N` (`⌥⇧N` on a Mac, and what the app writes there; and the first row of the panel): it goes
 to the most pressing item and, pressed again, to the next, across kehikot,
 epics and parts, using the item's `place`. The shortcut is read by the host's
-own document; with focus inside a module's frame, use the bar control.
+own document; with focus inside a module's frame, use the bar control. The
+window event `kehikot:next` does the same; the desktop app's menu item raises it.
 
 Each `(module, id, state, since)` is told once: the record, not the browser, remembers what was told. The page's old storage
 (`kehikot.activity.seen.<project>`, `kehikot.activity.derived.<project>`) is
@@ -638,6 +639,7 @@ these tools:
 | `fold_modules` | fold containers to their headers, make them tiles, or unfold them (a tile is put back at the size and place it had), on a kehikko a page has open; marked on the container as an agent's doing |
 | `arrange_modules` | resize, move and show containers on the conversation's OWN kehikko, or with `project` the one a page shows in that project — `{ containers: [{ module, size? (small, half, wide, full) or columns?, rows?, column?, row? }], show? }` — by the rules a person's drag is made by; never another kehikko by its number, never while the person is dragging or resizing, at most ten changes a minute; marked on the containers with **Undo**, which restores the arrangement before exactly |
 | `press_item` | press one item of a module's header — `{ module, item, value? }` — through the page that has the kehikko open |
+| `reload_container` | give one module's page a new document — `{ module, reason }` — in the window showing the kehikko; refused wherever that could lose the person's words or end something |
 | `jump` | jump the person's view when they ask — `{ project?, kehikko?, space?, step? }` (`epic?`, `parts?`: older names, still accepted), what is left out stays — on the page on screen, as their own pickers go; a step walks every container that follows `kehikot.goto`; marked on the kehikko with **Go back** |
 | `offer_jump` | offer to take the person somewhere they did not ask to see — `{ why, project?, kehikko?, space?, step? }`, jump's targets — as one item in their Inbox with **Take me there**; it moves nothing, a new offer replaces the session's last, and the person takes (with Go back) or dismisses it |
 

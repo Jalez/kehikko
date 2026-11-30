@@ -5,7 +5,7 @@ import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited } from './projects/spaces.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { AGENT_DELIVERY, AGENT_SETUP, WORK_QUEUE, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, WELL_KNOWN } from 'kehikot-module-protocol'
+import { AGENT_DELIVERY, AGENT_SETUP, WORK_QUEUE, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
 import type { PartsEdit } from '../src/shared/parts.ts'
 import { undeclaredLine } from '../src/shared/grants.ts'
 import { answer as answerOne } from './answers/answers.ts'
@@ -39,7 +39,7 @@ import { developmentRouteDesk } from './modules/developmentRoutes.ts'
 import { agentDesk } from './agents/agentRoutes.ts'
 import { hostDesk } from './page/hostRoutes.ts'
 import { mcpDesk } from './mcp/mcpRoutes.ts'
-import type { Door as McpDoor } from './mcp/door.ts'
+import type { Door as McpDoor, ReloadSeen } from './mcp/door.ts'
 import { nameFromId } from '../src/shared/skills.ts'
 import { loadsSkillsHere, providesHere, skillLoaders } from '../src/shared/providers.ts'
 import { runsAgents, type ConnectionModule } from '../src/shared/connections.ts'
@@ -97,6 +97,7 @@ import { Notices } from './notices/notices.ts'
 import { branchesThere } from './git/branches.ts'
 import { NOTICES_BY, NOTICES_FROM, NOTICES_MODULE, proposalItem } from '../src/shared/noticeBoard.ts'
 import { PersonGrants } from './settings/personGrants.ts'
+import { AgentReloads, agentReloadDesk } from './modules/agentReloads.ts'
 import { PLACE_PARAM, doorToken, tokensOf } from './messages/doorPlaces.ts'
 import { restartModuleDesk } from './modules/restartModule.ts'
 import { stopModuleDesk } from './modules/stopModule.ts'
@@ -161,7 +162,8 @@ import { anonymousBudget, budgetRows, githubAccount, pressed, pressedRequest } f
 import { PageLog } from './base/pageLog.ts'
 import { logsDir } from './base/machineDirs.ts'
 import { because, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, trafficDoor, TrafficRecord, type ReceivedFrom } from './base/traffic.ts'
-import { PeerLookup, type Found, type Root } from './base/callers.ts'
+import { parsePs, programsUnder, runQuiet } from './base/processTable.ts'
+import { exeName, PeerLookup, type Found, type Root } from './base/callers.ts'
 import { ListenerTable, ProcessSampler } from './base/trafficProcesses.ts'
 import { installDesk } from './modules/installs.ts'
 import { myModulesDesk } from './modules/myModules.ts'
@@ -328,6 +330,8 @@ const agentMessages = new AgentMessages(db, undefined, (project, reader) => take
 const noticeBoard = new Notices(db)
 /* Which modules the person allowed to send messages as them, as this host saw it (protocol 2.50.0). `personGrants.ts`. */
 const personGrants = new PersonGrants(db)
+/* What agents reloaded, and what the person lets them. `agentReloads.ts`. */
+const agentReloads = new AgentReloads(db)
 /* What happened on the person's issues and changes, told in the Inbox as the host's own items. `trackerNotices.ts`. */
 const trackerNotices = new TrackerNotices(db, inbox)
 /* The app-wide agent settings and the entries Kehikot made in the agent's MCP list. `agentSettings.ts`. */
@@ -2276,6 +2280,7 @@ const headerDesk = headersDesk({
   send: (order) => wakes.press(order),
   sendAddress: (order) => wakes.address(order),
   sendJump: (order) => wakes.jump(order),
+  sendFrame: (order) => wakes.frame(order),
 })
 
 /* Which modules are not running, for their items in the Inbox to say so; never what closes one. `moduleQuiet.ts`. */
@@ -2985,6 +2990,34 @@ const callRoutes = callDesk({
 const personRoutes = personDesk({ db, intros, installedCopies, follower, progress, auto, mentions, wakes })
 const settingsRoutes = settingsRouteDesk({ db, storage, settingsListed, moduleSettings, personGrants, setupDeps, agentSync })
 const developmentRoutes = developmentRouteDesk({ uninstalling, development })
+/** The port each request in hand came from, for the process at its other end (`mcpDoor`'s `caller`). */
+const clientPorts = new WeakMap<Request, number>()
+
+/** What an agent's `reload_container` is judged by, of one module, now: see `ReloadFacts` in `src/shared/frameReload.ts`. */
+async function reloadSeen(id: string): Promise<ReloadSeen> {
+  const presence = (await sweep()).presences.find((one) => one.id === id) ?? null
+  return {
+    name: presence?.name ?? spokenName(id),
+    runsAgents: servicesHere(AGENT_DELIVERY, null, null).some((one) => one.module === id),
+    answers: presence?.reached === true && presence.condition === 'ready',
+    busy: inHand.has(id) || working.has(id),
+    restarting: restartHold.state() !== null,
+    holds: holdsShells({ id, holds: presence?.module?.holds ?? sweeper.holdsSaid.get(id) }),
+    programs: await programsOf(id),
+  }
+}
+
+/** The programs a module's server is running now, by name; null when its process could not be found or read. */
+async function programsOf(id: string): Promise<string[] | null> {
+  const held = nursery.pidOf(id)
+  const port = portOfUrl(registered.get(id)?.url ?? '')
+  const pid = held ?? (port === null ? null : ((await portListeners.read().catch(() => null))?.get(port) ?? null))
+  if (pid === null) return null
+  const listed = await runQuiet(['ps', '-A', '-o', 'pid=,ppid=,pgid=,ucomm='])
+  const under = listed === null ? null : programsUnder(parsePs(listed), pid, held !== null)
+  return under === null ? null : under.map((one) => exeName(one.name) || 'a program')
+}
+
 /*
  * What the host's own door is handed for one call (`mcpRoutes.ts`, `mcp.ts`): this host's state,
  * and the place the call is in — the token on the URL, or the binding of its MCP session.
@@ -3032,6 +3065,15 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       read: (module, project) => moduleSettings.read(module, project),
     },
     headers: headerDesk.door,
+    reloads: {
+      record: agentReloads,
+      module: reloadSeen,
+      caller: async () => {
+        const port = clientPorts.get(request)
+        const found = port === undefined ? null : await peers.find(port).catch(() => null)
+        return found ? (found.owner === TRAFFIC_HOST_BY ? null : found.owner) : undefined
+      },
+    },
     inbox,
     /* An agent's proposal for adopting an item: fills the person's dialog, adopts nothing. `adoption.ts`. */
     adoption: {
@@ -3078,6 +3120,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
   }
 }
 const agentRoutes = agentDesk({ db, doorOf, lastPresences })
+const agentReloadRoutes = agentReloadDesk(agentReloads)
 const hostRoutes = hostDesk({
   hostVersion: HOST_VERSION,
   port: PORT,
@@ -3135,6 +3178,7 @@ const serving = {
     const began = performance.now()
     /* Who is at the other end, looked up now, as it arrives: a short-lived program (curl) is gone soon after its answer. */
     const client = srv.requestIP(request)
+    if (client) clientPorts.set(request, client.port)
     const fresh = client !== null && !peers.known(client.port)
     const finding: Promise<Found | null> | null = needsLookup(request, receivedFrom, client) ? peers.find(client!.port).catch(() => null) : null
     const heard = async (response: Response) => {
@@ -3328,6 +3372,10 @@ async function answerRequest(request: Request): Promise<Response> {
     /* When each place was last visited, for the pickers' "Recent". `pickerOrder.ts`; the POST is PAGE_ONLY. */
     const visitsAnswer = await visitsDesk(request, url)
     if (visitsAnswer) return visitsAnswer
+
+    /* Whether agents may reload a module's page: the person's rule. `agentReloads.ts`; the POST is PAGE_ONLY. */
+    const agentReloadAnswer = await agentReloadRoutes.route(request, url)
+    if (agentReloadAnswer) return agentReloadAnswer
 
     /* What a module's door offers, and the press that tells the agent about it. `agentRoutes.ts`. */
     const agentAnswer = await agentRoutes.route(request, url)

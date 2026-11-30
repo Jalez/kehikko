@@ -13,10 +13,12 @@ import { chosen, remembered } from '@/shared/filters.ts'
 import type { FooterStore } from '@/host/footerStore.ts'
 import { declared, withdrawn, type Headers } from '@/shared/header.ts'
 import { keptFor } from '@/host/kept.ts'
+import type { FrameUses } from '@/host/frameUse.ts'
 import type { Presses } from '@/host/presses.ts'
 import type { useRects } from '@/host/rects.ts'
 import type { PinView, Presence } from '@/host/registry.ts'
 import { coversFor, type Reveals } from '@/host/reveal.ts'
+import { frameFocused } from '@/host/rowClicks.ts'
 import type { ClickEvent } from '@/shared/rows.ts'
 import { forgotten, type Said } from '@/host/said.ts'
 import { coveredForScope, keptScope, scopeOfContainer, scopeToTell } from '@/shared/scope.ts'
@@ -284,15 +286,19 @@ export interface WatcherInputs {
   pressedAtRef: MutableRefObject<Map<string, number>>
   lookRef: MutableRefObject<(() => Promise<void>) | null>
   findsRef: MutableRefObject<Finds>
+  /** Whether the person has been in each page since it loaded: kept here, as each document comes and goes. */
+  uses?: FrameUses
 }
 
 /** What each frame's document and conversation report, taken. */
 export function useFrameWatchers({
   covers, setDrawingOf, setLoadingOf, setLive, setSaid, setHeaders, footerStore, reveals, presses, onHeight, onOffer,
-  onClearable, onRefreshable, onClickMove, inboxGreetedRef, pressedAtRef, lookRef, findsRef,
+  onClearable, onRefreshable, onClickMove, inboxGreetedRef, pressedAtRef, lookRef, findsRef, uses,
 }: WatcherInputs) {
   const onDocument = useCallback(
     (id: string, event: DocumentEvent) => {
+      if (event === 'mounted' || event === 'replaced') uses?.fresh(id, frameFocused(document) === id)
+      else if (event === 'unmounted') uses?.gone(id)
       /* The document that said it is gone, and so is what it said: what it
          showed and where it pointed. Its successor — a restart, an update, a
          pinned version's page — is greeted with a context that does not hand
@@ -329,6 +335,7 @@ export function useFrameWatchers({
     (id: string): ConversationWatcher => ({
       ready: (_protocol, build, hold) => {
         tellStartup(`greeted ${id}`)
+        uses?.greeted(id)
         covers.answered(id)
         setDrawingOf(id, hold === true)
         setLoadingOf(id, undefined)
@@ -396,6 +403,7 @@ export function useFrameWatchers({
       /* A press inside the page: reveal on click and on long press (`shared/rows.ts`). */
       pointer: (phase, at) => {
         if (phase === 'down') {
+          uses?.used(id)
           pressedAtRef.current.set(id, at)
           onClickMove({ kind: 'press', id })
           return
@@ -410,7 +418,10 @@ export function useFrameWatchers({
       findResult: (result) => findsRef.current.result(id, result),
       findOpen: (asked) => findsRef.current.open(id, asked),
       /* A file dragged out of this page and let go over another frame that opens files (protocol 2.94.0). */
-      drag: (drag) => void handOnDrop(id, drag, presses.dropFrames(), (x, y) => document.elementFromPoint(x, y)),
+      drag: (drag) => {
+        const into = handOnDrop(id, drag, presses.dropFrames(), (x, y) => document.elementFromPoint(x, y))
+        if (into !== null) uses?.used(into)
+      },
     }),
     [covers, setDrawingOf, setLoadingOf, onHeight, onOffer, onClearable, onRefreshable, onClickMove, presses],
   )

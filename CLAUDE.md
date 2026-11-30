@@ -55,8 +55,8 @@
   A write only the page may make says `pageOnly: true` there; `PAGE_ONLY` in
   `server/guard.ts` is built from those (and the adopt desk's `ADOPT_ROUTES`), so
   add nothing to it by hand.
-- `test/doc-paths.test.ts` fails on a path this file, `FOR_AGENTS.md` or
-  `docs/README.md` names that is not here: a file that moves takes its mentions along.
+- `test/doc-paths.test.ts` fails on a path this file, `FOR_AGENTS.md`,
+  `for-agents/` or `docs/README.md` names that is not here: a file that moves takes its mentions along.
 
 ## Where data lives
 
@@ -769,6 +769,26 @@
   (`tracker`, `content`) and `{ registry: true, modules }`, the `/host/modules`
   reading the host just made at the end of a start wait.
 
+## An agent reloading a module's page
+
+- `reload_container` (`server/mcp/tools/reloadContainer.ts`) gives one module's
+  frame a new document, in the window showing that kehikko. Every rule is
+  `src/shared/frameReload.ts`, judged three times: by the server on what it knows
+  of the module and the caller (`moduleRefusal`), by the server on what the page
+  says of the frame (`frameRefusal`, order `look`), and by the page at the moment
+  of doing (`src/app/useAgentReloads.ts`, order `reload`). Keep all three.
+- What is not known is refused, and the person's "Reload page" row is named; there
+  is no ask. Nothing in it names a module: a shell is found by `holds`, or by the
+  programs the module's server runs now (`programsUnder`), declared or not.
+- Whether the person has been in a page is per DOCUMENT (`src/host/frameUse.ts`):
+  the keyboard going into the frame, a press inside it, a file dropped on it, a run
+  or text pressed into it. Anything new that puts something into a page from
+  outside marks it `used` there.
+- The conversation's own module is refused by its token AND by its process
+  (`callers.ts`), in every case. The paces are read from `agent_reloads`
+  (`frame.sqlite`), machine-wide over all agents; the person's rule
+  (`agent_restart_rules`) is written by `POST /host/agent-reload`, the page's alone.
+
 ## A module's footer (protocol 2.38.0)
 
 - A module declares its footer (`kehikot.footer`) and the host draws it as one
@@ -1255,7 +1275,8 @@
   `Conversation.sendOpened`). `attention` still ends only by the module's word;
   the message is how a module learns the person came for it.
 - Next that needs me is `Alt+Shift+N` (`src/app/useInboxWiring.ts`). Do not take that chord. The host
-  keeps it: with an Inbox module on the kehikko it focuses it and sends it
+  keeps it, and so does the window event `kehikot:next` (`src/host/nextEvent.ts`, the desktop shell's menu
+  item): with an Inbox module on the kehikko it focuses it and sends it
   `kehikot.inbox` `next`; without one it opens the count's popover (`chordGoes`).
   Next goes through EVERY project in one order (`nextOf`, `needingAcross`: urgent, then longest
   waiting; the open project first only where two press alike). An item across projects is its
@@ -1892,11 +1913,19 @@
   changed for it (protocol 2.61.0). The host hands it: each module's version and
   the "For agents" section of its `notes/<version>.md` files, read from the copy
   it runs (`server/agents/agentChanges.ts`, beside the modules in `POST /host/place`),
-  and Kehikot's own as `host`, from `FOR_AGENTS.md`.
+  and Kehikot's own as `host`, from `FOR_AGENTS.md` and `for-agents/` (`server/agents/forAgents.ts`).
 - A host PR that changes what an agent session sees or may do (a tool on the
-  kehikko door, a rule, a guard) adds a `## <next number>` section at the top of
-  `FOR_AGENTS.md`, one or two bullets in the agent's terms, no module or vendor
-  named. People read a module's notes without that section (`withoutForAgents`
+  kehikko door, a rule, a guard) ADDS A FILE, `for-agents/<short-name>.md`: one or two
+  one-line bullets of at most 300 characters in the agent's terms, no number, no heading,
+  no module or vendor named. Never edit `FOR_AGENTS.md`: its numbered sections are frozen.
+- The number is the file's place in main's first-parent order of additions, after the
+  frozen top, counted at assembly (`assembleForAgents`: in `dev/build-sidecar.ts` for the
+  app, at start in development). On a PR branch, in CI too, it is PROVISIONAL. Merged, it
+  never changes: a deleted file's number stays taken. Never rename a file
+  (`test/for-agents.test.ts` refuses it) and never move main except by merging into it.
+  A shallow clone refuses to assemble (the build stops; a development host says only the
+  frozen sections), so a checkout that builds the host needs `fetch-depth: 0`.
+- People read a module's notes without that section (`withoutForAgents`
   in the release-notes `shown` transform).
 
 ## Kehikko settings and the primary agent

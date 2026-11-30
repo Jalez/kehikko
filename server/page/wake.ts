@@ -130,6 +130,9 @@ export type News =
   /* An order like `press`: an agent's `jump`, for the one page on screen.
      See `JumpOrder`. */
   | { jump: JumpOrder }
+  /* An order like `press`: an agent's `reload_container`, for the one page that has the module's
+     frame. See `FrameOrder`. */
+  | { frame: FrameOrder }
   /* The eighth kind: the list of projects is not what a page last read — a
      project was found again where its folder went ("Locate…", or adding the
      moved folder). Carries nothing; the page re-reads `/host/projects`. */
@@ -222,6 +225,23 @@ export interface JumpOrder {
 }
 
 /**
+ * A module's frame an agent asked about or asked to reload (`reload_container`), handed to the page
+ * that has it: only that page knows whether the person is in it, and only it can give it a new
+ * document. `look` answers what it knows and does nothing; `reload` is judged there again at the
+ * moment of doing. Addressed and answered like `PressOrder`. See `src/shared/frameReload.ts`.
+ */
+export interface FrameOrder {
+  id: string
+  page: string
+  kehikko: number
+  module: string
+  do: 'look' | 'reload'
+  /** Who the container says reloaded it, and why. */
+  by: string
+  reason: string
+}
+
+/**
  * Who folded or unfolded which containers, when it was not the person.
  *
  * The arrangement says THAT a container is folded and the page reads that
@@ -301,6 +321,11 @@ export class Wakes {
   /** Hand one page an agent's jump. The rule `press` keeps: that page's streams only. */
   jump(order: JumpOrder): boolean {
     return this.#order(order.page, { jump: order })
+  }
+
+  /** Hand one page a look at a module's frame, or its reload. The rule `press` keeps: that page's streams only. */
+  frame(order: FrameOrder): boolean {
+    return this.#order(order.page, { frame: order })
   }
 
   #order(to: string, news: News): boolean {

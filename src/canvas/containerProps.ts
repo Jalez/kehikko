@@ -2,6 +2,7 @@ import type { ActivityState, FilterGroup, FooterItem, HeaderItem } from 'kehikot
 
 import type { Collapse } from '@/shared/appearance.ts'
 import type { Choice } from '@/shared/filters.ts'
+import type { ReloadMark } from '@/shared/frameReload.ts'
 import type { FindBar as FindBarState } from '@/host/find.ts'
 import type { FooterSource } from '@/host/footerStore.ts'
 import type { Pressed, Pressing } from '@/shared/header.ts'
@@ -225,8 +226,11 @@ export interface ContainerProps {
   restart?: RestartState
   /** Why this container's module cannot be restarted from here though the host started it (a pinned version). */
   restartBlocked?: string
-  /** "Reload page" on a notice over a page that went silent or failed: a new document for the frame. */
+  /** "Reload page", in the Container menu and on a notice over a page that went silent or failed: a new document for the frame. */
   onReload?(): void
+  /** An agent reloaded this container's page: who and why, until the person takes the mark away. */
+  reloaded?: ReloadMark | null
+  onReloadSeen?(): void
   onRemove(): void
   /** The open kehikko's name and epic, written under any feedback filed from here. */
   kehikko: string | null

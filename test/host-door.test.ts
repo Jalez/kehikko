@@ -335,6 +335,7 @@ describe('the host’s server, running', () => {
         'read_messages',
         'read_notices',
         'read_tracker',
+        'reload_container',
         'select_modules',
         'send_message',
         'set_my_place',

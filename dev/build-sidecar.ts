@@ -16,6 +16,10 @@
  * embeds, hands the map to `server/page/page.ts`'s `embed`, and only then loads
  * `server/server.ts`. The server sees a page and knows it is bundled.
  *
+ * The entry also hands over what changed for agents (`embedForAgents`), assembled here from
+ * `FOR_AGENTS.md` and `for-agents/` (`server/agents/forAgents.ts`). Its numbers are counted in the
+ * git history, so a shallow clone stops this script.
+ *
  * ## The Bun inside it
  *
  * The binary IS a Bun — the one this script runs on — and the host builds
@@ -27,6 +31,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 
+import { assembleForAgents } from '../server/agents/forAgents.ts'
 import { olderBun, READY_BUILT_BUN } from '../server/modules/moduleBuilds.ts'
 
 const ROOT = resolve(import.meta.dir, '..')
@@ -81,6 +86,13 @@ if (olderBun(Bun.version, READY_BUILT_BUN)) {
   process.exit(1)
 }
 console.error(`build:sidecar: compiling with Bun ${Bun.version} (ready-built modules need ${READY_BUILT_BUN} or later)`)
+let forAgents: string
+try {
+  forAgents = assembleForAgents(ROOT)
+} catch (error) {
+  console.error(`build:sidecar: what changed for agents could not be assembled: ${error instanceof Error ? error.message : String(error)}`)
+  process.exit(1)
+}
 const work = mkdtempSync(join(tmpdir(), 'kehikko-sidecar-'))
 
 try {
@@ -93,12 +105,18 @@ try {
     process.exit(1)
   }
 
+  const notes = join(work, 'FOR_AGENTS.md')
+  writeFileSync(notes, forAgents)
+
   const lines = [
     /* First: the binary given arguments is being asked to run a script, not to be a host
        (`server/base/asBun.ts`). It never reaches the server below. */
     `import { asBun, beBun } from ${JSON.stringify(join(ROOT, 'server', 'base', 'asBun.ts'))}`,
     `{ const args = asBun(process.argv, Bun.main); if (args) beBun(args) }`,
     `import { embed } from ${JSON.stringify(join(ROOT, 'server', 'page', 'page.ts'))}`,
+    `import { embedForAgents } from ${JSON.stringify(join(ROOT, 'server', 'agents', 'forAgents.ts'))}`,
+    `import forAgents from ${JSON.stringify(notes)} with { type: 'text' }`,
+    'embedForAgents(forAgents)',
     ...files.map((file, i) => `import f${i} from ${JSON.stringify(file)} with { type: 'file' }`),
     'embed(new Map<string, string>([',
     ...files.map((file, i) => `  [${JSON.stringify('/' + relative(page, file).split(sep).join('/'))}, f${i}],`),

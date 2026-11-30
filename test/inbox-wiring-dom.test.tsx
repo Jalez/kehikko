@@ -18,7 +18,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  */
 
 const inChild = process.env.INBOX_WIRING_DOM === '1'
-const TESTS = 11
+const TESTS = 12
 
 if (!inChild) {
   test('the Inbox as the page wires it, in a process of its own', () => {
@@ -216,6 +216,30 @@ describe.if(inChild)('useInboxWiring', () => {
     await unmount()
   })
 
+  test('the desktop app’s event is the chord: the same panel, the same items, and none of it after the page is gone', async () => {
+    const raise = () => act(async () => void window.dispatchEvent(new Event('kehikot:next')))
+    const away = await mount({ placed: false })
+    await raise()
+    expect(away.page.inboxOpen).toBe(true)
+    await away.unmount()
+
+    const { page, unmount } = await mount({ placed: true })
+    /* A field the person types in does not hold a menu item back. */
+    const field = document.createElement('input')
+    document.body.append(field)
+    field.focus()
+    page.told.length = 0
+    await raise()
+    expect(page.told.slice(0, 2)).toEqual([['flash', INBOX], ['focus', INBOX]])
+    /* One walk: the chord goes on from where the event left it. */
+    await chord()
+    expect(nextsOf(page)).toEqual([{ module: 'kehikot.agent', id: 'a' }, { module: 'kehikot.agent', id: 'b' }])
+    await unmount()
+    page.told.length = 0
+    await raise()
+    expect(page.told).toEqual([])
+  })
+
   test('the item Next told may be opened by the Inbox page without a press, and no other', async () => {
     const { page, unmount } = await mount({ placed: true })
     const refused = await page.inboxAskRef.current(INBOX, 'inbox.open', { module: 'kehikot.agent', id: 'a' }, false)
@@ -355,7 +379,17 @@ describe.if(inChild)('useInboxWiring', () => {
     await unmount()
   })
 
-  test('the bar’s count says what needs the person, and offers to add the Inbox where it is not', async () => {
+  test('the bar’s count says what needs the person, writes the chord as this computer does, and offers to add the Inbox where it is not', async () => {
+    const was = Object.getOwnPropertyDescriptor(navigator, 'platform')
+    for (const [platform, said] of [['MacIntel', '⌥⇧N'], ['Win32', 'Alt+Shift+N'], ['Linux x86_64', 'Alt+Shift+N']] as const) {
+      Object.defineProperty(navigator, 'platform', { value: platform, configurable: true })
+      const { page, unmount } = await mount({ placed: false })
+      expect(page.hook.inboxCount?.look.label).toBe(`Inbox — 2 need you (${said} for the next that needs you)`)
+      await unmount()
+    }
+    if (was) Object.defineProperty(navigator, 'platform', was)
+    else delete (navigator as unknown as Record<string, unknown>)['platform']
+
     const away = await mount({ placed: false })
     expect(away.page.hook.inboxCount?.placedHere).toBe(false)
     expect(away.page.hook.inboxCount?.offer?.label).toBe('Add Inbox to this kehikko')

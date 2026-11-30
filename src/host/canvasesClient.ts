@@ -10,6 +10,7 @@ import { announceRestartChanged } from './restartQueue.ts'
 import { announceStepsChanged } from './jobSteps.ts'
 import { announceMessagesChanged } from './messagesClient.ts'
 import { registryIn, type RegistryView } from './registry.ts'
+import { REASON_MOST, type FrameFacts } from '../shared/frameReload.ts'
 import type { Told } from '../shared/jump.ts'
 import { canvasSchema, type Canvas, type Placement } from '../shared/canvases.ts'
 
@@ -308,6 +309,11 @@ export interface CanvasWatchers {
    * Answered with `answerPress`, with who was told of a step.
    */
   jumped?: (order: JumpOrder) => void,
+  /**
+   * An agent asked to reload one module's page (`reload_container`), and the server picked THIS page,
+   * which has its frame — see `frame` in `server/page/wake.ts`. Answered with `answerPress`.
+   */
+  framed?: (order: FrameOrder) => void,
 }
 
 /**
@@ -484,14 +490,16 @@ function heardTracker(wake: Wake, { read, rewritten }: CanvasWatchers): void {
   }
 }
 
-/** An order to this page: a press, an address to show, a jump. */
-function heardOrders(wake: Wake, { ordered, addressed, jumped }: CanvasWatchers): void {
+/** An order to this page: a press, an address to show, a jump, a module's frame. */
+function heardOrders(wake: Wake, { ordered, addressed, jumped, framed }: CanvasWatchers): void {
   const order = pressOrderIn(wake?.press)
   if (order) ordered?.(order)
   const asked = addressOrderIn(wake?.address)
   if (asked) addressed?.(asked)
   const jump = jumpOrderIn(wake?.jump)
   if (jump) jumped?.(jump)
+  const frame = frameOrderIn(wake?.frame)
+  if (frame) framed?.(frame)
 }
 
 /** `EventSource.CLOSED`, spelled out so this file does not need the global to read it. */
@@ -653,12 +661,40 @@ export function postHeaders(
     })
 }
 
-/** Tell the server what became of a press it ordered: taken, or not and why. */
-export function answerPress(id: string, came: { ok: boolean; why: string; told?: readonly Told[]; ignored?: boolean }): Promise<void> {
+/**
+ * A module's frame on a kehikko this page has open, to look at or to give a new document
+ * (`reload_container`). `id` comes back with the answer, through `answerPress`.
+ */
+export interface FrameOrder {
+  id: string
+  kehikko: number
+  module: string
+  do: 'look' | 'reload'
+  by: string
+  reason: string
+}
+
+/** A frame order off the stream, or `null` for anything that is not one — and for one addressed to another page. */
+export function frameOrderIn(value: unknown, page: string = pageId()): FrameOrder | null {
+  if (typeof value !== 'object' || value === null) return null
+  const said = value as Record<string, unknown>
+  const short = (one: unknown, most = 64): one is string => typeof one === 'string' && one.length > 0 && one.length <= most
+  if (said.page !== page) return null
+  if (!short(said.id) || !short(said.module) || !short(said.by, 200) || !short(said.reason, REASON_MOST)) return null
+  if (typeof said.kehikko !== 'number' || !Number.isInteger(said.kehikko) || said.kehikko <= 0) return null
+  if (said.do !== 'look' && said.do !== 'reload') return null
+  return { id: said.id, kehikko: said.kehikko, module: said.module, do: said.do, by: said.by, reason: said.reason }
+}
+
+/** Tell the server what became of a press it ordered: taken, or not and why; of a frame, what this page knows of it and what came of its reload. */
+export function answerPress(
+  id: string,
+  came: { ok: boolean; why: string; told?: readonly Told[]; ignored?: boolean; frame?: FrameFacts; reloaded?: { ms: number | null } },
+): Promise<void> {
   return fetch('/host/pressed', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ page: pageId(), id, ok: came.ok, why: came.why, ...(came.told ? { told: came.told } : {}), ...(came.ignored ? { ignored: true } : {}) }),
+    body: JSON.stringify({ page: pageId(), id, ok: came.ok, why: came.why, ...(came.told ? { told: came.told } : {}), ...(came.ignored ? { ignored: true } : {}), ...(came.frame ? { frame: came.frame } : {}), ...(came.reloaded ? { reloaded: came.reloaded } : {}) }),
   })
     .then(() => undefined)
     .catch(() => {

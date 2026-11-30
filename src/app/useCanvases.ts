@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type { ContentChange } from 'kehikot-module-protocol'
 import type { Canvas, Placement } from '@/shared/canvases.ts'
-import { chooseOpen, editCanvas, fetchCanvases, readOpen, reportOpen, watchCanvases, writeOpen, type AddressOrder, type JumpOrder, type PressOrder } from '@/host/canvasesClient.ts'
+import { chooseOpen, editCanvas, fetchCanvases, readOpen, reportOpen, watchCanvases, writeOpen, type AddressOrder, type FrameOrder, type JumpOrder, type PressOrder } from '@/host/canvasesClient.ts'
 import type { ArrangeNote } from '@/shared/arrange.ts'
 import { forgetRead, hostRead } from '@/host/hostRead.ts'
 import { reread, type FoldNote } from '@/host/folds.ts'
@@ -29,6 +29,8 @@ export interface CanvasInputs {
   orderedRef: MutableRefObject<((order: PressOrder) => void) | null>
   addressedRef: MutableRefObject<((order: AddressOrder) => void) | null>
   jumpedRef: MutableRefObject<((order: JumpOrder) => void) | null>
+  /* Assigned in `useAgentReloads`: an agent's `reload_container`, handed to this page. */
+  framedRef: MutableRefObject<((order: FrameOrder) => void) | null>
   repostRef: MutableRefObject<(() => void) | null>
   inboxWokeRef: MutableRefObject<((project: number, rev: number | null) => void) | null>
   relistRef: MutableRefObject<(() => Promise<void>) | null>
@@ -80,6 +82,7 @@ export function useCanvases({
   orderedRef,
   addressedRef,
   jumpedRef,
+  framedRef,
   repostRef,
   inboxWokeRef,
   relistRef,
@@ -409,6 +412,8 @@ export function useCanvases({
       addressed: (order) => addressedRef.current?.(order),
       /* An agent's `jump`, handed to this page, the one on screen. */
       jumped: (order) => jumpedRef.current?.(order),
+      /* An agent's `reload_container`, handed to this page, which has the frame. */
+      framed: (order) => framedRef.current?.(order),
     })
     return stop
     /* `openId` too, so the stream is reopened when the open kehikko changes.

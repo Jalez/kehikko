@@ -28,9 +28,12 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     steps:
+      # The whole history: the numbers of for-agents/ are counted in it
+      # (server/agents/forAgents.ts). On a pull request they are provisional.
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: oven-sh/setup-bun@v2
         with:

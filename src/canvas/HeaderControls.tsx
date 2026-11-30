@@ -79,7 +79,7 @@ export function ControlRows({ parts, controls, first }: { parts: ControlParts; c
 }
 
 /** A two-press arm for a menu row: armed, the label changes and the menu stays open. */
-function useArm(key: string): [boolean, (armed: boolean) => void] {
+export function useArm(key: string): [boolean, (armed: boolean) => void] {
   const [armed, setArmed] = useState(false)
   useEffect(() => {
     if (!armed) return

@@ -217,7 +217,7 @@ function drop(db: Database, sql: string, ...values: (string | number)[]): number
  */
 export function forgetModule(db: Database, id: string): number {
   let count = 0
-  for (const table of ['module_state', 'container_state', 'inbox_muted', 'person_message_grants', 'messages_muted', 'door_tokens', 'agent_message_cursors', 'agent_message_once', 'agent_message_tells', 'notice_posts', 'notices_off', 'notice_modules', 'notice_met']) {
+  for (const table of ['module_state', 'container_state', 'inbox_muted', 'person_message_grants', 'agent_restart_rules', 'messages_muted', 'door_tokens', 'agent_message_cursors', 'agent_message_once', 'agent_message_tells', 'notice_posts', 'notices_off', 'notice_modules', 'notice_met']) {
     count += drop(db, `delete from ${table} where module = ?`, id)
   }
   count += drop(db, 'delete from known_modules where id = ?', id)

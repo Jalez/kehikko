@@ -24,6 +24,7 @@ import {
   type SettingsListed,
 } from '@/shared/moduleSettings.ts'
 import { modeFor, type MenuMode } from './HeaderMenus.tsx'
+import { AgentsMayReload } from './Reloading.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { ConnectionsTab, type ConnectionsProps } from './Connections.tsx'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx'
@@ -505,6 +506,7 @@ export function ModuleSettingsDialog({
         <ModalBody scroll={false} className="gap-4 px-4 py-4 sm:px-5">
         {scope ? <ScopeControl module={module} scope={scope.value} onPick={scope.onPick} /> : null}
         {open ? <RunsFromChoice module={module} name={name} /> : null}
+        {open ? <AgentsMayReload module={module} name={name} /> : null}
         <Tabs value={shown} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-3">
           {tabs.length > 1 ? (
             <TabsList aria-label={`${name} settings sections`} className="w-full">
