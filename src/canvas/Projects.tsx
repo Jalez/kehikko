@@ -213,10 +213,13 @@ export function Projects({
           {open && others.length === 0 ? (
             <NoOthers>No other projects.</NoOthers>
           ) : (
-            <>
-              <DropdownMenuLabel>{open ? 'Other projects' : 'projects'}</DropdownMenuLabel>
-              <SortSwitch picker="projects" label="projects" />
-            </>
+            /* One line, which is the height the block above took. */
+            <div className="flex items-center">
+              <DropdownMenuLabel className="shrink-0">{open ? 'Other projects' : 'projects'}</DropdownMenuLabel>
+              <div className="min-w-0 flex-1 pt-1">
+                <SortSwitch picker="projects" label="projects" />
+              </div>
+            </div>
           )}
           {others.map((project) => (
             <DropdownMenuItem

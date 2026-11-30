@@ -168,10 +168,13 @@ export function Canvases({
         {open && others.length === 0 ? (
           <NoOthers>No other kehikot.</NoOthers>
         ) : (
-          <>
-            <DropdownMenuLabel>{open ? 'Other kehikot' : 'kehikot'}</DropdownMenuLabel>
-            <SortSwitch picker="kehikot" label="kehikot" />
-          </>
+          /* One line, which is the height the block above took. */
+          <div className="flex items-center">
+            <DropdownMenuLabel className="shrink-0">{open ? 'Other kehikot' : 'kehikot'}</DropdownMenuLabel>
+            <div className="min-w-0 flex-1 pt-1">
+              <SortSwitch picker="kehikot" label="kehikot" />
+            </div>
+          </div>
         )}
         {others.map((canvas) => (
           <DropdownMenuItem
