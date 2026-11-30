@@ -461,6 +461,20 @@ export interface Asker {
   own: readonly Source[]
 }
 
+/** What a question may have kept for the next read (`Trackers.#keeping`). */
+interface Keeping {
+  /** The question is held to `Asker`, and the ref is in none of the project's own sources: nothing is kept of it. */
+  away(ref: string): boolean
+  want(ref: string): void
+  wantDetail(ref: string): void
+  /** A read of it has been asked for before, so one that failed is said to have. */
+  askedBefore(ref: string): boolean
+  /** A space or a module names it, so it is read whoever asks. */
+  namedElse(ref: string): boolean
+  /** What was kept for an agent only, for a module that names it now. Null: there is none, or no module asks. */
+  agents: ReadonlySet<string> | null
+}
+
 /** Whether a ref names a repository outright that is none of these, the project's own sources. */
 export const elsewhere = (own: readonly Source[], ref: string): boolean => Boolean(readTrackerRef(ref)?.repo) && refAt(own, ref) === null
 
@@ -968,25 +982,7 @@ export class Trackers {
     const known = sources.length > 0 || held.stored.at !== null
     const byId = new Map(held.stored.rows.map((row) => [rowIdentity(row), row]))
     const notFound = new Set(held.stored.notFound)
-    /* A question starts no read: the ref is kept among the asked, and the next read the mode allows (its tick, the person's press) reads it. */
-    const keep = (into: 'asked' | 'agentAsked' | 'agentDetailed', ref: string) => {
-      if (!held.stored[into].includes(ref)) held.stored = { ...held.stored, [into]: [...held.stored[into], ref].slice(-LIMITS.TRACKER_ROWS) }
-    }
-    /* What an agent names is kept apart, and only of the project's own sources (`Asker`). */
-    const limit = asker && (asker.by === 'agent' || 'refs' in scope) ? asker : undefined
-    const away = (ref: string) => limit !== undefined && elsewhere(limit.own, ref)
-    const want = (ref: string) => {
-      if (!away(ref)) keep(limit ? 'agentAsked' : 'asked', ref)
-    }
-    const wantDetail = (ref: string) => {
-      if (!limit) held.queuedDetail.add(ref)
-      else if (!away(ref)) keep('agentDetailed', ref)
-    }
-    /* What a space or a module names, which is read whoever asks; worked out when first needed. */
-    let named: Set<string | null> | null = null
-    const namedElse = (ref: string) => (named ??= new Set([...allEpicRefs(root), ...held.stored.asked].map(spelledKey))).has(spelledKey(ref))
-    /* What was kept for an agent only, for a module that names it now. */
-    const agents = limit || !held.stored.agentAsked.length ? null : wantedIdentities(new Map(), held.stored.agentAsked, sources)
+    const keeping = this.#keeping(root, scope, asker)
 
     /* A module asking the detail of exactly one ref has that item open in front of somebody: the one
        question that may start a read (`#look`). Set below when that ref is not read, or its detail is not current. */
@@ -1002,56 +998,10 @@ export class Trackers {
       const refs = 'refs' in scope ? scope.refs : epicScopeRefs(root, scope)
       if (refs === null) return { refused: 'There is no epic here under that name.' }
       for (const ref of refs) {
-        const at = refAt(sources, ref)
-        const source = at?.source
-        const name = readTrackerRef(ref)
-        if (!name) {
-          missing.push({ ref, reason: 'no-tracker' })
-          continue
-        }
-        if (!source && !name.repo) {
-          /* A short spelling with no default source for its tracker. Before
-             the first read nobody knows the sources yet, so it waits for one. */
-          missing.push({ ref, reason: known ? 'no-tracker' : 'pending' })
-          if (!known) {
-            want(ref)
-            if (looking) look = { ref, tried: null }
-          }
-          continue
-        }
-        const found = at ? this.#find(byId, at.at, name.kind, name.number) : undefined
-        if (found) {
-          const asked = { ...found, ref }
-          /* A module names what was kept for an agent: it is the module's too now, and read for it. */
-          if (agents?.has(rowIdentity(found))) want(ref)
-          if (detail === 'summary') delete asked.detail
-          else if (!detailCurrent(found)) {
-            want(ref)
-            wantDetail(ref)
-            if (looking && !away(ref)) look = { ref, tried: `${rowIdentity(found)}@${detailVersion(found)}` }
-          }
-          rows.push(asked)
-          continue
-        }
-        if (at && notFound.has(identity(at.at, name.kind, name.number))) {
-          if (agents?.has(identity(at.at, name.kind, name.number))) want(ref)
-          missing.push({ ref, reason: 'not-found' })
-          continue
-        }
-        const failed = source ? held.stored.sources.find((s) => sourceKey(s) === sourceKey(source))?.error : null
-        if (away(ref) && !namedElse(ref)) {
-          missing.push({ ref, reason: 'no-tracker' })
-          continue
-        }
-        const triedBefore = away(ref) || held.stored.asked.includes(ref) || (limit !== undefined && held.stored.agentAsked.includes(ref))
-        if (failed && triedBefore && !held.running) {
-          missing.push({ ref, reason: 'failed' })
-          continue
-        }
-        missing.push({ ref, reason: 'pending' })
-        want(ref)
-        if (detail === 'detail') wantDetail(ref)
-        if (looking && !away(ref)) look = { ref, tried: null }
+        const one = this.#answerRef(ref, { held, sources, known, byId, notFound, detail, keeping })
+        if (looking && one.look) look = one.look
+        if ('row' in one) rows.push(one.row)
+        else missing.push({ ref, reason: one.reason })
       }
       /* An epic's issues come with the changes that are part of them
          (protocol 2.26.0, Jalez/kehikko#187): "Part of #3912" names the issue,
@@ -1085,6 +1035,86 @@ export class Trackers {
         missing: missing.slice(0, LIMITS.TRACKER_ROWS),
       },
     }
+  }
+
+  /**
+   * What a question may have kept for the next read. A question starts no read: the ref is kept among the
+   * asked, and the next read the mode allows (its tick, the person's press) reads it. What an agent names
+   * is kept apart, and only of the project's own sources (`Asker`).
+   */
+  #keeping(root: string, scope: Scope, asker: Asker | undefined): Keeping {
+    const held = this.#of(root)
+    const keep = (into: 'asked' | 'agentAsked' | 'agentDetailed', ref: string) => {
+      if (!held.stored[into].includes(ref)) held.stored = { ...held.stored, [into]: [...held.stored[into], ref].slice(-LIMITS.TRACKER_ROWS) }
+    }
+    const limit = asker && (asker.by === 'agent' || 'refs' in scope) ? asker : undefined
+    const away = (ref: string) => limit !== undefined && elsewhere(limit.own, ref)
+    /* What a space or a module names, worked out when first needed. */
+    let named: Set<string | null> | null = null
+    return {
+      away,
+      want: (ref) => {
+        if (!away(ref)) keep(limit ? 'agentAsked' : 'asked', ref)
+      },
+      wantDetail: (ref) => {
+        if (!limit) held.queuedDetail.add(ref)
+        else if (!away(ref)) keep('agentDetailed', ref)
+      },
+      askedBefore: (ref) => away(ref) || held.stored.asked.includes(ref) || (limit !== undefined && held.stored.agentAsked.includes(ref)),
+      namedElse: (ref) => (named ??= new Set([...allEpicRefs(root), ...held.stored.asked].map(spelledKey))).has(spelledKey(ref)),
+      agents: limit || !held.stored.agentAsked.length ? null : wantedIdentities(new Map(), held.stored.agentAsked, this.#sourcesFor(held)),
+    }
+  }
+
+  /** One ref of a question: its row, or why it is not in the reading; and whether its item, open alone, may be read now (`#look`). */
+  #answerRef(
+    ref: string,
+    of: {
+      held: Held
+      sources: readonly Source[]
+      known: boolean
+      byId: Map<string, TrackerRow>
+      notFound: ReadonlySet<string>
+      detail: 'summary' | 'detail'
+      keeping: Keeping
+    },
+  ): ({ row: TrackerRow } | { reason: TrackerMissing['reason'] }) & { look?: { ref: string; tried: string | null } } {
+    const { held, keeping } = of
+    const name = readTrackerRef(ref)
+    if (!name) return { reason: 'no-tracker' }
+    const at = refAt(of.sources, ref)
+    if (!at && !name.repo) {
+      /* A short spelling with no default source for its tracker. Before
+         the first read nobody knows the sources yet, so it waits for one. */
+      if (of.known) return { reason: 'no-tracker' }
+      keeping.want(ref)
+      return { reason: 'pending', look: { ref, tried: null } }
+    }
+    const id = at ? identity(at.at, name.kind, name.number) : null
+    const found = id === null ? undefined : of.byId.get(id)
+    /* A module names what was kept for an agent: it is the module's too now, and read for it. */
+    if (id !== null && (found || of.notFound.has(id)) && keeping.agents?.has(id)) keeping.want(ref)
+    if (found) return this.#answerHeld(ref, found, of.detail, keeping)
+    if (id !== null && of.notFound.has(id)) return { reason: 'not-found' }
+    if (keeping.away(ref) && !keeping.namedElse(ref)) return { reason: 'no-tracker' }
+    const failed = at ? held.stored.sources.find((s) => sourceKey(s) === sourceKey(at.source))?.error : null
+    if (failed && keeping.askedBefore(ref) && !held.running) return { reason: 'failed' }
+    keeping.want(ref)
+    if (of.detail === 'detail') keeping.wantDetail(ref)
+    return { reason: 'pending', ...(keeping.away(ref) ? {} : { look: { ref, tried: null } }) }
+  }
+
+  /** A ref whose row is held: the row under the spelling asked, with its detail when that is asked, which is wanted again when it is not current. */
+  #answerHeld(ref: string, found: TrackerRow, detail: 'summary' | 'detail', keeping: Keeping): { row: TrackerRow; look?: { ref: string; tried: string | null } } {
+    const row = { ...found, ref }
+    if (detail === 'summary') {
+      delete row.detail
+      return { row }
+    }
+    if (detailCurrent(found)) return { row }
+    keeping.want(ref)
+    keeping.wantDetail(ref)
+    return { row, ...(keeping.away(ref) ? {} : { look: { ref, tried: `${rowIdentity(found)}@${detailVersion(found)}` } }) }
   }
 
   /**

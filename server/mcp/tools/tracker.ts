@@ -1,4 +1,4 @@
-import { LIMITS, methodParams, type TrackerRow } from 'kehikot-module-protocol'
+import { LIMITS, methodParams, type TrackerReading, type TrackerRow } from 'kehikot-module-protocol'
 
 import { READS_DEFAULT, readsOf, writtenReads } from '../../../src/shared/trackerReads.ts'
 import { listingText, rolesOf, sourceName } from '../../../src/shared/trackerSources.ts'
@@ -6,6 +6,7 @@ import type { Canvas } from '../../projects/canvases.ts'
 import { projectById } from '../../projects/projects.ts'
 import type { Edit } from '../../trackers/edit.ts'
 import { elsewhere } from '../../trackers/reading.ts'
+import type { Source } from '../../trackers/sources.ts'
 import type { Door } from '../door.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
@@ -142,6 +143,16 @@ function tiesOf(row: TrackerRow): string {
 }
 
 /**
+ * Which of the refs an agent named are refused: of a repository that is none of the project's own, and not
+ * answered from what is held — with `text`, what is written on it not held either.
+ */
+function refusedOf(refs: readonly string[], reading: TrackerReading, own: readonly Source[], text: boolean): string[] {
+  const unread = new Set(reading.missing.filter((m) => text || m.reason === 'no-tracker').map((m) => m.ref))
+  if (text) for (const row of reading.rows) if (!row.detail) unread.add(row.ref)
+  return [...new Set(refs)].filter((ref) => unread.has(ref) && elsewhere(own, ref))
+}
+
+/**
  * The shared tracker reading, for an agent: the same rows a module gets from
  * `tracker.get`, as lines. A read of the host's material, plus — with
  * `refresh` — the same read a person's "Refresh all" starts.
@@ -199,27 +210,29 @@ async function readTrackerAt(
   /* What an agent names leads only to reads of the project's own sources (`Asker`): the rest is refused in words, and what is held of it answered. */
   const whole = door.trackers.get(project.path, scope, text ? 'detail' : 'summary', { by: 'agent', own })
   if ('refused' in whole) return { text: whole.refused, failed: true }
-  const unread = new Set(whole.missing.filter((m) => m.reason === 'no-tracker').map((m) => m.ref))
-  if (text) for (const ref of [...whole.rows.filter((row) => !row.detail).map((row) => row.ref), ...whole.missing.map((m) => m.ref)]) unread.add(ref)
-  const away = ('refs' in scope ? [...new Set(scope.refs)] : []).filter((ref) => unread.has(ref) && elsewhere(own, ref))
+  const away = 'refs' in scope ? refusedOf(scope.refs ?? [], whole, own, text) : []
   const reading = { ...whole, missing: whole.missing.filter((m) => !away.includes(m.ref)) }
   if (away.length && !reading.rows.length && !reading.missing.length) return { text: `${refreshed}${elsewhereSaid(away)}`, failed: true }
   if (asksNew) return readNew(asksNew, door, project, reading, refreshed, now)
   if (text) return readText(reading, refreshed, readNow, away)
+  const listing = door.trackers.describe ? await door.trackers.describe(project.path) : null
+  const first = `${ownEpic ? `This conversation's top-level space, ${ownEpic}: the refs it names. whole: true reads the whole project.\n` : ''}${refreshed}${away.length ? `${elsewhereSaid(away)}\n` : ''}`
+  return { text: `${first}${listing ? `${listingText(listing, Date.now())}\n\n` : ''}${readingText(project.name, reading)}`, failed: false }
+}
+
+/** The reading as lines: its sources, its rows, and what is not in it. */
+function readingText(project: string, reading: TrackerReading): string {
   const sources = reading.sources
     .map((s) => `${s.tracker} ${s.host}/${s.repo}${s.default ? ' (default)' : ''}: ${s.error ? `FAILED — ${s.error}` : s.at ? `read ${s.at}` : 'never read'}`)
     .join('\n')
   const shown = reading.rows.slice(0, 300)
-  const listing = door.trackers.describe ? await door.trackers.describe(project.path) : null
-  return {
-    text:
-      `${ownEpic ? `This conversation's top-level space, ${ownEpic}: the refs it names. whole: true reads the whole project.\n` : ''}${refreshed}${away.length ? `${elsewhereSaid(away)}\n` : ''}${listing ? `${listingText(listing, Date.now())}\n\n` : ''}Tracker reading for ${project.name}, ${reading.at ? `last changed ${reading.at}` : 'never read'}`
-      + `${reading.refreshing ? ' (a read is running now)' : ''}.\n${sources || 'No sources.'}\n\n`
-      + (shown.length ? shown.map(trackerLine).join('\n') : 'No rows.')
-      + (reading.rows.length > shown.length ? `\n…and ${reading.rows.length - shown.length} more.` : '')
-      + (reading.missing.length ? `\n\nNot in the reading: ${reading.missing.map((m) => `${m.ref} (${m.reason})`).join(', ')}.` : ''),
-    failed: false,
-  }
+  return (
+    `Tracker reading for ${project}, ${reading.at ? `last changed ${reading.at}` : 'never read'}`
+    + `${reading.refreshing ? ' (a read is running now)' : ''}.\n${sources || 'No sources.'}\n\n`
+    + (shown.length ? shown.map(trackerLine).join('\n') : 'No rows.')
+    + (reading.rows.length > shown.length ? `\n…and ${reading.rows.length - shown.length} more.` : '')
+    + (reading.missing.length ? `\n\nNot in the reading: ${reading.missing.map((m) => `${m.ref} (${m.reason})`).join(', ')}.` : '')
+  )
 }
 
 /**

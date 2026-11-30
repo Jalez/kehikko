@@ -126,6 +126,16 @@ export const SERVER_ASK_ROUTES = {
   ask: { method: 'POST', path: SERVER_ASK_PATH },
 } as const satisfies RouteTable
 
+/** The page's own answer, as a response; `tracker.get` held to the agent's rule (`Asker`): nothing here can say whether an agent or the person named its refs. */
+async function answered(deps: ServerAskDeps, asked: { module: string; method: string; params: unknown; project: string; root: string | null }): Promise<Response> {
+  const { module, method, params, root } = asked
+  const asker: Asker | undefined = method === 'tracker.get' && root ? { by: 'server', own: (await deps.own?.(root)) ?? [] } : undefined
+  /* Taken off the list while its remotes were asked: asking the reading now would hold it again. */
+  if (asker && deps.projectAt(asked.project) !== root) return refused('project', SERVER_ASK_SAYS.project)
+  const said = deps.answer(module, method, params, root, asker)
+  return reply(said.ok ? { ok: true, data: said.data } : { ok: false, reason: said.reason, error: said.error.slice(0, LIMITS.REASON) })
+}
+
 export function serverAskDesk(deps: ServerAskDeps) {
   /** Whether the module at its registered origin minted this pass. Fails closed. */
   async function vouched(module: string, pass: string): Promise<boolean> {
@@ -244,11 +254,7 @@ export function serverAskDesk(deps: ServerAskDeps) {
     const root = needsProject(method) || (method === 'services.find' && project) ? deps.projectAt(project ?? '') : null
     if (needsProject(method) && !root) return refused('project', SERVER_ASK_SAYS.project)
 
-    const asker: Asker | undefined = method === 'tracker.get' && root ? { by: 'server', own: (await deps.own?.(root)) ?? [] } : undefined
-    /* Taken off the list while its remotes were asked: asking the reading now would hold it again. */
-    if (asker && deps.projectAt(project ?? '') !== root) return refused('project', SERVER_ASK_SAYS.project)
-    const said = deps.answer(module, method, params, root, asker)
-    return reply(said.ok ? { ok: true, data: said.data } : { ok: false, reason: said.reason, error: said.error.slice(0, LIMITS.REASON) })
+    return answered(deps, { module, method, params, project: project ?? '', root })
   }
 
   return { route }
