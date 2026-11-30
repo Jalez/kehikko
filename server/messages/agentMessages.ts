@@ -13,6 +13,8 @@ import {
 } from 'kehikot-module-protocol'
 import { tellDigest, TELL_EVERY_MS } from 'kehikot-module-protocol/serve'
 
+import { handed, OUTSIDE, OUTSIDE_TOGETHER } from '../../src/shared/outside.ts'
+
 /**
  * Messages between agent sessions (protocol 2.41.0, `agents:message`): the one
  * record, on this machine and not in the project.
@@ -52,6 +54,14 @@ import { tellDigest, TELL_EVERY_MS } from 'kehikot-module-protocol/serve'
  * (`server/projects/kehikkoSettings.ts`), only the primary's sessions there are handed such news; a session of
  * another is handed none of it (`takesNews`). Messages to a session, a module or the project are not
  * news to a place and are handed as ever.
+ *
+ * ## From outside Kehikot (`src/shared/outside.ts`)
+ *
+ * A conversation with no place token sends under the host's own id `OUTSIDE.module` and the address of its
+ * connection. It is counted across every project, so moving its place buys it nothing, and all of them
+ * together are counted per project, since a new connection costs nothing. What it wrote is kept as it wrote
+ * it and handed to a session under `OUTSIDE_HEAD`. As a reader (`Reader.alone`) it is handed what was sent
+ * to its own address and what it sent, never mail to a place, a module or the project.
  */
 
 /** A session as this record knows it: the module that runs it and its id there. */
@@ -68,6 +78,8 @@ export interface Reader extends SessionKey {
   parts?: string[]
   /** Its space by its path of ids (protocol 2.89.0), at any depth; absent: what epic and parts make. */
   space?: string[] | null
+  /** Handed only what is addressed to this one session: a conversation outside Kehikot, whose place is its own word. */
+  alone?: boolean
 }
 
 /**
@@ -241,6 +253,7 @@ function toMessage(row: Row): AgentMessage | null {
 
 /** Whether a message is for this reader: to it, its module, its place as it is now, or the project. */
 export function isFor(to: MessageTo, reader: Reader): boolean {
+  if (reader.alone) return toThisSession(to, reader)
   if (to.project) return true
   if (to.module) return to.module === reader.module
   if (to.session) return to.session.module === reader.module && to.session.session === reader.session
@@ -279,6 +292,8 @@ export const MESSAGES_SAY = {
     `Too many notices from this module to that session in the last ${per}: at most ${per === 'minute' ? LIMITS.NOTICES_PER_MINUTE : LIMITS.NOTICES_PER_HOUR}. Nothing was sent; send fewer.`,
   observedRate: () => `Too many notices from this module to that session in the last hour: at most ${LIMITS.OBSERVED_PER_HOUR} to a session that did not ask. Nothing was sent; send fewer.`,
   tellRate: () => `Too much news from this module in the last hour: at most ${LIMITS.MESSAGES_PER_HOUR}. Nothing was sent; merge it into fewer messages.`,
+  outsideRate: (per: 'minute' | 'hour') =>
+    `Too many messages from conversations outside Kehikot to this project in the last ${per}: at most ${OUTSIDE_TOGETHER * (per === 'minute' ? LIMITS.MESSAGES_PER_MINUTE : LIMITS.MESSAGES_PER_HOUR)} from all of them together. Nothing was sent; send fewer, longer ones, later.`,
   personRate: () => `Too many of your messages through this module in the last minute: at most ${LIMITS.PERSON_MESSAGES_PER_MINUTE}. Nothing was sent; wait a moment.`,
   empty: 'A message says something: the body was empty once its control characters were taken out. Nothing was sent.',
 } as const
@@ -320,6 +335,15 @@ export class AgentMessages {
       if (count(now - 60_000) >= LIMITS.NOTICES_PER_MINUTE) return { ok: false, why: MESSAGES_SAY.noticeRate('minute') }
       if (count(now - 3_600_000) >= LIMITS.NOTICES_PER_HOUR) return { ok: false, why: MESSAGES_SAY.noticeRate('hour') }
       if (extras.observed && count(now - 3_600_000) >= LIMITS.OBSERVED_PER_HOUR) return { ok: false, why: MESSAGES_SAY.observedRate() }
+    } else if (from.module === OUTSIDE.module) {
+      const own = (since: number) =>
+        this.db.query<{ n: number }, [string, string, number]>('select count(*) as n from agent_messages where from_module = ? and from_session = ? and at > ?').get(from.module, from.session, since)!.n
+      const together = (since: number) =>
+        this.db.query<{ n: number }, [number, string, number]>('select count(*) as n from agent_messages where project = ? and from_module = ? and at > ?').get(project, from.module, since)!.n
+      if (own(now - 60_000) >= LIMITS.MESSAGES_PER_MINUTE) return { ok: false, why: MESSAGES_SAY.rate('minute') }
+      if (own(now - 3_600_000) >= LIMITS.MESSAGES_PER_HOUR) return { ok: false, why: MESSAGES_SAY.rate('hour') }
+      if (together(now - 60_000) >= OUTSIDE_TOGETHER * LIMITS.MESSAGES_PER_MINUTE) return { ok: false, why: MESSAGES_SAY.outsideRate('minute') }
+      if (together(now - 3_600_000) >= OUTSIDE_TOGETHER * LIMITS.MESSAGES_PER_HOUR) return { ok: false, why: MESSAGES_SAY.outsideRate('hour') }
     } else {
       const count = (since: number) =>
         this.db
@@ -534,7 +558,10 @@ export class AgentMessages {
     return this.db
       .query<Row, [number, number]>('select * from agent_messages where project = ? and id > ? order by id')
       .all(project, after)
-      .flatMap((row) => (visibleTo(row, reader) ? (toMessage(row) ?? []) : []))
+      .flatMap((row) => {
+        const message = visibleTo(row, reader) ? toMessage(row) : null
+        return message ? (isOwn(message, reader) ? message : handed(message)) : []
+      })
   }
 
   private cursor(project: number, reader: SessionKey): number {
@@ -599,6 +626,17 @@ export class AgentMessages {
     )
     const messages = ask.since === undefined ? mine.slice(-ask.limit) : mine.slice(0, ask.limit)
     return { messages, unread }
+  }
+
+  /** The other projects where something waits unread for a reader handed only its own (`Reader.alone`), and how much: where its place was before. */
+  waitingElsewhere(project: number, reader: Reader): { project: number; unread: number }[] {
+    return this.db
+      .query<{ project: number }, [number, string]>('select distinct project from agent_messages where project != ? and to_json = ?')
+      .all(project, JSON.stringify(messageToSchema.parse({ session: { module: reader.module, session: reader.session } })))
+      .flatMap((row) => {
+        const unread = this.unread(row.project, reader).length
+        return unread ? [{ project: row.project, unread }] : []
+      })
   }
 
   /**

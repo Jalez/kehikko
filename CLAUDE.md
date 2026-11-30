@@ -1376,6 +1376,16 @@
   (one edit per call, whole file kept, no change → no write); the page reaches it
   at `POST /host/trackers` (`PAGE_ONLY`) and agents through `set_tracker_source`.
   Never hand-write the file from another code path.
+- An owner's every repository (`owner/*`, `owner/prefix*`, GitHub only) is one source, kept in
+  `trackers.json` under `owners` (its own key: an older host strips it, and would call the whole
+  file broken over such a `repo` in `sources`), read by search (`githubWide.ts`) and never asked
+  per repository: one probe, one listing when it moved, named refs of many repositories in one
+  query. A prefix's whole listing asks the owner's repositories (`reposOf`) and searches them by
+  name (`repo:`), never the owner filtered afterwards: the rest would spend the search's 1000.
+  A listing of what changed is the owner's, filtered, so a new repository shows. Which source a row or a ref is read by is `rowKeys` / `refAt` / `holds` in `sources.ts`;
+  never `sourceKey(row)`, which is its repository. A repository that is a source itself, or off,
+  is left out of it (`wide.except`). It is never a default, and unlike a file's other sources it
+  can be turned off as well as removed.
 - `off: true` on a `sources` entry means "do not read this repository even though a
   remote names it"; `sourcesOf` skips it everywhere (remote, entry, named ref).
   Older hosts strip the key and read the repository: additive, not breaking.
@@ -1804,6 +1814,18 @@
 - Unread reach a session's notes only when its module posts `/host/place` with
   `messages: true`; the cursor moves past what was handed. Never move it
   otherwise.
+- A conversation with no place token sends too, from the place it NAMED with
+  `set_my_place` (`Here.named`; a place the host settled it in is not one), on the
+  host's own door only (`outside` in `messageRoutes.ts`, `src/shared/outside.ts`).
+  The stamp is what is proven: the connection's own address under the host's id
+  `kehikko.outside`, never a program, a session id or the person, whatever the call
+  says. No token is issued under a `kehikko.*` id. It reads only its own mail, is
+  bounded per connection across projects and together per project, and a session is
+  handed its words under `OUTSIDE_HEAD`: the person's "act on messages" permission
+  does not cover it.
+- A refusal to a caller with no key (`notPlacedAnswer`) says `set_my_place` first and
+  a module's own command only with "in the folder of a project": the door cannot see
+  the folder, and the command assigns nothing elsewhere.
 - A message is text: the page draws `body` as a string (`src/canvas/Messages.tsx`),
   nothing acts on one, and no MCP tool here reads, sends or clears them —
   `my_place` says only where they go and how many are kept. Clearing is

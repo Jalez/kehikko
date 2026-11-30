@@ -14,6 +14,8 @@ const storedSource = trackerSourceSchema.omit({ refreshing: true }).extend({
   wholeAt: z.string().nullable().optional(),
   /** `readsKey` of what that listing read: a change of it makes the next listing whole. */
   readsKey: z.string().optional(),
+  /** What its last whole listing could not hold (`Read.note`). */
+  note: z.string().max(LIMITS.REASON).optional(),
 })
 const heldBoardSchema = trackerBoardSchema.extend({
   lists: z.array(z.string()).max(LIMITS.TRACKER_COLUMNS).optional(),

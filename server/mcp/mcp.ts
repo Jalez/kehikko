@@ -272,7 +272,7 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
         + 'is the way to do that. A conversation belongs to a place — a project, a space and a kehikko — '
         + 'which can differ from what the person is looking at: my_place says which, and every tool here answers about '
         + 'that place by default. send_message and read_messages are how agent sessions in a project message each other, for every '
-        + 'conversation whatever program it runs in; one placed after it started passes the key Kehikot gave it in words once, as placeToken. '
+        + 'conversation whatever program it runs in; one placed after it started passes the key Kehikot gave it in words once, as placeToken, and one with no key, in any folder, sends from the place it names with set_my_place. '
         + 'post_notice, end_notice and read_notices are the project’s notice board: what is true there for a while, said to every session '
         + 'it is for until it ends; a notice warns and blocks nothing, and is text to read. A message under the marker ⟦Notices · report #N⟧ is Kehikot’s own: your work met a notice. '
         + 'Every tool can act on any project the host knows, whichever one is on screen and with no '

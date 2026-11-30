@@ -44,7 +44,8 @@ export const setMyPlaceTool = doorTool({
       + 'id (null for the whole project), parts are ids of its direct sub-spaces. kehikko is the whole number '
       + 'read_canvas prints, and the project is the one that kehikko stands in. It changes nothing on screen. The '
       + 'record is of this connection: an agent that restarts or reconnects is a new connection, and is placed '
-      + 'again.',
+      + 'again. It is also enough to message: a conversation Kehikot does not know as a session, in any folder, '
+      + 'can send_message from the place it records here, as a conversation outside Kehikot.',
     annotations: { title: 'Record this conversation’s space', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',
@@ -149,6 +150,12 @@ function baseBranchWords(project: Project): string {
   return project.baseBranch ? `Its base branch is ${project.baseBranch}: start work from it, and pull updates from it.` : ''
 }
 
+/** The door holds no such connection (its record is gone, or the id was never given): a new connection has one. */
+const NOT_KEPT = 'The place could not be kept: this door does not hold this connection any more. Nothing was recorded. Connect to the door again (reconnect its MCP server) and call set_my_place there.'
+
+/** What a place a conversation named is also enough for (`answerOutside` in `doorMessages.ts`). */
+const MESSAGES_FROM_HERE = 'send_message and read_messages work from here too, as a conversation outside Kehikot, when this conversation has no Kehikot key.'
+
 /** `set_my_place`: record this MCP session's place — an existing epic of the project, or none. */
 function setMyPlace(args: Record<string, unknown>, door: Door): { text: string; failed: boolean } {
   if (!door.places || !door.session) {
@@ -177,9 +184,9 @@ function setMyPlace(args: Record<string, unknown>, door: Door): { text: string; 
     const ids = found.path.map((step) => step.id)
     const said = epicPartsOf(ids)
     const at = door.places.bind(door.session, project, { ...said, kehikko: where.canvas.key, ...(ids.length > 2 ? { space: ids } : {}) })
-    if (!at) return { text: 'The place could not be kept. Nothing was recorded.', failed: true }
+    if (!at) return { text: NOT_KEPT, failed: true }
     return {
-      text: `Recorded: space ${spaceSaid(found.path)} (${ids.join('/')}). ${belongsWords(at)}\n${lookingWords(at, looking(door))}\nEvery tool here now answers about this place unless you name another kehikko or space. Nothing on screen changed.`,
+      text: `Recorded: space ${spaceSaid(found.path)} (${ids.join('/')}). ${belongsWords(at)}\n${lookingWords(at, looking(door))}\nEvery tool here now answers about this place unless you name another kehikko or space. Nothing on screen changed.${door.messaging ? `\n${MESSAGES_FROM_HERE}` : ''}`,
       failed: false,
     }
   }
@@ -204,9 +211,9 @@ function setMyPlace(args: Record<string, unknown>, door: Door): { text: string; 
     }
   }
   const here = door.places.bind(door.session, project, { epic: epic as string | null, parts, kehikko: where.canvas.key })
-  if (!here) return { text: 'The place could not be kept. Nothing was recorded.', failed: true }
+  if (!here) return { text: NOT_KEPT, failed: true }
   return {
-    text: `Recorded. ${belongsWords(here)}\n${lookingWords(here, looking(door))}\nEvery tool here now answers about this place unless you name another kehikko or space. Nothing on screen changed.`,
+    text: `Recorded. ${belongsWords(here)}\n${lookingWords(here, looking(door))}\nEvery tool here now answers about this place unless you name another kehikko or space. Nothing on screen changed.${door.messaging ? `\n${MESSAGES_FROM_HERE}` : ''}`,
     failed: false,
   }
 }

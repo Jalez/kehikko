@@ -15,7 +15,7 @@ import type { ListedSource, TrackerListing } from '../src/shared/trackerSources.
  */
 
 const inChild = process.env.TRACKER_SETTINGS_DOM === '1'
-const TESTS = 10
+const TESTS = 11
 
 if (!inChild) {
   test('the trackers menu and Settings › Trackers, rendered in a process of their own', () => {
@@ -298,6 +298,31 @@ test('every source control in Settings › Trackers sends the same edit as befor
   await act(async () => {})
   expect(posted).toEqual([{ project: 7, edit: { kind: 'add', input: 'https://github.com/acme/more' } }])
   expect(document.querySelector('[data-tracker-sources] [role="status"]')?.textContent).toContain('Changed.')
+})
+
+test('an owner-wide source says what it costs and what it could not hold, and takes forks, off and Remove, never the default', async () => {
+  if (!inChild) return
+  const l = listing({ sources: [source(), source({ repo: 'acme/*', default: false, origin: 'file', remote: null, forks: false, note: 'The newest 300 of 900 recently closed items are held.' })] })
+  answerEdits(l)
+  await render(
+    <Settings.SettingsBody answer={answer()} busy={false} section="trackers" onSection={() => {}} onChange={() => {}} trackers={{ tracker: tracker(l), onRefresh() {}, news: null }} />,
+  )
+  const row = document.querySelector('[data-tracker-source="acme/*"]')!
+  expect(row.textContent).toContain('every repository of acme your login can read, without archived ones and forks')
+  expect(row.textContent).toContain('one request to see whether anything changed')
+  expect(row.textContent).toContain('The newest 300 of 900')
+  expect(buttonIn(row, 'Make default')).toBeUndefined()
+  const forks = [...row.querySelectorAll('label')].find((one) => one.textContent === 'Read its forks too')!.querySelector('input')!
+  await act(async () => forks.click())
+  await act(async () => buttonIn(row, 'Turn off').click())
+  await act(async () => buttonIn(row, 'Remove').click())
+  await act(async () => {})
+  const key = { tracker: 'github', host: 'github.com', repo: 'acme/*' }
+  expect(posted).toEqual([
+    { project: 7, edit: { kind: 'set', ...key, forks: true } },
+    { project: 7, edit: { kind: 'set', ...key, off: true } },
+    { project: 7, edit: { kind: 'remove', ...key } },
+  ])
 })
 
 test('the news switch and the GitHub share are in Settings › Trackers, and the share is gone from Modules', async () => {

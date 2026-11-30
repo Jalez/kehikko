@@ -52,27 +52,29 @@ export const setTrackerSource = kehikkoTool({
       + 'references like gh#41 or !7 are looked up, and every module that shows issues or changes reads from '
       + 'them (read_tracker lists them and what each is for). action "add" takes a repository link '
       + '(https://github.com/owner/repo, git@host:group/proj.git) or owner/repo with tracker (and host for a '
-      + 'self-hosted GitLab); "default" makes a source the one short spellings mean for its tracker (value: '
+      + 'self-hosted GitLab), or owner/prefix* for every GitHub repository of an owner whose name starts so and the '
+      + 'person’s login can read, without archived ones and forks: a search instead of a request per repository, its items '
+      + 'spelled gh:owner/repo#n (owner/* is all of them: costlier, so name a prefix when one fits); "default" makes a source the one short spellings mean for its tracker (value: '
       + 'false does not leave a tracker without one); "list" sets whether its recent issues and changes are '
       + 'listed; "reads" narrows what a listed source\'s listing reads — kinds (issues, tasks, changes), closed '
       + '(false: open only; a number: open and closed within that many days; true: every state) and since (only '
       + 'what changed since the last read), each kept as it is when left out; a ref somebody names is still read; '
       + '"off" stops reading a repository a git remote names (value: false turns it back on); "remove" '
-      + 'takes out a source somebody added. A source named by a git remote cannot be removed, only turned off. '
+      + 'takes out a source somebody added; "forks" reads an owner-wide source’s forks too (value: false does not). A source named by a git remote cannot be removed, only turned off. '
       + 'This cannot log anybody in: if gh or glab is not logged in, the person must run its auth login in a '
       + 'terminal once. Writes .kehikot/host/trackers.json in the project; every container is told.',
     inputSchema: {
       type: 'object',
       properties: {
         ...KEHIKKO_PROPERTY,
-        action: { type: 'string', enum: ['add', 'remove', 'default', 'list', 'off', 'reads'] },
+        action: { type: 'string', enum: ['add', 'remove', 'default', 'list', 'off', 'reads', 'forks'] },
         source: {
           type: 'string',
-          description: 'For add: a repository link or owner/repo. For the rest: a source as read_tracker names it (owner/repo or host/group/project).',
+          description: 'For add: a repository link, owner/repo or owner/prefix*. For the rest: a source as read_tracker names it (owner/repo or host/group/project).',
         },
         tracker: { type: 'string', enum: ['github', 'gitlab'], description: 'For add of owner/repo, or a link on a host that does not say.' },
         host: { type: 'string', description: 'For add of owner/repo on a self-hosted GitLab.' },
-        value: { type: 'boolean', description: 'For default, list and off: on (default true) or off. For add: whether to make it the default.' },
+        value: { type: 'boolean', description: 'For default, list, off and forks: on (default true) or off. For add: whether to make it the default.' },
         kinds: {
           type: 'array',
           items: { type: 'string', enum: ['issues', 'tasks', 'changes'] },
@@ -223,8 +225,8 @@ async function setTrackerSourceAt(
   if (project.missing) return { text: missingSaid(project), failed: true }
   const action = args.action
   const source = typeof args.source === 'string' && args.source.length <= 600 ? args.source.trim() : ''
-  if (action !== 'add' && action !== 'remove' && action !== 'default' && action !== 'list' && action !== 'off' && action !== 'reads') {
-    return { text: 'set_tracker_source needs action: add, remove, default, list, off or reads.', failed: true }
+  if (action !== 'add' && action !== 'remove' && action !== 'default' && action !== 'list' && action !== 'off' && action !== 'reads' && action !== 'forks') {
+    return { text: 'set_tracker_source needs action: add, remove, default, list, off, reads or forks.', failed: true }
   }
   if (!source) return { text: 'set_tracker_source needs source: a repository link or owner/repo.', failed: true }
   const tracker = args.tracker === 'github' || args.tracker === 'gitlab' ? args.tracker : undefined
@@ -272,7 +274,9 @@ async function setTrackerSourceAt(
             ? { kind: 'set', ...key, default: value ?? true }
             : action === 'list'
               ? { kind: 'set', ...key, list: value ?? true }
-              : { kind: 'set', ...key, off: value ?? true }
+              : action === 'forks'
+                ? { kind: 'set', ...key, forks: value ?? true }
+                : { kind: 'set', ...key, off: value ?? true }
     }
   }
   const done = await trackers.edit(project.path, edit)

@@ -2,8 +2,9 @@ import { LIMITS, type TrackerDetailFacts, type TrackerRow } from 'kehikot-module
 import { UNKNOWN, type Adapter, type BoardsRead, type Probe, type Read } from './common.ts'
 import { checking, identity, rowIdentity } from './identity.ts'
 import { joinBoards } from './merge.ts'
+import { isOwnerWide } from '../../src/shared/trackerSources.ts'
 import { listHowFor, readAgain, type ListedBefore, type ReadBy, type ReadPlan, type SourcePlan } from './readPlan.ts'
-import { sourceKey, type Source } from './sources.ts'
+import { holds, sourceKey, type Source } from './sources.ts'
 
 /**
  * Asking the trackers what a `ReadPlan` says to ask: every source at once, each on its own, then
@@ -40,6 +41,8 @@ export interface SourceRead {
   boards?: BoardsRead
   /** The sentence when it would not say who reviews, or null when it did; absent when nothing said. */
   people?: string | null
+  /** What its listing could not hold (`Read.note`); absent when it did not list. */
+  note?: string | null
   rows: TrackerRow[]
   /** Identities asked for, answered for, and not among the rows. */
   gone: string[]
@@ -123,6 +126,7 @@ async function listSource(adapter: Adapter, source: Source, at: ReadAt, probe: P
   }
   if (read.boards) out.boards = read.boards
   out.people = read.people?.unreadable ?? null
+  if (read.note !== undefined) out.note = read.note
   return { got: read.rows, unread: read.unread, partial: read.partial || undefined, covered }
 }
 
@@ -132,12 +136,11 @@ export function stillChecking(
   source: Source,
   have: ReadonlySet<string>,
   wanted: ReadonlyMap<string, unknown>,
-): Array<{ number: number; kind: 'issue' | 'change' | null; refs: string[]; id: string }> {
-  const key = sourceKey(source)
-  const out: Array<{ number: number; kind: 'issue' | 'change' | null; refs: string[]; id: string }> = []
+): Array<{ number: number; kind: 'issue' | 'change' | null; refs: string[]; id: string; repo?: string }> {
+  const out: Array<{ number: number; kind: 'issue' | 'change' | null; refs: string[]; id: string; repo?: string }> = []
   for (const [id, row] of held) {
-    if (sourceKey(row) !== key || have.has(id) || wanted.has(id) || !checking(row)) continue
-    out.push({ number: row.number, kind: source.tracker === 'github' ? null : row.kind, refs: [row.ref], id })
+    if (!holds(source, row) || have.has(id) || wanted.has(id) || !checking(row)) continue
+    out.push({ number: row.number, kind: source.tracker === 'github' ? null : row.kind, refs: [row.ref], id, ...(isOwnerWide(source.repo) ? { repo: row.repo } : {}) })
   }
   return out
 }
@@ -169,6 +172,8 @@ export interface Fetched {
   boardsRead: Map<string, BoardsRead>
   /** Per source read: the sentence when it would not say who reviews, or null when it did. */
   peopleRead: Map<string, string | null>
+  /** Per source listed that has a limit of its own: what it could not hold, or null. */
+  notes: Map<string, string | null>
   /** Per source listed cleanly: whether it asked only for what changed. */
   listedHow: Map<string, { since: boolean }>
   /** Sources listed whole, cleanly. */
@@ -186,6 +191,7 @@ function gather(into: Fetched, key: string, read: SourceRead): void {
   if (read.listedWhole) into.listedNow.add(key)
   if (read.boards) into.boardsRead.set(key, read.boards)
   if (read.people !== undefined) into.peopleRead.set(key, read.people)
+  if (read.note !== undefined) into.notes.set(key, read.note)
   for (const id of read.thin) into.thin.add(id)
   into.fresh.push(...read.rows)
   for (const id of read.gone) into.gone.add(id)
@@ -198,6 +204,7 @@ export async function readSources(plan: ReadPlan, adapters: Adapters, at: ReadAt
     failedOutright: new Set(),
     boardsRead: new Map(),
     peopleRead: new Map(),
+    notes: new Map(),
     listedHow: new Map(),
     listedNow: new Set(),
     fresh: [],
