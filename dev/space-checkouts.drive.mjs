@@ -102,7 +102,7 @@ async function drive(kind) {
   const holdAnswers = () => {
     held = new Promise((done) => (release = done))
   }
-  await page.route('**/host/checkouts*', async (route) => {
+  await page.route((address) => address.pathname === '/host/checkouts', async (route) => {
     if (held) await held
     await route.continue().catch(() => undefined)
   })
