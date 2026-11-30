@@ -5,8 +5,11 @@ import { clearStored, placeOpened, storedFor, type Where } from '@/shared/activi
 import {
   REREPORT_GRACE_MS,
   applyList,
+  foldNameless,
+  folderName,
   freshness,
   isDismissable,
+  isDismissed,
   isHostModule,
   isLive,
   isOpen,
@@ -14,6 +17,7 @@ import {
   isSeen,
   rowKey,
   unreportedAfter,
+  withNameless,
   type Entry,
   type NoticeLine,
 } from '@/shared/inbox.ts'
@@ -25,6 +29,7 @@ import {
   postNotice,
   postReport,
   postUse,
+  type Act,
   type Narrowing,
   type Said,
   type Snapshot,
@@ -101,6 +106,22 @@ export function projectsHolding(snaps: Readonly<Record<number, Snapshot | undefi
  */
 export const sameItem = (project: number, entry: Pick<Entry, 'module' | 'id' | 'state' | 'entered'>): string =>
   `${project}\u0000${rowKey(entry)}\u0000${entry.state}\u0000${entry.entered}`
+
+/** What the page shows of an act on an entry before the server answers; an act with none is not guessed at. */
+const GUESSES: Partial<Record<Act, (one: Entry) => Entry[]>> = {
+  took: (one) => (isOffer(one) ? [] : [one]),
+  seen: (one) => [one.state === 'done' ? { ...one, seen: one.entered } : one],
+  dismiss: (one) => [isDismissable(one) ? { ...one, dismissed: one.entered } : one],
+  undismiss: (one) => [isDismissed(one) ? { ...one, dismissed: null } : one],
+}
+
+/** The keys of those a dismissal puts away now: not what it may not, and not what was away already. */
+function dismissing(entries: readonly Entry[], keys: readonly { module: string; id: string }[]): { module: string; id: string }[] {
+  const wanted = new Set(keys.map(rowKey))
+  return entries
+    .filter((one) => wanted.has(rowKey(one)) && isDismissable(one) && !isDismissed(one))
+    .map(({ module, id }) => ({ module, id }))
+}
 
 /** Another project's live entries, for the Inbox to show under that project's name. */
 export interface Elsewhere {
@@ -266,8 +287,9 @@ export function useInbox(options: {
   }, [])
 
   const open = useMemo<readonly Entry[]>(() => (project === null ? NONE : (snaps[project]?.open ?? NONE)), [project, snaps])
-  /* What the person is shown: the record without the muted modules. */
-  const shown = useMemo(() => unmuted(open, muted), [open, muted])
+  /* What the person is shown: the record without the muted modules, and what identifies nothing in one row a module. */
+  const openFolder = folderName(projects.find((one) => one.id === project)?.path)
+  const shown = useMemo(() => foldNameless(unmuted(open, muted), openFolder), [open, muted, openFolder])
   const openRef = useRef(shown)
   openRef.current = shown
   const rev = project === null ? 0 : (snaps[project]?.rev ?? 0)
@@ -296,11 +318,15 @@ export function useInbox(options: {
   /** What has been told as news, so a report's answer and a wake-up's read do not tell one thing twice. */
   const told = useRef(new Set<string>())
   const forward = useCallback((id: number, news: readonly Entry[]) => {
-    for (const entry of news) {
+    const fresh = news.filter((entry) => {
       const said = sameItem(id, entry)
       held.current.add(said)
-      if (told.current.has(said)) continue
+      if (told.current.has(said)) return false
       told.current.add(said)
+      return true
+    })
+    /* Several that identify nothing are one thing told, as they are one row. */
+    for (const entry of foldNameless(fresh, folderName(projectsRef.current.find((one) => one.id === id)?.path))) {
       /* Muted: held and told, so turning it back on does not sound what happened meanwhile. */
       if (mutedRef.current.has(entry.module)) continue
       /* A place can only be open on screen in the open project. */
@@ -455,38 +481,31 @@ export function useInbox(options: {
     [adopt, queue],
   )
 
+  /** What each project's last dismissal put away, for its Undo: one press, one batch, and only the last. */
+  const dismissed = useRef(new Map<number, { module: string; id: string }[]>())
   const act = useCallback(
     (
-      what: 'seen' | 'dismiss' | 'forget' | 'seen-all' | 'took',
-      keys: readonly { module: string; id: string }[] | undefined,
+      what: Act,
+      named: readonly { module: string; id: string }[] | undefined,
       narrowing?: Narrowing | null,
       /** Another project's record; the open one's when absent. */
       inProject?: number,
     ) => {
       const id = inProject ?? projectRef.current
       if (id === null) return
+      const have = snapsRef.current[id]?.open ?? NONE
+      const keys = named && (what === 'seen' || what === 'dismiss') ? withNameless(unmuted(have, mutedRef.current), named) : named
+      if (keys && what === 'dismiss') {
+        const going = dismissing(have, keys)
+        if (going.length) dismissed.current.set(id, going)
+      }
       /* The guess, so the dot goes at once. */
-      if (keys && (what === 'seen' || what === 'dismiss' || what === 'took')) {
-        const named = new Set(keys.map(rowKey))
+      const guess = GUESSES[what]
+      if (keys && guess) {
+        const wanted = new Set(keys.map(rowKey))
         setSnap(id, (was) => {
           const base = was ?? { rev: 0, open: [], earlier: 0 }
-          return {
-            rev: base.rev,
-            earlier: base.earlier,
-            open: base.open.flatMap((one) =>
-              !named.has(rowKey(one))
-                ? [one]
-                : what === 'took'
-                  ? isOffer(one)
-                    ? []
-                    : [one]
-                  : what === 'seen' && one.state === 'done'
-                    ? [{ ...one, seen: one.entered }]
-                    : what === 'dismiss' && isDismissable(one)
-                      ? [{ ...one, dismissed: one.entered }]
-                      : [one],
-            ),
-          }
+          return { rev: base.rev, earlier: base.earlier, open: base.open.flatMap((one) => (wanted.has(rowKey(one)) ? guess(one) : [one])) }
         })
       }
       void queue(id, () => postAct({ project: id, do: what, ...(keys ? { keys } : {}), narrowing: narrowing ?? null })).then((got) =>
@@ -494,6 +513,22 @@ export function useInbox(options: {
       )
     },
     [adopt, queue, setSnap],
+  )
+
+  /**
+   * Take back the project's last dismissal, all of it, when `key` was part of it: how many are shown
+   * again. Null when that was not the last thing put away. Called on the person's press alone.
+   */
+  const undismiss = useCallback(
+    (key: { module: string; id: string }, inProject?: number): number | null => {
+      const id = inProject ?? projectRef.current
+      const batch = id === null ? undefined : dismissed.current.get(id)
+      if (id === null || !batch?.some((one) => rowKey(one) === rowKey(key))) return null
+      dismissed.current.delete(id)
+      act('undismiss', batch, null, id)
+      return batch.length
+    },
+    [act],
   )
 
   const see = useCallback((entries: readonly Entry[], inProject?: number) => {
@@ -628,7 +663,7 @@ export function useInbox(options: {
     () =>
       projects
         .filter((one) => one.id !== project)
-        .map((one) => ({ project: one, rev: snaps[one.id]?.rev ?? 0, entries: unmuted(snaps[one.id]?.open ?? NONE, muted).filter(isLive) }))
+        .map((one) => ({ project: one, rev: snaps[one.id]?.rev ?? 0, entries: foldNameless(unmuted(snaps[one.id]?.open ?? NONE, muted).filter(isLive), folderName(one.path)) }))
         .filter((one) => one.entries.length > 0),
     [projects, project, snaps, muted],
   )
@@ -646,5 +681,5 @@ export function useInbox(options: {
     [takeMuted],
   )
 
-  return { open: shown, all: open, live, others, rev, earlier, muted, use, receive, greeted, notice, see, dismiss, act, answer, refresh }
+  return { open: shown, all: open, live, others, rev, earlier, muted, use, receive, greeted, notice, see, dismiss, undismiss, act, answer, refresh }
 }

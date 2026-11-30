@@ -156,6 +156,16 @@ export async function postUndo(project: number, key: Key): Promise<Done> {
 }
 
 /**
+ * `inbox.undo`: the person's last act on the item, taken back. `undismiss` is the page's own record of
+ * the last dismissal (how many are shown again, null when the item was no part of it); else the last
+ * adopt or untrack.
+ */
+export async function undoLast(undismiss: () => number | null, project: number, key: Key): Promise<Done> {
+  const shown = undismiss()
+  return shown === null ? postUndo(project, key) : { outcome: 'done', changed: shown, why: '' }
+}
+
+/**
  * Start a new session of `agent` (or, null, the kehikko's own agent) on the item, with the host's
  * short prompt (`adoptPrompt`), filed where the person stands. The answer is how far it got; every
  * failure is a `failed` task, in words.
