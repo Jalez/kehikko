@@ -399,7 +399,8 @@ state changes; forget removes a closed one from the log.
 **Next that needs me** is `Alt+Shift+N` (`⌥⇧N` on a Mac, and what the app writes there; and the first row of the panel): it goes
 to the most pressing item and, pressed again, to the next, across kehikot,
 epics and parts, using the item's `place`. The shortcut is read by the host's
-own document; with focus inside a module's frame, use the bar control.
+own document; with focus inside a module's frame, use the bar control. The
+window event `kehikot:next` does the same; the desktop app's menu item raises it.
 
 Each `(module, id, state, since)` is told once: the record, not the browser, remembers what was told. The page's old storage
 (`kehikot.activity.seen.<project>`, `kehikot.activity.derived.<project>`) is

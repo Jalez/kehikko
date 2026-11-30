@@ -18,7 +18,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  */
 
 const inChild = process.env.INBOX_WIRING_DOM === '1'
-const TESTS = 11
+const TESTS = 12
 
 if (!inChild) {
   test('the Inbox as the page wires it, in a process of its own', () => {
@@ -214,6 +214,30 @@ describe.if(inChild)('useInboxWiring', () => {
     await chord()
     expect(page.told).toContainEqual(['inbox', INBOX, { kind: 'next', rev: 1, next: { module: 'kehikot.agent', id: 'b' } }])
     await unmount()
+  })
+
+  test('the desktop app’s event is the chord: the same panel, the same items, and none of it after the page is gone', async () => {
+    const raise = () => act(async () => void window.dispatchEvent(new Event('kehikot:next')))
+    const away = await mount({ placed: false })
+    await raise()
+    expect(away.page.inboxOpen).toBe(true)
+    await away.unmount()
+
+    const { page, unmount } = await mount({ placed: true })
+    /* A field the person types in does not hold a menu item back. */
+    const field = document.createElement('input')
+    document.body.append(field)
+    field.focus()
+    page.told.length = 0
+    await raise()
+    expect(page.told.slice(0, 2)).toEqual([['flash', INBOX], ['focus', INBOX]])
+    /* One walk: the chord goes on from where the event left it. */
+    await chord()
+    expect(nextsOf(page)).toEqual([{ module: 'kehikot.agent', id: 'a' }, { module: 'kehikot.agent', id: 'b' }])
+    await unmount()
+    page.told.length = 0
+    await raise()
+    expect(page.told).toEqual([])
   })
 
   test('the item Next told may be opened by the Inbox page without a press, and no other', async () => {
