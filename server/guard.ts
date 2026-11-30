@@ -156,6 +156,9 @@ export interface Refusal {
  *    service (`services.call`, `serviceCallRoutes.ts`): what the host's dialog shows, and the person's
  *    press on Start in it, which starts an agent. A conversation's own starts go through
  *    `/host/server-ask`, within the limits.
+ *  - `/host/spaces/checkout` — a space's own git worktree, made when there is none (`spaceCheckout.ts`):
+ *    it writes beside the project and runs git. What an agent starts in one goes through the host's own
+ *    start, never through here.
  *  - `/host/kehikko-settings` — a kehikko's own settings (`kehikkoSettings.ts`):
  *    which agent module is primary, and so who is handed the kehikko's shared
  *    news. Only the person chooses; no MCP tool reads or changes it.

@@ -64,7 +64,7 @@ import { CurrentCheckouts, describedBy, LooseCheckouts, RowCheckouts, useCheckou
  * open. "All spaces" is only in the list when it is not what is open. With several siblings picked, what
  * is current is those; the space above them stays a choice, one press up to the whole of it.
  *
- * A space's git checkouts stand beside it in words, and the ones in no space at the foot
+ * A space's own git checkout stands beside it in words, and the project's other ones at the foot
  * (`SpaceCheckouts.tsx`): read while the list is open, never waited for.
  *
  * Every rule is in `src/shared/spaces.ts` and `src/host/spaceRecency.ts`; this draws.
@@ -555,7 +555,7 @@ export function SpacePicker({
           aria-activedescendant={rows[focus] ? `space-row-${keyOf(rows[focus]!.ids)}` : undefined}
           onKeyDown={onKey}
           /* The block above takes its height out of the tree's, so the list is no taller for it; and in a low
-             window the tree leaves room for what stands under it, the checkouts in no space among it, so
+             window the tree leaves room for what stands under it, the other checkouts among it, so
              that nothing has to scroll when they come. */
           className={`${currentBlock ? 'max-h-[min(calc(50vh-3.5rem),max(4rem,calc(100vh-19rem)))]' : 'max-h-[min(50vh,max(4rem,calc(100vh-15.5rem)))]'} overflow-auto outline-none`}
         >

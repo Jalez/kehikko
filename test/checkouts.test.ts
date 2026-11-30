@@ -42,73 +42,90 @@ const change = (ref: string, branch: string, spaces: string[], more: Partial<Che
 const facts = (more: Partial<CheckoutFacts> = {}, worktrees: CheckoutGit[] = []): CheckoutFacts => ({
   project: '/p',
   own: '/p',
-  repositories: [{ name: 'p', remotes: [{ host: 'github.com', repo: 'a/b' }], worktrees: [tree('/p', 'main', { main: true }), ...worktrees] }],
+  repositories: [{ name: 'p', key: '.', remotes: [{ host: 'github.com', repo: 'a/b' }], worktrees: [tree('/p', 'main', { main: true }), ...worktrees] }],
+  owned: [],
   changes: [],
   sessions: [],
-  baseBranch: 'main',
   ...more,
 })
+const own = (space: string, folder: string, branch: string, repository = '.'): CheckoutFacts['owned'][number] => ({ space, repository, folder, branch })
 const asIs = (key: string): string => key
 
 describe('joined', () => {
-  test('by the branch of a change a space holds; the rest is in no space', () => {
-    const all = joinCheckouts(facts({ changes: [change('gh#12', 'feat/auth', ['auth'])] }, [tree('/p/.claude/worktrees/a', 'feat/auth'), tree('/elsewhere/b', 'fix/port')]))
+  test('a space has the one this host made for it; every other one is among the rest, about the spaces its change is in', () => {
+    const all = joinCheckouts(
+      facts({ owned: [own('auth', '/p-worktrees/auth', 'space/auth')], changes: [change('gh#11', 'space/auth', ['auth']), change('gh#12', 'feat/auth', ['auth'])] }, [tree('/p-worktrees/auth', 'space/auth'), tree('/p/.claude/worktrees/a', 'feat/auth'), tree('/elsewhere/b', 'fix/port')]),
+    )
     expect(all.spaces).toEqual({ auth: { at: [0], agents: 0 } })
-    expect(all.loose).toEqual([1])
-    expect(all.checkouts[0]).toEqual({ repository: null, folder: '.claude/worktrees/a', inside: true, branch: 'feat/auth', head: null, locked: null, gone: false, changes: [{ ref: 'gh#12', state: 'open' }], agents: 0, spaces: ['auth'] })
-    expect(all.checkouts[1]).toMatchObject({ folder: '/elsewhere/b', inside: false, spaces: [] })
+    expect(all.loose).toEqual([1, 2])
+    expect(all.checkouts[0]).toEqual({ repository: null, folder: '/p-worktrees/auth', inside: false, branch: 'space/auth', head: null, locked: null, gone: false, changes: [{ ref: 'gh#11', state: 'open' }], agents: 0, space: 'auth', madeOn: null, about: [] })
+    expect(all.checkouts[1]).toMatchObject({ folder: '.claude/worktrees/a', inside: true, space: null, about: ['auth'] })
+    expect(all.checkouts[2]).toMatchObject({ folder: '/elsewhere/b', inside: false, space: null, about: [] })
     expect(checkoutsSchema.parse(JSON.parse(JSON.stringify(all)))).toEqual(all)
   })
 
-  test('the project’s own folder on its base branch is no checkout of a space, and is not among the rest', () => {
+  test('the project’s own folder is no checkout of a space, and is not among the rest, whatever it is on', () => {
     expect(joinCheckouts(facts({ changes: [change('gh#1', 'main', ['auth'])] })).checkouts).toEqual([])
-    /* On a change's branch it is that space's. */
-    const all = joinCheckouts({ ...facts(), repositories: [{ name: 'p', remotes: [{ host: 'github.com', repo: 'a/b' }], worktrees: [tree('/p', 'feat/auth', { main: true })] }], changes: [change('gh#12', 'feat/auth', ['auth'])] })
-    expect(all.spaces.auth!.at).toEqual([0])
-    expect(all.checkouts[0]!.folder).toBe('.')
+    const all = joinCheckouts({ ...facts(), repositories: [{ name: 'p', key: '.', remotes: [{ host: 'github.com', repo: 'a/b' }], worktrees: [tree('/p', 'feat/auth', { main: true })] }], changes: [change('gh#12', 'feat/auth', ['auth'])] })
+    expect(all).toMatchObject({ checkouts: [], spaces: {}, loose: [] })
   })
 
-  test('by the space of a conversation that works in a linked one; never by one in the project’s own folder', () => {
+  test('a space’s agents: those in its checkout and those filed in it; a checkout is about the space of a conversation in it', () => {
     const sessions = [
       { key: 'a', folders: ['/p/w/'], space: 'auth/login' },
       { key: 'b', folders: ['/p'], space: 'auth' },
       { key: 'c', folders: ['/p/w'], space: null },
       { key: 'd', folders: ['/p'], space: 'auth/login' },
+      { key: 'e', folders: ['/p/other'], space: 'auth/login' },
     ]
-    const all = joinCheckouts(facts({ sessions }, [tree('/p/w', 'agent-1')]))
-    expect(all.spaces).toEqual({ 'auth/login': { at: [0], agents: 3 } })
-    expect(all.checkouts[0]!.agents).toBe(2)
-    expect(all.loose).toEqual([])
+    const all = joinCheckouts(facts({ sessions, owned: [own('auth/login', '/p/w', 'agent-1')] }, [tree('/p/w', 'agent-1'), tree('/p/other', 'o')]))
+    expect(all.spaces).toEqual({ 'auth/login': { at: [0], agents: 4 } })
+    expect(all.checkouts[0]).toMatchObject({ agents: 2, about: [] })
+    expect(all.checkouts[1]).toMatchObject({ agents: 1, about: ['auth/login'] })
   })
 
-  test('one branch held by two spaces is in both, and each says the other', () => {
-    const all = joinCheckouts(facts({ changes: [change('gh#12', 'feat/x', ['billing', 'auth'])] }, [tree('/p/x', 'feat/x')]))
-    expect(Object.keys(all.spaces).sort()).toEqual(['auth', 'billing'])
-    expect(stateWords(all.checkouts[0]!, (key) => key.toUpperCase(), 'auth')).toEqual(['gh#12 open', 'also in BILLING'])
-    expect(all.loose).toEqual([])
+  test('one of the rest is about every space that holds its branch; a space’s own says only the others', () => {
+    const changes = [change('gh#12', 'feat/x', ['billing', 'auth'])]
+    const rest = joinCheckouts(facts({ changes }, [tree('/p/x', 'feat/x')]))
+    expect(rest.spaces).toEqual({})
+    expect(stateWords(rest.checkouts[0]!, (key) => key.toUpperCase())).toEqual(['gh#12 open', 'about AUTH, BILLING'])
+    const mine = joinCheckouts(facts({ changes, owned: [own('auth', '/p/x', 'feat/x')] }, [tree('/p/x', 'feat/x')]))
+    expect(stateWords(mine.checkouts[0]!, (key) => key.toUpperCase())).toEqual(['gh#12 open', 'also about BILLING'])
   })
 
-  test('several repositories: the same branch name is another change in each, and the repository is said', () => {
+  test('one to a repository: the same space in two repositories has two, and the repository is said', () => {
     const repositories = [
-      { name: 'host', remotes: [{ host: 'github.com', repo: 'A/Host' }], worktrees: [tree('/p/host', 'main', { main: true }), tree('/p/w1', 'feat/x')] },
-      { name: 'protocol', remotes: [{ host: 'github.com', repo: 'a/protocol' }], worktrees: [tree('/p/protocol', 'main', { main: true }), tree('/p/w2', 'feat/x')] },
-      { name: 'notes', remotes: [], worktrees: [tree('/p/w3', 'feat/x')] },
+      { name: 'host', key: 'host', remotes: [{ host: 'github.com', repo: 'A/Host' }], worktrees: [tree('/p/host', 'main', { main: true }), tree('/p/host-worktrees/one', 'space/one')] },
+      { name: 'protocol', key: 'protocol', remotes: [{ host: 'github.com', repo: 'a/protocol' }], worktrees: [tree('/p/protocol', 'main', { main: true }), tree('/p/protocol-worktrees/one', 'space/one')] },
+      { name: 'notes', key: null, remotes: [], worktrees: [tree('/p/w3', 'feat/x')] },
     ]
-    const changes = [change('gh:a/host#1', 'feat/x', ['one'], { repo: 'a/host' }), change('gh:a/protocol#2', 'feat/x', ['two'], { repo: 'a/protocol', state: 'merged' })]
-    const all = joinCheckouts({ ...facts(), own: null, repositories, changes })
-    expect(all.spaces.one!.at.map((at) => all.checkouts[at]!.repository)).toEqual(['host'])
-    expect(all.spaces.two!.at.map((at) => all.checkouts[at]!.repository)).toEqual(['protocol'])
+    const changes = [change('gh:a/protocol#2', 'space/one', ['two'], { repo: 'a/protocol', state: 'merged' })]
+    const owned = [own('one', '/p/host-worktrees/one', 'space/one', 'host'), own('one', '/p/protocol-worktrees/one', 'space/one', 'protocol')]
+    const all = joinCheckouts({ ...facts(), own: null, repositories, changes, owned })
+    expect(all.spaces.one!.at.map((at) => [all.checkouts[at]!.repository, all.checkouts[at]!.changes.length])).toEqual([['host', 0], ['protocol', 1]])
     expect(all.loose.map((at) => all.checkouts[at]!.repository)).toEqual(['notes'])
+    /* A row names its repository: the same folder of another one is not it. */
+    expect(joinCheckouts({ ...facts(), own: null, repositories, changes, owned: [own('one', '/p/host-worktrees/one', 'space/one', 'protocol')] }).spaces.one!.at).toHaveLength(1)
+  })
+
+  test('its folder is not listed any more: it is said as gone; on another branch: that it is not on its own', () => {
+    const all = joinCheckouts(facts({ owned: [own('auth', '/p-worktrees/auth', 'space/auth'), own('billing', '/p-worktrees/billing', 'space/billing')] }, [tree('/p-worktrees/billing', 'other')]))
+    expect(all.checkouts.map(({ space, gone, madeOn }) => ({ space, gone, madeOn }))).toEqual([{ space: 'billing', gone: false, madeOn: 'space/billing' }, { space: 'auth', gone: true, madeOn: null }])
+    expect(spaceLine(all, 'auth')).toBe('space/auth · folder gone')
+    expect(spaceLine(all, 'billing')).toBe('other · not its branch')
+    expect(spaceDetails(all, 'billing', asIs)).toEqual(['other · /p-worktrees/billing · not on its branch space/billing'])
+    /* A repository git said nothing of: not known, which is not gone. */
+    expect(joinCheckouts({ ...facts({ owned: [own('auth', '/x', 'b')] }), repositories: [{ name: 'p', key: '.', remotes: [], worktrees: null }] })).toMatchObject({ checkouts: [], unread: 1 })
   })
 
   test('several changes made from one branch: the open one first, then the newest', () => {
     const all = joinCheckouts(facts({ changes: [change('gh#1', 'x', ['a'], { state: 'merged' }), change('gh#3', 'x', [], { state: 'closed' }), change('gh#2', 'x', ['a'])] }, [tree('/p/x', 'x')]))
     expect(all.checkouts[0]!.changes.map(({ ref }) => ref)).toEqual(['gh#2', 'gh#3', 'gh#1'])
-    expect(all.spaces.a!.at).toEqual([0])
+    expect(all.checkouts[0]!.about).toEqual(['a'])
   })
 
   test('a bare repository is no checkout; one git did not say is counted, not taken for none', () => {
-    const all = joinCheckouts({ ...facts(), repositories: [{ name: 'x', remotes: [], worktrees: [tree('/x.git', null, { bare: true, main: true })] }, { name: 'y', remotes: [], worktrees: null }] })
+    const all = joinCheckouts({ ...facts(), repositories: [{ name: 'x', key: null, remotes: [], worktrees: [tree('/x.git', null, { bare: true, main: true })] }, { name: 'y', key: null, remotes: [], worktrees: null }] })
     expect(all).toMatchObject({ checkouts: [], loose: [], unread: 1 })
   })
 
@@ -121,42 +138,55 @@ describe('joined', () => {
 describe('in words', () => {
   const all = joinCheckouts(
     facts(
-      { changes: [change('gh#12', 'feat/auth', ['auth']), change('gh#14', 'l1', ['auth/login'], { state: 'merged' }), change('gh#15', 'l2', ['auth/login'])], sessions: [{ key: 's', folders: ['/p/l1'], space: 'auth/login' }] },
+      {
+        owned: [own('auth', '/p/a', 'feat/auth'), own('auth/login', '/p/l1', 'l1'), own('auth/copy', '/p/l2', 'l2')],
+        changes: [change('gh#12', 'feat/auth', ['auth']), change('gh#14', 'l1', ['auth/login'], { state: 'merged' }), change('gh#15', 'l2', ['auth/copy'])],
+        sessions: [{ key: 's', folders: ['/p/l1'], space: 'auth/login' }],
+      },
       [tree('/p/a', 'feat/auth'), tree('/p/l1', 'l1', { locked: 'on a disk' }), tree('/p/l2', 'l2', { gone: true }), tree('/x/d', null), tree('/p/e', 'e', { locked: '' })],
     ),
   )
 
-  test('a row: its one checkout, or how many; a closed branch, what is in it', () => {
+  test('a row: its own checkout; a closed branch, how many are in it', () => {
     const under = checkoutsUnder(all)
     expect(spaceLine(all, 'auth')).toBe('feat/auth · gh#12 open')
-    expect(spaceLine(all, 'auth/login')).toBe('2 checkouts · 1 agent')
+    expect(spaceLine(all, 'auth/login')).toBe('l1 · gh#14 merged · 1 agent')
     expect(rowLine(all, under, 'auth', false)).toBe('feat/auth · gh#12 open')
-    expect(rowLine({ ...all, spaces: { 'auth/login': all.spaces['auth/login']! } }, under, 'auth', false)).toBe('2 checkouts inside')
-    expect(rowLine({ ...all, spaces: { 'auth/login': all.spaces['auth/login']! } }, under, 'auth', true)).toBeNull()
+    const inside = { ...all, spaces: { 'auth/login': all.spaces['auth/login']!, 'auth/copy': all.spaces['auth/copy']! } }
+    expect(rowLine(inside, under, 'auth', false)).toBe('2 checkouts inside')
+    expect(rowLine(inside, under, 'auth', true)).toBeNull()
     expect(rowLine(all, under, 'billing', false)).toBeNull()
     expect(spaceLine(all, 'constructor')).toBeNull()
-    expect(joinCheckouts(facts({ changes: [change('gh#1', 'x', ['constructor'])] }, [tree('/p/x', 'x')])).spaces.constructor).toEqual({ at: [0], agents: 0 } as never)
+    expect(joinCheckouts(facts({ owned: [own('constructor', '/p/x', 'x')] }, [tree('/p/x', 'x')])).spaces.constructor).toEqual({ at: [0], agents: 0 } as never)
   })
 
   test('each one, whole', () => {
-    expect(spaceDetails(all, 'auth/login', asIs)).toEqual(['l1 · l1 · gh#14 merged · locked: on a disk · 1 agent in it', 'l2 · l2 · gh#15 open · its folder is not there'])
+    expect(spaceDetails(all, 'auth/login', asIs)).toEqual(['l1 · l1 · gh#14 merged · locked: on a disk · 1 agent in it'])
+    expect(spaceDetails(all, 'auth/copy', asIs)).toEqual(['l2 · l2 · gh#15 open · its folder is not there'])
     expect(all.loose.map((at) => checkoutWords(all.checkouts[at]!, asIs))).toEqual(['no branch (at abcdef0) · /x/d · outside the project', 'e · e · locked'])
   })
 
   test('what a repository says is one line of text: nothing that ends a line, turns the writing round or is not seen', () => {
     expect(plain('a\u202eb\nc\u0000d\u200be\u2066f')).toBe('a\ufffdb\ufffdc\ufffdd\ufffde\ufffdf')
     expect(plain('x'.repeat(500))).toHaveLength(200)
-    const odd = joinCheckouts(facts({}, [tree('/p/<b>x</b>\nNot in a space (0)', '<img src=x>\u202egnp', { locked: 'why\nnot' })]))
-    expect(odd.checkouts[0]).toMatchObject({ folder: '<b>x</b>\ufffdNot in a space (0)', branch: '<img src=x>\ufffdgnp', locked: 'why\ufffdnot' })
+    const odd = joinCheckouts(facts({}, [tree('/p/<b>x</b>\nOther checkouts (0)', '<img src=x>\u202egnp', { locked: 'why\nnot' })]))
+    expect(odd.checkouts[0]).toMatchObject({ folder: '<b>x</b>\ufffdOther checkouts (0)', branch: '<img src=x>\ufffdgnp', locked: 'why\ufffdnot' })
   })
 
   test('for an agent: quoted, and the place stays the space', () => {
     const said = checkoutsSaid(all, 'auth/login', asIs)
     expect(said).toContain('- branch "l1" in "l1"; "gh#14" merged; locked; 1 agent in it')
+    expect(said).toStartWith('This space’s own git checkout, as it is now:')
     expect(said).not.toContain('on a disk')
-    expect(said).toContain('2 other checkouts of this project are in no space.')
+    expect(said).not.toContain('seem to be work of this space')
+    expect(said).toContain('2 other checkouts of this project are no space’s own.')
     expect(checkoutsSaid(all, null, asIs)).toContain('3 checkouts')
-    expect(checkoutsSaid(all, 'billing', asIs)).toContain('no git checkout known here')
+    expect(checkoutsSaid(all, 'billing', asIs)).toContain('no git checkout of its own')
+    /* One somebody made, on the branch of this space's change: said, and not as its own. */
+    const about = checkoutsSaid(joinCheckouts(facts({ changes: [change('gh#1', 'x', ['auth'])] }, [tree('/p/x', 'x'), tree('/p/y', 'y')])), 'auth', asIs)
+    expect(about).toContain('This space has no git checkout of its own.\nOther checkouts that seem to be work of this space')
+    expect(about).toContain('- branch "x" in "x"; "gh#1" open; about auth')
+    expect(about).toContain('1 other checkout of this project is no space’s own.')
     expect(checkoutsSaid({ checkouts: [], spaces: {}, loose: [], unread: 0 }, 'auth', asIs)).toBe('')
     expect(checkoutsSaid({ checkouts: [], spaces: {}, loose: [], unread: 1 }, 'auth', asIs)).toContain('did not say in time')
   })
@@ -200,6 +230,7 @@ function desk(at: ReturnType<typeof project>, more: Partial<CheckoutDeps> = {}) 
   const deps: CheckoutDeps = {
     db: at.db,
     worktrees: new Worktrees(),
+    owned: () => [{ space: `auth/${at.part}`, repository: '.', folder: join(at.dir, '.claude/worktrees/one'), branch: 'feat/login' }],
     trackers: { rowsHeld: () => [row(12, 'feat/login'), row(13, 'nowhere'), row(14, 'feat/login', { kind: 'issue' })], spelled: (_root, ref) => (read.push(ref), ref) },
     run: spawnRunner,
     sessions: async () => [],
@@ -209,7 +240,7 @@ function desk(at: ReturnType<typeof project>, more: Partial<CheckoutDeps> = {}) 
 }
 
 describe('answered', () => {
-  test('the sub-space that holds the change has the checkout; the one nobody holds is in none', async () => {
+  test('the sub-space it was made for has it; the others are no space’s own', async () => {
     const at = project()
     const all = await desk(at).desk.of(at.project)
     const mine = all!.checkouts.findIndex((one) => one.branch === 'feat/login')
@@ -238,7 +269,7 @@ describe('answered', () => {
     const at = project()
     const { desk: ask, read } = desk(at, {})
     const none = desk(at, { trackers: { rowsHeld: () => [row(12, 'another')], spelled: () => { throw new Error('read') } } })
-    expect((await none.desk.of(at.project))?.loose).toHaveLength(2)
+    expect((await none.desk.of(at.project))?.checkouts).toHaveLength(2)
     await ask.of(at.project)
     expect(read.length).toBeGreaterThan(0)
   })
@@ -340,13 +371,13 @@ describe('my_place', () => {
     } as Door
   }
 
-  test('says the checkouts of the conversation’s space, by its names, and how many are in none', async () => {
+  test('says the own checkout of the conversation’s space, and how many others there are', async () => {
     const at = project()
     const { desk: ask } = desk(at)
     const said = await call('my_place', {}, doorOf(at, (project) => ask.of(project), ['auth', at.part]))
     expect(said.failed).toBe(false)
     expect(said.text).toContain('- branch "feat/login" in ".claude/worktrees/one"; "gh#12" open')
-    expect(said.text).toContain('1 other checkout of this project is in no space.')
+    expect(said.text).toContain('1 other checkout of this project is no space’s own.')
   })
 
   test('and answers as before where there is nothing to say, or it could not be worked out', async () => {

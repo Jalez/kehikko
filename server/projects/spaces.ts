@@ -6,6 +6,7 @@ import { LIMITS, nodeAt, spaceIdFor, spaceTreeSchema, type SpaceNode } from 'keh
 import { createEpic, deleteEpic, editParts, listEpics, retitleEpic, type EpicSummary } from './holdings.ts'
 import { epicsDir, hostPath } from '../base/hostData.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID } from '../base/projectRoot.ts'
+import { spaceChanged, type SpaceChange } from './spaceChanges.ts'
 
 /**
  * A project's spaces: one tree, to any depth, in place of the two fixed levels epic → parts.
@@ -368,7 +369,7 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit): Sp
       setChildren(tree, from, source.filter((one) => one !== node))
       const next = placed(childrenAt(tree, to)!, node, after)
       if (!next) return refused('no-such-space', `There is no space ${after} there to put it after.`)
-      return save(setChildren(tree, to, next), [...to, id])
+      return told(root, save(setChildren(tree, to, next), [...to, id]), { moved: { from: path, to: [...to, id] } })
     }
     if (after === id) return { outcome: 'unchanged', why: '', path, tree: now() }
     if (path.length === 2) {
@@ -404,7 +405,13 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit): Sp
   }
   const from = path.slice(0, -1)
   const list = childrenAt(tree, from) ?? []
-  return { ...save(setChildren(tree, from, list.filter((one) => one.id !== path[path.length - 1])), null), path: null }
+  return { ...told(root, save(setChildren(tree, from, list.filter((one) => one.id !== path[path.length - 1])), null), { removed: path }), path: null }
+}
+
+/** An edit that was written, said to what keeps something of a space by its path. */
+function told(root: string, done: SpaceEdited, change: SpaceChange): SpaceEdited {
+  if (done.outcome === 'changed') spaceChanged(root, change)
+  return done
 }
 
 const depthOf = (node: SpaceNode): number => 1 + Math.max(0, ...node.children.map(depthOf))
