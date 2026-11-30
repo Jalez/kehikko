@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button.tsx'
 import {
   DropdownMenu,
-  DropdownMenuCheck,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -20,7 +19,7 @@ import { usePickerSort, useVisits } from '@/host/pickerStore.ts'
 import { ActivityDot } from './Activity.tsx'
 import { Hint } from './Hint.tsx'
 import { SortSwitch } from './SortSwitch.tsx'
-import { AddItem, armedSelect, Remove, renameKey, RowButton } from './Menu.tsx'
+import { AddItem, armedSelect, CurrentAction, CurrentPlace, CurrentRemove, NoOthers, Remove, renameKey, RowButton } from './Menu.tsx'
 
 /**
  * The kehikko: which one this is, which others there are, and what you can do
@@ -31,7 +30,9 @@ import { AddItem, armedSelect, Remove, renameKey, RowButton } from './Menu.tsx'
  * controls of its own — a name field, a chevron, a `+` and a bin. Now it is
  * the row grammar in `Menu.tsx`: removed by the X in two presses, made by "new
  * kehikko" at the end. The remove is flat rather than gone when this is the
- * only kehikko, because the server refuses that.
+ * only kehikko, because the server refuses that. The open one is not a row of
+ * the list: it stands apart at the top, with the same gear and X
+ * (`CurrentPlace`), and F2 anywhere but on another row is its settings.
  *
  * Each row's gear (or F2 on the row) opens THAT kehikko's settings — its name,
  * its skills, its primary agent (`KehikkoSettings.tsx`). The person's words:
@@ -71,6 +72,40 @@ export function Canvases({
   const sort = usePickerSort('kehikot')
   const visits = useVisits()
   const listed = ordered(canvases, sort, (one) => one.name, (one) => (one.key === undefined || one.project === null ? undefined : visits.kehikot[kehikkoVisitKey(one.project, one.key)]))
+  const others = listed.filter((one) => one.id !== open?.id)
+  const removal = (canvas: Canvas): Parameters<typeof Remove>[0] => ({
+    armed: arming === canvas.id,
+    label: `remove ${canvas.name}`,
+    question: 'remove it?',
+    disabled: alone,
+    why: alone ? 'the only kehikko cannot be removed' : 'remove — the modules on it keep running',
+    onArm: () => setArming(canvas.id),
+    onConfirm: () => {
+      setArming(null)
+      onDelete(canvas.id)
+    },
+  })
+  /* How much is on it: how a person tells two kehikot apart when they gave
+     both the same forgettable name. */
+  const size = (canvas: Canvas) => <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">{canvas.placements.length}</span>
+  const activity = (canvas: Canvas) => (
+    <>
+      {canvas.key !== undefined && marks.get(canvas.key) ? (
+        <ActivityDot state={marks.get(canvas.key)!} what={canvas.name} />
+      ) : null}
+      {canvas.key !== undefined && (counts.get(canvas.key) ?? 0) > 0 ? (
+        <Hint label={`${counts.get(canvas.key)} ${counts.get(canvas.key) === 1 ? 'needs' : 'need'} you`}>
+          <span
+            className="text-amber-600 dark:text-amber-400 shrink-0 text-[11px] tabular-nums"
+            data-attention-count={counts.get(canvas.key)}
+          >
+            <span className="sr-only">, {counts.get(canvas.key) === 1 ? '1 needs' : `${counts.get(canvas.key)} need`} you</span>
+            <span aria-hidden>{counts.get(canvas.key)}</span>
+          </span>
+        </Hint>
+      ) : null}
+    </>
+  )
   const settings = (id: number) => {
     setShown(false)
     /* After the menu has closed and given focus back, so the window takes it. */
@@ -104,50 +139,55 @@ export function Canvases({
         onCloseAutoFocus={() => {
           setArming(null)
         }}
+        /* F2 with no other kehikko's row under the keyboard is the open one's. */
+        onKeyDown={(event) => {
+          if (open && !event.defaultPrevented) renameKey(() => settings(open.id))(event)
+        }}
       >
-        <DropdownMenuLabel>kehikot</DropdownMenuLabel>
-        <SortSwitch picker="kehikot" label="kehikot" />
-        {listed.map((canvas) => (
+        {open ? (
+          <CurrentPlace
+            label="Current kehikko"
+            name={open.name}
+            said={open.name}
+            marks={
+              <>
+                {activity(open)}
+                {size(open)}
+              </>
+            }
+            actions={
+              <>
+                <CurrentAction label={`settings for ${open.name}`} title="kehikko settings (F2)" onPress={() => settings(open.id)} data-kehikko-settings-row={open.id}>
+                  <Settings className="size-3" />
+                </CurrentAction>
+                <CurrentRemove {...removal(open)} />
+              </>
+            }
+          />
+        ) : null}
+        {open && others.length === 0 ? (
+          <NoOthers>No other kehikot.</NoOthers>
+        ) : (
+          /* One line, which is the height the block above took. */
+          <div className="flex items-center">
+            <DropdownMenuLabel className="shrink-0">{open ? 'Other kehikot' : 'kehikot'}</DropdownMenuLabel>
+            <div className="min-w-0 flex-1 pt-1">
+              <SortSwitch picker="kehikot" label="kehikot" />
+            </div>
+          </div>
+        )}
+        {others.map((canvas) => (
           <DropdownMenuItem
             key={canvas.id}
             onSelect={armedSelect(arming === canvas.id, () => setArming(null), () => onOpen(canvas.id))}
             onKeyDown={renameKey(() => settings(canvas.id))}
             className="group/row"
           >
-            <DropdownMenuCheck checked={canvas.id === open?.id} />
             <span className="min-w-0 flex-1 truncate">{canvas.name}</span>
-            {canvas.key !== undefined && marks.get(canvas.key) ? (
-              <ActivityDot state={marks.get(canvas.key)!} what={canvas.name} />
-            ) : null}
-            {canvas.key !== undefined && (counts.get(canvas.key) ?? 0) > 0 ? (
-              <Hint label={`${counts.get(canvas.key)} ${counts.get(canvas.key) === 1 ? 'needs' : 'need'} you`}>
-                <span
-                  className="text-amber-600 dark:text-amber-400 shrink-0 text-[11px] tabular-nums"
-                  data-attention-count={counts.get(canvas.key)}
-                >
-                  <span className="sr-only">, {counts.get(canvas.key) === 1 ? '1 needs' : `${counts.get(canvas.key)} need`} you</span>
-                  <span aria-hidden>{counts.get(canvas.key)}</span>
-                </span>
-              </Hint>
-            ) : null}
+            {activity(canvas)}
             <RowButton label={`settings for ${canvas.name}`} title="kehikko settings (F2)" icon={Settings} onPress={() => settings(canvas.id)} data-kehikko-settings-row={canvas.id} />
-            {/* How much is on it: how a person tells two kehikot apart
-                when they gave both the same forgettable name. */}
-            <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
-              {canvas.placements.length}
-            </span>
-            <Remove
-              armed={arming === canvas.id}
-              label={`remove ${canvas.name}`}
-              question="remove it?"
-              disabled={alone}
-              why={alone ? 'the only kehikko cannot be removed' : 'remove — the modules on it keep running'}
-              onArm={() => setArming(canvas.id)}
-              onConfirm={() => {
-                setArming(null)
-                onDelete(canvas.id)
-              }}
-            />
+            {size(canvas)}
+            <Remove {...removal(canvas)} />
           </DropdownMenuItem>
         ))}
         <AddItem onAdd={onCreate} tour="new-kehikko">
