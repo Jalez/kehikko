@@ -2,8 +2,9 @@ import { checkoutRootOf } from 'kehikot-module-protocol/serve'
 import { readTrackerRef, type TrackerRow } from 'kehikot-module-protocol'
 import type { Database } from 'bun:sqlite'
 import { realpathSync } from 'node:fs'
+import { basename, dirname } from 'node:path'
 
-import { joinCheckouts, type CheckoutChange, type CheckoutRepository, type Checkouts, type CheckoutSession } from '../../src/shared/checkouts.ts'
+import { joinCheckouts, type CheckoutChange, type CheckoutOwned, type CheckoutRepository, type Checkouts, type CheckoutSession } from '../../src/shared/checkouts.ts'
 import { keyOf } from '../../src/shared/spaces.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { projectById, type Project } from '../projects/projects.ts'
@@ -14,13 +15,15 @@ import { refsInEpic } from './reading.ts'
 import { remotesOf, splitRemote } from './sources.ts'
 
 /**
- * Which git checkouts each space of a project has (`src/shared/checkouts.ts`), for the space picker and
- * for `my_place`: `GET /host/checkouts?project=<id>`. Asked each time and kept nowhere.
+ * The git checkout each space of a project has for its own, and the project's other ones
+ * (`src/shared/checkouts.ts`), for the space picker and for `my_place`: `GET /host/checkouts?project=<id>`.
+ * Asked each time and kept nowhere.
  *
- * It starts no read of a tracker and writes nothing: the changes are those the last reading holds, the
- * checkouts what git lists (`server/git/worktrees.ts`), and the conversations what their modules say of
- * them. Every one of the three may be missing, and then says less; the answer waits for git at most
- * `GIT_MS` and for the modules at most `SESSIONS_MS`.
+ * It starts no read of a tracker and writes nothing: whose a checkout is, is what this host made it for
+ * (`owned`), the changes are those the last reading holds, the checkouts what git lists
+ * (`server/git/worktrees.ts`), and the conversations what their modules say of them. Every one of them may be
+ * missing, and then says less; the answer waits for git at most `GIT_MS` and for the modules at most
+ * `SESSIONS_MS`.
  */
 export const CHECKOUT_ROUTES = {
   checkouts: { method: 'GET', path: '/host/checkouts' },
@@ -32,6 +35,8 @@ export const SESSIONS_MS = 1_500
 export interface CheckoutDeps {
   db: Database
   worktrees: Pick<Worktrees, 'of'>
+  /** The worktrees this host made for the spaces a project has now. */
+  owned(project: Pick<Project, 'uid' | 'path'>): readonly CheckoutOwned[]
   /** What the trackers' last reading holds, starting none, and one spelling for a ref. */
   trackers: { rowsHeld(root: string): readonly TrackerRow[]; spelled(root: string, ref: string): string }
   /** Runs `git remote -v`, whose answer is kept while the repository's configuration is the same. */
@@ -41,9 +46,11 @@ export interface CheckoutDeps {
   sessionsMs?: number
 }
 
+type Asked = Pick<Project, 'id' | 'uid' | 'path' | 'missing'>
+
 export interface CheckoutDesk extends Desk {
   /** A project's checkouts now; null for one with no repository, where there is nothing to say. */
-  of(project: Pick<Project, 'id' | 'path' | 'missing' | 'baseBranch'>): Promise<Checkouts | null>
+  of(project: Asked): Promise<Checkouts | null>
 }
 
 /** Which spaces hold each ref, by the one spelling: the sub-space that holds it, else the space that names it. */
@@ -89,6 +96,12 @@ function changesOn(root: string, branches: ReadonlySet<string>, trackers: Checko
   }))
 }
 
+/** A repository as a space's worktree names it (`spaceCheckout.ts`): `.` for the project's own folder, else the name of its folder in it. */
+function keyIn(root: string, common: string): string | null {
+  const main = dirname(common)
+  return main === root ? '.' : dirname(main) === root ? basename(main) : null
+}
+
 const realOf = (path: string): string => {
   try {
     return realpathSync(path)
@@ -101,7 +114,7 @@ export function checkoutDesk(deps: CheckoutDeps): CheckoutDesk {
   const soon = <T>(asked: Promise<T>, otherwise: T): Promise<T> =>
     Promise.race([asked.catch(() => otherwise), new Promise<T>((done) => void setTimeout(() => done(otherwise), deps.sessionsMs ?? SESSIONS_MS).unref?.())])
 
-  async function of(project: Pick<Project, 'id' | 'path' | 'missing' | 'baseBranch'>): Promise<Checkouts | null> {
+  async function of(project: Asked): Promise<Checkouts | null> {
     if (project.missing) return null
     const root = realOf(project.path)
     const listed = await deps.worktrees.of(root)
@@ -114,7 +127,7 @@ export function checkoutDesk(deps: CheckoutDeps): CheckoutDesk {
       Promise.all(
         listed.map(async ({ repository, worktrees }): Promise<CheckoutRepository> => {
           const remotes = worktrees === null ? [] : await remotesOf(repository.folder, deps.run).catch(() => [])
-          return { name: repository.name, remotes: distinct(remotes.flatMap((url) => splitRemote(url) ?? [])), worktrees }
+          return { name: repository.name, key: keyIn(root, repository.common), remotes: distinct(remotes.flatMap((url) => splitRemote(url) ?? [])), worktrees }
         }),
       ),
     ])
@@ -122,9 +135,9 @@ export function checkoutDesk(deps: CheckoutDeps): CheckoutDesk {
       project: root,
       own: checkoutRootOf(root)?.root ?? null,
       repositories,
+      owned: deps.owned(project),
       changes: changesOn(project.path, branches, deps.trackers),
       sessions,
-      baseBranch: project.baseBranch,
     })
   }
 

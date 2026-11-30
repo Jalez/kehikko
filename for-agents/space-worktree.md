@@ -1,0 +1,2 @@
+- A space has at most one git worktree of its own for each repository, made by Kehikot beside the repository (`<repository>-worktrees/<space>`); `my_place` says it, then the other checkouts that seem to be your space’s work. Parallel work is a sub-space, never a second worktree of one space.
+- No tool makes one, and nobody names its folder or branch. Never move, rename or delete one by hand.

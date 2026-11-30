@@ -45,7 +45,7 @@ import { SkillsDialog } from './Skills.tsx'
 import { fetchSettings, postSettings, useAgentSettings, type Change } from '@/host/settingsClient.ts'
 import { APP_NAME, APP_REPO, openExternal, releasePage } from '@/host/releaseNotes.ts'
 import { openStorage } from '@/host/openStorage.ts'
-import { STARTS_RULES, STARTS_WORDS, type StartsRule } from '@/shared/serviceCalls.ts'
+import { STARTS_COUNTS, STARTS_MOST, STARTS_MOST_DEFAULT, STARTS_RULES, STARTS_WORDS, startsCountFromInput, type StartsCount, type StartsMost, type StartsRule } from '@/shared/serviceCalls.ts'
 import { TRACKERS_ARE_FOR } from '@/shared/trackerSources.ts'
 import { TRACKER_NEWS_WORDS } from '@/shared/trackerNews.ts'
 import { LIT_ROW, TrackerSourcesSettings, type TrackersDoor } from './TrackerSettings.tsx'
@@ -851,13 +851,17 @@ function Section({ which, answer, onChange }: { which: SectionKey; answer: Setti
         </div>
       ) : null}
       <p className="text-muted-foreground font-mono text-[11px] break-all">{hook.file}</p>
-      {answer.starts ? <AgentStartsRule rule={answer.starts.rule} onChange={(rule) => onChange({ starts: { rule } })} /> : null}
+      {answer.starts ? <AgentStartsRule {...answer.starts} onChange={(starts) => onChange({ starts })} /> : null}
     </>
   )
 }
 
-/** "Agents may start agents": never, or within the limits, which are said (`src/shared/serviceCalls.ts`). The person's alone to change. */
-function AgentStartsRule({ rule, onChange }: { rule: StartsRule; onChange(rule: StartsRule): void }) {
+/**
+ * "Agents may start agents": never, or within the limits, which are said with the person's own numbers
+ * (`src/shared/serviceCalls.ts`). The numbers can be set whichever is chosen: no change of one is a change of
+ * the rule. The person's alone to change.
+ */
+function AgentStartsRule({ rule, most, onChange }: { rule: StartsRule; most?: StartsMost; onChange(starts: { rule: StartsRule } | { most: Partial<StartsMost> }): void }) {
   const name = useId()
   return (
     <>
@@ -872,14 +876,50 @@ function AgentStartsRule({ rule, onChange }: { rule: StartsRule; onChange(rule: 
               key={one}
               className="hover:bg-accent/50 has-[:checked]:border-primary has-[:checked]:bg-accent/60 has-[:focus-visible]:ring-ring/50 flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs leading-snug has-[:focus-visible]:ring-[3px]"
             >
-              <input type="radio" name={name} value={one} className="accent-primary mt-0.5 size-3.5 shrink-0 outline-none" checked={rule === one} onChange={() => onChange(one)} />
-              <span className="min-w-0">{STARTS_WORDS.rules[one]}</span>
+              <input type="radio" name={name} value={one} className="accent-primary mt-0.5 size-3.5 shrink-0 outline-none" checked={rule === one} onChange={() => onChange({ rule: one })} />
+              <span className="min-w-0">{STARTS_WORDS.rules[one](most ?? STARTS_MOST_DEFAULT)}</span>
             </label>
           ))}
         </div>
       </fieldset>
+      {most ? (
+        <>
+          <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2" data-agent-starts-most>
+            {STARTS_COUNTS.map((which) => (
+              <StartsCountField key={which} which={which} value={most[which]} onChange={(count) => onChange({ most: { [which]: count } })} />
+            ))}
+          </div>
+          <p className="text-muted-foreground text-xs leading-relaxed">{STARTS_WORDS.change}</p>
+        </>
+      ) : null}
       <p className="text-muted-foreground text-xs leading-relaxed">{STARTS_WORDS.press}</p>
     </>
+  )
+}
+
+/** "At most N at work at once", "At most N an hour": the sentence is the field's label. */
+function StartsCountField({ which, value, onChange }: { which: StartsCount; value: number; onChange(count: number): void }) {
+  const id = useId()
+  const words = STARTS_WORDS.counts[which]
+  return (
+    <div className="min-w-0 space-y-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm">
+        <span id={`${id}-before`}>{words.before}</span>
+        <WholeNumber
+          value={value}
+          bounds={STARTS_MOST[which]}
+          read={(text) => startsCountFromInput(which, text)}
+          onChange={onChange}
+          aria-labelledby={`${id}-before ${id}-after`}
+          aria-describedby={`${id}-about`}
+          data-agent-starts-count={which}
+        />
+        <span id={`${id}-after`}>{words.after}</span>
+      </div>
+      <p id={`${id}-about`} className="text-muted-foreground text-xs leading-relaxed">
+        {STARTS_WORDS.countAbout(which)}
+      </p>
+    </div>
   )
 }
 
@@ -1462,18 +1502,47 @@ function Rows({ children }: { children: ReactNode }) {
   return <div className="divide-y rounded-lg border px-4">{children}</div>
 }
 
-/** One setting: its label and one line about it on the left, its switch on the right. */
+/**
+ * A whole number the person types: theirs until Enter or until they leave it, then what `read` makes of it
+ * (inside its bounds); what is no number goes back to what it was.
+ */
+function WholeNumber({
+  value,
+  bounds,
+  read,
+  onChange,
+  ...rest
+}: { value: number; bounds: { min: number; max: number }; read(text: string): number | null; onChange(next: number): void } & Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'min' | 'max'>) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+  const commit = () => {
+    const next = read(text)
+    if (next === null) return setText(String(value))
+    setText(String(next))
+    if (next !== value) onChange(next)
+  }
+  return (
+    <Input
+      {...rest}
+      type="number"
+      inputMode="numeric"
+      min={bounds.min}
+      max={bounds.max}
+      step={1}
+      value={text}
+      className="h-8 w-16 text-right tabular-nums"
+      onChange={(event) => setText(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') commit()
+      }}
+    />
+  )
+}
+
 /** Kehikot's share of the GitHub limit, in whole percent; the control a "Change limit" button opens Settings at. */
 function GithubShareRow({ percent, onChange }: { percent: number; onChange(share: number): void }) {
   const id = useId()
-  const [text, setText] = useState(String(percent))
-  useEffect(() => setText(String(percent)), [percent])
-  const commit = () => {
-    const next = shareFromInput(text)
-    if (next === null) return setText(String(percent))
-    setText(String(next))
-    if (next !== percent) onChange(next)
-  }
   return (
     <div
       {...{ [TARGET_ATTR]: GITHUB_SHARE_TARGET }}
@@ -1488,28 +1557,14 @@ function GithubShareRow({ percent, onChange }: { percent: number; onChange(share
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        <Input
-          id={id}
-          type="number"
-          inputMode="numeric"
-          min={SHARE_PERCENT.min}
-          max={SHARE_PERCENT.max}
-          step={1}
-          value={text}
-          aria-describedby={`${id}-about`}
-          className="h-8 w-16 text-right tabular-nums"
-          onChange={(event) => setText(event.target.value)}
-          onBlur={commit}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') commit()
-          }}
-        />
+        <WholeNumber id={id} value={percent} bounds={SHARE_PERCENT} read={shareFromInput} onChange={onChange} aria-describedby={`${id}-about`} />
         <span className="text-muted-foreground text-xs">%</span>
       </div>
     </div>
   )
 }
 
+/** One setting: its label and one line about it on the left, its switch on the right. */
 function SettingRow({
   label,
   description,

@@ -6,7 +6,8 @@
  *
  * - The list opens at once with git's answer held back, and no row moves when it comes: not at any width
  *   from 200 to 900 pixels, nor in a low window.
- * - Each space says its checkouts; the rest is one line at the foot, opened with the keyboard.
+ * - Each space says its own checkout, made here through the page's route; the other ones are one line at the
+ *   foot, opened with the keyboard.
  * - Nothing spills out of the list sideways, whatever a branch is called, and nothing in it is a link.
  *
  * `SHOTS=<folder>` keeps pictures; `KEEP_SHOTS=1` then fails the run on purpose once all is well, since
@@ -65,7 +66,7 @@ const PAGE = await bootHost('kehikko-space-checkouts', {
       JSON.stringify({
         version: 1, at, fullAt: at, asked: [], detailed: [], agentAsked: [], agentDetailed: [], notFound: [],
         sources: [],
-        rows: [change(12, 'feat/login', 'open'), change(13, 'feat/login-errors', 'merged'), change(14, LONG, 'open'), change(15, 'feat/results', 'open')],
+        rows: [change(12, 'feat/login', 'open'), change(13, 'feat/login-errors', 'merged'), change(14, LONG, 'open'), change(15, 'space/results', 'open')],
       }),
     )
   },
@@ -88,6 +89,11 @@ const hold = (slug, change) => {
 }
 hold('methods', (epic) => ({ ...epic, refs: ['gh#14'], partRefs: { [login[1]]: ['gh#12', 'gh#13'] } }))
 hold('results', (epic) => ({ ...epic, refs: ['gh#15'] }))
+/* Their own, as the page has them made: one each, beside the repository. */
+for (const space of [['methods'], login, ['results']]) {
+  const { result } = await send('POST', '/host/spaces/checkout', { project: project.id, space })
+  expect(result.outcome === 'made' && result.checkout.folder === join(scratch.root, 'project-a-worktrees', space.join('--')), `a worktree of ${space.join('/')} is made beside the repository (${JSON.stringify(result)})`)
+}
 /* Reads by itself: a git write by the host would show as a changed file of the repository. */
 const stamp = () => git(join(scratch.root, 'project-a'), 'worktree', 'list', '--porcelain') + git(join(scratch.root, 'project-a'), 'for-each-ref')
 const before = stamp()
@@ -191,9 +197,9 @@ async function drive(kind) {
   await openList()
   await page.locator('[data-space-row="methods"] [data-space-chevron]').click()
   const line = async (key) => ((await page.locator(`[data-space-row="${key}"] [data-space-checkouts]`).count()) ? page.locator(`[data-space-row="${key}"] [data-space-checkouts]`).innerText() : null)
-  expect((await line(login.join('/'))) === '2 checkouts', `${kind}: a space with two says so (${await line(login.join('/'))})`)
-  expect((await line('results')) === 'feat/results · gh#15 open', `${kind}: a space with one says its branch and its change (${await line('results')})`)
-  expect((await line('methods'))?.startsWith('feat/a-name') === true, `${kind}: and a long one is there, cut to its room`)
+  expect((await line(login.join('/'))) === `space/${login.join('--')}`, `${kind}: a sub-space says its own, and not those on its changes’ branches (${await line(login.join('/'))})`)
+  expect((await line('results')) === 'space/results · gh#15 open', `${kind}: a space says its branch and its change (${await line('results')})`)
+  expect((await line('methods')) === 'space/methods', `${kind}: and one says its own though a change it holds is checked out elsewhere (${await line('methods')})`)
   expect((await line(`methods/${'copy-review'}`)) === null, `${kind}: a space with none says nothing`)
   await page.locator(`[data-space-row="${login.join('/')}"]`).hover()
   await shot('rows')
@@ -216,7 +222,7 @@ async function drive(kind) {
   const list = page.locator('#loose-checkouts')
   await list.waitFor({ timeout: CEILING })
   const text = await list.innerText()
-  expect((await page.locator('[data-loose-checkouts] button').innerText()).includes('Not in a space (14)'), `${kind}: fourteen are in no space (${await page.locator('[data-loose-checkouts] button').innerText()})`)
+  expect((await page.locator('[data-loose-checkouts] button').innerText()).includes('Other checkouts (18)'), `${kind}: eighteen are no space’s own (${await page.locator('[data-loose-checkouts] button').innerText()})`)
   expect(text.includes(HOSTILE) && text.includes('locked: kept for a review') && text.includes('outside the project') && text.includes('no branch (at '), `${kind}: each in words, a branch called markup as it is spelled`)
   expect((await page.locator('[data-loose-checkouts] a, [data-loose-checkouts] b, [data-space-checkouts] b').count()) === 0, `${kind}: nothing in it is markup or a link`)
   const fits = await page.evaluate(() => {

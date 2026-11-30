@@ -614,13 +614,27 @@
   (`epicPartsOf`).
 - Kehikkos are per project as before and work in every space at any depth.
 - Person-facing text says "space", never "epic" or "part"; wire names stay.
-- A space's git checkouts (0, 1 or several) are DERIVED at each ask, in the space picker and `my_place`:
-  `git worktree list` (`server/git/worktrees.ts`), the branch of the changes the space holds in the trackers'
-  last reading, and the folders the modules say their live conversations work in, joined in
-  `src/shared/checkouts.ts` (`GET /host/checkouts`). Nothing of it is stored, no git write, no read of a
-  tracker; nothing here makes, removes or opens one. The list never waits for git, and no row moves when the
-  answer comes (a line inside the row's height, the rest under everything). A repository's text goes through
-  `plain` and is drawn as text. `projectPath` never follows a checkout.
+- A space IS its worktree: at most ONE for each repository, made by this host when work starts in the space and
+  never before (a second piece of work is a sub-space). `SpaceCheckouts.spaceCheckout` (`server/projects/spaceCheckout.ts`)
+  is the ONE place that makes one; nothing in this host removes one. `POST /host/spaces/checkout` is `pageOnly` and
+  takes no folder, branch or commit; keep its body strict.
+  - Where: `<folder above>/<repository>-worktrees/<space ids joined by -->`, outside every enclosing working tree
+    (`server/git/checkoutPlace.ts`), every step of the way `lstat`ed. Only for the project's own folder and the
+    repositories directly in it, which is what an agent module runs in (protocol `taskFolder`).
+  - `space_checkouts` (`frame.sqlite`) says whose a folder and branch are, nothing else: what state one is in is read
+    from git each time. It follows a space through `spaceChanged` (`server/projects/spaceChanges.ts`): a move rewrites
+    the key, a removal makes it nobody's; no edit of a space touches a folder or renames a branch.
+  - One that is there is kept, changed files and all, only when its folder is on its branch and it and the repository
+    point at each other; anything else is said and nothing is done in it. Never `-f`, never a clean, never a fetch.
+  - Every git there goes through `server/git/ownGit.ts`: never in a folder whose `.git` is missing,
+    `GIT_CEILING_DIRECTORIES`, and no program the repository names (hooks, filters). Add no git beside it.
+- The space picker and `my_place` say each space's own one, and the rest as "Other checkouts"
+  (`src/shared/checkouts.ts`, `GET /host/checkouts`): `git worktree list` (`server/git/worktrees.ts`), what the host
+  made, the branch of the changes a space holds in the trackers' last reading, and the folders the modules say their
+  live conversations work in, joined at each ask; those last two only say what one of the rest is about. No git write,
+  no read of a tracker. The list never waits for git, and no row moves when the answer comes (a line inside the row's
+  height, the rest under everything). A repository's text goes through `plain` and is drawn as text. `projectPath`
+  never follows a checkout, and a `.kehikot` committed in one is never read as a project.
 
 ## The official module list
 
@@ -2004,8 +2018,12 @@
   `pageOnly` as `offer` is. No MCP tool reaches either.
 - **From a module's server**: only for the conversation a place token names; project, place and asker are that
   conversation's. No dialog; limits (`START_LIMITS`) counted per PROJECT from `agent_starts` rows, so a restart forgets
-  none: depth 1, 4 at work, 12 an hour, the same title and brief once in ten minutes, and the person's rule
-  (Settings › Conversations, `startsRule.ts`; an unreadable row is Never). A place token is a pointer, not a
+  none: depth 1, the same title and brief once in ten minutes, and the person's rule and two numbers (Settings ›
+  Conversations, `startsRule.ts`: at work at once, 1 to 10, 4; an hour, 1 to 60, 12; for this computer). An unreadable
+  rule is Never, an unreadable number its default, and they are two rows: no change of a number touches the rule. The
+  numbers are read inside the claim, so a change holds from the next start and ends none at work. Only `POST
+  /host/settings` (`pageOnly`) writes them; no MCP tool may. Words that say a limit are handed the number
+  (`START_SAYS.running(most)`, `STARTS_WORDS.rules`), never a constant. A place token is a pointer, not a
   credential: any module a conversation called holds it, which is why no limit is per conversation or module.
 - `agent_starts` (`frame.sqlite`) keeps what was started, by whom, with which agent and what became of the START.
   Whether one works now is asked of its module each time (`atWork.ts`), never stored; not known counts as at work.

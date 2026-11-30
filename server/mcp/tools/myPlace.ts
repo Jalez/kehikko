@@ -23,9 +23,10 @@ export const myPlaceTool = doorTool({
       + 'they switch spaces while several conversations work. A conversation started from a place in Kehikot is '
       + 'recorded there; one that is not recorded says so, and is recorded with set_my_place (or by the person, '
       + 'from the ask this puts in their Inbox). Says the project’s base branch, the one to start work from and '
-      + 'pull updates from, when it has one, and the git checkouts of that space as git, the trackers’ last reading '
-      + 'and the live conversations say them now (branch, folder, its change, agents in it; a space may have none or '
-      + 'several, and the place stays the space). Also says what the person is looking at now, labelled as that, and '
+      + 'pull updates from, when it has one, and that space’s own git checkout as it is now (branch, folder, its '
+      + 'change, agents in it; a space has at most one in a repository, or none, and the place stays the space) with '
+      + 'the other checkouts that seem to be its work, as git, the trackers’ last reading and the live conversations '
+      + 'say. Also says what the person is looking at now, labelled as that, and '
       + 'the places the person pinned (read-only: jump to one only when they ask; pins are theirs and no tool pins '
       + 'or unpins). Ask this before acting on "the space"; every tool here answers about the recorded place, and '
       + 'says when it fell back to the person’s view.',
@@ -99,7 +100,7 @@ function spaceWords(here: Here): string {
   return path ? `Its space: ${spaceSaid(path)} (${here.space.join('/')}).` : ''
 }
 
-/** The space's git checkouts and how many are in no space. Nothing when they cannot be said: no repository, or git did not answer. */
+/** The space's own git checkout, the others about it, and how many more there are. Nothing when they cannot be said: no repository, or git did not answer. */
 async function checkoutWords(door: Door, here: Here): Promise<string> {
   if (!door.checkouts) return ''
   try {
