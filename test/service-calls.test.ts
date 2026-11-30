@@ -422,12 +422,17 @@ describe('from a page: the person’s press on Start', () => {
   })
 
   test('one that answers after the protocol’s wait is not known to have started', async () => {
-    answers = async () => {
-      await Bun.sleep(3400)
-      return accepted()
-    }
-    expect(await press()).toMatchObject({ phase: 'unknown', why: expect.stringContaining('did not answer in time') })
+    /* Answered here, once the wait is over, and under a name of its own: an answer on a timer came in a
+       later test on a slow machine and took that test's `h-1`. */
+    let late: (answer: Response) => void = () => {}
+    answers = () => new Promise<Response>((done) => (late = done))
+    const said = await press()
+    expect(said).toMatchObject({ phase: 'unknown', why: expect.stringContaining('did not answer in time') })
+    late(Response.json({ outcome: 'started', session: 'h-late', pending: true }))
+    await Bun.sleep(1)
+    expect(calls.state(project.id, said.id)).toMatchObject({ phase: 'unknown' })
   }, 8000)
+
 })
 
 describe('from a server: a conversation’s start', () => {
@@ -512,6 +517,192 @@ describe('from a server: a conversation’s start', () => {
     now += START_LIMITS.hourMs * 3
     expect(await asServer(child, { ...BODY, title: 'x' })).toEqual(declined(START_SAYS.perhapsDepth))
     expect(await asServer(conversation('muchlater'), { ...BODY, title: 'y' })).toMatchObject({ outcome: 'answered' })
+  })
+
+  /*
+   * What may be a conversation that was started, whatever came in which order and whatever the clock said:
+   * never answered as one that was not. Every order here is the test's own; nothing waits.
+   */
+  describe('never a no for one that was started', () => {
+    /** Every conversation's token was issued, and nothing else was heard of it: by hand, at the time it is now. */
+    const issued = (n: string, at = now, over: Partial<Omit<Recorded, 'projectUid'>> = {}): string => {
+      expect(issue(db, token(n), ONE.module, project.uid!, at)).toBe(true)
+      records.set(token(n), { epic: 'methods', parts: ['login'], kehikko: 'wide', conversation: `c-${n}`, ...over })
+      return token(n)
+    }
+    /** What a report started is done: the module's records are read, with nothing to wait for. */
+    const settled = async () => {
+      for (let i = 0; i < 20; i += 1) await Promise.resolve()
+    }
+    const asks = (one: string, title = 'grandchild') => asServer(one, { ...BODY, title })
+
+    test('its token issued in the same millisecond as its start', async () => {
+      const parent = conversation('p')
+      await asServer(parent)
+      expect(await asks(issued('child'))).toEqual(declined(START_SAYS.perhapsDepth))
+    })
+
+    test('the clock set back between its start and its token, before it is reported and after', async () => {
+      const parent = conversation('p')
+      await asServer(parent)
+      now -= 90_000
+      const child = issued('child')
+      expect(await asks(child)).toEqual(declined(START_SAYS.perhapsDepth))
+      report(ONE.module, 'h-1', { outcome: 'failed', why: 'One Code has not taken the task.' })
+      expect(await asks(child)).toEqual(declined(START_SAYS.perhapsDepth))
+      /* The one that asked had its token before it started any, whatever the clock says now. */
+      expect(await asks(parent, 'another')).toMatchObject({ outcome: 'answered' })
+    })
+
+    test('the clock set back before its report: the order of the tokens says what came first', async () => {
+      await asServer(conversation('p'))
+      const child = issued('child', now + 60_000)
+      now -= 60_000
+      report(ONE.module, 'h-1', { outcome: 'failed', why: 'no' })
+      expect(await asks(child)).toEqual(declined(START_SAYS.perhapsDepth))
+    })
+
+    test('reported as failed while it runs on, under an id nobody said: it starts nothing, then or later', async () => {
+      await asServer(conversation('p'))
+      now += 1500
+      const child = issued('child', now, { conversation: 'runs-on' })
+      now += 120_000
+      report(ONE.module, 'h-1', { outcome: 'failed', why: 'One Code has not taken the task. It may be asking you something first.' })
+      expect(await asks(child)).toEqual(declined(START_SAYS.perhapsDepth))
+      now += START_LIMITS.hourMs * 3
+      expect(await asks(child)).toEqual(declined(START_SAYS.perhapsDepth))
+      db.close()
+      db = open(file)
+      boot()
+      expect(await asks(child)).toEqual(declined(START_SAYS.perhapsDepth))
+      /* What was opened after it was said to have failed is not it. */
+      expect(await asks(conversation('after'), 'mine')).toMatchObject({ outcome: 'answered' })
+    })
+
+    test('reported as failed with its id said: that one', async () => {
+      await asServer(conversation('p'))
+      report(ONE.module, 'h-1', { outcome: 'failed', conversation: 'runs-on', why: 'no' })
+      now += 5000
+      expect(await asks(issued('child', now, { conversation: 'runs-on' }))).toEqual(declined(START_SAYS.depth))
+    })
+
+    test('reported as failed while it runs on: it holds its place among the ones at work, until its module says it does not', async () => {
+      writeStartsMost(db, { running: 1 })
+      const parent = conversation('p')
+      await asServer(parent)
+      now += 1500
+      const child = issued('child', now, { conversation: 'runs-on' })
+      working.set(child, 'yes')
+      report(ONE.module, 'h-1', { outcome: 'failed', why: 'One Code has not taken the task.' })
+      expect(await asks(parent, 'second')).toEqual(declined(START_SAYS.running(1)))
+      working.delete(child)
+      expect(await asks(parent, 'second')).toEqual(declined(START_SAYS.running(1)))
+      working.set(child, 'no')
+      expect(await asks(parent, 'second')).toMatchObject({ outcome: 'answered' })
+    })
+
+    test('a start that failed with no conversation begun holds no place and puts no doubt on any other', async () => {
+      writeStartsMost(db, { running: 1 })
+      const parent = conversation('p')
+      await asServer(parent)
+      report(ONE.module, 'h-1', { outcome: 'failed', why: 'One Code is not installed.' })
+      now += 10
+      expect(await asks(conversation('mine'), 'second')).toMatchObject({ outcome: 'answered' })
+      /* Declined at once, and never sent: the same, with a token issued in the same moment. */
+      report(ONE.module, `h-${nextHandle}`, { outcome: 'failed', why: 'no' })
+      answers = () => Response.json({ outcome: 'declined', session: null, why: 'no' })
+      expect(await asks(parent, 'third')).toMatchObject({ answer: { outcome: 'declined' } })
+      wakes = { ok: false, why: 'One is stopped.' }
+      expect(await asks(parent, 'fourth')).toMatchObject({ outcome: 'unavailable' })
+      wakes = { ok: true }
+      answers = accepted
+      expect(await asks(issued('mine-too'), 'fifth')).toMatchObject({ outcome: 'answered' })
+    })
+
+    test('reported under its handle, and another id before it was heard of: its record was read at the report', async () => {
+      await asServer(conversation('p'))
+      const child = issued('child', now, { conversation: 'h-1' })
+      report(ONE.module, 'h-1')
+      await settled()
+      records.set(child, { ...records.get(child)!, conversation: 'its-own-id' })
+      expect(await asks(child)).toEqual(declined(START_SAYS.depth))
+    })
+
+    test('another id by the time its report is read: it may be that one', async () => {
+      await asServer(conversation('p'))
+      const child = issued('child', now, { conversation: 'its-own-id' })
+      report(ONE.module, 'h-1')
+      await settled()
+      expect(await asks(child)).toEqual(declined(START_SAYS.perhapsDepth))
+      now += START_LIMITS.hourMs * 3
+      expect(await asks(child)).toEqual(declined(START_SAYS.perhapsDepth))
+      /* Its module's record names it after all. */
+      records.set(child, { ...records.get(child)!, conversation: 'h-1' })
+      expect(await asks(child)).toEqual(declined(START_SAYS.depth))
+    })
+
+    test('one in doubt is looked for again before another is refused over it', async () => {
+      await asServer(conversation('p'))
+      const child = issued('child', now, { conversation: 'late-id' })
+      const mine = issued('mine')
+      records.delete(child)
+      report(ONE.module, 'h-1', { conversation: 'late-id' })
+      await settled()
+      expect(await asks(mine, 'mine')).toEqual(declined(START_SAYS.perhapsDepth))
+      records.set(child, { epic: 'methods', parts: ['login'], kehikko: 'wide', conversation: 'late-id' })
+      expect(await asks(mine, 'mine')).toMatchObject({ outcome: 'answered' })
+    })
+
+    test('carried on under a new id, and that under a new token: still one that was started', async () => {
+      await asServer(conversation('p'))
+      report(ONE.module, 'h-1', { conversation: 'child' })
+      const child = issued('child', now, { conversation: 'child' })
+      expect(await asks(child)).toEqual(declined(START_SAYS.depth))
+      records.set(child, { ...records.get(child)!, conversation: 'again' })
+      expect(await asks(child)).toEqual(declined(START_SAYS.depth))
+      now += 5000
+      const anew = issued('anew', now, { conversation: 'again' })
+      expect(await asks(anew)).toEqual(declined(START_SAYS.depth))
+      records.set(anew, { ...records.get(anew)!, conversation: 'and-again' })
+      records.set(child, { ...records.get(child)!, conversation: 'elsewhere' })
+      expect(await asks(anew)).toEqual(declined(START_SAYS.depth))
+      expect(await asks(child)).toEqual(declined(START_SAYS.depth))
+    })
+
+    test('a report before the answer, between the answer and the next question, and after the relay gave up', async () => {
+      const parent = conversation('p')
+      answers = async () => {
+        /* Its token and its report, with the answer not given yet. */
+        const child = issued('early', now, { conversation: 'early' })
+        expect(await asks(child, 'x')).toEqual(declined(START_SAYS.perhapsDepth))
+        report(ONE.module, 'h-e', { conversation: 'early' })
+        expect(await asks(child, 'x')).toEqual(declined(START_SAYS.perhapsDepth))
+        return Response.json({ outcome: 'started', session: 'h-e', pending: true })
+      }
+      await asServer(parent)
+      expect(await asks(token('early'))).toEqual(declined(START_SAYS.depth))
+      answers = () => new Response('<html>')
+      now += 10
+      expect(await asks(parent, 'given up')).toMatchObject({ outcome: 'unavailable' })
+      const unsaid = issued('unsaid')
+      report(ONE.module, 'h-unsaid', { conversation: 'c-unsaid' })
+      expect(await asks(unsaid)).toEqual(declined(START_SAYS.perhapsDepth))
+    })
+
+    test('a database from before: what had failed or started there is in doubt for what was issued right after it', async () => {
+      await asServer(conversation('p'))
+      const child = issued('child', now + 1000, { conversation: 'runs-on' })
+      report(ONE.module, 'h-1', { outcome: 'failed', why: 'no' })
+      for (const column of ['tokens_at', 'tokens_said']) db.exec(`alter table agent_starts drop column ${column}`)
+      db.exec('drop table agent_start_names')
+      db.close()
+      db = open(file)
+      boot()
+      now += 5000
+      expect(await asks(child)).toEqual(declined(START_SAYS.perhapsDepth))
+      now += START_LIMITS.hourMs
+      expect(await asks(conversation('muchlater'), 'mine')).toMatchObject({ outcome: 'answered' })
+    })
   })
 
   test('its token is remembered as soon as the host hears from it', async () => {
@@ -656,7 +847,7 @@ describe('what is kept', () => {
     await press({ title: 't', brief: 'a secret of mine' })
     const row = db.query<Record<string, unknown>, []>('select * from agent_starts').get()!
     expect(JSON.stringify(row)).not.toContain('a secret of mine')
-    expect(Object.keys(row).sort()).toEqual(['agent', 'agent_name', 'asker_module', 'asker_session', 'at', 'conversation', 'folder', 'handle', 'id', 'module', 'outcome', 'place', 'project', 'same', 'title', 'token', 'why'])
+    expect(Object.keys(row).sort()).toEqual(['agent', 'agent_name', 'asker_module', 'asker_session', 'at', 'conversation', 'folder', 'handle', 'id', 'module', 'outcome', 'place', 'project', 'same', 'title', 'token', 'tokens_at', 'tokens_said', 'why'])
   })
 })
 
