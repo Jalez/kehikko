@@ -2004,8 +2004,12 @@
   `pageOnly` as `offer` is. No MCP tool reaches either.
 - **From a module's server**: only for the conversation a place token names; project, place and asker are that
   conversation's. No dialog; limits (`START_LIMITS`) counted per PROJECT from `agent_starts` rows, so a restart forgets
-  none: depth 1, 4 at work, 12 an hour, the same title and brief once in ten minutes, and the person's rule
-  (Settings › Conversations, `startsRule.ts`; an unreadable row is Never). A place token is a pointer, not a
+  none: depth 1, the same title and brief once in ten minutes, and the person's rule and two numbers (Settings ›
+  Conversations, `startsRule.ts`: at work at once, 1 to 10, 4; an hour, 1 to 60, 12; for this computer). An unreadable
+  rule is Never, an unreadable number its default, and they are two rows: no change of a number touches the rule. The
+  numbers are read inside the claim, so a change holds from the next start and ends none at work. Only `POST
+  /host/settings` (`pageOnly`) writes them; no MCP tool may. Words that say a limit are handed the number
+  (`START_SAYS.running(most)`, `STARTS_WORDS.rules`), never a constant. A place token is a pointer, not a
   credential: any module a conversation called holds it, which is why no limit is per conversation or module.
 - `agent_starts` (`frame.sqlite`) keeps what was started, by whom, with which agent and what became of the START.
   Whether one works now is asked of its module each time (`atWork.ts`), never stored; not known counts as at work.
