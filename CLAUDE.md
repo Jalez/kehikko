@@ -1344,6 +1344,14 @@
   (one edit per call, whole file kept, no change → no write); the page reaches it
   at `POST /host/trackers` (`PAGE_ONLY`) and agents through `set_tracker_source`.
   Never hand-write the file from another code path.
+- An owner's every repository (`owner/*`, `owner/prefix*`, GitHub only) is one source, kept in
+  `trackers.json` under `owners` (its own key: an older host strips it, and would call the whole
+  file broken over such a `repo` in `sources`), read by search (`githubWide.ts`) and never asked
+  per repository: one probe, one listing when it moved, named refs of many repositories in one
+  query. Which source a row or a ref is read by is `rowKeys` / `refAt` / `holds` in `sources.ts`;
+  never `sourceKey(row)`, which is its repository. A repository that is a source itself, or off,
+  is left out of it (`wide.except`). It is never a default, and unlike a file's other sources it
+  can be turned off as well as removed.
 - `off: true` on a `sources` entry means "do not read this repository even though a
   remote names it"; `sourcesOf` skips it everywhere (remote, entry, named ref).
   Older hosts strip the key and read the repository: additive, not breaking.

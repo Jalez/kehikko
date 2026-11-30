@@ -28,6 +28,8 @@ import {
   ago,
   boardSaid,
   EVERY_CHOICES,
+  isOwnerWide,
+  OWNER_WIDE_COST,
   readSaid,
   rolesOf,
   sourceName,
@@ -335,6 +337,7 @@ function SourceRow({
   onRetry?: () => void
 }) {
   const key = { tracker: s.tracker, host: s.host, repo: s.repo }
+  const wide = isOwnerWide(s.repo)
   return (
     <li className={cn('min-w-0 space-y-1 py-3 text-xs leading-snug', s.off && 'opacity-70')} data-tracker-source={sourceName(s)}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -352,6 +355,16 @@ function SourceRow({
       {s.off ? null : (
         <WithLimitLink text={s.error ?? readSaid(s, now)} className={s.error ? 'text-destructive' : 'text-muted-foreground'} onRetry={onRetry} />
       )}
+      {!s.off && wide ? (
+        <div className="text-muted-foreground leading-relaxed" data-tracker-owner-wide>
+          {OWNER_WIDE_COST} Its items are written gh:owner/repo#12.
+          {s.note ? ` ${s.note}` : ''}
+          <label className="flex items-center gap-1.5 pt-1 text-foreground">
+            <input type="checkbox" checked={s.forks === true} disabled={busy} onChange={(e) => void send({ kind: 'set', ...key, forks: e.target.checked })} />
+            Read its forks too
+          </label>
+        </div>
+      ) : null}
       {!s.off && s.listed ? <ReadsChoice source={s} busy={busy} send={send} /> : null}
       {!s.off && s.boards?.length
         ? s.boards.map((b) => (
@@ -367,7 +380,7 @@ function SourceRow({
           </Button>
         ) : (
           <>
-            {s.default ? null : (
+            {s.default || wide ? null : (
               <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={busy} onClick={() => void send({ kind: 'set', ...key, default: true })}>
                 Make default
               </Button>
@@ -375,11 +388,12 @@ function SourceRow({
             <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={busy} onClick={() => void send({ kind: 'set', ...key, list: !s.listed })}>
               {s.listed ? 'Stop listing recent' : 'List recent'}
             </Button>
-            {s.origin === 'remote' ? (
+            {s.origin === 'remote' || wide ? (
               <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={busy} onClick={() => void send({ kind: 'set', ...key, off: true })}>
                 Turn off
               </Button>
-            ) : (
+            ) : null}
+            {s.origin === 'remote' ? null : (
               <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={busy} onClick={() => void send({ kind: 'remove', ...key })}>
                 Remove
               </Button>
@@ -531,7 +545,7 @@ function AddRow({
         id={id}
         aria-label="A repository link, or owner/repo"
         className="h-8 font-mono text-xs md:text-xs"
-        placeholder="https://github.com/owner/repo, or owner/repo"
+        placeholder="https://github.com/owner/repo, owner/repo or owner/*"
         value={input}
         onChange={(e) => {
           setInput(e.target.value)

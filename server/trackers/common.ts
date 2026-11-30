@@ -74,6 +74,12 @@ export type Read =
        * The source's rows the listing did not reach stay as they were.
        */
       partial?: string
+      /**
+       * Said by a listing that has a limit of its own (an owner-wide one): what it could not hold,
+       * in a sentence kept until the next whole listing, or null when it held everything. Nothing
+       * failed, so unlike `partial` the source has listed.
+       */
+      note?: string | null
     }
   | { ok: false; why: string }
 
@@ -81,6 +87,8 @@ export interface Wanted {
   number: number
   /** Known for GitLab (`#12` vs `!12`); null for GitHub, whose numbers are shared. */
   kind: 'issue' | 'change' | null
+  /** Of an owner-wide source: which of its repositories. */
+  repo?: string
 }
 
 /**

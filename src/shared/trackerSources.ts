@@ -12,6 +12,20 @@ import { readsOf, readsSaid, readsSchema } from './trackerReads.ts'
 
 export const trackerNames = ['github', 'gitlab'] as const
 
+/**
+ * A source that is an owner's every repository (`owner/*`), or every one whose name starts with a
+ * prefix (`owner/prefix*`): the owner and the prefix. Null for one repository.
+ */
+export function ownerWide(repo: string): { owner: string; prefix: string } | null {
+  const m = /^([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)\/([A-Za-z0-9_.-]*)\*$/.exec(repo)
+  return m ? { owner: m[1]!, prefix: m[2]! } : null
+}
+export const isOwnerWide = (repo: string): boolean => ownerWide(repo) !== null
+
+/** What an owner-wide source costs to read, for Settings and an agent. */
+export const OWNER_WIDE_COST =
+  'Read all together: one request to see whether anything changed, and one more when something did, instead of asking each repository.'
+
 export const listedSourceSchema = z.object({
   tracker: z.enum(trackerNames),
   host: z.string(),
@@ -29,6 +43,10 @@ export const listedSourceSchema = z.object({
   boards: z.array(z.object({ board: z.string(), columns: z.array(z.string()) })).optional(),
   /** What its listing reads, as the file says it (Jalez/kehikko#318); absent or null: everything, whole. */
   reads: readsSchema.nullable().optional(),
+  /** On an owner-wide source: whether its forks are read too. */
+  forks: z.boolean().optional(),
+  /** What its last whole listing could not hold, in a sentence (GitHub's search stops at 1000). */
+  note: z.string().nullable().optional(),
 })
 export type ListedSource = z.infer<typeof listedSourceSchema>
 
@@ -124,6 +142,10 @@ export function rolesOf(s: ListedSource): string[] {
   const out: string[] = []
   out.push(s.origin === 'remote' ? `from this project's git remote ${s.remote ?? ''}`.trim() : 'added by you')
   if (s.default) out.push(`the default for ${defaultFor(s.tracker)}`)
+  const wide = ownerWide(s.repo)
+  if (wide) {
+    out.push(`every repository of ${wide.owner}${wide.prefix ? ` named ${wide.prefix}…` : ''} your login can read, without archived ones${s.forks ? '' : ' and forks'}`)
+  }
   out.push(s.listed ? 'recent issues and changes are listed' : 'read only for the refs that name it')
   return out
 }
@@ -172,6 +194,8 @@ export function listingText(listing: TrackerListing, now: number): string {
       `- ${s.tracker} ${sourceName(s)}: ${rolesOf(s).join('; ')}.`
       + (s.off ? '' : ` ${s.error ? `Last read failed — ${s.error}` : `Last read: ${readSaid(s, now)}.`}`)
       + (!s.off && s.listed ? ` Its listing reads ${readsSaid(readsOf(s.reads ?? {}), s.tracker)}.` : '')
+      + (!s.off && isOwnerWide(s.repo) ? ` ${OWNER_WIDE_COST}` : '')
+      + (!s.off && s.note ? ` ${s.note}` : '')
       + (!s.off && s.boards?.length ? ` Boards — ${s.boards.map(boardSaid).join('; ')}.` : ''),
   )
   const schedule = trackerModeSaid(listing.mode ?? trackerModeOf({ every: listing.every }), listing.every)
@@ -196,6 +220,8 @@ export const trackerEditSchema = z.discriminatedUnion('kind', [
     host: z.string().max(253).optional(),
     default: z.boolean().optional(),
     list: z.boolean().optional(),
+    /** For an owner-wide source: forks too. */
+    forks: z.boolean().optional(),
   }),
   z.object({ kind: z.literal('remove'), ...entryKeys }),
   z.object({
@@ -204,6 +230,8 @@ export const trackerEditSchema = z.discriminatedUnion('kind', [
     default: z.boolean().optional(),
     list: z.boolean().optional(),
     off: z.boolean().optional(),
+    /** On an owner-wide source: read its forks too. */
+    forks: z.boolean().optional(),
     /** What its listing reads (Jalez/kehikko#318); null puts it back to everything, whole. */
     reads: readsSchema.nullable().optional(),
   }),

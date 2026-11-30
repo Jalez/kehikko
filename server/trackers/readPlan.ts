@@ -2,8 +2,8 @@ import { readTrackerRef, type TrackerRow } from 'kehikot-module-protocol'
 import type { ListHow, Wanted } from './common.ts'
 import { checking, identity } from './identity.ts'
 import { detailCurrent } from './itemDetail.ts'
-import { sourceFor, sourceKey, type Source } from './sources.ts'
-import { inScope, READS_DEFAULT, readsKey } from '../../src/shared/trackerReads.ts'
+import { listKey, refAt, sourceKey, type Source } from './sources.ts'
+import { inScope, READS_DEFAULT } from '../../src/shared/trackerReads.ts'
 
 /**
  * What a read asks of each tracker, worked out before anything is asked — pure, so each rule can be
@@ -40,13 +40,14 @@ export function planRead(sources: readonly Source[], refs: readonly string[], wh
     plan.set(sourceKey(source), { source, list: whole && source.listed, wanted: new Map() })
   }
   for (const ref of refs) {
-    const source = sourceFor(sources, ref)
+    const found = refAt(sources, ref)
     const name = readTrackerRef(ref)
-    if (!source || !name) continue
-    const id = identity(source, name.kind, name.number)
+    if (!found || !name) continue
+    const { source, at } = found
+    const id = identity(at, name.kind, name.number)
     const entry = plan.get(sourceKey(source))!
     const was = entry.wanted.get(id)
-    entry.wanted.set(id, { number: name.number, kind: name.kind, refs: [...(was?.refs ?? []), ref] })
+    entry.wanted.set(id, { number: name.number, kind: name.kind, refs: [...(was?.refs ?? []), ref], ...(at === source ? {} : { repo: at.repo }) })
   }
   return plan
 }
@@ -73,7 +74,7 @@ export interface ListedBefore {
  */
 export function listHowFor(source: Source, was: ListedBefore | undefined, nowMs: number, by: ReadBy): ListHow {
   const reads = source.reads ?? READS_DEFAULT
-  const same = was?.readsKey === readsKey(source.reads)
+  const same = was?.readsKey === listKey(source)
   const wholeRecently = was?.wholeAt ? nowMs - Date.parse(was.wholeAt) < WHOLE_EVERY_MS : false
   const since = by !== 'press' && reads.since && same && was?.listedAt && wholeRecently
     ? new Date(Date.parse(was.listedAt) - SINCE_OVERLAP_MS).toISOString()
@@ -121,10 +122,11 @@ export function detailFor(
   const needDetail = new Map<string, { source: Source; rows: TrackerRow[] }>()
   for (const ref of detailed) {
     if (!at.refs.includes(ref) && !at.whole) continue
-    const source = sourceFor(at.sources, ref)
+    const found = refAt(at.sources, ref)
     const name = readTrackerRef(ref)
-    if (!source || !name || at.failed(sourceKey(source))) continue
-    const row = at.rows.get(identity(source, name.kind, name.number))
+    if (!found || !name || at.failed(sourceKey(found.source))) continue
+    const { source } = found
+    const row = at.rows.get(identity(found.at, name.kind, name.number))
     if (!row || detailCurrent(row)) continue
     const entry = needDetail.get(sourceKey(source)) ?? { source, rows: [] }
     entry.rows.push(row)

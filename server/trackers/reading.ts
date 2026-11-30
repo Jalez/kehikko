@@ -29,7 +29,7 @@ import { withRoles } from './roles.ts'
 import { withStacks } from './stacks.ts'
 import { fileSchema, VERSION, type Stored, type StoredBoards, type StoredBranches } from './stored.ts'
 import { detailCurrent, detailVersion } from './itemDetail.ts'
-import { EVERY_DEFAULT, listSources, readConfig, remotesNamed, remotesOf, sourceFor, sourceKey, sourcesOf, type Source } from './sources.ts'
+import { EVERY_DEFAULT, listSources, readConfig, remotesNamed, refAt, remotesOf, rowKeys, sourceKey, sourcesOf, type Source } from './sources.ts'
 import { MODE_REFUSED, trackerModeOf, type TrackerListing, type TrackerMode } from '../../src/shared/trackerSources.ts'
 import { hostPath } from '../base/hostData.ts'
 import { writtenReads } from '../../src/shared/trackerReads.ts'
@@ -295,9 +295,10 @@ export function unsettledLines(r: {
   for (const ref of r.refs) {
     const name = readTrackerRef(ref)
     if (!name) continue
-    const source = sourceFor([...r.sources], ref)
-    if (!source) continue
-    const id = identity(source, name.kind, name.number)
+    const found = refAt(r.sources, ref)
+    if (!found) continue
+    const { source } = found
+    const id = identity(found.at, name.kind, name.number)
     const key = sourceKey(source)
     if (rowIds.has(id) || gone.has(id) || r.failed(key)) continue
     const how = r.how(key)
@@ -619,15 +620,18 @@ export class Trackers {
     const stored = new Map(held.stored.sources.map((s) => [sourceKey(s), s]))
     const boards = new Map(held.stored.boards.map((b) => [b.source, b]))
     const counts = new Map<string, { issues: number; changes: number }>()
+    const listed = listSources(config.config, remotes)
+    const keyOf = rowKeys(listed.filter((s) => !s.off))
     for (const row of held.stored.rows) {
-      const key = sourceKey(row)
+      const key = keyOf(row)
+      if (key === null) continue
       const one = counts.get(key) ?? { issues: 0, changes: 0 }
       if (row.kind === 'change') one.changes += 1
       else one.issues += 1
       counts.set(key, one)
     }
     return {
-      sources: listSources(config.config, remotes).map((s) => {
+      sources: listed.map((s) => {
         const was = stored.get(sourceKey(s))
         const n = counts.get(sourceKey(s))
         return {
@@ -645,6 +649,7 @@ export class Trackers {
           changes: was?.at ? (n?.changes ?? 0) : null,
           boards: (boards.get(sourceKey(s))?.boards ?? []).map(({ board, columns }) => ({ board, columns })),
           reads: s.reads ? writtenReads(s.reads) : null,
+          ...(s.wide ? { forks: s.wide.forks, note: was?.note ?? null } : {}),
         }
       }),
       boardsNote: held.stored.boards.find((b) => b.unreadable && stored.has(b.source))?.unreadable ?? null,
@@ -818,7 +823,8 @@ export class Trackers {
       const refs = 'refs' in scope ? scope.refs : epicScopeRefs(root, scope)
       if (refs === null) return { refused: 'There is no epic here under that name.' }
       for (const ref of refs) {
-        const source = sourceFor(sources, ref)
+        const at = refAt(sources, ref)
+        const source = at?.source
         const name = readTrackerRef(ref)
         if (!name) {
           missing.push({ ref, reason: 'no-tracker' })
@@ -834,7 +840,7 @@ export class Trackers {
           }
           continue
         }
-        const found = source ? this.#find(byId, source, name.kind, name.number) : undefined
+        const found = at ? this.#find(byId, at.at, name.kind, name.number) : undefined
         if (found) {
           const asked = { ...found, ref }
           if (detail === 'summary') delete asked.detail
@@ -846,7 +852,7 @@ export class Trackers {
           rows.push(asked)
           continue
         }
-        if (source && notFound.has(identity(source, name.kind, name.number))) {
+        if (at && notFound.has(identity(at.at, name.kind, name.number))) {
           missing.push({ ref, reason: 'not-found' })
           continue
         }
@@ -1150,7 +1156,7 @@ export class Trackers {
       version: VERSION,
       at: now,
       fullAt: whole ? now : held.stored.fullAt,
-      sources: sourcesAfter(sources, held.stored.sources, { errors, listedHow, now }),
+      sources: sourcesAfter(sources, held.stored.sources, { errors, listedHow, now, notes: fetched.notes }),
       rows: keptRows(withBranches(placedOnBoards(withStacks(backLinked(roled)), boards), branches), wantedIds),
       asked: asked.slice(-LIMITS.TRACKER_ROWS),
       detailed: [...detailed].slice(-LIMITS.TRACKER_ROWS),

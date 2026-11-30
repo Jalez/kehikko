@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { LIMITS, TRACKERS, type Tracker } from 'kehikot-module-protocol'
 
 import { readsOf, readsSaid, writtenReads, type ReadsWritten } from '../../src/shared/trackerReads.ts'
-import { trackerModeSaid, type TrackerMode } from '../../src/shared/trackerSources.ts'
+import { isOwnerWide, trackerModeSaid, type TrackerMode } from '../../src/shared/trackerSources.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../base/projectRoot.ts'
 import { configFile, EVERY_DEFAULT, listSources, readConfig, sourceKey, sourceOfRemote, splitRemote, type Listed } from './sources.ts'
 
@@ -26,7 +26,7 @@ import { configFile, EVERY_DEFAULT, listSources, readConfig, sourceKey, sourceOf
  */
 
 export type Edit =
-  | { kind: 'add'; input: string; tracker?: Tracker; host?: string; default?: boolean; list?: boolean }
+  | { kind: 'add'; input: string; tracker?: Tracker; host?: string; default?: boolean; list?: boolean; forks?: boolean }
   | { kind: 'remove'; tracker: Tracker; host: string; repo: string }
   | {
       kind: 'set'
@@ -36,6 +36,8 @@ export type Edit =
       default?: boolean
       list?: boolean
       off?: boolean
+      /** On an owner-wide source: read its forks too. */
+      forks?: boolean
       /** What its listing reads (Jalez/kehikko#318); null: back to the defaults (`READS_DEFAULT`). */
       reads?: ReadsWritten | null
     }
@@ -73,6 +75,18 @@ export function spell(input: string, tracker?: Tracker, host?: string): Spelled 
   if (!text) return { ok: false, why: 'Say which repository: a link like https://github.com/owner/repo, or owner/repo.' }
   const asked = host?.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '') || undefined
   if (asked && !HOST.test(asked)) return { ok: false, why: `${asked} is not a host name.` }
+
+  /* An owner's every repository: owner/*, or owner/prefix*. GitHub's search reads them all at once. */
+  if (text.endsWith('*')) {
+    const wide = text.replace(/^https:\/\/github\.com\//i, '').replace(/^\/+/, '')
+    if (!isOwnerWide(wide) || wide.length > LIMITS.TRACKER_REPO) {
+      return { ok: false, why: 'Every repository of an owner is written owner/*, or owner/prefix* for the ones whose names start the same.' }
+    }
+    if (tracker === 'gitlab') {
+      return { ok: false, why: 'A whole group on GitLab is not read as one source: its group listing does not say who commented or how the pipelines stand, so each project would still be asked. Add its projects.' }
+    }
+    return { ok: true, tracker: 'github', host: asked ?? 'github.com', repo: wide }
+  }
 
   const url = /^(?:https?:\/\/|ssh:\/\/|[A-Za-z0-9_.-]+@[A-Za-z0-9.-]+:)/.test(text)
   if (url) {
@@ -127,8 +141,8 @@ export function nextStep(why: string, tracker: Tracker, host: string): string {
   return why
 }
 
-const ORDER = ['version', 'sources', 'remotes', 'every', 'reading']
-const ENTRY_ORDER = ['tracker', 'host', 'repo', 'default', 'list', 'off', 'reads']
+const ORDER = ['version', 'sources', 'owners', 'remotes', 'every', 'reading']
+const ENTRY_ORDER = ['tracker', 'host', 'repo', 'default', 'list', 'off', 'forks', 'reads']
 
 type Json = Record<string, unknown>
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -152,6 +166,12 @@ const entryKey = (entry: Json) =>
     host: typeof entry.host === 'string' ? entry.host : usual(entry.tracker as Tracker),
     repo: String(entry.repo),
   })
+
+/** An owner-wide entry's forks: read too, or not, which is what no key says. */
+const setForks = (entry: Json, on: boolean) => {
+  if (on) entry.forks = true
+  else delete entry.forks
+}
 
 /** Only a flag-less entry for a remote's repository says nothing: it is not kept. */
 const bare = (entry: Json) => Object.keys(entry).every((k) => ['tracker', 'host', 'repo'].includes(k))
@@ -197,11 +217,14 @@ export function editTrackers(
   const before = structuredClone(raw)
   const next: Json = { ...raw }
   const entries: Json[] = (Array.isArray(next.sources) ? next.sources : []).filter(isObject).map((e) => ({ ...e }))
+  /* Owner-wide sources are kept under `owners` (`sources.ts` says why): the same edits, on that list. */
+  const owners: Json[] = (Array.isArray(next.owners) ? next.owners : []).filter(isObject).map((e) => ({ ...e }))
+  const listFor = (repo: string) => (isOwnerWide(repo) ? owners : entries)
   const shown: Listed[] = listSources(read.config, remotes)
   const at = (tracker: Tracker, host: string, repo: string) =>
     shown.find((s) => sourceKey(s) === sourceKey({ tracker, host, repo }))
   const entryAt = (tracker: Tracker, host: string, repo: string) =>
-    entries.findIndex((e) => entryKey(e) === sourceKey({ tracker, host, repo }))
+    listFor(repo).findIndex((e) => entryKey(e) === sourceKey({ tracker, host, repo }))
   const hostField = (tracker: Tracker, host: string): Json => (host.toLowerCase() === usual(tracker) ? {} : { host })
   let said = ''
 
@@ -214,17 +237,21 @@ export function editTrackers(
     const spelled = spell(edit.input, edit.tracker, edit.host)
     if (!spelled.ok) return declined(spelled.why)
     const { tracker, host, repo } = spelled
+    const wide = isOwnerWide(repo)
+    if (wide && edit.default) return declined(`${repo} is many repositories, so no short spelling can mean it. Make one repository the default.`)
+    const kept = listFor(repo)
     const there = at(tracker, host, repo)
     const i = entryAt(tracker, host, repo)
     if (there && !there.off) return { outcome: 'unchanged', why: `${repo} is already one of this project's sources.`, said: `${repo} is already a source.` }
     if (there && there.off && i >= 0) {
       /* Adding what was turned off is turning it back on. */
-      delete entries[i]!.off
+      delete kept[i]!.off
       if (edit.default) {
-        entries[i]!.default = true
-        makeDefault(tracker, entryKey(entries[i]!))
+        kept[i]!.default = true
+        makeDefault(tracker, entryKey(kept[i]!))
       }
-      if (bare(entries[i]!) && there.origin === 'remote') entries.splice(i, 1)
+      if (wide && edit.forks !== undefined) setForks(kept[i]!, edit.forks)
+      if (bare(kept[i]!) && there.origin === 'remote') kept.splice(i, 1)
       said = `${repo} is read again.`
     } else {
       if (shown.filter((s) => !s.off).length + entries.filter((e) => e.off).length >= LIMITS.TRACKER_SOURCES) {
@@ -233,8 +260,9 @@ export function editTrackers(
       const entry: Json = { tracker, ...hostField(tracker, host), repo }
       if (edit.default) entry.default = true
       if (edit.list !== undefined) entry.list = edit.list
-      else entry.list = true
-      entries.push(entry)
+      else if (!wide) entry.list = true
+      if (wide && edit.forks) entry.forks = true
+      kept.push(entry)
       if (edit.default) makeDefault(tracker, entryKey(entry))
       said = `${repo} is added.`
     }
@@ -247,20 +275,25 @@ export function editTrackers(
         `${edit.repo} comes from this project's git remote ${there.remote ?? ''}, so it cannot be removed from the file. Turn it off instead; it can be turned back on.`.replace('  ', ' '),
       )
     }
-    if (i >= 0) entries.splice(i, 1)
+    if (i >= 0) listFor(edit.repo).splice(i, 1)
     said = `${edit.repo} is removed.`
   } else if (edit.kind === 'set') {
     const there = at(edit.tracker, edit.host, edit.repo)
     if (!there) return declined(`${edit.repo} is not one of this project's sources.`)
-    if (edit.off === true && there.origin === 'file') {
+    const wide = isOwnerWide(edit.repo)
+    const kept = listFor(edit.repo)
+    if (wide && edit.default) return declined(`${edit.repo} is many repositories, so no short spelling can mean it. Make one repository the default.`)
+    if (!wide && edit.forks !== undefined) return declined('Forks are a choice of an owner-wide source (owner/*) only.')
+    if (edit.off === true && there.origin === 'file' && !wide) {
       return declined(`${edit.repo} was added by you, so there is nothing to turn off — remove it instead.`)
     }
     let i = entryAt(edit.tracker, edit.host, edit.repo)
     if (i < 0) {
-      entries.push({ tracker: edit.tracker, ...hostField(edit.tracker, edit.host), repo: edit.repo })
-      i = entries.length - 1
+      kept.push({ tracker: edit.tracker, ...hostField(edit.tracker, edit.host), repo: edit.repo })
+      i = kept.length - 1
     }
-    const e = entries[i]!
+    const e = kept[i]!
+    if (edit.forks !== undefined) setForks(e, edit.forks)
     if (edit.off !== undefined) {
       if (edit.off) {
         e.off = true
@@ -278,7 +311,7 @@ export function editTrackers(
     }
     if (edit.list !== undefined) {
       /* A remote's listing is on unless it says otherwise; an added one's, off. */
-      if (there.origin === 'remote' && edit.list) delete e.list
+      if ((wide || there.origin === 'remote') && edit.list) delete e.list
       else e.list = edit.list
     }
     let readsNow: string | null = null
@@ -291,7 +324,7 @@ export function editTrackers(
       else delete e.reads
       readsNow = readsSaid(reads, edit.tracker)
     }
-    if (bare(e) && there.origin === 'remote') entries.splice(i, 1)
+    if (bare(e) && there.origin === 'remote') kept.splice(i, 1)
     said =
       readsNow !== null && edit.off === undefined
         ? `${edit.repo} reads ${readsNow}.`
@@ -318,6 +351,8 @@ export function editTrackers(
   const sources = entries.map(tidyEntry)
   const wrote: Json = { ...next }
   if (sources.length || Array.isArray(raw.sources)) wrote.sources = sources
+  if (owners.length) wrote.owners = owners.map(tidyEntry)
+  else if (Array.isArray(raw.owners)) delete wrote.owners
   if (wrote.version === undefined) wrote.version = 1
   /* A schedule at its default, and remotes on, are what an absent key says;
      a key somebody wrote stays as they wrote it. */

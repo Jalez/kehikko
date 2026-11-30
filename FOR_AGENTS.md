@@ -8,6 +8,10 @@ A host PR that changes what an agent session sees or may do — a tool on the ke
 is held to, a guard — adds a section at the top: `## <the next number>`, then one or two bullets in
 the agent's terms. Name no module and no vendor. Nothing else here is read.
 
+## 7
+
+- `set_tracker_source` takes `owner/*` or `owner/prefix*` (`action: "add"`): every GitHub repository of that owner the person's login can read is one source, read with one search instead of a request per repository. Its items are spelled `gh:owner/repo#n`, in `read_tracker` and everywhere else. `forks` (an action) reads its forks too; archived repositories never are.
+
 ## 5
 
 - The person chooses when a project's trackers are read: on a schedule, only when they press Refresh all, or off. Nothing you ask starts a read, in any mode: `read_tracker` answers from what was last read, a ref not read yet stays `pending` until the next scheduled read, the person's Refresh all or the person opening that item, and its `refresh` reads nothing and says why.

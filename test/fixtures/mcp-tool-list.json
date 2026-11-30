@@ -904,7 +904,7 @@
     },
     {
       "name": "set_tracker_source",
-      "description": "Change which repositories the project’s trackers read — one edit per call. The sources are where references like gh#41 or !7 are looked up, and every module that shows issues or changes reads from them (read_tracker lists them and what each is for). action \"add\" takes a repository link (https://github.com/owner/repo, git@host:group/proj.git) or owner/repo with tracker (and host for a self-hosted GitLab); \"default\" makes a source the one short spellings mean for its tracker (value: false does not leave a tracker without one); \"list\" sets whether its recent issues and changes are listed; \"reads\" narrows what a listed source's listing reads — kinds (issues, tasks, changes), closed (false: open only; a number: open and closed within that many days; true: every state) and since (only what changed since the last read), each kept as it is when left out; a ref somebody names is still read; \"off\" stops reading a repository a git remote names (value: false turns it back on); \"remove\" takes out a source somebody added. A source named by a git remote cannot be removed, only turned off. This cannot log anybody in: if gh or glab is not logged in, the person must run its auth login in a terminal once. Writes .kehikot/host/trackers.json in the project; every container is told.",
+      "description": "Change which repositories the project’s trackers read — one edit per call. The sources are where references like gh#41 or !7 are looked up, and every module that shows issues or changes reads from them (read_tracker lists them and what each is for). action \"add\" takes a repository link (https://github.com/owner/repo, git@host:group/proj.git) or owner/repo with tracker (and host for a self-hosted GitLab), or owner/* (owner/prefix*) for every GitHub repository of an owner the person’s login can read, without archived ones and forks: one search instead of a request per repository, its items spelled gh:owner/repo#n; \"default\" makes a source the one short spellings mean for its tracker (value: false does not leave a tracker without one); \"list\" sets whether its recent issues and changes are listed; \"reads\" narrows what a listed source's listing reads — kinds (issues, tasks, changes), closed (false: open only; a number: open and closed within that many days; true: every state) and since (only what changed since the last read), each kept as it is when left out; a ref somebody names is still read; \"off\" stops reading a repository a git remote names (value: false turns it back on); \"remove\" takes out a source somebody added; \"forks\" reads an owner-wide source’s forks too (value: false does not). A source named by a git remote cannot be removed, only turned off. This cannot log anybody in: if gh or glab is not logged in, the person must run its auth login in a terminal once. Writes .kehikot/host/trackers.json in the project; every container is told.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -924,12 +924,13 @@
               "default",
               "list",
               "off",
-              "reads"
+              "reads",
+              "forks"
             ]
           },
           "source": {
             "type": "string",
-            "description": "For add: a repository link or owner/repo. For the rest: a source as read_tracker names it (owner/repo or host/group/project)."
+            "description": "For add: a repository link, owner/repo or owner/*. For the rest: a source as read_tracker names it (owner/repo or host/group/project)."
           },
           "tracker": {
             "type": "string",
@@ -945,7 +946,7 @@
           },
           "value": {
             "type": "boolean",
-            "description": "For default, list and off: on (default true) or off. For add: whether to make it the default."
+            "description": "For default, list, off and forks: on (default true) or off. For add: whether to make it the default."
           },
           "kinds": {
             "type": "array",

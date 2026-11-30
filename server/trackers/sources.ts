@@ -3,8 +3,8 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { LIMITS, TRACKERS, readTrackerRef, type Tracker } from 'kehikot-module-protocol'
 import { z } from 'zod'
 
-import { isDefaultReads, readsOf, type Reads } from '../../src/shared/trackerReads.ts'
-import { TRACKER_MODES } from '../../src/shared/trackerSources.ts'
+import { isDefaultReads, readsKey, readsOf, type Reads } from '../../src/shared/trackerReads.ts'
+import { isOwnerWide, ownerWide, TRACKER_MODES } from '../../src/shared/trackerSources.ts'
 import type { Runner } from '../git/feedback.ts'
 import { hostPath } from '../base/hostData.ts'
 
@@ -45,6 +45,23 @@ import { hostPath } from '../base/hostData.ts'
  * A repository a ref names outright — `gh:owner/repo#12` — is read without
  * being listed here: naming it is enough. That is how a GitLab project's epics
  * can point at the GitHub repositories its MCP servers live in.
+ *
+ * ## An owner's every repository
+ *
+ * `owners` holds the sources that are a whole owner (`owner/*`) or the part of
+ * one whose names start the same (`owner/prefix*`), read by search
+ * (`githubWide.ts`): one request for all of them instead of one each.
+ *
+ * ```json
+ * "owners": [{ "tracker": "github", "repo": "owner/prefix*", "forks": true }]
+ * ```
+ *
+ * A key of its own and not entries of `sources`, because a host from before it
+ * refuses a `sources` entry whose `repo` is no repository name, and with it the
+ * whole file; a top-level key it does not know, it leaves out and keeps. An
+ * entry this host cannot make sense of is left out the same way. Such a source
+ * is never a default, and never reads a repository that is a source itself or is
+ * turned off (`wide.except`).
  */
 
 export interface Source {
@@ -60,6 +77,8 @@ export interface Source {
    * changed. Absent: everything, whole, every time. See `src/shared/trackerReads.ts`.
    */
   reads?: Reads
+  /** For an owner's every repository (`repo` is a pattern, `isOwnerWide`): what it leaves out. */
+  wide?: { forks: boolean; except: string[] }
 }
 
 /** The file, named once. */
@@ -90,9 +109,32 @@ const entrySchema = z.object({
   reads: z.unknown().optional(),
 })
 
+/** An owner-wide entry (`owners`): the same fields, its `repo` a pattern. */
+const ownerSchema = z.object({
+  tracker: z.literal('github'),
+  host: z.string().regex(HOST).max(LIMITS.TRACKER_HOST).optional(),
+  repo: z.string().max(LIMITS.TRACKER_REPO).refine(isOwnerWide),
+  list: z.boolean().optional(),
+  off: z.boolean().optional(),
+  reads: z.unknown().optional(),
+  forks: z.boolean().optional(),
+})
+
 const fileSchema = z.object({
   version: z.literal(1),
   sources: z.array(entrySchema).max(LIMITS.TRACKER_SOURCES).default([]),
+  /** Owner-wide sources; an entry this host cannot read is left out, never a broken file. */
+  owners: z
+    .unknown()
+    .transform((all) =>
+      (Array.isArray(all) ? all : [])
+        .flatMap((one: unknown) => {
+          const read = ownerSchema.safeParse(one)
+          return read.success ? [read.data] : []
+        })
+        .slice(0, LIMITS.TRACKER_SOURCES),
+    )
+    .optional(),
   remotes: z.boolean().default(true),
   every: z.number().int().min(0).max(24 * 60).default(EVERY_DEFAULT),
   /** When the host reads (`trackerModeOf`). Absent: on the schedule. A word this host does not know reads as absent. */
@@ -293,6 +335,20 @@ export function sourcesOf(config: TrackerConfig, remotes: readonly string[], nam
     const chosen = mine.find((s) => s.default) ?? mine[0]
     for (const s of mine) s.default = s === chosen
   }
+  /* An owner's every repository, without the ones that are sources themselves or turned off. */
+  for (const entry of config.owners ?? []) {
+    const one = { tracker: entry.tracker, host: hostOf(entry), repo: entry.repo }
+    if (entry.off || out.some((s) => same(s, one))) continue
+    const reads = entry.reads === undefined ? null : readsOf(entry.reads)
+    const sources = [...out, ...off].filter((s) => s.tracker === one.tracker && s.host.toLowerCase() === one.host.toLowerCase() && !isOwnerWide(s.repo))
+    out.push({
+      ...one,
+      default: false,
+      listed: entry.list ?? true,
+      ...(reads && !isDefaultReads(reads) ? { reads } : {}),
+      wide: { forks: entry.forks === true, except: [...new Set(sources.map((s) => s.repo.toLowerCase()))].sort() },
+    })
+  }
   /* Repositories refs name outright, read but not listed. A GitLab one is on
      the host of the project's default GitLab, which is the only GitLab host a
      bare `gl:group/project` can sensibly mean. */
@@ -302,18 +358,62 @@ export function sourcesOf(config: TrackerConfig, remotes: readonly string[], nam
     if (!name?.repo) continue
     const host = name.tracker === 'github' ? 'github.com' : glHost
     const one = { tracker: name.tracker, host, repo: name.repo }
-    if (!isOff(one) && !out.some((s) => same(s, one))) out.push({ ...one, default: false, listed: false })
+    /* One an owner-wide source covers is read by that source, not as one more. */
+    if (!isOff(one) && !out.some((s) => holds(s, one))) out.push({ ...one, default: false, listed: false })
   }
   return out.slice(0, LIMITS.TRACKER_SOURCES)
 }
 
-/** The source a ref spelling names, among these, or null. */
-export function sourceFor(sources: readonly Source[], ref: string): Source | null {
+/** A repository on a tracker host. */
+export type RepoAt = Pick<Source, 'tracker' | 'host' | 'repo'>
+
+/** Whether an owner-wide source is the one that reads a repository. */
+export function covers(s: RepoAt & Pick<Source, 'wide'>, at: RepoAt): boolean {
+  const wide = ownerWide(s.repo)
+  if (!wide || s.tracker !== at.tracker || s.host.toLowerCase() !== at.host.toLowerCase() || isOwnerWide(at.repo)) return false
+  const repo = at.repo.toLowerCase()
+  return repo.startsWith(`${wide.owner}/${wide.prefix}`.toLowerCase()) && !s.wide?.except.includes(repo)
+}
+
+/** Whether a source is the one a repository's items are read by: the repository itself, or an owner-wide one that covers it. */
+export const holds = (s: RepoAt & Pick<Source, 'wide'>, at: RepoAt): boolean => same(s, at) || covers(s, at)
+
+/**
+ * The key of the source each row is read by, among these: its own repository's when that is a
+ * source, else the owner-wide one covering it, else null.
+ */
+export function rowKeys(sources: readonly (RepoAt & Pick<Source, 'wide'>)[]): (row: RepoAt) => string | null {
+  const own = new Set(sources.map(sourceKey))
+  const wide = sources.filter((s) => isOwnerWide(s.repo))
+  return (row) => {
+    const key = sourceKey(row)
+    if (own.has(key)) return key
+    const by = wide.find((s) => covers(s, row))
+    return by ? sourceKey(by) : null
+  }
+}
+
+/** Where a ref spelling is: the source that reads it, among these, and the repository it is in. Null: none of them. */
+export function refAt(sources: readonly Source[], ref: string): { source: Source; at: RepoAt } | null {
   const name = readTrackerRef(ref)
   if (!name) return null
-  if (name.repo === null) return sources.find((s) => s.tracker === name.tracker && s.default) ?? null
-  return sources.find((s) => s.tracker === name.tracker && s.repo.toLowerCase() === name.repo!.toLowerCase()) ?? null
+  const repo = name.repo
+  if (repo === null) {
+    const source = sources.find((s) => s.tracker === name.tracker && s.default)
+    return source ? { source, at: source } : null
+  }
+  const own = sources.find((s) => s.tracker === name.tracker && s.repo.toLowerCase() === repo.toLowerCase())
+  if (own) return { source: own, at: own }
+  const wide = sources.find((s) => s.tracker === name.tracker && covers(s, { tracker: s.tracker, host: s.host, repo }))
+  return wide ? { source: wide, at: { tracker: wide.tracker, host: wide.host, repo } } : null
 }
+
+/** The source a ref spelling is read by, among these, or null. */
+export const sourceFor = (sources: readonly Source[], ref: string): Source | null => refAt(sources, ref)?.source ?? null
+
+/** What a source's listing reads, in one spelling: a change of it makes the next listing whole (`readsKey`). */
+export const listKey = (s: Pick<Source, 'reads' | 'wide'>): string =>
+  s.wide ? `${readsKey(s.reads)}|${s.wide.forks ? 'forks' : ''}|${s.wide.except.join(',')}` : readsKey(s.reads)
 
 export const sourceKey = (s: Pick<Source, 'tracker' | 'host' | 'repo'>) => `${s.tracker}|${s.host.toLowerCase()}|${s.repo.toLowerCase()}`
 
@@ -347,6 +447,11 @@ export function listSources(config: TrackerConfig, remotes: ReadonlyArray<{ name
     out.push({ ...source, origin: from ? 'remote' : 'file', remote: from ?? null, off: false })
   }
   /* The turned-off ones, where a person can find them to turn back on. */
+  for (const entry of config.owners ?? []) {
+    const one = { tracker: entry.tracker, host: hostOf(entry), repo: entry.repo }
+    if (!entry.off || out.some((s) => same(s, one))) continue
+    out.push({ ...one, default: false, listed: entry.list ?? true, wide: { forks: entry.forks === true, except: [] }, origin: 'file', remote: null, off: true })
+  }
   for (const entry of config.sources) {
     if (!entry.off) continue
     const one = { tracker: entry.tracker, host: hostOf(entry), repo: entry.repo }
