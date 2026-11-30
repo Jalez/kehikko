@@ -30,7 +30,7 @@ import type { TrafficDoor } from '../base/traffic.ts'
  * test can answer with rows it wrote.
  */
 export interface TrackerDoor {
-  get(root: string, scope: Scope, detail: 'summary' | 'detail'): TrackerReading | { refused: string }
+  get(root: string, scope: Scope, detail: 'summary' | 'detail', asker?: 'agent'): TrackerReading | { refused: string }
   refresh(root: string, scope: Scope, by: ReadBy): Promise<TrackerRefreshResult>
   /** `live.get`'s four bags for one epic, from the reading, or null when it holds nothing for it. */
   live(root: string, epic: string): Record<string, unknown> | null
@@ -116,6 +116,7 @@ const NO_MESSAGES = 'This host was not given a record of messages to answer from
 const OBSERVED_FROM_A_PAGE = 'A notice to a session found by its id goes from a module’s server (askHost, messages.notifySession). A page has no server to send from.'
 const PLACE_FROM_A_PAGE = 'Where a session is filed is asked by a module’s server (askHost, sessions.placeOf). A page is told its own place in the context.'
 const RESTART_FROM_A_PAGE = 'A held restart is let go by the work queue’s server (askHost, restart.release), which holds it.'
+const NOTICES_FROM_A_PAGE = 'A module’s notice on a project’s board is posted, ended and read by its server (askHost). A page has no server to post from.'
 const TASKS_FROM_A_PAGE = 'What became of a task is reported by the agent module’s server (askHost, tasks.report), which started it.'
 const MESSAGES_FROM_A_PAGE = 'Messages are an agent session’s, sent and read by the module that runs it through its server (askHost). A page has no session.'
 
@@ -652,6 +653,10 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
   /* Protocol 2.85.0: answered by `/host/server-ask` (`serverAsk.ts`), which can wait on a module. */
   'sessions.placeOf': () => notMineToSay(PLACE_FROM_A_PAGE),
   /* Protocol 2.99.0: answered by `/host/server-ask` (`serverAsk.ts`), for a task this host handed the module. */
+  /* Protocol 2.114.0: the module's own, from its server (`/host/server-ask`, `server/notices/`). */
+  'notices.post': () => nothingToShow('notices.post', { outcome: 'declined', id: null, until: null, why: NOTICES_FROM_A_PAGE }),
+  'notices.end': () => nothingToShow('notices.end', { outcome: 'declined', why: NOTICES_FROM_A_PAGE }),
+  'notices.read': () => notMineToSay(NOTICES_FROM_A_PAGE),
   'tasks.report': () => notMineToSay(TASKS_FROM_A_PAGE),
   /* Protocol 2.110.0: answered by `/host/server-ask` (`serverAsk.ts`), for a restart this host asked a work queue to hold. */
   'restart.release': () => notMineToSay(RESTART_FROM_A_PAGE),

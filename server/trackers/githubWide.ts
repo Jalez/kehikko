@@ -40,8 +40,8 @@ export const SEARCH_MOST = 1000
  * gives, and a page of fifty takes GitHub seconds: what is open is what the listing is for.
  */
 export const CLOSED_MOST = 300
-/** Repositories named in one search: GitHub took thirty (862 characters) when measured, 2026-11-30. */
-export const SCOPE_REPOS = 30
+/** Repositories named in one search: GitHub took a hundred (2580 characters) and counted them right, measured 2026-11-30. */
+export const SCOPE_REPOS = 80
 /** Pages of a hundred repositories asked of an owner at most. */
 const REPO_PAGES = 10
 /** Newest items a probe compares: more than one, so an item indexed late still shows. */

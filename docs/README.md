@@ -633,7 +633,7 @@ these tools:
 | `edit_space` | one edit of the project's tree of spaces — create, rename, move or remove a space at any depth, by its path of ids |
 | `create_epic`, `set_parts` | older names, kept: create a top-level space (one file, `.kehikot/host/epics/<id>.json`, without opening it) / edit a top-level space's direct sub-spaces; `edit_space` is preferred |
 | `mark_disposition` | say why a closed ref closed — `done`, `wont-do`, `duplicate`, `superseded`, or `null` to take it back — in the project's `.kehikot/host/dispositions.json`, signed `agent (MCP)` |
-| `read_tracker` | the project's shared tracker reading |
+| `read_tracker` | the project's shared tracker reading; `new: true` lists only what is new since the conversation last asked, one line each, and `refs` with `text: true` what is written on those items, quoted as data |
 | `module_versions`, `pin_version` | a module's tagged versions, and which one a container runs |
 | `fold_modules` | fold containers to their headers, make them tiles, or unfold them (a tile is put back at the size and place it had), on a kehikko a page has open; marked on the container as an agent's doing |
 | `arrange_modules` | resize, move and show containers on the conversation's OWN kehikko, or with `project` the one a page shows in that project — `{ containers: [{ module, size? (small, half, wide, full) or columns?, rows?, column?, row? }], show? }` — by the rules a person's drag is made by; never another kehikko by its number, never while the person is dragging or resizing, at most ten changes a minute; marked on the containers with **Undo**, which restores the arrangement before exactly |

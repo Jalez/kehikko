@@ -251,6 +251,11 @@ export class Inbox {
     })
   }
 
+  /** Something a project's Inbox shows beside the record changed (the notice board): its revision moves, so every page reads again. */
+  touched(project: number): number {
+    return this.#bump(project)
+  }
+
   /** These modules became quiet or stopped being so: the revision of each project that holds something of theirs moves. */
   quietChanged(modules: readonly string[]): { project: number; rev: number }[] {
     const run = this.db.transaction(() =>

@@ -793,11 +793,28 @@ export class Trackers {
   }
 
   /**
+   * Those of these refs, however spelled, that the reading this host has says are merged or closed
+   * (a notice's end, protocol 2.114.0). Starts no read and asks for none; a ref not read is not among them.
+   */
+  closedAmong(root: string, refs: readonly string[]): string[] {
+    const held = this.#of(root)
+    const sources = this.#sourcesFor(held)
+    const byId = new Map(held.stored.rows.map((row) => [rowIdentity(row), row]))
+    return refs.filter((ref) => {
+      const name = readTrackerRef(ref)
+      const source = name ? sourceFor(sources, ref) : null
+      const row = name && source ? this.#find(byId, source, name.kind, name.number) : undefined
+      return row !== undefined && row.state !== 'open'
+    })
+  }
+
+  /**
    * What the reading holds for one scope, at once. What it does not hold yet is answered
    * `pending` and read by the next read the mode allows; the one exception is a single ref's
-   * detail, which somebody has open, read now within its limits (`#look`).
+   * detail, which somebody has open, read now within its limits (`#look`). An agent's question
+   * (`asker`) has nothing open in front of anybody, so it never is that exception.
    */
-  get(root: string, scope: Scope, detail: 'summary' | 'detail' = 'summary'): TrackerReading | { refused: string } {
+  get(root: string, scope: Scope, detail: 'summary' | 'detail' = 'summary', asker?: 'agent'): TrackerReading | { refused: string } {
     const held = this.#of(root)
     held.lookedAt = Date.now()
     const sources = this.#sourcesFor(held)
@@ -811,7 +828,7 @@ export class Trackers {
 
     /* A module asking the detail of exactly one ref has that item open in front of somebody: the one
        question that may start a read (`#look`). Set below when that ref is not read, or its detail is not current. */
-    const looking = detail === 'detail' && 'refs' in scope && scope.refs.length === 1
+    const looking = asker !== 'agent' && detail === 'detail' && 'refs' in scope && scope.refs.length === 1
     let look: { ref: string; tried: string | null } | null = null
 
     let rows: TrackerRow[] = []

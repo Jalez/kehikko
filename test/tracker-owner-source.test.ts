@@ -264,16 +264,16 @@ describe('reading it', () => {
   test('a prefix reads only its repositories: searched by name on a whole listing, the owner filtered for what changed', async () => {
     put({ version: 1, owners: [{ tracker: 'github', repo: 'acme/mod-*' }] })
     /* Thirty-four to read, and one repository beside them that would fill a search on its own. */
-    const items = many(SCOPE_REPOS + 4)
+    const items = many(34)
     for (let i = 1; i <= SEARCH_MOST + 50; i += 1) items.push({ repo: 'acme/busy', number: i, kind: 'issue', state: 'OPEN', updatedAt: iso(START - i * 1000) })
     const t = reading(items)
     await t.read()
-    /* The probe, the repositories, and the open issues, open changes and closed items of two groups of repositories. */
-    expect(t.gh.graphs()).toHaveLength(8)
+    /* The probe, the repositories, and their open issues, open changes and recently closed items. */
+    expect(t.gh.graphs()).toHaveLength(5)
     expect(t.gh.graphs()[1]).toContain('repositoryOwner(login: "acme")')
     const searches = t.gh.graphs().slice(2)
     expect(searches.every((q) => q.includes('repo:acme/mod-') && !q.includes('user:') && !q.includes('acme/busy'))).toBe(true)
-    expect(t.refs()).toHaveLength(2 * (SCOPE_REPOS + 4))
+    expect(t.refs()).toHaveLength(68)
     expect((await t.trackers.describe(folder)).sources[0]?.note).toBeNull()
     t.gh.asked.length = 0
     t.later(15 * MIN)
@@ -355,6 +355,12 @@ describe('reading it', () => {
     put({ version: 1, owners: [{ tracker: 'github', repo: 'acme/kehikko-*' }], sources: [{ tracker: 'github', repo: 'acme/kehikko-own', list: false }] })
     const t = reading(items)
     await t.read()
+    expect(t.refs()).toEqual(['gh:acme/kehikko-a#1'])
+    /* Nor when they are what changed. */
+    for (const it of items.slice(1)) it.updatedAt = iso(t.now() + MIN)
+    t.later(15 * MIN)
+    await t.read()
+    expect(t.gh.graphs().at(-1)).toContain('updated:>=')
     expect(t.refs()).toEqual(['gh:acme/kehikko-a#1'])
     editTrackers(folder, { kind: 'set', tracker: 'github', host: 'github.com', repo: 'acme/kehikko-*', forks: true }, [])
     t.later(15 * MIN)

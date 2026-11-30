@@ -32,5 +32,8 @@ export const TOOL_NAMES = [
   'create_kehikko',
   'send_message',
   'read_messages',
+  'post_notice',
+  'end_notice',
+  'read_notices',
 ] as const
 export type ToolName = (typeof TOOL_NAMES)[number]
