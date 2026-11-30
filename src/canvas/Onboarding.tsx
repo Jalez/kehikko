@@ -11,8 +11,7 @@ import { IntroDialog } from './Intro.tsx'
 import { LayoutPicker, SaveLayoutDialog } from './Layouts.tsx'
 import type { CopyTake, ElsewhereKehikko } from '@/shared/fromProject.ts'
 import { copyKehikko } from '@/host/fromProjectClient.ts'
-import { fetchSettings } from '@/host/settingsClient.ts'
-import { whenAppeared, whenNoDialog } from '@/host/dialogs.ts'
+import { whenNoDialog } from '@/host/dialogs.ts'
 import { Guide, type Drawer } from './Tour.ts'
 
 /**
@@ -29,17 +28,6 @@ import { Guide, type Drawer } from './Tour.ts'
  */
 
 const INSTALL_POLL_MS = 1500
-
-/** Has Settings' one-time question been answered? True when it cannot be told (an older host). */
-async function settingsAsked(): Promise<boolean> {
-  try {
-    /* The same read as the one-time question's: one request between them. */
-    const body = (await fetchSettings()) as { settings?: { asked?: unknown } } | null
-    return body?.settings?.asked !== false
-  } catch {
-    return true
-  }
-}
 
 export function OnboardingHost({
   project,
@@ -120,9 +108,9 @@ export function OnboardingHost({
 
   /* Once, at start: the introduction opens by itself when this one has not
      been seen, or — for a person who used the app before spaces — on
-     "Introducing: Spaces", once (`spacesDue`). After any window already
-     standing (Settings' one-time question) has been answered, never on top
-     of it. A tour left running picks up the same way. */
+     "Introducing: Spaces", once (`spacesDue`). At once, before anybody has
+     begun anything — or after a window already standing has been answered,
+     never on top of it. A tour left running picks up the same way. */
   useEffect(() => {
     let alive = true
     let stop = () => {}
@@ -137,14 +125,7 @@ export function OnboardingHost({
       }
       const then = introDue(got) || spacesDue(got) ? opening : underway(got) ? () => alive && tour('resume') : null
       if (!then) return
-      void settingsAsked().then((asked) => {
-        if (!alive) return
-        /* Settings' one-time question is about to stand: wait for it to
-           appear (a moment at most) and then to be answered or closed. */
-        stop = asked ? whenNoDialog(then) : whenAppeared('[data-first-question]', () => {
-          if (alive) stop = whenNoDialog(then)
-        })
-      })
+      stop = whenNoDialog(then)
     })
     return () => {
       alive = false

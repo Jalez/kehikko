@@ -27,6 +27,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { untilPressable } from './module-page.mjs'
 import { appearance, bootHost, drawnIn, stop } from './scratch-host.mjs'
 
 const pw = await import('playwright-core')
@@ -65,15 +66,15 @@ async function press(page, locator) {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
 }
 
-/** A fresh host asks, once, whether to keep the agent set up; the introduction may follow. */
+/** The introduction, which opens over a fresh host's first page, put away as a person does, and recorded as seen. */
 async function clearFirstRun(page) {
-  for (let tries = 0; tries < 8; tries += 1) {
-    await page.waitForTimeout(400)
-    if (!(await page.locator('[role="dialog"]').count())) return
-    const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-    if (await myself.count()) await press(page, myself.first())
-    else await page.keyboard.press('Escape')
-  }
+  const intro = page.locator('[data-intro]')
+  await intro.waitFor({ state: 'visible', timeout: 10000 })
+  const seen = page.waitForResponse((one) => one.request().method() === 'POST' && new URL(one.url()).pathname === '/host/onboarding')
+  await page.keyboard.press('Escape')
+  await intro.waitFor({ state: 'detached', timeout: 10000 })
+  await seen
+  await page.waitForFunction(() => document.querySelectorAll('[role="dialog"], [data-state].fixed.inset-0').length === 0, null, { timeout: 10000 })
 }
 
 async function context(browser, { scheme = 'light', width = 1400, height = 900 } = {}) {
@@ -87,7 +88,6 @@ async function context(browser, { scheme = 'light', width = 1400, height = 900 }
   )
   const page = await made.newPage()
   page.on('pageerror', (error) => failures.push(`the page threw: ${error.message}`))
-  page.on('framenavigated', (one) => say(`  nav +${Date.now() % 1000000} ${one.url()}`))
   return { made, page }
 }
 
@@ -178,27 +178,7 @@ try {
     const frame = page.frames().find((one) => one !== page.mainFrame() && src && new URL(one.url() || 'about:blank').origin === new URL(src).origin)
     if (!frame) throw new Error(`no module's page is framed at "${src}" (frames: ${page.frames().map((one) => one.url()).join(', ')})`)
     const field = frame.locator('#field')
-    await field.waitFor({ state: 'visible', timeout: 10000 })
-    /* Until the page is what a press there would reach: greeted, still, and on top. */
-    let lately = ''
-    const ready = async () => {
-      const greeted = await frame.locator('#greeted').innerText()
-      const at = await field.boundingBox()
-      const top = at && (await page.evaluate(([x, y]) => {
-        const hit = document.elementFromPoint(x, y)
-        return { tag: hit?.tagName ?? 'nothing', said: (hit?.outerHTML ?? '').slice(0, 300), switch: document.querySelector('[data-switch]')?.getAttribute('data-switch'), frames: [...document.querySelectorAll('[data-frame]')].map((one) => `${one.getAttribute('data-frame')} ${JSON.stringify(one.getBoundingClientRect())} ${getComputedStyle(one).visibility} ${getComputedStyle(one).pointerEvents} inert ${one.hasAttribute('inert')}`) }
-      }, [at.x + 10, at.y + at.height / 2]))
-      lately = JSON.stringify({ greeted, at, top })
-      return greeted === 'greeted' && top?.tag === 'IFRAME' ? at : null
-    }
-    let box = null
-    for (const until = Date.now() + 20000; Date.now() < until; ) {
-      const was = box
-      box = await ready()
-      if (box && was && box.x === was.x && box.y === was.y) break
-      await page.waitForTimeout(100)
-    }
-    if (!box) throw new Error(`no module’s page could be pressed in 20 s: ${lately}`)
+    const box = await untilPressable(page, frame, field)
     await page.mouse.click(box.x + 10, box.y + box.height / 2)
     const first = 'typing in a module, '
     const second = 'and the notice arrives meanwhile'

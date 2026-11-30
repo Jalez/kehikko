@@ -12,6 +12,7 @@
  * back there — project, kehikko, space and picks — and the mark goes. A row to
  * where they are leaves none, and their own pickers leave none and take one away.
  */
+import { untilPressable } from './module-page.mjs'
 import { bootHost, scratch } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -72,8 +73,6 @@ async function drive(kind, colorScheme) {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme })
   const page = await context.newPage()
   page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
-  page.on('framenavigated', (one) => say(`nav +${Date.now() % 1000000} ${one.url()}`))
-  page.on('response', (one) => /inbox|host.open|health/.test(one.url()) && say(`res +${Date.now() % 1000000} ${one.request().method()} ${one.status()} ${one.url()}`))
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
   const at = async () => ({
@@ -113,10 +112,10 @@ async function drive(kind, colorScheme) {
   const start = await standing()
   expect(start === 'project-a / Wide / methods / gh#7', `${kind}: standing in project-a on Wide, Methods, gh#7 picked (${start})`)
   await frame.evaluate((items) => window.__standin.activity.splice(0, 9, ...items), ITEMS)
-  say(`clicking +${Date.now() % 1000000}`)
+  await untilPressable(page, frame, frame.locator('#report'))
   await frame.locator('#report').click()
   await frame.locator('[data-item="away"]').waitFor({ timeout: 10000 }).catch(async (error) => {
-    throw new Error(`${error.message}; the page: ${await frame.evaluate(() => `${JSON.stringify(document.body.dataset)} ${window.__standin.activity.length} items to report, greeted ${document.getElementById('greeted').textContent}, inbox ${document.getElementById('inbox').innerHTML}`)}; the host: ${JSON.stringify(await (await fetch(`${api}/host/inbox?project=${a.id}`)).json()).slice(0, 600)}`)
+    throw new Error(`${error.message}; the page: ${await frame.evaluate(() => `${JSON.stringify(document.body.dataset)}, its Inbox ${document.getElementById('inbox').innerHTML}`)}; the host: ${JSON.stringify(await (await fetch(`${api}/host/inbox?project=${a.id}`)).json()).slice(0, 600)}`)
   })
 
   /* A row, and back with the keyboard alone. */
