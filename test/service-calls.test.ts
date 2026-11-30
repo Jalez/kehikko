@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AGENT_TASKS, SERVER_ASK_PATH, SERVICE_CALL_SAYS, type ActivityItem, type AgentTasks, type ServicesCallResult } from 'kehikot-module-protocol'
@@ -12,7 +12,7 @@ import { STARTING_MOST_MS } from '../server/agents/adoptTasks.ts'
 import { AgentStarts } from '../server/agents/agentStarts.ts'
 import { atWork, type AtWork } from '../server/agents/atWork.ts'
 import { SERVICE_CALL_ROUTES, serviceCallDesk } from '../server/agents/serviceCallRoutes.ts'
-import { ServiceCalls } from '../server/agents/serviceCalls.ts'
+import { ASKED_AT_ONCE, ServiceCalls } from '../server/agents/serviceCalls.ts'
 import { answer } from '../server/answers/answers.ts'
 import { serverAskDesk } from '../server/answers/serverAsk.ts'
 import { PAGE_ONLY, own, refusal } from '../server/guard.ts'
@@ -21,9 +21,22 @@ import { ensureDoorPlaces, hereOf, issue, resolveHere, type Recorded } from '../
 import { open } from '../server/projects/canvases.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
 import { ensureSettings, settingsRoute } from '../server/settings/agentSettings.ts'
-import { readStartsRule, writeStartsRule } from '../server/settings/startsRule.ts'
+import { readStartsMost, readStartsRule, writeStartsMost, writeStartsRule } from '../server/settings/startsRule.ts'
 import { ANSWERED_BY_THE_VIEW, answeredFor } from '../src/shared/division.ts'
-import { START_LIMITS, START_SAYS, startLabel, startOfItem, startsRuleChange, type StartsRule } from '../src/shared/serviceCalls.ts'
+import {
+  START_LIMITS,
+  START_SAYS,
+  STARTS_MOST,
+  STARTS_MOST_DEFAULT,
+  STARTS_WORDS,
+  startLabel,
+  startOfItem,
+  startsCountFromInput,
+  startsMostChange,
+  startsRuleChange,
+  type StartsMost,
+  type StartsRule,
+} from '../src/shared/serviceCalls.ts'
 
 /**
  * `services.call` on this host (protocol 2.116.0): a module has an agent started through it, from a page on
@@ -530,7 +543,7 @@ describe('from a server: a conversation’s start', () => {
   /** Four at work: each one reported, its token issued and its module asked of it. */
   async function four(): Promise<string> {
     const of = conversation('p')
-    for (let i = 1; i <= START_LIMITS.running; i += 1) {
+    for (let i = 1; i <= STARTS_MOST_DEFAULT.running; i += 1) {
       expect(await asServer(of, { ...BODY, title: `step ${i}` })).toMatchObject({ outcome: 'answered' })
       report(ONE.module, `h-${nextHandle}`, { conversation: `w-${i}` })
       now += 10
@@ -542,42 +555,42 @@ describe('from a server: a conversation’s start', () => {
   test('four at work in a project, and no more until one is known not to be; not known counts; a restart forgets none', async () => {
     const of = await four()
     const fifth = () => asServer(of, { ...BODY, title: 'fifth' })
-    expect(await fifth()).toEqual(declined(START_SAYS.running))
+    expect(await fifth()).toEqual(declined(START_SAYS.running(4)))
     working.set(token('w2'), 'unknown')
-    expect(await fifth()).toEqual(declined(START_SAYS.running))
+    expect(await fifth()).toEqual(declined(START_SAYS.running(4)))
     db.close()
     db = open(file)
     boot()
-    expect(await fifth()).toEqual(declined(START_SAYS.running))
+    expect(await fifth()).toEqual(declined(START_SAYS.running(4)))
     /* Another project has its own. */
     expect(await asServer(conversation('far', { in: elsewhere, kehikko: 'far' }))).toMatchObject({ outcome: 'answered' })
     /* Four asked at once when there is room for one: one. */
     working.set(token('w2'), 'no')
     const rush = await Promise.all(['a', 'b', 'c', 'd'].map((title) => asServer(of, { ...BODY, title })))
     expect(rush.filter((one) => one.outcome === 'answered').length).toBe(1)
-    expect(rush.filter((one) => one.why === START_SAYS.running).length).toBe(3)
+    expect(rush.filter((one) => one.why === START_SAYS.running(4)).length).toBe(3)
   })
 
   test('one that may not have started at all holds its place for an hour, not for the day', async () => {
     const of = conversation('p')
     answers = () => new Response('<html>')
-    for (let i = 1; i <= START_LIMITS.running; i += 1) expect(await asServer(of, { ...BODY, title: `n ${i}` })).toMatchObject({ outcome: 'unavailable' })
-    expect(await asServer(of, { ...BODY, title: 'more' })).toEqual(declined(START_SAYS.running))
+    for (let i = 1; i <= STARTS_MOST_DEFAULT.running; i += 1) expect(await asServer(of, { ...BODY, title: `n ${i}` })).toMatchObject({ outcome: 'unavailable' })
+    expect(await asServer(of, { ...BODY, title: 'more' })).toEqual(declined(START_SAYS.running(4)))
     now += START_LIMITS.hourMs + 1
     expect(await asServer(of, { ...BODY, title: 'more' })).toMatchObject({ outcome: 'unavailable' })
-    expect(posted.length).toBe(START_LIMITS.running + 1)
+    expect(posted.length).toBe(STARTS_MOST_DEFAULT.running + 1)
   })
 
   test('twelve an hour in a project, failed ones too, through a restart; a person’s press is not counted or held', async () => {
     const of = conversation('p')
     answers = () => Response.json({ outcome: 'declined', session: null, why: 'no' })
-    for (let i = 1; i <= START_LIMITS.hour; i += 1) expect(await asServer(of, { ...BODY, title: `n ${i}` })).toMatchObject({ outcome: 'answered', answer: { outcome: 'declined' } })
+    for (let i = 1; i <= STARTS_MOST_DEFAULT.hour; i += 1) expect(await asServer(of, { ...BODY, title: `n ${i}` })).toMatchObject({ outcome: 'answered', answer: { outcome: 'declined' } })
     const more = () => asServer(of, { ...BODY, title: 'more' })
-    expect(await more()).toEqual(declined(START_SAYS.hour))
+    expect(await more()).toEqual(declined(START_SAYS.hour(12)))
     db.close()
     db = open(file)
     boot()
-    expect(await more()).toEqual(declined(START_SAYS.hour))
+    expect(await more()).toEqual(declined(START_SAYS.hour(12)))
     answers = accepted
     expect(await press({ ...BODY, title: 'by hand' })).toMatchObject({ phase: 'starting' })
     now += START_LIMITS.hourMs + 1
@@ -586,10 +599,10 @@ describe('from a server: a conversation’s start', () => {
 
   test('two modules, and a forger with other conversations’ tokens, share the project’s one limit', async () => {
     const of = [1, 2, 3, 4, 5].map((n) => conversation(n))
-    for (let i = 0; i < START_LIMITS.running; i += 1) expect(await asServer(of[i], { ...BODY, title: `t ${i}` }, i % 2 ? OTHER : PLANNER)).toMatchObject({ outcome: 'answered' })
-    expect(await asServer(of[4], { ...BODY, title: 'fifth' }, OTHER)).toEqual(declined(START_SAYS.running))
+    for (let i = 0; i < STARTS_MOST_DEFAULT.running; i += 1) expect(await asServer(of[i], { ...BODY, title: `t ${i}` }, i % 2 ? OTHER : PLANNER)).toMatchObject({ outcome: 'answered' })
+    expect(await asServer(of[4], { ...BODY, title: 'fifth' }, OTHER)).toEqual(declined(START_SAYS.running(4)))
     /* Made-up conversations of a module that vouches for them: still the same four. */
-    for (let n = 0; n < 5; n += 1) expect(await asServer(conversation(`fake${n}`, { module: 'stand.hostile' }), { ...BODY, title: `fake ${n}` })).toEqual(declined(START_SAYS.running))
+    for (let n = 0; n < 5; n += 1) expect(await asServer(conversation(`fake${n}`, { module: 'stand.hostile' }), { ...BODY, title: `fake ${n}` })).toEqual(declined(START_SAYS.running(4)))
   })
 
   test('Never: nothing is started, whoever asks; the person’s own press still is', async () => {
@@ -751,10 +764,265 @@ describe('Settings: agents may start agents', () => {
     const route = settingsRoute({ db, status: () => ({ at: null, running: false, modules: [], problems: [] }), skillsAt: () => '', hook: () => ({ file: '', on: null }) })
     const url = new URL('http://127.0.0.1:4180/host/settings')
     const post = async (starts: unknown) => (await route(new Request(url, { method: 'POST', body: JSON.stringify({ starts }) }), url))!
-    expect(((await (await route(new Request(url), url))!.json()) as { starts: unknown }).starts).toEqual({ rule: 'limits' })
-    expect(((await (await post({ rule: 'never' })).json()) as { starts: unknown }).starts).toEqual({ rule: 'never' })
+    const most = STARTS_MOST_DEFAULT
+    expect(((await (await route(new Request(url), url))!.json()) as { starts: unknown }).starts).toEqual({ rule: 'limits', most })
+    expect(((await (await post({ rule: 'never' })).json()) as { starts: unknown }).starts).toEqual({ rule: 'never', most })
     expect((await post({ rule: 'ask' })).status).toBe(400)
     expect(readStartsRule(db)).toBe('never')
+  })
+})
+
+describe('Settings: how many agents may start', () => {
+  const MOST_KEY = 'agents-start-agents-most'
+  const kept = () => db.query<{ value: string }, [string]>('select value from settings where key = ?').get(MOST_KEY)?.value ?? null
+  const store = (value: string) => db.query('insert into settings (key, value) values (?, ?) on conflict (key) do update set value = excluded.value').run(MOST_KEY, value)
+  const route = () => settingsRoute({ db, status: () => ({ at: null, running: false, modules: [], problems: [] }), skillsAt: () => '', hook: () => ({ file: '', on: null }) })
+  const url = new URL('http://127.0.0.1:4180/host/settings')
+  const post = async (starts: unknown) => {
+    const response = (await route()(new Request(url, { method: 'POST', body: typeof starts === 'string' ? starts : JSON.stringify({ starts }) }), url))!
+    return { status: response.status, body: (await response.json()) as { starts?: { rule: StartsRule; most: StartsMost }; why?: string } }
+  }
+  const read = async () => ((await (await route()(new Request(url), url))!.json()) as { starts: { rule: StartsRule; most: StartsMost } }).starts
+
+  test('four and twelve unless the person says others, within 1 to 10 and 1 to 60', async () => {
+    expect(STARTS_MOST).toEqual({ running: { min: 1, max: 10, default: 4 }, hour: { min: 1, max: 60, default: 12 } })
+    expect(await read()).toEqual({ rule: 'limits', most: { running: 4, hour: 12 } })
+    expect(kept()).toBeNull()
+    for (const most of [{ running: 1, hour: 1 }, { running: 10, hour: 60 }]) {
+      expect((await post({ most })).body.starts).toEqual({ rule: 'limits', most })
+      expect(readStartsMost(db)).toEqual(most)
+    }
+  })
+
+  test('hostile values are refused in words and change nothing', async () => {
+    await post({ most: { running: 6, hour: 30 } })
+    const before = kept()
+    const numbers = [0, -1, 11, 1.5, 1e9, '6', null, true, [6], { valueOf: 6 }, '']
+    const bodies: unknown[] = [
+      ...numbers.map((running) => ({ most: { running } })),
+      ...[0, 61, -5, 12.5, '12', null, false, [12]].map((hour) => ({ most: { hour } })),
+      { most: {} },
+      { most: null },
+      { most: 6 },
+      { most: [6, 12] },
+      { most: { running: 6, depth: 2 } },
+      { most: { sameMs: 0 } },
+      { most: { running: 5 }, rule: 'limits' },
+      { most: { running: 5 }, more: 1 },
+      { running: 5 },
+      { rule: 'limits', most: { running: 5 } },
+      {},
+      null,
+      [],
+      6,
+    ]
+    for (const body of bodies) {
+      const got = await post(body)
+      expect([body, got.status]).toEqual([body, 400])
+      expect(got.body.why).toContain('1 to 10')
+      expect(startsMostChange(body)).toBeNull()
+    }
+    /* As it comes over the wire: what JSON can say and an object literal cannot. */
+    for (const raw of ['{"starts":"limits"}', '{"starts":{"most":{"__proto__":{"running":9}}}}', '{"starts":{"__proto__":{"most":{"running":9}}}}', '{"starts":{"most":{"running":1e400}}}', '{"starts":{"most":{"running":9,"running":99}}}', '{"starts":{"most":{"constructor":4}}}']) expect((await post(raw)).status).toBe(400)
+    expect(kept()).toBe(before)
+    expect(await read()).toEqual({ rule: 'limits', most: { running: 6, hour: 30 } })
+  })
+
+  test('a number that cannot be read is its default, the other one is kept, and the rule is as it was', () => {
+    for (const [value, most] of [
+      ['not json', STARTS_MOST_DEFAULT],
+      ['', STARTS_MOST_DEFAULT],
+      ['null', STARTS_MOST_DEFAULT],
+      ['[]', STARTS_MOST_DEFAULT],
+      ['7', STARTS_MOST_DEFAULT],
+      ['"x"', STARTS_MOST_DEFAULT],
+      ['{"running":99,"hour":"12"}', STARTS_MOST_DEFAULT],
+      ['{"running":0,"hour":0}', STARTS_MOST_DEFAULT],
+      ['{"running":1e400,"hour":-1}', STARTS_MOST_DEFAULT],
+      ['{"running":2}', { running: 2, hour: 12 }],
+      ['{"running":"2","hour":5}', { running: 4, hour: 5 }],
+      ['{"__proto__":{"running":9}}', STARTS_MOST_DEFAULT],
+    ] as const) {
+      store(value)
+      for (const rule of ['limits', 'never'] as const) {
+        writeStartsRule(db, rule)
+        expect([value, readStartsMost(db), readStartsRule(db)]).toEqual([value, most, rule])
+      }
+    }
+    db.exec('drop table settings')
+    expect(readStartsMost(db)).toEqual(STARTS_MOST_DEFAULT)
+    expect(readStartsRule(db)).toBe('never')
+    /* What is written over one that cannot be read is whole. */
+    ensureSettings(db)
+    store('not json')
+    writeStartsMost(db, { hour: 7 })
+    expect(JSON.parse(kept()!)).toEqual({ running: 4, hour: 7 })
+  })
+
+  test('Never stays Never: no change of a number turns it, and no number gets past it', async () => {
+    writeStartsRule(db, 'never')
+    expect((await post({ most: { running: 10, hour: 60 } })).body.starts).toEqual({ rule: 'never', most: { running: 10, hour: 60 } })
+    rule = readStartsRule(db)
+    expect(await asServer(conversation('p'))).toEqual(declined(START_SAYS.never))
+    /* And turning the rule changes no number. */
+    expect((await post({ rule: 'limits' })).body.starts).toEqual({ rule: 'limits', most: { running: 10, hour: 60 } })
+    expect((await post({ rule: 'never' })).body.starts).toEqual({ rule: 'never', most: { running: 10, hour: 60 } })
+    /* An unreadable rule is Never whatever the numbers are. */
+    db.query("update settings set value = 'x' where key = 'agents-start-agents'").run()
+    expect(await read()).toEqual({ rule: 'never', most: { running: 10, hour: 60 } })
+  })
+
+  test('Never said while the ones at work are asked about starts none', async () => {
+    const of = conversation('p')
+    await atWorkNow(of, ['first'])
+    const looked: string[] = []
+    const look = calls as unknown as { deps: { atWork(one: { token: string }): Promise<AtWork> } }
+    look.deps.atWork = async (one) => {
+      looked.push(one.token)
+      rule = 'never'
+      return 'no'
+    }
+    const got = await asServer(of, { ...BODY, title: 'second' })
+    expect(looked).toEqual([token('first')])
+    expect(got).toEqual(declined(START_SAYS.never))
+    expect(posted).toHaveLength(1)
+  })
+
+  test('two windows: each changes one number, and neither undoes the other', async () => {
+    const [one, two] = [await read(), await read()]
+    expect(one).toEqual(two)
+    await post({ most: { running: 7 } })
+    expect((await post({ most: { hour: 20 } })).body.starts!.most).toEqual({ running: 7, hour: 20 })
+    await Promise.all([post({ most: { running: 2 } }), post({ most: { hour: 3 } }), post({ rule: 'never' })])
+    expect(await read()).toEqual({ rule: 'never', most: { running: 2, hour: 3 } })
+    /* Both change the same one: the last holds. */
+    await post({ most: { running: 5 } })
+    await post({ most: { running: 6 } })
+    expect((await read()).most.running).toBe(6)
+  })
+
+  /** Started by conversations, reported, and at work as their module says. */
+  async function atWorkNow(of: string, names: readonly string[]): Promise<void> {
+    for (const name of names) {
+      expect(await asServer(of, { ...BODY, title: name })).toMatchObject({ outcome: 'answered' })
+      report(ONE.module, `h-${nextHandle}`, { conversation: name })
+      now += 10
+      working.set(conversation(name, { conversation: name }), 'yes')
+    }
+  }
+
+  test('a larger number lets more start at once, a smaller one fewer, with no restart; the words say it', async () => {
+    const of = conversation('p')
+    await atWorkNow(of, ['a', 'b', 'c', 'd'])
+    const next = (title: string) => asServer(of, { ...BODY, title })
+    expect(await next('e')).toEqual(declined(START_SAYS.running(4)))
+    writeStartsMost(db, { running: 6 })
+    await atWorkNow(of, ['e', 'f'])
+    expect(await next('g')).toEqual(declined(START_SAYS.running(6)))
+    const before = posted.length
+    writeStartsMost(db, { running: 1 })
+    expect(await next('g')).toEqual(declined(START_SAYS.running(1)))
+    /* Nothing running was ended, asked or told: nothing was sent to its module, and each is as it was. */
+    expect(posted).toHaveLength(before)
+    expect(db.query<{ n: number }, []>("select count(*) as n from agent_starts where outcome = 'started'").get()!.n).toBe(6)
+    expect(lists.at(-1)!.map((one) => one.state)).toEqual(Array(6).fill('done'))
+    /* Down to the one that is left, there is still no room; with none, there is. */
+    for (const name of ['a', 'b', 'c', 'd', 'e']) working.set(token(name), 'no')
+    expect(await next('g')).toEqual(declined(START_SAYS.running(1)))
+    working.set(token('f'), 'no')
+    expect(await next('g')).toMatchObject({ outcome: 'answered' })
+  })
+
+  test('an hour’s number too, and a restart forgets neither', async () => {
+    const of = conversation('p')
+    answers = () => Response.json({ outcome: 'declined', session: null, why: 'no' })
+    const next = (title: string) => asServer(of, { ...BODY, title })
+    writeStartsMost(db, { hour: 2 })
+    for (const title of ['a', 'b']) expect(await next(title)).toMatchObject({ outcome: 'answered' })
+    expect(await next('c')).toEqual(declined(START_SAYS.hour(2)))
+    db.close()
+    db = open(file)
+    boot()
+    expect(readStartsMost(db)).toEqual({ running: 4, hour: 2 })
+    expect(await next('c')).toEqual(declined(START_SAYS.hour(2)))
+    writeStartsMost(db, { hour: 3 })
+    expect(await next('c')).toMatchObject({ outcome: 'answered' })
+    expect(await next('d')).toEqual(declined(START_SAYS.hour(3)))
+    writeStartsMost(db, { hour: 1 })
+    expect(await next('d')).toEqual(declined(START_SAYS.hour(1)))
+    /* The person's own press is held by neither. */
+    expect(await press({ ...BODY, title: 'by hand' })).toMatchObject({ phase: 'failed' })
+    now += START_LIMITS.hourMs + 1
+    expect(await next('d')).toMatchObject({ outcome: 'answered' })
+  })
+
+  test('unreadable numbers hold as the defaults, never as none', async () => {
+    store('{"running":1000000,"hour":null}')
+    const of = conversation('p')
+    for (let i = 1; i <= 4; i += 1) expect(await asServer(of, { ...BODY, title: `n ${i}` })).toMatchObject({ outcome: 'answered' })
+    expect(await asServer(of, { ...BODY, title: 'n 5' })).toEqual(declined(START_SAYS.running(4)))
+  })
+
+  test('many of a day are asked about so many at a time, the newest first, and no more once there is no room', async () => {
+    const of = conversation('p')
+    const rows = ASKED_AT_ONCE * 2 + 5
+    const insert = db.query("insert into agent_starts (project, module, asker_module, asker_session, agent, agent_name, title, same, folder, handle, conversation, token, outcome, at) values (?, 'm', 'stand.one', 's', 'stand.one', 'One', 't', ?, '/', ?, ?, ?, 'started', ?)")
+    for (let i = 0; i < rows; i += 1) insert.run(project.id, `same-${i}`, `o-${i}`, `o-${i}`, `tok-${i}`, now - START_LIMITS.hourMs * 2 + i)
+    let out = 0
+    let most = 0
+    let asked: string[] = []
+    let say: AtWork = 'no'
+    const look = calls as unknown as { deps: { atWork(one: { token: string }): Promise<AtWork> } }
+    look.deps.atWork = async (one) => {
+      asked.push(one.token)
+      most = Math.max(most, (out += 1))
+      await Bun.sleep(1)
+      out -= 1
+      return say
+    }
+    expect(await asServer(of, { ...BODY, title: 'x' })).toMatchObject({ outcome: 'answered' })
+    expect([asked.length, most]).toEqual([rows, ASKED_AT_ONCE])
+    expect(asked[0]).toBe(`tok-${rows - 1}`)
+    /* A few of the newest at work, under the person's number: the older ones are asked too, and there is room. */
+    asked = []
+    const busy = new Set([`tok-${rows - 1}`, `tok-${rows - 2}`])
+    const plain = look.deps.atWork
+    look.deps.atWork = async (one) => (await plain(one), busy.has(one.token) ? 'yes' : 'no')
+    expect(await asServer(of, { ...BODY, title: 'z' })).toMatchObject({ outcome: 'answered' })
+    expect(asked.length).toBe(rows)
+    look.deps.atWork = plain
+    asked = []
+    say = 'unknown'
+    expect(await asServer(of, { ...BODY, title: 'y' })).toEqual(declined(START_SAYS.running(4)))
+    expect(asked.length).toBeLessThanOrEqual(ASKED_AT_ONCE)
+  })
+
+  test('the words say the person’s numbers, everywhere they say one', () => {
+    expect(STARTS_WORDS.rules.limits({ running: 7, hour: 33 })).toContain('at most 7 at work at once and 33 an hour in a project')
+    expect(START_SAYS.running(7)).toBe('Nothing was started: 7 conversations started by agents are at work in this project, and the person said at most 7 at once (Settings › Conversations). Wait for one, or ask the person.')
+    expect(START_SAYS.running(1)).toContain('a conversation started by an agent is at work')
+    expect(START_SAYS.hour(33)).toContain('agents have started 33 conversations in this project within the hour, and the person said at most 33 an hour')
+    expect(START_SAYS.hour(1)).toContain('agents have started a conversation in this project')
+    for (const said of [START_SAYS.running(7), START_SAYS.hour(7)]) expect(said).not.toMatch(/\b(4|12|four|twelve)\b/)
+  })
+
+  test('what is typed: clamped to the bounds, or nothing', () => {
+    for (const [text, running, hour] of [['3', 3, 3], ['0', 1, 1], ['-4', 1, 1], ['999', 10, 60], ['2.6', 3, 3], [' 5 ', 5, 5], ['1e1', 10, 10]] as const) expect([startsCountFromInput('running', text), startsCountFromInput('hour', text)]).toEqual([running, hour])
+    for (const text of ['', ' ', 'ten', 'NaN', 'Infinity', '5; 6']) expect(startsCountFromInput('running', text)).toBeNull()
+  })
+
+  test('no agent changes them: the page’s alone, and no tool of the host’s door names them', () => {
+    expect(PAGE_ONLY).toContain('/host/settings')
+    const self = own({}, 4171, ['http://127.0.0.1:4170'])
+    const asked = (headers: Record<string, string>) => refusal({ method: 'POST', pathname: '/host/settings', headers: new Headers({ host: '127.0.0.1:4171', 'content-type': 'application/json', ...headers }) }, self)
+    expect(asked({})?.status).toBe(403)
+    expect(asked({ origin: 'http://127.0.0.1:9999' })?.status).toBe(403)
+    expect(asked({ origin: 'null' })?.status).toBe(403)
+    expect(asked({ origin: 'http://127.0.0.1:4170', 'sec-fetch-site': 'same-origin' })).toBeNull()
+    /* Everything that writes the row, in the whole server: the settings route, and nothing under the door. */
+    const writers = [...new Bun.Glob('**/*.ts').scanSync(join(import.meta.dir, '../server'))].filter((path) => /writeStarts(?:Most|Rule)|agents-start-agents/.test(readFileSync(join(import.meta.dir, '../server', path), 'utf8')))
+    expect(writers.sort()).toEqual(['settings/agentSettings.ts', 'settings/startsRule.ts'])
+    expect(TOOL_NAMES.filter((name) => /start|limit/.test(name))).toEqual([])
   })
 })
 
