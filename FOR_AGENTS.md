@@ -9,10 +9,6 @@ agent session sees or may do — a tool on the kehikko door, a rule it is held t
 `for-agents/<short-name>.md`: one or two bullets in the agent's terms, no number and no heading. Name
 no module and no vendor. It gets its number when it is merged (`server/agents/forAgents.ts`).
 
-## 12
-
-- `read_tracker` with ONE ref and `text: true` reads that item now when its text is not held and it is in one of the project's own sources (any other repository is refused and nothing is read), in any mode but off, rate-limited (once a minute an item, ten a minute over everything), and waits a few seconds: the answer says whether it was read now, is still being read, or was limited and comes with the next scheduled read. Nothing else you ask starts a read: not several refs, not the whole project, not `new: true`, not `refresh`.
-
 ## 11
 
 - `reload_container` on the kehikko door gives one module's page a new document, when the person asks or its container is visibly stuck, with a reason the person is shown. It is refused once the person has used the page since it loaded, while the module runs something or Kehikot cannot tell, and for the module your own conversation runs in: ask the person to press Reload page in its Container menu then. The person can turn it off for a module.
