@@ -18,7 +18,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  */
 
 const inChild = process.env.INBOX_WIRING_DOM === '1'
-const TESTS = 11
+const TESTS = 12
 
 if (!inChild) {
   test('the Inbox as the page wires it, in a process of its own', () => {
@@ -353,6 +353,18 @@ describe.if(inChild)('useInboxWiring', () => {
     const read = (await page.inboxAskRef.current(INBOX, 'inbox.read', {}, false)) as { data: { items: { by: string }[] } }
     expect(read.data.items[0]!.by).toBe('Inbox')
     await unmount()
+  })
+
+  test('the bar’s count writes the chord as this computer does', async () => {
+    const was = Object.getOwnPropertyDescriptor(navigator, 'platform')
+    for (const [platform, said] of [['MacIntel', '⌥⇧N'], ['Win32', 'Alt+Shift+N'], ['Linux x86_64', 'Alt+Shift+N']] as const) {
+      Object.defineProperty(navigator, 'platform', { value: platform, configurable: true })
+      const { page, unmount } = await mount({ placed: false })
+      expect(page.hook.inboxCount?.look.label).toBe(`Inbox — 2 need you (${said} for the next that needs you)`)
+      await unmount()
+    }
+    if (was) Object.defineProperty(navigator, 'platform', was)
+    else delete (navigator as unknown as Record<string, unknown>)['platform']
   })
 
   test('the bar’s count says what needs the person, and offers to add the Inbox where it is not', async () => {

@@ -1,3 +1,6 @@
+import { nextChordSaid } from '../shared/agentSettings.ts'
+import { onMac } from './openSettings.ts'
+
 /**
  * The guided tour: its steps, what each points at and says, and the rules
  * for where it is. Drawn by driver.js (`src/canvas/Tour.ts`); this file is
@@ -405,7 +408,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       {
         selectors: ['[data-inbox-count]'],
         title: 'The Inbox',
-        body: 'How many things need you, in every project. Add the Inbox to a kehikko to see them all there and answer an agent’s question; Alt+Shift+N goes to the next thing that needs you.',
+        body: `How many things need you, in every project. Add the Inbox to a kehikko to see them all there and answer an agent’s question; ${nextChordSaid(onMac())} goes to the next thing that needs you.`,
         side: 'bottom',
         align: 'end',
       },

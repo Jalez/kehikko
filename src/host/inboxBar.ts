@@ -37,9 +37,10 @@ export interface CountLook {
 /**
  * The look of the count. With "Show notification colour and number" on, a count above zero is drawn
  * as a number in the attention colour; off, the plain icon and nothing else. The label says the count
- * either way: colour is never the only signal, and neither is the number.
+ * either way: colour is never the only signal, and neither is the number. `shortcut` is the chord as
+ * this computer writes it (`nextChordSaid`).
  */
-export function countLook(needing: number, showColour: boolean, shortcut = 'Alt+Shift+N'): CountLook {
+export function countLook(needing: number, showColour: boolean, shortcut: string): CountLook {
   const said = needing === 0 ? 'nothing needs you' : `${needing} ${needing === 1 ? 'needs' : 'need'} you`
   const label = `Inbox — ${said} (${shortcut} for the next that needs you)`
   if (!showColour || needing === 0) return { number: null, attention: false, label }

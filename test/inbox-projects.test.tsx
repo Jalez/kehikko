@@ -104,6 +104,6 @@ describe('other projects in the Inbox', () => {
 
   test('the bar’s count counts what needs the person in other projects too', () => {
     expect(needingCount([], [{ entries: [entry('q', 'attention'), entry('d', 'done')] }])).toBe(1)
-    expect(countLook(1, true).label).toContain('1 needs you')
+    expect(countLook(1, true, 'Alt+Shift+N').label).toContain('1 needs you')
   })
 })

@@ -1269,7 +1269,7 @@
   which item (`kehikot.opened`, protocol 2.35.0: `arrived` in `useGoToPlace`,
   `Conversation.sendOpened`). `attention` still ends only by the module's word;
   the message is how a module learns the person came for it.
-- Next that needs me is `Alt+Shift+N` (`src/app/useInboxWiring.ts`). Do not take that chord. The host
+- Next that needs me is `Alt+Shift+N` (`src/app/useInboxWiring.ts`), written only by `nextChordSaid`. Do not take that chord. The host
   keeps it: with an Inbox module on the kehikko it focuses it and sends it
   `kehikot.inbox` `next`; without one it opens the count's popover (`chordGoes`).
   Next goes through EVERY project in one order (`nextOf`, `needingAcross`: urgent, then longest

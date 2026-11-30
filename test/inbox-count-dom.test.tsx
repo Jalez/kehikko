@@ -62,7 +62,7 @@ describe.if(inChild)('the bar’s Inbox count', () => {
   type View = import('../src/canvas/InboxCount.tsx').InboxCountView
   const nothing = () => {}
   const base = (more: Partial<View> = {}): View => ({
-    look: Bar.countLook(2, true),
+    look: Bar.countLook(2, true, 'Alt+Shift+N'),
     module: { id: 'kehikot.shows', name: 'Shows', icon: 'lucide:inbox' },
     placedHere: false,
     onFocusInbox: nothing,
@@ -93,7 +93,7 @@ describe.if(inChild)('the bar’s Inbox count', () => {
   })
 
   test('off: the plain icon, no number, no colour, and still the count in words', async () => {
-    const button = await render(base({ look: Bar.countLook(2, false), colour: false }))
+    const button = await render(base({ look: Bar.countLook(2, false, 'Alt+Shift+N'), colour: false }))
     expect(button.querySelector('[data-module-icon="lucide:inbox"]')).not.toBeNull()
     expect(button.querySelector('[data-inbox-number]')).toBeNull()
     expect(button.className).not.toContain('text-amber-600')
@@ -119,7 +119,7 @@ describe.if(inChild)('the bar’s Inbox count', () => {
         base({
           open: true,
           colour,
-          look: Bar.countLook(2, colour),
+          look: Bar.countLook(2, colour, 'Alt+Shift+N'),
           offer: { label: Bar.addWords('Shows'), run: () => (added += 1) },
           items: [{ key: 'a', text: 'Asker says · needs you: <b>Merge?</b>' }],
           onColour: (on) => colours.push(on),

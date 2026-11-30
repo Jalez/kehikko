@@ -297,6 +297,11 @@ export function chordSaid(mac: boolean): string {
   return mac ? '⌘,' : 'Ctrl+,'
 }
 
+/** "Next that needs me" as the host writes it, in every text of its own: "⌥⇧N" or "Alt+Shift+N". */
+export function nextChordSaid(mac: boolean): string {
+  return mac ? '⌥⇧N' : 'Alt+Shift+N'
+}
+
 /**
  * The fixed pages of the Settings dialog, in the order its nav lists them. Each belongs to one scope
  * (`SECTION_SCOPE`), the place its effect applies — which is where it is stored — and the nav groups
