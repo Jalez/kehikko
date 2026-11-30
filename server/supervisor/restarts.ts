@@ -27,9 +27,12 @@ export const ANSWERS_WITHIN_UPDATE_MS = 120_000
 /** From this long a wait on, a module that is still installing is waited for. See `bringUpOnce`. */
 const PATIENT_FROM_MS = 60_000
 
-/** `kept`: refused because the registration says `keep`, which only a person's two presses get past. */
+/**
+ * `kept`: refused because the registration says `keep`, which only a person's two presses get past.
+ * `hung`: nothing answered, and a process this host started for it was there all the same, and was stopped.
+ */
 export type Halted =
-  | { ok: true; was: 'running' | 'not-running'; moved?: Moved }
+  | { ok: true; was: 'running' | 'not-running'; hung?: true; moved?: Moved }
   | { ok: false; why: string; kept?: boolean }
 
 /** A module started on another port because another program held its own: where it goes, and what to say. */
@@ -167,6 +170,7 @@ export class Restarts<V extends Viewed = Viewed> {
       }
       /* It did not answer from there: what was started stops, and the registration and the old one are back. */
       if (nursery.holds(id)) this.#deps.processes.halt(id)
+      await nursery.ended(id)
       if (can.ok) await gone(can.run.url, WELL_KNOWN)
       await moved.finish(false, came.ok ? `it did not answer. What it printed is in ${logFile(id)}.` : came.why)
       return this.#bringUp(id, runnable, within, onInstalling, onStarted)
@@ -222,9 +226,15 @@ export class Restarts<V extends Viewed = Viewed> {
     const standing = registration ? await look(registration) : null
     if (!standing?.reached) {
       /* Nothing answers, but a process this host started may still be there —
-         compiling, or hung. It goes first, or two copies race for the port. */
-      if (nursery.holds(id)) halt(id)
-      return { ok: true, was: 'not-running' }
+         compiling, or hung. It goes first, or two copies race for the port: and
+         it has GONE only when it has exited, not when it was told to. A hung
+         one takes the whole of the grace and then SIGKILL (`Nursery.stop`), and
+         one a press on Stop is still ending is waited for the same way. */
+      const hung = nursery.holds(id) && halt(id) === 'stopped'
+      if (!(await nursery.ended(id))) {
+        return { ok: false, why: `${this.#deps.spokenName(id)} was told to stop and its process has not ended, so it was not started again. What it printed is in ${logFile(id)}.` }
+      }
+      return { ok: true, was: 'not-running', ...(hung ? { hung } : {}) }
     }
     /* "Restart module" (`heldOnly`): something answers, and it is not the child this host holds.
        Nothing is proven, taken over or moved off — that program is left exactly as it is. */
@@ -313,6 +323,7 @@ export class Restarts<V extends Viewed = Viewed> {
     /* Its first start after a swap did not answer: the version before goes back, and is started instead. */
     this.unsettled.delete(id)
     this.#deps.processes.halt(id)
+    await this.#deps.nursery.ended(id)
     await gone(runnable.url, WELL_KNOWN)
     if (!this.#deps.bundles.rollback(id)) return came
     const back = swapped.from ? releaseVersion(swapped.from) : 'the version before'
@@ -423,8 +434,8 @@ export class Restarts<V extends Viewed = Viewed> {
     try {
       const halted = await this.haltForRestart(id, registration, runnable, anyway, heldOnly)
       if (!halted.ok) return { ...halted, refused: true }
-      /* Said only of a module that was running: one that was not is starting. */
-      if (halted.was === 'running') {
+      /* Said only of a module that was running, and one that hung was: one that was not is starting. */
+      if (halted.was === 'running' || halted.hung) {
         working.set(id, 'restarting')
         this.#deps.restartEnv.note(id, 'module-restart')
       }
@@ -493,6 +504,7 @@ export class Restarts<V extends Viewed = Viewed> {
       if (came.ok && came.answered) return { ok: true }
       /* It did not answer from there: everything goes back as it was. */
       if (nursery.holds(id)) halt(id)
+      await nursery.ended(id)
       if (can.ok) await gone(can.run.url, WELL_KNOWN)
       restoreRegistration(before.file, pointed.before)
       wakes.registryChanged()
