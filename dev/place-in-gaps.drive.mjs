@@ -9,7 +9,7 @@
  * Two arrangements with a hole: one at the top (a full-size hole beside the
  * first container) and one low down on a short window (the hole is below the
  * fold, so the canvas must scroll to it). Adding Gamma from the modules list
- * must put it in the hole, ring it (`data-landed`, fading over about 1.2 s; a
+ * (its row opened, "Add to this kehikko") must put it in the hole, ring it (`data-landed`, fading over about 1.2 s; a
  * static outline cleared by the next press under reduced motion), scroll it into
  * view, and leave keyboard focus exactly where it was.
  */
@@ -80,12 +80,6 @@ async function drive(kind, browserType, PAGE) {
       page.on('pageerror', (error) => failures.push(`${run}: the page threw: ${error.message}`))
       await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
       await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
-      for (let tries = 0; tries < 6 && (await page.locator('[role="dialog"]').count()); tries += 1) {
-        const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-        if (await myself.count()) await myself.first().click()
-        else await page.keyboard.press('Escape')
-        await page.waitForTimeout(400)
-      }
       await page.waitForSelector('[data-module="kehikot.beta"]', { timeout: 15000 })
       await page.waitForTimeout(800)
       if (SHOTS && !reduced) {
@@ -93,12 +87,16 @@ async function drive(kind, browserType, PAGE) {
         await page.screenshot({ path: join(SHOTS, `${BEFORE ? 'before' : 'after'}-${kind}-${name}-0-hole.png`) })
       }
       await page.locator('button[aria-label="Kehikko modules"]').click()
-      const row = page.locator('li', { hasText: 'Gamma' }).first()
-      const add = row.locator('button', { hasText: /^add$/ })
+      /* A module's row is folded: its name opens it, and the one thing to do is in it. */
+      const row = page.locator('[data-module-row="kehikot.gamma"]')
+      const rowName = row.locator('[data-module-row-toggle]')
+      if ((await rowName.getAttribute('aria-expanded')) !== 'true') await rowName.click()
+      const add = row.locator('[data-row-primary]', { hasText: /^Add to this kehikko$/ })
       await add.focus()
       await add.click()
       const focused = () => page.evaluate(() => document.activeElement?.tagName + '|' + (document.activeElement?.getAttribute('aria-label') ?? ''))
       const focusAfterClick = await focused()
+      expect(!focusAfterClick.startsWith('BODY'), `${run}: the press left the keyboard somewhere in the list (${focusAfterClick})`)
       if (BEFORE) {
         await page.keyboard.press('Escape')
         await page.waitForTimeout(1800)

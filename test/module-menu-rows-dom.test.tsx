@@ -16,7 +16,7 @@ import type { Presence, RegistryView } from '../src/host/registry.ts'
  */
 
 const inChild = process.env.MODULE_MENU_ROWS_DOM === '1'
-const TESTS = 12
+const TESTS = 13
 
 const LONG = 'Your standing lists for every change, kept per epic. Agents answer each line as they work, and you see what is owed.'
 
@@ -213,6 +213,34 @@ describe('a row', () => {
     expect(name.className).not.toContain('truncate')
     /* Its short badges share the line too: the scope chip and the Deprecated one are in one group. */
     expect(badges.children.length).toBeGreaterThanOrEqual(1)
+  })
+
+  test('Add to this kehikko keeps the keyboard on the module’s row, which moves to the first section without that button', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    function Canvas() {
+      const [here, setHere] = React.useState(new Set<string>(['me.alpha']))
+      return (
+        <TooltipProvider>
+          <Lists.ModuleList registry={registry} onCanvas={here} onPlace={(id) => setHere((was) => new Set([...was, id]))} onUnplace={() => {}} onIntro={() => {}} />
+        </TooltipProvider>
+      )
+    }
+    await act(async () => root.render(<Canvas />))
+    unmount = () => root.unmount()
+    await act(async () => toggle('me.beta').click())
+    const add = row('me.beta').querySelector<HTMLButtonElement>('[data-row-primary]')!
+    expect(add.textContent).toBe('Add to this kehikko')
+    add.focus()
+    await act(async () => add.click())
+    expect(add.isConnected).toBe(false)
+    expect(document.activeElement === toggle('me.beta')).toBe(true)
+    /* A press that did not have the keyboard takes it nowhere. */
+    await act(async () => toggle('me.long').click())
+    toggle('me.alpha').focus()
+    await act(async () => row('me.long').querySelector<HTMLButtonElement>('[data-row-primary]')!.click())
+    expect(document.activeElement === toggle('me.long')).toBe(false)
   })
 
   test('the dot says in words what it means, and its shape is not colour alone', async () => {

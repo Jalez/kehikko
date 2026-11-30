@@ -26,7 +26,7 @@ export function BranchMark({ source, text = true, quiet = true, tight = false }:
         aria-label={hint}
         data-text={text ? 'true' : 'false'}
         className={`inline-flex cursor-default items-center gap-0.5 overflow-hidden font-mono text-[10px] ${
-          text ? 'max-w-[18ch] min-w-[9ch] shrink-[50]' : 'shrink-0'
+          text ? 'max-w-[18ch] min-w-[9ch] shrink-[1000]' : 'shrink-0'
         } ${
           marked
             ? `text-amber-700 dark:text-amber-300${tight && !text ? '' : ' rounded border border-amber-500/50 bg-amber-500/10 px-1'}`

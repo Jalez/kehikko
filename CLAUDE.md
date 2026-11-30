@@ -193,6 +193,14 @@
   and reads a module page from the driver (`inPage` in
   `dev/pages-take-input.drive.mjs`): WebKit holds back a cross-origin frame's
   own timers and animation frames by seconds.
+- A drive looks for controls by name, and nothing here runs it but bee: a PR that renames,
+  moves or removes a control greps `dev/` for it and runs the tests it finds.
+- A scratch host counts the introduction as seen (`KEHIKOT_ONBOARDING=off`; a drive about it
+  says `on`), and looks as `appearance({ theme, rows })` says: a cookie is not enough
+  (`drawnIn` holds it). A press in a module's page waits for `untilPressable`
+  (`dev/module-page.mjs`): Playwright does not see the host's cover over it.
+- A drive that calls `process.exit` in a `finally` catches first, or a throw reads as
+  "all good" (`test/browser-gate.test.ts`).
 
 ## The shared layout and the person's view
 
@@ -1830,7 +1838,9 @@
   `dev/cold-start.drive.mjs` (plain HTTP, the page's requests made as `App.tsx` makes
   them; `test/cold-start.test.ts`) and `dev/cold-start-page.drive.mjs` (the real page,
   on bee): besides its start wait, a manifest at most once before the page arrives
-  (the first sweep) and once after (the page's first look), `/host/modules` at most
+  (the first sweep) and once after (the page's first look) — and, with a real page, once
+  more for the proxy's check of who answers before a frame is forwarded (`IDENTIFY_REASON`,
+  counted apart) —, `/host/modules` at most
   twice, no row of Kehikot's own without a reason. Change the page's start-up and
   change the plain drive's `aPage` with it.
 

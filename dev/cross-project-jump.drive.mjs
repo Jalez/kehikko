@@ -15,6 +15,7 @@
  * Then, back in project-a, a place pinned in project-b is picked from the bar's Pinned menu: it
  * must go by the same calm switch to epic `plan`, and the Pin button must be filled there.
  */
+import { SAMPLER, movesAfterShown, movesSaid, shownAtIn, stopSampling } from './calm-samples.mjs'
 import { bootHost, scratch } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -51,45 +52,6 @@ const listed = await (await fetch(`http://127.0.0.1:${scratch.api}/host/canvases
 const b = listed.projects.find((one) => one.path === projectB)
 await send('POST', '/host/epics', { project: b.id, slug: 'plan', title: 'Plan' })
 
-/* Every container and page, with its rectangle and whether it can be seen, on every painted frame. */
-const SAMPLER = () => {
-  const seen = (element) => {
-    let opacity = 1
-    for (let at = element; at && at !== document.documentElement; at = at.parentElement) {
-      const style = getComputedStyle(at)
-      if (style.display === 'none') return 0
-      opacity *= Number(style.opacity)
-    }
-    return getComputedStyle(element).visibility === 'hidden' ? 0 : opacity
-  }
-  window.__samples = []
-  window.__sampling = true
-  const tick = () => {
-    if (!window.__sampling) return
-    const rows = []
-    for (const element of document.querySelectorAll('[data-module], [data-frame]')) {
-      const box = element.getBoundingClientRect()
-      const id = element.getAttribute('data-module') ?? element.getAttribute('data-frame')
-      rows.push({ what: `${element.hasAttribute('data-frame') ? 'page' : 'container'} ${id}`, x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height), seen: seen(element) })
-    }
-    window.__samples.push({ phase: document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? null, rows })
-    requestAnimationFrame(tick)
-  }
-  tick()
-}
-const movesIn = (samples, from) => {
-  let moves = 0
-  for (let i = Math.max(1, from); i < samples.length; i += 1) {
-    const before = new Map(samples[i - 1].rows.map((row) => [row.what, row]))
-    for (const row of samples[i].rows) {
-      const was = before.get(row.what)
-      if (!was || was.seen <= 0.02 || row.seen <= 0.02) continue
-      if (was.x !== row.x || was.y !== row.y || was.w !== row.w || was.h !== row.h) moves += 1
-    }
-  }
-  return moves
-}
-
 async function drive(kind) {
   let browser
   try {
@@ -103,12 +65,6 @@ async function drive(kind) {
   page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
-  for (let tries = 0; tries < 6 && (await page.locator('[role="dialog"]').count()); tries += 1) {
-    const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-    if (await myself.count()) await myself.first().click()
-    else await page.keyboard.press('Escape')
-    await page.waitForTimeout(400)
-  }
   const project = () => page.locator('button[aria-label="switch project"]').innerText()
   const switchTo = async (row) => {
     await page.locator('button[aria-label="switch project"]').click()
@@ -127,6 +83,11 @@ async function drive(kind) {
 
   const alpha = page.frameLocator('[data-frame="kehikot.alpha"] iframe, iframe[data-frame="kehikot.alpha"]').first()
   await alpha.locator('#jump').waitFor({ timeout: 20000 })
+  /* Standing in project-a is also its page being on project-a's epic, and answering: pressed before
+     it is either, the press is of a page on its way. Read from here (`inPage`'s reason). */
+  const standing = async () => `${await alpha.locator('#greeted').innerText().catch(() => '')} on ${await alpha.locator('#told').innerText().catch(() => '')}`
+  for (const until = Date.now() + 20000; (await standing()) !== 'greeted on methods' && Date.now() < until; ) await page.waitForTimeout(50)
+  expect((await standing()) === 'greeted on methods', `${kind}: Alpha's page is greeted, on project-a's epic methods (${await standing()})`)
   await page.evaluate(SAMPLER)
   await alpha.locator('#jump').click()
   const arrived = await page
@@ -134,11 +95,10 @@ async function drive(kind) {
     .then(() => true, () => false)
   expect(arrived, `${kind}: the jump switched to project-b`)
   await page.waitForTimeout(1800)
-  const samples = await page.evaluate(() => ((window.__sampling = false), window.__samples))
-  const shownAt = samples.findIndex((s, i) => i > 0 && s.phase !== 'preparing' && samples.slice(0, i).some((p) => p.phase === 'preparing'))
-  expect(shownAt > 0, `${kind}: it went by the calm switch (prepared out of sight, then shown)`)
-  const after = shownAt < 0 ? -1 : movesIn(samples, shownAt + 1)
-  expect(after === 0, `${kind}: nothing visible moved after the incoming kehikko was shown (${after})`)
+  const seen = await stopSampling(page)
+  expect(shownAtIn(seen.samples) > 0, `${kind}: it went by the calm switch (prepared out of sight, then shown)`)
+  const moves = movesAfterShown(seen)
+  expect(moves?.length === 0, `${kind}: nothing visible moved after the incoming kehikko was shown (${movesSaid(moves, seen)})`)
 
   const gamma = page.frameLocator('iframe[data-frame="kehikot.gamma"], [data-frame="kehikot.gamma"] iframe').first()
   const beta = page.frameLocator('iframe[data-frame="kehikot.beta"], [data-frame="kehikot.beta"] iframe').first()
@@ -149,7 +109,7 @@ async function drive(kind) {
   const notBeta = await beta.locator('body').getAttribute('data-shown')
   expect(notBeta === null, `${kind}: Beta, which says nothing of it, was not told (${notBeta})`)
   const answered = await alpha.locator('body').getAttribute('data-jumped').catch(() => null)
-  expect(answered === 'moved', `${kind}: Alpha's jump was answered moved (${answered})`)
+  expect(answered === 'moved', `${kind}: Alpha's jump was answered moved (${answered}, its button ${(await alpha.locator('body').getAttribute('data-jump-pressed')) ?? 'never pressed'}: ${await alpha.locator('#jumped').innerText().catch((error) => error.message.split('\n')[0])})`)
 
   /* A pinned place in project-b, picked from the bar's Pinned menu while standing in project-a:
      the same path as the person's own switch (the calm switch), landing on the pinned epic. */
@@ -166,9 +126,8 @@ async function drive(kind) {
       .then(() => true, () => false)
     expect(there, `${kind}: picking the pinned place switched to project-b`)
     await page.waitForTimeout(1800)
-    const pinSamples = await page.evaluate(() => ((window.__sampling = false), window.__samples))
-    const pinShownAt = pinSamples.findIndex((s, i) => i > 0 && s.phase !== 'preparing' && pinSamples.slice(0, i).some((p) => p.phase === 'preparing'))
-    expect(pinShownAt > 0, `${kind}: the pinned place was gone to by the calm switch`)
+    const pinSeen = await stopSampling(page)
+    expect(shownAtIn(pinSeen.samples) > 0, `${kind}: the pinned place was gone to by the calm switch`)
     const toldPin = await gamma.locator('#told').innerText()
     expect(toldPin === 'plan', `${kind}: the pages are on the pinned epic plan (${toldPin})`)
     const filled = await page.locator('[data-testid="pin-here"]').getAttribute('aria-pressed')
@@ -181,6 +140,9 @@ async function drive(kind) {
 
 try {
   for (const kind of BROWSERS) await drive(kind)
+} catch (error) {
+  /* Without this a throw is lost: `process.exit` below would say "all good" and exit 0. */
+  failures.push(`the drive itself failed: ${error?.stack ?? error}`)
 } finally {
   if (failures.length) say(`\n${failures.length} failed:\n${failures.join('\n')}`)
   else say('\nall good')

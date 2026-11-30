@@ -6,6 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
 import { cn } from '@/lib/utils'
 import { COLOUR_WORDS, type CountLook } from '@/host/inboxBar.ts'
+import { fetchSettings, postSettings } from '@/host/settingsClient.ts'
 import { Hint } from './Hint.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { MessagesSection, type MessagesView } from './Messages.tsx'
@@ -110,15 +111,17 @@ export function InboxCount({ view }: { view: InboxCountView }) {
   )
 }
 
-/** The checkbox's value, from `/host/settings`, and the person's change of it. On until told. */
+/**
+ * The checkbox's value, from `/host/settings`, and the person's change of it. On until told. The read
+ * is the one the page shares (`fetchSettings`): the bar's count asks for nothing of its own at load.
+ */
 export function useInboxColour(): [boolean, (on: boolean) => void] {
   const [colour, setColour] = useState(true)
   useEffect(() => {
     let cancelled = false
-    void fetch('/host/settings', { cache: 'no-store' })
-      .then((response) => response.json())
-      .then((got: { inbox?: { colour?: unknown } }) => {
-        if (!cancelled && typeof got?.inbox?.colour === 'boolean') setColour(got.inbox.colour)
+    void fetchSettings()
+      .then((got) => {
+        if (!cancelled && typeof got.inbox?.colour === 'boolean') setColour(got.inbox.colour)
       })
       .catch(() => undefined)
     return () => {
@@ -127,10 +130,9 @@ export function useInboxColour(): [boolean, (on: boolean) => void] {
   }, [])
   const change = useCallback((on: boolean) => {
     setColour(on)
-    void fetch('/host/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ inbox: { colour: on } }) })
-      .then((response) => response.json())
-      .then((got: { inbox?: { colour?: unknown } }) => {
-        if (typeof got?.inbox?.colour === 'boolean') setColour(got.inbox.colour)
+    void postSettings({ inbox: { colour: on } })
+      .then((got) => {
+        if (typeof got.inbox?.colour === 'boolean') setColour(got.inbox.colour)
       })
       .catch(() => setColour(!on))
   }, [])

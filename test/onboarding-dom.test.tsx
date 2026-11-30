@@ -162,7 +162,8 @@ function remembering(start: Partial<OnboardingState> = {}) {
       if (method === 'POST') state = onboarding.edited(state, body as never)
       return state
     }
-    if (url.startsWith('/host/settings')) return { settings: { asked: true } }
+    /* What a fresh host says: nobody was asked anything, and nothing asks any more (`agentSettings.ts`). */
+    if (url.startsWith('/host/settings')) return { ok: true, settings: { asked: false }, status: {} }
     return null
   }
   return {

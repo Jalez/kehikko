@@ -328,16 +328,20 @@ export function ContainerHeader({
          * in one box that takes what the row leaves and clips its own tail. Nothing in it can push
          * the overflow, the fold or anything else on the right past the row's edge, however narrow
          * (`ROW_PRIORITY`); the name, first in it, is cut with an ellipsis before anything is clipped.
+         * The name's shrink factor is 1, never less: once the chips are at their floors it is the only
+         * item left to shrink, and flex items whose factors add up to less than one take only that
+         * share of what is missing, so at 0.05 the name stayed whole and was clipped instead. The
+         * chips' much larger factors are what make them give way first.
          */}
         <span data-header-left className="flex min-w-0 flex-1 items-center overflow-hidden [gap:inherit]">
         {/* An agent reloaded this page: before the name, which gives way to it. */}
         {reloaded ? <ReloadedMark mark={reloaded} onSeen={onReloadSeen} /> : null}
         {presence.module?.summary ? (
           <Hint label={presence.module.summary} side="bottom" align="start">
-            <span data-testid="header-name" title={nameTitle} className="min-w-0 shrink-[0.05] cursor-default truncate text-xs font-medium">{name}</span>
+            <span data-testid="header-name" title={nameTitle} className="min-w-0 shrink cursor-default truncate text-xs font-medium">{name}</span>
           </Hint>
         ) : (
-          <span data-testid="header-name" title={nameTitle} className="min-w-0 shrink-[0.05] truncate text-xs font-medium">{name}</span>
+          <span data-testid="header-name" title={nameTitle} className="min-w-0 shrink truncate text-xs font-medium">{name}</span>
         )}
         {/*
          * The version, and the first thing to go when the container is narrow.

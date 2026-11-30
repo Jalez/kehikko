@@ -3,7 +3,7 @@
  * desktop app's engine) and Chromium, light and dark, at a typical window and a narrow one. The
  * three stand-ins are given what Paper, Notes and the Browser say in their manifests (the page reads
  * them from `/host/modules`), one connection is switched off through `POST /host/connections`, and
- * the window is opened from the gear in Beta's header.
+ * the window is opened from the gear in Beta's header, or its row in the "⋯" where there is no room for it.
  *
  *     node dev/connections.drive.mjs          # SHOTS=<dir> saves a screenshot per run
  *     PRINT_SHOTS=1 node dev/connections.drive.mjs   # also prints each as base64, for bee
@@ -14,7 +14,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { bootHost, scratch, stop } from './scratch-host.mjs'
+import { appearance, bootHost, drawnIn, scratch, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'chromium,webkit').split(',').filter(Boolean)
 const SHOTS = process.env.SHOTS ?? null
@@ -59,7 +59,7 @@ async function drive(kind, browserType) {
   for (const scheme of ['light', 'dark']) {
     for (const [label, width, height] of SIZES) {
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme })
-      await context.addCookies([{ name: 'kehikko.theme', value: scheme, url: PAGE }])
+      await appearance({ theme: scheme })
       const page = await context.newPage()
       const run = `${kind} ${scheme} ${label} (${width}px)`
       page.on('pageerror', (error) => failures.push(`${run}: the page threw: ${error.message}`))
@@ -74,18 +74,12 @@ async function drive(kind, browserType) {
       })
       await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
       await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
-      for (let tries = 0; tries < 6 && (await page.locator('[role="dialog"]').count()); tries += 1) {
-        const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-        if (await myself.count()) await myself.first().click()
-        else await page.keyboard.press('Escape')
-        await page.waitForTimeout(400)
-      }
+      await drawnIn(page, scheme)
       const gear = page.locator('[data-module="kehikot.beta"] [data-settings-button]').first()
       if (await gear.count()) await gear.click()
       else {
-        /* Narrow: the gear is in the Container menu. */
-        const frame = page.locator('[data-module="kehikot.beta"] [data-menu="frame"]').first()
-        await frame.click()
+        /* Narrow: the gear is a Container row, in Container's own menu or in the "⋯" (`layoutOf`). */
+        await page.locator('[data-module="kehikot.beta"] header.container-grip :is([data-menu="frame"], [data-menu="more"])').last().click()
         await page.locator('[data-frame="settings"]').first().click()
       }
       await page.waitForSelector('[data-connections-tab]', { timeout: 15000 })

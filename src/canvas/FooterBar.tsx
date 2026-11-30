@@ -133,6 +133,7 @@ export function FooterBar({
       item={item}
       iconsOnly={row.iconsOnly}
       meterLabels={row.meterLabels}
+      tight={row.mode === 'merged'}
       press={press}
       submit={submit}
       said={said?.item === item.id ? said.text : null}
@@ -192,6 +193,7 @@ function FooterCell({
   item,
   iconsOnly,
   meterLabels,
+  tight,
   press,
   submit,
   said,
@@ -199,6 +201,8 @@ function FooterCell({
   item: FooterItem
   iconsOnly: boolean
   meterLabels: boolean
+  /** The narrowest row, with nothing left to step down to: a meter's bar gives way after the text, its value last. */
+  tight: boolean
   press(item: FooterPressable, value?: PressValue): void
   submit(item: InputFooterItem, text: string): Promise<boolean>
   said: string | null
@@ -210,7 +214,7 @@ function FooterCell({
         data-footer-kind="text"
         title={item.tooltip ? `${item.text} — ${item.tooltip}` : item.text}
         aria-label={`${item.text}${LEVEL_WORD[item.level]}`}
-        className={`flex min-w-0 items-center gap-1 ${item.level === 'critical' ? 'text-destructive' : item.level === 'warn' ? 'text-foreground' : 'text-muted-foreground'}`}
+        className={`flex min-w-0 items-center gap-1 ${tight ? 'shrink-[1000]' : ''} ${item.level === 'critical' ? 'text-destructive' : item.level === 'warn' ? 'text-foreground' : 'text-muted-foreground'}`}
       >
         <LevelMark level={item.level} />
         <span className="min-w-0 truncate">{item.text}</span>
@@ -232,11 +236,13 @@ function FooterCell({
         aria-valuetext={`${value}${LEVEL_WORD[item.level]}`}
         aria-label={item.label}
         title={`${item.label}: ${value}${item.tooltip ? ` — ${item.tooltip}` : ''}`}
-        /* Never shrunk: its parts are fixed, so a meter given less room spills over its neighbours. The text gives way instead. */
-        className="text-muted-foreground flex shrink-0 items-center gap-1"
+        /* Not shrunk while the row can step down: its parts are fixed, so a meter given less room spills over its
+           neighbours, and the text gives way instead. In the narrowest row the text is gone first, and then its bar
+           gives way, so the value is not cut. */
+        className={`text-muted-foreground flex items-center gap-1 ${tight ? 'min-w-0 shrink overflow-hidden' : 'shrink-0'}`}
       >
         {meterLabels ? <span className="shrink-0">{item.label}</span> : null}
-        <span className="bg-muted relative h-1.5 w-12 shrink-0 overflow-hidden rounded-full @max-[300px]/container:w-8" aria-hidden>
+        <span data-meter-bar className={`bg-muted relative h-1.5 w-12 overflow-hidden rounded-full @max-[300px]/container:w-8 ${tight ? 'min-w-0 shrink' : 'shrink-0'}`} aria-hidden>
           <span className={`absolute inset-y-0 left-0 rounded-full ${tone}`} style={{ width: `${Math.round(item.value * 100)}%` }} />
         </span>
         <LevelMark level={item.level} />

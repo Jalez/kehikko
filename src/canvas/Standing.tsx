@@ -274,7 +274,7 @@ export function StandingChip({
         aria-label={`${word}: ${standing.sentence}`}
         data-testid="standing-chip"
         data-tone={running ? 'working' : standing.tone}
-        className="text-muted-foreground flex min-w-0 shrink items-center gap-1 rounded text-[11px] outline-none focus-visible:ring-1"
+        className="text-muted-foreground flex min-w-0 shrink-[20] items-center gap-1 rounded text-[11px] outline-none focus-visible:ring-1"
       >
         <ToneMark tone={running ? 'working' : standing.tone} className="size-3" module={module} name={name} />
         <span className="truncate @max-[240px]/container:hidden">{word}</span>

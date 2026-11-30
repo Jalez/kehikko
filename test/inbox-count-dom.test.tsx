@@ -12,7 +12,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  */
 
 const inChild = process.env.INBOX_COUNT_DOM === '1'
-const TESTS = 4
+const TESTS = 6
 
 if (!inChild) {
   test('the bar’s Inbox count, rendered in a process of its own', () => {
@@ -34,6 +34,8 @@ let createRoot: typeof import('react-dom/client').createRoot
 let Count: typeof import('../src/canvas/InboxCount.tsx')
 let Bar: typeof import('../src/host/inboxBar.ts')
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
+let Settings: typeof import('../src/host/settingsClient.ts')
+let Read: typeof import('../src/host/hostRead.ts')
 
 beforeAll(async () => {
   if (!inChild) return
@@ -45,6 +47,8 @@ beforeAll(async () => {
   Count = await import('../src/canvas/InboxCount.tsx')
   Bar = await import('../src/host/inboxBar.ts')
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
+  Settings = await import('../src/host/settingsClient.ts')
+  Read = await import('../src/host/hostRead.ts')
 })
 afterAll(async () => {
   if (!inChild) return
@@ -142,5 +146,58 @@ describe.if(inChild)('the bar’s Inbox count', () => {
     }
     expect(colours).toEqual([false, true])
     expect(added).toBe(2)
+  })
+
+  /* A host's settings, answered and counted; `post` is what it does with a change. */
+  function settingsHost(post: (body: { inbox: { colour: boolean } }) => Response) {
+    const asked: string[] = []
+    const answer = (colour: boolean) => ({ ok: true, settings: {}, status: {}, inbox: { colour } })
+    const real = globalThis.fetch
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      asked.push(init?.method ?? 'GET')
+      return init?.method === 'POST' ? post(JSON.parse(String(init.body))) : Response.json(answer(false))
+    }) as typeof fetch
+    return { asked, answer, restore: () => void (globalThis.fetch = real) }
+  }
+  async function renderColour() {
+    let held: ReturnType<typeof Count.useInboxColour> = [true, nothing]
+    const Probe = () => ((held = Count.useInboxColour()), null)
+    const root = createRoot(document.createElement('div'))
+    /* As the page does in development: StrictMode runs every effect twice. */
+    await act(async () => root.render(<React.StrictMode><Probe /></React.StrictMode>))
+    unmount = () => root.unmount()
+    return () => held
+  }
+
+  test('the checkbox is read with the page’s one read of the settings, not one of its own', async () => {
+    Read.forgetEveryRead()
+    const host = settingsHost(() => Response.json({}))
+    try {
+      const first = Settings.fetchSettings()
+      const held = await renderColour()
+      await act(async () => void (await first))
+      expect(held()[0]).toBe(false)
+      expect(host.asked).toEqual(['GET'])
+    } finally {
+      host.restore()
+    }
+  })
+
+  test('a change is kept as the settings the page holds, and one the host refuses is put back', async () => {
+    Read.forgetEveryRead()
+    let refuse = false
+    const host = settingsHost((body) => (refuse ? Response.json({ ok: false, why: 'no' }, { status: 400 }) : Response.json(host.answer(body.inbox.colour))))
+    try {
+      const held = await renderColour()
+      await act(async () => held()[1](true))
+      expect(held()[0]).toBe(true)
+      expect((await Settings.fetchSettings()).inbox).toEqual({ colour: true })
+      expect(host.asked).toEqual(['GET', 'POST'])
+      refuse = true
+      await act(async () => held()[1](false))
+      expect(held()[0]).toBe(true)
+    } finally {
+      host.restore()
+    }
   })
 })

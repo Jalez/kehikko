@@ -279,6 +279,12 @@ export interface Look {
    * group and a containing block for anything fixed inside it.
    */
   blur?: number
+  /**
+   * The fade starts from nothing, whatever the layer is painted at now: an animation, where a
+   * transition would start from there. For the pages arriving, which are put in their new places
+   * as it starts.
+   */
+  fromNothing?: boolean
 }
 
 /**
@@ -328,11 +334,13 @@ export function looks(
         underlay: { from: { opacity: 1, ms: 0 }, to: { opacity: 1, ms: timing.leaveMs, easing: 'ease-out' } },
       }
     case 'arriving':
-      /* The pages are live from here: never a filter on them. */
+      /* The pages are live from here: never a filter on them. And from nothing: the fade out is ended by the
+         clock, and on a busy machine it has not all been painted by then — measured, at 0.43 and at 1.00 —
+         so what is left of it is cut rather than carried to their new places in full sight. */
       return {
         incoming: { opacity: 1, ms: state.outgoing ? cross : timing.arriveMs, easing: 'ease-in-out', ...sharp(timing.blurInPx) },
         outgoing: { opacity: 0, ms: cross, easing: 'ease-in-out', ...blur(timing.blurOutPx) },
-        pages: { opacity: 1, ms: timing.arriveMs, easing: 'ease-out' },
+        pages: { opacity: 1, ms: timing.arriveMs, easing: 'ease-out', fromNothing: true },
         underlay: { from: { opacity: 0, ms: timing.arriveMs, easing: 'ease-in' }, to: { opacity: 1, ms: 0 } },
       }
     case 'shown':
@@ -355,6 +363,7 @@ export function looks(
  */
 export function layerStyle(look: Look): CSSProperties {
   const easing = look.easing ?? 'ease'
+  if (look.fromNothing && look.ms) return { opacity: look.opacity, transition: 'none', animation: `pages-arrive ${look.ms}ms ${easing} both` }
   const blurred = look.blur !== undefined
   return {
     opacity: look.opacity,

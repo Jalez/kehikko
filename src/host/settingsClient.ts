@@ -22,6 +22,7 @@ export type Change =
   | { updates: { auto: boolean } }
   | { github: { share: number } }
   | { appearance: AppearancePatch }
+  | { inbox: { colour: boolean } }
 
 /**
  * The settings, read once per page load whoever asks (the one-time question, the introduction),

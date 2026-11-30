@@ -28,7 +28,7 @@ export function usePageState() {
    * is drawn out of sight. See `canvas/useCalmSwitch.ts`. Through a ref because
    * the switch is set up far below, beside the pages it holds.
    */
-  const leavingRef = useRef<() => void>(() => undefined)
+  const leavingRef = useRef<(epicOnly?: boolean) => void>(() => undefined)
   const setOpenId = useCallback((next: number | null | ((was: number | null) => number | null)) => {
     const value = typeof next === 'function' ? next(openIdRef.current) : next
     if (value !== openIdRef.current) leavingRef.current()

@@ -27,19 +27,16 @@
  *     node dev/header-fit.drive.mjs            # BROWSERS=webkit to pick one
  *
  * A screenshot of the header at each width and scheme is saved and its path printed:
- * `HEADER_FIT_SHOTS=<dir>`, else beside the shared port claims (bee: `~/kehikko-ci/header-fit-shots`),
- * else `SHOTS`, else `/tmp/kehikko-header-fit`. Runs on a scratch host (`dev/scratch-host.mjs`).
+ * `HEADER_FIT_SHOTS=<dir>`, else `SHOTS` (bee's, copied back on a failure), else `/tmp/kehikko-header-fit`. Runs on a scratch host (`dev/scratch-host.mjs`).
  */
 import { mkdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
-import { bootHost, stop } from './scratch-host.mjs'
+import { appearance, bootHost, drawnIn, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 const WIDTHS = [480, 440, 400, 380, 340, 300, 280, 220, 200, 160]
-const SHOTS =
-  process.env.HEADER_FIT_SHOTS ??
-  (process.env.KEHIKOT_SCRATCH_PORTS ? join(dirname(process.env.KEHIKOT_SCRATCH_PORTS), 'header-fit-shots') : (process.env.SHOTS ?? '/tmp/kehikko-header-fit'))
+const SHOTS = process.env.HEADER_FIT_SHOTS ?? process.env.SHOTS ?? '/tmp/kehikko-header-fit'
 const MODULE = 'kehikot.alpha'
 const LONG_NAME = 'An Extraordinarily Long Module Name'
 const LONG_VERSION = '12.34.56-release-candidate.7'
@@ -245,6 +242,19 @@ const MEASURE_BAR = () => {
 }
 
 async function driveBar(page, kind, scheme) {
+  /* Nothing pinned: no menu, only the Pin button. Pinned, both are there at every width below. */
+  const pin = page.locator('[data-testid="pin-here"]')
+  const menu = page.locator('[data-testid="pinned-menu"]')
+  try {
+    if ((await pin.getAttribute('aria-pressed')) !== 'false') throw new Error('a place is pinned before any was')
+    if (await menu.count()) throw new Error('the Pinned menu is drawn with nothing pinned')
+    await pin.click()
+    await menu.waitFor({ timeout: 6000 })
+    await page.mouse.move(5, 400)
+  } catch (error) {
+    failures.push(`${kind} ${scheme} bar: nothing pinned, then one (${error.message})`)
+    say(`FAIL ${kind} ${scheme} bar: nothing pinned, then one (${error.message})`)
+  }
   for (const width of BAR_WIDTHS) {
     const run = `${kind} ${scheme} bar ${width}px`
     await page.setViewportSize({ width, height: 700 })
@@ -257,18 +267,16 @@ async function driveBar(page, kind, scheme) {
   /* Narrow: the Pin button pins the place on screen (filled), and the menu lists it with its unpin. */
   try {
     await page.setViewportSize({ width: 400, height: 700 })
-    const pin = page.locator('[data-testid="pin-here"]')
-    if ((await pin.getAttribute('aria-pressed')) !== 'true') await pin.click()
     await page.waitForFunction(() => document.querySelector('[data-testid="pin-here"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 6000 })
-    await page.locator('[data-testid="pinned-menu"]').click()
+    await menu.click()
     const unpin = page.locator('[data-testid="pinned-unpin"]').first()
     await unpin.waitFor({ timeout: 6000 })
     const said = await unpin.getAttribute('aria-label')
     if (!said?.startsWith('Unpin ')) throw new Error(`the unpin says "${said}"`)
     await page.screenshot({ path: join(SHOTS, `${kind}-${scheme}-pinned-menu-400.png`), clip: { x: 0, y: 0, width: 400, height: 260 } })
     await unpin.click()
-    await page.locator('[data-testid="pinned-empty"]').waitFor({ timeout: 6000 })
-    await page.keyboard.press('Escape')
+    /* The last one unpinned takes the menu with it. */
+    await menu.waitFor({ state: 'detached', timeout: 6000 })
     await page.waitForFunction(() => document.querySelector('[data-testid="pin-here"]')?.getAttribute('aria-pressed') === 'false', null, { timeout: 6000 })
     say(`ok   ${kind} ${scheme} bar 400px: pinned the place, listed it ("${said}"), unpinned it from the menu`)
   } catch (error) {
@@ -294,7 +302,7 @@ async function drive(kind, browserType) {
   }
   for (const scheme of ['light', 'dark']) {
     const context = await browser.newContext({ viewport: { width: 1400, height: 700 }, colorScheme: scheme })
-    await context.addCookies([{ name: 'kehikko.theme', value: scheme, url: PAGE }])
+    await appearance({ theme: scheme })
     const page = await context.newPage()
     page.on('pageerror', (error) => failures.push(`${kind} ${scheme}: the page threw: ${error.message}`))
     await page.route(/\/host\/modules(\?|$)/, async (route) => {
@@ -303,13 +311,10 @@ async function drive(kind, browserType) {
     })
     await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
     await page.waitForSelector(`[data-module="${MODULE}"] header.container-grip`, { timeout: 30000 })
-    for (let tries = 0; tries < 6 && (await page.locator('[role="dialog"]').count()); tries += 1) {
-      const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-      if (await myself.count()) await myself.first().click()
-      else await page.keyboard.press('Escape')
-      await page.waitForTimeout(400)
-    }
     await page.waitForFunction((id) => document.querySelector(`[data-module="${id}"] [data-testid="header-name"]`)?.textContent?.startsWith('An Extra'), MODULE, { timeout: 30000 })
+    await drawnIn(page, scheme)
+    /* The module declares its footer once it has been greeted: measured after that, never before. */
+    await page.waitForSelector(`[data-module="${MODULE}"] [role="toolbar"][data-footer-mode]`, { timeout: 30000 })
     for (const folded of [false, true]) {
       const fold = page.locator(`[data-module="${MODULE}"] button[data-tour="fold"]`)
       if ((await fold.getAttribute('aria-expanded')) === (folded ? 'true' : 'false')) await fold.click()
@@ -339,7 +344,8 @@ async function drive(kind, browserType) {
         if (footBad.length) failures.push(`${run} footer: ${footBad[0]}`)
       }
     }
-    /* Narrow and open: the Container menu has the scope as a row, and the row opens the settings window. */
+    /* Narrow and open: the "⋯" holds the Container rows (a 220-pixel container's header is under 220), the
+       scope is one of them, and it opens the settings window. */
     {
       const fold = page.locator(`[data-module="${MODULE}"] button[data-tour="fold"]`)
       if ((await fold.getAttribute('aria-expanded')) === 'false') await fold.click()
@@ -350,7 +356,7 @@ async function drive(kind, browserType) {
       }, [MODULE, 220])
       await page.waitForTimeout(250)
       await page.mouse.move(5, 5)
-      await page.locator(`[data-module="${MODULE}"] [data-menu="frame"]`).click()
+      await page.locator(`[data-module="${MODULE}"] header.container-grip [data-menu="more"]`).click()
       const row = page.locator('[data-frame="scope"]')
       try {
         await row.waitFor({ timeout: 4000 })

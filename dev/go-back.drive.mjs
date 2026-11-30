@@ -12,6 +12,7 @@
  * back there — project, kehikko, space and picks — and the mark goes. A row to
  * where they are leaves none, and their own pickers leave none and take one away.
  */
+import { untilPressable } from './module-page.mjs'
 import { bootHost, scratch } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -74,14 +75,6 @@ async function drive(kind, colorScheme) {
   page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
-  const calm = async () => {
-    for (let tries = 0; tries < 6 && (await page.locator('[role="dialog"]').count()); tries += 1) {
-      const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-      if (await myself.count()) await myself.first().click()
-      else await page.keyboard.press('Escape')
-      await page.waitForTimeout(400)
-    }
-  }
   const at = async () => ({
     project: await page.locator('button[aria-label="switch project"]').innerText(),
     kehikko: await page.locator('button[aria-label="switch kehikko"]').innerText(),
@@ -111,9 +104,6 @@ async function drive(kind, colorScheme) {
   const mark = page.locator('[data-jump-mark]')
   const said = async () => ((await mark.count()) ? (await mark.first().innerText()).replace(/\s+/g, ' ') : '')
 
-  /* The welcome comes up once the page has read what it is. */
-  await page.waitForSelector('[role="dialog"]', { timeout: 6000 }).catch(() => {})
-  await calm()
   if ((await at()).project.includes('project-b')) await pick('switch project', 'project-a')
   if (!(await at()).kehikko.includes('Wide')) await pick('switch kehikko', 'Wide')
   let frame = await inbox()
@@ -122,8 +112,11 @@ async function drive(kind, colorScheme) {
   const start = await standing()
   expect(start === 'project-a / Wide / methods / gh#7', `${kind}: standing in project-a on Wide, Methods, gh#7 picked (${start})`)
   await frame.evaluate((items) => window.__standin.activity.splice(0, 9, ...items), ITEMS)
+  await untilPressable(page, frame, frame.locator('#report'))
   await frame.locator('#report').click()
-  await frame.locator('[data-item="away"]').waitFor({ timeout: 10000 })
+  await frame.locator('[data-item="away"]').waitFor({ timeout: 10000 }).catch(async (error) => {
+    throw new Error(`${error.message}; the page: ${await frame.evaluate(() => `${JSON.stringify(document.body.dataset)}, its Inbox ${document.getElementById('inbox').innerHTML}`)}; the host: ${JSON.stringify(await (await fetch(`${api}/host/inbox?project=${a.id}`)).json()).slice(0, 600)}`)
+  })
 
   /* A row, and back with the keyboard alone. */
   await frame.locator('[data-item="row"]').click()
