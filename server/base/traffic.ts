@@ -322,6 +322,7 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/folders': 'a person picks a folder',
   '/host/base-branch': 'a project’s base branch',
   '/host/epics': 'the page reads the epics',
+  '/host/checkouts': 'the page reads the spaces’ git checkouts',
   '/host/tracker': 'the page reads the tracker reading',
   '/host/tracker/refresh': 'tracker refresh asked',
   '/host/trackers': 'a project’s tracker sources',

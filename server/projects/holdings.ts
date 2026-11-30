@@ -178,7 +178,14 @@ export function epicSlugs(root: string | null | undefined): Set<string> | null {
 }
 
 export function listEpics(dir: string): EpicSummary[] {
-  const epics: EpicSummary[] = []
+  return readEpics(dir)
+    .map(({ summary }) => summary)
+    .sort((a, b) => (a.title ?? a.slug).localeCompare(b.title ?? b.slug))
+}
+
+/** Every epic of a project with its row, in one reading: for a caller that needs what they all hold, and not each in a reading of its own (`readEpic`). */
+export function readEpics(dir: string): { summary: EpicSummary; epic: Record<string, unknown> }[] {
+  const epics: { summary: EpicSummary; epic: Record<string, unknown> }[] = []
   let files: string[]
   try {
     files = readdirSync(epicsDir(dir))
@@ -201,10 +208,11 @@ export function listEpics(dir: string): EpicSummary[] {
     if (!SLUG.test(slug)) continue
     const own = read(join(epicsDir(dir), file))
     if (!own) continue
-    epics.push(summarise(slug, epicOf(dir, slug, own, journeys, plans), own, holdings, dir))
+    const epic = epicOf(dir, slug, own, journeys, plans)
+    epics.push({ summary: summarise(slug, epic, own, holdings, dir), epic })
   }
 
-  return epics.sort((a, b) => (a.title ?? a.slug).localeCompare(b.title ?? b.slug))
+  return epics
 }
 
 /**
