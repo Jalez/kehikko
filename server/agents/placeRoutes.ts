@@ -251,6 +251,12 @@ export interface PlaceDeps {
    * module says `messages: true`. Absent: this host keeps none, and the answer carries no `messages`.
    */
   messagesFor?(here: Here | null, token: string): { messages: unknown[]; messagesMore: number }
+  /**
+   * The project's notice board for the session (protocol 2.114.0, `boardFor` in `server/notices/`), asked
+   * when the module says `notices: true`. Null: nothing is said of notices (no readable record, or the
+   * person turned the module's notices off). Absent: this host keeps none.
+   */
+  noticesFor?(here: Here | null, token: string, module: string): unknown
   /** Kehikot's own changes for agents (protocol 2.61.0, `hostChanges` in agentChanges.ts); absent or null: none said. */
   host?(): HostChanges | null
   /** Injected by tests. */
@@ -446,13 +452,15 @@ export function placeDesk(deps: PlaceDeps) {
       const everywhere = deps.everywhere && asker?.manifest && installsSkills(asker.manifest) ? await deps.everywhere(module) : undefined
       /* Its unread messages, for the notes (2.41.0): only to a module that says it says them, and only then counted delivered. */
       const told = body.messages === true && deps.messagesFor ? deps.messagesFor((await resolve(token, null)).here, token) : undefined
+      /* The project's notice board for it (2.114.0): only to a module that says it, which keeps what was told. */
+      const notices = body.notices === true && deps.noticesFor ? deps.noticesFor((await resolve(token, null)).here, token, module) : undefined
       /* The person's skills for that kehikko (2.53.0): to every module, whatever epic the session is on. Read on every ask, so an edit reaches the next one. */
       const kehikkoSkills = canvas ? skillsForSession(project.path, canvas.key) : undefined
       /* Kehikot's own changes for agents (2.62.0): to every session, which is told those after the ones it was told, once. */
       const host = deps.host?.() ?? null
       /* The guards of the modules placed there (2.61.0): only placed ones, none without a kehikko. */
       const guards = about ? guardsOn(canvas, about) : undefined
-      return reply({ ok: true, token, doors, ...(host ? { host } : {}), ...(modules ? { modules } : {}), ...(absent ? { absent } : {}), ...(everywhere ? { everywhere } : {}), ...(kehikkoSkills ? { kehikkoSkills } : {}), ...(guards ? { guards } : {}), ...(told ?? {}) })
+      return reply({ ok: true, token, doors, ...(host ? { host } : {}), ...(modules ? { modules } : {}), ...(absent ? { absent } : {}), ...(everywhere ? { everywhere } : {}), ...(kehikkoSkills ? { kehikkoSkills } : {}), ...(guards ? { guards } : {}), ...(told ?? {}), ...(notices ? { notices } : {}) })
     }
 
     return null

@@ -788,6 +788,22 @@ export class Trackers {
   }
 
   /**
+   * Those of these refs, however spelled, that the reading this host has says are merged or closed
+   * (a notice's end, protocol 2.114.0). Starts no read and asks for none; a ref not read is not among them.
+   */
+  closedAmong(root: string, refs: readonly string[]): string[] {
+    const held = this.#of(root)
+    const sources = this.#sourcesFor(held)
+    const byId = new Map(held.stored.rows.map((row) => [rowIdentity(row), row]))
+    return refs.filter((ref) => {
+      const name = readTrackerRef(ref)
+      const source = name ? sourceFor(sources, ref) : null
+      const row = name && source ? this.#find(byId, source, name.kind, name.number) : undefined
+      return row !== undefined && row.state !== 'open'
+    })
+  }
+
+  /**
    * What the reading holds for one scope, at once. What it does not hold yet is answered
    * `pending` and read by the next read the mode allows; the one exception is a single ref's
    * detail, which somebody has open, read now within its limits (`#look`). An agent's question

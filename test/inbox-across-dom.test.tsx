@@ -22,7 +22,7 @@ import { addProject } from '../server/projects/projects.ts'
  */
 
 const inChild = process.env.INBOX_ACROSS_DOM === '1'
-const TESTS = 4
+const TESTS = 5
 
 if (!inChild) {
   test('the other projects in the page’s Inbox, in a process of its own', () => {
@@ -123,6 +123,29 @@ describe.if(inChild)('one list over two projects', () => {
     expect(inbox.rev(other)).toBeGreaterThan(0)
     expect(hook!.rev).toBe(inbox.rev(mine))
     expect(hook!.others.map((one) => ({ id: one.project.id, rev: one.rev, ids: one.entries.map((e) => e.id) }))).toEqual([{ id: other, rev: inbox.rev(other), ids: ['x'] }])
+  })
+
+  test('a notice proposed to be kept is held and counted there, and is no news: no toast, no sound', async () => {
+    const [mine, other] = [...paths.keys()] as [number, number]
+    const projects = [...paths].map(([id, path]) => ({ id, name: `p${id}`, path }))
+    let hook: ReturnType<typeof useInbox> | null = null
+    const told: string[] = []
+    function Probe() {
+      hook = useInbox({ project: mine, projects, placed: new Set(['a.module']), answering: new Set(['a.module']), at: { epic: null, parts: [], kehikko: null }, nameOf: () => 'A', graceMs: 10_000, rereportMs: 10_000, notify: (entry) => told.push(entry.module) })
+      return null
+    }
+    const root = createRoot(document.body.appendChild(document.createElement('div')))
+    await act(async () => root.render(<Probe />))
+    unmount = () => root.unmount()
+    await act(async () => wait(40))
+    inbox.report(other, 'kehikko.notices', 'Notice board', [{ id: 'notice:1:1', state: 'attention', label: 'Keep this notice? x', priority: 'low' }])
+    inbox.report(other, 'b.module', 'B', [{ id: 'y', state: 'attention', label: 'y' }])
+    await act(async () => {
+      hook!.refresh(other, inbox.rev(other))
+      await wait(40)
+    })
+    expect(hook!.others[0]!.entries.map((one) => one.module).sort()).toEqual(['b.module', 'kehikko.notices'])
+    expect(told).toEqual(['b.module'])
   })
 })
 

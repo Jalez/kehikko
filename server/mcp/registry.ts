@@ -8,6 +8,7 @@ import { kehikkoSkills } from './tools/kehikkoSkills.ts'
 import { markDisposition } from './tools/markDisposition.ts'
 import { messageTools } from './tools/messages.ts'
 import { moduleSettings } from './tools/moduleSettings.ts'
+import { noticeBoardTools } from './tools/notices.ts'
 import { myPlaceTool, setMyPlaceTool } from './tools/myPlace.ts'
 import { openAddress } from './tools/openAddress.ts'
 import { placeModules } from './tools/placeModules.ts'
@@ -57,6 +58,8 @@ const REGISTERED: readonly Tool[] = [
   arrangeModules,
   /* Messages between agent sessions (protocol 2.95.0): here, for every conversation. `doorMessages.ts`. */
   ...messageTools,
+  /* The project's notice board (protocol 2.114.0), for every conversation. `doorNotices.ts`. */
+  ...noticeBoardTools,
 ]
 
 const BY_NAME: ReadonlyMap<string, Tool> = new Map(REGISTERED.map((tool) => [tool.name, tool]))

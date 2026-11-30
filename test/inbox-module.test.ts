@@ -353,3 +353,75 @@ describe('agents', () => {
     expect(inboxTools).toEqual(['read_inbox'])
   })
 })
+
+describe('the notice board in the Inbox (protocol 2.114.0)', () => {
+  const notice = (id: number, more: Record<string, unknown> = {}) => ({
+    id, rev: 2, at: '2026-11-30T08:00:00.000Z', until: '2026-11-30T16:00:00.000Z', text: 'main is frozen', about: {}, to: { project: true as const }, permanent: false,
+    from: { module: 'kehikot.asker', name: 'Asker', session: 's1', person: false, place: { epic: 'auth', parts: [], kehikko: 'wide' } },
+    replies: true, ...more,
+  })
+  const boardDoor = (did: unknown[], more: Partial<InboxDoor> = {}) =>
+    door({
+      at: () => ({ epic: 'auth', kehikko: 'wide' }),
+      names: () => ({ epic: () => null, part: () => null, kehikko: (key) => (key === 'wide' ? 'Wide' : null), space: (ids) => ids.map((id) => ({ id, name: id.toUpperCase() })) }),
+      moduleOf: (id) => (id === 'kehikot.asker' ? { name: 'Asker', icon: 'lucide:inbox' } : null),
+      hasProject: (id) => id === 1 || id === 2,
+      notices: {
+        read: async (project) => ({ rev: 9, notices: [notice(1), notice(2, { to: { place: { kehikko: 'narrow' } } }), notice(3, { text: '' })] as never, overlaps: [], off: ['kehikot.quiet'], ended: project === 2 ? 5 : 1 }),
+        act: async (params, project) => (did.push(['act', params, project]), { ok: true, data: { outcome: 'done', why: '' } }),
+        write: async (params, project) => (did.push(['write', params, project]), { ok: true, data: { outcome: 'posted', id: 4, why: '' } }),
+        reply: async (params, project) => (did.push(['reply', params, project]), { ok: false, why: 'Too many.' }),
+        use: async (params) => (did.push(['use', params]), { ok: true, data: { outcome: 'done', changed: 1, why: '' } }),
+      },
+      ...more,
+    })
+
+  test('the board is a read, in the host’s words, every notice held to the schema', async () => {
+    const answer = (await answerInbox('inbox.notices', {}, false, boardDoor([]))) as { ok: true; data: any }
+    expect(answer.ok).toBe(true)
+    expect(answer.data).toMatchObject({ rev: 9, ended: 1, off: [{ id: 'kehikot.quiet', name: 'kehikot.quiet' }] })
+    expect(answer.data.notices.map((one: any) => [one.id, one.here, one.replies])).toEqual([[1, true, true], [2, false, true]])
+    expect(answer.data.notices[0]).toMatchObject({ icon: 'lucide:inbox', place: { space: [{ id: 'auth', name: 'AUTH' }], kehikko: 'Wide' } })
+    const far = (await answerInbox('inbox.notices', { project: 2 }, false, boardDoor([]))) as { ok: true; data: any }
+    expect(far.data.notices.map((one: any) => one.here)).toEqual([false, false])
+    expect(far.data.ended).toBe(5)
+    expect(await answerInbox('inbox.notices', { project: 3 }, false, boardDoor([]))).toMatchObject({ ok: false })
+    expect(await answerInbox('inbox.notices', {}, false, door())).toMatchObject({ ok: false, error: DOOR_SAYS.noNotices })
+  })
+
+  test('every act needs the person’s press, and is declined in its own shape', async () => {
+    const did: unknown[] = []
+    for (const [method, params] of [
+      ['inbox.noticeAct', { do: 'keep', id: 1, rev: 2 }],
+      ['inbox.noticeAct', { do: 'end', id: 1 }],
+      ['inbox.noticeWrite', { text: 'mine' }],
+      ['inbox.noticeReply', { id: 1, body: 'hi' }],
+      ['inbox.noticeUse', { module: 'kehikot.asker', use: false }],
+    ] as const) {
+      expect(await answerInbox(method, params, false, boardDoor(did))).toMatchObject({ ok: true, data: { outcome: 'declined', why: DOOR_SAYS.noPress } })
+      expect(await answerInbox(method, params, true, door())).toMatchObject({ ok: true, data: { outcome: 'declined', why: DOOR_SAYS.noNotices } })
+    }
+    expect(did).toEqual([])
+  })
+
+  test('on a press each is the page’s own route, in the project named', async () => {
+    const did: unknown[] = []
+    expect(await answerInbox('inbox.noticeAct', { do: 'keep', id: 1, rev: 2 }, true, boardDoor(did))).toMatchObject({ data: { outcome: 'done' } })
+    expect(await answerInbox('inbox.noticeWrite', { text: 'mine', project: 2 }, true, boardDoor(did))).toMatchObject({ data: { outcome: 'posted', id: 4 } })
+    expect(await answerInbox('inbox.noticeReply', { id: 1, body: 'hi' }, true, boardDoor(did))).toMatchObject({ data: { outcome: 'declined', why: 'Too many.' } })
+    expect(await answerInbox('inbox.noticeUse', { module: 'kehikot.asker', use: false }, true, boardDoor(did))).toMatchObject({ data: { outcome: 'done', changed: 1 } })
+    expect(did).toEqual([['act', { do: 'keep', id: 1, rev: 2 }, undefined], ['write', { text: 'mine', permanent: false }, 2], ['reply', { id: 1, body: 'hi' }, undefined], ['use', { module: 'kehikot.asker', use: false }]])
+    expect(await answerInbox('inbox.noticeWrite', { text: 'mine', project: 3 }, true, boardDoor(did))).toMatchObject({ data: { outcome: 'declined', why: DOOR_SAYS.noProject } })
+    expect((await answerInbox('inbox.noticeAct', { do: 'keep', id: 1 }, true, boardDoor(did))).ok).toBe(false)
+    expect(did).toHaveLength(4)
+  })
+
+  test('a proposal is an item with its notice and rev, not mutable, counted; any other item has none', async () => {
+    const proposal = entry('notice:7:3', 'attention', { module: 'kehikko.notices', name: 'Notice board', priority: 'low', label: 'Keep this notice? x' })
+    const data = (await answerInbox('inbox.read', {}, false, door({ entries: () => [proposal, entry('notice:7:3', 'attention')] }))) as { data: any }
+    expect(data.data.items[0]).toMatchObject({ by: 'Notice board', notice: { id: 7, rev: 3 }, mutable: false, adoptable: false, priority: 'low' })
+    expect(data.data.items[1].notice).toBeUndefined()
+    expect(needingCount([proposal])).toBe(1)
+    expect(topItems([proposal])[0]!.text).toBe('Notice board · needs you: Keep this notice? x')
+  })
+})
