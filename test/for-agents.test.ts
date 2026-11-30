@@ -67,7 +67,7 @@ describe('this repository', () => {
     expect(text.startsWith(FROZEN.slice(0, -SECTIONS.length))).toBe(true)
     expect(hostChanges()).toEqual(hostChanges(text))
     /* Where there is room for them all, a session is told each of them as before. */
-    const served = hostChanges(text)!.changes.filter((one) => Number.parseInt(one.version, 10) <= 11)
+    const served = hostChanges(text)!.changes.filter((one) => Number.parseInt(one.version, 10) <= Number.parseInt(SECTIONS.slice(3), 10))
     expect(served).toEqual(hostChanges(FROZEN)!.changes.slice(0, served.length))
   })
 
