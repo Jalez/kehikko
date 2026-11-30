@@ -287,6 +287,11 @@
   WAITS, and is put in place (tags already fetched, `git checkout --detach
   refs/tags/<tag>`) only while the module is not running: when the reaper next
   stops it, when it is restarted, or when the person presses Update.
+- A stopped process has gone when it has EXITED (`Nursery.ended`), not when it was
+  signalled: `stop` sends SIGTERM and returns, and SIGKILL is five seconds later.
+  Nothing starts a module again before that (`haltForRestart`, and every start
+  that did not answer), and a connection that is taken and not answered is a
+  server that hangs, never a free port (`gone`).
 - A repository with no release yet: the copy follows `main` as before ("following
   main · no releases yet"), fast-forward only. A copy on `main` moves to the
   newest release that contains its commit; one AHEAD of the newest release is
@@ -1351,6 +1356,16 @@
   (one edit per call, whole file kept, no change → no write); the page reaches it
   at `POST /host/trackers` (`PAGE_ONLY`) and agents through `set_tracker_source`.
   Never hand-write the file from another code path.
+- An owner's every repository (`owner/*`, `owner/prefix*`, GitHub only) is one source, kept in
+  `trackers.json` under `owners` (its own key: an older host strips it, and would call the whole
+  file broken over such a `repo` in `sources`), read by search (`githubWide.ts`) and never asked
+  per repository: one probe, one listing when it moved, named refs of many repositories in one
+  query. A prefix's whole listing asks the owner's repositories (`reposOf`) and searches them by
+  name (`repo:`), never the owner filtered afterwards: the rest would spend the search's 1000.
+  A listing of what changed is the owner's, filtered, so a new repository shows. Which source a row or a ref is read by is `rowKeys` / `refAt` / `holds` in `sources.ts`;
+  never `sourceKey(row)`, which is its repository. A repository that is a source itself, or off,
+  is left out of it (`wide.except`). It is never a default, and unlike a file's other sources it
+  can be turned off as well as removed.
 - `off: true` on a `sources` entry means "do not read this repository even though a
   remote names it"; `sourcesOf` skips it everywhere (remote, entry, named ref).
   Older hosts strip the key and read the repository: additive, not breaking.

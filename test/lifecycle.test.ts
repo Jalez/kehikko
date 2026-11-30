@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { leaving, Nursery, TERM_GRACE_MS } from '../server/modules/launch.ts'
+import { leaving, Nursery, ENDED_WITHIN_MS, TERM_GRACE_MS } from '../server/modules/launch.ts'
 import {
   asleepLine,
   GRACE_MS,
@@ -341,6 +341,28 @@ describe('the only processes the host may stop', () => {
     it.child.living = false
     timers.forEach((run) => run())
     expect(sent.map((s) => s.signal)).toEqual(['SIGTERM'])
+  })
+
+  test('one it stopped has ended when its process has exited, not when it was signalled', async () => {
+    const { nursery, sent } = watched()
+    expect(await nursery.ended('kehikot.thing', 0)).toBe(true)
+    const [one, two] = [held(4242), held(4243)]
+    nursery.keep('kehikot.thing', one)
+    /* Running is not ending: a wait is for what was stopped. */
+    expect(await nursery.ended('kehikot.thing', 0)).toBe(true)
+    nursery.stop('kehikot.thing')
+    expect(await nursery.ended('kehikot.thing', 80)).toBe(false)
+    /* Two of it, one after the other: both are waited for, and another module's are not. */
+    nursery.keep('kehikot.thing', two)
+    nursery.stop('kehikot.thing')
+    one.child.living = false
+    expect(await nursery.ended('kehikot.thing', 0)).toBe(false)
+    expect(await nursery.ended('kehikot.other', 0)).toBe(true)
+    setTimeout(() => (two.child.living = false), 60)
+    expect(await nursery.ended('kehikot.thing')).toBe(true)
+    /* Waiting signals nothing. */
+    expect(sent.map((s) => s.signal)).toEqual(['SIGTERM', 'SIGTERM'])
+    expect(ENDED_WITHIN_MS).toBeGreaterThan(TERM_GRACE_MS)
   })
 
   test('the second signal does not follow a number the child no longer wears', () => {

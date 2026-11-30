@@ -5,8 +5,10 @@ import { identity, rowIdentity } from './identity.ts'
 import { detailCurrent } from './itemDetail.ts'
 import type { ReadPlan } from './readPlan.ts'
 import type { Stored, StoredBoards, StoredBranches } from './stored.ts'
-import { sourceFor, sourceKey, type Source } from './sources.ts'
-import { inScope, READS_DEFAULT, readsKey } from '../../src/shared/trackerReads.ts'
+import { listKey, refAt, rowKeys, sourceKey, type Source } from './sources.ts'
+import { SEARCH_MOST } from './githubWide.ts'
+import { isOwnerWide } from '../../src/shared/trackerSources.ts'
+import { inScope, READS_DEFAULT } from '../../src/shared/trackerReads.ts'
 
 /**
  * What a read that landed comes to, beside what the reading held: the rows, the boards, the branch
@@ -24,9 +26,9 @@ export function wantedIdentities(plan: ReadPlan, named: readonly string[], sourc
   const wantedIds = new Set<string>()
   for (const { wanted } of plan.values()) for (const id of wanted.keys()) wantedIds.add(id)
   for (const ref of named) {
-    const source = sourceFor(sources, ref)
+    const found = refAt(sources, ref)
     const name = readTrackerRef(ref)
-    if (source && name) wantedIds.add(identity(source, name.kind, name.number))
+    if (found && name) wantedIds.add(identity(found.at, name.kind, name.number))
   }
   return wantedIds
 }
@@ -49,11 +51,11 @@ export function mergeRows(
   },
 ): Map<string, TrackerRow> {
   const byId = new Map<string, TrackerRow>()
-  const stillRead = new Set(at.sources.map(sourceKey))
+  const keyOf = rowKeys(at.sources)
   for (const row of held) {
-    const key = sourceKey(row)
+    const key = keyOf(row)
     /* A source that is no longer read (removed, or turned off) takes its rows with it. */
-    if (!stillRead.has(key)) continue
+    if (key === null) continue
     if (at.listedNow.has(key) && !at.wanted.has(rowIdentity(row))) continue
     byId.set(rowIdentity(row), row)
   }
@@ -80,12 +82,13 @@ export function trimToReads(
 ): Map<string, TrackerRow> {
   const byId = new Map(rows)
   const bySource = new Map(at.sources.map((s) => [sourceKey(s), s]))
+  const keyOf = rowKeys(at.sources)
   const counts = new Map<string, number>()
   const newestFirst = [...byId.values()].sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
   for (const row of newestFirst) {
-    const key = sourceKey(row)
-    const source = bySource.get(key)
-    const how = at.listedHow.get(key)
+    const key = keyOf(row)
+    const source = key === null ? undefined : bySource.get(key)
+    const how = key === null ? undefined : at.listedHow.get(key)
     if (!source || !how) continue
     const id = rowIdentity(row)
     if (at.wanted.has(id)) continue
@@ -97,7 +100,7 @@ export function trimToReads(
     const per = `${key}|${row.kind}`
     const n = (counts.get(per) ?? 0) + 1
     counts.set(per, n)
-    if (n > at.listLimit) byId.delete(id)
+    if (n > (isOwnerWide(source.repo) ? SEARCH_MOST : at.listLimit)) byId.delete(id)
   }
   return byId
 }
@@ -196,7 +199,7 @@ type StoredSource = Stored['sources'][number]
 export function sourcesAfter(
   sources: readonly Source[],
   held: readonly StoredSource[],
-  at: { errors: ReadonlyMap<string, string | null>; listedHow: ListedHow; now: string },
+  at: { errors: ReadonlyMap<string, string | null>; listedHow: ListedHow; now: string; notes?: ReadonlyMap<string, string | null> },
 ): StoredSource[] {
   const { errors, listedHow, now } = at
   const stored = new Map(held.map((s) => [sourceKey(s), s]))
@@ -211,7 +214,13 @@ export function sourcesAfter(
         ...(was?.readsKey !== undefined ? { readsKey: was.readsKey } : {}),
       }
     }
-    return { listedAt: now, wholeAt: how.since ? (was?.wholeAt ?? null) : now, readsKey: readsKey(source.reads) }
+    return { listedAt: now, wholeAt: how.since ? (was?.wholeAt ?? null) : now, readsKey: listKey(source) }
+  }
+  /** What its listing could not hold: a whole one says it afresh, one of what changed only adds to it. */
+  const noteSaid = (key: string, was: StoredSource | undefined) => {
+    const said = at.notes?.get(key)
+    const note = said === undefined || (said === null && listedHow.get(key)?.since) ? was?.note : said
+    return note ? { note } : {}
   }
   return sources.map((s) => {
     const was = stored.get(sourceKey(s))
@@ -226,6 +235,7 @@ export function sourcesAfter(
       at: errors.has(key) && errors.get(key) === null ? now : (was?.at ?? null),
       error: error === null ? null : error.slice(0, LIMITS.REASON),
       ...listedSaid(key, was),
+      ...noteSaid(key, was),
     }
   })
 }
