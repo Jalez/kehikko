@@ -27,19 +27,16 @@
  *     node dev/header-fit.drive.mjs            # BROWSERS=webkit to pick one
  *
  * A screenshot of the header at each width and scheme is saved and its path printed:
- * `HEADER_FIT_SHOTS=<dir>`, else beside the shared port claims (bee: `~/kehikko-ci/header-fit-shots`),
- * else `SHOTS`, else `/tmp/kehikko-header-fit`. Runs on a scratch host (`dev/scratch-host.mjs`).
+ * `HEADER_FIT_SHOTS=<dir>`, else `SHOTS` (bee's, copied back on a failure), else `/tmp/kehikko-header-fit`. Runs on a scratch host (`dev/scratch-host.mjs`).
  */
 import { mkdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
-import { bootHost, stop } from './scratch-host.mjs'
+import { appearance, bootHost, drawnIn, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 const WIDTHS = [480, 440, 400, 380, 340, 300, 280, 220, 200, 160]
-const SHOTS =
-  process.env.HEADER_FIT_SHOTS ??
-  (process.env.KEHIKOT_SCRATCH_PORTS ? join(dirname(process.env.KEHIKOT_SCRATCH_PORTS), 'header-fit-shots') : (process.env.SHOTS ?? '/tmp/kehikko-header-fit'))
+const SHOTS = process.env.HEADER_FIT_SHOTS ?? process.env.SHOTS ?? '/tmp/kehikko-header-fit'
 const MODULE = 'kehikot.alpha'
 const LONG_NAME = 'An Extraordinarily Long Module Name'
 const LONG_VERSION = '12.34.56-release-candidate.7'
@@ -294,7 +291,7 @@ async function drive(kind, browserType) {
   }
   for (const scheme of ['light', 'dark']) {
     const context = await browser.newContext({ viewport: { width: 1400, height: 700 }, colorScheme: scheme })
-    await context.addCookies([{ name: 'kehikko.theme', value: scheme, url: PAGE }])
+    await appearance({ theme: scheme })
     const page = await context.newPage()
     page.on('pageerror', (error) => failures.push(`${kind} ${scheme}: the page threw: ${error.message}`))
     await page.route(/\/host\/modules(\?|$)/, async (route) => {
@@ -303,13 +300,10 @@ async function drive(kind, browserType) {
     })
     await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
     await page.waitForSelector(`[data-module="${MODULE}"] header.container-grip`, { timeout: 30000 })
-    for (let tries = 0; tries < 6 && (await page.locator('[role="dialog"]').count()); tries += 1) {
-      const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-      if (await myself.count()) await myself.first().click()
-      else await page.keyboard.press('Escape')
-      await page.waitForTimeout(400)
-    }
     await page.waitForFunction((id) => document.querySelector(`[data-module="${id}"] [data-testid="header-name"]`)?.textContent?.startsWith('An Extra'), MODULE, { timeout: 30000 })
+    await drawnIn(page, scheme)
+    /* The module declares its footer once it has been greeted: measured after that, never before. */
+    await page.waitForSelector(`[data-module="${MODULE}"] [role="toolbar"][data-footer-mode]`, { timeout: 30000 })
     for (const folded of [false, true]) {
       const fold = page.locator(`[data-module="${MODULE}"] button[data-tour="fold"]`)
       if ((await fold.getAttribute('aria-expanded')) === (folded ? 'true' : 'false')) await fold.click()
@@ -339,7 +333,8 @@ async function drive(kind, browserType) {
         if (footBad.length) failures.push(`${run} footer: ${footBad[0]}`)
       }
     }
-    /* Narrow and open: the Container menu has the scope as a row, and the row opens the settings window. */
+    /* Narrow and open: the "⋯" holds the Container rows (a 220-pixel container's header is under 220), the
+       scope is one of them, and it opens the settings window. */
     {
       const fold = page.locator(`[data-module="${MODULE}"] button[data-tour="fold"]`)
       if ((await fold.getAttribute('aria-expanded')) === 'false') await fold.click()
@@ -350,7 +345,7 @@ async function drive(kind, browserType) {
       }, [MODULE, 220])
       await page.waitForTimeout(250)
       await page.mouse.move(5, 5)
-      await page.locator(`[data-module="${MODULE}"] [data-menu="frame"]`).click()
+      await page.locator(`[data-module="${MODULE}"] [data-menu="more"]`).click()
       const row = page.locator('[data-frame="scope"]')
       try {
         await row.waitFor({ timeout: 4000 })

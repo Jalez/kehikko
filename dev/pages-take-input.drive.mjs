@@ -49,7 +49,7 @@
  * The browsers are Playwright's own shared cache; if they are missing this
  * says the one command that installs them.
  */
-import { bootHost, stop } from './scratch-host.mjs'
+import { appearance, bootHost, drawnIn, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 
@@ -319,7 +319,7 @@ async function watched(page, label, act) {
  * on top of the click.
  */
 async function menuSettled(page) {
-  await page.waitForFunction(() => document.querySelector('[data-menu-content], [role="menu"]')?.contains(document.activeElement), null, { timeout: CEILING })
+  await page.waitForFunction(() => document.querySelector('[data-menu-content], [role="menu"], [data-space-picker]')?.contains(document.activeElement), null, { timeout: CEILING })
   await painted(page)
 }
 
@@ -332,17 +332,17 @@ async function choose(page, kind, row, label) {
 }
 
 /*
- * The epic picker: the hand-over, watched on every frame; or how long the pages wait to be told,
+ * The space picker, whose spaces here are the project's epics: the hand-over, watched on every frame; or how long the pages wait to be told,
  * never more than the cap. Two presses, not one: the watching does work on every painted frame of
  * the host page, and a switch timed while it runs is timed with that work in its way.
  */
 async function chooseEpic(page, label, timed = false) {
   /* The other one: what a project is about is the host's to keep, so a second
      browser finds the epic the first one left it on. */
-  const trigger = page.locator('button[aria-label="the epic this project is on"]')
+  const trigger = page.locator('button[aria-label="the space this project is on"]')
   const [title, slug] = (await trigger.innerText()).includes('Results') ? ['Methods', 'methods'] : ['Results', 'results']
   await pressHost(page, trigger)
-  const item = page.locator('[role^="menuitem"]', { hasText: title }).first()
+  const item = page.locator(`[data-space-picker] [data-space-row="${slug}"] button`, { hasText: title }).first()
   await item.waitFor({ state: 'visible', timeout: CEILING })
   await menuSettled(page)
   const frames = (await shownPages(page)).map((one) => one.frame)
@@ -500,7 +500,8 @@ async function drive(kind, browserType) {
       return
     }
     const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: scheme })
-    /* The host's own theme is its cookie (`host/theme.ts`), dark when unset. */
+    /* The theme is the host's (Settings › Appearance); the cookie is what is painted before it answers. */
+    await appearance({ theme: scheme })
     await context.addCookies([{ name: 'kehikko.theme', value: scheme, url: pageUrl }])
     const page = await context.newPage()
     page.on('pageerror', (error) => {
@@ -511,23 +512,7 @@ async function drive(kind, browserType) {
     await page.goto(pageUrl, { waitUntil: 'domcontentloaded', timeout: 60000 })
     await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 60000 })
     await page.waitForFunction(SHOWN, null, { timeout: 60000 })
-    /* A fresh host asks, once, whether to keep the agent set up. */
-    /* A fresh browser is welcomed with a dialog (the intro), and a fresh host asks
-       first, once, whether to keep the agent set up; the welcome follows the
-       answer. Each is waited for where it is expected, and each one's overlay is
-       waited out: it outlives the dialog by its exit animation and takes every
-       click until it is gone. */
-    const dialogs = page.locator('[role="dialog"]')
-    const goneOverlay = () => page.waitForFunction(() => document.querySelectorAll('[role="dialog"], [data-state].fixed.inset-0').length === 0, null, { timeout: CEILING }).catch(() => {})
-    await dialogs.first().waitFor({ state: 'visible', timeout: CEILING }).catch(() => {})
-    for (let tries = 0; tries < 6 && (await dialogs.count()); tries += 1) {
-      const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-      const question = (await myself.count()) > 0
-      if (question) await pressHost(page, myself.first())
-      else await page.keyboard.press('Escape')
-      await goneOverlay()
-      if (question) await dialogs.first().waitFor({ state: 'visible', timeout: CEILING }).catch(() => {})
-    }
+    await drawnIn(page, scheme)
     await page.waitForFunction(() => document.querySelectorAll('[data-frame]').length >= 3, null, { timeout: 60000 })
     /* Every page greeted: a page is drawn only once it has been (the stand-in says so). */
     await settle(page, 3)

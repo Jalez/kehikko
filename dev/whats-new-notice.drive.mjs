@@ -27,7 +27,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { bootHost, stop } from './scratch-host.mjs'
+import { appearance, bootHost, drawnIn, stop } from './scratch-host.mjs'
 
 const pw = await import('playwright-core')
 const SHOTS = process.env.SHOTS ?? null
@@ -78,7 +78,7 @@ async function clearFirstRun(page) {
 
 async function context(browser, { scheme = 'light', width = 1400, height = 900 } = {}) {
   const made = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, deviceScaleFactor: 2 })
-  await made.addCookies([{ name: 'kehikko.theme', value: scheme, url: PAGE }])
+  await appearance({ theme: scheme })
   await made.addInitScript(SHELL)
   /* GitHub's release list never answers: the notice must not wait for it. */
   await made.route(
@@ -111,7 +111,8 @@ const barRow = (page) => page.evaluate(() => document.querySelector('header')?.g
 let PAGE
 let API
 try {
-  PAGE = await bootHost('whats-new-notice')
+  /* The introduction opens here, as it does for a person: the notice must not be behind it. */
+  PAGE = await bootHost('whats-new-notice', { env: { KEHIKOT_ONBOARDING: 'on' } })
   API = `http://127.0.0.1:${Number(new URL(PAGE).port) - 1}`
   /* What an app that has since updated would have recorded: 0.1.60 acknowledged. */
   const recorded = await fetch(`${API}/host/whats-new`, {
@@ -165,7 +166,13 @@ try {
     await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
     await canvasShown(page)
     await page.waitForTimeout(1500)
-    const frame = page.frames().find((one) => one !== page.mainFrame() && one.url().includes('127.0.0.1') && !one.url().startsWith(PAGE))
+    /* A module's page, by the address its frame is at: the module's stable one, on the host. */
+    const src = await page.evaluate(() => {
+      const holder = [...document.querySelectorAll('[data-frame]')].find((one) => getComputedStyle(one).visibility === 'visible' && one.querySelector('iframe')?.src)
+      return holder?.querySelector('iframe').src ?? ''
+    })
+    const frame = page.frames().find((one) => one !== page.mainFrame() && src && new URL(one.url() || 'about:blank').origin === new URL(src).origin)
+    if (!frame) throw new Error(`no module's page is framed at "${src}" (frames: ${page.frames().map((one) => one.url()).join(', ')})`)
     const field = frame.locator('#field')
     await field.waitFor({ state: 'visible', timeout: 10000 })
     const box = await field.boundingBox()
@@ -192,6 +199,7 @@ try {
     const { made, page } = await context(browser, { scheme: 'dark' })
     await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
     await canvasShown(page)
+    await drawnIn(page, 'dark')
     await page.locator(NOTICE).waitFor({ state: 'visible', timeout: 10000 })
     await page.waitForTimeout(600)
     await shot(page, 'dark')

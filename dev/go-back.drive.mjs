@@ -74,14 +74,6 @@ async function drive(kind, colorScheme) {
   page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
-  const calm = async () => {
-    for (let tries = 0; tries < 6 && (await page.locator('[role="dialog"]').count()); tries += 1) {
-      const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-      if (await myself.count()) await myself.first().click()
-      else await page.keyboard.press('Escape')
-      await page.waitForTimeout(400)
-    }
-  }
   const at = async () => ({
     project: await page.locator('button[aria-label="switch project"]').innerText(),
     kehikko: await page.locator('button[aria-label="switch kehikko"]').innerText(),
@@ -111,9 +103,6 @@ async function drive(kind, colorScheme) {
   const mark = page.locator('[data-jump-mark]')
   const said = async () => ((await mark.count()) ? (await mark.first().innerText()).replace(/\s+/g, ' ') : '')
 
-  /* The welcome comes up once the page has read what it is. */
-  await page.waitForSelector('[role="dialog"]', { timeout: 6000 }).catch(() => {})
-  await calm()
   if ((await at()).project.includes('project-b')) await pick('switch project', 'project-a')
   if (!(await at()).kehikko.includes('Wide')) await pick('switch kehikko', 'Wide')
   let frame = await inbox()

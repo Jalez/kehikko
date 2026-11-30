@@ -18,7 +18,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { bootHost, stop } from './scratch-host.mjs'
+import { appearance, bootHost, drawnIn, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 const SHOTS = process.env.SHOTS ?? null
@@ -98,7 +98,7 @@ async function drive(kind, browserType) {
   for (const scheme of ['light', 'dark']) {
     for (const [label, width, height] of SIZES) {
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme })
-      await context.addCookies([{ name: 'kehikko.theme', value: scheme, url: PAGE }])
+      await appearance({ theme: scheme })
       const page = await context.newPage()
       const run = `${kind} ${scheme} ${label} (${width}px)`
       page.on('pageerror', (error) => failures.push(`${run}: the page threw: ${error.message}`))
@@ -114,12 +114,7 @@ async function drive(kind, browserType) {
       })
       await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
       await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
-      for (let tries = 0; tries < 6 && (await page.locator('[role="dialog"]').count()); tries += 1) {
-        const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-        if (await myself.count()) await myself.first().click()
-        else await page.keyboard.press('Escape')
-        await page.waitForTimeout(400)
-      }
+      await drawnIn(page, scheme)
       await page.locator('button[aria-label="switch kehikko"]').click()
       await page.locator('[role="menuitem"]', { hasText: 'new kehikko' }).first().click()
       await page.waitForSelector('[data-layout-picker] [data-layout-card]', { timeout: 15000 })

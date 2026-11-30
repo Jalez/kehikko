@@ -25,7 +25,9 @@
  * `/host/modules` 33 times in 9.1 s; every module's manifest fetched 28 times in 9.5 s; and 578 of
  * Kehikot's own 1261 calls filed under "no reason given". With CHECK=1 this fails when a module's
  * manifest is fetched, besides the host's own wait for it, more than once before the page arrives
- * (the reader's first sweep) or more than once after (the page's first look), when the page asks
+ * (the reader's first sweep) or more than once after (the page's first look), or more than once for
+ * the check of who answers that a frame's first request waits for (`moduleProxy`; counted apart, and
+ * none at all without a page to frame anything), when the page asks
  * `/host/modules` more than twice, or when any row of the host's own (made or received) has no
  * reason.
  */
@@ -39,6 +41,9 @@ import { bootHost, freePort, HOST, scratch, stop } from './scratch-host.mjs'
 const MANIFEST = '/.well-known/kehikot-module.json'
 const WAITS = 'the host waits for a module it started'
 const NO_REASON = 'no reason given'
+/* `IDENTIFY_REASON` in `server/modules/moduleProxy.ts`: before a frame's first request is forwarded to a
+   port, the host asks who is there. Only a real page frames a module, so only the real page's drive sees it. */
+const IDENTIFIES = 'the host checks which program answers for a module'
 /* How long each module's `run.sh` sleeps before it serves. */
 export const DELAYS = (process.env.DELAYS ?? '0,0,2,3,4,5').split(',').map(Number)
 const WINDOW_MS = Number(process.env.WINDOW_MS ?? 30_000)
@@ -206,7 +211,7 @@ export async function coldStart({ check = false, page: drivePage = null } = {}) 
       /* Before the page arrived, only the record's reader (the Monitor's stand-in) had asked anything:
          the host's first sweep, finding each module not running. */
       const before = asked.filter((row) => row.at < arrived && row.reason !== WAITS).length
-      return { ...one, asked: asked.length, waited: by.get(WAITS) ?? 0, before, by }
+      return { ...one, asked: asked.length, waited: by.get(WAITS) ?? 0, identified: by.get(IDENTIFIES) ?? 0, before, by }
     })
     const modulesAsked = inWindow.filter((row) => row.side === 'in' && row.path.split('?')[0] === '/host/modules' && row.caller?.kind === 'host')
     /* Kehikot's own: what the host made, and what its page asked of it. */
@@ -240,7 +245,9 @@ export async function coldStart({ check = false, page: drivePage = null } = {}) 
       for (const one of perModule) {
         if (one.waited === 0) failures.push(`${one.id}: nothing was filed under "${WAITS}"`)
         /* The page's first look may find it not started yet; after that, the wait alone asks. */
-        const after = one.asked - one.waited - one.before
+        const after = one.asked - one.waited - one.before - one.identified
+        const identifies = drivePage ? 1 : 0
+        if (one.identified > identifies) failures.push(`${one.id}: the host asked its manifest ${one.identified} times to check which program answers; at most ${identifies}`)
         if (after > 1) failures.push(`${one.id}: its manifest was fetched ${after} times after the page arrived besides the host's wait; at most once`)
         if (one.before > 1) failures.push(`${one.id}: its manifest was fetched ${one.before} times before the page arrived; at most once`)
       }

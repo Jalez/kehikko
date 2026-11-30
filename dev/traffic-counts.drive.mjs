@@ -11,8 +11,8 @@
  *     PAGES=1 DURATION_MS=20000 CHECK=1 node dev/traffic-counts.drive.mjs   # what the test runs, on bee
  *     MARKDOWN=1 node dev/traffic-counts.drive.mjs            # the tables as Markdown
  *
- * Before the count, one page is opened and closed so a fresh host's first-run questions are
- * answered; what is counted is pages loading on a host that has been used.
+ * Before the count, one page is opened and closed, so what is counted is pages loading on a host
+ * that has been used.
  *
  * With CHECK=1 it fails when a page load asks one of the host's page endpoints more than once (or
  * more than the `LOAD_ONCE` allowance, with its reason), when a module's manifest is fetched for the
@@ -157,18 +157,11 @@ try {
   await context.route((url) => url.pathname === '/host/releases', (r) => r.fulfill({ status: 503, body: '{}' }))
   context.on('page', (one) => one.on('pageerror', (error) => failures.push(`the page threw: ${error.message}`)))
 
-  /* A host that has been used: the first-run questions answered on a page that is then closed. */
+  /* A host that has been used: a page opened, and closed. */
   {
     const first = await context.newPage()
     await first.goto(page, { waitUntil: 'domcontentloaded' })
     await first.waitForSelector('[data-frame]', { state: 'attached', timeout: 30_000 })
-    for (let tries = 0; tries < 8; tries += 1) {
-      await first.waitForTimeout(400)
-      if (!(await first.locator('[role="dialog"]').count())) break
-      const myself = first.locator('[role="dialog"] button', { hasText: 'do it myself' })
-      if (await myself.count()) await myself.first().click()
-      else await first.keyboard.press('Escape')
-    }
     await first.close()
     await new Promise((done) => setTimeout(done, 2_000))
   }

@@ -78,17 +78,21 @@ const SAMPLER = () => {
   tick()
 }
 const movesIn = (samples, from) => {
-  let moves = 0
+  const moves = []
   for (let i = Math.max(1, from); i < samples.length; i += 1) {
     const before = new Map(samples[i - 1].rows.map((row) => [row.what, row]))
     for (const row of samples[i].rows) {
       const was = before.get(row.what)
       if (!was || was.seen <= 0.02 || row.seen <= 0.02) continue
-      if (was.x !== row.x || was.y !== row.y || was.w !== row.w || was.h !== row.h) moves += 1
+      if (was.x !== row.x || was.y !== row.y || was.w !== row.w || was.h !== row.h) {
+        moves.push(`${row.what} ${was.x},${was.y} ${was.w}x${was.h} → ${row.x},${row.y} ${row.w}x${row.h}, seen ${row.seen.toFixed(2)}, ${i - from + 1} frames after, ${samples[i].phase ?? 'shown'}`)
+      }
     }
   }
   return moves
 }
+/** The moves, in words: what moved, and how long after it was shown. */
+const saidOf = (shownAt, moves) => (moves === null ? 'never shown' : moves.length ? `shown at frame ${shownAt}: ${moves.join('; ')}` : '0')
 
 async function drive(kind) {
   let browser
@@ -103,12 +107,6 @@ async function drive(kind) {
   page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
-  for (let tries = 0; tries < 6 && (await page.locator('[role="dialog"]').count()); tries += 1) {
-    const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-    if (await myself.count()) await myself.first().click()
-    else await page.keyboard.press('Escape')
-    await page.waitForTimeout(400)
-  }
   const project = () => page.locator('button[aria-label="switch project"]').innerText()
   const switchTo = async (row) => {
     await page.locator('button[aria-label="switch project"]').click()
@@ -137,8 +135,8 @@ async function drive(kind) {
   const samples = await page.evaluate(() => ((window.__sampling = false), window.__samples))
   const shownAt = samples.findIndex((s, i) => i > 0 && s.phase !== 'preparing' && samples.slice(0, i).some((p) => p.phase === 'preparing'))
   expect(shownAt > 0, `${kind}: it went by the calm switch (prepared out of sight, then shown)`)
-  const after = shownAt < 0 ? -1 : movesIn(samples, shownAt + 1)
-  expect(after === 0, `${kind}: nothing visible moved after the incoming kehikko was shown (${after})`)
+  const after = shownAt < 0 ? null : movesIn(samples, shownAt + 1)
+  expect(after?.length === 0, `${kind}: nothing visible moved after the incoming kehikko was shown (${saidOf(shownAt, after)})`)
 
   const gamma = page.frameLocator('iframe[data-frame="kehikot.gamma"], [data-frame="kehikot.gamma"] iframe').first()
   const beta = page.frameLocator('iframe[data-frame="kehikot.beta"], [data-frame="kehikot.beta"] iframe').first()
@@ -149,7 +147,7 @@ async function drive(kind) {
   const notBeta = await beta.locator('body').getAttribute('data-shown')
   expect(notBeta === null, `${kind}: Beta, which says nothing of it, was not told (${notBeta})`)
   const answered = await alpha.locator('body').getAttribute('data-jumped').catch(() => null)
-  expect(answered === 'moved', `${kind}: Alpha's jump was answered moved (${answered})`)
+  expect(answered === 'moved', `${kind}: Alpha's jump was answered moved (${answered}: ${await alpha.locator('#jumped').innerText().catch((error) => error.message.split('\n')[0])})`)
 
   /* A pinned place in project-b, picked from the bar's Pinned menu while standing in project-a:
      the same path as the person's own switch (the calm switch), landing on the pinned epic. */
@@ -181,6 +179,9 @@ async function drive(kind) {
 
 try {
   for (const kind of BROWSERS) await drive(kind)
+} catch (error) {
+  /* Without this a throw is lost: `process.exit` below would say "all good" and exit 0. */
+  failures.push(`the drive itself failed: ${error?.stack ?? error}`)
 } finally {
   if (failures.length) say(`\n${failures.length} failed:\n${failures.join('\n')}`)
   else say('\nall good')

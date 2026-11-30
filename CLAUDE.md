@@ -1818,7 +1818,9 @@
   `dev/cold-start.drive.mjs` (plain HTTP, the page's requests made as `App.tsx` makes
   them; `test/cold-start.test.ts`) and `dev/cold-start-page.drive.mjs` (the real page,
   on bee): besides its start wait, a manifest at most once before the page arrives
-  (the first sweep) and once after (the page's first look), `/host/modules` at most
+  (the first sweep) and once after (the page's first look) — and, with a real page, once
+  more for the proxy's check of who answers before a frame is forwarded (`IDENTIFY_REASON`,
+  counted apart) —, `/host/modules` at most
   twice, no row of Kehikot's own without a reason. Change the page's start-up and
   change the plain drive's `aPage` with it.
 
