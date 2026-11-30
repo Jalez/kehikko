@@ -12,7 +12,7 @@ import { DEFAULT_NOTICES } from '../src/shared/trackerNotices.ts'
  */
 
 const inChild = process.env.SETTINGS_DIALOG_DOM === '1'
-const TESTS = 24
+const TESTS = 25
 
 if (!inChild) {
   test('the settings windows, rendered in a process of their own', () => {
@@ -351,6 +351,86 @@ test('Tracker notices: on, which items, and each event, every one a labelled nat
   await render(<Settings.SettingsDialog open onOpenChange={() => {}} load={async () => answer()} />)
   expect([...document.querySelectorAll('h3')].map((one) => one.textContent)).not.toContain('Tracker notices')
   expect([...document.querySelectorAll('[role="tab"]')].map((one) => one.textContent)).not.toContain('Tracker notices')
+})
+
+test('Agents starting agents: the rule, and the person’s two numbers, each a labelled field kept on Enter or on leaving it', async () => {
+  if (!inChild) return
+  const saved: unknown[] = []
+  /* The server: a number or the rule changed, the rest as it was. */
+  let kept = { rule: 'limits' as 'never' | 'limits', most: { running: 4, hour: 12 } }
+  const open = (over = {}) =>
+    render(
+      <Settings.AgentSettingsHost
+        load={async () => answer({ starts: kept, ...over })}
+        save={(async (change: { starts: { rule?: 'never' | 'limits'; most?: { running?: number; hour?: number } } }) => {
+          saved.push(change)
+          if (change.starts.most?.running === 9) throw new Error('Kehikot did not save that change. Try again.')
+          kept = { ...kept, ...change.starts, most: { ...kept.most, ...change.starts.most } }
+          return answer({ starts: kept })
+        }) as unknown as typeof Settings.postSettings}
+      />,
+    ).then(() => act(async () => OpenSettings.openSettings('hook')))
+  await open()
+  await act(async () => {})
+  const field = (which: string) => document.querySelector<HTMLInputElement>(`[data-agent-starts-count="${which}"]`)!
+  const rule = () => document.querySelector('[data-agent-starts]')!
+  const called = (one: Element) => one.getAttribute('aria-labelledby')!.split(' ').map((id) => document.getElementById(id)!.textContent).join(' … ')
+  const type = async (which: string, text: string, end: 'enter' | 'leave') => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(which), text)
+      field(which).dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      if (end === 'enter') field(which).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      else field(which).dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    })
+    await act(async () => {})
+  }
+  expect([called(field('running')), called(field('hour'))]).toEqual(['At most … at work at once', 'At most … an hour'])
+  expect([field('running').value, field('hour').value]).toEqual(['4', '12'])
+  expect(['min', 'max', 'type'].map((one) => field('running').getAttribute(one))).toEqual(['1', '10', 'number'])
+  expect(['min', 'max', 'type'].map((one) => field('hour').getAttribute(one))).toEqual(['1', '60', 'number'])
+  expect(document.getElementById(field('hour').getAttribute('aria-describedby')!)!.textContent).toBe('In each project. 1 to 60; 12 unless you change it.')
+  expect(rule().textContent).toContain('at most 4 at work at once and 12 an hour in a project')
+  expect(document.querySelector('[data-settings]')!.textContent).toContain('A smaller number ends none that is at work.')
+
+  /* Typing saves nothing until it is done; one change names one number. */
+  await type('running', '7', 'enter')
+  expect(saved).toEqual([{ starts: { most: { running: 7 } } }])
+  expect(rule().textContent).toContain('at most 7 at work at once and 12 an hour')
+  await type('hour', '25', 'leave')
+  expect(saved.at(-1)).toEqual({ starts: { most: { hour: 25 } } })
+  expect(rule().textContent).toContain('at most 7 at work at once and 25 an hour')
+  /* Past the bounds is the bound; no number, or the same one, is no change. */
+  await type('running', '400', 'enter')
+  expect([saved.at(-1), field('running').value]).toEqual([{ starts: { most: { running: 10 } } }, '10'])
+  await type('hour', '0', 'leave')
+  expect([saved.at(-1), field('hour').value]).toEqual([{ starts: { most: { hour: 1 } } }, '1'])
+  const many = saved.length
+  await type('hour', '', 'leave')
+  await type('hour', '1', 'enter')
+  expect([saved.length, field('hour').value]).toEqual([many, '1'])
+
+  /* Never stays Never when a number changes, and the numbers can be set under it. */
+  await act(async () => document.querySelector<HTMLInputElement>('[data-agent-starts] input[value="never"]')!.click())
+  await act(async () => {})
+  expect(saved.at(-1)).toEqual({ starts: { rule: 'never' } })
+  await type('running', '2', 'enter')
+  expect(saved.at(-1)).toEqual({ starts: { most: { running: 2 } } })
+  expect(rule().getAttribute('data-agent-starts')).toBe('never')
+  expect(kept).toEqual({ rule: 'never', most: { running: 2, hour: 1 } })
+  /* One that was not saved is said, and the rule goes on saying what is kept. */
+  await type('running', '9', 'enter')
+  expect(document.querySelector('[data-settings]')!.textContent).toContain('Kehikot did not save that change.')
+  expect(rule().textContent).toContain('at most 2 at work at once')
+
+  /* An older host has the rule and no numbers: none are offered, and the rule says what that host holds. */
+  act(() => unmount?.())
+  document.body.innerHTML = ''
+  await open({ starts: { rule: 'limits' } })
+  await act(async () => {})
+  expect(document.querySelector('[data-agent-starts-most]')).toBeNull()
+  expect(rule().textContent).toContain('at most 4 at work at once and 12 an hour')
 })
 
 test('a module’s Tools window leaves it out through the agent module’s own setting, as the person', async () => {

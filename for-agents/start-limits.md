@@ -1,0 +1,1 @@
+- How many conversations agents may start (at work at once, and an hour, in a project) is the person's to set in Settings › Conversations, and may be more or fewer than 4 and 12. A refusal says their number. No tool changes it: ask them, and never plan on a number you read earlier.
