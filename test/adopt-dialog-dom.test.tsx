@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
  */
 
 const inChild = process.env.ADOPT_DIALOG_DOM === '1'
-const TESTS = 12
+const TESTS = 13
 
 if (!inChild) {
   test('the adoption dialog, rendered in a process of its own', () => {
@@ -27,6 +27,7 @@ let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Adopt: typeof import('../src/canvas/AdoptDialog.tsx')
+let OnCanvas: typeof import('../src/app/Adopting.tsx')
 
 beforeAll(async () => {
   if (!inChild) return
@@ -36,6 +37,7 @@ beforeAll(async () => {
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
   Adopt = await import('../src/canvas/AdoptDialog.tsx')
+  OnCanvas = await import('../src/app/Adopting.tsx')
 })
 
 afterAll(async () => {
@@ -338,4 +340,38 @@ test('only confident conversations are listed; the twenty that only worked in th
   expect(more.getAttribute('aria-expanded')).toBe('false')
   await act(async () => more.click())
   expect(list.querySelectorAll('[data-adopt-folded] li')).toHaveLength(20)
+})
+
+test('an item of another project: neither the open kehikko nor the space open here goes with it, and no container is shown', async () => {
+  if (!inChild) return
+  const open = async (projectId: number) => {
+    const seen = host(() => adoption({ agent: { module: 'kehikot.b', name: 'B' }, at: AT }), { result: STARTED })
+    await render(
+      <OnCanvas.Adopting
+        adopting={{ project: 2, item: ITEM_KEY }}
+        projectId={projectId}
+        open={{ key: 'open1', placements: [] }}
+        from={{ epic: 'here', parts: [] }}
+        news="1"
+        registry={null}
+        theme="dark"
+        onPlacements={() => {}}
+        onShown={() => {}}
+        onClose={() => {}}
+      />,
+    )
+    await settle()
+    const asked = seen.find((one) => one.path === '/host/inbox/task')!.body
+    const shows = document.querySelector('[data-adopt-show]') !== null
+    act(() => unmount?.())
+    document.body.innerHTML = ''
+    return { asked, read: seen[0]!.query, shows }
+  }
+  const elsewhere = await open(1)
+  expect(elsewhere.asked).toMatchObject({ project: 2, kehikko: null, from: { epic: null, parts: [] } })
+  expect(elsewhere.read).not.toContain('kehikko=')
+  expect(elsewhere.shows).toBe(false)
+  const here = await open(2)
+  expect(here.asked).toMatchObject({ project: 2, kehikko: 'open1', from: { epic: 'here', parts: [] } })
+  expect(here.shows).toBe(true)
 })

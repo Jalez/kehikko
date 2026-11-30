@@ -644,6 +644,21 @@ export class Adoption {
   }
 }
 
+/**
+ * The kehikko an item of `project` is adopted on: the one named, when it is that project's; with none
+ * named (the person is in another project) the project's own first one, in the person's order. Never a
+ * kehikko of another project: its key means nothing there.
+ */
+export function kehikkoOf(
+  canvases: readonly { id: number; key: string | null; name: string; project: number | null }[],
+  project: number,
+  key: string | null,
+): { id: number; key: string; name: string } | null {
+  const own = canvases.filter((one) => one.project === project)
+  const found = key === null ? own[0] : own.find((one) => one.key === key)
+  return found?.key ? { id: found.id, key: found.key, name: found.name } : null
+}
+
 /** Where the person stands, on a kehikko, as a conversation started there is filed. */
 function placeFrom(from: StandingAt, kehikko: string): ConversationPlace {
   return { epic: from.epic, parts: [...from.parts], kehikko, ...(from.epic && from.space?.length ? { space: [...from.space] } : {}) }

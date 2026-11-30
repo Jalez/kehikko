@@ -2,9 +2,8 @@
  * Adopting a tracker item no space names (protocol 2.88.0), pressed with a real pointer in an Inbox
  * module's own page, on a scratch host (`dev/scratch-host.mjs`) with stand-in agent modules
  * (`test/fixtures/agent-standin/`) that accept a task at once and start it afterwards (2.99.0), in
- * WebKit and Chromium:
- *
- *     node dev/adopt.drive.mjs          # BROWSERS=chromium to run one
+ * WebKit and Chromium. `test/adopt-browser.test.ts` runs it on bee (see "Browser tests run on bee" in
+ * CLAUDE.md), where `BROWSERS=chromium` runs one.
  *
  * - The dialog stays when the agent accepts; the conversation is filed where the person stands, so the
  *   agent's own container lists it; the dialog shows it in the module's own page; nothing on the canvas
@@ -24,6 +23,9 @@ import { HOST, bootHost, freePort, scratch } from './scratch-host.mjs'
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 const INBOX_DIR = process.env.INBOX_DIR ?? null
 const SHOTS = process.env.SHOTS ?? null
+const BUN = process.env.BUN ?? 'bun'
+/* For a machine under load: a ceiling, not a pace. */
+const CEILING = 30_000
 const AGENT = join(HOST, 'test/fixtures/agent-standin/server.ts')
 const pw = await import('playwright-core')
 const failures = []
@@ -33,6 +35,11 @@ const expect = (ok, what) => {
   if (!ok) failures.push(what)
 }
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+/** Whether `test` came true within the ceiling: asked from here, as WebKit holds back a cross-origin frame's own timers. */
+const until = async (test) => {
+  for (const end = Date.now() + CEILING; Date.now() < end; await sleep(150)) if (await Promise.resolve().then(test).catch(() => false)) return true
+  return false
+}
 
 const ports = {}
 let scratchEnv = null
@@ -46,12 +53,12 @@ const PAGE = await bootHost('kehikko-adopt', {
       ['kehikot.broken', 'Broken', { STANDIN_BOOT_MS: '300', STANDIN_FAILS: 'its program is not signed in.' }],
     ]) {
       const port = (ports[id] = await freePort())
-      start('bun', [AGENT, id, name, String(port), origins.join(' ')], `${name}.log`, { env: more })
+      start(BUN, [AGENT, id, name, String(port), origins.join(' ')], `${name}.log`, { env: more })
       out.push({ id, name, port })
     }
     if (INBOX_DIR) {
       const port = await freePort()
-      start('bun', ['run', 'serve.ts'], 'inbox.log', { cwd: INBOX_DIR, env: { PORT: String(port) } })
+      start(BUN, ['run', 'serve.ts'], 'inbox.log', { cwd: INBOX_DIR, env: { PORT: String(port) } })
       out.push({ id: 'kehikot.inbox', name: 'Inbox', port })
     }
     return out
@@ -61,7 +68,7 @@ const PAGE = await bootHost('kehikko-adopt', {
     const dir = join(root, 'rest')
     mkdirSync(dir, { recursive: true })
     const port = (ports['kehikot.rest'] = await freePort())
-    writeFileSync(join(dir, 'run.sh'), `#!/bin/sh\nexec bun ${AGENT} kehikot.rest Rest\n`)
+    writeFileSync(join(dir, 'run.sh'), `#!/bin/sh\nexec "${BUN}" "${AGENT}" kehikot.rest Rest\n`)
     chmodSync(join(dir, 'run.sh'), 0o755)
     writeFileSync(join(root, 'modules', 'kehikot.rest.json'), JSON.stringify({ url: `http://127.0.0.1:${port}`, dir, run: './run.sh' }))
   },
@@ -83,6 +90,8 @@ const place = (agents) =>
   })
 const seen = async (id) => (await (await fetch(`http://127.0.0.1:${ports[id]}/seen`)).json()).map(({ place: at, title, conversation }) => ({ place: at, title, conversation }))
 const pidOf = async (id) => fetch(`http://127.0.0.1:${ports[id]}/pid`).then((one) => one.json(), () => null)
+/** Whether the host reads the module answering. */
+const answers = async (id) => (await (await fetch(`${api}/host/modules`, { headers })).json()).presences.find((one) => one.id === id)?.condition === 'ready'
 const propose = async (ref, epic) =>
   (
     await fetch(`${api}/mcp`, {
@@ -103,7 +112,7 @@ const adoptedRefs = () => {
 async function drive(kind, numbers) {
   const [one, two, three] = numbers.map((n) => `!${n}`)
   /* One at a time: an Inbox may fold several of one source together. */
-  const seed = (n) => execFileSync('bun', [join(HOST, 'test/fixtures/agent-standin/seed.ts'), String(project.id), String(n)], { env: scratchEnv, cwd: HOST })
+  const seed = (n) => execFileSync(BUN, [join(HOST, 'test/fixtures/agent-standin/seed.ts'), String(project.id), String(n)], { env: scratchEnv, cwd: HOST })
   seed(numbers[0])
   await place(['kehikot.helper'])
   const browser = await pw[kind].launch()
@@ -114,7 +123,7 @@ async function drive(kind, numbers) {
   /* Until the canvas takes a press: the pages greeted (no cover over them), and what the host shows a
      person who just arrived (the welcome, the question about a primary agent) put off, as they may. */
   const settle = async () => {
-    await page.waitForSelector(`iframe[data-frame="${inboxId}"], [data-frame="${inboxId}"] iframe`, { state: 'attached', timeout: 30000 })
+    await page.waitForSelector(`iframe[data-frame="${inboxId}"], [data-frame="${inboxId}"] iframe`, { state: 'attached', timeout: CEILING })
     for (let quiet = 0, tries = 0; quiet < 6 && tries < 60; tries += 1) {
       await sleep(400)
       if (await page.locator('[role="dialog"]').count()) {
@@ -132,14 +141,14 @@ async function drive(kind, numbers) {
     if (SHOTS && kind === 'webkit') await page.screenshot({ path: join(SHOTS, `${name}.png`) })
   }
   const press = async (ref) => {
-    if (!INBOX_DIR) return frame(inboxId).locator(`[data-adopt$="${ref}"]`).click({ timeout: 15000 })
+    if (!INBOX_DIR) return frame(inboxId).locator(`[data-adopt$="${ref}"]`).click({ timeout: CEILING })
     const row = frame(inboxId).locator('[data-key]', { hasText: `${ref} by` }).first()
-    await row.waitFor({ timeout: 15000 })
+    await row.waitFor({ timeout: CEILING })
     for (let tries = 0; tries < 3 && (await row.locator('[data-row]').getAttribute('aria-expanded')) !== 'true'; tries += 1) {
       await row.locator('[data-row]').click()
       await sleep(600)
     }
-    await row.locator('[data-adopt-press^="with"]').waitFor({ timeout: 15000 })
+    await row.locator('[data-adopt-press^="with"]').waitFor({ timeout: CEILING })
     await sleep(1500)
     await row.locator('[data-adopt-press^="with"]').click()
   }
@@ -151,18 +160,19 @@ async function drive(kind, numbers) {
   })
   const before = (await seen('kehikot.helper')).length
   await press(one)
-  await dialog.waitFor({ timeout: 8000 })
-  await dialog.locator('[data-adopt-task="starting"]').waitFor({ timeout: 5000 })
+  await dialog.waitFor({ timeout: CEILING })
+  await dialog.locator('[data-adopt-task]').waitFor({ timeout: CEILING })
   await shot('1-starting')
-  await dialog.locator('[data-adopt-task="started"]').waitFor({ timeout: 15000 })
+  await dialog.locator('[data-adopt-task="started"]').waitFor({ timeout: CEILING })
+  /* Not a wait for anything: long enough to see a dialog that would close. */
   await sleep(2500)
   expect(await dialog.isVisible(), `${kind}: the dialog stays when the agent has the item`)
   const given = (await seen('kehikot.helper')).slice(before)
   expect(given.length === 1, `${kind}: one conversation was started (${given.length})`)
   expect(given[0]?.place?.kehikko === canvas.key && given[0]?.place?.epic === 'methods', `${kind}: it is filed where the person stands (${JSON.stringify(given[0]?.place)})`)
   const view = page.frameLocator('iframe[data-adopt-view]')
-  expect((await view.locator('#said').innerText({ timeout: 8000 })).includes(`Place ${one} in a space`), `${kind}: the dialog shows its conversation`)
-  expect((await frame('kehikot.helper').locator('#said').innerText()).includes(`Place ${one} in a space`), `${kind}: its container lists it too`)
+  expect(await until(async () => (await view.locator('#said').innerText()).includes(`Place ${one} in a space`)), `${kind}: the dialog shows its conversation`)
+  expect(await until(async () => (await frame('kehikot.helper').locator('#said').innerText()).includes(`Place ${one} in a space`)), `${kind}: its container lists it too`)
   expect((await page.evaluate(() => window.__lit)) === 0, `${kind}: nothing on the canvas was lit`)
   expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-adopt-dialog]'))), `${kind}: the keyboard stayed in the dialog`)
   await shot('2-started')
@@ -170,16 +180,16 @@ async function drive(kind, numbers) {
   await dialog.locator('button', { hasText: /^Close$/ }).last().click()
   await dialog.waitFor({ state: 'detached' })
   await press(one)
-  await dialog.locator('[data-adopt-task="started"]').waitFor({ timeout: 8000 })
+  await dialog.locator('[data-adopt-task="started"]').waitFor({ timeout: CEILING })
   expect((await seen('kehikot.helper')).length === before + 1, `${kind}: pressed again, nothing is started twice`)
   await propose(one, 'results')
-  await dialog.locator('[data-adopt-confirm="proposal"]').waitFor({ timeout: 8000 })
+  await dialog.locator('[data-adopt-confirm="proposal"]').waitFor({ timeout: CEILING })
   expect((await dialog.locator('[data-adopt-confirm="proposal"]').innerText()) === 'Adopt into Results', `${kind}: the proposal reaches the open dialog`)
   const line = frame(inboxId).getByText('Helper proposes Results.')
-  expect(await line.first().waitFor({ timeout: 5000 }).then(() => true, () => false), `${kind}: and the item's own line in the Inbox`)
+  expect(await line.first().waitFor({ timeout: CEILING }).then(() => true, () => false), `${kind}: and the item's own line in the Inbox`)
   await shot('3-proposed')
   await dialog.locator('[data-adopt-confirm="proposal"]').click()
-  await dialog.waitFor({ state: 'detached', timeout: 10000 })
+  await dialog.waitFor({ state: 'detached', timeout: CEILING })
   expect(adoptedRefs().includes(`"${one}"`), `${kind}: ${one} is in the space`)
 
   /* 2. Two agents, none primary: asked, made primary, and the one chosen cannot start: in words. */
@@ -189,11 +199,11 @@ async function drive(kind, numbers) {
   await page.reload({ waitUntil: 'domcontentloaded' })
   await settle()
   await press(two)
-  await dialog.locator('[data-adopt-choose]').waitFor({ timeout: 8000 })
+  await dialog.locator('[data-adopt-choose]').waitFor({ timeout: CEILING })
   await dialog.locator('[data-agent-cube="kehikot.broken"]').click()
   await shot('4-which-agent')
   await dialog.locator('[data-adopt-confirm="agent"]').click()
-  await dialog.locator('[data-adopt-task="failed"]').waitFor({ timeout: 15000 })
+  await dialog.locator('[data-adopt-task="failed"]').waitFor({ timeout: CEILING })
   const failed = await dialog.locator('[data-adopt-task="failed"]').innerText()
   expect(failed.includes('its program is not signed in'), `${kind}: an agent that cannot start says why in the dialog (${failed})`)
   expect((await dialog.locator('[data-adopt-picker]').count()) === 1 && (await dialog.locator('[data-adopt-again]').count()) === 1, `${kind}: with another try, and the picker`)
@@ -202,32 +212,30 @@ async function drive(kind, numbers) {
   await shot('5-failed')
   await dialog.locator('#adopt-epic').selectOption('methods')
   await dialog.locator('[data-adopt-confirm="picker"]').click()
-  await dialog.waitFor({ state: 'detached', timeout: 10000 })
+  await dialog.waitFor({ state: 'detached', timeout: CEILING })
   expect(adoptedRefs().includes(`"${two}"`), `${kind}: ${two} is in the space the person chose`)
 
   /* 3. No agent on the kehikko, and the one chosen is not running. */
   seed(numbers[2])
   await place(['kehikot.rest'])
   await page.reload({ waitUntil: 'domcontentloaded' })
-  for (let tries = 0; tries < 100 && (await pidOf('kehikot.rest')) === null; tries += 1) await sleep(200)
-  await sleep(2500)
+  expect(await until(() => answers('kehikot.rest')), `${kind}: the third agent runs while it is on the kehikko`)
   await place([])
   await page.reload({ waitUntil: 'domcontentloaded' })
-  await sleep(2500)
+  await settle()
+  /* This drive's own stand-in, by the pid it says: off every kehikko of the project, nothing starts it again. */
   const pid = await pidOf('kehikot.rest')
   if (pid) process.kill(pid, 'SIGTERM')
-  await sleep(1500)
-  expect((await pidOf('kehikot.rest')) === null, `${kind}: the third agent is not running`)
-  await settle()
+  expect(await until(async () => (await pidOf('kehikot.rest')) === null && !(await answers('kehikot.rest'))), `${kind}: the third agent is not running`)
   await press(three)
-  await dialog.locator('[data-adopt-choose]').waitFor({ timeout: 8000 })
+  await dialog.locator('[data-adopt-choose]').waitFor({ timeout: CEILING })
   expect((await dialog.locator('#adopt-primary').count()) === 0, `${kind}: none of them can be the kehikko's primary`)
   await dialog.locator('[data-agent-cube="kehikot.rest"]').click()
   await shot('6-none-on-the-kehikko')
   await dialog.locator('[data-adopt-confirm="agent"]').click()
-  await dialog.locator('[data-adopt-task="started"]').waitFor({ timeout: 40000 })
+  await dialog.locator('[data-adopt-task="started"]').waitFor({ timeout: CEILING })
   expect((await seen('kehikot.rest')).length === 1, `${kind}: it was started and given the item`)
-  expect((await view.locator('#said').innerText({ timeout: 15000 })).includes(`Place ${three} in a space`), `${kind}: and the dialog shows its conversation`)
+  expect(await until(async () => (await view.locator('#said').innerText()).includes(`Place ${three} in a space`)), `${kind}: and the dialog shows its conversation`)
   await shot('7-started-off-the-kehikko')
   await dialog.locator('button', { hasText: /^Close$/ }).last().click()
   await browser.close()

@@ -81,7 +81,7 @@ import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
 import { inboxDesk } from './inbox/inboxRoutes.ts'
 import { ModuleQuiet } from './inbox/moduleQuiet.ts'
-import { Adoption } from './agents/adoption.ts'
+import { Adoption, kehikkoOf } from './agents/adoption.ts'
 import { wakeForTask } from './agents/agentWake.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
@@ -2456,11 +2456,7 @@ const adoption = new Adoption({
       },
       module,
     ),
-  kehikkoAt: (project, key) => {
-    const own = listCanvases(db).filter((one) => one.project === project)
-    const canvas = key === null ? own[0] : own.find((one) => one.key === key)
-    return canvas?.key ? { id: canvas.id, key: canvas.key, name: canvas.name } : null
-  },
+  kehikkoAt: (project, key) => kehikkoOf(listCanvases(db), project, key),
   news: (project) => wakes.inboxChanged(project, inbox.touched(project)),
   changed: (project) => {
     const root = projectById(db, project)?.path

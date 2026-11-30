@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { HOST_CALLER, SERVICE_CALLER_HEADER, SERVICE_PASS_HEADER, type ServiceProvider, type TrackerRow } from 'kehikot-module-protocol'
 import { mintServerPass } from 'kehikot-module-protocol/serve'
 
-import { Adoption, type AdoptionDeps } from '../server/agents/adoption.ts'
+import { Adoption, kehikkoOf, type AdoptionDeps } from '../server/agents/adoption.ts'
 import { AGENT_PROMPT_MOST } from '../server/agents/agentSession.ts'
 import { adoptRoutes, ADOPT_ROUTES } from '../server/agents/adoptRoutes.ts'
 import { open } from '../server/projects/canvases.ts'
@@ -322,6 +322,23 @@ describe('adopting, bringing along, Undo and untrack', () => {
     const brought = fakes([{ session: 's1', title: 'Fix login', match: 'created', reason: 'created !4721', lastActive: 5 }])
     await make(brought, { kehikkoAt: (_p, key) => named(key) }).adopt(project, TRACKER_NOTICES_MODULE, id, 'auth', [], null)
     expect(brought.calls.find((one) => one.path === '/api/bring')!.body.to).toMatchObject({ epic: 'auth', kehikko: 'own' })
+  })
+
+  test('an item of ANOTHER project: started in that project, at its own first kehikko and no space, never at the open one\'s', async () => {
+    const canvases = [
+      { id: 1, key: 'open1', name: 'Open', project: 9 },
+      { id: 2, key: 'theirs1', name: 'First', project },
+      { id: 3, key: 'theirs2', name: 'Second', project },
+    ]
+    expect(kehikkoOf(canvases, project, null)).toEqual({ id: 2, key: 'theirs1', name: 'First' })
+    expect(kehikkoOf(canvases, project, 'theirs2')).toEqual({ id: 3, key: 'theirs2', name: 'Second' })
+    /* The open project's kehikko is not one of this project's. */
+    expect(kehikkoOf(canvases, project, 'open1')).toBeNull()
+    expect(kehikkoOf(canvases, 8, null)).toBeNull()
+    const f = fakes([], { agent: true })
+    const got = await make(f, { pathOf: (p) => (p === project ? root : '/the/open/project'), kehikkoAt: (p, key) => kehikkoOf(canvases, p, key) }).startTask(project, TRACKER_NOTICES_MODULE, id, null)
+    expect(got).toMatchObject({ phase: 'started', where: 'First' })
+    expect(f.calls[0]!.body).toMatchObject({ project: root, place: { epic: null, parts: [], kehikko: 'theirs1' } })
   })
 
   test('a proposal is told to every page though no item changed, and is the item\'s line until the person decides', async () => {
