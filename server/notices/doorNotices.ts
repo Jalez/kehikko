@@ -20,8 +20,8 @@ export interface DoorNoticeDeps extends Pick<DoorMessageDeps, 'deliverers'> {
 }
 
 /** Answer one of the door's notice tools for the conversation `here` is. */
-export function answerDoorNotice(name: NoticeToolName, args: Record<string, unknown>, here: Here | null | undefined, deps: DoorNoticeDeps): { text: string; failed: boolean } {
-  if (!deps.desk.isSession(here)) return notPlacedAnswer(args, deps.deliverers())
+export function answerDoorNotice(name: NoticeToolName, args: Record<string, unknown>, here: Here | null | undefined, deps: DoorNoticeDeps, session: string | null = null): { text: string; failed: boolean } {
+  if (!deps.desk.isSession(here)) return notPlacedAnswer(args, deps.deliverers(), { tool: 'notices', connected: session !== null })
   if (name === 'post_notice') {
     const out = deps.desk.post(here, args)
     if (!out.ok) return { text: `Not posted: ${out.why}`, failed: true }

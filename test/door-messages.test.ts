@@ -94,7 +94,7 @@ async function call(name: string, args: Record<string, unknown>, at: { url?: str
     db,
     here,
     session: at.session ?? null,
-    messaging: { serverAnswer: (module: string, method: 'messages.send' | 'messages.read', params: Record<string, unknown>) => desk.serverAnswer(module, method, params), deliverers: () => [DELIVERY] },
+    messaging: { serverAnswer: (module: string, method: 'messages.send' | 'messages.read', params: Record<string, unknown>) => desk.serverAnswer(module, method, params), deliverers: () => [DELIVERY], outside: desk.outside },
   } as unknown as Door
   const said = await mcp({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } as never, door, { name: 'host', version: '0' })
   const result = (said.body as { result: { content: { text: string }[]; isError?: boolean } }).result
@@ -134,6 +134,10 @@ describe('messaging on the kehikko door', () => {
     expect(said.isError).toBe(true)
     expect(said.text.startsWith(NOT_PLACED_HEAD)).toBe(true)
     expect(said.text).toContain('In Alpha CLI: Type /alpha-here in it.')
+    /* What works from any folder comes first; the command, which assigns nothing outside a project's folder, only with that said. */
+    expect(said.text.indexOf('set_my_place')).toBeGreaterThan(0)
+    expect(said.text.indexOf('set_my_place')).toBeLessThan(said.text.indexOf('/alpha-here'))
+    expect(said.text).toMatch(/runs in the folder of a project in Kehikot \(in any other folder this assigns nothing\): In Alpha CLI/)
   })
 
   test('a made-up key, or a conversation id given as one, is refused and binds nothing', async () => {

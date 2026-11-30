@@ -12,7 +12,7 @@ export const noticeBoardTools = doorNoticeTools().map(({ name, ...schema }) =>
     schema,
     run({ door }, args) {
       if (!door.notices) return { text: 'This host keeps no notice board just now. Nothing was posted, ended or read.', failed: true }
-      return answerDoorNotice(name, args, door.here, door.notices)
+      return answerDoorNotice(name, args, door.here, door.notices, door.session ?? null)
     },
   }),
 )

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Database } from 'bun:sqlite'
 
+import { isHostModule } from '../../src/shared/inbox.ts'
 import { listCanvases, readSubject, spaceOfSubject, type Canvas } from '../projects/canvases.ts'
 import { spaceTree } from '../projects/spaces.ts'
 import { spaceAgrees, spaceAt, spaceFromEpicParts } from 'kehikot-module-protocol'
@@ -90,6 +91,8 @@ export function ensureDoorPlaces(db: Database): void {
   /* The token a connection proved it is (a key passed once as `placeToken`): absent from an older file. */
   const columns = db.query<{ name: string }, []>('pragma table_info(door_sessions)').all()
   if (!columns.some((one) => one.name === 'token')) db.exec('alter table door_sessions add column token text')
+  /* The address a connection with no token is answered at (`addressOf`): absent from an older file. */
+  if (!columns.some((one) => one.name === 'address')) db.exec('alter table door_sessions add column address text')
 }
 
 /**
@@ -136,6 +139,8 @@ export interface Recorded {
    * say. A module record before 2.89.0 has none; then the space is what epic and parts make.
    */
   space?: string[] | null
+  /** The conversation named this place itself (`set_my_place`); absent on one the host settled it in, and from an older host. */
+  named?: boolean
 }
 
 export interface DoorSession {
@@ -160,7 +165,8 @@ export function wellFormed(place: { epic: unknown; parts: unknown; kehikko: unkn
 
 /** Where to ask about a token: the module that issued it, in a project. Kept again on every issue. */
 export function issue(db: Database, token: string, module: string, projectUid: string, now = Date.now()): boolean {
-  if (!PLACE_TOKEN.test(token) || !MODULE_ID.test(module) || !projectUid) return false
+  /* The host's own ids run no sessions: a token under one would speak as the host, or as a conversation outside Kehikot. */
+  if (!PLACE_TOKEN.test(token) || !MODULE_ID.test(module) || isHostModule(module) || !projectUid) return false
   db.query(
     `insert into door_tokens (token, module, project_uid, made, used) values (?, ?, ?, ?, ?)
      on conflict (token) do update set module = excluded.module, project_uid = excluded.project_uid, used = excluded.used`,
@@ -221,6 +227,23 @@ export function sessionOf(db: Database, id: unknown, now = Date.now()): DoorSess
   return { id: row.id, client: row.client, place: placeFrom(row.place), asked: row.asked, projectUid: row.project_uid }
 }
 
+/**
+ * The address a connection with no token is answered at (#469), made the first time it is asked for and
+ * kept with the connection, wherever its place moves. Random, and never the MCP session's id: who is told
+ * the address can write to the conversation and cannot speak as it. Null for a connection this host does
+ * not hold.
+ */
+export function addressOf(db: Database, session: unknown): string | null {
+  if (typeof session !== 'string' || !SESSION_ID.test(session)) return null
+  db.query('update door_sessions set address = ? where id = ? and address is null').run(`c-${fresh(12)}`, session)
+  return db.query<{ address: string | null }, [string]>('select address from door_sessions where id = ?').get(session)?.address ?? null
+}
+
+/** Whether a connection this host holds has this address. */
+export function addressHeld(db: Database, address: string): boolean {
+  return db.query<{ id: string }, [string]>('select id from door_sessions where address = ?').get(address) !== null
+}
+
 /** Record an MCP session's place. */
 export function record(db: Database, id: string, place: Recorded): boolean {
   if (!wellFormed(place)) return false
@@ -267,6 +290,8 @@ export interface Here {
   canvas: Canvas | null
   /** The space by its path of ids: the record's, when it agrees with its epic and parts, else the one they make. Null: none. */
   space?: string[] | null
+  /** The conversation named this place itself (`set_my_place`), for `via: 'session'`: what it may send messages from. */
+  named?: boolean
 }
 
 /** A record's space by ids: its own when it says what its epic and parts say, else the one they make (protocol 2.89.0). */
@@ -280,7 +305,7 @@ export function hereOf(db: Database, stored: Recorded, via: Here['via'], token: 
   const project = projectByUid(db, stored.projectUid)
   if (!project) return null
   const canvas = stored.kehikko === null ? null : (listCanvases(db).find((c) => c.project === project.id && c.key === stored.kehikko) ?? null)
-  return { token, via, module, conversation: stored.conversation ?? null, project, epic: stored.epic, parts: [...stored.parts], key: stored.kehikko, canvas, space: spaceOfRecord(stored) }
+  return { token, via, module, conversation: stored.conversation ?? null, project, epic: stored.epic, parts: [...stored.parts], key: stored.kehikko, canvas, space: spaceOfRecord(stored), ...(via === 'session' && stored.named === true ? { named: true } : {}) }
 }
 
 /** Asks the module that issued a token what its record says now. Null: no record, or the module did not answer. */

@@ -3010,6 +3010,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     messaging: {
       serverAnswer: (module, method, params) => messageRoutes.serverAnswer(module, method, params),
       deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
+      outside: messageRoutes.outside,
     },
     notices: { desk: noticeRoutes.door, deliverers: () => servicesHere(AGENT_DELIVERY, null, null) },
     which: () => openness.open(),

@@ -1,12 +1,13 @@
 import {
   AGENT_DELIVERY,
+  NOT_PLACED_HEAD,
   PLACE_TOKEN_ARG,
+  PLACE_TOKEN_LINE,
   adoptWays,
   agentDeliverResult,
   messageReadResult,
   messageSendResult,
   messageTools,
-  notPlacedText,
   readMessagesText,
   sentText,
   serviceDescriptor,
@@ -15,7 +16,8 @@ import {
 } from 'kehikot-module-protocol'
 
 import type { Here } from './doorPlaces.ts'
-import type { MessageAsked } from './messageRoutes.ts'
+import type { messageDesk, MessageAsked } from './messageRoutes.ts'
+import { OUTSIDE } from '../../src/shared/outside.ts'
 
 /**
  * Messages between agent sessions on the host's own door (protocol 2.95.0): `send_message` and
@@ -24,9 +26,15 @@ import type { MessageAsked } from './messageRoutes.ts'
  * The host keeps the messages (`messageRoutes.ts`); this is the door's half. The caller is the
  * conversation its place token names — on the door's URL, or passed once as `placeToken` and bound
  * to the connection (`doorToken` in `doorPlaces.ts`) — and the message is sent and read exactly as
- * that token's module would through its server: same desk, same stamp, same caps. A connection with
- * no token is told in words why it cannot message and how a conversation is placed, in the words of
- * each module that delivers (`agent.delivery`'s `adopt`). The host names no module of its own.
+ * that token's module would through its server: same desk, same stamp, same caps.
+ *
+ * A connection with no token messages too, once it named its place with `set_my_place` (#469), whatever
+ * program and folder it runs in: as a conversation outside Kehikot (`outside` in `messageRoutes.ts`), with
+ * only what its connection proves in the stamp, and reading only its own mail. A place Kehikot settled it
+ * in is not one it named: what is on the person's screen never decides where a conversation's message goes.
+ * Any other is told in words what works from where it runs: `set_my_place` first, since it works from any
+ * folder, and each delivering module's own way (`agent.delivery`'s `adopt`) only with what it needs, a
+ * conversation in a project's folder. The host names no module of its own.
  *
  * Delivery stays the module's: after a message is kept, the host knocks on each delivering module
  * with sessions in that project (`deliveryKnocker`), and the module hands its idle conversations what
@@ -48,10 +56,14 @@ export interface DoorMessageDeps {
   serverAnswer(module: string, method: 'messages.send' | 'messages.read', params: Record<string, unknown>): Promise<MessageAsked>
   /** The modules providing `agent.delivery` that are in use here. */
   deliverers(): readonly ServiceProvider[]
+  /** A conversation with no token that named its place (`messageDesk`'s). */
+  outside: ReturnType<typeof messageDesk>['outside']
 }
 
 export const DOOR_MESSAGE_SAYS = {
   badKey: 'That placeToken is not a key this host holds for any conversation (made up, mistyped, or taken back when the conversation was disconnected), so nothing was sent or read.',
+  leaveOut: 'Leave placeToken out to message as a conversation outside Kehikot.',
+  onlyReads: 'That is a conversation outside Kehikot: it is told nothing when a message comes and sees this only when it calls read_messages on the same connection.',
 } as const
 
 /** A `to` whose place names a space and no epic gets the space's first id as its epic (protocol 2.92.0). */
@@ -64,14 +76,37 @@ function withEpicFromSpace(to: unknown): unknown {
   return { ...(to as Record<string, unknown>), place: { ...(place as Record<string, unknown>), epic: space[0] } }
 }
 
-/** What a tool of the conversation's own says to a caller with no key: why, and how a conversation is placed, in each delivering module's words. */
-export function notPlacedAnswer(args: Record<string, unknown>, deliverers: readonly ServiceProvider[]): { text: string; failed: boolean } {
+/** What a caller with no key is refused: the messages (which a named place is enough for) or the notice board (which takes a key). */
+export interface NotPlaced {
+  tool: 'messages' | 'notices'
+  /** It keeps a connection of this door's, so `set_my_place` can record a place for it. */
+  connected: boolean
+}
+
+/**
+ * What a tool of the conversation's own says to a caller with no key: why, and what works from where it
+ * runs. A door cannot see the folder a conversation runs in, and a module's own command assigns nothing
+ * outside a project's folder, so that way is said only with that condition and never alone.
+ */
+export function notPlacedAnswer(args: Record<string, unknown>, deliverers: readonly ServiceProvider[], of: NotPlaced): { text: string; failed: boolean } {
   const ways = adoptWays(deliverers.flatMap((one) => {
     const descriptor = serviceDescriptor(AGENT_DELIVERY, one.descriptor)
     return descriptor ? [descriptor] : []
   }))
   const bad = typeof args[PLACE_TOKEN_ARG] === 'string' ? `${DOOR_MESSAGE_SAYS.badKey} ` : ''
-  return { text: `${bad}${notPlacedText(ways)}`, failed: true }
+  const key = `If Kehikot already gave it a key (“${PLACE_TOKEN_LINE} …”), call again with ${PLACE_TOKEN_ARG} set to that key.`
+  const asSession =
+    `${of.connected && of.tool === 'messages' ? 'To be a session of the project instead, one that is told its messages' : 'To become one'}, in a conversation that runs in the folder of a project in Kehikot (in any other folder this assigns nothing): `
+    + (ways.length ? ways.join(' ') : 'place it with its agent module’s command, the one that assigns a conversation to the kehikko on screen, or start it from that module’s container.')
+  const place = 'call set_my_place with project (a project’s folder, name or id) and a space of it, or epic: null for the whole project'
+  const here = of.tool === 'messages'
+    ? of.connected
+      ? `From any folder: ${place}. Then call this again: send_message sends from there, and read_messages reads what is sent back to this conversation. A place Kehikot set by itself is not enough.`
+      : 'This client keeps no connection of this door (Mcp-Session-Id), so set_my_place can record no place for it either: connect to the door again, and if that does not help, use a client that keeps it.'
+    : of.connected
+      ? `Only a session posts, ends and reads notices. From any folder you can tell a project’s sessions something once: ${place}, then send_message.`
+      : 'Only a session posts, ends and reads notices.'
+  return { text: `${bad}${NOT_PLACED_HEAD}, so nothing was ${of.tool === 'messages' ? 'sent or read' : 'posted, ended or read'}. ${here} ${asSession} ${key}`, failed: true }
 }
 
 /** Answer one of the door's message tools for the conversation `here` is. */
@@ -80,22 +115,62 @@ export async function answerDoorMessage(
   args: Record<string, unknown>,
   here: Here | null | undefined,
   deps: DoorMessageDeps,
+  /** The connection the call came on (`Mcp-Session-Id`), for a conversation with no token. */
+  session: string | null = null,
 ): Promise<{ text: string; failed: boolean }> {
-  if (!here || here.via !== 'token' || !here.token || !here.module) return notPlacedAnswer(args, deps.deliverers())
+  const params: Record<string, unknown> = {}
   if (name === 'send_message') {
-    const params: Record<string, unknown> = { token: here.token, body: args.body }
+    params.body = args.body
     if (args.to !== undefined) params.to = withEpicFromSpace(args.to)
-    for (const key of ['thread', 'kind', 'choices', 'replyTo'] as const) if (args[key] !== undefined) params[key] = args[key]
-    const sent = await deps.serverAnswer(here.module, 'messages.send', params)
-    if (!sent.ok) return { text: `Not sent: ${sent.error}`, failed: true }
-    const result = messageSendResult.parse(sent.data)
-    return { text: sentText(result), failed: result.outcome !== 'sent' }
   }
-  const params: Record<string, unknown> = { token: here.token }
-  for (const key of ['unread', 'since', 'thread', 'limit'] as const) if (args[key] !== undefined) params[key] = args[key]
-  const read = await deps.serverAnswer(here.module, 'messages.read', params)
+  for (const key of PASSED[name]) if (args[key] !== undefined) params[key] = args[key]
+  if (!here || here.via !== 'token' || !here.token || !here.module) return answerOutside(name, args, params, here, deps, session)
+  if (name === 'send_message') {
+    const sent = await deps.serverAnswer(here.module, 'messages.send', { ...params, token: here.token })
+    return sentAnswer(sent, params.to)
+  }
+  const read = await deps.serverAnswer(here.module, 'messages.read', { ...params, token: here.token })
   if (!read.ok) return { text: `Could not read messages: ${read.error}`, failed: true }
   return { text: readMessagesText(messageReadResult.parse(read.data)), failed: false }
+}
+
+/** The arguments passed on as they came; every other one (a sender, a session, a person) is dropped. */
+const PASSED = {
+  send_message: ['thread', 'kind', 'choices', 'replyTo'],
+  read_messages: ['unread', 'since', 'thread', 'limit'],
+} as const satisfies Record<DoorMessageTool, readonly string[]>
+
+function sentAnswer(sent: MessageAsked, to: unknown): { text: string; failed: boolean } {
+  if (!sent.ok) return { text: `Not sent: ${sent.error}`, failed: true }
+  const result = messageSendResult.parse(sent.data)
+  const outside = (to as { session?: { module?: unknown } } | undefined)?.session?.module === OUTSIDE.module
+  return { text: `${sentText(result)}${result.outcome === 'sent' && outside ? ` ${DOOR_MESSAGE_SAYS.onlyReads}` : ''}`, failed: result.outcome !== 'sent' }
+}
+
+/** A conversation with no token: as one outside Kehikot when it named its place, else refused in words. */
+function answerOutside(
+  name: DoorMessageTool,
+  args: Record<string, unknown>,
+  params: Record<string, unknown>,
+  here: Here | null | undefined,
+  deps: DoorMessageDeps,
+  session: string | null,
+): { text: string; failed: boolean } {
+  const refused = () => notPlacedAnswer(args, deps.deliverers(), { tool: 'messages', connected: session !== null })
+  const address = deps.outside.address(here, session)
+  /* A key that is none says it is somebody: never sent on as nobody in particular. */
+  if (typeof args[PLACE_TOKEN_ARG] === 'string') return address ? { text: `${DOOR_MESSAGE_SAYS.badKey} ${DOOR_MESSAGE_SAYS.leaveOut}`, failed: true } : refused()
+  if (!here || !session || !address) return refused()
+  if (name === 'send_message') {
+    const sent = deps.outside.send(here, session, params)
+    const said = sentAnswer(sent, params.to)
+    if (said.failed) return said
+    return { text: `${said.text} In ${here.project.name}, as a conversation outside Kehikot at the place it named. An answer comes to ${JSON.stringify({ module: OUTSIDE.module, session: address })}; nothing tells this conversation, so call read_messages to look, on this connection and while its place is in ${here.project.name}.`, failed: false }
+  }
+  const { asked, elsewhere } = deps.outside.read(here, session, params)
+  if (!asked.ok) return { text: `Could not read messages: ${asked.error}`, failed: true }
+  const waits = elsewhere.map((one) => `${one.unread} unread in ${one.project}: set_my_place there reads ${one.unread === 1 ? 'it' : 'them'}.`)
+  return { text: [readMessagesText(messageReadResult.parse(asked.data)), `In ${here.project.name}, only what was sent to this conversation’s own address and what it sent.`, ...waits].join('\n'), failed: false }
 }
 
 export interface KnockerDeps {

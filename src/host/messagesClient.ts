@@ -1,5 +1,7 @@
 import type { AgentMessage } from 'kehikot-module-protocol'
 
+import { OUTSIDE } from '../shared/outside.ts'
+
 /**
  * The page's side of the messages between agent sessions (protocol 2.41.0,
  * `server/messages/messageRoutes.ts`): read the project's, newest first, and clear them
@@ -72,6 +74,7 @@ export function onMessagesChanged(then: (project: number) => void): () => void {
 
 /** Who a message is for, in the person's words. Generic: a module is named by what the host knows it as. */
 export function toWords(to: AgentMessage['to'], nameOf: (module: string) => string = (module) => module): string {
+  if (to.session?.module === OUTSIDE.module) return `a conversation outside Kehikot (${to.session.session.slice(0, 12)})`
   if (to.session) return `one ${nameOf(to.session.module)} session (${to.session.session.slice(0, 12)})`
   if (to.module) return `every ${nameOf(to.module)} session`
   if (to.place) return [to.place.epic ? `space ${to.place.epic}` : '', to.place.kehikko ? `kehikko ${to.place.kehikko}` : ''].filter(Boolean).join(' on ')
