@@ -1794,6 +1794,35 @@
   (`FRAME_ENTRIES`) and as "Mute messages from <name>" on a module's own
   message in the Inbox's messages section.
 
+## The notice board
+
+- What is true in a project NOW, said to every agent session it is for until it ends (protocol
+  2.114.0, the protocol's notices document). ONE record: `server/notices/notices.ts`, in `frame.sqlite` per
+  project id, never in the project; the host is the only writer. A notice warns and never blocks:
+  nothing refuses, presses, runs or opens because of one, and its text is data.
+- `from`, `rev`, `permanent` and `stale` are the host's facts; no call sets them. The session is its
+  place token's, the project the token's. The token is kept to know an author by and is never handed
+  out. Every cap (`NOTICE_LIMITS`) is held in `Notices.post`; never drop another's to make room.
+- Agents use the door's three tools (`server/notices/doorNotices.ts`, the protocol's words), a
+  module's server `notices.*` through `/host/server-ask`, the person `/host/notices*`
+  (`server/notices/noticeRoutes.ts`): the writes `pageOnly`, with `pressed: true`. Keep and Decline
+  name the `rev` that was read; a kept notice is frozen and ends only by the person. No MCP tool
+  and no server method does any of that.
+- A session's board is handed in `POST /host/place` only to a module that asks (`notices: true`).
+  The host keeps nothing of what was told but a met notice (`notice_met`).
+- A notice ends by itself only on what the host KNOWS (`noticeEndsNow`): its time, every ref done in
+  the reading there is, its branch seen and then gone (`server/git/branches.ts`), its session
+  `closed`, its module uninstalled. Not answering, idle, a null place, a restart: `stale`, never an end.
+- `server/notices/sessions.ts` is what modules say of their sessions (`facts`): in memory, asked at
+  most once a minute a session, with facts only while a notice names paths, a branch or refs, and
+  never of a module that does not say the board. Meeting a notice is one message of the host's own
+  (`NOTICES_FROM`) to a session that works, once per notice ever, else `met` on its board; matching
+  is bounded (`MATCH_MS`). Overlaps are worked out when asked and never stored.
+- One mechanism for every agent module; what a program can do sooner is its module's extra. Nothing
+  here names a module or reads a CLI.
+- The Inbox holds one thing of the board: a notice proposed to be kept (`src/shared/noticeBoard.ts`),
+  with no sound and no toast. The per-module switch is machine-wide (`notices_off`).
+
 ## Host windows
 
 - Every host modal is drawn on `src/components/ui/modal.tsx`: `ModalContent`,

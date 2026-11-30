@@ -8,6 +8,10 @@ A host PR that changes what an agent session sees or may do — a tool on the ke
 is held to, a guard — adds a section at the top: `## <the next number>`, then one or two bullets in
 the agent's terms. Name no module and no vendor. Nothing else here is read.
 
+## 8
+
+- When a file you changed, your branch or a change you made meets a notice on the project's board, Kehikot tells you once: a message under ⟦Notices · report #N⟧ while you work, or a line in your notes. Nothing is blocked; read the notice, and ask your person when it matters. `read_notices` also lists the other sessions working now that share your space, worktree, branch or change.
+
 ## 7
 
 - `read_tracker` with `new: true` lists only what was opened or changed in the project's trackers since this conversation last asked so (the first time, the last 24 hours): one short line an item, issues first, the person's own included. Use it to find what needs doing instead of asking each repository. `since`, `closed: true` and `limit` adjust it.
