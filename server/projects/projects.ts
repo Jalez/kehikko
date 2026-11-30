@@ -11,7 +11,7 @@ import { epicsDir, migrateHostData } from '../base/hostData.ts'
 import { migrateSpaces } from './spaces.ts'
 import { scratchHost } from '../base/machineDirs.ts'
 import { bookmarks, type Bookmarks } from '../base/bookmarks.ts'
-import { isHome, projectFileTracked, readProjectId, sayIdentity, writeProjectId } from '../base/projectIdentity.ts'
+import { idFileIsOurs, isHome, mainFolderOf, projectFileTracked, readProjectId, sayIdentity, writeProjectId } from '../base/projectIdentity.ts'
 import { folderIdentity, looksMadeByAHost, MISSING_SAID, projectRootExists, READ_ONLY_SAID, setReadOnlyRoots, setRecordedFolders } from '../base/projectRoot.ts'
 
 export { MISSING_SAID, projectRootExists } from '../base/projectRoot.ts'
@@ -40,7 +40,8 @@ export { MISSING_SAID, projectRootExists } from '../base/projectRoot.ts'
  * They asked for the VS Code way explicitly, and the mapping holds all the way
  * down: a kehikko is a saved layout, a module is an extension, and a project is
  * `workspaceFolders`. The useful consequence is what it makes UNNECESSARY. A
- * git worktree is a folder, so "pick the worktree" needs no concept of its own;
+ * git worktree is a folder, so "pick the worktree" needs no concept of its own
+ * (only an id that is not written into what the branch tracks — `identify`);
  * a repository is a folder; a directory of LaTeX chapters with no git in it at
  * all is a folder. This host does not have to know which it got.
  *
@@ -286,6 +287,10 @@ export function projectById(db: Database, id: number): Project | null {
 
 /** A project's row, as stored. */
 type Row = { id: number; name: string; path: string; uid: string | null }
+
+/** A row with what tells its folder from another carrying the same file (`identify`). */
+type Placed = Row & { folder: string | null; carries: string | null }
+const PLACED = 'id, name, path, uid, folder, carries'
 
 /** A row as the page and the agents see it, read off the disk now. */
 function described({ followed_from, picked, ...row }: Row & { followed_from?: string | null; picked?: number | null }): Project {
@@ -641,15 +646,12 @@ export function addProject(
      history come with it. Unless the project is still where it was, carrying
      the same id — then this folder is a COPY of it (`cp -r`), and is added as a
      project of its own with a fresh id, below. */
-  const carried = readProjectId(real)
-  if (carried !== null) {
-    const holder = db.query<Row, [string]>('select id, name, path, uid from projects where uid = ?').get(carried)
-    if (holder && !(projectRootExists(holder.path) && readProjectId(holder.path) === carried)) {
-      const moved = relinkProject(db, holder.id, real)
-      if (!moved.ok) return moved
-      keepBookmark(db, holder.id)
-      return { ok: true, project: projectById(db, holder.id) ?? moved.project, already: true, relinked: true }
-    }
+  const moved = movedHere(db, real)
+  if (moved !== null) {
+    const there = relinkProject(db, moved, real)
+    if (!there.ok) return there
+    keepBookmark(db, moved)
+    return { ok: true, project: projectById(db, moved) ?? there.project, already: true, relinked: true }
   }
 
   const total = db.query<{ n: number }, []>('select count(*) as n from projects').get()?.n ?? 0
@@ -820,27 +822,50 @@ function folderAt(asked: string): { ok: true; real: string } | { ok: false; why:
  * - No file, or one that does not parse: the row's id, or a fresh
  *   `crypto.randomUUID()`, written there — never into the home folder, and a
  *   folder that will not take the write keeps it in the database only.
+ *
+ * ## A file git tracks is never written
+ *
+ * With `.kehikot/` committed, every worktree and clone carries the one file. It
+ * used to be rewritten for the folder met second, which changed a tracked file
+ * in a branch just by opening it. Now that folder's id is kept in the database
+ * (`keepId`, `projects.carries`), and it stays that id: the same at every start,
+ * when the project it was a copy of is forgotten, and when a checkout changes
+ * what the file says. The host finds it again after a move by the folder itself
+ * (`isFolderOf`). A copy whose file is NOT tracked is rewritten as before, and
+ * one untracked later is written then.
  */
 export function identify(db: Database, id: number): string | null {
-  const row = db.query<Row, [number]>('select id, name, path, uid from projects where id = ?').get(id)
+  const row = db.query<Placed, [number]>(`select ${PLACED} from projects where id = ?`).get(id)
   if (!row) return null
   if (!projectRootExists(row.path)) return row.uid
+  const sameFolder = row.folder === null || folderIdentity(row.path) === row.folder
   vouch(db, row.id, row.path)
   const git = (): boolean => hasGit(row.path)
   const set = (project: number, uid: string | null) =>
-    db.query('update projects set uid = ? where id = ?').run(uid, project)
+    db.query('update projects set uid = ?, carries = null where id = ?').run(uid, project)
 
   const carried = readProjectId(row.path)
   if (carried !== null) {
-    if (carried === row.uid) return carried
+    if (carried === row.uid) {
+      if (row.carries !== null) set(row.id, carried)
+      return carried
+    }
+    /* An id of this computer's own, or one that a checkout's file does not say any more: kept.
+       In the recorded folder, or where the file says what it said (a worktree made again there). */
+    const unchanged = row.carries === carried
+    if (row.uid !== null && (sameFolder || unchanged) && ((sameFolder && unchanged) || !idFileIsOurs(row.path, git()))) {
+      keepId(db, row.id, row.path, row.uid, carried)
+      return row.uid
+    }
     const holder = db.query<Row, [string, number]>('select id, name, path, uid from projects where uid = ? and id <> ?').get(carried, row.id)
     if (holder && holder.id < row.id) {
       const fresh = crypto.randomUUID()
       set(row.id, fresh)
-      const written = writeProjectId(row.path, fresh, git())
+      const written = keepId(db, row.id, row.path, fresh, carried)
+      const kept = written === 'left' ? 'its project.json is in git, and was left as it is' : 'its project.json could not be rewritten'
       sayIdentity(
         `kehikko: ${row.path} carries the id of ${named(holder.path)} (${holder.path}) — a copy of it. ${holder.path} keeps the id; `
-          + `${row.path} is a project of its own now, id ${fresh}${written === 'written' ? '' : ' (kept by this host only: its project.json could not be rewritten)'}.`,
+          + `${row.path} is a project of its own now, id ${fresh}${written === 'written' ? '' : ` (kept by this host only: ${kept})`}.`,
       )
       for (const path of [row.path, holder.path]) {
         if (git() && projectFileTracked(path)) {
@@ -869,8 +894,52 @@ export function identify(db: Database, id: number): string | null {
 
   const uid = row.uid ?? crypto.randomUUID()
   if (row.uid === null) set(row.id, uid)
-  writeProjectId(row.path, uid, git())
+  keepId(db, row.id, row.path, uid, null)
   return uid
+}
+
+/**
+ * Keep a project's id where it may be kept: in its folder's `project.json`, or
+ * — `left`, or refused — only here, with what the folder carries instead.
+ */
+function keepId(db: Database, id: number, path: string, uid: string, carried: string | null): 'left' | ReturnType<typeof writeProjectId> {
+  const git = hasGit(path)
+  const written = !isHome(path) && !idFileIsOurs(path, git) ? 'left' : writeProjectId(path, uid, git)
+  db.query('update projects set carries = ? where id = ?').run(written === 'written' ? null : (carried ?? ''), id)
+  return written
+}
+
+/**
+ * Whether the folder at `real` is this project's, wherever it is: its file
+ * says the project's id, or — for a project whose id is only here — it carries
+ * what the project's folder carried and is the very folder that was recorded.
+ */
+function isFolderOf(row: Placed, real: string): boolean {
+  const carried = readProjectId(real)
+  if (carried === null) return false
+  if (carried === row.uid) return true
+  return row.carries === carried && row.folder !== null && folderIdentity(real) === row.folder
+}
+
+/**
+ * Whether a folder carrying a project's id is only a git worktree of it: the
+ * file is committed, so the checkout of a branch carries it too. A project
+ * whose folder is gone is never taken to be there — its kehikkos and its spaces
+ * would move into a branch. Its own folder, moved, is the one recorded.
+ */
+function worktreeOf(row: Placed, real: string): boolean {
+  const main = mainFolderOf(real)
+  if (main === null || (row.folder !== null && folderIdentity(real) === row.folder)) return false
+  return main === row.path || (row.uid !== null && readProjectId(main) === row.uid)
+}
+
+/** The project whose folder this is, moved or renamed: one that is not where it was any more. */
+function movedHere(db: Database, real: string): number | null {
+  const carried = readProjectId(real)
+  if (carried === null) return null
+  const rows = db.query<Placed, [string, string]>(`select ${PLACED} from projects where uid = ? or carries = ? order by id`).all(carried, carried)
+  const row = rows.find((one) => isFolderOf(one, real) && !worktreeOf(one, real) && !(projectRootExists(one.path) && isFolderOf(one, one.path)))
+  return row?.id ?? null
 }
 
 /** Every project's id, oldest row first. Run at startup, by `adopt`. */
@@ -964,7 +1033,7 @@ export const NOT_THIS_PROJECT = "That folder isn't this project:"
  * the person's word — unless the folder is another project this host knows.
  */
 export function locateProject(db: Database, id: number, asked: unknown, anyway = false): Relinked {
-  const row = db.query<Row, [number]>('select id, name, path, uid from projects where id = ?').get(id)
+  const row = db.query<Placed, [number]>(`select ${PLACED} from projects where id = ?`).get(id)
   if (!row) return { ok: false, why: 'There is no project by that id.', status: 404 }
   if (typeof asked !== 'string' || !asked || asked.length > LIMITS.PATH || asked.includes('\0') || !isAbsolute(asked)) {
     return { ok: false, why: 'A folder is named by one absolute path.', status: 400 }
@@ -980,7 +1049,19 @@ export function locateProject(db: Database, id: number, asked: unknown, anyway =
      no id at all is not refused on it — it is taken on the person's word. */
   const ghost = isDirectory(row.path) && !projectRootExists(row.path)
 
-  if (row.uid !== null && carried === null && ghost) {
+  if (carried !== null && row.carries === carried && !isFolderOf(row, real)) {
+    /* It says what the project's folder said, and so does every checkout of the repository: only the person can tell. */
+    const other = db.query<Row, [string, number]>('select id, name, path, uid from projects where path = ? and id <> ?').get(real, id)
+    if (other) return { ok: false, why: `${NOT_THIS_PROJECT} it is ${named(other.path)}, another project here.`, status: 409 }
+    if (!anyway) {
+      return {
+        ok: false,
+        why: `${NOT_THIS_PROJECT} the id of ${named(row.path)} is kept on this computer and not in its folder, so this host cannot tell one checkout from another. Use the folder anyway only if you are sure it is the one.`,
+        status: 409,
+        anyway: true,
+      }
+    }
+  } else if (row.uid !== null && carried === null && ghost) {
     if (!anyway) {
       return {
         ok: false,
@@ -990,7 +1071,7 @@ export function locateProject(db: Database, id: number, asked: unknown, anyway =
       }
     }
   } else if (row.uid !== null) {
-    if (carried !== row.uid) {
+    if (!isFolderOf(row, real)) {
       const other = carried === null ? null : db.query<Row, [string]>('select id, name, path, uid from projects where uid = ?').get(carried)
       const why =
         carried === null
@@ -1039,10 +1120,9 @@ function isDirectory(path: string): boolean {
  */
 export function keepBookmark(db: Database, id: number, marks: Bookmarks | null = bookmarks()): void {
   if (!marks) return
-  const row = db.query<Row, [number]>('select id, name, path, uid from projects where id = ?').get(id)
+  const row = db.query<Placed, [number]>(`select ${PLACED} from projects where id = ?`).get(id)
   if (!row || !projectRootExists(row.path)) return
-  const carried = readProjectId(row.path)
-  if (carried !== null && row.uid !== null && carried !== row.uid) return
+  if (row.uid !== null && readProjectId(row.path) !== null && !isFolderOf(row, row.path)) return
   const minted = marks.mint(row.path)
   if (minted) db.query('update projects set bookmark = ? where id = ?').run(minted, id)
 }
@@ -1079,7 +1159,7 @@ export function followProjects(
   if (!marks) return []
   const followed: Followed[] = []
   const rows = db
-    .query<Row & { bookmark: Uint8Array | null; folder: string | null }, []>('select id, name, path, uid, bookmark, folder from projects order by id')
+    .query<Placed & { bookmark: Uint8Array | null }, []>(`select ${PLACED}, bookmark from projects order by id`)
     .all()
   for (const row of rows) {
     const here = projectRootExists(row.path)
@@ -1087,7 +1167,7 @@ export function followProjects(
     const resolved = row.bookmark ? marks.resolve(row.bookmark) : null
     /* Still where it was, carrying its own id (or one not settled yet): the
        folder is the project. Only a bookmark to mint, or one to mint again. */
-    const stays = here && (row.uid === null || readProjectId(row.path) === row.uid)
+    const stays = here && (row.uid === null || isFolderOf(row, row.path))
     const to = stays || row.uid === null ? null : (resolved ? followable(db, row, resolved.path) : null) ?? (here ? null : elsewhere(db, row, thorough))
     if (to === null) {
       if (stays && (!resolved || resolved.stale || realOf(resolved.path) !== row.path)) keepBookmark(db, row.id, marks)
@@ -1103,8 +1183,8 @@ export function followProjects(
   return followed
 }
 
-/** Where a bookmark resolved, if it may be followed there: a real folder carrying the project's id. */
-function followable(db: Database, row: Row & { folder: string | null }, resolved: string): string | null {
+/** Where a bookmark resolved, if it may be followed there: a real folder that is the project's (`isFolderOf`), and not a worktree of it. */
+function followable(db: Database, row: Placed, resolved: string): string | null {
   const real = realOf(resolved)
   if (real === null || real === row.path) return null
   try {
@@ -1114,7 +1194,7 @@ function followable(db: Database, row: Row & { folder: string | null }, resolved
   }
   if (real.split(sep).some((part) => part === '.Trash' || part === '.Trashes')) return null
   if (isHome(real)) return null
-  if (readProjectId(real) !== row.uid) return null
+  if (!isFolderOf(row, real) || worktreeOf(row, real)) return null
   /* A folder an older host made (nothing in it but `.kehikot/`, born with it)
      carries the id only because a host wrote it there; the files are not in it.
      CoreFoundation resolves a bookmark to one re-made at the old path. The
@@ -1132,7 +1212,7 @@ function followable(db: Database, row: Row & { folder: string | null }, resolved
  * into a sibling folder. Each held to `followable`: it carries the project's
  * id and is not a folder a host made.
  */
-function elsewhere(db: Database, row: Row & { folder: string | null }, thorough: boolean): string | null {
+function elsewhere(db: Database, row: Placed, thorough: boolean): string | null {
   const offered = formerPaths(db, row.id).map((one) => one.path)
   if (thorough) {
     const parent = dirname(row.path)
