@@ -108,7 +108,7 @@ export function ContainerHeader({
   onKeyboard,
   surface,
   pressNote,
-  reloaded = null,
+  reloaded,
   onReloadSeen,
   filters,
   chosen,

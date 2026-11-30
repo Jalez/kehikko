@@ -147,6 +147,7 @@ async function mount(options: { projectNow?: () => number | null; onLook?: () =>
       orderedRef: nothing,
       addressedRef: nothing,
       jumpedRef: nothing,
+      framedRef: nothing,
       repostRef: nothing,
       inboxWokeRef: nothing,
       relistRef: nothing,

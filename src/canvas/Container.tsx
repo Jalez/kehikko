@@ -91,7 +91,7 @@ export function Container({
   restartBlocked,
   onReload,
   reloaded = null,
-  onReloadSeen,
+  onReloadSeen = () => {},
   filters,
   chosen,
   onChoose,

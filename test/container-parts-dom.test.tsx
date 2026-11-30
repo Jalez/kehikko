@@ -189,6 +189,8 @@ describe.skipIf(!inChild)('ContainerHeader', () => {
         onVersion={nothing}
         onPress={async () => ({ ok: true, why: '' })}
         pressNote={null}
+        reloaded={null}
+        onReloadSeen={nothing}
         filters={[]}
         chosen={{}}
         onChoose={nothing}
