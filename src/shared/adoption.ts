@@ -168,8 +168,8 @@ export interface DialogPlan {
 }
 
 /**
- * The dialog's plan. With an agent picked, the agent's proposal is the one press — never before it
- * proposes; without one, the picker, with the host's suggestion chosen. A proposal naming an epic the
+ * The dialog's plan. With an agent picked, or a proposal made, the proposal is the one press — never
+ * before there is one; without either, the picker, with the host's suggestion chosen. A proposal naming an epic the
  * project does not have is not offered.
  */
 export function dialogPlan(read: {
@@ -189,7 +189,7 @@ export function dialogPlan(read: {
     const one = brought[0]!
     return `Adopt into ${where} · bring ${one.title || 'its conversation'} (${one.program})${brought.length > 1 ? ` and ${brought.length - 1} more` : ''}`
   }
-  if (read.agent) {
+  if (read.agent || read.proposal) {
     const p = read.proposal
     const label = p ? words(p.epic, p.parts, p.conversations) : null
     return { mode: 'agent', confirm: p && label ? { epic: p.epic, parts: [...p.parts], label, conversations: [...p.conversations] } : null }
@@ -218,6 +218,52 @@ export function conversationRows<T extends { session: string; match: string }>(
 }
 
 const CONFIDENT = new Set(['created', 'pushed', 'branch'])
+
+/* ---- the agent's conversation, as the dialog follows it ---- */
+
+/**
+ * The agent's conversation about one item, from the person's press until they adopt it: the host keeps
+ * it (`server/agents/adoptTasks.ts`), so the dialog shows the same one however often it is opened.
+ *
+ * - `starting`: the module is being brought up, was asked, or accepted the task and has not said yet
+ *   what became of it (protocol 2.99.0).
+ * - `started`: its conversation runs. `view` is the module's own page for it (`agent.tasks`, `/app?…`).
+ * - `failed`: `why`, in words for the person.
+ *
+ * `where`: the kehikko it is kept on, by name, so the person can find it without the dialog.
+ */
+export interface AdoptTask {
+  module: string
+  name: string
+  phase: 'starting' | 'started' | 'failed'
+  view: string | null
+  why: string
+  where: string | null
+}
+
+/** What the page reads of an item's adoption beyond what a module is told (`inboxAdoptionResult`, which strips these). */
+export interface AdoptionExtras {
+  task?: AdoptTask | null
+  /** The kehikko whose agent would do it: the one the person is on, or in another project its own. */
+  at?: { id: number; key: string; name: string } | null
+  /** False when the agents offered are on no container of that kehikko: none of them can be its primary. */
+  placed?: boolean
+}
+
+/** The agent's line in the dialog. */
+export function taskSaid(task: Pick<AdoptTask, 'name' | 'phase' | 'why' | 'where'>): string {
+  if (task.phase === 'failed') return task.why
+  if (task.phase === 'starting') return `Starting ${task.name}…`
+  return `${task.name} started in a new conversation${task.where ? `, kept on ${task.where}` : ''}. It proposes a space here, and nothing is adopted until you confirm it.`
+}
+
+/** The item's own line while an agent has it, for the Inbox (`inbox.read`'s `after`); null when there is nothing to say. */
+export function taskAfter(task: AdoptTask | null, proposed: string | null): string | null {
+  if (proposed) return `${task?.name ?? 'An agent'} proposes ${proposed}. Press Adopt to confirm it or choose another.`
+  if (!task) return null
+  if (task.phase === 'failed') return task.why || null
+  return task.phase === 'starting' ? `Starting ${task.name} on it.` : `${task.name} is working out which space it belongs in.`
+}
 
 /* ---- which agent does the task ---- */
 
@@ -248,12 +294,21 @@ export function taskAgentFor(onKehikko: readonly string[], providers: readonly s
 
 /** What the person is told above the cubes when an adoption has to ask which agent. */
 export const TASK_AGENT_SAID = {
-  title: 'Which agent should place it?',
-  lede: 'More than one agent on this kehikko can work out where an item belongs.',
+  title: 'Which agent should find its space?',
+  lede: 'More than one agent on this kehikko can, and none of them is its primary agent.',
   becomes:
-    'The one you choose becomes this kehikko’s primary agent: it also gets the kehikko’s shared news, such as tracker news about the epic. You can change this in Kehikko settings.',
-  confirm: 'Choose and start',
-  self: 'I’ll choose a space myself',
+    'Making it the primary agent means you are not asked again here, and that it also gets the kehikko’s shared news, such as tracker news about the space. You can change it in Kehikko settings.',
+  primary: 'Make it this kehikko’s primary agent',
+  /** None of them is on the kehikko: it has no primary to choose. */
+  elsewhere: 'No agent is on this kehikko. These are installed, and can still do it.',
+  confirm: 'Start',
+} as const
+
+/** The dialog's own presses. */
+export const ADOPT_SAID = {
+  self: 'Choose a space myself',
+  show: 'Show its container',
+  again: 'Try again',
 } as const
 
 /**

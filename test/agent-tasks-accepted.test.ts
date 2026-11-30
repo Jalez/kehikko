@@ -4,11 +4,10 @@ import { mintServerPass, serverPassReply } from 'kehikot-module-protocol/serve'
 
 import { ACCEPTED_KEPT_MS, AcceptedTasks, reportSaid, startAgentSession } from '../server/agents/agentSession.ts'
 import { serverAskDesk } from '../server/answers/serverAsk.ts'
-import { handedSaid } from '../src/host/agentHandoff.ts'
 
 /**
  * Protocol 2.99.0: an agent module ACCEPTS a task at once (`started` + `pending`) and boots its program
- * after. The host treats the acceptance as success ("is starting it in its container"), keeps the task,
+ * after. The host treats the acceptance as success ("Starting …", `adoptTasks.ts`), keeps the task,
  * and puts a later failure the module reports (`tasks.report`) in the Inbox in words. Before, every
  * module booted first and the host's wait ran out: "did not answer within 8 s", while the conversation
  * started anyway.
@@ -36,8 +35,6 @@ describe('an acceptance is a start', () => {
     const got = await startAgentSession({ providers, originOf: async () => ORIGIN, accepted, fetch: answering({ outcome: 'started', session: 'h-1', pending: true }) }, { module: MODULE, root: '/p', prompt: 'p', title: 'Place #12 in a space' })
     expect(got).toEqual({ ok: true, module: MODULE, name: 'Agent', session: 'h-1', pending: true })
     expect(accepted.take(MODULE, 'h-1')).toMatchObject({ name: 'Agent', root: '/p', title: 'Place #12 in a space' })
-    expect(handedSaid('Agent', true)).toBe('Agent is starting it in its container.')
-    expect(handedSaid('Agent')).toBe('Agent is on it in its container.')
   })
 
   test('a module built before 2.99.0 still answers once running: started, not kept', async () => {

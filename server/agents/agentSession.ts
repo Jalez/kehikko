@@ -1,11 +1,12 @@
-import { AGENT_TASKS, LIMITS, agentTaskStartResult, providerOf, HOST_CALLER, SERVICE_CALLER_HEADER, SERVICE_PASS_HEADER, type ServiceProvider, type TasksReportParams } from 'kehikot-module-protocol'
+import { AGENT_TASKS, LIMITS, agentTaskStartResult, providerOf, HOST_CALLER, SERVICE_CALLER_HEADER, SERVICE_PASS_HEADER, type ConversationPlace, type ServiceProvider, type TasksReportParams } from 'kehikot-module-protocol'
 import { mintServerPass } from 'kehikot-module-protocol/serve'
 
 /**
  * Hand something to an agent: start a NEW session in an agent module with a short prompt, as if the
  * person pressed "New session" in its container and typed it. The one host step every "hand this to
- * an agent" action takes (adopting a tracker item is the first, `adoption.ts`); the page puts the
- * module's container on the kehikko and in view (`src/host/agentHandoff.ts`).
+ * an agent" action takes (adopting a tracker item is the first, `adoption.ts`), filed at the PLACE the
+ * person stands in: filed at no place it was in no container's list, on any kehikko, and the person saw
+ * nothing happen.
  *
  * One call to the module's `agent.tasks` start (protocol 2.88.0), held to `AGENT_START_MS`, answered
  * with the session or why not — in the module's own words where it gave some, naming it always. The
@@ -130,7 +131,15 @@ export async function callModule(deps: Pick<AgentSessionDeps, 'originOf' | 'fetc
 /** Start a new session in `module` with `prompt`, in the project at `root`. Every failure is said in words, naming the module. */
 export async function startAgentSession(
   deps: AgentSessionDeps,
-  ask: { module: string; root: string; prompt: string; title: string; ms?: number },
+  ask: {
+    module: string
+    root: string
+    prompt: string
+    title: string
+    /** Where it is filed, as the person standing there would have started it. Null is the project itself: no kehikko shows it. */
+    place?: ConversationPlace | null
+    ms?: number
+  },
 ): Promise<AgentStarted> {
   const named = deps.providers(AGENT_TASKS, ask.root).filter((one) => one.module === ask.module)
   const provider = providerOf(AGENT_TASKS, named)
@@ -139,7 +148,7 @@ export async function startAgentSession(
   const prompt = ask.prompt.slice(0, AGENT_PROMPT_MOST)
   try {
     const got = agentTaskStartResult.safeParse(
-      await callModule(deps, provider.module, provider.descriptor.start, { project: ask.root, brief: prompt, place: null, title: ask.title.slice(0, LIMITS.TITLE) }, ask.ms ?? AGENT_START_MS),
+      await callModule(deps, provider.module, provider.descriptor.start, { project: ask.root, brief: prompt, place: ask.place ?? null, title: ask.title.slice(0, LIMITS.TITLE) }, ask.ms ?? AGENT_START_MS),
     )
     if (!got.success) return didNot('it answered in a shape Kehikot does not read')
     if (got.data.outcome !== 'started' || !got.data.session) return didNot(got.data.why || 'it gave no reason')
