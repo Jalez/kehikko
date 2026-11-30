@@ -30,7 +30,7 @@ import type { TrafficDoor } from '../base/traffic.ts'
  * test can answer with rows it wrote.
  */
 export interface TrackerDoor {
-  get(root: string, scope: Scope, detail: 'summary' | 'detail'): TrackerReading | { refused: string }
+  get(root: string, scope: Scope, detail: 'summary' | 'detail', asker?: 'agent'): TrackerReading | { refused: string }
   refresh(root: string, scope: Scope, by: ReadBy): Promise<TrackerRefreshResult>
   /** `live.get`'s four bags for one epic, from the reading, or null when it holds nothing for it. */
   live(root: string, epic: string): Record<string, unknown> | null

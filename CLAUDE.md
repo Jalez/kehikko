@@ -1323,6 +1323,13 @@
   version of a detail, never when a running read covers it. Modules ask again
   whenever the reading moves; those limits are what keep that from looping.
   Never widen it to lists, epics or agents.
+- `read_tracker { new: true }` (`server/mcp/tools/trackerNew.ts`) is what is new for ONE
+  conversation in the reading as held: `server/trackers/newItems.ts` numbers the versions it has
+  held (`tracker_moves`) and what each conversation was told (`tracker_asks`), both in
+  `frame.sqlite`, never in the project. Compare numbers, never "updated since you asked": a reading
+  is behind, and a late one would be lost. What is cut for length is not told. `text: true`
+  (`trackerText.ts`) is the held detail as prefixed lines, and reads nothing: `Trackers.get` with
+  `'agent'` is never `#look`'s exception.
 - A reading holds at most `TRACKER_ROWS`; the rows somebody names are kept first
   (`keptRows`). A ref read by name and then cut would be read again on every
   question (#384).
