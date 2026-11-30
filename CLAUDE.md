@@ -764,6 +764,26 @@
   (`tracker`, `content`) and `{ registry: true, modules }`, the `/host/modules`
   reading the host just made at the end of a start wait.
 
+## An agent reloading a module's page
+
+- `reload_container` (`server/mcp/tools/reloadContainer.ts`) gives one module's
+  frame a new document, in the window showing that kehikko. Every rule is
+  `src/shared/frameReload.ts`, judged three times: by the server on what it knows
+  of the module and the caller (`moduleRefusal`), by the server on what the page
+  says of the frame (`frameRefusal`, order `look`), and by the page at the moment
+  of doing (`src/app/useAgentReloads.ts`, order `reload`). Keep all three.
+- What is not known is refused, and the person's "Reload page" row is named; there
+  is no ask. Nothing in it names a module: a shell is found by `holds`, or by the
+  programs the module's server runs now (`programsUnder`), declared or not.
+- Whether the person has been in a page is per DOCUMENT (`src/host/frameUse.ts`):
+  the keyboard going into the frame, a press inside it, a file dropped on it, a run
+  or text pressed into it. Anything new that puts something into a page from
+  outside marks it `used` there.
+- The conversation's own module is refused by its token AND by its process
+  (`callers.ts`), in every case. The paces are read from `agent_reloads`
+  (`frame.sqlite`), machine-wide over all agents; the person's rule
+  (`agent_restart_rules`) is written by `POST /host/agent-reload`, the page's alone.
+
 ## A module's footer (protocol 2.38.0)
 
 - A module declares its footer (`kehikot.footer`) and the host draws it as one

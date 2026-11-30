@@ -31,6 +31,7 @@ import type { subjectOf } from '@/shared/subject.ts'
 import { pinnedPresence } from '@/host/versions.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import type { Live } from './live.ts'
+import type { ReloadMarks } from './useAgentReloads.ts'
 import type { useAgentMarks } from './useAgentMarks.ts'
 import type { useDialogs } from './useDialogs.ts'
 import type { useDragResize } from './useDragResize.ts'
@@ -100,6 +101,9 @@ export interface CanvasWiring {
   reveals: Reveals
   presses: Presses
   pressNotes: Readonly<Record<string, PressNote>>
+  /** The containers an agent reloaded, and taking a mark away. */
+  reloadMarks: ReloadMarks
+  clearReloadMark: (id: string) => void
   inbox: ReturnType<typeof useInbox>
   messagesMuted: ReadonlySet<string>
   muteMessages: (module: string, muted: boolean) => void
@@ -214,7 +218,7 @@ export function CanvasGrid({
 function CanvasContainer({ placement, wiring }: { placement: Placement; wiring: CanvasWiring }) {
   const {
     byId, registry, lastModules, pinViews, live, staleOf, drawing, loadingCovers, askedFor, restarts, setGenerations, look,
-    open, openId, about, drawn, signed, arrangeMark, body, headers, footerStore, reveals, presses, pressNotes,
+    open, openId, about, drawn, signed, arrangeMark, body, headers, footerStore, reveals, presses, pressNotes, reloadMarks, clearReloadMark,
     inbox, messagesMuted, muteMessages, expandedNow, setExpanded, finds, onUnplace, onGrow, onPin, onCollapse, onTile,
     onPressItem, onFooterPressItem, onChooseFilter, onEverything, onRefreshEvery, onSelect,
   } = wiring
@@ -245,8 +249,13 @@ function CanvasContainer({ placement, wiring }: { placement: Placement; wiring: 
       onRestart={() => restarts.restart(presence.id)}
       /* A pinned version's process is the version's, not the module's own copy a restart names. */
       restartBlocked={placement.version ? PINNED_VERSION : undefined}
-      /* "Reload page" on a page that went silent or failed: a new document, as a restart gives. */
-      onReload={() => setGenerations((was) => ({ ...was, [presence.id]: (was[presence.id] ?? 0) + 1 }))}
+      /* "Reload page", in the Container menu and on a page that went silent or failed: a new document, as a restart gives. */
+      onReload={() => {
+        clearReloadMark(presence.id)
+        setGenerations((was) => ({ ...was, [presence.id]: (was[presence.id] ?? 0) + 1 }))
+      }}
+      reloaded={placement.version ? null : (reloadMarks[presence.id] ?? null)}
+      onReloadSeen={() => clearReloadMark(presence.id)}
       coverDetail={waiting ? presence.line : undefined}
       fault={found?.fault ?? null}
       body={body(presence.id)}

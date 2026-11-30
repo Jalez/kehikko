@@ -8,6 +8,10 @@ A host PR that changes what an agent session sees or may do — a tool on the ke
 is held to, a guard — adds a section at the top: `## <the next number>`, then one or two bullets in
 the agent's terms. Name no module and no vendor. Nothing else here is read.
 
+## 6
+
+- `reload_container` on the kehikko door gives one module's page a new document, when the person asks or its container is visibly stuck, with a reason the person is shown. It is refused once the person has used the page since it loaded, while the module runs something or Kehikot cannot tell, and for the module your own conversation runs in: ask the person to press Reload page in its Container menu then. The person can turn it off for a module.
+
 ## 5
 
 - The person chooses when a project's trackers are read: on a schedule, only when they press Refresh all, or off. Nothing you ask starts a read, in any mode: `read_tracker` answers from what was last read, a ref not read yet stays `pending` until the next scheduled read, the person's Refresh all or the person opening that item, and its `refresh` reads nothing and says why.

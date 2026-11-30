@@ -97,6 +97,7 @@ import { EXPAND_WORD, SHRINK_WORD } from '@/host/expand.ts'
 import { CONTROLS_TITLE, FRAME_TITLE, frameHint, layoutOf, modeFor, pinsFor, sizeOf, type Control, type FrameEntry, type HeaderLayout, type HelpEntry, type MenuMode, type Trigger } from '@/host/headerOffer.ts'
 import { HELP_SAID, HELP_TITLE, helpHint, helpRowSaid } from '@/host/helpMenu.ts'
 import { ControlRows, RemoveRow, type ControlParts } from './HeaderControls.tsx'
+import { ReloadRow } from './Reloading.tsx'
 import { OverflowSection, OverflowSections, contentClass, onColumnKeys, useColumns, type OverflowPart } from './OverflowColumns.tsx'
 import { focusAfter, nested, staysOpen, type Closing, type ModuleMenu, type Pressed, type Pressing, type RunItem } from '@/shared/header.ts'
 import { focusIsInModule } from '@/host/headerFocus.ts'
@@ -1330,6 +1331,12 @@ export interface FrameParts {
    * hand or one that failed. Disabled with its reason, never left out. Absent: no row.
    */
   restart?: { can: Restartable; state?: RestartState; onRestart(): void }
+  /**
+   * "Reload page" (`shared/frameReload.ts`): a new document for the module's page in this window. `can`
+   * says whether there is one to reload, and why not; `ends` that the module holds live sessions a
+   * reload may end, and then it takes two presses. Absent: no row.
+   */
+  reload?: { can: Restartable; ends: boolean; onReload(): void }
   /** Take the container off the kehikko: a "Remove from this kehikko" row where the × is not drawn (`layoutOf`). */
   onRemove?(): void
 }
@@ -1346,6 +1353,7 @@ export function frameEntriesOf(parts: FrameParts): FrameEntry[] {
   if (parts.inbox) out.push('inbox')
   if (parts.messages) out.push('messages')
   out.push('prompts')
+  if (parts.reload) out.push('reload')
   if (parts.restart) out.push('restart')
   if (parts.onRemove) out.push('remove')
   return out
@@ -1577,6 +1585,7 @@ function FrameRows({ parts, entries }: { parts: FrameParts; entries: readonly Fr
           {prompted ? <span className="text-[10px] font-medium">uses one</span> : null}
         </DropdownMenuItem>
       ) : null}
+      {has('reload') && parts.reload ? <ReloadRow name={name} reload={parts.reload} /> : null}
       {has('restart') && parts.restart ? <RestartRow name={name} restart={parts.restart} /> : null}
       {has('remove') && parts.onRemove ? (
         <>

@@ -9,12 +9,13 @@ import type { AgentMessages } from '../messages/agentMessages.ts'
 import type { TrackerDoor } from '../answers/answers.ts'
 import type { DoorMessageDeps } from '../messages/doorMessages.ts'
 import type { Here, Looking, Unrecorded } from '../messages/doorPlaces.ts'
+import type { AgentReloads } from '../modules/agentReloads.ts'
 import type { Came } from '../page/headers.ts'
 import type { Inbox } from '../inbox/inbox.ts'
 import type { WhichKehikko } from '../page/open.ts'
 import type { Pinned, VersionListing } from '../modules/pins.ts'
 import type { Project } from '../projects/projects.ts'
-import type { ArrangeNote, FoldNote } from '../page/wake.ts'
+import type { ArrangeNote, FoldNote, FrameOrder } from '../page/wake.ts'
 
 /**
  * What the host's own door is handed, and what a tool answers.
@@ -37,6 +38,17 @@ export interface Placed {
   here: Here | null
   looking: Looking | null
   unrecorded?: Unrecorded | null
+}
+
+/** What the host knows of a module before an agent may reload its page: see `ReloadFacts` in `src/shared/frameReload.ts`. */
+export interface ReloadSeen {
+  name: string
+  runsAgents: boolean
+  answers: boolean
+  busy: boolean
+  restarting: boolean
+  holds: boolean
+  programs: readonly string[] | null
 }
 
 /** What one registered program is, as far as a sweep could tell. */
@@ -152,6 +164,27 @@ export interface Door {
      * `null` when no listening page has it open. See `src/shared/jump.ts`.
      */
     jump?(kehikko: number, ask: { project?: number; kehikko?: string; epic?: string; parts?: string[]; step?: number; title?: string }): Promise<Came | null>
+    /**
+     * An agent's `reload_container`: what the page that has the kehikko open knows of a module's frame
+     * (`look`), and the frame given a new document (`reload`), judged there again. `null` when no
+     * listening page has it open. See `src/shared/frameReload.ts`.
+     */
+    frame?(kehikko: number, ask: Omit<FrameOrder, 'id' | 'page' | 'kehikko'>): Promise<Came | null>
+    /** How many listening windows have a kehikko open. */
+    windows?(kehikko: number): number
+  }
+  /**
+   * What `reload_container` needs of the host: the record and the person's rules (`agentReloads.ts`),
+   * what is known of a module now, and whose process is calling. Absent: the tool says so.
+   */
+  reloads?: {
+    record: AgentReloads
+    module(id: string): Promise<ReloadSeen>
+    /**
+     * The module whose process is at the other end of this call (`callers.ts`): its id, or null for a
+     * program that is no module's. `undefined` when the process could not be found.
+     */
+    caller(): Promise<string | null | undefined>
   }
   /**
    * When an agent last jumped the view (key 0), for the pace `jump` keeps. The server hands every

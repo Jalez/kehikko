@@ -23,6 +23,7 @@ import { Hint } from './Hint.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { SettingsButton } from './ModuleSettings.tsx'
 import { RefreshButton } from './Refreshing.tsx'
+import { ReloadedMark } from './Reloading.tsx'
 import { StandingChip } from './Standing.tsx'
 import { VersionPicker } from './Versions.tsx'
 
@@ -58,7 +59,7 @@ export type ContainerHeaderProps = Pick<
   | 'onRemove'
 > &
   Required<
-    Pick<ContainerProps, 'activity' | 'canvas' | 'version' | 'current' | 'onVersion' | 'onPress' | 'pressNote' | 'tiled' | 'onTile' | 'collapseMakes' | 'foldedBy' | 'foldRows'>
+    Pick<ContainerProps, 'activity' | 'canvas' | 'version' | 'current' | 'onVersion' | 'onPress' | 'pressNote' | 'reloaded' | 'onReloadSeen' | 'tiled' | 'onTile' | 'collapseMakes' | 'foldedBy' | 'foldRows'>
   > & {
     /** On the header: what `useContainerResize` measures. */
     grip: RefObject<HTMLElement | null>
@@ -107,6 +108,8 @@ export function ContainerHeader({
   onKeyboard,
   surface,
   pressNote,
+  reloaded = null,
+  onReloadSeen,
   filters,
   chosen,
   onChoose,
@@ -327,6 +330,8 @@ export function ContainerHeader({
          * (`ROW_PRIORITY`); the name, first in it, is cut with an ellipsis before anything is clipped.
          */}
         <span data-header-left className="flex min-w-0 flex-1 items-center overflow-hidden [gap:inherit]">
+        {/* An agent reloaded this page: before the name, which gives way to it. */}
+        {reloaded ? <ReloadedMark mark={reloaded} onSeen={onReloadSeen} /> : null}
         {presence.module?.summary ? (
           <Hint label={presence.module.summary} side="bottom" align="start">
             <span data-testid="header-name" title={nameTitle} className="min-w-0 shrink-[0.05] cursor-default truncate text-xs font-medium">{name}</span>
