@@ -241,6 +241,21 @@ export const AGENT_SETTINGS_ROUTES = {
   editSettings: { method: 'POST', path: '/host/settings', pageOnly: true },
 } as const satisfies RouteTable
 
+/** A change that is only a row to write: null when it was written, why not in words, or undefined when the body names none. */
+function written(db: Database, body: { github?: unknown; starts?: unknown }): string | null | undefined {
+  if (body.github !== undefined) {
+    const share = shareChange(body.github)
+    if (share === null) return 'A change of the GitHub share is { share: <whole percent from 5 to 50> }.'
+    writeGithubShare(db, share)
+    return null
+  }
+  if (body.starts === undefined) return undefined
+  const rule = startsRuleChange(body.starts)
+  if (rule === null) return 'A change of whether agents may start agents is { rule: "never" | "limits" }.'
+  writeStartsRule(db, rule)
+  return null
+}
+
 export function settingsRoute(deps: SettingsDeps) {
   const answer = (): SettingsAnswer => ({
     ok: true,
@@ -309,13 +324,6 @@ export function settingsRoute(deps: SettingsDeps) {
       return json(answer())
     }
 
-    if (body.starts !== undefined) {
-      const rule = startsRuleChange(body.starts)
-      if (rule === null) return json({ ok: false, why: 'A change of whether agents may start agents is { rule: "never" | "limits" }.' }, 400)
-      writeStartsRule(deps.db, rule)
-      return json(answer())
-    }
-
     if (body.appearance !== undefined) {
       const next = appearancePatched(readAppearance(deps.db), body.appearance)
       if (!next) return json({ ok: false, why: 'That is not a change Appearance takes.' }, 400)
@@ -340,12 +348,8 @@ export function settingsRoute(deps: SettingsDeps) {
       return json(answer())
     }
 
-    if (body.github !== undefined) {
-      const share = shareChange(body.github)
-      if (share === null) return json({ ok: false, why: 'A change of the GitHub share is { share: <whole percent from 5 to 50> }.' }, 400)
-      writeGithubShare(deps.db, share)
-      return json(answer())
-    }
+    const why = written(deps.db, body)
+    if (why !== undefined) return why === null ? json(answer()) : json({ ok: false, why }, 400)
 
     if (body.settings !== undefined || body.except !== undefined) {
       return json({ ok: false, why: 'Whether your agent is set up outside Kehikot, and which modules are left out, are chosen in the settings of the agent module that offers it.' }, 400)

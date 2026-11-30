@@ -192,7 +192,7 @@ export function AdoptDialog(props: AdoptDialogProps) {
             <div data-adopt-choose="">
               <AgentPick
                 id="adopt-primary"
-                agents={read.taskAgents ?? []}
+                agents={agents}
                 title={TASK_AGENT_SAID.title}
                 label="Agents that can find its space"
                 picked={askedAgent}

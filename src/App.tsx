@@ -2531,10 +2531,10 @@ export function App() {
   const starting = useServiceCalls({
     callServiceRef,
     project,
-    kehikko: open?.key ?? null,
+    open,
     from: standingAt(about, spaceNow),
     framings,
-    busy: asking !== null || adopting !== null,
+    others: [asking, adopting],
   })
   /* The container shown large now: on the open kehikko and showing its page. One that is not
      (folded, removed, another kehikko, its page gone to a cover) is put back. */
@@ -2934,7 +2934,7 @@ export function App() {
       <Starting
         asking={starting.asking}
         news={adoptionNews}
-        open={open ?? null}
+        open={open}
         space={spaceNow}
         onPlacements={(placements) => change({ placements })}
         onShown={(module, session) => {

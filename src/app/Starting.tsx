@@ -12,7 +12,7 @@ import type { StandingAt } from '@/host/adoptClient.ts'
 export interface StartingProps {
   asking: Asking | null
   news: string
-  open: { key?: string | null; name?: string; placements: readonly Placement[] } | null
+  open: { key?: string | null; name?: string; placements: readonly Placement[] } | null | undefined
   /** The open space's path, by id and name, to say where the conversation is kept. */
   space: { path: readonly { id: string; name?: string }[] } | null
   onPlacements(placements: Placement[]): void

@@ -390,6 +390,13 @@ async function sayAsPerson(moduleId: string, rawParams: unknown, how: { pressed:
   }
 }
 
+/** `services.call` (protocol 2.116.0), handed to the canvas. Fails closed: with no manifest read (`read`), nothing is relayed. */
+async function callService(moduleId: string, rawParams: unknown, how: { pressed: boolean } | undefined, canvas: CanvasControls, read: boolean): Promise<Answer> {
+  if (!read) return notAskedFor('services.call', SERVICE_CALL_PAGE_SAYS.noManifest)
+  if (!canvas.callService) return succeeded('services.call', callUnavailable('This canvas relays no calls.'))
+  return succeeded('services.call', await canvas.callService(moduleId, rawParams, how?.pressed === true, canvas.stands?.() ?? null))
+}
+
 /**
  * Where a `state.set` is kept and what (protocol 2.51.0): the kehikko the
  * module named, else `standing` (the frame's), and the string. `null` for a
@@ -439,12 +446,7 @@ export function makeAsk(
         if (!may) return notAskedFor(method, SAY_SAYS.noManifest)
         return sayAsPerson(moduleId, rawParams, how, canvas)
       }
-      if (method === 'services.call') {
-        /* Fails closed: with no manifest read, nothing is relayed for it. */
-        if (!may) return notAskedFor(method, SERVICE_CALL_PAGE_SAYS.noManifest)
-        if (!canvas.callService) return succeeded(method, callUnavailable('This canvas relays no calls.'))
-        return succeeded(method, await canvas.callService(moduleId, rawParams, how?.pressed === true, canvas.stands?.() ?? null))
-      }
+      if (method === 'services.call') return callService(moduleId, rawParams, how, canvas, may !== null)
       return answerInTheView(moduleId, method, rawParams, canvas, how)
     }
 

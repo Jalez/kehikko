@@ -83,6 +83,14 @@ export interface InboxRecordInputs {
   legacyNoticeRef: MutableRefObject<(from: string, payload: unknown) => void>
 }
 
+/** Going to what a conversation had started: its agent's container at its place, told which conversation. */
+function goToStart(entry: Entry, project: number, go: (entry: Entry, project: number) => void, trouble: (said: string) => void): void {
+  void fetchStart(project, startOfItem(entry.id) ?? 0).then((got) => {
+    if (!got) return trouble('What was started there could not be read. Try again in a moment.')
+    go({ ...entry, module: got.agent.module, name: got.agent.name, id: got.session ?? entry.id }, project)
+  })
+}
+
 /** The record, and going to an item of it. */
 export function useInboxRecord({
   registry,
@@ -276,13 +284,9 @@ export function useInboxRecord({
         return
       }
       /* What a conversation had started: its agent's container at its place, told which conversation. */
-      const start = entry.module === STARTS_MODULE ? startOfItem(entry.id) : null
-      if (start !== null) {
+      if (entry.module === STARTS_MODULE) {
         goFrom.current = from
-        void fetchStart(project, start).then((got) => {
-          if (got) placeGo.go({ ...entry, module: got.agent.module, name: got.agent.name, ...(got.session ? { id: got.session } : {}) }, project)
-          else setTrouble('What was started there could not be read. Try again in a moment.')
-        })
+        goToStart(entry, project, placeGo.go, setTrouble)
         return
       }
       /* A notice proposed to be kept is about no place: Keep and Decline are where it is drawn. */

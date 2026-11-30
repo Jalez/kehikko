@@ -15,12 +15,13 @@ import { fetchOffer } from '@/host/serviceCallsClient.ts'
 export interface ServiceCallInputs {
   callServiceRef: MutableRefObject<NonNullable<CanvasControls['callService']>>
   project: { id: number; uid?: string | null } | null
-  kehikko: string | null
+  /** The open kehikko. */
+  open: { key?: string | null } | null | undefined
   /** The place the person stands at, which an unpinned frame is told too. */
   from: StandingAt
   framings: readonly Framing[]
-  /** Another of the host's own questions is open. */
-  busy: boolean
+  /** The host's other questions: each null while it is not asked. */
+  others: readonly unknown[]
 }
 
 type Stands = Parameters<NonNullable<CanvasControls['callService']>>[3]
@@ -52,5 +53,5 @@ export function hereOf(page: Omit<ServiceCallInputs, 'callServiceRef'>, module: 
   /* A pinned frame stands where it was pinned: in another project it is not this one's to start work in. */
   if (at?.pinned && at.projectId && page.project.uid && at.projectId !== page.project.uid) return { why: SERVICE_CALL_PAGE_SAYS.pinned }
   const from: StandingAt = at?.pinned ? { epic: at.epic, parts: at.parts, ...(at.space ? { space: at.space } : {}) } : page.from
-  return { project: page.project.id, kehikko: page.kehikko, from, busy: page.busy }
+  return { project: page.project.id, kehikko: page.open?.key ?? null, from, busy: page.others.some((one) => one !== null) }
 }

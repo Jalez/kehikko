@@ -141,11 +141,12 @@ describe('a page’s call', () => {
 
 describe('where the frame that asks stands', () => {
   const framing = { module: { id: PLANNER }, shown: true, away: false } as never
-  const page = { project: { id: 1, uid: 'p-uid' }, kehikko: 'wide', from: { epic: 'methods', parts: ['login'] }, framings: [framing], busy: false }
+  const page = { project: { id: 1, uid: 'p-uid' }, open: { key: 'wide' }, from: { epic: 'methods', parts: ['login'] }, framings: [framing], others: [null, null] }
   const stands = (over = {}) => ({ pinned: false, projectId: 'p-uid', epic: 'methods', parts: [], ...over })
   test('an unpinned one stands where the person does; a pinned one where it was pinned, and never in another project', () => {
     expect(hereOf(page, PLANNER, stands())).toEqual({ project: 1, kehikko: 'wide', from: { epic: 'methods', parts: ['login'] }, busy: false })
     expect(hereOf(page, PLANNER, null)).toMatchObject({ from: { epic: 'methods' } })
+    expect(hereOf({ ...page, others: [null, {}] }, PLANNER, null)).toMatchObject({ busy: true })
     expect(hereOf(page, PLANNER, stands({ pinned: true, epic: 'results', space: ['results', 'deep'] }))).toMatchObject({ from: { epic: 'results', parts: [], space: ['results', 'deep'] } })
     expect(hereOf(page, PLANNER, stands({ pinned: true, projectId: 'other' }))).toEqual({ why: SAYS.pinned })
   })
