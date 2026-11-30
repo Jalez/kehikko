@@ -610,11 +610,10 @@ export class AgentSync {
  * there is no project at all.
  */
 export function settingsInbox(
-  inbox: Pick<Inbox, 'notice' | 'report'>,
+  inbox: Pick<Inbox, 'notice' | 'report' | 'openIn'>,
   where: () => number[],
   changed: (project: number, rev: number) => void,
 ): Pick<SyncDeps, 'tell' | 'trouble'> {
-  const holding = new Set<number>()
   let said = ''
   return {
     tell(line) {
@@ -624,9 +623,11 @@ export function settingsInbox(
       }
     },
     trouble(problems) {
-      const now = where()
+      /* Where it stands is read from the Inbox, never remembered: one an earlier run put up is cleared too. */
+      const held = inbox.openIn(SETTINGS_INBOX_MODULE, SYNC_TROUBLE_ID)
+      const now = problems.length ? where() : []
       const text = problems.join('\n')
-      if (text === said && now.every((project) => holding.has(project) === (problems.length > 0))) return
+      if (text === said && now.every((project) => held.includes(project)) && (problems.length > 0 || held.length === 0)) return
       said = text
       const items = problems.length
         ? [
@@ -639,12 +640,10 @@ export function settingsInbox(
             },
           ]
         : []
-      for (const project of new Set([...holding, ...now])) {
+      for (const project of new Set([...held, ...now])) {
         const out = inbox.report(project, SETTINGS_INBOX_MODULE, 'Kehikot', items)
         changed(project, out.rev)
       }
-      holding.clear()
-      if (items.length) for (const project of now) holding.add(project)
     },
   }
 }

@@ -2501,7 +2501,7 @@ const retiredOffers = retiredOffer({
   inbox,
   where: settingsProjects,
   changed: (project, rev) => wakes.inboxChanged(project, rev),
-  still: async () => retiredStill(official.retired(), [...(lastRegistry ?? [])], (id) => knownName(id)),
+  still: async () => (lastRegistry ? retiredStill(official.retired(), [...lastRegistry], (id) => knownName(id)) : null),
   uninstall: (id) => uninstalling.uninstall(id),
   tell: (line) => {
     for (const project of settingsProjects()) {

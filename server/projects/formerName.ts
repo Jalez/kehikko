@@ -53,6 +53,9 @@ import { makeUnderRoot, projectRootExists } from '../base/projectRoot.ts'
  *    `.replaced`, never deleted). The old file in the registry is renamed to
  *    `<file>.migrated`. A module checkout from before the rename may write
  *    its old file again on every start; the next host start repeats this.
+ *    The retired home's files stay, so each id there is copied ONCE: what was
+ *    settled is kept in `RECORD`, and a module the person removed stays removed
+ *    (`copyFormerHome`).
  * 2. Each known project's `.kehikot/roadmap/{epics,state}` is copied to
  *    the host's folder (`.kehikot/host/`, `.kehikot/kehikko/` before protocol
  *    2.2.0) when that does not exist yet (the copy the hosts
@@ -100,7 +103,7 @@ export function forgetFormerName(db: Database, env: Env = process.env, log: Log 
       say(`could not finish migrating ${what} from before the rename: ${(error as Error).message}`)
     }
   }
-  step('registrations', () => migrateRegistrations(env, say))
+  step('registrations', () => migrateRegistrations(env, say, uninstalledIds(db)))
   step('projects', () => {
     for (const { path } of db.query<{ path: string }, []>('select path from projects').all()) migrateProject(path, say)
   })
@@ -139,43 +142,171 @@ function writeLike(dest: string, body: string, time: number): void {
   renameSync(tmp, dest)
 }
 
-export function migrateRegistrations(env: Env, say: Log): void {
-  const registry = modulesDir(env)
-  for (const source of [registry, formerRegistryDir(env)]) {
-    let names: string[]
-    try {
-      names = readdirSync(source)
-    } catch {
-      continue
-    }
-    const inRegistry = source === registry
-    for (const name of names.sort()) {
-      const match = OLD_FILE.exec(name)
-      if (!match) continue
-      const was = `${BEFORE}${match[1]}`
-      const now = respelled(was)
-      if (!now) continue
-      const ext = match[2]!
-      const file = join(source, name)
-      const body = readFileSync(file, 'utf8')
-      const time = mtime(file)
-      const from = inRegistry ? was : `${was} (from ${source})`
+/** One registration file under the former name. */
+interface OldFile {
+  file: string
+  /** The id it names, and the one it becomes. */
+  was: string
+  now: string
+  ext: string
+}
 
-      const twins = EXTENSIONS.map((e) => join(registry, `${now}.${e}`)).filter((f) => existsSync(f))
-      const newest = twins.reduce((best, twin) => Math.max(best, mtime(twin)), -Infinity)
-      if (twins.length === 0) {
-        writeLike(join(registry, `${now}.${ext}`), body, time)
-        say(`renamed registration ${from} → ${now}`)
-      } else if (time > newest) {
-        for (const twin of twins) renameSync(twin, aside(twin, '.replaced'))
-        writeLike(join(registry, `${now}.${ext}`), body, time)
-        say(`renamed registration ${from} → ${now}, over an older ${now} (set aside as .replaced)`)
-      } else if (inRegistry) {
-        say(`kept registration ${now}; the older ${was} is set aside`)
-      }
-      /* The old file in the registry is set aside, never deleted; `~/.roadmap` is left exactly as it is. */
-      if (inRegistry) renameSync(file, aside(file, '.migrated'))
-    }
+/** The old-named registration files of a folder, by name. None when it is not there. */
+function oldFiles(dir: string): OldFile[] {
+  let names: string[]
+  try {
+    names = readdirSync(dir)
+  } catch {
+    return []
+  }
+  return names.sort().flatMap((name) => {
+    const match = OLD_FILE.exec(name)
+    const was = `${BEFORE}${match?.[1]}`
+    const now = match ? respelled(was) : null
+    return match && now ? [{ file: join(dir, name), was, now, ext: match[2]! }] : []
+  })
+}
+
+/** The registration files the registry holds for an id under its new name. */
+function twinsOf(registry: string, id: string): string[] {
+  return EXTENSIONS.map((ext) => join(registry, `${id}.${ext}`)).filter((file) => existsSync(file))
+}
+
+/** One old file made the new one, unless a twin at least as new is there. Answers whether the old one was used. */
+function bring(registry: string, one: OldFile, from: string, say: Log): boolean {
+  const body = readFileSync(one.file, 'utf8')
+  const time = mtime(one.file)
+  const twins = twinsOf(registry, one.now)
+  const newest = twins.reduce((best, twin) => Math.max(best, mtime(twin)), -Infinity)
+  if (twins.length > 0 && time <= newest) return false
+  for (const twin of twins) renameSync(twin, aside(twin, '.replaced'))
+  writeLike(join(registry, `${one.now}.${one.ext}`), body, time)
+  say(`renamed registration ${from} → ${one.now}${twins.length ? `, over an older ${one.now} (set aside as .replaced)` : ''}`)
+  return true
+}
+
+/** Each file on its own: one that cannot be read is said and left for the next start. Answers whether it went well. */
+function each(one: OldFile, say: Log, run: () => void): boolean {
+  try {
+    run()
+    return true
+  } catch (error) {
+    say(`could not migrate registration ${one.file}: ${(error as Error).message}`)
+    return false
+  }
+}
+
+/** The modules on record as uninstalled here (`uninstalled_modules`, `server/modules/uninstall.ts`); none before that table is made. */
+function uninstalledIds(db: Database): ReadonlySet<string> {
+  const made = db.query("select 1 from sqlite_master where type = 'table' and name = 'uninstalled_modules'").get() !== null
+  return new Set(made ? db.query<{ id: string }, []>('select id from uninstalled_modules').all().map((row) => row.id) : [])
+}
+
+/** `uninstalled` is the modules on record as uninstalled here. */
+export function migrateRegistrations(env: Env, say: Log, uninstalled: ReadonlySet<string> = new Set()): void {
+  const registry = modulesDir(env)
+  /* Read before anything below writes a registration under the new name. */
+  const before = uninstalled.size > 0 || usedBefore(registry)
+  for (const one of oldFiles(registry)) {
+    each(one, say, () => {
+      if (!bring(registry, one, one.was, say)) say(`kept registration ${one.now}; the older ${one.was} is set aside`)
+      /* The old file in the registry is set aside, never deleted. */
+      renameSync(one.file, aside(one.file, '.migrated'))
+    })
+  }
+  copyFormerHome(registry, formerRegistryDir(env), before, uninstalled, say)
+}
+
+/* ---- the retired home: copied from once per id ---- */
+
+/**
+ * The ids the retired home's registrations were settled for: brought here, or taken as removed by the
+ * person. An id in it is never copied again, however its registration went — Uninstall, a file deleted
+ * by hand, a host older than Uninstall — which is why it is a record of what was brought rather than a
+ * mark Uninstall leaves. Written by this file alone, beside the registrations it is about: a registry
+ * pointed elsewhere (`KEHIKOT_MODULES_DIR`) has its own. Its name has no extension a registration has.
+ */
+const RECORD = '.former-registrations'
+
+/** The record: the ids, `null` when there is none, `'unreadable'` when it says nothing usable. */
+function settledIn(registry: string): ReadonlySet<string> | 'unreadable' | null {
+  let text: string
+  try {
+    text = readFileSync(join(registry, RECORD), 'utf8')
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : 'unreadable'
+  }
+  try {
+    const { settled } = JSON.parse(text) as { settled?: unknown }
+    return Array.isArray(settled) ? new Set(settled.filter((id): id is string => typeof id === 'string')) : 'unreadable'
+  } catch {
+    return 'unreadable'
+  }
+}
+
+function settle(registry: string, ids: ReadonlySet<string>): void {
+  writeLike(join(registry, RECORD), `${JSON.stringify({ settled: [...ids].sort() }, null, 2)}\n`, Date.now())
+}
+
+/** Whether a registry has been used under the new name: it holds a registration that carries it. */
+function usedBefore(registry: string): boolean {
+  let names: string[]
+  try {
+    names = readdirSync(registry)
+  } catch {
+    return false
+  }
+  return names.some((name) => name.startsWith(AFTER) && /\.(json|ya?ml)$/.test(name))
+}
+
+/**
+ * The retired home's registrations, each id copied at most once.
+ *
+ * ## With a record
+ *
+ * An id in it is left alone; one not in it is new here (an old file that appeared since) and copied,
+ * unless the person uninstalled that module.
+ *
+ * ## Without one
+ *
+ * Every host before the record copied ALL of them on every start, so on a machine such a host has run
+ * on, one that is not registered now was removed since: it is not copied. That a host ran here is read
+ * off what it leaves: a registration under the new name, or an uninstall on record. With neither — a
+ * machine that has only the old folder — this is the first migration, and everything is copied.
+ *
+ * Wrong when modules were registered under the new name and no host ever copied the old ones: those
+ * are left out, named once in the log, and can be installed from the modules list or copied by hand.
+ * Wrong the other way when everything was removed by hand, or by a host before Uninstall: they come
+ * back once, and Uninstall then holds. A record that does not read is a record: nothing is copied.
+ *
+ * The record is written before the first copy, so a machine whose record cannot be written copies
+ * nothing, and a migration cut short is finished by the next start.
+ */
+function copyFormerHome(registry: string, home: string, before: boolean, uninstalled: ReadonlySet<string>, say: Log): void {
+  const olds = oldFiles(home)
+  if (olds.length === 0) return
+  const record = settledIn(registry)
+  const known = record instanceof Set ? record : new Set<string>()
+  const removed = record === 'unreadable' || (record === null && before)
+  const left = [...new Set(olds.map((one) => one.now))].filter(
+    (id) => !known.has(id) && (removed || uninstalled.has(id)) && twinsOf(registry, id).length === 0,
+  )
+  /* What is settled as this begins: two old files of one id are both looked at. */
+  const settled = new Set([...known, ...left])
+  if (!(record instanceof Set) || left.length > 0) settle(registry, settled)
+  if (left.length > 0) {
+    say(
+      `left ${left.join(', ')} unregistered: ${home} still holds registrations from before the rename, and they were removed from this computer since. `
+        + `Install one from the modules list to have it again, or copy its old file to ${registry} as <id>.json.`,
+    )
+  }
+  const now = new Set(settled)
+  for (const one of olds) {
+    if (settled.has(one.now)) continue
+    if (!each(one, say, () => void bring(registry, one, `${one.was} (from ${home})`, say))) continue
+    if (now.has(one.now)) continue
+    now.add(one.now)
+    settle(registry, now)
   }
 }
 

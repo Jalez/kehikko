@@ -1339,6 +1339,12 @@
   only unregistered, its folder kept. Nothing under a project's `.kehikot/<module>/` is ever
   touched. "remove" on a row stays "off this kehikko". The host names no module: ids and
   words come from the list. Retiring is published by merging `modules.json` to `main`.
+- Where an item of the host's own stands (the retired offer, the agent setup's trouble) is
+  read from the Inbox (`Inbox.openIn`), never from a set in memory: nothing but the host's own
+  list closes it, so a project a previous run put it in must be found again.
+- A registration from before the rename is copied out of the old home once per id
+  (`copyFormerHome` in `server/projects/formerName.ts`; its record is in the registry): what a
+  person uninstalled is never registered again by a start.
 
 ## Tracker sources
 
