@@ -1772,6 +1772,18 @@
 - Unread reach a session's notes only when its module posts `/host/place` with
   `messages: true`; the cursor moves past what was handed. Never move it
   otherwise.
+- A conversation with no place token sends too, from the place it NAMED with
+  `set_my_place` (`Here.named`; a place the host settled it in is not one), on the
+  host's own door only (`outside` in `messageRoutes.ts`, `src/shared/outside.ts`).
+  The stamp is what is proven: the connection's own address under the host's id
+  `kehikko.outside`, never a program, a session id or the person, whatever the call
+  says. No token is issued under a `kehikko.*` id. It reads only its own mail, is
+  bounded per connection across projects and together per project, and a session is
+  handed its words under `OUTSIDE_HEAD`: the person's "act on messages" permission
+  does not cover it.
+- A refusal to a caller with no key (`notPlacedAnswer`) says `set_my_place` first and
+  a module's own command only with "in the folder of a project": the door cannot see
+  the folder, and the command assigns nothing elsewhere.
 - A message is text: the page draws `body` as a string (`src/canvas/Messages.tsx`),
   nothing acts on one, and no MCP tool here reads, sends or clears them —
   `my_place` says only where they go and how many are kept. Clearing is

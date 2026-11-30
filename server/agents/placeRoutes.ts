@@ -408,7 +408,7 @@ export function placeDesk(deps: PlaceDeps) {
 
   function recordFor(session: string, project: Project, place: { epic: string | null; parts: string[]; kehikko: string | null; space?: string[] | null }): Here | null {
     if (!project.uid) return null
-    const stored: Recorded = { projectUid: project.uid, ...place }
+    const stored: Recorded = { projectUid: project.uid, ...place, named: true }
     if (!record(db, session, stored)) return null
     return hereOf(db, stored, 'session')
   }
