@@ -80,6 +80,21 @@ export interface ModuleUpdateDeps {
   readyBuilt(dir: string): boolean
 }
 
+/**
+ * Whether a module runs, by what was found at its address: something answers there, and it is not
+ * another program's (`judge` in `portTaken.ts`), which is neither the module running nor the host's to
+ * restart it over. A module off, its port taken, was said to be restarted by its update, and was
+ * started, on another port, with nothing having it.
+ */
+async function isRunning(deps: Pick<ModuleUpdateDeps, 'nursery' | 'startable'>, registration: Registration | null, presence: Presence | null): Promise<boolean> {
+  if (!presence?.reached) return false
+  if (!registration || deps.nursery.holds(registration.id) || presence.condition !== 'silent') return true
+  const can = deps.startable(registration)
+  if (!can.ok) return true
+  const { kind } = judge(registration.id, await proveListener(can.run, systemProcesses), await answersAs(registration.url))
+  return kind === 'ours' || kind === 'held'
+}
+
 export function moduleUpdates(deps: ModuleUpdateDeps) {
   const { states, nursery, registered, manifests, staleness, restarts, restartEnv, jobSteps, progress, sweeper, wakes } = deps
   const { sweep, govern, neededNow, registrationOf, startable, installedPlace, readyBuilt } = deps
@@ -144,7 +159,7 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
              under its module: any change stops it first. */
           const decision = restartDecision(changed, serverGraph(place.dir), readyBuilt(place.dir))
           if (!decision.restart) return
-          const running = registration ? await isRunning(registration, await look(registration)) : false
+          const running = await isRunning(deps, registration, registration && (await look(registration)))
           if (!running && !nursery.holds(id) && !neededNow().has(id)) {
             outcome = { ran: 'idle' }
             return
@@ -238,22 +253,6 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
         .catch(() => null)
         .finally(() => wakes.registryChanged())
     }
-  }
-
-  /**
-   * Whether a module runs, by what was found at its address: something answers there, and it is not
-   * another program's (`judge` in `portTaken.ts`), which is neither the module running nor the host's to
-   * restart it over. A module off, its port taken, was said to be restarted by its update, and was
-   * started, on another port, with nothing having it.
-   */
-  async function isRunning(registration: Registration, presence: Presence): Promise<boolean> {
-    const { id } = registration
-    if (!presence.reached) return false
-    if (nursery.holds(id) || presence.condition !== 'silent') return true
-    const can = startable(registration)
-    if (!can.ok) return true
-    const { kind } = judge(id, await proveListener(can.run, systemProcesses), await answersAs(registration.url))
-    return kind === 'ours' || kind === 'held'
   }
 
   /** Whether nothing answers at a module's address any more, asked for a few seconds. */
@@ -380,9 +379,7 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
     const said: Record<string, UpdatePreview> = {}
     for (const one of checkouts) {
       if ('error' in one || one.id === 'host' || !hasUpdate(one) || one.blocked !== null) continue
-      const presence = presences.find((each) => each.id === one.id)
-      const registration = registered.get(one.id)
-      const running = presence !== undefined && (registration ? await isRunning(registration, presence) : presence.reached)
+      const running = await isRunning(deps, registered.get(one.id) ?? null, presences.find((presence) => presence.id === one.id) ?? null)
       if (!running) continue
       const to = one.release && one.release.follows !== 'main' && one.release.target ? `refs/tags/${one.release.target}` : undefined
       const preview = previewUpdate(await incomingFiles(one.dir, to), serverGraph(one.dir), {
