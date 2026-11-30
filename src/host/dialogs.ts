@@ -1,5 +1,6 @@
 /**
- * Waiting on the page's windows: for every dialog to close. Used by the tour (`canvas/Onboarding.tsx`) and a kehikko's settings
+ * Waiting on the page's windows: for every dialog to close. Used by the tour
+ * (`canvas/Onboarding.tsx`) and a kehikko's settings
  * (`canvas/KehikkoSettings.tsx`).
  */
 

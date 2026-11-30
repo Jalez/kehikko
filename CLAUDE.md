@@ -188,6 +188,14 @@
   and reads a module page from the driver (`inPage` in
   `dev/pages-take-input.drive.mjs`): WebKit holds back a cross-origin frame's
   own timers and animation frames by seconds.
+- A drive looks for controls by name, and nothing here runs it but bee: a PR that renames,
+  moves or removes a control greps `dev/` for it and runs the tests it finds.
+- A scratch host counts the introduction as seen (`KEHIKOT_ONBOARDING=off`; a drive about it
+  says `on`), and looks as `appearance({ theme, rows })` says: a cookie is not enough
+  (`drawnIn` holds it). A press in a module's page waits for `untilPressable`
+  (`dev/module-page.mjs`): Playwright does not see the host's cover over it.
+- A drive that calls `process.exit` in a `finally` catches first, or a throw reads as
+  "all good" (`test/browser-gate.test.ts`).
 
 ## The shared layout and the person's view
 
