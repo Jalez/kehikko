@@ -16,12 +16,20 @@ interface One {
   conversation: string | null
 }
 const NOWHERE: Place = { epic: null, parts: [], kehikko: null }
-const seen = async () => (await (await fetch('./seen?page')).json()) as One[]
+/** Its conversations, or null when its server did not answer: it is stopped, or this page is going away with the request out. */
+const seen = async (): Promise<One[] | null> => {
+  try {
+    return (await (await fetch('./seen?page')).json()) as One[]
+  } catch {
+    return null
+  }
+}
 
 if (session) {
   const theme = new URLSearchParams(location.search).get('theme')
   document.documentElement.classList.toggle('dark', theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches)
   void seen().then((all) => {
+    if (!all) return void (said.textContent = `${name} is not answering.`)
     const one = all.find((each) => each.session === session || each.conversation === session)
     said.textContent = one ? `${name}: “${one.title}”, reading the project’s spaces…` : 'No such conversation here.'
     document.body.dataset.conversation = one ? (one.conversation ?? one.session) : ''
@@ -29,7 +37,9 @@ if (session) {
 } else {
   let at = NOWHERE
   const draw = async () => {
-    const here = (await seen()).filter((one) => {
+    const all = await seen()
+    if (!all) return void (said.textContent = `${name} is not answering.`)
+    const here = all.filter((one) => {
       const place = one.place ?? NOWHERE
       return place.epic === at.epic && place.kehikko === at.kehikko && place.parts.join() === at.parts.join()
     })
