@@ -876,8 +876,7 @@ left over. That distinction is the whole point — a scrolling document carries
 the footer off the bottom of the screen. `main` needs its `min-h-0` as much as
 its `flex-1`: without it a flex item refuses to shrink below its content, and
 the shell's `overflow-hidden` would then clip the bottom containers away rather
-than let anybody scroll to them. The footer is deliberately nearly empty;
-`src/canvas/Footer.tsx` has the argument, and `dev/viewport.mjs` measures it.
+than let anybody scroll to them. `dev/viewport.mjs` measures it.
 
 **Nothing keeps a module's page on its container except arithmetic.** The pages
 are positioned from measured rectangles in the surface's own coordinates, with
@@ -903,7 +902,9 @@ the console. Destructive actions use a two-press arm.
 ```
 server/      the API on 4180 — registry, canvases, projects, and the methods a
              module's question is relayed to
-src/host/    the wire, the division of who answers what, the event bus
+src/shared/  what the server and the page are both written from: the shapes, the
+             rules, the division of who answers what
+src/host/    the wire, the event bus
 src/canvas/  the containers, the frames layer, the header, the footer, the dialogs
 dev/         probes: browser measurements that back up an argument in a comment
 ```

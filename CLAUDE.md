@@ -19,7 +19,8 @@
   allowlist holds only compatibility fallbacks (each commented with when it
   goes) and examples in MCP tool descriptions.
 - `test/module-agnostic-text.test.ts` scans every string, template and JSX text
-  in `server/`, `src/host/`, `src/canvas/` and `src/App.tsx`, and
+  in `server/`, `src/host/`, `src/shared/`, `src/canvas/`, `src/app/` and
+  `src/App.tsx`, and
   `skills/*/SKILL.md`, for the names in `modules.json` and the vendors. A word
   that is genuinely data goes in its `ALLOWED` list with a reason; never a
   sentence.
@@ -40,6 +41,23 @@
 - Rules and the planner: Jalez/kehikko-desktop, CLAUDE.md "Versions follow
   semver".
 
+## Where code goes
+
+- `test/import-boundaries.test.ts` holds which folder may import which, for the
+  page and the server; read it before adding an import across folders. A new
+  server folder goes in its `SERVER`, and a folder it does not name fails.
+- The page and the server meet only in `src/shared/`, which reads nothing of
+  either: no React, no `document`, no request. The page's half of a subject is
+  its own file in `src/host/`.
+- A new server file goes into a folder of `server/`; the files directly under it
+  only put the server together (`COMPOSITION`).
+- A route is declared in its desk's table, registered in `server/routeTables.ts`.
+  A write only the page may make says `pageOnly: true` there; `PAGE_ONLY` in
+  `server/guard.ts` is built from those (and the adopt desk's `ADOPT_ROUTES`), so
+  add nothing to it by hand.
+- `test/doc-paths.test.ts` fails on a path this file, `FOR_AGENTS.md` or
+  `docs/README.md` names that is not here: a file that moves takes its mentions along.
+
 ## Where data lives
 
 - Project data goes **only** under `<project>/.kehikot/<module>/`, built with the
@@ -49,21 +67,21 @@
 - The host's own folder is `<project>/.kehikot/host/` (protocol 2.2.0:
   `HOST_FOLDER`, `hostDir`, `hostFile`): epics/state, `kehikot.json`,
   `trackers.json`, the tracker reading, dispositions, `data-versions.json`,
-  `settings.json` (the project's base branch; `server/baseBranch.ts` is its
+  `settings.json` (the project's base branch; `server/git/baseBranch.ts` is its
   one writer, `POST /host/base-branch` in `PAGE_ONLY`, and it travels; it writes
   only where `projectWritable` says, so the home fallback never gets one, and
   older hosts ignore the file).
   Reach it only through `hostRoot`/`hostPath`/`epicsDir`/`stateDir` in
-  `server/hostData.ts`; never `moduleFile(…, HOST_ID, …)`. `HOST_ID` stays
+  `server/base/hostData.ts`; never `moduleFile(…, HOST_ID, …)`. `HOST_ID` stays
   `kehikko` — the host's name on the wire and its MCP door — only the folder
-  changed. It was `.kehikot/kehikko/` before; `server/hostFolderMove.ts`
+  changed. It was `.kehikot/kehikko/` before; `server/base/hostFolderMove.ts`
   renames it once (at start and when a project is added; both there → keep
   `host/`, leave `kehikko/`, log). Until moved (a read-only project) `hostRoot`
   answers the old folder; nothing ever creates `.kehikot/kehikko/`. Hosts
   ≤0.1.25 find no data after the move — accepted.
 - The ONE exception: `<project>/.kehikot/project.json` (protocol 2.1.0,
   `projectFile`), the project's permanent id, written only by the host
-  (`server/projectIdentity.ts`; `identify` in `server/projects.ts`) and kept
+  (`server/base/projectIdentity.ts`; `identify` in `server/projects/projects.ts`) and kept
   out of git with `withProjectFileIgnored`. Never in the home folder; a
   read-only folder keeps its id in `projects.uid` only. Nothing else goes at
   the top of `.kehikot/`. A project is its id: `projects.uid` beside the path,
@@ -75,14 +93,14 @@
   `projectId` (`whileFrozen`) and is told the new path.
 - A folder renamed or moved on the same volume is followed by itself:
   `projects.bookmark` (frame.sqlite, a machine-level cache) holds macOS
-  bookmark data minted through `bun:ffi` in `server/bookmarks.ts`;
+  bookmark data minted through `bun:ffi` in `server/base/bookmarks.ts`;
   `followProjects` resolves it at start, every few seconds for a missing
   project and on `GET /host/projects`, and relinks only to a folder carrying
   the project's own id (never one in the Trash, never home, never another
   project's). The page says it once (`followed`, `src/canvas/Followed.tsx`).
   Off macOS it is a no-op and "Locate…" is the way back.
 - This host never creates a project's folder: every write under a project
-  makes its folders through `makeUnderRoot` (`server/projectRoot.ts`), and
+  makes its folders through `makeUnderRoot` (`server/base/projectRoot.ts`), and
   `test/project-writes.test.ts` fails on any other folder-making call in
   `server/`. A folder at a project's path holding nothing but `.kehikot/` that
   the host cannot vouch for (`projects.folder`, the folder's device and inode;
@@ -93,19 +111,19 @@
   says so (`~/Library/Application Support/Kehikot/` — `modules/` registry,
   `frame.sqlite`, `versions/`, `installed/`, `official-modules.json`, `app-protocols.json`, `my-modules.json`, the Browser module's `browser-profile/`, `keys/` (Review's Factory key), `factory/` (Factory's per-author re-review rules) and `layouts/` (the person's own suggested layouts) — `~/.claude*`, `~/Library/Logs/Kehikot`, temp dirs), each with a one-line reason. A one-off exception needs
   `// kehikot-storage: allow <reason>` on the line.
-- The machine directory is spelled once, in `server/machineDirs.ts`; use its
+- The machine directory is spelled once, in `server/base/machineDirs.ts`; use its
   helpers.
 - Environment: `KEHIKOT_FRAME_DB`, `KEHIKOT_MODULES_DIR`, `KEHIKOT_VERSIONS_DIR`,
   `KEHIKOT_INSTALLS_DIR`, `KEHIKOT_OFFICIAL_CACHE`, `KEHIKOT_APP_PROTOCOLS_CACHE`,
   `KEHIKOT_APP_PROTOCOLS` (`off` reads no app tags; the suite sets it), `KEHIKOT_MY_MODULES`, `KEHIKOT_LAYOUTS_DIR`, `KEHIKOT_SOUNDS_DIR`, `KEHIKOT_ONBOARDING` (`off`: the introduction counts as seen), `KEHIKOT_LOGS_DIR`, `KEHIKOT_BROWSER_PROFILE`, `KEHIKOT_KEYS_DIR`, `KEHIKOT_FACTORY_DIR`, `KEHIKOT_ORIGIN`,
   `KEHIKOT_ORIGINS` (the list passed to modules the host starts),
   `KEHIKOT_HOST` (this host's own origin, set last on every module it starts: the one host a
-  module asks and builds its agents' doors on — `server/launch.ts`),
+  module asks and builds its agents' doors on — `server/modules/launch.ts`),
   `KEHIKOT_HOST_PATH` (the folders the host put first on an installed module's
   `PATH`, its own `bun`; a module takes them off with the protocol's `personEnv`
   for what it starts on the person's behalf),
   `KEHIKOT_SEED_PROJECT`, `KEHIKOT_MODULE_ADDRESSES` (`0` turns the modules' stable
-  addresses off, `server/moduleProxy.ts`; on by default). Process plumbing between the desktop shell and this host
+  addresses off, `server/modules/moduleProxy.ts`; on by default). Process plumbing between the desktop shell and this host
   (`KEHIKKO_RESTART_FILE`, and the shell's own `KEHIKKO_HOST_DIR`,
   `KEHIKKO_PORT`, `KEHIKKO_API_PORT`) keeps its `KEHIKKO_` name.
 - Run `bun run check:storage` before finishing; it scans this host,
@@ -119,11 +137,11 @@
 ## Kehikot's own logs
 
 - Three kinds, all under `logsDir()` (`~/Library/Logs/Kehikot/`, `KEHIKOT_LOGS_DIR`):
-  `host.log` (`server/hostLog.ts`: this process's console, uncaught errors and
+  `host.log` (`server/base/hostLog.ts`: this process's console, uncaught errors and
   rejections, a start line with versions, pid and port), `page.log`
-  (`server/pageLog.ts`, written at `POST /host/log`) and `modules/<id>.log`
-  (`server/moduleLog.ts`). The two own logs rotate at 5 MB, three files each.
-- One line shape, spelled once in `src/host/logLine.ts`: ISO time, level, `[area]`,
+  (`server/base/pageLog.ts`, written at `POST /host/log`) and `modules/<id>.log`
+  (`server/base/moduleLog.ts`). The two own logs rotate at 5 MB, three files each.
+- One line shape, spelled once in `src/shared/logLine.ts`: ISO time, level, `[area]`,
   message. Scrubbed (`redact`) on the page, at the host as it is written, and
   again as it is read back.
 - Never log a token, password, cookie, header value, request body or module
@@ -172,7 +190,7 @@
   grow, pin, prompt, interval and version (`PORTABLE_PLACEMENT_FIELDS`).
   `view.json` beside it is the person's VIEW: the epic, "All epics", picked
   parts and refs, and each container's `collapsed`, `selected` and `filters`
-  (`PERSONAL_PLACEMENT_FIELDS`, `PERSONAL_SUBJECT_FIELDS`; `server/view.ts`).
+  (`PERSONAL_PLACEMENT_FIELDS`, `PERSONAL_SUBJECT_FIELDS`; `server/projects/view.ts`).
   The host folder's `.gitignore` names `view.json`. A new `Placement` field
   goes on one list or the build fails.
 - `kehikot.json` stays `"version": 2`, and a file written since the 56-row
@@ -200,7 +218,7 @@
   code), the project's
   (`.kehikot/host/layouts/<slug>.json`, travels) and the person's own
   (`layoutsDir()`, `KEHIKOT_LAYOUTS_DIR`). Read and saved by
-  `server/layouts.ts`; `POST /host/layouts` is in `PAGE_ONLY`. A layout naming
+  `server/projects/layouts.ts`; `POST /host/layouts` is in `PAGE_ONLY`. A layout naming
   an official module that is not here says "will install X" and installs only
   on the press in the picker's confirm step, through `/host/official/install`;
   one on no list is "not available" and left out. Never install from a card.
@@ -210,8 +228,8 @@
   (`.intro-art` in `index.css`), whose own styles are the FINAL frame, so
   `prefers-reduced-motion` / `data-motion="still"` shows a still that still
   says it. Its ✕ has a row of its own above the picture (`showClose={false}`
-  on `DialogContent`). Shown once per `INTRO_VERSION` (`src/host/onboarding.ts`,
-  stored in `frame.sqlite` by `server/onboarding.ts`, `POST /host/onboarding`
+  on `DialogContent`). Shown once per `INTRO_VERSION` (`src/shared/onboarding.ts`,
+  stored in `frame.sqlite` by `server/settings/onboarding.ts`, `POST /host/onboarding`
   in `PAGE_ONLY`), after Settings' one-time question, and again from Help →
   Introduction. `KEHIKOT_ONBOARDING=off` answers it seen and the tour finished
   — set it on a scratch host you screenshot unless you are shooting these.
@@ -228,7 +246,7 @@
   Restart tour starts from the first step not done.
   A control the tour should find gets a `data-tour` and a frame.
   Every control of the top bar has an explanatory SHOW stop (project, epic,
-  parts, kehikko, Pinned and its pin button, Kehikko modules, headers, theme),
+  parts, kehikko, Pinned and its pin button, Kehikko modules, Settings),
   so someone with a project, an epic and a kehikko — whose WAIT steps are all
   done and so skipped — is walked through the bar and never offered "Create your
   first epic". A new control in the bar gets a stop (`data-tour`, a frame, and
@@ -242,7 +260,7 @@
 
 - A manifest must say how the module relates to the parts of an epic
   (`reacts: ['parts']` or a `partless` sentence, not both); the protocol's
-  schema refuses one that does not. `look` in `server/discover.ts` marks that
+  schema refuses one that does not. `look` in `server/modules/discover.ts` marks that
   presence `refused`, and the modules list says the protocol's sentence and
   "Update the module to use it." (`attention` in `src/host/moduleMenu.ts`).
 
@@ -254,7 +272,7 @@
   tag, no pre-releases, whose protocol need this host meets — the
   `kehikot-module-protocol` pin in that tag's `package.json` (`protocolPin`,
   the rule `describeModule` uses) and the list entry's `protocol`. All of it is
-  `server/moduleReleases.ts`; the words are `src/host/moduleReleases.ts`.
+  `server/modules/moduleReleases.ts`; the words are `src/shared/moduleReleases.ts`.
 - A module release (built by the module's own release script): an annotated
   `vX.Y.Z` tag on its `main`, `package.json` at `X.Y.Z`, and a GitHub Release
   "<Module> X.Y.Z" whose body is `### What's new` + bullets + `<sub>Built from
@@ -265,7 +283,7 @@
   reading without `fetch` uses the copy's own tags. A fresh install is put on
   the newest release before `bun install` (`settle`). A start NEVER waits for
   a release check: the copy starts as it is, and the check runs beside it (at
-  most every ten minutes, `server/releaseWait.ts`). A newer release it finds
+  most every ten minutes, `server/modules/releaseWait.ts`). A newer release it finds
   WAITS, and is put in place (tags already fetched, `git checkout --detach
   refs/tags/<tag>`) only while the module is not running: when the reaper next
   stops it, when it is restarted, or when the person presses Update.
@@ -303,7 +321,7 @@
   release, `releaseShown`), an amber chip with the reason otherwise (another
   branch, detached elsewhere, behind or ahead, uncommitted changes, not the
   registered folder). It reads the folder the RUNNING process is in
-  (`server/source.ts`), so a module somebody started by hand is caught too.
+  (`server/modules/source.ts`), so a module somebody started by hand is caught too.
   `bun dev/source.probe.ts` prints the same for every module.
 - An agent changing a module works in a git worktree of that module's
   repository and opens a PR; it never edits the installed copy and never runs
@@ -311,7 +329,7 @@
   the worktree on a spare port (`PORT=… ./run.sh`) — protocol 2.0.0's `serves()`
   will not take over the app's registration from another folder — and stops it
   by pid when done.
-- Which Kehikot a release works with: `server/appProtocols.ts` reads the
+- Which Kehikot a release works with: `server/modules/appProtocols.ts` reads the
   `app-v*` tags of this repository (`git ls-remote`, read-only) and each tag's
   `package.json` pin (raw.githubusercontent at the tag's commit, `gh api` when
   refused) into app version → protocol, at most daily, the last good mapping
@@ -323,7 +341,7 @@
   everywhere ("Kehikot 0.1.129+"); the protocol number is only in a tooltip
   (`worksWithDetail`, `protocolDetailSaid`, the badge's `detail`) and in what
   agents are told. Words and rules:
-  `src/host/worksWith.ts`; per release on `ModuleRelease.works`. Shown in the
+  `src/shared/worksWith.ts`; per release on `ModuleRelease.works`. Shown in the
   Updates row, "What's new", a module's details (`/host/module-release`) and
   `module_versions`.
 - What reaches the app is what is RELEASED (what is merged to main, for a
@@ -336,8 +354,8 @@
   default: off, every OFFICIAL module registered here runs from its release
   (`installed/<id>/`); on, the ones with a development folder run from it, and
   the person can still say "use the release for this one". The rule and the
-  moving are `server/development.ts`; the words and shapes
-  `src/host/development.ts`; the page `src/canvas/Development.tsx`. Kept in the
+  moving are `server/modules/development.ts`; the words and shapes
+  `src/shared/development.ts`; the page `src/canvas/Development.tsx`. Kept in the
   frame database's `settings` row `development` (switch, folders, choices).
 - A development folder is LEARNED from a registration that names a folder
   outside `installed/` (what `bun run register` in a checkout writes), or
@@ -345,7 +363,7 @@
   A module on no official list is never listed or moved.
 - The first start on a machine with official modules registered from folders
   makes the switch ON (nothing moves) with ONE Inbox line; with none, off.
-- Moving a module is ONE path, `moveModule` in `server/server.ts` behind
+- Moving a module is ONE path, `moveModule` in `server/supervisor/restarts.ts` behind
   `development.move`: a release copy put in place first (`installs.copy`:
   bundle, else git), the module stopped as a restart stops it, the registration
   pointed at the new folder (every other key kept), started, and it must
@@ -390,7 +408,7 @@
 ## Which Kehikot a release works with
 
 - The app→protocol map comes from `app-v*` tags, read at most daily
-  (`server/appProtocols.ts`), so the newest apps may be missing. The RUNNING
+  (`server/modules/appProtocols.ts`), so the newest apps may be missing. The RUNNING
   host is always part of the answer (`withRunningHost`): a release whose need
   this host's protocol meets is "Works with Kehikot X and later" (X when the
   map knows it, else "this Kehikot") and is never "Needs a newer Kehikot".
@@ -404,7 +422,7 @@
   `dist/.kehikot-built` with the commit; its `run.sh` serves that build when
   the stamp is `HEAD`, and Vite otherwise. Modules are installed as SOURCE at
   their release tag and built on this machine — nothing is downloaded. All of
-  it is `server/moduleBuilds.ts`; the words are `src/host/moduleBuilds.ts`.
+  it is `server/modules/moduleBuilds.ts`; the words are `src/host/moduleBuilds.ts`.
 - ADOPTION decides whether a copy is built at all (`adoptedReadyBuilt`): it has
   a `build` script AND a `run.sh` that checks the stamp (`dist/.kehikot-built`,
   `STAMP_FILE`) — the protocol template's `run.sh`, which Terminal and Claude
@@ -424,7 +442,7 @@
   `package.json`), so the first start does not install again.
 - One build at a time (`ModuleBuilds` queue; a person's before the background
   pass), never under a running module: one that is running is marked and
-  built when it next stops (`whileStopped` in `server.ts`). While a module's
+  built when it next stops (`whileStopped` in `server/supervisor/moduleUpdate.ts`). While a module's
   own build runs, `begin` does not start it. A ready-built copy is restarted
   on any change by an update (`restartDecision(…, ready)`).
 - Only installed copies (`isInstalled`/`isUnder`). A checkout somebody
@@ -464,11 +482,11 @@
 ## Modules keep themselves up to date
 
 - "Keep modules up to date automatically": machine-wide, `module-updates` in
-  `settings` (`server/autoUpdates.ts`), on by default for new and existing
+  `settings` (`server/modules/autoUpdates.ts`), on by default for new and existing
   installs; `{ updates: { auto } }` on `POST /host/settings`, shown in
   Settings › Modules (This computer) and at the top of the Updates menu. Off is exactly the
   behaviour before it. The rule (`decide`) and every word are
-  `src/host/autoUpdates.ts`; test the table there.
+  `src/shared/autoUpdates.ts`; test the table there.
 - No check of its own: `AutoUpdates.found` is handed what the existing checks
   read (`GET /host/updates?fetch=1`, quiet or Check now, and the check beside a
   start in `releaseWait.ts`). Never add a check or a timer for it.
@@ -483,7 +501,7 @@
   one `update` refuses. A failure waits for the next check (`RETRY_AFTER_MS`).
   A major jump is applied and marked (`major`), never asked.
 - At host start, with the switch on, the first sweep reads every installed
-  copy's own tags (`bootAutoUpdates`; no network) and puts waiting releases in
+  copy's own tags (`BootWindow.firstLook` in `server/supervisor/boot.ts`; no network) and puts waiting releases in
   place before those modules first start, so the app's "Restart to update"
   brings them along. `auto.pending` holds a queued module back in `begin`.
 - `{ updates: true }` on `/host/watch` (`wakes.updatesChanged`) tells pages to
@@ -493,7 +511,7 @@
 ## Switching kehikot is warm
 
 - A module on the open kehikko is NEEDED; one on another kehikko of a project a
-  page has open is WARM (`wanted` in `server/lifecycle.ts`). Warm modules are
+  page has open is WARM (`wanted` in `server/modules/lifecycle.ts`). Warm modules are
   started in the background once the open kehikko's own are up, `WARM_AT_ONCE`
   at a time in kehikko order (`toWarm`), and are never stopped while warm; the
   ordinary idle rule (`GRACE_MS`, `keep`, only what the host started) applies
@@ -501,7 +519,7 @@
 - Settings › Project › "Keep this project's modules running" (default on; one
   row per project in `frame.sqlite`, `project_keep_running`, never in the
   project's own `.kehikot/` because that is shared with everyone working on it
-  and this is one person's memory choice; `server/keepRunning.ts`,
+  and this is one person's memory choice; `server/modules/keepRunning.ts`,
   `{ modules: { project, keep } }` on `POST /host/settings`). The old
   machine-wide value is copied onto every known project once, then removed.
   `wanted` takes the rule per project: a module on kehikot of two projects is
@@ -510,12 +528,12 @@
   up or given up on (`untilAnswered`), with the reading; the page does not
   poll while modules start (see "Asking once").
 - The page keeps the pages of the open kehikko and the last `KEPT_KEHIKOT` left
-  (`recentlyOpen`, `framesKept` in `src/host/canvases.ts`); a hidden page is
+  (`recentlyOpen`, `framesKept` in `src/shared/canvases.ts`); a hidden page is
   `inert` (`hiddenFrame`) and is not told the open kehikko's context
   (`away`, `whileAway` in `src/host/context.ts`): its place is its own kehikko.
 - A container's scope keeps its module beyond that, in both halves: at This
   computer always, at Project while a kehikko of its project is open
-  (`scopeKeeps` in `src/host/scope.ts`). Kept is NEEDED in `wanted` (started,
+  (`scopeKeeps` in `src/shared/scope.ts`). Kept is NEEDED in `wanted` (started,
   never stopped, whatever "Keep this project's modules running" says) and a
   loaded page in `framesKept`, outside `KEPT_KEHIKOT`, `away` like any kept
   page. It counts as the person's exemption (the essay in `lifecycle.ts`): the
@@ -527,7 +545,7 @@
 
 - With no project and no `KEHIKOT_SEED_PROJECT`, `adopt` opens the person's home
   folder so there is a canvas. That row is the fallback (`home: true`, `picked`
-  null) and `isReadOnlyRoot` (`server/projectRoot.ts`) is true for it: `makeUnderRoot`,
+  null) and `isReadOnlyRoot` (`server/base/projectRoot.ts`) is true for it: `makeUnderRoot`,
   `projectWritable` and the write guards in `holdings`, `trackers/edit`,
   `dispositions`, `hostData` and `shareKehikot` refuse, once per start in the log.
   Keep state in memory or the machine directory. A module is told of no project
@@ -536,7 +554,7 @@
   `picked`, home included, and lifts the rule. A new write under a project goes
   through `makeUnderRoot` or `projectWritable`, never `projectRootExists` alone.
 - A scratch host (`KEHIKOT_SCRATCH=1`, or any machine-dir override under a temp
-  folder: `scratchHost`, `server/machineDirs.ts`) with no `KEHIKOT_SEED_PROJECT`
+  folder: `scratchHost`, `server/base/machineDirs.ts`) with no `KEHIKOT_SEED_PROJECT`
   opens no project at all. Start test hosts with a scratch `HOME` and a seed.
 
 ## Spaces (protocol 2.89.0)
@@ -553,21 +571,21 @@
   door's sentences are the protocol's `spaceWords` (`space Auth › Login`).
 - A project's spaces are one tree, to any depth. The top two levels ARE the epic
   files and their `parts` (same ids); `.kehikot/host/spaces.json` keeps the
-  top-level order and every deeper space (`server/spaces.ts`). Where the two
+  top-level order and every deeper space (`server/projects/spaces.ts`). Where the two
   differ the epic files win; a node they lost stays in the file, unshown.
 - ONE writer: `editSpaces` (create, rename, move, remove with `confirm`). At the
   top two levels it writes through `createEpic`/`retitleEpic`/`deleteEpic`/
   `editParts`; `create_epic` and `set_parts` keep working. The page reaches it at
   `POST /host/spaces`, agents through `edit_space` — in ANY project the host
   knows, with no page open, by passing `project` (`projectIn`/`decide` in
-  `server/mcp.ts`; every door tool takes it). The door tells agents never to
+  `server/mcp/where.ts`; every door tool takes it). The door tells agents never to
   write `.kehikot/host/*` by hand; keep that sentence.
 - `migrateSpaces` runs on start and on project add: once, when there is no
   `spaces.json`, it copies every epic file to `.kehikot/host/epics-before-spaces/`
   (never moves or deletes one) and writes the tree. Idempotent.
 - The project's subject keeps epic and parts as before; `space` (ids, picked) is
   stored beside them only when they cannot say it (deeper than a part). The
-  rules are `src/host/spaces.ts` (`standIn`, `heldSpaceOf`), shared by the page
+  rules are `src/shared/spaces.ts` (`standIn`, `heldSpaceOf`), shared by the page
   and the server. Modules are told `context.space` and still `epic`/`parts`
   (`epicPartsOf`).
 - Kehikkos are per project as before and work in every space at any depth.
@@ -576,13 +594,13 @@
 ## The official module list
 
 - `modules.json` is the list of modules this host vouches for
-  (`server/official.ts`). Adding a module to the app's list is adding an
+  (`server/modules/official.ts`). Adding a module to the app's list is adding an
   entry there: id, name, `owner/repo`, first port, an `icon` (see "A module's
   icon"), summary, tags, and optionally `protocol` — the oldest protocol
   package (`major.minor.patch`) that can run it.
 - The list is NOT fixed at build time. A host has the copy it was built with
   and, over it, `modules.json` as published on this repository's `main`
-  (`server/officialSource.ts`): fetched entries win, built-in-only entries
+  (`server/modules/officialSource.ts`): fetched entries win, built-in-only entries
   stay, a bad or unreachable list is ignored whole, the last good one is
   cached in the machine directory. So merging an entry to `main` PUBLISHES the
   module to every installed app, with no release — whoever can push to `main`
@@ -591,14 +609,14 @@
   needing a newer app instead of installing it.
 - `KEHIKOT_OFFICIAL_LIST` is a URL to read the list from instead, or `off`
   for the built-in list only (the test suite sets `off`).
-- Installing one (`server/installs.ts`) clones it under the machine
+- Installing one (`server/modules/installs.ts`) clones it under the machine
   directory's `installed/<id>/`, checks out its newest release (stays on
   `main` when it has none), runs `bun install --frozen-lockfile` and writes its
   registration. The repository and paths come from the list, never from a
   request. After that it is an ordinary registered module that runs its
   releases (see "Modules run from their releases"). An entry's `protocol`
   applies to every release of it; each release's own `package.json` pin too.
-- Ready-built bundles (`server/moduleBundles.ts`, format in the protocol's
+- Ready-built bundles (`server/modules/moduleBundles.ts`, format in the protocol's
   `docs/bundles.md`): when a release carries `<id>-<version>.tar.gz` and its
   `.sha256`, install and update download it (HTTPS, the list entry's GitHub
   repository only, sha256 and every entry checked before a byte is written)
@@ -607,11 +625,11 @@
   so it is never versioned); the one before is `installed/.previous/<id>/` for
   rollback, a download in progress `installed/.incoming/`. An update stages
   while the old version runs and swaps at the restart; one that does not
-  answer is rolled back (`rollBack`, `bringUp` in `server/server.ts`). A git
+  answer is rolled back (`rollBack`, `bringUp` in `server/supervisor/restarts.ts`). A git
   copy moves to a bundle at its next update and its checkout is removed once
   the bundle answers. A release with no bundle keeps the git path.
 - A registered module not on the list can be proposed for it
-  (`server/proposals.ts`), which files an issue here through the person's `gh`.
+  (`server/modules/proposals.ts`), which files an issue here through the person's `gh`.
 
 ## My modules (installing from a repository)
 
@@ -619,7 +637,7 @@
   written — is installed from its repository: "Install from repository…" at
   the foot of the modules list. The list of them is `my-modules.json` in the
   machine directory (`myModulesFile`), this machine's alone: never published,
-  proposed, or read by anything but `server/myModules.ts` and its wiring.
+  proposed, or read by anything but `server/modules/myModules.ts` and its wiring.
 - The person adds one and nobody else: every write (`/host/mine/check`, `add`,
   `install`, `remove`, `adopt`) is in `PAGE_ONLY`, and no MCP tool may reach
   any of it — an agent that could add a repository could run any code here.
@@ -628,7 +646,7 @@
   read AS TEXT (`describeModule`), never run. `add` checks it all again. A
   repository on the official list is installed as the official module; an id
   the official list uses is refused.
-- One install path: `begin` in `server/installs.ts`, for both lists. The
+- One install path: `begin` in `server/modules/installs.ts`, for both lists. The
   repository comes from the list entry, never a request. The same protocol
   check (`meetsProtocol`); ports from 9000 up and never an official first port
   (`minePort`, `portForMine`). Installed under `installed/<id>/`, so it runs
@@ -641,14 +659,14 @@
 
 ## Where a new container lands
 
-- `place()` in `src/host/canvases.ts` is the ONE rule, for the page's add flow,
-  `place_modules` (`server/mcp.ts`) and anything else that adds a single module:
+- `place()` in `src/shared/canvases.ts` is the ONE rule, for the page's add flow,
+  `place_modules` (`server/mcp/tools/placeModules.ts`) and anything else that adds a single module:
   the first free rectangle in reading order that holds 6x10 on the grid as it is
   DRAWN (`arranged`, so a gap vertical compaction would close is not a gap); else
   the first gap of at least `GAP_MIN_W`x`GAP_MIN_H` (4x6) at its own size, capped
   at 6x10; else beside the last on the bottom row, or a new row. Not a search for
   the best fit: it is the first hole you would see reading the canvas. Layouts
-  (`src/host/layouts.ts`) keep their own explicit placements.
+  (`src/shared/layouts.ts`) keep their own explicit placements.
 - A container that appears on the open kehikko is ringed and scrolled into view
   (`showLanded` in `src/App.tsx`, `[data-landed]` in `index.css`), never focused.
   `dev/place-in-gaps.drive.mjs` (run by `test/place-in-gaps.test.ts`, on bee) checks it.
@@ -667,14 +685,14 @@
 ## A module's header menus, and an agent's press
 
 - A module declares its header (`kehikot.header`, protocol 1.1.0) and the host
-  draws it: `src/canvas/HeaderMenus.tsx` draws, `src/host/header.ts` holds every
+  draws it: `src/canvas/HeaderMenus.tsx` draws, `src/shared/header.ts` holds every
   rule (which menu, what is sent, what is refused) and is what to test. The
   module owns all the state — the page holds the latest list per module and
   nothing else. Never add host-side state for a switch, a toggle or a run.
 - A module's strings are text. Never render a label, group, result or reason as
   markup or a link, and never open a URL from one. `icon` is a key in
   `HEADER_ICONS`; add a name there (and to `docs/README.md`), never a path.
-- Where focus goes when a menu closes is `focusAfter` in `src/host/header.ts`:
+- Where focus goes when a menu closes is `focusAfter` in `src/shared/header.ts`:
   the module's page after a press that was sent, the trigger after Escape or a
   press that was not taken, and nowhere when focus already left for a module.
   Focus returned to a trigger never raises its tooltip.
@@ -708,24 +726,24 @@
   of its own) under 220. Introduction, How to use and Feedback are never
   Container rows, and there is no banner on a container offering an
   introduction. A help-like row added to one menu goes in the other too.
-- `press_item` (`server/mcp.ts`) presses only an item marked `agents: true`,
+- `press_item` (`server/mcp/tools/pressItem.ts`) presses only an item marked `agents: true`,
   never a `confirm` run, and refuses an item with `tool` by naming it. The
-  server judges against what the page posted (`server/headers.ts`); the page
-  judges again against what the frame declared (`orderedRef` in `src/App.tsx`).
+  server judges against what the page posted (`server/page/headers.ts`); the page
+  judges again against what the frame declared (`orderedRef` in `src/app/useHeaders.ts`).
   Keep both. `/host/headers` and `/host/pressed` answer only this host's own
-  page (`fromThePage` in `server/anyway.ts`); a new route a page posts state to
+  page (`pageOnly` on their routes, `server/page/headers.ts`); a new route a page posts state to
   gets the same check.
 - An agent may jump the person's view when the person asks for it (or step by
   step through a walkthrough they started): `jump { project?, kehikko?, space?,
-  step? }` (`epic?`/`parts?` still accepted; `server/mcp.ts`), the ONE door tool
+  step? }` (`epic?`/`parts?` still accepted; `server/mcp/tools/jump.ts`), the ONE door tool
   that switches project, kehikko or space. What it leaves out stays. The server resolves names strictly
   and refuses an unknown one with what exists, paces jumps (`paceRefusal`) and
   logs one line; the page on screen plans it again (`planJump`, which ignores a
   jump to where the person is), goes as the person's own pickers go (`goPlace`
-  in `App.tsx`: `onProject`, the calm switch, then `gotoHere`), walks a step
+  in `src/app/useProjectSwitch.ts`: `onProject`, the calm switch, then `gotoHere`), walks a step
   (`kehikot.goto`) and marks it with Go back, which restores project, kehikko,
   space and step exactly (`JumpMark.tsx`). It never moves `my_place`.
-  Every rule is in `src/host/jump.ts`. A module's `view.goto { epic, step }`
+  Every rule is in `src/shared/jump.ts`. A module's `view.goto { epic, step }`
   walks the other containers the same way. `/kehikko-jump` (`skills/`) is the
   skill that says when to use it.
 - To show the person something they did not ask to see, an agent OFFERS instead:
@@ -737,7 +755,7 @@
   while the module's "Use inbox" is off or its messages are muted in the project.
   A module's own list never closes or overwrites an offer (`applyList`). The
   person takes it with `inbox.open` (page-only, fresh press): `takeOfferRef` in
-  `App.tsx` goes as the jump would (`offerAsk`, `planJump`, `goPlace`), marks Go
+  `src/app/useProjectSwitch.ts` goes as the jump would (`offerAsk`, `planJump`, `goPlace`), marks Go
   back ("Went here on <name>'s offer") and closes it (`took`, `how: 'taken'`).
   No MCP tool takes or dismisses one.
 - An order to a page (`Wakes.press`) goes to that page's streams only. Every
@@ -750,32 +768,28 @@
 
 - A module declares its footer (`kehikot.footer`) and the host draws it as one
   row at the container's bottom, in the header's look: `src/canvas/FooterBar.tsx`
-  draws, `src/host/footer.ts` holds every rule and is what to test. The module
+  draws, `src/shared/footer.ts` holds every rule and is what to test. The module
   owns all the state; the page holds the latest list per module, nothing else.
   The greeting says `footer: true`; a module declares only then, and draws its
   own footer otherwise.
 - A module that declared nothing or `[]` gets no row. A container folded to one
   row has no footer (its body is gone too); one folded to TWO rows keeps it.
-- Folding goes to one row (the header) or two (header and footer):
-  `foldRows` on the placement, personal, beside `collapsed`; drawn at
-  `FOLDED_TWO_ROWS` (`foldedHeight` in `columns.ts`). Two rows is offered only
-  while the host draws the module's footer (`foldChoices`); remembered as two
-  with no footer drawn, it draws one (`foldDrawn`) and keeps the choice. A
-  plain press on the fold control folds to the choice; a long press
-  (`LONG_PRESS_MS`), Shift+Enter, Shift+F10, the context-menu key, a right
-  click or ArrowDown opens it (`FoldControl.tsx`, the shared dropdown). The
+- Folding goes to one row (the header) or two (header and footer), the same for
+  every container: `foldRows` of Settings › Appearance (`src/shared/appearance.ts`),
+  stamped on the placement by the page and never stored; drawn at
+  `FOLDED_TWO_ROWS` (`foldedHeight` in `columns.ts`). With no footer drawn, two
+  draws one (`foldDrawn`). The fold control (`FoldControl.tsx`) has no menu. The
   folded page stays hidden: no body, so `kehikot.visible` is false and
   `kehikot.covered` is nothing (`coversFor`); footer presses still go to its
   frame.
 - Every field of a placement the grid has never heard of is carried through
-  `fromGrid` (`host/canvases.ts`), which `onLayoutChange` runs on every
+  `fromGrid` (`shared/canvases.ts`), which `onLayoutChange` runs on every
   arrangement the grid reports, a fold's included. A field left out there is
   lost on the next fold or drag (that is how two rows fell back to one).
   Add a new placement field there too.
 - A corner pulled to `FOLDED_TWO_ROWS` (more than one row's fold) is a two-row
   fold when the host draws the module's footer (`dragged(before, h, twoRows)`,
-  `twoRowsFor` in `App.tsx`): `collapsed` and `foldRows: 2`, the wish kept, the
-  same placement the fold menu's "Two rows" writes. To `FOLDED_ROWS` it is a
+  `twoRowsFor` in `App.tsx`): `collapsed` and `foldRows: 2`, the wish kept. To `FOLDED_ROWS` it is a
   one-row fold; taller unfolds. With no footer, two rows is a plain height.
 - What goes in which row is the protocol's rule (2.47.0, its
   `docs/footer.md`): the header is how the module is set up, the footer is
@@ -805,19 +819,16 @@
 
 ## Focus mode: header and footer reveal on hover, and push
 
-- When a container's rows show is PER CONTAINER (`showRows` on the placement,
-  personal, beside `collapsed`; `src/host/rows.ts`): `always`, `hover`
-  (what follows below), `click`, or `null` for the bar's focus control, which
-  stays the default (`barRows`: on is `hover`, off is `always`). Offered in
-  two places, both kept: the Container menu ("Header and footer") and the second
-  group of the fold control's held-press menu, under the fold choice (there
-  even when two rows is not, so the fold control always has a menu). A container whose rows hide carries
+- When rows show is ONE choice for every container, `rows` of Settings ›
+  Appearance (`src/shared/appearance.ts`, `src/shared/rows.ts`): `always` (the
+  default), `hover` (what follows below), `click` or `longpress`. A choice a
+  container stored before is ignored. A container whose rows hide carries
   `data-rows="hide"`, and every hiding rule in `index.css` is scoped to it —
   never to `.focus-mode` again.
 - Reveal on click: ONE container is clicked at a time (`clickTo`, held in
   `Reveals.click`). A press inside a page is the page's own word when it
   speaks protocol 2.49.0 (`kehikot.pointer`, asked for with `pointer: true` in
-  the greeting; `press`/`release` from `watcherFor` in `App.tsx`). For an older
+  the greeting; `press`/`release` from `watcherFor` in `src/app/useFrames.ts`). For an older
   page it is read from where the keyboard went: the window's `blur` with that
   container's frame left active (and `focusin` on the frame), and, while the
   window stays blurred, the active element read every `FRAME_POLL_MS` — a
@@ -825,7 +836,7 @@
   container's own chrome is a `pointerdown` here and its end a `pointerup`;
   Escape (the host document's) or a press on nothing clears it; a menu or
   dialog is neither (`pressedAt`). One listener for the page (`watchClicks`,
-  in `App.tsx`), each event given its container's mode (`withMode`).
+  in `src/host/rowClicks.ts`), each event given its container's mode (`withMode`).
   `useRevealed(reveals, id, mode)` is what both the container and the frame
   read; an `over` module's `covers.by` says which.
 - Reveal on long press (`longpress`): as click, but a press reveals only once
@@ -833,7 +844,7 @@
   held that long); a plain press into it still takes the click from the others.
   An older page cannot say its presses, so there only the chrome can be held,
   and the option's line says so.
-- The bar's focus control hides every container's header and footer. They reveal
+- On `hover` every container's header and footer are hidden. They reveal
   while the pointer is ANYWHERE over the container (its page, from the frames
   layer, or its own rows) and on focus within it — `src/host/reveal.ts`, debounced
   (`REVEAL_ENTER_MS`, `REVEAL_LEAVE_MS`) so the page moving under the pointer never
@@ -871,8 +882,8 @@
 - Which key: the module's manifest, then its installed copy's, then what it
   declared when it last answered (`known_modules.icon` in `frame.sqlite`, which
   holds only the module's own word, never the list's — `settle` in
-  `server/known.ts`), then `icon` in its `modules.json` entry
-  (`moduleIconFor`, `src/host/moduleIcon.ts`, resolved per presence in the
+  `server/projects/known.ts`), then `icon` in its `modules.json` entry
+  (`moduleIconFor`, `src/shared/moduleIcon.ts`, resolved per presence in the
   sweep). Neither: the neutral frame with the name's initial. Each entry in
   `modules.json` has an icon, the same one its manifest declares, unique
   across the list (Flows, on My modules, is `lucide:workflow`).
@@ -887,9 +898,9 @@
 
 - A module declares its settings (`declares.settings`) and is the ONLY writer
   of its files. The host draws one form per module
-  (`src/canvas/ModuleSettings.tsx`; rules and words `src/host/moduleSettings.ts`)
+  (`src/canvas/ModuleSettings.tsx`; rules and words `src/shared/moduleSettings.ts`)
   and reads and changes values at the module's door (`settings.get` /
-  `settings.set`, `SETTINGS_PATH`) through `server/moduleSettings.ts`. Never
+  `settings.set`, `SETTINGS_PATH`) through `server/modules/moduleSettings.ts`. Never
   write into `.kehikot/<module>/`; "Open the file" only reads it (in a module
   whose manifest says `opens: ['file']`, protocol 2.33.0 — one on the kehikko,
   else an answering one placed there for the press (`fileOpenerFor`); the host
@@ -908,7 +919,7 @@
   (`PAGE_ONLY`, with `/host/module-settings`, `/list` and `/file`), one
   module, key and project, 30 s, spent by the one answer at
   `GET /host/settings-pass`. Never mint one anywhere else.
-- `module_settings` (`server/mcp.ts`) only reads. No MCP tool or program route
+- `module_settings` (`server/mcp/tools/moduleSettings.ts`) only reads. No MCP tool or program route
   of this host changes a setting: an agent changes a non-`personOnly` one at
   the module's own door.
 
@@ -918,7 +929,7 @@
   loads them, whichever module runs it and whatever epic it is on. A kehikko is
   `(project, key)` — nothing else is shared between kehikot (a layout leaves no
   trace) — so they are kept in the project beside it:
-  `.kehikot/host/skills/<key>/<name>/SKILL.md`, through `server/kehikkoSkills.ts`
+  `.kehikot/host/skills/<key>/<name>/SKILL.md`, through `server/projects/kehikkoSkills.ts`
   only. The file is the SKILL.md a session loads (`kehikkoSkillText`).
 - Writes are `POST /host/kehikko-skills` (`PAGE_ONLY`), from "skills for this
   kehikko…" in the kehikko menu (`src/canvas/KehikkoSkills.tsx`). Agents read
@@ -932,7 +943,7 @@
 
 - What a module's content belongs to (protocol 2.29.0): This computer, Project,
   Epic, Part or Kehikko. The module lists the scopes it can work at as `modes`,
-  its default first. Every rule is in `src/host/scope.ts` (`scopeOfContainer`,
+  its default first. Every rule is in `src/shared/scope.ts` (`scopeOfContainer`,
   `scopeToKeep`, `scopeToTell`, `coveredForScope`); `src/canvas/Scope.tsx` only
   draws it (header label, modules-menu chip, the settings window's control).
 - The person picks among the module's own scopes, per container, in its settings
@@ -977,7 +988,7 @@
   counts like `FOLDED_ROWS`). A state like a fold, personal like it, never at the same time as it:
   `tiled` on the placement (`placements.tiled`, `view.json`), written untiled to `kehikot.json`
   (`shared`). `w` and `wish` keep the size it is restored to; the grid draws it at `drawnWidth`
-  and `fromGrid` keeps the stored `w`. One write, `tiledTo` in `host/columns.ts`; `folded` folding
+  and `fromGrid` keeps the stored `w`. One write, `tiledTo` in `shared/columns.ts`; `folded` folding
   or unfolding a tile takes the tile away. Add a new placement field to `fromGrid` as before.
 - What is in the square is `host/tile.ts`: the module's own tile where its page draws one (it asks
   for `view:expand`; its page is shown in a box under the protocol's `TILE_BELOW`), else the host's
@@ -985,7 +996,7 @@
   state in words. Pressing the host's tile is Expand; the host's tile hides the page except while it
   is shown large (`tileHidesPage`).
 - What the collapse button (^) does to an open container is Settings › Appearance's "The collapse
-  button" (`collapse`: `fold` | `tile`, the app's default). A tile's button restores it and a folded
+  button" (`collapse`: `fold` | `tile`, or `each`: per module). A tile's button restores it and a folded
   one's unfolds it whatever the setting says. Never a per-container choice, never in the bar.
 - Agents: `fold_modules` takes `tile` beside `fold` and `unfold` (unfold restores a tile), marked
   on the button like a fold (`FoldNote.tile`, `FoldMark.tiled`). A module's `view.fold` unfold
@@ -994,18 +1005,18 @@
 ## An agent arranging its own kehikko
 
 - Agents may add, show, fold, tile, resize and move containers on their own
-  kehikko (`place_modules`, `fold_modules`, `arrange_modules` in `server/mcp.ts`),
+  kehikko (`place_modules`, `fold_modules`, `arrange_modules` in `server/mcp/tools/`),
   each change undone with one press; removing a container stays the person's.
   `read_canvas` says each container's column, row, width and height.
 - `arrange_modules` acts only on the conversation's own kehikko (`here.canvas`,
   what `my_place` names), only one a page has open, never while the person is
-  dragging or resizing (`server/arranging.ts`, told by the page at
+  dragging or resizing (`server/page/arranging.ts`, told by the page at
   `POST /host/arranging`, `PAGE_ONLY`), and at most `ARRANGE_PER_MINUTE` changes
   a minute per conversation.
-- Its layout is the person's: `src/host/arrange.ts` runs the grid's own
+- Its layout is the person's: `src/shared/arrange.ts` runs the grid's own
   `moveElement`/`compact` and `columns.ts`'s budget, so an agent's resize lands
   where a person's drag would. Never a second layout rule.
-- The mark and Undo are the page's alone (`ArrangeMark` in `src/host/arrange.ts`,
+- The mark and Undo are the page's alone (`ArrangeMark` in `src/shared/arrange.ts`,
   `src/canvas/ArrangeMark.tsx`): the wake carries every container's place before
   and after, Undo restores the before exactly, and the mark goes the moment the
   kehikko is no longer as the agent left it. No server-side undo state.
@@ -1014,8 +1025,8 @@
 
 - Every method is held to the capability the protocol files it under
   (`METHODS`): a module whose manifest does not list it in `declares.uses` is
-  not answered. The rule is `hold` in `src/host/grants.ts`, used by the server
-  for what it answers (`Grants` in `server/answers.ts`) and by the canvas for
+  not answered. The rule is `hold` in `src/shared/grants.ts`, used by the server
+  for what it answers (`Grants` in `server/answers/answers.ts`) and by the canvas for
   what it answers (`makeAsk` in `src/host/ask.ts`). A new method needs nothing
   here; a refusal is the method's `declined` outcome where it has one.
 - A module that is live and calls a method it did not declare goes in
@@ -1024,23 +1035,23 @@
 
 ## Steps, and what a module provides (protocol 2.21.0)
 
-- An epic's steps are the union of every module's `steps.json` (`server/plans.ts`,
-  read through `epicOf` in `server/holdings.ts`, the one reader). Journeys'
+- An epic's steps are the union of every module's `steps.json` (`server/projects/plans.ts`,
+  read through `epicOf` in `server/projects/holdings.ts`, the one reader). Journeys'
   `journeys.json` is a fallback provider only while `.kehikot/journeys/steps.json`
   does not exist. Never read another module's file for steps.
 - What a module provides and whether it loads skills into its agent sessions is
   its manifest's (`declares.provides`, `declares.agentSessions`), read by
-  `src/host/providers.ts`. The only modules read as saying it without saying it
+  `src/shared/providers.ts`. The only modules read as saying it without saying it
   are Journeys (steps) and Claude (loads skills), and only while their manifests
   predate 2.21.0 (`BEFORE_2_21`). Never add another, and never route by id.
 - A skill's `needs` are matched against the manifests on the kehikko
-  (`missingNeeds` over `asRead`) in `modulesOn` (`server/placeRoutes.ts`).
+  (`missingNeeds` over `asRead`) in `modulesOn` (`server/agents/placeRoutes.ts`).
   Kehikko-bound skills go only to a session posted by a module that loads skills.
 
 ## Connections between modules
 
 - How the modules on a kehikko affect each other is DERIVED from their manifests, never written
-  by hand: `connectionsOf` in `src/host/connections.ts` (pure; page, server and file share it).
+  by hand: `connectionsOf` in `src/shared/connections.ts` (pure; page, server and file share it).
   Kinds: passage, selection, location (A `*:set`, B `reacts`), address (A `address:open`, B
   `reacts: address`), steps (A provides steps, B `steps:read`), extension (A emits, B consumes),
   skill (B's skill `needs`, met by A), agent (B runs agent sessions, A has an MCP door), parts
@@ -1069,7 +1080,7 @@
 
 ## A module's server asking (protocol 2.19.0)
 
-- `POST /host/server-ask` (`SERVER_ASK_PATH`, `server/serverAsk.ts`) answers a
+- `POST /host/server-ask` (`SERVER_ASK_PATH`, `server/answers/serverAsk.ts`) answers a
   module's SERVER what its page would be answered — `SERVER_METHODS` only
   (`tracker.get`, `tracker.columns`, the traffic methods, and since 2.21.0
   `epics.list`, `epic.get`, `steps.list`, `parts.get`, `dispositions.get`) — so
@@ -1090,7 +1101,7 @@
 ## A web address on the canvas
 
 - `address.open` (protocol 2.16.0, capability `address:open`) hands a page to the open
-  kehikko. All of it is `src/host/address.ts` (pure; `test/address.test.ts` is its table):
+  kehikko. All of it is `src/shared/address.ts` (pure; `test/address.test.ts` is its table):
   a container whose module says `reacts: ['address']` (the Browser) is a READER, and the
   address goes into `context.address` stamped with `by` (from the registration, never the
   frame) and `at`, answered `shown`. With no reader the person gets an OFFER
@@ -1115,11 +1126,11 @@
   the keyboard reaches it and the menu stays open). Each picker keeps its own
   choice; defaults are epics A–Z (the host already lists them so), projects and
   kehikot Recent (they were in the order made). The rules are pure, in
-  `src/host/pickerOrder.ts`: never-visited after visited, A–Z among themselves;
+  `src/shared/pickerOrder.ts`: never-visited after visited, A–Z among themselves;
   "All epics" and "no epic" are not in the ordered list and stay where they are.
 - The choice is a row of `settings` in `frame.sqlite` (`{ picker: { epics: 'recent' } }`
   on `POST /host/settings`); visit times are rows of `visits` in the same file
-  (`server/pickerOrder.ts`, `POST /host/visits`, `PAGE_ONLY`). Never in browser
+  (`server/projects/pickerOrder.ts`, `POST /host/visits`, `PAGE_ONLY`). Never in browser
   storage, never in a project's `.kehikot/`. The page's copy is `src/host/pickerStore.ts`.
 - A visit is recorded in ONE place: `App.tsx` asks `visitFor` of the place the page
   shows, so every way of arriving (picker, pinned place, Inbox Open, agent jump,
@@ -1127,8 +1138,8 @@
 
 ## The Inbox
 
-- ONE record of what modules need, are doing and have said: `src/host/inbox.ts`
-  (pure, shared by the page and the server) and `server/inbox.ts` (the store, in
+- ONE record of what modules need, are doing and have said: `src/shared/inbox.ts`
+  (pure, shared by the page and the server) and `server/inbox/inbox.ts` (the store, in
   `frame.sqlite`, per project id; never in the project). The module that shows
   the Inbox, the bar's count, the log and `read_canvas` / `read_inbox` all read
   it. Do not add a second set of items, a seen set in browser storage, or a
@@ -1139,7 +1150,7 @@
   jump are drawn by a module whose manifest declares `inbox:person`, placed on a
   kehikko by the person. It reads and acts through the page methods `inbox.read`,
   `inbox.log`, `inbox.act`, `inbox.answer`, `inbox.open`, `inbox.use`, answered
-  by the page alone (`ANSWERED_BY_THE_VIEW`, `src/host/inboxDoor.ts`), held to
+  by the page alone (`ANSWERED_BY_THE_VIEW` in `src/shared/division.ts`; `src/host/inboxDoor.ts`), held to
   the capability (`hold` via `makeAsk`), every act but reading and `seen` only on
   the person's fresh press in the frame (`actNeedsPress`), or `inbox.open` of the
   item the host's Next named within `INBOX_NEXT_MS`. None is a server method
@@ -1148,7 +1159,7 @@
   on the chord). The host sounds nothing and pops nothing up.
 - The bar keeps only a small count (`src/canvas/InboxCount.tsx`; rules in
   `src/host/inboxBar.ts`): the Inbox module's icon, and with "Show notification
-  colour and number" on (`inbox-count-colour` in `settings`, `server/inboxCount.ts`,
+  colour and number" on (`inbox-count-colour` in `settings`, `server/inbox/inboxCount.ts`,
   only through `POST /host/settings` `{ inbox: { colour } }`) the number in the
   attention colour; off, the plain icon. Its label says the count either way.
   A press focuses the Inbox's container on this kehikko, else a popover offers
@@ -1156,19 +1167,34 @@
   else the official list's entry with `role: "inbox"` — never by name), the top
   three items as text, the checkbox and the agent messages. The host names the
   module only from that data.
-- Nothing outlives the module's word for it (#195). An entry closes, and `how`
-  says why: `listed` (its latest whole list drops it), `silent` (not answering,
-  or on no kehikko of the project), `unreported` (its new page — restart,
+- An entry closes when its module takes it back, and `how` says why: `listed`
+  (its latest whole list drops it), `unreported` (its new page — restart,
   update, reload — sent no list within `REREPORT_GRACE_MS` of its greeting;
-  `greeted` in `useInbox`), `gone` (`retire`: module not installed, or its
-  kehikko or epic no longer in the project; a list naming a gone place is not
-  held). The host's own lists (`isHostModule`: `kehikko`, `kehikko.*`) are
-  never closed for having no container.
+  `greeted` in `useInbox`; the grace begins when its server answers), `gone`
+  (`retire`: module not installed, or its kehikko or space no longer in the
+  project, and a list naming a gone place is not held; or taken off the project's
+  last kehikko that had it, `unplaced`).
+  **Never because its module is not running or not answering**: work outlives
+  a server. `silent` is only in old records; nothing writes it.
+- A module that is not running has its open items marked when they are READ
+  (protocol 2.113.0): `quiet` from `ModuleQuiet` (`server/inbox/moduleQuiet.ts`:
+  in memory, past `QUIET_GRACE_MS`, never before a first look nor while the host
+  starts, updates or restarts it) and `heard` from `inbox_heard` (per project and
+  module, in `frame.sqlite`; a tracker notice's is the project's last whole
+  reading). Neither is stored on an entry; host lists and offers are never quiet.
+  A turn of quiet moves each holding project's revision (`quietChanged`); an
+  unchanged list moves it at most once in `HEARD_SAID_MS`. A quiet item counts,
+  makes no sound, comes after the live ones of its priority (`byPressing`), can
+  be dismissed even while `working` (`isDismissable`), and lights no "working"
+  dot on a space.
+- The host's own lists (`isHostModule`: `kehikko`, `kehikko.*`) are never closed
+  for having no container.
 - The page posts a module's whole list (`/host/inbox/report`), a legacy notice
   (`/host/inbox/notice`), the person's acts (`/host/inbox/act`: seen,
   dismiss, forget), their "Use inbox" switch (`/host/inbox/use`) and their
-  answer to an item's question (`/host/inbox/answer`). All six POSTs are in
-  `PAGE_ONLY` (`server/guard.ts`) — a new write here gets the same. No MCP tool
+  answer to an item's question (`/host/inbox/answer`). All six POSTs are
+  `pageOnly` in `INBOX_ROUTES` (`server/inbox/inboxRoutes.ts`) — a new write here
+  gets the same. No MCP tool
   may see, dismiss, forget, mute or answer.
 - An `attention` item may ask a question (protocol 2.55.0, `question`): kept as
   `Entry.question` only when `to.module` is the reporting module's own, or the
@@ -1201,7 +1227,7 @@
 - A module's named event (protocol 2.31.0, `events` in its manifest, `event` on an
   item) is a case of a state, never a kind of its own: `applyList` keeps it as
   `named` only when the manifest declares it for the item's state. Its sound is
-  `chimeFor` in `src/host/chime.ts` (the person's choice, else the built-in
+  `chimeFor` in `src/shared/chime.ts` (the person's choice, else the built-in
   sound the module's manifest names for the event — `events[].sound`, protocol
   2.33.0, `declaredSound` — else the kind's). The host keeps no table of event
   ids: the module picks ("Answer", formerly `research`, is still read).
@@ -1218,21 +1244,30 @@
   which item (`kehikot.opened`, protocol 2.35.0: `arrived` in `useGoToPlace`,
   `Conversation.sendOpened`). `attention` still ends only by the module's word;
   the message is how a module learns the person came for it.
-- Next that needs me is `Alt+Shift+N` (`src/App.tsx`). Do not take that chord. The host
+- Next that needs me is `Alt+Shift+N` (`src/app/useInboxWiring.ts`). Do not take that chord. The host
   keeps it: with an Inbox module on the kehikko it focuses it and sends it
   `kehikot.inbox` `next`; without one it opens the count's popover (`chordGoes`).
+  Next goes through EVERY project in one order (`nextOf`, `needingAcross`: urgent, then longest
+  waiting; the open project first only where two press alike). An item across projects is its
+  `foundKey` (project, module, id): never `rowKey` alone, which two projects may share. The told item
+  a page may open without a press is held to that key. A walk keeps its order through the projects it
+  opens (`walkFirst`). A page built before `next.project` (2.112.0, `readsNextProject`) is not told
+  another project's item; the host goes there itself.
+- An item's place is in names (`placePieces`, `placeSplit`): another project's are that project's own
+  (`namerOf` with `useInboxNames`), and what has no name is left out, never an id. Its by-line is `byName`.
+  What the Inbox module is told of other projects is keyed on their records' revisions, not on counts.
 - Tracker notices are the host's own items (`kehikko.trackers`, by-line "Tracker", never "… says" — `byLine`):
-  `server/trackerNotices.ts` compares each landed tracker reading with the facts
+  `server/inbox/trackerNotices.ts` compares each landed tracker reading with the facts
   it last saw (`tracker_seen` in `frame.sqlite`, per project; the first reading
   is silent) and reports ONE item per ref through `Inbox.report`. The rules and
-  words are `src/host/trackerNotices.ts`; the setting is `tracker-notices` in
+  words are `src/shared/trackerNotices.ts`; the setting is `tracker-notices` in
   `settings`, changed only through `POST /host/settings` (`{ notices }`). Whether
   the person put an item away is read from the Inbox's record, never kept twice.
 - Pressing a tracker notice leads to the change (`planNotice` in `src/host/goToPlace.ts`): a
   kehikko of the project where a module REACTS to what is picked (`reacts` includes `selection`,
   by manifest — never by a module's name), this one first; its epic when one names the ref; then
   the ref is picked as the project's selection (the host's pick: nobody is its setter). With no
-  such kehikko the item's page goes through the address rules (`showLinkRef` in `App.tsx`,
+  such kehikko the item's page goes through the address rules (`showLinkRef` in `src/app/useCanvasControls.ts`,
   `handed`): a module on the kehikko that shows pages, else the offer (the person's browser,
   https only, or add a module that shows pages). Where the item is — forge, project path, number,
   URL — is kept on its `tracker_seen` row (`NoticeLink`) and read by the page at
@@ -1241,17 +1276,12 @@
   its place, when no epic names it, is the project's name. A review or changes asked of the
   person need them only while still true (`stillTrue`), and also end when the item drops out of a
   reading that did read its repository (merged, closed, no longer asked).
-- In "This kehikko", entries about the whole project (`aboutProject`: no kehikko, no epic) are
-  grouped under "This project" (`PROJECT_GROUP`). They belong to the project; never word them as
-  a fault. Quick answers and a question's choices are `InboxChoices`: they wrap, a long one is cut
-  with an ellipsis, and its whole text is its name and a tooltip to the LEFT (never a native
-  `title`, which lands on the next line of buttons). A row's detail is the same kind of tooltip.
-- The chime is derived from that record, never kept beside it: `useInbox`'s
-  `notify` (what entered attention or done as news, minus a place that is on
-  screen) and a legacy notice line feed `useChime`, which collapses a burst to
-  one sound (most urgent kind wins: urgent, needs you, finished, notice) and
-  lets only the window used last play. The rules are `src/host/chime.ts`; the
-  choices (mute, a sound per kind, a sound per module, My chime) are the host's
+- Entries about the whole project (`aboutProject`: no kehikko, no epic) are handed to the Inbox
+  module as `project`, and one with no place said is at "This project" (`PROJECT_GROUP`). They
+  belong to the project; never word them as a fault. How rows and choices are drawn is the module's.
+- The host plays no chime; it keeps the settings. The rules (most urgent kind
+  wins: urgent, needs you, finished, notice) are `src/shared/chime.ts`, which no
+  page calls; the choices (mute, a sound per kind, a sound per module, My chime) are the host's
   `inbox-chime` setting through `POST /host/settings` (`{ chime }`), never
   browser storage. The person's own clips are in `soundsDir()`
   (`KEHIKOT_SOUNDS_DIR`), served only by id at `GET /host/sounds/<id>`; their
@@ -1261,13 +1291,13 @@
   `/host/inbox/notice`; nothing forwards a line to a module, and no old module
   file is imported.
 - A module the official list retires (`retired` in `modules.json`, read with the
-  list: `server/officialSource.ts`, noted by `server/retired.ts`) is never offered for
+  list: `server/modules/officialSource.ts`, noted by `server/modules/retired.ts`) is never offered for
   install, and where it is still registered — whatever its directory — its presence
   carries `retired` and the modules menu draws a "Deprecated" badge whose tooltip is
   "Replaced by <successor>." (`replacedBy` in the entry) or the entry's `says`. Nothing is
   removed automatically: a person installed it or registered their own checkout, and
   containers may hold it. Every registered module has an Uninstall (`POST /host/uninstall`,
-  in `PAGE_ONLY`; `retireDesk.uninstall`): off every kehikko, stopped, registration deleted,
+  in `PAGE_ONLY`; `uninstall` in `server/modules/uninstall.ts`): off every kehikko, stopped, registration deleted,
   and the copy under `installed/<id>/` deleted; a person's own checkout (`presence.own`) is
   only unregistered, its folder kept. Nothing under a project's `.kehikot/<module>/` is ever
   touched. "remove" on a row stays "off this kehikko". The host names no module: ids and
@@ -1318,7 +1348,7 @@
   remote names it"; `sourcesOf` skips it everywhere (remote, entry, named ref).
   Older hosts strip the key and read the repository: additive, not breaking.
 - The words a person is told about a source (`rolesOf`, `readSaid`) live in
-  `src/host/trackerSources.ts`, shared by Settings and the MCP tools.
+  `src/shared/trackerSources.ts`, shared by Settings and the MCP tools.
 - The bar's Trackers menu (`src/canvas/TrackerReading.tsx`) only says what was
   read: the time, Refresh all, a line per source with Try again / Change limit,
   and "Tracker settings…". Every control — sources, reads, schedule, remotes,
@@ -1339,10 +1369,10 @@
 - A place is what the bar's breadcrumb shows: project, kehikko, epic (or All
   epics) and picked parts. The person pins one with the Pin button after the
   breadcrumb (or `Alt+Shift+P`) and goes back from the Pinned menu beside it.
-  Rules and words: `src/host/pinnedPlaces.ts`; the menu and button:
-  `src/canvas/PinnedPlaces.tsx`; the store: `server/pinnedPlaces.ts`, the
+  Rules and words: `src/shared/pinnedPlaces.ts`; the menu and button:
+  `src/canvas/PinnedPlaces.tsx`; the store: `server/projects/pinnedPlaces.ts`, the
   `pinned_places` table in `frame.sqlite` (pins span projects, never in one).
-- Picking a pin goes by `goPlace` in `App.tsx` — the path the pickers, an
+- Picking a pin goes by `goPlace` in `src/app/useProjectSwitch.ts` — the path the pickers, an
   agent's `jump` and Go back share. Never a second navigator.
 - A pin whose project, kehikko, epic or every part is gone is greyed with the
   reason and can still be unpinned; some parts gone keeps the rest and says so
@@ -1354,9 +1384,9 @@
 
 ## The storage overview
 - What every module's data takes in every project, and Kehikot's machine data:
-  measured by `server/storage.ts` (async, never at startup, a time and entry
+  measured by `server/projects/storage.ts` (async, never at startup, a time and entry
   budget, symlinks counted and never followed, cached 30 s); shapes and words in
-  `src/host/storage.ts`, shared by the page (`src/canvas/Storage.tsx`, "storage…"
+  `src/shared/storage.ts`, shared by the page (`src/canvas/Storage.tsx`, "storage…"
   in the projects menu) and the door's read-only `storage` tool. The route is
   `POST /host/storage`, in `PAGE_ONLY`.
 - Read-only. Never add a delete here: clearing data is the module's own job. A
@@ -1368,11 +1398,11 @@
 - The version beside "Kehikot" is the app's (`update_status.current`) inside
   the desktop app and "host <version>" anywhere else (`versionShown` in
   `src/host/releaseNotes.ts`). It is the first thing the strip hides.
-- Notes are read by `server/releaseNotes.ts` (`/host/release-notes`,
+- Notes are read by `server/git/releaseNotes.ts` (`/host/release-notes`,
   `/host/releases`), only for repositories the host knows: the app's, the
   official list's, and registered modules' own remotes. Never widen that to a
   repository the page names.
-- EVERY read of GitHub's API goes through the one gateway, `server/github.ts`:
+- EVERY read of GitHub's API goes through the one gateway, `server/git/github.ts`:
   the person's `gh` first whenever it is logged in (5000 an hour), otherwise
   anonymously within a budget of 30 calls an hour (kept on disk, so a restart
   does not forget it), with `If-None-Match` (a 304 is free and given back) and
@@ -1390,7 +1420,7 @@
   GitHub (…); try again in a moment." with a Retry, and the last good list is
   shown marked `old`. Empty and failed answers are held ~1 minute
   (`MISSING_MS`, `FAILED_MS`), a good one `FRESH_MS`.
-- Notes are untrusted text: drawn only through `src/host/markdown.ts` and
+- Notes are untrusted text: drawn only through `src/shared/markdown.ts` and
   `Markdown` in `src/canvas/ReleaseNotes.tsx`, never as HTML; links are
   `https:` only and open through `openExternal` (the desktop shell hands a
   new-window request to the default browser).
@@ -1398,10 +1428,10 @@
 ## What's new after an update
 
 - One dialog for Kehikot and every module that moved (`src/canvas/WhatsNew.tsx`,
-  rules in `src/host/whatsNew.ts`). What was last ACKNOWLEDGED — the app
+  rules in `src/shared/whatsNew.ts`). What was last ACKNOWLEDGED — the app
   version, each installed copy's release (or commit, on `main`) and the "Show
   What's new after updates" setting — is one `settings` row in `frame.sqlite`
-  (`server/whatsNew.ts`), never browser storage. `GET /host/whats-new` reads it
+  (`server/settings/whatsNew.ts`), never browser storage. `GET /host/whats-new` reads it
   beside each copy (no network; `?only=record` for the setting alone); the
   POST (`baseline`, `acknowledge`, `read`, `show`) is in `PAGE_ONLY`.
 - No record is the first run: what is here is recorded and nothing is shown.
@@ -1431,13 +1461,13 @@
   app version the desktop app is downloading) mention their GitHub login as
   `@login` (any case, whole handle), the Inbox says so once: the host's own list
   `kehikko.whatsnew` (by-line "Kehikot"), one `done` item per release and handle
-  (`mentionId`). Rules and words: `src/host/whatsNewMentions.ts`; the store side:
-  `server/whatsNewMentions.ts`. "Told" is the Inbox's record (`Inbox.holds`, any
+  (`mentionId`). Rules and words: `src/shared/whatsNewMentions.ts`; the store side:
+  `server/inbox/whatsNewMentions.ts`. "Told" is the Inbox's record (`Inbox.holds`, any
   project, open or closed) — never a second set, never browser storage.
 - The page names releases (`POST /host/whats-new/mentions`, `PAGE_ONLY`); the
   server resolves each to the app's repository or an installed module's release
   repository, never one the page names, and reads notes through `releaseNotes`.
-- The login: `server/forgeLogins.ts`, `forge_logins` in `frame.sqlite`, per
+- The login: `server/trackers/forgeLogins.ts`, `forge_logins` in `frame.sqlite`, per
   `tracker|host`. Tracker reads feed it (`learned`); otherwise asked once through
   `Trackers.me` (the adapters' `gh api user` / `glab api user`), used for
   `FRESH_MS`, a failure not retried within `RETRY_MS`. Never read a credential.
@@ -1454,7 +1484,7 @@
   that started a conversation keeps its records (Claude's `places.json`) and
   issues a token (`POST /host/place`); the host keeps only token → issuing
   module + project id (`door_tokens`) and asks the module every time
-  (`RECORDED_PLACE_PATH`, `server/placeRoutes.ts`). An MCP session with no token
+  (`RECORDED_PLACE_PATH`, `server/agents/placeRoutes.ts`). An MCP session with no token
   is recorded by the host (`door_sessions`) only by `set_my_place` or the
   person's press on the Inbox ask. Never add a third place that keeps a place.
 - The token travels as `?kehikot-place=` on every Kehikot door URL, in a 0600
@@ -1465,13 +1495,13 @@
   work there — `modulesOn`). It is what a session is told of its kehikko at its
   start and, asked again with the same token, how the module hears that the
   kehikko changed. Additive: a module that does not read it gets the doors as before.
-- `server/mcp.ts` answers from `door.here` when there is one; a tool that used
+- `server/mcp/mcp.ts` answers from `door.here` when there is one; a tool that used
   the person's view instead says so every time (`UNPLACED_LINE`). `my_place`
   with no record says so and how a record is made; what is on screen is said
   only as information, labelled NOT its place.
 - The person is NEVER asked which space a conversation is for. A connection
   with no readable record is settled on its first tool call (`settle` in
-  `server/placeRoutes.ts`, `settledPlace` in `server/doorPlaces.ts`): the
+  `server/agents/placeRoutes.ts`, `settledPlace` in `server/messages/doorPlaces.ts`): the
   token's project or the one on screen, its top-level space only when the project has
   exactly one, else the whole project. That answer says so and names
   `set_my_place`. A module that does not answer about its token is answered
@@ -1483,7 +1513,7 @@
 - A module offers skills in `declares.skills` (protocol 2.5.0) and serves each
   SKILL.md at `skillPath(name)`. The PERSON installs, updates or removes them
   in the Skills window (`src/canvas/Skills.tsx`, a "Skills…" row in the Container
-  menu beside Tools); `server/skills.ts` does the work into
+  menu beside Tools); `server/agents/skills.ts` does the work into
   `claudeSkillsDir()` (`~/.claude/skills`, beside `CLAUDE_CONFIG`).
 - `syncSkill` is the one writer, and holds every rule: never overwrite or
   remove an edited install (`MARKER` sha256), never take a name that is not
@@ -1493,7 +1523,7 @@
   if the module's text changed. `POST /host/skills` is in `PAGE_ONLY`, and no
   MCP tool installs or removes a skill.
 - A module no longer registered takes its skills with it: the Settings sync
-  (`tidySkills` in `server/agentSync.ts`) removes, through `syncSkill`, each
+  (`tidySkills` in `server/agents/agentSync.ts`) removes, through `syncSkill`, each
   untouched install whose marker names it — whatever the settings say — and
   leaves an edited one, said once (`skill_left`). Nothing is tidied when the
   registry folder could not be read (`unreadable`), and a registration file the
@@ -1506,8 +1536,8 @@
 
 - The host offers skills of its own, beside the modules': each is
   `skills/<name>/SKILL.md` in this repository, imported as text, listed in
-  `OWN_SKILLS` (`src/host/skills.ts`) and served at `skillPath(name)` on this
-  host's origin (`server/ownSkills.ts`). The first is `/kehikot-module`, which
+  `OWN_SKILLS` (`src/shared/skills.ts`) and served at `skillPath(name)` on this
+  host's origin (`server/agents/ownSkills.ts`). The first is `/kehikot-module`, which
   builds a module with the person from the guide in the protocol repository
   (`docs/building-a-module.md`) and `Jalez/kehikko-module-template`.
 - They are the host's row in the Settings sync (`seenOf`, under `HOST_ID`) and
@@ -1531,7 +1561,7 @@
 ## Settings: one window, grouped by scope
 
 - Every setting sits under the scope its effect applies to, which is where it is
-  stored (`SECTION_SCOPE`, `SettingsScope` in `src/host/agentSettings.ts`):
+  stored (`SECTION_SCOPE`, `SettingsScope` in `src/shared/agentSettings.ts`):
   This computer (machine directory, `frame.sqlite`), Project "<name>" (its
   `.kehikot/`, or rows keyed by its id), Kehikko "<name>" (rows keyed by its
   key, its skills folder), and Modules › <name> (the module's own settings
@@ -1582,7 +1612,7 @@
   measurements, `canvas/useCalmSwitch.ts` drives it, and
   `dev/calm-switch.drive.mjs` measures it in a browser (visible moves per
   painted frame; zero after the switch is shown, on a revisit).
-- Change the open kehikko through `setOpenId` in `App.tsx`, never the raw
+- Change the open kehikko through `setOpenId` in `src/app/usePageState.ts`, never the raw
   `setOpenIdNow`: it keeps a still copy of the kehikko being left on screen
   while the next is drawn out of sight. The raw setter is only for inside a
   state updater.
@@ -1593,7 +1623,7 @@
 
 ## A module's jump into another project (protocol 2.28.0)
 
-- `view.goto { project, show }`: every rule is `src/host/navigate.ts` (`planJump`; its table is
+- `view.goto { project, show }`: every rule is `src/shared/navigate.ts` (`planJump`; its table is
   `test/navigate.test.ts`); `App.tsx` carries it out with `onProject` (the person's own switch, the
   calm switch) and then the in-project goto (`gotoHere`) once that project's epics are read
   (`jumping`, `goElsewhere`'s rule). The answer waits for the arrival, at most `ARRIVAL_WAIT_MS`.
@@ -1604,7 +1634,7 @@
   focused, and never within `AGENT_PRESS_HOLD_MS` of an agent's press handed to that module
   (`agentPressedAt`, noted in `orderedRef` before the press is sent). An agent switches project
   only through the door's `jump`, which the person asked for and which is marked with Go back
-  (`src/host/jump.ts`); do not let `press_item` around that.
+  (`src/shared/jump.ts`); do not let `press_item` around that.
 - `context.show` goes only to the containers on the kehikko the move ended on whose manifests say
   `shows` the subject (`showReceivers`, through `contextsFor`). In memory by kehikko id, like an
   address; never stored. The host names no module.
@@ -1614,9 +1644,9 @@
 ## The record of traffic (protocol 2.20.0)
 
 - ONE record of the calls this host makes and receives, the calls modules note
-  and the connections it sees on their processes: `server/traffic.ts`
+  and the connections it sees on their processes: `server/base/traffic.ts`
   (`TrafficRecord`, the last `LIMITS.TRAFFIC_KEPT` rows, in memory only — never
-  in a project, never on disk) and `server/trafficProcesses.ts` (the sampler).
+  in a project, never on disk) and `server/base/trafficProcesses.ts` (the sampler).
   Read by `traffic.read`, held to `traffic:read` like every method, for the
   Monitor and no other module; `traffic.note` (`traffic:report`) files a
   module's own calls under it, sanitized again (`takeNotes`).
@@ -1649,7 +1679,7 @@
 
 ## Kehikot's share of the person's GitHub limit
 
-- Every `gh` run goes through `account.run` (`server/githubAccount.ts`), never
+- Every `gh` run goes through `account.run` (`server/git/githubAccount.ts`), never
   `spawnRunner` directly: the trackers, the gateway's `gh`, feedback, proposals,
   My modules. A new caller of `gh` takes `account.run`. Only github.com is
   budgeted; GitLab's limit is only reported (`RateLimit-*` headers of `glab api`
@@ -1678,7 +1708,7 @@
 
 ## Asking once (fewer repeated calls)
 
-- A sweep reads each module's kept manifest (`ManifestCache`, `server/manifests.ts`):
+- A sweep reads each module's kept manifest (`ManifestCache`, `server/modules/manifests.ts`):
   kept `MANIFEST_FRESH_MS` for a module that answered, `UNANSWERED_MS` (1.5 s) for one
   that did not. A module the host started is asked by its start wait alone
   (`manifests.wait`, from `untilAnswered`): every read meanwhile is what the wait last
@@ -1719,8 +1749,8 @@
 
 - A module that installs skills itself (`declares.agentSessions.installsSkills`, protocol 2.23.0:
   Codex) declares skills written for ITS agent. None is installed or updated in
-  `~/.claude/skills` — not by a press (`agentRefusal` in `server/skills.ts`), not by the Settings
-  sync (`skillsFor` in `server/agentSync.ts`, which removes an untouched one an older host put
+  `~/.claude/skills` — not by a press (`agentRefusal` in `server/agents/skills.ts`), not by the Settings
+  sync (`skillsFor` in `server/agents/agentSync.ts`, which removes an untouched one an older host put
   there). The Skills window and Settings say `agent` ("Kept by its module", `agentSays`).
 - Such a module is told, in the answer to `POST /host/place`, `everywhere`: the skills the Settings
   sync keeps installed for every conversation (`everywhereFor`: the host's own and each automatic
@@ -1731,12 +1761,12 @@
 
 ## Messages between agent sessions
 
-- ONE record (protocol 2.41.0, `agents:message`): `server/agentMessages.ts`, in
+- ONE record (protocol 2.41.0, `agents:message`): `server/messages/agentMessages.ts`, in
   `frame.sqlite` per project id, never in the project (a session is this
   machine's; a file in the repo would let a pulled branch speak as an agent).
   The host is the only writer; no module keeps a copy.
 - `messages.send` / `messages.read` come only from a module's server through
-  `/host/server-ask` (`server/messageRoutes.ts`): the token must be one that
+  `/host/server-ask` (`server/messages/messageRoutes.ts`): the token must be one that
   module issued, the project is the token's, the sender is stamped from the
   token's record. A page is declined (`answers.ts`).
 - Unread reach a session's notes only when its module posts `/host/place` with
@@ -1747,7 +1777,7 @@
   `my_place` says only where they go and how many are kept. Clearing is
   `POST /host/messages/clear`, in `PAGE_ONLY`.
 - "Messages to agents" is the person's switch per module AND per project
-  (`messages_muted` in `frame.sqlite`, `server/messageMutes.ts`; words and rules
+  (`messages_muted` in `frame.sqlite`, `server/messages/messageMutes.ts`; words and rules
   in `src/host/messagesUse.ts`). Off, `messageRoutes.ts` declines that module's
   OWN messages — `notify`, a page's `post`, `tell` — with `MUTED_SAYS`, keeps
   nothing and wakes nothing. It never touches `say` (the person's, `from.person`)
@@ -1773,7 +1803,7 @@
   `<label>.kehikot.localhost:<port>`, a program (agents' MCP doors, session
   configs) at `127.0.0.1:<port>/m/<id>/…`, a pinned version at
   `at--<tag>.<label>…` and `/m/<id>@<tag>/…`. Spelled once, in
-  `src/host/moduleAddress.ts`; forwarded by `server/moduleProxy.ts` only to the
+  `src/shared/moduleAddress.ts`; forwarded by `server/modules/moduleProxy.ts` only to the
   process that is the module (its manifest's id, and the start token this host
   handed it). Never hand-build one of these addresses elsewhere.
 - A door URL given to an agent goes through `agentDoorUrl` in `server/server.ts`.
@@ -1782,7 +1812,7 @@
 - `/m/…` is this host's own origin: it refuses a browser and sandboxes every
   answer. Keep both.
 - With the addresses on, a module whose installed protocol package reads
-  `PORT=0` as any free port (2.63.0, `server/anyPort.ts`) is started with
+  `PORT=0` as any free port (2.63.0, `server/base/anyPort.ts`) is started with
   `PORT=0` and found where it registers, as the process started with its token.
   Every other module keeps its port and the drift rules.
 - `KEHIKOT_MODULE_ADDRESSES=0` is the way out: every address is a module's own
@@ -1793,7 +1823,7 @@
 - A session that started before an update is told, once at its next prompt, what
   changed for it (protocol 2.61.0). The host hands it: each module's version and
   the "For agents" section of its `notes/<version>.md` files, read from the copy
-  it runs (`server/agentChanges.ts`, beside the modules in `POST /host/place`),
+  it runs (`server/agents/agentChanges.ts`, beside the modules in `POST /host/place`),
   and Kehikot's own as `host`, from `FOR_AGENTS.md`.
 - A host PR that changes what an agent session sees or may do (a tool on the
   kehikko door, a rule, a guard) adds a `## <next number>` section at the top of
@@ -1808,7 +1838,7 @@
   of the kehikko menu or `openKehikkoSettings(section, target, kehikko)`, heard by `AgentSettingsHost`.
   There is no rename form or skills item in the menu any more; both live in those pages.
 - Agent modules are the ones whose manifest declares `declares.agentSessions` (`runsAgents`); never by id.
-- The primary agent is kept in `frame.sqlite` per project id and kehikko key (`server/kehikkoSettings.ts`),
+- The primary agent is kept in `frame.sqlite` per project id and kehikko key (`server/projects/kehikkoSettings.ts`),
   written only by `POST /host/kehikko-settings` (`PAGE_ONLY`). No MCP tool reads or changes it.
 - It decides one thing: news to a PLACE (`messages.tell`, the host's tracker news) is handed only to the
   primary's sessions on that kehikko (`takesNews` in `AgentMessages.handTells`). Messages to a session, a
@@ -1817,22 +1847,22 @@
 
 ## Adopting a tracker item
 
-- `server/adoption.ts`. No call of the page waits on a module longer than a few
-  seconds (`ADOPTION_LIMITS`): the finders are asked in parallel, each held to
-  `findMs`, once per item for `freshMs`, and a read answers after `waitMs` with
-  what came in (`finding: true`, the dialog reads again). A module's page gives
+- `server/agents/adoption.ts`. No call of the page waits on a module longer than a few
+  seconds: opening the dialog asks no finder; `adopt` asks them in parallel, each
+  held to `findMs`, once per item for `freshMs` (`ADOPTION_LIMITS`). A module's page gives
   up after 12 s and the server closes an unanswered GET after 30 s, and the page
   then said only "Kehikot did not answer".
-- `POST /host/inbox/task` answers at once (`beginTask`); the start runs in the
-  background and the page reads `GET /host/inbox/task` until it started or
-  failed. Every failure names the agent and says why, in words. Never put a
-  module round trip back on the path of a page's call.
+- `POST /host/inbox/task` is one call (`startTask`) to the agent module, held to
+  `AGENT_START_MS` (`server/agents/agentSession.ts`, under the page's own wait):
+  no finder is asked and nothing runs in the background. Every failure names the
+  agent and says why, in words. Never add another module round trip to the path
+  of a page's call.
 
 ## A kehikko from another project
 
 - The New kehikko dialog's "From another project" and the door's `create_kehikko`
-  with `from` share ONE writer: `copyKehikko` in `server/fromProject.ts`. The
-  rules (what is copied, what is not) are `src/host/fromProject.ts`; change them
+  with `from` share ONE writer: `copyKehikko` in `server/projects/fromProject.ts`. The
+  rules (what is copied, what is not) are `src/shared/fromProject.ts`; change them
   there and in `test/from-project.test.ts`, never in a caller.
 - The arrangement always comes; General (connection choices), Skills and Primary
   agent are checkboxes, all on by default. Never copy a container's
