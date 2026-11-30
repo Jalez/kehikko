@@ -24,6 +24,9 @@ import { canvasDesk } from './projects/canvasRoutes.ts'
 import { kehikkoDesk } from './projects/kehikkoRoutes.ts'
 import { projectDesk } from './projects/projectRoutes.ts'
 import { spaceDesk } from './projects/spaceRoutes.ts'
+import { checkoutDesk } from './trackers/checkouts.ts'
+import { Worktrees } from './git/worktrees.ts'
+import { workOf } from './notices/workFacts.ts'
 import { ModuleStates } from './supervisor/state.ts'
 import { Processes } from './supervisor/processes.ts'
 import { moduleUpdates } from './supervisor/moduleUpdate.ts'
@@ -67,6 +70,7 @@ import { AcceptedTasks, callModule, reportSaid } from './agents/agentSession.ts'
 import { HOLD_CHECK_MS, HOLD_LOOK_MS, overSaid, RestartEnv, RestartHold, takeRestartReason, writeRestartReason, type RestartWhy } from './modules/restartHold.ts'
 import { holderLook } from './modules/restartHolder.ts'
 import { keptScope } from '../src/shared/scope.ts'
+import { keyOf } from '../src/shared/spaces.ts'
 import { ManifestCache } from './modules/manifests.ts'
 import { answered, gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv, start, startable as startableAsIs, type Startable } from './modules/launch.ts'
 import { own as ownAddress, refusal } from './guard.ts'
@@ -3030,6 +3034,24 @@ const canvasRoutes = canvasDesk({ db, official })
 const kehikkoRoutes = kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer })
 const projectRoutes = projectDesk({ db, wakes, trackers, followMoved, watchOpenProjects })
 const spaceRoutes = spaceDesk({ db, wakes, listEpics, epicWritten, partsEdited, spacesEdited })
+/* Which git checkouts each space has: read each time, kept nowhere. `trackers/checkouts.ts`. */
+const workingIn = workOf({
+  db,
+  projectOf: (project) => {
+    const at = projectById(db, project)
+    return at?.uid && !at.missing ? { uid: at.uid, path: at.path } : null
+  },
+  asksOf: (module) => callers.has(module) && noticeBoard.saysBoard(module),
+  originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
+  now: Date.now,
+})
+const checkoutRoutes = checkoutDesk({
+  db,
+  worktrees: new Worktrees(),
+  trackers,
+  run: spawnRunner,
+  sessions: async (project) => (await workingIn(project)).map((one) => ({ ...one, space: one.space && keyOf(one.space) })),
+})
 const moduleRoutes = moduleDesk({
   startup,
   sweep,
@@ -3160,6 +3182,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* How many messages between agent sessions a project keeps (protocol 2.41.0), for my_place. Never their words. */
     messages: agentMessages,
     trackers,
+    checkouts: (project) => checkoutRoutes.of(project),
     versions: {
       list: (module, kehikko) => pins.list(module, kehikko, true),
       pin: (kehikko, module, version) => pins.pin(kehikko, module, version),
@@ -3347,6 +3370,10 @@ async function answerRequest(request: Request): Promise<Response> {
     /* One project's epics, spaces and parts, and the marks on its refs. `spaceRoutes.ts`. */
     const spaceAnswer = await spaceRoutes.route(request, url)
     if (spaceAnswer) return spaceAnswer
+
+    /* Which git checkouts each space has. `trackers/checkouts.ts`. */
+    const checkoutsAnswer = await checkoutRoutes.route(request, url)
+    if (checkoutsAnswer) return checkoutsAnswer
 
     /* A project's tracker reading, its sources, and Refresh all. `trackerRoutes.ts`. */
     const trackersAnswer = await trackerRoutes.route(request, url)

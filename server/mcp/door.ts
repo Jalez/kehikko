@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import type { FooterItem, HeaderItem, SharedAddress, SharedLocation } from 'kehikot-module-protocol'
 
+import type { Checkouts } from '../../src/shared/checkouts.ts'
 import type { ConnectionModule } from '../../src/shared/connections.ts'
 import type { Pressed, Pressing } from '../../src/shared/header.ts'
 import type { SettingsAnswer, SettingsListed } from '../../src/shared/moduleSettings.ts'
@@ -230,6 +231,8 @@ export interface Door {
     list(): Promise<readonly SettingsListed[]>
     read(module: string, project: string | null): Promise<SettingsAnswer>
   }
+  /** A project's git checkouts by space, for `my_place`: worked out when asked, null where there is no repository. */
+  checkouts?(project: Project): Promise<Checkouts | null>
   /** The shared tracker reading, for `read_tracker`. Absent, the tool says so. */
   trackers?: AgentTrackers
   /** A module's versions and a container's pin, for `module_versions` and `pin_version`. See `pins.ts`. */

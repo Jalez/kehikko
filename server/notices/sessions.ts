@@ -214,7 +214,7 @@ export class Sessions {
   }
 
   /** The sessions of a project whose modules say they run now, one each. */
-  #running(project: number): SessionAt[] {
+  running(project: number): SessionAt[] {
     const out = new Map<string, Known>()
     for (const token of this.#known.keys()) {
       const known = this.#now(token)
@@ -229,12 +229,12 @@ export class Sessions {
   overlaps(project: number, you: { module: string; session: string; token: string | null; place: NoticeReader['place'] }): Overlap[] {
     const facts = this.#now(you.token)?.facts ?? null
     const at: SessionAt = { module: you.module, session: you.session, place: you.place, facts: facts ? this.#spelledFacts(project, facts) : null }
-    return overlapsOf(at, this.#running(project), { baseBranch: this.deps.baseBranch(project) })
+    return overlapsOf(at, this.running(project), { baseBranch: this.deps.baseBranch(project) })
   }
 
   /** Every pair of sessions that share something in a project, once each, seen from outside. */
   pairs(project: number): InboxOverlap[] {
-    const running = this.#running(project)
+    const running = this.running(project)
     const base = running.length > 1 ? this.deps.baseBranch(project) : null
     const out: InboxOverlap[] = []
     for (const [i, one] of running.entries()) {
