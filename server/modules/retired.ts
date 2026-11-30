@@ -1,5 +1,6 @@
 import type { ActivityItem } from 'kehikot-module-protocol'
 
+import { isAnswered, isOpen } from '../../src/shared/inbox.ts'
 import type { Inbox } from '../inbox/inbox.ts'
 import type { Retired } from './official.ts'
 import type { UninstallOutcome } from './uninstall.ts'
@@ -15,7 +16,9 @@ import type { UninstallOutcome } from './uninstall.ts'
  * And ONE Inbox item says it (`retiredOffer`): "Atlas, Notifications and Tests are retired and still
  * installed. Uninstall them?", with one press to uninstall them all — each fully, as Uninstall does
  * (`uninstall.ts`), project data kept. Asked on start and when the list or the registry changes; "Not
- * now" holds until the app starts again. Nothing is ever removed without that press.
+ * now" holds until the app starts again. Nothing is ever removed without that press. Where the item stands is
+ * read from the Inbox, never remembered: one an earlier run put in a project follows the same words, is
+ * asked afresh when it was answered and modules are still there, and closes with the rest.
  *
  * The host names no module here; every id and word arrives from the list or the registry.
  */
@@ -80,12 +83,12 @@ export function retiredItem(names: readonly string[]): ActivityItem {
 }
 
 export interface RetiredOfferDeps {
-  inbox: Pick<Inbox, 'report'>
+  inbox: Pick<Inbox, 'report' | 'entry' | 'openIn'>
   /** The projects to speak in (the open ones, else the first). */
   where(): number[]
   changed(project: number, rev: number): void
-  /** The retired modules registered here now. */
-  still(): Promise<{ id: string; name: string }[]>
+  /** The retired modules registered here now; null while what is registered is not known. */
+  still(): Promise<{ id: string; name: string }[] | null>
   /** One full Uninstall, project data kept. */
   uninstall(id: string): Promise<UninstallOutcome>
   /** One line in the Inbox, said where the person is. */
@@ -93,36 +96,46 @@ export interface RetiredOfferDeps {
 }
 
 /** The offer: put up, taken down, and answered. */
-export function retiredOffer(deps: RetiredOfferDeps) {
-  const holding = new Set<number>()
+export function retiredOffer(deps: RetiredOfferDeps, clock: () => number = Date.now) {
   let declined = false
-  let said = ''
+
+  function list(project: number, items: ActivityItem[]): void {
+    const out = deps.inbox.report(project, RETIRED_INBOX_MODULE, BY.name, items)
+    deps.changed(project, out.rev)
+  }
+
+  /** The item in one project: as it should read, unless it already does. */
+  function raise(project: number, item: ActivityItem): void {
+    const was = deps.inbox.entry(project, RETIRED_INBOX_MODULE, RETIRED_ITEM)
+    const answered = was !== null && isAnswered(was)
+    if (was && isOpen(was) && was.label === item.label && !answered) return
+    /* Answered, and modules are still there: a new question, so it can be pressed. */
+    list(project, [answered ? { ...item, since: clock() } : item])
+  }
 
   function put(names: readonly string[]): void {
-    const items = names.length && !declined ? [retiredItem(names)] : []
-    const text = items.length ? retiredWords(names).label : ''
-    const now = deps.where()
-    if (text === said && now.every((project) => holding.has(project) === items.length > 0)) return
-    said = text
-    for (const project of new Set([...holding, ...now])) {
-      const out = deps.inbox.report(project, RETIRED_INBOX_MODULE, BY.name, items)
-      deps.changed(project, out.rev)
+    const held = deps.inbox.openIn(RETIRED_INBOX_MODULE, RETIRED_ITEM)
+    if (names.length === 0 || declined) {
+      for (const project of held) list(project, [])
+      return
     }
-    holding.clear()
-    if (items.length) for (const project of now) holding.add(project)
+    const item = retiredItem(names)
+    for (const project of new Set([...held, ...deps.where()])) raise(project, item)
   }
 
   /** Look again: on start, and whenever the list or the registry changes. */
   async function offer(): Promise<void> {
-    put((await deps.still()).map((one) => one.name))
+    const still = await deps.still()
+    if (still) put(still.map((one) => one.name))
   }
 
   /** The person's press on one of the item's choices. */
   async function answer(text: string): Promise<{ ok: true; said: string } | { ok: false; why: string }> {
     const still = await deps.still()
+    if (!still) return { ok: false, why: 'Which modules are installed is not known yet. Press again in a moment.' }
     const words = retiredWords(still.map((one) => one.name))
-    if (text === words.no) {
-      declined = true
+    if (text === words.no) declined = true
+    if (text === words.no || still.length === 0) {
       put([])
       return { ok: true, said: '' }
     }

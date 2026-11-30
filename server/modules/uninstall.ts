@@ -236,7 +236,8 @@ export function forgetModule(db: Database, id: string): number {
 
 export function ensureUninstalled(db: Database): void {
   db.exec(`
-    -- A module uninstalled on this computer, by name, so its containers say "Module removed" with Reinstall.
+    -- A module uninstalled on this computer, by name, so its containers say "Module removed" with Reinstall,
+    -- and a start does not register it again from before the rename (formerName.ts).
     create table if not exists uninstalled_modules (
       id   text primary key,
       name text not null,
