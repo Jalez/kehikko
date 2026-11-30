@@ -64,6 +64,12 @@ export interface ServerAskDeps {
    */
   messages?(module: string, method: string, params: unknown, root?: string | null): Promise<MessageAsked>
   /**
+   * `notices.post` and `notices.end` (protocol 2.114.0), the module's own in the project the question
+   * names, and `notices.read` for the session its token names, whose project is the token's
+   * (`server/notices/noticeRoutes.ts`). Absent: refused.
+   */
+  notices?(module: string, method: string, params: unknown, root?: string | null): Promise<MessageAsked>
+  /**
    * `sessions.placeOf` (protocol 2.85.0): the place the session with this id is filed under in the
    * project at `root`, from the records the door reads (`placeOfSession` in `placeRoutes.ts`). Absent:
    * answered with no place.
@@ -191,6 +197,16 @@ export function serverAskDesk(deps: ServerAskDeps) {
       const root = deps.projectAt(project ?? '')
       if (!root) return refused('project', SERVER_ASK_SAYS.project)
       const said = await deps.messages(module, method, params, root)
+      if (said.ok) return reply({ ok: true, data: said.data })
+      if ('refused' in said) return refused('project', said.error)
+      return reply({ ok: false, reason: 'failed', error: said.error.slice(0, LIMITS.REASON) })
+    }
+    /* Protocol 2.114.0: the project's notice board. `notices.read` names no project: the token does. */
+    if (method === 'notices.post' || method === 'notices.end' || method === 'notices.read') {
+      if (!deps.notices) return reply({ ok: false, reason: 'failed', error: 'This host keeps no notice board.' })
+      const root = method === 'notices.read' ? null : deps.projectAt(project ?? '')
+      if (!root && method !== 'notices.read') return refused('project', SERVER_ASK_SAYS.project)
+      const said = await deps.notices(module, method, params, root)
       if (said.ok) return reply({ ok: true, data: said.data })
       if ('refused' in said) return refused('project', said.error)
       return reply({ ok: false, reason: 'failed', error: said.error.slice(0, LIMITS.REASON) })

@@ -37,7 +37,7 @@ import { idOfFile } from './registrations.ts'
  *     history, the door tokens of its sessions, its sessions' read places, the doors and names
  *     remembered for it, and its development folder. What is NOT removed there, and why: the
  *     containers on kehikot (they live in projects and travel; they show "Module removed" with
- *     Reinstall), the messages its sessions sent (they are other sessions' conversations), and the
+ *     Reinstall), its notices (ended, but for those the person kept: `Notices.moduleGone`), the messages its sessions sent (they are other sessions' conversations), and the
  *     "left because you changed it" notes about skills (so that is not said again).
  *  6. **What the host itself made for it in the agent** — the tools entry and skills the agent setup
  *     installed (`deps.agentTidy`): the agent sync removes those for a module no longer registered,
@@ -217,7 +217,7 @@ function drop(db: Database, sql: string, ...values: (string | number)[]): number
  */
 export function forgetModule(db: Database, id: string): number {
   let count = 0
-  for (const table of ['module_state', 'container_state', 'inbox_muted', 'person_message_grants', 'messages_muted', 'door_tokens', 'agent_message_cursors', 'agent_message_once', 'agent_message_tells']) {
+  for (const table of ['module_state', 'container_state', 'inbox_muted', 'person_message_grants', 'messages_muted', 'door_tokens', 'agent_message_cursors', 'agent_message_once', 'agent_message_tells', 'notice_posts', 'notices_off']) {
     count += drop(db, `delete from ${table} where module = ?`, id)
   }
   count += drop(db, 'delete from known_modules where id = ?', id)

@@ -30,6 +30,7 @@ import {
   type Snapshot,
 } from '@/host/inboxClient.ts'
 import { unmuted } from '@/host/inboxUse.ts'
+import { NOTICES_MODULE } from '@/shared/noticeBoard.ts'
 import { MENTIONS_MODULE } from '@/shared/whatsNewMentions.ts'
 
 const NONE: readonly Entry[] = []
@@ -337,7 +338,8 @@ export function useInbox(options: {
               one,
               got.open.filter((entry) => {
                 if (open && entry.module !== MENTIONS_MODULE) return false
-                if (entry.state === 'working' || !isLive(entry)) return false
+                /* A notice proposed to be kept makes no sound and no toast, in any project (protocol 2.114.0). */
+                if (entry.state === 'working' || !isLive(entry) || entry.module === NOTICES_MODULE) return false
                 return !held.current.has(sameItem(one, entry))
               }),
             )

@@ -16,6 +16,7 @@ import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
 import { fetchLink, fetchLog } from '@/host/inboxClient.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
+import { fetchNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClient.ts'
 import { openModuleList } from '@/host/moduleList.ts'
 import { fetchOfficial, installOfficial } from '@/host/official.ts'
@@ -24,6 +25,7 @@ import type { Epics as HeldEpics, Project } from '@/shared/projects.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import type { SpaceActivity } from '@/host/spaceRecency.ts'
 import type { subjectOf, SubjectEdit } from '@/shared/subject.ts'
+import { NOTICES_MODULE } from '@/shared/noticeBoard.ts'
 import { TRACKER_NOTICES_MODULE, type NoticeLink } from '@/shared/trackerNotices.ts'
 import { openUpdates } from '@/host/updates.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
@@ -252,6 +254,8 @@ export function useInboxRecord({
         openWhatsNew(at ?? undefined)
         return
       }
+      /* A notice proposed to be kept is about no place: Keep and Decline are where it is drawn. */
+      if (entry.module === NOTICES_MODULE) return
       placeGo.go(entry, project)
     },
     [inbox, projectId, placeGo.go],
@@ -571,6 +575,13 @@ export function useInboxWiring({
     open: (entry, inProject) => goToEntry(entry, inProject ?? projectId),
     use: (module, on) => inbox.use(module, on),
     hasProject: (id) => projects.some((one) => one.id === id),
+    notices: {
+      read: (inProject) => fetchNotices(inProject ?? projectId ?? 0),
+      act: (params, inProject) => postNoticeAct(inProject ?? projectId ?? 0, params),
+      write: (params, inProject) => postNoticeWrite(inProject ?? projectId ?? 0, params),
+      reply: (params, inProject) => postNoticeReply(inProject ?? projectId ?? 0, params),
+      use: (params) => postNoticeUse(params),
+    },
     adopting: {
       afters: (inProject) => (inProject === undefined || inProject === projectId ? afters : (aftersElsewhere[inProject] ?? new Map())),
       /* The kehikko the person is on names the agent that would do the task: in this project only. */

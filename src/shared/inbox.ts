@@ -10,6 +10,7 @@ import {
 
 import { DAY, HOUR, MINUTE } from './relativeTime.ts'
 import { placeOpened, placeSplit, type Namer, type Where } from './activity.ts'
+import { NOTICES_MODULE } from './noticeBoard.ts'
 import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
 
 /**
@@ -85,7 +86,8 @@ export type Closing = 'listed' | 'silent' | 'unreported' | 'gone' | 'notice' | '
 
 /**
  * The host's own lists (`kehikko`), the tracker notices
- * (`kehikko.trackers`), the settings lines (`kehikko.settings`), the mentions
+ * (`kehikko.trackers`), the notices somebody proposes to keep (`kehikko.notices`),
+ * the settings lines (`kehikko.settings`), the mentions
  * in What's new (`kehikko.whatsnew`). No container
  * stands for them and no page sends them: they are never closed for a module
  * that is not on the kehikko, not answering, or not registered.
@@ -822,7 +824,7 @@ export function quietWords(entry: Pick<Entry, 'heard' | 'quiet'>, now: number): 
  * their name alone ("Tracker"), never "… says".
  */
 export const byLine = (entry: Pick<Entry, 'name' | 'module'>): string =>
-  entry.module === TRACKER_NOTICES_MODULE ? TRACKER_NOTICES_BY : `${entry.name || entry.module} says`
+  entry.module === TRACKER_NOTICES_MODULE ? TRACKER_NOTICES_BY : entry.module === NOTICES_MODULE ? entry.name || entry.module : `${entry.name || entry.module} says`
 
 /** Who says an entry, alone: the module's registered name, or the tracker notices'. No words added. */
 export const byName = (entry: Pick<Entry, 'name' | 'module'>, registered?: string | null): string =>
