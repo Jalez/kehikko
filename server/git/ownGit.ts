@@ -111,7 +111,6 @@ export const runOwnGit: OwnGit = async (folder, args, { ms = ASK_MS, input, conf
       timedOut = true
       child.kill()
       hard = setTimeout(() => (child.kill('SIGKILL'), done(null)), STOP_MS)
-      void child.exited.then(() => setTimeout(() => done(null), 100))
     }, ms)
   })
   const ran = await Promise.race([Promise.all([new Response(child.stdout).arrayBuffer(), new Response(child.stderr).text(), child.exited]), stopped])
