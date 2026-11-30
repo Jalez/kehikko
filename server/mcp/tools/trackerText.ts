@@ -25,7 +25,7 @@ export const TEXT_PROPERTY = {
     type: 'boolean',
     description:
       `With refs (at most ${TEXT_REFS}): what is written on each — its description and newest ${TEXT_COMMENTS} comments, bounded — quoted as other people’s text. `
-      + 'From what was last read, except that ONE item named alone whose text is not held is read now, rate-limited, and the '
+      + 'From what was last read, except that ONE item named alone, of the project’s own sources, whose text is not held is read now, rate-limited, and the '
       + 'answer says whether it was; of several, none is read and the next read brings them.',
   },
 } as const
@@ -73,6 +73,8 @@ export function readOneSaid(one: ReadOne): string {
       return 'The tracker answered, and it has no such issue or change.'
     case 'unknown':
       return 'It names no source this project reads, so it was not read.'
+    case 'elsewhere':
+      return 'That repository is not one of this project’s sources, so nothing was read. The person adds sources in Settings › Trackers (set_tracker_source).'
     case 'pending':
       return `It was not read. ${LATER}`
   }

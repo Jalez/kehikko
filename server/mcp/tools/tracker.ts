@@ -10,7 +10,7 @@ import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
 import { missingSaid } from '../words.ts'
 import { askedNew, NEW_PROPERTIES, readNew } from './trackerNew.ts'
-import { readText, TEXT_PROPERTY, TEXT_REFS } from './trackerText.ts'
+import { readOneSaid, readText, TEXT_PROPERTY, TEXT_REFS } from './trackerText.ts'
 
 export const readTracker = kehikkoTool({
   name: 'read_tracker',
@@ -193,6 +193,8 @@ async function readTrackerAt(
   if (readNow && !projectById(door.db, project.id)) {
     return { text: `${project.name} is no longer on the project list, so there is no tracker reading for it.`, failed: true }
   }
+  /* Refused before the reading is asked: a ref it is asked is kept, and the next scheduled read would read it. */
+  if (readNow?.outcome === 'elsewhere') return { text: `${refreshed}${readOneSaid(readNow)}`, failed: true }
   const reading = door.trackers.get(project.path, scope, text ? 'detail' : 'summary', 'agent')
   if ('refused' in reading) return { text: reading.refused, failed: true }
   if (asksNew) return readNew(asksNew, door, project, reading, refreshed, now)

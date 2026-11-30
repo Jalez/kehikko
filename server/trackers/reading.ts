@@ -153,10 +153,10 @@ type Looked = { ok: true; landed: Promise<unknown> } | { ok: false; why: 'off' |
  * What came of an agent asking the text of one item (`readOne`): held already, read now, still being
  * read, not read for a limit (`recent`: this ref, less than a minute ago; `cap`: every project's ten a
  * minute; `tried`: at this version, and it did not come), off, its source failing (`why`), nothing the
- * tracker has, or no source this project reads.
+ * tracker has, no source to look it up in, or a repository that is none of the project's (`elsewhere`).
  */
 export interface ReadOne {
-  outcome: 'held' | 'read' | 'slow' | 'recent' | 'cap' | 'tried' | 'off' | 'failed' | 'gone' | 'unknown' | 'pending'
+  outcome: 'held' | 'read' | 'slow' | 'recent' | 'cap' | 'tried' | 'off' | 'failed' | 'gone' | 'unknown' | 'elsewhere' | 'pending'
   why?: string
 }
 /** How long a project counts as looked at after its last question, for the schedule. */
@@ -857,11 +857,22 @@ export class Trackers {
    * stands, and an item whose text it does not hold is read now through `#look`, with its limits and
    * on its sources, waited for at most `waitMs`. The answer is what came of it; what was read is then
    * in `get`. Two agents asking for one item at once wait for one read.
+   *
+   * Only an item of the project's own sources: its remotes and what its file adds, an owner-wide
+   * source's repositories included, nothing turned off. Not a repository that is read merely because
+   * a ref names it (`sourcesOf`'s `namedRefs`): an agent's question is such a ref, and would make any
+   * repository the login can see one. Such an item is refused, kept nowhere, and not read.
    */
   async readOne(root: string, ref: string, waitMs: number = READ_ONE_MS): Promise<ReadOne> {
+    if (this.#heldRow(root, ref)?.detail) return { outcome: 'held' }
+    const config = readConfig(root)
+    const own = sourcesOf(config.ok ? config.config : { version: 1, sources: [], remotes: true, every: EVERY_DEFAULT }, await remotesOf(root, this.#run))
+    /* Forgotten while its remotes, or its item, were read: asking the reading now would hold the project anew. */
+    if (!this.#held.has(root)) return { outcome: 'unknown' }
+    const name = readTrackerRef(ref)
+    if (name?.repo && !refAt(own, ref)) return { outcome: 'elsewhere' }
     const before = this.#answer(root, { refs: [ref] }, 'detail')
     if ('refused' in before) return { outcome: 'unknown' }
-    if (before.reading.rows[0]?.detail) return { outcome: 'held' }
     if (!before.look) return this.#unread(root, ref, before.reading)
     const looked = this.#look(root, before.look.ref, before.look.tried)
     if (!looked.ok) return looked.why === 'off' ? { outcome: 'off', why: MODE_REFUSED.off } : { outcome: looked.why }
@@ -871,12 +882,19 @@ export class Trackers {
       new Promise<false>((done) => (timer = setTimeout(() => done(false), waitMs))),
     ])
     clearTimeout(timer)
-    /* Forgotten while it was read: asking the reading now would hold the project anew. */
     if (!this.#held.has(root)) return { outcome: 'unknown' }
     const after = this.#answer(root, { refs: [ref] }, 'detail')
     if ('refused' in after) return { outcome: 'unknown' }
     if (after.reading.rows[0]?.detail) return { outcome: 'read' }
     return landed ? this.#unread(root, ref, after.reading) : { outcome: 'slow' }
+  }
+
+  /** The row held for a ref, whichever of its spellings; asking keeps nothing. */
+  #heldRow(root: string, ref: string): TrackerRow | undefined {
+    const held = this.#of(root)
+    const name = readTrackerRef(ref)
+    const at = refAt(this.#sourcesFor(held), ref)?.at
+    return name && at ? this.#find(new Map(held.stored.rows.map((row) => [rowIdentity(row), row])), at, name.kind, name.number) : undefined
   }
 
   /** Why the one item a reading was asked for has no text in it, when nothing more is being read for it. */

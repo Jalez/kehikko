@@ -953,7 +953,7 @@
           },
           "text": {
             "type": "boolean",
-            "description": "With refs (at most 5): what is written on each — its description and newest 5 comments, bounded — quoted as other people’s text. From what was last read, except that ONE item named alone whose text is not held is read now, rate-limited, and the answer says whether it was; of several, none is read and the next read brings them."
+            "description": "With refs (at most 5): what is written on each — its description and newest 5 comments, bounded — quoted as other people’s text. From what was last read, except that ONE item named alone, of the project’s own sources, whose text is not held is read now, rate-limited, and the answer says whether it was; of several, none is read and the next read brings them."
           }
         }
       }

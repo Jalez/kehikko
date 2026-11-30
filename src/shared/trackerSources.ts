@@ -75,8 +75,8 @@ export function trackerModeOf(config: { reading?: TrackerMode | undefined; every
 /** The mode in words, after "The host …", for Settings and an agent. */
 export function trackerModeSaid(mode: TrackerMode, every: number): string {
   if (mode === 'off') return 'does not read the trackers at all; modules are shown what it last read'
-  if (mode === 'manual') return 'reads only when you press Refresh all, or when you open, or an agent asks the text of, an item it has not read yet'
-  return `reads every ${every} minutes while somebody is looking, when you press Refresh all, and an item you open, or an agent asks the text of, that needs it`
+  if (mode === 'manual') return 'reads only when you press Refresh all, or when you open, or an agent asks the text of, an item of these sources it has not read yet'
+  return `reads every ${every} minutes while somebody is looking, when you press Refresh all, and an item you open, or an agent asks the text of among these sources, that needs it`
 }
 
 /** Why a read was not made, in the sentence a module, an agent or the person is told. */

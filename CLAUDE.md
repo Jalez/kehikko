@@ -1350,7 +1350,10 @@
   whenever the reading moves; those limits are what keep that from looping.
   And the item an agent names alone: `read_tracker` with exactly ONE ref and `text: true`,
   only while the reading does not hold its text (`Trackers.readOne`, the person's decision,
-  2026-11-30): the same `#look`, the same limits and sources, no budget of its own, waited for
+  2026-11-30): the same `#look`, the same limits, no budget of its own, and only an item of the
+  project's OWN sources (remotes and the file, an `owner/prefix*`'s repositories, nothing turned
+  off; never a repository read merely because a ref names it: any other is refused, kept nowhere
+  and read by nothing), waited for
   at most `READ_ONE_MS`, and the answer says whether it was read, is still being read or was
   limited (`readOneSaid`). Several refs, a summary, an epic, the whole project and `new: true`
   never start a read. Never widen it to lists, epics, or an agent's second ref.

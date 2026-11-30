@@ -475,8 +475,66 @@ describe('text: true of one item alone', () => {
     expect(gh(t)).toEqual([])
     mode({ sources: [{ tracker: 'github', repo: 'acme/quiet', off: true }] })
     t.f.reset()
-    expect((await t.text({ refs: ['gh:acme/quiet#5'] })).text).toContain('It names no source this project reads')
+    const quiet = await t.text({ refs: ['gh:acme/quiet#5'] })
+    expect(quiet.failed).toBe(true)
+    expect(quiet.text).toContain('That repository is not one of this project’s sources, so nothing was read.')
     expect(gh(t)).toEqual([])
+  })
+
+  test('a repository that is none of the project’s sources is refused: nothing read, then or at the next scheduled read', async () => {
+    const t = await setUp()
+    const queries = () => t.f.asked.filter((argv) => argv.some((a) => a.includes('other') || a.includes('"else"')))
+    t.f.reset()
+    const said = await t.text({ refs: ['gh:other/else#11'] })
+    expect(said.failed).toBe(true)
+    expect(said.text).toContain('That repository is not one of this project’s sources, so nothing was read.')
+    expect(gh(t)).toEqual([])
+    t.later(15 * MIN)
+    await t.read()
+    expect(queries()).toEqual([])
+    /* Nor when a ref already named it, so the reading reads it and holds its row. */
+    t.trackers.get(folder, { refs: ['gh:other/else#11'] })
+    t.later(15 * MIN)
+    await t.read()
+    expect(t.trackers.rowsHeld(folder).some((r) => r.repo === 'other/else')).toBe(true)
+    t.f.reset()
+    expect((await t.text({ refs: ['gh:other/else#11'] })).text).toContain('not one of this project’s sources')
+    expect(gh(t)).toEqual([])
+    /* What is held already is answered: that reads nothing. */
+    t.trackers.get(folder, { refs: ['gh:other/else#11'] }, 'detail')
+    await new Promise((done) => setTimeout(done, 100))
+    t.f.reset()
+    expect((await t.text({ refs: ['gh:other/else#11'] })).text).toContain('> A body.')
+    expect(gh(t)).toEqual([])
+  })
+
+  test('a repository only an owner-wide source covers is the project’s; one beside its prefix is not', async () => {
+    const t = await setUp()
+    mode({ owners: [{ tracker: 'github', repo: 'team/app-*' }] })
+    const run = t.f.run
+    /* Several repositories in one query are answered under `r0`, as GitHub answers the aliases asked. */
+    t.f.run = async (argv, o) => {
+      const ran = await run(argv, o)
+      if (!argv.some((a) => a.includes('r0: repository('))) return ran
+      return { ...ran, out: JSON.stringify({ data: { r0: JSON.parse(ran.out).data.repository } }) }
+    }
+    t.f.reset()
+    const said = (await t.text({ refs: ['gh:Team/app-one#11'] })).text
+    expect(said).toStartWith('Read now')
+    expect(said).toContain('> A body.')
+    expect(t.f.asked.some((argv) => argv.includes('Team/app-one') || argv.includes('team/app-one'))).toBe(true)
+    t.f.reset()
+    expect((await t.text({ refs: ['gh:team/else#11'] })).text).toContain('not one of this project’s sources')
+    expect(gh(t)).toEqual([])
+    mode({ owners: [{ tracker: 'github', repo: 'team/app-*' }], sources: [{ tracker: 'github', repo: 'team/app-two', off: true }] })
+    expect((await t.text({ refs: ['gh:team/app-two#11'] })).text).toContain('not one of this project’s sources')
+    expect(gh(t)).toEqual([])
+  })
+
+  test('a source somebody added and does not list is the project’s too', async () => {
+    const t = await setUp()
+    mode({ sources: [{ tracker: 'github', repo: 'other/else', list: false }] })
+    expect((await t.text({ refs: ['gh:other/else#11'] })).text).toStartWith('Read now')
   })
 
   test('off reads nothing and says so; manual reads it, as it reads the item somebody opens', async () => {
@@ -524,8 +582,18 @@ describe('text: true of one item alone', () => {
       return run(argv, o)
     }
     const asked = t.trackers.readOne(folder, ref, 2000)
+    await new Promise((done) => setTimeout(done, 20))
     t.trackers.forget(folder)
     release()
     expect(await asked).toEqual({ outcome: 'unknown' })
+    /* Or while its remotes are asked: nothing is read then either. */
+    t.f.run = run
+    await t.trackers.refresh(folder, { project: true }, 'schedule')
+    t.later(2 * MIN)
+    t.f.reset()
+    const early = t.trackers.readOne(folder, open(t, 1).ref, 2000)
+    t.trackers.forget(folder)
+    expect(await early).toEqual({ outcome: 'unknown' })
+    expect(gh(t)).toEqual([])
   })
 })

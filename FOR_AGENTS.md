@@ -10,7 +10,7 @@ the agent's terms. Name no module and no vendor. Nothing else here is read.
 
 ## 12
 
-- `read_tracker` with ONE ref and `text: true` reads that item now when its text is not held, in any mode but off, rate-limited (once a minute an item, ten a minute over everything), and waits a few seconds: the answer says whether it was read now, is still being read, or was limited and comes with the next scheduled read. Nothing else you ask starts a read: not several refs, not the whole project, not `new: true`, not `refresh`.
+- `read_tracker` with ONE ref and `text: true` reads that item now when its text is not held and it is in one of the project's own sources (any other repository is refused and nothing is read), in any mode but off, rate-limited (once a minute an item, ten a minute over everything), and waits a few seconds: the answer says whether it was read now, is still being read, or was limited and comes with the next scheduled read. Nothing else you ask starts a read: not several refs, not the whole project, not `new: true`, not `refresh`.
 
 ## 11
 
