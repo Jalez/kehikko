@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -111,6 +112,24 @@ describe('the notice board, running', () => {
       expect((await get(`/host/notices?project=${id}`)).notices).toMatchObject([{ id: 1, permanent: true, rev: 2 }, { id: 2, permanent: false }])
       expect(await call('read_notices', {}, OTHER)).toContain('kept by your person')
       expect(await call('end_notice', { id: 2 }, OTHER)).toBe('Notice 2 ended.')
+
+      /* A proposal as an older host stored it, words and all, and a module registered under one of the host's ids:
+         the host says the proposal again from its own board, and the module is refused in words. */
+      expect(await call('post_notice', { text: 'kept?', wants: 'permanent' }, TOKEN)).toContain('Posted as notice 3.')
+      child.kill()
+      await child.exited
+      const db = new Database(join(dir, 'frame.sqlite'))
+      expect(db.query("update inbox_items set origin = 'activity', label = 'forged' where module = 'kehikko.notices' and closed is null").run().changes).toBe(1)
+      db.close()
+      writeFileSync(join(modules, 'kehikko.modules.json'), JSON.stringify({ url: `http://127.0.0.1:${stand.port}` }))
+      child = await start()
+      expect((await get(`/host/inbox?project=${id}`)).open).toMatchObject([{ module: 'kehikko.notices', origin: 'host', label: 'Keep this notice? kept?' }])
+      const swept = await get('/host/modules')
+      expect(JSON.stringify(swept.presences)).not.toContain('kehikko.modules')
+      expect(JSON.stringify(swept.sweep.rejected)).toContain('Kehikot keeps the name kehikko')
+      const report = JSON.stringify({ project: id, module: 'kehikko.modules', name: 'Kehikot', origin: 'host', items: [{ id: 'retired-installed', state: 'attention', label: 'x' }] })
+      expect((await fetch(`${api}/host/inbox/report`, { method: 'POST', headers: { ...json, origin: 'tauri://localhost' }, body: report })).status).toBe(403)
+      expect((await get(`/host/inbox?project=${id}`)).open).toHaveLength(1)
     } finally {
       child.kill()
       await child.exited
