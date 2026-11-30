@@ -16,6 +16,7 @@ import { MESSAGE_ROUTES } from './messages/messageRoutes.ts'
 import { MODULE_ROUTES } from './modules/moduleRoutes.ts'
 import { MINE_ROUTES } from './modules/myModules.ts'
 import { PERSON_ROUTES } from './settings/personRoutes.ts'
+import { NOTICE_ROUTES } from './notices/noticeRoutes.ts'
 import { VISIT_ROUTES } from './projects/pickerOrder.ts'
 import { PROJECT_ROUTES } from './projects/projectRoutes.ts'
 import { RESTART_MODULE_ROUTES } from './modules/restartModule.ts'
@@ -52,6 +53,7 @@ export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   MESSAGE_ROUTES,
   MINE_ROUTES,
   MODULE_ROUTES,
+  NOTICE_ROUTES,
   PERSON_ROUTES,
   PROJECT_ROUTES,
   RESTART_MODULE_ROUTES,

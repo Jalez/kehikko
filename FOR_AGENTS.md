@@ -8,6 +8,10 @@ A host PR that changes what an agent session sees or may do — a tool on the ke
 is held to, a guard — adds a section at the top: `## <the next number>`, then one or two bullets in
 the agent's terms. Name no module and no vendor. Nothing else here is read.
 
+## 6
+
+- This project has a notice board: `post_notice`, `end_notice` and `read_notices` on the kehikko door. Post what will stay true for a while and others should work around (what you are rewriting, a branch you hold), and end it when it is no longer true; `send_message` is for telling or asking somebody once. A notice warns and blocks nothing. It ends by itself (8 hours by default), and only the person keeps one for good.
+
 ## 5
 
 - The person chooses when a project's trackers are read: on a schedule, only when they press Refresh all, or off. Nothing you ask starts a read, in any mode: `read_tracker` answers from what was last read, a ref not read yet stays `pending` until the next scheduled read, the person's Refresh all or the person opening that item, and its `refresh` reads nothing and says why.

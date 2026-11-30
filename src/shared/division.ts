@@ -108,6 +108,11 @@ export const ANSWERED_BY_THE_SERVER = [
   'tasks.report',
   /* 2.110.0: a restart this host asked a work queue to hold may go, or was cancelled: the queue's server asks, through `/host/server-ask`. */
   'restart.release',
+  /* Protocol 2.114.0: a module's own notice on a project's board, ended, and the board for one of its sessions, from its
+     SERVER (`server/notices/noticeRoutes.ts`); `answer` declines them from a page. */
+  'notices.post',
+  'notices.end',
+  'notices.read',
 ] as const
 
 /**
@@ -227,6 +232,12 @@ export const ANSWERED_BY_THE_VIEW = [
   'inbox.adoptWith',
   'inbox.untrack',
   'inbox.undo',
+  /* Protocol 2.114.0: the project's notice board, read, and the person's acts on it, the same way. */
+  'inbox.notices',
+  'inbox.noticeAct',
+  'inbox.noticeWrite',
+  'inbox.noticeReply',
+  'inbox.noticeUse',
 ] as const
 
 /** Methods the protocol names that neither half has claimed. Should be empty. */

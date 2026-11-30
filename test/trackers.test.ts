@@ -314,6 +314,16 @@ describe('one reading per project', () => {
     expect(got.rows.map((r) => r.ref)).toEqual(['gh#41', 'gh:Jalez/kehikko#41'])
   })
 
+  test('which of some refs are done, however spelled, from what was read: no read is started, and a ref not read is not among them', async () => {
+    const adapter = fake(() => [ghRow(41, { state: 'closed' }), ghRow(42)])
+    const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => NOW })
+    expect(trackers.closedAmong(folder, ['gh#41', 'gh#42'])).toEqual([])
+    await settle()
+    expect(trackers.rowsHeld(folder)).toEqual([])
+    await trackers.refresh(folder, { refs: ['gh#41', 'gh#42'] }, 'press')
+    expect(trackers.closedAmong(folder, ['gh#41', 'gh:Jalez/kehikko#41', 'gh#42', 'gh#43', 'not a ref'])).toEqual(['gh#41', 'gh:Jalez/kehikko#41'])
+  })
+
   test('it is kept under .kehikot/host/, with an ignore line beside it', async () => {
     const trackers = new Trackers({ run: remotes, adapters: { github: fake(() => [ghRow(1)]) }, now: () => NOW })
     await trackers.refresh(folder, { project: true }, 'press')

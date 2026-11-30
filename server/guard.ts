@@ -130,6 +130,9 @@ export interface Refusal {
  *  - `/host/messages/say` — the person's own message through a module's page
  *    (protocol 2.50.0, `messageRoutes.ts`): stamped as the person's, so only
  *    this page relays it, and only for a press of theirs in the module's frame.
+ *  - `/host/notices/act`, `/write`, `/reply`, `/use` — the person's acts on a project's notice board
+ *    (protocol 2.114.0, `noticeRoutes.ts`): keeping what an agent posted, writing as the person, ending
+ *    another's, turning a module's notices off. An agent posts and reads at the door.
  *  - `/host/connections` — the person's switches of how a kehikko's modules
  *    affect each other (`src/shared/connections.ts`). An agent reads them in
  *    `read_canvas`; only the person changes them.

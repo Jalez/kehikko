@@ -244,7 +244,7 @@ describe('what agents read at the door', () => {
     for (const tool of tools) {
       /* About this machine, not a project: the storage overview and Kehikot's own logs. */
       /* Messages are the conversation's own project's: its key says which (protocol 2.95.0). */
-      if (['my_place', 'storage', 'read_logs', 'send_message', 'read_messages'].includes(tool.name)) continue
+      if (['my_place', 'storage', 'read_logs', 'send_message', 'read_messages', 'post_notice', 'end_notice', 'read_notices'].includes(tool.name)) continue
       expect(Object.keys(tool.inputSchema.properties ?? {}), tool.name).toContain('project')
     }
   })
