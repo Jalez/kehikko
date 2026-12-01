@@ -106,16 +106,30 @@ export class AutoUpdates {
   #queue: string[] = []
   #running = new Set<string>()
   #draining: Promise<void> | null = null
+  /** How many updates ended here, and which of them each copy's last one was (`mark`). */
+  #ends = 0
+  #endOf = new Map<string, number>()
 
   constructor(deps: AutoUpdatesDeps) {
     this.#deps = deps
     this.#now = deps.now ?? Date.now
   }
 
-  /** A check read these copies: decide each, and take what may be taken now. */
-  found(readings: readonly Reading[]): Promise<void> {
+  /** Where this is before a check reads the copies: what `found` is given with what it read. */
+  mark(): number {
+    return this.#ends
+  }
+
+  /**
+   * A check read these copies: decide each, and take what may be taken now. A copy its update had in hand
+   * while it was read, or that was updated since the check began (`mark`), is left as that update left it:
+   * half of an update read as a whole one, the copy moved and its module not up yet, took away what was
+   * said of the failure that followed.
+   */
+  found(readings: readonly Reading[], since = this.mark()): Promise<void> {
     for (const reading of readings) {
       if ('error' in reading) continue
+      if (this.#running.has(reading.id) || (this.#endOf.get(reading.id) ?? 0) > since) continue
       this.#readings.set(reading.id, reading)
       this.#decide(reading.id, true)
     }
@@ -245,6 +259,7 @@ export class AutoUpdates {
           await this.#one(id)
         } finally {
           this.#running.delete(id)
+          this.#endOf.set(id, (this.#ends += 1))
         }
       }
     }
