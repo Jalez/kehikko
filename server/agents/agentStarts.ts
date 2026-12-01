@@ -19,7 +19,17 @@ import { STARTING_MOST_MS } from './adoptTasks.ts'
  * Because it is kept, a restart forgets neither the limits on what conversations start nor the start a
  * module's report (`tasks.report`) is about, and a conversation that was started stays known as one:
  * by the id its module reported, by the handle it was accepted under, and, once either was seen with a
- * place token, by that token (`bound`) — a conversation carried on under a new id keeps its token.
+ * place token, by that token (`bound`) — a conversation carried on under a new id keeps its token. Every id
+ * and token it was seen with is kept (`agent_start_names`), so it stays known by whichever it goes on under.
+ *
+ * ## Never a no for one that was
+ *
+ * A start may be a conversation nothing here names: its module has not said which yet, or reported a start
+ * as failed whose program runs on (it waits for the person at a question of its own, or was only slow), or
+ * the conversation has another id by the time it is heard of. Until it is known by a token, a conversation
+ * whose token was issued while that start may have been given one is in doubt (`inDoubt`), and starts none.
+ * When that was is said by the ORDER of the tokens (`tokens_at` at the start, `tokens_said` when its module
+ * said what became of it), not by the clock alone, which may be set back between any two of them.
  */
 
 export type StartOutcome = 'starting' | 'accepted' | 'started' | 'failed' | 'unknown'
@@ -47,6 +57,13 @@ export interface StartRow {
 }
 
 export type StartAsk = Pick<StartRow, 'project' | 'module' | 'asker' | 'agent' | 'title' | 'place' | 'folder'> & { brief: string }
+
+/** A conversation as its module's record names it, with the place token it was asked by. */
+export interface Seen {
+  module: string
+  conversation: string
+  token: string
+}
 
 /** Why a conversation's start is refused: the words it is told. */
 export type Refused = { ok: false; why: string }
@@ -101,8 +118,31 @@ export function ensureAgentStarts(db: Database): void {
     );
     create index if not exists agent_starts_project on agent_starts (project, at);
     create index if not exists agent_starts_agent on agent_starts (agent, handle);
+    -- Every token (as it is) and id (after its module's) one was seen with.
+    create table if not exists agent_start_names (
+      name  text primary key,
+      start integer not null references agent_starts(id) on delete cascade
+    );
+    create index if not exists agent_start_names_start on agent_start_names (start);
   `)
+  /* The newest place token when it was started, and when its module last said what became of it: absent from an older file. */
+  const columns = db.query<{ name: string }, []>('pragma table_info(agent_starts)').all()
+  for (const column of ['tokens_at', 'tokens_said']) if (!columns.some((one) => one.name === column)) db.exec(`alter table agent_starts add column ${column} integer`)
 }
+
+/** The newest place token's number: tokens are numbered as they are issued, whatever the clock says. */
+const NEWEST_TOKEN = '(select coalesce(max(rowid), 0) from door_tokens)'
+/** A token `t(n, made)` was issued since the start `s` began: by its number, or by the clock (a number may be used again once its token is gone). */
+const ISSUED_SINCE = '(t.made >= s.at or t.n > s.tokens_at)'
+/**
+ * It was issued while the start's conversation may have been given one: until its module said what became of
+ * it; with nothing said, for an hour, and past that only right after the start.
+ */
+const ISSUED_WHILE = `case when s.outcome in ('started', 'failed') then coalesce(t.n <= s.tokens_said, t.made - s.at < ${RIGHT_AFTER_MS})
+  else (s.at > $hourAgo or t.made - s.at < ${RIGHT_AFTER_MS}) end`
+/** A start whose conversation is not known by a token. One that failed before any was accepted became none. */
+const NOT_KNOWN = "s.asker_session is not null and s.token is null and not (s.outcome = 'failed' and s.handle is null)"
+const nameOfId = (module: string, id: string): string => `${module}\n${id}`
 
 /** What says two starts are the same one: the title and the brief, as they are sent. */
 export const sameKey = (title: string, brief: string): string => createHash('sha256').update(JSON.stringify([title, brief])).digest('hex')
@@ -185,8 +225,8 @@ export class AgentStarts {
     const now = this.clock()
     const { lastInsertRowid } = this.db
       .query(
-        `insert into agent_starts (project, module, asker_module, asker_session, agent, agent_name, title, same, place, folder, outcome, at)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'starting', ?)`,
+        `insert into agent_starts (project, module, asker_module, asker_session, agent, agent_name, title, same, place, folder, outcome, at, tokens_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'starting', ?, ${NEWEST_TOKEN})`,
       )
       .run(
         ask.project,
@@ -232,15 +272,15 @@ export class AgentStarts {
         .query<{ n: number }, [number, number]>('select count(*) as n from agent_starts where project = ? and at > ? and asker_session is not null')
         .get(ask.project, now - START_LIMITS.hourMs)!
       if (n >= most.hour) return { ok: false, why: START_SAYS.hour(most.hour) }
-      const running = this.maybeAtWork(ask.project).filter((row) => atWork.get(row.id) ?? true)
+      const running = this.maybeAtWork(ask.project).filter((row) => atWork.get(row.id) ?? row.outcome !== 'failed')
       if (running.length >= most.running) return { ok: false, why: START_SAYS.running(most.running) }
       return { ok: true, row: this.#insert(ask) }
     })()
   }
 
-  /** The conversations other ones started in a project that may be at work: who is asked about. */
+  /** The conversations other ones started in a project that may be at work: who is asked about. One that was accepted and then failed may run on. */
   maybeAtWork(project: number): StartRow[] {
-    return this.#since(project, this.clock() - START_LIMITS.countsMs).filter((row) => row.asker !== null && row.outcome !== 'failed')
+    return this.#since(project, this.clock() - START_LIMITS.countsMs).filter((row) => row.asker !== null && !(row.outcome === 'failed' && row.handle === null))
   }
 
   /** What conversations started in a project since then, oldest first. */
@@ -252,7 +292,9 @@ export class AgentStarts {
 
   /** The module answered `start`: accepted (a report follows) or running. A report that came first is taken now. */
   answered(id: number, handle: string, pending: boolean): void {
-    this.db.query("update agent_starts set handle = ?, outcome = ?, conversation = ? where id = ?").run(handle, pending ? 'accepted' : 'started', pending ? null : handle, id)
+    this.db
+      .query(`update agent_starts set handle = ?, outcome = ?, conversation = ?, tokens_said = case when ? then null else ${NEWEST_TOKEN} end where id = ?`)
+      .run(handle, pending ? 'accepted' : 'started', pending ? null : handle, pending, id)
     const row = this.get(id)
     const early = row ? this.#early.get(`${row.agent.module}\n${handle}`) : undefined
     if (!row || !early) return
@@ -266,8 +308,11 @@ export class AgentStarts {
 
   #apply(row: StartRow, report: TasksReportParams): void {
     const failed = reportSaid({ name: row.agent.name, title: row.title }, report)
-    if (failed) this.ended(row.id, 'failed', failed)
-    else this.db.query("update agent_starts set outcome = 'started', why = '', conversation = ? where id = ?").run(report.conversation ?? report.session, row.id)
+    /* A failed one's id is kept too, when it is said: what failed may run on. */
+    const conversation = report.conversation ?? (failed ? null : report.session)
+    this.db
+      .query(`update agent_starts set outcome = ?, why = ?, conversation = coalesce(?, conversation), tokens_said = ${NEWEST_TOKEN} where id = ?`)
+      .run(failed ? 'failed' : 'started', failed ?? '', conversation, row.id)
   }
 
   /**
@@ -290,47 +335,68 @@ export class AgentStarts {
 
   /* ---- is a conversation one that was started ---- */
 
-  /** Whether a conversation was started by another one; `perhaps` while a start of its module has not said which conversation it became. */
-  wasStarted(one: { module: string; conversation: string; token: string }): 'yes' | 'no' | 'perhaps' {
-    const row = this.#of(one)
-    if (row) {
-      this.bound(row.id, one.token)
-      return 'yes'
-    }
-    const made = this.db.query<{ made: number }, [string]>('select made from door_tokens where token = ?').get(one.token)?.made ?? this.clock()
-    /* Its token was issued after a start of its module that nothing is known of yet: it may be that one. Past
-       the hour, only one issued right after such a start may be: what it became was never said. */
-    const unknown = this.db
-      .query<{ n: number }, [string, number, number, number]>(
-        `select count(*) as n from agent_starts where agent = ? and asker_session is not null and conversation is null and token is null
-         and outcome <> 'failed' and at <= ? and (at > ? or at > ?)`,
-      )
-      .get(one.module, made, this.clock() - START_LIMITS.hourMs, made - RIGHT_AFTER_MS)!.n
-    return unknown ? 'perhaps' : 'no'
+  /** Whether a conversation was started by another one; `perhaps` while it may be a start of its module whose conversation is not known (`inDoubt`). */
+  wasStarted(one: Seen): 'yes' | 'no' | 'perhaps' {
+    if (this.saw(one)) return 'yes'
+    return this.inDoubt(one).length ? 'perhaps' : 'no'
   }
 
-  #of(one: { module: string; conversation: string; token: string }): StartRow | null {
+  /** The starts a conversation may be: those of its module whose conversation is not known, and that its token may have been issued for. */
+  inDoubt(one: Seen): StartRow[] {
+    /* Its token is gone from the record: as one issued now. */
+    return this.db
+      .query<Row, { $token: string; $module: string; $now: number; $hourAgo: number }>(
+        `with t(n, made) as (select (select rowid from door_tokens where token = $token), coalesce((select made from door_tokens where token = $token), $now))
+         select s.* from agent_starts s, t where s.agent = $module and ${NOT_KNOWN} and ${ISSUED_SINCE} and ${ISSUED_WHILE} order by s.id desc`,
+      )
+      .all({ $token: one.token, $module: one.module, $now: this.clock(), $hourAgo: this.clock() - START_LIMITS.hourMs })
+      .map(read)
+  }
+
+  #of(one: Seen): StartRow | null {
     const row = this.db
-      .query<Row, [string, string, string, string]>('select * from agent_starts where asker_session is not null and (token = ? or (agent = ? and (conversation = ? or handle = ?))) order by id desc limit 1')
-      .get(one.token, one.module, one.conversation, one.conversation)
+      .query<Row, { $token: string; $module: string; $conversation: string; $name: string }>(
+        `select * from agent_starts where asker_session is not null and (token = $token or (agent = $module and (conversation = $conversation or handle = $conversation))
+         or id in (select start from agent_start_names where name in ($token, $name))) order by id desc limit 1`,
+      )
+      .get({ $token: one.token, $module: one.module, $conversation: one.conversation, $name: nameOfId(one.module, one.conversation) })
     return row ? read(row) : null
   }
 
-  /** A conversation was seen with its token: when it is one that was started, the token is kept, so that a new id of it is the same one. */
-  saw(one: { module: string; conversation: string; token: string }): void {
+  /**
+   * A conversation was seen with its token. When it is one that was started, the token and the id are kept,
+   * so that it is the same one under a new id, or under a new token with an id it was seen with. Whether it is.
+   */
+  saw(one: Seen): boolean {
     const row = this.#of(one)
-    if (row && row.token !== one.token) this.bound(row.id, one.token)
+    if (!row) return false
+    if (row.token !== one.token) this.bound(row.id, one.token)
+    this.#keep(row.id, nameOfId(one.module, one.conversation))
+    return true
   }
 
   bound(id: number, token: string): void {
     this.db.query('update agent_starts set token = ? where id = ?').run(token, id)
+    this.#keep(id, token)
   }
 
-  /** The tokens issued by an agent's module in a project since a start of it: where its conversation is looked for. */
-  tokensSince(project: string, module: string, at: number): string[] {
+  #keep(id: number, name: string): void {
+    if (this.db.query<{ name: string }, [string]>('select name from agent_start_names where name = ?').get(name)) return
+    this.db.query('insert into agent_start_names (name, start) values (?, ?)').run(name, id)
+  }
+
+  /**
+   * The tokens an agent's module issued in a project since a start of it, of no conversation that is known:
+   * where its conversation is looked for. `whileIt`: only those it may have been given (`ISSUED_WHILE`).
+   */
+  tokensSince(project: string, row: Pick<StartRow, 'id'>, whileIt = false): string[] {
     return this.db
-      .query<{ token: string }, [string, string, number]>('select token from door_tokens where project_uid = ? and module = ? and made >= ? order by made limit 16')
-      .all(project, module, at)
-      .map((row) => row.token)
+      .query<{ token: string }, { $id: number; $project: string; $hourAgo: number }>(
+        `with t(n, made, token, module) as (select rowid, made, token, module from door_tokens where project_uid = $project)
+         select t.token as token from agent_starts s, t where s.id = $id and t.module = s.agent and ${ISSUED_SINCE} and (${whileIt ? ISSUED_WHILE : '$hourAgo is not null'})
+         and t.token not in (select token from agent_starts where token is not null) and t.token not in (select name from agent_start_names) order by t.n limit 16`,
+      )
+      .all({ $id: row.id, $project: project, $hourAgo: this.clock() - START_LIMITS.hourMs })
+      .map((one) => one.token)
   }
 }
