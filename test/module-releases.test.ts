@@ -55,32 +55,36 @@ function git(dir: string, ...args: string[]) {
 const pkg = (version: string, protocol = '2.0.0') =>
   `${JSON.stringify({ name: 'm', version, dependencies: { 'kehikot-module-protocol': `git+ssh://git@github.com/Jalez/kehikko-protocol.git#v${protocol}` } })}\n`
 
-/** A module's repository (`origin`), a clone that publishes to it, and the installed copy under test. */
+/**
+ * A module's repository (`origin`) and the installed copy under test. What is published is written into
+ * the bare repository by one git process (`fast-import`), a release's commit and tag together: what is
+ * under test reads the copy, and through a checkout of an author's own (clone, add, commit, push, tag,
+ * push) a test ran some forty processes before it asked anything, five seconds of them on a busy machine.
+ */
 function module() {
   const base = join(root, `m${(made += 1)}`)
   const origin = join(base, 'origin.git')
-  const author = join(base, 'author')
   const copy = join(base, 'installed')
   mkdirSync(base, { recursive: true })
   Bun.spawnSync(['git', 'init', '--quiet', '--bare', '--initial-branch=main', origin], { env })
-  Bun.spawnSync(['git', 'clone', '--quiet', origin, author], { env })
-  git(author, 'checkout', '--quiet', '-b', 'main')
-  const commit = (file: string, text: string, message: string) => {
-    writeFileSync(join(author, file), text)
-    git(author, 'add', file)
-    git(author, 'commit', '--quiet', '-m', message)
-    git(author, 'push', '--quiet', 'origin', 'main')
+  let commits = 0
+  const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`
+  const publish = (file: string, text: string, message: string, tag: string | null = null) => {
+    commits += 1
+    const who = `t <t@t> ${1_700_000_000 + commits} +0000`
+    const stream =
+      `commit refs/heads/main\ncommitter ${who}\n${data(message)}${commits > 1 ? 'from refs/heads/main^0\n' : ''}M 100644 inline ${file}\n${data(text)}` +
+      (tag ? `tag ${tag}\nfrom refs/heads/main\ntagger ${who}\n${data(tag)}` : '')
+    const ran = Bun.spawnSync(['git', '-C', origin, 'fast-import', '--quiet'], { env, stdin: Buffer.from(stream) })
+    if (ran.exitCode !== 0) throw new Error(`git fast-import: ${ran.stderr.toString()}`)
   }
-  /** Publish a release: package.json at the version, an annotated tag, pushed. */
-  const release = (version: string, protocol = '2.0.0') => {
-    commit('package.json', pkg(version, protocol), `release ${version}`)
-    git(author, 'tag', '-a', `v${version}`, '-m', `v${version}`)
-    git(author, 'push', '--quiet', 'origin', `v${version}`)
-  }
+  const commit = (file: string, text: string, message: string) => publish(file, text, message)
+  /** Publish a release: package.json at the version, under an annotated tag. */
+  const release = (version: string, protocol = '2.0.0') => publish('package.json', pkg(version, protocol), `release ${version}`, `v${version}`)
   commit('package.json', pkg('0.0.1'), 'first')
   const clone = () => Bun.spawnSync(['git', 'clone', '--quiet', origin, copy], { env })
   const place = (follower = followerOf(origin)): Place => ({ id: 'kehikot.m', name: 'M', dir: copy, releases: follower.follower })
-  return { origin, author, copy, commit, release, clone, place }
+  return { origin, copy, commit, release, clone, place }
 }
 
 /** The follower, with the remote's tags read from the bare origin as `git ls-remote` would — stubbed, and counted. */

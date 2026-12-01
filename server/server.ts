@@ -1916,10 +1916,11 @@ function govern(presences: readonly Presence[], mayStart = true): void {
 const releases = new ReleaseWaits({
   check: async (place) => {
     startup.mark('first release check begins')
+    const before = auto.mark()
     const reading = await readCheckout(place, true)
     startup.mark('first release check done')
     /* The same reading decides "Keep modules up to date automatically": no check of its own. */
-    void auto.found([reading])
+    void auto.found([reading], before)
     return foundIn(reading)
   },
   apply: moduleUpdate.level,
