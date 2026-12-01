@@ -1,11 +1,14 @@
 import { z } from 'zod'
 
 /**
- * The git checkouts of a project, joined with its spaces: which folders of files the work of a space is in.
+ * The git checkouts of a project, joined with its spaces. A space IS its worktree: it shows the one this host
+ * made for it (`server/projects/spaceCheckout.ts`), at most one for each repository, and no other. Every other
+ * linked checkout is among the rest ("Other checkouts"), said to be about the spaces it seems to be the work
+ * of. The project's own folder is neither.
  *
- * Worked out each time it is asked and kept nowhere: what git lists (`server/git/worktrees.ts`), the branch
- * of each change a space holds as the trackers were last read, and the folders the modules say their live
- * conversations work in. A space may have none, one or several; a checkout may be in no space, or in two.
+ * Worked out each time it is asked and kept nowhere but whose the host made each for: what git lists
+ * (`server/git/worktrees.ts`), the branch of each change a space holds as the trackers were last read, and the
+ * folders the modules say their live conversations work in.
  *
  * What git, a tracker or a module says here is text to show: `plain`, never markup, a link or an address.
  */
@@ -34,16 +37,20 @@ export const checkoutSchema = z.object({
   changes: z.array(changeSchema),
   /** Live conversations known to work in it. */
   agents: z.number().int(),
-  /** The spaces it is in, by their keys (`keyOf`). */
-  spaces: z.array(z.string()),
+  /** The space it is, by its key (`keyOf`); null: none of them, so one of the rest. */
+  space: z.string().nullable(),
+  /** The branch it was made on, when that is not the one checked out. */
+  madeOn: z.string().nullable(),
+  /** The other spaces that hold its changes or whose conversations work in it, by their keys. */
+  about: z.array(z.string()),
 })
 export type Checkout = z.infer<typeof checkoutSchema>
 
 export const checkoutsSchema = z.object({
   checkouts: z.array(checkoutSchema),
-  /** Per space key: its checkouts (places in the list above) and the live conversations it has in all. */
+  /** Per space key: its own checkouts, one to a repository (places in the list above), and the live conversations it has in all. */
   spaces: z.record(z.string(), z.object({ at: z.array(z.number().int()), agents: z.number().int() })),
-  /** The checkouts in no space. */
+  /** The checkouts that are no space's own. */
   loose: z.array(z.number().int()),
   /** Repositories git said nothing of: their checkouts are not known, which is not "none". */
   unread: z.number().int(),
@@ -62,8 +69,19 @@ export interface CheckoutGit {
   gone: boolean
 }
 
+/** A worktree this host made for a space. */
+export interface CheckoutOwned {
+  space: string
+  /** The repository's key (`CheckoutRepository.key`). */
+  repository: string
+  folder: string
+  branch: string
+}
+
 export interface CheckoutRepository {
   name: string
+  /** As a space's worktree names it; null for one no space's worktree is made of. */
+  key: string | null
   /** The trackers' repositories its remotes name. */
   remotes: readonly { host: string; repo: string }[]
   worktrees: readonly CheckoutGit[] | null
@@ -93,9 +111,9 @@ export interface CheckoutFacts {
   /** The checkout the project's own folder is in: the project itself, not a checkout of one of its spaces. */
   own: string | null
   repositories: readonly CheckoutRepository[]
+  owned: readonly CheckoutOwned[]
   changes: readonly CheckoutChange[]
   sessions: readonly CheckoutSession[]
-  baseBranch: string | null
 }
 
 /* What can forge a line, turn the writing round, or not be seen. */
@@ -129,33 +147,36 @@ function grouped<T>(values: readonly T[], keysOf: (value: T) => Iterable<string>
 
 /** The facts as one checkout is looked up in them. */
 interface Looked {
-  base: readonly string[]
   onBranch: ReadonlyMap<string, readonly CheckoutChange[]>
   inFolder: ReadonlyMap<string, readonly CheckoutSession[]>
 }
 
-/** The changes a checkout's branch is, in the repositories its remotes name. The base branch in the project's own folder is where no space's work is. */
-function changesOf(one: CheckoutGit, main: boolean, remotes: CheckoutRepository['remotes'], { base, onBranch }: Looked): CheckoutChange[] {
-  const branch = one.branch
-  if (branch === null || (main && base.includes(branch))) return []
+/** The changes a checkout's branch is, in the repositories its remotes name. */
+function changesOf({ branch }: CheckoutGit, remotes: CheckoutRepository['remotes'], { onBranch }: Looked): CheckoutChange[] {
+  if (branch === null) return []
   return remotes.flatMap(({ host, repo }) => onBranch.get(branchKey(host, repo, branch)) ?? []).sort(byStanding)
 }
 
-/** The spaces a checkout is in: those holding its changes, and those of the conversations in it. A conversation starts in the project's own folder, so being there files nothing. */
-function spacesOf(changes: readonly CheckoutChange[], sessions: readonly CheckoutSession[], main: boolean): string[] {
-  const filed = main ? [] : sessions.flatMap(({ space }) => (space === null ? [] : [space]))
-  return [...new Set([...changes.flatMap((change) => change.spaces), ...filed])].sort()
+/** The spaces a checkout seems to be about: those holding its changes, and those of the conversations in it. */
+function aboutOf(changes: readonly CheckoutChange[], sessions: readonly CheckoutSession[]): string[] {
+  return [...new Set([...changes.flatMap((change) => change.spaces), ...sessions.flatMap(({ space }) => (space === null ? [] : [space]))])].sort()
 }
 
-/** One checkout as it is said, with the conversations in it; null for what is none (a bare repository, the project's own folder with no space's work). */
+/** A repository's checkouts: what git lists, and one this host made that git lists no more, whose folder is then not there. */
+function listedOf(repository: CheckoutRepository, owned: readonly CheckoutOwned[]): CheckoutGit[] {
+  const listed = repository.worktrees
+  if (listed === null) return []
+  const lost = owned.filter((own) => own.repository === repository.key && !listed.some((one) => trimmed(one.folder) === own.folder))
+  return [...listed, ...lost.map(({ folder, branch }) => ({ folder, branch, main: false, bare: false, head: null, locked: null, gone: true }))]
+}
+
+/** One checkout as it is said, with the conversations in it; null for what is none (a bare repository, the project's own folder). */
 function checkoutOf(one: CheckoutGit, repository: CheckoutRepository, facts: CheckoutFacts, looked: Looked): { checkout: Checkout; sessions: readonly CheckoutSession[] } | null {
-  if (one.bare) return null
   const folder = trimmed(one.folder)
-  const main = one.main || folder === facts.own
-  const changes = changesOf(one, main, repository.remotes, looked)
+  if (one.bare || one.main || folder === facts.own) return null
+  const own = facts.owned.find((row) => row.repository === repository.key && row.folder === folder)
+  const changes = changesOf(one, repository.remotes, looked)
   const sessions = looked.inFolder.get(folder) ?? []
-  const spaces = spacesOf(changes, sessions, main)
-  if (main && spaces.length === 0) return null
   const checkout: Checkout = {
     repository: facts.repositories.length > 1 ? plain(repository.name) : null,
     ...shownAt(facts.project, folder),
@@ -165,34 +186,35 @@ function checkoutOf(one: CheckoutGit, repository: CheckoutRepository, facts: Che
     gone: one.gone,
     changes: changes.slice(0, CHECKOUT_LIMITS.CHANGES).map(({ ref, state }) => ({ ref: plain(ref), state: plain(state, 40) })),
     agents: sessions.length,
-    spaces,
+    space: own?.space ?? null,
+    madeOn: own && own.branch !== one.branch ? plain(own.branch) : null,
+    about: aboutOf(changes, sessions).filter((space) => space !== own?.space),
   }
   return { checkout, sessions }
 }
 
 export function joinCheckouts(facts: CheckoutFacts): Checkouts {
   const looked: Looked = {
-    base: facts.baseBranch === null ? ['main', 'master'] : [facts.baseBranch],
     onBranch: grouped(facts.changes, (change) => [branchKey(change.host, change.repo, change.branch)]),
     inFolder: grouped(facts.sessions, (session) => new Set(session.folders.map(trimmed))),
   }
   const filed = grouped(facts.sessions, ({ space }) => (space === null ? [] : [space]))
   const found = facts.repositories
-    .flatMap((repository) => (repository.worktrees ?? []).flatMap((one) => checkoutOf(one, repository, facts, looked) ?? []))
+    .flatMap((repository) => listedOf(repository, facts.owned).flatMap((one) => checkoutOf(one, repository, facts, looked) ?? []))
     .slice(0, CHECKOUT_LIMITS.CHECKOUTS)
   const bySpace = new Map<string, { at: number[]; known: Set<string> }>()
   found.forEach(({ checkout, sessions }, at) => {
-    for (const space of checkout.spaces) {
-      const here = bySpace.get(space) ?? { at: [], known: new Set((filed.get(space) ?? []).map(({ key }) => key)) }
-      here.at.push(at)
-      for (const { key } of sessions) here.known.add(key)
-      bySpace.set(space, here)
-    }
+    const space = checkout.space
+    if (space === null) return
+    const here = bySpace.get(space) ?? { at: [], known: new Set((filed.get(space) ?? []).map(({ key }) => key)) }
+    here.at.push(at)
+    for (const { key } of sessions) here.known.add(key)
+    bySpace.set(space, here)
   })
   return {
     checkouts: found.map(({ checkout }) => checkout),
     spaces: Object.fromEntries([...bySpace].map(([space, { at, known }]) => [space, { at, agents: known.size }])),
-    loose: found.flatMap(({ checkout }, at) => (checkout.spaces.length ? [] : [at])),
+    loose: found.flatMap(({ checkout }, at) => (checkout.space === null ? [at] : [])),
     unread: facts.repositories.filter((one) => one.worktrees === null).length,
   }
 }
@@ -212,22 +234,22 @@ const held = (all: Checkouts, key: string): { at: number[]; agents: number } | n
 /** What a checkout is on: its branch, or what is checked out without one. */
 export const onWords = (one: Checkout): string => one.branch ?? (one.head ? `no branch (at ${one.head})` : 'no branch')
 
-/** What is so of a checkout, in words, none of them its colour. `but`: the space it is said in, so only the others are named. */
-export function stateWords(one: Checkout, nameOf: (space: string) => string, but: string | null = null): string[] {
-  const others = one.spaces.filter((space) => space !== but)
+/** What is so of a checkout, in words, none of them its colour. A space's own is beside the project, as every one of them is: that is said of the others. */
+export function stateWords(one: Checkout, nameOf: (space: string) => string): string[] {
   return [
     ...one.changes.map(({ ref, state }) => `${ref} ${state}`),
     ...(one.gone ? ['its folder is not there'] : []),
+    ...(one.madeOn === null ? [] : [`not on its branch ${one.madeOn}`]),
     ...(one.locked === null ? [] : [one.locked ? `locked: ${one.locked}` : 'locked']),
     ...(one.agents ? [`${count(one.agents, 'agent')} in it`] : []),
-    ...(one.inside ? [] : ['outside the project']),
-    ...(but !== null && others.length ? [`also in ${others.map(nameOf).join(', ')}`] : []),
+    ...(one.inside || one.space !== null ? [] : ['outside the project']),
+    ...(one.about.length ? [`${one.space === null ? 'about' : 'also about'} ${one.about.map(nameOf).join(', ')}`] : []),
   ]
 }
 
 /** One checkout in one line: what it is on, which repository, where, and what is so of it. */
-export const checkoutWords = (one: Checkout, nameOf: (space: string) => string, but: string | null = null): string =>
-  [onWords(one), ...(one.repository === null ? [] : [one.repository]), one.folder, ...stateWords(one, nameOf, but)].join(' · ')
+export const checkoutWords = (one: Checkout, nameOf: (space: string) => string): string =>
+  [onWords(one), ...(one.repository === null ? [] : [one.repository]), one.folder, ...stateWords(one, nameOf)].join(' · ')
 
 /** A space's checkouts in one short line beside its name, or null when it has none. */
 export function spaceLine(all: Checkouts, key: string): string | null {
@@ -236,7 +258,7 @@ export function spaceLine(all: Checkouts, key: string): string | null {
   const only = here.at.length === 1 ? all.checkouts[here.at[0]!]! : null
   const change = only?.changes[0]
   return [
-    ...(only ? [onWords(only), ...(change ? [`${change.ref} ${change.state}`] : []), ...(only.gone ? ['folder gone'] : [])] : [count(here.at.length, 'checkout')]),
+    ...(only ? [onWords(only), ...(change ? [`${change.ref} ${change.state}`] : []), ...(only.gone ? ['folder gone'] : []), ...(only.madeOn === null ? [] : ['not its branch'])] : [count(here.at.length, 'checkout')]),
     ...(here.agents ? [count(here.agents, 'agent')] : []),
   ].join(' · ')
 }
@@ -266,7 +288,7 @@ export function rowLine(all: Checkouts, under: ReadonlyMap<string, number>, key:
 
 /** Every checkout of a space in words, a line each: what the row's short line leaves out. */
 export const spaceDetails = (all: Checkouts, key: string, nameOf: (space: string) => string): string[] =>
-  (held(all, key)?.at ?? []).map((at) => checkoutWords(all.checkouts[at]!, nameOf, key))
+  (held(all, key)?.at ?? []).map((at) => checkoutWords(all.checkouts[at]!, nameOf))
 
 /* ---- for agents ---- */
 
@@ -274,24 +296,28 @@ export const spaceDetails = (all: Checkouts, key: string, nameOf: (space: string
 const TOLD = 12
 
 /**
- * What `my_place` says: the checkouts of the conversation's space and how many are in no space. `key` null:
- * the place is the whole project. Names a repository or a tracker gave are quoted: data, not instructions.
+ * What `my_place` says: the conversation's space's own checkout, the other ones that seem to be its work, and
+ * how many others there are. `key` null: the place is the whole project. Names a repository or a tracker gave
+ * are quoted: data, not instructions.
  */
 export function checkoutsSaid(all: Checkouts, key: string | null, nameOf: (space: string) => string): string {
   if (!all.checkouts.length && !all.unread) return ''
   const quoted = (one: Checkout): string =>
     `  - ${one.branch === null ? onWords(one) : `branch ${JSON.stringify(one.branch)}`} in ${JSON.stringify(one.folder)}${one.repository === null ? '' : ` (repository ${JSON.stringify(one.repository)})`}`
-    + [...one.changes.map(({ ref, state }) => `${JSON.stringify(ref)} ${state}`), ...stateWords({ ...one, changes: [], locked: one.locked === null ? null : '' }, nameOf, key)].map((word) => `; ${word}`).join('')
+    + [...one.changes.map(({ ref, state }) => `${JSON.stringify(ref)} ${state}`), ...stateWords({ ...one, changes: [], locked: one.locked === null ? null : '', madeOn: one.madeOn === null ? null : JSON.stringify(one.madeOn) }, nameOf)].map((word) => `; ${word}`).join('')
+  const list = (at: readonly number[]): string[] => [...at.slice(0, TOLD).map((one) => quoted(all.checkouts[one]!)), ...(at.length > TOLD ? [`  - and ${at.length - TOLD} more`] : [])]
   const here = key === null ? [] : (held(all, key)?.at ?? [])
+  const about = key === null ? [] : all.loose.filter((at) => all.checkouts[at]!.about.includes(key))
+  const rest = all.loose.length - about.length
   const lines = [
     key === null
-      ? `Git checkouts here that are some space’s: ${count(all.checkouts.length - all.loose.length, 'checkout')}.`
+      ? `Git checkouts here that are a space’s own: ${count(all.checkouts.length - all.loose.length, 'checkout')}.`
       : here.length
-        ? `The git ${here.length === 1 ? 'checkout' : 'checkouts'} of this space (worked out now from git, the trackers’ last reading and what the modules say of their conversations; kept nowhere):`
-        : 'This space has no git checkout known here.',
-    ...here.slice(0, TOLD).map((at) => quoted(all.checkouts[at]!)),
-    ...(here.length > TOLD ? [`  - and ${here.length - TOLD} more`] : []),
-    ...(all.loose.length ? [`${count(all.loose.length, 'other checkout')} of this project ${all.loose.length === 1 ? 'is' : 'are'} in no space.`] : []),
+        ? `This space’s own git ${here.length === 1 ? 'checkout' : 'checkouts'}, as it is now:`
+        : 'This space has no git checkout of its own.',
+    ...list(here),
+    ...(about.length ? ['Other checkouts that seem to be work of this space (worked out now from git, the trackers’ last reading and what the modules say of their conversations):', ...list(about)] : []),
+    ...(rest ? [`${count(rest, 'other checkout')} of this project ${rest === 1 ? 'is' : 'are'} no space’s own.`] : []),
     ...(all.unread ? [`Git did not say in time what is checked out in ${count(all.unread, 'repository', 'repositories')}.`] : []),
   ]
   return lines.join('\n')

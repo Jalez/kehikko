@@ -7,6 +7,8 @@ import {
   ageWords,
   closedWords,
   fold,
+  foldNameless,
+  folderName,
   hereness,
   inScope,
   isDismissed,
@@ -60,7 +62,7 @@ export function namerFor(db: Database, project: number): Namer {
 /** Everything the inbox holds that is not put away, as `read_canvas` lists it. Newest-entered last is not a thing: urgent first, then waiting. */
 export function activityRowsFor(inbox: Inbox, db: Database, project: number, now = Date.now()): ActivityRow[] {
   const names = namerFor(db, project)
-  const open = inbox.open(project).filter((one) => !isDismissed(one))
+  const open = foldNameless(inbox.open(project).filter((one) => !isDismissed(one)), folderName(projectById(db, project)?.path))
   const s = sections(open)
   const muted = new Set(inbox.muted())
   return [...s.needs, ...s.working, ...s.finished, ...s.seen].map((entry) => ({
@@ -164,7 +166,7 @@ export function readInboxText(
     const h = hereness(entry.place, at)
     return h === 'here' ? 'here' : h === 'elsewhere' ? 'on another kehikko or space' : 'kehikko not named'
   }
-  const open = inbox.open(project).filter((one) => !isDismissed(one))
+  const open = foldNameless(inbox.open(project).filter((one) => !isDismissed(one)), folderName(projectById(db, project)?.path))
   const shown = open.filter((one) => inScope(one.place, options.scope, at))
   const s = sections(shown)
   const lines: string[] = []

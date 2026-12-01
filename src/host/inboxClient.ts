@@ -119,7 +119,7 @@ export async function postNotice(body: {
 }
 
 /** `took`: the person went where an agent's offer goes, and it closes as taken (the host's own act; no module asks it). */
-export type Act = 'seen' | 'dismiss' | 'forget' | 'seen-all' | 'took'
+export type Act = 'seen' | 'dismiss' | 'undismiss' | 'forget' | 'seen-all' | 'took'
 
 export async function postAct(body: {
   project: number

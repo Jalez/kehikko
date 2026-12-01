@@ -5,7 +5,7 @@ import { useGoToPlace } from '@/canvas/useGoToPlace.ts'
 import { useInbox } from '@/canvas/useInbox.ts'
 import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
-import { fetchAdoption, fetchAfters, forgetAdoptions, onAdoptionsForgotten, postAdopt, postUndo, postUntrack } from '@/host/adoptClient.ts'
+import { fetchAdoption, fetchAfters, forgetAdoptions, onAdoptionsForgotten, postAdopt, postUntrack, undoLast } from '@/host/adoptClient.ts'
 import { adoptWithStep } from '@/shared/adoption.ts'
 import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
 import { onMac, openSettings } from '@/host/openSettings.ts'
@@ -688,7 +688,8 @@ export function useInboxWiring({
         return step.kind === 'none' ? 'no-agent' : 'opened'
       },
       untrack: (key, inProject) => postUntrack(inProject ?? projectId ?? 0, key),
-      undo: (key, inProject) => postUndo(inProject ?? projectId ?? 0, key),
+      /* The last dismissal first: it is what the item is gone for. Else its last adopt or untrack. */
+      undo: (key, inProject) => undoLast(() => inbox.undismiss(key, inProject), inProject ?? projectId ?? 0, key),
     },
   }
   inboxAskRef.current = (from, method, params, pressed) => {

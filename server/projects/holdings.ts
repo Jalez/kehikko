@@ -18,6 +18,7 @@ import { slugFrom } from '../../src/shared/epics.ts'
 import { edited, listedIn, partsHeld, type Part, type PartsEdit } from '../../src/shared/parts.ts'
 import { EPICS_REL, epicsDir, stateDir } from '../base/hostData.ts'
 import { epicPlans, stepsAnswer } from './plans.ts'
+import { spaceChanged } from './spaceChanges.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../base/projectRoot.ts'
 
 /**
@@ -758,6 +759,7 @@ export function deleteEpic(root: string, slug: string): Deleted {
   } catch (error) {
     return { ok: false, why: `${slug}.json could not be deleted: ${(error as Error).message}`, status: 500 }
   }
+  spaceChanged(root, { removed: [slug] })
   return { ok: true }
 }
 
@@ -876,6 +878,7 @@ export function editParts(root: string | null | undefined, slug: unknown, edit: 
     }
     return declined(`${slug}.json could not be written: ${(error as Error).message}`, list)
   }
+  if ('remove' in edit) spaceChanged(root, { removed: [slug, edit.remove.id] })
   const now = { ...own, parts: result.parts }
   return { result, epic: summarise(slug, epicOf(root, slug, now), now, holdings, root), written: true }
 }
