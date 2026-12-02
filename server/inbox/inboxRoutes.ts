@@ -28,7 +28,7 @@ import type { RouteTable } from '../base/routes.ts'
  * entries of a module that is not installed, a kehikko or an epic that is gone
  * (`present`, `Inbox.retire`).
  *  - `POST /host/inbox/notice` — one legacy `kehikot.notifications@1` line (`events.emit`).
- *  - `POST /host/inbox/act` — see, dismiss, forget, and `took` (an agent's offer the person went to,
+ *  - `POST /host/inbox/act` — see, dismiss, undismiss (the Undo of a dismissal), forget, and `took` (an agent's offer the person went to,
  *    closed as taken): the person's.
  *  - `POST /host/inbox/migrate` — what the page kept in its own storage, once.
  *  - `POST /host/inbox/use` — `{ module, use }`: the person's "Use inbox" switch for one module,
@@ -157,6 +157,24 @@ function narrowingIn(scope: unknown, epic: unknown, kehikko: unknown): Narrowing
   if (scope !== 'here') return null
   const text = (value: unknown) => (typeof value === 'string' && value.length > 0 && value.length <= 200 ? value : null)
   return { scope: 'here' as Scope, at: { epic: text(epic), kehikko: text(kehikko) } }
+}
+
+/** The person's acts on named items, and what each is said to name. */
+const NAMED_ACTS = {
+  seen: { what: 'items', run: (inbox: Inbox, project: number, keys: Keys) => inbox.see(project, keys).changed },
+  dismiss: { what: 'items', run: (inbox: Inbox, project: number, keys: Keys) => inbox.dismiss(project, keys).changed },
+  undismiss: { what: 'items', run: (inbox: Inbox, project: number, keys: Keys) => inbox.undismiss(project, keys).changed },
+  took: { what: 'offers', run: (inbox: Inbox, project: number, keys: Keys) => inbox.took(project, keys).changed },
+}
+type Keys = readonly { module: string; id: string }[]
+
+/** The person's act, done: how many changed, or why it is refused. */
+function acted(inbox: Inbox, project: number, act: unknown, keys: Keys | null, narrowing: Narrowing | null): number | string {
+  if (act === 'seen-all') return inbox.seeAll(project, narrowing).changed
+  if (act === 'forget') return inbox.forget(project, keys, narrowing).forgotten
+  if (typeof act !== 'string' || !Object.hasOwn(NAMED_ACTS, act)) return 'do is one of seen, dismiss, undismiss, seen-all, forget, took.'
+  const one = NAMED_ACTS[act as keyof typeof NAMED_ACTS]
+  return keys ? one.run(inbox, project, keys) : `${act} names the ${one.what}: keys.`
 }
 
 /**
@@ -291,23 +309,8 @@ export function inboxDesk(deps: InboxDeps) {
       const narrowing = narrowingIn(body.scope, body.epic, body.kehikko)
       const keys = body.keys === undefined ? null : keysSchema.safeParse(body.keys)
       if (keys && !keys.success) return reply({ ok: false, why: 'keys is a list of { module, id }.' }, 400)
-      let changed = 0
-      if (act === 'seen') {
-        if (!keys) return reply({ ok: false, why: 'seen names the items: keys.' }, 400)
-        changed = inbox.see(project, keys.data).changed
-      } else if (act === 'dismiss') {
-        if (!keys) return reply({ ok: false, why: 'dismiss names the items: keys.' }, 400)
-        changed = inbox.dismiss(project, keys.data).changed
-      } else if (act === 'seen-all') {
-        changed = inbox.seeAll(project, narrowing).changed
-      } else if (act === 'forget') {
-        changed = inbox.forget(project, keys ? keys.data : null, narrowing).forgotten
-      } else if (act === 'took') {
-        if (!keys) return reply({ ok: false, why: 'took names the offers: keys.' }, 400)
-        changed = inbox.took(project, keys.data).changed
-      } else {
-        return reply({ ok: false, why: 'do is one of seen, dismiss, seen-all, forget, took.' }, 400)
-      }
+      const changed = acted(inbox, project, act, keys ? keys.data : null, narrowing)
+      if (typeof changed === 'string') return reply({ ok: false, why: changed }, 400)
       if (changed) deps.changed(project, inbox.rev(project))
       return reply({ ok: true, changed, ...inbox.snapshot(project) })
     }

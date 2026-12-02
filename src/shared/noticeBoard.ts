@@ -1,6 +1,6 @@
 import { LIMITS, type ActivityItem, type Notice } from 'kehikot-module-protocol'
 
-import { isHostQuestion } from './hostIds.ts'
+import { isHostQuestion, moduleSaid } from './hostIds.ts'
 
 /**
  * A project's notice board (protocol 2.114.0), as both halves of the host spell it. The board itself is
@@ -40,7 +40,7 @@ export function proposalItem(notice: Notice): ActivityItem {
     state: 'attention',
     priority: 'low',
     label: clip(`Keep this notice? ${notice.text}`, LIMITS.ACTIVITY_LABEL),
-    detail: clip(`Proposed by ${notice.from.name || notice.from.module}. Kept, it stands for every agent it is for until you end it; otherwise it ends by itself.`, LIMITS.ACTIVITY_DETAIL),
+    detail: clip(`Proposed by ${moduleSaid(notice.from.module, notice.from.name)}. Kept, it stands for every agent it is for until you end it; otherwise it ends by itself.`, LIMITS.ACTIVITY_DETAIL),
     since: Date.parse(notice.at),
   }
 }

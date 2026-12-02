@@ -98,6 +98,7 @@ function boot(): void {
   const adoption = new Adoption({
     db,
     notices: { seen: () => null, track: () => null },
+    entry: () => null,
     pathOf: () => null,
     epics: () => [],
     rows: () => [],

@@ -2,12 +2,15 @@ import type { Database } from 'bun:sqlite'
 
 import type { ActivityRow, Namer } from '../../src/shared/activity.ts'
 import { placeWords } from '../../src/shared/activity.ts'
-import { isMuted, isUnverified, unverifiedName } from '../../src/shared/hostIds.ts'
+import { isMuted, moduleSaid } from '../../src/shared/hostIds.ts'
 import {
   STATE_WORDS,
   ageWords,
+  byName,
   closedWords,
   fold,
+  foldNameless,
+  folderName,
   hereness,
   inScope,
   isDismissed,
@@ -41,7 +44,7 @@ const quoted = (text: string): string =>
   JSON.stringify(text.replace(/[\s\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').trim())
 
 /** Who said it, as an agent reads it: the registered name; of what stands under one of the host's ids and is not its word, nobody's. */
-const saidBy = (one: Pick<Entry, 'module' | 'origin' | 'name'>): string => quoted(isUnverified(one) ? unverifiedName(one) : one.name || one.module)
+const saidBy = (one: Pick<Entry, 'module' | 'origin' | 'name'>): string => quoted(byName(one))
 
 /** Names for a project's epics, parts and kehikot, read now. */
 export function namerFor(db: Database, project: number): Namer {
@@ -64,12 +67,12 @@ export function namerFor(db: Database, project: number): Namer {
 /** Everything the inbox holds that is not put away, as `read_canvas` lists it. Newest-entered last is not a thing: urgent first, then waiting. */
 export function activityRowsFor(inbox: Inbox, db: Database, project: number, now = Date.now()): ActivityRow[] {
   const names = namerFor(db, project)
-  const open = inbox.open(project).filter((one) => !isDismissed(one))
+  const open = foldNameless(inbox.open(project).filter((one) => !isDismissed(one)), folderName(projectById(db, project)?.path))
   const s = sections(open)
   const muted = new Set(inbox.muted())
   return [...s.needs, ...s.working, ...s.finished, ...s.seen].map((entry) => ({
     module: entry.module,
-    name: isUnverified(entry) ? unverifiedName(entry) : entry.name,
+    name: byName(entry),
     id: entry.id,
     state: entry.state,
     label: entry.label,
@@ -168,7 +171,7 @@ export function readInboxText(
     const h = hereness(entry.place, at)
     return h === 'here' ? 'here' : h === 'elsewhere' ? 'on another kehikko or space' : 'kehikko not named'
   }
-  const open = inbox.open(project).filter((one) => !isDismissed(one))
+  const open = foldNameless(inbox.open(project).filter((one) => !isDismissed(one)), folderName(projectById(db, project)?.path))
   const shown = open.filter((one) => inScope(one.place, options.scope, at))
   const s = sections(shown)
   const lines: string[] = []
@@ -183,7 +186,7 @@ export function readInboxText(
   )
   const muted = new Set(inbox.muted())
   if (muted.size) {
-    const named = [...muted].map((module) => quoted(open.find((one) => one.module === module)?.name || module))
+    const named = [...muted].map((module) => quoted(moduleSaid(module, open.find((one) => one.module === module)?.name)))
     lines.push(
       `Muted by the person: ${named.join(', ')} — "Use inbox" is off for ${muted.size === 1 ? 'it' : 'them'}, so the person's `
         + 'Inbox shows, sounds and counts nothing of theirs. Their lines below are marked (muted by the person): the person '

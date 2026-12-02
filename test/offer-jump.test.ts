@@ -162,6 +162,19 @@ describe('offer_jump files one Inbox item and never moves the view', () => {
 })
 
 describe('one open offer per session', () => {
+  test('a session under one of the host’s ids, in any spelling, offers nothing, and says why', async () => {
+    for (const module of ['kehikko', 'kehikko.modules', 'Kehikko.Trackers', 'kehikko.%6dodules', 'ｋehikko.notices']) {
+      const done = await call('offer_jump', { epic: 'auth', why: 'Look here.' }, door(hereOf('c1', module)))
+      expect([module, done.failed]).toEqual([module, true])
+      expect(done.text).toContain('Kehikot keeps the name kehikko')
+      expect(done.text).toContain('Nothing was offered.')
+    }
+    expect(inbox.all(project.id)).toEqual([])
+    expect(changed).toEqual([])
+    /* The same call from an ordinary agent module is filed. */
+    expect((await call('offer_jump', { epic: 'auth', why: 'Look here.' }, door(hereOf('c1', 'kehikot.agent')))).failed).toBe(false)
+  })
+
   test('a second offer replaces the first; another session’s stands', async () => {
     await call('offer_jump', { epic: 'auth', why: 'First' }, door())
     clock += 1000

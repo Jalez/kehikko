@@ -65,6 +65,39 @@ export const isUnverified = (entry: Written): boolean => isReservedId(entry.modu
 /** Who an unverified entry is said to be by: never a name it was filed with. */
 export const unverifiedName = (entry: { module: string }): string => `Unverified (${entry.module})`
 
+/* ---- a module NAMED as the app ---- */
+
+/** Letters of other alphabets, and figures, that are drawn as one of the letters of the app's names. */
+const DRAWN_AS: Readonly<Record<string, string>> = {
+  к: 'k', κ: 'k', ĸ: 'k', ᴋ: 'k', қ: 'k',
+  е: 'e', ε: 'e', є: 'e', ᴇ: 'e', '3': 'e',
+  һ: 'h', ʜ: 'h', н: 'h',
+  і: 'i', ı: 'i', ι: 'i', ɪ: 'i', l: 'i', '1': 'i', '|': 'i', '!': 'i',
+  о: 'o', ο: 'o', ᴏ: 'o', '0': 'o',
+  т: 't', τ: 't', ᴛ: 't', '7': 't', '†': 't',
+}
+/** What takes no ink, or only space: formats, controls, separators, fillers. */
+const UNSEEN = /[\p{C}\p{Z}\s͏ᅟᅠ឴឵⠀ㅤﾠ]/gu
+
+/** Whether a name reads as the app's own: "Kehikot" (or "Kehikko"), in any case, width, accent or look-alike letters, with anything unseen between. */
+export function readsAsApp(name: string): boolean {
+  const letters = [...name.replace(UNSEEN, '').replace(/[™®©]/gu, '').normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '')]
+    .map((one) => DRAWN_AS[one] ?? one)
+    .join('')
+    .replace(/[^\p{L}\p{N}]/gu, '')
+  return /^(?:the)?kehi(?:kot|kko)(?:app|host|itseif)?$/.test(letters)
+}
+
+/**
+ * A module's name as a person is told it: its registered name; "<name> (module <id>)" when that reads
+ * as the app's own (`readsAsApp`), with what takes no ink left out; its id when it has none to read.
+ */
+export function moduleSaid(module: string, name: string | null | undefined): string {
+  const said = name ?? ''
+  if (!said.replace(UNSEEN, '')) return module
+  return readsAsApp(said) ? `${said.replace(/[\p{C}͏ᅟᅠ឴឵⠀ㅤﾠ]/gu, '').trim()} (module ${module})` : said
+}
+
 /**
  * The questions of the host's own that are answered from the Inbox: the list, the item's id, and by
  * which way. Exactly these; a new one is added here. `answer` is `POST /host/inbox/answer` (the retired

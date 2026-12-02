@@ -2448,6 +2448,7 @@ const adoption = new Adoption({
   accepted: acceptedTasks,
   db,
   notices: trackerNotices,
+  entry: (project, module, id) => inbox.entry(project, module, id),
   pathOf: (project) => projectById(db, project)?.path ?? null,
   epics: (root) => {
     const dir = epicsIn(root)

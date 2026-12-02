@@ -20,12 +20,12 @@ import { HOST_ID } from '../server/projects/kehikot.ts'
 import { listCanvases, open } from '../server/projects/canvases.ts'
 import { addProject } from '../server/projects/projects.ts'
 import { SETTINGS_INBOX_MODULE } from '../src/shared/agentSettings.ts'
-import { byLine, byName, heldQuestion, retire, type Entry } from '../src/shared/inbox.ts'
+import { byLine, byName, fold, foldNameless, heldQuestion, retire, withNameless, type Entry } from '../src/shared/inbox.ts'
 import { HOST_LISTS, isHostEntry, isHostQuestion, isReservedId } from '../src/shared/hostIds.ts'
 import { mayMute, unmuted } from '../src/host/inboxUse.ts'
 import { adoptable, answerInbox, itemOf, type InboxDoor } from '../src/host/inboxDoor.ts'
 import { planGo } from '../src/host/goToPlace.ts'
-import { NOTICES_MODULE, proposalOf } from '../src/shared/noticeBoard.ts'
+import { NOTICES_MODULE, proposalItem, proposalOf } from '../src/shared/noticeBoard.ts'
 import { STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { MENTIONS_MODULE, mentionId } from '../src/shared/whatsNewMentions.ts'
@@ -355,8 +355,9 @@ describe('the record', () => {
     }
     const canvas = listCanvases(db).find((one) => one.project === project)!
     const text = readInboxText(inbox, db, canvas, 'x', { scope: 'everywhere', earlier: 0 })
-    /* Only the ordinary module, by the name it was filed with. */
-    expect(text.split('"Kehikot" says')).toHaveLength(2)
+    /* The ordinary module named so is said with its id. */
+    expect(text).not.toContain('"Kehikot" says')
+    expect(text).toContain('"Kehikot (module kehikot.m)" says')
     expect(text).toContain('"Unverified (kehikko.modules)" says')
     for (const one of rows) expect((await press(one.module, one.id)).status).toBe(409)
     expect([acted, sent]).toEqual([[], []])
@@ -489,6 +490,42 @@ describe('the page', () => {
     const target = { project: 1, kehikot: [{ key: 'k', name: 'k', modules: ['p'] }], epics: ['e'] }
     const picks = (item: Entry) => planGo({ ...item, place: { epic: 'e' } }, here, target, () => ['selection']).steps.some((one) => one.kind === 'pick')
     expect([picks(host), picks(tracker)]).toEqual([true, false])
+  })
+
+  test('a module named as the app is said with its id, in every spelling; any other name as it is', () => {
+    const app = ['Kehikot', 'kehikot', 'KEHIKOT', 'Kehikko', ' Kehikot ', 'Ke​hi‍kot', 'Ｋｅｈｉｋｏｔ', 'Кеһікот', 'Kéhikot', 'Ke-hi-kot', 'Kehikot™', 'Keh1k0t', 'The Kehikot', 'Kehikot app', '⁠Kehikotㅤ']
+    for (const name of app) {
+      const said = byName(entryOf('kehikot.m', 'a', { name }))
+      expect([name, said.endsWith(' (module kehikot.m)'), said.includes('​') || said.includes('⁠')]).toEqual([name, true, false])
+      expect(byLine(entryOf('kehikot.m', 'a', { name }))).toBe(`${said} says`)
+      expect(byName(entryOf('kehikot.m', 'a', { name: 'x' }), name)).toBe(said)
+    }
+    for (const name of ['Kehikot Claude', 'Kehikotx', 'Claude', 'Notes', 'Kehi', 'Tracker']) expect(byName(entryOf('kehikot.m', 'a', { name }))).toBe(name)
+    /* A name that reads as nothing is the module's id. */
+    for (const name of ['​', ' ', 'ㅤ⠀']) expect(byName(entryOf('kehikot.m', 'a', { name }))).toBe('kehikot.m')
+    /* What the host wrote keeps its own name. */
+    expect(byName(entryOf(RETIRED_INBOX_MODULE, RETIRED_ITEM, { origin: 'host', name: 'Kehikot' }))).toBe('Kehikot')
+    /* In the Inbox module's words, and where an offer is said. */
+    expect(itemOf(entryOf('kehikot.m', 'a', { name: 'Kehikot' }), names, HERE, null).by).toBe('Kehikot (module kehikot.m)')
+    const here = { project: 1, epic: null, parts: [], kehikko: null }
+    expect(planGo(entryOf('kehikot.m', 'a', { name: 'Kehikot', place: { kehikko: 'gone' } }), here, { project: 1, kehikot: [], epics: [] }).note).toBe(
+      'The kehikko Kehikot (module kehikot.m) spoke from is gone, so nothing is lit.',
+    )
+    expect(proposalItem({ id: 1, rev: 1, text: 't', at: new Date(0).toISOString(), from: { module: 'kehikot.m', name: 'KEHIKOT', session: 's', place: { epic: null, parts: [], kehikko: null }, person: false } } as never).detail).toContain('KEHIKOT (module kehikot.m)')
+  })
+
+  test('the host’s own rows and unverified ones are never folded with a module’s, so no act on a row reaches them', () => {
+    const bare = (id: string, more: Partial<Entry> = {}) => entryOf('kehikko.starts', id, { name: 'Kehikot', label: 'Kehikot session', state: 'done', ...more })
+    const list = [bare('h1', { origin: 'host' }), bare('h2', { origin: 'host' }), bare('u1'), bare('u2')]
+    expect(foldNameless(list, 'portal')).toBe(list)
+    expect(withNameless(list, [{ module: 'kehikko.starts', id: 'u1' }])).toEqual([{ module: 'kehikko.starts', id: 'u1' }])
+    expect(withNameless(list, [{ module: 'kehikko.starts', id: 'h1' }])).toEqual([{ module: 'kehikko.starts', id: 'h1' }])
+    /* A module's own still fold, as before. */
+    const mine = [bare('a', { module: 'kehikot.m', name: 'M', label: 'M session' }), bare('b', { module: 'kehikot.m', name: 'M', label: 'M session' })]
+    expect(foldNameless(mine, null)).toHaveLength(1)
+    /* A module's `group`: the host's and the unverified never in one row. */
+    const grouped = [entryOf(TRACKER_NOTICES_MODULE, 'x', { origin: 'host', group: 'g' }), entryOf(TRACKER_NOTICES_MODULE, 'y', { group: 'g' })]
+    expect(fold(grouped).map((row) => row.members.length)).toEqual([1, 1])
   })
 
   test('the Inbox module mutes an unverified row, and never the host’s; adopting one is refused', async () => {

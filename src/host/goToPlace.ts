@@ -1,5 +1,5 @@
 import type { Place } from '../shared/inbox.ts'
-import { isHostEntry } from '../shared/hostIds.ts'
+import { isHostEntry, moduleSaid } from '../shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../shared/trackerNotices.ts'
 
 /**
@@ -85,7 +85,7 @@ export function planGo(
   target: Target,
   reactsOf?: (module: string) => readonly string[] | undefined,
 ): GoPlan {
-  const who = item.name || item.module
+  const who = moduleSaid(item.module, item.name)
   const place = item.place
   const steps: GoStep[] = []
   const elsewhere = target.project !== here.project

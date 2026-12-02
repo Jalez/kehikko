@@ -798,6 +798,11 @@ export class Inbox {
     )
   }
 
+  /** The person took a dismissal back: these open entries are shown again, while they are still what was dismissed. */
+  undismiss(project: number, keys: readonly { module: string; id: string }[]): { changed: number; rev: number } {
+    return this.#mark(project, keys, (entry) => (isOpen(entry) && isDismissed(entry) ? { dismissed: null } : null))
+  }
+
   #mark(
     project: number,
     keys: readonly { module: string; id: string }[],

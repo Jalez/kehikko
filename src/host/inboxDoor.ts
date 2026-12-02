@@ -51,7 +51,7 @@ import {
   type LogRow,
 } from '../shared/inbox.ts'
 import { mayMute, mayMuteModule } from './inboxUse.ts'
-import { isHostEntry, isHostQuestion } from '../shared/hostIds.ts'
+import { isHostEntry, isHostQuestion, moduleSaid } from '../shared/hostIds.ts'
 import { proposalOf } from '../shared/noticeBoard.ts'
 import { TRACKER_NOTICES_MODULE, notInAnEpic } from '../shared/trackerNotices.ts'
 import { noticesSaid, type NoticesDoor } from './noticesDoor.ts'
@@ -291,7 +291,7 @@ export function readOf(door: InboxDoor): InboxReadResult {
       .muted()
       .filter((one) => one.id.length > 0 && one.id.length <= 64)
       .slice(0, 200)
-      .map((one) => ({ id: one.id, name: clip(one.name, LIMITS.TITLE) })),
+      .map((one) => ({ id: one.id, name: clip(moduleSaid(one.id, one.name), LIMITS.TITLE) })),
   }
 }
 

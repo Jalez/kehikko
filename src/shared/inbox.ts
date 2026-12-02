@@ -10,7 +10,7 @@ import {
 
 import { DAY, HOUR, MINUTE } from './relativeTime.ts'
 import { placeOpened, placeSplit, type Namer, type Where } from './activity.ts'
-import { isHostEntry, isHostList, isReservedId, isUnverified, unverifiedName } from './hostIds.ts'
+import { isHostEntry, isHostList, isReservedId, isUnverified, moduleSaid, unverifiedName } from './hostIds.ts'
 import { NOTICES_MODULE } from './noticeBoard.ts'
 import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
 
@@ -676,7 +676,7 @@ export interface FoldedRow {
   key: string
 }
 
-/** Entries with one module and one `group` folded into one row, in the order of their first member. */
+/** Entries with one module and one `group` folded into one row, in the order of their first member; the host's own never with one it did not write. */
 export function fold(list: readonly Entry[]): FoldedRow[] {
   const rows: FoldedRow[] = []
   const at = new Map<string, FoldedRow>()
@@ -685,7 +685,7 @@ export function fold(list: readonly Entry[]): FoldedRow[] {
       rows.push({ head: entry, members: [entry], key: rowKey(entry) })
       continue
     }
-    const key = `${entry.module}\u0001${entry.group}\u0001${entry.state}`
+    const key = `${entry.module}\u0001${entry.group}\u0001${entry.state}${isUnverified(entry) ? '\u0001unverified' : ''}`
     const there = at.get(key)
     if (there) {
       there.members.push(entry)
@@ -697,6 +697,67 @@ export function fold(list: readonly Entry[]): FoldedRow[] {
   }
   return rows.map((row) => (row.members.length === 1 ? { ...row, key: rowKey(row.head) } : row))
 }
+
+/* ---- what does not say which of its module's things it is ---- */
+
+/**
+ * The words that name a kind of thing and no thing: a label made only of these and of its module's own
+ * name tells one row from no other. Never a module's or a vendor's name: that is the entry's own.
+ */
+const KIND_WORDS = new Set(
+  'new untitled unnamed unknown background session sessions conversation conversations chat chats agent agents task tasks job jobs run runs thread threads terminal'.split(' '),
+)
+const wordsIn = (text: string): string[] => text.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+
+/**
+ * Whether an entry identifies nothing: it names no place, and its label is only its module's generic words.
+ * Never one the host wrote, nor one under the host's ids that it did not: neither is folded with
+ * anything, so no act on a row reaches the other (`withNameless`).
+ */
+export function isNameless(entry: Pick<Entry, 'module' | 'name' | 'label' | 'place' | 'question' | 'named' | 'origin'>): boolean {
+  if (isHostEntry(entry) || isUnverified(entry) || isOffer(entry) || entry.question || entry.named) return false
+  const place = entry.place
+  if (place && (place.epic || place.kehikko || place.parts?.length)) return false
+  const own = new Set(wordsIn(entry.name))
+  const said = wordsIn(entry.label)
+  return said.every((word) => own.has(word) || KIND_WORDS.has(word))
+}
+
+const namelessKey = (entry: Pick<Entry, 'module' | 'state'>): string => `${entry.module}\u0000${entry.state}`
+
+/**
+ * One project's entries with the nameless ones (`isNameless`) of one module in one state folded into
+ * ONE, in the first one's position: the first's id, what it says and how many, and the project's
+ * folder where that is known. The record is not changed; `withNameless` finds what a row stands for.
+ * The same list back when there are none.
+ */
+export function foldNameless(entries: readonly Entry[], folder: string | null): readonly Entry[] {
+  const counts = new Map<string, number>()
+  for (const one of entries) if (isLive(one) && isNameless(one)) counts.set(namelessKey(one), (counts.get(namelessKey(one)) ?? 0) + 1)
+  if (!counts.size) return entries
+  const shown = new Set<string>()
+  return entries.flatMap((one) => {
+    if (!isLive(one) || !isNameless(one)) return [one]
+    const key = namelessKey(one)
+    if (shown.has(key)) return []
+    shown.add(key)
+    const count = counts.get(key)!
+    const label = `${count > 1 ? `${count} × ` : ''}${one.label}${folder ? `, in ${folder}` : ''}`
+    return [{ ...one, label: label.length > LIMITS.ACTIVITY_LABEL ? `${label.slice(0, LIMITS.ACTIVITY_LABEL - 1)}…` : label }]
+  })
+}
+
+/** The keys of an act with every entry a folded nameless row stands for (`foldNameless`): what is done to the row is done to all of them. */
+export function withNameless(entries: readonly Entry[], keys: readonly { module: string; id: string }[]): { module: string; id: string }[] {
+  const named = new Set(keys.map(rowKey))
+  const folds = new Set(entries.filter((one) => named.has(rowKey(one)) && isLive(one) && isNameless(one)).map(namelessKey))
+  if (!folds.size) return keys.map(({ module, id }) => ({ module, id }))
+  const more = entries.filter((one) => !named.has(rowKey(one)) && isLive(one) && isNameless(one) && folds.has(namelessKey(one)))
+  return [...keys, ...more].map(({ module, id }) => ({ module, id }))
+}
+
+/** A folder's own name, for a row: the last part of its path. */
+export const folderName = (path: string | null | undefined): string | null => path?.replace(/\/+$/, '').split('/').at(-1) || null
 
 /* ---- the number on the bar, and Next ---- */
 
@@ -828,7 +889,8 @@ export function quietWords(entry: Pick<Entry, 'heard' | 'quiet'>, now: number): 
  * The by-line, which comes BEFORE the claim and is the host's word for who said it. The tracker
  * notices are nobody speaking — what a tracker shows, read by the host — so they are by-lined with
  * their name alone ("Tracker"), never "… says". What stands under one of the host's ids and the host
- * did not write is by nobody's name (`isUnverified`).
+ * did not write is by nobody's name (`isUnverified`), and a module named as the app by its id too
+ * (`moduleSaid`).
  */
 export const byLine = (entry: Pick<Entry, 'name' | 'module' | 'origin'>): string =>
   isHostEntry(entry) && entry.module === TRACKER_NOTICES_MODULE
@@ -843,7 +905,9 @@ export const byName = (entry: Pick<Entry, 'name' | 'module' | 'origin'>, registe
     ? unverifiedName(entry)
     : isHostEntry(entry) && entry.module === TRACKER_NOTICES_MODULE
       ? TRACKER_NOTICES_BY
-      : registered || entry.name || entry.module
+      : isHostEntry(entry)
+        ? registered || entry.name || entry.module
+        : moduleSaid(entry.module, registered || entry.name)
 
 /**
  * An entry about the project as a whole: it names no kehikko and no epic (a tracker notice of a ref
