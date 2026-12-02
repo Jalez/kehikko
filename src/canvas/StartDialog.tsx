@@ -8,7 +8,8 @@ import { openModuleList } from '@/host/moduleList.ts'
 import type { Asking } from '@/host/serviceCalls.ts'
 import { fetchStart, postStart } from '@/host/serviceCallsClient.ts'
 import { openUpdates } from '@/host/updates.ts'
-import { START_SAYS, startSaid, type StartOffer, type StartState } from '@/shared/serviceCalls.ts'
+import { START_SAYS, STEP_SAYS, startSaid, stepRunsSaid, type StartOffer, type StartState, type StepOffer } from '@/shared/serviceCalls.ts'
+import { baseSaid } from '@/shared/spaceCheckout.ts'
 import { AgentPick } from './AgentPick.tsx'
 
 /**
@@ -21,6 +22,11 @@ import { AgentPick } from './AgentPick.tsx'
  * Started, it stays and says how far it got, read again on the host's news and never on a clock, with Open
  * to go to the conversation; every failure is in words, with another try. The same title and brief started
  * a moment ago is shown as it stands instead of being started again.
+ *
+ * A call for a step of the module's plan (protocol 2.117.0) works in a space of its own and that space's worktree:
+ * the dialog shows the space, the folder, the branch and what it starts from with how old that is, as they are or
+ * as Start would make them (`StepRows`), and whether the agent is given that folder or works in the project folder.
+ * Making them is after Start, may take a minute or two, and is said while it lasts.
  *
  * The focus begins on the text, never on Start, and Start answers no press in the dialog's first moments:
  * a press meant for the module's page, where the dialog now lies, starts nothing.
@@ -43,6 +49,7 @@ export const START_DIALOG = {
   brief: 'What it is told, exactly as it is sent',
   exact: 'This is all it is given, as plain text. The module wrote it; Kehikot did not.',
   had: 'The same was started here a moment ago, so it is not started twice.',
+  making: 'Making its space…',
 } as const
 
 export interface StartDialogProps {
@@ -166,7 +173,7 @@ export function StartDialog({ asking, kept, news, onOpen, onClose, armedAfter = 
           ) : null}
           {asked ? (
             <Button size="sm" disabled={busy || !armed} onClick={start} data-start-go="">
-              {busy ? 'Starting…' : `${START_DIALOG.start} ${agent.name}`}
+              {busy ? (offer.step ? START_DIALOG.making : 'Starting…') : `${START_DIALOG.start} ${agent.name}`}
             </Button>
           ) : null}
         </ModalFooter>
@@ -224,25 +231,74 @@ function AddAgent({ update, onGo }: { update: StartOffer['update']; onGo(): void
   )
 }
 
+const row = (name: string, what: ReactNode, more?: ReactNode) => (
+  <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:gap-3" data-start-row={name.toLowerCase()}>
+    <dt className="text-muted-foreground shrink-0 text-xs sm:w-20 sm:pt-0.5">{name}</dt>
+    <dd className="min-w-0 text-sm [overflow-wrap:anywhere]">
+      {what}
+      {more ? <span className="text-muted-foreground mt-0.5 block text-xs leading-relaxed">{more}</span> : null}
+    </dd>
+  </div>
+)
+
 /** Who asks, who would do it, where it works and where it is kept. */
-function About({ offer, agent, kept }: { offer: StartOffer; agent: { name: string } | null; kept: string }) {
-  const row = (name: string, what: ReactNode, more?: string) => (
-    <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:gap-3" data-start-row={name.toLowerCase()}>
-      <dt className="text-muted-foreground shrink-0 text-xs sm:w-20 sm:pt-0.5">{name}</dt>
-      <dd className="min-w-0 text-sm [overflow-wrap:anywhere]">
-        {what}
-        {more ? <span className="text-muted-foreground mt-0.5 block text-xs leading-relaxed">{more}</span> : null}
-      </dd>
-    </div>
-  )
+function About({ offer, agent, kept }: { offer: StartOffer; agent: { module: string; name: string } | null; kept: string }) {
   return (
     <dl className="flex flex-col gap-2">
       {row('Asks', offer.from.name)}
       {agent ? row('Agent', agent.name) : null}
-      {row('Works in', <span className="font-mono text-xs break-all">{offer.folder}</span>, offer.runs)}
-      {row('Kept', kept)}
+      {offer.step ? (
+        <StepRows step={offer.step} agent={agent} at={offer.at?.name ?? null} />
+      ) : (
+        <>
+          {row('Works in', <span className="font-mono text-xs break-all">{offer.folder}</span>, offer.runs)}
+          {row('Kept', kept)}
+        </>
+      )}
       {row('Title', <span className="font-medium">{offer.title}</span>)}
     </dl>
+  )
+}
+
+/**
+ * A start for a step: the space of its own it works in, under the step's, and that space's worktree — its folder,
+ * branch, what it starts from and how old that is — as they are, or as Start would make them. Nothing is made by
+ * opening the dialog. Every word of the repository's is drawn as text.
+ */
+function StepRows({ step, agent, at }: { step: StepOffer; agent: { module: string; name: string } | null; at: string | null }) {
+  const { checkout } = step
+  const where = STEP_SAYS.space(step.space.names, step.space.there)
+  const lines = (said: readonly string[]) => (said.length ? said.map((one) => <span key={one} className="block">{one}</span>) : null)
+  return (
+    <>
+      {row('Step', step.title)}
+      {row('Space', where, step.space.there ? 'A space of its own under the step’s, made by an earlier start on this step.' : 'A space of its own under the step’s: another piece of work never shares a space’s worktree.')}
+      {checkout.outcome === 'found' || checkout.outcome === 'none' ? (
+        row(
+          'Worktree',
+          <span className="font-mono text-xs break-all" data-start-folder="">
+            {checkout.folder}
+          </span>,
+          <>
+            <span className="block" data-start-branch="">
+              {`On the branch ${checkout.branch}.`}
+            </span>
+            {checkout.outcome === 'none' ? (
+              <span className="block" data-start-base="">
+                {baseSaid(checkout.base, Date.now())}
+              </span>
+            ) : (
+              <span className="block">{checkout.ready ? (checkout.changed ? `It is there already, with ${checkout.changed === 1 ? 'a file' : `${checkout.changed} files`} changed and not committed, and is used as it is.` : 'It is there already, and is used as it is.') : checkout.why}</span>
+            )}
+            {lines(checkout.notes)}
+          </>,
+        )
+      ) : (
+        row('Worktree', checkout.outcome === 'no-git' ? 'None' : 'None can be had', checkout.why)
+      )}
+      {row('Works in', stepRunsSaid(step, agent))}
+      {row('Kept', `${at ? `On ${at}, in` : 'In'} ${step.space.names.join(' › ')}.`)}
+    </>
   )
 }
 

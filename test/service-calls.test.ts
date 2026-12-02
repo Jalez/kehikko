@@ -203,8 +203,8 @@ const asServer = (of: string | undefined, body: unknown = BODY, module = PLANNER
 const page = (body: unknown = BODY, over: Partial<{ module: string; project: number; kehikko: string | null; params: unknown }> = {}) => ({ module: PLANNER, project: project.id, kehikko: 'wide' as string | null, params: ask(body), ...over })
 const press = (body: unknown = BODY, over: Partial<{ agent: string | null; again: boolean; module: string }> = {}) =>
   calls.start({ ...page(body, over.module ? { module: over.module } : {}), from: { epic: 'methods', parts: ['login'] }, agent: over.agent ?? null, again: over.again ?? false })
-const offered = (body: unknown = BODY, over = {}) => {
-  const got = calls.offer(page(body, over))
+const offered = async (body: unknown = BODY, over = {}) => {
+  const got = await calls.offer(page(body, over))
   if (!('offer' in got)) throw new Error(`no offer: ${got.result.why}`)
   return got.offer
 }
@@ -276,7 +276,7 @@ describe('what a call may say', () => {
     const of = conversation(1)
     for (const [service, op] of closed) {
       const why = `Kehikot does not relay ${service}.${op} for a module.`
-      expect(calls.offer(page(BODY, { params: ask(BODY, { service, op }) }))).toEqual({ result: declined(why) })
+      expect(await calls.offer(page(BODY, { params: ask(BODY, { service, op }) }))).toEqual({ result: declined(why) })
       expect(await calls.server(PLANNER, { ...ask(BODY, { service, op }), token: of }, { named: false, project: null })).toEqual(declined(why))
     }
     expect(posted).toEqual([])
@@ -287,7 +287,7 @@ describe('what a call may say', () => {
     for (const key of ['project', 'place', 'folder', 'branch', 'checkout', 'provider', 'asker']) {
       const why = `The body says ${key}, which is Kehikot’s to say. Leave it out.`
       for (const value of [null, '', '/etc', { module: 'stand.one' }]) {
-        expect(calls.offer(page({ ...BODY, [key]: value }))).toEqual({ result: declined(why) })
+        expect(await calls.offer(page({ ...BODY, [key]: value }))).toEqual({ result: declined(why) })
         expect(await press({ ...BODY, [key]: value })).toMatchObject({ phase: 'failed', why })
         expect(await asServer(of, { ...BODY, [key]: value })).toEqual(declined(why))
       }
@@ -305,14 +305,14 @@ describe('what a call may say', () => {
   test('a hostile brief: shown as it is sent, with what is not seen taken out; markup and a leading dash are text; 8001 characters are declined', async () => {
     const brief = '--dangerously-skip ‮evil‬​ <img src=x onerror=alert(1)> </mark>\u0007\u{e0041} [x](https://e)'
     const said = '--dangerously-skip evil <img src=x onerror=alert(1)> </mark> [x](https://e)'
-    const offer = offered({ title: 'A ‮title', brief })
+    const offer = await offered({ title: 'A ‮title', brief })
     expect(offer).toMatchObject({ title: 'A title', brief: said })
     await press({ title: 'A ‮title', brief })
     expect(posted[0]!.body).toMatchObject({ title: 'A title', brief: said })
     const of = conversation(1)
     expect(await asServer(of, { title: 't', brief: 'x'.repeat(8001) })).toEqual(declined('The body does not fit agent.tasks.start: brief.'))
-    expect(calls.offer(page({ title: 't', brief: 'x'.repeat(8001) }))).toEqual({ result: declined('The body does not fit agent.tasks.start: brief.') })
-    expect(calls.offer(page({ title: 'two\nlines', brief: 'b' }))).toMatchObject({ result: { outcome: 'declined' } })
+    expect(await calls.offer(page({ title: 't', brief: 'x'.repeat(8001) }))).toEqual({ result: declined('The body does not fit agent.tasks.start: brief.') })
+    expect(await calls.offer(page({ title: 'two\nlines', brief: 'b' }))).toMatchObject({ result: { outcome: 'declined' } })
     expect(posted.length).toBe(1)
     /* The longest there may be goes whole: a session's own cut at 2000 is not this. */
     await press({ title: 'long', brief: 'y'.repeat(8000) })
@@ -321,8 +321,8 @@ describe('what a call may say', () => {
 })
 
 describe('from a page: the person’s press on Start', () => {
-  test('the offer says who asks, the agent, where it works and the whole text, and starts nothing', () => {
-    expect(offered()).toEqual({
+  test('the offer says who asks, the agent, where it works and the whole text, and starts nothing', async () => {
+    expect(await offered()).toEqual({
       from: { module: PLANNER, name: 'Planner' },
       service: 'agent.tasks',
       op: 'start',
@@ -335,6 +335,7 @@ describe('from a page: the person’s press on Start', () => {
       folder: project.path,
       runs: expect.stringContaining('Nothing is copied or checked out'),
       had: null,
+      step: null,
     })
     expect(posted).toEqual([])
     expect(db.query('select * from agent_starts').all()).toEqual([])
@@ -353,11 +354,11 @@ describe('from a page: the person’s press on Start', () => {
     expect(posted.length).toBe(1)
     expect(a.id).toBe(b.id)
     expect((await press()).id).toBe(a.id)
-    expect(offered().had).toMatchObject({ id: a.id, phase: 'starting' })
+    expect((await offered()).had).toMatchObject({ id: a.id, phase: 'starting' })
     report(ONE.module, 'h-1', { outcome: 'failed', why: 'One Code is not signed in.' })
     expect(calls.state(project.id, a.id)).toMatchObject({ phase: 'failed', why: 'One couldn’t start “Wire it up”: One Code is not signed in.' })
     expect(failures).toEqual(['One couldn’t start “Wire it up”: One Code is not signed in.'])
-    expect(offered().had).toBeNull()
+    expect((await offered()).had).toBeNull()
     expect((await press()).id).not.toBe(a.id)
     expect(posted.length).toBe(2)
     /* Another title is another start, and after ten minutes so is the same one. */
@@ -379,13 +380,13 @@ describe('from a page: the person’s press on Start', () => {
   test('the kehikko’s primary, its only agent, or the one the person chose of those offered — never another', async () => {
     agents = FIVE
     onKehikko = FIVE.map((one) => one.module)
-    expect(offered()).toMatchObject({ agent: null, choose: FIVE.map(({ module, name }) => ({ module, name })) })
+    expect(await offered()).toMatchObject({ agent: null, choose: FIVE.map(({ module, name }) => ({ module, name })) })
     expect(await press()).toMatchObject({ phase: 'failed' })
     expect(await press(BODY, { agent: 'stand.elsewhere' })).toMatchObject({ phase: 'failed', why: expect.stringContaining('Open it again to choose another') })
     expect(posted).toEqual([])
     expect(await press(BODY, { agent: 'stand.three' })).toMatchObject({ phase: 'starting', agent: { module: 'stand.three' } })
     primary = 'stand.four'
-    expect(offered({ ...BODY, title: 'b' })).toMatchObject({ agent: { module: 'stand.four' }, choose: [] })
+    expect(await offered({ ...BODY, title: 'b' })).toMatchObject({ agent: { module: 'stand.four' }, choose: [] })
     expect(await press({ ...BODY, title: 'b' })).toMatchObject({ agent: { module: 'stand.four' } })
     expect(await press({ ...BODY, title: 'c' }, { agent: 'stand.one' })).toMatchObject({ phase: 'failed' })
   })
@@ -393,10 +394,10 @@ describe('from a page: the person’s press on Start', () => {
   test('no agent: said, nothing started; one not on the kehikko is offered as Adopt offers it', async () => {
     agents = []
     onKehikko = []
-    expect(offered()).toMatchObject({ agent: null, choose: [], placed: false })
+    expect(await offered()).toMatchObject({ agent: null, choose: [], placed: false })
     expect(await press()).toMatchObject({ phase: 'failed', why: START_SAYS.noAgent })
     agents = [ONE]
-    expect(offered()).toMatchObject({ agent: { module: ONE.module }, placed: false })
+    expect(await offered()).toMatchObject({ agent: { module: ONE.module }, placed: false })
   })
 
   test('not running: brought up for it, and why not in words', async () => {
@@ -848,7 +849,32 @@ describe('what is kept', () => {
     await press({ title: 't', brief: 'a secret of mine' })
     const row = db.query<Record<string, unknown>, []>('select * from agent_starts').get()!
     expect(JSON.stringify(row)).not.toContain('a secret of mine')
-    expect(Object.keys(row).sort()).toEqual(['agent', 'agent_name', 'asker_module', 'asker_session', 'at', 'conversation', 'folder', 'handle', 'id', 'module', 'outcome', 'place', 'project', 'same', 'title', 'token', 'tokens_at', 'tokens_said', 'why'])
+    expect(Object.keys(row).sort()).toEqual([
+      'agent',
+      'agent_name',
+      'asker_module',
+      'asker_session',
+      'at',
+      'checkout',
+      'conversation',
+      'folder',
+      'handle',
+      'id',
+      'maker',
+      'module',
+      'outcome',
+      'place',
+      'project',
+      'same',
+      'space',
+      'step',
+      'title',
+      'token',
+      'tokens_at',
+      'tokens_said',
+      'why',
+      'works',
+    ])
   })
 })
 

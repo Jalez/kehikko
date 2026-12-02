@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { Database } from 'bun:sqlite'
-import type { ConversationPlace, TasksReportParams } from 'kehikot-module-protocol'
+import { taskStepSchema, type ConversationPlace, type TaskStep, type TasksReportParams } from 'kehikot-module-protocol'
 
-import { START_LIMITS, START_SAYS, type StartPhase, type StartsMost } from '../../src/shared/serviceCalls.ts'
+import { START_LIMITS, START_SAYS, STEP_SAYS, type StartPhase, type StartsMost } from '../../src/shared/serviceCalls.ts'
 import { readStartsMost } from '../settings/startsRule.ts'
 import { reportSaid } from './agentSession.ts'
 import { STARTING_MOST_MS } from './adoptTasks.ts'
@@ -32,7 +32,13 @@ import { STARTING_MOST_MS } from './adoptTasks.ts'
  * said what became of it), not by the clock alone, which may be set back between any two of them.
  */
 
-export type StartOutcome = 'starting' | 'accepted' | 'started' | 'failed' | 'unknown'
+/**
+ * `making`: a start for a step whose space and worktree are being made, with nothing sent yet (`stepFolders.ts`).
+ * Counted as at work, like `starting`. A host that stopped while making leaves it so: the next one to open the
+ * database ends it as failed (`AgentStarts` constructor), since nothing was sent, while a making by a host that is
+ * alive is left alone.
+ */
+export type StartOutcome = 'making' | 'starting' | 'accepted' | 'started' | 'failed' | 'unknown'
 
 export interface StartRow {
   id: number
@@ -54,9 +60,17 @@ export interface StartRow {
   outcome: StartOutcome
   why: string
   at: number
+  /** The step of a plan it was started for (protocol 2.117.0); null for none. */
+  step: TaskStep | null
+  /** The space made for that step, by its path of ids, once it was had. */
+  space: string[] | null
+  /** The `space_checkouts` row of that space's worktree, once it was had; null for none (or no step). */
+  checkout: number | null
+  /** Where it works, in words, once that is known (`worksSaid`); '' for a start for no step. */
+  works: string
 }
 
-export type StartAsk = Pick<StartRow, 'project' | 'module' | 'asker' | 'agent' | 'title' | 'place' | 'folder'> & { brief: string }
+export type StartAsk = Pick<StartRow, 'project' | 'module' | 'asker' | 'agent' | 'title' | 'place' | 'folder'> & { brief: string; step?: TaskStep | null }
 
 /** A conversation as its module's record names it, with the place token it was asked by. */
 export interface Seen {
@@ -86,13 +100,18 @@ interface Row {
   outcome: string
   why: string
   at: number
+  step: string | null
+  space: string | null
+  checkout: number | null
+  works: string | null
+  maker: number | null
 }
 
 /** How many rows are kept; the oldest go first. At the most a person can set that is two weeks of one project's (60 an hour), far past `countsMs`. */
 const KEPT = 20_000
 /** How soon after a start its module issues the new conversation's place token, at the latest. */
 const RIGHT_AFTER_MS = 120_000
-const OUTCOMES = new Set<string>(['starting', 'accepted', 'started', 'failed', 'unknown'])
+const OUTCOMES = new Set<string>(['making', 'starting', 'accepted', 'started', 'failed', 'unknown'])
 
 export function ensureAgentStarts(db: Database): void {
   db.exec(`
@@ -128,6 +147,13 @@ export function ensureAgentStarts(db: Database): void {
   /* The newest place token when it was started, and when its module last said what became of it: absent from an older file. */
   const columns = db.query<{ name: string }, []>('pragma table_info(agent_starts)').all()
   for (const column of ['tokens_at', 'tokens_said']) if (!columns.some((one) => one.name === column)) db.exec(`alter table agent_starts add column ${column} integer`)
+  /*
+   * A start for a step (stepFolders.ts): the step, its space, the space_checkouts row of that space's worktree, where it
+   * works in words, and the process making them while it does. Absent from an older file; an older host ignores them.
+   */
+  for (const [column, type] of [['step', 'text'], ['space', 'text'], ['checkout', 'integer'], ['works', 'text'], ['maker', 'integer']] as const) {
+    if (!columns.some((one) => one.name === column)) db.exec(`alter table agent_starts add column ${column} ${type}`)
+  }
 }
 
 /** The newest place token's number: tokens are numbered as they are issued, whatever the clock says. */
@@ -144,8 +170,11 @@ const ISSUED_WHILE = `case when s.outcome in ('started', 'failed') then coalesce
 const NOT_KNOWN = "s.asker_session is not null and s.token is null and not (s.outcome = 'failed' and s.handle is null)"
 const nameOfId = (module: string, id: string): string => `${module}\n${id}`
 
-/** What says two starts are the same one: the title and the brief, as they are sent. */
-export const sameKey = (title: string, brief: string): string => createHash('sha256').update(JSON.stringify([title, brief])).digest('hex')
+/** What says two starts are the same one: the title and the brief, as they are sent, and the step they are for when there is one. */
+export const sameKey = (title: string, brief: string, step?: TaskStep | null): string =>
+  createHash('sha256')
+    .update(JSON.stringify(step ? [title, brief, step.module, step.epic, step.id] : [title, brief]))
+    .digest('hex')
 
 function placeOf(text: string | null): ConversationPlace | null {
   if (!text) return null
@@ -153,6 +182,25 @@ function placeOf(text: string | null): ConversationPlace | null {
     return JSON.parse(text) as ConversationPlace
   } catch {
     return null
+  }
+}
+
+function stepOf(text: string | null): TaskStep | null {
+  if (!text) return null
+  try {
+    const step = taskStepSchema.safeParse(JSON.parse(text))
+    return step.success ? step.data : null
+  } catch {
+    return null
+  }
+}
+
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
   }
 }
 
@@ -171,6 +219,10 @@ const read = (row: Row): StartRow => ({
   outcome: (OUTCOMES.has(row.outcome) ? row.outcome : 'unknown') as StartOutcome,
   why: row.why,
   at: row.at,
+  step: stepOf(row.step),
+  space: row.space ? row.space.split('/') : null,
+  checkout: row.checkout,
+  works: row.works ?? '',
 })
 
 /** A start whose module has not said what became of it in all this time. */
@@ -179,7 +231,7 @@ const notSaid = (row: Pick<StartRow, 'outcome' | 'at'>, now: number): boolean =>
 /** How far a start got, worked out on the read. */
 export function phaseOf(row: Pick<StartRow, 'outcome' | 'at' | 'why' | 'agent'>, now: number): { phase: StartPhase; why: string } {
   if (notSaid(row, now)) return { phase: 'unknown', why: `${row.agent.name} has not said whether it started. Look in its container.` }
-  if (row.outcome === 'starting' || row.outcome === 'accepted') return { phase: 'starting', why: '' }
+  if (row.outcome === 'making' || row.outcome === 'starting' || row.outcome === 'accepted') return { phase: 'starting', why: '' }
   return { phase: row.outcome, why: row.why }
 }
 
@@ -190,8 +242,19 @@ export class AgentStarts {
   constructor(
     private readonly db: Database,
     private readonly clock: () => number = Date.now,
+    isAlive: (pid: number) => boolean = alive,
   ) {
     ensureAgentStarts(db)
+    this.#stopped(isAlive)
+  }
+
+  /** Starts a host left making when it stopped: nothing was sent, so they failed. A making by a host alive now is its own. */
+  #stopped(isAlive: (pid: number) => boolean): void {
+    const rows = this.db.query<{ id: number; maker: number | null }, []>("select id, maker from agent_starts where outcome = 'making'").all()
+    for (const row of rows) {
+      if (row.maker !== null && row.maker !== process.pid && isAlive(row.maker)) continue
+      this.db.query("update agent_starts set outcome = 'failed', why = ?, maker = null where id = ? and outcome = 'making'").run(STEP_SAYS.stopped, row.id)
+    }
   }
 
   now(): number {
@@ -213,11 +276,11 @@ export class AgentStarts {
   }
 
   /** The same start, made lately and neither failed nor given up on: the one a second press is about. */
-  same(project: number, title: string, brief: string): StartRow | null {
+  same(project: number, title: string, brief: string, step?: TaskStep | null): StartRow | null {
     const now = this.clock()
     const row = this.db
       .query<Row, [number, string, number]>("select * from agent_starts where project = ? and same = ? and at > ? and outcome <> 'failed' order by id desc limit 1")
-      .get(project, sameKey(title, brief), now - START_LIMITS.sameMs)
+      .get(project, sameKey(title, brief, step), now - START_LIMITS.sameMs)
     return row ? read(row) : null
   }
 
@@ -225,8 +288,8 @@ export class AgentStarts {
     const now = this.clock()
     const { lastInsertRowid } = this.db
       .query(
-        `insert into agent_starts (project, module, asker_module, asker_session, agent, agent_name, title, same, place, folder, outcome, at, tokens_at)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'starting', ?, ${NEWEST_TOKEN})`,
+        `insert into agent_starts (project, module, asker_module, asker_session, agent, agent_name, title, same, place, folder, outcome, at, tokens_at, step, maker)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NEWEST_TOKEN}, ?, ?)`,
       )
       .run(
         ask.project,
@@ -236,10 +299,14 @@ export class AgentStarts {
         ask.agent.module,
         ask.agent.name,
         ask.title,
-        sameKey(ask.title, ask.brief),
+        sameKey(ask.title, ask.brief, ask.step),
         ask.place ? JSON.stringify(ask.place) : null,
         ask.folder,
+        /* A start for a step is made under the row that counts it, and its space and worktree after. */
+        ask.step ? 'making' : 'starting',
         now,
+        ask.step ? JSON.stringify(ask.step) : null,
+        ask.step ? process.pid : null,
       )
     this.db.query('delete from agent_starts where id <= (select max(id) from agent_starts) - ?').run(KEPT)
     return this.get(Number(lastInsertRowid))!
@@ -251,7 +318,7 @@ export class AgentStarts {
    */
   byPerson(ask: StartAsk, again = false): { row: StartRow; made: boolean } {
     return this.db.transaction(() => {
-      const had = this.same(ask.project, ask.title, ask.brief)
+      const had = this.same(ask.project, ask.title, ask.brief, ask.step)
       if (had && !(again && phaseOf(had, this.clock()).phase === 'unknown')) return { row: had, made: false }
       return { row: this.#insert(ask), made: true }
     })()
@@ -265,7 +332,7 @@ export class AgentStarts {
    */
   byConversation(ask: StartAsk & { asker: { module: string; session: string } }, atWork: ReadonlyMap<number, boolean>): { ok: true; row: StartRow } | Refused {
     return this.db.transaction((): { ok: true; row: StartRow } | Refused => {
-      if (this.same(ask.project, ask.title, ask.brief)) return { ok: false, why: START_SAYS.same }
+      if (this.same(ask.project, ask.title, ask.brief, ask.step)) return { ok: false, why: START_SAYS.same }
       const now = this.clock()
       const most = this.most()
       const { n } = this.db
@@ -303,7 +370,20 @@ export class AgentStarts {
   }
 
   ended(id: number, outcome: 'failed' | 'unknown', why: string): void {
-    this.db.query('update agent_starts set outcome = ?, why = ? where id = ?').run(outcome, why, id)
+    this.db.query('update agent_starts set outcome = ?, why = ?, maker = null where id = ?').run(outcome, why, id)
+  }
+
+  /**
+   * A start for a step had its space and worktree: it is filed in that space, points at the worktree's row, and
+   * says where it works. Starting from here, as one for no step is. False: it is not making any more (a host that
+   * opened the database ended it), and nothing is sent.
+   */
+  made(id: number, had: { space: readonly string[]; checkout: number | null; place: ConversationPlace | null; works: string }): boolean {
+    return (
+      this.db
+        .query("update agent_starts set outcome = 'starting', space = ?, checkout = ?, place = ?, works = ?, maker = null where id = ? and outcome = 'making'")
+        .run(had.space.join('/'), had.checkout, had.place ? JSON.stringify(had.place) : null, had.works, id).changes > 0
+    )
   }
 
   #apply(row: StartRow, report: TasksReportParams): void {
