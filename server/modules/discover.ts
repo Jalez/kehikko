@@ -20,6 +20,7 @@ import {
 import type { Lifecycle } from './lifecycle.ts'
 import type { Registration } from './registrations.ts'
 import { formerRegistration } from '../projects/formerName.ts'
+import { isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
 import { moduleIconFor } from '../../src/shared/moduleIcon.ts'
 
 /**
@@ -359,6 +360,9 @@ export function resolveOnOrigin(value: string, origin: string): string | null {
  * Read the returns in order; they are the four things that can be true, and the
  * comments say why three of them are spelled `silent`.
  */
+/** The name a document gives, at most as long as a name is; the id when it gives none. */
+const nameOr = (named: unknown, id: string): string => (typeof named === 'string' && named.trim() ? named.trim().slice(0, LIMITS.NAME) : id)
+
 /**
  * The build a served manifest states, as one token, or null when it states
  * none or cannot be read. For the watch, which asks for the manifest anyway:
@@ -379,6 +383,10 @@ export async function look(
   timeoutMs = MANIFEST_TIMEOUT_MS,
 ): Promise<Presence> {
   const { id, at } = { id: registration.id, at: registration.url }
+
+  /* One of the host's own ids: nothing at that address is asked, and nothing there is framed. A
+     registration so named is refused before this (`registrations.ts`). */
+  if (isReservedId(id)) return { id, at, condition: 'silent', reached: false, refused: true, remedy: true, line: reservedSaid(id) }
 
   const got = await fetchManifest(at, fetchImpl, timeoutMs)
   if (!got.ok) {
@@ -432,7 +440,8 @@ export async function look(
          schema refuses (a 2.21 skill need on a 2.20 host was one). When the
          protocol says the host is the one behind, that is the thing to say. */
       const named = (raw as { name?: unknown }).name
-      const fit = fitFor(raw, typeof named === 'string' && named.trim() ? named.trim().slice(0, LIMITS.NAME) : id)
+      const name = nameOr(named, id)
+      const fit = fitFor(raw, name)
       if (fit?.kind === 'host-too-old') {
         const protocol = (raw as { protocol?: unknown }).protocol
         const declared = (raw as { declares?: { protocol?: unknown } }).declares?.protocol
@@ -441,7 +450,7 @@ export async function look(
           at,
           condition: 'incompatible',
           reached: true,
-          name: typeof named === 'string' && named.trim() ? named.trim().slice(0, LIMITS.NAME) : id,
+          name,
           line: fit.line,
           protocols: {
             host: PROTOCOL,

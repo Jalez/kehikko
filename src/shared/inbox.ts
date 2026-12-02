@@ -10,6 +10,7 @@ import {
 
 import { DAY, HOUR, MINUTE } from './relativeTime.ts'
 import { placeOpened, placeSplit, type Namer, type Where } from './activity.ts'
+import { isHostEntry, isHostList, isReservedId, isUnverified, moduleSaid, unverifiedName } from './hostIds.ts'
 import { NOTICES_MODULE } from './noticeBoard.ts'
 import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
 
@@ -51,7 +52,7 @@ import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
  * when the person dismisses them, or as `gone`. An entry closed as `silent` is
  * from a host before this, which closed what a module not answering had open.
  *
- * The host's own items (`isHostModule`) are closed by the host's own lists
+ * The host's own items (`isHostEntry`, `hostIds.ts`) are closed by the host's own lists
  * and are never taken for a module that went away.
  *
  * Nothing here names a module or a vendor. The by-line is the module's own
@@ -79,20 +80,13 @@ export type Place = NonNullable<ActivityItem['place']>
 /**
  * How an entry came to close, or where it came from. `offer` is an agent's offer to take the person
  * somewhere (`offerEntry`), filed by the host for the session that made it: `taken` closes it once
- * the person went there, `replaced` once the same session offered somewhere else.
+ * the person went there, `replaced` once the same session offered somewhere else. `host` is what the
+ * host process itself wrote in one of its own lists, a one-off line of its (`how: 'notice'`) too: set
+ * by its own call and nothing else, and what every trust in an entry rests on (`hostIds.ts`). A host
+ * before it reads one as `activity`, and stores that when it writes.
  */
-export type Origin = 'activity' | 'notice' | 'imported' | 'offer'
+export type Origin = 'activity' | 'notice' | 'imported' | 'offer' | 'host'
 export type Closing = 'listed' | 'silent' | 'unreported' | 'gone' | 'notice' | 'imported' | 'taken' | 'replaced'
-
-/**
- * The host's own lists (`kehikko`), the tracker notices
- * (`kehikko.trackers`), the notices somebody proposes to keep (`kehikko.notices`),
- * the settings lines (`kehikko.settings`), the mentions
- * in What's new (`kehikko.whatsnew`). No container
- * stands for them and no page sends them: they are never closed for a module
- * that is not on the kehikko, not answering, or not registered.
- */
-export const isHostModule = (module: string): boolean => module === 'kehikko' || module.startsWith('kehikko.')
 
 /**
  * How long a module's new page has to say its list again before what the last
@@ -226,14 +220,16 @@ export const isAskable = (entry: Entry): boolean =>
  * An item's question as the record keeps it, or none (protocol 2.55.0). Only on an `attention`
  * item. Its `to.module` is the reporting module's own: an answer goes only to a session of the
  * module that asked, unless the module relays other sessions' questions — its manifest declares
- * `messages:as-person` (`relays`). Anything else is dropped, and the item is kept.
+ * `messages:as-person` (`relays`). Never one of the host's ids, but in what the host wrote (`host`).
+ * Anything else is dropped, and the item is kept.
  */
-export function heldQuestion(item: Pick<ActivityItem, 'state' | 'question'>, module: string, relays: boolean): EntryQuestion | undefined {
+export function heldQuestion(item: Pick<ActivityItem, 'state' | 'question'>, module: string, relays: boolean, host = false): EntryQuestion | undefined {
   if (item.state !== 'attention' || !item.question) return undefined
   const read = activityQuestionSchema.safeParse(item.question)
   if (!read.success) return undefined
   const { text, choices, to, replyTo } = read.data
   if (!relays && to.module !== module) return undefined
+  if (!host && isReservedId(to.module)) return undefined
   return {
     text,
     choices: choices ? [...choices] : [],
@@ -300,6 +296,8 @@ export interface ListOptions {
    * question may name another module's session (`heldQuestion`). Absent: only its own.
    */
   relays?: boolean
+  /** The host process itself says this list: its entries are the host's (`Inbox.report` alone sets it). */
+  host?: boolean
 }
 
 export interface Applied {
@@ -315,6 +313,9 @@ const sameList = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((one, i) => one === b[i])
 const samePlace = (a: Place | undefined, b: Place | undefined): boolean =>
   JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+
+/** Whose an entry is as it is written now: a row of the host's that somebody else writes is no longer the host's, and the other way. */
+const writtenBy = (was: Entry | undefined, host = false): Origin => (host ? 'host' : was && was.origin !== 'host' ? was.origin : 'activity')
 
 /**
  * One module's whole list, applied to what the store holds for that module.
@@ -349,7 +350,8 @@ export function applyList(
     const was = byId.get(item.id)
     const entered = item.since ?? (was && was.state === item.state ? was.entered : now)
     const event = declaredEvent(options.events, item)
-    const question = heldQuestion(item, module, options.relays ?? false)
+    const question = heldQuestion(item, module, options.relays ?? false, options.host ?? false)
+    const origin = writtenBy(was, options.host)
     /* An answer stays with the question it answered: a new question is asked afresh. */
     const answered = was?.answered && sameQuestion(was.question, question) ? was.answered : undefined
     const next: Entry = {
@@ -372,12 +374,13 @@ export function applyList(
       how: null,
       seen: was?.seen ?? null,
       dismissed: was?.dismissed ?? null,
-      origin: was?.origin ?? 'activity',
+      origin,
     }
     const moved = !was || was.state !== next.state || was.entered !== next.entered
     const changed =
       moved ||
       was.closed !== null ||
+      was.origin !== next.origin ||
       was.name !== next.name ||
       was.label !== next.label ||
       was.detail !== next.detail ||
@@ -438,13 +441,15 @@ export function placeGone(place: Place | undefined, present: Pick<Present, 'kehi
  * The open entries whose module or place is gone, closed as `gone`: a module
  * that was uninstalled, a kehikko that was removed, an epic that was deleted.
  * Nothing will ever report them again, so nothing would ever close them. The
- * host's own items are judged by their place only.
+ * host's own items are judged by their place only; so is a row from before
+ * `origin` was stored in exactly one of the host's lists, which no module
+ * writes: the host's next list says what becomes of it.
  */
 export function retire(entries: readonly Entry[], present: Present, now: number): Entry[] {
   const out: Entry[] = []
   for (const entry of entries) {
     if (entry.closed !== null) continue
-    const moduleGone = present.modules !== null && !isHostModule(entry.module) && !present.modules.has(entry.module)
+    const moduleGone = present.modules !== null && !isHostList(entry.module) && !present.modules.has(entry.module)
     if (!moduleGone && !placeGone(entry.place, present)) continue
     out.push({ ...entry, closed: now, how: 'gone' })
   }
@@ -464,7 +469,8 @@ export function unreportedAfter(
 ): string[] {
   const out: string[] = []
   for (const [module, at] of greeted) {
-    if (isHostModule(module)) continue
+    /* No page is a module under one of the host's ids, so none closes anything there. */
+    if (isReservedId(module)) continue
     if (now - at < grace) continue
     if ((heard.get(module) ?? -Infinity) >= at) continue
     out.push(module)
@@ -670,7 +676,7 @@ export interface FoldedRow {
   key: string
 }
 
-/** Entries with one module and one `group` folded into one row, in the order of their first member. */
+/** Entries with one module and one `group` folded into one row, in the order of their first member; the host's own never with one it did not write. */
 export function fold(list: readonly Entry[]): FoldedRow[] {
   const rows: FoldedRow[] = []
   const at = new Map<string, FoldedRow>()
@@ -679,7 +685,7 @@ export function fold(list: readonly Entry[]): FoldedRow[] {
       rows.push({ head: entry, members: [entry], key: rowKey(entry) })
       continue
     }
-    const key = `${entry.module}\u0001${entry.group}\u0001${entry.state}`
+    const key = `${entry.module}\u0001${entry.group}\u0001${entry.state}${isUnverified(entry) ? '\u0001unverified' : ''}`
     const there = at.get(key)
     if (there) {
       there.members.push(entry)
@@ -703,9 +709,13 @@ const KIND_WORDS = new Set(
 )
 const wordsIn = (text: string): string[] => text.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
 
-/** Whether an entry identifies nothing: it names no place, and its label is only its module's generic words. */
+/**
+ * Whether an entry identifies nothing: it names no place, and its label is only its module's generic words.
+ * Never one the host wrote, nor one under the host's ids that it did not: neither is folded with
+ * anything, so no act on a row reaches the other (`withNameless`).
+ */
 export function isNameless(entry: Pick<Entry, 'module' | 'name' | 'label' | 'place' | 'question' | 'named' | 'origin'>): boolean {
-  if (isHostModule(entry.module) || isOffer(entry) || entry.question || entry.named) return false
+  if (isHostEntry(entry) || isUnverified(entry) || isOffer(entry) || entry.question || entry.named) return false
   const place = entry.place
   if (place && (place.epic || place.kehikko || place.parts?.length)) return false
   const own = new Set(wordsIn(entry.name))
@@ -878,14 +888,26 @@ export function quietWords(entry: Pick<Entry, 'heard' | 'quiet'>, now: number): 
 /**
  * The by-line, which comes BEFORE the claim and is the host's word for who said it. The tracker
  * notices are nobody speaking — what a tracker shows, read by the host — so they are by-lined with
- * their name alone ("Tracker"), never "… says".
+ * their name alone ("Tracker"), never "… says". What stands under one of the host's ids and the host
+ * did not write is by nobody's name (`isUnverified`), and a module named as the app by its id too
+ * (`moduleSaid`).
  */
-export const byLine = (entry: Pick<Entry, 'name' | 'module'>): string =>
-  entry.module === TRACKER_NOTICES_MODULE ? TRACKER_NOTICES_BY : entry.module === NOTICES_MODULE ? entry.name || entry.module : `${entry.name || entry.module} says`
+export const byLine = (entry: Pick<Entry, 'name' | 'module' | 'origin'>): string =>
+  isHostEntry(entry) && entry.module === TRACKER_NOTICES_MODULE
+    ? TRACKER_NOTICES_BY
+    : isHostEntry(entry) && entry.module === NOTICES_MODULE
+      ? entry.name || entry.module
+      : `${byName(entry)} says`
 
 /** Who says an entry, alone: the module's registered name, or the tracker notices'. No words added. */
-export const byName = (entry: Pick<Entry, 'name' | 'module'>, registered?: string | null): string =>
-  entry.module === TRACKER_NOTICES_MODULE ? TRACKER_NOTICES_BY : registered || entry.name || entry.module
+export const byName = (entry: Pick<Entry, 'name' | 'module' | 'origin'>, registered?: string | null): string =>
+  isUnverified(entry)
+    ? unverifiedName(entry)
+    : isHostEntry(entry) && entry.module === TRACKER_NOTICES_MODULE
+      ? TRACKER_NOTICES_BY
+      : isHostEntry(entry)
+        ? registered || entry.name || entry.module
+        : moduleSaid(entry.module, registered || entry.name)
 
 /**
  * An entry about the project as a whole: it names no kehikko and no epic (a tracker notice of a ref
@@ -904,7 +926,7 @@ export function placeLines(entry: Pick<Entry, 'place'>, names: Namer, project: s
 
 /** One closing of an entry, in the words of its last state. */
 export function closedWords(entry: Pick<Entry, 'state' | 'how' | 'origin'>): string {
-  if (entry.origin === 'notice' || entry.origin === 'imported') {
+  if (entry.origin === 'notice' || entry.origin === 'imported' || entry.how === 'notice') {
     return entry.state === 'attention' ? 'needed you' : 'finished'
   }
   if (entry.how === 'silent') return `stopped answering, was ${STATE_WORDS[entry.state]}`

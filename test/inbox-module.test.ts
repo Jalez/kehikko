@@ -418,7 +418,7 @@ describe('the notice board in the Inbox (protocol 2.114.0)', () => {
   })
 
   test('a proposal is an item with its notice and rev, not mutable, counted; any other item has none', async () => {
-    const proposal = entry('notice:7:3', 'attention', { module: 'kehikko.notices', name: 'Notice board', priority: 'low', label: 'Keep this notice? x' })
+    const proposal = entry('notice:7:3', 'attention', { module: 'kehikko.notices', origin: 'host', name: 'Notice board', priority: 'low', label: 'Keep this notice? x' })
     const data = (await answerInbox('inbox.read', {}, false, door({ entries: () => [proposal, entry('notice:7:3', 'attention')] }))) as { data: any }
     expect(data.data.items[0]).toMatchObject({ by: 'Notice board', notice: { id: 7, rev: 3 }, mutable: false, adoptable: false, priority: 'low' })
     expect(data.data.items[1].notice).toBeUndefined()

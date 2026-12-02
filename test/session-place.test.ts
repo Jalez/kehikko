@@ -427,7 +427,8 @@ describe('a conversation nobody started from a place', () => {
   })
 
   test('the old asks an older host filed are taken out of the record when the desk starts', () => {
-    inbox.report(project.id, 'kehikko', 'Kehikot', [{ id: `${ASK_PREFIX}old`, state: 'attention', label: 'A Claude Code session asks which epic it is for' }])
+    /* As the older host stored it: an origin of `activity`. */
+    db.query("insert into inbox_items (project, module, id, name, state, label, entered, opened, origin, touched) values (?, 'kehikko', ?, 'Kehikot', 'attention', 'A Claude Code session asks which epic it is for', 1, 1, 'activity', 1)").run(project.id, `${ASK_PREFIX}old`)
     inbox.report(project.id, 'kehikot.asker', 'Asker', [{ id: 'keep', state: 'attention', label: 'Keep me' }])
     expect(inbox.open(project.id)).toHaveLength(2)
     changed = []

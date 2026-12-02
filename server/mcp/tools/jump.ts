@@ -1,6 +1,7 @@
 import { doorSpace, epicPartsOf, findSpace, LIMITS, spaceWords as placeSpaceWords } from 'kehikot-module-protocol'
 import { createHash } from 'node:crypto'
 
+import { isReservedId, reservedSaid } from '../../../src/shared/hostIds.ts'
 import { JUMP_SIGNED, paceRefusal, toldWords } from '../../../src/shared/jump.ts'
 import { listCanvases, readSubject, type Canvas } from '../../projects/canvases.ts'
 import { belongsWords } from '../../messages/doorPlaces.ts'
@@ -477,6 +478,7 @@ async function offerJumpOn(args: Record<string, unknown>, door: Door): Promise<{
       'An offer is filed for the session of an agent module, and this call carries none (it came from a connection no agent module started). Tell the person where to look instead, or use jump if they asked to be taken there.',
     )
   }
+  if (isReservedId(module)) return refuse(reservedSaid(module))
   const target = resolveTarget(
     args,
     door,

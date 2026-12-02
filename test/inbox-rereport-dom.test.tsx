@@ -246,7 +246,7 @@ describe.if(inChild)('a module’s new page', () => {
   })
 
   test('the host’s own items, and a module never on a kehikko of this project, stand without a container', async () => {
-    inbox.report(project, 'kehikko', 'Kehikot', [item('place-ask:x')])
+    inbox.report(project, 'kehikko', 'Kehikot', [item('place-ask:x')], { origin: 'host' })
     inbox.report(project, 'kehikot.elsewhere', 'Elsewhere', [item('a')])
     await mount(new Set())
     await act(async () => wait(100))

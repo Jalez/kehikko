@@ -14,7 +14,6 @@ import {
   inScope,
   isDismissable,
   isDismissed,
-  isHostModule,
   isOpen,
   isSeen,
   logRows,
@@ -41,6 +40,7 @@ import {
   type Scope,
 } from '../../src/shared/inbox.ts'
 import type { Where } from '../../src/shared/activity.ts'
+import { HOST_LISTS, isHostEntry, isHostList, isMuted, isReservedId, isUnverified } from '../../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../../src/shared/trackerNotices.ts'
 
 /**
@@ -109,7 +109,9 @@ interface ItemRow {
 const STATES = new Set<string>(['working', 'attention', 'done'])
 const PRIORITIES = new Set<string>(['urgent', 'normal', 'low'])
 const HOWS = new Set<string>(['listed', 'silent', 'unreported', 'gone', 'notice', 'imported', 'taken', 'replaced'])
-const ORIGINS = new Set<string>(['activity', 'notice', 'imported', 'offer'])
+const ORIGINS = new Set<string>(['activity', 'notice', 'imported', 'offer', 'host'])
+/* The host's own lists, as SQL reads them: an entry the host wrote is `origin = 'host'` in one of these (`isHostEntry`). */
+const LISTS_JSON = JSON.stringify(HOST_LISTS)
 
 function parseJson<T>(text: string | null, fallback: T): T {
   if (!text) return fallback
@@ -128,11 +130,15 @@ function eventOf(text: string | null): { named?: EntryEvent } {
   return typeof id === 'string' && id && typeof says === 'string' && says ? { named: { id, says } } : {}
 }
 
-/** The stored question (protocol 2.55.0), read leniently: held to the protocol's shape again, else none. */
-function questionOf(text: string | null): { question?: EntryQuestion } {
+/**
+ * The stored question (protocol 2.55.0), read leniently: held to the protocol's shape again, else none.
+ * None either of a row under one of the host's ids, or asked for one of them, that the host did not write.
+ */
+function questionOf(text: string | null, row: { module: string; origin: string }): { question?: EntryQuestion } {
   const read = activityQuestionSchema.safeParse(parseJson<unknown>(text, null))
   if (!read.success) return {}
   const { text: said, choices, to, replyTo } = read.data
+  if (!isHostEntry(row) && (isReservedId(row.module) || isReservedId(to.module))) return {}
   return { question: { text: said, choices: choices ?? [], to: { module: to.module, session: to.session }, ...(replyTo !== undefined ? { replyTo } : {}) } }
 }
 
@@ -174,7 +180,7 @@ function toEntry(row: ItemRow): Entry {
     refs: Array.isArray(refs) ? refs.filter((one): one is string => typeof one === 'string') : [],
     ...(row.grp ? { group: row.grp } : {}),
     ...eventOf(row.event),
-    ...questionOf(row.question ?? null),
+    ...questionOf(row.question ?? null, row),
     ...answeredOf(row.answered ?? null),
     ...(row.origin === 'offer' ? goOf(row.go) : {}),
     entered: row.entered,
@@ -233,7 +239,8 @@ export class Inbox {
   /**
    * The entries with how fresh each is. A module's entry: when its list was last heard, and whether it
    * is quiet. A tracker notice: when the project's trackers were last read; the host's own lists are
-   * never quiet. An offer is the host's, filed for a session: nothing is said of it.
+   * never quiet. What stands under one of the host's ids and is not its word is (`isUnverified`):
+   * nothing says it. An offer is the host's, filed for a session: nothing is said of it.
    */
   #fresh(project: number, list: Entry[]): Entry[] {
     if (!list.length) return list
@@ -242,7 +249,8 @@ export class Inbox {
     )
     return list.map((one) => {
       if (isOffer(one)) return one
-      if (isHostModule(one.module)) {
+      if (isUnverified(one)) return { ...one, quiet: true as const }
+      if (isHostEntry(one)) {
         const read = one.module === TRACKER_NOTICES_MODULE ? this.#freshness.trackersRead(project) : null
         return read === null ? one : { ...one, heard: read }
       }
@@ -274,17 +282,24 @@ export class Inbox {
    * Take every item of one module whose id starts with `prefix` out of the record, in every
    * project — the items and their moves — for a kind of item the host no longer files (the
    * old "which epic is this conversation for?" ask). Returns each project it changed, with its
-   * new rev; nothing when there was nothing to take, so running it again does nothing.
+   * new rev; nothing when there was nothing to take, so running it again does nothing. What the host
+   * wrote (`isHostEntry`) is never taken out: no module's uninstall reaches it.
    */
   forgetAll(module: string, prefix: string): { project: number; rev: number }[] {
     const like = `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+    const own = `origin = 'host' and module in (select value from json_each('${LISTS_JSON}'))`
     const projects = this.db
-      .query<{ project: number }, [string, string]>("select distinct project from inbox_items where module = ? and id like ? escape '\\'")
+      .query<{ project: number }, [string, string]>(`select distinct project from inbox_items where module = ? and id like ? escape '\\' and not (${own})`)
       .all(module, like)
       .map((row) => row.project)
     if (!projects.length) return []
-    this.db.query("delete from inbox_moves where module = ? and id like ? escape '\\'").run(module, like)
-    this.db.query("delete from inbox_items where module = ? and id like ? escape '\\'").run(module, like)
+    this.db
+      .query(
+        `delete from inbox_moves where module = ? and id like ? escape '\\' and not exists (
+           select 1 from inbox_items i where i.project = inbox_moves.project and i.module = inbox_moves.module and i.id = inbox_moves.id and i.origin = 'host')`,
+      )
+      .run(module, like)
+    this.db.query(`delete from inbox_items where module = ? and id like ? escape '\\' and not (${own})`).run(module, like)
     return projects.map((project) => ({ project, rev: this.#bump(project) }))
   }
 
@@ -345,6 +360,14 @@ export class Inbox {
       .map((row) => row.project)
   }
 
+  /** The projects that hold an open entry in one of the host's lists that the host has not written: from before `origin: 'host'` was stored. */
+  unverifiedIn(list: (typeof HOST_LISTS)[number]): number[] {
+    return this.db
+      .query<{ project: number }, [string]>("select distinct project from inbox_items where module = ? and closed is null and origin <> 'host' order by project")
+      .all(list)
+      .map((row) => row.project)
+  }
+
   /** Every entry of a project, open and closed. For the log and for tests. */
   all(project: number): Entry[] {
     return this.#named(this.#entries(project))
@@ -365,11 +388,12 @@ export class Inbox {
   snapshot(project: number): Snapshot {
     const muted = this.muted()
     const earlier = this.db
-      .query<{ n: number }, [number, string]>(
+      .query<{ n: number }, [number, string, string]>(
         `select count(*) as n from inbox_items where project = ? and closed is not null
-         and module not in (select value from json_each(?))`,
+         and (module not in (select value from json_each(?))
+              or (origin = 'host' and module in (select value from json_each(?))))`,
       )
-      .get(project, JSON.stringify(muted))!.n
+      .get(project, JSON.stringify(muted), LISTS_JSON)!.n
     return { rev: this.rev(project), open: this.open(project), earlier, muted }
   }
 
@@ -421,7 +445,7 @@ export class Inbox {
     /* What the person sees: a muted module's past is kept, and not drawn. */
     const muted = new Set(this.muted())
     const rows = logRows(this.all(project), this.moves(project)).filter(
-      (row) => !muted.has(row.module) && (narrowing === null || inScope(row.place, narrowing.scope, narrowing.at)),
+      (row) => !isMuted(row, muted) && (narrowing === null || inScope(row.place, narrowing.scope, narrowing.at)),
     )
     return { rows: rows.slice(offset, offset + limit), more: rows.length > offset + limit, total: rows.length }
   }
@@ -521,6 +545,10 @@ export class Inbox {
    *
    * `present` is what is still in the project: an item naming a kehikko or an
    * epic that is gone is not held, and one held for it closes as `gone`.
+   *
+   * `origin: 'host'` is the host process saying one of its own lists (`HOST_LISTS`, and no other):
+   * its entries are the host's. No route passes it on. Without it, a list under one of the host's
+   * ids (`isReservedId`) is nobody's, and nothing of it is kept.
    */
   report(
     project: number,
@@ -535,10 +563,13 @@ export class Inbox {
       events?: readonly InboxEvent[]
       /** The module relays other sessions' questions (`messages:as-person`): see `heldQuestion`. */
       relays?: boolean
+      origin?: 'host'
     } = {},
   ): Reported {
     const id = module
     const now = this.clock()
+    const host = options.origin === 'host'
+    if (!this.#mayWrite(module, host)) return { rev: this.rev(project), open: this.open(project), earlier: this.snapshot(project).earlier, news: [] }
     const run = this.db.transaction((): Reported => {
       const have = this.#entries(project, id)
       const seen = this.#pending(project, 'pending-seen')
@@ -553,6 +584,7 @@ export class Inbox {
         told: (module, itemId, state) => told[`${module}\u0000${itemId}\u0000${state}`],
         ...(options.events ? { events: options.events } : {}),
         ...(options.relays ? { relays: true } : {}),
+        ...(host ? { host: true } : {}),
       })
       let usedSeen = false
       for (const entry of applied.puts) {
@@ -578,6 +610,12 @@ export class Inbox {
       return { rev, open: this.open(project), earlier: this.snapshot(project).earlier, news: applied.news }
     })
     return run()
+  }
+
+  /** Whether an id may be written under: the host's lists by the host alone, its other ids by nobody. The host's call for any other id is a fault in the host. */
+  #mayWrite(module: string, host: boolean): boolean {
+    if (host && !isHostList(module)) throw new Error(`${module} is not one of the host's own Inbox lists`)
+    return host || !isReservedId(module)
   }
 
   /** A module's list was heard now. Answers whether that is worth a revision: it changed something, or nobody was told of one for a while. */
@@ -617,12 +655,16 @@ export class Inbox {
     kehikko?: string,
     /** The host's own lines may be told as `low` (a module's notice is always `normal`). */
     priority: Priority = 'normal',
+    /** The host process's own line, in one of its lists (`report`). */
+    origin?: 'host',
   ): Reported {
     const id = module
     const now = this.clock()
+    if (!this.#mayWrite(module, origin === 'host')) return { rev: this.rev(project), open: this.open(project), earlier: this.snapshot(project).earlier, news: [] }
     const run = this.db.transaction((): Reported => {
       const made = noticeEntry(id, name, line, `notice:${now.toString(36)}:${crypto.randomUUID().slice(0, 8)}`, now, kehikko)
       made.entry.priority = priority
+      if (origin === 'host') made.entry.origin = 'host'
       this.#write(project, made.entry)
       this.#move(project, made.move)
       this.#trim(project)
@@ -646,6 +688,8 @@ export class Inbox {
     place: Place | undefined,
     go: EntryGo,
   ): { rev: number; others: { project: number; rev: number }[]; replaced: boolean } {
+    /* Refused in words before it gets here (`offer_jump`). */
+    if (isReservedId(module)) throw new Error(`${module} is one of the host's ids, and makes no offers`)
     const now = this.clock()
     const run = this.db.transaction(() => {
       const id = offerId(session)
