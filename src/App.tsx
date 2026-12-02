@@ -108,6 +108,7 @@ import { useCanvasControls } from './app/useCanvasControls.ts'
 import { useHeaderPosting, useHeaderPresses } from './app/useHeaders.ts'
 import { useProjectActions } from './app/useProjectActions.ts'
 import { arrivalPending, useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
+import { useSpaceKehikot, useSpaceMoves } from './app/useSpaceKehikot.ts'
 
 /**
  * The canvas.
@@ -914,11 +915,19 @@ export function App() {
      here — it is changed by opening a project, and changing it from this
      direction would mean the epic picker could move a kehikko between
      projects. */
+  /**
+   * The person's own move to a space — the space picker and its keyboard, "All spaces", the epic
+   * picker, a pick of parts — with the kehikko last looked at there, in the same breath: one switch
+   * (`toSpace`); and the kehikko a switch into a project opens (`kehikkoFor`). See
+   * `app/useSpaceKehikot.ts` and `shared/spaceKehikot.ts`.
+   */
+  const { toSpace, kehikkoFor } = useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })
+
   const setSubject = useCallback(
     /* "All epics" is a scope and not an epic: it clears the epic. Any epic, or
        none, is one epic's scope again — see `scopeAfter` in `shared/subject.ts`. */
-    (next: Subject) => changeSubject(next.scope === 'project' ? { scope: 'project' } : { epic: next.epic }),
-    [changeSubject],
+    (next: Subject) => toSpace(next.scope === 'project' ? { scope: 'project' } : { epic: next.epic }),
+    [toSpace],
   )
 
   /* What every module on the canvas is told. One object, memoised, so that a
@@ -2012,6 +2021,7 @@ export function App() {
     setHeld,
     setLocating,
     setTrouble,
+    kehikkoFor,
   })
 
   const byId = useMemo(() => {
@@ -2573,6 +2583,8 @@ export function App() {
   })
   leavingRef.current = calm.leaving
   whenShownRef.current = calm.whenShown
+  /* The kehikko shown in each space, kept once the switch to it is shown: what going back opens. */
+  useSpaceKehikot({ projectId, about, open, shown: calm.phase === 'shown' })
   /* While a switch holds them, the pages that were seen stay where they were
      seen and the rest wait, hidden, at their new places. */
   const drawnFramings = useMemo(() => heldPages(framings, calm.seen), [framings, calm.seen])
@@ -2670,7 +2682,7 @@ export function App() {
         /* Written at once, like the epic: `changeSubject` puts it on screen
            and on the server, and `setSubject` there is what clears it when
            the epic moves. */
-        onParts={(ids) => changeSubject({ parts: ids })}
+        onParts={(ids) => toSpace({ parts: ids })}
         /* Only once the project's epics have been READ and the open epic is
            among them: `epicParts` is empty while that list is on its way, and
            "no parts" said then would be said, for half a second, about every
@@ -2690,8 +2702,9 @@ export function App() {
           tree: spaceTree,
           here: subject.space ?? null,
           all: about.scope === 'project',
-          onPick: (ids, picked) => changeSubject({ space: { ids, picked: picked ?? [] } }),
-          onPickAll: () => changeSubject({ scope: 'project' }),
+          /* With the kehikko last looked at there (`toSpace`). */
+          onPick: (ids, picked) => toSpace({ space: { ids, picked: picked ?? [] } }),
+          onPickAll: () => toSpace({ scope: 'project' }),
           onEdit: project && !project.missing ? onEditSpaces : null,
           activity: spaceActivity,
           readCheckouts: fetchCheckouts,

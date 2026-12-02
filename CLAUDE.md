@@ -1729,6 +1729,12 @@
   measurements, `canvas/useCalmSwitch.ts` drives it, and
   `dev/calm-switch.drive.mjs` measures it in a browser (visible moves per
   painted frame; zero after the switch is shown, on a revisit).
+- Going back to a space opens the kehikko last looked at there (`src/shared/spaceKehikot.ts`):
+  one row per project and space in `frame.sqlite` (`server/projects/spaceKehikot.ts`, following
+  `spaceChanges.ts`), written only by the page (`POST /host/space-kehikot`, `pageOnly`), once the
+  switch is shown (`useSpaceKehikot`). A person's move to a space goes through `toSpace`
+  (`useSpaceMoves`), which sets the kehikko BEFORE the subject: one switch. Whatever names a
+  kehikko wins; a module's `view.goto` and the Inbox's go keep theirs. No inheriting a parent's.
 - Change the open kehikko through `setOpenId` in `src/app/usePageState.ts`, never the raw
   `setOpenIdNow`: it keeps a still copy of the kehikko being left on screen
   while the next is drawn out of sight. The raw setter is only for inside a

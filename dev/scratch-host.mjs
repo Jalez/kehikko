@@ -337,6 +337,28 @@ export async function appearance(patch) {
   if (!response.ok) throw new Error(`POST /host/settings: ${response.status} ${await response.text()}`)
 }
 
+/**
+ * The kehikko the host keeps as last looked at in each of project-a's spaces (`src/shared/spaceKehikot.ts`),
+ * by its name: what a load and a switch of space open. A drive that runs several browsers on one host
+ * says it before each, so every browser starts where the first did. Nothing for a page this did not boot.
+ */
+export async function lookedAt(name, spaces = ['', 'methods', 'results']) {
+  if (!scratch.page) return
+  const api = `http://127.0.0.1:${scratch.api}`
+  const listed = await (await fetch(`${api}/host/canvases`)).json()
+  const a = listed.projects.find((one) => one.path.endsWith('project-a'))
+  const kehikko = listed.canvases.find((one) => one.project === a.id && one.name === name)?.key
+  if (!kehikko) throw new Error(`project-a has no kehikko ${name}`)
+  for (const space of spaces) {
+    const response = await fetch(`${api}/host/space-kehikot`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${scratch.page}` },
+      body: JSON.stringify({ project: a.id, space, kehikko }),
+    })
+    if (!response.ok) throw new Error(`POST /host/space-kehikot: ${response.status} ${await response.text()}`)
+  }
+}
+
 /** Until the page is drawn in this scheme; throws when it never is. */
 export async function drawnIn(page, scheme) {
   if (!scratch.page) return

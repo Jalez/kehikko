@@ -5,6 +5,8 @@ import { copiedSaid, copyKehikko, elsewhere as kehikotElsewhere } from './fromPr
 import { editKehikkoSettings } from './kehikkoSettings.ts'
 import { listKehikkoSkills, removeKehikkoSkill, saveKehikkoSkill, skillsRel } from './kehikkoSkills.ts'
 import { projectById } from './projects.ts'
+import type { SpaceKehikot } from './spaceKehikot.ts'
+import { spaceKehikkoOf } from '../../src/shared/spaceKehikot.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 
 /**
@@ -13,6 +15,8 @@ import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
  *  - `GET  /host/kehikot/elsewhere`, `POST /host/kehikot/copy` — "From another project" in the New kehikko dialog. The copy is the page's alone.
  *  - `GET  /host/kehikko-skills`, `POST /host/kehikko-skills` — its skills. The POST is the page's alone.
  *  - `GET  /host/kehikko-settings`, `POST /host/kehikko-settings` — its settings. The POST is the page's alone.
+ *  - `GET  /host/space-kehikot`, `POST /host/space-kehikot` — the kehikko last looked at in each space
+ *    (`spaceKehikot.ts`). The POST is the page's alone.
  */
 export const KEHIKKO_ROUTES = {
   elsewhere: { method: 'GET', path: '/host/kehikot/elsewhere' },
@@ -21,6 +25,8 @@ export const KEHIKKO_ROUTES = {
   editSkills: { method: 'POST', path: '/host/kehikko-skills', pageOnly: true },
   settings: { method: 'GET', path: '/host/kehikko-settings' },
   editSettings: { method: 'POST', path: '/host/kehikko-settings', pageOnly: true },
+  spaceKehikot: { method: 'GET', path: '/host/space-kehikot' },
+  rememberSpaceKehikko: { method: 'POST', path: '/host/space-kehikot', pageOnly: true },
 } as const satisfies RouteTable
 
 export interface KehikkoRouteDeps {
@@ -30,10 +36,12 @@ export interface KehikkoRouteDeps {
   agentModulesOfCanvas(canvas: Canvas): string[]
   /** What `GET /host/kehikko-settings` answers for one kehikko. */
   kehikkoSettingsAnswer(canvas: Canvas, project: number): unknown
+  /** The kehikko last looked at in each space (`spaceKehikot.ts`). */
+  spaceKehikot: SpaceKehikot
 }
 
 export function kehikkoDesk(deps: KehikkoRouteDeps): Desk {
-  const { db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer } = deps
+  const { db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer, spaceKehikot } = deps
   return routes(KEHIKKO_ROUTES, {
     /* "From another project" in the New kehikko dialog (`server/projects/fromProject.ts`): every other
        project, recent first, with its kehikot — the frame's rows and each kehikko's skill names,
@@ -100,6 +108,17 @@ export function kehikkoDesk(deps: KehikkoRouteDeps): Desk {
       const done = editKehikkoSettings(db, canvas.project, canvas.key, edit, agents)
       if (!done.ok) return json({ error: done.why }, done.status)
       return json(kehikkoSettingsAnswer(canvas, canvas.project))
+    },
+
+    /* The kehikko last looked at in each space (`server/projects/spaceKehikot.ts`): what going back to a
+       space opens. The GET is every project's; the POST — the page saying which kehikko it showed in a
+       space — is in `PAGE_ONLY`, and no MCP tool writes it. */
+    spaceKehikot: () => json({ ok: true, remembered: spaceKehikot.all() }),
+    rememberSpaceKehikko: async (request) => {
+      const said = spaceKehikkoOf(await request.json().catch(() => null))
+      if (!said) return json({ ok: false, why: 'Say the project id, the space (its path of ids, or empty for none) and the key of the kehikko shown there.' }, 400)
+      if (!spaceKehikot.remember(said.project, said.space, said.kehikko)) return json({ ok: false, why: 'There is no project with that id.' }, 404)
+      return json({ ok: true, remembered: spaceKehikot.all() })
     },
   })
 }

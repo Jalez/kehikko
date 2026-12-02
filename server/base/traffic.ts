@@ -316,6 +316,7 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/kehikot/elsewhere': 'the page reads other projects’ kehikot',
   '/host/kehikot/copy': 'the page makes a kehikko from another project’s',
   '/host/kehikko-settings': 'a kehikko’s own settings',
+  '/host/space-kehikot': 'the kehikko last looked at in each space',
   '/host/projects': 'the page reads the projects',
   '/host/projects/followed': 'the page reads the projects',
   '/host/projects/locate': 'a person locates a project',

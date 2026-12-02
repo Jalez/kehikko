@@ -29,6 +29,16 @@ export interface ProjectActionInputs {
   setHeld: Dispatch<SetStateAction<HeldEpics | null>>
   setLocating: (project: number | null) => void
   setTrouble: (said: string | null) => void
+  /**
+   * The kehikko last looked at in the space a project stands in, or null for none or one that is gone
+   * (`app/useSpaceKehikot.ts`). Read when it is called.
+   */
+  kehikkoFor?: (project: number) => number | null
+}
+
+/** The kehikko a switch into a project opens: the space's (`kehikkoFor`), else the browser's when it is there, else the first. */
+function openedIn(id: number, canvases: readonly Canvas[], kehikkoFor?: (project: number) => number | null): number | null {
+  return kehikkoFor?.(id) ?? chooseOpen(canvases, readOpen(window.localStorage), id)
 }
 
 /**
@@ -56,6 +66,7 @@ export function useProjectActions({
   setHeld,
   setLocating,
   setTrouble,
+  kehikkoFor,
 }: ProjectActionInputs) {
   /**
    * Open another project.
@@ -74,8 +85,11 @@ export function useProjectActions({
    * a module re-reads. A module that ignores the new context is no worse off
    * than it was before this existed, which is the bar an addition has to clear.
    *
-   * The kehikko is chosen from the new project's own, honouring what this
-   * browser remembers only when it belongs there.
+   * The kehikko is chosen from the new project's own: the one last looked at
+   * in the space that project stands in (`shared/spaceKehikot.ts`), else what
+   * this browser remembers when it belongs there, else its first. The browser's
+   * one id alone was always the project just left's, so another project and
+   * back used to land on the first.
    */
   const onProject = useCallback(
     (id: number) => {
@@ -84,9 +98,9 @@ export function useProjectActions({
          kehikko being left would land after the page has moved on. */
       writer.flushAll()
       setProjectId(id)
-      setOpenId(chooseOpen(canvases, readOpen(window.localStorage), id))
+      setOpenId(openedIn(id, canvases, kehikkoFor))
     },
-    [canvases, projectId, writer],
+    [canvases, projectId, writer, kehikkoFor],
   )
 
   /**

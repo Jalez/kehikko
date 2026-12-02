@@ -49,7 +49,7 @@
  * The browsers are Playwright's own shared cache; if they are missing this
  * says the one command that installs them.
  */
-import { appearance, bootHost, drawnIn, stop } from './scratch-host.mjs'
+import { appearance, bootHost, drawnIn, lookedAt, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 
@@ -502,6 +502,9 @@ async function drive(kind, browserType) {
     const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: scheme })
     /* The theme is the host's (Settings › Appearance); the cookie is what is painted before it answers. */
     await appearance({ theme: scheme })
+    /* The page opens on Wide, as on a fresh host, so the kehikko switch below is one; the epic switch
+       stays one of the epic alone (Results keeps the kehikko it was last looked at on, Tall). */
+    await lookedAt('Wide', ['', 'methods'])
     await context.addCookies([{ name: 'kehikko.theme', value: scheme, url: pageUrl }])
     const page = await context.newPage()
     page.on('pageerror', (error) => {
