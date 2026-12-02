@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { MODULE_ID } from 'kehikot-module-protocol'
+import { isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
 import { modulesDir } from '../base/machineDirs.ts'
 
 /**
@@ -178,6 +179,8 @@ export function readRegistration(
   body: string,
 ): { ok: true; registration: Omit<Registration, 'file'> } | { ok: false; why: string } {
   const named = fileName.replace(/\.(json|ya?ml)$/i, '')
+  /* Before the spelling is judged, so that every spelling of one of the host's ids is told why. */
+  if (isReservedId(named)) return { ok: false, why: reservedSaid(named) }
   if (!MODULE_ID.test(named)) {
     return {
       ok: false,

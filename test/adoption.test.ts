@@ -196,6 +196,7 @@ describe('adopting, bringing along, Undo and untrack', () => {
     new Adoption({
       db,
       notices,
+      entry: (p, module, item) => inbox.entry(p, module, item),
       pathOf: () => root,
       epics: () => [{ epic: 'auth', title: 'Auth', parts: [{ id: 'login', name: 'Login' }], refs: epicsByRef(root).has('!4721') ? ['!4721'] : [] }],
       rows: () => [],
@@ -211,6 +212,42 @@ describe('adopting, bringing along, Undo and untrack', () => {
       clock: () => clock,
       ...more,
     })
+
+  test('an item the host did not write is not adopted, started on, untracked or undone, by its record alone or over a route', async () => {
+    const f = fakes([], { agent: true })
+    const adoption = make(f)
+    await adoption.adopt(project, TRACKER_NOTICES_MODULE, id, 'auth', [], null)
+    const did = edits.length
+    const route = adoptRoutes({ adoption, hasProject: () => true, untracked: () => [], propose: () => ({ ok: true, why: '' }) } as never)
+    const post = async (path: string, more: object = {}) => {
+      const url = new URL(`http://127.0.0.1${path}`)
+      return ((await (await route(new Request(url, { method: 'POST', body: JSON.stringify({ project, module: TRACKER_NOTICES_MODULE, id, origin: 'host', epic: 'auth', parts: [], ...more }) }), url))!.json()) as { result: { outcome?: string; phase?: string } }).result
+    }
+    for (const module of [TRACKER_NOTICES_MODULE, 'kehikot.m', 'kehikko.evil']) {
+      /* As an older host stored it; another module's with the same id; and no entry for one that has none. */
+      db.query("update inbox_items set origin = 'activity' where module = ? and id = ?").run(TRACKER_NOTICES_MODULE, id)
+      inbox.report(project, 'kehikot.m', 'M', [{ id, state: 'attention', label: 'x' }])
+      expect((await adoption.adoption(project, module, id, null)).outcome).toBe('no-such-item')
+      expect((await adoption.adopt(project, module, id, 'auth', [], null)).outcome).toBe('no-such-item')
+      expect((await adoption.startTask(project, module, id, 'k1')).phase).toBe('failed')
+      expect(adoption.untrack(project, module, id).outcome).toBe('declined')
+      expect((await adoption.undo(project, module, id)).outcome).toBe('declined')
+      expect((await post('/host/inbox/adopt', { module, kehikko: null })).outcome).toBe('no-such-item')
+      expect((await post('/host/inbox/untrack', { module })).outcome).toBe('declined')
+      expect((await post('/host/inbox/undo', { module })).outcome).toBe('declined')
+      expect((await post('/host/inbox/task', { module })).phase).toBe('failed')
+    }
+    expect(edits.length).toBe(did)
+    expect(notices.untracked(project)).toEqual([])
+    expect(f.calls.filter((one) => one.path === '/api/tasks')).toEqual([])
+    /* The host writes it again: its own, in this project. */
+    notices.restateOne(project)
+    expect((await adoption.undo(project, TRACKER_NOTICES_MODULE, id)).outcome).toBe('done')
+    expect(adoption.untrack(project, TRACKER_NOTICES_MODULE, id).outcome).toBe('done')
+    /* Forgotten from the log: what the host itself did can still be undone. */
+    db.query('delete from inbox_items where id = ?').run(id)
+    expect((await adoption.undo(project, TRACKER_NOTICES_MODULE, id)).outcome).toBe('done')
+  })
 
   test('a confident, unplaced conversation of a provider comes along by itself; the ref is written by the one writer', async () => {
     const f = fakes([{ session: 's1', title: 'Fix login', match: 'created', reason: 'created !4721', lastActive: 5 }])
@@ -509,7 +546,7 @@ describe('only the person\'s fresh press in a page adopts', () => {
     how: null,
     seen: null,
     dismissed: null,
-    origin: 'activity',
+    origin: 'host',
     ...more,
   })
   const door = (entries: Entry[], ran: string[]): InboxDoor => ({
@@ -624,6 +661,7 @@ describe('which agent does the task: the kehikko’s primary (2.91.0)', () => {
         new Adoption({
           db,
           notices,
+          entry: (_project, module, item) => ({ module, id: item, origin: 'host' }),
           pathOf: () => root,
           epics: () => [],
           rows: () => [],
@@ -673,6 +711,7 @@ describe('“Adopt with…” is never a dead end (2.91.0)', () => {
       const adoption = new Adoption({
         db,
         notices: { seen: () => ({ ref: '!1', title: 'T', link: null }) } as never,
+        entry: (_project, module, item) => ({ module, id: item, origin: 'host' }),
         pathOf: () => root,
         epics: () => [],
         rows: () => [],

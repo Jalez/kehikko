@@ -357,7 +357,7 @@ export class TrackerNotices {
       const item = noticeItem(one, settings)
       return item ? [item] : []
     })
-    return { rev: this.inbox.report(project, TRACKER_NOTICES_MODULE, TRACKER_NOTICES_BY, items).rev }
+    return { rev: this.inbox.report(project, TRACKER_NOTICES_MODULE, TRACKER_NOTICES_BY, items, { origin: 'host' }).rev }
   }
 
   #trim(project: number): void {

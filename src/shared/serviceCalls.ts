@@ -182,7 +182,7 @@ export function startSaid(state: StartState): string {
 
 /* ---- the Inbox's line for what a conversation started ---- */
 
-/** The host's own list of what conversations started (`isHostModule`). */
+/** The host's own list of what conversations started (`HOST_LISTS`, `hostIds.ts`). */
 export const STARTS_MODULE = 'kehikko.starts'
 export const STARTS_BY = 'Kehikot'
 /** How long a start's line is listed. */

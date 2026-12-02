@@ -138,7 +138,7 @@ describe.if(inChild)('one list over two projects', () => {
     await act(async () => root.render(<Probe />))
     unmount = () => root.unmount()
     await act(async () => wait(40))
-    inbox.report(other, 'kehikko.notices', 'Notice board', [{ id: 'notice:1:1', state: 'attention', label: 'Keep this notice? x', priority: 'low' }])
+    inbox.report(other, 'kehikko.notices', 'Notice board', [{ id: 'notice:1:1', state: 'attention', label: 'Keep this notice? x', priority: 'low' }], { origin: 'host' })
     inbox.report(other, 'b.module', 'B', [{ id: 'y', state: 'attention', label: 'y' }])
     await act(async () => {
       hook!.refresh(other, inbox.rev(other))

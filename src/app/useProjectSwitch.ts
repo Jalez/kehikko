@@ -3,6 +3,7 @@ import { nodeAt } from 'kehikot-module-protocol'
 import type { GotoAnswer, GotoCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { answerPress, type JumpOrder } from '@/host/canvasesClient.ts'
+import { moduleSaid } from '@/shared/hostIds.ts'
 import type { Entry } from '@/shared/inbox.ts'
 import type { useInbox } from '@/canvas/useInbox.ts'
 import { JUMP_SIGNED, backGone, goMark, markAfter, markStands, offerAsk, planJump as planAgentJump, sameView, walkersOf, type BackGone, type JumpMark as JumpMarkShape, type Origin, type Place as ViewPlace, type PlaceNames, type Told } from '@/shared/jump.ts'
@@ -51,6 +52,9 @@ export interface ProjectSwitchInputs {
     inbox: () => Pick<ReturnType<typeof useInbox>, 'act'>
   }
 }
+
+/** Who a taken offer's Go back mark says made it: the module, as a person is told its name (`moduleSaid`), or the agent signing. */
+const offeredBy = (entry: Pick<Entry, 'module' | 'name'>): string => (entry.name ? moduleSaid(entry.module, entry.name) : JUMP_SIGNED)
 
 /**
  * Going places: where the person is now (`placeNow`), going somewhere as the
@@ -327,7 +331,7 @@ export function useProjectSwitch({
       return
     }
     const leave = (at: ViewPlace) => {
-      const mark = goMark(from, at, { offer: entry.name || JUMP_SIGNED, ...(entry.go?.title ? { title: entry.go.title } : {}) })
+      const mark = goMark(from, at, { offer: offeredBy(entry), ...(entry.go?.title ? { title: entry.go.title } : {}) })
       if (mark) setJumpMark(mark)
     }
     void goPlace(plan.target).then((came) => {

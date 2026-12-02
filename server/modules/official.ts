@@ -2,6 +2,7 @@ import { LIMITS, MODULE_ID, PACKAGE_VERSION } from 'kehikot-module-protocol'
 import { z } from 'zod'
 
 import listed from '../../modules.json'
+import { isReservedId } from '../../src/shared/hostIds.ts'
 
 /**
  * The official module list: the modules this host vouches for.
@@ -42,8 +43,9 @@ const repo = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,38}\/[A-Za-z0-9_][A-
 
 const entrySchema = z.object({
   /* The id names a directory when the module is installed, so one that starts
-     with a dot is refused as well as one that is not a module id. */
-  id: z.string().regex(MODULE_ID).refine((id) => !id.startsWith('.')),
+     with a dot is refused as well as one that is not a module id; and so is one
+     of the host's own. */
+  id: z.string().regex(MODULE_ID).refine((id) => !id.startsWith('.') && !isReservedId(id)),
   name: z.string().min(1).max(LIMITS.NAME),
   repo,
   port: z.number().int().min(1024).max(65535),
@@ -85,11 +87,11 @@ export type Official = z.infer<typeof entrySchema>
  * is dropped alone; an older host never sees the key at all.
  */
 const retiredSchema = z.object({
-  id: z.string().regex(MODULE_ID).refine((id) => !id.startsWith('.')),
+  id: z.string().regex(MODULE_ID).refine((id) => !id.startsWith('.') && !isReservedId(id)),
   name: z.string().min(1).max(LIMITS.NAME),
   says: z.string().min(1).max(300),
   /** The module that took its place, when one did: the page offers to swap a container for it. */
-  replacedBy: z.string().regex(MODULE_ID).refine((id) => !id.startsWith('.')).optional(),
+  replacedBy: z.string().regex(MODULE_ID).refine((id) => !id.startsWith('.') && !isReservedId(id)).optional(),
 })
 export type Retired = z.infer<typeof retiredSchema>
 

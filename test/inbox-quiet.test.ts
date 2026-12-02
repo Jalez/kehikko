@@ -264,8 +264,8 @@ describe('the record', () => {
   })
 
   test('the host’s own lists are never quiet; a tracker notice is as old as the project’s last reading; an offer says nothing', () => {
-    inbox.report(project, TRACKER_NOTICES_MODULE, 'Tracker', [item('t')])
-    inbox.report(project, 'kehikko', 'Kehikot', [item('k')])
+    inbox.report(project, TRACKER_NOTICES_MODULE, 'Tracker', [item('t')], { origin: 'host' })
+    inbox.report(project, 'kehikko', 'Kehikot', [item('k')], { origin: 'host' })
     inbox.report(project, M, 'M', [])
     inbox.offer(project, M, 'M', 's1', 'Come and see', undefined, {})
     for (const id of [TRACKER_NOTICES_MODULE, 'kehikko', M]) quiet.add(id)
