@@ -2040,8 +2040,22 @@
 - `agent_starts` (`frame.sqlite`) keeps what was started, by whom, with which agent and what became of the START.
   Whether one works now is asked of its module each time (`atWork.ts`), never stored; not known counts as at work.
 - Which agent is `Adoption.taskAgent`, asked with `AgentPick` — Adopt's own. Never a second choice of agent.
-- Where it works is `runsIn` (`src/shared/serviceCalls.ts`): the project folder today, said in the dialog. It is the
-  one seam for a checkout.
+- A start for NO step works in the project folder (`runsIn`, `src/shared/serviceCalls.ts`), said in the dialog.
+- A start for a STEP (protocol 2.117.0 `step`, held to the CALLING module's published plan by `stepOfCall`; a step it
+  has not is declined) works in a space of its own under the step's space (its part, else its epic), made once per
+  step and kept in `step_spaces` (`server/projects/stepSpaces.ts`, follows `spaceChanged`), and in that space's worktree
+  through `SpaceCheckouts.spaceCheckout` — never a second worktree in one space. `server/agents/stepFolders.ts`.
+  - The dialog shows the space, folder, branch, base and its age from `SpaceCheckouts.find` (`toBe` for a space not
+    made yet), which makes NOTHING. Making is after Start (or after a conversation's limits let it), under the
+    `agent_starts` row that counts it (`outcome = 'making'`, counted as at work), which then points at the
+    `space_checkouts` row (`checkout`). A host that stopped mid-make leaves `making`: the next `AgentStarts` ends it
+    failed (nothing was sent), unless its maker pid is alive.
+  - Fails closed: no worktree, no start, nothing sent — except a project with no repository of its own (`no-git`),
+    which has none, says so and starts in the project folder.
+  - `folder`/`branch` go ONLY to a provider whose descriptor `takes` 'folder' (and `serviceRequest` strips them for
+    any other); any other agent works in the project folder, and the dialog and `works` say so in words.
+  - A module's server is answered within `MAKING_ANSWER_MS`: still making, the start is accepted (`pending`) and its
+    Inbox line says "Making the worktree for …" until it is answered.
 - Conversations' starts are the host's own Inbox list (`kehikko.starts`), whole; Open goes to the agent's container.
   No provider offers a stop in the protocol, so none is shown.
 

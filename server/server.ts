@@ -5,6 +5,10 @@ import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited } from './projects/spaces.ts'
 import { setSpaceChanges } from './projects/spaceChanges.ts'
 import { SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
+import { StepSpaces } from './projects/stepSpaces.ts'
+import { StepFolders } from './agents/stepFolders.ts'
+import { changedIn } from './git/ownCheckout.ts'
+import { runOwnGit } from './git/ownGit.ts'
 import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
 import { SpaceKehikot } from './projects/spaceKehikot.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
@@ -12,7 +16,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { AGENT_DELIVERY, AGENT_SETUP, AGENT_TASKS, WORK_QUEUE, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
 import type { PartsEdit } from '../src/shared/parts.ts'
 import { undeclaredLine } from '../src/shared/grants.ts'
-import { answer as answerOne } from './answers/answers.ts'
+import { answerCall } from './answers/answers.ts'
 import { serverAskDesk } from './answers/serverAsk.ts'
 import { isReadOnlyRoot } from './base/projectRoot.ts'
 import { projectsMine } from './projects/projectsMine.ts'
@@ -67,7 +71,8 @@ import {
 } from './projects/canvases.ts'
 import { adopt, followProjects, knowFolders, listProjects, projectAt, projectById } from './projects/projects.ts'
 import { HOST_ID, keep, syncEvery, syncProject } from './projects/kehikot.ts'
-import { editEpicRef, editParts, epicSlugs, epicsIn, listEpics, readParts, type PartsEdited } from './projects/holdings.ts'
+import { editEpicRef, editParts, epicSlugs, epicsIn, listEpics, readParts, readStepsAnswer, type PartsEdited } from './projects/holdings.ts'
+import type { StatusStep } from 'kehikot-module-protocol'
 import { agentKnows, awarenessOf, type AgentAwareness } from './agents/agents.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
 import { AcceptedTasks, callModule, reportSaid } from './agents/agentSession.ts'
@@ -94,6 +99,7 @@ import { wakeForTask } from './agents/agentWake.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
 import { atWork } from './agents/atWork.ts'
+import { StepNews, StepStatus, askFacts } from './agents/stepStatus.ts'
 import { ServiceCalls } from './agents/serviceCalls.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { readStartsRule } from './settings/startsRule.ts'
@@ -347,11 +353,17 @@ const agentMessages = new AgentMessages(db, undefined, (project, reader) => take
 const spaceCheckoutRows = new SpaceCheckoutRows(db)
 /* The kehikko last looked at in each space follows the space too. `spaceKehikot.ts`. */
 const spaceKehikot = new SpaceKehikot(db)
+/* The space made for each step a start was for follows the space too. `stepSpaces.ts`. */
+const stepSpaces = new StepSpaces(db)
 setSpaceChanges((root, change) => {
   try {
     spaceCheckoutRows.follow(root, change)
   } finally {
-    spaceKehikot.follow(root, change)
+    try {
+      spaceKehikot.follow(root, change)
+    } finally {
+      stepSpaces.follow(root, change)
+    }
   }
 })
 const spaceCheckouts = new SpaceCheckouts({ rows: spaceCheckoutRows, projectById: (id) => projectById(db, id), home: homedir(), log: (line) => console.log(line) })
@@ -427,6 +439,8 @@ const trackers = new Trackers({
     startup.mark('tracker first read landed')
     const here = listProjects(db).filter((project) => project.path === root)
     if (!here.length) return
+    /* What a step's refs say may have moved: whose turn it is too (protocol 2.119.0). */
+    stepNews.moved(root, null)
     const epics = epicsByRef(root)
     const places = epicPlacesByRef(root)
     for (const project of here) {
@@ -459,6 +473,31 @@ const contents = new Contents({
       if (project.path === root) wakes.contentChanged(project.id, changes)
     }
   },
+  /* An epic's steps moved: whose turn a step is may have too (protocol 2.119.0). */
+  stepsMoved: (root, epic) => stepNews.moved(root, epic),
+})
+
+/**
+ * Whose turn each step of an epic is (`steps.status`, protocol 2.119.0): worked out on every ask from the plans,
+ * the rows of what this host started for a step, what the agent modules say of those conversations now and the
+ * tracker reading; kept nowhere. `stepNews` tells every page standing in the project when an input moved, at most
+ * once a second. `server/agents/stepStatus.ts`.
+ */
+const stepNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic))
+const stepStatus = new StepStatus({
+  db,
+  projectOf: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
+  stepsOf: (root, epic) => {
+    const dir = epicsIn(root)
+    const said = dir ? readStepsAnswer(dir, epic) : null
+    if (said === null) return null
+    return Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
+  },
+  refStates: (root, refs) => trackers.statesAmong(root, refs),
+  facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
+  /* A start whose row has no token yet: looked for and bound as the relay of a call does. `serviceCalls` is made below; asked only later. */
+  bind: (start) => serviceCalls.tokenOf(start),
+  moved: (root, epic) => stepNews.moved(root, epic),
 })
 
 /**
@@ -2400,7 +2439,12 @@ const inboxRoutes = inboxDesk({
   /* The person's answer from the Inbox goes to the session as their message (protocol 2.55.0). */
   messages: agentMessages,
   messagesChanged: (project) => wakes.messagesChanged(project),
-  changed: (project, rev) => wakes.inboxChanged(project, rev),
+  changed: (project, rev) => {
+    wakes.inboxChanged(project, rev)
+    /* A module's report (an agent's activity among them) moved the Inbox: whose turn a step is may have too (protocol 2.119.0). */
+    const root = projectById(db, project)?.path
+    if (root) stepNews.moved(root, null)
+  },
   /* A tracker notice's ref and page: what pressing it picks on a kehikko, or opens. */
   linkOf: (project, module, id) => (module === TRACKER_NOTICES_MODULE ? trackerNotices.link(project, id) : null),
   /* The retired modules' "Uninstall them?": the host does it itself. `retired.ts`. */
@@ -2533,7 +2577,13 @@ const serviceCalls = new ServiceCalls({
     const out = inbox.notice(row.project, row.agent.module, row.agent.name, { epic: row.place?.epic ?? '', message: why, level: 'attention', refs: [] }, row.place?.kehikko ?? undefined)
     wakes.inboxChanged(row.project, out.rev)
   },
-  news: (project) => wakes.inboxChanged(project, inbox.touched(project)),
+  news: (project) => {
+    wakes.inboxChanged(project, inbox.touched(project))
+    /* A start's row moved, one for a step among them: whose turn that step is may have too (protocol 2.119.0). */
+    const root = projectById(db, project)?.path
+    if (root) stepNews.moved(root, null)
+  },
+  steps: new StepFolders({ projectById: (id) => projectById(db, id), checkouts: spaceCheckouts, rows: spaceCheckoutRows, spaces: stepSpaces, changed: (folder) => changedIn(runOwnGit, folder) }),
 })
 const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
 
@@ -2881,7 +2931,7 @@ const serverAsk = serverAskDesk({
   },
   own: (root) => trackers.own(root),
   answer: (module, method, params, root, asker) =>
-    answerOne(module, method, params, {
+    answerCall(module, method, params, {
       knownModule: (id) => callers.has(id),
       keep: () => {},
       root,
@@ -2894,6 +2944,8 @@ const serverAsk = serverAskDesk({
       mine: (m) => projectsMine(listProjects(db), m),
       /* Who provides a service here (protocol 2.81.0). */
       services: servicesHere,
+      /* Whose turn each step is (protocol 2.119.0), worked out on the ask. `stepStatus.ts`. */
+      steps: stepStatus,
     }),
   messages: (module, method, params, root) => messageRoutes.serverAnswer(module, method, params, root ?? null),
   /* The notice board (protocol 2.114.0): a module's own notice, and the board for a session it runs. */
@@ -3166,6 +3218,7 @@ const callRoutes = callDesk({
   partsEdited,
   trafficReading,
   servicesHere,
+  steps: stepStatus,
 })
 const personRoutes = personDesk({ db, intros, installedCopies, follower, progress, auto, mentions, wakes })
 const settingsRoutes = settingsRouteDesk({ db, storage, settingsListed, moduleSettings, personGrants, setupDeps, agentSync })
@@ -3273,6 +3326,8 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     messages: agentMessages,
     trackers,
     checkouts: (project) => checkoutRoutes.of(project),
+    /* Whose turn each step is (protocol 2.119.0), for read_canvas and my_place. `stepStatus.ts`. */
+    stepTurns: stepStatus,
     versions: {
       list: (module, kehikko) => pins.list(module, kehikko, true),
       pin: (kehikko, module, version) => pins.pin(kehikko, module, version),

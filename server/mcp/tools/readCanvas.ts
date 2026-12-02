@@ -1,7 +1,10 @@
 import { activityRowsFor, earlierLines } from '../../inbox/inboxText.ts'
+import { readSubject } from '../../projects/canvases.ts'
+import { projectById } from '../../projects/projects.ts'
 import { canvasText } from '../canvasText.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
+import { turnWords } from '../turnWords.ts'
 
 export const readCanvas = kehikkoTool({
   name: 'read_canvas',
@@ -22,22 +25,26 @@ export const readCanvas = kehikkoTool({
   },
   async run({ door, canvas, how, placed }) {
     const at = placed()
-    return {
-      text: canvasText({
-        db: door.db,
-        canvas,
-        how,
-        seen: await door.seen(),
-        declared: door.headers ? door.headers.on(canvas.id) : undefined,
-        describing: 'all',
-        activity: door.inbox && canvas.project !== null ? activityRowsFor(door.inbox, door.db, canvas.project) : undefined,
-        earlier: door.inbox && canvas.project !== null ? earlierLines(door.inbox, door.db, canvas.project, 5, Date.now()) : undefined,
-        placed: at,
-        location: door.headers?.location?.(canvas.id),
-        address: door.headers?.address?.(canvas.id),
-        footed: door.headers?.footers?.(canvas.id),
-      }),
-      failed: false,
-    }
+    const text = canvasText({
+      db: door.db,
+      canvas,
+      how,
+      seen: await door.seen(),
+      declared: door.headers ? door.headers.on(canvas.id) : undefined,
+      describing: 'all',
+      activity: door.inbox && canvas.project !== null ? activityRowsFor(door.inbox, door.db, canvas.project) : undefined,
+      earlier: door.inbox && canvas.project !== null ? earlierLines(door.inbox, door.db, canvas.project, 5, Date.now()) : undefined,
+      placed: at,
+      location: door.headers?.location?.(canvas.id),
+      address: door.headers?.address?.(canvas.id),
+      footed: door.headers?.footers?.(canvas.id),
+    })
+    /* Whose turn the steps of the space it is about are (protocol 2.119.0): the conversation's place, else the project's open one. */
+    const project = canvas.project === null ? null : projectById(door.db, canvas.project)
+    const here = at?.here && at.here.project.id === canvas.project ? at.here : null
+    const subject = canvas.project === null ? null : readSubject(door.db, canvas.project)
+    const epic = here ? here.epic : subject?.scope === 'project' ? null : (subject?.epic ?? null)
+    const turns = await turnWords(door, project?.path ?? null, epic)
+    return { text: turns ? `${text}\n${turns}` : text, failed: false }
   },
 })

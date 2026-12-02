@@ -37,13 +37,11 @@ describe('answers: what this host will answer for THIS module', () => {
   test('what it always refuses is left out even when declared, and every other method is in', () => {
     const all = answeredFor(everyCapability)
     expect(all).not.toContain('stage.report')
-    /* Protocol 2.117.0's page in a window of its own: answered `unavailable`, never offered. */
+    /* Protocol 2.117.0: this host opens no page in a window of its own, so it does not offer one. */
     expect(all).not.toContain('page.window')
-    /* Protocol 2.119.0's whose turn: refused until this host reads it, never offered. */
-    expect(all).not.toContain('steps.status')
     expect(all).toContain('parts.set')
     expect(all).toContain('view.goto')
-    expect(all.length).toBe(METHOD_NAMES.length - 3)
+    expect(all.length).toBe(METHOD_NAMES.length - 2)
     expect(all.length).toBeLessThanOrEqual(LIMITS.ANSWERS)
   })
 })

@@ -1,5 +1,7 @@
 import { LIMITS } from 'kehikot-module-protocol'
 
+import type { CheckoutBase } from './spaceCheckout.ts'
+
 /**
  * A module has another module's service called through this host (`services.call`, protocol 2.116.0):
  * the words, the limits and the shapes the server (`server/agents/serviceCalls.ts`) and the page
@@ -119,6 +121,10 @@ export interface StartState {
   /** What its module opens it by: the conversation's own id once it is known, else the module's handle. */
   session: string | null
   at: number
+  /** A start for a step: Kehikot is making the step's space and its worktree, and has sent nothing yet. */
+  making?: boolean
+  /** A start for a step, once that was made: where it works, in words (`worksSaid`). */
+  works?: string
 }
 
 /** What the page is told before it shows its dialog: what would be sent, whole, and who would do it. */
@@ -143,6 +149,61 @@ export interface StartOffer {
   runs: string
   /** The same start, when there is one already (`START_LIMITS.sameMs`). */
   had: StartState | null
+  /** A call for a step of the module's plan: the space it works in and that space's worktree. Null: for no step. */
+  step: StepOffer | null
+}
+
+/* ---- a start for a step: a space of its own, and that space's worktree ---- */
+
+/**
+ * What the dialog says of the worktree of a step's space, from `SpaceCheckouts.find`, which makes nothing:
+ *
+ *  - `found`: the space has one already, and it is used as it is (`ready`), changed files and all; or it is not
+ *    as it was made (`why`), and Start says so and starts nothing.
+ *  - `none`: what Start would make, from which commit, and how old that is.
+ *  - `no-git`: the project has no repository of its own, so no space of it has one; it works in the project folder.
+ *  - `declined`: one cannot be made (`why`), so Start starts nothing.
+ */
+export type StepCheckout =
+  | { outcome: 'found'; folder: string; branch: string; ready: boolean; why: string; changed: number | null; notes: string[] }
+  | { outcome: 'none'; folder: string; branch: string; base: CheckoutBase; notes: string[] }
+  | { outcome: 'no-git'; why: string }
+  | { outcome: 'declined'; why: string }
+
+export interface StepOffer {
+  /** The step, by its title in the module's plan. */
+  title: string
+  /** The space it works in, under the step's own: by ids and by names. `there`: an earlier start made it. */
+  space: { ids: string[]; names: string[]; there: boolean }
+  checkout: StepCheckout
+  /** The agents offered that run in a folder they are given (`takes: ['folder']`, protocol 2.117.0). */
+  takes: string[]
+}
+
+export const STEP_SAYS = {
+  noSpace: 'Nothing was started: the space this step is filed in is not one of this project’s spaces.',
+  deep: (most: number) => `Nothing was started: the step’s space is ${most} deep already, and spaces nest at most ${most} deep, so it cannot have a space of its own.`,
+  making: 'Kehikot is making the step’s space and its worktree. This can take a minute or two.',
+  stopped: 'Kehikot stopped while it was making the worktree for this start, so nothing was started. Start it again: what was made is kept, and finished.',
+  failed: (why: string) => `Nothing was started: the worktree for the step’s space could not be made. ${why}`,
+  space: (names: readonly string[], there: boolean) => `${names.join(' › ')}${there ? '' : ' (made when you press Start)'}`,
+} as const
+
+/** Where a start for a step works, as the dialog says it before Start, for the agent that would do it. */
+export function stepRunsSaid(step: StepOffer, agent: { module: string; name: string } | null): string {
+  const { checkout } = step
+  if (checkout.outcome === 'no-git') return `${checkout.why} It works in the project folder, on the files as they are there now.`
+  if (checkout.outcome === 'declined' || (checkout.outcome === 'found' && !checkout.ready)) return `No worktree can be had for its space: ${checkout.why} Start starts nothing until one can.`
+  const making = checkout.outcome === 'none' ? ' It is made when you press Start, never before, and that can take a minute or two.' : ''
+  if (agent && step.takes.includes(agent.module)) return `It works in the space’s own worktree, on its own branch.${making}`
+  return `${agent?.name ?? 'The agent'} cannot be given a folder of its own yet, so it works in the project folder, on the files as they are there now. The space’s worktree is ${checkout.outcome === 'none' ? 'made' : 'kept'} all the same, for work there.${making}`
+}
+
+/** Where a start for a step works, once its space and worktree were had: kept with the start. */
+export function worksSaid(had: { folder: string; branch: string } | null, agent: string, taken: boolean): string {
+  if (!had) return 'It works in the project folder: the project has no git repository of its own, so its space has no worktree.'
+  if (taken) return `It works in ${had.folder}, on the branch ${had.branch}.`
+  return `${agent} works in the project folder: it cannot be given a folder of its own yet. The space’s worktree is ${had.folder}, on the branch ${had.branch}.`
 }
 
 export const START_SAYS = {
@@ -165,9 +226,9 @@ export const START_SAYS = {
 } as const
 
 /**
- * Where a start works, and what that means. THE SEAM for a checkout of its own (a later change): today it
- * is the project's folder, always, and the dialog says so. Whatever makes one answers here, and the
- * relay sends what this says.
+ * Where a start for NO step works, and what that means: the project's folder, always, and the dialog says so.
+ * A start for a step works in a space of its own and that space's worktree (`server/agents/stepFolders.ts`),
+ * sent only to an agent that takes a folder (`stepRunsSaid`, `worksSaid`).
  */
 export function runsIn(root: string): { folder: string; said: string } {
   return { folder: root, said: 'It works in the project folder, on the files as they are there now. Nothing is copied or checked out for it.' }
@@ -176,8 +237,10 @@ export function runsIn(root: string): { folder: string; said: string } {
 /** How far it got, in words, for the dialog. */
 export function startSaid(state: StartState): string {
   if (state.phase === 'failed' || state.phase === 'unknown') return state.why
-  if (state.phase === 'starting') return `${state.agent.name} is starting it.`
-  return `${state.agent.name} started it in a new conversation${state.where ? `, kept on ${state.where}` : ''}.`
+  if (state.making) return STEP_SAYS.making
+  const works = state.works ? ` ${state.works}` : ''
+  if (state.phase === 'starting') return `${state.agent.name} is starting it.${works}`
+  return `${state.agent.name} started it in a new conversation${state.where ? `, kept on ${state.where}` : ''}.${works}`
 }
 
 /* ---- the Inbox's line for what a conversation started ---- */
@@ -198,10 +261,16 @@ export function startOfItem(id: string): number | null {
 const clip = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
 
 /** The line: what was started with whom, or that it could not be. */
-export function startLabel(state: Pick<StartState, 'agent' | 'title' | 'phase'>): string {
+export function startLabel(state: Pick<StartState, 'agent' | 'title' | 'phase' | 'making'>): string {
   const agent = clip(state.agent.name, 40)
   const [before, after] =
-    state.phase === 'failed' ? [`${agent} couldn’t start “`, '”'] : state.phase === 'unknown' ? [`${agent} may not have started “`, '”'] : ['Started “', `” with ${agent}`]
+    state.phase === 'failed'
+      ? [`${agent} couldn’t start “`, '”']
+      : state.phase === 'unknown'
+        ? [`${agent} may not have started “`, '”']
+        : state.making
+          ? ['Making the worktree for “', `” with ${agent}`]
+          : ['Started “', `” with ${agent}`]
   return `${before}${clip(state.title, LIMITS.ACTIVITY_LABEL - before.length - after.length)}${after}`
 }
 

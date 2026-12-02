@@ -30,12 +30,11 @@ export const ANSWERED_BY_THE_SERVER = [
   'epics.list',
   'epic.get',
   'steps.list',
+  /* Whose turn each step is (protocol 2.119.0): from the plans, this host's record of what it started for a step,
+     what the agent modules say of those conversations now and the tracker reading. See `server/agents/stepStatus.ts`. */
+  'steps.status',
   'live.get',
   'stage.report',
-  /* A page in a window of its own (protocol 2.117.0): answered `unavailable`, never in the greeting (`ALWAYS_REFUSED`). */
-  'page.window',
-  /* Whose turn a step is (protocol 2.119.0): refused until this host reads it, never in the greeting (`ALWAYS_REFUSED`). */
-  'steps.status',
   /* A module's own kept state. Storage, so the half that has a database. */
   'state.set',
   /* A verdict on why a ref closed, written into the project's folder — which
@@ -214,6 +213,10 @@ export const ANSWERED_BY_THE_VIEW = [
      frame, and then in this page's own dialog, so the page answers it (`host/serviceCalls.ts`). A module's
      SERVER asks for a conversation, through `/host/server-ask` (`server/agents/serviceCalls.ts`). */
   'services.call',
+  /* A page shown in a window of its own (protocol 2.117.0): the person's press in the frame and this page's own
+     question, so the page's. This host opens none yet: it always says so (`ALWAYS_REFUSED`), and a module finds it
+     missing from its greeting's `answers` and does without. */
+  'page.window',
   /* What a module's things are doing now. Held per project beside the seen
      set, marked on the pickers and containers and listed in one menu — all of
      which are the page's. See `shared/activity.ts`. */
@@ -279,19 +282,20 @@ export function assertEveryMethodIsAnswered(): void {
  * whose answer is a sentence saying nothing was done (`stage.report`: this host
  * has no store to file a stage report in).
  */
-export const ALWAYS_REFUSED: ReadonlySet<string> = new Set<string>(['stage.report', 'page.window', 'steps.status'])
+export const ALWAYS_REFUSED: ReadonlySet<string> = new Set<string>(['stage.report', 'page.window'])
 
 /**
  * The methods this host will answer for a module that declared `uses` — the
  * greeting's `answers` (protocol 1.4.0): what the protocol speaks and this host
  * keeps (`ANSWERED_BY_THE_SERVER`, `ANSWERED_BY_THE_VIEW`), less what it always
  * refuses, held to the module's own `declares.uses` exactly as a call is
- * (`hold` in `grants.ts`). Names no module. At most `LIMITS.ANSWERS`.
+ * (`hold` in `grants.ts`). Names no module. At most `LIMITS.ANSWERS` and `LIMITS.ANSWERS_MORE`: the greeting
+ * splits them (`splitAnswers`, protocol 2.118.0).
  */
 export function answeredFor(uses: readonly string[]): string[] {
   const kept = new Set<string>([...ANSWERED_BY_THE_SERVER, ...ANSWERED_BY_THE_VIEW])
   return METHOD_NAMES.filter((method) => {
     if (!kept.has(method) || ALWAYS_REFUSED.has(method)) return false
     return !hold(method, (capability) => uses.includes(capability)).held
-  }).slice(0, LIMITS.ANSWERS)
+  }).slice(0, LIMITS.ANSWERS + LIMITS.ANSWERS_MORE)
 }
