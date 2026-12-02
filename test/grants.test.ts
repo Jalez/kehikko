@@ -22,6 +22,7 @@ const PARAMS: Record<string, unknown> = {
   'epics.list': {},
   'epic.get': { epic: 'one' },
   'steps.list': { epic: 'one' },
+  'steps.status': { epic: 'one' },
   'live.get': { epic: 'one' },
   'stage.report': { ref: '#1', stage: 'working' },
   'state.set': { state: 'x' },
@@ -35,6 +36,7 @@ const PARAMS: Record<string, unknown> = {
   'view.goto': { epic: 'one' },
   'view.fold': { fold: [ME] },
   'view.expand': { expand: false },
+  'page.window': { title: 'A page', html: '<p>A page</p>' },
   'selection.set': { refs: [] },
   'passage.set': { passage: null },
   'location.set': { location: null },
@@ -215,6 +217,12 @@ describe('the canvas holds every method it answers', () => {
     test(`${method} reaches the canvas for a manifest that asked`, async () => {
       /* The person's message moves nothing on the canvas: it is relayed only on a fresh press (test/person-messages.test.ts). */
       if (method === 'messages.say') return
+      /* A page's own window is not built yet: answered `unavailable` without the canvas, and never said in a greeting (`ALWAYS_REFUSED`). */
+      if (method === 'page.window') {
+        const out = await makeAsk(ME, canvas, (capability) => capability === METHODS[method])(method, PARAMS[method])
+        expect(out).toMatchObject({ ok: true, data: { outcome: 'unavailable' } })
+        return
+      }
       calls.length = 0
       await makeAsk(ME, canvas, (capability) => capability === METHODS[method])(method, PARAMS[method])
       expect(calls.length).toBe(1)

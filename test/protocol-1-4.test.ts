@@ -3,10 +3,10 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { LIMITS, METHOD_NAMES, MESSAGE, PROTOCOL, helloSchema, navigationResult } from 'kehikot-module-protocol'
+import { LIMITS, METHOD_NAMES, MESSAGE, PROTOCOL, helloSchema, navigationResult, splitAnswers } from 'kehikot-module-protocol'
 
 import { makeAsk, type CanvasControls } from '../src/host/ask.ts'
-import { answeredFor } from '../src/shared/division.ts'
+import { ALWAYS_REFUSED, answeredFor } from '../src/shared/division.ts'
 import { Conversation } from '../src/host/conversation.ts'
 import { toWireContext } from '../src/host/context.ts'
 import { enterFullscreen, leaveFullscreen, whenLeft } from '../src/host/surface.ts'
@@ -37,10 +37,15 @@ describe('answers: what this host will answer for THIS module', () => {
   test('what it always refuses is left out even when declared, and every other method is in', () => {
     const all = answeredFor(everyCapability)
     expect(all).not.toContain('stage.report')
+    /* Not built yet, so never said (protocol 2.117.0; `ALWAYS_REFUSED`). */
+    expect(all).not.toContain('page.window')
     expect(all).toContain('parts.set')
     expect(all).toContain('view.goto')
-    expect(all.length).toBe(METHOD_NAMES.length - 1)
-    expect(all.length).toBeLessThanOrEqual(LIMITS.ANSWERS)
+    expect(all.length).toBe(METHOD_NAMES.length - ALWAYS_REFUSED.size)
+    /* Said in two fields from protocol 2.118.0: `answers` never past its 64, the rest in `answersMore`. */
+    const said = splitAnswers(all)
+    expect(said.answers.length).toBeLessThanOrEqual(LIMITS.ANSWERS)
+    expect([...said.answers, ...(said.answersMore ?? [])].sort()).toEqual([...all].sort())
   })
 })
 

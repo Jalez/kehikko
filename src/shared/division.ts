@@ -30,6 +30,9 @@ export const ANSWERED_BY_THE_SERVER = [
   'epics.list',
   'epic.get',
   'steps.list',
+  /* Whose turn each step is (protocol 2.119.0): from the plans, this host's record of what it started for a step,
+     what the agent modules say of those conversations now and the tracker reading. See `server/agents/stepStatus.ts`. */
+  'steps.status',
   'live.get',
   'stage.report',
   /* A module's own kept state. Storage, so the half that has a database. */
@@ -203,6 +206,9 @@ export const ANSWERED_BY_THE_VIEW = [
   /* Showing a container large over the canvas (protocol 2.58.0): the page's alone, never written,
      and it needs the person's press in the frame, which only this page sees. See `host/expand.ts`. */
   'view.expand',
+  /* A page in a window of its own (protocol 2.117.0): the page's, on the person's press. Not built yet:
+     answered `unavailable` in `host/ask.ts`, and never said in a greeting (`ALWAYS_REFUSED`). */
+  'page.window',
   /* A module's own settings opened at one setting (protocol 2.90.0): the page's dialog, on the person's
      press in the frame, which only this page sees. Reads and writes nothing. */
   'settings.open',
@@ -273,21 +279,23 @@ export function assertEveryMethodIsAnswered(): void {
  * Methods the host speaks and always refuses, so they are not in the greeting's
  * `answers`: a module reading the list must not be told it can call a method
  * whose answer is a sentence saying nothing was done (`stage.report`: this host
- * has no store to file a stage report in).
+ * has no store to file a stage report in; `page.window`: no window of its own for a page yet).
  */
-export const ALWAYS_REFUSED: ReadonlySet<string> = new Set<string>(['stage.report'])
+export const ALWAYS_REFUSED: ReadonlySet<string> = new Set<string>(['stage.report', 'page.window'])
 
 /**
  * The methods this host will answer for a module that declared `uses` — the
  * greeting's `answers` (protocol 1.4.0): what the protocol speaks and this host
  * keeps (`ANSWERED_BY_THE_SERVER`, `ANSWERED_BY_THE_VIEW`), less what it always
  * refuses, held to the module's own `declares.uses` exactly as a call is
- * (`hold` in `grants.ts`). Names no module. At most `LIMITS.ANSWERS`.
+ * (`hold` in `grants.ts`). Names no module. Every one: the greeting says them in its two fields
+ * (`splitAnswers`, protocol 2.118.0), the 64 of 2.117.0 in `answers` and every newer one in `answersMore`,
+ * so a module released before then still takes the greeting.
  */
 export function answeredFor(uses: readonly string[]): string[] {
   const kept = new Set<string>([...ANSWERED_BY_THE_SERVER, ...ANSWERED_BY_THE_VIEW])
   return METHOD_NAMES.filter((method) => {
     if (!kept.has(method) || ALWAYS_REFUSED.has(method)) return false
     return !hold(method, (capability) => uses.includes(capability)).held
-  }).slice(0, LIMITS.ANSWERS)
+  }).slice(0, LIMITS.ANSWERS + LIMITS.ANSWERS_MORE)
 }

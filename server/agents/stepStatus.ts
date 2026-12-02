@@ -1,0 +1,285 @@
+import type { Database } from 'bun:sqlite'
+import {
+  CONTENT_STEP_STATUS,
+  PLACE_FACTS_PARAM,
+  recordedPlaceResult,
+  runStateOf,
+  stepsStatusOf,
+  type SessionFacts,
+  type StatusStep,
+  type StepRefState,
+  type StepRun,
+  type StepsStatusResult,
+} from 'kehikot-module-protocol'
+
+import { PLACE_PARAM, RECORDED_PLACE_PATH } from '../messages/doorPlaces.ts'
+
+/**
+ * Whose turn each step of an epic is (`steps.status`, protocol 2.119.0), worked out on EVERY ask and kept
+ * nowhere: not in a file, not in `frame.sqlite`, not in the Inbox. What it is read from:
+ *
+ * - the published plans (`steps.list`'s union), with the person's own `marked` and `aside` on a step;
+ * - the conversations this host started for a step: the `agent_starts` rows that name one (`step`, written by
+ *   the start of a step, `stepFolders.ts`), read with one query; a host whose rows name no step has none;
+ * - what each agent module says of such a conversation NOW (its live facts beside the recorded place, asked by
+ *   the conversation's place token): at most `STATUS_RUNS` conversations an ask, `FACTS_AT_ONCE` at a time,
+ *   `FACTS_MS` each, one ask per conversation however many readers ask at once, and an answer reused for
+ *   `FACTS_KEEP_MS` (in memory). One that does not answer in time is `unknown`, never idle, never done;
+ * - the step's refs as the tracker reading this host holds says (no request is made for them);
+ * - gates and `after`.
+ *
+ * The rule is the protocol's (`stepsStatusOf`, `turnOf`), so every host says the same of the same facts. The
+ * cached facts are the only thing held, for seconds, and a restart forgets them: the next ask asks again.
+ */
+
+/** How many conversations' facts one ask looks at, the newest first. The rest are `unknown`. */
+export const STATUS_RUNS = 16
+/** How long an agent module gets to say what one conversation is doing. */
+export const FACTS_MS = 1500
+/** How many are asked at once. */
+export const FACTS_AT_ONCE = 4
+/** How long one answer is reused. */
+export const FACTS_KEEP_MS = 5000
+/** How many of a project's newest rows naming a step are read: far past `STATUS_RUNS` for one epic. */
+const ROWS_READ = 400
+const ANSWER_MAX = 8 * 1024 * 1024
+
+/** One conversation started for a step, as the start's row says it. */
+export interface StepStart {
+  id: number
+  step: { module: string; epic: string; id: string }
+  agent: { module: string; name: string }
+  outcome: string
+  conversation: string | null
+  token: string | null
+  folder: string
+  at: number
+}
+
+/** What the conversation's module said of it: its facts, `{ running: false }` for one it has no record of, null for no answer. */
+export type FactsSaid = SessionFacts | null
+
+export interface StepStatusDeps {
+  db: Database
+  /** The project this host holds at a folder, by id; null for none. */
+  projectOf(root: string): number | null
+  /** The steps `steps.list` answers for the epic, in its order; null when the project has no such epic. */
+  stepsOf(root: string, epic: string): StatusStep[] | null
+  /** What the tracker reading holds of these refs, starting no read; a ref it does not hold is left out. */
+  refStates(root: string, refs: readonly string[]): ReadonlyMap<string, 'open' | 'merged' | 'closed'>
+  /** Ask a conversation's module what it is doing, by its place token, within `ms`. */
+  facts(one: { module: string; token: string; project: string }, ms: number): Promise<FactsSaid>
+  /** Told when what an ask worked out differs from the last one for that epic: an input moved. */
+  moved?(root: string, epic: string): void
+  now?(): number
+}
+
+/** Whether the start rows can name a step: the column a start for a step writes (`stepFolders.ts`). Absent from an older table. */
+export function startsNameSteps(db: Database): boolean {
+  try {
+    return db.query<{ name: string }, []>('pragma table_info(agent_starts)').all().some((one) => one.name === 'step')
+  } catch {
+    return false
+  }
+}
+
+/** The start rows of a project that name a step of this epic, the newest first: one query, on a table whose rows can name one (`startsNameSteps`). */
+export function stepStartsOf(db: Database, project: number, epic: string): StepStart[] {
+  const rows = db
+    .query<{ id: number; step: string | null; agent: string; agent_name: string; outcome: string; conversation: string | null; token: string | null; folder: string; at: number }, [number, number]>(
+      'select id, step, agent, agent_name, outcome, conversation, token, folder, at from agent_starts where project = ? and step is not null order by id desc limit ?',
+    )
+    .all(project, ROWS_READ)
+  const out: StepStart[] = []
+  for (const row of rows) {
+    const step = stepIn(row.step)
+    if (!step || step.epic !== epic) continue
+    out.push({ id: row.id, step, agent: { module: row.agent, name: row.agent_name }, outcome: row.outcome, conversation: row.conversation, token: row.token, folder: row.folder, at: row.at })
+  }
+  return out
+}
+
+/** A row's step, as the start wrote it; anything else is none. */
+function stepIn(text: string | null): StepStart['step'] | null {
+  if (!text) return null
+  try {
+    const said = JSON.parse(text) as Record<string, unknown>
+    const ok = (value: unknown, most: number) => typeof value === 'string' && value.length > 0 && value.length <= most
+    return said && ok(said.module, 64) && ok(said.epic, 80) && ok(said.id, 80) ? { module: said.module as string, epic: said.epic as string, id: said.id as string } : null
+  } catch {
+    return null
+  }
+}
+
+/** A start whose conversation may still be doing something: its module is asked. A failed start, or one with no token, is not. */
+const asksAbout = (start: StepStart): start is StepStart & { token: string } => start.token !== null && start.outcome !== 'failed'
+/** The record's outcome as `runStateOf` reads it: a start still being made or accepted is starting. */
+const outcomeOf = (outcome: string): string => (outcome === 'making' || outcome === 'accepted' ? 'starting' : outcome)
+const absolute = (path: string) => path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path)
+
+export class StepStatus {
+  readonly #kept = new Map<string, { at: number; said: FactsSaid }>()
+  readonly #asking = new Map<string, Promise<FactsSaid>>()
+  readonly #last = new Map<string, string>()
+  #named = false
+  /** How many times a module was asked, for tests that count. */
+  asked = 0
+
+  constructor(private readonly deps: StepStatusDeps) {}
+
+  #now(): number {
+    return this.deps.now?.() ?? Date.now()
+  }
+
+  /** One conversation's facts: reused while fresh, asked once however many wait for it. */
+  #facts(start: StepStart & { token: string }, root: string): Promise<FactsSaid> {
+    const key = `${start.agent.module}\n${start.token}`
+    const kept = this.#kept.get(key)
+    if (kept && this.#now() - kept.at < FACTS_KEEP_MS) return Promise.resolve(kept.said)
+    const asking = this.#asking.get(key)
+    if (asking) return asking
+    this.asked += 1
+    /* Held to the time limit here too, whatever the asking does: an answer later than that is none. */
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<FactsSaid>((done) => (timer = setTimeout(() => done(null), FACTS_MS + 100)))
+    const ask = Promise.race([this.deps.facts({ module: start.agent.module, token: start.token, project: root }, FACTS_MS).catch(() => null), late])
+      .then((said) => {
+        clearTimeout(timer)
+        this.#asking.delete(key)
+        /* No answer is not kept: the next ask asks again. */
+        if (said !== null) this.#kept.set(key, { at: this.#now(), said })
+        return said
+      })
+    this.#asking.set(key, ask)
+    return ask
+  }
+
+  /** The facts of the newest `STATUS_RUNS` starts that may be doing something, `FACTS_AT_ONCE` at a time. */
+  async #gather(starts: readonly StepStart[], root: string): Promise<Map<number, FactsSaid>> {
+    const asked = starts.filter(asksAbout).slice(0, STATUS_RUNS)
+    const out = new Map<number, FactsSaid>()
+    let next = 0
+    const worker = async () => {
+      while (next < asked.length) {
+        const start = asked[next++]!
+        out.set(start.id, await this.#facts(start, root))
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(FACTS_AT_ONCE, asked.length) }, worker))
+    /* Forget what is long past. */
+    for (const [key, kept] of this.#kept) if (this.#now() - kept.at > 10 * FACTS_KEEP_MS) this.#kept.delete(key)
+    return out
+  }
+
+  /** `steps.status` for one epic of the project at `root`; null when the project has no such epic. Nothing is written. */
+  async status(root: string, epic: string): Promise<StepsStatusResult | null> {
+    const steps = this.deps.stepsOf(root, epic)
+    if (steps === null) return null
+    const project = this.deps.projectOf(root)
+    /* Once the table is seen to name steps it always will: asked until then, so a column added later is found. */
+    this.#named ||= startsNameSteps(this.deps.db)
+    const starts = project === null || !this.#named ? [] : stepStartsOf(this.deps.db, project, epic)
+    const facts = await this.#gather(starts, root)
+    const runs = new Map<string, StepRun[]>()
+    for (const start of starts) {
+      const key = JSON.stringify([start.step.module, start.step.id])
+      const said = facts.get(start.id) ?? null
+      const branch = said?.work?.find((one) => one.folder === start.folder)?.branch ?? said?.work?.[0]?.branch
+      const run: StepRun = {
+        agent: { ...start.agent },
+        session: start.conversation,
+        state: runStateOf(outcomeOf(start.outcome), asksAbout(start) ? said : start.outcome === 'failed' ? {} : null),
+        ...(said?.waits ? { waits: said.waits } : {}),
+        at: new Date(start.at).toISOString(),
+        ...(absolute(start.folder) ? { folder: start.folder } : {}),
+        ...(branch ? { branch } : {}),
+      }
+      runs.set(key, [...(runs.get(key) ?? []), run])
+    }
+    const refs = [...new Set(steps.flatMap((step) => [...step.refs, ...step.gates.flatMap((gate) => (gate.ref ? [gate.ref] : []))]))]
+    const states = refs.length ? this.deps.refStates(root, refs) : new Map<string, 'open' | 'merged' | 'closed'>()
+    const result = {
+      steps: stepsStatusOf(steps, {
+        refState: (ref): StepRefState => states.get(ref) ?? 'unknown',
+        runsOf: (module, id) => runs.get(JSON.stringify([module, id])) ?? [],
+      }),
+    }
+    const print = JSON.stringify(result.steps.map((one) => [one.module, one.id, one.turn, one.why, one.runs.map((run) => [run.session, run.state, run.waits ?? null]), one.refs]))
+    const at = JSON.stringify([root, epic])
+    const before = this.#last.get(at)
+    this.#last.set(at, print)
+    if (before !== undefined && before !== print) this.deps.moved?.(root, epic)
+    return result
+  }
+}
+
+/**
+ * Ask a conversation's module what it is doing, by its place token (`facts` beside the recorded place,
+ * protocol 2.114.0), within `ms`. Null when it does not answer or say; `{ running: false }` when the
+ * conversation is closed for good, or nothing here runs its module any more.
+ */
+export async function askFacts(
+  deps: { originOf(module: string): Promise<string | null>; fetch?: typeof fetch },
+  one: { module: string; token: string; project: string },
+  ms: number,
+): Promise<FactsSaid> {
+  try {
+    const origin = await deps.originOf(one.module)
+    if (!origin) return { running: false }
+    const url = `${origin}${RECORDED_PLACE_PATH}?${PLACE_PARAM}=${encodeURIComponent(one.token)}&project=${encodeURIComponent(one.project)}&${PLACE_FACTS_PARAM}=1`
+    const response = await (deps.fetch ?? fetch)(url, { signal: AbortSignal.timeout(ms) })
+    const text = response.ok ? await response.text() : ''
+    const read = text && text.length <= ANSWER_MAX ? recordedPlaceResult.safeParse(JSON.parse(text)) : null
+    if (!read?.success) return null
+    /* No place: closed for good when the module says so; otherwise a record it has not read, which says nothing. */
+    if (read.data.place === null) return read.data.closed ? { running: false } : null
+    return read.data.place.facts ?? null
+  } catch {
+    return null
+  }
+}
+
+/** How often, at most, the news that a project's step status may have moved is told. */
+export const NEWS_EVERY_MS = 1000
+
+/**
+ * The news that what `steps.status` answers may have changed (`CONTENT_STEP_STATUS`), told at most once a
+ * second per project: the first at once, the rest gathered into one at the end of the second. Several epics
+ * moved in one second are told as one change of no one epic (null), which a reader takes as any.
+ */
+export class StepNews {
+  readonly #last = new Map<string, number>()
+  readonly #waiting = new Map<string, { epic: string | null; timer: ReturnType<typeof setTimeout> }>()
+
+  constructor(
+    private readonly announce: (root: string, source: string, epic: string | null) => void,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  moved(root: string, epic: string | null): void {
+    const waiting = this.#waiting.get(root)
+    if (waiting) {
+      if (waiting.epic !== epic) waiting.epic = null
+      return
+    }
+    const since = this.now() - (this.#last.get(root) ?? -Infinity)
+    if (since >= NEWS_EVERY_MS) return this.#tell(root, epic)
+    const timer = setTimeout(() => {
+      const held = this.#waiting.get(root)
+      this.#waiting.delete(root)
+      this.#tell(root, held?.epic ?? null)
+    }, NEWS_EVERY_MS - since)
+    ;(timer as { unref?: () => void }).unref?.()
+    this.#waiting.set(root, { epic, timer })
+  }
+
+  #tell(root: string, epic: string | null): void {
+    this.#last.set(root, this.now())
+    this.announce(root, CONTENT_STEP_STATUS, epic)
+  }
+
+  close(): void {
+    for (const { timer } of this.#waiting.values()) clearTimeout(timer)
+    this.#waiting.clear()
+  }
+}

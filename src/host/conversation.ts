@@ -10,6 +10,7 @@ import {
   MODULE_MESSAGES,
   moduleMessageSchema,
   PROTOCOL,
+  splitAnswers,
   type Build,
   type FileDrag,
   type PagePoint,
@@ -463,8 +464,10 @@ export class Conversation {
          or nothing at all when it has not read the module's manifest: absent
          means "unknown" to the module, and a wrong list would be a claim. A
          module built on 1.3.0 or earlier has these two keys stripped by its
-         own schema, so they are safe to send to every module. */
-      ...(answers ? { answers: [...answers] } : {}),
+         own schema, so they are safe to send to every module. Protocol 2.118.0: in two fields, the
+         methods of 2.117.0 in `answers` and every newer one in `answersMore`, which a module released
+         before then strips — one name over 64 in `answers` and it would refuse the whole greeting. */
+      ...(answers ? splitAnswers(answers) : {}),
       /* Every container this host frames has its header drawn by it
          (`HeaderMenus`), so the module need not draw a "⋯" of its own. */
       header: true,

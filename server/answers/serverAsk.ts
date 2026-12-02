@@ -61,8 +61,11 @@ export interface ServerAskDeps {
   undeclared?(module: string, method: string, capability: string): void
   /** The project this host holds at that folder, or null. Never the unpicked home fallback. */
   projectAt(folder: string): string | null
-  /** The page's answer to the call, in that project — or in none, for a question about this computer (`traffic.*`, 2.20.0). */
-  answer(module: string, method: string, params: unknown, root: string | null, asker?: Asker): Answer
+  /**
+   * The page's answer to the call, in that project — or in none, for a question about this computer (`traffic.*`, 2.20.0).
+   * Waited for where it waits on something (`answerCall`: `steps.status`, protocol 2.119.0).
+   */
+  answer(module: string, method: string, params: unknown, root: string | null, asker?: Asker): Answer | Promise<Answer>
   /** The project's own sources (`Trackers.own`). Absent: none, so no ref that names its repository is read for a server. */
   own?(root: string): Promise<readonly Source[]>
   /**
@@ -140,7 +143,7 @@ async function answered(deps: ServerAskDeps, asked: { module: string; method: st
   const asker: Asker | undefined = method === 'tracker.get' && root ? { by: 'server', own: (await deps.own?.(root)) ?? [] } : undefined
   /* Taken off the list while its remotes were asked: asking the reading now would hold it again. */
   if (asker && deps.projectAt(asked.project) !== root) return refused('project', SERVER_ASK_SAYS.project)
-  const said = deps.answer(module, method, params, root, asker)
+  const said = await deps.answer(module, method, params, root, asker)
   return reply(said.ok ? { ok: true, data: said.data } : { ok: false, reason: said.reason, error: said.error.slice(0, LIMITS.REASON) })
 }
 

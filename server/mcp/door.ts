@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import type { FooterItem, HeaderItem, SharedAddress, SharedLocation } from 'kehikot-module-protocol'
+import type { FooterItem, HeaderItem, SharedAddress, SharedLocation, StepsStatusResult } from 'kehikot-module-protocol'
 
 import type { Checkouts } from '../../src/shared/checkouts.ts'
 import type { ConnectionModule } from '../../src/shared/connections.ts'
@@ -200,6 +200,12 @@ export interface Door {
   log?(line: string): void
   /** Say that a project's Inbox is not what the pages last read: `offer_jump` filed an offer there. */
   inboxChanged?(project: number, rev: number): void
+  /**
+   * Whose turn each step of an epic is (`steps.status`, protocol 2.119.0), worked out on the ask and kept
+   * nowhere (`server/agents/stepStatus.ts`): what `read_canvas` and `my_place` say of the steps whose turn is
+   * the person's. Absent: they say nothing of it.
+   */
+  stepTurns?: { status(root: string, epic: string): Promise<StepsStatusResult | null> }
   /** The clock `jump`'s pace reads. Absent: `Date.now`. */
   now?(): number
   /**
