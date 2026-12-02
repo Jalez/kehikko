@@ -408,7 +408,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       {
         selectors: ['[data-inbox-count]'],
         title: 'The Inbox',
-        body: `How many things need you, in every project. Add the Inbox to a kehikko to see them all there and answer an agent’s question; ${nextChordSaid(onMac())} goes to the next thing that needs you.`,
+        body: `How many things need you, in every project. Add the Inbox to a kehikko to see them all there and go to an agent’s question in its conversation; ${nextChordSaid(onMac())} goes to the next thing that needs you.`,
         side: 'bottom',
         align: 'end',
       },

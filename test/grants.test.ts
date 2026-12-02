@@ -82,6 +82,8 @@ const PARAMS: Record<string, unknown> = {
   'inbox.untrack': { module: 'a', id: 'b' },
   'inbox.undo': { module: 'a', id: 'b' },
   'settings.open': { key: 'limit' },
+  'page.window': { title: 'Report', html: '<p>x</p>' },
+  'steps.status': { epic: 'auth' },
 }
 
 describe('the rule', () => {

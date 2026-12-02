@@ -94,7 +94,8 @@ describe('the notice board, running', () => {
       expect(board.notices).toMatchObject([{ id: 1, rev: 1, from: { module: 'stand.alpha', session: 'conv-one', person: false } }])
       expect(noticeBoardSchema.parse((await place(TOKEN, true)).notices).notices).toEqual([])
       const inbox = await get(`/host/inbox?project=${id}`)
-      expect(inbox.open).toMatchObject([{ module: 'kehikko.notices', id: 'notice:1:1', state: 'attention', priority: 'low' }])
+      /* Protocol 2.120.0: a notice never needs the person; Keep and Decline stay. */
+      expect(inbox.open).toMatchObject([{ module: 'kehikko.notices', id: 'notice:1:1', state: 'done', priority: 'low' }])
       expect(inbox.rev).toBeGreaterThan(rev)
 
       const keep = JSON.stringify({ project: id, pressed: true, params: { do: 'keep', id: 1, rev: 1 } })

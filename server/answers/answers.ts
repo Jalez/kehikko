@@ -3,6 +3,7 @@ import {
   METHOD_NAMES,
   METHODS,
   methodParams,
+  pageWindowUnavailable,
   type PartsSetResult,
   type ResponseFailureReason,
 } from 'kehikot-module-protocol'
@@ -597,6 +598,20 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
     notMineToSay(
       'This host has no store to file a stage report in. Nothing was recorded — and saying otherwise would have been the more useful lie.',
     ),
+
+  /**
+   * A page in a window of its own (protocol 2.117.0): this host opens none yet. It is not in the
+   * greeting's `answers` (`ALWAYS_REFUSED`), so a module offers no such press; one that asks anyway is
+   * told the protocol's `unavailable`, which a module says in its own words.
+   */
+  /**
+   * Whose turn a step is (protocol 2.119.0): not read by this host yet. Not in the greeting's `answers`
+   * (`ALWAYS_REFUSED`); one that asks anyway is told so, and nothing is made up. The host's own reading
+   * of it replaces this.
+   */
+  'steps.status': () => notMineToSay('This Kehikot does not read whose turn a step is yet.'),
+
+  'page.window': () => nothingToShow('page.window', pageWindowUnavailable('This Kehikot does not open a page in a window of its own yet.')),
 
   /**
    * The refusal that was answered, and the one worth reading the protocol

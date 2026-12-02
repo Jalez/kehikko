@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
-import { INBOX_ITEMS_MAX, LIMITS, inboxLogResult, inboxReadResult } from 'kehikot-module-protocol'
+import { INBOX_ANSWERED_THERE, INBOX_ITEMS_MAX, LIMITS, inboxLogResult, inboxReadResult } from 'kehikot-module-protocol'
 
 import { answerInbox, clip, fitChoices, readOf, whole, type InboxDoor } from '../src/host/inboxDoor.ts'
 import type { Entry, LogRow } from '../src/shared/inbox.ts'
@@ -30,7 +30,10 @@ const entry = (id: string, more: Partial<Entry> = {}): Entry => ({
 })
 
 const many = (n: number) => Array.from({ length: n }, (_, i) => `Choice ${i}`)
-const asking = entry('q-many', { question: { text: 'Which one?', choices: [...many(9), 'None of these'], to: { module: 'kehikot.asker', session: 's' } } })
+/* Protocol 2.120.0: only the host's own questions carry `question` and are answered from the Inbox — a retired module's uninstall here. */
+const HOST_ASKS = { module: 'kehikko.modules', id: 'retired-installed', origin: 'host' as const }
+const asking = entry(HOST_ASKS.id, { ...HOST_ASKS, question: { text: 'Which one?', choices: [...many(9), 'None of these'], to: { module: 'kehikko.modules', session: 's' } } })
+const moduleAsks = entry('q-many', { question: { text: 'Which one?', choices: [...many(9), 'None of these'], to: { module: 'kehikot.asker', session: 's' } } })
 
 function door(more: Partial<InboxDoor> = {}): InboxDoor & { ran: string[] } {
   const ran: string[] = []
@@ -86,27 +89,31 @@ describe('inbox.read fits the protocol', () => {
     expect(choices.at(-1)).toBe('None of these')
   })
 
-  test('a module’s question still takes a free-text answer', async () => {
+  test('the host’s own question still takes a free-text answer; a module’s is text, and declined with the sentence', async () => {
     const said: unknown[] = []
-    const d = door({ entries: () => [asking], answer: async (_entry, one) => (said.push(one), { ok: true }) })
-    expect(await answerInbox('inbox.answer', { module: 'kehikot.asker', id: 'q-many', answer: 'what are you working on?' }, true, d)).toMatchObject({ ok: true, data: { outcome: 'sent' } })
+    const d = door({ entries: () => [asking, moduleAsks], answer: async (_entry, one) => (said.push(one), { ok: true }) })
+    expect(await answerInbox('inbox.answer', { module: HOST_ASKS.module, id: HOST_ASKS.id, answer: 'what are you working on?' }, true, d)).toMatchObject({ ok: true, data: { outcome: 'sent' } })
+    expect(await answerInbox('inbox.answer', { module: 'kehikot.asker', id: 'q-many', answer: 'what are you working on?' }, true, d)).toMatchObject({ ok: true, data: { outcome: 'declined', why: INBOX_ANSWERED_THERE } })
     expect(said).toEqual([{ answer: 'what are you working on?' }])
+    const item = read(d).items.find((one) => one.id === 'q-many')!
+    expect(item.question).toBeUndefined()
+    expect(item.asks).toMatchObject({ text: 'Which one?', count: 1 })
   })
 
-  test('a module’s question: text, choices and answer clipped; an answer by a clipped choice goes by its index', async () => {
+  test('the host’s question: text, choices and answer clipped; an answer by a clipped choice goes by its index', async () => {
     const long = 'c'.repeat(100)
-    const question = { text: 'q'.repeat(1500), choices: ['a', 'b', 'c', 'd', 'e', 'f', 'g', long], to: { module: 'kehikot.asker', session: 's' } }
+    const question = { text: 'q'.repeat(1500), choices: ['a', 'b', 'c', 'd', 'e', 'f', 'g', long], to: { module: 'kehikko.modules', session: 's' } }
     const said: string[] = []
     const d = door({
-      entries: () => [entry('q', { question, answered: { entered: 1_000, at: 1_001, text: 'x'.repeat(3000) } })],
+      entries: () => [entry(HOST_ASKS.id, { ...HOST_ASKS, question, answered: { entered: 1_000, at: 1_001, text: 'x'.repeat(3000) } })],
       answer: async (_one, how) => (said.push(JSON.stringify(how)), { ok: true }),
     })
     const q = read(d).items[0]!.question!
     expect(q.text.length).toBe(LIMITS.ACTIVITY_QUESTION)
     expect(q.answered!.length).toBe(LIMITS.MESSAGE_BODY)
     expect(q.choices).toEqual(['a', 'b', 'c', 'd', 'e', clip(long, LIMITS.MESSAGE_CHOICE)])
-    await answerInbox('inbox.answer', { module: 'kehikot.asker', id: 'q', choice: q.choices[5] }, true, d)
-    await answerInbox('inbox.answer', { module: 'kehikot.asker', id: 'q', choice: 'b' }, true, d)
+    await answerInbox('inbox.answer', { module: HOST_ASKS.module, id: HOST_ASKS.id, choice: q.choices[5] }, true, d)
+    await answerInbox('inbox.answer', { module: HOST_ASKS.module, id: HOST_ASKS.id, choice: 'b' }, true, d)
     expect(said).toEqual(['{"choice":7}', '{"choice":1}'])
   })
 
@@ -210,9 +217,9 @@ describe('every Inbox answer fits the protocol', () => {
   })
 
   test('a long refusal from the door is clipped to the protocol’s reason', async () => {
-    const question = { text: 'Merge?', choices: ['Yes'], to: { module: 'kehikot.asker', session: 's' } }
-    const d = door({ entries: () => [entry('q', { question })], answer: async () => ({ ok: false, why: 'w'.repeat(1000) }) })
-    const answer = await answerInbox('inbox.answer', { module: 'kehikot.asker', id: 'q', choice: 'Yes' }, true, d)
+    const question = { text: 'Merge?', choices: ['Yes'], to: { module: 'kehikko.modules', session: 's' } }
+    const d = door({ entries: () => [entry(HOST_ASKS.id, { ...HOST_ASKS, question })], answer: async () => ({ ok: false, why: 'w'.repeat(1000) }) })
+    const answer = await answerInbox('inbox.answer', { module: HOST_ASKS.module, id: HOST_ASKS.id, choice: 'Yes' }, true, d)
     expect((answer as { data: { why: string } }).data.why.length).toBe(LIMITS.REASON)
   })
 

@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import {
+  LIMITS,
   activityItemsSchema,
   activityQuestionSchema,
   type ActivityItem,
@@ -104,6 +105,7 @@ interface ItemRow {
   dismissed: number | null
   origin: string
   go?: string | null
+  session?: string | null
 }
 
 const STATES = new Set<string>(['working', 'attention', 'done'])
@@ -135,10 +137,22 @@ function eventOf(text: string | null): { named?: EntryEvent } {
  * None either of a row under one of the host's ids, or asked for one of them, that the host did not write.
  */
 function questionOf(text: string | null, row: { module: string; origin: string }): { question?: EntryQuestion } {
-  const read = activityQuestionSchema.safeParse(parseJson<unknown>(text, null))
+  const stored = parseJson<unknown>(text, null)
+  /*
+   * Protocol 2.120.0: a module's question is text. Read by its words alone — one stored before with
+   * choices, `replyTo` or a relay's `to` reads without them; its `to` only when it is its own session.
+   */
+  if (!isHostEntry(row)) {
+    if (isReservedId(row.module) || typeof stored !== 'object' || stored === null) return {}
+    const { text: said, to } = stored as { text?: unknown; to?: { module?: unknown; session?: unknown } }
+    if (typeof said !== 'string' || !said.trim() || said.length > LIMITS.ACTIVITY_QUESTION) return {}
+    if (to && typeof to.module === 'string' && isReservedId(to.module)) return {}
+    const own = to && to.module === row.module && typeof to.session === 'string' && to.session.length > 0 && to.session.length <= LIMITS.SHOW_ID
+    return { question: { text: said, choices: [], ...(own ? { to: { module: row.module, session: to.session as string } } : {}) } }
+  }
+  const read = activityQuestionSchema.safeParse(stored)
   if (!read.success) return {}
   const { text: said, choices, to, replyTo } = read.data
-  if (!isHostEntry(row) && (isReservedId(row.module) || isReservedId(to.module))) return {}
   return { question: { text: said, choices: choices ?? [], to: { module: to.module, session: to.session }, ...(replyTo !== undefined ? { replyTo } : {}) } }
 }
 
@@ -183,6 +197,8 @@ function toEntry(row: ItemRow): Entry {
     ...questionOf(row.question ?? null, row),
     ...answeredOf(row.answered ?? null),
     ...(row.origin === 'offer' ? goOf(row.go) : {}),
+    /* Protocol 2.120.0: the module's own conversation; never on what the host wrote, never too long. */
+    ...(typeof row.session === 'string' && row.session && row.session.length <= LIMITS.SHOW_ID && row.origin !== 'host' ? { session: row.session } : {}),
     entered: row.entered,
     opened: row.opened,
     closed: row.closed,
@@ -486,15 +502,15 @@ export class Inbox {
       .query(
         `insert into inbox_items
            (project, module, id, name, state, label, detail, place, priority, refs, grp, event, question, answered,
-            entered, opened, closed, how, seen, dismissed, origin, touched, go)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            entered, opened, closed, how, seen, dismissed, origin, touched, go, session)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          on conflict (project, module, id) do update set
            name = excluded.name, state = excluded.state, label = excluded.label, detail = excluded.detail,
            place = excluded.place, priority = excluded.priority, refs = excluded.refs, grp = excluded.grp, event = excluded.event,
            question = excluded.question, answered = excluded.answered,
            entered = excluded.entered, closed = excluded.closed, how = excluded.how,
            seen = excluded.seen, dismissed = excluded.dismissed, touched = excluded.touched,
-           origin = excluded.origin, go = excluded.go, opened = excluded.opened`,
+           origin = excluded.origin, go = excluded.go, opened = excluded.opened, session = excluded.session`,
       )
       .run(
         project,
@@ -521,6 +537,7 @@ export class Inbox {
         entry.origin,
         this.clock(),
         entry.go ? JSON.stringify(entry.go) : null,
+        entry.session ?? null,
       )
   }
 
@@ -798,6 +815,32 @@ export class Inbox {
     )
   }
 
+  /**
+   * The person went to a conversation's questions with Go to it, and its page landed there (protocol
+   * 2.120.0): each entry captured at the press is put away (`dismissed = entered`) while it is still the
+   * one captured — the `entered` it had then — and an `act = 'went'` row says so in its timeline. A newer
+   * question (another `entered`), the host's own entries, and an entry of no conversation are left as they
+   * are. Asked again, nothing changes: a second press, or a late reply, clears nothing more.
+   */
+  went(project: number, keys: readonly { module: string; id: string; entered: number }[]): { changed: number; rev: number } {
+    const run = this.db.transaction(() => {
+      let changed = 0
+      const at = this.clock()
+      for (const key of keys) {
+        const was = this.entry(project, key.module, key.id)
+        if (!was || !isOpen(was) || isDismissed(was) || was.entered !== key.entered) continue
+        if (was.origin === 'host' || !was.session) continue
+        this.#write(project, { ...was, dismissed: was.entered })
+        this.db
+          .query("insert into inbox_moves (project, module, id, state, at, label, act) values (?, ?, ?, ?, ?, ?, 'went')")
+          .run(project, key.module, key.id, was.state, at, was.label)
+        changed += 1
+      }
+      return { changed, rev: changed ? this.#bump(project) : this.rev(project) }
+    })
+    return run()
+  }
+
   /** The person took a dismissal back: these open entries are shown again, while they are still what was dismissed. */
   undismiss(project: number, keys: readonly { module: string; id: string }[]): { changed: number; rev: number } {
     return this.#mark(project, keys, (entry) => (isOpen(entry) && isDismissed(entry) ? { dismissed: null } : null))
@@ -989,6 +1032,8 @@ export function ensureInbox(db: Database): void {
   if (!moveColumns.some((one) => one.name === 'act')) db.exec('alter table inbox_moves add column act text')
   /* Where an agent's offer goes beyond its place (protocol 2.87.0): `{ step?, title? }` JSON, on an `offer` only. */
   if (!columns.some((one) => one.name === 'go')) db.exec('alter table inbox_items add column go text')
+  /* The reporting module's own conversation an entry is about (protocol 2.120.0): what one row and Go to it are grouped by, when read. */
+  if (!columns.some((one) => one.name === 'session')) db.exec('alter table inbox_items add column session text')
 }
 
 /** A list of items read off a request body: refused whole when the protocol would refuse it. */

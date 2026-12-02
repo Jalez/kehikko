@@ -14,7 +14,8 @@ import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type LastNext, type NoticeLine } from '@/shared/inbox.ts'
 import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
-import { fetchLink, fetchLog } from '@/host/inboxClient.ts'
+import { fetchLink, fetchLog, postWent } from '@/host/inboxClient.ts'
+import { captured, focusWhenReleased, goesToConversation, waitForLanding } from '@/host/goToIt.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
 import { fetchNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClient.ts'
@@ -51,6 +52,32 @@ import { MENTIONS_MODULE, parseMentionId } from '@/shared/whatsNewMentions.ts'
  *
  * Moved as it was; every effect keeps its place among the page's.
  */
+
+/**
+ * What telling a module its item was gone to is, once the host is there. Go to it on a module's question
+ * (protocol 2.120.0, `host/goToIt.ts`): what of its conversation is open is captured NOW, at the press; the
+ * page is asked to land on the question, and the container gets the keyboard once the key that pressed is
+ * let go. The captured entries are cleared only when the page landed (or, a module before 2.120.0, said
+ * nothing); a go that did not reach it clears none. Any other item: the module is told, as before.
+ */
+/** The page's open entries of a project: the open project's, or another's it holds. */
+function entriesIn(inbox: { open: readonly Entry[]; others: readonly { project: { id: number }; entries: readonly Entry[] }[] }, project: number, open: number | null): readonly Entry[] {
+  if (project === open) return inbox.open
+  return inbox.others.find((one) => one.project.id === project)?.entries ?? []
+}
+
+function tellArrived(presses: Presses, entry: Entry, entries: readonly Entry[], project: number): () => void {
+  if (!goesToConversation(entry)) return () => void presses.opened(entry.module, entry.id)
+  const keys = captured(entries, entry)
+  return () => {
+    const landing = waitForLanding(keys, (went) => void postWent(project, went))
+    if (!presses.opened(entry.module, entry.id, landing)) {
+      landing.cancel()
+      return
+    }
+    focusWhenReleased(() => void presses.focus(entry.module))
+  }
+}
 
 export interface InboxRecordInputs {
   registry: RegistryView | null
@@ -231,8 +258,8 @@ export function useInboxRecord({
     /* The module is told which of its items the person opened (protocol 2.35.0), once it is
        there to hear it: after the place's context has gone out, on the kehikko now shown —
        `flashContainer`'s timing. A page still loading is told when it answers. */
-    arrived: (entry, later) => {
-      const tell = () => void presses.opened(entry.module, entry.id)
+    arrived: (entry, later, project) => {
+      const tell = tellArrived(presses, entry, entriesIn(inbox, project, projectId), project)
       if (later) window.setTimeout(() => whenShownRef.current(tell), 300)
       else tell()
     },

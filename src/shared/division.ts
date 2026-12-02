@@ -32,6 +32,10 @@ export const ANSWERED_BY_THE_SERVER = [
   'steps.list',
   'live.get',
   'stage.report',
+  /* A page in a window of its own (protocol 2.117.0): answered `unavailable`, never in the greeting (`ALWAYS_REFUSED`). */
+  'page.window',
+  /* Whose turn a step is (protocol 2.119.0): refused until this host reads it, never in the greeting (`ALWAYS_REFUSED`). */
+  'steps.status',
   /* A module's own kept state. Storage, so the half that has a database. */
   'state.set',
   /* A verdict on why a ref closed, written into the project's folder — which
@@ -275,7 +279,7 @@ export function assertEveryMethodIsAnswered(): void {
  * whose answer is a sentence saying nothing was done (`stage.report`: this host
  * has no store to file a stage report in).
  */
-export const ALWAYS_REFUSED: ReadonlySet<string> = new Set<string>(['stage.report'])
+export const ALWAYS_REFUSED: ReadonlySet<string> = new Set<string>(['stage.report', 'page.window', 'steps.status'])
 
 /**
  * The methods this host will answer for a module that declared `uses` — the

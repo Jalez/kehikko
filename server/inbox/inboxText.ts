@@ -81,7 +81,8 @@ export function activityRowsFor(inbox: Inbox, db: Database, project: number, now
     seen: isSeen(entry),
     priority: entry.priority,
     ...(entry.named ? { event: { ...entry.named } } : {}),
-    ...(entry.question && entry.state === 'attention' ? { question: entry.question.text, ...(entry.question.choices.length ? { choices: [...entry.question.choices] } : {}) } : {}),
+    /* Protocol 2.120.0: the question's words only; it is answered in its conversation, and no choices are offered anywhere. */
+    ...(entry.question && entry.state === 'attention' ? { question: entry.question.text } : {}),
     ...(entry.answered && isAnswered(entry) ? { answered: true } : {}),
     entered: entry.entered,
     ...(entry.quiet ? { quiet: quietWords(entry, now)! } : {}),
@@ -144,11 +145,10 @@ function entryLine(entry: Entry, names: Namer, now: number, here: string | null,
   )
 }
 
-/** An item's question (protocol 2.55.0), in words: the person answers it in their Inbox, never an agent. */
+/** An item's question (protocol 2.55.0), in words: the person answers it, never an agent — since 2.120.0 in its conversation. No choices. */
 function questionWords(entry: Entry): string {
   if (!entry.question || entry.state !== 'attention') return ''
-  const choices = entry.question.choices.length ? ` (choices: ${entry.question.choices.map(quoted).join(', ')})` : ''
-  return ` — asks the person ${quoted(entry.question.text)}${choices}` + (isAnswered(entry) ? ' — the person answered it' : '')
+  return ` — asks the person ${quoted(entry.question.text)}` + (isAnswered(entry) ? ' — the person answered it' : '')
 }
 
 /** `read_inbox`: the whole inbox as a person sees it, in words. */

@@ -2,6 +2,7 @@ import {
   LIMITS,
   activityQuestionSchema,
   declaredEvent,
+  reportedSession,
   worstActivity,
   type ActivityItem,
   type ActivityState,
@@ -111,7 +112,8 @@ export interface EntryEvent {
 export interface EntryQuestion {
   text: string
   choices: string[]
-  to: { module: string; session: string }
+  /** Since protocol 2.120.0 a module's question names only its own session here, or none; nothing is sent to it. */
+  to?: { module: string; session: string }
   replyTo?: number
 }
 
@@ -148,8 +150,18 @@ export interface Entry {
    * (`heldQuestion`). Only on an `attention` item.
    */
   question?: EntryQuestion
-  /** The person answered the question from the Inbox; it counts while `entered` is the one answered. */
+  /**
+   * The person answered the question from the Inbox, before questions were answered in their
+   * conversation (protocol 2.120.0); kept so the row says "Answered: …" until its module withdraws it.
+   * An answered entry no longer needs the person (`needsPerson`).
+   */
   answered?: EntryAnswer
+  /**
+   * The reporting module's own conversation the entry is about (protocol 2.120.0, `reportedSession`):
+   * never another module's, never on the host's own. The entries of one conversation are one row and
+   * count once (`threadOf`); Go to it lands there and clears them.
+   */
+  session?: string
   /**
    * Where an offer takes the person beyond its `place` (protocol 2.87.0, `go`): the step, and its
    * title for the Go back mark. Only on an `offer`; its presence is what makes the item one to go to.
@@ -212,9 +224,45 @@ export const freshness = (entries: readonly Pick<Entry, 'module' | 'id' | 'heard
 
 /** Whether the person answered the question the entry asks now (not one it asked in an earlier state). */
 export const isAnswered = (entry: Pick<Entry, 'answered' | 'entered'>): boolean => entry.answered?.entered === entry.entered
-/** Whether the entry's question can be answered from the Inbox now: open, needing the person, asked, not answered. */
+/**
+ * Whether the entry's question can be answered from the Inbox now: open, needing the person, asked, not
+ * answered — and one of the HOST's own questions (protocol 2.120.0: a module's is answered in its
+ * conversation; `isHostQuestion` in `hostIds.ts` is the rule for which act answers it).
+ */
 export const isAskable = (entry: Entry): boolean =>
-  isOpen(entry) && entry.state === 'attention' && entry.question !== undefined && !isAnswered(entry)
+  isOpen(entry) && entry.state === 'attention' && entry.question !== undefined && !isAnswered(entry) && isHostEntry(entry)
+
+/**
+ * The conversation an entry is of, as one key — its module and its own session — or null for one that
+ * is of none, and always for the host's own. Read off the record when it is read; never stored as a group.
+ */
+export const threadOf = (entry: Pick<Entry, 'module' | 'session' | 'origin'>): string | null =>
+  entry.session && !isHostEntry(entry) ? `${entry.module}\u0000${entry.session}` : null
+
+/** Whether an entry needs the person: live, `attention`, and not a question already answered from the Inbox. */
+export const needsPerson = (entry: Entry): boolean => isLive(entry) && entry.state === 'attention' && !isAnswered(entry)
+
+/**
+ * What needs the person, one per conversation: of the entries of one `threadOf`, the first in `order`
+ * stands for them all; an entry of none stands for itself. What the header counts, and what Next walks.
+ */
+export function oneEachConversation<T>(list: readonly T[], entryOf: (one: T) => Entry): T[] {
+  const seen = new Set<string>()
+  return list.filter((one) => {
+    const thread = threadOf(entryOf(one))
+    if (thread === null) return true
+    if (seen.has(thread)) return false
+    seen.add(thread)
+    return true
+  })
+}
+
+/** The open entries of one conversation, newest first (the one Go to it names stands for them). */
+export const conversationOf = (entries: readonly Entry[], entry: Entry): Entry[] => {
+  const thread = threadOf(entry)
+  if (thread === null) return [entry]
+  return entries.filter((one) => isLive(one) && threadOf(one) === thread).sort((a, b) => b.entered - a.entered)
+}
 
 /**
  * An item's question as the record keeps it, or none (protocol 2.55.0). Only on an `attention`
@@ -228,8 +276,18 @@ export function heldQuestion(item: Pick<ActivityItem, 'state' | 'question'>, mod
   const read = activityQuestionSchema.safeParse(item.question)
   if (!read.success) return undefined
   const { text, choices, to, replyTo } = read.data
-  if (!relays && to.module !== module) return undefined
-  if (!host && isReservedId(to.module)) return undefined
+  /*
+   * Protocol 2.120.0: a module's question is text, answered in its conversation. Its choices, its
+   * `replyTo` and a `to` naming anybody's but its own session are dropped (a relay's too: `relays` no
+   * longer redirects anything); the text is kept. Only the host's own keep what they said.
+   */
+  if (!host) {
+    void relays
+    /* One addressed to the host's ids is nobody's to keep, as it always was. */
+    if (isReservedId(to.module)) return undefined
+    const own = to.module === module
+    return { text, choices: [], ...(own ? { to: { module, session: to.session } } : {}) }
+  }
   return {
     text,
     choices: choices ? [...choices] : [],
@@ -314,6 +372,19 @@ const sameList = (a: readonly string[], b: readonly string[]): boolean =>
 const samePlace = (a: Place | undefined, b: Place | undefined): boolean =>
   JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
+/** Protocol 2.120.0: the module's own conversation an item is about, never another's, never on the host's own. */
+function ownSession(item: ActivityItem, module: string, host: boolean): string | undefined {
+  const said = host ? null : reportedSession(item, module)
+  return said && said.length <= LIMITS.SHOW_ID ? said : undefined
+}
+
+const withSession = (session: string | undefined): { session?: string } => (session ? { session } : {})
+
+/** An answer stays with the question it answered, by its words: one held before 2.120.0 with choices is the same question held now without them. */
+function keptAnswer(was: Entry | undefined, question: EntryQuestion | undefined): EntryAnswer | undefined {
+  return was?.answered && question !== undefined && was.question?.text === question.text ? was.answered : undefined
+}
+
 /** Whose an entry is as it is written now: a row of the host's that somebody else writes is no longer the host's, and the other way. */
 const writtenBy = (was: Entry | undefined, host = false): Origin => (host ? 'host' : was && was.origin !== 'host' ? was.origin : 'activity')
 
@@ -351,9 +422,10 @@ export function applyList(
     const entered = item.since ?? (was && was.state === item.state ? was.entered : now)
     const event = declaredEvent(options.events, item)
     const question = heldQuestion(item, module, options.relays ?? false, options.host ?? false)
+    const session = ownSession(item, module, options.host ?? false)
     const origin = writtenBy(was, options.host)
     /* An answer stays with the question it answered: a new question is asked afresh. */
-    const answered = was?.answered && sameQuestion(was.question, question) ? was.answered : undefined
+    const answered = keptAnswer(was, question)
     const next: Entry = {
       module,
       name,
@@ -368,6 +440,7 @@ export function applyList(
       ...(event ? { named: { id: event.id, says: event.says } } : {}),
       ...(question ? { question } : {}),
       ...(answered ? { answered } : {}),
+      ...withSession(session),
       entered,
       opened: was?.opened ?? now,
       closed: null,
@@ -390,6 +463,7 @@ export function applyList(
       was.named?.says !== next.named?.says ||
       !sameQuestion(was.question, next.question) ||
       was.answered !== next.answered ||
+      was.session !== next.session ||
       !sameList(was.refs, next.refs) ||
       !samePlace(was.place, next.place)
     if (!changed) continue
@@ -773,8 +847,18 @@ export interface Tally {
 
 export function tally(entries: readonly Entry[], at: Pick<Where, 'epic' | 'kehikko'>): Tally {
   const out: Tally = { needHere: 0, needElsewhere: 0, working: 0, finished: 0, unknown: 0 }
+  /* One conversation's questions count once (protocol 2.120.0); one answered from the Inbox before it, not at all. */
+  const counted = new Set<string>()
   for (const entry of entries) {
     if (!isLive(entry)) continue
+    if (entry.state === 'attention') {
+      if (!needsPerson(entry)) continue
+      const thread = threadOf(entry)
+      if (thread !== null) {
+        if (counted.has(thread)) continue
+        counted.add(thread)
+      }
+    }
     const place = hereness(entry.place, at)
     if (place === 'unknown') out.unknown += 1
     if (entry.state === 'attention') {
@@ -788,7 +872,7 @@ export function tally(entries: readonly Entry[], at: Pick<Where, 'epic' | 'kehik
 
 /** What needs a person, in the order Next goes through it: urgent, longest waiting, the rest by age. */
 export function needing(entries: readonly Entry[]): Entry[] {
-  return entries.filter((one) => isLive(one) && one.state === 'attention').sort(byPressing)
+  return oneEachConversation(entries.filter(needsPerson).sort(byPressing), (one) => one)
 }
 
 /** An entry and the project whose record holds it: the same module and id may be in two. */

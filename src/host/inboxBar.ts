@@ -1,6 +1,6 @@
 import { INBOX_NEXT_FIELD_SINCE, compareVersions, versionParts } from 'kehikot-module-protocol'
 
-import { STATE_WORDS, byLine, byPressing, isLive, type Entry } from '../shared/inbox.ts'
+import { STATE_WORDS, byLine, byPressing, isLive, needing, type Entry } from '../shared/inbox.ts'
 
 /**
  * The bar's small count of what needs the person, and what pressing it, or the "Next that needs me"
@@ -18,10 +18,12 @@ export const INBOX_CAPABILITY = 'inbox:person'
 /** The official list's word for the module that shows the Inbox (`role` on its entry). */
 export const INBOX_ROLE = 'inbox'
 
-/** How many things need the person: the open project's live `attention` entries, and the other projects'. */
+/**
+ * How many things need the person: the open project's and the other projects' (`needing`): one
+ * conversation's questions count once, and one answered from the Inbox before protocol 2.120.0 not at all.
+ */
 export function needingCount(entries: readonly Entry[], elsewhere: readonly { entries: readonly Entry[] }[] = []): number {
-  const here = entries.filter((one) => isLive(one) && one.state === 'attention').length
-  return here + elsewhere.reduce((sum, one) => sum + one.entries.filter((entry) => entry.state === 'attention').length, 0)
+  return needing(entries).length + elsewhere.reduce((sum, one) => sum + needing(one.entries).length, 0)
 }
 
 /** What the count looks like. `number` is null when nothing is drawn beside the icon. */

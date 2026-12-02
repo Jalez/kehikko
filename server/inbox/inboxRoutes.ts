@@ -1,12 +1,11 @@
 import { z } from 'zod'
-import { INBOX_VIA, messageFromPlaceSchema, type InboxEvent } from 'kehikot-module-protocol'
+import { INBOX_ANSWERED_THERE, type InboxEvent } from 'kehikot-module-protocol'
 
 import type { AgentMessages } from '../messages/agentMessages.ts'
 import type { Narrowing, Inbox } from './inbox.ts'
 import { answerFor, type Entry, type Present, type Scope } from '../../src/shared/inbox.ts'
-import { isHostEntry, isHostQuestion, isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
+import { isHostQuestion, isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
 import { itemsIn } from './inbox.ts'
-import { HOST_ID } from '../projects/kehikot.ts'
 import type { NoticeLink } from '../../src/shared/trackerNotices.ts'
 import type { RouteTable } from '../base/routes.ts'
 
@@ -64,9 +63,12 @@ export interface InboxDeps {
    * other sessions' questions, whose item may name another module's session (`heldQuestion`).
    */
   relays?(module: string): boolean
-  /** The messages between agent sessions: where an answer from the Inbox is kept for its session. */
+  /**
+   * Unused since protocol 2.120.0, when the Inbox stopped sending answers to sessions (a module's
+   * question is answered in its conversation). Kept so a caller that still passes them type-checks;
+   * an answer already sent is an ordinary stored message and is delivered as before.
+   */
   messages?: Pick<AgentMessages, 'send'>
-  /** The project's messages changed: pages, and the module that delivers them, read them again. */
   messagesChanged?(project: number): void
   /** Say that a project's inbox is not what the pages last read. */
   changed(project: number, rev: number): void
@@ -84,34 +86,9 @@ export const ANSWER_SAYS = {
   noPress: 'An answer from the Inbox goes only on the person’s own press in this page, and none came with it. Nothing was sent.',
   noItem: 'That names no open item of this module in this project.',
   noHost: 'That is not a question Kehikot answers here. Nothing was sent.',
-  noMessages: 'This host keeps no messages between agent sessions, so there is nowhere to send an answer.',
+  /** Protocol 2.120.0: anything but the host's own question, a draft from a page opened before the update included. */
+  answeredThere: INBOX_ANSWERED_THERE,
 } as const
-
-/**
- * The person's answer to an entry's question, as the message it is sent as: the person's own
- * (`person`), by the name `INBOX_VIA`, from the host and no session, at the item's place; to the
- * one session the question names; answering its message (`replyTo`) or else its text (`answers`).
- */
-export function answerMessage(entry: Entry, text: string): {
-  from: Parameters<AgentMessages['send']>[1]
-  body: string
-  to: { session: { module: string; session: string } }
-  extras: Parameters<AgentMessages['send']>[5]
-} {
-  const question = entry.question!
-  const place = messageFromPlaceSchema.safeParse({
-    epic: entry.place?.epic || null,
-    parts: entry.place?.parts ?? [],
-    kehikko: entry.place?.kehikko ?? null,
-  })
-  const at = place.success ? place.data : { epic: null, parts: [], kehikko: null }
-  return {
-    from: { module: HOST_ID, name: INBOX_VIA, session: '', epic: at.epic, parts: at.parts, kehikko: at.kehikko, person: true },
-    body: text,
-    to: { session: { module: question.to.module, session: question.to.session } },
-    extras: question.replyTo !== undefined ? { replyTo: question.replyTo } : { answers: question.text },
-  }
-}
 
 const reply = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
@@ -124,9 +101,8 @@ const mayReport = (module: string | null): module is string => module !== null &
 const notReported = (what: string, module: string | null): Response =>
   module === null ? reply({ ok: false, why: `${what} names the module.` }, 400) : reply({ ok: false, why: reservedSaid(module) }, 403)
 
-/** The host's own act on an answer to what it wrote; null for an entry it did not write. What it wrote asks no session: acted on here, or not at all. */
-function hostActs(deps: InboxDeps, project: number, entry: Entry, text: string): Promise<{ ok: true; said: string } | { ok: false; why: string }> | null {
-  if (!isHostEntry(entry)) return null
+/** The host's own act on an answer to its own question (`isHostQuestion`), or why not. Nothing is ever sent to a session. */
+function hostActs(deps: InboxDeps, project: number, entry: Entry, text: string): Promise<{ ok: true; said: string } | { ok: false; why: string }> {
   const acted = isHostQuestion(entry, 'answer') ? deps.hostAnswer?.(project, entry, text) : null
   return acted ?? Promise.resolve({ ok: false as const, why: ANSWER_SAYS.noHost })
 }
@@ -136,6 +112,11 @@ const projectIn = (value: unknown): number | null =>
 
 const keysSchema = z
   .array(z.object({ module: z.string().min(1).max(64), id: z.string().min(1).max(128) }))
+  .max(512)
+/** What Go to it captured at the press: each entry and the `entered` it had then (protocol 2.120.0). */
+const wentSchema = z
+  .array(z.object({ module: z.string().min(1).max(64), id: z.string().min(1).max(128), entered: z.number().int().min(0) }))
+  .min(1)
   .max(512)
 
 const lineSchema = z.object({
@@ -172,7 +153,7 @@ type Keys = readonly { module: string; id: string }[]
 function acted(inbox: Inbox, project: number, act: unknown, keys: Keys | null, narrowing: Narrowing | null): number | string {
   if (act === 'seen-all') return inbox.seeAll(project, narrowing).changed
   if (act === 'forget') return inbox.forget(project, keys, narrowing).forgotten
-  if (typeof act !== 'string' || !Object.hasOwn(NAMED_ACTS, act)) return 'do is one of seen, dismiss, undismiss, seen-all, forget, took.'
+  if (typeof act !== 'string' || !Object.hasOwn(NAMED_ACTS, act)) return 'do is one of seen, dismiss, undismiss, seen-all, forget, took, went.'
   const one = NAMED_ACTS[act as keyof typeof NAMED_ACTS]
   return keys ? one.run(inbox, project, keys) : `${act} names the ${one.what}: keys.`
 }
@@ -306,6 +287,14 @@ export function inboxDesk(deps: InboxDeps) {
 
     if (url.pathname === INBOX_ROUTES.act.path) {
       const act = body.do
+      /* Protocol 2.120.0: Go to it landed in the conversation; the entries captured at the press, each with the `entered` it had then. */
+      if (act === 'went') {
+        const keys = wentSchema.safeParse(body.keys)
+        if (!keys.success) return reply({ ok: false, why: 'went names the items it went to: keys of { module, id, entered }.' }, 400)
+        const changed = inbox.went(project, keys.data).changed
+        if (changed) deps.changed(project, inbox.rev(project))
+        return reply({ ok: true, changed, ...inbox.snapshot(project) })
+      }
       const narrowing = narrowingIn(body.scope, body.epic, body.kehikko)
       const keys = body.keys === undefined ? null : keysSchema.safeParse(body.keys)
       if (keys && !keys.success) return reply({ ok: false, why: 'keys is a list of { module, id }.' }, 400)
@@ -327,24 +316,15 @@ export function inboxDesk(deps: InboxDeps) {
       if (id === null) return reply({ ok: false, why: 'An answer names the item.' }, 400)
       const entry = inbox.entry(project, module, id)
       if (!entry || entry.closed !== null) return reply({ ok: false, why: ANSWER_SAYS.noItem }, 404)
+      /* Protocol 2.120.0: only the host's own question is answered here; any other is refused, sending nothing. */
+      if (!isHostQuestion(entry, 'answer')) return reply({ ok: false, why: ANSWER_SAYS.answeredThere }, 409)
       const said = answerFor(entry, { answer: body.answer, choice: body.choice })
       if (!said.ok) return reply({ ok: false, why: said.why }, 409)
-      const acted = hostActs(deps, project, entry, said.text)
-      if (acted) {
-        const done = await acted
-        if (!done.ok) return reply({ ok: false, why: done.why }, 409)
-        const marked = inbox.answer(project, module, id, said.text)
-        if (marked) deps.changed(project, marked.rev)
-        return reply({ ok: true, said: done.said, ...inbox.snapshot(project) })
-      }
-      if (!deps.messages) return reply({ ok: false, why: ANSWER_SAYS.noMessages }, 503)
-      const message = answerMessage(entry, said.text)
-      const sent = deps.messages.send(project, message.from, message.body, message.to, null, message.extras)
-      if (!sent.ok) return reply({ ok: false, why: sent.why }, 429)
-      deps.messagesChanged?.(project)
+      const done = await hostActs(deps, project, entry, said.text)
+      if (!done.ok) return reply({ ok: false, why: done.why }, 409)
       const marked = inbox.answer(project, module, id, said.text)
       if (marked) deps.changed(project, marked.rev)
-      return reply({ ok: true, message: sent.id, ...inbox.snapshot(project) })
+      return reply({ ok: true, said: done.said, ...inbox.snapshot(project) })
     }
 
     if (url.pathname === INBOX_ROUTES.migrate.path) {

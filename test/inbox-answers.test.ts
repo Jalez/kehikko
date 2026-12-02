@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { INBOX_VIA, LIMITS, typedFrame, type ActivityItem } from 'kehikot-module-protocol'
+import { INBOX_ANSWERED_THERE, LIMITS, type ActivityItem } from 'kehikot-module-protocol'
 
 import { AgentMessages } from '../server/messages/agentMessages.ts'
 import { open } from '../server/projects/canvases.ts'
@@ -11,7 +11,6 @@ import { PAGE_ONLY, own, refusal } from '../server/guard.ts'
 import { Inbox, itemsIn } from '../server/inbox/inbox.ts'
 import { inboxDesk } from '../server/inbox/inboxRoutes.ts'
 import { readInboxText } from '../server/inbox/inboxText.ts'
-import { HOST_ID } from '../server/projects/kehikot.ts'
 import { addProject } from '../server/projects/projects.ts'
 import { answerFor, askedOf, heldQuestion, isAnswered, type Entry } from '../src/shared/inbox.ts'
 
@@ -37,17 +36,18 @@ const asking = (id: string, more: Partial<ActivityItem> = {}, question: Record<s
   }) as ActivityItem
 
 describe('the rules', () => {
-  test('a question is kept only on an attention item, and only for the reporter’s own session unless it relays', () => {
+  test('a question is kept only on an attention item, as text: its own session at most, never choices, never another’s', () => {
+    /* Protocol 2.120.0: a module's question is answered in its conversation. */
     const item = asking('a')
     expect(heldQuestion(item, ME, false)).toEqual({
       text: 'Merge the branch now, or wait for review?',
-      choices: ['Merge', 'Wait'],
+      choices: [],
       to: { module: ME, session: 'conv-1' },
     })
     expect(heldQuestion({ ...item, state: 'working' }, ME, false)).toBeUndefined()
     const elsewhere = asking('b', {}, { to: { module: OTHER, session: 'conv-9' } })
-    expect(heldQuestion(elsewhere, ME, false)).toBeUndefined()
-    expect(heldQuestion(elsewhere, ME, true)?.to).toEqual({ module: OTHER, session: 'conv-9' })
+    expect(heldQuestion(elsewhere, ME, false)).toEqual({ text: 'Merge the branch now, or wait for review?', choices: [] })
+    expect(heldQuestion(elsewhere, ME, true)).toEqual({ text: 'Merge the branch now, or wait for review?', choices: [] })
   })
 
   test('a bad question parses as none, and the item is kept', () => {
@@ -126,67 +126,46 @@ describe('the record and the answer route', () => {
 
   test('the question is kept through the report and read back whole', async () => {
     const got = await report(ME, [asking('a')])
-    expect((got.body.open as Entry[])[0]!.question).toEqual({ text: 'Merge the branch now, or wait for review?', choices: ['Merge', 'Wait'], to: { module: ME, session: 'conv-1' } })
+    expect((got.body.open as Entry[])[0]!.question).toEqual({ text: 'Merge the branch now, or wait for review?', choices: [], to: { module: ME, session: 'conv-1' } })
+    expect((got.body.open as Entry[])[0]!.session).toBe('conv-1')
     /* A fresh store over the same database reads it back. */
     expect(new Inbox(db).open(project)[0]!.question?.text).toBe('Merge the branch now, or wait for review?')
   })
 
-  test('a question naming another module’s session is dropped, unless the reporter declares messages:as-person', async () => {
+  test('a question naming another module’s session keeps its words and names nobody, relaying or not', async () => {
     const elsewhere = asking('a', {}, { to: { module: OTHER, session: 'conv-9' } })
-    const dropped = await report(ME, [elsewhere])
-    expect((dropped.body.open as Entry[])[0]).toMatchObject({ id: 'a', state: 'attention' })
-    expect((dropped.body.open as Entry[])[0]!.question).toBeUndefined()
+    const plain = await report(ME, [elsewhere])
+    expect((plain.body.open as Entry[])[0]).toMatchObject({ id: 'a', state: 'attention', question: { text: 'Merge the branch now, or wait for review?', choices: [] } })
+    expect((plain.body.open as Entry[])[0]!.question?.to).toBeUndefined()
+    expect((plain.body.open as Entry[])[0]!.session).toBeUndefined()
     relaying.add(ME)
-    const kept = await report(ME, [elsewhere])
-    expect((kept.body.open as Entry[])[0]!.question?.to).toEqual({ module: OTHER, session: 'conv-9' })
+    const relayed = await report(ME, [elsewhere])
+    expect((relayed.body.open as Entry[])[0]!.question?.to).toBeUndefined()
   })
 
-  test('answered by a choice: the person’s message to that one session, answering the question’s text; the entry answered', async () => {
-    await report(ME, [asking('a')])
+  test('a module’s question is not answered here, by a choice or in words: refused with the sentence, nothing sent or marked', async () => {
+    /* Protocol 2.120.0: questions are answered in their conversation. A page opened before the update may still post one. */
+    await report(ME, [asking('a'), asking('b', {}, { replyTo: 42, choices: undefined })])
     changed = []
-    const got = await post('/host/inbox/answer', { project, module: ME, item: 'a', choice: 0, answer: 'Merge', pressed: true })
-    expect(got.status).toBe(200)
-    expect(got.body.ok).toBe(true)
-    const [message, ...rest] = stored()
-    expect(rest).toEqual([])
-    expect(message!.to).toEqual({ session: { module: ME, session: 'conv-1' } })
-    expect(message!.from).toMatchObject({ module: HOST_ID, name: INBOX_VIA, session: null, person: true, place: { epic: 'methods', kehikko: 'wide' } })
-    expect(message!.body).toBe('Merge')
-    expect(message!.answers).toBe('Merge the branch now, or wait for review?')
-    expect(message!.replyTo).toBeNull()
-    expect(mail).toEqual([project])
-    expect(changed).toEqual([project])
-    /* Delivered to that session only: another session of the same module, and another module, get nothing. */
-    expect(messages.unread(project, { module: ME, session: 'conv-1', epic: null, kehikko: null }).map((one) => one.id)).toEqual([message!.id])
-    expect(messages.unread(project, { module: ME, session: 'conv-2', epic: 'methods', kehikko: 'wide' })).toEqual([])
-    expect(messages.unread(project, { module: OTHER, session: 'conv-1', epic: 'methods', kehikko: 'wide' })).toEqual([])
-    /* The frame the session reads it under says who and through what. */
-    expect(typedFrame(message!)).toContain(`via ${INBOX_VIA}`)
-    /* The entry: answered, still open; the act is in the timeline, not a state. */
-    const entry = (got.body.open as Entry[]).find((one) => one.id === 'a')!
-    expect(entry.closed).toBeNull()
-    expect(askedOf(entry)?.answered).toBe('Answered: Merge')
-    expect(inbox.moves(project).map((one) => one.state)).toEqual(['attention'])
-    expect(db.query<{ n: number }, []>("select count(*) as n from inbox_moves where act = 'answered'").get()!.n).toBe(1)
-    /* Answered once: a second answer is refused, and nothing more is sent. */
-    const again = await post('/host/inbox/answer', { project, module: ME, item: 'a', answer: 'Wait', pressed: true })
-    expect(again.status).toBe(409)
-    expect(stored()).toHaveLength(1)
-    /* The module re-reporting the same question keeps the answer; read_inbox says so. */
+    for (const body of [{ item: 'a', choice: 0, answer: 'Merge' }, { item: 'b', answer: 'Wait until Monday' }]) {
+      const got = await post('/host/inbox/answer', { project, module: ME, pressed: true, ...body })
+      expect(got.status).toBe(409)
+      expect(got.body.why).toBe(INBOX_ANSWERED_THERE)
+    }
+    expect(stored()).toEqual([])
+    expect(mail).toEqual([])
+    expect(changed).toEqual([])
+    expect(inbox.open(project).some((one) => isAnswered(one))).toBe(false)
+    expect(db.query<{ n: number }, []>("select count(*) as n from inbox_moves where act = 'answered'").get()!.n).toBe(0)
+  })
+
+  test('an answer sent from the Inbox before the update stays answered, and is not counted again', async () => {
+    await report(ME, [asking('a')])
+    const was = inbox.open(project)[0]!
+    db.query('update inbox_items set answered = ? where project = ? and module = ? and id = ?').run(JSON.stringify({ entered: was.entered, at: 9, text: 'Merge' }), project, ME, 'a')
     await report(ME, [asking('a')])
     expect(isAnswered(inbox.open(project)[0]!)).toBe(true)
-  })
-
-  test('answered with words: replying to the question’s message when it was one', async () => {
-    await report(ME, [asking('a', {}, { replyTo: 42, choices: undefined })])
-    const got = await post('/host/inbox/answer', { project, module: ME, item: 'a', answer: 'Wait until Monday', pressed: true })
-    expect(got.body).toMatchObject({ ok: true })
-    const [message] = stored()
-    expect(message!.body).toBe('Wait until Monday')
-    expect(message!.replyTo).toBe(42)
-    expect(message!.answers).toBeNull()
-    expect(message!.from.person).toBe(true)
-    expect(message!.to).toEqual({ session: { module: ME, session: 'conv-1' } })
+    expect(askedOf(inbox.open(project)[0]!)?.answered).toBe('Answered: Merge')
   })
 
   test('refused without the person’s press, and for what is not an answer; nothing is sent or marked', async () => {
@@ -216,14 +195,13 @@ describe('the record and the answer route', () => {
     expect((await post('/host/inbox/answer', { project, module: ME, item: 'a', choice: 0, pressed: true })).status).toBe(404)
   })
 
-  test('an agent reads the question and that it was answered, and is told it is the person’s to answer', async () => {
+  test('an agent reads the question, with no choices, and whether it was answered', async () => {
     await report(ME, [asking('a')])
     const canvas = { id: 1, key: 'wide', name: 'Wide', project } as unknown as Parameters<typeof readInboxText>[2]
     const before = readInboxText(inbox, db, canvas, 'test', { scope: 'everywhere', earlier: 0 })
-    expect(before).toContain('asks the person "Merge the branch now, or wait for review?" (choices: "Merge", "Wait")')
+    expect(before).toContain('asks the person "Merge the branch now, or wait for review?"')
+    expect(before).not.toContain('choices')
     expect(before).not.toContain('the person answered it')
-    await post('/host/inbox/answer', { project, module: ME, item: 'a', choice: 0, pressed: true })
-    expect(readInboxText(inbox, db, canvas, 'test', { scope: 'everywhere', earlier: 0 })).toContain('the person answered it')
   })
 })
 

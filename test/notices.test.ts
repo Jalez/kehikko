@@ -715,7 +715,8 @@ describe('the person', () => {
     expect((await post('x', { id, wants: 'permanent' })).text).toContain('Your person is asked whether to keep it')
     const [notice] = desk.proposals(thesis.id)
     const item = proposalItem(notice!)
-    expect(item).toMatchObject({ state: 'attention', priority: 'low', label: 'Keep this notice? x' })
+    /* Protocol 2.120.0: a notice never needs the person — Keep, Decline and Reply stay, and it is not counted. */
+    expect(item).toMatchObject({ state: 'done', priority: 'low', label: 'Keep this notice? x' })
     const inbox = new Inbox(db)
     const out = inbox.report(thesis.id, NOTICES_MODULE, NOTICES_BY, [item], { origin: 'host' })
     expect(proposalOf(out.open[0]!)).toEqual({ id, rev: 2 })
