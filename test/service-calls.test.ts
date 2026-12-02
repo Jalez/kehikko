@@ -1252,3 +1252,35 @@ test('a long title and a long name fit the Inbox’s line, whatever became of it
   }
   expect(hereOf(db, { projectUid: 'nobody', epic: null, parts: [], kehikko: null }, 'token')).toBeNull()
 })
+
+describe('a start’s token, for whose turn a step is (`tokenOf`)', () => {
+  /** A start whose module answered with a handle and has issued no token the row knows. */
+  const startRow = (handle: string): number => {
+    const { lastInsertRowid } = db
+      .query(
+        `insert into agent_starts (project, module, agent, agent_name, title, same, folder, outcome, handle, at, tokens_at)
+         values (?, ?, ?, ?, 'Wire it up', 'same', ?, 'accepted', ?, ?, (select coalesce(max(rowid), 0) from door_tokens))`,
+      )
+      .run(project.id, PLANNER, ONE.module, ONE.name, project.path, handle, now)
+    return Number(lastInsertRowid)
+  }
+  const rowToken = (id: number) => db.query<{ token: string | null }, [number]>('select token from agent_starts where id = ?').get(id)!.token
+
+  test('found as the relay finds it — a token its module issued since, whose record is that conversation — and bound to the row', async () => {
+    const id = startRow('h-7')
+    conversation('other', { conversation: 'someone-else' })
+    const its = conversation('mine', { conversation: 'h-7' })
+    expect(await calls.tokenOf(id)).toBe(its)
+    expect(rowToken(id)).toBe(its)
+    /* Bound: asked again, the row's own, with nothing looked up. */
+    records.clear()
+    expect(await calls.tokenOf(id)).toBe(its)
+  })
+  test('none found: null, and the row is left as it was; no such start: null', async () => {
+    const id = startRow('h-8')
+    conversation('other', { conversation: 'someone-else' })
+    expect(await calls.tokenOf(id)).toBeNull()
+    expect(rowToken(id)).toBeNull()
+    expect(await calls.tokenOf(999_999)).toBeNull()
+  })
+})

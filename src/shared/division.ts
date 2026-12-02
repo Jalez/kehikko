@@ -30,6 +30,9 @@ export const ANSWERED_BY_THE_SERVER = [
   'epics.list',
   'epic.get',
   'steps.list',
+  /* Whose turn each step is (protocol 2.119.0): from the plans, this host's record of what it started for a step,
+     what the agent modules say of those conversations now and the tracker reading. See `server/agents/stepStatus.ts`. */
+  'steps.status',
   'live.get',
   'stage.report',
   /* A module's own kept state. Storage, so the half that has a database. */

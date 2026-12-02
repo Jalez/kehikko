@@ -38,6 +38,8 @@ export interface CallRouteDeps {
   trafficReading: TrafficDoor
   /** Who provides a service here. */
   servicesHere: NonNullable<AnswerDeps['services']>
+  /** Whose turn each step is (protocol 2.119.0), worked out on the ask. Absent: refused with a sentence. */
+  steps?: AnswerDeps['steps']
 }
 
 export function callDesk(deps: CallRouteDeps): Desk {
@@ -167,6 +169,8 @@ export function callDesk(deps: CallRouteDeps): Desk {
           mine: (module) => projectsMine(listProjects(db), module),
           /* Who provides a service here (protocol 2.81.0). */
           services: servicesHere,
+          /* Whose turn each step is (protocol 2.119.0). */
+          steps: deps.steps ?? null,
         }),
       )
     },

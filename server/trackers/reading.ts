@@ -881,15 +881,26 @@ export class Trackers {
    * (a notice's end, protocol 2.114.0). Starts no read and asks for none; a ref not read is not among them.
    */
   closedAmong(root: string, refs: readonly string[]): string[] {
+    const states = this.statesAmong(root, refs)
+    return refs.filter((ref) => states.has(ref) && states.get(ref) !== 'open')
+  }
+
+  /**
+   * What the reading this host has says of each of these refs, however spelled: open, merged or closed
+   * (whose turn a step is, protocol 2.119.0). Starts no read and asks for none; a ref not read is not in it.
+   */
+  statesAmong(root: string, refs: readonly string[]): Map<string, TrackerRow['state']> {
     const held = this.#of(root)
     const sources = this.#sourcesFor(held)
     const byId = new Map(held.stored.rows.map((row) => [rowIdentity(row), row]))
-    return refs.filter((ref) => {
+    const out = new Map<string, TrackerRow['state']>()
+    for (const ref of refs) {
       const name = readTrackerRef(ref)
       const at = refAt(sources, ref)?.at
       const row = name && at ? this.#find(byId, at, name.kind, name.number) : undefined
-      return row !== undefined && row.state !== 'open'
-    })
+      if (row !== undefined) out.set(ref, row.state)
+    }
+    return out
   }
 
   /**

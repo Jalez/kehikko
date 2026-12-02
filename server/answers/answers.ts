@@ -22,7 +22,7 @@ import type { ReadBy } from '../trackers/readPlan.ts'
 import type { Edit, Edited } from '../trackers/edit.ts'
 import type { Source } from '../trackers/sources.ts'
 import type { TrackerListing } from '../../src/shared/trackerSources.ts'
-import type { PickedProject, ServiceProvider, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
+import type { PickedProject, ServiceProvider, StepsStatusResult, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
 import type { TrafficDoor } from '../base/traffic.ts'
 
 /**
@@ -283,6 +283,11 @@ export interface AnswerDeps {
    * project the call stands in, and whether each is placed on the kehikko it names. Absent, none.
    */
   services?: ((service: string, root: string | null, kehikko: string | null) => ServiceProvider[]) | null
+  /**
+   * Whose turn each step of an epic is (`steps.status`, protocol 2.119.0; `server/agents/stepStatus.ts`),
+   * worked out on the ask: null when the project has no such epic. Absent, it is refused with a sentence.
+   */
+  steps?: { status(root: string, epic: string): Promise<StepsStatusResult | null> } | null
 }
 
 /** A disposition kept nowhere: what `mark` says when the caller gave none. */
@@ -382,6 +387,10 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
     if (said === null) return notMineToSay('There is no epic here under that name.')
     return nothingToShow('steps.list', said)
   },
+
+  /* Whose turn each step is (protocol 2.119.0): answered by `answerCall`, because the answer waits on what the
+     agent modules say of their conversations. Reached here only by a caller that did not go through it. */
+  'steps.status': () => notMineToSay('steps.status is answered when the agent modules have said what their conversations are doing; this host asks them in answerCall.'),
 
   /**
    * An epic's parts, each with what the modules hold for it (protocol 2.21.0):
@@ -784,6 +793,7 @@ export function answer(moduleId: string, method: string, rawParams: unknown, dep
     traffic: deps.traffic ?? null,
     mine: deps.mine ?? null,
     services: deps.services ?? null,
+    steps: deps.steps ?? null,
   })
 }
 
@@ -869,6 +879,19 @@ export async function answerCall(moduleId: string, method: string, rawParams: un
     if (!root) return nothingToShow('tracker.image', { outcome: 'declined', why: 'host' })
     const { ref, url } = asked.data as { ref: string; url: string }
     return nothingToShow('tracker.image', await trackers.image(root, ref, url))
+  }
+  if (method === 'steps.status' && knownModule(moduleId)) {
+    /* Whose turn each step is (protocol 2.119.0): worked out now from what is live, and kept nowhere. Held to
+       the manifest and the params exactly as `answer` holds every call. */
+    const why = kept(moduleId, method, grants)
+    if (why) return notMineToSay(why)
+    const asked = params.get(method)!.safeParse(rawParams ?? {})
+    if (!asked.success) return answer(moduleId, method, rawParams, deps)
+    if (!deps.steps) return notMineToSay('This host was not given a way to work out whose turn a step is.')
+    if (!epicsIn(root)) return notMineToSay('This host holds no epics of its own, so there are no steps here to read.')
+    const said = await deps.steps.status(root!, (asked.data as { epic: string }).epic)
+    if (said === null) return notMineToSay('There is no epic here under that name.')
+    return nothingToShow('steps.status', said)
   }
   if (method !== 'tracker.refresh' || !knownModule(moduleId)) {
     return answer(moduleId, method, rawParams, deps)

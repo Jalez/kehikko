@@ -378,6 +378,17 @@ export class ServiceCalls {
     return found
   }
 
+  /**
+   * The place token of a start's conversation, by the start's row: the row's own, or one found as `#find` finds it
+   * and bound to the row. Null when none is found. Whose turn a step is asks it (`stepStatus.ts`), so a start
+   * whose row has no token yet is asked about as one the relay found.
+   */
+  async tokenOf(id: number): Promise<string | null> {
+    const row = this.deps.starts.get(id)
+    if (!row) return null
+    return row.token ?? (await this.#find(row))
+  }
+
   /** The token of a conversation that was started: one its module issued since, whose record is about it. Kept. */
   async #find(row: StartRow): Promise<string | null> {
     /* Nothing was said to know it by. */

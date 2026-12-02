@@ -83,6 +83,8 @@ export interface ContentsOptions {
   providesSteps?: (source: string) => boolean
   /** Told a project's whole list whenever one entry moved. */
   told?: (projectPath: string, changes: ContentChange[]) => void
+  /** Told whenever an epic's steps moved (`CONTENT_STEPS`) or the host's own epics did: what `steps.status` answers may have too (protocol 2.119.0). */
+  stepsMoved?: (projectPath: string, epic: string | null) => void
   now?: () => Date
 }
 
@@ -91,10 +93,12 @@ export class Contents {
   #told: (projectPath: string, changes: ContentChange[]) => void
   #now: () => Date
   #providesSteps: (source: string) => boolean
+  #stepsMoved: (projectPath: string, epic: string | null) => void
 
   constructor(options: ContentsOptions = {}) {
     this.#providesSteps = options.providesSteps ?? stepsAreKeptBy
     this.#told = options.told ?? (() => {})
+    this.#stepsMoved = options.stepsMoved ?? (() => {})
     this.#now = options.now ?? (() => new Date())
   }
 
@@ -124,6 +128,8 @@ export class Contents {
     const kept = held.slice(-LIMITS.CONTENT)
     this.#held.set(root, kept)
     this.#told(root, [...kept])
+    /* An epic's steps, or the host's own record of it, moved: whose turn a step is may have too (protocol 2.119.0). */
+    if (sources.includes(CONTENT_STEPS) || source === CONTENT_HOST) this.#stepsMoved(root, epic)
     return [...kept]
   }
 

@@ -22,6 +22,7 @@ const PARAMS: Record<string, unknown> = {
   'epics.list': {},
   'epic.get': { epic: 'one' },
   'steps.list': { epic: 'one' },
+  'steps.status': { epic: 'one' },
   'live.get': { epic: 'one' },
   'stage.report': { ref: '#1', stage: 'working' },
   'state.set': { state: 'x' },
