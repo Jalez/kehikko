@@ -179,8 +179,6 @@ async function mount(options: { canvases?: Canvas[]; subjects?: Subjects; openId
       setOpenIdNow(next)
     }
     const canvasesRef = React.useRef(canvases)
-    const subjectsRef = React.useRef(subjects)
-    subjectsRef.current = subjects
     const projectRef = React.useRef(projectId)
     projectRef.current = projectId
     const changeSubject = (edit: SubjectEdit) => {
@@ -194,18 +192,12 @@ async function mount(options: { canvases?: Canvas[]; subjects?: Subjects; openId
     const walkStepRef = React.useRef<(target: { epic: string; step: number }, from: string) => void>(() => {})
     const jumpedRef = React.useRef<((order: import('../src/host/canvasesClient.ts').JumpOrder) => void) | null>(null)
     const presses = React.useMemo(() => new Press.Presses(), [])
-    /* `toSpace` in `App.tsx`: the space's kehikko in the same breath as the space. */
-    const toSpace = (edit: SubjectEdit) => {
-      const id = projectRef.current
-      const there = id === null ? null : Memory.kehikkoForEdit(id, subjectsRef.current, edit, canvasesRef.current)
-      if (there) setOpenId(there.id)
-      changeSubject(edit)
-    }
-    /* `onProject` in `useProjectActions`, handed `kehikkoFor` as `App.tsx` makes it. */
+    /* `toSpace` and `kehikkoFor` as `App.tsx` makes them. */
+    const { toSpace, kehikkoFor } = Memory.useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })
+    /* `onProject` in `useProjectActions`, handed `kehikkoFor`. */
     const onProject = (id: number) => {
       setProjectId(id)
-      const there = Memory.kehikkoForSpace(id, Subject.subjectOf(subjectsRef.current, id), canvasesRef.current)
-      setOpenId(there?.id ?? CanvasesClient.chooseOpen(canvasesRef.current, CanvasesClient.readOpen(window.localStorage), id))
+      setOpenId(kehikkoFor(id) ?? CanvasesClient.chooseOpen(canvasesRef.current, CanvasesClient.readOpen(window.localStorage), id))
     }
     const here = canvases.filter((one) => one.project === projectId)
     const hook = Switch.useProjectSwitch({

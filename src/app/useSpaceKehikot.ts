@@ -1,10 +1,11 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 import type { Canvas } from '@/shared/canvases.ts'
 import { placeSpaceKey, rememberedIn, spaceKeyOf } from '@/shared/spaceKehikot.ts'
 import type { Place } from '@/shared/jump.ts'
 import { subjectOf, withEdit, type ProjectSubject, type SubjectEdit, type Subjects } from '@/shared/subject.ts'
 import { loadSpaceKehikot, rememberSpaceKehikko, spaceKehikotNow } from '@/host/spaceKehikotStore.ts'
+import { chooseOpen } from '@/host/canvasesClient.ts'
 
 /**
  * The kehikko remembered for the space a subject stands in, among `canvases`; null when there is
@@ -28,6 +29,57 @@ export function kehikkoForEdit(project: number, subjects: Subjects, edit: Subjec
 /** The same for a place a go is made to: the key of the kehikko remembered in its space, or null. */
 export function kehikkoKeyForPlace(place: Pick<Place, 'project' | 'epic' | 'scope' | 'parts' | 'space' | 'spacePicked'>, canvases: readonly Canvas[]): string | null {
   return rememberedIn(spaceKehikotNow(), place.project, placeSpaceKey(place), canvases)?.key ?? null
+}
+
+/** A place to go to with its kehikko filled from its space's memory when it names none (and there is one). */
+export function withSpaceKehikko(place: Place, canvases: readonly Canvas[]): Place {
+  return place.kehikko === null ? { ...place, kehikko: kehikkoKeyForPlace(place, canvases) } : place
+}
+
+/**
+ * The first kehikko of a load: the one last looked at in the space the project stands in, else the
+ * browser's within the project (`chooseOpen`), else its first.
+ */
+export function firstOpen(canvases: readonly Canvas[], subjects: Subjects, remembered: number | null, project: number | null): number | null {
+  const spaces = project === null ? null : kehikkoForSpace(project, subjectOf(subjects, project), canvases)
+  return spaces?.id ?? chooseOpen(canvases, remembered, project)
+}
+
+/**
+ * The person's own moves to a space, as `App.tsx` hands them to its pickers (`toSpace`), and the
+ * kehikko a switch into a project opens (`kehikkoFor`, for `useProjectActions`). `toSpace` opens the
+ * space's kehikko in the same breath as the space: one switch. `setOpenId` goes first, so the still
+ * copy is of what was on screen; the space's own `leaving` is then the same switch, still preparing.
+ * No memory, or its kehikko gone: the kehikko stays, as it always did.
+ */
+export function useSpaceMoves({
+  projectId,
+  subjects,
+  canvasesRef,
+  setOpenId,
+  changeSubject,
+}: {
+  projectId: number | null
+  subjects: Subjects
+  canvasesRef: { readonly current: readonly Canvas[] }
+  setOpenId: (next: number | null) => void
+  changeSubject: (edit: SubjectEdit) => void
+}) {
+  const subjectsRef = useRef(subjects)
+  subjectsRef.current = subjects
+  const toSpace = useCallback(
+    (edit: SubjectEdit) => {
+      const there = projectId === null ? null : kehikkoForEdit(projectId, subjectsRef.current, edit, canvasesRef.current)
+      if (there) setOpenId(there.id)
+      changeSubject(edit)
+    },
+    [projectId, changeSubject],
+  )
+  const kehikkoFor = useCallback(
+    (project: number) => kehikkoForSpace(project, subjectOf(subjectsRef.current, project), canvasesRef.current)?.id ?? null,
+    [],
+  )
+  return { toSpace, kehikkoFor }
 }
 
 /**

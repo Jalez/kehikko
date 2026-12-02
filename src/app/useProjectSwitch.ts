@@ -15,7 +15,7 @@ import type { Presses } from '@/host/presses.ts'
 import type { Epics as HeldEpics, Project } from '@/shared/projects.ts'
 import { subjectOf, type SubjectEdit, type Subjects } from '@/shared/subject.ts'
 import type { SpaceNode } from 'kehikot-module-protocol'
-import { kehikkoKeyForPlace } from './useSpaceKehikot.ts'
+import { kehikkoKeyForPlace, withSpaceKehikko } from './useSpaceKehikot.ts'
 
 export interface ProjectSwitchInputs {
   projectId: number | null
@@ -218,7 +218,7 @@ export function useProjectSwitch({
     if (!start) return { ok: false, why: 'No project is open on this page, so nothing moved.' }
     let target = asked
     const apply = (): GotoAnswer => {
-      if (asked.kehikko === null) target = { ...asked, kehikko: kehikkoKeyForPlace(asked, canvasesRef.current) }
+      target = withSpaceKehikko(asked, canvasesRef.current)
       const now = placeRef.current
       if (now && sameView({ ...target, kehikko: target.kehikko ?? now.kehikko }, now)) return { outcome: 'moved', epic: now.epic, why: '' }
       if (target.scope === 'project' || target.epic === null) {

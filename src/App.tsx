@@ -108,7 +108,7 @@ import { useCanvasControls } from './app/useCanvasControls.ts'
 import { useHeaderPosting, useHeaderPresses } from './app/useHeaders.ts'
 import { useProjectActions } from './app/useProjectActions.ts'
 import { arrivalPending, useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
-import { kehikkoForEdit, kehikkoForSpace, useSpaceKehikot } from './app/useSpaceKehikot.ts'
+import { useSpaceKehikot, useSpaceMoves } from './app/useSpaceKehikot.ts'
 
 /**
  * The canvas.
@@ -917,26 +917,11 @@ export function App() {
      projects. */
   /**
    * The person's own move to a space — the space picker and its keyboard, "All spaces", the epic
-   * picker, a pick of parts — with the kehikko last looked at there, in the same breath: one switch.
-   * `setOpenId` goes first, so the still copy is of what was on screen; the space's own `leaving` is
-   * then the same switch, still preparing. No memory, or its kehikko gone: the kehikko stays, as it
-   * always did. See `shared/spaceKehikot.ts`.
+   * picker, a pick of parts — with the kehikko last looked at there, in the same breath: one switch
+   * (`toSpace`); and the kehikko a switch into a project opens (`kehikkoFor`). See
+   * `app/useSpaceKehikot.ts` and `shared/spaceKehikot.ts`.
    */
-  const subjectsRef = useRef(subjects)
-  subjectsRef.current = subjects
-  const toSpace = useCallback(
-    (edit: SubjectEdit) => {
-      const there = projectId === null ? null : kehikkoForEdit(projectId, subjectsRef.current, edit, canvasesRef.current)
-      if (there) setOpenId(there.id)
-      changeSubject(edit)
-    },
-    [projectId, changeSubject],
-  )
-  /* The kehikko last looked at in the space a project stands in: what a switch into it opens. */
-  const kehikkoFor = useCallback(
-    (project: number) => kehikkoForSpace(project, subjectOf(subjectsRef.current, project), canvasesRef.current)?.id ?? null,
-    [],
-  )
+  const { toSpace, kehikkoFor } = useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })
 
   const setSubject = useCallback(
     /* "All epics" is a scope and not an epic: it clears the epic. Any epic, or

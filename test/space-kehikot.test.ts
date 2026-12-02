@@ -119,8 +119,16 @@ describe('the page’s wiring', () => {
     expect(app).toContain("(next: Subject) => toSpace(next.scope === 'project' ? { scope: 'project' } : { epic: next.epic })")
     expect(app).toContain("useSpaceKehikot({ projectId, about, open, shown: calm.phase === 'shown' })")
     expect(app).toMatch(/useProjectActions\(\{[\s\S]*?kehikkoFor,\n {2}\}\)/)
+    expect(app).toContain('const { toSpace, kehikkoFor } = useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })')
     /* The kehikko first, then the space: one switch, the still copy made of what was on screen. */
-    expect(app).toMatch(/if \(there\) setOpenId\(there\.id\)\n\s*changeSubject\(edit\)/)
+    const moves = readFileSync(join(import.meta.dir, '..', 'src', 'app', 'useSpaceKehikot.ts'), 'utf8')
+    expect(moves).toMatch(/if \(there\) setOpenId\(there\.id\)\n\s*changeSubject\(edit\)/)
+  })
+
+  test('the host follows every space edit with the memory, beside the worktrees, and hands the store to its desk', () => {
+    const server = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
+    expect(server).toMatch(/setSpaceChanges\(\(root, change\) => \{[\s\S]{0,200}spaceCheckoutRows\.follow\(root, change\)[\s\S]{0,80}spaceKehikot\.follow\(root, change\)/)
+    expect(server).toContain('kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer, spaceKehikot })')
   })
 })
 

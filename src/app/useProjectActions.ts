@@ -36,6 +36,11 @@ export interface ProjectActionInputs {
   kehikkoFor?: (project: number) => number | null
 }
 
+/** The kehikko a switch into a project opens: the space's (`kehikkoFor`), else the browser's when it is there, else the first. */
+function openedIn(id: number, canvases: readonly Canvas[], kehikkoFor?: (project: number) => number | null): number | null {
+  return kehikkoFor?.(id) ?? chooseOpen(canvases, readOpen(window.localStorage), id)
+}
+
 /**
  * What a person does to the projects, the kehikot and what is in them, from the bar and its menus:
  * each asks the host, then reads again or takes the answer, and a refusal is the host's own sentence
@@ -93,7 +98,7 @@ export function useProjectActions({
          kehikko being left would land after the page has moved on. */
       writer.flushAll()
       setProjectId(id)
-      setOpenId(kehikkoFor?.(id) ?? chooseOpen(canvases, readOpen(window.localStorage), id))
+      setOpenId(openedIn(id, canvases, kehikkoFor))
     },
     [canvases, projectId, writer, kehikkoFor],
   )

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type { ContentChange } from 'kehikot-module-protocol'
 import type { Canvas, Placement } from '@/shared/canvases.ts'
-import { chooseOpen, editCanvas, fetchCanvases, readOpen, reportOpen, watchCanvases, writeOpen, type AddressOrder, type FrameOrder, type JumpOrder, type PressOrder } from '@/host/canvasesClient.ts'
+import { editCanvas, fetchCanvases, readOpen, reportOpen, watchCanvases, writeOpen, type AddressOrder, type FrameOrder, type JumpOrder, type PressOrder } from '@/host/canvasesClient.ts'
 import type { ArrangeNote } from '@/shared/arrange.ts'
 import { forgetRead, hostRead } from '@/host/hostRead.ts'
 import { reread, type FoldNote } from '@/host/folds.ts'
@@ -10,10 +10,10 @@ import { chooseProject, readOpenProject, writeOpenProject, type Epics as HeldEpi
 import { spacesChanged } from '@/host/inboxNames.ts'
 import { fetchEpics } from '@/host/projectsClient.ts'
 import type { RegistryView } from '@/host/registry.ts'
-import { subjectOf, type Subjects } from '@/shared/subject.ts'
+import type { Subjects } from '@/shared/subject.ts'
 import { Writer } from '@/host/writer.ts'
 import { loadSpaceKehikot } from '@/host/spaceKehikotStore.ts'
-import { kehikkoForSpace } from './useSpaceKehikot.ts'
+import { firstOpen } from './useSpaceKehikot.ts'
 
 export interface CanvasInputs {
   openId: number | null
@@ -139,8 +139,7 @@ export function useCanvases({
            is one nobody can get back to. And first the kehikko last looked at in
            the space the project stands in, when it is still there: what the
            person left this space on, in this window or another. */
-        const spaces = project === null ? null : kehikkoForSpace(project, subjectOf(found.subjects, project), found.canvases)
-        setOpenId(spaces?.id ?? chooseOpen(found.canvases, remembered, project))
+        setOpenId(firstOpen(found.canvases, found.subjects, remembered, project))
         loaded.current = true
         setSettled(true)
         /* A project's `kehikot.json` that would not read. Said in the header's error line,
