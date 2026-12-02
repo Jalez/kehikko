@@ -108,6 +108,7 @@ import { useCanvasControls } from './app/useCanvasControls.ts'
 import { useHeaderPosting, useHeaderPresses } from './app/useHeaders.ts'
 import { useProjectActions } from './app/useProjectActions.ts'
 import { arrivalPending, useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
+import { kehikkoForEdit, kehikkoForSpace, useSpaceKehikot } from './app/useSpaceKehikot.ts'
 
 /**
  * The canvas.
@@ -914,11 +915,34 @@ export function App() {
      here — it is changed by opening a project, and changing it from this
      direction would mean the epic picker could move a kehikko between
      projects. */
+  /**
+   * The person's own move to a space — the space picker and its keyboard, "All spaces", the epic
+   * picker, a pick of parts — with the kehikko last looked at there, in the same breath: one switch.
+   * `setOpenId` goes first, so the still copy is of what was on screen; the space's own `leaving` is
+   * then the same switch, still preparing. No memory, or its kehikko gone: the kehikko stays, as it
+   * always did. See `shared/spaceKehikot.ts`.
+   */
+  const subjectsRef = useRef(subjects)
+  subjectsRef.current = subjects
+  const toSpace = useCallback(
+    (edit: SubjectEdit) => {
+      const there = projectId === null ? null : kehikkoForEdit(projectId, subjectsRef.current, edit, canvasesRef.current)
+      if (there) setOpenId(there.id)
+      changeSubject(edit)
+    },
+    [projectId, changeSubject],
+  )
+  /* The kehikko last looked at in the space a project stands in: what a switch into it opens. */
+  const kehikkoFor = useCallback(
+    (project: number) => kehikkoForSpace(project, subjectOf(subjectsRef.current, project), canvasesRef.current)?.id ?? null,
+    [],
+  )
+
   const setSubject = useCallback(
     /* "All epics" is a scope and not an epic: it clears the epic. Any epic, or
        none, is one epic's scope again — see `scopeAfter` in `shared/subject.ts`. */
-    (next: Subject) => changeSubject(next.scope === 'project' ? { scope: 'project' } : { epic: next.epic }),
-    [changeSubject],
+    (next: Subject) => toSpace(next.scope === 'project' ? { scope: 'project' } : { epic: next.epic }),
+    [toSpace],
   )
 
   /* What every module on the canvas is told. One object, memoised, so that a
@@ -2012,6 +2036,7 @@ export function App() {
     setHeld,
     setLocating,
     setTrouble,
+    kehikkoFor,
   })
 
   const byId = useMemo(() => {
@@ -2573,6 +2598,8 @@ export function App() {
   })
   leavingRef.current = calm.leaving
   whenShownRef.current = calm.whenShown
+  /* The kehikko shown in each space, kept once the switch to it is shown: what going back opens. */
+  useSpaceKehikot({ projectId, about, open, shown: calm.phase === 'shown' })
   /* While a switch holds them, the pages that were seen stay where they were
      seen and the rest wait, hidden, at their new places. */
   const drawnFramings = useMemo(() => heldPages(framings, calm.seen), [framings, calm.seen])
@@ -2670,7 +2697,7 @@ export function App() {
         /* Written at once, like the epic: `changeSubject` puts it on screen
            and on the server, and `setSubject` there is what clears it when
            the epic moves. */
-        onParts={(ids) => changeSubject({ parts: ids })}
+        onParts={(ids) => toSpace({ parts: ids })}
         /* Only once the project's epics have been READ and the open epic is
            among them: `epicParts` is empty while that list is on its way, and
            "no parts" said then would be said, for half a second, about every
@@ -2690,8 +2717,9 @@ export function App() {
           tree: spaceTree,
           here: subject.space ?? null,
           all: about.scope === 'project',
-          onPick: (ids, picked) => changeSubject({ space: { ids, picked: picked ?? [] } }),
-          onPickAll: () => changeSubject({ scope: 'project' }),
+          /* With the kehikko last looked at there (`toSpace`). */
+          onPick: (ids, picked) => toSpace({ space: { ids, picked: picked ?? [] } }),
+          onPickAll: () => toSpace({ scope: 'project' }),
           onEdit: project && !project.missing ? onEditSpaces : null,
           activity: spaceActivity,
           readCheckouts: fetchCheckouts,

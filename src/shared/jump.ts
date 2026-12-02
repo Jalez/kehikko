@@ -1,3 +1,5 @@
+import { placeSpaceKey } from './spaceKehikot.ts'
+
 /**
  * An agent jumping the person's view, and the walk to a step.
  *
@@ -103,6 +105,12 @@ export interface JumpFacts {
   kehikotOf(project: number): readonly { key: string; name: string }[]
   /** What a project is about now: where a jump into it lands when it names no epic. */
   subjectOf(project: number): { epic: string | null; scope?: 'epic' | 'project'; parts: readonly string[] }
+  /**
+   * The key of the kehikko last looked at in a place's space, when it is still one of its project's
+   * (`shared/spaceKehikot.ts`); null for none. A jump naming no kehikko into another space, or another
+   * project, opens it.
+   */
+  remembered?(place: Omit<Place, 'kehikko' | 'step'>): string | null
 }
 
 export type JumpPlan = { kind: 'go'; target: Place } | { kind: 'ignored'; why: string } | { kind: 'refused'; why: string }
@@ -137,7 +145,6 @@ export function planJump(ask: JumpAsk, now: Place, facts: JumpFacts): JumpPlan {
   if (ask.kehikko !== undefined && !facts.kehikotOf(project).some((one) => one.key === ask.kehikko)) {
     return { kind: 'refused', why: `${held.name} has no such kehikko on this page, so nothing moved.` }
   }
-  const kehikko = ask.kehikko ?? (away ? null : now.kehikko)
   const there = away ? facts.subjectOf(project) : { epic: now.epic, scope: now.scope, parts: now.parts }
   const scope: 'epic' | 'project' = ask.epic !== undefined ? 'epic' : there.scope === 'project' ? 'project' : 'epic'
   const epic = ask.epic ?? (scope === 'project' ? null : there.epic)
@@ -149,9 +156,8 @@ export function planJump(ask: JumpAsk, now: Place, facts: JumpFacts): JumpPlan {
     }
   }
   const sameEpic = !away && epic === now.epic
-  const target: Place = {
+  const where: Omit<Place, 'kehikko' | 'step'> = {
     project,
-    kehikko,
     epic,
     ...(scope === 'project' ? { scope } : {}),
     parts: scope === 'project' ? [] : parts,
@@ -160,6 +166,14 @@ export function planJump(ask: JumpAsk, now: Place, facts: JumpFacts): JumpPlan {
       : scope !== 'project' && ask.epic === undefined && ask.parts === undefined && !away && now.space
         ? { space: [...now.space] }
         : {}),
+  }
+  /* What is left out stays — but the kehikko of another space is the one last looked at there, when
+     there is one (`shared/spaceKehikot.ts`); staying in the space, the kehikko stays. */
+  const moves = away || placeSpaceKey(where) !== placeSpaceKey(now)
+  const kehikko = ask.kehikko ?? ((moves ? facts.remembered?.(where) : null) || (away ? null : now.kehikko))
+  const target: Place = {
+    ...where,
+    kehikko,
     step: ask.step ?? (sameEpic && kehikko === now.kehikko ? now.step : null),
   }
   /* Into another project the project picks its own kehikko: never "already there". */

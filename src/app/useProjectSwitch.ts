@@ -15,6 +15,7 @@ import type { Presses } from '@/host/presses.ts'
 import type { Epics as HeldEpics, Project } from '@/shared/projects.ts'
 import { subjectOf, type SubjectEdit, type Subjects } from '@/shared/subject.ts'
 import type { SpaceNode } from 'kehikot-module-protocol'
+import { kehikkoKeyForPlace } from './useSpaceKehikot.ts'
 
 export interface ProjectSwitchInputs {
   projectId: number | null
@@ -207,11 +208,17 @@ export function useProjectSwitch({
    * calm switch (`onProject`), then the kehikko, epic and parts in it
    * (`gotoHere`, or "All epics"), then the step walked once the frames there
    * are up. Answers where it arrived and who was told of the step.
+   *
+   * A place naming no kehikko opens the one last looked at in its space, read
+   * as it is gone to (`shared/spaceKehikot.ts`); with none there, the kehikko
+   * stays (into another project, `onProject` chose).
    */
-  const goPlace = async (target: ViewPlace): Promise<{ ok: true; at: ViewPlace; told?: Told[] } | { ok: false; why: string }> => {
+  const goPlace = async (asked: ViewPlace): Promise<{ ok: true; at: ViewPlace; told?: Told[] } | { ok: false; why: string }> => {
     const start = placeRef.current
     if (!start) return { ok: false, why: 'No project is open on this page, so nothing moved.' }
+    let target = asked
     const apply = (): GotoAnswer => {
+      if (asked.kehikko === null) target = { ...asked, kehikko: kehikkoKeyForPlace(asked, canvasesRef.current) }
       const now = placeRef.current
       if (now && sameView({ ...target, kehikko: target.kehikko ?? now.kehikko }, now)) return { outcome: 'moved', epic: now.epic, why: '' }
       if (target.scope === 'project' || target.epic === null) {
@@ -282,6 +289,7 @@ export function useProjectSwitch({
       projects,
       kehikotOf: (project) => inProject(canvasesRef.current, project).flatMap((one) => (one.key ? [{ key: one.key, name: one.name }] : [])),
       subjectOf: (project) => subjectOf(subjects, project),
+      remembered: (place) => kehikkoKeyForPlace(place, canvasesRef.current),
     })
     if (plan.kind !== 'go') {
       void answerPress(order.id, plan.kind === 'ignored' ? { ok: true, ignored: true, why: plan.why } : { ok: false, why: plan.why })
@@ -317,6 +325,7 @@ export function useProjectSwitch({
       projects,
       kehikotOf: (one) => inProject(canvasesRef.current, one).flatMap((c) => (c.key ? [{ key: c.key, name: c.name }] : [])),
       subjectOf: (one) => subjectOf(subjects, one),
+      remembered: (place) => kehikkoKeyForPlace(place, canvasesRef.current),
     })
     if (plan.kind === 'ignored') {
       took()

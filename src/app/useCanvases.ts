@@ -10,8 +10,10 @@ import { chooseProject, readOpenProject, writeOpenProject, type Epics as HeldEpi
 import { spacesChanged } from '@/host/inboxNames.ts'
 import { fetchEpics } from '@/host/projectsClient.ts'
 import type { RegistryView } from '@/host/registry.ts'
-import type { Subjects } from '@/shared/subject.ts'
+import { subjectOf, type Subjects } from '@/shared/subject.ts'
 import { Writer } from '@/host/writer.ts'
+import { loadSpaceKehikot } from '@/host/spaceKehikotStore.ts'
+import { kehikkoForSpace } from './useSpaceKehikot.ts'
 
 export interface CanvasInputs {
   openId: number | null
@@ -120,8 +122,10 @@ export function useCanvases({
            was last on is the best answer to "which epic was this project on".
            See `hintSubject` in `server/projects/canvases.ts`. */
         const remembered = readOpen(window.localStorage)
-        /* Joined: StrictMode runs this twice in development, and one read serves both. */
-        const found = await hostRead('canvases:first', () => fetchCanvases(undefined, remembered), { keep: false })
+        /* Joined: StrictMode runs this twice in development, and one read serves both. Beside it the
+           kehikko last looked at in each space, so the first kehikko is the space's (it never fails,
+           and never holds the load back more than a moment). */
+        const [found] = await Promise.all([hostRead('canvases:first', () => fetchCanvases(undefined, remembered), { keep: false }), loadSpaceKehikot(1500)])
         if (cancelled) return
         firstVisit.current = remembered === null
         const project = chooseProject(found.projects, readOpenProject(window.localStorage))
@@ -132,8 +136,11 @@ export function useCanvases({
         /* Within the project, and only within it. A remembered kehikko that
            belongs to another project is not the one to open: the switcher
            beside it would not list it, and a canvas its own switcher cannot see
-           is one nobody can get back to. */
-        setOpenId(chooseOpen(found.canvases, remembered, project))
+           is one nobody can get back to. And first the kehikko last looked at in
+           the space the project stands in, when it is still there: what the
+           person left this space on, in this window or another. */
+        const spaces = project === null ? null : kehikkoForSpace(project, subjectOf(found.subjects, project), found.canvases)
+        setOpenId(spaces?.id ?? chooseOpen(found.canvases, remembered, project))
         loaded.current = true
         setSettled(true)
         /* A project's `kehikot.json` that would not read. Said in the header's error line,

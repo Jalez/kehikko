@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  */
 
 const inChild = process.env.PROJECT_ACTIONS_DOM === '1'
-const TESTS = 17
+const TESTS = 18
 
 if (!inChild) {
   test('the project actions, rendered in a process of their own', () => {
@@ -95,6 +95,8 @@ interface Start {
   held?: object | null
   locating?: number | null
   trouble?: string | null
+  /** The kehikko last looked at in the space a project stands in (`App.tsx`'s `kehikkoFor`). */
+  kehikkoFor?: (project: number) => number | null
 }
 
 /** The hook on the page's state, as `App` calls it. */
@@ -133,6 +135,7 @@ async function mount(start: Start = {}) {
       setHeld,
       setLocating,
       setTrouble,
+      ...(start.kehikkoFor ? { kehikkoFor: start.kehikkoFor } : {}),
     })
     return { page, actions, held: heldNow, setHeld, locating, trouble, again }
   }
@@ -210,6 +213,19 @@ describe.if(inChild)('projects', () => {
     /* Nothing is asked, and no error line is cleared: it is a switch. */
     expect(server.asked).toEqual([])
     expect(m.now.trouble).toBe('said before')
+    await m.unmount()
+  })
+
+  test('another project: the kehikko last looked at in the space it stands in comes before the browser’s', async () => {
+    host({})
+    const remembered: Record<number, number | null> = { 1: 11, 2: null }
+    const m = await mount({ kehikkoFor: (id) => remembered[id] ?? null })
+    Client.writeOpen(window.localStorage, 10)
+    await m.run((a) => a.onProject(2))
+    /* None remembered there: the browser's, else the first. */
+    expect([m.now.page.projectId, m.now.page.openId]).toEqual([2, 20])
+    await m.run((a) => a.onProject(1))
+    expect([m.now.page.projectId, m.now.page.openId]).toEqual([1, 11])
     await m.unmount()
   })
 

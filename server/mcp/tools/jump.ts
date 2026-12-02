@@ -49,7 +49,7 @@ export const jump = doorTool({
         },
         kehikko: {
           type: 'string',
-          description: 'A kehikko of that project: its name or key, as read_canvas prints them. Left out: the one open there.',
+          description: 'A kehikko of that project: its name or key, as read_canvas prints them. Left out: in another space, the one the person last looked at there when there is one, else the one open there.',
         },
         space: {
           type: ['array', 'string'],
@@ -115,7 +115,7 @@ export const offerJump = doorTool({
         },
         kehikko: {
           type: 'string',
-          description: 'A kehikko of that project: its name or key, as read_canvas prints them. Left out: the one the person has open when they take it.',
+          description: 'A kehikko of that project: its name or key, as read_canvas prints them. Left out: in another space, the one the person last looked at there when there is one, else the one they have open when they take it.',
         },
         space: {
           type: ['array', 'string'],

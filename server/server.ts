@@ -6,6 +6,7 @@ import { editSpaces, type SpaceEdit, type SpaceEdited } from './projects/spaces.
 import { setSpaceChanges } from './projects/spaceChanges.ts'
 import { SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
 import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
+import { SpaceKehikot } from './projects/spaceKehikot.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { AGENT_DELIVERY, AGENT_SETUP, AGENT_TASKS, WORK_QUEUE, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
@@ -343,7 +344,15 @@ ensureKehikkoSettings(db)
 const agentMessages = new AgentMessages(db, undefined, (project, reader) => takesNewsAt(db, project, reader.kehikko, reader.module, agentModulesOn))
 /* The worktree each space has, made when work starts in it. What is kept of it follows the space. `spaceCheckout.ts`. */
 const spaceCheckoutRows = new SpaceCheckoutRows(db)
-setSpaceChanges((root, change) => spaceCheckoutRows.follow(root, change))
+/* The kehikko last looked at in each space follows the space too. `spaceKehikot.ts`. */
+const spaceKehikot = new SpaceKehikot(db)
+setSpaceChanges((root, change) => {
+  try {
+    spaceCheckoutRows.follow(root, change)
+  } finally {
+    spaceKehikot.follow(root, change)
+  }
+})
 const spaceCheckouts = new SpaceCheckouts({ rows: spaceCheckoutRows, projectById: (id) => projectById(db, id), home: homedir(), log: (line) => console.log(line) })
 /* Each project's notice board (protocol 2.114.0): what is true there for a while. `notices.ts`. */
 const noticeBoard = new Notices(db)
@@ -3088,7 +3097,7 @@ const updateRoutes = updateDesk({
   updateModule: moduleUpdate.updateModule,
 })
 const canvasRoutes = canvasDesk({ db, official })
-const kehikkoRoutes = kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer })
+const kehikkoRoutes = kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer, spaceKehikot })
 const projectRoutes = projectDesk({ db, wakes, trackers, followMoved, watchOpenProjects })
 const spaceRoutes = spaceDesk({ db, wakes, listEpics, epicWritten, partsEdited, spacesEdited })
 const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })
