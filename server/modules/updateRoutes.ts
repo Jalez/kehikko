@@ -37,7 +37,7 @@ export interface UpdateDeps {
   placeOf(id: string, dir: string): Place
   official: { refresh(): Promise<void> }
   appProtocols: { settled(ms: number, running?: string | null): Promise<void> }
-  auto: { found(checkouts: readonly Reading[]): Promise<unknown>; settled(id: string): void; said(): unknown }
+  auto: { mark(): number; found(checkouts: readonly Reading[], since: number): Promise<unknown>; settled(id: string): void; said(): unknown }
   judgeStaleness(press?: boolean): Promise<void>
   /** Whether this host was started by the desktop app, which alone can restart it. */
   restartable: boolean
@@ -158,10 +158,11 @@ export function updateDesk(deps: UpdateDeps): Desk {
       /* And which Kehikot each release works with: read at most daily, so
          this is nearly always instant; never waited for long. */
       if (fetch) await appProtocols.settled(4_000, runningApp)
+      const before = auto.mark()
       const checkouts = await Promise.all(places.map((place) => readCheckout(place, quiet ? 'compare' : fetch, request.signal)))
       /* A check: "Keep modules up to date automatically" takes what it found (`autoUpdates.ts`).
          Queued before the answer, so the answer already says what waits. Never awaited. */
-      if (fetch) void auto.found(checkouts)
+      if (fetch) void auto.found(checkouts, before)
       await judgeStaleness(fetch && !quiet)
       return json({
         checked: new Date().toISOString(),

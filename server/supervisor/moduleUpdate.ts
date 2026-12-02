@@ -8,9 +8,11 @@ import type { ManifestCache } from '../modules/manifests.ts'
 import type { ModuleBuilds } from '../modules/moduleBuilds.ts'
 import type { Registration } from '../modules/registrations.ts'
 import type { ReleaseWaits } from '../modules/releaseWait.ts'
+import { answersAs, judge } from '../modules/portTaken.ts'
 import { previewUpdate, restartDecision, serverGraph, type UpdatePreview } from '../modules/restart.ts'
 import type { RestartEnv } from '../modules/restartHold.ts'
 import { behindCheckout, type Staleness } from '../modules/stale.ts'
+import { proveListener, systemProcesses } from '../modules/takeover.ts'
 import type { Place, Reading } from '../modules/updatePlaces.ts'
 import type { Phase, UpdateStep } from '../modules/updateRoutes.ts'
 import { hasUpdate, incomingFiles, readCheckout, update } from '../modules/updates.ts'
@@ -78,6 +80,21 @@ export interface ModuleUpdateDeps {
   readyBuilt(dir: string): boolean
 }
 
+/**
+ * Whether a module runs, by what was found at its address: something answers there, and it is not
+ * another program's (`judge` in `portTaken.ts`), which is neither the module running nor the host's to
+ * restart it over. A module off, its port taken, was said to be restarted by its update, and was
+ * started, on another port, with nothing having it.
+ */
+async function isRunning(deps: Pick<ModuleUpdateDeps, 'nursery' | 'startable'>, registration: Registration | null, presence: Presence | null): Promise<boolean> {
+  if (!presence?.reached) return false
+  if (!registration || deps.nursery.holds(registration.id) || presence.condition !== 'silent') return true
+  const can = deps.startable(registration)
+  if (!can.ok) return true
+  const { kind } = judge(registration.id, await proveListener(can.run, systemProcesses), await answersAs(registration.url))
+  return kind === 'ours' || kind === 'held'
+}
+
 export function moduleUpdates(deps: ModuleUpdateDeps) {
   const { states, nursery, registered, manifests, staleness, restarts, restartEnv, jobSteps, progress, sweeper, wakes } = deps
   const { sweep, govern, neededNow, registrationOf, startable, installedPlace, readyBuilt } = deps
@@ -142,7 +159,7 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
              under its module: any change stops it first. */
           const decision = restartDecision(changed, serverGraph(place.dir), readyBuilt(place.dir))
           if (!decision.restart) return
-          const running = registration ? (await look(registration)).reached : false
+          const running = await isRunning(deps, registration, registration && (await look(registration)))
           if (!running && !nursery.holds(id) && !neededNow().has(id)) {
             outcome = { ran: 'idle' }
             return
@@ -362,7 +379,7 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
     const said: Record<string, UpdatePreview> = {}
     for (const one of checkouts) {
       if ('error' in one || one.id === 'host' || !hasUpdate(one) || one.blocked !== null) continue
-      const running = presences.find((presence) => presence.id === one.id)?.reached === true
+      const running = await isRunning(deps, registered.get(one.id) ?? null, presences.find((presence) => presence.id === one.id) ?? null)
       if (!running) continue
       const to = one.release && one.release.follows !== 'main' && one.release.target ? `refs/tags/${one.release.target}` : undefined
       const preview = previewUpdate(await incomingFiles(one.dir, to), serverGraph(one.dir), {

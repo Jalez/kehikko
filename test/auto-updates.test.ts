@@ -333,6 +333,29 @@ describe('AutoUpdates: what a check found is taken, or waits', () => {
     expect(h.auto.said().updated).toHaveLength(1)
   })
 
+  test('a check that read it in the middle of its update takes nothing away of how that ended', async () => {
+    /* Moved by the update, whose module does not come up: to a check in the middle, there is nothing to do. */
+    const middle = reading('a', { installed: 'v1.6.0', target: null }, { behind: 0 })
+    const beside: { check(): void } = { check: () => {} }
+    const h = harness({ a: {} }, () => {
+      beside.check()
+      return { ok: false, why: 'it stopped again' }
+    })
+    const before = h.auto.mark()
+    /* Handed in while it runs, with nothing said of when it began; and one that began before it ended, after. */
+    beside.check = () => void h.auto.found([middle])
+    await h.auto.found([reading('a')])
+    await h.auto.moved()
+    expect(h.auto.waiting('a')).toMatchObject({ until: 'retry', detail: 'it stopped again' })
+    await h.auto.found([middle], before)
+    await h.auto.moved()
+    expect(h.auto.waiting('a')).toMatchObject({ until: 'retry', detail: 'it stopped again' })
+    expect(h.applied).toEqual(['a'])
+    /* The next check, begun after it, says what is true now. */
+    await h.auto.found([middle], h.auto.mark())
+    expect(h.auto.waiting('a')).toBeNull()
+  })
+
   test('one already taken by a press, or put in place when it stopped, is skipped, not failed', async () => {
     const h = harness({ a: {} }, () => ({ ok: 'skipped' }))
     await h.auto.found([reading('a')])

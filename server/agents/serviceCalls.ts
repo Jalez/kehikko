@@ -34,7 +34,7 @@ import {
 import { because } from '../base/traffic.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Here } from '../messages/doorPlaces.ts'
-import { phaseOf, type AgentStarts, type StartRow } from './agentStarts.ts'
+import { phaseOf, type AgentStarts, type Seen, type StartRow } from './agentStarts.ts'
 import { ANSWER_WITHIN_MS } from './adoptTasks.ts'
 import type { AtWork } from './atWork.ts'
 
@@ -136,6 +136,8 @@ interface StartBody {
 export const WAKE_FOR_CONVERSATION_MS = 3000
 /** How many started conversations are asked about at once: at 60 an hour a project may have had 1440 of them in a day. */
 export const ASKED_AT_ONCE = 64
+/** How many starts whose conversation is not known are looked for when a conversation may be one of them: the newest. The rest stay a doubt. */
+const LOOKED_FOR = 8
 
 /** The only operation this host knows how to relay: one the protocol opens later is not relayed by this one. */
 const isStart = (call: Call): boolean => call.service === AGENT_TASKS && call.op === 'start'
@@ -242,7 +244,7 @@ export class ServiceCalls {
     if (!by.conversation) return callDeclined(START_SAYS.unnamed)
     if (!isStart(call)) return callUnavailable(SERVICE_CALL_SAYS.none)
     const who = { module: by.module!, conversation: by.conversation, token: token as string }
-    const refused = this.#mayAsk(who)
+    const refused = await this.#mayAsk(who)
     if (refused) return callDeclined(refused)
     const root = this.deps.pathOf(by.project.id)
     if (!root) return callDeclined(START_SAYS.noProject)
@@ -264,10 +266,16 @@ export class ServiceCalls {
     return result
   }
 
-  /** Why a conversation may start none at all, or null: the person's rule, and that it was started itself. */
-  #mayAsk(who: { module: string; conversation: string; token: string }): string | null {
+  /**
+   * Why a conversation may start none at all, or null: the person's rule, and that it was started itself.
+   * When it may be one whose conversation is not known, that one is looked for first: found, it is known
+   * by its token, and no longer a doubt about another.
+   */
+  async #mayAsk(who: Seen): Promise<string | null> {
+    const { starts } = this.deps
     if (this.deps.rule() === 'never') return START_SAYS.never
-    const was = this.deps.starts.wasStarted(who)
+    if (starts.wasStarted(who) === 'perhaps') await Promise.all(starts.inDoubt(who).slice(0, LOOKED_FOR).map((row) => this.#find(row)))
+    const was = starts.wasStarted(who)
     return was === 'yes' ? START_SAYS.depth : was === 'perhaps' ? START_SAYS.perhapsDepth : null
   }
 
@@ -279,15 +287,19 @@ export class ServiceCalls {
   async #atWork(project: number, root: string): Promise<ReadonlyMap<number, boolean>> {
     const rows = this.deps.starts.maybeAtWork(project).reverse()
     const most = this.deps.starts.most().running
-    const uid = this.deps.uidOf(project)
+    const working = async (row: StartRow, token: string) => (await this.deps.atWork({ module: row.agent.module, token, project: root })) !== 'no'
     const ask = async (row: StartRow): Promise<[number, boolean]> => {
       const { phase } = phaseOf(row, this.deps.starts.now())
-      if (phase === 'failed') return [row.id, false]
       if (phase === 'starting') return [row.id, true]
-      const token = row.token ?? (uid ? await this.#find(uid, row) : null)
+      const token = row.token ?? (await this.#find(row))
+      /* Its module said it failed, and it may run on all the same: as whichever it may be does. None: it is not there. */
+      if (phase === 'failed' && token === null) {
+        const maybe = await Promise.all(this.#tokens(row, true).map((one) => working(row, one)))
+        return [row.id, maybe.includes(true)]
+      }
       /* Never said to have started, and found nowhere: it holds its place for an hour, not for the day. */
       if (token === null && phase === 'unknown') return [row.id, this.deps.starts.now() - row.at <= START_LIMITS.hourMs]
-      return [row.id, token === null || (await this.deps.atWork({ module: row.agent.module, token, project: root })) !== 'no']
+      return [row.id, token === null || (await working(row, token))]
     }
     const found = new Map<number, boolean>()
     const full = () => [...found.values()].filter(Boolean).length >= most
@@ -298,12 +310,18 @@ export class ServiceCalls {
   }
 
   /** The token of a conversation that was started: one its module issued since, whose record is about it. Kept. */
-  async #find(uid: string, row: StartRow): Promise<string | null> {
-    const tokens = this.deps.starts.tokensSince(uid, row.agent.module, row.at)
-    const said = await Promise.all(tokens.map(async (token) => ({ token, here: (await this.deps.resolve(token).catch(() => ({ here: null }))).here })))
-    const one = said.find(({ here }) => here?.conversation && (here.conversation === row.conversation || here.conversation === row.handle))
+  async #find(row: StartRow): Promise<string | null> {
+    /* Nothing was said to know it by. */
+    if (row.handle === null && row.conversation === null) return null
+    const said = await Promise.all(this.#tokens(row).map(async (token) => ({ token, here: (await this.deps.resolve(token).catch(() => ({ here: null }))).here })))
+    const one = said.find(({ here }) => here?.via === 'token' && here.conversation && (here.conversation === row.conversation || here.conversation === row.handle))
     if (one) this.deps.starts.bound(row.id, one.token)
     return one?.token ?? null
+  }
+
+  #tokens(row: StartRow, whileIt = false): string[] {
+    const uid = this.deps.uidOf(row.project)
+    return uid ? this.deps.starts.tokensSince(uid, row, whileIt) : []
   }
 
   /* ---- the relay, and what comes of it ---- */
@@ -352,12 +370,19 @@ export class ServiceCalls {
     if (got.data.outcome === 'declined') return starts.ended(row.id, 'failed', said('didn’t start it', got.data.why || 'it gave no reason'))
     if (!got.data.session) return starts.ended(row.id, 'unknown', `${row.agent.name} said it started it, and not which conversation that is. Look in its container.`)
     starts.answered(row.id, got.data.session, got.data.pending)
+    this.#lookFor(starts.get(row.id))
+  }
+
+  /** The conversation of a start whose module just said what became of it: its record is read while it names it so, since it may go on under another id from here. */
+  #lookFor(row: StartRow | null): void {
+    if (row?.asker && row.token === null && row.outcome !== 'accepted') void this.#find(row).catch(() => null)
   }
 
   /** What became of a start its module accepted (`tasks.report`). True when it was one of these, whichever run of the host made it. */
   reported(module: string, report: TasksReportParams): boolean {
     const row = this.deps.starts.reported(module, report)
     if (!row) return false
+    this.#lookFor(row)
     if (row.asker) this.#tell(row.project)
     else if (row.outcome === 'failed') this.deps.failed(row, row.why)
     this.deps.news(row.project)

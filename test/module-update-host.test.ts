@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { manifestSchema } from 'kehikot-module-protocol'
 
 /**
  * Characterisation of a module's update on a running host, from the press to the last line: the
@@ -26,11 +27,19 @@ const MODULE = join(FIXTURES, 'supervisor', 'module.ts')
 const PROBE = join(FIXTURES, 'module-update', 'probe.ts')
 const KEHIKKO = 1
 
+/* Every port this file was given, until the module it is for takes it. The system gives a port it was given
+   back again: two modules of this file had one port between them, and the one that is not running was
+   answered for by the other. */
+const given = new Set<number>()
 function freePort(): number {
-  const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('') })
-  const port = probe.port ?? 0
-  probe.stop(true)
-  return port
+  for (;;) {
+    const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('') })
+    const port = probe.port ?? 0
+    probe.stop(true)
+    if (given.has(port)) continue
+    given.add(port)
+    return port
+  }
 }
 
 const hostPort = freePort()
@@ -39,6 +48,8 @@ const pageHeaders = { origin: `http://127.0.0.1:${hostPort + 1}`, 'sec-fetch-sit
 
 let host: ReturnType<typeof Bun.spawn> | null = null
 let log = ''
+/** Programs that are no module of this host's, on a module's port. */
+const others: ReturnType<typeof Bun.serve>[] = []
 const ours: ReturnType<typeof Bun.spawn>[] = []
 const ports = new Map<string, number>()
 
@@ -206,6 +217,12 @@ beforeAll(async () => {
   module('kehikot.dirty', runs('kehikot.dirty', 'one'), runs('kehikot.dirty', 'two'))
   for (const id of ['kehikot.first', 'kehikot.second']) module(id, runs(id, 'one'), { ...runs(id, 'two'), ...installs(id, `gate:${at('gate')}`, false) })
   module('kehikot.third', runs('kehikot.third', 'one'), runs('kehikot.third', 'two'))
+  /* Not running, and another program answers on its port: one that serves no manifest, and another module. */
+  for (const id of ['kehikot.taken', 'kehikot.neighbour']) {
+    module(id, runs(id, 'one'), runs(id, 'two'))
+    const said = manifestSchema.parse({ kind: 'kehikot.module', protocol: 2, id: 'kehikot.somebody', name: 'somebody', version: '1.0.0', entry: '/app', modes: [{ id: 'main', label: 'Main' }], partless: 'A module for a test: nothing in it belongs to a part.' })
+    others.push(Bun.serve({ hostname: '127.0.0.1', port: ports.get(id)!, fetch: () => (id === 'kehikot.taken' ? new Response('no', { status: 404 }) : Response.json(said)) }))
+  }
 
   /* Installed copies. */
   const installed = { installed: true }
@@ -278,6 +295,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   writeFileSync(at('gate'), '')
+  for (const other of others) other.stop(true)
   host?.kill('SIGTERM')
   await host?.exited
   for (const id of made.keys()) {
@@ -298,6 +316,12 @@ describe('what an update would do, said before the press', () => {
     expect(read.previews).toMatchObject({ 'kehikot.page': 'page', 'kehikot.server': 'restart', 'kehikot.kept': 'kept', 'kehikot.ends': 'self', 'kehikot.breaks': 'restart' })
     expect(read.previews).not.toHaveProperty(['kehikot.idle'])
     expect(read.previews).not.toHaveProperty(['kehikot.third'])
+  })
+
+  test.each(['kehikot.taken', 'kehikot.neighbour'])('%s: another program on its port is not it running', async (id) => {
+    /* The host has read the port, and what answers there. */
+    expect(await presence(id)).toMatchObject({ condition: 'silent', reached: true })
+    expect((await get('/host/updates')).previews).not.toHaveProperty([id])
   })
 })
 
@@ -359,6 +383,16 @@ describe('a press on Update', () => {
     expect(git(made.get('kehikot.idle')!.dir, 'rev-parse', 'HEAD')).toBe(made.get('kehikot.idle')!.target)
     expect(await job('kehikot.idle')).toMatchObject({ step: 'done', steps: ['queued', 'checkout'] })
   })
+
+  test.each(['kehikot.taken', 'kehikot.neighbour'])('%s: not running, another program on its port, and nothing has it: it stays off, where it is', async (id) => {
+    const registration = readFileSync(at('registry', `${id}.json`), 'utf8')
+    const { phases, last } = await press(id)
+    expect(phases).toEqual(['updating', 'applying'])
+    expect(last.done).toMatchObject({ ok: true, changed: ['run.sh'], module: { ran: 'idle' } })
+    expect(said(id)).toEqual([])
+    expect(readFileSync(at('registry', `${id}.json`), 'utf8')).toBe(registration)
+    expect(await fetch(`http://127.0.0.1:${ports.get(id)}/`).then((r) => r.status)).toBe(id === 'kehikot.taken' ? 404 : 200)
+  }, 30000)
 
   test('one the open kehikko needs that is not running: it is started', async () => {
     expect(await answers('kehikot.comes')).toBe(false)
