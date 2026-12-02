@@ -1115,12 +1115,18 @@ describe('what it costs', () => {
       await work()
       return Math.round(performance.now() - began)
     }
-    const plan = await took(() => one.checkouts.find(one.project.id, ['auth']))
-    const first = await took(() => one.make('auth'))
-    const again = await took(() => one.make('auth'))
-    const find = await took(() => one.checkouts.find(one.project.id, ['auth']))
-    const list = await took(async () => one.checkouts.ownedIn(one.project))
-    console.log(`a space's worktree of 5000 files: planned in ${plan} ms, made in ${first} ms, kept in ${again} ms, found in ${find} ms, its row in ${list} ms`)
-    expect(statSync(join(one.at, 'site-worktrees/auth/f/4999.js')).isFile()).toBe(true)
+    /* Its repository, its origin and its worktree are some 20 000 files: they go inside this test, which has the
+     * budget for it, and not in `afterAll`, whose default 5 s a loaded runner overran. */
+    try {
+      const plan = await took(() => one.checkouts.find(one.project.id, ['auth']))
+      const first = await took(() => one.make('auth'))
+      const again = await took(() => one.make('auth'))
+      const find = await took(() => one.checkouts.find(one.project.id, ['auth']))
+      const list = await took(async () => one.checkouts.ownedIn(one.project))
+      console.log(`a space's worktree of 5000 files: planned in ${plan} ms, made in ${first} ms, kept in ${again} ms, found in ${find} ms, its row in ${list} ms`)
+      expect(statSync(join(one.at, 'site-worktrees/auth/f/4999.js')).isFile()).toBe(true)
+    } finally {
+      rmSync(one.at, { recursive: true, force: true })
+    }
   }, 60_000)
 })
