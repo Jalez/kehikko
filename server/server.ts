@@ -159,6 +159,7 @@ import { Openness } from './page/open.ts'
 import { Wakes } from './page/wake.ts'
 import { moved, watchRegistry } from './modules/registryWatch.ts'
 import { TrackerNotices } from './inbox/trackerNotices.ts'
+import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { Contents, ContentWatch, folderSource } from './projects/content.ts'
 import { epicsDir } from './base/hostData.ts'
@@ -725,7 +726,7 @@ function gitCopyOf(place: Place, tag: string, job: Job | null, signal?: AbortSig
 function tellSteppedBack(name: string, to: string): void {
   const message = steppedBackSaid(name, to)
   for (const project of listProjects(db)) {
-    const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message, level: 'done', refs: [] }, undefined, 'low')
+    const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message, level: 'done', refs: [] }, undefined, 'low', 'host')
     wakes.inboxChanged(project.id, out.rev)
   }
 }
@@ -874,7 +875,7 @@ const development = developmentDesk({
   },
   tell: (message) => {
     for (const project of listProjects(db)) {
-      const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message, level: 'done', refs: [] }, undefined, 'normal')
+      const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message, level: 'done', refs: [] }, undefined, 'normal', 'host')
       wakes.inboxChanged(project.id, out.rev)
     }
   },
@@ -2168,7 +2169,7 @@ const anywayWorld: AnywayWorld = {
 /** Said in every project's Inbox, by the host: a new version did not start and the one before runs again; a held restart goes. */
 function tellInboxes(sentence: string): void {
   for (const project of listProjects(db)) {
-    const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message: sentence, level: 'done', refs: [] }, undefined, 'normal')
+    const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message: sentence, level: 'done', refs: [] }, undefined, 'normal', 'host')
     wakes.inboxChanged(project.id, out.rev)
   }
 }
@@ -2394,7 +2395,7 @@ const inboxRoutes = inboxDesk({
   /* A tracker notice's ref and page: what pressing it picks on a kehikko, or opens. */
   linkOf: (project, module, id) => (module === TRACKER_NOTICES_MODULE ? trackerNotices.link(project, id) : null),
   /* The retired modules' "Uninstall them?": the host does it itself. `retired.ts`. */
-  hostAnswer: (_project, entry, text) => (entry.module === RETIRED_INBOX_MODULE && entry.id === RETIRED_ITEM ? retiredOffers.answer(text) : null),
+  hostAnswer: (_project, entry, text) => (isHostQuestion(entry, 'answer') && entry.module === RETIRED_INBOX_MODULE && entry.id === RETIRED_ITEM ? retiredOffers.answer(text) : null),
 })
 
 /*
@@ -2448,6 +2449,7 @@ const adoption = new Adoption({
   accepted: acceptedTasks,
   db,
   notices: trackerNotices,
+  entry: (project, module, id) => inbox.entry(project, module, id),
   pathOf: (project) => projectById(db, project)?.path ?? null,
   epics: (root) => {
     const dir = epicsIn(root)
@@ -2517,7 +2519,7 @@ const serviceCalls = new ServiceCalls({
   uidOf: (project) => projectById(db, project)?.uid ?? null,
   rule: () => readStartsRule(db),
   atWork: (one) => atWork({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one),
-  list: (project, items) => wakes.inboxChanged(project, inbox.report(project, STARTS_MODULE, STARTS_BY, items).rev),
+  list: (project, items) => wakes.inboxChanged(project, inbox.report(project, STARTS_MODULE, STARTS_BY, items, { origin: 'host' }).rev),
   failed: (row, why) => {
     const out = inbox.notice(row.project, row.agent.module, row.agent.name, { epic: row.place?.epic ?? '', message: why, level: 'attention', refs: [] }, row.place?.kehikko ?? undefined)
     wakes.inboxChanged(row.project, out.rev)
@@ -2594,7 +2596,7 @@ const retiredOffers = retiredOffer({
   uninstall: (id) => uninstalling.uninstall(id),
   tell: (line) => {
     for (const project of settingsProjects()) {
-      const out = inbox.notice(project, RETIRED_INBOX_MODULE, HOST_BY.name, { epic: '', message: line, level: 'done', refs: [] }, undefined, 'normal')
+      const out = inbox.notice(project, RETIRED_INBOX_MODULE, HOST_BY.name, { epic: '', message: line, level: 'done', refs: [] }, undefined, 'normal', 'host')
       wakes.inboxChanged(project, out.rev)
     }
   },
@@ -2755,9 +2757,29 @@ const noticeRoutes = noticeDesk({
 })
 /** The board changed: the proposals the Inbox holds are what the board says, its revision moves, and the modules that say it are knocked on. */
 function noticesChanged(project: number): void {
-  inbox.report(project, NOTICES_MODULE, NOTICES_BY, noticeRoutes.proposals(project).map(proposalItem))
+  proposalsSaid(project)
   wakes.inboxChanged(project, inbox.touched(project))
   knocker.knock(project, 'notices')
+}
+/** The notices proposed to be kept, as the board says them now. */
+function proposalsSaid(project: number): void {
+  inbox.report(project, NOTICES_MODULE, NOTICES_BY, noticeRoutes.proposals(project).map(proposalItem), { origin: 'host' })
+}
+/* What stands in these lists from before the host's own writes were marked (`hostIds.ts`) is said again,
+   from what the host itself holds: only then is it the host's word. The other lists say themselves on start. */
+for (const [list, say] of [
+  [TRACKER_NOTICES_MODULE, (project: number) => void trackerNotices.restateOne(project)],
+  [NOTICES_MODULE, proposalsSaid],
+  [STARTS_MODULE, (project: number) => serviceCalls.restate(project)],
+] as const) {
+  for (const project of inbox.unverifiedIn(list)) {
+    try {
+      say(project)
+      wakes.inboxChanged(project, inbox.rev(project))
+    } catch (error) {
+      console.warn(`kehikko: the Inbox's ${list} of project ${project} could not be said again: ${(error as Error).message}`)
+    }
+  }
 }
 noticesOnRead = (project) => noticeRoutes.trackersRead(project)
 setInterval(() => void because('notices: what ends by itself', () => noticeRoutes.tick()).catch(() => undefined), 60_000).unref?.()

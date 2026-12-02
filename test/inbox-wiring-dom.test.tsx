@@ -353,7 +353,7 @@ describe.if(inChild)('useInboxWiring', () => {
       const mine = String(url).endsWith('project=2')
       return Response.json({ afters: mine ? [{ module: 'kehikko.trackers', id: 'n', said, undo: true }] : [] })
     }) as unknown as typeof fetch
-    const notice = { ...entry('n', 5), module: 'kehikko.trackers', place: { epic: 'auth' } } as Entry
+    const notice = { ...entry('n', 5), module: 'kehikko.trackers', origin: 'host', place: { epic: 'auth' } } as Entry
     const { page, change, unmount } = await mount({ placed: true, entries: [notice], others: [elsewhere(2, 1, [notice]), elsewhere(3, 1, [entry('x', 5)])] })
     const lines = async () => {
       const read = (await page.inboxAskRef.current(INBOX, 'inbox.read', {}, false)) as { data: { items: { after?: unknown }[]; elsewhere: { items: { after?: unknown }[] }[] } }

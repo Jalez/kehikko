@@ -9,6 +9,7 @@ import {
   type InboxNoticesResult,
 } from 'kehikot-module-protocol'
 
+import { moduleSaid } from '../shared/hostIds.ts'
 import { placePieces, type Namer } from '../shared/activity.ts'
 import type { Acted, BoardRead } from './noticesClient.ts'
 
@@ -58,7 +59,7 @@ export function noticesSaid(board: BoardRead, words: NoticeWords): InboxNoticesR
     off: board.off
       .filter((id) => id.length > 0 && id.length <= 64)
       .slice(0, 200)
-      .map((id) => ({ id, name: (words.moduleOf?.(id)?.name || id).slice(0, LIMITS.TITLE) })),
+      .map((id) => ({ id, name: moduleSaid(id, words.moduleOf?.(id)?.name).slice(0, LIMITS.TITLE) })),
     ended: board.ended,
   }
 }

@@ -394,6 +394,11 @@ export class ServiceCalls {
     if (here?.via === 'token' && here.module && here.conversation) this.deps.starts.saw({ module: here.module, conversation: here.conversation, token })
   }
 
+  /** A project's lines, said again as they are. */
+  restate(project: number): void {
+    this.#tell(project)
+  }
+
   /** The Inbox's lines for what conversations started in a project: whole, as every list of the host's is. */
   #tell(project: number): void {
     const { starts } = this.deps

@@ -23,7 +23,7 @@ import {
   type NoticePostResult,
 } from 'kehikot-module-protocol'
 
-import { isHostModule } from '../../src/shared/inbox.ts'
+import { isReservedId } from '../../src/shared/hostIds.ts'
 import { NOTICES_FROM } from '../../src/shared/noticeBoard.ts'
 import { at, json, type RouteTable } from '../base/routes.ts'
 import { sessionIdOf, type AgentMessages } from '../messages/agentMessages.ts'
@@ -415,7 +415,7 @@ export function noticeDesk(deps: NoticeDeps) {
       const asked = inboxNoticeUseParams.safeParse(body.params)
       if (!asked.success) return malformed(asked.error.issues[0])
       const { module, use } = asked.data
-      if (isHostModule(module)) return json({ ok: true, data: { outcome: 'declined', changed: 0, why: NOTICE_ROUTE_SAYS.hostOwn } })
+      if (isReservedId(module)) return json({ ok: true, data: { outcome: 'declined', changed: 0, why: NOTICE_ROUTE_SAYS.hostOwn } })
       const changed = notices.use(module, use)
       if (changed) for (const project of deps.projects()) deps.changed(project)
       return json({ ok: true, data: { outcome: 'done', changed: changed ? 1 : 0, why: '' } })

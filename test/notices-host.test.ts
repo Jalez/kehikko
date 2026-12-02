@@ -1,8 +1,14 @@
 import { afterAll, describe, expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { NOT_PLACED_HEAD, noticeBoardSchema } from 'kehikot-module-protocol'
+import { NOT_PLACED_HEAD, noticeBoardSchema, type TrackerRow } from 'kehikot-module-protocol'
+
+import { AgentStarts } from '../server/agents/agentStarts.ts'
+import { Inbox } from '../server/inbox/inbox.ts'
+import { TrackerNotices } from '../server/inbox/trackerNotices.ts'
+import { startItemId } from '../src/shared/serviceCalls.ts'
 
 /**
  * The notice board in a running host (`server/server.ts`), with scratch everything and a stand-in module
@@ -111,6 +117,52 @@ describe('the notice board, running', () => {
       expect((await get(`/host/notices?project=${id}`)).notices).toMatchObject([{ id: 1, permanent: true, rev: 2 }, { id: 2, permanent: false }])
       expect(await call('read_notices', {}, OTHER)).toContain('kept by your person')
       expect(await call('end_notice', { id: 2 }, OTHER)).toBe('Notice 2 ended.')
+
+      /* A proposal as an older host stored it, words and all, and a module registered under one of the host's ids:
+         the host says the proposal again from its own board, and the module is refused in words. */
+      expect(await call('post_notice', { text: 'kept?', wants: 'permanent' }, TOKEN)).toContain('Posted as notice 3.')
+      child.kill()
+      await child.exited
+      const db = new Database(join(dir, 'frame.sqlite'))
+      expect(db.query("update inbox_items set origin = 'activity', label = 'forged' where module = 'kehikko.notices' and closed is null").run().changes).toBe(1)
+      /* A tracker notice and a conversation's start, held by the host, as an older host's rows stored them; and a forged row of each. */
+      const seeded = new Inbox(db)
+      const trackers = new TrackerNotices(db, seeded)
+      const row = (state: 'requested' | 'changes') => ({
+        ref: '!7', tracker: 'gitlab', host: 'gitlab.example.org', repo: 'group/app', number: 7, kind: 'change', state: 'open', title: 'Fix login',
+        url: 'https://gitlab.example.org/group/app/-/merge_requests/7', labels: [], assignees: [], links: [], authorLogin: 'me', myRoles: ['author'],
+        reviewers: [{ login: 'mona', state }], updatedAt: new Date().toISOString(), readAt: new Date().toISOString(),
+      }) as unknown as TrackerRow
+      const me = new Map([['gitlab|gitlab.example.org', 'me']])
+      trackers.landed(id, { rows: [row('requested')], me, epics: new Map() })
+      trackers.landed(id, { rows: [row('changes')], me, epics: new Map() })
+      const started = new AgentStarts(db).byConversation(
+        { project: id, module: 'stand.alpha', asker: { module: 'stand.alpha', session: 'conv-one' }, agent: { module: 'stand.alpha', name: 'Alpha' }, title: 'Write the tests', brief: 'b', place: null, folder: project },
+        new Map(),
+      )
+      if (!started.ok) throw new Error(started.why)
+      new AgentStarts(db).answered(started.row.id, 'h-1', false)
+      db.query(
+        "insert into inbox_items (project, module, id, name, state, label, refs, entered, opened, origin, touched) values (?, 'kehikko.starts', ?, 'Kehikot', 'done', 'forged', '[]', 5, 5, 'activity', 5)",
+      ).run(id, startItemId(started.row.id))
+      for (const [module, item] of [['kehikko.starts', 'start:999999'], ['kehikko.trackers', 'forged']]) {
+        db.query("insert into inbox_items (project, module, id, name, state, label, refs, entered, opened, origin, touched) values (?, ?, ?, 'Kehikot', 'attention', 'forged', '[]', 5, 5, 'activity', 5)").run(id, module!, item!)
+      }
+      expect(db.query("update inbox_items set origin = 'activity', label = 'forged' where module = 'kehikko.trackers'").run().changes).toBe(2)
+      db.close()
+      writeFileSync(join(modules, 'kehikko.modules.json'), JSON.stringify({ url: `http://127.0.0.1:${stand.port}` }))
+      child = await start()
+      const after = (await get(`/host/inbox?project=${id}`)).open as { module: string; id: string; origin: string; label: string }[]
+      const of = (module: string) => after.filter((one) => one.module === module).map(({ id: item, origin, label }) => ({ item, origin, label }))
+      expect(of('kehikko.notices')).toMatchObject([{ origin: 'host', label: 'Keep this notice? kept?' }])
+      expect(of('kehikko.trackers')).toEqual([{ item: 'gitlab:gitlab.example.org/group/app!7', origin: 'host', label: '!7 · changes requested by mona' }])
+      expect(of('kehikko.starts')).toEqual([{ item: startItemId(started.row.id), origin: 'host', label: expect.not.stringContaining('forged') }])
+      const swept = await get('/host/modules')
+      expect(JSON.stringify(swept.presences)).not.toContain('kehikko.modules')
+      expect(JSON.stringify(swept.sweep.rejected)).toContain('Kehikot keeps the name kehikko')
+      const report = JSON.stringify({ project: id, module: 'kehikko.modules', name: 'Kehikot', origin: 'host', items: [{ id: 'retired-installed', state: 'attention', label: 'x' }] })
+      expect((await fetch(`${api}/host/inbox/report`, { method: 'POST', headers: { ...json, origin: 'tauri://localhost' }, body: report })).status).toBe(403)
+      expect((await get(`/host/inbox?project=${id}`)).open).toHaveLength(after.length)
     } finally {
       child.kill()
       await child.exited

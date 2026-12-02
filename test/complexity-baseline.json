@@ -18,7 +18,6 @@
   {"file":"server/modules/appProtocols.ts","name":"appProtocolSource","score":72},
   {"file":"server/modules/buildPass.ts","name":"buildPass","score":63},
   {"file":"server/modules/development.ts","name":"developmentDesk","score":271},
-  {"file":"server/modules/discover.ts","name":"look","score":61},
   {"file":"server/modules/installs.ts","name":"installDesk","score":193},
   {"file":"server/modules/moduleBundles.ts","name":"bundleDesk","score":144},
   {"file":"server/modules/moduleReleases.ts","name":"releaseFollower","score":190},

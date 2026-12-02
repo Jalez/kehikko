@@ -618,7 +618,7 @@ export function settingsInbox(
   return {
     tell(line) {
       for (const project of where()) {
-        const out = inbox.notice(project, SETTINGS_INBOX_MODULE, 'Kehikot', { epic: '', message: line, level: 'done' })
+        const out = inbox.notice(project, SETTINGS_INBOX_MODULE, 'Kehikot', { epic: '', message: line, level: 'done' }, undefined, 'normal', 'host')
         changed(project, out.rev)
       }
     },
@@ -641,7 +641,7 @@ export function settingsInbox(
           ]
         : []
       for (const project of new Set([...held, ...now])) {
-        const out = inbox.report(project, SETTINGS_INBOX_MODULE, 'Kehikot', items)
+        const out = inbox.report(project, SETTINGS_INBOX_MODULE, 'Kehikot', items, { origin: 'host' })
         changed(project, out.rev)
       }
     },

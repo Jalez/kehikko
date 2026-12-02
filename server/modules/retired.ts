@@ -1,5 +1,6 @@
 import type { ActivityItem } from 'kehikot-module-protocol'
 
+import { isHostEntry } from '../../src/shared/hostIds.ts'
 import { isAnswered, isOpen } from '../../src/shared/inbox.ts'
 import type { Inbox } from '../inbox/inbox.ts'
 import type { Retired } from './official.ts'
@@ -100,7 +101,7 @@ export function retiredOffer(deps: RetiredOfferDeps, clock: () => number = Date.
   let declined = false
 
   function list(project: number, items: ActivityItem[]): void {
-    const out = deps.inbox.report(project, RETIRED_INBOX_MODULE, BY.name, items)
+    const out = deps.inbox.report(project, RETIRED_INBOX_MODULE, BY.name, items, { origin: 'host' })
     deps.changed(project, out.rev)
   }
 
@@ -108,7 +109,8 @@ export function retiredOffer(deps: RetiredOfferDeps, clock: () => number = Date.
   function raise(project: number, item: ActivityItem): void {
     const was = deps.inbox.entry(project, RETIRED_INBOX_MODULE, RETIRED_ITEM)
     const answered = was !== null && isAnswered(was)
-    if (was && isOpen(was) && was.label === item.label && !answered) return
+    /* One the host did not write (from before that was stored) is written again, whatever it says. */
+    if (was && isHostEntry(was) && isOpen(was) && was.label === item.label && !answered) return
     /* Answered, and modules are still there: a new question, so it can be pressed. */
     list(project, [answered ? { ...item, since: clock() } : item])
   }

@@ -37,6 +37,7 @@ import {
   type Suggestion,
 } from '../../src/shared/adoption.ts'
 import { spaceTree } from '../projects/spaces.ts'
+import { isHostQuestion } from '../../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE, type Seen } from '../../src/shared/trackerNotices.ts'
 
 /**
@@ -87,6 +88,8 @@ export interface AdoptionDeps {
     seen(project: number, id: string): Seen | null
     track(project: number, id: string, track: boolean): { rev: number } | null
   }
+  /** The Inbox's entry for an item, whoever wrote it: what is acted on is only one the host wrote (`isHostQuestion`). */
+  entry(project: number, module: string, id: string): { module: string; id: string; origin: string } | null
   /** The folder of a project. */
   pathOf(project: number): string | null
   /** The project's epics, with their parts, refs and the repository their file names. */
@@ -221,6 +224,19 @@ export class Adoption {
 
   #now(): number {
     return (this.deps.clock ?? Date.now)()
+  }
+
+  /** The tracker item an act names, when the Inbox's entry for it is one the host wrote; null for any other. */
+  #item(project: number, module: string, id: string): Seen | null {
+    const entry = this.deps.entry(project, module, id)
+    return entry && isHostQuestion(entry, 'adopt') ? this.deps.notices.seen(project, id) : null
+  }
+
+  /** Whether an act on an item may be undone: its entry is one the host wrote, or is forgotten and the record is the host's alone. */
+  #undoable(project: number, module: string, id: string): boolean {
+    if (module !== TRACKER_NOTICES_MODULE) return false
+    const entry = this.deps.entry(project, module, id)
+    return entry === null || isHostQuestion(entry, 'adopt')
   }
 
   #record(project: number, id: string): Record_ | null {
@@ -409,7 +425,7 @@ export class Adoption {
     })
     const root = this.deps.pathOf(project)
     if (!root) return empty('declined', ADOPTION_SAYS.noProject)
-    const seen = module === TRACKER_NOTICES_MODULE ? this.deps.notices.seen(project, id) : null
+    const seen = this.#item(project, module, id)
     if (!seen) return empty('no-such-item', ADOPTION_SAYS.noItem)
     const epics = this.deps.epics(root)
     const titleOf = (slug: string) => epics.find((one) => one.epic === slug)?.title ?? null
@@ -480,7 +496,7 @@ export class Adoption {
     const declined = (why: string, outcome: 'declined' | 'no-such-item' = 'declined'): InboxAdoptResult => ({ outcome, said: '', brought: [], why })
     const root = this.deps.pathOf(project)
     if (!root) return declined(ADOPTION_SAYS.noProject)
-    const seen = module === TRACKER_NOTICES_MODULE ? this.deps.notices.seen(project, id) : null
+    const seen = this.#item(project, module, id)
     if (!seen) return declined(ADOPTION_SAYS.noItem, 'no-such-item')
     const epics = this.deps.epics(root)
     const target = epics.find((one) => one.epic === epic)
@@ -539,7 +555,7 @@ export class Adoption {
 
   /** `inbox.untrack`: tell nothing more about this item's ref here. */
   untrack(project: number, module: string, id: string): { outcome: 'done' | 'declined'; changed: number; why: string } {
-    const seen = module === TRACKER_NOTICES_MODULE ? this.deps.notices.seen(project, id) : null
+    const seen = this.#item(project, module, id)
     if (!seen) return { outcome: 'declined', changed: 0, why: ADOPTION_SAYS.noItem }
     const out = this.deps.notices.track(project, id, false)
     this.#over(project, id)
@@ -563,7 +579,7 @@ export class Adoption {
    */
   async undo(project: number, module: string, id: string): Promise<{ outcome: 'done' | 'declined'; changed: number; why: string }> {
     const root = this.deps.pathOf(project)
-    const record = module === TRACKER_NOTICES_MODULE ? this.#record(project, id) : null
+    const record = this.#undoable(project, module, id) ? this.#record(project, id) : null
     if (!root || !record || record.undone) return { outcome: 'declined', changed: 0, why: ADOPTION_SAYS.nothingToUndo }
     let changed = 0
     if (record.kind === 'untrack') {
@@ -618,7 +634,7 @@ export class Adoption {
     const failed = (why: string): AdoptTask => ({ module: agent ?? '', name: '', phase: 'failed', view: null, why, where: null })
     const root = this.deps.pathOf(project)
     if (!root) return failed(ADOPTION_SAYS.noProject)
-    const seen = module === TRACKER_NOTICES_MODULE ? this.deps.notices.seen(project, id) : null
+    const seen = this.#item(project, module, id)
     if (!seen) return failed(ADOPTION_SAYS.noItem)
     const at = this.#at(project, kehikko)
     const key = at?.key ?? kehikko
