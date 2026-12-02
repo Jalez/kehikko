@@ -134,14 +134,16 @@ export class SpaceCheckouts {
 
   /* ---- what is asked about ---- */
 
-  async #place(projectId: number, space: readonly string[], asked: string | undefined): Promise<Said<{ place: Place }>> {
+  /** `planned`: the space is one about to be made, so only the space above it has to be there. */
+  async #place(projectId: number, space: readonly string[], asked: string | undefined, planned = false): Promise<Said<{ place: Place }>> {
     const project = this.deps.projectById(projectId)
     if (!project || project.missing) return no(CHECKOUT_SAYS.noProject)
     if (isReadOnlyRoot(project.path)) return no(READ_ONLY_SAID)
     if (!project.uid) return no(CHECKOUT_SAYS.unknown)
     const root = real(project.path)
     if (root === null) return no(CHECKOUT_SAYS.noProject)
-    if (!space.length || !nodeAt(spaceTree(project.path), space)) return no(CHECKOUT_SAYS.noSpace)
+    const tree = spaceTree(project.path)
+    if (!space.length || !(planned ? space.length > 1 && nodeAt(tree, space.slice(0, -1)) && !nodeAt(tree, space) : nodeAt(tree, space))) return no(CHECKOUT_SAYS.noSpace)
     const found = await repositoryOf(root, asked)
     if (!found.ok) return found
     return { ok: true, place: { project: { ...project, uid: project.uid }, space: [...space], repository: found.repository } }
@@ -183,9 +185,13 @@ export class SpaceCheckouts {
     return checkout.state === 'ready' ? { ...checkout, changed: await changedIn(this.#git, checkout.folder) } : checkout
   }
 
-  /** A space's worktree as it stands, or what would be made. Makes nothing, and changes nothing. */
-  async find(projectId: number, space: readonly string[], repository?: string): Promise<CheckoutFound> {
-    const asked = await this.#place(projectId, space, repository)
+  /**
+   * A space's worktree as it stands, or what would be made. Makes nothing, and changes nothing. `toBe`: of a space
+   * not made yet, whose path is said (a start's space for a step, `server/agents/stepFolders.ts`): what would be made
+   * for it once it is.
+   */
+  async find(projectId: number, space: readonly string[], repository?: string, toBe = false): Promise<CheckoutFound> {
+    const asked = await this.#place(projectId, space, repository, toBe)
     if (!asked.ok) return declined(asked.why)
     const { place } = asked
     const row = this.deps.rows.get(place.project.uid, place.space, place.repository.key)

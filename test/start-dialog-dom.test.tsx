@@ -13,7 +13,7 @@ import type { StartOffer, StartState } from '../src/shared/serviceCalls.ts'
  */
 
 const inChild = process.env.START_DIALOG_DOM === '1'
-const TESTS = 10
+const TESTS = 11
 
 if (!inChild) {
   test('the start dialog, rendered in a process of its own', () => {
@@ -66,6 +66,7 @@ const OFFER: StartOffer = {
   folder: '/Users/somebody/thesis',
   runs: 'It works in the project folder, on the files as they are there now.',
   had: null,
+  step: null,
 }
 const asking = (over: Partial<StartOffer> = {}): Asking => ({ key: 1, call: { module: 'stand.planner', project: 3, kehikko: 'wide', params: { service: 'agent.tasks' } }, from: { epic: 'methods', parts: [] }, offer: { ...OFFER, ...over } })
 const state = (over: Partial<StartState> = {}): StartState => ({ id: 5, agent: ONE, title: 'Wire it up', phase: 'starting', why: '', where: 'Wide', session: 'h-1', at: 0, ...over })
@@ -295,4 +296,39 @@ test('nobody can: in words, with the way to add one or the update it needs', asy
   await draw(asking({ agent: null, update: [ONE] }))
   expect(get('[data-start-none]')!.textContent).toContain('One on this kehikko cannot start work in this version.')
   expect(get('[data-start-add]')!.textContent).toBe('Update One')
+})
+
+test('for a step: its space, the worktree’s folder, branch and base with how old it is, what the agent is given, and making said after Start', async () => {
+  if (!inChild) return
+  const fetchedAt = Date.now() - 3 * 86_400_000
+  const folder = '/Users/somebody/site-worktrees/auth--login--wire-the-login'
+  const step: NonNullable<StartOffer['step']> = {
+    title: 'Wire the login',
+    space: { ids: ['auth', 'login', 'wire-the-login'], names: ['Auth', 'Login', 'Wire the login'], there: false },
+    checkout: { outcome: 'none', folder, branch: 'space/auth--login--wire-the-login', base: { branch: 'main', of: 'origin', commit: 'abcdef0123456789', fetchedAt }, notes: ['<b>A note</b> as text.'] },
+    takes: [],
+  }
+  const seen = host({ start: () => state({ making: true, session: null }), now: () => state({ making: true, session: null }) })
+  await draw(asking({ step }))
+  const text = (row: string) => get(`[data-start-row="${row}"]`)!.textContent!
+  expect(text('space')).toContain('Auth › Login › Wire the login (made when you press Start)')
+  expect(get('[data-start-folder]')!.textContent).toBe(folder)
+  expect(get('[data-start-branch]')!.textContent).toBe('On the branch space/auth--login--wire-the-login.')
+  expect(get('[data-start-base]')!.textContent).toBe('It starts from main (abcdef0) as last fetched, 3 days ago. Nothing was fetched for it.')
+  expect(text('worktree')).toContain('<b>A note</b> as text.')
+  expect(document.querySelector('[data-start-row="worktree"] b')).toBeNull()
+  expect(text('works in')).toContain('One cannot be given a folder of its own yet, so it works in the project folder')
+  expect(text('kept')).toBe('KeptOn Wide, in Auth › Login › Wire the login.')
+  /* Nothing is made by opening it. */
+  expect(seen).toEqual([])
+  await press('[data-start-go]')
+  /* The press, then the start read again while it is making. */
+  expect(seen[0]!.body).toMatchObject({ module: 'stand.planner', agent: 'stand.one' })
+  expect(get('[data-start-state="starting"]')!.textContent).toContain('Kehikot is making the step’s space and its worktree.')
+  act(() => unmount?.())
+  document.body.innerHTML = ''
+  /* No repository: none, in words; an agent that takes a folder is told the project folder all the same. */
+  await draw(asking({ step: { ...step, checkout: { outcome: 'no-git', why: 'This project has no git repository of its own in its folder, so its spaces have no worktree.' }, takes: ['stand.one'] } }))
+  expect(text('worktree')).toContain('None')
+  expect(text('works in')).toContain('It works in the project folder')
 })

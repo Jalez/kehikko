@@ -56,7 +56,7 @@ export function serviceCallDesk({ calls, hasProject }: { calls: ServiceCalls; ha
     offer: async (request) => {
       const got = callBody.safeParse(await bodyOf(request))
       if (!got.success || !hasProject(got.data.project)) return malformed()
-      return json({ ok: true, ...calls.offer({ ...got.data, params: got.data.params ?? null }) })
+      return json({ ok: true, ...(await calls.offer({ ...got.data, params: got.data.params ?? null })) })
     },
     start: async (request) => {
       const got = startBody.safeParse(await bodyOf(request))
