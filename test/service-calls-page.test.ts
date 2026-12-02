@@ -30,6 +30,7 @@ const OFFER: StartOffer = {
   folder: '/p',
   runs: 'Here.',
   had: null,
+  step: null,
 }
 const ASKED: ServicesCallResult = { outcome: 'asked', why: '', answer: null }
 const declined = (why: string): ServicesCallResult => ({ outcome: 'declined', why, answer: null })

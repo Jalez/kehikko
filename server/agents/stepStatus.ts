@@ -50,6 +50,8 @@ export interface StepStart {
   step: { module: string; epic: string; id: string }
   agent: { module: string; name: string }
   outcome: string
+  /** What `start` answered, which its module reports by; null while it has not answered. */
+  handle: string | null
   conversation: string | null
   token: string | null
   folder: string
@@ -69,32 +71,29 @@ export interface StepStatusDeps {
   refStates(root: string, refs: readonly string[]): ReadonlyMap<string, 'open' | 'merged' | 'closed'>
   /** Ask a conversation's module what it is doing, by its place token, within `ms`. */
   facts(one: { module: string; token: string; project: string }, ms: number): Promise<FactsSaid>
+  /**
+   * The place token of a start's conversation when its row has none yet: looked for and bound to the row as the
+   * relay of a call does (`ServiceCalls.tokenOf`), null when none is found. Absent: such a start is `unknown`.
+   */
+  bind?(start: number): Promise<string | null>
   /** Told when what an ask worked out differs from the last one for that epic: an input moved. */
   moved?(root: string, epic: string): void
   now?(): number
 }
 
-/** Whether the start rows can name a step: the column a start for a step writes (`stepFolders.ts`). Absent from an older table. */
-export function startsNameSteps(db: Database): boolean {
-  try {
-    return db.query<{ name: string }, []>('pragma table_info(agent_starts)').all().some((one) => one.name === 'step')
-  } catch {
-    return false
-  }
-}
-
-/** The start rows of a project that name a step of this epic, the newest first: one query, on a table whose rows can name one (`startsNameSteps`). */
+/** The start rows of a project that name a step of this epic (`step`, written by a start for a step, `stepFolders.ts`), the newest first: one query. */
 export function stepStartsOf(db: Database, project: number, epic: string): StepStart[] {
   const rows = db
-    .query<{ id: number; step: string | null; agent: string; agent_name: string; outcome: string; conversation: string | null; token: string | null; folder: string; at: number }, [number, number]>(
-      'select id, step, agent, agent_name, outcome, conversation, token, folder, at from agent_starts where project = ? and step is not null order by id desc limit ?',
-    )
+    .query<
+      { id: number; step: string | null; agent: string; agent_name: string; outcome: string; handle: string | null; conversation: string | null; token: string | null; folder: string; at: number },
+      [number, number]
+    >('select id, step, agent, agent_name, outcome, handle, conversation, token, folder, at from agent_starts where project = ? and step is not null order by id desc limit ?')
     .all(project, ROWS_READ)
   const out: StepStart[] = []
   for (const row of rows) {
     const step = stepIn(row.step)
     if (!step || step.epic !== epic) continue
-    out.push({ id: row.id, step, agent: { module: row.agent, name: row.agent_name }, outcome: row.outcome, conversation: row.conversation, token: row.token, folder: row.folder, at: row.at })
+    out.push({ id: row.id, step, agent: { module: row.agent, name: row.agent_name }, outcome: row.outcome, handle: row.handle, conversation: row.conversation, token: row.token, folder: row.folder, at: row.at })
   }
   return out
 }
@@ -111,8 +110,11 @@ function stepIn(text: string | null): StepStart['step'] | null {
   }
 }
 
-/** A start whose conversation may still be doing something: its module is asked. A failed start, or one with no token, is not. */
-const asksAbout = (start: StepStart): start is StepStart & { token: string } => start.token !== null && start.outcome !== 'failed'
+/**
+ * A start whose conversation may still be doing something: its module is asked. A failed start is not, nor one
+ * nothing says it by — no token, and no handle or id to find one with.
+ */
+const asksAbout = (start: StepStart): boolean => start.outcome !== 'failed' && (start.token !== null || start.handle !== null || start.conversation !== null)
 /** The record's outcome as `runStateOf` reads it: a start still being made or accepted is starting. */
 const outcomeOf = (outcome: string): string => (outcome === 'making' || outcome === 'accepted' ? 'starting' : outcome)
 const absolute = (path: string) => path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path)
@@ -121,7 +123,9 @@ export class StepStatus {
   readonly #kept = new Map<string, { at: number; said: FactsSaid }>()
   readonly #asking = new Map<string, Promise<FactsSaid>>()
   readonly #last = new Map<string, string>()
-  #named = false
+  /** Starts whose token was looked for and not found, and when: not looked for again for `FACTS_KEEP_MS`. */
+  readonly #unbound = new Map<number, number>()
+  readonly #binding = new Map<number, Promise<string | null>>()
   /** How many times a module was asked, for tests that count. */
   asked = 0
 
@@ -154,6 +158,30 @@ export class StepStatus {
     return ask
   }
 
+  /**
+   * A start's place token: its row's, or one looked for as the relay of a call looks (`bind`), and bound to the
+   * row there. Looked for once however many wait; not found, not looked for again for a while.
+   */
+  #tokenOf(start: StepStart): Promise<string | null> {
+    if (start.token !== null) return Promise.resolve(start.token)
+    if (!this.deps.bind) return Promise.resolve(null)
+    const missed = this.#unbound.get(start.id)
+    if (missed !== undefined && this.#now() - missed < FACTS_KEEP_MS) return Promise.resolve(null)
+    const binding = this.#binding.get(start.id)
+    if (binding) return binding
+    const bind = this.deps
+      .bind(start.id)
+      .catch(() => null)
+      .then((token) => {
+        this.#binding.delete(start.id)
+        if (token === null) this.#unbound.set(start.id, this.#now())
+        else this.#unbound.delete(start.id)
+        return token
+      })
+    this.#binding.set(start.id, bind)
+    return bind
+  }
+
   /** The facts of the newest `STATUS_RUNS` starts that may be doing something, `FACTS_AT_ONCE` at a time. */
   async #gather(starts: readonly StepStart[], root: string): Promise<Map<number, FactsSaid>> {
     const asked = starts.filter(asksAbout).slice(0, STATUS_RUNS)
@@ -162,12 +190,14 @@ export class StepStatus {
     const worker = async () => {
       while (next < asked.length) {
         const start = asked[next++]!
-        out.set(start.id, await this.#facts(start, root))
+        const token = await this.#tokenOf(start)
+        out.set(start.id, token === null ? null : await this.#facts({ ...start, token }, root))
       }
     }
     await Promise.all(Array.from({ length: Math.min(FACTS_AT_ONCE, asked.length) }, worker))
     /* Forget what is long past. */
     for (const [key, kept] of this.#kept) if (this.#now() - kept.at > 10 * FACTS_KEEP_MS) this.#kept.delete(key)
+    for (const [id, at] of this.#unbound) if (this.#now() - at > 10 * FACTS_KEEP_MS) this.#unbound.delete(id)
     return out
   }
 
@@ -176,9 +206,7 @@ export class StepStatus {
     const steps = this.deps.stepsOf(root, epic)
     if (steps === null) return null
     const project = this.deps.projectOf(root)
-    /* Once the table is seen to name steps it always will: asked until then, so a column added later is found. */
-    this.#named ||= startsNameSteps(this.deps.db)
-    const starts = project === null || !this.#named ? [] : stepStartsOf(this.deps.db, project, epic)
+    const starts = project === null ? [] : stepStartsOf(this.deps.db, project, epic)
     const facts = await this.#gather(starts, root)
     const runs = new Map<string, StepRun[]>()
     for (const start of starts) {

@@ -45,8 +45,6 @@ beforeEach(() => {
   db = open(dbFile)
   project = added()
   new AgentStarts(db, () => now)
-  /* The column a start for a step writes (`stepFolders.ts`), as that host's migration adds it. */
-  if (!db.query<{ name: string }, []>('pragma table_info(agent_starts)').all().some((one) => one.name === 'step')) db.exec('alter table agent_starts add column step text')
   now = T0
   facts = new Map()
   factsAsked = []
@@ -65,11 +63,11 @@ function added(): number {
 }
 
 /** A start for a step, as the start's row is written. */
-function started(step: string, over: { outcome?: string; token?: string | null; conversation?: string | null; at?: number; epic?: string; module?: string } = {}): number {
+function started(step: string, over: { outcome?: string; token?: string | null; conversation?: string | null; handle?: string | null; at?: number; epic?: string; module?: string } = {}): number {
   const { lastInsertRowid } = db
     .query(
-      `insert into agent_starts (project, module, agent, agent_name, title, same, folder, outcome, conversation, token, at, step)
-       values (?, ?, ?, 'Agent', 'Work', 'same', ?, ?, ?, ?, ?, ?)`,
+      `insert into agent_starts (project, module, agent, agent_name, title, same, folder, outcome, handle, conversation, token, at, step)
+       values (?, ?, ?, 'Agent', 'Work', 'same', ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       project,
@@ -77,6 +75,7 @@ function started(step: string, over: { outcome?: string; token?: string | null; 
       AGENT,
       folder,
       over.outcome ?? 'started',
+      over.handle ?? null,
       over.conversation === undefined ? `c-${step}` : over.conversation,
       over.token === undefined ? `t-${step}-${Math.random()}` : over.token,
       over.at ?? now,
@@ -224,19 +223,70 @@ describe('worked out, never stored', () => {
     expect(said!.steps[0]!.runs[0]!.state).toBe('unknown')
     expect(said!.steps[0]!.turn).toBe('idle')
   })
-  test('a table whose rows name no step: no runs, no failure', async () => {
-    db.close()
-    rmSync(dbFile, { force: true })
-    db = open(dbFile)
-    project = added()
-    /* As a host before a start for a step makes it: no `step` column. */
-    new AgentStarts(db, () => now)
-    if (db.query<{ name: string }, []>('pragma table_info(agent_starts)').all().some((one) => one.name === 'step')) return
-    plan([{ id: 'a', title: 'A' }])
-    expect(await turns()).toEqual(['a idle'])
-  })
   test('an epic the project does not have is null', async () => {
     expect(await reader().status(folder, 'nope')).toBeNull()
+  })
+})
+
+describe('a start whose row has no token yet', () => {
+  test('its token is looked for and bound as the relay does, and its module is asked by it', async () => {
+    plan([{ id: 'a', title: 'A' }])
+    const id = started('a', { token: null, conversation: null, handle: 'h-1' })
+    const bound: number[] = []
+    facts.set('found-token', { running: true, working: true })
+    const said = await reader({
+      bind: async (start) => {
+        bound.push(start)
+        db.query('update agent_starts set token = ? where id = ?').run('found-token', start)
+        return 'found-token'
+      },
+    }).status(folder, 'seam')
+    expect(bound).toEqual([id])
+    expect(factsAsked.map((one) => one.token)).toEqual(['found-token'])
+    expect(said!.steps[0]!.runs[0]!.state).toBe('working')
+    expect(said!.steps[0]!.turn).toBe('agent')
+  })
+  test('once bound, the row’s own token is used and nothing is looked for again', async () => {
+    plan([{ id: 'a', title: 'A' }])
+    started('a', { token: null, handle: 'h-1' })
+    let looked = 0
+    const r = reader({
+      bind: async (start) => {
+        looked += 1
+        db.query('update agent_starts set token = ? where id = ?').run('found-token', start)
+        return 'found-token'
+      },
+    })
+    facts.set('found-token', { running: true, working: false })
+    await r.status(folder, 'seam')
+    now += FACTS_KEEP_MS + 1
+    expect(await turns(r)).toEqual(['a you'])
+    expect(looked).toBe(1)
+  })
+  test('none found: unknown, never idle or done, looked for once at a time and not again for a while', async () => {
+    plan([{ id: 'a', title: 'A', refs: ['o/r#1'] }])
+    started('a', { token: null, handle: 'h-1' })
+    let looked = 0
+    const r = reader({ bind: async () => ((looked += 1), null) })
+    const [one] = (await Promise.all([r.status(folder, 'seam'), r.status(folder, 'seam')]))[0]!.steps
+    expect(one!.runs[0]!.state).toBe('unknown')
+    expect(one!.turn).toBe('idle')
+    expect(looked).toBe(1)
+    await r.status(folder, 'seam')
+    expect(looked).toBe(1)
+    now += FACTS_KEEP_MS + 1
+    await r.status(folder, 'seam')
+    expect(looked).toBe(2)
+    expect(factsAsked).toEqual([])
+  })
+  test('a failed start, or one with nothing to find it by, is not looked for', async () => {
+    plan([{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }])
+    started('a', { outcome: 'failed', token: null, handle: 'h-1' })
+    started('b', { token: null, conversation: null, handle: null })
+    let looked = 0
+    const said = await reader({ bind: async () => ((looked += 1), 'x') }).status(folder, 'seam')
+    expect(looked).toBe(0)
+    expect(said!.steps.map((one) => one.turn)).toEqual(['you', 'idle'])
   })
 })
 

@@ -206,9 +206,6 @@ export const ANSWERED_BY_THE_VIEW = [
   /* Showing a container large over the canvas (protocol 2.58.0): the page's alone, never written,
      and it needs the person's press in the frame, which only this page sees. See `host/expand.ts`. */
   'view.expand',
-  /* A page in a window of its own (protocol 2.117.0): the page's, on the person's press. Not built yet:
-     answered `unavailable` in `host/ask.ts`, and never said in a greeting (`ALWAYS_REFUSED`). */
-  'page.window',
   /* A module's own settings opened at one setting (protocol 2.90.0): the page's dialog, on the person's
      press in the frame, which only this page sees. Reads and writes nothing. */
   'settings.open',
@@ -216,6 +213,10 @@ export const ANSWERED_BY_THE_VIEW = [
      frame, and then in this page's own dialog, so the page answers it (`host/serviceCalls.ts`). A module's
      SERVER asks for a conversation, through `/host/server-ask` (`server/agents/serviceCalls.ts`). */
   'services.call',
+  /* A page shown in a window of its own (protocol 2.117.0): the person's press in the frame and this page's own
+     question, so the page's. This host opens none yet: it always says so (`ALWAYS_REFUSED`), and a module finds it
+     missing from its greeting's `answers` and does without. */
+  'page.window',
   /* What a module's things are doing now. Held per project beside the seen
      set, marked on the pickers and containers and listed in one menu — all of
      which are the page's. See `shared/activity.ts`. */
@@ -279,7 +280,7 @@ export function assertEveryMethodIsAnswered(): void {
  * Methods the host speaks and always refuses, so they are not in the greeting's
  * `answers`: a module reading the list must not be told it can call a method
  * whose answer is a sentence saying nothing was done (`stage.report`: this host
- * has no store to file a stage report in; `page.window`: no window of its own for a page yet).
+ * has no store to file a stage report in).
  */
 export const ALWAYS_REFUSED: ReadonlySet<string> = new Set<string>(['stage.report', 'page.window'])
 
@@ -288,9 +289,8 @@ export const ALWAYS_REFUSED: ReadonlySet<string> = new Set<string>(['stage.repor
  * greeting's `answers` (protocol 1.4.0): what the protocol speaks and this host
  * keeps (`ANSWERED_BY_THE_SERVER`, `ANSWERED_BY_THE_VIEW`), less what it always
  * refuses, held to the module's own `declares.uses` exactly as a call is
- * (`hold` in `grants.ts`). Names no module. Every one: the greeting says them in its two fields
- * (`splitAnswers`, protocol 2.118.0), the 64 of 2.117.0 in `answers` and every newer one in `answersMore`,
- * so a module released before then still takes the greeting.
+ * (`hold` in `grants.ts`). Names no module. At most `LIMITS.ANSWERS` and `LIMITS.ANSWERS_MORE`: the greeting
+ * splits them (`splitAnswers`, protocol 2.118.0).
  */
 export function answeredFor(uses: readonly string[]): string[] {
   const kept = new Set<string>([...ANSWERED_BY_THE_SERVER, ...ANSWERED_BY_THE_VIEW])

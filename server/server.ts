@@ -5,6 +5,10 @@ import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited } from './projects/spaces.ts'
 import { setSpaceChanges } from './projects/spaceChanges.ts'
 import { SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
+import { StepSpaces } from './projects/stepSpaces.ts'
+import { StepFolders } from './agents/stepFolders.ts'
+import { changedIn } from './git/ownCheckout.ts'
+import { runOwnGit } from './git/ownGit.ts'
 import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
 import { SpaceKehikot } from './projects/spaceKehikot.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
@@ -349,11 +353,17 @@ const agentMessages = new AgentMessages(db, undefined, (project, reader) => take
 const spaceCheckoutRows = new SpaceCheckoutRows(db)
 /* The kehikko last looked at in each space follows the space too. `spaceKehikot.ts`. */
 const spaceKehikot = new SpaceKehikot(db)
+/* The space made for each step a start was for follows the space too. `stepSpaces.ts`. */
+const stepSpaces = new StepSpaces(db)
 setSpaceChanges((root, change) => {
   try {
     spaceCheckoutRows.follow(root, change)
   } finally {
-    spaceKehikot.follow(root, change)
+    try {
+      spaceKehikot.follow(root, change)
+    } finally {
+      stepSpaces.follow(root, change)
+    }
   }
 })
 const spaceCheckouts = new SpaceCheckouts({ rows: spaceCheckoutRows, projectById: (id) => projectById(db, id), home: homedir(), log: (line) => console.log(line) })
@@ -485,6 +495,8 @@ const stepStatus = new StepStatus({
   },
   refStates: (root, refs) => trackers.statesAmong(root, refs),
   facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
+  /* A start whose row has no token yet: looked for and bound as the relay of a call does. `serviceCalls` is made below; asked only later. */
+  bind: (start) => serviceCalls.tokenOf(start),
   moved: (root, epic) => stepNews.moved(root, epic),
 })
 
@@ -2571,6 +2583,7 @@ const serviceCalls = new ServiceCalls({
     const root = projectById(db, project)?.path
     if (root) stepNews.moved(root, null)
   },
+  steps: new StepFolders({ projectById: (id) => projectById(db, id), checkouts: spaceCheckouts, rows: spaceCheckoutRows, spaces: stepSpaces, changed: (folder) => changedIn(runOwnGit, folder) }),
 })
 const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
 

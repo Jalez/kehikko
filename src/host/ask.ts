@@ -447,6 +447,8 @@ export function makeAsk(
         return sayAsPerson(moduleId, rawParams, how, canvas)
       }
       if (method === 'services.call') return callService(moduleId, rawParams, how, canvas, may !== null)
+      /* Protocol 2.117.0: this host opens no page in a window of its own yet, and says so (`ALWAYS_REFUSED`). */
+      if (method === 'page.window') return succeeded(method, { outcome: 'unavailable', why: 'This Kehikot does not open a page in a window of its own. Nothing was opened.' })
       return answerInTheView(moduleId, method, rawParams, canvas, how)
     }
 
@@ -692,13 +694,6 @@ function answerInTheView(
    * on the view like `view.fold`, answered with an outcome; to expand, only while the person's press
    * in its page is fresh (`how.pressed`, read when the call arrived).
    */
-  /*
-   * A page in a window of its own (protocol 2.117.0): this host has no dialog or window for one yet, so it
-   * says so in the outcome the protocol gives it, and never says the method in a greeting
-   * (`ALWAYS_REFUSED`), so a module offers nothing it would be refused.
-   */
-  if (method === 'page.window') return succeeded(method, { outcome: 'unavailable', why: 'This Kehikot does not open a page in a window of its own yet.' })
-
   if (method === 'view.expand') {
     const call = parsed.data as { expand: boolean }
     if (!canvas.expand) return succeeded(method, { outcome: 'declined', why: 'This canvas shows nothing large.' })
@@ -796,6 +791,7 @@ function notAskedFor(method: string, why: string): Answer {
   if (method === 'projects.pick') return succeeded(method, { outcome: 'declined', project: null, why })
   if (method === 'messages.say') return succeeded(method, { outcome: 'declined', id: null, why })
   if (method === 'services.call') return succeeded(method, callDeclined(why))
+  if (method === 'page.window') return succeeded(method, { outcome: 'declined', why })
   return failed(why)
 }
 
