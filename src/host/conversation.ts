@@ -17,6 +17,7 @@ import {
   type FilterGroup,
   type FooterItem,
   type HeaderItem,
+  type Landing,
   type ModuleContext,
   type PressValue,
 } from 'kehikot-module-protocol'
@@ -330,7 +331,13 @@ export class Conversation {
   private loadLabel: string | null = null
   private greeted = false
   /** An opened item waiting for the page to answer its greeting (`sendOpened`). */
-  private openedLater: { item: string; at: number } | null = null
+  private openedLater: { item: string; at: number; go?: string } | null = null
+  /**
+   * The one Go to it this page was asked to land (protocol 2.120.0): the item, the host's token, and
+   * who hears where it landed. A `kehikot.landed` for anything else — another token, another item, a
+   * second reply — is ignored; a newer Go to it takes its place.
+   */
+  private landing: { item: string; go: string; heard: (landed: Landing, why: string) => void } | null = null
   /* What the host's rows cover of this frame now, for a module that says `reveal: 'over'`, and what the page was last told. */
   private covered = { top: 0, bottom: 0 }
   private coveredTold = '0,0'
@@ -728,14 +735,33 @@ export class Conversation {
     this.post({ type: MESSAGE.DROP, protocol: PROTOCOL, file, at })
   }
 
-  sendOpened(item: string): void {
+  /**
+   * Protocol 2.120.0: with `land`, the item asks a question and the page is asked to land on it — the
+   * message carries a fresh `go` token, and `land.heard` is told, once, where the page says it put the
+   * person (`kehikot.landed` with that token, for that item). A page that says nothing is the caller's to
+   * wait for (`LANDED_WAIT_MS`). Nothing is ever typed into it.
+   */
+  sendOpened(item: string, land?: { go: string; heard: (landed: Landing, why: string) => void }): void {
     if (this.closed) return
+    this.landing = land ? { item, go: land.go, heard: land.heard } : null
     if (!this.greeted || !this.answered) {
-      this.openedLater = { item, at: Date.now() }
+      this.openedLater = { item, at: Date.now(), ...(land ? { go: land.go } : {}) }
       return
     }
     this.openedLater = null
-    this.post({ type: MESSAGE.OPENED, protocol: PROTOCOL, item })
+    this.postOpened(item, land?.go)
+  }
+
+  private postOpened(item: string, go: string | undefined): void {
+    this.post({ type: MESSAGE.OPENED, protocol: PROTOCOL, item, ...(go ? { go } : {}) })
+  }
+
+  /** Only the reply to the Go to it this page was asked, by its token and item, once (protocol 2.120.0). Anything else is nobody's answer. */
+  private heardLanded(message: { item: string; go: string; landed: Landing; why?: string | undefined }): void {
+    const landing = this.landing
+    if (!landing || landing.go !== message.go || landing.item !== message.item) return
+    this.landing = null
+    landing.heard(message.landed, message.why ?? '')
   }
 
   /**
@@ -971,7 +997,7 @@ export class Conversation {
       if (this.readyTimer) clearTimeout(this.readyTimer)
       const later = this.openedLater
       this.openedLater = null
-      if (later && Date.now() - later.at <= OPENED_HOLD_MS) this.post({ type: MESSAGE.OPENED, protocol: PROTOCOL, item: later.item })
+      if (later && Date.now() - later.at <= OPENED_HOLD_MS) this.postOpened(later.item, later.go)
       /* A greeted page starts from nothing covered; tell it if the rows are out now. */
       this.coveredTold = '0,0'
       this.tellCovered()
@@ -1206,6 +1232,10 @@ export class Conversation {
       waiting.resolve({ ok: message.ok, why: message.why })
       return true
     }
+
+    case MESSAGE.LANDED:
+      this.heardLanded(message)
+      return true
 
     case MESSAGE.WENT: {
       const waiting = this.pending.get(message.id)

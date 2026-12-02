@@ -298,9 +298,10 @@ describe('the record', () => {
       expect(entry.origin).toBe('activity')
       expect(itemOf(entry, names, HERE, null)).toMatchObject({ mutable: true, adoptable: false })
     }
-    expect((await press('kehikot.m', RETIRED_ITEM)).status).toBe(200)
+    /* Protocol 2.120.0: a module's question is answered in its conversation; the press is refused and nothing is sent. */
+    expect((await press('kehikot.m', RETIRED_ITEM)).status).toBe(409)
     expect(acted).toEqual([])
-    expect(sent).toEqual(['Uninstall them'])
+    expect(sent).toEqual([])
   })
 
   test('the store itself takes nothing for the host but from the host’s call, and the host’s call for nothing but its lists', () => {

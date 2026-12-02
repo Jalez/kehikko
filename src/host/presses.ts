@@ -36,8 +36,16 @@
  * two effects.
  */
 
+import type { Landing as Landed } from 'kehikot-module-protocol'
+
 import type { DropFrame } from './drops.ts'
 import type { Pressed, Pressing } from '../shared/header.ts'
+
+/** Go to it on a question (protocol 2.120.0): the host's token for the press, and who hears where the page landed. */
+export interface Landing {
+  go: string
+  heard(landed: Landed, why: string): void
+}
 
 /** What one framed module offers the host to press. */
 export interface Pressable {
@@ -104,8 +112,9 @@ export interface Pressable {
    * Tell this module the person opened one of its Inbox items, by the item's
    * id, once the host has come to its place. See `Conversation.sendOpened`.
    * A call like the others: made at the moment of arrival, never stored here.
+   * With `land` (protocol 2.120.0), Go to it on a question: the page lands on it and says where.
    */
-  opened?(item: string): void
+  opened?(item: string, land?: Landing): void
   /**
    * Tell this module the person's Inbox changed, or that they asked for the next thing that needs
    * them (protocol 2.79.0, `kehikot.inbox`). Sent only to a module that declares `inbox:person`.
@@ -251,10 +260,10 @@ export class Presses {
   }
 
   /** Tell one module the person opened its Inbox item `item`, if its frame is there. Answers whether it was. */
-  opened(id: string, item: string): boolean {
+  opened(id: string, item: string, land?: Landing): boolean {
     const frame = this.frames.get(id)
     if (!frame?.opened) return false
-    frame.opened(item)
+    frame.opened(item, land)
     return true
   }
 

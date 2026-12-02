@@ -121,6 +121,15 @@ export async function postNotice(body: {
 /** `took`: the person went where an agent's offer goes, and it closes as taken (the host's own act; no module asks it). */
 export type Act = 'seen' | 'dismiss' | 'undismiss' | 'forget' | 'seen-all' | 'took'
 
+/**
+ * `went` (protocol 2.120.0): Go to it landed in a conversation, and the entries captured at the press —
+ * each with the `entered` it had then — are put away. One that changed since is left (`Inbox.went`).
+ */
+export async function postWent(project: number, keys: readonly { module: string; id: string; entered: number }[]): Promise<Snapshot | null> {
+  const got = (await post('/host/inbox/act', { project, do: 'went', keys })) as (Snapshot & { ok?: boolean }) | null
+  return got && got.ok && Array.isArray(got.open) ? { rev: got.rev, open: got.open, earlier: got.earlier ?? 0, ...mutedOf(got) } : null
+}
+
 export async function postAct(body: {
   project: number
   do: Act

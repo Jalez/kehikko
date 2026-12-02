@@ -1,4 +1,5 @@
 import {
+  INBOX_ANSWERED_THERE,
   INBOX_ITEMS_MAX,
   INBOX_NEXT_MS,
   LIMITS,
@@ -45,6 +46,7 @@ import {
   isLive,
   isOffer,
   placeLines,
+  threadOf,
   wasWords,
   type Entry,
   type Found,
@@ -202,6 +204,8 @@ export function itemOf(
   projectName: string | null,
   after?: { said: string; undo: boolean },
   from?: { name?: string | null; icon?: string | null } | null,
+  /** How many open questions the entry's conversation has in the list read (protocol 2.120.0, `asks.count`). */
+  conversation = 1,
 ): InboxItem {
   const place = placePieces(entry.place, names)
   const icon = from?.icon
@@ -227,7 +231,8 @@ export function itemOf(
     /* Protocol 2.113.0: how fresh it is, for a page to say in words. */
     ...(entry.heard !== undefined ? { heard: whole(entry.heard) } : {}),
     ...(entry.quiet ? { quiet: true as const } : {}),
-    ...(entry.question
+    /* Protocol 2.120.0: `question` (with its controls) only for a question of the host's own, in its exact table; a module's is `asks`, text, answered in its conversation. */
+    ...(entry.question && isHostQuestion(entry, 'answer')
       ? {
           question: {
             text: clip(entry.question.text, LIMITS.ACTIVITY_QUESTION),
@@ -235,7 +240,9 @@ export function itemOf(
             answered: entry.answered?.entered === entry.entered ? clip(entry.answered.text, LIMITS.MESSAGE_BODY) : null,
           },
         }
-      : {}),
+      : entry.question && !isHostEntry(entry)
+        ? { asks: asksOf(entry, conversation) }
+        : {}),
     mutable: mayMute(entry),
     /* An agent's offer (protocol 2.87.0): its press goes there with Go back and closes it. */
     ...(isOffer(entry) ? { go: {} } : {}),
@@ -244,6 +251,47 @@ export function itemOf(
     /* A notice its author proposes to keep (protocol 2.114.0): Keep and Decline, at the rev it was filed at. */
     ...(proposal ? { notice: proposal } : {}),
     ...(after?.said ? { after: { said: clip(after.said, LIMITS.REASON), undo: after.undo } } : {}),
+  }
+}
+
+/**
+ * A module's question as the page is shown it (protocol 2.120.0, `asks`): its words, how many its
+ * conversation has open, an answer sent from the Inbox before, and the conversation's key — opaque, the
+ * same on each of its items, so the page draws them as one row. Nothing of where an answer would go.
+ */
+function asksOf(entry: Entry, count: number): NonNullable<InboxItem['asks']> {
+  const thread = threadOf(entry)
+  const answered = entry.answered?.entered === entry.entered ? clip(entry.answered.text, LIMITS.MESSAGE_BODY) : ''
+  return {
+    text: clip(entry.question!.text, LIMITS.ACTIVITY_QUESTION),
+    count: Math.max(1, Math.floor(count)),
+    ...(answered ? { answered } : {}),
+    ...(thread !== null ? { thread: threadKey(thread) } : {}),
+  }
+}
+
+/** A conversation's key as a page is given it: short, of plain characters, the same for the same conversation. */
+function threadKey(thread: string): string {
+  let a = 0x811c9dc5
+  let b = 0x01000193
+  for (let i = 0; i < thread.length; i += 1) {
+    const code = thread.charCodeAt(i)
+    a = Math.imul(a ^ code, 0x01000193) >>> 0
+    b = Math.imul(b ^ code, 0x5bd1e995) >>> 0
+  }
+  return `c${a.toString(36)}${b.toString(36)}`
+}
+
+/** How many open questions each conversation has in a list, by `threadOf`. */
+export function conversationCounts(list: readonly Entry[]): (entry: Entry) => number {
+  const counts = new Map<string, number>()
+  for (const entry of list) {
+    const thread = entry.question && isLive(entry) ? threadOf(entry) : null
+    if (thread !== null) counts.set(thread, (counts.get(thread) ?? 0) + 1)
+  }
+  return (entry) => {
+    const thread = threadOf(entry)
+    return thread === null ? 1 : (counts.get(thread) ?? 1)
   }
 }
 
@@ -275,15 +323,18 @@ export function readOf(door: InboxDoor): InboxReadResult {
     const name = clip(project.name, LIMITS.TITLE)
     const theirs = door.namesOf?.(project.id) ?? NAMELESS
     const after = aftersOf(door.adopting?.afters(project.id))
+    const counted = conversationCounts(entries)
     elsewhere.push({
       project: { id: project.id, name },
-      items: items(entries, (entry) => ({ ...itemOf(entry, theirs, at, name, after(entry), door.moduleOf?.(entry.module)), here: false })),
+      items: items(entries, (entry) => ({ ...itemOf(entry, theirs, at, name, after(entry), door.moduleOf?.(entry.module), counted(entry)), here: false })),
     })
   }
   const after = aftersOf(door.adopting?.afters())
+  const live = door.entries().filter(isLive)
+  const counted = conversationCounts(live)
   return {
     rev: whole(door.rev()),
-    items: items(door.entries().filter(isLive), (entry) => itemOf(entry, names, at, projectName, after(entry), door.moduleOf?.(entry.module))),
+    items: items(live, (entry) => itemOf(entry, names, at, projectName, after(entry), door.moduleOf?.(entry.module), counted(entry))),
     next: next ? nextKeyOf(next, door.projectId?.() ?? null) : null,
     elsewhere,
     earlier: whole(door.earlier()),
@@ -360,6 +411,26 @@ const declined = (method: string, rawWhy: string): Answer => {
 }
 
 /** The entry a key names, in the open project or another. */
+/**
+ * `inbox.answer`: the person's answer to one of the HOST's own questions (protocol 2.120.0); any other —
+ * a module's, from a page opened before the update too — is declined with `INBOX_ANSWERED_THERE`, and
+ * nothing is sent.
+ */
+async function answerQuestion(door: InboxDoor, method: string, params: Record<string, unknown>, project: number | undefined): Promise<Answer> {
+  const entry = find(door, String(params.module), String(params.id), project)
+  if (!entry?.question) return declined(method, DOOR_SAYS.noItem)
+  if (!isHostQuestion(entry, 'answer')) return ok({ outcome: 'declined', why: INBOX_ANSWERED_THERE })
+  let said: Said
+  if (typeof params.choice === 'string') {
+    const shown = fitChoices(entry.question.choices.map((text, index) => ({ text, index })), (one) => one.text)
+    const index = shown.find((one) => one.label === params.choice)?.of.index ?? -1
+    if (index < 0) return declined(method, 'That is not one of the question’s choices.')
+    said = { choice: index }
+  } else said = { answer: String(params.answer) }
+  const got = await door.answer(entry, said, project)
+  return ok(got.ok ? { outcome: 'sent', why: '' } : { outcome: 'declined', why: clip(got.why, LIMITS.REASON) })
+}
+
 function find(door: InboxDoor, module: string, id: string, project: number | undefined): Entry | null {
   if (project === undefined) return door.entries().find((one) => one.module === module && one.id === id && isLive(one)) ?? null
   return door.elsewhere().find((one) => one.project.id === project)?.entries.find((one) => one.module === module && one.id === id) ?? null
@@ -459,19 +530,8 @@ async function answerUnchecked(
       door.act(params.do as 'seen' | 'dismiss' | 'forget' | 'seen-all', keys, params.scope as InboxScope, project)
       return ok({ outcome: 'done', changed: keys?.length ?? 0, why: '' })
     }
-    case 'inbox.answer': {
-      const entry = find(door, String(params.module), String(params.id), project)
-      if (!entry?.question) return declined(method, DOOR_SAYS.noItem)
-      let said: Said
-      if (typeof params.choice === 'string') {
-        const shown = fitChoices(entry.question.choices.map((text, index) => ({ text, index })), (one) => one.text)
-        const index = shown.find((one) => one.label === params.choice)?.of.index ?? -1
-        if (index < 0) return declined(method, 'That is not one of the question’s choices.')
-        said = { choice: index }
-      } else said = { answer: String(params.answer) }
-      const got = await door.answer(entry, said, project)
-      return ok(got.ok ? { outcome: 'sent', why: '' } : { outcome: 'declined', why: clip(got.why, LIMITS.REASON) })
-    }
+    case 'inbox.answer':
+      return answerQuestion(door, method, params, project)
     case 'inbox.open': {
       const entry = find(door, String(params.module), String(params.id), project)
       if (!entry) return ok({ outcome: 'no-such-item', why: DOOR_SAYS.noItem })

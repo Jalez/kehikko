@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { INBOX_NEXT_MS, PERSON_METHODS, SERVER_METHODS, serverAskSchema } from 'kehikot-module-protocol'
+import { INBOX_ANSWERED_THERE, INBOX_NEXT_MS, PERSON_METHODS, SERVER_METHODS, serverAskSchema } from 'kehikot-module-protocol'
 
 import { answeredFor, ANSWERED_BY_THE_SERVER, ANSWERED_BY_THE_VIEW } from '../src/shared/division.ts'
 import { makeAsk, type CanvasControls } from '../src/host/ask.ts'
@@ -165,7 +165,9 @@ describe('the page methods', () => {
     const data = (answer as { data: ReturnType<typeof readOf> }).data
     expect(data.rev).toBe(7)
     expect(data.items.map((one) => one.id)).toEqual(['q', 'd'])
-    expect(data.items[0]!.question).toEqual({ text: 'Merge?', choices: ['Yes', 'No'], answered: null })
+    /* Protocol 2.120.0: a module's question is text, answered in its conversation. */
+    expect(data.items[0]!.question).toBeUndefined()
+    expect(data.items[0]!.asks).toEqual({ text: 'Merge?', count: 1 })
     expect(JSON.stringify(data)).not.toContain('"session"')
     expect(data.next).toEqual({ module: 'kehikot.asker', id: 'q' })
     expect(data.muted).toEqual([{ id: 'kehikot.quiet', name: 'Quiet' }])
@@ -192,13 +194,13 @@ describe('the page methods', () => {
   test('on the person’s press each is done: the choice by its index, the place gone to, the module muted', async () => {
     const d = door()
     await answerInbox('inbox.act', { do: 'dismiss', keys: [{ module: 'kehikot.asker', id: 'q' }] }, true, d)
-    expect(await answerInbox('inbox.answer', { module: 'kehikot.asker', id: 'q', choice: 'No' }, true, d)).toMatchObject({ data: { outcome: 'sent' } })
+    expect(await answerInbox('inbox.answer', { module: 'kehikot.asker', id: 'q', choice: 'No' }, true, d)).toMatchObject({ data: { outcome: 'declined', why: INBOX_ANSWERED_THERE } })
     expect(await answerInbox('inbox.answer', { module: 'kehikot.asker', id: 'q', choice: 'Maybe' }, true, d)).toMatchObject({ data: { outcome: 'declined' } })
     expect(await answerInbox('inbox.open', { module: 'kehikot.asker', id: 'q' }, true, d)).toMatchObject({ data: { outcome: 'opened' } })
     expect(await answerInbox('inbox.open', { module: 'kehikot.asker', id: 'gone' }, true, d)).toMatchObject({ data: { outcome: 'no-such-item' } })
     await answerInbox('inbox.use', { module: 'kehikot.asker', use: false }, true, d)
     expect(await answerInbox('inbox.use', { module: 'kehikko', use: false }, true, d)).toMatchObject({ data: { outcome: 'declined', why: DOOR_SAYS.muteHost } })
-    expect(d.did).toEqual(['act dismiss 1', 'answer q {"choice":1}', 'open q', 'use kehikot.asker false'])
+    expect(d.did).toEqual(['act dismiss 1', 'open q', 'use kehikot.asker false'])
   })
 
   test('the host’s Next stands for a press: open of the item it named, for a while, and nothing else', async () => {

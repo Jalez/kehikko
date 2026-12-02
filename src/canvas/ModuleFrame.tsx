@@ -399,7 +399,7 @@ export function ModuleFrame({
       /* And one item of the module's own header. See `Pressable.item`. */
       item: (press) => conversation.press(press.item, press.value, press.place === 'footer' ? 'footer' : undefined, press.carried, press.text),
       /* And an Inbox item of its own that the person opened, once the host came to its place. */
-      opened: (item) => conversation.sendOpened(item),
+      opened: (item, land) => conversation.sendOpened(item, land),
       /* And the person's Inbox changed, or they asked for the next thing (protocol 2.79.0). */
       inbox: (signal) => conversation.sendInbox(signal),
       /* And a search for the find bar over its container (protocol 2.69.0, `host/find.ts`). */

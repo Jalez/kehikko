@@ -33,11 +33,15 @@ export function proposalOf(entry: { module: string; id: string; origin: string }
 
 const clip = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`)
 
-/** A proposal as the Inbox's item: the notice's words as text, and who asks. A page draws the whole text from the board. */
+/**
+ * A proposal as the Inbox's item: the notice's words as text, and who asks. A page draws the whole text
+ * from the board. `done` and low: Keep, Decline and Reply stay where it is drawn, but a notice never
+ * needs the person, so it is in no count of what does and Next never goes to it.
+ */
 export function proposalItem(notice: Notice): ActivityItem {
   return {
     id: proposalItemId(notice),
-    state: 'attention',
+    state: 'done',
     priority: 'low',
     label: clip(`Keep this notice? ${notice.text}`, LIMITS.ACTIVITY_LABEL),
     detail: clip(`Proposed by ${moduleSaid(notice.from.module, notice.from.name)}. Kept, it stands for every agent it is for until you end it; otherwise it ends by itself.`, LIMITS.ACTIVITY_DETAIL),
