@@ -8,9 +8,10 @@ import { Label } from '@/components/ui/label'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ADOPT_SAID, conversationRows, dialogPlan, taskSaid, TASK_AGENT_SAID, type AdoptTask } from '@/shared/adoption.ts'
-import { fetchAdoption, postAdopt, postTask, type AdoptionRead, type StandingAt } from '@/host/adoptClient.ts'
+import { fetchAdoption, postAdopt, postRunStart, postRunStop, type AdoptionRead, type StandingAt } from '@/host/adoptClient.ts'
 import { postKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
 import { AgentPick } from './AgentPick.tsx'
+import { FramedView, type FramedLanding, type FramedViewProps } from './FramedView.tsx'
 
 /**
  * Adopting a tracker item no space names, with the agent of the kehikko the person is on (protocol
@@ -23,8 +24,10 @@ import { AgentPick } from './AgentPick.tsx'
  *
  * It closes when the person closes it, or when the item is adopted — nothing else. (It once closed the
  * moment the module accepted the task, which since protocol 2.99.0 is at once: it flashed, and the
- * person saw nothing happen.) Closing it stops nothing: the host keeps the task, and Adopt opens it
- * again as it stands. Nothing on the canvas is moved, lit or focused unless the person asks to be shown
+ * person saw nothing happen.) Closing it stops nothing: the host keeps the adoption run
+ * (`src/shared/adoptRuns.ts`), its card stays (`AdoptCard.tsx`), and Adopt opens it again as it stands.
+ * "Cancel adoption" is the one press that stops it (`postRunStop`): nothing of it is adopted, and its
+ * conversation is told to stop. Several items at once are `AdoptManyDialog.tsx`. Nothing on the canvas is moved, lit or focused unless the person asks to be shown
  * the agent's container (`onShow`).
  *
  * With two or more agent modules that can and none primary, the dialog asks first, with the cubes of
@@ -39,6 +42,13 @@ export interface AgentFrame {
   storage: boolean
   /** The frame's address for a page of it (`framedAddress`), in the theme drawn now. */
   themed(address: string): string
+  /**
+   * 2.121.0: the module as registered and what greets its view — so the view is a real protocol conversation, as in
+   * the Map's side panel (`FramedView`). Absent: framed from its address alone, with no greeting.
+   */
+  greeted?: Pick<FramedViewProps, 'framed' | 'context' | 'canvas'>
+  /** The landing for this conversation's question, when it waits for the person now: captured at the call. */
+  landing?(session: string): FramedLanding | null
 }
 
 export interface AdoptDialogProps {
@@ -76,7 +86,7 @@ function useAdoption({ project, item, kehikko, from, news }: Pick<AdoptDialogPro
   const start = (agent: { module: string; name: string }) => {
     setAsking(false)
     setTask({ ...agent, phase: 'starting', view: null, why: '', where: null })
-    void postTask(project, item, kehikko, agent, from).then((one) => {
+    void postRunStart(project, [item.id], kehikko, agent, from).then(({ task: one }) => {
       /* The report that it started may have been read before this answer to the start. */
       if (live.current) setTask((was) => (was?.phase === 'started' && one.phase === 'starting' ? was : one))
     })
@@ -102,7 +112,7 @@ function useAdoption({ project, item, kehikko, from, news }: Pick<AdoptDialogPro
 }
 
 /** Every space of the project at any depth as one list: the tree the host sent, or the epics and their parts from an older one. */
-function spaceRows(read: AdoptionRead | null): { ids: string[]; said: string }[] {
+export function spaceRows(read: AdoptionRead | null): { ids: string[]; said: string }[] {
   const tree: readonly SpaceNode[] =
     read?.spaces ?? (read?.epics ?? []).map((one) => ({ id: one.epic, name: one.title, children: one.parts.map((part) => ({ id: part.id, name: part.name, children: [] })) }))
   const out: { ids: string[]; said: string }[] = []
@@ -216,6 +226,8 @@ export function AdoptDialog(props: AdoptDialogProps) {
           <Button variant="ghost" size="sm" onClick={() => onClose(null)}>
             {working ? 'Close' : 'Cancel'}
           </Button>
+          {/* The live run that holds the item, when the host says one does, is what it stops. */}
+          <CancelAdoption project={project} run={read?.run} live={working} busy={busy} act={act} onStopped={() => onClose(null)} />
           <OtherWays
             busy={busy}
             failed={task?.phase === 'failed' && task.module !== '' ? () => start({ module: task.module, name: task.name || task.module }) : null}
@@ -230,6 +242,25 @@ export function AdoptDialog(props: AdoptDialogProps) {
         </ModalFooter>
       </ModalContent>
     </Dialog>
+  )
+}
+
+/** Stop a run; closed when it stopped, else why not. */
+export async function stopRun(project: number, run: number, closed: () => void): Promise<string | null> {
+  const got = await postRunStop(project, run)
+  if (got.outcome !== 'stopped') return got.why || 'It was not stopped.'
+  closed()
+  return null
+}
+
+/** "Cancel adoption": the one press that stops a live run. Close only closes. Nothing while no live run holds it. */
+export function CancelAdoption(props: { project: number; run: number | null | undefined; live: boolean; busy: boolean; act(go: () => Promise<string | null>): Promise<void>; onStopped(): void }) {
+  const { project, run, live, busy, act, onStopped } = props
+  if (run == null || !live) return null
+  return (
+    <Button variant="outline" size="sm" disabled={busy} data-adopt-stop="" onClick={() => void act(() => stopRun(project, run, onStopped))}>
+      {ADOPT_SAID.cancel}
+    </Button>
   )
 }
 
@@ -309,10 +340,11 @@ function Proposed({ proposal, label }: { proposal: NonNullable<AdoptionRead['pro
 }
 
 /**
- * The agent's conversation, in its module's own page (`agent.tasks`'s `view`), framed with no greeting:
- * the page is drawn from its address alone. A module not answering yet says so.
+ * The agent's conversation, in its module's own page (`agent.tasks`'s `view`): greeted as a protocol conversation
+ * where the page knows the module (`greeted`, protocol 2.121.0), landing on its question when one waits; else drawn
+ * from its address alone. A module not answering yet says so.
  */
-function AgentView({ task, frame, item }: { task: AdoptTask; frame: AgentFrame | null; item: string }) {
+export function AgentView({ task, frame, item }: { task: AdoptTask; frame: AgentFrame | null; item: string }) {
   const src = useMemo(() => {
     if (!task.view || !frame) return null
     const entry = new URL(frame.entry)
@@ -320,6 +352,9 @@ function AgentView({ task, frame, item }: { task: AdoptTask; frame: AgentFrame |
     /* On the module's own origin, at its own page; a stable address keeps its entry's path. */
     return view.origin === entry.origin ? frame.themed(view.toString()) : null
   }, [task.view, frame?.entry])
+  /* Go to it inside the dialog (protocol 2.121.0): a question this conversation asks the person now is landed on in
+     this view, and only the entries captured as it is framed are put away. Asked once, as the frame is made. */
+  const [land] = useState(() => (task.session && frame?.landing ? frame.landing(task.session) : null))
   if (!src) {
     return task.view ? (
       <p className="text-muted-foreground mb-3 text-xs" data-adopt-view="waiting">
@@ -327,9 +362,13 @@ function AgentView({ task, frame, item }: { task: AdoptTask; frame: AgentFrame |
       </p>
     ) : null
   }
+  const title = `${task.name}: placing ${item}`
+  if (frame!.greeted) {
+    return <FramedView {...frame!.greeted} src={src} title={title} land={land} className="bg-card mb-3 h-80 w-full rounded-md border" marks={{ 'data-adopt-view': '' }} />
+  }
   return (
     <iframe
-      title={`${task.name}: placing ${item}`}
+      title={title}
       src={src}
       sandbox={frame!.storage ? 'allow-scripts allow-forms allow-popups allow-same-origin' : 'allow-scripts allow-forms allow-popups'}
       className="bg-card mb-3 h-80 w-full rounded-md border"

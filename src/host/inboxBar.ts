@@ -1,6 +1,6 @@
 import { INBOX_NEXT_FIELD_SINCE, compareVersions, versionParts } from 'kehikot-module-protocol'
 
-import { STATE_WORDS, byLine, byPressing, isLive, needing, type Entry } from '../shared/inbox.ts'
+import { STATE_WORDS, byLine, byPressing, isLive, isShown, needing, type Entry } from '../shared/inbox.ts'
 
 /**
  * The bar's small count of what needs the person, and what pressing it, or the "Next that needs me"
@@ -79,12 +79,13 @@ export const TOP_ITEMS = 3
 
 /**
  * The popover's items: what needs the person first (in `byPressing`'s order), then what is
- * working, then what finished — at most `TOP_ITEMS`, each one line of plain text.
+ * working, then what finished — at most `TOP_ITEMS`, each one line of plain text. Given `now`, what
+ * finished long ago (`finishedLongAgo`) is Earlier's and not listed.
  */
-export function topItems(entries: readonly Entry[], max = TOP_ITEMS): { key: string; text: string }[] {
+export function topItems(entries: readonly Entry[], max = TOP_ITEMS, now?: number): { key: string; text: string }[] {
   const order: Record<Entry['state'], number> = { attention: 0, working: 1, done: 2 }
   return entries
-    .filter(isLive)
+    .filter((one) => (now === undefined ? isLive(one) : isShown(one, now)))
     .sort((a, b) => order[a.state] - order[b.state] || (a.state === 'attention' ? byPressing(a, b) : b.entered - a.entered))
     .slice(0, max)
     .map((one) => ({ key: `${one.module}\u0000${one.id}`, text: `${byLine(one)} · ${one.named?.says ?? STATE_WORDS[one.state]}: ${one.label}${one.quiet ? ` · ${QUIET_SHORT}` : ''}` }))

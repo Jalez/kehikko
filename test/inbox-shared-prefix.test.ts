@@ -38,3 +38,13 @@ describe('a POST under /host/inbox that another desk owns', () => {
     })
   }
 })
+
+describe('a GET the adopt desk owns', () => {
+  /* The inbox desk answers every GET under its prefix that names no project with a 400: the cards' list of
+     every project's adoptions, read for none, once lived there and was never answered. */
+  test('the list of every adoption is read for no project, outside the inbox desk’s prefix', async () => {
+    const request = new Request('http://127.0.0.1:4180/host/adoptions')
+    expect(await desk().route(request, new URL(request.url))).toBeNull()
+    for (const path of ADOPT_ROUTES) if (!path.startsWith('/host/inbox/')) expect(path).toBe('/host/adoptions')
+  })
+})

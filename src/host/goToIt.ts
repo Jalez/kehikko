@@ -1,4 +1,4 @@
-import { LANDED_WAIT_MS, type Landing as Landed } from 'kehikot-module-protocol'
+import { landedWaitFor, type Landing as Landed } from 'kehikot-module-protocol'
 
 import { conversationOf, threadOf, type Entry } from '../shared/inbox.ts'
 import { isHostEntry } from '../shared/hostIds.ts'
@@ -47,9 +47,13 @@ export interface GoneTo {
 
 /**
  * One press of Go to it, waiting for its page. `landing` is handed to the frame (`Presses.opened`);
- * `settle` runs once: on the page's reply, or after `LANDED_WAIT_MS` with none (a module before 2.120.0,
- * which opened the conversation and says nothing). `clear` is called with what was captured when the page
- * landed on the question or in the conversation, or said nothing; never after `none`.
+ * `settle` runs once: on the page's reply, or when the wait is over with none. `clear` is called with what
+ * was captured when the page landed on the question or in the conversation; never after `none`.
+ *
+ * How long to wait, and what silence means, is the protocol's (`landedWaitFor`, of the page's protocol package):
+ * a page before 2.120.0 cannot answer, so its silence is taken as having opened the conversation and its entries
+ * are cleared. A page that can answer is waited for as long, and saying nothing in that time clears NOTHING — the
+ * person may not have seen the question. No other number or version check lives in the host.
  */
 export function waitForLanding(
   keys: readonly Captured[],
@@ -60,17 +64,19 @@ export function waitForLanding(
     cancel: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
   },
   token: string = goToken(),
+  protocol: string | null | undefined = null,
 ): Landing & { cancel(): void } {
+  const { waitMs, silenceIsLanded } = landedWaitFor(typeof protocol === 'string' ? protocol : '')
   let settled = false
   const settle = (landed: Landed | 'silent', why: string) => {
     if (settled) return
     settled = true
     timers.cancel(timer)
-    const clears = landed !== 'none' && keys.length > 0
+    const clears = landed !== 'none' && !(landed === 'silent' && !silenceIsLanded) && keys.length > 0
     if (clears) clear(keys)
     done({ landed, why, cleared: clears })
   }
-  const timer = timers.set(() => settle('silent', ''), LANDED_WAIT_MS)
+  const timer = timers.set(() => settle('silent', ''), waitMs)
   return {
     go: token,
     heard: (landed, why) => settle(landed, why),

@@ -374,6 +374,7 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/inbox/log': 'the page reads the Inbox',
   '/host/inbox/migrate': 'the page reads the Inbox',
   '/host/inbox': 'the page reads the Inbox',
+  '/host/adoptions': 'the page reads the adoptions going on, for their cards',
   '/host/messages': 'the page reads the messages between agents',
   '/host/messages/clear': 'a person clears the messages between agents',
   '/host/notices': 'the page reads a project’s notice board',

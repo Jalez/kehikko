@@ -18,9 +18,11 @@ import {
   hereness,
   inScope,
   scopeFrom,
+  finishedLongAgo,
   isDismissed,
   isLive,
   isSeen,
+  isShown,
   logRows,
   needing,
   foundKey,
@@ -317,6 +319,34 @@ describe('what is shown, and in what order', () => {
     ])
   })
 
+  test('a finished thing nobody went to leaves for Earlier a day after it finished, derived on read', () => {
+    const day = 86_400_000
+    const fresh = make('fresh', 'done', { entered: at })
+    const old = make('old', 'done', { entered: at - day })
+    const seenOld = make('seen-old', 'done', { entered: at - 2 * day, seen: at - 2 * day })
+    const waiting = make('waiting', 'attention', { entered: at - 5 * day })
+    const working = make('working', 'working', { entered: at - 5 * day })
+    const list = [fresh, old, seenOld, waiting, working]
+    expect(finishedLongAgo(old, at)).toBe(true)
+    expect(finishedLongAgo(make('almost', 'done', { entered: at - day + 1 }), at)).toBe(false)
+    /* Only what finished: what waits for the person or is going on never ages out. */
+    expect([waiting, working].some((one) => finishedLongAgo(one, at))).toBe(false)
+    expect(isShown(old, at)).toBe(false)
+    expect(isShown(fresh, at)).toBe(true)
+    const s = sections(list, at)
+    expect(s.finished.map((e) => e.id)).toEqual(['fresh'])
+    expect(s.seen.map((e) => e.id)).toEqual(['old', 'seen-old'])
+    expect(s.needs.map((e) => e.id)).toEqual(['waiting'])
+    expect(s.working.map((e) => e.id)).toEqual(['working'])
+    /* Nothing is stored: the entry is as it was, and without a clock nothing ages. */
+    expect(old.seen).toBeNull()
+    expect(sections(list).finished.map((e) => e.id)).toEqual(['fresh', 'old'])
+    expect(logRows(list, [], new Map(), at).filter((r) => r.kind === 'seen').map((r) => r.id)).toEqual(['old', 'seen-old'])
+    expect(logRows(list, []).filter((r) => r.kind === 'seen').map((r) => r.id)).toEqual(['seen-old'])
+    /* A done that enters again is fresh again. */
+    expect(isShown({ ...old, entered: at }, at)).toBe(true)
+  })
+
   test('ages in words', () => {
     expect(ageWords(100_000, 99_000)).toBe('just now')
     expect(ageWords(10 * 60_000, 7 * 60_000)).toBe('3 min ago')
@@ -579,7 +609,10 @@ describe('the routes, and what an agent reads', () => {
     expect(inboxText.failed).toBe(false)
     expect(inboxText.text).toContain('Needs the person, most pressing first (2)')
     expect(inboxText.text.indexOf('Wants to run rm -rf build')).toBeLessThan(inboxText.text.indexOf('Somebody else'))
-    expect(inboxText.text).toContain('Earlier (1, newest first)')
+    /* s2 finished at the epoch's second millisecond and nobody went to it: it is Earlier's, and says why. */
+    expect(inboxText.text).toContain('Earlier (2, newest first)')
+    expect(inboxText.text).not.toContain('Finished and not yet seen')
+    expect(inboxText.text).toContain('finished, left the list after a day: the person never went to it')
     expect(inboxText.text).toContain('"Old module" says "Said once" — finished')
     const here = await call('read_inbox', { kehikko: made.id }, door())
     expect(here.text).toContain('scope: this kehikko')
