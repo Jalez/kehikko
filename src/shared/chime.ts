@@ -192,17 +192,26 @@ export interface SoundFile {
 export const FILE_LIMITS = { bytes: 1024 * 1024, seconds: 5, count: 40, nameMax: 60, exts: ['wav', 'mp3', 'ogg', 'm4a', 'aac'] as const }
 export const FILE_ID = /^[0-9a-f]{16}$/
 
-/** How long a toast stays; a missing or unknown value reads as `'dismiss'`. */
-export const TOAST_FOR = ['dismiss', 5, 10, 30] as const
+/**
+ * How long a toast stays. `'auto'`, the default and what a missing or unknown value reads as: one that
+ * only tells goes after `TOAST_TELLS_SECONDS`, one for something that needs the person stays until it is
+ * seen (`toastLasts`). `'dismiss'` and the seconds are the person's own choice, kept as chosen for both.
+ */
+export const TOAST_FOR = ['auto', 'dismiss', 5, 10, 30] as const
 export type ToastFor = (typeof TOAST_FOR)[number]
-export const toastForOf = (value: unknown): ToastFor => (TOAST_FOR as readonly unknown[]).includes(value) ? (value as ToastFor) : 'dismiss'
+export const toastForOf = (value: unknown): ToastFor => (TOAST_FOR as readonly unknown[]).includes(value) ? (value as ToastFor) : 'auto'
+/** How long a toast that only tells stays under `'auto'`: long enough to read a line. */
+export const TOAST_TELLS_SECONDS = 5
+/** How long one toast stays: until it is dismissed or seen, or this many seconds. A finished thing or a notice only tells. */
+export const toastLasts = (toastFor: ToastFor, needsPerson: boolean): 'dismiss' | number =>
+  toastFor !== 'auto' ? toastFor : needsPerson ? 'dismiss' : TOAST_TELLS_SECONDS
 
 export interface ChimeSettings {
   /** Not muted. */
   on: boolean
   /** Show a toast for a new Inbox item. The host draws none since the Inbox is a module; what was chosen is kept. A switch of its own: muting the sound does not touch it. */
   toast: boolean
-  /** How long a toast stays: until it is dismissed, or this many seconds. */
+  /** How long a toast stays: by what it is for (`'auto'`, `toastLasts`), until it is dismissed, or this many seconds. */
   toastFor: ToastFor
   sounds: Record<Kind, Sound>
   /** Per module (its id), a sound for some kinds in place of the kind's. */
@@ -223,7 +232,7 @@ export const DEFAULT_SOUNDS: Record<Kind, Sound> = {
 export const DEFAULT_CHIME: ChimeSettings = {
   on: true,
   toast: true,
-  toastFor: 'dismiss',
+  toastFor: 'auto',
   sounds: DEFAULT_SOUNDS,
   modules: {},
   events: {},

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
-import { fetchMapSetting, onMapChanged } from '@/host/mapClient.ts'
+import { fetchMapSetting, fetchMapViews, onMapChanged } from '@/host/mapClient.ts'
+import { mapGoTarget, type AgentView } from '@/host/sessionPanel.ts'
+import type { Entry } from '@/shared/inbox.ts'
+import type { MapPanelInputs } from './SessionPanel.tsx'
 import { SpacesMap } from './SpacesMap.tsx'
 
 /** Whether a key press belongs to something the person types in, which M never takes from. */
@@ -27,6 +30,14 @@ export interface SpacesMapView {
   show(only?: readonly (readonly string[])[] | null): void
   close(): void
   element: ReactNode
+  /** The map with its side panel, drawn from what the page holds (`MapPanelInputs`). */
+  render(panel: MapPanelInputs | null): ReactNode
+  /**
+   * Inbox Go to it on a module's question (protocol 2.121.0): when the module has a view the panel can frame and the
+   * question names a space, the map opens on that node with the panel framing that session, and this answers true;
+   * otherwise false, and the place is gone to as ever.
+   */
+  goTo(entry: Entry): boolean
   /** The bar's Map button, or null where Map and flows are off. */
   bar: { open(): void } | null
   /** The space picker's map icons and foot, or null where Map and flows are off. */
@@ -41,7 +52,9 @@ export interface SpacesMapView {
 export function useSpacesMap(project: { id: number; name: string; missing?: boolean } | null): SpacesMapView {
   const id = project && !project.missing ? project.id : null
   const [on, setOn] = useState(false)
-  const [opened, setOpened] = useState<{ only: readonly (readonly string[])[] | null } | null>(null)
+  const [opened, setOpened] = useState<{ only: readonly (readonly string[])[] | null; focus?: { path: string[]; thread: string | null } } | null>(null)
+  /* Which agent modules' views the panel can frame: read when the Map is on, and again when the modules change. */
+  const [views, setViews] = useState<ReadonlyMap<string, AgentView>>(() => new Map())
 
   useEffect(() => {
     setOpened(null)
@@ -61,6 +74,15 @@ export function useSpacesMap(project: { id: number; name: string; missing?: bool
     if (!on) setOpened(null)
   }, [on])
 
+  useEffect(() => {
+    if (!on) return
+    let live = true
+    void fetchMapViews().then((got) => live && got && setViews(new Map(got.map((one) => [one.module, one]))))
+    return () => {
+      live = false
+    }
+  }, [on, opened !== null])
+
   const show = useCallback((only: readonly (readonly string[])[] | null = null) => setOpened({ only: only && only.length ? only : null }), [])
   const close = useCallback(() => setOpened(null), [])
 
@@ -75,7 +97,28 @@ export function useSpacesMap(project: { id: number; name: string; missing?: bool
     return () => window.removeEventListener('keydown', key)
   }, [on, id, opened])
 
+  const goTo = useCallback(
+    (entry: Entry): boolean => {
+      const target = on && id !== null ? mapGoTarget(entry, views) : null
+      if (!target) return false
+      setOpened({ only: [target.path], focus: target })
+      return true
+    },
+    [on, id, views],
+  )
+
   const bar = useMemo(() => (on ? { open: () => show(null) } : null), [on, show])
+  const render = (panel: MapPanelInputs | null): ReactNode =>
+    opened && project && on ? (
+      <SpacesMap
+        key={JSON.stringify([opened.only, opened.focus ?? null])}
+        project={{ id: project.id, name: project.name }}
+        only={opened.only}
+        onClose={close}
+        panel={panel ? { ...panel, views } : null}
+        focus={opened.focus ?? null}
+      />
+    ) : null
   return {
     on,
     open: opened !== null,
@@ -83,6 +126,8 @@ export function useSpacesMap(project: { id: number; name: string; missing?: bool
     close,
     bar,
     pickerOnMap: on ? show : null,
-    element: opened && project && on ? <SpacesMap key={JSON.stringify(opened.only)} project={{ id: project.id, name: project.name }} only={opened.only} onClose={close} /> : null,
+    element: render(null),
+    render,
+    goTo,
   }
 }

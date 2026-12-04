@@ -13,6 +13,8 @@
  * - An agent's page whose answers take longer than its looks (`STANDIN_PAGE_MS`) has one out at every reload
  *   of the canvas, and throws nothing for it: WebKit ends it with “Load failed”.
  * - With no agent on the kehikko: the installed ones, one of them not running, which is started for it.
+ * - Several waiting at once: one conversation for all of them; closed, its card stays bottom-right, through
+ *   a reload; a proposal changes it; Stop (by the keyboard) stops it, and a late proposal is refused.
  *
  * `INBOX_DIR=<a built Inbox module's folder>` presses in that instead of the stand-in Inbox.
  * `SHOTS=<folder>` keeps pictures of the dialog.
@@ -94,14 +96,25 @@ const seen = async (id) => (await (await fetch(`http://127.0.0.1:${ports[id]}/se
 const pidOf = async (id) => fetch(`http://127.0.0.1:${ports[id]}/pid`).then((one) => one.json(), () => null)
 /** Whether the host reads the module answering. */
 const answers = async (id) => (await (await fetch(`${api}/host/modules`, { headers })).json()).presences.find((one) => one.id === id)?.condition === 'ready'
-const propose = async (ref, epic) =>
-  (
-    await fetch(`${api}/mcp`, {
+/**
+ * `propose_adoption` from the conversation the helper last started for an adoption: its key registered with
+ * the host and recorded by the stand-in, as an agent module does, so the host knows which conversation calls.
+ */
+let tokens = 0
+const propose = async (ref, epic, module = 'kehikot.helper') => {
+  let conversation = null
+  await until(async () => (conversation = (await seen(module)).at(-1)?.conversation ?? null) !== null)
+  const token = `adopt-drive-${(tokens += 1)}-${Date.now().toString(36)}`.padEnd(30, 'x')
+  await fetch(`${api}/host/place`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ module, token, projectId: project.uid, project: project.path, kehikko: canvas.key }) })
+  await fetch(`http://127.0.0.1:${ports[module]}/record`, { method: 'POST', body: JSON.stringify({ token, place: { conversation, epic: null, parts: [], kehikko: canvas.key } }) })
+  return (
+    await fetch(`${api}/mcp?kehikot-place=${token}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'propose_adoption', arguments: { project: project.path, ref, epic, why: 'The other changes in this repository are there.' } } }),
     })
   ).text()
+}
 /** Every ref any space of the project names, from its own files. */
 const adoptedRefs = () => {
   const dir = join(scratch.root, 'project-a/.kehikot/host')
@@ -240,13 +253,58 @@ async function drive(kind, numbers) {
   expect(await until(async () => (await view.locator('#said').innerText()).includes(`Place ${three} in a space`)), `${kind}: and the dialog shows its conversation`)
   await shot('7-started-off-the-kehikko')
   await dialog.locator('button', { hasText: /^Close$/ }).last().click()
+  /* That adoption goes on with the dialog closed: stopped from its card, so the next part has the kehikko to itself. */
+  const going = page.locator('[data-adopt-card-state="working"], [data-adopt-card-state="starting"]').first()
+  expect(await going.waitFor({ timeout: CEILING }).then(() => true, () => false), `${kind}: a closed dialog leaves its card`)
+  await going.locator('[data-adopt-card-act="stop"]').click()
+
+  /* 4. Several waiting at once: ONE conversation for all; closed, its card stays through a reload; Stop stops. */
+  const group = numbers.slice(3).map((n) => `!${n}`)
+  /* All three in one reading: a reading that leaves one out would end it. */
+  execFileSync(BUN, [join(HOST, 'test/fixtures/agent-standin/seed.ts'), String(project.id), ...numbers.slice(3).map(String)], { env: scratchEnv, cwd: HOST })
+  await place(['kehikot.helper'])
+  await send('POST', '/host/kehikko-settings', { kehikko: canvas.id, primary: 'kehikot.helper' })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await settle()
+  const had = (await seen('kehikot.helper')).length
+  await press(group[0])
+  /* The dialog's own element says it holds several: not a part of it. */
+  await page.locator('[data-adopt-dialog][data-adopt-many]').waitFor({ timeout: CEILING })
+  /* The third part's item may still wait too (its adoption was stopped): all that wait are one adoption. */
+  const waiting = async () => (await dialog.locator('[data-adopt-item]').allInnerTexts()).join('\n')
+  expect(await until(async () => {
+    const text = await waiting()
+    return group.every((ref) => text.includes(ref))
+  }), `${kind}: the three waiting are in one dialog`)
+  expect(await until(async () => (await seen('kehikot.helper')).length === had + 1), `${kind}: one conversation for all three`)
+  expect(/^Place [34] tracker items in spaces$/.test((await seen('kehikot.helper')).at(-1)?.title ?? ''), `${kind}: it is given all of them`)
+  await shot('8-many')
+  await dialog.locator('[data-adopt-close]').click()
+  await dialog.waitFor({ state: 'detached' })
+  const card = page.locator('[data-adopt-card-state="working"]').first()
+  expect(await card.waitFor({ timeout: CEILING }).then(() => true, () => false), `${kind}: its card stays, bottom-right`)
+  expect(/Adopting [34] items with Helper/.test(await card.locator('[data-adopt-card-line]').innerText()), `${kind}: the card says what goes on`)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await settle()
+  expect(await card.waitFor({ timeout: CEILING }).then(() => true, () => false), `${kind}: and after a reload`)
+  await propose(group[1], 'results')
+  const proposed = page.locator('[data-adopt-card-state="proposed"]').first()
+  expect(await proposed.waitFor({ timeout: CEILING }).then(() => true, () => false), `${kind}: a proposal changes the card`)
+  await shot('9-card-proposed')
+  await proposed.locator('[data-adopt-card-act="stop"]').focus()
+  await page.keyboard.press('Enter')
+  const stopped = page.locator('[data-adopt-card-state="stopped"]').first()
+  expect(await stopped.waitFor({ timeout: CEILING }).then(() => true, () => false), `${kind}: Stop, by the keyboard, stops it`)
+  expect((await propose(group[2], 'results')).includes('stopped by the person'), `${kind}: a late proposal is refused`)
+  expect(group.every((ref) => !adoptedRefs().includes(`"${ref}"`)), `${kind}: nothing of it was adopted`)
+  await stopped.locator('[data-adopt-card-act="close"]').click()
   await browser.close()
 }
 
 try {
   let first = 4721
   for (const kind of BROWSERS) {
-    await drive(kind, [first, first + 1, first + 2])
+    await drive(kind, [first, first + 1, first + 2, first + 5, first + 6, first + 7])
     first += 10
   }
 } catch (error) {

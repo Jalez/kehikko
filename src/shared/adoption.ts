@@ -239,11 +239,15 @@ export interface AdoptTask {
   view: string | null
   why: string
   where: string | null
+  /** The conversation's own id, once it runs (protocol 2.121.0): what its framed view lands on when it waits for the person. */
+  session?: string
 }
 
 /** What the page reads of an item's adoption beyond what a module is told (`inboxAdoptionResult`, which strips these). */
 export interface AdoptionExtras {
   task?: AdoptTask | null
+  /** The live adoption run that holds the item (`src/shared/adoptRuns.ts`), by id; null when none does. */
+  run?: number | null
   /** The kehikko whose agent would do it: the one the person is on, or in another project its own. */
   at?: { id: number; key: string; name: string } | null
   /** False when the agents offered are on no container of that kehikko: none of them can be its primary. */
@@ -309,6 +313,10 @@ export const ADOPT_SAID = {
   self: 'Choose a space myself',
   show: 'Show its container',
   again: 'Try again',
+  /** Stops the adoption: nothing of it is adopted, and its conversation is told to stop. Close only closes. */
+  cancel: 'Cancel adoption',
+  all: 'Adopt all as proposed',
+  out: 'Take out',
 } as const
 
 /**

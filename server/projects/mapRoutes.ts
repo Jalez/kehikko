@@ -8,6 +8,7 @@ import { LinkMarks } from './linkMarks.ts'
 import { projectById } from './projects.ts'
 import { editSpaceLinks, readSpaceLinks } from './spaceLinks.ts'
 import { readMap } from './spacesMap.ts'
+import type { AgentView } from '../../src/shared/agentViews.ts'
 
 /**
  * The Spaces Map for the host's own page (protocol 2.121.0):
@@ -15,6 +16,8 @@ import { readMap } from './spacesMap.ts'
  *  - `GET  /host/map?project=<id>&unfold=<id>,<id>` — the map, worked out now (`spacesMap.ts`), with at most
  *    `MAP_UNFOLD_MOST` top-level spaces in full. Read for the page, as every GET here is (`guard.ts` keeps a module's
  *    page out); no module method reaches it.
+ *  - `GET  /host/map/views` — which agent modules' `agent.tasks` view the side panel can frame a conversation in, and
+ *    whether each keeps the 2.121.0 view contract (`server/agents/agentViews.ts`). Read for the page, like every GET here.
  *  - `GET  /host/map/setting?project=<id>` — whether Map and flows are on in the project.
  *  - `POST /host/map/setting { project, on }` — the person's switch in Settings. The page's alone.
  *  - `POST /host/map/link { project, key, act: 'take-back' | 'keep' }` — the person's press on an agent's link:
@@ -22,6 +25,7 @@ import { readMap } from './spacesMap.ts'
  */
 export const MAP_ROUTES = {
   read: { method: 'GET', path: '/host/map' },
+  views: { method: 'GET', path: '/host/map/views' },
   setting: { method: 'GET', path: '/host/map/setting' },
   setSetting: { method: 'POST', path: '/host/map/setting', pageOnly: true },
   link: { method: 'POST', path: '/host/map/link', pageOnly: true },
@@ -35,6 +39,8 @@ export interface MapRouteDeps {
   turns?(root: string, epic: string): Promise<StepsStatusResult | null>
   /** A module as the person reads it. */
   nameOf(module: string): string
+  /** The agent modules whose view the side panel can frame (`agentViews`); none when absent. */
+  views?(): AgentView[]
   /** Every page showing the project's Map reads it again. */
   mapChanged(project: number): void
   /** The project orchestrator's open watches, by the space key each names: the Map's eye (host slice H2). */
@@ -56,6 +62,8 @@ export function mapDesk(deps: MapRouteDeps): Desk {
       const map = await readMap({ db, project, entries: deps.entries(project.id), turns: deps.turns, nameOf: deps.nameOf, ...(deps.watched ? { watched: deps.watched } : {}) }, unfold)
       return json({ ok: true, map })
     },
+
+    views: () => json({ ok: true, views: deps.views?.() ?? [] }),
 
     setting: (_request, url) => {
       const project = projectIn(url.searchParams.get('project'))
