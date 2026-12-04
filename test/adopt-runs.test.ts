@@ -268,6 +268,20 @@ describe('one conversation for several items', () => {
     expect((await after.startRun(project, ids.slice(0, 1), 'k1')).task.phase).toBe('started')
   })
 
+  test('accepted, then reported failed: the run fails, the dialog says why, and another try starts anew', async () => {
+    const agent = agentModule()
+    const pending = { ...agent, fetch: (async (url: string, init: RequestInit) => (new URL(url).pathname === '/api/tasks' ? Response.json({ outcome: 'started', session: 'h-1', pending: true }) : agent.fetch(url, init))) as unknown as typeof fetch }
+    const adoption = host(pending)
+    const { run } = await adoption.startRun(project, ids.slice(0, 1), 'k1')
+    expect(run!.phase).toBe('starting')
+    adoption.reported('kehikot.agent', { session: 'h-1', outcome: 'failed', conversation: null, why: 'Agent CLI is not signed in.' })
+    expect(adoption.run(project, run!.id)!.phase).toBe('failed')
+    const read = await adoption.adoption(project, TRACKER_NOTICES_MODULE, ids[0]!, 'k1')
+    expect(read.task).toMatchObject({ phase: 'failed', why: expect.stringContaining('not signed in') })
+    expect(read.run).toBeNull()
+    expect((await host(agent).startRun(project, ids.slice(0, 1), 'k1')).task.phase).toBe('started')
+  })
+
   test('needs you: what the conversation asks, from the Inbox, never stored', async () => {
     const adoption = host()
     const { run } = await adoption.startRun(project, ids, 'k1')

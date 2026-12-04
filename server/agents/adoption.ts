@@ -505,7 +505,7 @@ export class Adoption {
       ...(picked && !agent ? { taskAgents: picked.choose.slice(0, 16).map((one) => ({ module: one.module, name: one.name.slice(0, LIMITS.TITLE) })) } : {}),
       ...(picked?.update.length ? { agentsToUpdate: picked.update.slice(0, 16).map((one) => ({ module: one.module, name: one.name.slice(0, LIMITS.TITLE) })) } : {}),
       proposal: proposal ? { epic: proposal.epic, parts: proposal.parts, conversations: proposal.conversations, why: proposal.why } : null,
-      task: run ? this.#taskOf(run) : this.#tasks.get(project, id),
+      task: run ? this.#taskOf(run) : (this.#failed(project, id) ?? this.#tasks.get(project, id)),
       run: run?.id ?? null,
       at,
       ...(picked && !picked.placed ? { placed: false } : {}),
@@ -804,6 +804,16 @@ export class Adoption {
     const changed = next.phase !== run.phase || next.view !== run.view || next.session !== run.session || next.conversation !== run.conversation || next.agent.name !== run.agent.name
     if (changed) this.#runs.save(next)
     return changed ? next : run
+  }
+
+  /**
+   * The item's last run, when it failed and its card still shows: the dialog says why, with another try
+   * and the picker, as it did when the task was held in memory alone.
+   */
+  #failed(project: number, item: string): AdoptTask | null {
+    const last = this.#runs.latest(project, item)
+    const now = last ? this.#sync(last) : null
+    return now?.phase === 'failed' && cardShown(now, this.#now()) ? this.#taskOf(now) : null
   }
 
   /** A run's conversation as the single-item dialog follows it (`AdoptTask`). */
