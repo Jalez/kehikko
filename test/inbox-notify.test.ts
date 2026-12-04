@@ -245,7 +245,8 @@ describe('Go to it', () => {
     t2.pending.forEach((run) => run())
     never.heard('question', '')
     expect(cleared).toHaveLength(1)
-    expect(LANDED_WAIT_MS).toBe(1500)
+    /* Protocol 2.122.1: a page may take up to `LAND_WITHIN_MS` (4 s) to answer, so the wait is 5 s, not 1.5. */
+    expect(LANDED_WAIT_MS).toBe(5000)
   })
 
   test('a token is fresh, and of the characters the protocol takes', () => {
