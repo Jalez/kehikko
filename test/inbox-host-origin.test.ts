@@ -27,6 +27,7 @@ import { adoptable, answerInbox, itemOf, type InboxDoor } from '../src/host/inbo
 import { planGo } from '../src/host/goToPlace.ts'
 import { NOTICES_MODULE, proposalItem, proposalOf } from '../src/shared/noticeBoard.ts'
 import { STARTS_MODULE } from '../src/shared/serviceCalls.ts'
+import { CLEARING_MODULE } from '../src/shared/clearing.ts'
 import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { MENTIONS_MODULE, mentionId } from '../src/shared/whatsNewMentions.ts'
 
@@ -79,7 +80,7 @@ describe('the ids', () => {
   })
 
   test('the table of the host’s lists is the one its own files spell', () => {
-    expect([...HOST_LISTS].sort() as string[]).toEqual([HOST_ID, BY.module, RETIRED_INBOX_MODULE, TRACKER_NOTICES_MODULE, NOTICES_MODULE, SETTINGS_INBOX_MODULE, MENTIONS_MODULE, STARTS_MODULE].filter((one, i, all) => all.indexOf(one) === i).sort())
+    expect([...HOST_LISTS].sort() as string[]).toEqual([HOST_ID, BY.module, RETIRED_INBOX_MODULE, TRACKER_NOTICES_MODULE, NOTICES_MODULE, SETTINGS_INBOX_MODULE, MENTIONS_MODULE, STARTS_MODULE, CLEARING_MODULE].filter((one, i, all) => all.indexOf(one) === i).sort())
     for (const id of HOST_LISTS) expect(isReservedId(id)).toBe(true)
   })
 
@@ -93,6 +94,16 @@ describe('the ids', () => {
     expect(isHostQuestion(host(NOTICES_MODULE, 'notice:1:2:3'), 'keep')).toBe(false)
     expect(isHostQuestion(host(SETTINGS_INBOX_MODULE, RETIRED_ITEM), 'answer')).toBe(false)
     expect(isHostQuestion(host('kehikko.evil', RETIRED_ITEM), 'answer')).toBe(false)
+    /* An agent's proposal to clear, and what was cleared (`clearing.ts`): exactly these ids, each its own act. */
+    expect(isHostQuestion(host(CLEARING_MODULE, 'proposal:1'), 'answer')).toBe(true)
+    expect(isHostQuestion(host(CLEARING_MODULE, 'closed:2'), 'undo')).toBe(true)
+    expect(isHostQuestion(host(CLEARING_MODULE, 'cleared:3'), 'undo')).toBe(true)
+    expect(isHostQuestion(host(CLEARING_MODULE, 'proposal:1'), 'undo')).toBe(false)
+    expect(isHostQuestion(host(CLEARING_MODULE, 'closed:2'), 'answer')).toBe(false)
+    expect(isHostQuestion(host(CLEARING_MODULE, 'proposal:0'), 'answer')).toBe(false)
+    expect(isHostQuestion(host(CLEARING_MODULE, 'proposal:1:2'), 'answer')).toBe(false)
+    expect(isHostQuestion({ module: CLEARING_MODULE, id: 'proposal:1', origin: 'activity' }, 'answer')).toBe(false)
+    expect(isHostQuestion(host(NOTICES_MODULE, 'proposal:1'), 'answer')).toBe(false)
     for (const origin of ['activity', 'notice', 'imported', 'offer', 'HOST']) {
       expect(isHostQuestion({ module: RETIRED_INBOX_MODULE, id: RETIRED_ITEM, origin }, 'answer')).toBe(false)
     }

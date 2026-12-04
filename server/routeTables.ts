@@ -11,6 +11,7 @@ import { DEVELOPMENT_ROUTES } from './modules/developmentRoutes.ts'
 import { HEADER_ROUTES } from './page/headers.ts'
 import { HOST_ROUTES } from './page/hostRoutes.ts'
 import { INBOX_ROUTES } from './inbox/inboxRoutes.ts'
+import { CLEARING_ROUTES } from './inbox/clearing.ts'
 import { KEHIKKO_ROUTES } from './projects/kehikkoRoutes.ts'
 import { LOG_ROUTES } from './page/logRoutes.ts'
 import { MCP_ROUTES } from './mcp/mcpRoutes.ts'
@@ -49,6 +50,7 @@ export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   CALL_ROUTES,
   CANVAS_ROUTES,
   CHECKOUT_ROUTES,
+  CLEARING_ROUTES,
   DEVELOPMENT_ROUTES,
   HEADER_ROUTES,
   HOST_ROUTES,

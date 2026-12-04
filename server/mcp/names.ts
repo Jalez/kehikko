@@ -24,6 +24,8 @@ export const TOOL_NAMES = [
   'propose_adoption',
   'open_address',
   'read_inbox',
+  'close_my_items',
+  'propose_clearing',
   'my_place',
   'set_my_place',
   'storage',

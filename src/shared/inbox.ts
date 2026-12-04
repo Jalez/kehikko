@@ -1034,7 +1034,10 @@ export const wasWords = (state: ActivityState): string =>
 export interface LogRow {
   /** Unique within the log. */
   key: string
-  kind: 'closed' | 'past' | 'seen'
+  /** `cleared`: open, and put away by an agent (`src/shared/clearing.ts`); `act` and `by` say how and who. */
+  kind: 'closed' | 'past' | 'seen' | 'cleared'
+  act?: string
+  by?: string
   module: string
   name: string
   id: string
@@ -1057,7 +1060,12 @@ export interface LogRow {
  * passed through are not repeated. An open entry contributes a row for each
  * state it has left, and a `done` that was seen contributes one for itself.
  */
-export function logRows(entries: readonly Entry[], moves: readonly Move[]): LogRow[] {
+export function logRows(
+  entries: readonly Entry[],
+  moves: readonly Move[],
+  /** What an agent put away and is still away (`Inbox.clearedActs`): one `cleared` row each, saying who. */
+  cleared: ReadonlyMap<string, { act: string; at: number; by: string }> = new Map(),
+): LogRow[] {
   const movesOf = new Map<string, Move[]>()
   for (const move of moves) {
     const key = rowKey(move)
@@ -1089,8 +1097,24 @@ export function logRows(entries: readonly Entry[], moves: readonly Move[]): LogR
       })
       continue
     }
-    if (isDismissed(entry)) continue
-    const own = (movesOf.get(rowKey(entry)) ?? []).sort((a, b) => a.at - b.at)
+    if (isDismissed(entry)) {
+      const act = cleared.get(rowKey(entry))
+      if (act) {
+        rows.push({
+          ...base,
+          key: `x:${rowKey(entry)}`,
+          kind: 'cleared',
+          state: entry.state,
+          label: entry.label,
+          ...(entry.detail ? { detail: entry.detail } : {}),
+          at: act.at,
+          act: act.act,
+          by: act.by,
+        })
+      }
+      continue
+    }
+    const own =(movesOf.get(rowKey(entry)) ?? []).sort((a, b) => a.at - b.at)
     /* Every state but the one it is in now, each ending where the next began. */
     for (let i = 0; i < own.length - 1; i += 1) {
       const move = own[i]!

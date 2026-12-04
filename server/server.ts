@@ -93,6 +93,8 @@ import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
 import { inboxDesk } from './inbox/inboxRoutes.ts'
+import { clearingDesk } from './inbox/clearing.ts'
+import { CLEARING_MODULE } from '../src/shared/clearing.ts'
 import { ModuleQuiet } from './inbox/moduleQuiet.ts'
 import { Adoption, kehikkoOf } from './agents/adoption.ts'
 import { wakeForTask } from './agents/agentWake.ts'
@@ -2496,8 +2498,31 @@ const inboxRoutes = inboxDesk({
   /* A tracker notice's ref and page: what pressing it picks on a kehikko, or opens. */
   linkOf: (project, module, id) => (module === TRACKER_NOTICES_MODULE ? trackerNotices.link(project, id) : null),
   /* The retired modules' "Uninstall them?": the host does it itself. `retired.ts`. */
-  hostAnswer: (_project, entry, text) => (isHostQuestion(entry, 'answer') && entry.module === RETIRED_INBOX_MODULE && entry.id === RETIRED_ITEM ? retiredOffers.answer(text) : null),
+  /* An agent's proposal to clear items: Clear them / Keep them, the host's own act. `clearing.ts`. */
+  hostAnswer: (project, entry, text) =>
+    isHostQuestion(entry, 'answer') && entry.module === CLEARING_MODULE
+      ? clearing.answer(project, entry, text)
+      : isHostQuestion(entry, 'answer') && entry.module === RETIRED_INBOX_MODULE && entry.id === RETIRED_ITEM
+        ? retiredOffers.answer(text)
+        : null,
 })
+
+/*
+ * An agent clearing Inbox items, in the two ways the person allowed: its own conversation's
+ * (`close_my_items`), or a proposal the person answers (`propose_clearing`). `clearing.ts`.
+ */
+const clearing = clearingDesk({
+  db,
+  inbox,
+  nameOf: (module) => {
+    const presence = lastPresences.get(module)
+    return presence?.module?.name ?? presence?.name ?? null
+  },
+  changed: (project, rev) => wakes.inboxChanged(project, rev),
+})
+/* What outlived a restart is said again; what is past its Undo leaves the list. */
+clearing.restate()
+setInterval(() => because('inbox: clearings past their undo', () => clearing.restate()), 10 * 60_000).unref?.()
 
 /*
  * Adopting a tracker item no epic names, and the conversations that worked on it (protocol 2.88.0).
@@ -3356,6 +3381,8 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       },
     },
     inbox,
+    /* An agent closing its own conversation's Inbox items, or proposing clearing others to the person. `clearing.ts`. */
+    clearing,
     /* An agent's proposal for adopting an item: fills the person's dialog, adopts nothing. `adoption.ts`. */
     adoption: {
       propose: (project, ref, proposal) => {
@@ -3627,6 +3654,9 @@ async function answerRequest(request: Request): Promise<Response> {
     /* The inbox: what the modules said they are doing, held per project. `inbox.ts`. */
     const inboxAnswer = await inboxRoutes.route(request, url)
     if (inboxAnswer) return inboxAnswer
+    /* The person's Undo of what an agent cleared. `clearing.ts`. */
+    const clearingAnswer = await clearing.route(request, url)
+    if (clearingAnswer) return clearingAnswer
     /* Adopting a tracker item no epic names, and this host's passes for the modules it calls. `adoptRoutes.ts`. */
     const adoptAnswer = await adoptDesk(request, url)
     if (adoptAnswer) return adoptAnswer

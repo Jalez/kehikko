@@ -18,6 +18,7 @@ import { fetchLink, fetchLog, postWent } from '@/host/inboxClient.ts'
 import { captured, focusWhenReleased, goesToConversation, waitForLanding } from '@/host/goToIt.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
 import { fetchNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
+import { clearingDoor } from '@/host/clearingClient.ts'
 import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClient.ts'
 import { openModuleList } from '@/host/moduleList.ts'
 import { onNextEvent } from '@/host/nextEvent.ts'
@@ -694,6 +695,8 @@ export function useInboxWiring({
       reply: (params, inProject) => postNoticeReply(inProject ?? projectId ?? 0, params),
       use: (params) => postNoticeUse(params),
     },
+    /* The person's Undo of what an agent closed or a proposal cleared (`clearing.ts`). */
+    clearing: clearingDoor(projectId),
     adopting: {
       afters: (inProject) => (inProject === undefined || inProject === projectId ? afters : (aftersElsewhere[inProject] ?? new Map())),
       /* The kehikko the person is on names the agent that would do the task: in this project only. */
