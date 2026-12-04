@@ -246,7 +246,7 @@ describe('what agents read at the door', () => {
       /* Messages are the conversation's own project's: its key says which (protocol 2.95.0). */
       /* So is clearing the Inbox: only the project the conversation's place token names (`clearing.ts`), never one it names. */
       /* The project orchestrator's own tools act in its own project only, which its key says (protocol 2.122.0): they take none. */
-      if (['my_place', 'storage', 'read_logs', 'send_message', 'read_messages', 'post_notice', 'end_notice', 'read_notices', 'close_my_items', 'propose_clearing', 'start_in_space', 'set_space_orchestration', 'watch', 'read_orchestration'].includes(tool.name)) continue
+      if (['my_place', 'storage', 'read_logs', 'send_message', 'read_messages', 'post_notice', 'end_notice', 'read_notices', 'close_my_items', 'propose_clearing', 'start_in_space', 'set_space_orchestration', 'watch', 'read_orchestration', 'propose_orchestration'].includes(tool.name)) continue
       expect(Object.keys(tool.inputSchema.properties ?? {}), tool.name).toContain('project')
     }
   })

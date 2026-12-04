@@ -41,7 +41,7 @@ import { BASE_BRANCH_SAID, type BaseBranch, type Project } from '@/shared/projec
 import { fetchBaseBranch, setBaseBranch } from '@/host/projectsClient.ts'
 import { fetchMapSetting, postMapSetting } from '@/host/mapClient.ts'
 import { ORCHESTRATOR_DOOR, type OrchestratorDoor, type OrchestratorDone } from '@/host/orchestratorClient.ts'
-import { ORCHESTRATOR_WORDS, orchestratorCountFromInput, type OrchestratorChange, type OrchestratorView } from '@/shared/orchestrator.ts'
+import { ORCHESTRATING_WORDS, ORCHESTRATOR_WORDS, orchestratorCountFromInput, type OrchestratorChange, type OrchestratorView } from '@/shared/orchestrator.ts'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select.tsx'
 import { notAnswering } from '@/host/reachable.ts'
 import { BUILD_A_MODULE_GUIDE, OWN_SKILLS_MODULE } from '@/shared/skills.ts'
@@ -1287,6 +1287,32 @@ export function ProjectOrchestrator({ project, mapOn, door = ORCHESTRATOR_DOOR }
             {W.never}
           </p>
           {view.never ? <p className="text-muted-foreground text-xs">{W.conversationsNever}</p> : null}
+          {/* A space's own orchestrating (host E): the person's switch per top-level space, with or without an orchestrator. */}
+          <div data-orchestrating-settings className="space-y-2">
+            <Heading id="spaces-orchestrating" lead={ORCHESTRATING_WORDS.lead}>
+              {ORCHESTRATING_WORDS.heading}
+            </Heading>
+            <Rows>
+              {view.spaces
+                .filter((one) => one.ids.length === 1)
+                .map((one) => {
+                  const on = view.orchestrating.find((o) => o.ids.join('/') === one.ids.join('/'))
+                  return (
+                    <div key={one.ids.join('/')} data-orchestrating-space={one.ids.join('/')}>
+                      <SettingRow
+                        label={one.names.join(' › ')}
+                        description={on?.by === 'orchestrator' ? ORCHESTRATING_WORDS.byOrchestrator : ''}
+                        checked={Boolean(on)}
+                        onChange={(next) => {
+                          setTrouble(null)
+                          void door.orchestrating(project.id, one.ids, next).then(done)
+                        }}
+                      />
+                    </div>
+                  )
+                })}
+            </Rows>
+          </div>
         </>
       ) : null}
       {trouble ? <Trouble>{trouble}</Trouble> : null}

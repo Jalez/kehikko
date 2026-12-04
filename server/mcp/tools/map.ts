@@ -232,7 +232,7 @@ export function mapText(map: MapRead, only: string | null, projectName: string):
   if (!map.links.ok) lines.push(map.links.why)
   const walk = (nodes: readonly MapNode[], depth: number) => {
     for (const node of nodes) {
-      if (keep(node)) lines.push(`${'  '.repeat(depth)}- ${node.name} (${node.ghost ? `a step of a plan, ${node.step?.id}` : node.key}): ${SPACE_STATE_WORDS[node.state]} — ${node.why}`)
+      if (keep(node)) lines.push(`${'  '.repeat(depth)}- ${node.name} (${node.ghost ? `a step of a plan, ${node.step?.id}` : node.key}): ${SPACE_STATE_WORDS[node.state]} — ${node.why}${node.orchestrating ? ` Its own orchestrating is on (${node.orchestrating === 'orchestrator' ? 'the orchestrator turned it on' : 'the person’s'}): Kehikot starts its plan’s ready steps.` : ''}`)
       walk(node.children, depth + 1)
     }
   }
@@ -259,7 +259,7 @@ async function readMapAt(door: Door, canvas: Canvas, args: Record<string, unknow
   const unfold = args.unfold === true ? tree.map((one) => one.id) : asked.length ? asked : placedSpace?.length ? [placedSpace[0]!] : []
   const only = typeof args.only === 'string' ? args.only : null
   const nameOf = await namesOf(door)
-  const map = await readMap({ db: door.db, project, entries: door.inbox?.open(project.id) ?? [], turns: door.stepTurns ? (root, epic) => door.stepTurns!.status(root, epic) : undefined, nameOf }, unfold)
+  const map = await readMap({ db: door.db, project, entries: door.inbox?.open(project.id) ?? [], turns: door.stepTurns ? (root, epic) => door.stepTurns!.status(root, epic) : undefined, nameOf, ...(door.orchestration?.orchestratingOf ? { orchestrating: (id: number) => door.orchestration!.orchestratingOf!(id) } : {}) }, unfold)
   return { text: mapText(map, only, project.name), failed: false }
 }
 

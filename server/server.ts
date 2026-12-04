@@ -109,10 +109,13 @@ import { Orchestration } from './agents/orchestrator/orchestration.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
 import { OrchestratorStore } from './agents/orchestrator/store.ts'
 import { orchestratorWatching } from './agents/orchestrator/wiring.ts'
+import { ORCHESTRATING_BY, ORCHESTRATING_MODULE, SpaceOrchestrating } from './agents/orchestrator/sweep.ts'
+import { askBrief } from './agents/stepsBrief.ts'
 import { ghostKey, nodeKey } from '../src/shared/map.ts'
 import { ORCHESTRATOR_INBOX_BY, ORCHESTRATOR_INBOX_MODULE } from '../src/shared/orchestrator.ts'
 import { mapAndFlowsOn } from './projects/mapSetting.ts'
 import { spaceTree } from './projects/spaces.ts'
+import { readMap } from './projects/spacesMap.ts'
 import { atWork } from './agents/atWork.ts'
 import { StepNews, StepStatus, askFacts } from './agents/stepStatus.ts'
 import { ServiceCalls } from './agents/serviceCalls.ts'
@@ -2526,7 +2529,13 @@ const inboxRoutes = inboxDesk({
       ? clearing.answer(project, entry, text)
       : isHostQuestion(entry, 'answer') && entry.module === RETIRED_INBOX_MODULE && entry.id === RETIRED_ITEM
         ? retiredOffers.answer(text)
-        : null,
+        : /* An agent's proposal that a space start its own steps: Turn on / Dismiss (host E). `orchestrator/sweep.ts`. */
+          isHostQuestion(entry, 'answer') && entry.module === ORCHESTRATING_MODULE
+          ? (() => {
+              const said = orchestrating?.answer(project, entry, text) ?? null
+              return said ? Promise.resolve(said) : null
+            })()
+          : null,
 })
 
 /*
@@ -2717,10 +2726,14 @@ const orchestration: Orchestration = new Orchestration({
   log: (line) => console.info(line),
   /* An act of its after a wake: its heartbeat does not back off (host slice H2). */
   acted: (project) => watching?.watcher.acted(project),
+  /* A space's own orchestrating (host E): made once the messages desk is, below. */
+  orchestrating: () => orchestrating,
 })
 const orchestratorRoutes = orchestratorDesk({ db, orchestration })
 /* What wakes the orchestrator, and every space's notes (host slice H2): made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
+/* A space's own orchestrating (host E): made below, once the messages desk is. */
+let orchestrating: SpaceOrchestrating | null = null
 /** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue. */
 function drainSoon(project: number): void {
   watching?.watcher.soon(project, 'a start moved')
@@ -2936,13 +2949,47 @@ watching = orchestratorWatching({
     return done !== null
   },
 })
+/*
+ * A space's own orchestrating (host E, map design §4): a top-level space turned on starts its plan's ready steps by
+ * itself, through `ServiceCalls.sweep`, within the person's limits and Never; nothing at boot until the facts are
+ * fresh. Proposals and failures are the host's own list. `orchestrator/sweep.ts`.
+ */
+orchestrating = new SpaceOrchestrating({
+  store: orchestratorStore,
+  starts: agentStarts,
+  start: (ask) => serviceCalls.sweep(ask),
+  projectById: (id) => {
+    const at = projectById(db, id)
+    return at && !at.missing && !isReadOnlyRoot(at.path) ? at : null
+  },
+  tree: (root) => spaceTree(root),
+  map: (project, tops) => readMap({ db, project, entries: inbox.open(project.id), turns: (root, epic) => stepStatus.status(root, epic), nameOf: spokenName, orchestrating: (id) => orchestration.orchestratingOf(id) }, tops),
+  status: (root, epic) => stepStatus.status(root, epic),
+  brief: (project, epic, step) =>
+    askBrief(
+      { providers: (service, root) => servicesHere(service, root, null), originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null },
+      { root: project.path, epic, step, plan: spokenName(step.module) },
+    ),
+  orchestrator: (project) => orchestration.of(project),
+  rule: () => readStartsRule(db),
+  mapOn: (root) => mapAndFlowsOn(root),
+  nameOf: spokenName,
+  inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, ORCHESTRATING_MODULE, ORCHESTRATING_BY, items, { origin: 'host' }).rev),
+  entry: (project, id) => inbox.entry(project, ORCHESTRATING_MODULE, id),
+  say: (project, to, body) => messageRoutes.hostSay(project, to, body),
+  changed: (project) => wakes.mapChanged(project),
+  log: (line) => console.info(line),
+})
 /* Its triggers: only what may be its business, a burst looked at once (`watch.ts`). Never a stream of everything to it: the rule is `concernsOf`. */
 wakes.listen((news) => {
   const said = news as { map?: number; epics?: number; inbox?: number; messages?: number; tracker?: number; refreshing?: boolean }
   const project = said.map ?? said.epics ?? said.inbox ?? said.messages ?? (said.tracker !== undefined && said.refreshing === false ? said.tracker : undefined)
   if (typeof project === 'number') watching?.watcher.soon(project, 'news')
+  /* A link, an Inbox move, a step's turn or a tracker reading may make a step ready (host E). */
+  if (typeof project === 'number' && orchestratorStore.orchestrating(project).length) orchestrating?.soon(project)
 })
 watching.watcher.start()
+orchestrating.start()
 
 /*
  * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true
@@ -3370,6 +3417,8 @@ const mapRoutes = mapDesk({
     }
     return out
   },
+  /* The spaces that start their own steps: the Map's mark (host E). */
+  orchestrating: (project) => orchestration.orchestratingOf(project),
 })
 const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })
 /* Each space's own checkout and the project's other ones: read each time, kept nowhere. `trackers/checkouts.ts`. */

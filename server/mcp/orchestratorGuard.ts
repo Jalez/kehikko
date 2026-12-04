@@ -88,6 +88,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   set_space_orchestration: { kind: 'allowed', acts: true },
   watch: { kind: 'allowed', acts: true },
   read_orchestration: { kind: 'allowed', acts: false },
+  /* Its own project only (the conversation's place): a proposal the person answers; it turns nothing on. */
+  propose_orchestration: { kind: 'allowed', acts: true },
 }
 
 /** Whether an argument names a project other than this one: by `project`, or by a kehikko of another project. */

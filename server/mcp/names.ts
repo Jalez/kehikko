@@ -44,5 +44,6 @@ export const TOOL_NAMES = [
   'set_space_orchestration',
   'watch',
   'read_orchestration',
+  'propose_orchestration',
 ] as const
 export type ToolName = (typeof TOOL_NAMES)[number]

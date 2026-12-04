@@ -332,6 +332,7 @@ describe('the host’s server, running', () => {
         'press_item',
         'propose_adoption',
         'propose_clearing',
+        'propose_orchestration',
         'read_canvas',
         'read_inbox',
         'read_logs',

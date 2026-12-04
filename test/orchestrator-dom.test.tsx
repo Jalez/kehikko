@@ -9,7 +9,7 @@ import type { OrchestratorView } from '../src/shared/orchestrator.ts'
  * (none for an answer), Stop and Resume.
  */
 const inChild = process.env.ORCHESTRATOR_DOM === '1'
-const DOM_TESTS = 7
+const DOM_TESTS = 8
 
 function viewOf(over: Partial<OrchestratorView> = {}): OrchestratorView {
   return {
@@ -35,6 +35,7 @@ function viewOf(over: Partial<OrchestratorView> = {}): OrchestratorView {
       { ids: ['auth', 'login'], names: ['Auth', 'Login'] },
     ],
     never: false,
+    orchestrating: [{ ids: ['auth'], names: ['Auth'], by: 'orchestrator' }],
     ...over,
   }
 }
@@ -104,9 +105,26 @@ if (!inChild) {
           stop: async () => ({ ok: true as const, view }),
           resume: async () => ({ ok: true as const, view }),
           takeBack: async () => ({ ok: true as const, view }),
+          orchestrating: async (_p: number, space: readonly string[], on: boolean) => {
+            saved.push({ orchestrating: space.join('/'), on })
+            return { ok: true as const, view }
+          },
         },
       }
     }
+
+    test('Settings: each top-level space has the person’s switch for its own orchestrating, and a press is sent (host E)', async () => {
+      const { door, saved } = settingsDoor(viewOf())
+      mount(<ProjectOrchestrator project={PROJECT} mapOn door={door} />)
+      await settle()
+      expect([...document.querySelectorAll('[data-orchestrating-space]')].map((one) => one.getAttribute('data-orchestrating-space'))).toEqual(['orch', 'auth'])
+      expect($('[data-orchestrating-space="auth"] [role="switch"]')?.getAttribute('aria-checked')).toBe('true')
+      expect($('[data-orchestrating-space="auth"]')?.textContent).toContain('Turned on by the orchestrator')
+      expect($('[data-orchestrating-space="orch"] [role="switch"]')?.getAttribute('aria-checked')).toBe('false')
+      click($('[data-orchestrating-space="auth"] [role="switch"]')!)
+      await settle()
+      expect(saved).toEqual([{ orchestrating: 'auth', on: false }])
+    })
 
     test('Settings: nothing to choose while Map and flows is off', async () => {
       const { door } = settingsDoor(viewOf())
