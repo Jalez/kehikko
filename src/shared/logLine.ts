@@ -39,7 +39,9 @@ const PATTERNS: ReadonlyArray<[RegExp, string]> = [
   /* `Bearer abc…`, `Basic abc…`, `token abc…` — a scheme and its credential. */
   [/\b(Bearer|Basic|Digest|token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, `$1 ${REDACTED}`],
   /* `name=value`, `name: value`, `"name": "value"` for a name that holds a secret. */
-  [new RegExp(`\\b(${SECRET_NAMES})(\\s*[=:]\\s*"?|"\\s*:\\s*")([^\\s&"',;)}\\]]+)`, 'gi'), `$1$2${REDACTED}`],
+  /* Not over a value that is already `[redacted]`, so scrubbing twice is scrubbing once (what a
+     check before sending relies on: text that scrubbing would still change holds a secret). */
+  [new RegExp(`\\b(${SECRET_NAMES})(\\s*[=:]\\s*"?|"\\s*:\\s*")(?!\\[redacted\\])([^\\s&"',;)}\\]]+)`, 'gi'), `$1$2${REDACTED}`],
   /* The user part of a URL: `https://user:secret@host`. */
   [/([a-z][a-z0-9+.-]*:\/\/)[^/\s:@]+:[^/\s@]+@/gi, `$1${REDACTED}@`],
   /* A JSON web token. */

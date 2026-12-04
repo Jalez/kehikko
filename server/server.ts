@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /* First: the host's own log captures everything after it (`hostLogStart.ts`). */
-import { homedir } from 'node:os'
+import { homedir, release as osRelease } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited } from './projects/spaces.ts'
 import { setSpaceChanges } from './projects/spaceChanges.ts'
@@ -184,7 +184,9 @@ import { githubGateway } from './git/github.ts'
 import { anonymousBudget, budgetRows, githubAccount, pressed, pressedRequest } from './git/githubAccount.ts'
 import { PageLog } from './base/pageLog.ts'
 import { logsDir } from './base/machineDirs.ts'
-import { because, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, trafficDoor, TrafficRecord, type ReceivedFrom } from './base/traffic.ts'
+import { because, fromThePage, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, trafficDoor, TrafficRecord, type ReceivedFrom } from './base/traffic.ts'
+import { readLogs } from './base/readLogs.ts'
+import { HOST_LINES, type DiagnosticFacts } from './git/feedbackDiagnostics.ts'
 import { parsePs, programsUnder, runQuiet } from './base/processTable.ts'
 import { exeName, PeerLookup, type Found, type Root } from './base/callers.ts'
 import { ListenerTable, ProcessSampler } from './base/trafficProcesses.ts'
@@ -815,6 +817,10 @@ const feedback = feedbackDesk({
   /* Where an installed module came from: its list entry, never its folder (a bundle has no git). */
   listed: (id) => (id === 'host' ? null : entryOf(id)),
   installed: (dir) => isInstalled(dir),
+  /* The diagnostics a person may add, shown to them first (`feedbackDiagnostics.ts`). */
+  diagnose: (id) => feedbackFacts(id),
+  scrubbing: () => ({ home: homedir(), projects: listProjects(db).map((project) => ({ name: project.name, path: project.path })) }),
+  fromPage: (request) => fromThePage(request, OWN.origins),
   version: async (id) => {
     if (id === 'host') return HOST_VERSION
     const registration = registered.get(id)
@@ -822,6 +828,41 @@ const feedback = feedbackDesk({
     return (await look(registration)).module?.version ?? null
   },
 })
+
+/** This computer's macOS version, asked once (`sw_vers`); the platform and kernel where that cannot say. */
+let systemSaid: Promise<string> | null = null
+function systemVersion(): Promise<string> {
+  systemSaid ??= spawnRunner(['sw_vers', '-productVersion'], { timeout: 3_000 })
+    .then((ran) => (ran.code === 0 && ran.out ? `macOS ${ran.out} (${process.arch})` : `${process.platform} ${osRelease()} (${process.arch})`))
+    .catch(() => `${process.platform} ${osRelease()} (${process.arch})`)
+  return systemSaid
+}
+
+/**
+ * What the diagnostics a person may add to feedback on a module say, unscrubbed (`feedbackDiagnostics.ts`
+ * scrubs every line): versions, the module's state here, and the log lines that name it. Null for an id
+ * that is not registered.
+ */
+async function feedbackFacts(id: string): Promise<DiagnosticFacts | null> {
+  const registration = registered.get(id) ?? (await readRegistrations()).registrations.find((r) => r.id === id)
+  if (!registration) return null
+  const module = await look(registration).then((seen) => seen.module ?? null).catch(() => null)
+  const host = readLogs({ which: 'host', grep: id, lines: HOST_LINES })
+  const page = readLogs({ which: 'page', grep: id, lines: 100 })
+  return {
+    app: process.env.KEHIKKO_APP_VERSION ?? null,
+    host: HOST_VERSION,
+    hostProtocol: PACKAGE_VERSION,
+    module: { id, version: module?.version ?? null, protocol: module?.declares.protocol ?? null },
+    os: await systemVersion(),
+    state: lastPresences.get(id)?.line ?? null,
+    restarts: states.exitRestarts.recent(id),
+    lastError: failures.get(id)?.line ?? null,
+    hostLog: host.ok ? host.lines : [],
+    /* The page's warnings and errors that name this module: what its frame reported. */
+    frameLog: page.ok ? page.lines.filter((line) => /\b(WARN|ERROR)\b/.test(line)) : [],
+  }
+}
 
 /* The official module list as it stands now: the one this host was built with,
    under the one published on this repository's `main`. Asked for here, once,
