@@ -5,7 +5,7 @@ import { browserTest } from './browser-gate.ts'
 
 /*
  * The Spaces Map drawn for real: the bar's Map button, every space folded, a press unfolding one, Esc and M, the
- * space picker's map icon, and Map and flows turned off and on (`dev/spaces-map.drive.mjs`, on a scratch host). On
+ * space picker's map icon, the side panel beside the map, and Map and flows turned off and on (`dev/spaces-map.drive.mjs`, on a scratch host). On
  * bee only (`dev/bee-browser-tests.sh`).
  */
 browserTest('the Spaces Map opens folded, unfolds, closes on Esc, opens on M, and goes with Map and flows off', () => {

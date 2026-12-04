@@ -1,4 +1,5 @@
 import type { MapRead } from '../shared/map.ts'
+import type { AgentView } from './sessionPanel.ts'
 
 /**
  * The page's side of the Spaces Map (protocol 2.121.0, `server/projects/mapRoutes.ts`): read a project's map, its
@@ -12,6 +13,22 @@ export async function fetchMap(project: number, unfold: readonly string[]): Prom
     if (!response.ok) return null
     const got = (await response.json()) as { ok?: unknown; map?: unknown }
     return got.ok === true && got.map && typeof got.map === 'object' ? (got.map as MapRead) : null
+  } catch {
+    return null
+  }
+}
+
+/** The agent modules whose view the Map's side panel can frame (`GET /host/map/views`); null when not read. */
+export async function fetchMapViews(): Promise<AgentView[] | null> {
+  try {
+    const response = await fetch('/host/map/views')
+    if (!response.ok) return null
+    const got = (await response.json()) as { ok?: unknown; views?: unknown }
+    if (got.ok !== true || !Array.isArray(got.views)) return null
+    return got.views.filter(
+      (one): one is AgentView =>
+        typeof one === 'object' && one !== null && typeof one.module === 'string' && typeof one.name === 'string' && typeof one.view === 'string' && typeof one.current === 'boolean',
+    )
   } catch {
     return null
   }

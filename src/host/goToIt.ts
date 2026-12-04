@@ -2,6 +2,7 @@ import { LANDED_WAIT_MS, type Landing as Landed } from 'kehikot-module-protocol'
 
 import { conversationOf, threadOf, type Entry } from '../shared/inbox.ts'
 import { isHostEntry } from '../shared/hostIds.ts'
+import { compareVersions } from '../shared/worksWith.ts'
 import type { Landing } from './presses.ts'
 
 /**
@@ -38,6 +39,21 @@ export function goToken(random: (bytes: Uint8Array) => Uint8Array = (bytes) => c
   return out
 }
 
+/** The protocol that brought `kehikot.landed`: a page built on it answers a go, so its silence is not an answer. */
+export const LANDING_PROTOCOL = '2.120.0'
+
+/**
+ * How long the host waits for `kehikot.landed` from a page that speaks it (`LANDING_PROTOCOL` or newer), in ms. Longer
+ * than the most a page waits for its conversation to come on screen before it says `none` — the agent kit's
+ * `LAND_WITHIN_MS`, 4 s — with a second for the reply to arrive: a page that lands at 3.9 s is heard. The protocol's
+ * `LANDED_WAIT_MS` (1.5 s) is shorter than that wait; it is kept only for a page before 2.120.0, which cannot answer.
+ */
+export const SPOKEN_LANDING_WAIT_MS = 5000
+
+/** Whether a module's build speaks the landing (its protocol package `LANDING_PROTOCOL` or newer). Unknown is older. */
+export const speaksLanding = (protocol: string | null | undefined): boolean =>
+  typeof protocol === 'string' && /^\d+\.\d+\.\d+/.test(protocol) && compareVersions(protocol, LANDING_PROTOCOL) >= 0
+
 /** What became of one Go to it: where the page landed (or `silent`: it said nothing in time), and whether its entries were cleared. */
 export interface GoneTo {
   landed: Landed | 'silent'
@@ -47,9 +63,13 @@ export interface GoneTo {
 
 /**
  * One press of Go to it, waiting for its page. `landing` is handed to the frame (`Presses.opened`);
- * `settle` runs once: on the page's reply, or after `LANDED_WAIT_MS` with none (a module before 2.120.0,
- * which opened the conversation and says nothing). `clear` is called with what was captured when the page
- * landed on the question or in the conversation, or said nothing; never after `none`.
+ * `settle` runs once: on the page's reply, or when the wait is over with none. `clear` is called with what
+ * was captured when the page landed on the question or in the conversation; never after `none`.
+ *
+ * Silence depends on the page (`speaks`): one before 2.120.0 cannot answer, so after `LANDED_WAIT_MS` it is
+ * taken as having opened the conversation and its entries are cleared. One that speaks the landing is waited
+ * for `SPOKEN_LANDING_WAIT_MS`, and saying nothing in that time clears NOTHING — the person may not have seen
+ * the question.
  */
 export function waitForLanding(
   keys: readonly Captured[],
@@ -60,17 +80,18 @@ export function waitForLanding(
     cancel: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
   },
   token: string = goToken(),
+  speaks = false,
 ): Landing & { cancel(): void } {
   let settled = false
   const settle = (landed: Landed | 'silent', why: string) => {
     if (settled) return
     settled = true
     timers.cancel(timer)
-    const clears = landed !== 'none' && keys.length > 0
+    const clears = landed !== 'none' && !(landed === 'silent' && speaks) && keys.length > 0
     if (clears) clear(keys)
     done({ landed, why, cleared: clears })
   }
-  const timer = timers.set(() => settle('silent', ''), LANDED_WAIT_MS)
+  const timer = timers.set(() => settle('silent', ''), speaks ? SPOKEN_LANDING_WAIT_MS : LANDED_WAIT_MS)
   return {
     go: token,
     heard: (landed, why) => settle(landed, why),
