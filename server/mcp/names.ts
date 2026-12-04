@@ -24,6 +24,8 @@ export const TOOL_NAMES = [
   'propose_adoption',
   'open_address',
   'read_inbox',
+  'close_my_items',
+  'propose_clearing',
   'my_place',
   'set_my_place',
   'storage',
@@ -36,5 +38,7 @@ export const TOOL_NAMES = [
   'post_notice',
   'end_notice',
   'read_notices',
+  'read_map',
+  'link_spaces',
 ] as const
 export type ToolName = (typeof TOOL_NAMES)[number]

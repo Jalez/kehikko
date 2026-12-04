@@ -14,6 +14,7 @@ import type { Here, Looking, Unrecorded } from '../messages/doorPlaces.ts'
 import type { AgentReloads } from '../modules/agentReloads.ts'
 import type { Came } from '../page/headers.ts'
 import type { Inbox } from '../inbox/inbox.ts'
+import type { ClearingDesk } from '../inbox/clearing.ts'
 import type { WhichKehikko } from '../page/open.ts'
 import type { Pinned, VersionListing } from '../modules/pins.ts'
 import type { Project } from '../projects/projects.ts'
@@ -196,6 +197,13 @@ export interface Door {
    * between calls, so nothing is paced.
    */
   jumps?: Map<number, number>
+  /**
+   * When each conversation (`session:<id>`) and each project (`project:<id>`) last changed links between spaces,
+   * for `link_spaces`' caps (`server/mcp/tools/map.ts`). Made once at start (`doorPaces`). Absent: nothing is capped.
+   */
+  links?: Map<string, number[]>
+  /** A project's links between spaces changed: every page showing its Map reads it again (`wake.ts`, `mapChanged`). */
+  mapChanged?(project: number): void
   /** One line for the host log. Absent: `console.info`. */
   log?(line: string): void
   /** Say that a project's Inbox is not what the pages last read: `offer_jump` filed an offer there. */
@@ -214,10 +222,13 @@ export interface Door {
    */
   inbox?: Inbox
   /**
+   * An agent clearing Inbox items (`server/inbox/clearing.ts`): `close_my_items` closes only what its own
+   * conversation raised, `propose_clearing` only files a proposal for the person. Absent: the tools say so.
+   */
+  clearing?: Pick<ClearingDesk, 'close' | 'propose'>
+  /**
    * An agent's proposal for adopting a tracker item no epic names (`propose_adoption`, protocol 2.88.0):
    * it fills the person's dialog and adopts nothing (`adoption.ts`). Absent: the tool says so.
-   */
-  /**
    * `from`: the calling conversation as the host resolved it from its place token (`Placed.here`: the module
    * that keeps its record, and its conversation id) — never a name the caller sends. Null when it cannot tell.
    */

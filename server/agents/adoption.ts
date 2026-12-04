@@ -827,7 +827,9 @@ export class Adoption {
   /** A run's conversation as the single-item dialog follows it (`AdoptTask`). */
   #taskOf(run: RunRecord): AdoptTask {
     const phase = run.phase === 'working' ? 'started' : run.phase === 'starting' ? 'starting' : 'failed'
-    return { module: run.agent.module, name: run.agent.name, phase, view: run.view, why: run.why, where: run.where }
+    /* The conversation's own id once reported, else what `start` answered: what its Inbox items name, for the landing. */
+    const session = run.conversation ?? run.session
+    return { module: run.agent.module, name: run.agent.name, phase, view: run.view, why: run.why, where: run.where, ...(session ? { session } : {}) }
   }
 
   /** What the page is told of a run: the record, the spaces in words, and what it asks of the person now. */

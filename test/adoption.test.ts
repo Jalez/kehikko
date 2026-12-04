@@ -333,7 +333,7 @@ describe('adopting, bringing along, Undo and untrack', () => {
   test('the agent is started in one call: a new session with a short prompt naming the item and the tools, no finder asked', async () => {
     const f = fakes([{ session: 's1', title: 'Fix login', match: 'created', reason: 'created !4721', lastActive: 5 }], { agent: true })
     const got = await make(f).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')
-    expect(got).toEqual({ module: 'kehikot.agent', name: 'Agent', phase: 'started', view: '/app?session=task-1', why: '', where: null })
+    expect(got).toEqual({ module: 'kehikot.agent', name: 'Agent', phase: 'started', view: '/app?session=task-1', why: '', where: null, session: 'task-1' })
     expect(f.calls.map((one) => one.path)).toEqual(['/api/tasks'])
     const start = f.calls[0]!
     expect(start.headers[SERVICE_CALLER_HEADER]).toBe(HOST_CALLER)
@@ -478,7 +478,7 @@ describe('adopting, bringing along, Undo and untrack', () => {
         new URL('http://127.0.0.1/host/inbox/task'),
       )
       expect(performance.now() - t0).toBeLessThan(500)
-      expect(await answer!.json()).toEqual({ ok: true, result: { module: 'kehikot.agent', name: 'Agent', phase: 'started', view: '/app?session=task-1', why: '', where: null } })
+      expect(await answer!.json()).toEqual({ ok: true, result: { module: 'kehikot.agent', name: 'Agent', phase: 'started', view: '/app?session=task-1', why: '', where: null, session: 'task-1' } })
       expect(f.calls.map((one) => one.path)).toEqual(['/api/tasks'])
     }, 3000)
 

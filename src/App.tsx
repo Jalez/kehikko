@@ -42,6 +42,10 @@ import { fetchCanvases, answerPress, type AddressOrder, type FrameOrder, type Pr
 import { JumpMark } from './canvas/JumpMark.tsx'
 import { ArrangeMark } from './canvas/ArrangeMark.tsx'
 import { usePinnedPlaces } from './canvas/usePinnedPlaces.ts'
+import { useSpacesMap } from './canvas/useSpacesMap.tsx'
+import type { MapPanelInputs } from './canvas/SessionPanel.tsx'
+import { postWent } from './host/inboxClient.ts'
+import type { Entry } from './shared/inbox.ts'
 import { targetOf } from './shared/pinnedPlaces.ts'
 import { MISSED_NEWS_MS, oneAfterAnother, stillMoving } from './host/looks.ts'
 import { canBeAsked } from './host/find.ts'
@@ -232,6 +236,38 @@ function showLanded(modules: readonly string[]): void {
     }
   }
   window.requestAnimationFrame(find)
+}
+
+/** Go to it into the Spaces Map: only for the open project's entries (`useSpacesMap.goTo`). */
+function mapGoFor(projectId: number | null, goTo: (entry: Entry) => boolean): (entry: Entry, inProject: number) => boolean {
+  return (entry, inProject) => inProject === projectId && goTo(entry)
+}
+
+/** What the Spaces Map's side panel draws from (`MapPanelInputs`): the record, the frames' context, and going to a place, the map closed first. */
+function mapPanelInputs(the: {
+  entries: readonly Entry[]
+  registry: MapPanelInputs['registry']
+  theme: MapPanelInputs['theme']
+  context: MapPanelInputs['context']
+  canvas: MapPanelInputs['canvas']
+  here: readonly { key?: string; name: string }[]
+  projectId: number | null
+  close(): void
+  goToEntry(entry: Entry, project?: number | null, how?: { place?: boolean }): void
+}): MapPanelInputs {
+  return {
+    entries: the.entries,
+    registry: the.registry,
+    theme: the.theme,
+    context: the.context,
+    canvas: the.canvas,
+    kehikkoName: (key) => the.here.find((one) => one.key === key)?.name ?? null,
+    went: (inProject, keys) => void postWent(inProject, keys),
+    openPlace: (entry) => {
+      the.close()
+      the.goToEntry(entry, the.projectId, { place: true })
+    },
+  }
 }
 
 export function App() {
@@ -2192,6 +2228,11 @@ export function App() {
    * is gone to by `goPlace`, the one path the person's pickers, an agent's
    * jump and Go back share — into another project with the calm switch.
    */
+  /* The Spaces Map (protocol 2.121.0): the bar's button, M, the picker's map icons, and the map. `useSpacesMap.tsx`. */
+  const spacesMap = useSpacesMap(project)
+  /* Inbox Go to it on a module's question opens the Map on its node, framing that session, when it can (`goTo`). */
+  const mapGoRef = useRef<((entry: Entry, inProject: number) => boolean) | null>(null)
+  mapGoRef.current = mapGoFor(projectId, spacesMap.goTo)
   const pinned = usePinnedPlaces({
     here: targetOf(placeNow),
     go: (place) => {
@@ -2407,6 +2448,7 @@ export function App() {
     activityRef,
     inboxWokeRef,
     legacyNoticeRef,
+    mapGoRef,
   })
   /* An item in another project, carried on there (`useInboxArrival`). */
   useInboxArrival(goElsewhere, projectId, held, placeGo.go)
@@ -2428,7 +2470,7 @@ export function App() {
   }, [projectId, held])
   /* "Next that needs me", the bar's count, "Messages to agents" and the Inbox a module's page is
      answered: see `useInboxWiring` in `app/useInboxWiring.ts`. */
-  const { spaceActivity, inboxCount, messagesMuted, muteMessages, adopting, setAdopting, adoptionNews, goToAsking } = useInboxWiring({
+  const { spaceActivity, inboxCount, messagesMuted, muteMessages, adopting, setAdopting, adoptionNews } = useInboxWiring({
     inbox,
     registry,
     open,
@@ -2708,7 +2750,9 @@ export function App() {
           onEdit: project && !project.missing ? onEditSpaces : null,
           activity: spaceActivity,
           readCheckouts: fetchCheckouts,
+          onMap: spacesMap.pickerOnMap,
         }}
+        map={spacesMap.bar}
         /* The host's own door. The id the server answers for it comes from
            the sweep — `registry.host.id` — so the page never spells the host's
            name itself; see `hostDoor` in `server/agents/register.ts`. */
@@ -2751,6 +2795,8 @@ export function App() {
        * `dev/viewport.mjs` scrolls the canvas to the middle of its travel and
        * asserts every page is within zero pixels of its container's body.
        */}
+      {/* The Spaces Map over the canvas, while it is open (protocol 2.121.0). */}
+      {spacesMap.render(mapPanelInputs({ entries: inbox.open, registry, theme, context, canvas: controls, here, projectId, close: spacesMap.close, goToEntry }))}
       <main ref={surface} className="relative min-h-0 flex-1 overflow-auto">
         {/* A project whose folder is gone opens on the sentence, not on a canvas
             whose modules would be pointed at a path that is not there. */}
@@ -2945,6 +2991,7 @@ export function App() {
         news={adoptionNews}
         registry={registry}
         theme={theme}
+        framing={{ context, canvas: controls, entries: inbox.open, went: (inProject, keys) => void postWent(inProject, keys) }}
         onPlacements={(placements) => change({ placements })}
         onShown={(module) => {
           showLanded([module])
@@ -2952,7 +2999,6 @@ export function App() {
         }}
         onClose={() => setAdopting(null)}
         onOpenRun={(run) => setAdopting(openingRun(run))}
-        onAnswer={goToAsking}
       />
       {/* A module asks to have an agent started: the host's own question, every time. See `canvas/StartDialog.tsx`. */}
       <Starting

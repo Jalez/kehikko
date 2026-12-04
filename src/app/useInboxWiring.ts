@@ -7,8 +7,7 @@ import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
 import { fetchAdoption, fetchAfters, forgetAdoptions, onAdoptionsForgotten, postAdopt, postUntrack, undoLast } from '@/host/adoptClient.ts'
 import { adoptWithStep } from '@/shared/adoption.ts'
-import { adoptingAll, askingEntry, goneToAsking, type Adopting_ } from './Adopting.tsx'
-import type { AdoptRunView } from '@/shared/adoptRuns.ts'
+import { adoptingAll, type Adopting_ } from './Adopting.tsx'
 import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
 import { onMac, openSettings } from '@/host/openSettings.ts'
 import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
@@ -17,9 +16,10 @@ import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type LastN
 import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
 import { fetchLink, fetchLog, postWent } from '@/host/inboxClient.ts'
-import { captured, focusWhenReleased, goesToConversation, waitForLanding } from '@/host/goToIt.ts'
+import { captured, focusWhenReleased, goesToConversation, speaksLanding, waitForLanding } from '@/host/goToIt.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
 import { fetchNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
+import { clearingDoor } from '@/host/clearingClient.ts'
 import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClient.ts'
 import { openModuleList } from '@/host/moduleList.ts'
 import { onNextEvent } from '@/host/nextEvent.ts'
@@ -68,11 +68,13 @@ function entriesIn(inbox: { open: readonly Entry[]; others: readonly { project: 
   return inbox.others.find((one) => one.project.id === project)?.entries ?? []
 }
 
-function tellArrived(presses: Presses, entry: Entry, entries: readonly Entry[], project: number): () => void {
+function tellArrived(presses: Presses, entry: Entry, entries: readonly Entry[], project: number, registry: RegistryView | null): () => void {
   if (!goesToConversation(entry)) return () => void presses.opened(entry.module, entry.id)
   const keys = captured(entries, entry)
+  /* A page that speaks the landing is waited for longer, and its silence clears nothing (`waitForLanding`). */
+  const speaks = speaksLanding(registry?.presences.find((one) => one.id === entry.module)?.module?.build?.protocol)
   return () => {
-    const landing = waitForLanding(keys, (went) => void postWent(project, went))
+    const landing = waitForLanding(keys, (went) => void postWent(project, went), undefined, undefined, undefined, speaks)
     if (!presses.opened(entry.module, entry.id, landing)) {
       landing.cancel()
       return
@@ -104,12 +106,39 @@ export interface InboxRecordInputs {
   takeOfferRef: { readonly current: (entry: Entry, project: number, from?: Origin | null) => void }
   /** Where the person is as a go begins, and the Go back mark it leaves (`useProjectSwitch`). */
   origin: () => Origin | null
+  /**
+   * Go to it on a module's question into the Spaces Map (protocol 2.121.0, `useSpacesMap.goTo`): true when the map
+   * opened on its node with the panel framing that session, and nothing else is done; false, the place is gone to.
+   */
+  mapGoRef?: { readonly current: ((entry: Entry, project: number) => boolean) | null }
   leaveMark: (from: Origin, note: string | null, taken: () => void) => void
   kehikkoRef: { readonly current: { key?: string } | null }
   /* Assigned here: what reaches the record from a module, the stream, and a legacy notice. */
   activityRef: MutableRefObject<NonNullable<CanvasControls['activity']>>
   inboxWokeRef: MutableRefObject<((project: number, rev: number | null) => void) | null>
   legacyNoticeRef: MutableRefObject<(from: string, payload: unknown) => void>
+}
+
+/** An entry about no place on a canvas, opened where it belongs: true when it was one. */
+function openedNoPlace(entry: Entry): boolean {
+  /* The agent sync's lines have no place on a canvas: they are about Settings. */
+  if (entry.module === SETTINGS_INBOX_MODULE) {
+    openSettings()
+    return true
+  }
+  /* A mention in What's new has no place either: it opens What's new at that release. */
+  if (entry.module === MENTIONS_MODULE) {
+    const at = parseMentionId(entry.id)
+    openWhatsNew(at ?? undefined)
+    return true
+  }
+  return false
+}
+
+/** Whether Go to it on an entry opened the Spaces Map on it instead (`mapGoRef`); never when the place itself was asked for. */
+function intoTheMap(entry: Entry, project: number, how: { place?: boolean }, mapGoRef: InboxRecordInputs['mapGoRef']): boolean {
+  if (how.place || !goesToConversation(entry)) return false
+  return mapGoRef?.current?.(entry, project) === true
 }
 
 /** Going to what a conversation had started: its agent's container at its place, told which conversation. */
@@ -148,6 +177,7 @@ export function useInboxRecord({
   activityRef,
   inboxWokeRef,
   legacyNoticeRef,
+  mapGoRef,
 }: InboxRecordInputs) {
   /*
    * What the modules say they are doing (`activity.set`) and the lines they
@@ -261,7 +291,7 @@ export function useInboxRecord({
        there to hear it: after the place's context has gone out, on the kehikko now shown —
        `flashContainer`'s timing. A page still loading is told when it answers. */
     arrived: (entry, later, project) => {
-      const tell = tellArrived(presses, entry, entriesIn(inbox, project, projectId), project)
+      const tell = tellArrived(presses, entry, entriesIn(inbox, project, projectId), project, registry)
       if (later) window.setTimeout(() => whenShownRef.current(tell), 300)
       else tell()
     },
@@ -286,7 +316,7 @@ export function useInboxRecord({
     },
   })
   const goToEntry = useCallback(
-    (entry: Entry, project: number | null = projectId) => {
+    (entry: Entry, project: number | null = projectId, how: { place?: boolean } = {}) => {
       if (project === null) return
       /* A go pressed while another is on its way to its project takes its place: the person is back
          from both where the first began, which is the last place they stood. */
@@ -301,17 +331,7 @@ export function useInboxRecord({
       }
       if (entry.state === 'done') inbox.see([entry], project)
       setInboxOpen(false)
-      /* The agent sync's lines have no place on a canvas: they are about Settings. */
-      if (entry.module === SETTINGS_INBOX_MODULE) {
-        openSettings()
-        return
-      }
-      /* A mention in What's new has no place either: it opens What's new at that release. */
-      if (entry.module === MENTIONS_MODULE) {
-        const at = parseMentionId(entry.id)
-        openWhatsNew(at ?? undefined)
-        return
-      }
+      if (openedNoPlace(entry)) return
       /* What a conversation had started: its agent's container at its place, told which conversation. */
       if (entry.module === STARTS_MODULE) {
         goFrom.current = from
@@ -320,6 +340,9 @@ export function useInboxRecord({
       }
       /* A notice proposed to be kept is about no place: Keep and Decline are where it is drawn. */
       if (entry.module === NOTICES_MODULE) return
+      /* A module's question whose module has a view: the Map, on its node, framing that conversation (unless the
+         person asked for the place itself — the panel's Open kehikko). */
+      if (intoTheMap(entry, project, how, mapGoRef)) return
       goFrom.current = from
       placeGo.go(entry, project)
     },
@@ -373,7 +396,7 @@ export interface InboxWiringInputs {
   flashContainer: (module: string, later: boolean) => void
   inboxOpen: boolean
   setInboxOpen: Dispatch<SetStateAction<boolean>>
-  goToEntry: (entry: Entry, project?: number | null) => void
+  goToEntry: (entry: Entry, project?: number | null, how?: { place?: boolean }) => void
   setTrouble: Dispatch<SetStateAction<string | null>>
   onPlaceRef: { readonly current: (id: string) => void }
   /* Assigned here: the Inbox answered to a module's page. */
@@ -696,6 +719,8 @@ export function useInboxWiring({
       reply: (params, inProject) => postNoticeReply(inProject ?? projectId ?? 0, params),
       use: (params) => postNoticeUse(params),
     },
+    /* The person's Undo of what an agent closed or a proposal cleared (`clearing.ts`). */
+    clearing: clearingDoor(projectId),
     adopting: {
       afters: (inProject) => (inProject === undefined || inProject === projectId ? afters : (aftersElsewhere[inProject] ?? new Map())),
       /* The kehikko the person is on names the agent that would do the task: in this project only. */
@@ -728,8 +753,5 @@ export function useInboxWiring({
     return answerInbox(method, params, pressed, door, told)
   }
 
-  /** A card's Open while its conversation asks the person: the Inbox's own Go to it for that item, landing at the question. */
-  const goToAsking = (run: AdoptRunView): boolean => goneToAsking(askingEntry(entriesIn(inbox, run.project, projectId), run), run.project, goToEntry)
-
-  return { spaceActivity, inboxCount, messagesMuted, muteMessages, adopting, setAdopting, adoptionNews, goToAsking }
+  return { spaceActivity, inboxCount, messagesMuted, muteMessages, adopting, setAdopting, adoptionNews }
 }

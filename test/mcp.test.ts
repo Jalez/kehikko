@@ -106,9 +106,13 @@ describe('the door says what it is and what it offers', () => {
        because the person asked for it: marked with Undo, which restores the
        arrangement before — see `test/arrange.test.ts`. Removing stays absent. And one
        edits the tree of spaces through the writer the space picker uses, the
-       parts' writer one level up and down — see `test/spaces.test.ts`. */
+       parts' writer one level up and down — see `test/spaces.test.ts`. And one
+       reads the Spaces Map and one links two spaces, every agent link marked
+       with Take back, a person's link never removed by an agent — see
+       `test/space-links-store.test.ts`. */
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       'arrange_modules',
+      'close_my_items',
       'create_epic',
       'create_kehikko',
       'edit_space',
@@ -116,6 +120,7 @@ describe('the door says what it is and what it offers', () => {
       'fold_modules',
       'jump',
       'kehikko_skills',
+      'link_spaces',
       'mark_disposition',
       'module_settings',
       'module_versions',
@@ -127,9 +132,11 @@ describe('the door says what it is and what it offers', () => {
       'post_notice',
       'press_item',
       'propose_adoption',
+      'propose_clearing',
       'read_canvas',
       'read_inbox',
       'read_logs',
+      'read_map',
       'read_messages',
       'read_notices',
       'read_tracker',

@@ -107,6 +107,8 @@ const taskOf = (run: AdoptRunView): AdoptTask => ({
   view: run.view,
   why: run.why,
   where: run.where,
+  /* The id its items name (its own once reported, the last of `sessions`): where the framed view lands on a question. */
+  ...(run.sessions?.length ? { session: run.sessions[run.sessions.length - 1]! } : {}),
 })
 
 /** The agent's line: who has the items, where, and what it asks of the person now. */

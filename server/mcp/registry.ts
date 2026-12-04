@@ -1,6 +1,8 @@
 import { listing, type Tool, type ToolSchema } from './tool.ts'
 import { arrangeModules } from './tools/arrangeModules.ts'
+import { closeMyItems, proposeClearing } from './tools/clearing.ts'
 import { createKehikko } from './tools/createKehikko.ts'
+import { linkSpacesTool, readMapTool } from './tools/map.ts'
 import { createEpicTool, editSpace, setParts } from './tools/editSpace.ts'
 import { foldModules } from './tools/foldModules.ts'
 import { jump, offerJump } from './tools/jump.ts'
@@ -39,6 +41,9 @@ const REGISTERED: readonly Tool[] = [
   kehikkoSkills,
   readCanvas,
   readInbox,
+  /* An agent clearing Inbox items: its own conversation's, or a proposal for the person. `clearing.ts`. */
+  closeMyItems,
+  proposeClearing,
   pressItem,
   reloadContainer,
   jump,
@@ -48,6 +53,9 @@ const REGISTERED: readonly Tool[] = [
   placeModules,
   createKehikko,
   editSpace,
+  /* The Spaces Map (protocol 2.121.0): read it, and link two spaces. `tools/map.ts`. */
+  readMapTool,
+  linkSpacesTool,
   createEpicTool,
   setParts,
   markDisposition,

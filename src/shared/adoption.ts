@@ -239,6 +239,8 @@ export interface AdoptTask {
   view: string | null
   why: string
   where: string | null
+  /** The conversation's own id, once it runs (protocol 2.121.0): what its framed view lands on when it waits for the person. */
+  session?: string
 }
 
 /** What the page reads of an item's adoption beyond what a module is told (`inboxAdoptionResult`, which strips these). */

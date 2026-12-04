@@ -1,6 +1,7 @@
 import type { FramedModule } from './discover.ts'
 import { ghTrouble, githubRepo, type Runner } from '../git/feedback.ts'
 import { officialOf, type Official } from './official.ts'
+import { idOf } from '../../src/shared/whatsNew.ts'
 
 /**
  * Proposing a registered module for the official list.
@@ -8,8 +9,10 @@ import { officialOf, type Official } from './official.ts'
  * ## What a proposal is
  *
  * An issue in the host's own repository, filled in from what the running
- * module says about itself and from its checkout's remote, so the proposer
- * retypes nothing. Accepting one is a person adding an entry to
+ * module says about itself and from where it lives — the person's own list
+ * entry for a copy installed from it (a release bundle is no git checkout),
+ * else a developer's own checkout's remote — so the proposer retypes nothing.
+ * An installed copy on no list is never asked for its folder's remote. Accepting one is a person adding an entry to
  * `modules.json`; nothing here adds it, and nothing about a proposal changes
  * the module on the proposer's machine.
  *
@@ -39,6 +42,10 @@ export interface Deps {
   manifest(id: string): Promise<FramedModule | null>
   /** What the host calls it when it is not answering. */
   remembered(id: string): { name: string; summary: string; tags: string[] } | null
+  /** Its entry on the person's own list ("My modules"), where it was installed from; `host` absent is GitHub. */
+  mine?(id: string): { repo: string; host?: string } | null
+  /** Whether a directory is a copy this host installed (under the installs directory), not somebody's checkout. */
+  installed?(dir: string): boolean
 }
 
 export interface Proposal {
@@ -111,8 +118,21 @@ export function composeProposal(facts: {
 }
 
 export function proposalDesk(deps: Deps) {
-  async function propose(id: string): Promise<Outcome> {
-    const registration = await deps.registration(id)
+  /**
+   * The repository a registered module is in, as `feedback.ts` finds it: the person's own list
+   * entry for a copy installed from it (a bundle is no git checkout), a developer's own checkout's
+   * origin, and never an installed copy's folder.
+   */
+  async function repoOf(registration: { id: string; dir: string }): Promise<string | null | 'unlisted'> {
+    const entry = deps.mine?.(registration.id) ?? null
+    if (entry) return (entry.host ?? 'github.com') === 'github.com' ? entry.repo : null
+    if (deps.installed?.(registration.dir)) return 'unlisted'
+    const remote = await deps.run(['git', '-C', registration.dir, 'remote', 'get-url', 'origin'])
+    return remote.code === 0 && remote.out ? githubRepo(remote.out) : null
+  }
+
+  async function propose(asked: string): Promise<Outcome> {
+    const registration = await deps.registration(idOf(asked))
     if (!registration) return { ok: false, why: 'No module is registered under that id.', status: 404 }
     if (officialOf(registration.id, typeof deps.list === 'function' ? deps.list() : deps.list)) {
       return { ok: false, why: `${registration.id} is already on the official module list.`, status: 409 }
@@ -120,8 +140,15 @@ export function proposalDesk(deps: Deps) {
     if (!registration.dir) {
       return { ok: false, why: `${registration.id} is registered without a directory, so there is no repository to propose.`, status: 409 }
     }
-    const remote = await deps.run(['git', '-C', registration.dir, 'remote', 'get-url', 'origin'])
-    const repo = remote.code === 0 && remote.out ? githubRepo(remote.out) : null
+    const found = await repoOf({ id: registration.id, dir: registration.dir })
+    if (found === 'unlisted') {
+      return {
+        ok: false,
+        why: `${registration.id} is installed on this computer but is on no module list Kehikot keeps, so it is not known which repository it comes from. Add it under My modules from its repository first.`,
+        status: 409,
+      }
+    }
+    const repo = found
     if (!repo) {
       return {
         ok: false,

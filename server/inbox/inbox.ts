@@ -43,6 +43,7 @@ import {
 import type { Where } from '../../src/shared/activity.ts'
 import { HOST_LISTS, isHostEntry, isHostList, isMuted, isReservedId, isUnverified } from '../../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../../src/shared/trackerNotices.ts'
+import { CLEARING_ACTS, isClearingAct, type ClearingAct } from '../../src/shared/clearing.ts'
 
 /**
  * The Inbox's record, on this machine and not in the project.
@@ -410,7 +411,79 @@ export class Inbox {
               or (origin = 'host' and module in (select value from json_each(?))))`,
       )
       .get(project, JSON.stringify(muted), LISTS_JSON)!.n
-    return { rev: this.rev(project), open: this.open(project), earlier, muted }
+    const open = this.open(project)
+    /* What an agent put away (`clearing.ts`) is in Earlier too, as its act. */
+    const acts = this.clearedActs(project)
+    const mutedSet = new Set(muted)
+    const cleared = acts.size ? open.filter((one) => isDismissed(one) && acts.has(rowKey(one)) && !isMuted(one, mutedSet)).length : 0
+    return { rev: this.rev(project), open, earlier: earlier + cleared, muted }
+  }
+
+  /**
+   * The items an agent put away and that are still away (`clearing.ts`), by `rowKey`: the last act of
+   * each that is a clearing or a bringing back, when it is a clearing. `by` is who, in words.
+   */
+  clearedActs(project: number): Map<string, { act: string; at: number; by: string }> {
+    const rows = this.db
+      .query<{ module: string; id: string; act: string; at: number; label: string }, [number, string]>(
+        `select module, id, act, at, label from inbox_moves where project = ? and act in (select value from json_each(?)) order by seq`,
+      )
+      .all(project, JSON.stringify(Object.values(CLEARING_ACTS)))
+    const out = new Map<string, { act: string; at: number; by: string }>()
+    for (const row of rows) {
+      const key = rowKey(row)
+      if (isClearingAct(row.act)) out.set(key, { act: row.act, at: row.at, by: row.label })
+      else out.delete(key)
+    }
+    return out
+  }
+
+  /**
+   * Put open entries away for an agent (`server/inbox/clearing.ts`): each only while it is still the one
+   * named — open, not put away, the `entered` and `state` it had when named — and never one the host wrote.
+   * It is dismissed (`dismissed = entered`, so a new state brings it back as any dismissal) and its
+   * timeline gets the act (`inbox_moves.act`) with `by` as its label. Answers the keys put away.
+   */
+  clearFor(
+    project: number,
+    keys: readonly { module: string; id: string; entered: number; state: string }[],
+    act: ClearingAct,
+    by: string,
+  ): { cleared: { module: string; id: string }[]; rev: number } {
+    const run = this.db.transaction(() => {
+      const cleared: { module: string; id: string }[] = []
+      const at = this.clock()
+      for (const key of keys) {
+        const was = this.entry(project, key.module, key.id)
+        if (!was || !isOpen(was) || isDismissed(was) || was.entered !== key.entered || was.state !== key.state || isHostEntry(was)) continue
+        this.#write(project, { ...was, dismissed: was.entered })
+        this.db
+          .query('insert into inbox_moves (project, module, id, state, at, label, act) values (?, ?, ?, ?, ?, ?, ?)')
+          .run(project, key.module, key.id, was.state, at, by, act)
+        cleared.push({ module: key.module, id: key.id })
+      }
+      return { cleared, rev: cleared.length ? this.#bump(project) : this.rev(project) }
+    })
+    return run()
+  }
+
+  /** The person's Undo of a clearing: each entry still put away as it was cleared (the same `entered`) is shown again, and its timeline says so. */
+  bringBack(project: number, keys: readonly { module: string; id: string; entered: number }[]): { changed: number; rev: number } {
+    const run = this.db.transaction(() => {
+      let changed = 0
+      const at = this.clock()
+      for (const key of keys) {
+        const was = this.entry(project, key.module, key.id)
+        if (!was || !isOpen(was) || !isDismissed(was) || was.entered !== key.entered) continue
+        this.#write(project, { ...was, dismissed: null })
+        this.db
+          .query('insert into inbox_moves (project, module, id, state, at, label, act) values (?, ?, ?, ?, ?, ?, ?)')
+          .run(project, key.module, key.id, was.state, at, 'you', CLEARING_ACTS.back)
+        changed += 1
+      }
+      return { changed, rev: changed ? this.#bump(project) : this.rev(project) }
+    })
+    return run()
   }
 
   /* ---- "Use inbox": the person's switch per module ---- */
@@ -460,7 +533,7 @@ export class Inbox {
   log(project: number, narrowing: Narrowing | null, offset: number, limit: number): { rows: LogRow[]; more: boolean; total: number } {
     /* What the person sees: a muted module's past is kept, and not drawn. */
     const muted = new Set(this.muted())
-    const rows = logRows(this.all(project), this.moves(project)).filter(
+    const rows = logRows(this.all(project), this.moves(project), this.clearedActs(project)).filter(
       (row) => !isMuted(row, muted) && (narrowing === null || inScope(row.place, narrowing.scope, narrowing.at)),
     )
     return { rows: rows.slice(offset, offset + limit), more: rows.length > offset + limit, total: rows.length }

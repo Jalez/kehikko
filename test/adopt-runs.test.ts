@@ -7,7 +7,7 @@ import type { ServiceProvider, TrackerRow } from 'kehikot-module-protocol'
 
 import { Adoption, adoptionAsks, type AdoptionDeps } from '../server/agents/adoption.ts'
 import { callerOf } from '../server/mcp/tools/proposeAdoption.ts'
-import { askingEntry, goneToAsking } from '../src/app/Adopting.tsx'
+import { landingFor } from '../src/app/Adopting.tsx'
 import { ADOPT_SAYS, adoptRoutes } from '../server/agents/adoptRoutes.ts'
 import { open } from '../server/projects/canvases.ts'
 import { editEpicRef } from '../server/projects/holdings.ts'
@@ -409,18 +409,15 @@ describe('what one Adopt… adopts, and what the conversation asks', () => {
     expect(adoptionAsks([entry({ closed: 5 })], 'kehikot.agent', ['task-1'])).toBeNull()
   })
 
-  test('a card’s Open goes to the very item needs you is derived from, by the Inbox’s Go to it; none, nothing', () => {
+  test('a card’s Open lands on the very item needs you is derived from: the dialog’s framed view, by the run’s conversation', () => {
     const entry = (over: Partial<Entry>): Entry =>
-      ({ module: 'kehikot.agent', name: 'Agent', id: 'q', state: 'attention', label: 'Allow?', priority: 'normal', refs: [], entered: 1, opened: 1, closed: null, how: null, seen: null, dismissed: null, session: 'c-1', ...over }) as Entry
-    const run = { agent: { module: 'kehikot.agent', name: 'Agent' }, sessions: ['h-1', 'c-1'] }
+      ({ module: 'kehikot.agent', name: 'Agent', id: 'q', state: 'attention', label: 'Allow?', question: { text: 'Allow?', choices: [] }, priority: 'normal', refs: [], entered: 1, opened: 1, closed: null, how: null, seen: null, dismissed: null, session: 'c-1', ...over }) as Entry
+    const sessions = ['h-1', 'c-1']
     const list = [entry({ id: 'old', entered: 0 }), entry({ id: 'new', entered: 2 }), entry({ id: 'other', session: 'x', entered: 9 }), entry({ id: 'working', state: 'working', entered: 9 })]
-    expect(askingEntry(list, run)?.id).toBe('new')
-    expect(adoptionAsks(list, run.agent.module, run.sessions)).toBe('Allow?')
-    const went: [string, number][] = []
-    expect(goneToAsking(askingEntry(list, run), 4, (one, project) => went.push([one.id, project]))).toBe(true)
-    expect(went).toEqual([['new', 4]])
-    expect(goneToAsking(askingEntry([], run), 4, () => went.push(['none', 0]))).toBe(false)
-    expect(went).toHaveLength(1)
+    /* The dialog lands by the conversation's own id, the last the run knows it by: the same item the card says. */
+    expect(landingFor(list, 'kehikot.agent', sessions.at(-1)!, () => {})?.item).toBe('new')
+    expect(adoptionAsks(list, 'kehikot.agent', sessions)).toBe('Allow?')
+    expect(landingFor([], 'kehikot.agent', 'c-1', () => {})).toBeNull()
   })
 })
 

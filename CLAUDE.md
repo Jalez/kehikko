@@ -1219,7 +1219,8 @@
   the capability (`hold` via `makeAsk`), every act but reading and `seen` only on
   the person's fresh press in the frame (`actNeedsPress`), or `inbox.open` of the
   item the host's Next named within `INBOX_NEXT_MS`. None is a server method
-  (the protocol's `serverAskSchema` refuses them) and no MCP tool acts. The page
+  (the protocol's `serverAskSchema` refuses them) and no MCP tool reaches them
+  (an agent's two narrow ways to clear are below, "An agent clearing"). The page
   tells such a module `kehikot.inbox` (`changed` on every new revision; `next`
   on the chord). The host sounds nothing and pops nothing up.
 - The bar keeps only a small count (`src/canvas/InboxCount.tsx`; rules in
@@ -1264,8 +1265,36 @@
   dismiss, forget), their "Use inbox" switch (`/host/inbox/use`) and their
   answer to an item's question (`/host/inbox/answer`). All six POSTs are
   `pageOnly` in `INBOX_ROUTES` (`server/inbox/inboxRoutes.ts`) — a new write here
-  gets the same. No MCP tool
-  may see, dismiss, forget, mute or answer.
+  gets the same. No MCP tool may see, forget, mute or answer, and none may
+  dismiss but in the two ways of the next bullet.
+- **An agent clearing** (`server/inbox/clearing.ts`, words and rules in
+  `src/shared/clearing.ts`), approved by the person, exactly two ways and no
+  other:
+  1. `close_my_items { ids?, why? }` puts away (dismisses) only open items its
+     OWN conversation raised: the entry's `session` is the conversation the
+     call's place token resolves to (`Here`, `via: 'token'`, its record's
+     `conversation`), its module the token's module, in the token's project —
+     never a name the call sends, never the host's own (`isHostEntry`), never
+     another conversation's or project's. Each gets an `inbox_moves` row with
+     `act = 'closed by its conversation'` (`Inbox.clearFor`), Earlier shows it
+     with who (`LogRow.kind: 'cleared'`), and the host's own item
+     `closed:<n>` carries Undo.
+  2. `propose_clearing { ids (≤50 keys "<module>/<id>"), why (≤200) }` clears
+     nothing: the host files ONE item of its own, `proposal:<n>` in
+     `kehikko.clearing` (`HOST_QUESTIONS`, `answer`), naming the proposing
+     conversation and listing the items, Clear them / Keep them. Only the
+     person's fresh press (`POST /host/inbox/answer`, `hostAnswer`) clears,
+     with `act = 'cleared on a proposal'`, and only items still in the state
+     and `entered` they were proposed in (one that needs the person again is
+     left, and they are told); dismissing the proposal declines it. One open
+     proposal per conversation, 5 per project an hour; keys naming nothing,
+     another project's, closed, put away or the host's own are refused in words.
+  Undo for both is `inbox.undo` on the host's `closed:<n>` / `cleared:<n>`
+  item (`HOST_QUESTIONS`, `undo`; `clearingAfter`) → `POST
+  /host/inbox/clearing/undo` (`pageOnly`, `pressed: true`), which shows again
+  what is still put away as cleared (`act = 'brought back'`). The record is
+  `inbox_clearings` in `frame.sqlite` (outlives a restart, `restate`); an
+  agent's `why` is text (`plainText`), never markup. Never add a third way.
 - An `attention` item may ask a question (protocol 2.55.0, `question`): kept as
   `Entry.question` only when `to.module` is the reporting module's own, or the
   reporter declares `messages:as-person` (`heldQuestion`); else dropped and the
@@ -2091,8 +2120,8 @@
   read (`adoptionAsks`: the agent module's open `attention` item for that conversation), never
   stored; its sound is the Inbox's own for that item, never a second one. The conversation is filed
   where the person pressed Adopt, so `inView` (`useInbox.ts`) does not hold its question back for
-  the place being open (`aboutAdoption`, from the host's runs). A card's Open while it asks is the
-  Inbox's own Go to it for that item (`askingEntry`, `goToEntry`); otherwise the dialog.
+  the place being open (`aboutAdoption`, from the host's runs). A card's Open opens its run's dialog,
+  whose framed conversation lands on that question (`landingFor`, by the run's conversation id).
 - Close only closes. Cancel adoption (dialog) and Stop (card) end the run at once: nothing more of
   it is adopted, the conversation is told in a message as the host (`AdoptionDeps.tell`, the
   messages store), and since `agent.tasks` offers no stop it is left and that is said
@@ -2115,3 +2144,23 @@
   project's epic, spaces or selection.
 - A module not installed here keeps its container (drawn by `Missing.tsx`);
   never drop it. `POST /host/kehikot/copy` is in `PAGE_ONLY`.
+
+## The Spaces Map and links between spaces
+
+- Links live in `<project>/.kehikot/host/space-links.json`, committed. Its ONE
+  writer is `editSpaceLinks` in `server/projects/spaceLinks.ts` (and
+  `followSpaceLinks` for a space's move or removal); the door's `link_spaces`
+  and the page's Take back / Keep (`POST /host/map/link`, `PAGE_ONLY`) reach
+  it. A file that will not read is never written over. A test reads the
+  source to hold this.
+- A plan's order (`after`) is the plan's: the map draws it, nothing copies it,
+  and `link_spaces` refuses a link between two steps of one plan.
+- What `shares` means is `SHARES_MEANS` in the protocol, said once; quote it,
+  never paraphrase it.
+- "Map and flows" is a project setting (`mapAndFlows: false` in
+  `.kehikot/host/settings.json`, `mapAndFlowsOn`). Off hides the Map and its
+  icons, and the map tools answer `MAP_AND_FLOWS_OFF` and change nothing;
+  nothing is deleted.
+- Which conversation made a link is machine-level (`link_marks` in
+  `frame.sqlite`), never in the committed file. The map is worked out on each
+  read (`server/projects/spacesMap.ts`); never store a space's state.

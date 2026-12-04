@@ -158,10 +158,10 @@ describe('PAGE_ONLY and the route tables say the same', () => {
       [
         '/host/notices/act', '/host/notices/reply', '/host/notices/use', '/host/notices/write',
         '/host/adoptions', '/host/agent-reload', '/host/arranging', '/host/base-branch', '/host/connections', '/host/development', '/host/headers',
-        '/host/inbox/act', '/host/inbox/adopt', '/host/inbox/adoption', '/host/inbox/afters', '/host/inbox/answer',
+        '/host/inbox/act', '/host/inbox/adopt', '/host/inbox/adoption', '/host/inbox/afters', '/host/inbox/answer', '/host/inbox/clearing/undo',
         '/host/inbox/migrate', '/host/inbox/notice', '/host/inbox/report', '/host/inbox/retrack', '/host/inbox/run', '/host/inbox/run-dismiss', '/host/inbox/run-out', '/host/inbox/run-start', '/host/inbox/run-stop', '/host/inbox/run-undo', '/host/inbox/task',
         '/host/inbox/undo', '/host/inbox/untrack', '/host/inbox/untracked', '/host/inbox/use', '/host/kehikko-settings',
-        '/host/kehikko-skills', '/host/kehikot/copy', '/host/layouts', '/host/log', '/host/logs/open',
+        '/host/kehikko-skills', '/host/kehikot/copy', '/host/layouts', '/host/log', '/host/logs/open', '/host/map/link', '/host/map/setting',
         '/host/messages/clear', '/host/messages/mute', '/host/messages/say', '/host/mine/add', '/host/mine/adopt',
         '/host/mine/check', '/host/mine/install', '/host/mine/remove', '/host/module-addresses/check', '/host/module-settings',
         '/host/module-settings/file', '/host/module-settings/list', '/host/module-settings/set', '/host/onboarding', '/host/pinned-places',

@@ -1,14 +1,18 @@
+import type { ModuleContext } from 'kehikot-module-protocol'
+
 import { AdoptCards } from '@/canvas/AdoptCard.tsx'
 import { AdoptDialog, type AgentFrame } from '@/canvas/AdoptDialog.tsx'
 import { AdoptManyDialog } from '@/canvas/AdoptManyDialog.tsx'
+import type { FramedLanding } from '@/canvas/FramedView.tsx'
+import type { CanvasControls } from '@/host/ask.ts'
+import { captured, goesToConversation, type Captured } from '@/host/goToIt.ts'
+import { needsPerson, type Entry } from '@/shared/inbox.ts'
 import type { StandingAt } from '@/host/adoptClient.ts'
 import { shownFor } from '@/host/agentHandoff.ts'
+import { adoptable } from '@/host/inboxDoor.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import { framedAddress } from '@/host/theme.ts'
 import { batchOf, type AdoptRunView } from '@/shared/adoptRuns.ts'
-import { needsPerson, type Entry } from '@/shared/inbox.ts'
-import { isHostEntry } from '@/shared/hostIds.ts'
-import { adoptable } from '@/host/inboxDoor.ts'
 import type { Placement } from '@/shared/canvases.ts'
 import { TRACKER_NOTICES_MODULE } from '@/shared/trackerNotices.ts'
 
@@ -20,7 +24,8 @@ import { TRACKER_NOTICES_MODULE } from '@/shared/trackerNotices.ts'
  *
  * Several items at once (the Inbox's one row of items waiting to be adopted) are `AdoptManyDialog.tsx`,
  * one conversation for all of them. The cards of the adoptions going on stay bottom-right whether a
- * dialog is open or not (`AdoptCard.tsx`); a card's Open opens its run here.
+ * dialog is open or not (`AdoptCard.tsx`); a card's Open opens its run here, and its framed conversation
+ * lands on the question when one waits (`landingFor`).
  */
 export interface Adopting_ {
   project: number
@@ -35,22 +40,6 @@ export interface Adopting_ {
 export function adoptingAll(entries: readonly Entry[], project: number, key: { module: string; id: string }): Adopting_ {
   const ids = batchOf(entries.filter((entry) => entry.module === key.module && adoptable(entry)), key.id)
   return ids.length > 1 ? { project, item: key, items: ids.map((id) => ({ module: key.module, id })) } : { project, item: key }
-}
-
-/**
- * The Inbox entry a run's conversation asks the person with now: its agent module's own open `attention`
- * item for that conversation — exactly what the card's "needs you" is derived from (`adoptionAsks`).
- */
-export function askingEntry(entries: readonly Entry[], run: Pick<AdoptRunView, 'agent' | 'sessions'>): Entry | null {
-  const asking = entries.filter((entry) => entry.module === run.agent.module && entry.session !== undefined && run.sessions.includes(entry.session) && !isHostEntry(entry) && needsPerson(entry))
-  return asking.sort((a, b) => b.entered - a.entered)[0] ?? null
-}
-
-/** Go to the asking entry, as the Inbox's Go to it does (`goToEntry`: its place, then `kehikot.opened` with `go`, landing at the question); false when none asks. */
-export function goneToAsking(entry: Entry | null, project: number, goToEntry: (entry: Entry, project: number) => void): boolean {
-  if (!entry) return false
-  goToEntry(entry, project)
-  return true
 }
 
 /** What a card's Open opens: its run, with its items. */
@@ -69,37 +58,74 @@ export interface AdoptingProps {
   news: string
   registry: RegistryView | null
   theme: 'light' | 'dark'
+  /**
+   * What greets the agent's view as a protocol conversation (protocol 2.121.0, `FramedView`), and the open project's
+   * entries and how they are put away, for landing on its question in the dialog. Absent: framed by address alone.
+   */
+  framing?: { context: ModuleContext; canvas: CanvasControls | null; entries: readonly Entry[]; went(project: number, keys: readonly Captured[]): void }
   onPlacements(placements: Placement[]): void
   /** Bring the container into view and the keyboard to it. */
   onShown(module: string): void
   onClose(): void
-  /** A card's Open: its run in the dialog. */
+  /** A card's Open: its run in the dialog, whose framed conversation lands on the question when one waits. */
   onOpenRun(run: AdoptRunView): void
-  /** A card's Open while its conversation asks the person: to the question (the Inbox's Go to it); false when no item asks. */
-  onAnswer?(run: AdoptRunView): boolean
 }
 
 /** How this page frames an agent module's page: at its entry's origin, in the theme drawn now; null while it does not answer. */
-export function agentFrame(registry: RegistryView | null, theme: 'light' | 'dark', module: string): AgentFrame | null {
+export function agentFrame(
+  registry: RegistryView | null,
+  theme: 'light' | 'dark',
+  module: string,
+  framing?: { context: ModuleContext; canvas: CanvasControls | null; landing?: (session: string) => FramedLanding | null },
+): AgentFrame | null {
   const presence = registry?.presences.find((one) => one.id === module)
   if (presence?.condition !== 'ready' || !presence.module) return null
   const framed = presence.module
-  return { entry: framed.entry, storage: framed.declares.storage, themed: (address) => framedAddress(address, theme, Boolean(framed.build)) }
+  return {
+    entry: framed.entry,
+    storage: framed.declares.storage,
+    themed: (address) => framedAddress(address, theme, Boolean(framed.build)),
+    ...(framing ? { greeted: { framed, context: framing.context, canvas: framing.canvas } } : {}),
+    ...(framing?.landing ? { landing: framing.landing } : {}),
+  }
+}
+
+/**
+ * The landing for a conversation's question in a framed view (protocol 2.121.0): the newest entry of that module's
+ * session that asks the person now, and every open entry of its conversation captured at this call; null when none
+ * asks. Only what was captured is put away, and only once the page landed (`waitForLanding`).
+ */
+export function landingFor(entries: readonly Entry[], module: string, session: string, clear: (keys: readonly Captured[]) => void): FramedLanding | null {
+  const asks = entries.filter((one) => one.module === module && one.session === session && goesToConversation(one) && needsPerson(one))
+  if (!asks.length) return null
+  const entry = asks.reduce((a, b) => (b.entered > a.entered ? b : a))
+  return { item: entry.id, keys: captured(entries, entry), clear }
 }
 
 export function Adopting(props: AdoptingProps) {
   return (
     <>
       <AdoptingDialog {...props} />
-      {/* Asking the person: to the question, by the Inbox's own Go to it; else its dialog, as it stands. */}
-      <AdoptCards news={props.news} onOpen={(run) => void ((run.needs !== null && props.onAnswer?.(run)) || props.onOpenRun(run))} />
+      <AdoptCards news={props.news} onOpen={props.onOpenRun} />
     </>
   )
 }
 
-function AdoptingDialog({ adopting, projectId, open, from, news, registry, theme, onPlacements, onShown, onClose }: AdoptingProps) {
+function AdoptingDialog({ adopting, projectId, open, from, news, registry, theme, framing, onPlacements, onShown, onClose }: AdoptingProps) {
   if (!adopting) return null
-  const frameOf = (module: string) => agentFrame(registry, theme, module)
+  /* Landing needs the record of the project the item is in: the open one's, which the page holds. */
+  const project = adopting.project
+  const frameOf = (module: string) =>
+    agentFrame(
+      registry,
+      theme,
+      module,
+      framing && {
+        context: framing.context,
+        canvas: framing.canvas,
+        ...(project === projectId ? { landing: (session: string) => landingFor(framing.entries, module, session, (keys) => framing.went(project, keys)) } : {}),
+      },
+    )
   const here = adopting.project === projectId
   if ((adopting.items?.length ?? 1) > 1) {
     return (

@@ -85,6 +85,7 @@ const runOf = (over: Record<string, unknown> = {}) => ({
   kehikko: 'k1',
   items: ['a', 'b', 'c'].map((id) => ({ id, ref: `!${id}`, title: id === 'c' ? HOSTILE : `Change ${id}`, state: 'waiting', proposal: null, said: '' })),
   needs: null,
+  sessions: [] as string[],
   at: 1,
   ended: null,
   ...over,
@@ -247,12 +248,10 @@ test('a card’s Stop, Confirm, Undo and Close act on the person’s press, and 
   expect(seen.filter((one) => one.path === '/host/adoptions').length).toBeGreaterThan(4)
 })
 
-test('a card’s Open: to the question when its conversation asks (the Inbox’s Go to it), else the dialog', async () => {
+test('a card’s Open opens its run; the dialog’s framed conversation lands on its question, by the run’s conversation', async () => {
   if (!inChild) return
-  host({ runs: () => [runOf({ id: 2, needs: 'May I push?' }), runOf({ id: 1 })] })
-  const answered: number[] = []
+  host({ runs: () => [runOf({ id: 2, needs: 'May I push?', sessions: ['h-1', 'c-1'] })], run: () => runOf({ id: 2, needs: 'May I push?', sessions: ['h-1', 'c-1'] }) })
   const opened: number[] = []
-  let answers = true
   await render(
     <OnCanvas.Adopting
       adopting={null}
@@ -266,18 +265,15 @@ test('a card’s Open: to the question when its conversation asks (the Inbox’s
       onShown={() => {}}
       onClose={() => {}}
       onOpenRun={(run) => opened.push(run.id)}
-      onAnswer={(run) => (answered.push(run.id), answers)}
     />,
   )
-  const open = (id: number) => act(async () => (q(`[data-adopt-card="${id}"] [data-adopt-card-act="open"]`) as HTMLButtonElement).click())
-  await open(2)
-  expect([answered, opened]).toEqual([[2], []])
-  await open(1)
-  expect([answered, opened]).toEqual([[2], [1]])
-  /* Its question is gone by the press: the dialog, as it stands. */
-  answers = false
-  await open(2)
-  expect([answered, opened]).toEqual([[2, 2], [1, 2]])
+  await act(async () => (q('[data-adopt-card="2"] [data-adopt-card-act="open"]') as HTMLButtonElement).click())
+  expect(opened).toEqual([2])
+  document.body.innerHTML = ''
+  const landed: string[] = []
+  const frameOf = () => ({ entry: 'http://agent.invalid/app', storage: true, themed: (address: string) => address, landing: (session: string) => (landed.push(session), null) })
+  await render(<Many.AdoptManyDialog project={1} items={KEYS} run={2} kehikko="k1" frameOf={frameOf} onClose={() => {}} />)
+  expect(landed).toEqual(['c-1'])
 })
 
 test('no runs: no cards; the host not answering leaves what is drawn', async () => {

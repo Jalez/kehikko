@@ -11,6 +11,7 @@ import { ADOPT_SAID, conversationRows, dialogPlan, taskSaid, TASK_AGENT_SAID, ty
 import { fetchAdoption, postAdopt, postRunStart, postRunStop, type AdoptionRead, type StandingAt } from '@/host/adoptClient.ts'
 import { postKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
 import { AgentPick } from './AgentPick.tsx'
+import { FramedView, type FramedLanding, type FramedViewProps } from './FramedView.tsx'
 
 /**
  * Adopting a tracker item no space names, with the agent of the kehikko the person is on (protocol
@@ -41,6 +42,13 @@ export interface AgentFrame {
   storage: boolean
   /** The frame's address for a page of it (`framedAddress`), in the theme drawn now. */
   themed(address: string): string
+  /**
+   * 2.121.0: the module as registered and what greets its view — so the view is a real protocol conversation, as in
+   * the Map's side panel (`FramedView`). Absent: framed from its address alone, with no greeting.
+   */
+  greeted?: Pick<FramedViewProps, 'framed' | 'context' | 'canvas'>
+  /** The landing for this conversation's question, when it waits for the person now: captured at the call. */
+  landing?(session: string): FramedLanding | null
 }
 
 export interface AdoptDialogProps {
@@ -332,8 +340,9 @@ function Proposed({ proposal, label }: { proposal: NonNullable<AdoptionRead['pro
 }
 
 /**
- * The agent's conversation, in its module's own page (`agent.tasks`'s `view`), framed with no greeting:
- * the page is drawn from its address alone. A module not answering yet says so.
+ * The agent's conversation, in its module's own page (`agent.tasks`'s `view`): greeted as a protocol conversation
+ * where the page knows the module (`greeted`, protocol 2.121.0), landing on its question when one waits; else drawn
+ * from its address alone. A module not answering yet says so.
  */
 export function AgentView({ task, frame, item }: { task: AdoptTask; frame: AgentFrame | null; item: string }) {
   const src = useMemo(() => {
@@ -343,6 +352,9 @@ export function AgentView({ task, frame, item }: { task: AdoptTask; frame: Agent
     /* On the module's own origin, at its own page; a stable address keeps its entry's path. */
     return view.origin === entry.origin ? frame.themed(view.toString()) : null
   }, [task.view, frame?.entry])
+  /* Go to it inside the dialog (protocol 2.121.0): a question this conversation asks the person now is landed on in
+     this view, and only the entries captured as it is framed are put away. Asked once, as the frame is made. */
+  const [land] = useState(() => (task.session && frame?.landing ? frame.landing(task.session) : null))
   if (!src) {
     return task.view ? (
       <p className="text-muted-foreground mb-3 text-xs" data-adopt-view="waiting">
@@ -350,9 +362,13 @@ export function AgentView({ task, frame, item }: { task: AdoptTask; frame: Agent
       </p>
     ) : null
   }
+  const title = `${task.name}: placing ${item}`
+  if (frame!.greeted) {
+    return <FramedView {...frame!.greeted} src={src} title={title} land={land} className="bg-card mb-3 h-80 w-full rounded-md border" marks={{ 'data-adopt-view': '' }} />
+  }
   return (
     <iframe
-      title={`${task.name}: placing ${item}`}
+      title={title}
       src={src}
       sandbox={frame!.storage ? 'allow-scripts allow-forms allow-popups allow-same-origin' : 'allow-scripts allow-forms allow-popups'}
       className="bg-card mb-3 h-80 w-full rounded-md border"

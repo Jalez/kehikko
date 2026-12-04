@@ -105,6 +105,8 @@ export type News =
   | { restart: true }
   | { epics: number }
   | { dispositions: number }
+  /* A project's Spaces Map changed (protocol 2.121.0): a link, or Map and flows switched. Re-read `/host/map`. */
+  | { map: number }
   /* The inbox of a project: what its modules said they are doing, or what a
      person did with it, is not what a page last read. Carries the project and
      the record's revision, so a page that already holds it need not ask; the
@@ -444,6 +446,14 @@ export class Wakes {
    */
   dispositionsChanged(project: number): void {
     this.#tell({ dispositions: project })
+  }
+
+  /**
+   * Say that a project's Spaces Map is not what the pages last read (protocol 2.121.0): a link was made, taken
+   * back or kept, or Map and flows were turned on or off. Sent by whatever wrote it (`link_spaces`, `mapRoutes.ts`).
+   */
+  mapChanged(project: number): void {
+    this.#tell({ map: project })
   }
 
   /**
