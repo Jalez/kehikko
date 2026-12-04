@@ -4,7 +4,9 @@ import { SHARES_MEANS, SPACE_STATE_WORDS, STATE_ICONS, type SpaceState } from 'k
 
 import { Button } from '@/components/ui/button.tsx'
 import { fetchMap, onMapChanged, pressLink, type LinkAct } from '@/host/mapClient.ts'
+import type { AgentView } from '@/host/sessionPanel.ts'
 import { BOX, dimmedUnder, eachNode, foldedSaid, layoutSpace, NO_FILTERS, shownUnder, orchestratingSaid, STACKED_SAID, watchedSaid, type MapEdge, type MapFilters, type MapNode, type MapRead } from '@/shared/map.ts'
+import { SessionPanel, type MapPanelInputs } from './SessionPanel.tsx'
 
 /**
  * The Spaces Map (protocol 2.121.0): the project's spaces over the canvas, read-only. Opened by the bar's Map button,
@@ -74,9 +76,20 @@ export interface SpacesMapProps {
   read?: (project: number, unfold: readonly string[]) => Promise<MapRead | null>
   /** The person's press on an agent's link; injectable for a test. */
   press?: typeof pressLink
+  /** What the side panel draws a node's sessions from; absent, a node is not opened in a panel. */
+  panel?: (MapPanelInputs & { views: ReadonlyMap<string, AgentView> }) | null
+  /** A node opened in the panel as the map opens, and the session Go to it named there (`threadOf`). */
+  focus?: { path: readonly string[]; thread: string | null } | null
 }
 
-export function SpacesMap({ project, only, onClose, read = fetchMap, press = pressLink }: SpacesMapProps) {
+/** The node open in the side panel. */
+interface Picked {
+  path: readonly string[]
+  name: string
+  thread: string | null
+}
+
+export function SpacesMap({ project, only, onClose, read = fetchMap, press = pressLink, panel = null, focus = null }: SpacesMapProps) {
   const tops = useMemo(() => [...new Set((only ?? []).map((path) => path[0]).filter((id): id is string => typeof id === 'string'))], [only])
   const [scoped, setScoped] = useState(tops.length > 0)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(tops))
@@ -85,6 +98,8 @@ export function SpacesMap({ project, only, onClose, read = fetchMap, press = pre
   const [trouble, setTrouble] = useState('')
   const closeRef = useRef<HTMLButtonElement | null>(null)
   const asked = useRef(0)
+  const [picked, setPicked] = useState<Picked | null>(() => (focus && panel ? { path: [...focus.path], name: focus.path.at(-1) ?? '', thread: focus.thread } : null))
+  const pick = panel ? (node: MapNode) => setPicked((was) => (was && was.path.join('/') === node.path.join('/') ? null : { path: node.path, name: node.name, thread: null })) : null
 
   const load = useCallback(async () => {
     const mine = ++asked.current
@@ -167,6 +182,7 @@ export function SpacesMap({ project, only, onClose, read = fetchMap, press = pre
             <X aria-hidden className="size-3" /> Close (Esc)
           </Button>
         </header>
+        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
         <div className="min-h-0 flex-1 overflow-auto p-3" data-map-body>
           {map === null ? (
             <p className="text-muted-foreground text-xs">{trouble || 'Reading the map…'}</p>
@@ -188,6 +204,8 @@ export function SpacesMap({ project, only, onClose, read = fetchMap, press = pre
                   filters={filters}
                   edges={map.edges}
                   names={names}
+                  picked={picked?.path.join('/') ?? null}
+                  onPick={pick}
                   onPress={async (key, act) => {
                     const done = await press(project.id, key, act)
                     if (!done.ok) setTrouble(done.why)
@@ -200,6 +218,17 @@ export function SpacesMap({ project, only, onClose, read = fetchMap, press = pre
               </p>
             </>
           )}
+        </div>
+        {picked && panel ? (
+          <SessionPanel
+            key={`${picked.path.join('/')}|${picked.thread ?? ''}`}
+            project={project.id}
+            path={picked.path}
+            name={names.get(picked.path.join('/')) ?? picked.name}
+            focus={picked.thread}
+            {...panel}
+          />
+        ) : null}
         </div>
       </section>
     </div>
@@ -214,6 +243,8 @@ function TopSpace({
   filters,
   edges,
   names,
+  picked,
+  onPick,
   onPress,
 }: {
   node: MapNode
@@ -222,6 +253,8 @@ function TopSpace({
   filters: MapFilters
   edges: readonly MapEdge[]
   names: ReadonlyMap<string, string>
+  picked: string | null
+  onPick: ((node: MapNode) => void) | null
   onPress(key: string, act: LinkAct): void
 }) {
   const folded = foldedSaid(node)
@@ -248,6 +281,11 @@ function TopSpace({
         <span className="text-muted-foreground text-xs" data-map-counts>
           {folded.line}
         </span>
+        {onPick ? (
+          <Button variant={picked === node.key ? 'default' : 'ghost'} size="sm" className="h-5 px-1.5 text-[11px]" aria-pressed={picked === node.key} data-map-pick={node.key} onClick={() => onPick(node)}>
+            Sessions
+          </Button>
+        ) : null}
         {open ? null : (
           <span aria-hidden className="flex gap-0.5" data-map-dots>
             {node.children.map((child) => (
@@ -258,7 +296,7 @@ function TopSpace({
       </div>
       {open ? (
         <div className="overflow-x-auto border-t">
-          <Drawn nodes={node.children.filter((child) => shownUnder(filters, child))} edges={own} filters={filters} onPress={onPress} />
+          <Drawn nodes={node.children.filter((child) => shownUnder(filters, child))} edges={own} filters={filters} picked={picked} onPick={onPick} onPress={onPress} />
           {node.children.length === 0 ? <p className="text-muted-foreground px-2 py-2 text-xs">No sub-spaces and no plan steps.</p> : null}
           {/* The same edges in words, for a screen reader: the lines above are what the eye reads. */}
           {own.length ? (
@@ -286,7 +324,21 @@ function whoseOf(edge: MapEdge): string {
  * arrow, shares dashed with a dot at both ends, the plan's order drawn as blocks — each with its label on the line.
  * An agent's line's label is a button: pressed, it offers Take back and Keep.
  */
-function Drawn({ nodes, edges, filters, onPress }: { nodes: readonly MapNode[]; edges: readonly MapEdge[]; filters: MapFilters; onPress(key: string, act: LinkAct): void }) {
+function Drawn({
+  nodes,
+  edges,
+  filters,
+  picked,
+  onPick,
+  onPress,
+}: {
+  nodes: readonly MapNode[]
+  edges: readonly MapEdge[]
+  filters: MapFilters
+  picked: string | null
+  onPick: ((node: MapNode) => void) | null
+  onPress(key: string, act: LinkAct): void
+}) {
   const layout = useMemo(() => layoutSpace(nodes, edges), [nodes, edges])
   const [asked, setAsked] = useState<string | null>(null)
   if (nodes.length === 0) return null
@@ -311,7 +363,7 @@ function Drawn({ nodes, edges, filters, onPress }: { nodes: readonly MapNode[]; 
       </svg>
       {nodes.map((child) => {
         const at = layout.boxes.get(child.key)!
-        return <SpaceBox key={child.key} node={child} dim={dimmedUnder(filters, child)} filters={filters} at={at} />
+        return <SpaceBox key={child.key} node={child} dim={dimmedUnder(filters, child)} filters={filters} at={at} picked={picked === child.key} onPick={onPick} />
       })}
       {layout.lines.map(({ edge, mid }) => {
         const agent = edge.source === 'link' && Boolean(edge.by)
@@ -349,11 +401,41 @@ function Drawn({ nodes, edges, filters, onPress }: { nodes: readonly MapNode[]; 
 }
 
 /** A sub-space as a box: its badge, name and why; a ghost dashed; the spaces under it as small chips. */
-function SpaceBox({ node, dim, filters, at }: { node: MapNode; dim: boolean; filters: MapFilters; at: { x: number; y: number } }) {
+function SpaceBox({
+  node,
+  dim,
+  filters,
+  at,
+  picked = false,
+  onPick = null,
+}: {
+  node: MapNode
+  dim: boolean
+  filters: MapFilters
+  at: { x: number; y: number }
+  picked?: boolean
+  onPick?: ((node: MapNode) => void) | null
+}) {
+  /* A space's box opens its sessions in the side panel: pressed, or Enter or Space on it. A ghost has no sessions. */
+  const pickable = onPick && !node.ghost
   return (
     <div
       style={{ left: at.x, top: at.y, width: BOX.width, height: BOX.height }}
-      className={`bg-background absolute z-10 flex flex-col gap-1 overflow-hidden rounded-md border px-2 py-1.5 ${node.ghost ? 'border-dashed' : ''} ${dim ? 'opacity-40' : ''}`}
+      className={`bg-background absolute z-10 flex flex-col gap-1 overflow-hidden rounded-md border px-2 py-1.5 ${node.ghost ? 'border-dashed' : ''} ${dim ? 'opacity-40' : ''} ${pickable ? 'hover:border-primary cursor-pointer' : ''} ${picked ? 'ring-primary ring-2' : ''}`}
+      role={pickable ? 'button' : undefined}
+      tabIndex={pickable ? 0 : undefined}
+      aria-pressed={pickable ? picked : undefined}
+      data-map-picked={picked || undefined}
+      onClick={pickable ? () => onPick(node) : undefined}
+      onKeyDown={
+        pickable
+          ? (event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              onPick(node)
+            }
+          : undefined
+      }
       data-map-node={node.key}
       data-map-ghost={node.ghost ? true : undefined}
       data-map-dim={dim || undefined}

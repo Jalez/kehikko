@@ -535,7 +535,8 @@ export class Inbox {
   log(project: number, narrowing: Narrowing | null, offset: number, limit: number): { rows: LogRow[]; more: boolean; total: number } {
     /* What the person sees: a muted module's past is kept, and not drawn. */
     const muted = new Set(this.muted())
-    const rows = logRows(this.all(project), this.moves(project), this.clearedActs(project)).filter(
+    /* What finished more than a day ago and nobody went to is here too, as the page's list leaves it out (`finishedLongAgo`). */
+    const rows = logRows(this.all(project), this.moves(project), this.clearedActs(project), this.clock()).filter(
       (row) => !isMuted(row, muted) && (narrowing === null || inScope(row.place, narrowing.scope, narrowing.at)),
     )
     return { rows: rows.slice(offset, offset + limit), more: rows.length > offset + limit, total: rows.length }

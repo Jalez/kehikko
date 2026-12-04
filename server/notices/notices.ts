@@ -152,7 +152,20 @@ export function ensureNotices(db: Database): void {
       primary key (notice, module, session)
     );
   `)
+  /* A temporary notice always ends: one an older host left without `until` gets the default from when it was posted. */
+  db.query('update notices set until = at + ? where until is null and permanent = 0 and ended is null').run(DEFAULT_STANDS_MS)
 }
+
+/** How long a temporary notice stands when nothing says otherwise: the protocol's default, 8 hours. */
+export const DEFAULT_STANDS_MS = NOTICE_LIMITS.MINUTES_DEFAULT * 60_000
+
+/**
+ * When a notice ends by itself, as it is written: never only for one the person kept or wrote to stay
+ * (`permanent`); every other one ends, at what was asked or after `DEFAULT_STANDS_MS`. The one place a
+ * row's `until` is decided, so no path can write a temporary notice that stands for ever.
+ */
+export const expiry = (now: number, permanent: number, asked: number | null): number | null =>
+  permanent === 1 ? null : asked !== null && Number.isFinite(asked) ? asked : now + DEFAULT_STANDS_MS
 
 const parse = (text: string): unknown => {
   try {
@@ -310,7 +323,8 @@ export class Notices {
     return run()
   }
 
-  #insert(project: number, poster: Poster, said: Post, now: number, until: number | null, as: { wants: number; person: number; permanent: number }): number {
+  #insert(project: number, poster: Poster, said: Post, now: number, asked: number | null, as: { wants: number; person: number; permanent: number }): number {
+    const until = expiry(now, as.permanent, asked)
     return this.db
       .query<{ id: number }, (number | string | null)[]>(
         `insert into notices (project, at, until, text, about, to_json, module, name, session, token, place, person, permanent, wants)
@@ -323,7 +337,8 @@ export class Notices {
   }
 
   /** The notice, whole, as it now reads: a new `rev` when anything a session is told moved. */
-  #change(was: Row, said: Post, until: number | null, as: { wants: number; permanent: number }): number {
+  #change(was: Row, said: Post, asked: number | null, as: { wants: number; permanent: number }): number {
+    const until = expiry(this.clock(), as.permanent, asked)
     const about = JSON.stringify(said.about ?? {})
     const to = JSON.stringify(said.to ?? { project: true })
     const moved = was.text !== said.text || was.about !== about || was.to_json !== to || was.until !== until || was.permanent !== as.permanent

@@ -15,6 +15,8 @@ import {
   playsHere,
   soundFor,
   soundOfChoice,
+  TOAST_TELLS_SECONDS,
+  toastLasts,
   tuneFor,
   validTune,
   withoutFile,
@@ -219,14 +221,26 @@ describe('the settings', () => {
 })
 
 describe('the toast setting', () => {
-  test('how long a toast stays, as a setting: read and patched; a missing or unknown value is until dismissed', () => {
-    expect(DEFAULT_CHIME.toastFor).toBe('dismiss')
-    expect(chimeFrom({}).toastFor).toBe('dismiss')
-    expect(chimeFrom({ toastFor: 7 }).toastFor).toBe('dismiss')
+  test('how long a toast stays, as a setting: read and patched; a missing or unknown value is by what it is for', () => {
+    expect(DEFAULT_CHIME.toastFor).toBe('auto')
+    expect(chimeFrom({}).toastFor).toBe('auto')
+    expect(chimeFrom({ toastFor: 7 }).toastFor).toBe('auto')
     expect(chimeFrom({ toastFor: 10 }).toastFor).toBe(10)
+    /* What the person chose before is kept as chosen. */
+    expect(chimeFrom({ toastFor: 'dismiss' }).toastFor).toBe('dismiss')
+    expect(chimePatched(DEFAULT_CHIME, { toastFor: 'auto' })?.toastFor).toBe('auto')
     expect(chimePatched(DEFAULT_CHIME, { toastFor: 30 })?.toastFor).toBe(30)
     expect(chimePatched(chimePatched(DEFAULT_CHIME, { toastFor: 5 })!, { toastFor: 'dismiss' })?.toastFor).toBe('dismiss')
     expect(chimePatched(DEFAULT_CHIME, { toastFor: 7 })).toBeNull()
     expect(chimePatched(DEFAULT_CHIME, { toastFor: '5' })).toBeNull()
+  })
+
+  test('by default a toast that only tells goes after a few seconds; one for what needs the person stays until seen; a choice holds for both', () => {
+    expect(toastLasts(DEFAULT_CHIME.toastFor, false)).toBe(TOAST_TELLS_SECONDS)
+    expect(TOAST_TELLS_SECONDS).toBeLessThanOrEqual(10)
+    expect(toastLasts(DEFAULT_CHIME.toastFor, true)).toBe('dismiss')
+    expect(toastLasts('dismiss', false)).toBe('dismiss')
+    expect(toastLasts(30, true)).toBe(30)
+    expect(toastLasts(10, false)).toBe(10)
   })
 })

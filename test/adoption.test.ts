@@ -192,7 +192,15 @@ describe('adopting, bringing along, Undo and untrack', () => {
   })
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-  const make = (f: ReturnType<typeof fakes>, more: Partial<AdoptionDeps> = {}) =>
+  /*
+   * Each `make` is a host with no adoption on record: a run kept by the last one would be answered as it
+   * stands, never started again (`test/adopt-runs.test.ts` holds that, and a restart).
+   */
+  const make = (f: ReturnType<typeof fakes>, more: Partial<AdoptionDeps> = {}) => {
+    if (db.query("select name from sqlite_master where name = 'adopt_runs'").get()) db.exec('delete from adopt_runs')
+    return made(f, more)
+  }
+  const made = (f: ReturnType<typeof fakes>, more: Partial<AdoptionDeps> = {}) =>
     new Adoption({
       db,
       notices,
@@ -221,7 +229,7 @@ describe('adopting, bringing along, Undo and untrack', () => {
     const route = adoptRoutes({ adoption, hasProject: () => true, untracked: () => [], propose: () => ({ ok: true, why: '' }) } as never)
     const post = async (path: string, more: object = {}) => {
       const url = new URL(`http://127.0.0.1${path}`)
-      return ((await (await route(new Request(url, { method: 'POST', body: JSON.stringify({ project, module: TRACKER_NOTICES_MODULE, id, origin: 'host', epic: 'auth', parts: [], ...more }) }), url))!.json()) as { result: { outcome?: string; phase?: string } }).result
+      return ((await (await route(new Request(url, { method: 'POST', body: JSON.stringify({ project, module: TRACKER_NOTICES_MODULE, id, origin: 'host', epic: 'auth', parts: [], pressed: true, ...more }) }), url))!.json()) as { result: { outcome?: string; phase?: string } }).result
     }
     for (const module of [TRACKER_NOTICES_MODULE, 'kehikot.m', 'kehikko.evil']) {
       /* As an older host stored it; another module's with the same id; and no entry for one that has none. */
@@ -325,7 +333,7 @@ describe('adopting, bringing along, Undo and untrack', () => {
   test('the agent is started in one call: a new session with a short prompt naming the item and the tools, no finder asked', async () => {
     const f = fakes([{ session: 's1', title: 'Fix login', match: 'created', reason: 'created !4721', lastActive: 5 }], { agent: true })
     const got = await make(f).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')
-    expect(got).toEqual({ module: 'kehikot.agent', name: 'Agent', phase: 'started', view: '/app?session=task-1', why: '', where: null })
+    expect(got).toEqual({ module: 'kehikot.agent', name: 'Agent', phase: 'started', view: '/app?session=task-1', why: '', where: null, session: 'task-1' })
     expect(f.calls.map((one) => one.path)).toEqual(['/api/tasks'])
     const start = f.calls[0]!
     expect(start.headers[SERVICE_CALLER_HEADER]).toBe(HOST_CALLER)
@@ -386,7 +394,8 @@ describe('adopting, bringing along, Undo and untrack', () => {
     await adoption.startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')
     expect(adoption.afters(project)).toEqual([{ module: TRACKER_NOTICES_MODULE, id, said: 'Agent is working out which space it belongs in.', undo: false }])
     news.length = 0
-    adoption.propose(project, id, { epic: 'auth', parts: ['login'], conversations: [], why: 'Same repository.' })
+    /* From the conversation the adoption started (`task-1`), as its place token says: no other is taken. */
+    adoption.propose(project, id, { epic: 'auth', parts: ['login'], conversations: [], why: 'Same repository.' }, { module: 'kehikot.agent', conversation: 'task-1' })
     expect(news).toEqual([project])
     expect(adoption.afters(project)[0]!.said).toBe('Agent proposes Auth › login. Press Adopt to confirm it or choose another.')
     /* Opened again: the same task and the proposal, nothing started twice. */
@@ -469,7 +478,7 @@ describe('adopting, bringing along, Undo and untrack', () => {
         new URL('http://127.0.0.1/host/inbox/task'),
       )
       expect(performance.now() - t0).toBeLessThan(500)
-      expect(await answer!.json()).toEqual({ ok: true, result: { module: 'kehikot.agent', name: 'Agent', phase: 'started', view: '/app?session=task-1', why: '', where: null } })
+      expect(await answer!.json()).toEqual({ ok: true, result: { module: 'kehikot.agent', name: 'Agent', phase: 'started', view: '/app?session=task-1', why: '', where: null, session: 'task-1' } })
       expect(f.calls.map((one) => one.path)).toEqual(['/api/tasks'])
     }, 3000)
 

@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { INBOX_ANSWERED_THERE, LANDED_WAIT_MS, inboxReadResult, type ActivityItem } from 'kehikot-module-protocol'
+import { INBOX_ANSWERED_THERE, LANDED_WAIT_MS, LAND_WITHIN_MS, landedWaitFor, inboxReadResult, type ActivityItem } from 'kehikot-module-protocol'
 
 import { Inbox } from '../server/inbox/inbox.ts'
 import { inboxDesk } from '../server/inbox/inboxRoutes.ts'
@@ -245,8 +245,72 @@ describe('Go to it', () => {
     t2.pending.forEach((run) => run())
     never.heard('question', '')
     expect(cleared).toHaveLength(1)
-    /* Protocol 2.122.1: a page may take up to `LAND_WITHIN_MS` (4 s) to answer, so the wait is 5 s, not 1.5. */
-    expect(LANDED_WAIT_MS).toBe(5000)
+    expect(LANDED_WAIT_MS).toBe(LAND_WITHIN_MS + 1000)
+  })
+
+  /** A clock moved by hand: each timer runs once the time reaches what it was set for. */
+  const clock = () => {
+    let now = 0
+    const timers: { at: number; run: () => void; off: boolean }[] = []
+    return {
+      set: (run: () => void, ms: number) => (timers.push({ at: now + ms, run, off: false }), timers.length - 1),
+      cancel: (at: unknown) => void (timers[at as number]!.off = true),
+      to: (ms: number) => {
+        now = ms
+        for (const one of timers) if (!one.off && one.at <= now) (one.off = true), one.run()
+      },
+    }
+  }
+
+  test('a page on 2.120+ is waited for past the kit’s 4 s: one answering at 3.9 s lands and clears', () => {
+    expect(LANDED_WAIT_MS).toBeGreaterThan(4000)
+    const cleared: unknown[] = []
+    const gone: GoneTo[] = []
+    const c = clock()
+    const landing = waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), (one) => gone.push(one), c, 'go_abcdefghijkl', '2.122.1')
+    c.to(3900)
+    expect(cleared).toHaveLength(0)
+    landing.heard('question', '')
+    expect(cleared).toHaveLength(1)
+    expect(gone).toEqual([{ landed: 'question', why: '', cleared: true }])
+  })
+
+  test('silence from a 2.120+ page clears nothing; silence from an older (or unreadable) page counts as landed after the same wait', () => {
+    const cleared: unknown[] = []
+    const gone: GoneTo[] = []
+    const c = clock()
+    const landing = waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), (one) => gone.push(one), c, 'go_abcdefghijkl', '2.122.1')
+    c.to(LANDED_WAIT_MS)
+    expect(gone).toEqual([{ landed: 'silent', why: '', cleared: false }])
+    landing.heard('question', '')
+    expect(cleared).toHaveLength(0)
+    const old = clock()
+    waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), undefined, old, 'go_abcdefghijkl', '2.119.9')
+    old.to(LANDED_WAIT_MS)
+    expect(cleared).toHaveLength(1)
+  })
+
+  test('the host takes the wait and what silence means from the protocol, for every version', () => {
+    for (const version of ['2.120.0', '2.121.0', '3.0.0']) expect(landedWaitFor(version)).toEqual({ waitMs: LANDED_WAIT_MS, silenceIsLanded: false })
+    for (const version of ['2.119.9', '2.115.1', '', 'next']) expect(landedWaitFor(version)).toEqual({ waitMs: LANDED_WAIT_MS, silenceIsLanded: true })
+    const cleared: unknown[] = []
+    const unknown = clock()
+    waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), undefined, unknown, 'go_abcdefghijkl', undefined)
+    unknown.to(LANDED_WAIT_MS)
+    expect(cleared).toHaveLength(1)
+  })
+
+  test('no other landing-wait number or version check remains in src/', async () => {
+    const { Glob } = await import('bun')
+    const found: string[] = []
+    for await (const file of new Glob('src/**/*.{ts,tsx}').scan({ cwd: join(import.meta.dir, '..') })) {
+      const text = readFileSync(join(import.meta.dir, '..', file), 'utf8')
+      if (/SPOKEN_LANDING|LANDING_PROTOCOL|speaksLanding|LAND_WITHIN_MS|LANDED_WAIT_MS|['"]2\.120\.0['"]/.test(text)) found.push(file)
+      for (const line of text.split('\n')) if (/land/i.test(line) && /\b(1500|1_500|4000|4_000|5000|5_000)\b/.test(line) && !line.trim().startsWith('*') && !line.trim().startsWith('/*')) found.push(`${file}: ${line.trim()}`)
+    }
+    expect(found).toEqual([])
+    const wiring = readFileSync(join(import.meta.dir, '..', 'src/host/goToIt.ts'), 'utf8')
+    expect(wiring.match(/landedWaitFor\(/g)).toHaveLength(1)
   })
 
   test('a token is fresh, and of the characters the protocol takes', () => {
