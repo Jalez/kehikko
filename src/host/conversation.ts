@@ -739,7 +739,7 @@ export class Conversation {
    * Protocol 2.120.0: with `land`, the item asks a question and the page is asked to land on it — the
    * message carries a fresh `go` token, and `land.heard` is told, once, where the page says it put the
    * person (`kehikot.landed` with that token, for that item). A page that says nothing is the caller's to
-   * wait for (`LANDED_WAIT_MS`). Nothing is ever typed into it.
+   * wait for (`waitForLanding`). Nothing is ever typed into it.
    */
   sendOpened(item: string, land?: { go: string; heard: (landed: Landing, why: string) => void }): void {
     if (this.closed) return
