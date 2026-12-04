@@ -18,6 +18,7 @@ import type { WhichKehikko } from '../page/open.ts'
 import type { Pinned, VersionListing } from '../modules/pins.ts'
 import type { Project } from '../projects/projects.ts'
 import type { ArrangeNote, FoldNote, FrameOrder } from '../page/wake.ts'
+import type { Orchestration } from '../agents/orchestrator/orchestration.ts'
 
 /**
  * What the host's own door is handed, and what a tool answers.
@@ -265,6 +266,11 @@ export interface Door {
   settled?: boolean
   /** The MCP session the call carried (`Mcp-Session-Id`), when the door gave it one. */
   session?: string | null
+  /**
+   * The project orchestrator (protocol 2.122.0): who a call is to it (`who`), its four tools, and what is logged after
+   * a call of its. The guard in `call` (`orchestratorGuard.ts`) reads it. Absent: no call is the orchestrator's.
+   */
+  orchestration?: Orchestration
   /** Sessions and places: what `my_place` and `set_my_place` need. See `doorPlaces.ts`. */
   places?: {
     /** A new MCP session, for `initialize`. `client` is what the client calls itself. */

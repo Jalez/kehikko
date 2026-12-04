@@ -10,7 +10,12 @@ import {
   serviceDescriptor,
   serviceRequest,
   servicesCallResult,
+  agentTaskStopResult,
+  tasksStop,
   tasksTake,
+  SERVICE_CALLER_HEADER,
+  SERVICE_PASS_HEADER,
+  HOST_CALLER,
   type ActivityItem,
   type ConversationPlace,
   type ServiceAsker,
@@ -22,6 +27,7 @@ import { mintServerPass, relayServiceCall, type Relayed } from 'kehikot-module-p
 
 import { hold } from '../../src/shared/grants.ts'
 import {
+  ORCHESTRATOR_START_SAYS,
   START_LIMITS,
   START_SAYS,
   STARTS_LISTED_MS,
@@ -38,7 +44,7 @@ import {
 import { because } from '../base/traffic.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Here } from '../messages/doorPlaces.ts'
-import { phaseOf, type AgentStarts, type Seen, type StartRow } from './agentStarts.ts'
+import { phaseOf, type AgentStarts, type Seen, type StartRow, type TreeLimits } from './agentStarts.ts'
 import { ANSWER_WITHIN_MS } from './adoptTasks.ts'
 import type { AtWork } from './atWork.ts'
 import type { StepAt, StepFolders } from './stepFolders.ts'
@@ -123,6 +129,11 @@ export interface ServiceCallDeps {
   steps?: Pick<StepFolders, 'read' | 'offer' | 'make'>
   /** How long a module's server waits while they are made (`MAKING_ANSWER_MS`); for tests. */
   makingAnswerMs?: number
+  /**
+   * The project orchestrator of a project (protocol 2.122.0, `server/agents/orchestrator/`): who is bound, whether it
+   * is on, and the person's limits and depth for its tree. Absent, or null: there is none, and depth stays 1.
+   */
+  orchestrator?(project: number): OrchestratorOf | null
   fetch?: typeof fetch
 }
 
@@ -130,6 +141,37 @@ interface Agent {
   module: string
   name: string
 }
+
+/** What the starts need to know of a project's orchestrator. */
+export interface OrchestratorOf {
+  on: boolean
+  module: string | null
+  session: string | null
+  atWork: number
+  startsAnHour: number
+  depth: number
+}
+
+/** Where a conversation's start would be in the orchestrator's tree: none (an ordinary one), or which and how deep. */
+type TreeAt = { id: number; depth: number } | null
+
+/** A start the orchestrator asked for (`start_in_space`), as `ServiceCalls.orchestrator` takes it. */
+export interface OrchestratorStart {
+  project: number
+  /** The orchestrator's conversation, by its token. */
+  who: Seen
+  /** The space it works in, by ids. With a step, the step's own space is made under the step's (`stepFolders.ts`). */
+  space: readonly string[]
+  step?: { module: string; epic: string; id: string }
+  title: string
+  brief: string
+}
+
+/** What came of an orchestrator's start: started (or accepted, still making), refused for a limit (it may wait in its queue), or declined. */
+export type OrchestratorStarted =
+  | { outcome: 'started'; row: StartRow; why: string }
+  | { outcome: 'limit'; limit: 'hour' | 'running'; why: string }
+  | { outcome: 'declined'; why: string }
 
 /** Where the person stands, as the page says it. */
 export interface PageStanding {
@@ -283,6 +325,7 @@ export class ServiceCalls {
       at: row.at,
       ...(row.outcome === 'making' ? { making: true } : {}),
       ...(row.works ? { works: row.works } : {}),
+      ...(row.stopped !== null ? { stopped: true } : {}),
     }
   }
 
@@ -300,8 +343,9 @@ export class ServiceCalls {
     if (!by.conversation) return callDeclined(START_SAYS.unnamed)
     if (!isStart(call)) return callUnavailable(SERVICE_CALL_SAYS.none)
     const who = { module: by.module!, conversation: by.conversation, token: token as string }
-    const refused = await this.#mayAsk(who)
-    if (refused) return callDeclined(refused)
+    const may = await this.#mayAsk(who, by.project.id)
+    if ('refused' in may) return callDeclined(may.refused)
+    const tree = may.tree
     const root = this.deps.pathOf(by.project.id)
     if (!root) return callDeclined(START_SAYS.noProject)
     const step = this.#step(by.project.id, module, call)
@@ -310,12 +354,14 @@ export class ServiceCalls {
     if (!picked?.agent) return picked?.choose.length ? callDeclined(START_SAYS.choose) : callUnavailable(START_SAYS.noAgent)
     const { title, brief } = bodyOf(call)
     const asker = { module: who.module, session: sessionIdOf(who.conversation, who.token) }
-    const atWork = await this.#atWork(by.project.id, root)
+    const limits = this.#limitsOf(tree)
+    const atWork = await this.#atWork(by.project.id, root, tree, limits)
     /* The person may have said Never while they were asked about. */
     if (this.deps.rule() === 'never') return callDeclined(START_SAYS.never)
     const claimed = this.deps.starts.byConversation(
-      { project: by.project.id, module, asker, agent: picked.agent, title, brief, place: placeOf(by), folder: runsIn(root).folder, step: step.at?.step ?? null },
+      { project: by.project.id, module, asker, agent: picked.agent, title, brief, place: placeOf(by), folder: runsIn(root).folder, step: step.at?.step ?? null, tree },
       atWork,
+      limits,
     )
     if (!claimed.ok) return callDeclined(claimed.why)
     const told = () => {
@@ -340,12 +386,32 @@ export class ServiceCalls {
    * When it may be one whose conversation is not known, that one is looked for first: found, it is known
    * by its token, and no longer a doubt about another.
    */
-  async #mayAsk(who: Seen): Promise<string | null> {
+  async #mayAsk(who: Seen, project: number): Promise<{ refused: string } | { tree: TreeAt }> {
     const { starts } = this.deps
-    if (this.deps.rule() === 'never') return START_SAYS.never
+    if (this.deps.rule() === 'never') return { refused: START_SAYS.never }
+    /* The project's orchestrator starts as the root of its own tree (protocol 2.122.0). */
+    const own = this.deps.orchestrator?.(project) ?? null
+    if (own && own.module === who.module && own.session === sessionIdOf(who.conversation, who.token)) {
+      return own.on ? { tree: { id: project, depth: 1 } } : { refused: ORCHESTRATOR_START_SAYS.stopped }
+    }
     if (starts.wasStarted(who) === 'perhaps') await Promise.all(starts.inDoubt(who).slice(0, LOOKED_FOR).map((row) => this.#find(row)))
     const was = starts.wasStarted(who)
-    return was === 'yes' ? START_SAYS.depth : was === 'perhaps' ? START_SAYS.perhapsDepth : null
+    if (was === 'yes') {
+      /* One of the orchestrator's tree starts further while the person's depth lets it, and only then. */
+      const row = starts.rowOf(who)
+      const of = row?.tree != null ? (this.deps.orchestrator?.(row.tree) ?? null) : null
+      if (!row || row.tree === null || !of) return { refused: START_SAYS.depth }
+      if (!of.on || row.stopped !== null) return { refused: ORCHESTRATOR_START_SAYS.stopped }
+      if (row.depth >= of.depth) return { refused: ORCHESTRATOR_START_SAYS.depth(of.depth) }
+      return { tree: { id: row.tree, depth: row.depth + 1 } }
+    }
+    return was === 'perhaps' ? { refused: START_SAYS.perhapsDepth } : { tree: null }
+  }
+
+  /** The orchestrator's own limits, for a start of its tree; undefined for any other. */
+  #limitsOf(tree: TreeAt): TreeLimits | undefined {
+    const of = tree ? (this.deps.orchestrator?.(tree.id) ?? null) : null
+    return of ? { running: of.atWork, hour: of.startsAnHour } : undefined
   }
 
   /**
@@ -353,9 +419,9 @@ export class ServiceCalls {
    * says it of is taken to be. The newest are asked first, so many at once, and no more once there is no
    * room for another: the ones left count as at work, which changes nothing then.
    */
-  async #atWork(project: number, root: string): Promise<ReadonlyMap<number, boolean>> {
-    const rows = this.deps.starts.maybeAtWork(project).reverse()
-    const most = this.deps.starts.most().running
+  async #atWork(project: number, root: string, tree: TreeAt = null, limits?: TreeLimits): Promise<ReadonlyMap<number, boolean>> {
+    const rows = this.deps.starts.maybeAtWork(project, tree?.id ?? null).reverse()
+    const most = limits?.running ?? this.deps.starts.most().running
     const working = async (row: StartRow, token: string) => (await this.deps.atWork({ module: row.agent.module, token, project: root })) !== 'no'
     const ask = async (row: StartRow): Promise<[number, boolean]> => {
       const { phase } = phaseOf(row, this.deps.starts.now())
@@ -403,6 +469,116 @@ export class ServiceCalls {
     const uid = this.deps.uidOf(row.project)
     return uid ? this.deps.starts.tokensSince(uid, row, whileIt) : []
   }
+
+  /* ---- for the project orchestrator (protocol 2.122.0) ---- */
+
+  /**
+   * A start the orchestrator asked for at the host's door (`start_in_space`): the asker is the orchestrator, its own
+   * limits apply and its whole tree counts against them, a step's space and worktree are made as for any start for a
+   * step, and the same ten-minute window holds. Never with Never; never by anyone but the bound orchestrator.
+   */
+  async orchestrator(ask: OrchestratorStart): Promise<OrchestratorStarted> {
+    const declined = (why: string): OrchestratorStarted => ({ outcome: 'declined', why })
+    const may = await this.#mayAsk(ask.who, ask.project)
+    if ('refused' in may) return declined(may.refused)
+    if (!may.tree || may.tree.id !== ask.project || may.tree.depth !== 1) return declined('Only the project’s orchestrator starts work in a space. Ask the orchestrator with send_message.')
+    const root = this.deps.pathOf(ask.project)
+    if (!root) return declined(START_SAYS.noProject)
+    const call = readServiceCall(
+      { service: AGENT_TASKS, op: 'start', body: { title: ask.title, brief: ask.brief, ...(ask.step ? { step: { epic: ask.step.epic, id: ask.step.id } } : {}) }, token: ask.who.token },
+      { kind: 'server', placed: true },
+    )
+    if (!call.ok) return declined(call.result.why)
+    const module = ask.step?.module ?? ask.who.module
+    const step = this.#step(ask.project, module, call)
+    if (!step.ok) return declined(step.result.why)
+    const at = this.deps.kehikkoAt(ask.project, null)
+    const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null)
+    if (!picked?.agent) return declined(picked?.choose.length ? START_SAYS.choose : START_SAYS.noAgent)
+    const place = conversationPlaceSchema.safeParse({ epic: ask.space[0], parts: ask.space.length > 1 ? [ask.space[1]] : [], kehikko: at?.key ?? null, space: [...ask.space] })
+    const asker = { module: ask.who.module, session: sessionIdOf(ask.who.conversation, ask.who.token) }
+    const limits = this.#limitsOf(may.tree)
+    const atWork = await this.#atWork(ask.project, root, may.tree, limits)
+    if (this.deps.rule() === 'never') return declined(START_SAYS.never)
+    const claimed = this.deps.starts.byConversation(
+      { project: ask.project, module, asker, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.success ? place.data : null, folder: runsIn(root).folder, step: step.at?.step ?? null, tree: may.tree },
+      atWork,
+      limits,
+    )
+    if (!claimed.ok) return 'limit' in claimed ? { outcome: 'limit', limit: claimed.limit, why: claimed.why } : declined(claimed.why)
+    const told = () => {
+      this.#tell(ask.project)
+      this.deps.news(ask.project)
+    }
+    told()
+    const going = this.#go(claimed.row, call, { module, session: asker.session }, step.at, WAKE_FOR_CONVERSATION_MS).then((result) => {
+      told()
+      return result
+    })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const early = await Promise.race([going, new Promise<null>((done) => (timer = setTimeout(() => done(null), this.deps.makingAnswerMs ?? MAKING_ANSWER_MS)))])
+    clearTimeout(timer)
+    const row = this.deps.starts.get(claimed.row.id) ?? claimed.row
+    if (early && early.outcome !== 'answered') return declined(early.why || row.why)
+    return { outcome: 'started', row, why: '' }
+  }
+
+  /**
+   * A start the HOST makes on the person's press (Settings › Project › Project orchestrator, Start one): a conversation
+   * in the orchestrator's space, to be bound as it. Counted as the person's own start, as a press in the dialog is.
+   */
+  async host(ask: { project: number; space: readonly string[]; title: string; brief: string }): Promise<{ ok: true; row: StartRow } | { ok: false; why: string }> {
+    const root = this.deps.pathOf(ask.project)
+    if (!root) return { ok: false, why: START_SAYS.noProject }
+    const call = readServiceCall({ service: AGENT_TASKS, op: 'start', body: { title: ask.title, brief: ask.brief } }, { kind: 'page', pressed: true })
+    if (!call.ok) return { ok: false, why: call.result.why }
+    const at = this.deps.kehikkoAt(ask.project, null)
+    const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null)
+    if (!picked?.agent) return { ok: false, why: picked?.choose.length ? START_SAYS.choose : START_SAYS.noAgent }
+    const place = conversationPlaceSchema.safeParse({ epic: ask.space[0], parts: ask.space.length > 1 ? [ask.space[1]] : [], kehikko: at?.key ?? null, space: [...ask.space] })
+    const { row, made } = this.deps.starts.byPerson({ project: ask.project, module: HOST_ASKER, asker: null, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.success ? place.data : null, folder: runsIn(root).folder, step: null })
+    if (!made) return { ok: true, row }
+    void this.#go(row, call, { module: HOST_ASKER }, null).then(() => {
+      const now = this.deps.starts.get(row.id)
+      if (now?.outcome === 'failed') this.deps.failed(now, now.why)
+      this.deps.news(row.project)
+    })
+    return { ok: true, row }
+  }
+
+  /**
+   * The person stopped the orchestrator: every run of its tree that may be at work is held (its line says so, with
+   * Open), and its module is asked to stop it where it offers `agent.tasks` `stop` (protocol 2.122.0). What each said,
+   * by row: `stopped`, `gone`, `cannot` (with why), or `none` where the module offers no stop — the hold stands either way.
+   */
+  async stopTree(project: number, tree: number, why: string, only?: number): Promise<{ id: number; outcome: 'stopped' | 'gone' | 'cannot' | 'none'; why: string }[]> {
+    const { starts } = this.deps
+    /* `only`: one run, the person's Take back of that start. */
+    const rows = starts.maybeAtWork(project, tree).filter((row) => only === undefined || row.id === only)
+    starts.stopped(rows.map((row) => row.id))
+    this.#tell(project)
+    this.deps.news(project)
+    const root = this.deps.pathOf(project)
+    return Promise.all(
+      rows.map(async (row) => {
+        const session = row.conversation ?? row.handle
+        const provider = root ? this.deps.providers(AGENT_TASKS, root).find((one) => one.module === row.agent.module) : undefined
+        const path = provider ? tasksStop(serviceDescriptor(AGENT_TASKS, provider.descriptor)) : null
+        const origin = path ? await this.deps.originOf(row.agent.module).catch(() => null) : null
+        if (!session || !path || !origin) return { id: row.id, outcome: 'none' as const, why: `${row.agent.name} can’t stop a run yet; Kehikot holds it apart instead.` }
+        const said = await askStop({ origin, path, project: root ?? row.folder, session, why, ...(this.deps.fetch ? { fetch: this.deps.fetch } : {}) })
+        return { id: row.id, ...said }
+      }),
+    )
+  }
+
+  /** The person resumed the orchestrator: its tree's runs are no longer held. */
+  unstopTree(project: number, tree: number): void {
+    this.deps.starts.unstopped(project, tree)
+    this.#tell(project)
+    this.deps.news(project)
+  }
+
 
   /* ---- a step's space and worktree, then the relay, and what comes of it ---- */
 
@@ -535,6 +711,34 @@ export class ServiceCalls {
     )
   }
 }
+
+/** Who asks when the host starts one on the person's press: the host itself. */
+const HOST_ASKER = 'kehikko'
+
+/** How long a module is given to say it stopped a run. */
+const STOP_ANSWER_MS = 8000
+
+/** `agent.tasks` `stop` (protocol 2.122.0), asked as this host's own (`vouchHost`): what the module said, read with the protocol's reader. */
+async function askStop(ask: { origin: string; path: string; project: string; session: string; why: string; fetch?: typeof fetch }): Promise<{ outcome: 'stopped' | 'gone' | 'cannot'; why: string }> {
+  const control = new AbortController()
+  const timer = setTimeout(() => control.abort(), STOP_ANSWER_MS)
+  try {
+    const response = await (ask.fetch ?? fetch)(`${new URL(ask.origin).origin}${ask.path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json', [SERVICE_CALLER_HEADER]: HOST_CALLER, [SERVICE_PASS_HEADER]: mintServerPass() },
+      body: JSON.stringify({ project: ask.project, session: ask.session.slice(0, 128), why: ask.why.slice(0, LIMITS.REASON) }),
+      redirect: 'error',
+      signal: control.signal,
+    })
+    const read = agentTaskStopResult.safeParse(await response.json().catch(() => null))
+    return read.success ? { outcome: read.data.outcome, why: read.data.why } : { outcome: 'cannot', why: 'Its answer could not be read; Kehikot holds the run apart instead.' }
+  } catch {
+    return { outcome: 'cannot', why: 'It did not answer; Kehikot holds the run apart instead.' }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 
 /** A conversation's place, as one started for it is filed: its own. */
 function placeOf(here: Here): ConversationPlace | null {

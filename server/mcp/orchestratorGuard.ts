@@ -1,0 +1,127 @@
+import type { Database } from 'bun:sqlite'
+
+import type { Caller } from '../agents/orchestrator/orchestration.ts'
+import { listCanvases } from '../projects/canvases.ts'
+import type { ToolName } from './names.ts'
+import { listProjects } from '../projects/projects.ts'
+
+/**
+ * What the project orchestrator, and what it started, may do at the host's door (protocol 2.122.0): ONE guard, in
+ * door dispatch (`call` in `mcp.ts`), reading ONE table that classifies every tool the door has. A tool missing
+ * from the table does not typecheck, and `test/orchestrator-guard.test.ts` fails on a name in `names.ts` it
+ * does not find here.
+ *
+ *  - `allowed`: the orchestrator calls it as any conversation does.
+ *  - `pinned`: allowed in its own project only: a `project` or a `kehikko` naming another project is refused.
+ *  - `refused`: never, whatever the person set — the decision's "never" list, said in words.
+ *
+ * `acts`: the tool changes something. While the person has stopped the orchestrator, every acting call by it or by
+ * any conversation of its tree is refused, so the halt holds even where a program cannot stop; reading still answers.
+ *
+ * The rest of "never" is held elsewhere, and said here so it is read in one place:
+ *  - a program's permission request: no door tool answers one, delivery never types into a question (`deliveryFor`),
+ *    and a start never passes a flag that skips permissions;
+ *  - its settings, its limits and the choice of it: page-only routes (`ORCHESTRATOR_ROUTES`), which no tool reaches;
+ *  - the Inbox: no tool dismisses another's item;
+ *  - what its program does in its own shell (a merge with `gh`, mail) is held by that program's permission prompts,
+ *    which only the person answers. The host cannot see it, and the setting's text says so.
+ */
+
+export type ToolClass =
+  | { kind: 'allowed'; acts: boolean }
+  | { kind: 'pinned'; acts: boolean; refuse?: (args: Record<string, unknown>) => string | null }
+  | { kind: 'refused'; acts: true; why: string }
+
+const NEVER = {
+  settings: 'changes a setting of the person’s',
+  delete: 'deletes',
+} as const
+
+const neverSaid = (tool: string, what: string): string => `The project orchestrator never ${what}: ${tool} is refused for it, whatever the person set. Ask the person.`
+
+export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
+  read_canvas: { kind: 'pinned', acts: false },
+  select_modules: { kind: 'pinned', acts: true },
+  place_modules: { kind: 'pinned', acts: true },
+  create_epic: { kind: 'pinned', acts: true },
+  /* It sets the whole list of an epic's parts, so it can remove one: deleting is the person's. */
+  set_parts: { kind: 'refused', acts: true, why: neverSaid('set_parts', `${NEVER.delete} anything, and set_parts can remove parts; edit_space creates, renames and moves spaces`) },
+  edit_space: {
+    kind: 'pinned',
+    acts: true,
+    refuse: (args) => (args.remove !== undefined ? neverSaid('edit_space remove', `${NEVER.delete} anything`) : null),
+  },
+  mark_disposition: { kind: 'refused', acts: true, why: neverSaid('mark_disposition', 'marks why a ref closed: that is the person’s word') },
+  read_tracker: { kind: 'pinned', acts: false },
+  set_tracker_source: { kind: 'refused', acts: true, why: neverSaid('set_tracker_source', NEVER.settings) },
+  module_versions: { kind: 'pinned', acts: false },
+  pin_version: { kind: 'refused', acts: true, why: neverSaid('pin_version', NEVER.settings) },
+  fold_modules: { kind: 'pinned', acts: true },
+  arrange_modules: { kind: 'pinned', acts: true },
+  press_item: { kind: 'pinned', acts: true },
+  reload_container: { kind: 'pinned', acts: true },
+  jump: { kind: 'pinned', acts: true },
+  offer_jump: { kind: 'pinned', acts: true },
+  propose_adoption: { kind: 'pinned', acts: true },
+  open_address: { kind: 'pinned', acts: true },
+  read_inbox: { kind: 'pinned', acts: false },
+  my_place: { kind: 'allowed', acts: false },
+  set_my_place: { kind: 'pinned', acts: true },
+  storage: { kind: 'allowed', acts: false },
+  read_logs: { kind: 'allowed', acts: false },
+  module_settings: { kind: 'allowed', acts: false },
+  kehikko_skills: { kind: 'pinned', acts: false },
+  create_kehikko: { kind: 'pinned', acts: true },
+  /* To agent sessions of its own project only: a message to a person is no tool of this door's. */
+  send_message: { kind: 'pinned', acts: true },
+  read_messages: { kind: 'allowed', acts: false },
+  post_notice: { kind: 'pinned', acts: true },
+  end_notice: { kind: 'pinned', acts: true },
+  read_notices: { kind: 'pinned', acts: false },
+  read_map: { kind: 'pinned', acts: false },
+  /* Removing a link that is not an agent's is refused by the tool itself, for everyone. */
+  link_spaces: { kind: 'pinned', acts: true },
+  start_in_space: { kind: 'allowed', acts: true },
+  set_space_orchestration: { kind: 'allowed', acts: true },
+  watch: { kind: 'allowed', acts: true },
+  read_orchestration: { kind: 'allowed', acts: false },
+}
+
+/** Whether an argument names a project other than this one: by `project`, or by a kehikko of another project. */
+function elsewhere(db: Database, project: number, args: Record<string, unknown>): boolean {
+  if (args.project !== undefined && args.project !== null) {
+    /* Read only: a folder this host does not know is another project, and is never added here. */
+    const asked = String(args.project).trim().replace(/\/+$/, '')
+    const own = listProjects(db).find((one) => one.id === project)
+    const named = !own ? false : [own.uid, own.path.replace(/\/+$/, ''), own.name, String(own.id)].some((one) => one !== null && one.toLowerCase() === asked.toLowerCase())
+    if (!named) return true
+  }
+  if (args.kehikko !== undefined && args.kehikko !== null) {
+    const id = typeof args.kehikko === 'number' ? args.kehikko : Number(args.kehikko)
+    const canvas = Number.isInteger(id) ? listCanvases(db).find((one) => one.id === id) : undefined
+    if (canvas && canvas.project !== project) return true
+  }
+  return false
+}
+
+export const GUARD_SAYS = {
+  held: (tool: string) => `The person stopped the project orchestrator, and ${tool} changes something: nothing it or what it started asks is done until they resume it. Reading still answers.`,
+  elsewhere: (tool: string) => `The project orchestrator acts in its own project only: ${tool} named another project. Nothing was done.`,
+} as const
+
+/**
+ * The guard: why this call is refused for this caller, in words, or null to go on. Anyone who is neither the
+ * orchestrator nor of its tree goes on untouched.
+ */
+export function orchestratorGuard(db: Database, name: ToolName, args: Record<string, unknown>, caller: Caller): string | null {
+  if (caller.role === 'none') return null
+  const rule = ORCHESTRATOR_TOOLS[name]
+  if (caller.role === 'tree') return caller.held && rule.acts ? GUARD_SAYS.held(name) : null
+  if (!caller.on && rule.acts) return GUARD_SAYS.held(name)
+  if (rule.kind === 'refused') return rule.why
+  if (rule.kind === 'pinned') {
+    if (elsewhere(db, caller.project, args)) return GUARD_SAYS.elsewhere(name)
+    return rule.refuse?.(args) ?? null
+  }
+  return null
+}

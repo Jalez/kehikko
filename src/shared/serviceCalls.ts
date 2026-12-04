@@ -125,6 +125,8 @@ export interface StartState {
   making?: boolean
   /** A start for a step, once that was made: where it works, in words (`worksSaid`). */
   works?: string
+  /** A run of the project orchestrator's tree the person stopped (protocol 2.122.0): held, and said so. */
+  stopped?: boolean
 }
 
 /** What the page is told before it shows its dialog: what would be sent, whole, and who would do it. */
@@ -225,6 +227,16 @@ export const START_SAYS = {
   noModule: 'This host has no module registered under that id.',
 } as const
 
+/** What a start of the project orchestrator's tree is told (protocol 2.122.0): its own limits, its depth, its Stop. */
+export const ORCHESTRATOR_START_SAYS = {
+  running: (most: number) =>
+    `Nothing was started: ${most === 1 ? 'a run' : `${most} runs`} the orchestrator started (or what those started) ${most === 1 ? 'is' : 'are'} at work, and the person said at most ${most} at once (Settings › Project › Project orchestrator).`,
+  hour: (most: number) =>
+    `Nothing was started: the orchestrator and what it started have started ${most === 1 ? 'a run' : `${most} runs`} within the hour, and the person said at most ${most} an hour (Settings › Project › Project orchestrator).`,
+  depth: (most: number) => `Nothing was started: the person lets the orchestrator’s tree start at most ${most} deep (Settings › Project › Project orchestrator). Ask the orchestrator with send_message.`,
+  stopped: 'Nothing was started: the person stopped the project orchestrator, and nothing it started may start or act until they resume it.',
+} as const
+
 /**
  * Where a start for NO step works, and what that means: the project's folder, always, and the dialog says so.
  * A start for a step works in a space of its own and that space's worktree (`server/agents/stepFolders.ts`),
@@ -261,10 +273,12 @@ export function startOfItem(id: string): number | null {
 const clip = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
 
 /** The line: what was started with whom, or that it could not be. */
-export function startLabel(state: Pick<StartState, 'agent' | 'title' | 'phase' | 'making'>): string {
+export function startLabel(state: Pick<StartState, 'agent' | 'title' | 'phase' | 'making' | 'stopped'>): string {
   const agent = clip(state.agent.name, 40)
   const [before, after] =
-    state.phase === 'failed'
+    state.stopped
+      ? ['Stopped with the orchestrator: “', `” with ${agent}`]
+      : state.phase === 'failed'
       ? [`${agent} couldn’t start “`, '”']
       : state.phase === 'unknown'
         ? [`${agent} may not have started “`, '”']

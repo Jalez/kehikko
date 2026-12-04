@@ -94,7 +94,19 @@ export interface MessageDeps {
   projectIdAt?(root: string): number | null
   /** Injected by tests: the timer that says the messages changed when held news is due. */
   setTimer?(run: () => void, ms: number): unknown
+  /**
+   * The project orchestrator (protocol 2.122.0): whether a session is held by the person's Stop (the stopped
+   * orchestrator, or a run of its tree) — nothing it sends is kept and nothing reaches it while it is — and the
+   * role `messages.read` says of a session (`you.role`). Absent: none is held, and none has a role.
+   */
+  orchestrator?: {
+    withheld(project: number, module: string, session: string): boolean
+    roleOf(project: number, module: string, session: string): 'orchestrator' | undefined
+  }
 }
+
+/** What a held session is told when it sends. */
+export const WITHHELD_SAYS = 'The person stopped the project orchestrator, and this conversation is held with it: nothing it sends is delivered until they resume it. Nothing was sent.'
 
 /** What a message's params carry beside the body (protocol 2.50.0). */
 const extrasOf = (data: { kind?: Extras['kind']; choices?: string[]; replyTo?: number; once?: boolean }): Extras => ({
@@ -318,6 +330,7 @@ export function messageDesk(deps: MessageDeps) {
       const found = await sessionFor(module, asked.data.token)
       if (!('here' in found)) return found
       const { here } = found
+      if (deps.orchestrator?.withheld(here.project.id, module, sessionIdOf(here.conversation, asked.data.token))) return { ok: true, data: messageSendResult.parse({ outcome: 'declined', why: WITHHELD_SAYS }) }
       const gone = unreachable(asked.data.to)
       if (gone) return { ok: true, data: messageSendResult.parse({ outcome: 'declined', why: gone }) }
       const sent = messages.send(
@@ -343,6 +356,11 @@ export function messageDesk(deps: MessageDeps) {
     const found = await sessionFor(module, asked.data.token)
     if (!('here' in found)) return found
     const reader = readerOf(found.here, asked.data.token)
+    const project = found.here.project.id
+    const role = deps.orchestrator?.roleOf(project, module, reader.session)
+    const you = { module, session: reader.session, place: { epic: found.here.epic, parts: found.here.parts, kehikko: found.here.key }, ...(role ? { role } : {}) }
+    /* Held by the person's Stop: nothing reaches it, and nothing is marked read for it. */
+    if (deps.orchestrator?.withheld(project, module, reader.session)) return { ok: true, data: messageReadResult.parse({ messages: [], unread: 0, you }) }
     const read = messages.read(found.here.project.id, reader, {
       unread: asked.data.unread,
       limit: asked.data.limit,
@@ -353,7 +371,7 @@ export function messageDesk(deps: MessageDeps) {
       ok: true,
       data: messageReadResult.parse({
         ...read,
-        you: { module, session: reader.session, place: { epic: found.here.epic, parts: found.here.parts, kehikko: found.here.key } },
+        you,
       }),
     }
   }
@@ -421,7 +439,9 @@ export function messageDesk(deps: MessageDeps) {
   function forNotes(here: Here | null, token: string): { messages: AgentMessage[]; messagesMore: number } {
     if (!here || here.via !== 'token' || !here.module) return { messages: [], messagesMore: 0 }
     saw(here, token)
-    const out = messages.deliver(here.project.id, readerOf(here, token))
+    const reader = readerOf(here, token)
+    if (deps.orchestrator?.withheld(here.project.id, reader.module, reader.session)) return { messages: [], messagesMore: 0 }
+    const out = messages.deliver(here.project.id, reader)
     return { messages: out.messages, messagesMore: out.more }
   }
 
