@@ -1,6 +1,6 @@
 import type { Door } from './door.ts'
 import { TOOL_NAMES, type ToolName } from './names.ts'
-import { orchestratorGuard } from './orchestratorGuard.ts'
+import { ORCHESTRATOR_TOOLS, orchestratorGuard } from './orchestratorGuard.ts'
 import { registered, toolList } from './registry.ts'
 import { decide, placedOf } from './where.ts'
 import { settledWords, UNPLACED_LINE, unreadLine } from './words.ts'
@@ -229,6 +229,8 @@ export async function call(
     return tool.run({ door, canvas: where.canvas, how: where.how, placed: () => placedOf(door) }, args)
   })()
   door.orchestration?.afterCall(door.here, caller, name, args, answer)
+  /* An act of the orchestrator's after a wake: its heartbeat does not back off (host slice H2, `watch.ts`). */
+  if (caller.role === 'orchestrator' && ORCHESTRATOR_TOOLS[name].acts && !answer.failed) door.orchestration?.acted?.(caller.project)
   return answer
 }
 

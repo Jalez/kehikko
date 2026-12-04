@@ -839,6 +839,10 @@
             "type": "boolean",
             "description": "true: take back this link (an agent’s only)."
           },
+          "stacked": {
+            "type": "boolean",
+            "description": "blocks only. true: \"start on an unmerged branch\" — once the blocker’s run finished its turn and its change is open, the next step may start with its worktree based on the blocker’s branch instead of waiting for the merge (never rebased by Kehikot). false: wait for the merge (the default). Given for a blocks link that is there already, it sets only this."
+          },
           "why": {
             "type": "string",
             "description": "Why, in one line of at most 120 characters."

@@ -10,7 +10,7 @@ import type { MapRead } from '../src/shared/map.ts'
  * back, and the space picker's map icons.
  */
 const inChild = process.env.SPACES_MAP_DOM === '1'
-const DOM_TESTS = 14
+const DOM_TESTS = 15
 
 const TREE: SpaceNode[] = [
   { id: 'auth', name: 'Auth', children: [{ id: 'login', name: 'Login', children: [] }, { id: 'store', name: 'Session store', children: [] }] },
@@ -35,7 +35,7 @@ function mapOf(unfold: readonly string[]): MapRead {
         state: 'working',
         why: '',
         children: [
-          { key: 'auth/login', path: ['auth', 'login'], name: 'Login', state: 'blocked', why: 'It waits for Session store.', children: [] },
+          { key: 'auth/login', path: ['auth', 'login'], name: 'Login', state: 'blocked', why: 'It waits for Session store.', watched: 2, children: [] },
           { key: 'auth/store', path: ['auth', 'store'], name: 'Session store', state: 'working', why: 'A conversation here is at work.', children: [] },
           ...ghost,
         ],
@@ -43,7 +43,7 @@ function mapOf(unfold: readonly string[]): MapRead {
       { key: 'ci', path: ['ci'], name: 'CI', state: 'done', why: '', children: [{ key: 'ci/release', path: ['ci', 'release'], name: 'Release', state: 'done', why: 'Its step is done.', children: [] }] },
     ],
     edges: [
-      { key: 'blocks:auth/store>auth/login', from: 'auth/store', to: 'auth/login', kind: 'blocks', source: 'link', by: { module: 'kehikot.claude', name: 'Claude' }, mark: { session: 's1', why: 'the form needs a session' } },
+      { key: 'blocks:auth/store>auth/login', from: 'auth/store', to: 'auth/login', kind: 'blocks', source: 'link', by: { module: 'kehikot.claude', name: 'Claude' }, mark: { session: 's1', why: 'the form needs a session' }, stacked: true },
       { key: 'plan:auth/login>auth/~kehikot.plans~docs', from: 'auth/login', to: 'auth/~kehikot.plans~docs', kind: 'blocks', source: 'plan', plan: 'Journeys' },
       { key: 'shares:auth/login>auth/store', from: 'auth/login', to: 'auth/store', kind: 'shares', source: 'link' },
       /* To a space elsewhere: said in words, never a line. */
@@ -271,6 +271,20 @@ if (!inChild) {
       await settle()
       expect(view.pressed).toEqual([[1, 'blocks:auth/store>auth/login', 'take-back']])
       expect(count('[data-map-label="shares:auth/login>auth/store"] button')).toBe(0)
+      view.done()
+    })
+
+    test('a stacked line carries a stack icon with its words, and a watched node the orchestrator’s eye', async () => {
+      const view = await draw([['auth']])
+      const { STACKED_SAID, watchedSaid } = await import('../src/shared/map.ts')
+      expect($('[data-map-stacked="blocks:auth/store>auth/login"]')!.getAttribute('title')).toBe(STACKED_SAID)
+      expect(count('[data-map-stacked="shares:auth/login>auth/store"]')).toBe(0)
+      expect($('[data-map-node="auth/login"] [data-map-watched]')!.getAttribute('title')).toBe(watchedSaid(2))
+      expect(count('[data-map-node="auth/store"] [data-map-watched]')).toBe(0)
+      /* The person's switch, in the edges' words: back to waiting for the merge. */
+      click($('[data-map-edge="blocks:auth/store>auth/login"] [data-map-stack]')!)
+      await settle()
+      expect(view.pressed).toEqual([[1, 'blocks:auth/store>auth/login', 'unstack']])
       view.done()
     })
 

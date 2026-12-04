@@ -68,6 +68,11 @@ export interface CheckoutAsk {
   from?: CheckoutFrom
   /** `person`, or the module whose call it is for. */
   by: string
+  /**
+   * Stacked starts (host slice H2): the branch of the step that blocks this one, unmerged, to start from instead of
+   * the base — only on a blocks link marked so, and only for a worktree made now. Never rebased by the host.
+   */
+  onBranch?: string
 }
 
 interface Repository {
@@ -227,12 +232,16 @@ export class SpaceCheckouts {
   }
 
   /** Where it would go, on which branch, from which commit, and whether that can be. */
-  async #plan(place: Place, from: CheckoutFrom): Promise<Said<{ folder: string; branch: string; base: CheckoutBase; facts: TreeFacts; notes: string[] }>> {
+  async #plan(place: Place, from: CheckoutFrom, onBranch?: string): Promise<Said<{ folder: string; branch: string; base: CheckoutBase; facts: TreeFacts; notes: string[] }>> {
     const { main } = place.repository
     const based = await this.#base(place)
     if (!based.ok) return based
     let { base } = based
-    if (from === 'parent') {
+    if (onBranch) {
+      const commit = await branchCommit(this.#git, main, onBranch)
+      if (!commit) return no(`The branch ${onBranch} it was to be stacked on is not in this repository, so nothing was made.`)
+      base = { branch: onBranch, of: 'stacked', commit, fetchedAt: null }
+    } else if (from === 'parent') {
       const offer = await this.#offer(place, base.commit)
       if (!offer) return no(CHECKOUT_SAYS.noParent)
       base = { branch: offer.branch, of: 'parent', commit: offer.commit, fetchedAt: null }
@@ -323,7 +332,7 @@ export class SpaceCheckouts {
   }
 
   async #make(place: Place, ask: CheckoutAsk): Promise<CheckoutOutcome> {
-    const planned = await this.#plan(place, ask.from ?? 'base')
+    const planned = await this.#plan(place, ask.from ?? 'base', ask.onBranch)
     if (!planned.ok) return declined(planned.why)
     const { folder, branch, base, facts, notes } = planned
     const row = this.deps.rows.claim({ project: place.project.uid, space: keyOf(place.space), repository: place.repository.key, branch, folder, by: plain(ask.by) })

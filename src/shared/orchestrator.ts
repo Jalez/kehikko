@@ -136,6 +136,13 @@ export interface OrchestratorView {
   never: boolean
 }
 
+/**
+ * The host's own Inbox list of the orchestrator's lines (host slice H2, `HOST_LISTS`): its wakes held past the hour's
+ * cap, its re-starts used up. Pressed, a line opens Settings, where Start again is.
+ */
+export const ORCHESTRATOR_INBOX_MODULE = 'kehikko.orchestrator'
+export const ORCHESTRATOR_INBOX_BY = 'Kehikot'
+
 export const ORCHESTRATOR_WORDS = {
   heading: 'Project orchestrator',
   lead: 'One conversation, in a space you choose, runs things in this project for you: it starts work in spaces, links them, turns their own orchestrating on and off, and talks with their agents. Kept on this computer only, so a pull never starts agents.',

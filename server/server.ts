@@ -108,6 +108,9 @@ import { heldMessages } from './messages/heldMessages.ts'
 import { Orchestration } from './agents/orchestrator/orchestration.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
 import { OrchestratorStore } from './agents/orchestrator/store.ts'
+import { orchestratorWatching } from './agents/orchestrator/wiring.ts'
+import { ghostKey, nodeKey } from '../src/shared/map.ts'
+import { ORCHESTRATOR_INBOX_BY, ORCHESTRATOR_INBOX_MODULE } from '../src/shared/orchestrator.ts'
 import { mapAndFlowsOn } from './projects/mapSetting.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { atWork } from './agents/atWork.ts'
@@ -2661,6 +2664,9 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
   starts: agentStarts,
   /* The project orchestrator's binding, limits and depth for its tree (protocol 2.122.0). `orchestrator/`. */
   orchestrator: (project) => orchestration.of(project),
+  /* Stacked starts: a blocks link marked so lets its tree's next step start on the blocker's unmerged branch (host slice H2). */
+  stackOn: (project, spaces) => watching?.watcher.stackedOn(project, spaces) ?? null,
+  stacked: (project, start, blocker, branch) => watching?.watcher.stacked(project, start, blocker, branch),
   known: (module) => callers.has(module),
   may: (module, capability) => declared(module, capability),
   nameOf: personName,
@@ -2696,8 +2702,9 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
  * The project orchestrator (protocol 2.122.0): its choice, binding, tools, log, Take back and Stop, kept in
  * frame.sqlite. Its writes are the page's alone. `server/agents/orchestrator/`.
  */
+const orchestratorStore = new OrchestratorStore(db)
 const orchestration: Orchestration = new Orchestration({
-  store: new OrchestratorStore(db),
+  store: orchestratorStore,
   starts: agentStarts,
   calls: serviceCalls,
   projectById: (id) => projectById(db, id),
@@ -2708,17 +2715,15 @@ const orchestration: Orchestration = new Orchestration({
   nameOf: spokenName,
   changed: (project) => wakes.mapChanged(project),
   log: (line) => console.info(line),
+  /* An act of its after a wake: its heartbeat does not back off (host slice H2). */
+  acted: (project) => watching?.watcher.acted(project),
 })
 const orchestratorRoutes = orchestratorDesk({ db, orchestration })
-const draining = new Set<number>()
-/** What waits in an orchestrator's queue, started once its limits let it: soon, and once at a time per project. */
+/* What wakes the orchestrator, and every space's notes (host slice H2): made once the messages desk is, below. `orchestrator/wiring.ts`. */
+let watching: ReturnType<typeof orchestratorWatching> | null = null
+/** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue. */
 function drainSoon(project: number): void {
-  if (draining.has(project)) return
-  draining.add(project)
-  setTimeout(() => {
-    const at = projectById(db, project)
-    void (at ? orchestration.drain(at) : Promise.resolve(0)).catch(() => 0).finally(() => draining.delete(project))
-  }, 1000)
+  watching?.watcher.soon(project, 'a start moved')
 }
 const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
 
@@ -2900,8 +2905,37 @@ const messageRoutes = messageDesk({
   may: (module, capability) => declared(module, capability),
   granted: (module) => personGrants.granted(module),
   projectIdAt: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
+  /* The project's bound orchestrator reads `you.role`, so its module resumes it within 2 minutes (protocol 2.122.0). */
+  roleOf: (project, module, session) => (orchestration.isOrchestrator(project, module, session) ? 'orchestrator' : null),
 })
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
+watching = orchestratorWatching({
+  db,
+  store: orchestratorStore,
+  starts: agentStarts,
+  orchestration,
+  status: (root, epic) => stepStatus.status(root, epic),
+  facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
+  messages: (project) => agentMessages.all(project),
+  entries: (project) => inbox.open(project),
+  nameOf: spokenName,
+  say: (project, to, body) => messageRoutes.hostSay(project, to, body),
+  moduleUp: answering,
+  wakeModule: async (module) => (await wakeAgent(module, 'the project orchestrator is told of its business')).ok,
+  resolve: (token) => placeRoutes.resolve(token, null),
+  inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, ORCHESTRATOR_INBOX_MODULE, ORCHESTRATOR_INBOX_BY, items, { origin: 'host' }).rev),
+  projectById: (id) => projectById(db, id),
+  rule: () => readStartsRule(db),
+  changed: (project) => wakes.mapChanged(project),
+  log: (line) => console.info(line),
+})
+/* Its triggers: only what may be its business, a burst looked at once (`watch.ts`). Never a stream of everything to it: the rule is `concernsOf`. */
+wakes.listen((news) => {
+  const said = news as { map?: number; epics?: number; inbox?: number; messages?: number; tracker?: number; refreshing?: boolean }
+  const project = said.map ?? said.epics ?? said.inbox ?? said.messages ?? (said.tracker !== undefined && said.refreshing === false ? said.tracker : undefined)
+  if (typeof project === 'number') watching?.watcher.soon(project, 'news')
+})
+watching.watcher.start()
 
 /*
  * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true
@@ -3318,6 +3352,17 @@ const mapRoutes = mapDesk({
   nameOf: spokenName,
   views: () => agentViews([...lastPresences.values()].flatMap((presence) => (presence.condition === 'ready' && presence.module ? [presence.module] : []))),
   mapChanged: (project) => wakes.mapChanged(project),
+  /* The orchestrator's open watches: the Map's eye on what each names (host slice H2). */
+  watched: (project) => {
+    const uid = projectById(db, project)?.uid ?? null
+    const out = new Map<string, number>()
+    for (const one of orchestratorStore.openWatches(project)) {
+      const about = one.about
+      const key = 'space' in about ? nodeKey(about.space) : nodeKey((uid ? stepSpaces.get(uid, about.step) : null) ?? []) || ghostKey(about.step.epic, about.step.module, about.step.id)
+      out.set(key, (out.get(key) ?? 0) + 1)
+    }
+    return out
+  },
 })
 const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })
 /* Each space's own checkout and the project's other ones: read each time, kept nowhere. `trackers/checkouts.ts`. */

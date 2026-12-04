@@ -16,7 +16,7 @@ export type CheckoutFrom = (typeof CHECKOUT_FROM)[number]
 export interface CheckoutBase {
   branch: string
   /** `origin`: the branch as origin last said it. `here`: this computer's own branch; the repository has no origin that names one. */
-  of: 'origin' | 'here' | 'parent'
+  of: 'origin' | 'here' | 'parent' | 'stacked'
   commit: string
   /** When the repository last fetched, where that is known. Nothing is fetched for it. */
   fetchedAt: number | null
@@ -86,6 +86,7 @@ export function ago(at: number, now: number): string {
 export function baseSaid(base: CheckoutBase, now: number): string {
   const at = `${base.branch} (${base.commit.slice(0, 7)})`
   if (base.of === 'parent') return `It starts from ${at}, the branch of the space above.`
+  if (base.of === 'stacked') return `It starts from ${at}, the unmerged branch of the step that blocks it (stacked). Kehikot never rebases it.`
   if (base.of === 'here') return `It starts from ${at} as it is on this computer: origin names no base branch.`
   return `It starts from ${at} as last fetched${base.fetchedAt === null ? '; when that was is not known' : `, ${ago(base.fetchedAt, now)}`}. Nothing was fetched for it.`
 }

@@ -2187,3 +2187,19 @@
 - Stop holds even where a program cannot stop: the tree's acting door calls
   are refused, and `withheld` keeps messages from reaching or leaving it
   (`messageRoutes.ts`). Keep both when you touch either path.
+- What wakes it is `server/agents/orchestrator/watch.ts` (host slice H2), and
+  ONLY its business: its tree's rows, its open watches, replies to it, its
+  role facts. The rule is the protocol's `concernsOf`; never feed it other
+  spaces' news, and never add a heartbeat without open business. Every event
+  has a key kept in `orchestrator_seen` once told, so a restart re-tells
+  nothing. A wake is `hostSay` (`messageRoutes.ts`) to the one bound session,
+  a digest of structured facts only (`orchestratorDigest`): never a message's,
+  report's or brief's text. Its parts are built in `orchestrator/wiring.ts`;
+  `server.ts` only wires triggers.
+- Every space's own notes (its starts' outcomes, reports over an EXPLICIT
+  shares link, its blocker done) are `orchestrator/spaces.ts`, the same rule:
+  siblings sharing by rule get no delivery.
+- Stacked starts: a blocks link's mark lives in `space-links.json`'s own
+  `stacked` list (`stackedOf`, written only by `editSpaceLinks`/
+  `followSpaceLinks`). A stacked worktree starts from the blocker's branch
+  (`onBranch` in `spaceCheckout.ts`); the host never rebases it.

@@ -46,6 +46,8 @@ export interface OrchestrationDoor {
   watch(here: Here | null | undefined, caller: OrchestratorCaller, args: Record<string, unknown>): Answer
   readOrchestration(here: Here | null | undefined, caller: OrchestratorCaller): Promise<Answer>
   afterCall(here: Here | null | undefined, caller: OrchestratorCaller, name: string, args: Record<string, unknown>, answer: Answer): void
+  /** An acting call of the orchestrator's answered: its watcher's heartbeat does not back off (host slice H2). */
+  acted?(project: number): void
 }
 
 /**

@@ -27,6 +27,8 @@ export interface MapNode {
   ghost?: true
   /** The plan step it is, when it is one. */
   step?: { module: string; id: string }
+  /** How many open watches of the project orchestrator's name it (host slice H2): the eye icon. Absent: none. */
+  watched?: number
   children: MapNode[]
 }
 
@@ -44,7 +46,15 @@ export interface MapEdge {
   by?: SpaceLinkBy
   /** For an agent's link made on this computer: the conversation and why, from the machine's own record. */
   mark?: { session: string | null; why: string | null }
+  /** A blocks link marked "start on an unmerged branch" (stacked starts, host slice H2): drawn with a stack icon. */
+  stacked?: true
 }
+
+/** What a stacked line's icon says, as its tooltip and spoken name. */
+export const STACKED_SAID = 'Stacked: the later may start on the earlier’s unmerged branch once its run finished its turn; never rebased by Kehikot.'
+
+/** What a node's eye says: the project orchestrator watches it (`watch`), with how many watches. */
+export const watchedSaid = (n: number): string => `The project orchestrator watches this (${n} open watch${n === 1 ? '' : 'es'}); remove one in its log.`
 
 /** What `GET /host/map` answers. */
 export interface MapRead {

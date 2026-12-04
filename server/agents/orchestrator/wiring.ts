@@ -1,0 +1,180 @@
+import { LIMITS, linkKey, runStateOf, type ActivityItem, type AgentMessage, type StepRef, type StepsStatusResult } from 'kehikot-module-protocol'
+
+import { isLive, type Entry } from '../../../src/shared/inbox.ts'
+import { eachNode } from '../../../src/shared/map.ts'
+import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
+import { sessionIdOf } from '../../messages/agentMessages.ts'
+import type { Here } from '../../messages/doorPlaces.ts'
+import type { Project } from '../../projects/projects.ts'
+import { readSpaceLinks, stackedOf } from '../../projects/spaceLinks.ts'
+import { readMap } from '../../projects/spacesMap.ts'
+import { spaceTree } from '../../projects/spaces.ts'
+import type { AgentStarts, StartRow } from '../agentStarts.ts'
+import type { FactsSaid } from '../stepStatus.ts'
+import type { Orchestration } from './orchestration.ts'
+import { SpaceConcerns } from './spaces.ts'
+import type { OrchestratorStore } from './store.ts'
+import { OrchestratorWatcher, type RunLook, type SpacesLook, type ThreadNews, type WatchedLink } from './watch.ts'
+import type { Database } from 'bun:sqlite'
+
+/**
+ * The orchestrator's watcher and every space's notes, made from what the host process holds (host slice H2), so
+ * `server.ts` hands over its parts and wires the triggers, and nothing of the rule lives there. Everything read here
+ * is what the host has already: `steps.status`'s cache, the Inbox's open entries, the tracker reading through it,
+ * the links file, the messages record.
+ */
+
+export interface WatchWiring {
+  db: Database
+  store: OrchestratorStore
+  starts: AgentStarts
+  orchestration: Orchestration
+  /** `steps.status` (`StepStatus.status`), with its cache. */
+  status(root: string, epic: string): Promise<StepsStatusResult | null>
+  /** A conversation's live facts by its place token (`askFacts`). */
+  facts(one: { module: string; token: string; project: string }, ms: number): Promise<FactsSaid>
+  /** Every message of a project, newest first (`AgentMessages.all`). */
+  messages(project: number): readonly AgentMessage[]
+  entries(project: number): readonly Entry[]
+  nameOf(module: string): string
+  say(project: number, to: { module: string; session: string }, body: string): { ok: true; id: number } | { ok: false; why: string }
+  moduleUp(module: string): boolean
+  wakeModule(module: string): Promise<boolean>
+  resolve(token: string): Promise<{ here: Here | null }>
+  inbox(project: number, items: ActivityItem[]): void
+  projectById(id: number): Project | null
+  rule(): StartsRule
+  changed(project: number): void
+  log(line: string): void
+}
+
+/** A step's change as its refs' states say: open while one is open, merged or closed once all are, null when none is known. */
+export function changeOf(refs: readonly StepRef[]): 'open' | 'merged' | 'closed' | null {
+  const known = refs.filter((one) => one.state !== 'unknown')
+  if (!known.length || known.length < refs.length) return known.some((one) => one.state === 'open') ? 'open' : null
+  if (known.some((one) => one.state === 'open')) return 'open'
+  return known.some((one) => one.state === 'merged') ? 'merged' : 'closed'
+}
+
+const iso = (at: number): string => new Date(at).toISOString()
+
+/**
+ * The messages that are its threads' news: sent to this one session, or a reply to a message it sent; never its own,
+ * never the host's own, and never anybody else's traffic. The thread is the message replied to, or the message itself.
+ */
+export function threadNewsOf(all: readonly AgentMessage[], self: { module: string; session: string }, after: number, since: number): ThreadNews[] {
+  const own = (one: AgentMessage) => one.from.module === self.module && one.from.session === self.session
+  const mine = new Set(all.filter(own).map((one) => one.id))
+  return all
+    .filter((one) => one.id > after && Date.parse(one.at) >= since && one.from.module !== 'kehikot.host' && !own(one))
+    .filter((one) => (one.to.session?.module === self.module && one.to.session.session === self.session) || (one.replyTo !== null && mine.has(one.replyTo)))
+    .map((one) => ({ id: one.id, thread: one.replyTo ?? one.id, from: one.from.name }))
+    .sort((a, b) => a.id - b.id)
+}
+
+/** A run for a step, as `steps.status` says it: its state, its step's turn, its change, its branch. */
+function stepRunLook(row: StartRow, status: StepsStatusResult | null | undefined): RunLook | null {
+  const step = status?.steps.find((one) => one.module === row.step!.module && one.id === row.step!.id)
+  if (!step) return null
+  const run = step.runs.find((one) => one.agent.module === row.agent.module && one.at === iso(row.at))
+  return {
+    state: run?.state ?? (row.outcome === 'failed' ? 'failed' : 'unknown'),
+    ...(run?.waits ? { waits: run.waits } : {}),
+    turn: step.turn,
+    change: changeOf(step.refs),
+    branch: run?.branch ?? null,
+  }
+}
+
+/** What each run of its tree is doing now: a step's from `steps.status`'s cache, any other's from its module's facts. */
+async function runsOf(w: WatchWiring, project: Project, rows: readonly StartRow[]): Promise<Map<number, RunLook>> {
+  const out = new Map<number, RunLook>()
+  const epics = [...new Set(rows.flatMap((row) => (row.step ? [row.step.epic] : [])))]
+  const statuses = new Map(await Promise.all(epics.map(async (epic) => [epic, await w.status(project.path, epic).catch(() => null)] as const)))
+  await Promise.all(
+    rows.map(async (row) => {
+      if (row.step) {
+        const look = stepRunLook(row, statuses.get(row.step.epic))
+        if (look) out.set(row.id, look)
+        return
+      }
+      /* A run for no step: what its module says of it, by its token. */
+      const facts = row.token && row.outcome !== 'failed' ? await w.facts({ module: row.agent.module, token: row.token, project: project.path }, 1500).catch(() => null) : null
+      const outcome = row.outcome === 'making' || row.outcome === 'accepted' ? 'starting' : row.outcome
+      out.set(row.id, { state: runStateOf(outcome, facts), ...(facts?.waits ? { waits: facts.waits } : {}), branch: facts?.work?.[0]?.branch ?? null })
+    }),
+  )
+  return out
+}
+
+export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWatcher; spaces: SpaceConcerns } {
+  const links = (project: Project): WatchedLink[] => {
+    const read = readSpaceLinks(project.path)
+    if (!read.ok) return []
+    const stacked = stackedOf(read.file)
+    return read.file.links.map((one) => ({ from: one.from, to: one.to, kind: one.kind, stacked: stacked.has(linkKey(one)) }))
+  }
+  const spacesOf = async (project: Project, tops: readonly string[]): Promise<SpacesLook> => {
+    const map = await readMap({ db: w.db, project, entries: w.entries(project.id), turns: w.status, nameOf: w.nameOf }, tops)
+    const state = new Map(eachNode(map.nodes).map((node) => [node.key, node.state]))
+    const blockers = new Map<string, string[]>()
+    for (const edge of map.edges) if (edge.kind === 'blocks') blockers.set(edge.to, [...(blockers.get(edge.to) ?? []), edge.from])
+    return { state, blockers }
+  }
+  const senderSpace = (one: AgentMessage): string[] | null => one.from.place.space?.length ? [...one.from.place.space] : one.from.place.epic ? [one.from.place.epic, ...one.from.place.parts.slice(0, 1)] : null
+  const within = (path: readonly string[], above: readonly string[]): boolean => above.length <= path.length && above.every((id, at) => path[at] === id)
+
+  const spaces = new SpaceConcerns({
+    store: w.store,
+    starts: w.starts,
+    tree: spaceTree,
+    links,
+    spaces: spacesOf,
+    liveIn: (project, space) => w.orchestration.liveIn(project, space),
+    reports: (project, since) =>
+      w
+        .messages(project)
+        .filter((one) => one.kind === 'report' && one.from.session !== null && !one.from.person && Date.parse(one.at) >= since)
+        .map((one) => ({ id: one.id, from: { module: one.from.module, session: one.from.session! }, space: senderSpace(one), toProject: one.to.project === true })),
+    say: w.say,
+  })
+
+  const watcher = new OrchestratorWatcher({
+    store: w.store,
+    starts: w.starts,
+    orchestration: w.orchestration,
+    projectById: w.projectById,
+    tree: spaceTree,
+    runs: (project, rows) => runsOf(w, project, rows),
+    spaces: spacesOf,
+    step: async (project, step) => {
+      const status = await w.status(project.path, step.epic).catch(() => null)
+      const found = status?.steps.find((one) => one.module === step.module && one.id === step.id)
+      return found ? { turn: found.turn, change: changeOf(found.refs), waits: found.runs.some((one) => one.state === 'waits') } : null
+    },
+    links,
+    threadNews: (project, self, after, since) => threadNewsOf(w.messages(project), self, after, since),
+    reports: (project, space, since) =>
+      w
+        .messages(project)
+        .filter((one) => one.kind === 'report' && one.from.session !== null && Date.parse(one.at) >= since && within(senderSpace(one) ?? [], space))
+        .map((one) => one.id),
+    say: w.say,
+    moduleUp: w.moduleUp,
+    wakeModule: w.wakeModule,
+    present: async (project, module, session) => {
+      if (!w.moduleUp(module)) return null
+      if (w.entries(project.id).some((one) => isLive(one) && one.module === module && one.session?.slice(0, LIMITS.SHOW_ID) === session)) return true
+      const token = w.store.tokenOf(project.id)
+      if (!token) return null
+      const { here } = await w.resolve(token).catch(() => ({ here: null }))
+      return Boolean(here && here.module === module && here.conversation && sessionIdOf(here.conversation, token) === session)
+    },
+    inbox: w.inbox,
+    rule: w.rule,
+    changed: w.changed,
+    also: (project) => spaces.look(project),
+    log: w.log,
+  })
+  return { watcher, spaces }
+}

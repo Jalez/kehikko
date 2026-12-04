@@ -72,6 +72,14 @@ export function ensureOrchestrators(db: Database): void {
       at      integer not null
     );
     create index if not exists orchestrator_events_project on orchestrator_events (project, id);
+    -- Its wakes (host slice H2, watch.ts): their number, when, and whether an act came after.
+    create table if not exists orchestrator_wakes (
+      project integer not null references projects(id) on delete cascade,
+      n       integer not null,
+      at      integer not null,
+      heart   integer not null default 0,
+      primary key (project, n)
+    );
     -- A space's own orchestrating (machine-level: a pull never starts agents).
     create table if not exists space_orchestration (
       project integer not null references projects(id) on delete cascade,
@@ -82,6 +90,9 @@ export function ensureOrchestrators(db: Database): void {
       primary key (project, space)
     );
   `)
+  /* The bound conversation's last place token (host slice H2): its queue is drained as it after a restart. */
+  const columns = db.query<{ name: string }, []>('pragma table_info(orchestrators)').all()
+  if (!columns.some((one) => one.name === 'token')) db.exec('alter table orchestrators add column token text')
 }
 
 export interface OrchestratorRow {
@@ -322,6 +333,92 @@ export class OrchestratorStore {
 
   emptyQueue(project: number): number {
     return this.db.query("delete from orchestrator_events where project = ? and kind = 'queued'").run(project).changes
+  }
+
+  /* ---- the watcher's (host slice H2, watch.ts) ---- */
+
+  /** The bound conversation's last place token, as its door calls came with it. */
+  rememberToken(project: number, token: string): void {
+    this.db.query('update orchestrators set token = ? where project = ? and (token is null or token != ?)').run(token, project, token)
+  }
+
+  tokenOf(project: number): string | null {
+    return this.db.query<{ token: string | null }, [number]>('select token from orchestrators where project = ?').get(project)?.token ?? null
+  }
+
+  /** Whether an event's key was told (or is a space's note already sent). */
+  told(project: number, key: string): boolean {
+    return this.db.query<{ one: number }, [number, string]>('select 1 as one from orchestrator_seen where project = ? and key = ?').get(project, key) !== null
+  }
+
+  /** The keys told whose key starts so: what `concernsOf` is handed as `told`. */
+  toldKeys(project: number, prefix = ''): string[] {
+    return this.db
+      .query<{ key: string }, [number, string]>("select key from orchestrator_seen where project = ? and key like ? escape '\\'")
+      .all(project, `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`)
+      .map((row) => row.key)
+  }
+
+  tell(project: number, keys: readonly string[]): void {
+    const at = this.clock()
+    const put = this.db.query('insert or ignore into orchestrator_seen (project, key, at) values (?, ?, ?)')
+    this.db.transaction(() => {
+      for (const key of keys) put.run(project, key, at)
+    })()
+  }
+
+  /** Keys that may be told again: a run that went back to work finishes another turn. */
+  untell(project: number, keys: readonly string[]): void {
+    const drop = this.db.query('delete from orchestrator_seen where project = ? and key = ?')
+    for (const key of keys) drop.run(project, key)
+  }
+
+  /** Forget what was told long ago: a run's events are not looked for after a week. */
+  forgetTold(project: number, before: number): void {
+    this.db.query('delete from orchestrator_seen where project = ? and at < ?').run(project, before)
+  }
+
+  /** A wake sent: its number. */
+  woke(project: number, heart: boolean): number {
+    const n = (this.db.query<{ n: number | null }, [number]>('select max(n) as n from orchestrator_wakes where project = ?').get(project)?.n ?? 0) + 1
+    this.db.query('insert into orchestrator_wakes (project, n, at, heart) values (?, ?, ?, ?)').run(project, n, this.clock(), heart ? 1 : 0)
+    this.db.query('delete from orchestrator_wakes where project = ? and at < ?').run(project, this.clock() - 2 * 86_400_000)
+    return n
+  }
+
+  wakes(project: number, since: number): { n: number; at: number; heart: boolean }[] {
+    return this.db
+      .query<{ n: number; at: number; heart: number }, [number, number]>('select n, at, heart from orchestrator_wakes where project = ? and at >= ? order by n')
+      .all(project, since)
+      .map((row) => ({ n: row.n, at: row.at, heart: row.heart === 1 }))
+  }
+
+  lastWake(project: number): { n: number; at: number } | null {
+    return this.db.query<{ n: number; at: number }, [number]>('select n, at from orchestrator_wakes where project = ? order by n desc limit 1').get(project) ?? null
+  }
+
+  /** Events of a kind kept for the watcher (`taken-back`, `restart`, `stacked`, `refused`), oldest first. */
+  events(project: number, kind: string, since = 0): { id: number; body: Record<string, unknown>; at: number }[] {
+    return this.db
+      .query<{ id: number; body: string; at: number }, [number, string, number]>('select id, body, at from orchestrator_events where project = ? and kind = ? and at >= ? order by id')
+      .all(project, kind, since)
+      .flatMap((row) => {
+        const body = json<Record<string, unknown>>(row.body)
+        return body ? [{ id: row.id, body, at: row.at }] : []
+      })
+  }
+
+  addEvent(project: number, kind: string, body: Record<string, unknown>): number {
+    return Number(this.db.query('insert into orchestrator_events (project, kind, body, at) values (?, ?, ?, ?)').run(project, kind, JSON.stringify(body), this.clock()).lastInsertRowid)
+  }
+
+  dropEvent(project: number, id: number): void {
+    this.db.query('delete from orchestrator_events where project = ? and id = ?').run(project, id)
+  }
+
+  /** A watch fired: it ends. */
+  fired(project: number, id: string): void {
+    this.db.query('update orchestrator_watches set fired = 1, ended = ? where project = ? and id = ? and ended is null').run(this.clock(), project, id)
   }
 
   /* ---- a space's own orchestrating ---- */
