@@ -29,9 +29,25 @@ export function cachedFeedback(module: string): Listing | null {
   return seen.get(module) ?? null
 }
 
+/**
+ * A refusal, with the server's status: 404 and 409 mean there is no repository to send to (no such
+ * module, or none known for it), which trying again will not change; anything else may pass.
+ */
+export class FeedbackRefused extends Error {
+  readonly status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+  /** No repository is known for this module, so nothing can be sent. */
+  get nowhere(): boolean {
+    return this.status === 404 || this.status === 409
+  }
+}
+
 export async function fetchFeedback(module: string, signal?: AbortSignal): Promise<Listing> {
   const response = await fetch(`/host/feedback?module=${encodeURIComponent(module)}`, { signal })
-  if (!response.ok) throw new Error(await reason(response))
+  if (!response.ok) throw new FeedbackRefused(await reason(response), response.status)
   const listing = listingSchema.parse(await response.json())
   seen.set(module, listing)
   return listing

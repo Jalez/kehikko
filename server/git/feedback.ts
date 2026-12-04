@@ -1,14 +1,33 @@
+import { readBundleInfo } from 'kehikot-module-protocol/bundle'
+
 import { QUIET_ENV } from '../base/quietEnv.ts'
+import { idOf } from '../../src/shared/whatsNew.ts'
 
 /**
  * Feedback on a module, as GitHub issues in that module's own repository.
  *
  * ## Where the repository comes from
  *
- * The registration's `dir`, then that checkout's `origin`. Never the request:
- * what arrives over the wire is a module id, and a page that could name the
- * repository could file issues anywhere the person's `gh` can reach. A module
- * with no `dir`, no remote, or a remote that is not GitHub gets a sentence.
+ * In this order, and never from the request: what arrives over the wire is a
+ * module id (a `roadmap.<name>` one is read as `kehikot.<name>`), and a page
+ * that could name the repository could file issues anywhere the person's `gh`
+ * can reach.
+ *
+ * 1. The module's list entry: the official list's `owner/repo`, then the
+ *    person's own list ("My modules"). That is where Install fetched it from,
+ *    and it is the only answer for an installed copy — which, installed from a
+ *    release bundle, is not a git checkout and has no remote to read.
+ * 2. A repository the module's manifest declares — the protocol has no such
+ *    field (as of 2.120.0), so there is nothing to read here yet. A module's
+ *    `package.json` or its answers at runtime are never read for it.
+ * 3. The registration's `dir`, then that checkout's `origin` — only for a
+ *    developer's own registered checkout. A copy under the installs directory
+ *    that is on no list is never asked for its origin: its folder is the
+ *    module's to write, and so would be the remote.
+ *
+ * Everything else — no `dir`, no remote, a remote or list entry that is not
+ * GitHub, an installed copy on no list — gets a sentence that says what the
+ * person can do.
  *
  * ## Whose account
  *
@@ -210,6 +229,13 @@ export interface Deps {
   registration(id: string): Filed | null | Promise<Filed | null>
   /** The module's own version, as its manifest says; null when it cannot be read. */
   version(id: string): Promise<string | null>
+  /**
+   * The module's list entry by (canonical) id — the official list first, then
+   * the person's own — or null when it is on neither. `host` absent is GitHub.
+   */
+  listed?(id: string): { repo: string; host?: string } | null
+  /** Whether a directory is a copy this host installed (under the installs directory), not somebody's checkout. */
+  installed?(dir: string): boolean
   now?(): number
 }
 
@@ -235,6 +261,49 @@ export interface Sent {
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; why: string; status: number }
 
+const refused = (why: string, status = 409): Found => ({ ok: false, why, status })
+
+/** Where feedback on an id goes, in the order the head of this file gives. Never from a request. */
+export async function repositoryOf(deps: Pick<Deps, 'run' | 'registration' | 'listed' | 'installed'>, asked: string): Promise<Found> {
+  const id = idOf(asked)
+  const registration = await deps.registration(id)
+  if (!registration) return refused('No module is registered under that id.', 404)
+  if (!registration.dir && registration.repo) return { ok: true, repo: registration.repo, dir: null }
+  const dir = registration.dir ?? null
+  /* 1. Its list entry: where it was installed from, whatever the folder now is. */
+  const entry = deps.listed?.(id) ?? null
+  if (entry) {
+    const host = entry.host ?? 'github.com'
+    if (host === 'github.com') return { ok: true, repo: entry.repo, dir }
+    return refused(`${id}'s repository is ${host}/${entry.repo}, which is not on GitHub, so feedback cannot be filed from here. Open an issue there instead.`)
+  }
+  /* 2. A repository its manifest declares: the protocol has no such field yet. */
+  if (!dir) return refused(`${id}'s registration names no directory, so there is no repository to send feedback to.`)
+  /* 3. A developer's own checkout: its origin. Never an installed copy's. */
+  if (deps.installed?.(dir)) {
+    return refused(
+      `${id} is installed on this computer but is on no module list Kehikot keeps, so it is not known which repository its feedback belongs in. Ask its author where to send feedback, or add it under My modules from its repository so Kehikot knows where it lives.`,
+    )
+  }
+  const ran = await deps.run(['git', '-C', dir, 'remote', 'get-url', 'origin'])
+  if (ran.code !== 0 || !ran.out) return refused(`${id} has no origin remote, so there is no repository to send feedback to.`)
+  const repo = githubRepo(ran.out)
+  if (!repo) return refused(`${id}'s origin is not on GitHub (${ran.out}), so feedback cannot be filed as an issue.`)
+  return { ok: true, repo, dir }
+}
+
+/**
+ * The commit a copy runs, for the stamp: an installed bundle's is the one its `bundle.json` was
+ * built from (it is no checkout); a checkout's is its HEAD. Null when neither says.
+ */
+async function commitOf(run: Runner, dir: string | null): Promise<string | null> {
+  if (!dir) return null
+  const built = readBundleInfo(dir)?.commit
+  if (built) return built.slice(0, 7)
+  const head = await run(['git', '-C', dir, 'rev-parse', '--short', 'HEAD'])
+  return head.code === 0 && head.out ? head.out : null
+}
+
 /** One host's feedback desk: the repo lookup, the list cache, and the create. */
 export function feedbackDesk(deps: Deps) {
   const now = deps.now ?? Date.now
@@ -244,28 +313,7 @@ export function feedbackDesk(deps: Deps) {
      after the create threw the cache away, it would be the stale list put back
      for a minute. So a list is kept only if nothing was filed while it was out. */
   const filed = new Map<string, number>()
-
-  async function repoOf(id: string): Promise<Found> {
-    const registration = await deps.registration(id)
-    if (!registration) return { ok: false, why: 'No module is registered under that id.', status: 404 }
-    if (!registration.dir && registration.repo) return { ok: true, repo: registration.repo, dir: null }
-    if (!registration.dir) {
-      return {
-        ok: false,
-        why: `${id}'s registration names no directory, so there is no repository to send feedback to.`,
-        status: 409,
-      }
-    }
-    const ran = await deps.run(['git', '-C', registration.dir, 'remote', 'get-url', 'origin'])
-    if (ran.code !== 0 || !ran.out) {
-      return { ok: false, why: `${id} has no origin remote, so there is no repository to send feedback to.`, status: 409 }
-    }
-    const repo = githubRepo(ran.out)
-    if (!repo) {
-      return { ok: false, why: `${id}'s origin is not on GitHub (${ran.out}), so feedback cannot be filed as an issue.`, status: 409 }
-    }
-    return { ok: true, repo, dir: registration.dir }
-  }
+  const repoOf = (id: string) => repositoryOf(deps, id)
 
   async function list(id: string): Promise<Outcome<Listing>> {
     const found = await repoOf(id)
@@ -302,20 +350,16 @@ export function feedbackDesk(deps: Deps) {
   }
 
   async function create(sent: Sent): Promise<Outcome<{ repo: string; item: Item }>> {
-    const found = await repoOf(sent.module)
+    const module = idOf(sent.module)
+    const found = await repoOf(module)
     if (!found.ok) return found
-    const [version, head] = await Promise.all([
-      deps.version(sent.module).catch(() => null),
-      found.dir
-        ? deps.run(['git', '-C', found.dir, 'rev-parse', '--short', 'HEAD'])
-        : Promise.resolve<Ran>({ code: null, out: '', err: '' }),
-    ])
+    const [version, commit] = await Promise.all([deps.version(module).catch(() => null), commitOf(deps.run, found.dir)])
     const body = composeBody(
       sent.body,
       footer({
-        module: sent.module,
+        module,
         version,
-        commit: head.code === 0 && head.out ? head.out : null,
+        commit,
         kehikko: sent.kehikko,
         epic: sent.epic,
       }),

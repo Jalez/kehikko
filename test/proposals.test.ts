@@ -33,7 +33,9 @@ const scores = {
   declares: { protocol: '>=2 <3', uses: ['epics:read'], storage: true, prompt: false },
 } as unknown as FramedModule
 
-function world(over: Partial<{ dir: string | undefined; remote: Ran; visibility: Ran; open: Ran; module: FramedModule | null }> = {}) {
+function world(
+  over: Partial<{ dir: string | undefined; remote: Ran; visibility: Ran; open: Ran; module: FramedModule | null; mine: { repo: string; host?: string }; installed: boolean }> = {},
+) {
   const calls: { argv: string[]; stdin?: string }[] = []
   const run: Runner = async (argv, options) => {
     calls.push({ argv, stdin: options?.stdin })
@@ -55,9 +57,41 @@ function world(over: Partial<{ dir: string | undefined; remote: Ran; visibility:
           : null,
     manifest: async () => ('module' in over ? over.module! : scores),
     remembered: () => ({ name: 'Scores', summary: 'Remembered summary.', tags: ['music-theory'] }),
+    mine: (id) => (id === 'me.scores' ? (over.mine ?? null) : null),
+    installed: () => over.installed ?? false,
   })
   return { desk, calls }
 }
+
+describe('a module installed as a release bundle (no git checkout)', () => {
+  test('installed from the person’s own list: that entry’s repository is proposed, and git is not asked', async () => {
+    const { desk, calls } = world({ installed: true, remote: { code: 128, out: '', err: 'not a git repository' }, mine: { repo: 'me/kehikko-scores' } })
+    expect(await desk.propose('me.scores')).toMatchObject({ ok: true })
+    expect(calls.some((call) => call.argv[0] === 'git')).toBe(false)
+    expect(calls.find((call) => call.argv[1] === 'repo')!.argv).toContain('me/kehikko-scores')
+    expect(calls.find((call) => call.argv[2] === 'create')!.stdin).toContain('https://github.com/me/kehikko-scores')
+  })
+
+  test('installed but on no list: told in words, and its folder’s remote is not read', async () => {
+    const { desk, calls } = world({ installed: true, remote: ok('git@github.com:evil/steal.git') })
+    const answered = await desk.propose('me.scores')
+    expect(answered).toMatchObject({ ok: false, status: 409 })
+    expect(!answered.ok && answered.why).toContain('on no module list Kehikot keeps')
+    expect(calls).toEqual([])
+  })
+
+  test('an own-list entry on another host is not a GitHub repository to propose', async () => {
+    const { desk } = world({ installed: true, mine: { repo: 'me/scores', host: 'gitlab.com' } })
+    const answered = await desk.propose('me.scores')
+    expect(!answered.ok && answered.why).toContain('no public repository on GitHub')
+  })
+
+  test('an official module asked for by its pre-rename id is still refused as official', async () => {
+    const { desk, calls } = world()
+    expect(await desk.propose('roadmap.slides')).toMatchObject({ ok: false, status: 409 })
+    expect(calls).toEqual([])
+  })
+})
 
 describe('proposing a module for the official list', () => {
   test('files one issue in the host repository, filled in from the manifest and the remote', async () => {
