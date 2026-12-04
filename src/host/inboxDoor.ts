@@ -41,10 +41,12 @@ import {
   aboutProject,
   byName,
   closedWords,
+  finishedWords,
   foundKey,
   inScope,
   isLive,
   isOffer,
+  isShown,
   placeLines,
   threadOf,
   wasWords,
@@ -97,6 +99,8 @@ export interface InboxDoor {
   moduleOf?(module: string): { name?: string | null; icon?: string | null } | null
   /** The open project's id. */
   projectId?(): number | null
+  /** The time now. Given, a finished thing nobody went to leaves the list for Earlier after a day (`finishedLongAgo`); absent, it stays. */
+  now?(): number
   projectName(): string | null
   log(scope: InboxScope, offset: number, limit: number): Promise<{ rows: LogRow[]; more: boolean; total: number } | null>
   act(what: 'seen' | 'dismiss' | 'forget' | 'seen-all', keys: readonly { module: string; id: string }[] | undefined, scope: InboxScope, project?: number): void
@@ -309,6 +313,9 @@ export function readOf(door: InboxDoor): InboxReadResult {
   const at = door.at()
   const projectName = door.projectName()
   const next = door.next()
+  const now = door.now?.()
+  /* What finished long ago is in Earlier (`logRows` with the same `now`), not among what is going on. */
+  const listed = (entry: Entry): boolean => (now === undefined ? isLive(entry) : isShown(entry, now))
   const items = (list: readonly Entry[], one: (entry: Entry) => InboxItem): InboxItem[] => {
     const out: InboxItem[] = []
     for (const entry of list) {
@@ -328,14 +335,15 @@ export function readOf(door: InboxDoor): InboxReadResult {
     const name = clip(project.name, LIMITS.TITLE)
     const theirs = door.namesOf?.(project.id) ?? NAMELESS
     const after = aftersOf(door.adopting?.afters(project.id))
-    const counted = conversationCounts(entries)
+    const shown = entries.filter(listed)
+    const counted = conversationCounts(shown)
     elsewhere.push({
       project: { id: project.id, name },
-      items: items(entries, (entry) => ({ ...itemOf(entry, theirs, at, name, after(entry), door.moduleOf?.(entry.module), counted(entry)), here: false })),
+      items: items(shown, (entry) => ({ ...itemOf(entry, theirs, at, name, after(entry), door.moduleOf?.(entry.module), counted(entry)), here: false })),
     })
   }
   const after = aftersOf(door.adopting?.afters())
-  const live = door.entries().filter(isLive)
+  const live = door.entries().filter(listed)
   const counted = conversationCounts(live)
   return {
     rev: whole(door.rev()),
@@ -383,7 +391,7 @@ export function logRowsOf(rows: readonly LogRow[], names: Namer, projectName: st
 export function logRowOf(row: LogRow, names: Namer, projectName: string | null, from?: { name?: string | null; icon?: string | null } | null): InboxLogRow {
   const place = placePieces(row.place, names)
   const icon = from?.icon
-  const what = row.kind === 'closed' ? closedWords(row) : row.kind === 'seen' ? 'finished, seen' : row.kind === 'cleared' ? clearedWords(row.act, row.by) : wasWords(row.state)
+  const what = row.kind === 'closed' ? closedWords(row) : row.kind === 'seen' ? finishedWords(row) : row.kind === 'cleared' ? clearedWords(row.act, row.by) : wasWords(row.state)
   return {
     key: row.key,
     module: row.module,

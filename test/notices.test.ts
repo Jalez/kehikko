@@ -31,7 +31,7 @@ import { doorToken, openSession, PLACE_PARAM } from '../server/messages/doorPlac
 import { MESSAGE_ROUTE_SAYS } from '../server/messages/messageRoutes.ts'
 import { forgetModule } from '../server/modules/uninstall.ts'
 import { NOTICE_ROUTE_SAYS, NOTICE_ROUTES, noticeDesk, type NoticeDesk } from '../server/notices/noticeRoutes.ts'
-import { Notices, NOTICES_SAY } from '../server/notices/notices.ts'
+import { DEFAULT_STANDS_MS, Notices, NOTICES_SAY, NOWHERE, expiry } from '../server/notices/notices.ts'
 import { createCanvas, open, type Canvas } from '../server/projects/canvases.ts'
 import { createEpic } from '../server/projects/holdings.ts'
 import { addProject, projectById, type Project } from '../server/projects/projects.ts'
@@ -509,6 +509,67 @@ describe('when one ends', () => {
     const next = await posted('new')
     expect(next).toBeGreaterThan(over)
     expect((await board(B, TWO)).ended.map((one) => one.id)).not.toContain(over)
+  })
+})
+
+describe('every notice ends unless the person kept it', () => {
+  const EIGHT_HOURS = 8 * 60 * 60_000
+  const poster = { module: A, name: 'Alpha', session: 's1', token: ONE, place: NOWHERE }
+  const untilOf = (id: number): number | null => db.query<{ until: number | null }, [number]>('select until from notices where id = ?').get(id)!.until
+  const standing = (): number => db.query<{ n: number }, []>('select count(*) as n from notices where until is null and permanent = 0').get()!.n
+
+  test('a post without minutes, a change, and the person’s temporary notice each stand eight hours; only Keep or the person’s permanent one stand for ever', () => {
+    const first = notices.post(thesis.id, poster, { text: 'Rebasing main' })
+    expect(first.outcome).toBe('posted')
+    expect(untilOf(first.id!)).toBe(now + EIGHT_HOURS)
+    expect(DEFAULT_STANDS_MS).toBe(EIGHT_HOURS)
+    now += 60_000
+    const changed = notices.post(thesis.id, poster, { text: 'Rebasing main, again', id: first.id! })
+    expect(untilOf(changed.id!)).toBe(now + EIGHT_HOURS)
+    const asked = notices.post(thesis.id, poster, { text: 'Short one', minutes: 30 })
+    expect(untilOf(asked.id!)).toBe(now + 30 * 60_000)
+    const proposal = notices.post(thesis.id, poster, { text: 'Keep me', wants: 'permanent' })
+    expect(untilOf(proposal.id!)).toBe(now + EIGHT_HOURS)
+
+    const by = { module: 'kehikko.host', name: 'Inbox' }
+    const temporary = notices.write(thesis.id, by, { text: 'Lunch', permanent: false })
+    expect(untilOf(temporary.id!)).toBe(now + EIGHT_HOURS)
+    const lasting = notices.write(thesis.id, by, { text: 'Freeze', permanent: true })
+    expect(untilOf(lasting.id!)).toBeNull()
+    const rev = db.query<{ rev: number }, [number]>('select rev from notices where id = ?').get(lasting.id!)!.rev
+    notices.write(thesis.id, by, { text: 'Freeze, for today', permanent: false, id: lasting.id!, rev })
+    expect(untilOf(lasting.id!)).toBe(now + EIGHT_HOURS)
+
+    const keptRev = db.query<{ rev: number }, [number]>('select rev from notices where id = ?').get(proposal.id!)!.rev
+    expect(notices.act(thesis.id, { do: 'keep', id: proposal.id!, rev: keptRev }).outcome).toBe('done')
+    expect(untilOf(proposal.id!)).toBeNull()
+    expect(standing()).toBe(0)
+  })
+
+  test('the decision is one function: a temporary notice is never written without an end', () => {
+    expect(expiry(1_000, 0, null)).toBe(1_000 + EIGHT_HOURS)
+    expect(expiry(1_000, 0, Number.NaN)).toBe(1_000 + EIGHT_HOURS)
+    expect(expiry(1_000, 0, 5_000)).toBe(5_000)
+    expect(expiry(1_000, 1, 5_000)).toBeNull()
+  })
+
+  test('one an older host left standing gets the default from when it was posted, and then ends', async () => {
+    const place = JSON.stringify(NOWHERE)
+    for (const [text, permanent] of [['Old', 0], ['Kept', 1]] as const) {
+      db.query(
+        `insert into notices (project, at, until, text, to_json, module, name, place, permanent) values (?, ?, null, ?, '{"project":true}', ?, 'Alpha', ?, ?)`,
+      ).run(thesis.id, now - EIGHT_HOURS - 60_000, text, A, place, permanent)
+    }
+    expect(standing()).toBe(1)
+    db.close()
+    db = open(file)
+    start()
+    expect(standing()).toBe(0)
+    expect(db.query<{ text: string; until: number | null }, []>("select text, until from notices where text in ('Old', 'Kept') order by text").all()).toEqual([
+      { text: 'Kept', until: null },
+      { text: 'Old', until: now - 60_000 },
+    ])
+    expect(notices.settle(thesis.id)).toBe(1)
   })
 })
 
