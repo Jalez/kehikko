@@ -14,6 +14,7 @@ import type { Here, Looking, Unrecorded } from '../messages/doorPlaces.ts'
 import type { AgentReloads } from '../modules/agentReloads.ts'
 import type { Came } from '../page/headers.ts'
 import type { Inbox } from '../inbox/inbox.ts'
+import type { ClearingDesk } from '../inbox/clearing.ts'
 import type { WhichKehikko } from '../page/open.ts'
 import type { Pinned, VersionListing } from '../modules/pins.ts'
 import type { Project } from '../projects/projects.ts'
@@ -217,6 +218,11 @@ export interface Door {
    * An agent's proposal for adopting a tracker item no epic names (`propose_adoption`, protocol 2.88.0):
    * it fills the person's dialog and adopts nothing (`adoption.ts`). Absent: the tool says so.
    */
+  /**
+   * An agent clearing Inbox items (`server/inbox/clearing.ts`): `close_my_items` closes only what its own
+   * conversation raised, `propose_clearing` only files a proposal for the person. Absent: the tools say so.
+   */
+  clearing?: Pick<ClearingDesk, 'close' | 'propose'>
   adoption?: { propose(project: number, ref: string, proposal: { epic: string; parts: string[]; conversations: string[]; why: string }): { ok: true; said: string } | { ok: false; why: string } }
   /**
    * Messages between agent sessions (protocol 2.41.0): only how many a project

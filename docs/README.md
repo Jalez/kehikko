@@ -405,8 +405,13 @@ window event `kehikot:next` does the same; the desktop app's menu item raises it
 Each `(module, id, state, since)` is told once: the record, not the browser, remembers what was told. The page's old storage
 (`kehikot.activity.seen.<project>`, `kehikot.activity.derived.<project>`) is
 handed to the server once and removed. For an agent, `read_canvas` lists the
-open items and a bounded Earlier, and `read_inbox` answers the same in words;
-no tool sees, dismisses or forgets — those are the person's.
+open items and a bounded Earlier, and `read_inbox` answers the same in words,
+with each open item's key. No tool sees, forgets or mutes — those are the
+person's. An agent may put away only the items its OWN conversation raised
+(`close_my_items`, its conversation read from its place token), and for anything
+else only propose clearing (`propose_clearing`): one item of Kehikot's own the
+person answers with Clear them or Keep them. Earlier says who closed what, and
+the person can undo either.
 
 ## The filter a module offers and the host draws
 
@@ -642,6 +647,8 @@ these tools:
 | `reload_container` | give one module's page a new document — `{ module, reason }` — in the window showing the kehikko; refused wherever that could lose the person's words or end something |
 | `jump` | jump the person's view when they ask — `{ project?, kehikko?, space?, step? }` (`epic?`, `parts?`: older names, still accepted), what is left out stays — on the page on screen, as their own pickers go; a step walks every container that follows `kehikot.goto`; marked on the kehikko with **Go back** |
 | `offer_jump` | offer to take the person somewhere they did not ask to see — `{ why, project?, kehikko?, space?, step? }`, jump's targets — as one item in their Inbox with **Take me there**; it moves nothing, a new offer replaces the session's last, and the person takes (with Go back) or dismisses it |
+| `close_my_items` | put away items the calling conversation ITSELF raised — `{ ids?, why? }`, keys as `read_inbox` prints them — its conversation read only from its place token; never the host's, another conversation's or another project's; Earlier says it, and the host's item "<agent> closed N items its conversation raised" has **Undo** |
+| `propose_clearing` | propose clearing anything else — `{ ids (1–50 keys), why (≤ 200) }` — as ONE item of Kehikot's own naming the conversation, with **Clear them** / **Keep them**; nothing is cleared until the person presses, an item that needs them again by then is left, **Undo** after; one open proposal per conversation, 5 per project an hour |
 
 All of them take an optional `kehikko` id and, without one, act on the kehikko a
 page of this host says it has open — refusing, with the list, when no page has

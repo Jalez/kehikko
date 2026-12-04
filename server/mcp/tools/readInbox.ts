@@ -1,3 +1,5 @@
+import { LIMITS } from 'kehikot-module-protocol'
+
 import { readInboxText } from '../../inbox/inboxText.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
@@ -15,8 +17,10 @@ export const readInbox = kehikkoTool({
       + 'A line whose module named the case says "(event <id>: \"<what the module calls it>\")", e.g. a finished '
       + 'session that was research. A line whose module the person turned "Use inbox" off for says "(muted by the '
       + 'person)": it is kept, and the person is not shown it, sounded or counted for it. "its module is not running" '
-      + 'says the line may be out of date: its work may go on or have ended, and nothing has said which. Read-only: nothing an agent '
-      + 'can do marks anything seen, puts it away or mutes a module — that is the person’s.',
+      + 'says the line may be out of date: its work may go on or have ended, and nothing has said which. Each open line ends with '
+      + 'its key ("<module>/<item id>"); a line this conversation raised says "raised by this conversation". Read-only: '
+      + 'an agent marks nothing seen and mutes nothing. It may close only the items its own conversation raised '
+      + '(close_my_items), and only propose clearing anything else to the person (propose_clearing).',
     annotations: { title: 'Read the inbox', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',
@@ -45,6 +49,12 @@ export const readInbox = kehikkoTool({
     if (typeof asked !== 'number' || !Number.isInteger(asked) || asked < 0 || asked > 100) {
       return { text: 'read_inbox takes earlier: a whole number from 0 to 100 — how many earlier lines to list.', failed: true }
     }
-    return { text: readInboxText(door.inbox, door.db, canvas, how, { scope, earlier: asked }), failed: false }
+    /* Whose items are this conversation's own: only as its place token resolves, and only in its own project. */
+    const here = door.here
+    const reader =
+      here && here.via === 'token' && here.module && here.conversation && here.project.id === canvas.project
+        ? { module: here.module, session: here.conversation.slice(0, LIMITS.SHOW_ID) }
+        : null
+    return { text: readInboxText(door.inbox, door.db, canvas, how, { scope, earlier: asked, reader }), failed: false }
   },
 })
