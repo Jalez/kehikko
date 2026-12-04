@@ -269,7 +269,8 @@ describe('Go to it', () => {
     const gone: GoneTo[] = []
     const c = clock()
     const landing = waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), (one) => gone.push(one), c, 'go_abcdefghijkl', true)
-    c.to(LANDED_WAIT_MS)
+    /* Past the old 1.5 s wait (protocol 2.122.1 made `LANDED_WAIT_MS` itself 5 s), and not yet answered. */
+    c.to(1500)
     c.to(3900)
     expect(cleared).toHaveLength(0)
     landing.heard('question', '')
