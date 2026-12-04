@@ -196,12 +196,14 @@ if (!inChild) {
       click($('[data-orchestrator-stop]')!)
       await settle()
       screen.rerender(<OrchestratorLine project={1} view={shown} onView={(next) => void (shown = next)} door={door} />)
-      expect($('[data-orchestrator-said]')?.textContent).toBe(words)
-      expect($('[data-orchestrator-said]')?.getAttribute('title')).toBe(words)
+      expect($('[data-orchestrator-said]')?.textContent).toBe('Orchestrator stopped · 2 at work · 1 watch')
+      expect($('[data-orchestrator-stop-said]')?.textContent).toBe(words)
+      expect($('[data-orchestrator-stop-said]')?.getAttribute('title')).toBe(words)
       click($('[data-orchestrator-resume]')!)
       await settle()
       screen.rerender(<OrchestratorLine project={1} view={shown} onView={(next) => void (shown = next)} door={door} />)
       expect($('[data-orchestrator-said]')?.textContent).toBe('Orchestrator is running things · 2 at work · 1 watch')
+      expect($('[data-orchestrator-stop-said]')).toBeNull()
     })
 
     test('the line: nothing is drawn with no orchestrator, or with Map and flows off', () => {
