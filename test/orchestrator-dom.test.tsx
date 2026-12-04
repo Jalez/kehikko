@@ -9,7 +9,7 @@ import type { OrchestratorView } from '../src/shared/orchestrator.ts'
  * (none for an answer), Stop and Resume.
  */
 const inChild = process.env.ORCHESTRATOR_DOM === '1'
-const DOM_TESTS = 6
+const DOM_TESTS = 7
 
 function viewOf(over: Partial<OrchestratorView> = {}): OrchestratorView {
   return {
@@ -182,6 +182,28 @@ if (!inChild) {
       click($('[data-orchestrator-resume]')!)
       await settle()
       expect(pressed.at(-1)).toBe('resume')
+    })
+
+    test('after Stop the line says, in words, what could not be stopped and that it is held (host slice H3)', async () => {
+      const words = 'Stopped. One run could not be stopped by its module; Kehikot holds it apart: nothing reaches it or comes from it, and its acting calls are refused. Start 4: One can’t stop a run yet.'
+      const door = {
+        stop: async () => ({ ok: true as const, view: viewOf({ stoppedAt: Date.now(), on: false }), said: words }),
+        resume: async () => ({ ok: true as const, view: viewOf() }),
+        takeBack: async () => ({ ok: false as const, why: '' }),
+      }
+      let shown = viewOf()
+      const screen = mount(<OrchestratorLine project={1} view={shown} onView={(next) => void (shown = next)} door={door} />)
+      click($('[data-orchestrator-stop]')!)
+      await settle()
+      screen.rerender(<OrchestratorLine project={1} view={shown} onView={(next) => void (shown = next)} door={door} />)
+      expect($('[data-orchestrator-said]')?.textContent).toBe('Orchestrator stopped · 2 at work · 1 watch')
+      expect($('[data-orchestrator-stop-said]')?.textContent).toBe(words)
+      expect($('[data-orchestrator-stop-said]')?.getAttribute('title')).toBe(words)
+      click($('[data-orchestrator-resume]')!)
+      await settle()
+      screen.rerender(<OrchestratorLine project={1} view={shown} onView={(next) => void (shown = next)} door={door} />)
+      expect($('[data-orchestrator-said]')?.textContent).toBe('Orchestrator is running things · 2 at work · 1 watch')
+      expect($('[data-orchestrator-stop-said]')).toBeNull()
     })
 
     test('the line: nothing is drawn with no orchestrator, or with Map and flows off', () => {

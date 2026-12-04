@@ -333,7 +333,7 @@ export class ServiceCalls {
       at: row.at,
       ...(row.outcome === 'making' ? { making: true } : {}),
       ...(row.works ? { works: row.works } : {}),
-      ...(row.stopped !== null ? { stopped: true } : {}),
+      ...(row.stopped !== null ? { stopped: true, ...(row.stopSaid ? { stopSaid: row.stopSaid } : {}) } : {}),
     }
   }
 
@@ -567,7 +567,7 @@ export class ServiceCalls {
     this.#tell(project)
     this.deps.news(project)
     const root = this.deps.pathOf(project)
-    return Promise.all(
+    const said = await Promise.all(
       rows.map(async (row) => {
         const session = row.conversation ?? row.handle
         const provider = root ? this.deps.providers(AGENT_TASKS, root).find((one) => one.module === row.agent.module) : undefined
@@ -578,6 +578,13 @@ export class ServiceCalls {
         return { id: row.id, ...said }
       }),
     )
+    /* Each run's line in the Inbox says what its module said, in words: stopped, or why not and that it is held (host slice H3). */
+    for (const one of said) {
+      const row = rows.find((r) => r.id === one.id)!
+      starts.stopSaid(one.id, one.outcome === 'stopped' || one.outcome === 'gone' ? `${row.agent.name} stopped it.` : `${row.agent.name} could not stop it: ${one.why || 'it did not say why.'} Kehikot holds it apart.`)
+    }
+    if (said.length) this.#tell(project)
+    return said
   }
 
   /** The person resumed the orchestrator: its tree's runs are no longer held. */
@@ -712,7 +719,7 @@ export class ServiceCalls {
             id: startItemId(row.id),
             state: state.making ? 'working' : 'done',
             label: startLabel(state),
-            detail: startDetail({ by: this.deps.nameOf(row.asker!.module), session: row.asker!.session, through: this.deps.nameOf(row.module) }, state.why || state.works || ''),
+            detail: startDetail({ by: this.deps.nameOf(row.asker!.module), session: row.asker!.session, through: this.deps.nameOf(row.module) }, state.stopSaid || state.why || state.works || ''),
             ...(place ? { place: { ...(place.epic ? { epic: place.epic, ...(place.parts.length ? { parts: [...place.parts] } : {}) } : {}), ...(place.kehikko ? { kehikko: place.kehikko } : {}) } } : {}),
             since: row.at,
             priority: 'low',

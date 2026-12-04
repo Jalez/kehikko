@@ -2928,6 +2928,13 @@ watching = orchestratorWatching({
   rule: () => readStartsRule(db),
   changed: (project) => wakes.mapChanged(project),
   log: (line) => console.info(line),
+  /* Questions meant for the person, while the person lets it answer them (host slice H3, `orchestrator/questions.ts`). */
+  tokens: (project) => (project.uid ? tokensOf(db, project.uid) : []),
+  answered: (project, module, id, entered, text) => {
+    const done = inbox.answerByOrchestrator(project, module, id, entered, text)
+    if (done) wakes.inboxChanged(project, done.rev)
+    return done !== null
+  },
 })
 /* Its triggers: only what may be its business, a burst looked at once (`watch.ts`). Never a stream of everything to it: the rule is `concernsOf`. */
 wakes.listen((news) => {

@@ -39,6 +39,7 @@ import {
   PROJECT_GROUP,
   STATE_WORDS,
   aboutProject,
+  answeredWords,
   byName,
   closedWords,
   finishedWords,
@@ -270,7 +271,8 @@ export function itemOf(
  */
 function asksOf(entry: Entry, count: number): NonNullable<InboxItem['asks']> {
   const thread = threadOf(entry)
-  const answered = entry.answered?.entered === entry.entered ? clip(entry.answered.text, LIMITS.MESSAGE_BODY) : ''
+  /* Answered by the orchestrator the person let answer for them (host slice H3): said so, never taken for the person's. */
+  const answered = entry.answered?.entered === entry.entered ? clip(entry.answered.by === 'orchestrator' ? answeredWords(entry.answered) : entry.answered.text, LIMITS.MESSAGE_BODY) : ''
   return {
     text: clip(entry.question!.text, LIMITS.ACTIVITY_QUESTION),
     count: Math.max(1, Math.floor(count)),

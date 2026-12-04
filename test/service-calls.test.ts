@@ -870,6 +870,7 @@ describe('what is kept', () => {
       'same',
       'space',
       'step',
+      'stop_said',
       'stopped',
       'title',
       'token',

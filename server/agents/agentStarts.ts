@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Database } from 'bun:sqlite'
-import { taskStepSchema, type ConversationPlace, type TaskStep, type TasksReportParams } from 'kehikot-module-protocol'
+import { LIMITS, taskStepSchema, type ConversationPlace, type TaskStep, type TasksReportParams } from 'kehikot-module-protocol'
 
 import { ORCHESTRATOR_START_SAYS, START_LIMITS, START_SAYS, STEP_SAYS, type StartPhase, type StartsMost } from '../../src/shared/serviceCalls.ts'
 import { readStartsMost } from '../settings/startsRule.ts'
@@ -78,6 +78,8 @@ export interface StartRow {
   depth: number
   /** When the person stopped the orchestrator while this run may have been at work; null otherwise. */
   stopped: number | null
+  /** What its module said to that Stop, in words (host slice H3): stopped, or why it could not be and is held instead; '' before. */
+  stopSaid: string
 }
 
 export type StartAsk = Pick<StartRow, 'project' | 'module' | 'asker' | 'agent' | 'title' | 'place' | 'folder'> & { brief: string; step?: TaskStep | null; tree?: { id: number; depth: number } | null }
@@ -124,6 +126,7 @@ interface Row {
   tree: number | null
   depth: number | null
   stopped: number | null
+  stop_said?: string | null
 }
 
 /** How many rows are kept; the oldest go first. At the most a person can set that is two weeks of one project's (60 an hour), far past `countsMs`. */
@@ -175,6 +178,8 @@ export function ensureAgentStarts(db: Database): void {
   }
   /* The orchestrator's tree (protocol 2.122.0): which, how deep, and when the person stopped it. Absent from an older file. */
   for (const column of ['tree', 'depth', 'stopped']) if (!columns.some((one) => one.name === column)) db.exec(`alter table agent_starts add column ${column} integer`)
+  /* What its module said to the person's Stop, in words (host slice H3). Absent from an older file; an older host ignores it. */
+  if (!columns.some((one) => one.name === 'stop_said')) db.exec('alter table agent_starts add column stop_said text')
 }
 
 /** The newest place token's number: tokens are numbered as they are issued, whatever the clock says. */
@@ -247,6 +252,7 @@ const read = (row: Row): StartRow => ({
   tree: row.tree ?? null,
   depth: row.depth ?? 0,
   stopped: row.stopped ?? null,
+  stopSaid: row.stop_said ?? '',
 })
 
 /** A start whose module has not said what became of it in all this time. */
@@ -399,9 +405,14 @@ export class AgentStarts {
     for (const id of ids) this.db.query('update agent_starts set stopped = ? where id = ? and stopped is null').run(now, id)
   }
 
+  /** What a run's module said to the person's Stop, in words: its line in the Inbox says it. */
+  stopSaid(id: number, said: string): void {
+    this.db.query('update agent_starts set stop_said = ? where id = ?').run(said.slice(0, LIMITS.REASON), id)
+  }
+
   /** The orchestrator was resumed: its tree's runs are no longer held. */
   unstopped(project: number, tree: number): void {
-    this.db.query('update agent_starts set stopped = null where project = ? and tree = ?').run(project, tree)
+    this.db.query('update agent_starts set stopped = null, stop_said = null where project = ? and tree = ?').run(project, tree)
   }
 
   /** The start a conversation is, when it is one that was started: its row, for its tree and depth. */
