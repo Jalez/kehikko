@@ -100,7 +100,7 @@ import { inboxDesk } from './inbox/inboxRoutes.ts'
 import { clearingDesk } from './inbox/clearing.ts'
 import { CLEARING_MODULE } from '../src/shared/clearing.ts'
 import { ModuleQuiet } from './inbox/moduleQuiet.ts'
-import { Adoption, kehikkoOf } from './agents/adoption.ts'
+import { Adoption, adoptionAsks, kehikkoOf } from './agents/adoption.ts'
 import { wakeForTask } from './agents/agentWake.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
@@ -2624,6 +2624,15 @@ const adoption = new Adoption({
   wake: (module) => wakeAgent(module, 'the person is adopting an item with it'),
   kehikkoAt: (project, key) => kehikkoOf(listCanvases(db), project, key),
   news: (project) => wakes.inboxChanged(project, inbox.touched(project)),
+  /* What an adoption's conversation asks of the person now: its module's open `attention` item for it. Never stored. */
+  asking: (project, module, sessions) => adoptionAsks(inbox.open(project), module, sessions),
+  /* The person stopped an adoption, or took an item out: told in its conversation, as the host (`messages.send`). */
+  tell: (project, to, body) => {
+    const sent = agentMessages.send(project, { ...HOST_BY, session: '', epic: null, parts: [], kehikko: null }, body, { session: to }, null, { kind: 'note' })
+    if (sent.ok) wakes.messagesChanged(project)
+    return sent.ok ? { ok: true } : { ok: false, why: sent.why }
+  },
+  projectName: (project) => projectById(db, project)?.name ?? null,
   changed: (project) => {
     const root = projectById(db, project)?.path
     const out = trackerNotices.restateOne(project, root ? epicsByRef(root) : undefined)
@@ -3410,13 +3419,15 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     clearing,
     /* An agent's proposal for adopting an item: fills the person's dialog, adopts nothing. `adoption.ts`. */
     adoption: {
-      propose: (project, ref, proposal) => {
+      propose: (project, ref, proposal, from) => {
         const id = trackerNotices.idOfRef(project, ref)
         if (!id) return { ok: false, why: `No tracker item ${ref} is held in this project. Spell the ref as your brief does.` }
         if (trackerNotices.seen(project, id)?.epic) return { ok: false, why: `${ref} is in a space already: the person adopted it.` }
         const root = projectById(db, project)?.path
         if (!root || !epicsIn(root) || !listEpics(epicsIn(root)!).some((one) => one.slug === proposal.epic)) return { ok: false, why: `This project has no epic ${proposal.epic}.` }
-        adoption.propose(project, id, proposal)
+        /* A late proposal from an adoption the person stopped is ignored, and the agent is told. */
+        const kept = adoption.propose(project, id, proposal, from)
+        if (kept.outcome === 'ignored') return { ok: false, why: kept.why }
         return { ok: true, said: `Proposed ${ref} → ${proposal.epic}. The person confirms it in Kehikot with one press, or changes it; nothing is written until then.` }
       },
     },
