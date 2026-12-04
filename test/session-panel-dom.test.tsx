@@ -12,7 +12,7 @@ import type { AgentView } from '../src/host/sessionPanel.ts'
  * Go to it opening the map on its node with the panel framing that session.
  */
 const inChild = process.env.SESSION_PANEL_DOM === '1'
-const DOM_TESTS = 8
+const DOM_TESTS = 9
 
 let n = 0
 function entry(over: Partial<Entry> = {}): Entry {
@@ -113,12 +113,12 @@ if (!inChild) {
       }
     }
 
-    function framed(land: { item: string; keys: { module: string; id: string; entered: number }[] } | null) {
+    function framed(land: { item: string; keys: { module: string; id: string; entered: number }[] } | null, built: string | null = null) {
       const cleared: unknown[] = []
       const gone: unknown[] = []
       const drawn = draw(
         <FramedView
-          framed={FRAMED('kehikot.a')}
+          framed={{ ...FRAMED('kehikot.a'), build: built ? ({ protocol: built } as never) : null }}
           src="http://kehikot.a.invalid/app?session=c-1"
           title="A"
           context={context}
@@ -178,6 +178,18 @@ if (!inChild) {
       h.page.load()
       h.page.say({ type: MESSAGE.READY, id: 'kehikot.a', protocol: PROTOCOL })
       expect(h.page.of(MESSAGE.OPENED).length).toBe(0)
+    })
+
+    test('a page that speaks the landing: silence past the old 1.5 s clears nothing, and a landing at 3.9 s is still heard', async () => {
+      const f = framed({ item: 'q1', keys: KEYS }, '2.121.0')
+      f.page.load()
+      f.page.say({ type: MESSAGE.READY, id: 'kehikot.a', protocol: PROTOCOL })
+      const go = String(f.page.of(MESSAGE.OPENED)[0]!.go)
+      await new Promise((done) => setTimeout(done, 1700))
+      expect(f.cleared).toEqual([])
+      expect(f.gone).toEqual([])
+      f.page.say({ type: MESSAGE.LANDED, protocol: PROTOCOL, item: 'q1', go, landed: 'conversation', why: 'further up' })
+      expect(f.cleared).toEqual([KEYS])
     })
 
     function panel(entries: Entry[], over: Record<string, unknown> = {}) {

@@ -15,7 +15,7 @@ import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type LastN
 import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
 import { fetchLink, fetchLog, postWent } from '@/host/inboxClient.ts'
-import { captured, focusWhenReleased, goesToConversation, waitForLanding } from '@/host/goToIt.ts'
+import { captured, focusWhenReleased, goesToConversation, speaksLanding, waitForLanding } from '@/host/goToIt.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
 import { fetchNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClient.ts'
@@ -66,11 +66,13 @@ function entriesIn(inbox: { open: readonly Entry[]; others: readonly { project: 
   return inbox.others.find((one) => one.project.id === project)?.entries ?? []
 }
 
-function tellArrived(presses: Presses, entry: Entry, entries: readonly Entry[], project: number): () => void {
+function tellArrived(presses: Presses, entry: Entry, entries: readonly Entry[], project: number, registry: RegistryView | null): () => void {
   if (!goesToConversation(entry)) return () => void presses.opened(entry.module, entry.id)
   const keys = captured(entries, entry)
+  /* A page that speaks the landing is waited for longer, and its silence clears nothing (`waitForLanding`). */
+  const speaks = speaksLanding(registry?.presences.find((one) => one.id === entry.module)?.module?.build?.protocol)
   return () => {
-    const landing = waitForLanding(keys, (went) => void postWent(project, went))
+    const landing = waitForLanding(keys, (went) => void postWent(project, went), undefined, undefined, undefined, speaks)
     if (!presses.opened(entry.module, entry.id, landing)) {
       landing.cancel()
       return
@@ -287,7 +289,7 @@ export function useInboxRecord({
        there to hear it: after the place's context has gone out, on the kehikko now shown —
        `flashContainer`'s timing. A page still loading is told when it answers. */
     arrived: (entry, later, project) => {
-      const tell = tellArrived(presses, entry, entriesIn(inbox, project, projectId), project)
+      const tell = tellArrived(presses, entry, entriesIn(inbox, project, projectId), project, registry)
       if (later) window.setTimeout(() => whenShownRef.current(tell), 300)
       else tell()
     },

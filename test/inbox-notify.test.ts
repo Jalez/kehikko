@@ -13,7 +13,7 @@ import { addProject } from '../server/projects/projects.ts'
 import { needing, needsPerson, tally, threadOf, type Entry } from '../src/shared/inbox.ts'
 import { answerInbox, itemOf, readOf, type InboxDoor } from '../src/host/inboxDoor.ts'
 import { needingCount } from '../src/host/inboxBar.ts'
-import { captured, focusWhenReleased, goToken, goesToConversation, releaseAll, waitForLanding, type GoneTo } from '../src/host/goToIt.ts'
+import { SPOKEN_LANDING_WAIT_MS, captured, focusWhenReleased, goToken, goesToConversation, releaseAll, speaksLanding, waitForLanding, type GoneTo } from '../src/host/goToIt.ts'
 import { NOTICES_MODULE, NOTICES_BY, proposalItem } from '../src/shared/noticeBoard.ts'
 import { readFileSync } from 'node:fs'
 
@@ -246,6 +246,54 @@ describe('Go to it', () => {
     never.heard('question', '')
     expect(cleared).toHaveLength(1)
     expect(LANDED_WAIT_MS).toBe(1500)
+  })
+
+  /** A clock moved by hand: each timer runs once the time reaches what it was set for. */
+  const clock = () => {
+    let now = 0
+    const timers: { at: number; run: () => void; off: boolean }[] = []
+    return {
+      set: (run: () => void, ms: number) => (timers.push({ at: now + ms, run, off: false }), timers.length - 1),
+      cancel: (at: unknown) => void (timers[at as number]!.off = true),
+      to: (ms: number) => {
+        now = ms
+        for (const one of timers) if (!one.off && one.at <= now) (one.off = true), one.run()
+      },
+    }
+  }
+
+  test('a page that speaks the landing is waited for past the kit’s 4 s: one answering at 3.9 s lands and clears', () => {
+    expect(SPOKEN_LANDING_WAIT_MS).toBeGreaterThan(4000)
+    const cleared: unknown[] = []
+    const gone: GoneTo[] = []
+    const c = clock()
+    const landing = waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), (one) => gone.push(one), c, 'go_abcdefghijkl', true)
+    c.to(LANDED_WAIT_MS)
+    c.to(3900)
+    expect(cleared).toHaveLength(0)
+    landing.heard('question', '')
+    expect(cleared).toHaveLength(1)
+    expect(gone).toEqual([{ landed: 'question', why: '', cleared: true }])
+  })
+
+  test('a page that speaks the landing and says nothing clears nothing; one before 2.120.0 is taken as opened after 1.5 s', () => {
+    const cleared: unknown[] = []
+    const gone: GoneTo[] = []
+    const c = clock()
+    const landing = waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), (one) => gone.push(one), c, 'go_abcdefghijkl', true)
+    c.to(SPOKEN_LANDING_WAIT_MS)
+    expect(gone).toEqual([{ landed: 'silent', why: '', cleared: false }])
+    landing.heard('question', '')
+    expect(cleared).toHaveLength(0)
+    const old = clock()
+    waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), undefined, old, 'go_abcdefghijkl', false)
+    old.to(LANDED_WAIT_MS)
+    expect(cleared).toHaveLength(1)
+  })
+
+  test('which builds speak the landing: 2.120.0 and newer; unknown is older', () => {
+    expect([speaksLanding('2.120.0'), speaksLanding('2.121.0'), speaksLanding('3.0.0')]).toEqual([true, true, true])
+    expect([speaksLanding('2.119.9'), speaksLanding('2.115.1'), speaksLanding(null), speaksLanding(undefined), speaksLanding('next')]).toEqual([false, false, false, false, false])
   })
 
   test('a token is fresh, and of the characters the protocol takes', () => {
