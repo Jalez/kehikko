@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
 
-import type { Caller } from '../agents/orchestrator/orchestration.ts'
+import type { OrchestratorCaller as Caller } from '../../src/shared/orchestrator.ts'
 import { listCanvases } from '../projects/canvases.ts'
 import type { ToolName } from './names.ts'
 import { listProjects } from '../projects/projects.ts'

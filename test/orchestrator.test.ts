@@ -16,7 +16,8 @@ import { PAGE_ONLY } from '../server/guard.ts'
 import { call, TOOL_NAMES, type Door } from '../server/mcp/mcp.ts'
 import { GUARD_SAYS, ORCHESTRATOR_TOOLS, orchestratorGuard } from '../server/mcp/orchestratorGuard.ts'
 import { ensureDoorPlaces, issue, resolveHere, type Here, type Recorded } from '../server/messages/doorPlaces.ts'
-import { messageDesk, WITHHELD_SAYS } from '../server/messages/messageRoutes.ts'
+import { heldMessages, WITHHELD_SAYS } from '../server/messages/heldMessages.ts'
+import { messageDesk } from '../server/messages/messageRoutes.ts'
 import { AgentMessages } from '../server/messages/agentMessages.ts'
 import { open } from '../server/projects/canvases.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
@@ -462,11 +463,10 @@ describe('Stop', () => {
     /* Messages: nothing it sends is kept, nothing reaches it. */
     const messages = messageDesk({
       db,
-      messages: new AgentMessages(db),
+      messages: heldMessages(new AgentMessages(db), (p, m, s) => orchestration.withheld(p, m, s)),
       resolve: (one) => resolveHere(db, one, null, async (_module, asked) => records.get(asked) ?? null),
       nameOf: () => 'One',
       changed: () => {},
-      orchestrator: { withheld: (p, m, s) => orchestration.withheld(p, m, s), roleOf: (p, m, s) => orchestration.roleOf(p, m, s) },
     })
     const sent = await messages.serverAnswer(AGENT, 'messages.send', { token: child, body: 'hello', to: { project: true } })
     expect(sent).toEqual({ ok: true, data: { outcome: 'declined', id: null, why: WITHHELD_SAYS } })

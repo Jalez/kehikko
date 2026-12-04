@@ -21,7 +21,7 @@ const STEP_ARG = {
   type: 'object',
   properties: { module: { type: 'string' }, epic: { type: 'string' }, id: { type: 'string' } },
   required: ['module', 'epic', 'id'],
-  description: 'A step of a plan, as read_map lists it: the module that keeps the plan, its epic, the step’s id.',
+  description: 'A step of a plan, as read_map lists it: the module that keeps the plan, the top-level space it is for (epic, that space’s older name), and the step’s id.',
 }
 
 const unset = (tool: string): Answer => ({ text: `${tool} is not available on this host.`, failed: true })
@@ -87,7 +87,7 @@ export const watchTool = doorTool({
       properties: {
         about: {
           type: 'object',
-          description: '{ space: [ids…] } or { step: { module, epic, id } }, never both.',
+          description: '{ space: [ids…] } or { step: { module, epic, id } } (epic: the older name of the top-level space), never both.',
           properties: { space: { type: 'array', items: { type: 'string' } }, step: STEP_ARG },
         },
         when: { type: 'string', enum: [...WATCH_WHEN_NAMES] },

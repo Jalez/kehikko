@@ -16,12 +16,11 @@ import {
 
 import { isLive, type Entry } from '../../../src/shared/inbox.ts'
 import { nodeKey } from '../../../src/shared/map.ts'
-import { ORCHESTRATOR_WORDS, type OrchestratorChange, type OrchestratorLogLine, type OrchestratorView } from '../../../src/shared/orchestrator.ts'
+import { ORCHESTRATOR_WORDS, type OrchestratorCaller, type OrchestratorChange, type OrchestratorLogLine, type OrchestratorView } from '../../../src/shared/orchestrator.ts'
 import { spacesOfPlace } from '../../../src/shared/spaces.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import type { Here } from '../../messages/doorPlaces.ts'
-import type { Answer } from '../../mcp/door.ts'
 import { LinkMarks } from '../../projects/linkMarks.ts'
 import type { Project } from '../../projects/projects.ts'
 import { editSpaceLinks, readSpaceLinks } from '../../projects/spaceLinks.ts'
@@ -70,11 +69,14 @@ export interface OrchestrationDeps {
   log?(line: string): void
 }
 
-/** Where a door call stands with the orchestrator of its project. */
-export type Caller =
-  | { role: 'orchestrator'; project: number; on: boolean }
-  | { role: 'tree'; project: number; tree: number; depth: number; held: boolean }
-  | { role: 'none' }
+/** Where a door call stands with the orchestrator of its project (`OrchestratorCaller`). */
+export type Caller = OrchestratorCaller
+
+/** What a tool says back, as the door's tools do (`Answer` in `server/mcp/door.ts`). */
+export interface Answer {
+  text: string
+  failed: boolean
+}
 
 /** The fixed text a conversation started to be the orchestrator is given. */
 export const ORCHESTRATOR_BRIEF =
@@ -159,12 +161,6 @@ export class Orchestration {
     const row = this.deps.store.get(project)
     if (row && !row.on && row.module === module && row.session === session) return true
     return this.deps.starts.treeRows(project, project, 0).some((one) => one.stopped !== null && one.agent.module === module && (one.conversation === session || one.handle === session || (one.conversation !== null && sessionIdOf(one.conversation, '') === session)))
-  }
-
-  /** The role `messages.read` says of a session (protocol 2.122.0, `you.role`): the bound orchestrator's, or none. */
-  roleOf(project: number, module: string, session: string): 'orchestrator' | undefined {
-    const row = this.deps.store.get(project)
-    return row?.on && row.module === module && row.session === session ? 'orchestrator' : undefined
   }
 
   /* ---- the page ---- */

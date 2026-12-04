@@ -158,6 +158,16 @@ export const ORCHESTRATOR_WORDS = {
   stopped: 'Stopped. Everything it started is held: no message reaches them or comes from them, and their acting calls are refused.',
 } as const
 
+/**
+ * Where a door call stands with the orchestrator of its project (`Orchestration.who` on the server): the bound
+ * orchestrator, a conversation of its tree (what it started, and what those started), or neither. What the guard in
+ * door dispatch reads (`server/mcp/orchestratorGuard.ts`).
+ */
+export type OrchestratorCaller =
+  | { role: 'orchestrator'; project: number; on: boolean }
+  | { role: 'tree'; project: number; tree: number; depth: number; held: boolean }
+  | { role: 'none' }
+
 /** The bar's line: what it is doing, in one row. */
 export function orchestratorLine(view: Pick<OrchestratorView, 'on' | 'stoppedAt' | 'bound' | 'starting' | 'atWork' | 'watches'>): string {
   const counts = `${view.atWork} at work · ${view.watches.length} ${view.watches.length === 1 ? 'watch' : 'watches'}`

@@ -229,7 +229,8 @@ describe('who answers', () => {
       expect(asked(path, { origin: 'http://127.0.0.1:9999' })?.status).toBe(403)
       expect(asked(path, { origin })).toBeNull()
     }
-    expect(TOOL_NAMES.filter((name) => /service|start_/.test(name))).toEqual([])
+    /* The project orchestrator's start_in_space (protocol 2.122.0) is its own and answers it alone, through its own limits; it reaches no page route and no setting. */
+    expect(TOOL_NAMES.filter((name) => /service|start_/.test(name) && name !== 'start_in_space')).toEqual([])
   })
 
   test('a server’s question without the capability is refused, with it answered, and one over 64 KB declined in words', async () => {
@@ -857,6 +858,7 @@ describe('what is kept', () => {
       'at',
       'checkout',
       'conversation',
+      'depth',
       'folder',
       'handle',
       'id',
@@ -868,10 +870,12 @@ describe('what is kept', () => {
       'same',
       'space',
       'step',
+      'stopped',
       'title',
       'token',
       'tokens_at',
       'tokens_said',
+      'tree',
       'why',
       'works',
     ])
@@ -1240,7 +1244,8 @@ describe('Settings: how many agents may start', () => {
     /* Everything that writes the row, in the whole server: the settings route, and nothing under the door. */
     const writers = [...new Bun.Glob('**/*.ts').scanSync(join(import.meta.dir, '../server'))].filter((path) => /writeStarts(?:Most|Rule)|agents-start-agents/.test(readFileSync(join(import.meta.dir, '../server', path), 'utf8')))
     expect(writers.sort()).toEqual(['settings/agentSettings.ts', 'settings/startsRule.ts'])
-    expect(TOOL_NAMES.filter((name) => /start|limit/.test(name))).toEqual([])
+    /* The project orchestrator's start_in_space (protocol 2.122.0) is its own and answers it alone, through its own limits; it reaches no page route and no setting. */
+    expect(TOOL_NAMES.filter((name) => /start|limit/.test(name) && name !== 'start_in_space')).toEqual([])
   })
 })
 

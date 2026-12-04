@@ -65,7 +65,14 @@ describe('what agents read of the door says spaces', () => {
 
   test('a tool that takes space lists it before the older epic and parts, and those say they are older names', async () => {
     const { tools } = await read()
-    const taking = tools.filter((tool) => tool.inputSchema.properties?.space)
+    /* The project orchestrator's tools (protocol 2.122.0) came after the rename: space alone, no older names at all. */
+    const orchestrators = ['set_space_orchestration', 'start_in_space']
+    for (const tool of tools.filter((one) => orchestrators.includes(one.name))) {
+      expect(Object.keys(tool.inputSchema.properties!), tool.name).toContain('space')
+      expect(Object.keys(tool.inputSchema.properties!), tool.name).not.toContain('epic')
+      expect(Object.keys(tool.inputSchema.properties!), tool.name).not.toContain('parts')
+    }
+    const taking = tools.filter((tool) => tool.inputSchema.properties?.space && !orchestrators.includes(tool.name))
     expect(taking.map((tool) => tool.name).sort()).toEqual(['jump', 'offer_jump', 'set_my_place'])
     for (const tool of taking) {
       const keys = Object.keys(tool.inputSchema.properties!)

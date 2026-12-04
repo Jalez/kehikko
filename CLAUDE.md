@@ -2097,7 +2097,7 @@
 - Links live in `<project>/.kehikot/host/space-links.json`, committed. Its ONE
   writer is `editSpaceLinks` in `server/projects/spaceLinks.ts` (and
   `followSpaceLinks` for a space's move or removal); the door's `link_spaces`
-  and the page's Take back / Keep (`POST /host/map/link`, `PAGE_ONLY`) reach
+  the page's Take back / Keep (`POST /host/map/link`, `PAGE_ONLY`) and the orchestrator log's Take back reach
   it. A file that will not read is never written over. A test reads the
   source to hold this.
 - A plan's order (`after`) is the plan's: the map draws it, nothing copies it,

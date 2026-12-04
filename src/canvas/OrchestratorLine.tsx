@@ -1,5 +1,5 @@
 import { Eye, Workflow } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
@@ -33,6 +33,13 @@ export function useOrchestrator(project: number | null, door: Pick<OrchestratorD
     }
   }, [project, door])
   return [view, setView]
+}
+
+/** The line for the bar, for the project on screen: null where there is none (a missing project, no project). */
+export function useOrchestratorBar(project: { id: number; missing?: boolean } | null): ReactNode {
+  const id = project && !project.missing ? project.id : null
+  const [view, setView] = useOrchestrator(id)
+  return id === null ? null : <OrchestratorLine project={id} view={view} onView={setView} />
 }
 
 const when = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })

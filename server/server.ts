@@ -101,6 +101,7 @@ import { Adoption, kehikkoOf } from './agents/adoption.ts'
 import { wakeForTask } from './agents/agentWake.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
+import { heldMessages } from './messages/heldMessages.ts'
 import { Orchestration } from './agents/orchestrator/orchestration.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
 import { OrchestratorStore } from './agents/orchestrator/store.ts'
@@ -2806,7 +2807,8 @@ const placeRoutes = placeDesk({
  */
 const messageRoutes = messageDesk({
   db,
-  messages: agentMessages,
+  /* The person's Stop of the project orchestrator holds its tree's messages (protocol 2.122.0). `heldMessages.ts`. */
+  messages: heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)),
   resolve: (token) => placeRoutes.resolve(token, null),
   nameOf: (module) => {
     const presence = lastPresences.get(module)
@@ -2821,11 +2823,6 @@ const messageRoutes = messageDesk({
   known: (module) => callers.has(module),
   may: (module, capability) => declared(module, capability),
   granted: (module) => personGrants.granted(module),
-  /* The person's Stop of the project orchestrator holds its tree's messages (protocol 2.122.0). */
-  orchestrator: {
-    withheld: (project, module, session) => orchestration.withheld(project, module, session),
-    roleOf: (project, module, session) => orchestration.roleOf(project, module, session),
-  },
   projectIdAt: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
 })
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)

@@ -482,7 +482,9 @@ describe('an agent has no way to do it', () => {
     expect(tools.length).toBeGreaterThan(0)
     for (const tool of tools) {
       /* By its words: `kehikko_skills` reads skills, and "skills" is not "kill". */
-      expect(tool.name).not.toMatch(/(^|_)(restart|stop|kill|anyway|start)/i)
+      /* The project orchestrator's start_in_space (protocol 2.122.0) starts a conversation in a space, never a module. */
+      if (tool.name !== 'start_in_space') expect(tool.name).not.toMatch(/(^|_)(restart|stop|kill|anyway|start)/i)
+      else expect(tool.description).not.toMatch(/\b(restart|stop|kill)s? (a|the) module/i)
       expect(tool.description ?? '').not.toMatch(/restart-anyway|Restart anyway/i)
     }
   })
