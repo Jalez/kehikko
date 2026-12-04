@@ -8,7 +8,7 @@ import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-me
 import { Input } from '@/components/ui/input.tsx'
 import { Loading, Skeleton, useSlow } from '@/components/ui/loading.tsx'
 import { Textarea } from '@/components/ui/textarea.tsx'
-import { cachedFeedback, fetchFeedback, sendFeedback, type Listing, type Status } from '@/host/feedback.ts'
+import { cachedFeedback, FeedbackRefused, fetchFeedback, sendFeedback, type Listing, type Status } from '@/host/feedback.ts'
 import { AddItem } from './Menu.tsx'
 
 /*
@@ -31,6 +31,8 @@ export interface FeedbackState {
   listing: Listing | null
   /** The one line said instead of, or under, the list: reading, a refusal, or that there is none yet. */
   line: string | null
+  /** The server said no repository is known for this module: `line` says why and what to do, and nothing can be sent. */
+  nowhere: boolean
   /** The list is being read and there is nothing cached to show meanwhile. */
   loading: boolean
   /** Reading has gone on past `SLOW_AFTER_MS`. */
@@ -52,6 +54,7 @@ export function useFeedback(module: string): FeedbackState {
   const [listing, setListing] = useState<Listing | null>(() => cachedFeedback(module))
   const [loading, setLoading] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
+  const [nowhere, setNowhere] = useState(false)
   const [writing, setWriting] = useState(false)
   const [stopped, setStopped] = useState(false)
   const asking = useRef<AbortController | null>(null)
@@ -68,9 +71,11 @@ export function useFeedback(module: string): FeedbackState {
     try {
       setListing(await fetchFeedback(module, stop.signal))
       setTrouble(null)
+      setNowhere(false)
     } catch (error) {
       if (stop.signal.aborted) return
       setTrouble((error as Error).message)
+      setNowhere(error instanceof FeedbackRefused && error.nowhere)
     } finally {
       if (!stop.signal.aborted) setLoading(false)
     }
@@ -104,7 +109,7 @@ export function useFeedback(module: string): FeedbackState {
         ? 'No feedback from you yet'
         : null
 
-  return { listing, line, loading: loading && !listing, slow, cancel, stopped, retry, opened, writing, write: setWriting, sent }
+  return { listing, line, nowhere: nowhere && !listing, loading: loading && !listing, slow, cancel, stopped, retry, opened, writing, write: setWriting, sent }
 }
 
 /** The list itself: what was sent, each with its status, and the way to send something new. */
@@ -228,7 +233,7 @@ export function FeedbackDialog({
   const [trouble, setTrouble] = useState<string | null>(null)
 
   const send = async () => {
-    if (!title.trim() || sending) return
+    if (!title.trim() || sending || feedback.nowhere) return
     setSending(true)
     setTrouble(null)
     try {
@@ -251,11 +256,16 @@ export function FeedbackDialog({
           title={<>Feedback on {name}</>}
           titleClassName="text-base"
           description={
-            <>
-              This will be posted as a GitHub issue in{' '}
-            {repo ? <span className="font-mono">{repo}</span> : "this module's repository"} under your account, with a
-            line saying which module version, kehikko and space it came from.
-            </>
+            /* No repository is known: say so, and what the person can do, instead of promising one. */
+            feedback.nowhere ? (
+              <span data-testid="feedback-nowhere">{feedback.line}</span>
+            ) : (
+              <>
+                This will be posted as a GitHub issue in{' '}
+              {repo ? <span className="font-mono">{repo}</span> : "this module's repository"} under your account, with a
+              line saying which module version, kehikko and space it came from.
+              </>
+            )
           }
           descriptionClassName="text-sm leading-relaxed"
         />
@@ -290,7 +300,7 @@ export function FeedbackDialog({
           <Button variant="ghost" size="sm" disabled={sending} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button size="sm" disabled={sending || !title.trim()} onClick={() => void send()}>
+          <Button size="sm" disabled={sending || !title.trim() || feedback.nowhere} onClick={() => void send()}>
             {sending ? 'Sending…' : 'Send feedback'}
           </Button>
         </ModalFooter>
