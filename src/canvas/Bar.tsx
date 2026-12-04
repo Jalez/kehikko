@@ -108,6 +108,7 @@ export function Bar({
   pinned = null,
   spaces = null,
   map = null,
+  orchestrator = null,
 }: {
   registry: RegistryView | null
   /** This project's kehikot, and no others. See `inProject`. */
@@ -176,6 +177,8 @@ export function Bar({
   pinned?: PinnedView | null
   /** The Spaces Map's button (protocol 2.121.0), or null where Map and flows are off. See `SpacesMap.tsx`. */
   map?: { open(): void } | null
+  /** The project orchestrator's line, Log and Stop (protocol 2.122.0), or null where there is none. See `OrchestratorLine.tsx`. */
+  orchestrator?: ReactNode
 }) {
   const presences = registry?.presences ?? []
   const onCanvas = new Set(placed)
@@ -320,6 +323,8 @@ export function Bar({
             </Button>
           </Hint>
         ) : null}
+
+        {orchestrator}
 
         <span className="flex-1" />
 

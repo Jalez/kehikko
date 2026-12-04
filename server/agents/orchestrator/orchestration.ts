@@ -208,7 +208,7 @@ export class Orchestration {
       stoppedAt: row?.stoppedAt ?? null,
       atWork: row ? this.#atWork(project.id) : 0,
       watches: row
-        ? this.deps.store.openWatches(project.id).map((one) => ({ id: one.id, about: this.#aboutSaid(project.path, one.about), when: one.when, why: one.why, until: one.until }))
+        ? this.deps.store.openWatches(project.id).map((one) => ({ id: one.id, about: this.#aboutSaid(project.path, one.about), when: one.when, why: one.why, until: one.until, log: one.log }))
         : [],
       queued: row ? this.deps.store.queued(project.id).length : 0,
       log: this.deps.store.logged(project.id, 50).map((one) => this.#logLine(one)),

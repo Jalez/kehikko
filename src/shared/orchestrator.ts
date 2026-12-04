@@ -99,6 +99,8 @@ export interface OrchestratorWatchLine {
   when: string
   why: string
   until: string
+  /** Its line in the log: Take back there removes it. */
+  log: number | null
 }
 
 /** Who is bound as the orchestrator: the conversation, by the module that runs it. */

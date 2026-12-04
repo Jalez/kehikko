@@ -17,7 +17,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from 'lucide-react'
-import { PACKAGE_VERSION } from 'kehikot-module-protocol'
+import { ORCHESTRATOR_SETTINGS, PACKAGE_VERSION } from 'kehikot-module-protocol'
 import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
 
@@ -40,6 +40,9 @@ import { isGitReason } from '@/host/gitSaid.ts'
 import { BASE_BRANCH_SAID, type BaseBranch, type Project } from '@/shared/projects.ts'
 import { fetchBaseBranch, setBaseBranch } from '@/host/projectsClient.ts'
 import { fetchMapSetting, postMapSetting } from '@/host/mapClient.ts'
+import { ORCHESTRATOR_DOOR, type OrchestratorDoor, type OrchestratorDone } from '@/host/orchestratorClient.ts'
+import { ORCHESTRATOR_WORDS, orchestratorCountFromInput, type OrchestratorChange, type OrchestratorView } from '@/shared/orchestrator.ts'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select.tsx'
 import { notAnswering } from '@/host/reachable.ts'
 import { BUILD_A_MODULE_GUIDE, OWN_SKILLS_MODULE } from '@/shared/skills.ts'
 import { SkillsDialog } from './Skills.tsx'
@@ -1173,7 +1176,121 @@ function ProjectMap({ project, door = MAP_SETTING_DOOR }: { project: SettingsPro
         </div>
       </Rows>
       {trouble ? <Trouble>{trouble}</Trouble> : null}
+      {/* The project orchestrator needs Map and flows (protocol 2.122.0): under it, and only with it on. */}
+      <ProjectOrchestrator project={project} mapOn={on === true} />
     </>
+  )
+}
+
+/**
+ * Project › Map and flows › Project orchestrator (protocol 2.122.0): which space runs this project, its limits, how
+ * deep what it started may start, and whether it may answer questions meant for the person. Machine-level
+ * (`frame.sqlite`), never in the project's folder. Shown only with Map and flows on, which it needs. Every change is a
+ * page-only route; no agent reaches any of it.
+ */
+export function ProjectOrchestrator({ project, mapOn, door = ORCHESTRATOR_DOOR }: { project: SettingsProject; mapOn: boolean; door?: OrchestratorDoor }) {
+  const [view, setView] = useState<OrchestratorView | null>(null)
+  const [trouble, setTrouble] = useState<string | null>(null)
+  const pickId = useId()
+  useEffect(() => {
+    setView(null)
+    setTrouble(null)
+    if (project.home || project.missing || !mapOn) return
+    let live = true
+    void door.load(project.id).then((said) => live && setView(said))
+    return () => {
+      live = false
+    }
+  }, [project.id, project.home, project.missing, mapOn, door])
+  if (project.home || project.missing) return null
+  const done = (got: OrchestratorDone) => (got.ok ? setView(got.view) : setTrouble(got.why))
+  const save = (change: OrchestratorChange) => {
+    setTrouble(null)
+    void door.save(project.id, change).then(done)
+  }
+  const W = ORCHESTRATOR_WORDS
+  const counts = (['atWork', 'startsAnHour', 'depth'] as const).map((which) => ({ which, bounds: ORCHESTRATOR_SETTINGS[which], words: W[which] }))
+  return (
+    <div data-orchestrator-settings className="space-y-3">
+      <Heading id="project-orchestrator" lead={W.lead}>
+        {W.heading}
+      </Heading>
+      {!mapOn ? (
+        <p className="text-muted-foreground text-xs" data-orchestrator-needs-map>
+          {W.needsMap}
+        </p>
+      ) : view ? (
+        <>
+          <Rows>
+            <div className="flex min-w-0 items-start justify-between gap-4 py-3.5">
+              <Label htmlFor={pickId} className="text-sm leading-snug">
+                {W.space}
+              </Label>
+              <div className="w-56 shrink-0">
+                <NativeSelect
+                  id={pickId}
+                  data-orchestrator-space
+                  value={view.space ? view.space.ids.join('/') : ''}
+                  onChange={(event) => save({ space: event.target.value ? event.target.value.split('/') : null })}
+                >
+                  <NativeSelectOption value="">{W.none}</NativeSelectOption>
+                  {view.spaces.map((one) => (
+                    <NativeSelectOption key={one.ids.join('/')} value={one.ids.join('/')}>
+                      {one.names.join(' › ')}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </div>
+            </div>
+            {view.space ? (
+              <div className="space-y-2 py-3.5 text-xs" data-orchestrator-binding>
+                <p className="text-muted-foreground">{view.bound ? W.bound(view.bound.name, view.bound.session) : view.starting ? W.starting : W.bindNone}</p>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" className="h-7 text-xs" data-orchestrator-bind="newest" onClick={() => void door.bind(project.id, 'newest').then(done)}>
+                    {W.bindAgain}
+                  </Button>
+                  {!view.bound && !view.starting ? (
+                    <Button size="sm" variant="outline" className="h-7 text-xs" data-orchestrator-bind="start" onClick={() => void door.bind(project.id, 'start').then(done)}>
+                      {W.startOne}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+            {view.space
+              ? counts.map(({ which, bounds, words }) => (
+                  <div key={which} className="flex min-w-0 items-start justify-between gap-4 py-3.5">
+                    <div className="min-w-0 space-y-1">
+                      <Label htmlFor={`${pickId}-${which}`} className="text-sm leading-snug">
+                        {words.label}
+                      </Label>
+                      <p className="text-muted-foreground text-xs leading-relaxed">{words.about(bounds.min, bounds.max, bounds.default)}</p>
+                    </div>
+                    <WholeNumber
+                      id={`${pickId}-${which}`}
+                      data-orchestrator-count={which}
+                      value={view.settings[which]}
+                      bounds={bounds}
+                      read={(text) => orchestratorCountFromInput(which, text)}
+                      onChange={(next) => save({ [which]: next })}
+                    />
+                  </div>
+                ))
+              : null}
+            {view.space ? (
+              <div data-orchestrator-answers>
+                <SettingRow label={W.answers} description={W.answersAbout} checked={view.settings.answersForMe} onChange={(next) => save({ answersForMe: next })} />
+              </div>
+            ) : null}
+          </Rows>
+          <p className="text-muted-foreground text-xs leading-relaxed" data-orchestrator-never>
+            {W.never}
+          </p>
+          {view.never ? <p className="text-muted-foreground text-xs">{W.conversationsNever}</p> : null}
+        </>
+      ) : null}
+      {trouble ? <Trouble>{trouble}</Trouble> : null}
+    </div>
   )
 }
 
