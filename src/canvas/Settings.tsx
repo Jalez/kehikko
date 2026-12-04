@@ -39,6 +39,7 @@ import { DevelopmentSetting } from './Development.tsx'
 import { isGitReason } from '@/host/gitSaid.ts'
 import { BASE_BRANCH_SAID, type BaseBranch, type Project } from '@/shared/projects.ts'
 import { fetchBaseBranch, setBaseBranch } from '@/host/projectsClient.ts'
+import { fetchMapSetting, postMapSetting } from '@/host/mapClient.ts'
 import { notAnswering } from '@/host/reachable.ts'
 import { BUILD_A_MODULE_GUIDE, OWN_SKILLS_MODULE } from '@/shared/skills.ts'
 import { SkillsDialog } from './Skills.tsx'
@@ -596,6 +597,7 @@ function PageView({ page, shown, said, answer, trouble, onChange, onClose, proje
       return project ? (
         <>
           <ProjectSettings project={project} door={baseBranch} />
+          <ProjectMap project={project} />
           <ProjectModules project={project} answer={answer} onChange={onChange} />
         </>
       ) : null
@@ -1124,6 +1126,53 @@ function ProjectModules({ project, answer, onChange }: { project: SettingsProjec
           />
         </div>
       </Rows>
+    </>
+  )
+}
+
+/** What "Map and flows" does, said under its switch. */
+export const MAP_AND_FLOWS_SAID =
+  'The Spaces Map, the links between spaces and how kehikot hand work on. Off hides the Map, its icons and the flows, and agents’ map tools change nothing here. Nothing is deleted: turned on again, everything is as it was.'
+
+/**
+ * Project › Map and flows (protocol 2.121.0): on by default, kept in the project's own settings file so everyone
+ * working on it shares it (`mapAndFlowsOn` in `server/git/baseBranch.ts`).
+ */
+const MAP_SETTING_DOOR = { load: fetchMapSetting, save: postMapSetting }
+function ProjectMap({ project, door = MAP_SETTING_DOOR }: { project: SettingsProject; door?: typeof MAP_SETTING_DOOR }) {
+  const [on, setOn] = useState<boolean | null>(null)
+  const [trouble, setTrouble] = useState<string | null>(null)
+  useEffect(() => {
+    setOn(null)
+    setTrouble(null)
+    if (project.home || project.missing) return
+    let live = true
+    void door.load(project.id).then((said) => live && setOn(said ?? true))
+    return () => {
+      live = false
+    }
+  }, [project.id, project.home, project.missing, door])
+  if (project.home || project.missing) return null
+  return (
+    <>
+      <Heading id="project-map" lead={`Kept in ${project.name}’s folder, so everyone working on it shares it.`}>
+        Map and flows
+      </Heading>
+      <Rows>
+        <div data-map-and-flows-setting>
+          <SettingRow
+            label="Map and flows"
+            description={MAP_AND_FLOWS_SAID}
+            checked={on ?? true}
+            disabled={on === null}
+            onChange={(next) => {
+              setTrouble(null)
+              void door.save(project.id, next).then((done) => (done.ok ? setOn(done.on) : setTrouble(done.why)))
+            }}
+          />
+        </div>
+      </Rows>
+      {trouble ? <Trouble>{trouble}</Trouble> : null}
     </>
   )
 }

@@ -13,6 +13,7 @@ import { HOST_ROUTES } from './page/hostRoutes.ts'
 import { INBOX_ROUTES } from './inbox/inboxRoutes.ts'
 import { KEHIKKO_ROUTES } from './projects/kehikkoRoutes.ts'
 import { LOG_ROUTES } from './page/logRoutes.ts'
+import { MAP_ROUTES } from './projects/mapRoutes.ts'
 import { MCP_ROUTES } from './mcp/mcpRoutes.ts'
 import { MESSAGE_ROUTES } from './messages/messageRoutes.ts'
 import { MODULE_ROUTES } from './modules/moduleRoutes.ts'
@@ -55,6 +56,7 @@ export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   INBOX_ROUTES,
   KEHIKKO_ROUTES,
   LOG_ROUTES,
+  MAP_ROUTES,
   MCP_ROUTES,
   MESSAGE_ROUTES,
   MINE_ROUTES,

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Layers, Pencil, Plus, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Layers, Map as MapIcon, Pencil, Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nodeAt, type Space, type SpaceNode } from 'kehikot-module-protocol'
 
@@ -105,6 +105,11 @@ export interface SpacePickerProps {
   clock?: () => number
   /** For tests: how often the headings are regrouped while the list is open. */
   regroupEvery?: number
+  /**
+   * The Spaces Map (protocol 2.121.0): a map icon on each row opens that space's map alone, and the list's foot opens
+   * the picked spaces' map or every space's. Absent or null where Map and flows are off: no icon, no foot.
+   */
+  onMap?: ((only: string[][] | null) => void) | null
 }
 
 /** The words of the order switch: the space picker says what Recent means here. */
@@ -133,9 +138,12 @@ export function SpacePicker({
   checkoutsEvery = CHECKOUTS_MS,
   clock = Date.now,
   regroupEvery = REGROUP_MS,
+  onMap = null,
 }: SpacePickerProps) {
   const projectId = project?.id ?? null
   const [isOpen, setOpen] = useState(defaultOpen)
+  /* The map icons close the list as they open the map. */
+  const closeList = () => setOpen(false)
   /* Expansion is plain state, the person's alone: empty each time the list opens, never derived from the
      space the project is on. `shut` is what they closed among the branches a filter revealed. */
   const [opened, setOpened] = useState<ReadonlySet<string>>(NONE)
@@ -660,6 +668,7 @@ export function SpacePicker({
                         {under}
                       </span>
                     ) : null}
+                    <RowMap onMap={onMap} hidden={renaming} ids={row.ids} name={row.name} close={closeList} />
                     {onEdit && !renaming ? (
                       <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex group-data-[focused]:flex">
                         <button
@@ -755,6 +764,7 @@ export function SpacePicker({
           )
         ) : null}
         <LooseCheckouts all={checkouts} nameOf={checkoutRows?.nameOf} />
+        <MapFoot onMap={onMap} spaces={tree.length} here={hereIds} picked={pickedHere} close={closeList} />
         {trouble ? (
           <p role="alert" className="text-destructive px-2 py-1 text-[11px]">
             {trouble}
@@ -762,6 +772,48 @@ export function SpacePicker({
         ) : null}
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** A row's map icon (protocol 2.121.0): that space's map alone. Nothing where Map and flows are off. */
+function RowMap({ onMap, hidden, ids, name, close }: { onMap: ((only: string[][] | null) => void) | null; hidden: boolean; ids: string[]; name: string; close(): void }) {
+  if (!onMap || hidden) return null
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={`Map of ${name} only`}
+      title={`Map of ${name} only`}
+      className="text-muted-foreground hover:text-foreground shrink-0"
+      data-space-map={ids.join('/')}
+      onClick={() => {
+        close()
+        onMap([ids])
+      }}
+    >
+      <MapIcon aria-hidden className="size-3" />
+    </button>
+  )
+}
+
+/** The list's foot (protocol 2.121.0): the picked spaces on the map, or every space. Nothing where Map and flows are off. */
+function MapFoot({ onMap, spaces, here, picked: ids, close }: { onMap: ((only: string[][] | null) => void) | null; spaces: number; here: readonly string[]; picked: readonly string[]; close(): void }) {
+  if (!onMap || spaces === 0) return null
+  const picked = ids.map((id) => [...here, id])
+  return (
+    <button
+      type="button"
+      className="hover:bg-accent mt-1 flex w-full items-center gap-1.5 rounded-sm border-t px-2 py-1 text-left text-xs"
+      data-space-map-foot
+      onClick={() => {
+        close()
+        onMap(picked.length ? picked : null)
+      }}
+    >
+      <MapIcon aria-hidden className="size-3" />
+      <span className="flex-1">{picked.length ? `Show the ${picked.length} picked on the map` : 'Show all spaces on the map'}</span>
+      <kbd className="text-muted-foreground text-[10px]">M</kbd>
+    </button>
   )
 }
 

@@ -196,6 +196,13 @@ export interface Door {
    * between calls, so nothing is paced.
    */
   jumps?: Map<number, number>
+  /**
+   * When each conversation (`session:<id>`) and each project (`project:<id>`) last changed links between spaces,
+   * for `link_spaces`' caps (`server/mcp/tools/map.ts`). Made once at start (`doorPaces`). Absent: nothing is capped.
+   */
+  links?: Map<string, number[]>
+  /** A project's links between spaces changed: every page showing its Map reads it again (`wake.ts`, `mapChanged`). */
+  mapChanged?(project: number): void
   /** One line for the host log. Absent: `console.info`. */
   log?(line: string): void
   /** Say that a project's Inbox is not what the pages last read: `offer_jump` filed an offer there. */

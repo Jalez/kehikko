@@ -2091,3 +2091,23 @@
   project's epic, spaces or selection.
 - A module not installed here keeps its container (drawn by `Missing.tsx`);
   never drop it. `POST /host/kehikot/copy` is in `PAGE_ONLY`.
+
+## The Spaces Map and links between spaces
+
+- Links live in `<project>/.kehikot/host/space-links.json`, committed. Its ONE
+  writer is `editSpaceLinks` in `server/projects/spaceLinks.ts` (and
+  `followSpaceLinks` for a space's move or removal); the door's `link_spaces`
+  and the page's Take back / Keep (`POST /host/map/link`, `PAGE_ONLY`) reach
+  it. A file that will not read is never written over. A test reads the
+  source to hold this.
+- A plan's order (`after`) is the plan's: the map draws it, nothing copies it,
+  and `link_spaces` refuses a link between two steps of one plan.
+- What `shares` means is `SHARES_MEANS` in the protocol, said once; quote it,
+  never paraphrase it.
+- "Map and flows" is a project setting (`mapAndFlows: false` in
+  `.kehikot/host/settings.json`, `mapAndFlowsOn`). Off hides the Map and its
+  icons, and the map tools answer `MAP_AND_FLOWS_OFF` and change nothing;
+  nothing is deleted.
+- Which conversation made a link is machine-level (`link_marks` in
+  `frame.sqlite`), never in the committed file. The map is worked out on each
+  read (`server/projects/spacesMap.ts`); never store a space's state.

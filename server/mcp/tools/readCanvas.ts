@@ -1,5 +1,6 @@
 import { activityRowsFor, earlierLines } from '../../inbox/inboxText.ts'
-import { readSubject } from '../../projects/canvases.ts'
+import { readSubject, spaceOfSubject } from '../../projects/canvases.ts'
+import { linkWords } from './map.ts'
 import { projectById } from '../../projects/projects.ts'
 import { canvasText } from '../canvasText.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
@@ -45,6 +46,9 @@ export const readCanvas = kehikkoTool({
     const subject = canvas.project === null ? null : readSubject(door.db, canvas.project)
     const epic = here ? here.epic : subject?.scope === 'project' ? null : (subject?.epic ?? null)
     const turns = await turnWords(door, project?.path ?? null, epic)
-    return { text: turns ? `${text}\n${turns}` : text, failed: false }
+    /* The links of the space it is about (protocol 2.121.0): what it waits for, blocks and shares with. */
+    const space = here ? (here.space ?? null) : subject ? (spaceOfSubject(subject)?.ids ?? null) : null
+    const links = project && !project.missing ? linkWords(project, space) : ''
+    return { text: [text, turns, links].filter(Boolean).join('\n'), failed: false }
   },
 })

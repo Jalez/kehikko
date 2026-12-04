@@ -1,4 +1,4 @@
-import { LayoutGrid, Settings as Gear } from 'lucide-react'
+import { LayoutGrid, Map as MapIcon, Settings as Gear } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -107,6 +107,7 @@ export function Bar({
   inbox = null,
   pinned = null,
   spaces = null,
+  map = null,
 }: {
   registry: RegistryView | null
   /** This project's kehikot, and no others. See `inProject`. */
@@ -173,6 +174,8 @@ export function Bar({
   inbox?: InboxCountView | null
   /** The person's pinned places and the Pin button, or null to draw neither. See `PinnedPlaces.tsx`. */
   pinned?: PinnedView | null
+  /** The Spaces Map's button (protocol 2.121.0), or null where Map and flows are off. See `SpacesMap.tsx`. */
+  map?: { open(): void } | null
 }) {
   const presences = registry?.presences ?? []
   const onCanvas = new Set(placed)
@@ -305,6 +308,17 @@ export function Bar({
             <PinnedMenu view={pinned} />
             <PinButton view={pinned} />
           </>
+        ) : null}
+
+        {/* The Spaces Map (protocol 2.121.0): the project's spaces and how they relate, over the canvas. M opens it
+            too. Its icon alone under 640 pixels; the tooltip says the word and the key. Gone where Map and flows are off. */}
+        {map ? (
+          <Hint label="Spaces map (M)">
+            <Button variant="ghost" size="sm" aria-haspopup="dialog" aria-label="Spaces map" aria-keyshortcuts="M" data-map-button className="h-6 shrink-0 gap-1 px-1.5 text-xs" onClick={map.open}>
+              <MapIcon aria-hidden className="size-3.5" />
+              <span className="max-[640px]:hidden">Map</span>
+            </Button>
+          </Hint>
         ) : null}
 
         <span className="flex-1" />

@@ -681,6 +681,117 @@
       }
     },
     {
+      "name": "read_map",
+      "description": "Read the Spaces Map of a project: its spaces, the state each is in (needs you, working, blocked, ready, idle, done), the steps of a plan that have no space yet, and the edges between them — blocks (the later waits until the earlier is done) and shares — with whose each is (the person’s, or the agent module that made it) and where it comes from (a link, or the plan’s own order, which is changed in the plan). Two spaces that share are kept informed of each other, may read each other’s work, and are drawn as related; sharing never makes anything wait. Sibling sub-spaces share without a link. Read-only. spaces: the top-level spaces to work out in full (their steps’ turns), at most 8; left out, the place’s own. only: needs-me, blocked or not-done narrows what is listed.",
+      "annotations": {
+        "title": "Read the Spaces Map",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+          },
+          "kehikko": {
+            "type": "number",
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+          },
+          "spaces": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Top-level spaces to unfold, each as a path ([[\"auth\"], [\"ci\"]]); only the first id of each counts."
+          },
+          "unfold": {
+            "type": "boolean",
+            "description": "true: unfold every top-level space (at most 8)."
+          },
+          "only": {
+            "type": "string",
+            "enum": [
+              "needs-me",
+              "blocked",
+              "not-done"
+            ]
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "link_spaces",
+      "description": "Link two spaces of a project, or take back a link an agent made: kind blocks (from blocks to: to waits until from is done) or shares (no direction). Two spaces that share are kept informed of each other, may read each other’s work, and are drawn as related; sharing never makes anything wait. Sibling sub-spaces share already, without a link. The order of the steps of one plan is that plan’s: change it with the module that keeps the plan, never here. Refused, in words: a loop (named), a space and one it holds or is held by, the same link again, a space that is not there, a link the person made (only they remove it), and more than 20 changes by one conversation in an hour. Every link an agent makes is marked on the person’s Map with Take back. why: one line the person reads beside the mark.",
+      "annotations": {
+        "title": "Link two spaces",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+          },
+          "kehikko": {
+            "type": "number",
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+          },
+          "from": {
+            "type": [
+              "array",
+              "string"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "A space at any depth: its path of ids from the top ([\"auth\", \"login\"] or \"auth/login\"), or one id when it names one space. read_canvas and read_map print them."
+          },
+          "to": {
+            "type": [
+              "array",
+              "string"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "A space at any depth: its path of ids from the top ([\"auth\", \"login\"] or \"auth/login\"), or one id when it names one space. read_canvas and read_map print them."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "blocks",
+              "shares"
+            ]
+          },
+          "remove": {
+            "type": "boolean",
+            "description": "true: take back this link (an agent’s only)."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why, in one line of at most 120 characters."
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "kind"
+        ]
+      }
+    },
+    {
       "name": "create_epic",
       "description": "Create a top-level space in the project a kehikko is standing in (older name: an epic; edit_space with create: { parent: [], name } is preferred and does the same). One file, .kehikot/host/epics/<id>.json, with the id, the title and today’s date, and nothing else invented — steps and prose come later, through the host. The id is derived from the title (lowercase, dashes) unless you give one as slug. The person sees the space appear in their picker at once. It does NOT open the space on the kehikko: which space somebody is looking at is theirs to change, so if you want them to look at it, say so to them. An id that is already a top-level space here is refused, never overwritten. A project with no .kehikot/host/epics gets the directory made. Pass project to make it in any project this host knows; never write the file by hand.",
       "inputSchema": {

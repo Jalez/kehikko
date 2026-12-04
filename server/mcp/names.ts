@@ -36,5 +36,7 @@ export const TOOL_NAMES = [
   'post_notice',
   'end_notice',
   'read_notices',
+  'read_map',
+  'link_spaces',
 ] as const
 export type ToolName = (typeof TOOL_NAMES)[number]
