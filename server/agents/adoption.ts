@@ -670,9 +670,17 @@ export class Adoption {
    * from a stopped adoption adopts nothing and shows nothing). An item no run ever held keeps the proposal
    * as before, for the dialog to show.
    */
-  propose(project: number, id: string, proposal: Omit<Proposal, 'at'>): { outcome: 'kept' } | { outcome: 'ignored'; why: string } {
+  propose(
+    project: number,
+    id: string,
+    proposal: Omit<Proposal, 'at'>,
+    /** The calling conversation, as the host resolved it from its place token; null when it cannot tell. */
+    from: { module: string; conversation: string } | null = null,
+  ): { outcome: 'kept' } | { outcome: 'ignored'; why: string } {
     const run = this.#held(project, id)
     if (run) {
+      /* Only the conversation this run started proposes for it: an old one (stopped, then adopted again) or any other is refused. */
+      if (!runsConversation(run, from)) return { outcome: 'ignored', why: PROPOSE_SAID.other(run.items.find((one) => one.id === id)!.ref, run.agent.name) }
       const item = run.items.find((one) => one.id === id)!
       item.proposal = { epic: proposal.epic, parts: [...proposal.parts], conversations: [...proposal.conversations], why: proposal.why }
       item.state = 'proposed'
@@ -853,6 +861,7 @@ export class Adoption {
         ...(one.into ? { into: one.into } : {}),
       })),
       needs: runLive(run.phase) && sessions.length ? (this.deps.asking?.(run.project, run.agent.module, sessions) ?? null) : null,
+      sessions,
       at: run.at,
       ended: run.ended,
     }
@@ -948,6 +957,11 @@ export class Adoption {
     if (!session) return { ok: false, why: 'its conversation has no id yet' }
     return this.deps.tell?.(run.project, { module: run.agent.module, session }, body) ?? { ok: false, why: 'this host delivers no messages' }
   }
+}
+
+/** Whether a caller is the conversation a run started: its module, by any id the module gave it. */
+function runsConversation(run: RunRecord, from: { module: string; conversation: string } | null): boolean {
+  return from !== null && from.module === run.agent.module && (from.conversation === run.session || from.conversation === run.conversation)
 }
 
 /** How many items one run takes at most. */

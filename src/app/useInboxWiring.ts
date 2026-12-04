@@ -7,7 +7,8 @@ import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
 import { fetchAdoption, fetchAfters, forgetAdoptions, onAdoptionsForgotten, postAdopt, postUntrack, undoLast } from '@/host/adoptClient.ts'
 import { adoptWithStep } from '@/shared/adoption.ts'
-import { adoptingAll, type Adopting_ } from './Adopting.tsx'
+import { adoptingAll, askingEntry, goneToAsking, type Adopting_ } from './Adopting.tsx'
+import type { AdoptRunView } from '@/shared/adoptRuns.ts'
 import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
 import { onMac, openSettings } from '@/host/openSettings.ts'
 import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
@@ -727,5 +728,8 @@ export function useInboxWiring({
     return answerInbox(method, params, pressed, door, told)
   }
 
-  return { spaceActivity, inboxCount, messagesMuted, muteMessages, adopting, setAdopting, adoptionNews }
+  /** A card's Open while its conversation asks the person: the Inbox's own Go to it for that item, landing at the question. */
+  const goToAsking = (run: AdoptRunView): boolean => goneToAsking(askingEntry(entriesIn(inbox, run.project, projectId), run), run.project, goToEntry)
+
+  return { spaceActivity, inboxCount, messagesMuted, muteMessages, adopting, setAdopting, adoptionNews, goToAsking }
 }

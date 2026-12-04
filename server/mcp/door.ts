@@ -217,7 +217,18 @@ export interface Door {
    * An agent's proposal for adopting a tracker item no epic names (`propose_adoption`, protocol 2.88.0):
    * it fills the person's dialog and adopts nothing (`adoption.ts`). Absent: the tool says so.
    */
-  adoption?: { propose(project: number, ref: string, proposal: { epic: string; parts: string[]; conversations: string[]; why: string }): { ok: true; said: string } | { ok: false; why: string } }
+  /**
+   * `from`: the calling conversation as the host resolved it from its place token (`Placed.here`: the module
+   * that keeps its record, and its conversation id) — never a name the caller sends. Null when it cannot tell.
+   */
+  adoption?: {
+    propose(
+      project: number,
+      ref: string,
+      proposal: { epic: string; parts: string[]; conversations: string[]; why: string },
+      from: { module: string; conversation: string } | null,
+    ): { ok: true; said: string } | { ok: false; why: string }
+  }
   /**
    * Messages between agent sessions (protocol 2.41.0): only how many a project
    * keeps, for `my_place`. No tool here reads, sends, deletes or clears one —

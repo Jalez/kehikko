@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
  */
 
 const inChild = process.env.ADOPT_MANY_DOM === '1'
-const TESTS = 7
+const TESTS = 8
 
 if (!inChild) {
   test('adopting several items, rendered in a process of its own', () => {
@@ -27,6 +27,7 @@ let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Many: typeof import('../src/canvas/AdoptManyDialog.tsx')
 let Card: typeof import('../src/canvas/AdoptCard.tsx')
+let OnCanvas: typeof import('../src/app/Adopting.tsx')
 
 beforeAll(async () => {
   if (!inChild) return
@@ -37,6 +38,7 @@ beforeAll(async () => {
   ;({ createRoot } = await import('react-dom/client'))
   Many = await import('../src/canvas/AdoptManyDialog.tsx')
   Card = await import('../src/canvas/AdoptCard.tsx')
+  OnCanvas = await import('../src/app/Adopting.tsx')
 })
 
 afterAll(async () => {
@@ -243,6 +245,39 @@ test('a card’s Stop, Confirm, Undo and Close act on the person’s press, and 
   await settle()
   expect(seen.find((one) => one.path === '/host/inbox/run-dismiss')!.body).toEqual({ project: 1, run: 4 })
   expect(seen.filter((one) => one.path === '/host/adoptions').length).toBeGreaterThan(4)
+})
+
+test('a card’s Open: to the question when its conversation asks (the Inbox’s Go to it), else the dialog', async () => {
+  if (!inChild) return
+  host({ runs: () => [runOf({ id: 2, needs: 'May I push?' }), runOf({ id: 1 })] })
+  const answered: number[] = []
+  const opened: number[] = []
+  let answers = true
+  await render(
+    <OnCanvas.Adopting
+      adopting={null}
+      projectId={1}
+      open={{ key: 'k1', placements: [] }}
+      from={{ epic: null, parts: [] }}
+      news="1"
+      registry={null}
+      theme="dark"
+      onPlacements={() => {}}
+      onShown={() => {}}
+      onClose={() => {}}
+      onOpenRun={(run) => opened.push(run.id)}
+      onAnswer={(run) => (answered.push(run.id), answers)}
+    />,
+  )
+  const open = (id: number) => act(async () => (q(`[data-adopt-card="${id}"] [data-adopt-card-act="open"]`) as HTMLButtonElement).click())
+  await open(2)
+  expect([answered, opened]).toEqual([[2], []])
+  await open(1)
+  expect([answered, opened]).toEqual([[2], [1]])
+  /* Its question is gone by the press: the dialog, as it stands. */
+  answers = false
+  await open(2)
+  expect([answered, opened]).toEqual([[2, 2], [1, 2]])
 })
 
 test('no runs: no cards; the host not answering leaves what is drawn', async () => {

@@ -2089,11 +2089,16 @@
   alone (`GET /host/adoptions`, re-read on news): closing, a reload or a restart loses nothing.
   What a card says and offers is `cardOf`, one table-tested function. "Needs you" is derived when
   read (`adoptionAsks`: the agent module's open `attention` item for that conversation), never
-  stored; its sound is the Inbox's own for that item, never a second one.
+  stored; its sound is the Inbox's own for that item, never a second one. The conversation is filed
+  where the person pressed Adopt, so `inView` (`useInbox.ts`) does not hold its question back for
+  the place being open (`aboutAdoption`, from the host's runs). A card's Open while it asks is the
+  Inbox's own Go to it for that item (`askingEntry`, `goToEntry`); otherwise the dialog.
 - Close only closes. Cancel adoption (dialog) and Stop (card) end the run at once: nothing more of
   it is adopted, the conversation is told in a message as the host (`AdoptionDeps.tell`, the
   messages store), and since `agent.tasks` offers no stop it is left and that is said
-  (`STOPPED_SAID`). `propose` IGNORES a proposal for an item whose last run was stopped or took it out.
+  (`STOPPED_SAID`). `propose` IGNORES a proposal for an item whose last run was stopped or took it out,
+  and takes one for a live run only from THAT run's conversation: the caller as the host resolved its
+  place token (`callerOf`: module and conversation), never a name it sends; any other is refused in words.
 - `run-start`, `run-out`, `run-stop`, `run-undo` and `adopt` need `pressed: true` (the page's word
   that the person's press made it); every run route is in `ADOPT_ROUTES`, so `PAGE_ONLY`. No MCP
   tool adopts, stops or takes out.

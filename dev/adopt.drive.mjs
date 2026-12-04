@@ -96,14 +96,25 @@ const seen = async (id) => (await (await fetch(`http://127.0.0.1:${ports[id]}/se
 const pidOf = async (id) => fetch(`http://127.0.0.1:${ports[id]}/pid`).then((one) => one.json(), () => null)
 /** Whether the host reads the module answering. */
 const answers = async (id) => (await (await fetch(`${api}/host/modules`, { headers })).json()).presences.find((one) => one.id === id)?.condition === 'ready'
-const propose = async (ref, epic) =>
-  (
-    await fetch(`${api}/mcp`, {
+/**
+ * `propose_adoption` from the conversation the helper last started for an adoption: its key registered with
+ * the host and recorded by the stand-in, as an agent module does, so the host knows which conversation calls.
+ */
+let tokens = 0
+const propose = async (ref, epic, module = 'kehikot.helper') => {
+  let conversation = null
+  await until(async () => (conversation = (await seen(module)).at(-1)?.conversation ?? null) !== null)
+  const token = `adopt-drive-${(tokens += 1)}-${Date.now().toString(36)}`.padEnd(30, 'x')
+  await fetch(`${api}/host/place`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ module, token, projectId: project.uid, project: project.path, kehikko: canvas.key }) })
+  await fetch(`http://127.0.0.1:${ports[module]}/record`, { method: 'POST', body: JSON.stringify({ token, place: { conversation, epic: null, parts: [], kehikko: canvas.key } }) })
+  return (
+    await fetch(`${api}/mcp?kehikot-place=${token}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'propose_adoption', arguments: { project: project.path, ref, epic, why: 'The other changes in this repository are there.' } } }),
     })
   ).text()
+}
 /** Every ref any space of the project names, from its own files. */
 const adoptedRefs = () => {
   const dir = join(scratch.root, 'project-a/.kehikot/host')

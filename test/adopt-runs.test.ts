@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import type { ServiceProvider, TrackerRow } from 'kehikot-module-protocol'
 
 import { Adoption, adoptionAsks, type AdoptionDeps } from '../server/agents/adoption.ts'
+import { callerOf } from '../server/mcp/tools/proposeAdoption.ts'
+import { askingEntry, goneToAsking } from '../src/app/Adopting.tsx'
 import { ADOPT_SAYS, adoptRoutes } from '../server/agents/adoptRoutes.ts'
 import { open } from '../server/projects/canvases.ts'
 import { editEpicRef } from '../server/projects/holdings.ts'
@@ -134,6 +136,8 @@ describe('one conversation for several items', () => {
       ...more,
     })
 
+  /** The conversation the first adoption started, as the host resolves it from its place token. */
+  const ME = { module: 'kehikot.agent', conversation: 'task-1' }
   const proposal = (epic: string, parts: string[] = []) => ({ epic, parts, conversations: [], why: `It is about ${epic}.` })
   const item = (run: AdoptRunView | null, id: string): RunItemView => run!.items.find((one) => one.id === id)!
 
@@ -167,7 +171,7 @@ describe('one conversation for several items', () => {
     expect(agent.starts).toHaveLength(2)
     /* Two adoptions at once, each its own card. */
     expect(adoption.runs().map((one) => one.id)).toEqual([second.run!.id, first.run!.id])
-    adoption.propose(project, ids[0]!, proposal('results'))
+    adoption.propose(project, ids[0]!, proposal('results'), ME)
     expect((await adoption.adopt(project, TRACKER_NOTICES_MODULE, ids[0]!, 'results', [], 'k1')).outcome).toBe('adopted')
     /* Adopted: no longer waiting — the Inbox's row loses it — and its run says where it went. */
     expect(inbox.open(project).find((one) => one.id === ids[0])?.place?.epic).toBe('results')
@@ -178,8 +182,8 @@ describe('one conversation for several items', () => {
     const adoption = host()
     const { run } = await adoption.startRun(project, ids.slice(0, 3), 'k1')
     const id = run!.id
-    expect(adoption.propose(project, ids[0]!, proposal('results', ['charts']))).toEqual({ outcome: 'kept' })
-    expect(adoption.propose(project, ids[1]!, proposal('results'))).toEqual({ outcome: 'kept' })
+    expect(adoption.propose(project, ids[0]!, proposal('results', ['charts']), ME)).toEqual({ outcome: 'kept' })
+    expect(adoption.propose(project, ids[1]!, proposal('results'), ME)).toEqual({ outcome: 'kept' })
     const proposed = adoption.run(project, id)!
     expect(item(proposed, ids[0]!).proposal).toMatchObject({ said: 'Results › Charts', real: true })
     expect(cardOf(proposed)).toMatchObject({ state: 'proposed', line: 'Agent proposes spaces for 2 of 3 items' })
@@ -189,7 +193,7 @@ describe('one conversation for several items', () => {
     /* Take the second out: not adopted, and its conversation is told. */
     expect(adoption.takeOut(project, id, ids[1]!)).toEqual({ outcome: 'done', why: '' })
     expect(told.at(-1)).toEqual({ to: { module: 'kehikot.agent', session: 'task-1' }, body: expect.stringContaining('took !2 out') })
-    expect(adoption.propose(project, ids[1]!, proposal('auth'))).toMatchObject({ outcome: 'ignored' })
+    expect(adoption.propose(project, ids[1]!, proposal('auth'), ME)).toMatchObject({ outcome: 'ignored' })
     expect(inbox.open(project).find((one) => one.id === ids[1])?.place?.epic).toBeUndefined()
     /* The third into a space of the person's own, which the agent never proposed. */
     expect((await adoption.adopt(project, TRACKER_NOTICES_MODULE, ids[2]!, 'auth', [], 'k1')).outcome).toBe('adopted')
@@ -220,9 +224,9 @@ describe('one conversation for several items', () => {
   test('Stop after a proposal, and a late proposal after Stop: ignored, nothing shown, nothing adopted', async () => {
     const adoption = host()
     const { run } = await adoption.startRun(project, ids.slice(0, 2), 'k1')
-    adoption.propose(project, ids[0]!, proposal('results'))
+    adoption.propose(project, ids[0]!, proposal('results'), ME)
     adoption.stop(project, run!.id)
-    const late = adoption.propose(project, ids[1]!, proposal('auth'))
+    const late = adoption.propose(project, ids[1]!, proposal('auth'), ME)
     expect(late).toMatchObject({ outcome: 'ignored', why: expect.stringContaining('stopped by the person') })
     const read = await adoption.adoption(project, TRACKER_NOTICES_MODULE, ids[1]!, 'k1')
     expect(read.proposal).toBeNull()
@@ -232,11 +236,28 @@ describe('one conversation for several items', () => {
     expect(adoption.run(project, run!.id)!.items.map((one) => one.state)).toEqual(['proposed', 'waiting'])
   })
 
+  test('a proposal is taken only from the conversation the run started: stopped and adopted again, the old one is refused', async () => {
+    const adoption = host()
+    const old = (await adoption.startRun(project, ids.slice(0, 2), 'k1')).run!
+    adoption.stop(project, old.id)
+    const again = (await adoption.startRun(project, ids.slice(0, 2), 'k1')).run!
+    expect(again.id).not.toBe(old.id)
+    /* The old conversation (task-1), late: refused in words, and the new run shows nothing of it. */
+    expect(adoption.propose(project, ids[0]!, proposal('results'), ME)).toMatchObject({ outcome: 'ignored', why: expect.stringContaining('only that conversation proposes') })
+    /* A caller Kehikot cannot tell (no place token), or another module's conversation: refused too. */
+    expect(adoption.propose(project, ids[0]!, proposal('results'), null)).toMatchObject({ outcome: 'ignored' })
+    expect(adoption.propose(project, ids[0]!, proposal('results'), { module: 'kehikot.other', conversation: 'task-2' })).toMatchObject({ outcome: 'ignored' })
+    expect(item(adoption.run(project, again.id), ids[0]!).state).toBe('waiting')
+    /* The new one (task-2): taken. */
+    expect(adoption.propose(project, ids[0]!, proposal('results'), { module: 'kehikot.agent', conversation: 'task-2' })).toEqual({ outcome: 'kept' })
+    expect(item(adoption.run(project, again.id), ids[0]!).state).toBe('proposed')
+  })
+
   test('closed and opened again, a reload, and a restart: the same run as it stands, from the record alone', async () => {
     const agent = agentModule()
     const before = host(agent)
     const { run } = await before.startRun(project, ids, 'k1')
-    before.propose(project, ids[0]!, proposal('results'))
+    before.propose(project, ids[0]!, proposal('results'), ME)
     /* Reopened (and reloaded): read again, nothing started. */
     expect(before.runs().map((one) => one.id)).toEqual([run!.id])
     /* Restarted: a new host over the same database, nothing in memory. */
@@ -291,6 +312,23 @@ describe('one conversation for several items', () => {
     asked = null
     expect(cardOf(adoption.run(project, run!.id)!).state).toBe('working')
     expect(JSON.stringify(db.query('select data from adopt_runs').all())).not.toContain('May I read')
+  })
+
+  test('the agent’s own question for the conversation is news (what pings), with no kehikko place too; needs you is exactly that item', async () => {
+    const adoption = host(agentModule(), { asking: (p, module, sessions) => adoptionAsks(inbox.open(p), module, sessions) })
+    const { run } = await adoption.startRun(project, ids, 'k1')
+    /* The module's first list is the baseline, as every module's is: the conversation at work, as it reports it. */
+    const working = { id: 'c-1', state: 'working', label: 'Placing 5 items', session: 'task-1', refs: [] }
+    inbox.report(project, 'kehikot.agent', 'Agent', [working as never])
+    /* As the agent module reports it: its own conversation (`session`), attention, at no place at all. */
+    const told = inbox.report(project, 'kehikot.agent', 'Agent', [working as never, { id: 'q-1', state: 'attention', label: 'May I read the repository?', session: 'task-1', refs: [] } as never])
+    expect(told.news.map((one) => one.id)).toEqual(['q-1'])
+    expect(inbox.open(project).find((one) => one.id === 'q-1')).toMatchObject({ session: 'task-1', state: 'attention' })
+    expect(cardOf(adoption.run(project, run!.id)!)).toMatchObject({ state: 'needs-you', line: 'Agent asks: May I read the repository?' })
+    /* Answered in the conversation, the module takes it back: the card works on, and nothing was a second item. */
+    inbox.report(project, 'kehikot.agent', 'Agent', [working as never])
+    expect(cardOf(adoption.run(project, run!.id)!).state).toBe('working')
+    expect(inbox.open(project).filter((one) => one.module !== TRACKER_NOTICES_MODULE).map((one) => one.id)).toEqual(['c-1'])
   })
 
   test('hostile titles are kept as text, clipped, and said as they are', async () => {
@@ -369,5 +407,59 @@ describe('what one Adopt… adopts, and what the conversation asks', () => {
     expect(adoptionAsks([entry({ session: 'other' })], 'kehikot.agent', ['task-1'])).toBeNull()
     expect(adoptionAsks([entry({ module: 'kehikot.other' })], 'kehikot.agent', ['task-1'])).toBeNull()
     expect(adoptionAsks([entry({ closed: 5 })], 'kehikot.agent', ['task-1'])).toBeNull()
+  })
+
+  test('a card’s Open goes to the very item needs you is derived from, by the Inbox’s Go to it; none, nothing', () => {
+    const entry = (over: Partial<Entry>): Entry =>
+      ({ module: 'kehikot.agent', name: 'Agent', id: 'q', state: 'attention', label: 'Allow?', priority: 'normal', refs: [], entered: 1, opened: 1, closed: null, how: null, seen: null, dismissed: null, session: 'c-1', ...over }) as Entry
+    const run = { agent: { module: 'kehikot.agent', name: 'Agent' }, sessions: ['h-1', 'c-1'] }
+    const list = [entry({ id: 'old', entered: 0 }), entry({ id: 'new', entered: 2 }), entry({ id: 'other', session: 'x', entered: 9 }), entry({ id: 'working', state: 'working', entered: 9 })]
+    expect(askingEntry(list, run)?.id).toBe('new')
+    expect(adoptionAsks(list, run.agent.module, run.sessions)).toBe('Allow?')
+    const went: [string, number][] = []
+    expect(goneToAsking(askingEntry(list, run), 4, (one, project) => went.push([one.id, project]))).toBe(true)
+    expect(went).toEqual([['new', 4]])
+    expect(goneToAsking(askingEntry([], run), 4, () => went.push(['none', 0]))).toBe(false)
+    expect(went).toHaveLength(1)
+  })
+})
+
+describe('who proposes: the calling conversation as the host resolved its place token', () => {
+  const here = (over: Record<string, unknown>) => ({ here: { token: 't', via: 'token', module: 'kehikot.agent', conversation: 'c-1', ...over }, looking: null }) as never
+  test('a token the host resolved names the module and its conversation; anything else names nobody', () => {
+    expect(callerOf(here({}))).toEqual({ module: 'kehikot.agent', conversation: 'c-1' })
+    expect(callerOf(here({ via: 'session', module: null }))).toBeNull()
+    expect(callerOf(here({ conversation: null }))).toBeNull()
+    expect(callerOf(undefined)).toBeNull()
+    expect(callerOf({ here: null, looking: null })).toBeNull()
+  })
+})
+
+describe('an adoption’s question sounds though its place is open', () => {
+  test('the page knows the live adoptions’ conversations from the host’s list alone; a stopped one is not among them', async () => {
+    const { aboutAdoption, fetchRuns } = await import('../src/host/adoptClient.ts')
+    const was = globalThis.fetch
+    const run = (phase: string, sessions: string[]) => ({ id: 1, project: 1, agent: { module: 'kehikot.agent', name: 'Agent' }, phase, sessions, items: [] })
+    try {
+      globalThis.fetch = (async () => Response.json({ ok: true, runs: [run('working', ['h-1', 'c-1']), run('stopped', ['old'])] })) as unknown as typeof fetch
+      await fetchRuns()
+      expect(aboutAdoption({ module: 'kehikot.agent', session: 'c-1' })).toBe(true)
+      expect(aboutAdoption({ module: 'kehikot.agent', session: 'h-1' })).toBe(true)
+      expect(aboutAdoption({ module: 'kehikot.agent', session: 'old' })).toBe(false)
+      expect(aboutAdoption({ module: 'kehikot.other', session: 'c-1' })).toBe(false)
+      expect(aboutAdoption({ module: 'kehikot.agent' })).toBe(false)
+      /* At its place, with the person standing there: an ordinary item is held back, the adoption's question sounds. */
+      const { inView } = await import('../src/canvas/useInbox.ts')
+      const at = { epic: 'results', parts: [], kehikko: 'k1' }
+      const asked = { module: 'kehikot.agent', session: 'c-1', place: { epic: 'results', kehikko: 'k1' } } as unknown as Entry
+      expect(inView(asked, 1, 1, at)).toBe(false)
+      expect(inView({ ...asked, session: 'someone-else' }, 1, 1, at)).toBe(true)
+      expect(inView({ ...asked, session: 'someone-else' }, 2, 1, at)).toBe(false)
+      globalThis.fetch = (async () => Response.json({ ok: true, runs: [] })) as unknown as typeof fetch
+      await fetchRuns()
+      expect(aboutAdoption({ module: 'kehikot.agent', session: 'c-1' })).toBe(false)
+    } finally {
+      globalThis.fetch = was
+    }
   })
 })

@@ -2428,7 +2428,7 @@ export function App() {
   }, [projectId, held])
   /* "Next that needs me", the bar's count, "Messages to agents" and the Inbox a module's page is
      answered: see `useInboxWiring` in `app/useInboxWiring.ts`. */
-  const { spaceActivity, inboxCount, messagesMuted, muteMessages, adopting, setAdopting, adoptionNews } = useInboxWiring({
+  const { spaceActivity, inboxCount, messagesMuted, muteMessages, adopting, setAdopting, adoptionNews, goToAsking } = useInboxWiring({
     inbox,
     registry,
     open,
@@ -2952,6 +2952,7 @@ export function App() {
         }}
         onClose={() => setAdopting(null)}
         onOpenRun={(run) => setAdopting(openingRun(run))}
+        onAnswer={goToAsking}
       />
       {/* A module asks to have an agent started: the host's own question, every time. See `canvas/StartDialog.tsx`. */}
       <Starting

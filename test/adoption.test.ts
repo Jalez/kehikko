@@ -394,7 +394,8 @@ describe('adopting, bringing along, Undo and untrack', () => {
     await adoption.startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')
     expect(adoption.afters(project)).toEqual([{ module: TRACKER_NOTICES_MODULE, id, said: 'Agent is working out which space it belongs in.', undo: false }])
     news.length = 0
-    adoption.propose(project, id, { epic: 'auth', parts: ['login'], conversations: [], why: 'Same repository.' })
+    /* From the conversation the adoption started (`task-1`), as its place token says: no other is taken. */
+    adoption.propose(project, id, { epic: 'auth', parts: ['login'], conversations: [], why: 'Same repository.' }, { module: 'kehikot.agent', conversation: 'task-1' })
     expect(news).toEqual([project])
     expect(adoption.afters(project)[0]!.said).toBe('Agent proposes Auth › login. Press Adopt to confirm it or choose another.')
     /* Opened again: the same task and the proposal, nothing started twice. */

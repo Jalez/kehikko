@@ -6,7 +6,8 @@ import { shownFor } from '@/host/agentHandoff.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import { framedAddress } from '@/host/theme.ts'
 import { batchOf, type AdoptRunView } from '@/shared/adoptRuns.ts'
-import type { Entry } from '@/shared/inbox.ts'
+import { needsPerson, type Entry } from '@/shared/inbox.ts'
+import { isHostEntry } from '@/shared/hostIds.ts'
 import { adoptable } from '@/host/inboxDoor.ts'
 import type { Placement } from '@/shared/canvases.ts'
 import { TRACKER_NOTICES_MODULE } from '@/shared/trackerNotices.ts'
@@ -36,6 +37,22 @@ export function adoptingAll(entries: readonly Entry[], project: number, key: { m
   return ids.length > 1 ? { project, item: key, items: ids.map((id) => ({ module: key.module, id })) } : { project, item: key }
 }
 
+/**
+ * The Inbox entry a run's conversation asks the person with now: its agent module's own open `attention`
+ * item for that conversation — exactly what the card's "needs you" is derived from (`adoptionAsks`).
+ */
+export function askingEntry(entries: readonly Entry[], run: Pick<AdoptRunView, 'agent' | 'sessions'>): Entry | null {
+  const asking = entries.filter((entry) => entry.module === run.agent.module && entry.session !== undefined && run.sessions.includes(entry.session) && !isHostEntry(entry) && needsPerson(entry))
+  return asking.sort((a, b) => b.entered - a.entered)[0] ?? null
+}
+
+/** Go to the asking entry, as the Inbox's Go to it does (`goToEntry`: its place, then `kehikot.opened` with `go`, landing at the question); false when none asks. */
+export function goneToAsking(entry: Entry | null, project: number, goToEntry: (entry: Entry, project: number) => void): boolean {
+  if (!entry) return false
+  goToEntry(entry, project)
+  return true
+}
+
 /** What a card's Open opens: its run, with its items. */
 export const openingRun = (run: AdoptRunView): Adopting_ => ({
   project: run.project,
@@ -58,6 +75,8 @@ export interface AdoptingProps {
   onClose(): void
   /** A card's Open: its run in the dialog. */
   onOpenRun(run: AdoptRunView): void
+  /** A card's Open while its conversation asks the person: to the question (the Inbox's Go to it); false when no item asks. */
+  onAnswer?(run: AdoptRunView): boolean
 }
 
 /** How this page frames an agent module's page: at its entry's origin, in the theme drawn now; null while it does not answer. */
@@ -72,7 +91,8 @@ export function Adopting(props: AdoptingProps) {
   return (
     <>
       <AdoptingDialog {...props} />
-      <AdoptCards news={props.news} onOpen={props.onOpenRun} />
+      {/* Asking the person: to the question, by the Inbox's own Go to it; else its dialog, as it stands. */}
+      <AdoptCards news={props.news} onOpen={(run) => void ((run.needs !== null && props.onAnswer?.(run)) || props.onOpenRun(run))} />
     </>
   )
 }

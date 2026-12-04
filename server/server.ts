@@ -3319,14 +3319,14 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     inbox,
     /* An agent's proposal for adopting an item: fills the person's dialog, adopts nothing. `adoption.ts`. */
     adoption: {
-      propose: (project, ref, proposal) => {
+      propose: (project, ref, proposal, from) => {
         const id = trackerNotices.idOfRef(project, ref)
         if (!id) return { ok: false, why: `No tracker item ${ref} is held in this project. Spell the ref as your brief does.` }
         if (trackerNotices.seen(project, id)?.epic) return { ok: false, why: `${ref} is in a space already: the person adopted it.` }
         const root = projectById(db, project)?.path
         if (!root || !epicsIn(root) || !listEpics(epicsIn(root)!).some((one) => one.slug === proposal.epic)) return { ok: false, why: `This project has no epic ${proposal.epic}.` }
         /* A late proposal from an adoption the person stopped is ignored, and the agent is told. */
-        const kept = adoption.propose(project, id, proposal)
+        const kept = adoption.propose(project, id, proposal, from)
         if (kept.outcome === 'ignored') return { ok: false, why: kept.why }
         return { ok: true, said: `Proposed ${ref} → ${proposal.epic}. The person confirms it in Kehikot with one press, or changes it; nothing is written until then.` }
       },

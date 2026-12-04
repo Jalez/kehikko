@@ -1,7 +1,7 @@
 import type { InboxAdoptResult, InboxAdoptionResult } from 'kehikot-module-protocol'
 
 import type { AdoptTask, AdoptionExtras } from '../shared/adoption.ts'
-import type { AdoptRunView } from '../shared/adoptRuns.ts'
+import { runLive, type AdoptRunView } from '../shared/adoptRuns.ts'
 
 /**
  * The page's side of adopting a tracker item no epic names (protocol 2.88.0): the server's routes
@@ -199,8 +199,20 @@ export async function postRetrack(project: number, id: string): Promise<boolean>
 /** Every run whose card shows now, in every project; null when the host did not answer (what is drawn stays). */
 export async function fetchRuns(): Promise<AdoptRunView[] | null> {
   const got = await ask<{ runs?: AdoptRunView[] }>('/host/adoptions')
-  return Array.isArray(got?.runs) ? got.runs : null
+  if (!Array.isArray(got?.runs)) return null
+  adopting = new Set(got.runs.filter((run) => runLive(run.phase)).flatMap((run) => (run.sessions ?? []).map((session) => `${run.agent.module}\u0000${session}`)))
+  return got.runs
 }
+
+/** The live adoptions' conversations, as the host last told this page (`fetchRuns`): a copy of the server's record, never its own. */
+let adopting: ReadonlySet<string> = new Set()
+
+/**
+ * Whether an Inbox entry is about the conversation of a live adoption. Such a conversation is filed where the
+ * person stood when they pressed Adopt, so the place being open does not mean it is in view: its question
+ * still sounds (`useInbox`), as anything needing them does, and its card says it.
+ */
+export const aboutAdoption = (entry: { module: string; session?: string }): boolean => entry.session !== undefined && adopting.has(`${entry.module}\u0000${entry.session}`)
 
 /** One run, as the dialog draws it; null when there is none, or no answer. */
 export async function fetchRun(project: number, id: number): Promise<AdoptRunView | null> {

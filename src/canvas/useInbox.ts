@@ -33,6 +33,7 @@ import {
   type Said,
   type Snapshot,
 } from '@/host/inboxClient.ts'
+import { aboutAdoption } from '@/host/adoptClient.ts'
 import { unmuted } from '@/host/inboxUse.ts'
 import { isMuted, isReservedId } from '@/shared/hostIds.ts'
 import { NOTICES_MODULE } from '@/shared/noticeBoard.ts'
@@ -204,6 +205,15 @@ export const HEARD_EVERY_MS = 60_000
  * out, so nothing of theirs is drawn, counted or gone to by Next, and `notify` is never told of
  * them. `all` is the record as held, for what keeps the record (`use` is the switch).
  */
+/**
+ * Whether news is held back because the person is looking at it: its place is open, which can only be so in
+ * the open project. An adoption's conversation is filed at the place the person pressed Adopt in and is in
+ * view only in its dialog, so its question still sounds (`aboutAdoption`), as anything needing them does.
+ */
+export function inView(entry: Entry, project: number, open: number | null, at: Where): boolean {
+  return project === open && placeOpened(entry.place, at) && !aboutAdoption(entry)
+}
+
 export function useInbox(options: {
   project: number | null
   /** Every project the host knows, to file a tagged item under and to read the record of. */
@@ -329,8 +339,7 @@ export function useInbox(options: {
     for (const entry of foldNameless(fresh, folderName(projectsRef.current.find((one) => one.id === id)?.path))) {
       /* Muted: held and told, so turning it back on does not sound what happened meanwhile. */
       if (isMuted(entry, mutedRef.current)) continue
-      /* A place can only be open on screen in the open project. */
-      if (id === projectRef.current && placeOpened(entry.place, atRef.current)) continue
+      if (inView(entry, id, projectRef.current, atRef.current)) continue
       notifyRef.current?.(entry, id)
     }
   }, [])

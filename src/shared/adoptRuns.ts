@@ -61,6 +61,8 @@ export interface AdoptRunView {
   items: RunItemView[]
   /** What the conversation asks of the person now, from the Inbox (never stored); null when nothing. */
   needs: string | null
+  /** The ids its agent module gives the conversation (what `start` answered, and its own once reported): what its Inbox items name as `session`. */
+  sessions: string[]
   at: number
   ended: number | null
 }
@@ -203,6 +205,7 @@ export const STOPPED_SAID = {
 export const PROPOSE_SAID = {
   stopped: (ref: string) => `The adoption of ${ref} was stopped by the person. Nothing was proposed; propose nothing more.`,
   out: (ref: string) => `The person took ${ref} out of this adoption. Nothing was proposed.`,
+  other: (ref: string, name: string) => `${ref} is being adopted in another conversation Kehikot started with ${name}; only that conversation proposes for it. Nothing was proposed.`,
 } as const
 
 /**
