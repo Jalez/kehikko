@@ -127,6 +127,8 @@ export interface StartState {
   works?: string
   /** A run of the project orchestrator's tree the person stopped (protocol 2.122.0): held, and said so. */
   stopped?: boolean
+  /** What its module said to that Stop, in words (host slice H3): it stopped it, or why it could not and that Kehikot holds it apart. */
+  stopSaid?: string
 }
 
 /** What the page is told before it shows its dialog: what would be sent, whole, and who would do it. */

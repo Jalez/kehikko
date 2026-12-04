@@ -122,6 +122,12 @@ export interface EntryAnswer {
   entered: number
   at: number
   text: string
+  /**
+   * Who answered when it was not the person: `orchestrator`, the project orchestrator, which the person let answer
+   * questions meant for them (host slice H3, `server/agents/orchestrator/questions.ts`). Its answer went to the asking
+   * conversation as the orchestrator's own message, never as the person's. Absent: the person.
+   */
+  by?: 'orchestrator'
 }
 
 export interface Entry {
@@ -320,8 +326,8 @@ export function answerFor(entry: Entry, said: { answer?: unknown; choice?: unkno
   return { ok: true, text }
 }
 
-/** The row's words once the person answered. */
-export const answeredWords = (answer: Pick<EntryAnswer, 'text'>): string => `Answered: ${answer.text}`
+/** The row's words once the person — or the orchestrator they let answer for them — answered. */
+export const answeredWords = (answer: Pick<EntryAnswer, 'text' | 'by'>): string => (answer.by === 'orchestrator' ? `Answered by the orchestrator: ${answer.text}` : `Answered: ${answer.text}`)
 
 /** What a row or a toast draws of an entry's question: the whole text, its choices, and the answer once given. Null for none. */
 export function askedOf(entry: Entry): { text: string; choices: string[]; answered: string | null } | null {

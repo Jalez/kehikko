@@ -16,7 +16,7 @@ import {
 
 import { isLive, type Entry } from '../../../src/shared/inbox.ts'
 import { nodeKey } from '../../../src/shared/map.ts'
-import { ORCHESTRATOR_WORDS, type OrchestratorCaller, type OrchestratorChange, type OrchestratorLogLine, type OrchestratorView } from '../../../src/shared/orchestrator.ts'
+import { ORCHESTRATOR_WORDS, type StopRun, type OrchestratorCaller, type OrchestratorChange, type OrchestratorLogLine, type OrchestratorView } from '../../../src/shared/orchestrator.ts'
 import { spacesOfPlace } from '../../../src/shared/spaces.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
@@ -86,7 +86,9 @@ export const ORCHESTRATOR_BRIEF =
   'You are this project’s orchestrator: the person chose this space for it in Kehikot. You act for them inside this project only, '
   + 'within the limits they set. Call read_orchestration first: it says your budget, your queue, your watches and your log. '
   + 'Start work in spaces with start_in_space, link spaces with link_spaces, read the Map with read_map, turn a space’s own '
-  + 'orchestrating on or off with set_space_orchestration, and subscribe to one thing with watch. Never accept a program’s '
+  + 'orchestrating on or off with set_space_orchestration, and subscribe to one thing with watch. When the person lets you, a '
+  + 'question another agent meant for them is sent to you; answer it, as yourself, with send_message to that conversation and '
+  + 'replyTo the message that brought it — an answer cannot be taken back. Never accept a program’s '
   + 'permission request, merge, publish, send email or messages to people, spend money, change the person’s settings or your '
   + 'limits, delete anything, or act in another project.'
 
@@ -305,7 +307,7 @@ export class Orchestration {
   }
 
   /** The person's Stop: see the essay. What each run's module said is in the answer. */
-  async stop(project: Project): Promise<{ ok: true; runs: { id: number; outcome: string; why: string }[] } | { ok: false; why: string }> {
+  async stop(project: Project): Promise<{ ok: true; runs: StopRun[] } | { ok: false; why: string }> {
     const row = this.deps.store.get(project.id)
     if (!row) return { ok: false, why: ORCHESTRATION_SAYS.noOrchestrator }
     const { store } = this.deps

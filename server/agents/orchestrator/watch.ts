@@ -25,6 +25,7 @@ import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import type { Project } from '../../projects/projects.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
 import type { Orchestration } from './orchestration.ts'
+import type { OrchestratorQuestions } from './questions.ts'
 import type { OrchestratorRow, OrchestratorStore } from './store.ts'
 
 /**
@@ -36,8 +37,9 @@ import type { OrchestratorRow, OrchestratorStore } from './store.ts'
  *
  * Its business and nothing else: the `agent_starts` rows of its tree (each run's state from the `steps.status` cache
  * or its module's facts, its step's turn, its change as the tracker reading has it), its open watches, the thread
- * replies to it, and its role facts (a limit freed while a start of its waits, the person taking back an act of its).
- * Nothing about any other space, message or tracker item is read for it.
+ * replies to it, and its role facts (a limit freed while a start of its waits, the person taking back an act of its,
+ * and — only while the person lets it answer questions meant for them — such a question, `questions.ts`, host slice
+ * H3). Nothing about any other space, message or tracker item is read for it.
  *
  * ## When
  *
@@ -160,6 +162,8 @@ export interface WatchDeps {
   changed(project: number): void
   /** Looked at with every look of a project, orchestrator or not: the spaces' own concerns (`SpaceConcerns.look`). */
   also?(project: Project): Promise<unknown>
+  /** Questions meant for the person, handed to it and answered by it while the person lets it (host slice H3, `questions.ts`). */
+  questions?: Pick<OrchestratorQuestions, 'look' | 'answers'>
   now?(): number
   /** Injected by tests: timers on the fake clock. */
   timers?: { set(run: () => void, ms: number): unknown; clear(handle: unknown): void }
@@ -398,6 +402,11 @@ export class OrchestratorWatcher {
 
     const { freed, takenBack, acts } = this.#roleEvents(project, drained, queuedBefore, add)
     const { self, threads } = this.#threadEvents(projectId, bound, add)
+    /* Questions meant for the person: what it answered is marked first, then what may be handed over is (host slice H3). */
+    if (this.deps.questions) {
+      if (this.deps.questions.answers(project, bound) > 0) this.deps.changed(projectId)
+      await this.deps.questions.look(project, bound, tree, add)
+    }
 
     const business: OrchestratorBusiness = {
       on: bound.on,

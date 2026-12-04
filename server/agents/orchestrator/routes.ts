@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
 
-import { orchestratorChange } from '../../../src/shared/orchestrator.ts'
+import { orchestratorChange, stopSaid } from '../../../src/shared/orchestrator.ts'
 import { json, routes, type Desk, type RouteTable } from '../../base/routes.ts'
 import { projectById } from '../../projects/projects.ts'
 import type { Orchestration } from './orchestration.ts'
@@ -70,7 +70,8 @@ export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
       const project = projectIn((await body(request))?.project)
       if (!project) return json({ error: NO_PROJECT }, 404)
       const done = await orchestration.stop(project)
-      return json(done.ok ? { ok: true, runs: done.runs, orchestrator: orchestration.view(project) } : done)
+      /* What each run's module said, in words: stopped, or why it could not be and that it is held apart (host slice H3). */
+      return json(done.ok ? { ok: true, runs: done.runs, said: stopSaid(done.runs), orchestrator: orchestration.view(project) } : done)
     },
     resume: async (request) => {
       const project = projectIn((await body(request))?.project)

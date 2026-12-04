@@ -69,8 +69,9 @@ export function OrchestratorLine({
   return (
     <div className="flex shrink-0 items-center gap-1 text-xs" data-orchestrator-line role="status" aria-live="polite">
       <Workflow aria-hidden className={`size-3.5 ${stopped ? 'text-muted-foreground' : 'text-emerald-600'}`} />
-      <span className="max-w-[28ch] truncate max-[640px]:hidden" data-orchestrator-said>
-        {orchestratorLine(view)}
+      {/* After Stop, what each run's module said, in words — a run that could not be stopped, and why, is held apart (host slice H3). */}
+      <span className="max-w-[28ch] truncate max-[640px]:hidden" data-orchestrator-said title={stopped && said ? said : undefined}>
+        {stopped && said ? said : orchestratorLine(view)}
       </span>
       <Popover>
         <PopoverTrigger asChild>
@@ -131,6 +132,7 @@ export function OrchestratorLine({
         </Button>
       )}
       {trouble ? <span className="sr-only">{trouble}</span> : null}
+      {stopped && said ? <span className="sr-only min-[641px]:hidden">{said}</span> : null}
     </div>
   )
 }

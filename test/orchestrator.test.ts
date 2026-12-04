@@ -25,7 +25,7 @@ import { editSpaceLinks, readSpaceLinks } from '../server/projects/spaceLinks.ts
 import { ensureSettings } from '../server/settings/agentSettings.ts'
 import { writeStartsMost } from '../server/settings/startsRule.ts'
 import { ORCHESTRATOR_START_SAYS, START_SAYS, type StartsRule } from '../src/shared/serviceCalls.ts'
-import { orchestratorChange, orchestratorLine } from '../src/shared/orchestrator.ts'
+import { orchestratorChange, orchestratorLine, stopSaid } from '../src/shared/orchestrator.ts'
 
 /**
  * The project orchestrator, host slice H1 (protocol 2.122.0): its choice, its tree's depth and limits, its queue,
@@ -480,6 +480,45 @@ describe('Stop', () => {
     expect(orchestration.who(childHere)).toMatchObject({ role: 'tree', held: false })
     const after = (await messages.serverAnswer(AGENT, 'messages.read', { token: child })) as { ok: true; data: { messages: unknown[] } }
     expect(after.data.messages.length).toBe(1)
+  })
+
+  test('asks agent.tasks stop for every run of its tree, deeper ones too, and says "cannot" in words while holding them (host slice H3)', async () => {
+    const here = chosen()
+    await startIn(here, 'auth', 'Worker')
+    /* What the worker started in turn: depth 2, the same tree. */
+    const child = conversation('c-run-1')
+    expect((await serverStart(child, 'Helper')).outcome).not.toBe('declined')
+    const rows = starts.treeRows(project.id, project.id, 0)
+    expect(rows.map((one) => one.depth)).toEqual([1, 2])
+    let asked = 0
+    stopAnswer = () => (++asked === 1 ? Response.json({ outcome: 'stopped', why: '' }) : Response.json({ outcome: 'cannot', why: 'Its program runs outside a terminal One started.' }))
+    const done = await orchestration.stop(project)
+    if (!done.ok) throw new Error(done.why)
+    const stops = posted.filter((one) => one.path === '/api/tasks/stop')
+    expect(stops.length).toBe(2)
+    expect(stops.map((one) => one.body.session).sort()).toEqual(['c-run-1', 'c-run-2'])
+    expect(done.runs.map((one) => one.outcome).sort()).toEqual(['cannot', 'stopped'])
+    /* Every run is held whatever its module said: the halt is the host's. */
+    expect(starts.treeRows(project.id, project.id, 0).every((one) => one.stopped !== null)).toBe(true)
+    /* In words: the person's line after Stop, and each run's own line in the Inbox. */
+    const said = stopSaid(done.runs)
+    expect(said).toContain('One run was stopped by its module.')
+    expect(said).toContain('One run could not be stopped by its module; Kehikot holds it apart')
+    expect(said).toContain('Its program runs outside a terminal One started.')
+    const lines = starts.treeRows(project.id, project.id, 0).map((one) => one.stopSaid).sort()
+    expect(lines).toEqual(['One could not stop it: Its program runs outside a terminal One started. Kehikot holds it apart.', 'One stopped it.'])
+    expect(calls.state(project.id, rows[1]!.id)).toMatchObject({ stopped: true })
+    /* Resume lets the words go with the hold. */
+    orchestration.resume(project)
+    expect(starts.treeRows(project.id, project.id, 0).map((one) => one.stopSaid)).toEqual(['', ''])
+  })
+
+  test('Stop says it in words when nothing was at work, and when no module offers stop', () => {
+    expect(stopSaid([])).toBe('Stopped. Nothing it started was at work.')
+    expect(stopSaid([{ id: 4, outcome: 'none', why: 'One can’t stop a run yet; Kehikot holds it apart instead.' }])).toBe(
+      'Stopped. One run could not be stopped by its module; Kehikot holds it apart: nothing reaches it or comes from it, and its acting calls are refused. Start 4: One can’t stop a run yet; Kehikot holds it apart instead.',
+    )
+    expect(stopSaid([{ id: 1, outcome: 'gone', why: '' }, { id: 2, outcome: 'stopped', why: '' }])).toBe('Stopped. 2 runs were stopped by their modules.')
   })
 })
 

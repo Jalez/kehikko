@@ -11,7 +11,9 @@ import { readMap } from '../../projects/spacesMap.ts'
 import { spaceTree } from '../../projects/spaces.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
 import type { FactsSaid } from '../stepStatus.ts'
+import type { QuestionWaits } from '../../../src/shared/orchestrator.ts'
 import type { Orchestration } from './orchestration.ts'
+import { OrchestratorQuestions } from './questions.ts'
 import { SpaceConcerns } from './spaces.ts'
 import type { OrchestratorStore } from './store.ts'
 import { OrchestratorWatcher, type RunLook, type SpacesLook, type ThreadNews, type WatchedLink } from './watch.ts'
@@ -46,6 +48,38 @@ export interface WatchWiring {
   rule(): StartsRule
   changed(project: number): void
   log(line: string): void
+  /** The place tokens issued in a project, newest first (`tokensOf`): where a conversation's own token is looked for. */
+  tokens?(project: Project): readonly { token: string; module: string }[]
+  /** Mark an entry's question answered by the orchestrator (`Inbox.answerByOrchestrator`); false when it no longer asks it. */
+  answered?(project: number, module: string, id: string, entered: number, text: string): boolean
+}
+
+/**
+ * What a conversation waits for the person for, asked of its own module now (`facts.waits`, protocol 2.117.0): its
+ * place token is found among the project's by resolving each of its module's until one names it (kept once found),
+ * then its facts are asked. Null when it cannot be found or asked, or says it waits for nothing: unknown never hands a
+ * question over (`questionForOrchestrator`).
+ */
+export function waitsAsker(w: Pick<WatchWiring, 'tokens' | 'resolve' | 'facts'>): (project: Project, module: string, session: string) => Promise<QuestionWaits> {
+  const known = new Map<string, string>()
+  return async (project, module, session) => {
+    const at = `${project.id}\n${module}\n${session}`
+    let token = known.get(at) ?? null
+    if (!token) {
+      for (const one of (w.tokens?.(project) ?? []).filter((t) => t.module === module).slice(0, 16)) {
+        const { here } = await w.resolve(one.token).catch(() => ({ here: null }))
+        if (here?.module === module && here.conversation && sessionIdOf(here.conversation, one.token) === session) {
+          token = one.token
+          known.set(at, token)
+          break
+        }
+      }
+    }
+    if (!token) return null
+    const facts = await w.facts({ module, token, project: project.path }, 1500).catch(() => null)
+    const waits = facts?.waits
+    return waits === 'permission' || waits === 'answer' || waits === 'decision' ? waits : null
+  }
 }
 
 /** A step's change as its refs' states say: open while one is open, merged or closed once all are, null when none is known. */
@@ -69,6 +103,17 @@ export function threadNewsOf(all: readonly AgentMessage[], self: { module: strin
     .filter((one) => one.id > after && Date.parse(one.at) >= since && one.from.module !== 'kehikot.host' && !own(one))
     .filter((one) => (one.to.session?.module === self.module && one.to.session.session === self.session) || (one.replyTo !== null && mine.has(one.replyTo)))
     .map((one) => ({ id: one.id, thread: one.replyTo ?? one.id, from: one.from.name }))
+    .sort((a, b) => a.id - b.id)
+}
+
+/**
+ * What one session sent replying to one message, oldest first: who to, the body, and whether it was the person's own
+ * (a message the person typed through a page is never a session's, so never the orchestrator's answer).
+ */
+export function repliesOf(all: readonly AgentMessage[], self: { module: string; session: string }, to: number): { id: number; body: string; to: { module: string; session: string } | null; person: boolean }[] {
+  return all
+    .filter((one) => one.replyTo === to && one.from.module === self.module && one.from.session === self.session)
+    .map((one) => ({ id: one.id, body: one.body, to: one.to.session ? { module: one.to.session.module, session: one.to.session.session } : null, person: one.from.person === true }))
     .sort((a, b) => a.id - b.id)
 }
 
@@ -139,7 +184,22 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     say: w.say,
   })
 
+  /* Questions meant for the person, while the person lets it answer them (host slice H3). */
+  const questions = new OrchestratorQuestions(
+    {
+      entries: w.entries,
+      waits: waitsAsker(w),
+      held: (project, module, session) => w.orchestration.withheld(project, module, session),
+      replies: (project, self, to) => repliesOf(w.messages(project), self, to),
+      answered: (project, module, id, entered, text) => w.answered?.(project, module, id, entered, text) ?? false,
+    },
+    w.store,
+    w.say,
+    w.nameOf,
+  )
+
   const watcher = new OrchestratorWatcher({
+    questions,
     store: w.store,
     starts: w.starts,
     orchestration: w.orchestration,
