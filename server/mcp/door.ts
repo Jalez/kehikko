@@ -222,15 +222,24 @@ export interface Door {
    */
   inbox?: Inbox
   /**
-   * An agent's proposal for adopting a tracker item no epic names (`propose_adoption`, protocol 2.88.0):
-   * it fills the person's dialog and adopts nothing (`adoption.ts`). Absent: the tool says so.
-   */
-  /**
    * An agent clearing Inbox items (`server/inbox/clearing.ts`): `close_my_items` closes only what its own
    * conversation raised, `propose_clearing` only files a proposal for the person. Absent: the tools say so.
    */
   clearing?: Pick<ClearingDesk, 'close' | 'propose'>
-  adoption?: { propose(project: number, ref: string, proposal: { epic: string; parts: string[]; conversations: string[]; why: string }): { ok: true; said: string } | { ok: false; why: string } }
+  /**
+   * An agent's proposal for adopting a tracker item no epic names (`propose_adoption`, protocol 2.88.0):
+   * it fills the person's dialog and adopts nothing (`adoption.ts`). Absent: the tool says so.
+   * `from`: the calling conversation as the host resolved it from its place token (`Placed.here`: the module
+   * that keeps its record, and its conversation id) — never a name the caller sends. Null when it cannot tell.
+   */
+  adoption?: {
+    propose(
+      project: number,
+      ref: string,
+      proposal: { epic: string; parts: string[]; conversations: string[]; why: string },
+      from: { module: string; conversation: string } | null,
+    ): { ok: true; said: string } | { ok: false; why: string }
+  }
   /**
    * Messages between agent sessions (protocol 2.41.0): only how many a project
    * keeps, for `my_place`. No tool here reads, sends, deletes or clears one —

@@ -1,6 +1,7 @@
 import type { InboxAdoptResult, InboxAdoptionResult } from 'kehikot-module-protocol'
 
 import type { AdoptTask, AdoptionExtras } from '../shared/adoption.ts'
+import { runLive, type AdoptRunView } from '../shared/adoptRuns.ts'
 
 /**
  * The page's side of adopting a tracker item no epic names (protocol 2.88.0): the server's routes
@@ -136,7 +137,8 @@ export async function postAdopt(
   /** The space to adopt into, at any depth, by its path of ids (protocol 2.89.0); its first id is `epic`. */
   space: readonly string[] | null = null,
 ): Promise<InboxAdoptResult> {
-  const got = await post<{ result?: InboxAdoptResult }>('/host/inbox/adopt', { project, ...key, epic, parts, kehikko, task, also, ...(space ? { space } : {}) })
+  /* Every caller acts on the person's own press: the Inbox's `inbox.adopt` (`answerInbox`) and the dialog's buttons. */
+  const got = await post<{ result?: InboxAdoptResult }>('/host/inbox/adopt', { project, ...key, epic, parts, kehikko, task, also, ...(space ? { space } : {}), pressed: true })
   forgetAdoptions()
   return got?.result ?? { outcome: 'declined', said: '', brought: [], why: NO_ANSWER }
 }
@@ -191,3 +193,67 @@ export async function postRetrack(project: number, id: string): Promise<boolean>
   return got?.ok === true
 }
 
+
+/* ---- adoption runs: one conversation, several items (`src/shared/adoptRuns.ts`) ---- */
+
+/** Every run whose card shows now, in every project; null when the host did not answer (what is drawn stays). */
+export async function fetchRuns(): Promise<AdoptRunView[] | null> {
+  const got = await ask<{ runs?: AdoptRunView[] }>('/host/adoptions')
+  if (!Array.isArray(got?.runs)) return null
+  adopting = new Set(got.runs.filter((run) => runLive(run.phase)).flatMap((run) => (run.sessions ?? []).map((session) => `${run.agent.module}\u0000${session}`)))
+  return got.runs
+}
+
+/** The live adoptions' conversations, as the host last told this page (`fetchRuns`): a copy of the server's record, never its own. */
+let adopting: ReadonlySet<string> = new Set()
+
+/**
+ * Whether an Inbox entry is about the conversation of a live adoption. Such a conversation is filed where the
+ * person stood when they pressed Adopt, so the place being open does not mean it is in view: its question
+ * still sounds (`useInbox`), as anything needing them does, and its card says it.
+ */
+export const aboutAdoption = (entry: { module: string; session?: string }): boolean => entry.session !== undefined && adopting.has(`${entry.module}\u0000${entry.session}`)
+
+/** One run, as the dialog draws it; null when there is none, or no answer. */
+export async function fetchRun(project: number, id: number): Promise<AdoptRunView | null> {
+  return (await ask<{ run?: AdoptRunView }>(`/host/inbox/run?project=${project}&id=${id}`))?.run ?? null
+}
+
+/**
+ * Start ONE conversation of `agent` (or, null, the kehikko's own agent) for these items, filed where the
+ * person stands; on their press only. How far it got, and the run; every failure a `failed` task, in words.
+ */
+export async function postRunStart(
+  project: number,
+  items: readonly string[],
+  kehikko: string | null,
+  agent: { module: string; name: string } | null = null,
+  from: StandingAt = { epic: null, parts: [] },
+): Promise<{ task: AdoptTask; run: AdoptRunView | null }> {
+  const got = await asked<{ result?: { task: AdoptTask; run: AdoptRunView | null } }>('/host/inbox/run-start', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ project, items, kehikko, from, ...(agent ? { agent: agent.module } : {}), pressed: true }),
+  })
+  forgetAdoptions()
+  if (got.ok && got.body.result?.task?.phase) return got.body.result
+  return { task: { module: agent?.module ?? '', name: agent?.name ?? '', phase: 'failed', view: null, why: got.ok ? NO_ANSWER : got.why, where: null }, run: null }
+}
+
+type RunAct = { outcome: string; why: string }
+
+async function runAct(path: string, body: Record<string, unknown>): Promise<RunAct> {
+  const got = await asked<{ result?: RunAct }>(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  forgetAdoptions()
+  if (got.ok && got.body.result) return got.body.result
+  return { outcome: 'declined', why: got.ok ? NO_ANSWER : got.why }
+}
+
+/** Take one item out of a run, on the person's press. */
+export const postRunOut = (project: number, run: number, item: string): Promise<RunAct> => runAct('/host/inbox/run-out', { project, run, item, pressed: true })
+/** Stop a run, on the person's press: nothing more of it is adopted, and its conversation is told. */
+export const postRunStop = (project: number, run: number): Promise<RunAct> => runAct('/host/inbox/run-stop', { project, run, pressed: true })
+/** Take back every item a run adopted, on the person's press. */
+export const postRunUndo = (project: number, run: number): Promise<RunAct> => runAct('/host/inbox/run-undo', { project, run, pressed: true })
+/** Close an ended run's card. */
+export const postRunDismiss = (project: number, run: number): Promise<RunAct> => runAct('/host/inbox/run-dismiss', { project, run })
