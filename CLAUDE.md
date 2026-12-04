@@ -41,6 +41,20 @@
 - Rules and the planner: Jalez/kehikko-desktop, CLAUDE.md "Versions follow
   semver".
 
+## Merge requests
+
+- One coherent change per branch and pull request, cut from the latest `main`
+  and named `feat/...`, `fix/...`, `docs/...` and so on.
+- The agent opens the PR itself once the change is committed, pushed and the
+  checks pass (`bun run typecheck && bun test`, `bun run check:storage`). It never
+  merges: that stays the person's.
+- The description has a fixed shape: `## TL;DR` (2-4 sentences: what changes for
+  the person or reviewer, and why), `## Test plan` (`- [ ]` items a human can run
+  through), `<details><summary>Implementation details</summary> ... </details>`,
+  then the `## Release note` with its `Kind:` that the `release note` check reads.
+- A decision worth outliving the PR goes in a numbered ADR file under docs/adr. An
+  accepted ADR is not re-argued: a new one supersedes it.
+
 ## Where code goes
 
 - `test/import-boundaries.test.ts` holds which folder may import which, for the
