@@ -107,3 +107,86 @@ export function eachNode(nodes: readonly MapNode[]): MapNode[] {
 export function unfoldedOf(asked: readonly string[], tops: readonly string[]): string[] {
   return [...new Set(asked)].filter((id) => tops.includes(id)).slice(0, MAP_UNFOLD_MOST)
 }
+
+/* ------------------------------------------------------------------------ *
+ * Laying out an unfolded space, and its lines
+ * ------------------------------------------------------------------------ */
+
+/** A box's size and the gaps between them, in CSS pixels. Fixed, so the lines are known without measuring. */
+export const BOX = { width: 210, height: 104, gapX: 72, gapY: 28, pad: 16 } as const
+
+/** One line between two boxes of an unfolded space: its edge, its SVG path and where its label sits. */
+export interface MapLine {
+  edge: MapEdge
+  d: string
+  /** The middle of the line, where its label is. */
+  mid: { x: number; y: number }
+}
+
+export interface SpaceLayout {
+  boxes: Map<string, { x: number; y: number }>
+  width: number
+  height: number
+  lines: MapLine[]
+}
+
+/** The child of a space a node key is, or is under; null when it is none of them. */
+function childOf(children: readonly MapNode[], key: string): MapNode | null {
+  return children.find((child) => key === child.key || key.startsWith(`${child.key}/`)) ?? null
+}
+
+/**
+ * The boxes of an unfolded space's sub-spaces, laid out in layers by what blocks what: a sub-space stands one column
+ * right of the last one it waits for (a link's blocks, or the plan's `after`), so every blocks line runs left to right;
+ * siblings in one column keep their order. Shares do not move a box. Then one line per edge whose two ends are boxes
+ * here (an edge to a space elsewhere is said only in words). A loop, which the host refuses, is cut. Pure.
+ */
+export function layoutSpace(children: readonly MapNode[], edges: readonly MapEdge[]): SpaceLayout {
+  const ends = edges
+    .map((edge) => ({ edge, from: childOf(children, edge.from), to: childOf(children, edge.to) }))
+    .filter((one): one is { edge: MapEdge; from: MapNode; to: MapNode } => one.from !== null && one.to !== null && one.from !== one.to)
+  const layer = new Map(children.map((child) => [child.key, 0]))
+  /* Longest path, at most one pass per box: enough for any order, and a loop cannot run away. */
+  for (let pass = 0; pass < children.length; pass += 1) {
+    let moved = false
+    for (const { edge, from, to } of ends) {
+      if (edge.kind !== 'blocks') continue
+      const want = layer.get(from.key)! + 1
+      if (want > layer.get(to.key)! && want < children.length) {
+        layer.set(to.key, want)
+        moved = true
+      }
+    }
+    if (!moved) break
+  }
+  const rows = new Map<number, number>()
+  const boxes = new Map<string, { x: number; y: number }>()
+  for (const child of children) {
+    const column = layer.get(child.key)!
+    const row = rows.get(column) ?? 0
+    rows.set(column, row + 1)
+    boxes.set(child.key, { x: BOX.pad + column * (BOX.width + BOX.gapX), y: BOX.pad + row * (BOX.height + BOX.gapY) })
+  }
+  const columns = Math.max(1, ...[...layer.values()].map((one) => one + 1))
+  const deepest = Math.max(1, ...rows.values())
+  const lines = ends.map(({ edge, from, to }) => lineBetween(edge, boxes.get(from.key)!, boxes.get(to.key)!))
+  return { boxes, width: BOX.pad * 2 + columns * BOX.width + (columns - 1) * BOX.gapX, height: BOX.pad * 2 + deepest * BOX.height + (deepest - 1) * BOX.gapY + BOX.gapY * 2, lines }
+}
+
+/** One line: rightward from the side of one box to the side of the next, or a loop under both when they share a column or run back. */
+function lineBetween(edge: MapEdge, a: { x: number; y: number }, b: { x: number; y: number }): MapLine {
+  if (b.x > a.x) {
+    const x1 = a.x + BOX.width
+    const y1 = a.y + BOX.height / 2
+    const x2 = b.x
+    const y2 = b.y + BOX.height / 2
+    const mx = (x1 + x2) / 2
+    return { edge, d: `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`, mid: { x: mx, y: (y1 + y2) / 2 } }
+  }
+  const x1 = a.x + BOX.width / 2
+  const x2 = b.x + BOX.width / 2
+  const y1 = a.y + BOX.height
+  const y2 = b.y + BOX.height
+  const dip = Math.max(y1, y2) + BOX.gapY * 1.5
+  return { edge, d: `M${x1} ${y1} C${x1} ${dip} ${x2} ${dip} ${x2} ${y2}`, mid: { x: (x1 + x2) / 2, y: dip - BOX.gapY * 0.4 } }
+}

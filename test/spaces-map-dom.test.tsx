@@ -10,7 +10,7 @@ import type { MapRead } from '../src/shared/map.ts'
  * back, and the space picker's map icons.
  */
 const inChild = process.env.SPACES_MAP_DOM === '1'
-const DOM_TESTS = 11
+const DOM_TESTS = 14
 
 const TREE: SpaceNode[] = [
   { id: 'auth', name: 'Auth', children: [{ id: 'login', name: 'Login', children: [] }, { id: 'store', name: 'Session store', children: [] }] },
@@ -45,6 +45,9 @@ function mapOf(unfold: readonly string[]): MapRead {
     edges: [
       { key: 'blocks:auth/store>auth/login', from: 'auth/store', to: 'auth/login', kind: 'blocks', source: 'link', by: { module: 'kehikot.claude', name: 'Claude' }, mark: { session: 's1', why: 'the form needs a session' } },
       { key: 'plan:auth/login>auth/~kehikot.plans~docs', from: 'auth/login', to: 'auth/~kehikot.plans~docs', kind: 'blocks', source: 'plan', plan: 'Journeys' },
+      { key: 'shares:auth/login>auth/store', from: 'auth/login', to: 'auth/store', kind: 'shares', source: 'link' },
+      /* To a space elsewhere: said in words, never a line. */
+      { key: 'shares:auth/store>ci/release', from: 'auth/store', to: 'ci/release', kind: 'shares', source: 'link' },
     ],
   }
 }
@@ -204,6 +207,54 @@ if (!inChild) {
         [1, 'blocks:auth/store>auth/login', 'take-back'],
         [1, 'blocks:auth/store>auth/login', 'keep'],
       ])
+      view.done()
+    })
+
+    test('edges are drawn: one path per edge between two boxes here, blocks solid with an arrow, shares dashed with dots, the plan’s as blocks', async () => {
+      const view = await draw([['auth']])
+      const svg = $('[data-map-space="auth"] svg[data-map-lines]')!
+      expect(svg.getAttribute('class')).toContain('pointer-events-none')
+      const lines = $$('[data-map-space="auth"] [data-map-line]').map((one) => [one.getAttribute('data-map-line'), one.getAttribute('data-map-line-kind'), one.getAttribute('data-map-line-source')])
+      expect(lines).toEqual([
+        ['blocks:auth/store>auth/login', 'blocks', 'link'],
+        ['plan:auth/login>auth/~kehikot.plans~docs', 'blocks', 'plan'],
+        ['shares:auth/login>auth/store', 'shares', 'link'],
+      ])
+      const blocks = $('[data-map-line="blocks:auth/store>auth/login"]')!
+      expect(blocks.getAttribute('marker-end')).toBe('url(#map-arrow)')
+      expect(blocks.getAttribute('stroke-dasharray')).toBeNull()
+      const shares = $('[data-map-line="shares:auth/login>auth/store"]')!
+      expect(shares.getAttribute('stroke-dasharray')).toBe('5 5')
+      expect([shares.getAttribute('marker-start'), shares.getAttribute('marker-end')]).toEqual(['url(#map-dot)', 'url(#map-dot)'])
+      /* The edge to a space elsewhere is in words only. */
+      expect($('[data-map-line="shares:auth/store>ci/release"]')).toBeNull()
+      expect($('[data-map-edge="shares:auth/store>ci/release"]')).not.toBeNull()
+      /* Each line has its label; the plan's says whose. */
+      expect($('[data-map-label="plan:auth/login>auth/~kehikot.plans~docs"] [title]')!.getAttribute('title')).toBe('from the plan (Journeys)')
+      /* Laid out by blocks: what waits stands right of what it waits for. */
+      const left = (key: string) => Number.parseFloat((document.querySelector(`[data-map-drawn] [data-map-node="${key}"]`) as HTMLElement).style.left)
+      expect(left('auth/store')).toBeLessThan(left('auth/login'))
+      expect(left('auth/login')).toBeLessThan(left('auth/~kehikot.plans~docs'))
+      view.done()
+    })
+
+    test('a folded space draws no lines', async () => {
+      const view = await draw()
+      expect($$('[data-map-line]')).toEqual([])
+      expect($$('svg[data-map-lines]')).toEqual([])
+      view.done()
+    })
+
+    test('an agent’s line’s label offers Take back and Keep when pressed', async () => {
+      const view = await draw([['auth']])
+      const label = $('[data-map-label="blocks:auth/store>auth/login"] button')!
+      expect(label.getAttribute('title')).toBe('an agent’s: Claude — “the form needs a session”')
+      expect($('[data-map-label="blocks:auth/store>auth/login"] [data-map-label-menu]')).toBeNull()
+      click(label)
+      click($('[data-map-label="blocks:auth/store>auth/login"] [data-map-take-back]')!)
+      await settle()
+      expect(view.pressed).toEqual([[1, 'blocks:auth/store>auth/login', 'take-back']])
+      expect($('[data-map-label="shares:auth/login>auth/store"] button')).toBeNull()
       view.done()
     })
 

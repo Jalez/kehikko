@@ -4,13 +4,14 @@ import { SHARES_MEANS, SPACE_STATE_WORDS, STATE_ICONS, type SpaceState } from 'k
 
 import { Button } from '@/components/ui/button.tsx'
 import { fetchMap, onMapChanged, pressLink } from '@/host/mapClient.ts'
-import { dimmedUnder, eachNode, foldedSaid, NO_FILTERS, shownUnder, type MapEdge, type MapFilters, type MapNode, type MapRead } from '@/shared/map.ts'
+import { BOX, dimmedUnder, eachNode, foldedSaid, layoutSpace, NO_FILTERS, shownUnder, type MapEdge, type MapFilters, type MapNode, type MapRead } from '@/shared/map.ts'
 
 /**
  * The Spaces Map (protocol 2.121.0): the project's spaces over the canvas, read-only. Opened by the bar's Map button,
  * by M, or by a space's map icon in the space picker; Esc closes it. Every top-level space starts FOLDED — one line,
  * its counts and one dot per sub-space — and a press unfolds it: its sub-spaces as boxes, the steps of its plans that
- * have no space yet as ghosts ("not started, no folder yet"), and its edges, blocks and shares, with whose each is.
+ * have no space yet as ghosts ("not started, no folder yet"), and its edges drawn as lines between the boxes, blocks
+ * and shares, each labelled; the same edges are listed in words for a screen reader.
  * A plan's order is drawn from the plan; an agent's link carries a mark with Take back and Keep.
  *
  * A badge is its icon alone (`STATE_ICONS`); its word is its tooltip and its spoken name, never colour alone. The
@@ -232,15 +233,12 @@ function TopSpace({
         )}
       </div>
       {open ? (
-        <div className="border-t px-2 py-2">
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-2">
-            {node.children.filter((child) => shownUnder(filters, child)).map((child) => (
-              <SpaceBox key={child.key} node={child} dim={dimmedUnder(filters, child)} filters={filters} />
-            ))}
-          </div>
-          {node.children.length === 0 ? <p className="text-muted-foreground text-xs">No sub-spaces and no plan steps.</p> : null}
+        <div className="overflow-x-auto border-t">
+          <Drawn nodes={node.children.filter((child) => shownUnder(filters, child))} edges={own} filters={filters} onPress={onPress} />
+          {node.children.length === 0 ? <p className="text-muted-foreground px-2 py-2 text-xs">No sub-spaces and no plan steps.</p> : null}
+          {/* The same edges in words, for a screen reader: the lines above are what the eye reads. */}
           {own.length ? (
-            <ul className="mt-2 space-y-1" aria-label={`edges of ${node.name}`} data-map-edges>
+            <ul className="sr-only" aria-label={`edges of ${node.name}`} data-map-edges>
               {own.map((edge) => (
                 <EdgeRow key={edge.key} edge={edge} names={names} onPress={onPress} />
               ))}
@@ -252,11 +250,81 @@ function TopSpace({
   )
 }
 
+/** Who an edge is, in words: the label's tooltip and spoken name. */
+function whoseOf(edge: MapEdge): string {
+  if (edge.source === 'plan') return `from the plan (${edge.plan})`
+  return edge.by ? `an agent’s: ${edge.by.name}${edge.mark?.why ? ` — “${edge.mark.why}”` : ''}` : 'yours'
+}
+
+/**
+ * An unfolded space drawn: its sub-spaces as boxes laid out in layers by what blocks what (`layoutSpace`), and every
+ * edge between two of them as a line in an SVG layer UNDER the boxes that never catches a press — blocks a solid red
+ * arrow, shares dashed with a dot at both ends, the plan's order drawn as blocks — each with its label on the line.
+ * An agent's line's label is a button: pressed, it offers Take back and Keep.
+ */
+function Drawn({ nodes, edges, filters, onPress }: { nodes: readonly MapNode[]; edges: readonly MapEdge[]; filters: MapFilters; onPress(key: string, act: 'take-back' | 'keep'): void }) {
+  const layout = useMemo(() => layoutSpace(nodes, edges), [nodes, edges])
+  const [asked, setAsked] = useState<string | null>(null)
+  if (nodes.length === 0) return null
+  return (
+    <div className="relative" style={{ width: layout.width, height: layout.height }} data-map-drawn>
+      <svg aria-hidden className="pointer-events-none absolute inset-0 z-0 overflow-visible" width={layout.width} height={layout.height} data-map-lines>
+        <defs>
+          <marker id="map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 0L10 5L0 10z" className="fill-red-600 dark:fill-red-400" />
+          </marker>
+          <marker id="map-dot" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6">
+            <circle cx="5" cy="5" r="4" className="fill-muted-foreground" />
+          </marker>
+        </defs>
+        {layout.lines.map(({ edge, d }) =>
+          edge.kind === 'blocks' ? (
+            <path key={edge.key} d={d} fill="none" strokeWidth={2} markerEnd="url(#map-arrow)" className="stroke-red-600 dark:stroke-red-400" data-map-line={edge.key} data-map-line-kind="blocks" data-map-line-source={edge.source} />
+          ) : (
+            <path key={edge.key} d={d} fill="none" strokeWidth={1.4} strokeDasharray="5 5" markerStart="url(#map-dot)" markerEnd="url(#map-dot)" className="stroke-muted-foreground" data-map-line={edge.key} data-map-line-kind="shares" data-map-line-source={edge.source} />
+          ),
+        )}
+      </svg>
+      {nodes.map((child) => {
+        const at = layout.boxes.get(child.key)!
+        return <SpaceBox key={child.key} node={child} dim={dimmedUnder(filters, child)} filters={filters} at={at} />
+      })}
+      {layout.lines.map(({ edge, mid }) => {
+        const agent = edge.source === 'link' && Boolean(edge.by)
+        return (
+          <span key={edge.key} className="absolute z-20 -translate-x-1/2 -translate-y-1/2" style={{ left: mid.x, top: mid.y }} data-map-label={edge.key}>
+            {agent ? (
+              <button type="button" title={whoseOf(edge)} aria-label={`${edge.kind}, ${whoseOf(edge)}`} aria-expanded={asked === edge.key} className="bg-background text-muted-foreground hover:text-foreground rounded border px-1 font-mono text-[10px]" onClick={() => setAsked(asked === edge.key ? null : edge.key)}>
+                {edge.kind} · agent
+              </button>
+            ) : (
+              <span title={whoseOf(edge)} className="bg-background text-muted-foreground rounded px-1 font-mono text-[10px]">
+                {edge.kind}
+              </span>
+            )}
+            {agent && asked === edge.key ? (
+              <span className="bg-background absolute top-full left-1/2 mt-1 flex -translate-x-1/2 gap-1 rounded border p-1 shadow-sm" data-map-label-menu>
+                <Button variant="outline" size="sm" className="h-5 px-1.5 text-[11px]" data-map-take-back onClick={() => onPress(edge.key, 'take-back')}>
+                  Take back
+                </Button>
+                <Button variant="ghost" size="sm" className="h-5 px-1.5 text-[11px]" data-map-keep onClick={() => onPress(edge.key, 'keep')}>
+                  Keep
+                </Button>
+              </span>
+            ) : null}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
 /** A sub-space as a box: its badge, name and why; a ghost dashed; the spaces under it as small chips. */
-function SpaceBox({ node, dim, filters }: { node: MapNode; dim: boolean; filters: MapFilters }) {
+function SpaceBox({ node, dim, filters, at }: { node: MapNode; dim: boolean; filters: MapFilters; at: { x: number; y: number } }) {
   return (
     <div
-      className={`flex flex-col gap-1 rounded-md border px-2 py-1.5 ${node.ghost ? 'border-dashed' : ''} ${dim ? 'opacity-40' : ''}`}
+      style={{ left: at.x, top: at.y, width: BOX.width, height: BOX.height }}
+      className={`bg-background absolute z-10 flex flex-col gap-1 overflow-hidden rounded-md border px-2 py-1.5 ${node.ghost ? 'border-dashed' : ''} ${dim ? 'opacity-40' : ''}`}
       data-map-node={node.key}
       data-map-ghost={node.ghost ? true : undefined}
       data-map-dim={dim || undefined}
