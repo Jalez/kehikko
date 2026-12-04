@@ -338,14 +338,18 @@ describe('the host’s server, running', () => {
         'read_map',
         'read_messages',
         'read_notices',
+        'read_orchestration',
         'read_tracker',
         'reload_container',
         'select_modules',
         'send_message',
         'set_my_place',
         'set_parts',
+        'set_space_orchestration',
         'set_tracker_source',
+        'start_in_space',
         'storage',
+        'watch',
       ])
 
       /* The POST route reaches the host's door too — refused here, before

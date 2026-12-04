@@ -104,6 +104,12 @@ import { Adoption, adoptionAsks, kehikkoOf } from './agents/adoption.ts'
 import { wakeForTask } from './agents/agentWake.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
+import { heldMessages } from './messages/heldMessages.ts'
+import { Orchestration } from './agents/orchestrator/orchestration.ts'
+import { orchestratorDesk } from './agents/orchestrator/routes.ts'
+import { OrchestratorStore } from './agents/orchestrator/store.ts'
+import { mapAndFlowsOn } from './projects/mapSetting.ts'
+import { spaceTree } from './projects/spaces.ts'
 import { atWork } from './agents/atWork.ts'
 import { StepNews, StepStatus, askFacts } from './agents/stepStatus.ts'
 import { ServiceCalls } from './agents/serviceCalls.ts'
@@ -2649,8 +2655,12 @@ const adoptDesk = adoptRoutes({
  * A module's call of another module's service, relayed (protocol 2.116.0): from a page on the person's
  * press and Start in the dialog, from a module's server for a conversation, within limits. `serviceCalls.ts`.
  */
-const serviceCalls = new ServiceCalls({
-  starts: new AgentStarts(db),
+/* What conversations started, by whom: one store, the orchestrator's tree among it (protocol 2.122.0). */
+const agentStarts = new AgentStarts(db)
+const serviceCalls: ServiceCalls = new ServiceCalls({
+  starts: agentStarts,
+  /* The project orchestrator's binding, limits and depth for its tree (protocol 2.122.0). `orchestrator/`. */
+  orchestrator: (project) => orchestration.of(project),
   known: (module) => callers.has(module),
   may: (module, capability) => declared(module, capability),
   nameOf: personName,
@@ -2677,9 +2687,39 @@ const serviceCalls = new ServiceCalls({
     /* A start's row moved, one for a step among them: whose turn that step is may have too (protocol 2.119.0). */
     const root = projectById(db, project)?.path
     if (root) stepNews.moved(root, null)
+    /* A run of the orchestrator's tree may have ended: what waits in its queue may start now. */
+    drainSoon(project)
   },
   steps: new StepFolders({ projectById: (id) => projectById(db, id), checkouts: spaceCheckouts, rows: spaceCheckoutRows, spaces: stepSpaces, changed: (folder) => changedIn(runOwnGit, folder) }),
 })
+/*
+ * The project orchestrator (protocol 2.122.0): its choice, binding, tools, log, Take back and Stop, kept in
+ * frame.sqlite. Its writes are the page's alone. `server/agents/orchestrator/`.
+ */
+const orchestration: Orchestration = new Orchestration({
+  store: new OrchestratorStore(db),
+  starts: agentStarts,
+  calls: serviceCalls,
+  projectById: (id) => projectById(db, id),
+  mapOn: (root) => mapAndFlowsOn(root),
+  rule: () => readStartsRule(db),
+  tree: (root) => spaceTree(root),
+  entries: (project) => inbox.open(project),
+  nameOf: spokenName,
+  changed: (project) => wakes.mapChanged(project),
+  log: (line) => console.info(line),
+})
+const orchestratorRoutes = orchestratorDesk({ db, orchestration })
+const draining = new Set<number>()
+/** What waits in an orchestrator's queue, started once its limits let it: soon, and once at a time per project. */
+function drainSoon(project: number): void {
+  if (draining.has(project)) return
+  draining.add(project)
+  setTimeout(() => {
+    const at = projectById(db, project)
+    void (at ? orchestration.drain(at) : Promise.resolve(0)).catch(() => 0).finally(() => draining.delete(project))
+  }, 1000)
+}
 const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
 
 /* Uninstall, for any module, on a person's press (`/host/uninstall`): everything Kehikot put on this
@@ -2843,7 +2883,8 @@ const placeRoutes = placeDesk({
  */
 const messageRoutes = messageDesk({
   db,
-  messages: agentMessages,
+  /* The person's Stop of the project orchestrator holds its tree's messages (protocol 2.122.0). `heldMessages.ts`. */
+  messages: heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)),
   resolve: (token) => placeRoutes.resolve(token, null),
   nameOf: (module) => {
     const presence = lastPresences.get(module)
@@ -3393,6 +3434,8 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* Links between spaces (protocol 2.121.0): their caps, and the pages told. `tools/map.ts`. */
     links: paces.links,
     mapChanged: (project) => wakes.mapChanged(project),
+    /* The project orchestrator: its guard and its four tools (protocol 2.122.0). `orchestratorGuard.ts`. */
+    orchestration,
     epicsChanged: (project) => wakes.epicsChanged(project),
     epicWritten: (project, slug) => {
       const root = projectById(db, project)?.path
@@ -3630,6 +3673,10 @@ async function answerRequest(request: Request): Promise<Response> {
     /* The Spaces Map, its setting, and the person's press on an agent's link. `mapRoutes.ts`. */
     const mapAnswer = await mapRoutes.route(request, url)
     if (mapAnswer) return mapAnswer
+
+    /* The project orchestrator's settings, Stop, Resume and Take back: the page's alone. `orchestrator/routes.ts`. */
+    const orchestratorAnswer = await orchestratorRoutes.route(request, url)
+    if (orchestratorAnswer) return orchestratorAnswer
 
     /* A space's own worktree, made. `projects/spaceCheckout.ts`. */
     const spaceCheckoutAnswer = await spaceCheckoutRoutes.route(request, url)

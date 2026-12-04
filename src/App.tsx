@@ -43,6 +43,7 @@ import { JumpMark } from './canvas/JumpMark.tsx'
 import { ArrangeMark } from './canvas/ArrangeMark.tsx'
 import { usePinnedPlaces } from './canvas/usePinnedPlaces.ts'
 import { useSpacesMap } from './canvas/useSpacesMap.tsx'
+import { useOrchestratorBar } from './canvas/OrchestratorLine.tsx'
 import type { MapPanelInputs } from './canvas/SessionPanel.tsx'
 import { postWent } from './host/inboxClient.ts'
 import type { Entry } from './shared/inbox.ts'
@@ -2230,6 +2231,8 @@ export function App() {
    */
   /* The Spaces Map (protocol 2.121.0): the bar's button, M, the picker's map icons, and the map. `useSpacesMap.tsx`. */
   const spacesMap = useSpacesMap(project)
+  /* The project orchestrator's line in the bar, its log and Stop (protocol 2.122.0). `OrchestratorLine.tsx`. */
+  const orchestratorBar = useOrchestratorBar(project)
   /* Inbox Go to it on a module's question opens the Map on its node, framing that session, when it can (`goTo`). */
   const mapGoRef = useRef<((entry: Entry, inProject: number) => boolean) | null>(null)
   mapGoRef.current = mapGoFor(projectId, spacesMap.goTo)
@@ -2753,6 +2756,7 @@ export function App() {
           onMap: spacesMap.pickerOnMap,
         }}
         map={spacesMap.bar}
+        orchestrator={orchestratorBar}
         /* The host's own door. The id the server answers for it comes from
            the sweep — `registry.host.id` — so the page never spells the host's
            name itself; see `hostDoor` in `server/agents/register.ts`. */

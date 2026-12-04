@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Database } from 'bun:sqlite'
 import { taskStepSchema, type ConversationPlace, type TaskStep, type TasksReportParams } from 'kehikot-module-protocol'
 
-import { START_LIMITS, START_SAYS, STEP_SAYS, type StartPhase, type StartsMost } from '../../src/shared/serviceCalls.ts'
+import { ORCHESTRATOR_START_SAYS, START_LIMITS, START_SAYS, STEP_SAYS, type StartPhase, type StartsMost } from '../../src/shared/serviceCalls.ts'
 import { readStartsMost } from '../settings/startsRule.ts'
 import { reportSaid } from './agentSession.ts'
 import { STARTING_MOST_MS } from './adoptTasks.ts'
@@ -68,9 +68,25 @@ export interface StartRow {
   checkout: number | null
   /** Where it works, in words, once that is known (`worksSaid`); '' for a start for no step. */
   works: string
+  /**
+   * The project orchestrator's tree it is in (protocol 2.122.0): the orchestrator's project id, for a start the
+   * orchestrator asked for or one of its tree did; null for every other start. Counted against the orchestrator's
+   * own limits, and against nobody else's.
+   */
+  tree: number | null
+  /** How deep in that tree: 1 for what the orchestrator asked for itself. 0 outside a tree. */
+  depth: number
+  /** When the person stopped the orchestrator while this run may have been at work; null otherwise. */
+  stopped: number | null
 }
 
-export type StartAsk = Pick<StartRow, 'project' | 'module' | 'asker' | 'agent' | 'title' | 'place' | 'folder'> & { brief: string; step?: TaskStep | null }
+export type StartAsk = Pick<StartRow, 'project' | 'module' | 'asker' | 'agent' | 'title' | 'place' | 'folder'> & { brief: string; step?: TaskStep | null; tree?: { id: number; depth: number } | null }
+
+/** The orchestrator's own limits, for a start of its tree: in place of the person's two numbers for conversations. */
+export interface TreeLimits {
+  running: number
+  hour: number
+}
 
 /** A conversation as its module's record names it, with the place token it was asked by. */
 export interface Seen {
@@ -105,6 +121,9 @@ interface Row {
   checkout: number | null
   works: string | null
   maker: number | null
+  tree: number | null
+  depth: number | null
+  stopped: number | null
 }
 
 /** How many rows are kept; the oldest go first. At the most a person can set that is two weeks of one project's (60 an hour), far past `countsMs`. */
@@ -154,6 +173,8 @@ export function ensureAgentStarts(db: Database): void {
   for (const [column, type] of [['step', 'text'], ['space', 'text'], ['checkout', 'integer'], ['works', 'text'], ['maker', 'integer']] as const) {
     if (!columns.some((one) => one.name === column)) db.exec(`alter table agent_starts add column ${column} ${type}`)
   }
+  /* The orchestrator's tree (protocol 2.122.0): which, how deep, and when the person stopped it. Absent from an older file. */
+  for (const column of ['tree', 'depth', 'stopped']) if (!columns.some((one) => one.name === column)) db.exec(`alter table agent_starts add column ${column} integer`)
 }
 
 /** The newest place token's number: tokens are numbered as they are issued, whatever the clock says. */
@@ -223,6 +244,9 @@ const read = (row: Row): StartRow => ({
   space: row.space ? row.space.split('/') : null,
   checkout: row.checkout,
   works: row.works ?? '',
+  tree: row.tree ?? null,
+  depth: row.depth ?? 0,
+  stopped: row.stopped ?? null,
 })
 
 /** A start whose module has not said what became of it in all this time. */
@@ -288,8 +312,8 @@ export class AgentStarts {
     const now = this.clock()
     const { lastInsertRowid } = this.db
       .query(
-        `insert into agent_starts (project, module, asker_module, asker_session, agent, agent_name, title, same, place, folder, outcome, at, tokens_at, step, maker)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NEWEST_TOKEN}, ?, ?)`,
+        `insert into agent_starts (project, module, asker_module, asker_session, agent, agent_name, title, same, place, folder, outcome, at, tokens_at, step, maker, tree, depth)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NEWEST_TOKEN}, ?, ?, ?, ?)`,
       )
       .run(
         ask.project,
@@ -307,6 +331,8 @@ export class AgentStarts {
         now,
         ask.step ? JSON.stringify(ask.step) : null,
         ask.step ? process.pid : null,
+        ask.tree?.id ?? null,
+        ask.tree?.depth ?? null,
       )
     this.db.query('delete from agent_starts where id <= (select max(id) from agent_starts) - ?').run(KEPT)
     return this.get(Number(lastInsertRowid))!
@@ -330,24 +356,57 @@ export class AgentStarts {
    * moment ago holds, and ends none that is at work. `atWork` is what was asked a moment ago of the ones that
    * may be at work: one not in it (made since) counts as one that is.
    */
-  byConversation(ask: StartAsk & { asker: { module: string; session: string } }, atWork: ReadonlyMap<number, boolean>): { ok: true; row: StartRow } | Refused {
-    return this.db.transaction((): { ok: true; row: StartRow } | Refused => {
+  byConversation(
+    ask: StartAsk & { asker: { module: string; session: string } },
+    atWork: ReadonlyMap<number, boolean>,
+    /* A start of the orchestrator's tree is held to its limits, and counted with its tree alone. */
+    limits?: TreeLimits,
+  ): { ok: true; row: StartRow } | ({ limit: 'hour' | 'running' } & Refused) | Refused {
+    return this.db.transaction((): { ok: true; row: StartRow } | ({ limit: 'hour' | 'running' } & Refused) | Refused => {
       if (this.same(ask.project, ask.title, ask.brief, ask.step)) return { ok: false, why: START_SAYS.same }
       const now = this.clock()
-      const most = this.most()
+      const tree = ask.tree?.id ?? null
+      const most = tree !== null && limits ? limits : this.most()
       const { n } = this.db
-        .query<{ n: number }, [number, number]>('select count(*) as n from agent_starts where project = ? and at > ? and asker_session is not null')
-        .get(ask.project, now - START_LIMITS.hourMs)!
-      if (n >= most.hour) return { ok: false, why: START_SAYS.hour(most.hour) }
-      const running = this.maybeAtWork(ask.project).filter((row) => atWork.get(row.id) ?? row.outcome !== 'failed')
-      if (running.length >= most.running) return { ok: false, why: START_SAYS.running(most.running) }
+        .query<{ n: number }, [number, number, number | null]>('select count(*) as n from agent_starts where project = ? and at > ? and asker_session is not null and tree is ?')
+        .get(ask.project, now - START_LIMITS.hourMs, tree)!
+      if (n >= most.hour) return { ok: false, limit: 'hour', why: tree !== null ? ORCHESTRATOR_START_SAYS.hour(most.hour) : START_SAYS.hour(most.hour) }
+      const running = this.maybeAtWork(ask.project, tree).filter((row) => atWork.get(row.id) ?? row.outcome !== 'failed')
+      if (running.length >= most.running) return { ok: false, limit: 'running', why: tree !== null ? ORCHESTRATOR_START_SAYS.running(most.running) : START_SAYS.running(most.running) }
       return { ok: true, row: this.#insert(ask) }
     })()
   }
 
-  /** The conversations other ones started in a project that may be at work: who is asked about. One that was accepted and then failed may run on. */
-  maybeAtWork(project: number): StartRow[] {
-    return this.#since(project, this.clock() - START_LIMITS.countsMs).filter((row) => row.asker !== null && !(row.outcome === 'failed' && row.handle === null))
+  /**
+   * The conversations other ones started in a project that may be at work: who is asked about. One that was accepted
+   * and then failed may run on. `tree`: those of the orchestrator's tree only (its id), or, with null, those of none.
+   * Left out: every one.
+   */
+  maybeAtWork(project: number, tree?: number | null): StartRow[] {
+    return this.#since(project, this.clock() - START_LIMITS.countsMs).filter(
+      (row) => row.asker !== null && !(row.outcome === 'failed' && row.handle === null) && (tree === undefined || row.tree === tree) && row.stopped === null,
+    )
+  }
+
+  /** The rows of an orchestrator's tree since then, oldest first. */
+  treeRows(project: number, tree: number, since: number): StartRow[] {
+    return this.#since(project, since).filter((row) => row.tree === tree)
+  }
+
+  /** The person stopped the orchestrator: these runs are held, and their lines say so. */
+  stopped(ids: readonly number[]): void {
+    const now = this.clock()
+    for (const id of ids) this.db.query('update agent_starts set stopped = ? where id = ? and stopped is null').run(now, id)
+  }
+
+  /** The orchestrator was resumed: its tree's runs are no longer held. */
+  unstopped(project: number, tree: number): void {
+    this.db.query('update agent_starts set stopped = null where project = ? and tree = ?').run(project, tree)
+  }
+
+  /** The start a conversation is, when it is one that was started: its row, for its tree and depth. */
+  rowOf(one: Seen): StartRow | null {
+    return this.#of(one)
   }
 
   /** What conversations started in a project since then, oldest first. */

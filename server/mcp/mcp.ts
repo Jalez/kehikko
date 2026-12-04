@@ -1,5 +1,6 @@
 import type { Door } from './door.ts'
 import { TOOL_NAMES, type ToolName } from './names.ts'
+import { orchestratorGuard } from './orchestratorGuard.ts'
 import { registered, toolList } from './registry.ts'
 import { decide, placedOf } from './where.ts'
 import { settledWords, UNPLACED_LINE, unreadLine } from './words.ts'
@@ -217,10 +218,18 @@ export async function call(
 ): Promise<{ text: string; failed: boolean }> {
   const tool = registered(name)
   if (!tool) throw new Error(`${name} is not a tool of this door.`)
-  if (tool.where === 'door') return tool.run({ door }, args)
-  const where = decide(door, args)
-  if (!where.ok) return { text: where.why, failed: true }
-  return tool.run({ door, canvas: where.canvas, how: where.how, placed: () => placedOf(door) }, args)
+  /* The project orchestrator, and what it started, are held to their table before anything runs (protocol 2.122.0). */
+  const caller = door.orchestration?.who(door.here) ?? { role: 'none' as const }
+  const refused = orchestratorGuard(door.db, name, args, caller)
+  if (refused) return { text: refused, failed: true }
+  const answer = await (async () => {
+    if (tool.where === 'door') return tool.run({ door }, args)
+    const where = decide(door, args)
+    if (!where.ok) return { text: where.why, failed: true }
+    return tool.run({ door, canvas: where.canvas, how: where.how, placed: () => placedOf(door) }, args)
+  })()
+  door.orchestration?.afterCall(door.here, caller, name, args, answer)
+  return answer
 }
 
 /**
@@ -304,7 +313,7 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
       const done = await call(name as ToolName, args, door)
       /* Said every time a tool fell back to the person's view for want of a record — never silently. */
       const fellBack =
-        door.here === null && args.kehikko === undefined && args.project === undefined && !done.failed && !['my_place', 'set_my_place', 'read_canvas', 'send_message', 'read_messages', 'post_notice', 'end_notice', 'read_notices'].includes(name)
+        door.here === null && args.kehikko === undefined && args.project === undefined && !done.failed && !['my_place', 'set_my_place', 'read_canvas', 'send_message', 'read_messages', 'post_notice', 'end_notice', 'read_notices', 'start_in_space', 'set_space_orchestration', 'watch', 'read_orchestration'].includes(name)
       const note = fellBack ? `\n\n${door.unrecorded ? unreadLine(door.unrecorded) : UNPLACED_LINE}` : ''
       /* Said once, on the call that settled the connection: where it was put, and how to change that. */
       const settled = door.settled && door.here && name !== 'my_place' && name !== 'set_my_place' ? `\n\n${settledWords(door.here)}` : ''

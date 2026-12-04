@@ -2150,7 +2150,7 @@
 - Links live in `<project>/.kehikot/host/space-links.json`, committed. Its ONE
   writer is `editSpaceLinks` in `server/projects/spaceLinks.ts` (and
   `followSpaceLinks` for a space's move or removal); the door's `link_spaces`
-  and the page's Take back / Keep (`POST /host/map/link`, `PAGE_ONLY`) reach
+  the page's Take back / Keep (`POST /host/map/link`, `PAGE_ONLY`) and the orchestrator log's Take back reach
   it. A file that will not read is never written over. A test reads the
   source to hold this.
 - A plan's order (`after`) is the plan's: the map draws it, nothing copies it,
@@ -2164,3 +2164,26 @@
 - Which conversation made a link is machine-level (`link_marks` in
   `frame.sqlite`), never in the committed file. The map is worked out on each
   read (`server/projects/spacesMap.ts`); never store a space's state.
+
+## The project orchestrator (protocol 2.122.0)
+
+- One per project: a space the person chooses in Settings › Project under
+  "Map and flows" (which it needs). Its choice, binding, limits, depth and
+  answering switch are machine-level (`orchestrators` in `frame.sqlite`,
+  `server/agents/orchestrator/store.ts`), never committed: a pull never
+  starts agents. Its log, watches, queue and `space_orchestration` flags sit
+  beside it.
+- Every write of the person's (settings, binding, Stop, Resume, Take back) is a
+  page-only route (`ORCHESTRATOR_ROUTES`). No MCP tool may change its limits,
+  settings or the choice; a test reads `tools/orchestrator.ts` for it.
+- `orchestratorGuard` (`server/mcp/orchestratorGuard.ts`) runs in door dispatch
+  (`call` in `mcp.ts`) before any tool. `ORCHESTRATOR_TOOLS` classifies EVERY
+  tool: `allowed`, `pinned` (its own project only) or `refused` (said in
+  words). A new tool in `names.ts` must be classified there, or the typecheck
+  and `test/orchestrator.test.ts` fail. Never loosen a `refused` entry.
+- Its tree is `agent_starts.tree`/`depth`: only its tree starts past depth 1,
+  up to the person's depth, and the whole tree counts against its own limits
+  and nobody else's (`#mayAsk` and `byConversation`).
+- Stop holds even where a program cannot stop: the tree's acting door calls
+  are refused, and `withheld` keeps messages from reaching or leaving it
+  (`messageRoutes.ts`). Keep both when you touch either path.
