@@ -257,7 +257,8 @@ async function drive(kind, numbers) {
   await settle()
   const had = (await seen('kehikot.helper')).length
   await press(group[0])
-  await dialog.locator('[data-adopt-many]').waitFor({ timeout: CEILING })
+  /* The dialog's own element says it holds several: not a part of it. */
+  await page.locator('[data-adopt-dialog][data-adopt-many]').waitFor({ timeout: CEILING })
   /* The third part's item may still wait too (its adoption was stopped): all that wait are one adoption. */
   const waiting = async () => (await dialog.locator('[data-adopt-item]').allInnerTexts()).join('\n')
   expect(await until(async () => {
