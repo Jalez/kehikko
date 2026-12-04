@@ -31,6 +31,7 @@ import {
   STARTS_WORDS,
   startLabel,
   startOfItem,
+  startSaid,
   startsCountFromInput,
   startsMostChange,
   startsRuleChange,
@@ -265,8 +266,8 @@ describe('who answers', () => {
 })
 
 describe('what a call may say', () => {
+  /* `agent.tasks.stop` is open since protocol 2.125.0: see its own block below. */
   const closed: [string, string][] = [
-    ['agent.tasks', 'stop'],
     ['agent.tasks', 'view'],
     ['agent.tasks', 'constructor'],
     ['conversations.finder', 'bring'],
@@ -1288,5 +1289,82 @@ describe('a start’s token, for whose turn a step is (`tokenOf`)', () => {
     expect(await calls.tokenOf(id)).toBeNull()
     expect(rowToken(id)).toBeNull()
     expect(await calls.tokenOf(999_999)).toBeNull()
+  })
+})
+
+describe('agent.tasks.stop (protocol 2.125.0): only what this module started, relayed to the agent’s stop route', () => {
+  const STOPS = { ...ONE, tasks: { ...ONE.tasks, stop: '/api/tasks/stop' } }
+  /** A start in this host's record: by `module`, its conversation `session`, for a step when given. */
+  const startedBy = (module: string, session: string, step: { epic: string; id: string } | null = null) =>
+    db
+      .query(
+        `insert into agent_starts (project, module, agent, agent_name, title, same, folder, outcome, handle, conversation, at, step)
+         values (?, ?, ?, ?, 'Wire it up', 'same', ?, 'started', ?, ?, ?, ?)`,
+      )
+      .run(project.id, module, ONE.module, ONE.name, project.path, session, session, now, step ? JSON.stringify({ module, ...step }) : null)
+  const stopAsServer = (of: string, body: Record<string, unknown>, module = PLANNER) => calls.server(module, { service: 'agent.tasks', op: 'stop', body, token: of }, { named: false, project: null })
+  const stopPage = (body: Record<string, unknown>) => ({ ...page(BODY), params: { service: 'agent.tasks', op: 'stop', body } })
+
+  test('the happy path: the host’s project, session and reason go to the stop route; the answer is told as stopped', async () => {
+    agents = [STOPS]
+    startedBy(PLANNER, 'run-1', { epic: 'methods', id: 'wire' })
+    answers = (path) => (path === '/api/tasks/stop' ? Response.json({ outcome: 'stopped' }) : accepted())
+    const said = await stopAsServer(conversation(1), { forStep: { epic: 'methods', id: 'wire' } })
+    expect(said).toEqual({ outcome: 'answered', why: '', answer: { outcome: 'stopped', why: 'Its conversation was stopped.' } })
+    expect(posted).toHaveLength(1)
+    expect(posted[0]!.path).toBe('/api/tasks/stop')
+    expect(posted[0]!.body).toMatchObject({ project: project.path, session: 'run-1', why: 'The module that started it asked for it to stop.', asker: { module: PLANNER } })
+    expect(posted[0]!.body).not.toHaveProperty('forStep')
+  })
+
+  test('another module’s conversation, a person-started one and a step nobody started for: notYours, nothing relayed', async () => {
+    agents = [STOPS]
+    startedBy(OTHER, 'theirs')
+    const notYours: ServicesCallResult = { outcome: 'answered', why: '', answer: { outcome: 'notYours', why: 'Nothing was stopped: Kehikot did not start that conversation for this module. A module stops only what it started itself.' } }
+    expect(await stopAsServer(conversation(1), { session: 'theirs' })).toEqual(notYours)
+    /* A conversation the person started in its agent has no row at all. */
+    expect(await stopAsServer(conversation(2), { session: 'c-2' })).toEqual(notYours)
+    expect(await stopAsServer(conversation(3), { forStep: { epic: 'methods', id: 'never-started' } })).toEqual(notYours)
+    expect(posted).toEqual([])
+  })
+
+  test('an agent with no stop route: cannot, in words, nothing relayed', async () => {
+    startedBy(PLANNER, 'run-1')
+    const said = await stopAsServer(conversation(1), { session: 'run-1' })
+    expect(said).toEqual({ outcome: 'answered', why: '', answer: { outcome: 'cannot', why: 'Nothing was stopped: the agent in use cannot stop a conversation yet.' } })
+    expect(posted).toEqual([])
+  })
+
+  test('stops count against no start limit, and the person’s Never on starts does not hold a stop', async () => {
+    agents = [STOPS]
+    startedBy(PLANNER, 'run-1')
+    rule = 'never'
+    answers = () => Response.json({ outcome: 'gone' })
+    const said = await stopAsServer(conversation(1), { session: 'run-1' })
+    expect(said.answer).toEqual({ outcome: 'stopped', why: 'Its conversation was no longer running.' })
+    expect(db.query<{ n: number }, []>('select count(*) as n from agent_starts').get()!.n).toBe(1)
+  })
+
+  test('from a page: the dialog on a fresh press says which conversation and why, and Stop relays it', async () => {
+    agents = [STOPS]
+    startedBy(PLANNER, 'run-1')
+    answers = () => Response.json({ outcome: 'stopped' })
+    const got = await calls.offer(stopPage({ session: 'run-1' }))
+    if (!('offer' in got)) throw new Error(got.result.why)
+    expect(got.offer).toMatchObject({ op: 'stop', title: 'Wire it up', brief: 'The module that started it asked for it to stop.', agent: { module: ONE.module } })
+    expect(posted).toEqual([])
+    const refused = await calls.offer(stopPage({ session: 'nobody' }))
+    expect('result' in refused && refused.result.answer).toEqual({ outcome: 'notYours', why: expect.any(String) })
+    const state = await calls.start({ ...stopPage({ session: 'run-1' }), from: { epic: 'methods', parts: [] }, agent: null, again: false })
+    expect(state.stop).toEqual({ outcome: 'stopped', why: 'Its conversation was stopped.' })
+    expect(posted.map((one) => one.path)).toEqual(['/api/tasks/stop'])
+    expect(startSaid(state)).toBe('Its conversation was stopped.')
+  })
+
+  test('the dialog’s words cover a stop', async () => {
+    const { askedSaid, START_DIALOG } = await import('../src/canvas/StartDialog.tsx')
+    expect(askedSaid({ op: 'stop', from: { module: PLANNER, name: 'Planner' } })).toBe('Planner asks Kehikot to stop a conversation it started.')
+    expect(askedSaid({ op: 'start', from: { module: PLANNER, name: 'Planner' } })).toBe('Planner asks Kehikot to start a conversation with an agent.')
+    expect(START_DIALOG.stopTitle).toBe('Stop a conversation?')
   })
 })

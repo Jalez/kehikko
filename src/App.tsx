@@ -43,6 +43,7 @@ import { JumpMark } from './canvas/JumpMark.tsx'
 import { ArrangeMark } from './canvas/ArrangeMark.tsx'
 import { usePinnedPlaces } from './canvas/usePinnedPlaces.ts'
 import { useSpacesMap } from './canvas/useSpacesMap.tsx'
+import { StepDock } from './canvas/StepPage.tsx'
 import { useOrchestratorBar } from './canvas/OrchestratorLine.tsx'
 import type { MapPanelInputs } from './canvas/SessionPanel.tsx'
 import { postWent } from './host/inboxClient.ts'
@@ -2801,6 +2802,8 @@ export function App() {
        */}
       {/* The Spaces Map over the canvas, while it is open (protocol 2.121.0). */}
       {spacesMap.render(mapPanelInputs({ entries: inbox.open, registry, theme, context, canvas: controls, here, projectId, close: spacesMap.close, goToEntry }))}
+      {/* A step's own page, folded, after the view was taken to a step (protocol 2.124.0). `StepPage.tsx`. */}
+      <StepDock project={projectId} registry={registry} theme={theme} context={context} canvas={controls} />
       <main ref={surface} className="relative min-h-0 flex-1 overflow-auto">
         {/* A project whose folder is gone opens on the sentence, not on a canvas
             whose modules would be pointed at a path that is not there. */}

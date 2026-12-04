@@ -129,6 +129,8 @@ export interface StartState {
   stopped?: boolean
   /** What its module said to that Stop, in words (host slice H3): it stopped it, or why it could not and that Kehikot holds it apart. */
   stopSaid?: string
+  /** A module's stop of a conversation it started, pressed in the dialog (protocol 2.125.0): what came of it, in words. */
+  stop?: { outcome: 'stopped' | 'cannot' | 'notYours'; why: string }
 }
 
 /** What the page is told before it shows its dialog: what would be sent, whole, and who would do it. */
@@ -250,6 +252,7 @@ export function runsIn(root: string): { folder: string; said: string } {
 
 /** How far it got, in words, for the dialog. */
 export function startSaid(state: StartState): string {
+  if (state.stop) return state.stop.why
   if (state.phase === 'failed' || state.phase === 'unknown') return state.why
   if (state.making) return STEP_SAYS.making
   const works = state.works ? ` ${state.works}` : ''

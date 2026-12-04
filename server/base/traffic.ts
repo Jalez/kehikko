@@ -323,6 +323,7 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/folders': 'a person picks a folder',
   '/host/base-branch': 'a project’s base branch',
   '/host/map': 'the page reads the Spaces Map',
+  '/host/step-record': 'the page reads a step’s record',
   '/host/map/setting': 'a project’s Map and flows setting',
   '/host/map/link': 'the person takes back or keeps an agent’s link between spaces',
   '/host/orchestrator': 'the page reads the project orchestrator',

@@ -23,6 +23,8 @@ const PARAMS: Record<string, unknown> = {
   'epic.get': { epic: 'one' },
   'steps.list': { epic: 'one' },
   'steps.status': { epic: 'one' },
+  'record.add': { step: { module: 'a.plans', epic: 'one', id: 'two' }, kind: 'note', text: 'A note.' },
+  'record.read': { step: { module: 'a.plans', epic: 'one', id: 'two' } },
   'live.get': { epic: 'one' },
   'stage.report': { ref: '#1', stage: 'working' },
   'state.set': { state: 'x' },

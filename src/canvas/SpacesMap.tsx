@@ -7,6 +7,8 @@ import { fetchMap, onMapChanged, pressLink, type LinkAct } from '@/host/mapClien
 import type { AgentView } from '@/host/sessionPanel.ts'
 import { BOX, dimmedUnder, eachNode, foldedSaid, layoutSpace, NO_FILTERS, shownUnder, orchestratingSaid, STACKED_SAID, watchedSaid, type MapEdge, type MapFilters, type MapNode, type MapRead } from '@/shared/map.ts'
 import { SessionPanel, type MapPanelInputs } from './SessionPanel.tsx'
+import { StepPage } from './StepPage.tsx'
+import type { fetchStepPage } from '@/host/stepRecord.ts'
 
 /**
  * The Spaces Map (protocol 2.121.0): the project's spaces over the canvas, read-only. Opened by the bar's Map button,
@@ -80,6 +82,8 @@ export interface SpacesMapProps {
   panel?: (MapPanelInputs & { views: ReadonlyMap<string, AgentView> }) | null
   /** A node opened in the panel as the map opens, and the session Go to it named there (`threadOf`). */
   focus?: { path: readonly string[]; thread: string | null } | null
+  /** Reads a step's own page; injectable for a test. */
+  stepRead?: typeof fetchStepPage
 }
 
 /** The node open in the side panel. */
@@ -87,9 +91,12 @@ interface Picked {
   path: readonly string[]
   name: string
   thread: string | null
+  /** A plan's step: its own page opens in the panel (protocol 2.124.0), its sessions under it when it has a space. */
+  step?: { module: string; id: string }
+  ghost?: boolean
 }
 
-export function SpacesMap({ project, only, onClose, read = fetchMap, press = pressLink, panel = null, focus = null }: SpacesMapProps) {
+export function SpacesMap({ project, only, onClose, read = fetchMap, press = pressLink, panel = null, focus = null, stepRead }: SpacesMapProps) {
   const tops = useMemo(() => [...new Set((only ?? []).map((path) => path[0]).filter((id): id is string => typeof id === 'string'))], [only])
   const [scoped, setScoped] = useState(tops.length > 0)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(tops))
@@ -99,7 +106,7 @@ export function SpacesMap({ project, only, onClose, read = fetchMap, press = pre
   const closeRef = useRef<HTMLButtonElement | null>(null)
   const asked = useRef(0)
   const [picked, setPicked] = useState<Picked | null>(() => (focus && panel ? { path: [...focus.path], name: focus.path.at(-1) ?? '', thread: focus.thread } : null))
-  const pick = panel ? (node: MapNode) => setPicked((was) => (was && was.path.join('/') === node.path.join('/') ? null : { path: node.path, name: node.name, thread: null })) : null
+  const pick = panel ? (node: MapNode) => setPicked((was) => (was && was.path.join('/') === node.path.join('/') ? null : pickedOf(node))) : null
 
   const load = useCallback(async () => {
     const mine = ++asked.current
@@ -219,18 +226,42 @@ export function SpacesMap({ project, only, onClose, read = fetchMap, press = pre
             </>
           )}
         </div>
-        {picked && panel ? (
-          <SessionPanel
-            key={`${picked.path.join('/')}|${picked.thread ?? ''}`}
-            project={project.id}
-            path={picked.path}
-            name={names.get(picked.path.join('/')) ?? picked.name}
-            focus={picked.thread}
-            {...panel}
-          />
-        ) : null}
+        {picked && panel ? <MapSide project={project.id} picked={picked} name={names.get(picked.path.join('/')) ?? picked.name} panel={panel} stepRead={stepRead} /> : null}
         </div>
       </section>
+    </div>
+  )
+}
+
+/** A node as the side panel opens it: a plan's step carries its step, and whether it has a space yet. */
+function pickedOf(node: MapNode): Picked {
+  return { path: node.path, name: node.name, thread: null, ...(node.step ? { step: node.step } : {}), ...(node.ghost ? { ghost: true } : {}) }
+}
+
+/**
+ * The side panel for the node picked: its sessions; for a plan's step, the step's own page (protocol 2.124.0) first,
+ * open, and its sessions under it when it has a space.
+ */
+function MapSide({ project, picked, name, panel, stepRead }: { project: number; picked: Picked; name: string; panel: NonNullable<SpacesMapProps['panel']>; stepRead?: typeof fetchStepPage }) {
+  const sessions = (
+    <SessionPanel key={`${picked.path.join('/')}|${picked.thread ?? ''}`} project={project} path={picked.path} name={name} focus={picked.thread} {...panel} />
+  )
+  if (!picked.step) return sessions
+  return (
+    <div className="flex min-h-0 w-full flex-col border-l sm:w-[380px]" data-map-step-panel={picked.path.join('/')}>
+      <div className={picked.ghost ? 'flex min-h-0 flex-1 flex-col' : 'flex max-h-[50%] min-h-0 flex-col border-b'}>
+        <StepPage
+          key={`${picked.path[0]}/${picked.step.module}/${picked.step.id}`}
+          project={project}
+          step={{ epic: picked.path[0]!, module: picked.step.module, id: picked.step.id }}
+          registry={panel.registry}
+          theme={panel.theme}
+          context={panel.context}
+          canvas={panel.canvas}
+          {...(stepRead ? { read: stepRead } : {})}
+        />
+      </div>
+      {picked.ghost ? null : sessions}
     </div>
   )
 }
@@ -417,7 +448,7 @@ function SpaceBox({
   onPick?: ((node: MapNode) => void) | null
 }) {
   /* A space's box opens its sessions in the side panel: pressed, or Enter or Space on it. A ghost has no sessions. */
-  const pickable = onPick && !node.ghost
+  const pickable = onPick && (!node.ghost || Boolean(node.step))
   return (
     <div
       style={{ left: at.x, top: at.y, width: BOX.width, height: BOX.height }}

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { LIMITS, METHOD_NAMES, MESSAGE, PROTOCOL, helloSchema, navigationResult } from 'kehikot-module-protocol'
+import { LIMITS, METHOD_NAMES, MESSAGE, PROTOCOL, helloSchema, navigationResult, splitAnswers } from 'kehikot-module-protocol'
 
 import { makeAsk, type CanvasControls } from '../src/host/ask.ts'
 import { answeredFor } from '../src/shared/division.ts'
@@ -42,7 +42,10 @@ describe('answers: what this host will answer for THIS module', () => {
     expect(all).toContain('parts.set')
     expect(all).toContain('view.goto')
     expect(all.length).toBe(METHOD_NAMES.length - 2)
-    expect(all.length).toBeLessThanOrEqual(LIMITS.ANSWERS)
+    /* Past 2.117.0's 64, the names go in `answersMore` (protocol 2.118.0); the greeting's `answers` stays within it. */
+    const split = splitAnswers(all)
+    expect(split.answers.length).toBeLessThanOrEqual(LIMITS.ANSWERS)
+    expect([...split.answers, ...(split.answersMore ?? [])].sort()).toEqual([...all].sort())
   })
 })
 

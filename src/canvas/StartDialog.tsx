@@ -50,7 +50,16 @@ export const START_DIALOG = {
   exact: 'This is all it is given, as plain text. The module wrote it; Kehikot did not.',
   had: 'The same was started here a moment ago, so it is not started twice.',
   making: 'Making its space…',
+  /* A module's stop of a conversation it started (protocol 2.125.0): the same dialog, the same fresh press. */
+  stopTitle: 'Stop a conversation?',
+  stop: 'Stop',
+  stopping: 'Stopping…',
+  stopExact: 'This is the reason Kehikot gives the agent with the stop. Nothing else is sent.',
 } as const
+
+/** What the dialog's head says of who asks for what: a start, or a stop of a conversation the module started. */
+export const askedSaid = (offer: Pick<StartOffer, 'op' | 'from'>): string =>
+  offer.op === 'stop' ? `${offer.from.name} asks Kehikot to stop a conversation it started.` : `${offer.from.name} asks Kehikot to start a conversation with an agent.`
 
 export interface StartDialogProps {
   asking: Asking
@@ -130,14 +139,15 @@ export function StartDialog({ asking, kept, news, onOpen, onClose, armedAfter = 
   /* Only an agent ON the kehikko can be its primary. */
   const canBePrimary = choosing && offer.placed && offer.at ? offer.at.id : null
   const asked = state === null && agent !== null
-  const again = state !== null && (state.phase === 'failed' || state.phase === 'unknown') && agent !== null
+  const stopping = offer.op === 'stop'
+  const again = !stopping && state !== null && (state.phase === 'failed' || state.phase === 'unknown') && agent !== null
   const start = () => agent && void begin(agent, state === null && primary ? canBePrimary : null, state?.phase === 'unknown')
   const close = () => onClose(state === null)
 
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <ModalContent data-start-dialog="" className="sm:max-w-2xl" onOpenAutoFocus={onText}>
-        <ModalHeader title={START_DIALOG.title} titleClassName="text-base" description={`${offer.from.name} asks Kehikot to start a conversation with an agent.`} descriptionClassName="text-sm" />
+        <ModalHeader title={stopping ? START_DIALOG.stopTitle : START_DIALOG.title} titleClassName="text-base" description={askedSaid(offer)} descriptionClassName="text-sm" />
         <ModalBody>
           {!agent && !state ? <NoAgent update={offer.update} /> : null}
           {choosing && state === null ? (
@@ -173,7 +183,7 @@ export function StartDialog({ asking, kept, news, onOpen, onClose, armedAfter = 
           ) : null}
           {asked ? (
             <Button size="sm" disabled={busy || !armed} onClick={start} data-start-go="">
-              {busy ? (offer.step ? START_DIALOG.making : 'Starting…') : `${START_DIALOG.start} ${agent.name}`}
+              {stopping ? (busy ? START_DIALOG.stopping : START_DIALOG.stop) : busy ? (offer.step ? START_DIALOG.making : 'Starting…') : `${START_DIALOG.start} ${agent.name}`}
             </Button>
           ) : null}
         </ModalFooter>
@@ -314,7 +324,7 @@ function Brief({ offer }: { offer: StartOffer }) {
           {sizeSaid(offer.brief)}
         </span>
       </div>
-      <p className="text-muted-foreground text-xs">{START_DIALOG.exact}</p>
+      <p className="text-muted-foreground text-xs">{offer.op === 'stop' ? START_DIALOG.stopExact : START_DIALOG.exact}</p>
       <div
         tabIndex={0}
         role="group"

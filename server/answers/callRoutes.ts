@@ -40,6 +40,8 @@ export interface CallRouteDeps {
   servicesHere: NonNullable<AnswerDeps['services']>
   /** Whose turn each step is (protocol 2.119.0), worked out on the ask. Absent: refused with a sentence. */
   steps?: AnswerDeps['steps']
+  /** A step's record (protocol 2.124.0). Absent: refused with a sentence. */
+  records?: AnswerDeps['records']
 }
 
 export function callDesk(deps: CallRouteDeps): Desk {
@@ -171,6 +173,8 @@ export function callDesk(deps: CallRouteDeps): Desk {
           services: servicesHere,
           /* Whose turn each step is (protocol 2.119.0). */
           steps: deps.steps ?? null,
+          /* A step's record (protocol 2.124.0). */
+          records: deps.records ?? null,
         }),
       )
     },
