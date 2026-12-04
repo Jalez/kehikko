@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { INBOX_ANSWERED_THERE, LANDED_WAIT_MS, inboxReadResult, type ActivityItem } from 'kehikot-module-protocol'
+import { INBOX_ANSWERED_THERE, LANDED_WAIT_MS, LAND_WITHIN_MS, landedWaitFor, inboxReadResult, type ActivityItem } from 'kehikot-module-protocol'
 
 import { Inbox } from '../server/inbox/inbox.ts'
 import { inboxDesk } from '../server/inbox/inboxRoutes.ts'
@@ -13,7 +13,7 @@ import { addProject } from '../server/projects/projects.ts'
 import { needing, needsPerson, tally, threadOf, type Entry } from '../src/shared/inbox.ts'
 import { answerInbox, itemOf, readOf, type InboxDoor } from '../src/host/inboxDoor.ts'
 import { needingCount } from '../src/host/inboxBar.ts'
-import { SPOKEN_LANDING_WAIT_MS, captured, focusWhenReleased, goToken, goesToConversation, releaseAll, speaksLanding, waitForLanding, type GoneTo } from '../src/host/goToIt.ts'
+import { captured, focusWhenReleased, goToken, goesToConversation, releaseAll, waitForLanding, type GoneTo } from '../src/host/goToIt.ts'
 import { NOTICES_MODULE, NOTICES_BY, proposalItem } from '../src/shared/noticeBoard.ts'
 import { readFileSync } from 'node:fs'
 
@@ -245,7 +245,7 @@ describe('Go to it', () => {
     t2.pending.forEach((run) => run())
     never.heard('question', '')
     expect(cleared).toHaveLength(1)
-    expect(LANDED_WAIT_MS).toBe(1500)
+    expect(LANDED_WAIT_MS).toBe(LAND_WITHIN_MS + 1000)
   })
 
   /** A clock moved by hand: each timer runs once the time reaches what it was set for. */
@@ -262,13 +262,12 @@ describe('Go to it', () => {
     }
   }
 
-  test('a page that speaks the landing is waited for past the kit’s 4 s: one answering at 3.9 s lands and clears', () => {
-    expect(SPOKEN_LANDING_WAIT_MS).toBeGreaterThan(4000)
+  test('a page on 2.120+ is waited for past the kit’s 4 s: one answering at 3.9 s lands and clears', () => {
+    expect(LANDED_WAIT_MS).toBeGreaterThan(4000)
     const cleared: unknown[] = []
     const gone: GoneTo[] = []
     const c = clock()
-    const landing = waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), (one) => gone.push(one), c, 'go_abcdefghijkl', true)
-    c.to(LANDED_WAIT_MS)
+    const landing = waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), (one) => gone.push(one), c, 'go_abcdefghijkl', '2.122.1')
     c.to(3900)
     expect(cleared).toHaveLength(0)
     landing.heard('question', '')
@@ -276,24 +275,42 @@ describe('Go to it', () => {
     expect(gone).toEqual([{ landed: 'question', why: '', cleared: true }])
   })
 
-  test('a page that speaks the landing and says nothing clears nothing; one before 2.120.0 is taken as opened after 1.5 s', () => {
+  test('silence from a 2.120+ page clears nothing; silence from an older (or unreadable) page counts as landed after the same wait', () => {
     const cleared: unknown[] = []
     const gone: GoneTo[] = []
     const c = clock()
-    const landing = waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), (one) => gone.push(one), c, 'go_abcdefghijkl', true)
-    c.to(SPOKEN_LANDING_WAIT_MS)
+    const landing = waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), (one) => gone.push(one), c, 'go_abcdefghijkl', '2.122.1')
+    c.to(LANDED_WAIT_MS)
     expect(gone).toEqual([{ landed: 'silent', why: '', cleared: false }])
     landing.heard('question', '')
     expect(cleared).toHaveLength(0)
     const old = clock()
-    waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), undefined, old, 'go_abcdefghijkl', false)
+    waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), undefined, old, 'go_abcdefghijkl', '2.119.9')
     old.to(LANDED_WAIT_MS)
     expect(cleared).toHaveLength(1)
   })
 
-  test('which builds speak the landing: 2.120.0 and newer; unknown is older', () => {
-    expect([speaksLanding('2.120.0'), speaksLanding('2.121.0'), speaksLanding('3.0.0')]).toEqual([true, true, true])
-    expect([speaksLanding('2.119.9'), speaksLanding('2.115.1'), speaksLanding(null), speaksLanding(undefined), speaksLanding('next')]).toEqual([false, false, false, false, false])
+  test('the host takes the wait and what silence means from the protocol, for every version', () => {
+    for (const version of ['2.120.0', '2.121.0', '3.0.0']) expect(landedWaitFor(version)).toEqual({ waitMs: LANDED_WAIT_MS, silenceIsLanded: false })
+    for (const version of ['2.119.9', '2.115.1', '', 'next']) expect(landedWaitFor(version)).toEqual({ waitMs: LANDED_WAIT_MS, silenceIsLanded: true })
+    const cleared: unknown[] = []
+    const unknown = clock()
+    waitForLanding([{ module: M, id: 'a', entered: 1 }], (keys) => cleared.push(keys), undefined, unknown, 'go_abcdefghijkl', undefined)
+    unknown.to(LANDED_WAIT_MS)
+    expect(cleared).toHaveLength(1)
+  })
+
+  test('no other landing-wait number or version check remains in src/', async () => {
+    const { Glob } = await import('bun')
+    const found: string[] = []
+    for await (const file of new Glob('src/**/*.{ts,tsx}').scan({ cwd: join(import.meta.dir, '..') })) {
+      const text = readFileSync(join(import.meta.dir, '..', file), 'utf8')
+      if (/SPOKEN_LANDING|LANDING_PROTOCOL|speaksLanding|LAND_WITHIN_MS|LANDED_WAIT_MS|['"]2\.120\.0['"]/.test(text)) found.push(file)
+      for (const line of text.split('\n')) if (/land/i.test(line) && /\b(1500|1_500|4000|4_000|5000|5_000)\b/.test(line) && !line.trim().startsWith('*') && !line.trim().startsWith('/*')) found.push(`${file}: ${line.trim()}`)
+    }
+    expect(found).toEqual([])
+    const wiring = readFileSync(join(import.meta.dir, '..', 'src/host/goToIt.ts'), 'utf8')
+    expect(wiring.match(/landedWaitFor\(/g)).toHaveLength(1)
   })
 
   test('a token is fresh, and of the characters the protocol takes', () => {
