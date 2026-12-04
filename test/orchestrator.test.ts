@@ -22,6 +22,7 @@ import { open } from '../server/projects/canvases.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
 import { editSpaceLinks, readSpaceLinks } from '../server/projects/spaceLinks.ts'
 import { ensureSettings } from '../server/settings/agentSettings.ts'
+import { writeStartsMost } from '../server/settings/startsRule.ts'
 import { ORCHESTRATOR_START_SAYS, START_SAYS, type StartsRule } from '../src/shared/serviceCalls.ts'
 import { orchestratorChange, orchestratorLine } from '../src/shared/orchestrator.ts'
 
@@ -305,6 +306,15 @@ describe('depth and limits across its tree', () => {
     expect((await startIn(here, 'auth', 'One')).failed).toBe(false)
     const second = await startIn(here, 'ci', 'Two')
     expect(second.text).toContain(ORCHESTRATOR_START_SAYS.hour(1))
+  })
+
+  test('the hour is counted apart: other conversations’ starts are not the tree’s, and the tree’s are not theirs', async () => {
+    const here = chosen()
+    orchestration.configure(project, { startsAnHour: 1, atWork: 10 })
+    writeStartsMost(db, { running: 10, hour: 1 })
+    expect((await serverStart(conversation('c-outsider'), 'Outside the tree')).outcome).toBe('answered')
+    expect((await startIn(here, 'auth', 'In the tree')).text).toStartWith('Started “In the tree”')
+    expect((await serverStart(conversation('c-outsider-2'), 'Outside again')).why).toBe(START_SAYS.hour(1))
   })
 
   test('Never in Settings › Conversations still stops everything', async () => {
