@@ -1,4 +1,4 @@
-import { epicPartsOf, spaceFromEpicParts, spaceOf, type Space, type SpaceNode } from 'kehikot-module-protocol'
+import { epicPartsOf, spaceFromEpicParts, spaceOf, type ActivityItem, type Space, type SpaceNode } from 'kehikot-module-protocol'
 
 /**
  * Spaces on the page and the server alike: the rules both halves must agree on (protocol 2.89.0).
@@ -60,7 +60,7 @@ export const keyOf = (ids: readonly string[]): string => ids.join('/')
  * make — one part is that child, several parts are each of those children, an epic alone is its
  * top-level space. None for a place naming no epic. (The space picker's dots and the Spaces Map read it.)
  */
-export function spacesOfPlace(place: { epic?: string | null; parts?: readonly string[]; space?: readonly string[] } | undefined): string[][] {
+export function spacesOfPlace(place: ActivityItem['place'] | undefined): string[][] {
   if (!place) return []
   if (place.space?.length && place.space[0] === place.epic) return [[...place.space]]
   const held = spaceFromEpicParts(place.epic, place.parts ?? [])
