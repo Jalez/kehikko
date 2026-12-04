@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import type { SpaceNode } from 'kehikot-module-protocol'
 
 import type { MapRead } from '../src/shared/map.ts'
@@ -80,6 +80,19 @@ if (!inChild) {
     const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
     const $ = (selector: string) => document.querySelector(selector)
     const $$ = (selector: string) => [...document.querySelectorAll(selector)]
+    /*
+     * How many elements match. A test asserts on counts and attributes, never on elements themselves: a failing
+     * `expect(elements).toEqual([])` has the runner print each DOM element whole, and with a map on the page that
+     * printing did not end — a failure hung the run instead of failing it.
+     */
+    const count = (selector: string) => document.querySelectorAll(selector).length
+
+    /* Every map drawn is taken down after its test, also when the test failed before `done`: one left mounted
+       would be found by the next test's selectors. */
+    const mounted = new Set<() => void>()
+    afterEach(() => {
+      for (const done of [...mounted]) done()
+    })
 
     async function draw(only: string[][] | null = null) {
       const asked: string[][] = []
@@ -88,6 +101,12 @@ if (!inChild) {
       const host = document.createElement('div')
       document.body.appendChild(host)
       const root = createRoot(host)
+      const done = () => {
+        if (!mounted.delete(done)) return
+        act(() => root.unmount())
+        host.remove()
+      }
+      mounted.add(done)
       act(() =>
         root.render(
           <SpacesMap
@@ -110,10 +129,7 @@ if (!inChild) {
         asked,
         pressed,
         closed: () => closed,
-        done: () => {
-          act(() => root.unmount())
-          host.remove()
-        },
+        done,
       }
     }
 
@@ -124,9 +140,9 @@ if (!inChild) {
         ['auth', true],
         ['ci', true],
       ])
-      expect($$('[data-map-node]')).toEqual([])
+      expect(count('[data-map-node]')).toBe(0)
       expect($('[data-map-space="auth"] [data-map-counts]')!.textContent).toBe('1 working · 1 blocked · 0/2 done')
-      expect($$('[data-map-space="auth"] [data-map-dots] span')).toHaveLength(2)
+      expect(count('[data-map-space="auth"] [data-map-dots] span')).toBe(2)
       expect($('#spaces-map-title')!.textContent).toBe('Thesis: all spaces')
       view.done()
     })
@@ -143,7 +159,7 @@ if (!inChild) {
       expect($('[data-map-space="ci"]')!.hasAttribute('data-map-folded')).toBe(true)
       click($('[data-map-fold="auth"]')!)
       await settle()
-      expect($$('[data-map-node]')).toEqual([])
+      expect(count('[data-map-node]')).toBe(0)
       view.done()
     })
 
@@ -181,10 +197,10 @@ if (!inChild) {
       click($('[data-map-fold="auth"]')!)
       click($('[data-map-fold="ci"]')!)
       await settle()
-      expect($$('[data-map-node]')).toHaveLength(4)
+      expect(count('[data-map-node]')).toBe(4)
       click($('[data-map-filter="hideDone"]')!)
       expect($('[data-map-filter="hideDone"]')!.getAttribute('aria-pressed')).toBe('true')
-      expect($('[data-map-node="ci/release"]')).toBeNull()
+      expect(count('[data-map-node="ci/release"]')).toBe(0)
       click($('[data-map-filter="blocked"]')!)
       expect($('[data-map-node="auth/login"]')!.hasAttribute('data-map-dim')).toBe(false)
       expect($('[data-map-node="auth/store"]')!.hasAttribute('data-map-dim')).toBe(true)
@@ -199,7 +215,7 @@ if (!inChild) {
       expect(agent.textContent).toContain('the form needs a session')
       const plan = $('[data-map-edge="plan:auth/login>auth/~kehikot.plans~docs"]')!
       expect(plan.textContent).toContain('from the plan (Journeys)')
-      expect(plan.querySelector('[data-map-take-back]')).toBeNull()
+      expect(plan.querySelectorAll('[data-map-take-back]').length).toBe(0)
       click(agent.querySelector('[data-map-take-back]')!)
       click(agent.querySelector('[data-map-keep]')!)
       await settle()
@@ -227,8 +243,8 @@ if (!inChild) {
       expect(shares.getAttribute('stroke-dasharray')).toBe('5 5')
       expect([shares.getAttribute('marker-start'), shares.getAttribute('marker-end')]).toEqual(['url(#map-dot)', 'url(#map-dot)'])
       /* The edge to a space elsewhere is in words only. */
-      expect($('[data-map-line="shares:auth/store>ci/release"]')).toBeNull()
-      expect($('[data-map-edge="shares:auth/store>ci/release"]')).not.toBeNull()
+      expect(count('[data-map-line="shares:auth/store>ci/release"]')).toBe(0)
+      expect(count('[data-map-edge="shares:auth/store>ci/release"]')).toBeGreaterThan(0)
       /* Each line has its label; the plan's says whose. */
       expect($('[data-map-label="plan:auth/login>auth/~kehikot.plans~docs"] [title]')!.getAttribute('title')).toBe('from the plan (Journeys)')
       /* Laid out by blocks: what waits stands right of what it waits for. */
@@ -240,8 +256,8 @@ if (!inChild) {
 
     test('a folded space draws no lines', async () => {
       const view = await draw()
-      expect($$('[data-map-line]')).toEqual([])
-      expect($$('svg[data-map-lines]')).toEqual([])
+      expect(count('[data-map-line]')).toBe(0)
+      expect(count('svg[data-map-lines]')).toBe(0)
       view.done()
     })
 
@@ -249,12 +265,12 @@ if (!inChild) {
       const view = await draw([['auth']])
       const label = $('[data-map-label="blocks:auth/store>auth/login"] button')!
       expect(label.getAttribute('title')).toBe('an agent’s: Claude — “the form needs a session”')
-      expect($('[data-map-label="blocks:auth/store>auth/login"] [data-map-label-menu]')).toBeNull()
+      expect(count('[data-map-label="blocks:auth/store>auth/login"] [data-map-label-menu]')).toBe(0)
       click(label)
       click($('[data-map-label="blocks:auth/store>auth/login"] [data-map-take-back]')!)
       await settle()
       expect(view.pressed).toEqual([[1, 'blocks:auth/store>auth/login', 'take-back']])
-      expect($('[data-map-label="shares:auth/login>auth/store"] button')).toBeNull()
+      expect(count('[data-map-label="shares:auth/login>auth/store"] button')).toBe(0)
       view.done()
     })
 
@@ -290,12 +306,12 @@ if (!inChild) {
       await settle()
       const key = (target: EventTarget, k: string) => act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })))
       key($('[data-field]')!, 'm')
-      expect($('[data-spaces-map]')).toBeNull()
+      expect(count('[data-spaces-map]')).toBe(0)
       key(window, 'm')
       await settle()
-      expect($('[data-spaces-map]')).not.toBeNull()
+      expect(count('[data-spaces-map]')).toBeGreaterThan(0)
       key($('[data-spaces-map]')!, 'Escape')
-      expect($('[data-spaces-map]')).toBeNull()
+      expect(count('[data-spaces-map]')).toBe(0)
       act(() => root.unmount())
       on = false
       const again = createRoot(host)
@@ -303,7 +319,7 @@ if (!inChild) {
       await settle()
       key(window, 'm')
       await settle()
-      expect($('[data-spaces-map]')).toBeNull()
+      expect(count('[data-spaces-map]')).toBe(0)
       act(() => again.unmount())
       host.remove()
     })
@@ -359,11 +375,11 @@ if (!inChild) {
       )
       const chevron = () => $('[data-space-row="auth"] [data-space-chevron]')!
       click(chevron())
-      expect($('[data-space-picker]')).not.toBeNull()
-      expect($('[data-space-map="auth/login"]')).not.toBeNull()
+      expect(count('[data-space-picker]')).toBeGreaterThan(0)
+      expect(count('[data-space-map="auth/login"]')).toBeGreaterThan(0)
       click(chevron())
-      expect($('[data-space-picker]')).not.toBeNull()
-      expect($('[data-space-map="auth/login"]')).toBeNull()
+      expect(count('[data-space-picker]')).toBeGreaterThan(0)
+      expect(count('[data-space-map="auth/login"]')).toBe(0)
       act(() => root.unmount())
       const plain = createRoot(host)
       act(() =>
@@ -373,8 +389,8 @@ if (!inChild) {
           </TooltipProvider>,
         ),
       )
-      expect($('[data-space-map]')).toBeNull()
-      expect($('[data-space-map-foot]')).toBeNull()
+      expect(count('[data-space-map]')).toBe(0)
+      expect(count('[data-space-map-foot]')).toBe(0)
       act(() => plain.unmount())
       host.remove()
     })
