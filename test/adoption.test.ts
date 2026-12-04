@@ -192,7 +192,15 @@ describe('adopting, bringing along, Undo and untrack', () => {
   })
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-  const make = (f: ReturnType<typeof fakes>, more: Partial<AdoptionDeps> = {}) =>
+  /*
+   * Each `make` is a host with no adoption on record: a run kept by the last one would be answered as it
+   * stands, never started again (`test/adopt-runs.test.ts` holds that, and a restart).
+   */
+  const make = (f: ReturnType<typeof fakes>, more: Partial<AdoptionDeps> = {}) => {
+    if (db.query("select name from sqlite_master where name = 'adopt_runs'").get()) db.exec('delete from adopt_runs')
+    return made(f, more)
+  }
+  const made = (f: ReturnType<typeof fakes>, more: Partial<AdoptionDeps> = {}) =>
     new Adoption({
       db,
       notices,
@@ -221,7 +229,7 @@ describe('adopting, bringing along, Undo and untrack', () => {
     const route = adoptRoutes({ adoption, hasProject: () => true, untracked: () => [], propose: () => ({ ok: true, why: '' }) } as never)
     const post = async (path: string, more: object = {}) => {
       const url = new URL(`http://127.0.0.1${path}`)
-      return ((await (await route(new Request(url, { method: 'POST', body: JSON.stringify({ project, module: TRACKER_NOTICES_MODULE, id, origin: 'host', epic: 'auth', parts: [], ...more }) }), url))!.json()) as { result: { outcome?: string; phase?: string } }).result
+      return ((await (await route(new Request(url, { method: 'POST', body: JSON.stringify({ project, module: TRACKER_NOTICES_MODULE, id, origin: 'host', epic: 'auth', parts: [], pressed: true, ...more }) }), url))!.json()) as { result: { outcome?: string; phase?: string } }).result
     }
     for (const module of [TRACKER_NOTICES_MODULE, 'kehikot.m', 'kehikko.evil']) {
       /* As an older host stored it; another module's with the same id; and no entry for one that has none. */

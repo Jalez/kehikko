@@ -7,6 +7,7 @@ import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
 import { fetchAdoption, fetchAfters, forgetAdoptions, onAdoptionsForgotten, postAdopt, postUntrack, undoLast } from '@/host/adoptClient.ts'
 import { adoptWithStep } from '@/shared/adoption.ts'
+import { adoptingAll, type Adopting_ } from './Adopting.tsx'
 import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
 import { onMac, openSettings } from '@/host/openSettings.ts'
 import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
@@ -662,7 +663,7 @@ export function useInboxWiring({
     for (const id of inboxModulesRef.current) presses.inbox(id, { kind: 'changed', rev: inboxRevRef.current })
   })
   /* The adoption dialog with the person's agent for Kehikot's own tasks, when one is open. */
-  const [adopting, setAdopting] = useState<{ project: number; item: { module: string; id: string } } | null>(null)
+  const [adopting, setAdopting] = useState<Adopting_ | null>(null)
   /** Moves when any project's record does: what the dialog of an adoption reads again on. */
   const adoptionNews = `${inbox.rev}|${othersRev}`
   /** The open kehikko's key, for the open project alone: another project's item is adopted on a kehikko of its own. */
@@ -709,7 +710,7 @@ export function useInboxWiring({
         /* The host's server did not answer: say so in its words, not as "no agent". */
         if (got.outcome === 'declined' && got.why) return { why: got.why }
         const step = adoptWithStep(got)
-        if (step.kind === 'dialog') setAdopting({ project: at, item: key })
+        if (step.kind === 'dialog') setAdopting(adoptingAll(entriesIn(inbox, at, projectId), at, key))
         else if (step.kind === 'update') openUpdates(step.module)
         else if (step.kind === 'add') openModuleList()
         return step.kind === 'none' ? 'no-agent' : 'opened'

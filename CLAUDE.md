@@ -2078,6 +2078,25 @@
 - The dialog (`AdoptDialog.tsx`) closes on the person's close and on an adoption, nothing
   else, and starting moves, lights and focuses nothing. `dev/adopt.drive.mjs` presses it
   all on a scratch host.
+- Every start is an ADOPTION RUN: ONE agent conversation for one or more items, kept in
+  `frame.sqlite` (`adopt_runs`, `server/agents/adoptRuns.ts`; rules and words in
+  `src/shared/adoptRuns.ts`). `inbox.adoptWith` on any item opens every item waiting in that
+  project, newest first (`batchOf`): one is `AdoptDialog.tsx`, several `AdoptManyDialog.tsx`
+  (confirm per item or all as proposed, take one out, a space of the person's own). An item a
+  live run holds opens that run; never a second conversation for it. The Inbox module draws the
+  items waiting as one row with one Adopt… (`adoptable`, generic: no tracker named there).
+- The dialog and the cards (`AdoptCard.tsx`, bottom-right, stacked) are drawn from the run record
+  alone (`GET /host/inbox/runs`, re-read on news): closing, a reload or a restart loses nothing.
+  What a card says and offers is `cardOf`, one table-tested function. "Needs you" is derived when
+  read (`adoptionAsks`: the agent module's open `attention` item for that conversation), never
+  stored; its sound is the Inbox's own for that item, never a second one.
+- Close only closes. Cancel adoption (dialog) and Stop (card) end the run at once: nothing more of
+  it is adopted, the conversation is told in a message as the host (`AdoptionDeps.tell`, the
+  messages store), and since `agent.tasks` offers no stop it is left and that is said
+  (`STOPPED_SAID`). `propose` IGNORES a proposal for an item whose last run was stopped or took it out.
+- `run-start`, `run-out`, `run-stop`, `run-undo` and `adopt` need `pressed: true` (the page's word
+  that the person's press made it); every run route is in `ADOPT_ROUTES`, so `PAGE_ONLY`. No MCP
+  tool adopts, stops or takes out.
 
 ## A kehikko from another project
 
