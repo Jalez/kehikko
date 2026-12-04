@@ -17,7 +17,8 @@ import {
   type TasksReportParams,
 } from 'kehikot-module-protocol'
 
-import { AdoptTasks } from './adoptTasks.ts'
+import { AdoptRuns, type RunRecord } from './adoptRuns.ts'
+import { AdoptTasks, STARTING_MOST_MS } from './adoptTasks.ts'
 import { callModule, type AcceptedTasks } from './agentSession.ts'
 import {
   adoptPrompt,
@@ -36,8 +37,21 @@ import {
   type RowForAdoption,
   type Suggestion,
 } from '../../src/shared/adoption.ts'
+import {
+  PROPOSE_SAID,
+  RUNS_SHOWN,
+  STOPPED_SAID,
+  adoptManyPrompt,
+  allSettled,
+  cardShown,
+  outMessage,
+  runLive,
+  stopMessage,
+  type AdoptRunView,
+} from '../../src/shared/adoptRuns.ts'
 import { spaceTree } from '../projects/spaces.ts'
-import { isHostQuestion } from '../../src/shared/hostIds.ts'
+import { isHostEntry, isHostQuestion } from '../../src/shared/hostIds.ts'
+import { needsPerson, type Entry } from '../../src/shared/inbox.ts'
 import { TRACKER_NOTICES_MODULE, type Seen } from '../../src/shared/trackerNotices.ts'
 
 /**
@@ -77,8 +91,17 @@ import { TRACKER_NOTICES_MODULE, type Seen } from '../../src/shared/trackerNotic
  * ## Kept
  *
  * In `frame.sqlite`, per project: the last adopt or untrack of each item (`inbox_adoptions`), what it
- * said and what it brought along, so the item can say it and Undo can take it back. Proposals and the
- * agents' tasks are in memory.
+ * said and what it brought along, so the item can say it and Undo can take it back; and every adoption
+ * run (`adopt_runs`, `adoptRuns.ts`): ONE agent conversation for one or more items, what it proposed for
+ * each, what the person adopted or took out, and whether they stopped it. The dialog and the card that
+ * stays while it works are drawn from that record, so a reload or a restart loses nothing. What a module
+ * says of its task while it starts is in memory (`adoptTasks.ts`), and a proposal for an item no run holds.
+ *
+ * ## Stopped means stopped
+ *
+ * `stop` ends the run at once: nothing more of it is adopted, the conversation is told to stop in a
+ * message (`tell`, the host's delivery; no provider offers a stop in `agent.tasks`, so the conversation is
+ * left and that is said), and a proposal it makes later is ignored (`propose` answers `ignored`).
  */
 
 export interface AdoptionDeps {
@@ -117,6 +140,15 @@ export interface AdoptionDeps {
   kehikkoAt?(project: number, key: string | null): { id: number; key: string; name: string } | null
   /** What an agent's task came to, or its proposal: no item changed, and every page reads again. */
   news?(project: number): void
+  /**
+   * What a conversation asks of the person now: the label of the Inbox's open `attention` item its agent
+   * module reported for it (by any of the ids it goes by), or null. Read each time, never stored.
+   */
+  asking?(project: number, module: string, sessions: readonly string[]): string | null
+  /** A message in one conversation, as the host (the existing delivery between sessions); why not, in words. */
+  tell?(project: number, to: { module: string; session: string }, body: string): { ok: true } | { ok: false; why: string }
+  /** A project's name, for the card of an adoption in another project. */
+  projectName?(project: number): string | null
   /** An epic named one of the project's refs, or stopped: notices again, pages told. */
   changed(project: number): void
   fetch?: typeof fetch
@@ -196,20 +228,28 @@ export const ADOPTION_SAYS = {
   inEpic: 'A space names it already.',
   noAgent: 'No agent module on this kehikko can find where it belongs. Add one to let it find the right space, or choose a space yourself.',
   nothingToUndo: 'There is nothing to undo for that item.',
+  notInRun: 'That item is not waiting in that adoption any more.',
+  notGoing: 'That adoption is not going on any more.',
+  notEnded: 'That adoption is still going on: stop it, or leave it to work.',
 } as const
 
 export class Adoption {
   readonly #proposals = new Map<string, Proposal>()
   readonly #scans = new Map<string, Scan>()
   readonly #tasks: AdoptTasks
+  readonly #runs: AdoptRuns
   constructor(private readonly deps: AdoptionDeps) {
+    this.#runs = new AdoptRuns(deps.db, () => this.#now())
     this.#tasks = new AdoptTasks({
       providers: deps.providers,
       originOf: deps.originOf,
       ...(deps.accepted ? { accepted: deps.accepted } : {}),
       ...(deps.fetch ? { fetch: deps.fetch } : {}),
       ...(deps.wake ? { wake: deps.wake } : {}),
-      changed: (project) => this.#news(project),
+      changed: (project) => {
+        for (const run of this.#runs.live(project)) this.#sync(run)
+        this.#news(project)
+      },
     })
     deps.db.exec(`
       create table if not exists inbox_adoptions (
@@ -276,9 +316,15 @@ export class Adoption {
 
   /** The line of each item an agent has, or has proposed a space for. */
   #working(project: number): Map<string, string> {
-    const tasks = new Map(this.#tasks.of(project).map((one) => [one.item, one.task]))
+    /* A run's task is kept under the run, never an item (`runKey`): its items are said from the run below. */
+    const tasks = new Map(this.#tasks.of(project).filter((one) => !one.item.startsWith('run:')).map((one) => [one.item, one.task]))
+    for (const run of this.#runs.live(project).map((one) => this.#sync(one))) {
+      if (!runLive(run.phase)) continue
+      for (const item of run.items) if (item.state === 'waiting' || item.state === 'proposed') tasks.set(item.id, this.#taskOf(run))
+    }
     const prefix = `${project}|`
-    const proposed = [...this.#proposals].filter(([key]) => key.startsWith(prefix)).map(([key, one]) => [key.slice(prefix.length), one] as const)
+    const proposed: (readonly [string, { epic: string; parts: string[] }])[] = [...this.#proposals].filter(([key]) => key.startsWith(prefix)).map(([key, one]) => [key.slice(prefix.length), one] as const)
+    for (const run of this.#runs.live(project)) for (const item of run.items) if (item.state === 'proposed' && item.proposal) proposed.push([item.id, item.proposal])
     const root = proposed.length ? this.deps.pathOf(project) : null
     const epics = root ? this.deps.epics(root) : []
     const titles = new Map(proposed.map(([id, one]) => [id, placeSaid({ epic: one.epic, parts: one.parts, kehikko: null }, (slug) => epics.find((each) => each.epic === slug)?.title ?? null)]))
@@ -435,7 +481,8 @@ export class Adoption {
     const at = this.#at(project, kehikko)
     const picked = this.taskAgent(project, root, at?.key ?? kehikko)
     const agent = picked?.agent ?? null
-    const proposal = this.#proposals.get(`${project}|${id}`) ?? null
+    const run = this.#held(project, id)
+    const proposal = (run ? run.items.find((one) => one.id === id)?.proposal : null) ?? this.#proposals.get(`${project}|${id}`) ?? null
     return {
       outcome: 'ok',
       why: '',
@@ -458,7 +505,8 @@ export class Adoption {
       ...(picked && !agent ? { taskAgents: picked.choose.slice(0, 16).map((one) => ({ module: one.module, name: one.name.slice(0, LIMITS.TITLE) })) } : {}),
       ...(picked?.update.length ? { agentsToUpdate: picked.update.slice(0, 16).map((one) => ({ module: one.module, name: one.name.slice(0, LIMITS.TITLE) })) } : {}),
       proposal: proposal ? { epic: proposal.epic, parts: proposal.parts, conversations: proposal.conversations, why: proposal.why } : null,
-      task: this.#tasks.get(project, id),
+      task: run ? this.#taskOf(run) : (this.#failed(project, id) ?? this.#tasks.get(project, id)),
+      run: run?.id ?? null,
       at,
       ...(picked && !picked.placed ? { placed: false } : {}),
     }
@@ -537,6 +585,7 @@ export class Adoption {
     const partNames = parts.map((part) => target.parts.find((one) => one.id === part)?.name ?? part)
     const said = adoptedSaid(target.title, partNames, brought.filter((one) => one.title !== ''))
     this.#keep(project, id, { kind: 'adopt', ref: seen.ref, epic, parts: [...parts], brought, said, undone: false })
+    this.#settle(project, id, 'adopted', said, partNames.length ? `${target.title} › ${partNames.join(', ')}` : target.title)
     this.#over(project, id)
     this.deps.changed(project)
     return {
@@ -602,16 +651,52 @@ export class Adoption {
       }
     }
     this.#keep(project, id, { ...record, undone: true, said: '' })
+    /* The run that adopted it no longer says so: its card says what stays adopted. */
+    const run = record.kind === 'adopt' ? this.#runs.latest(project, id) : null
+    const was = run?.items.find((one) => one.id === id && one.state === 'adopted')
+    if (run && was) {
+      Object.assign(was, { state: 'out', said: '', into: undefined })
+      this.#runs.save(run)
+    }
     this.deps.changed(project)
     return { outcome: 'done', changed, why: '' }
   }
 
   /* ---- an agent's proposal, and the task that makes one ---- */
 
-  /** The item a ref names in a project's notices: what `propose_adoption` is about. */
-  propose(project: number, id: string, proposal: Omit<Proposal, 'at'>): void {
+  /**
+   * The item a ref names in a project's notices: what `propose_adoption` is about. Kept on the live run
+   * that holds the item; IGNORED when the run it was last in was stopped or took it out (a late proposal
+   * from a stopped adoption adopts nothing and shows nothing). An item no run ever held keeps the proposal
+   * as before, for the dialog to show.
+   */
+  propose(
+    project: number,
+    id: string,
+    proposal: Omit<Proposal, 'at'>,
+    /** The calling conversation, as the host resolved it from its place token; null when it cannot tell. */
+    from: { module: string; conversation: string } | null = null,
+  ): { outcome: 'kept' } | { outcome: 'ignored'; why: string } {
+    const run = this.#held(project, id)
+    if (run) {
+      /* Only the conversation this run started proposes for it: an old one (stopped, then adopted again) or any other is refused. */
+      if (!runsConversation(run, from)) return { outcome: 'ignored', why: PROPOSE_SAID.other(run.items.find((one) => one.id === id)!.ref, run.agent.name) }
+      const item = run.items.find((one) => one.id === id)!
+      item.proposal = { epic: proposal.epic, parts: [...proposal.parts], conversations: [...proposal.conversations], why: proposal.why }
+      item.state = 'proposed'
+      this.#runs.save(run)
+      this.#news(project)
+      return { outcome: 'kept' }
+    }
+    const last = this.#runs.latest(project, id)
+    if (last) {
+      const item = last.items.find((one) => one.id === id)!
+      if (last.phase === 'stopped' || last.phase === 'failed') return { outcome: 'ignored', why: PROPOSE_SAID.stopped(item.ref) }
+      if (item.state === 'out') return { outcome: 'ignored', why: PROPOSE_SAID.out(item.ref) }
+    }
     this.#proposals.set(`${project}|${id}`, { ...proposal, at: this.#now() })
     this.#news(project)
+    return { outcome: 'kept' }
   }
 
   /** The proposal for an item, when an agent made one. */
@@ -628,37 +713,264 @@ export class Adoption {
    * Start an agent on one item: a NEW session in the agent module the person chose (`agent`), or else
    * the kehikko's (`taskAgent`), with a short prompt naming the item and the tools to place it with
    * (`adoptPrompt`), filed at the place the person stands in (`from`) on that kehikko — where its
-   * container lists it. One already on it is answered as it is. Every failure is in words.
+   * container lists it. One already on it is answered as it is. Every failure is in words. A run of
+   * one item (`startRun`).
    */
   async startTask(project: number, module: string, id: string, kehikko: string | null = null, agent: string | null = null, from: StandingAt = NOWHERE): Promise<AdoptTask> {
-    const failed = (why: string): AdoptTask => ({ module: agent ?? '', name: '', phase: 'failed', view: null, why, where: null })
+    if (!this.deps.pathOf(project)) return { module: agent ?? '', name: '', phase: 'failed', view: null, why: ADOPTION_SAYS.noProject, where: null }
+    if (!this.#item(project, module, id)) return { module: agent ?? '', name: '', phase: 'failed', view: null, why: ADOPTION_SAYS.noItem, where: null }
+    return (await this.startRun(project, [id], kehikko, agent, from)).task
+  }
+
+  /**
+   * Start ONE agent conversation for several items (or one): the items the host wrote and no live run
+   * holds, in the order given (newest first, as the Inbox lists them). The prompt names each
+   * (`adoptManyPrompt`; one item's is `adoptPrompt`, as before), and the run is kept (`adoptRuns.ts`).
+   * When every item named is held by a live run already, that run is answered: nothing is started twice.
+   */
+  async startRun(project: number, ids: readonly string[], kehikko: string | null = null, agent: string | null = null, from: StandingAt = NOWHERE): Promise<{ task: AdoptTask; run: AdoptRunView | null }> {
+    const failed = (why: string) => ({ task: { module: agent ?? '', name: '', phase: 'failed' as const, view: null, why, where: null }, run: null })
     const root = this.deps.pathOf(project)
     if (!root) return failed(ADOPTION_SAYS.noProject)
-    const seen = this.#item(project, module, id)
-    if (!seen) return failed(ADOPTION_SAYS.noItem)
+    const items = [...new Set(ids)].slice(0, RUN_MOST).flatMap((id) => {
+      const seen = this.#item(project, TRACKER_NOTICES_MODULE, id)
+      return seen && !seen.epic ? [{ id, seen }] : []
+    })
+    if (!items.length) return failed(ADOPTION_SAYS.noItem)
+    const free = items.filter((one) => !this.#held(project, one.id))
+    if (!free.length) {
+      const run = this.#held(project, items[0]!.id)!
+      return { task: this.#taskOf(run), run: this.#view(run) }
+    }
     const at = this.#at(project, kehikko)
     const key = at?.key ?? kehikko
     const picked = this.taskAgent(project, root, key)
     const offered = [...(picked?.choose ?? []), ...(picked?.agent ? [picked.agent] : [])]
     const chosen = agent ? (offered.find((one) => one.module === agent) ?? { module: agent, name: agent }) : (picked?.agent ?? null)
     if (!chosen) return failed(ADOPTION_SAYS.noAgent)
-    const prompt = adoptPrompt({
-      project: root,
-      kehikko: key,
-      item: { ref: seen.ref, title: seen.title.slice(0, LIMITS.TITLE), url: seen.link?.url ?? '', repo: seen.link?.repo ?? '', host: seen.link?.host ?? '' },
-    })
-    return this.#tasks.start({
+    const said = (seen: Seen) => ({ ref: seen.ref, title: seen.title.slice(0, LIMITS.TITLE), url: seen.link?.url ?? '', repo: seen.link?.repo ?? '', host: seen.link?.host ?? '' })
+    const prompt =
+      free.length === 1
+        ? adoptPrompt({ project: root, kehikko: key, item: said(free[0]!.seen) })
+        : adoptManyPrompt({ project: root, kehikko: key, items: free.map((one) => said(one.seen)) })
+    const run = this.#runs.create({
       project,
-      item: id,
+      kehikko: key,
+      where: at?.name ?? null,
+      agent: { module: chosen.module, name: chosen.name },
+      session: null,
+      conversation: null,
+      phase: 'starting',
+      why: '',
+      view: null,
+      items: free.map(({ id, seen }) => ({ id, ref: seen.ref, title: seen.title.slice(0, LIMITS.TITLE), state: 'waiting' as const, proposal: null, said: '' })),
+    })
+    this.#news(project)
+    const task = await this.#tasks.start({
+      project,
+      item: runKey(run.id),
       root,
       agent: chosen,
       prompt,
-      title: `Place ${seen.ref} in a space`,
+      title: free.length === 1 ? `Place ${free[0]!.seen.ref} in a space` : `Place ${free.length} tracker items in spaces`,
       place: key ? placeFrom(from, key) : null,
       where: at?.name ?? null,
     })
+    const now = this.#sync(this.#runs.get(run.id) ?? run)
+    return { task, run: this.#view(now) }
+  }
+
+  /* ---- the runs: one conversation, several items ---- */
+
+  /** The live run that holds an item still to be decided, as it stands now. */
+  #held(project: number, item: string): RunRecord | null {
+    const run = this.#runs.holding(project, item)
+    if (!run) return null
+    const now = this.#sync(run)
+    return runLive(now.phase) ? now : null
+  }
+
+  /** A run brought level with what its module said of the task: starting, working, failed. */
+  #sync(run: RunRecord): RunRecord {
+    if (!runLive(run.phase)) return run
+    const task = this.#tasks.get(run.project, runKey(run.id))
+    const ids = this.#tasks.sessionOf(run.project, runKey(run.id))
+    const next: RunRecord = { ...run }
+    if (task) {
+      next.phase = task.phase === 'failed' ? 'failed' : task.phase === 'started' ? 'working' : 'starting'
+      next.view = task.view ?? run.view
+      next.why = task.phase === 'failed' ? task.why : run.why
+      if (task.name) next.agent = { ...run.agent, name: task.name }
+      if (ids?.session) next.session = ids.session
+      if (ids?.conversation) next.conversation = ids.conversation
+    } else if (run.phase === 'starting' && this.#now() - run.at > STARTING_MOST_MS) {
+      /* Started by a host that is gone, and never said to have started: it may be tried again. */
+      next.phase = 'failed'
+      next.why = `${run.agent.name} has not said whether it started. Look in its container, or try again.`
+    }
+    if (next.phase === 'failed') next.ended = this.#now()
+    const changed = next.phase !== run.phase || next.view !== run.view || next.session !== run.session || next.conversation !== run.conversation || next.agent.name !== run.agent.name
+    if (changed) this.#runs.save(next)
+    return changed ? next : run
+  }
+
+  /**
+   * The item's last run, when it failed and its card still shows: the dialog says why, with another try
+   * and the picker, as it did when the task was held in memory alone.
+   */
+  #failed(project: number, item: string): AdoptTask | null {
+    const last = this.#runs.latest(project, item)
+    const now = last ? this.#sync(last) : null
+    return now?.phase === 'failed' && cardShown(now, this.#now()) ? this.#taskOf(now) : null
+  }
+
+  /** A run's conversation as the single-item dialog follows it (`AdoptTask`). */
+  #taskOf(run: RunRecord): AdoptTask {
+    const phase = run.phase === 'working' ? 'started' : run.phase === 'starting' ? 'starting' : 'failed'
+    /* The conversation's own id once reported, else what `start` answered: what its Inbox items name, for the landing. */
+    const session = run.conversation ?? run.session
+    return { module: run.agent.module, name: run.agent.name, phase, view: run.view, why: run.why, where: run.where, ...(session ? { session } : {}) }
+  }
+
+  /** What the page is told of a run: the record, the spaces in words, and what it asks of the person now. */
+  #view(run: RunRecord): AdoptRunView {
+    const root = this.deps.pathOf(run.project)
+    const epics = root ? this.deps.epics(root) : []
+    const words = (epic: string, parts: readonly string[]) => {
+      const target = epics.find((one) => one.epic === epic)
+      if (!target) return { said: epic, real: false }
+      const names = parts.map((part) => target.parts.find((one) => one.id === part)?.name ?? part)
+      return { said: names.length ? `${target.title} › ${names.join(', ')}` : target.title, real: true }
+    }
+    const sessions = [run.session, run.conversation].filter((one): one is string => Boolean(one))
+    return {
+      id: run.id,
+      project: run.project,
+      projectName: this.deps.projectName?.(run.project) ?? '',
+      agent: run.agent,
+      phase: run.phase,
+      why: run.why,
+      view: run.view,
+      where: run.where,
+      kehikko: run.kehikko,
+      items: run.items.map((one) => ({
+        id: one.id,
+        ref: one.ref,
+        title: one.title,
+        state: one.state,
+        proposal: one.proposal ? { ...one.proposal, ...words(one.proposal.epic, one.proposal.parts) } : null,
+        said: one.said,
+        ...(one.into ? { into: one.into } : {}),
+      })),
+      needs: runLive(run.phase) && sessions.length ? (this.deps.asking?.(run.project, run.agent.module, sessions) ?? null) : null,
+      sessions,
+      at: run.at,
+      ended: run.ended,
+    }
+  }
+
+  /** The runs whose card shows now, in every project, newest first (`GET /host/adoptions`). */
+  runs(): AdoptRunView[] {
+    const now = this.#now()
+    return this.#runs
+      .recent(RUNS_SHOWN)
+      .map((run) => this.#sync(run))
+      .filter((run) => cardShown(run, now))
+      .map((run) => this.#view(run))
+  }
+
+  /** One run of a project, as the page is told it; null for none of that project's. */
+  run(project: number, id: number): AdoptRunView | null {
+    const run = this.#runs.get(id)
+    return run && run.project === project ? this.#view(this.#sync(run)) : null
+  }
+
+  /** An item of a live run is decided: adopted (with its space in words) or taken out. Every item decided ends the run. */
+  #settle(project: number, item: string, state: 'adopted' | 'out', said: string, into?: string): RunRecord | null {
+    const run = this.#held(project, item)
+    if (!run) return null
+    const one = run.items.find((each) => each.id === item)!
+    Object.assign(one, { state, said, ...(into ? { into } : {}) })
+    if (allSettled(run.items)) {
+      run.phase = 'done'
+      run.ended = this.#now()
+      this.#tasks.forget(project, runKey(run.id))
+    }
+    this.#runs.save(run)
+    return run
+  }
+
+  /** "Take it out": the item leaves the run, and the conversation is told to propose nothing for it. */
+  takeOut(project: number, id: number, item: string): { outcome: 'done' | 'declined'; why: string } {
+    const found = this.#runs.get(id)
+    const live = found && found.project === project ? this.#held(project, item) : null
+    if (!live || live.id !== id) return { outcome: 'declined', why: ADOPTION_SAYS.notInRun }
+    const ref = live.items.find((one) => one.id === item)!.ref
+    this.#proposals.delete(`${project}|${item}`)
+    const settled = this.#settle(project, item, 'out', '')
+    if (settled && runLive(settled.phase)) this.#tell(settled, outMessage(ref))
+    this.#news(project)
+    return { outcome: 'done', why: '' }
+  }
+
+  /**
+   * Stop: the run ends at once and nothing more of it is adopted; its conversation is told to stop in a
+   * message (`tell`). No agent module offers a stop in `agent.tasks`, so the conversation is left, and
+   * the run says so in words. A proposal it makes after this is ignored (`propose`).
+   */
+  stop(project: number, id: number): { outcome: 'stopped' | 'declined'; why: string; run: AdoptRunView | null } {
+    const found = this.#runs.get(id)
+    const run = found && found.project === project ? this.#sync(found) : null
+    if (!run || !runLive(run.phase)) return { outcome: 'declined', why: ADOPTION_SAYS.notGoing, run: null }
+    this.#tasks.forget(project, runKey(run.id))
+    const refs = run.items.filter((one) => one.state === 'waiting' || one.state === 'proposed').map((one) => one.ref)
+    const told = run.session || run.conversation ? this.#tell(run, stopMessage(refs)) : null
+    const why = told === null ? STOPPED_SAID.none : told.ok ? STOPPED_SAID.told(run.agent.name) : STOPPED_SAID.untold(run.agent.name, told.why)
+    const stopped: RunRecord = { ...run, phase: 'stopped', why, ended: this.#now() }
+    this.#runs.save(stopped)
+    for (const one of run.items) this.#proposals.delete(`${project}|${one.id}`)
+    this.#news(project)
+    return { outcome: 'stopped', why: '', run: this.#view(stopped) }
+  }
+
+  /** The person closed an ended run's card. A live one is not closed: it is stopped, or left to work. */
+  dismiss(project: number, id: number): { outcome: 'done' | 'declined'; why: string } {
+    const found = this.#runs.get(id)
+    const run = found && found.project === project ? this.#sync(found) : null
+    if (!run || runLive(run.phase)) return { outcome: 'declined', why: ADOPTION_SAYS.notEnded }
+    this.#runs.save({ ...run, dismissed: true })
+    this.#news(project)
+    return { outcome: 'done', why: '' }
+  }
+
+  /** The card's Undo: every item the run adopted is taken back (`undo`). */
+  async undoRun(project: number, id: number): Promise<{ outcome: 'done' | 'declined'; changed: number; why: string }> {
+    const run = this.#runs.get(id)
+    const adopted = run && run.project === project ? run.items.filter((each) => each.state === 'adopted') : []
+    if (!adopted.length) return { outcome: 'declined', changed: 0, why: ADOPTION_SAYS.nothingToUndo }
+    let changed = 0
+    for (const one of adopted) changed += (await this.undo(project, TRACKER_NOTICES_MODULE, one.id)).changed
+    return { outcome: 'done', changed, why: '' }
+  }
+
+  /** A message in the run's conversation, as the host. */
+  #tell(run: RunRecord, body: string): { ok: true } | { ok: false; why: string } {
+    const session = run.conversation ?? run.session
+    if (!session) return { ok: false, why: 'its conversation has no id yet' }
+    return this.deps.tell?.(run.project, { module: run.agent.module, session }, body) ?? { ok: false, why: 'this host delivers no messages' }
   }
 }
+
+/** Whether a caller is the conversation a run started: its module, by any id the module gave it. */
+function runsConversation(run: RunRecord, from: { module: string; conversation: string } | null): boolean {
+  return from !== null && from.module === run.agent.module && (from.conversation === run.session || from.conversation === run.conversation)
+}
+
+/** How many items one run takes at most. */
+const RUN_MOST = 50
+
+/** What a run's task is kept under in `AdoptTasks`: never an item's id. */
+const runKey = (id: number): string => `run:${id}`
 
 /**
  * The kehikko an item of `project` is adopted on: the one named, when it is that project's; with none
@@ -673,6 +985,20 @@ export function kehikkoOf(
   const own = canvases.filter((one) => one.project === project)
   const found = key === null ? own[0] : own.find((one) => one.key === key)
   return found?.key ? { id: found.id, key: found.key, name: found.name } : null
+}
+
+/**
+ * What an adoption's conversation asks of the person now (`AdoptionDeps.asking`): of the Inbox's open
+ * entries, one its own agent module reported about that conversation (`session`, by any id it goes by)
+ * that needs the person — a question, a permission, a failure — newest first: its question, else its
+ * label. Derived each time it is read; nothing of it is stored on the run.
+ */
+export function adoptionAsks(open: readonly Entry[], module: string, sessions: readonly string[]): string | null {
+  const asking = open
+    .filter((entry) => entry.module === module && entry.session !== undefined && sessions.includes(entry.session) && !isHostEntry(entry) && needsPerson(entry))
+    .sort((a, b) => b.entered - a.entered)[0]
+  if (!asking) return null
+  return (asking.question?.text || asking.label).slice(0, LIMITS.ACTIVITY_LABEL)
 }
 
 /** Where the person stands, on a kehikko, as a conversation started there is filed. */

@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
  */
 
 const inChild = process.env.ADOPT_DIALOG_DOM === '1'
-const TESTS = 14
+const TESTS = 15
 
 if (!inChild) {
   test('the adoption dialog, rendered in a process of its own', () => {
@@ -71,12 +71,13 @@ function host(answers: () => Record<string, unknown>, task: { result?: unknown; 
     const at = new URL(url, 'http://127.0.0.1')
     seen.push({ path: at.pathname, query: at.search, body: init?.body ? JSON.parse(String(init.body)) : null })
     if (at.pathname === '/host/inbox/adoption') return Response.json({ ok: true, adoption: answers() })
-    if (at.pathname === '/host/inbox/task') {
+    if (at.pathname === '/host/inbox/run-start') {
       if (task.fail) throw new TypeError('Load failed')
       if (task.status) return Response.json(task.body ?? null, { status: task.status })
       /* One call: the session, or why not. */
-      return Response.json({ ok: true, result: task.result ?? STARTED })
+      return Response.json({ ok: true, result: { task: task.result ?? STARTED, run: null } })
     }
+    if (at.pathname === '/host/inbox/run-stop') return Response.json({ ok: true, result: { outcome: 'stopped', why: '' } })
     if (at.pathname === '/host/inbox/adopt') return Response.json({ ok: true, result: { outcome: 'adopted', said: 'Added to Auth', brought: [], why: '' } })
     return Response.json({ ok: false }, { status: 404 })
   }) as unknown as typeof fetch
@@ -117,10 +118,10 @@ test('the kehikko’s primary agent is started in one call, where the person sta
   )
   await settle()
   expect(seen[0]!.query).toContain('kehikko=k1')
-  const tasks = seen.filter((one) => one.path === '/host/inbox/task')
+  const tasks = seen.filter((one) => one.path === '/host/inbox/run-start')
   expect(tasks).toHaveLength(1)
-  expect(tasks[0]!.body).toMatchObject({ project: 1, module: 'kehikko.tracker', id: 'x', kehikko: 'k1', agent: 'kehikot.b', from: { epic: 'auth', parts: ['login'] } })
-  expect(seen.map((one) => one.path)).toEqual(['/host/inbox/adoption', '/host/inbox/task'])
+  expect(tasks[0]!.body).toMatchObject({ project: 1, items: ['x'], kehikko: 'k1', agent: 'kehikot.b', from: { epic: 'auth', parts: ['login'] }, pressed: true })
+  expect(seen.map((one) => one.path)).toEqual(['/host/inbox/adoption', '/host/inbox/run-start'])
   /* Accepted at once (protocol 2.99.0), and the dialog is still there: it once closed here. */
   expect(closed).toEqual([])
   expect(document.querySelector('[data-adopt-task="starting"]')!.textContent).toContain('Starting B…')
@@ -173,7 +174,7 @@ test('the host’s news is read again: started, with where it is kept and its ow
   await act(async () => document.querySelector<HTMLButtonElement>('[data-adopt-confirm="proposal"]')!.click())
   await settle()
   expect(closed).toEqual(['Added to Auth'])
-  expect(seen.filter((one) => one.path === '/host/inbox/task')).toHaveLength(1)
+  expect(seen.filter((one) => one.path === '/host/inbox/run-start')).toHaveLength(1)
 })
 
 test('the agent’s view is greeted as a protocol conversation, and lands in the dialog on the question its session asks', async () => {
@@ -221,7 +222,7 @@ test('opened again while the agent works, or after it proposed: nothing is start
   const seen = host(() => adoption({ agent: { module: 'kehikot.b', name: 'B' }, at: AT, task: STARTED }))
   await render(<Adopt.AdoptDialog project={1} item={ITEM_KEY} kehikko="k1" onClose={() => {}} />)
   await settle()
-  expect(seen.some((one) => one.path === '/host/inbox/task')).toBe(false)
+  expect(seen.some((one) => one.path === '/host/inbox/run-start')).toBe(false)
   expect(document.querySelector('[data-adopt-task="started"]')).not.toBeNull()
   act(() => unmount?.())
   document.body.innerHTML = ''
@@ -229,9 +230,24 @@ test('opened again while the agent works, or after it proposed: nothing is start
   const again = host(() => adoption({ taskAgents: [{ module: 'kehikot.a', name: 'A' }, { module: 'kehikot.b', name: 'B' }], proposal: { epic: 'auth', parts: [], conversations: [], why: 'Same repository.' } }))
   await render(<Adopt.AdoptDialog project={1} item={ITEM_KEY} kehikko="k1" onClose={() => {}} />)
   await settle()
-  expect(again.some((one) => one.path === '/host/inbox/task')).toBe(false)
+  expect(again.some((one) => one.path === '/host/inbox/run-start')).toBe(false)
   expect(document.querySelector('[data-adopt-choose]')).toBeNull()
   expect(document.querySelector('[data-adopt-confirm="proposal"]')!.textContent).toBe('Adopt into Auth')
+})
+
+test('Close only closes; Cancel adoption stops the run that holds the item, and closes', async () => {
+  if (!inChild) return
+  const seen = host(() => adoption({ agent: { module: 'kehikot.b', name: 'B' }, at: AT, task: STARTED, run: 5 }))
+  const closed: (string | null)[] = []
+  await render(<Adopt.AdoptDialog project={1} item={ITEM_KEY} kehikko="k1" onClose={(said) => closed.push(said)} />)
+  await settle()
+  expect(button('Cancel adoption')).toBeDefined()
+  await act(async () => button('Close')!.click())
+  expect(seen.some((one) => one.path === '/host/inbox/run-stop')).toBe(false)
+  await act(async () => button('Cancel adoption')!.click())
+  await settle()
+  expect(seen.find((one) => one.path === '/host/inbox/run-stop')!.body).toEqual({ project: 1, run: 5, pressed: true })
+  expect(closed).toEqual([null, null])
 })
 
 test('while the agent works the person may choose a space themselves, and go back to it', async () => {
@@ -283,14 +299,14 @@ test('several agents and none primary: the cubes, made primary unless the person
     expect([...ask.querySelectorAll('[data-agent-cube]')].map((one) => one.getAttribute('data-agent-cube'))).toEqual(['kehikot.a', 'kehikot.b'])
     expect(ask.querySelector('[data-agent-becomes]')!.textContent).toContain('Make it this kehikko’s primary agent')
     /* Nothing is started, and the picker waits, until the person chooses. */
-    expect(seen.some((one) => one.path === '/host/inbox/task')).toBe(false)
+    expect(seen.some((one) => one.path === '/host/inbox/run-start')).toBe(false)
     expect(document.querySelector('[data-adopt-picker]')).toBeNull()
     await act(async () => ask.querySelector<HTMLButtonElement>('[data-agent-cube="kehikot.b"]')!.click())
     if (!keep) await act(async () => document.querySelector<HTMLButtonElement>('#adopt-primary')!.click())
     await act(async () => document.querySelector<HTMLButtonElement>('[data-adopt-confirm="agent"]')!.click())
     await settle()
     expect(document.querySelector('[data-adopt-choose]')).toBeNull()
-    const tasks = seen.filter((one) => one.path === '/host/inbox/task')
+    const tasks = seen.filter((one) => one.path === '/host/inbox/run-start')
     expect(tasks).toHaveLength(1)
     expect(tasks[0]!.body).toMatchObject({ agent: 'kehikot.b' })
     act(() => unmount?.())
@@ -316,7 +332,7 @@ test('no agent module that can: the picker alone; and “choose myself” from t
   await render(<Adopt.AdoptDialog project={1} item={{ module: 'kehikko.tracker', id: 'x' }} kehikko="k1" onClose={() => {}} />)
   expect(document.querySelector('[data-adopt-picker]')).not.toBeNull()
   expect(document.querySelector('[data-adopt-choose]')).toBeNull()
-  expect(seen.some((one) => one.path === '/host/inbox/task')).toBe(false)
+  expect(seen.some((one) => one.path === '/host/inbox/run-start')).toBe(false)
   act(() => unmount?.())
   document.body.innerHTML = ''
   host(() => adoption({ taskAgents: [{ module: 'kehikot.a', name: 'A' }, { module: 'kehikot.b', name: 'B' }] }))
@@ -338,19 +354,19 @@ test('the agent did not start: why, in its words, and the picker; never “did n
   /* And another try, on the person's press. */
   await act(async () => button('Try again')!.click())
   await settle()
-  expect(seen.filter((one) => one.path === '/host/inbox/task')).toHaveLength(2)
+  expect(seen.filter((one) => one.path === '/host/inbox/run-start')).toHaveLength(2)
 })
 
 test('the host failed: its reason, not “HTTP 500”', async () => {
   if (!inChild) return
   host(() => adoption({ agent: { module: 'kehikot.b', name: 'B' } }), {
     status: 500,
-    body: { ok: false, error: 'Kehikot failed while answering POST /host/inbox/task: Body already used', why: 'Kehikot failed while answering POST /host/inbox/task: Body already used' },
+    body: { ok: false, error: 'Kehikot failed while answering POST /host/inbox/run-start: Body already used', why: 'Kehikot failed while answering POST /host/inbox/run-start: Body already used' },
   })
   await render(<Adopt.AdoptDialog project={1} item={{ module: 'kehikko.tracker', id: 'x' }} kehikko="k1" onClose={() => {}} />)
   await act(async () => new Promise((done) => setTimeout(done, 40)))
   const said = document.querySelector('[data-adopt-task="failed"]')!.textContent!
-  expect(said).toBe('Kehikot failed while answering POST /host/inbox/task: Body already used. Nothing was changed.')
+  expect(said).toBe('Kehikot failed while answering POST /host/inbox/run-start: Body already used. Nothing was changed.')
   expect(said).not.toContain('HTTP 500')
 })
 
@@ -398,10 +414,11 @@ test('an item of another project: neither the open kehikko nor the space open he
         onPlacements={() => {}}
         onShown={() => {}}
         onClose={() => {}}
+        onOpenRun={() => {}}
       />,
     )
     await settle()
-    const asked = seen.find((one) => one.path === '/host/inbox/task')!.body
+    const asked = seen.find((one) => one.path === '/host/inbox/run-start')!.body
     const shows = document.querySelector('[data-adopt-show]') !== null
     act(() => unmount?.())
     document.body.innerHTML = ''

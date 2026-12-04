@@ -16,7 +16,9 @@ import { reportSaid, startAgentSession, type AgentSessionDeps } from './agentSes
  * `started` — with the module's page for the conversation — or `failed` when the module reports
  * (`reported`, from `tasks.report`). Every change is told to the pages (`changed`).
  *
- * In memory: a conversation outlives the host, and what is lost with it is only the dialog's line.
+ * In memory: a conversation outlives the host. An adoption run keeps its task here under `run:<id>`
+ * (`adoption.ts`), and what survives a restart — the agent, the conversation's ids, its page, what it
+ * proposed — is the run's record (`adoptRuns.ts`), brought level with what is held here as it is read.
  */
 export interface AdoptTasksDeps extends AgentSessionDeps {
   /** Bring a module up that is not running; why not, in words, when it cannot be. Absent: it is as it is. */
@@ -51,6 +53,8 @@ interface Held {
   at: number
   /** What `start` answered: what the module reports by. Null until it has answered. */
   session: string | null
+  /** The conversation's own id, once the module reported it (`tasks.report`'s `conversation`). */
+  conversation: string | null
 }
 
 export class AdoptTasks {
@@ -82,6 +86,12 @@ export class AdoptTasks {
     return [...this.#held].filter(([key]) => key.startsWith(prefix)).map(([key, held]) => ({ item: key.slice(prefix.length), task: this.#now(held) }))
   }
 
+  /** What the module calls the task's conversation: what `start` answered, and its own id once reported. */
+  sessionOf(project: number, item: string): { session: string | null; conversation: string | null } | null {
+    const held = this.#held.get(`${project}|${item}`)
+    return held ? { session: held.session, conversation: held.conversation } : null
+  }
+
   forget(project: number, item: string): void {
     this.#held.delete(`${project}|${item}`)
   }
@@ -91,7 +101,7 @@ export class AdoptTasks {
     const key = `${ask.project}|${ask.item}`
     const was = this.#held.get(key)
     if (was && this.#now(was).phase !== 'failed') return was.task
-    const held: Held = { task: { ...ask.agent, phase: 'starting', view: null, why: '', where: ask.where }, title: ask.title, root: ask.root, at: this.#clock(), session: null }
+    const held: Held = { task: { ...ask.agent, phase: 'starting', view: null, why: '', where: ask.where }, title: ask.title, root: ask.root, at: this.#clock(), session: null, conversation: null }
     this.#held.set(key, held)
     if (this.#held.size > MOST) this.#held.delete(this.#held.keys().next().value!)
     const run = this.#run(ask, held).catch((error: unknown) => {
@@ -134,6 +144,7 @@ export class AdoptTasks {
 
   #apply(held: Held, report: TasksReportParams): void {
     const failed = reportSaid({ name: held.task.name, title: held.title }, report)
+    if (report.conversation) held.conversation = report.conversation
     held.task = failed
       ? { ...held.task, phase: 'failed', why: failed }
       : { ...held.task, phase: 'started', view: this.#view(held, report.conversation ?? report.session), session: report.conversation ?? report.session }

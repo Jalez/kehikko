@@ -69,7 +69,7 @@ export function namerFor(db: Database, project: number): Namer {
 export function activityRowsFor(inbox: Inbox, db: Database, project: number, now = Date.now()): ActivityRow[] {
   const names = namerFor(db, project)
   const open = foldNameless(inbox.open(project).filter((one) => !isDismissed(one)), folderName(projectById(db, project)?.path))
-  const s = sections(open)
+  const s = sections(open, now)
   const muted = new Set(inbox.muted())
   return [...s.needs, ...s.working, ...s.finished, ...s.seen].map((entry) => ({
     module: entry.module,
@@ -95,7 +95,9 @@ const word = (row: LogRow): string =>
   row.kind === 'closed'
     ? closedWords({ state: row.state, how: row.how, origin: row.origin })
     : row.kind === 'seen'
-      ? 'finished, seen by the person'
+      ? row.aged
+        ? 'finished, left the list after a day: the person never went to it'
+        : 'finished, seen by the person'
       : row.kind === 'cleared'
         ? clearedWords(row.act, row.by)
         : wasWords(row.state)
@@ -115,7 +117,7 @@ function logLine(row: LogRow, names: Namer, now: number, muted: ReadonlySet<stri
 /** A bounded summary of what is Earlier, for `read_canvas`: counts and the newest few lines. */
 export function earlierLines(inbox: Inbox, db: Database, project: number, take: number, now: number): string[] {
   /* A `done` the person has seen is still listed among the activity lines, marked seen. */
-  const rows = logRows(inbox.all(project), inbox.moves(project), inbox.clearedActs(project)).filter((row) => row.kind !== 'seen')
+  const rows = logRows(inbox.all(project), inbox.moves(project), inbox.clearedActs(project), now).filter((row) => row.kind !== 'seen')
   if (!rows.length) return []
   const names = namerFor(db, project)
   const lines = [
@@ -186,7 +188,8 @@ export function readInboxText(
   }
   const open = foldNameless(inbox.open(project).filter((one) => !isDismissed(one)), folderName(projectById(db, project)?.path))
   const shown = open.filter((one) => inScope(one.place, options.scope, at))
-  const s = sections(shown)
+  /* What finished more than a day ago and nobody went to is Earlier, as in the person's Inbox. */
+  const s = sections(shown, now)
   const lines: string[] = []
   lines.push(
     `inbox of project ${projectById(db, project)?.name ?? project} — read through kehikko ${canvas.id}: ${canvas.name} (${how}).`,
@@ -226,7 +229,7 @@ export function readInboxText(
   block('Working', s.working)
   block('Finished and not yet seen, newest first', s.finished)
 
-  const earlier = logRows(inbox.all(project), inbox.moves(project), inbox.clearedActs(project)).filter((row) => inScope(row.place, options.scope, at))
+  const earlier = logRows(inbox.all(project), inbox.moves(project), inbox.clearedActs(project), now).filter((row) => inScope(row.place, options.scope, at))
   lines.push('')
   if (!earlier.length) lines.push('Earlier: nothing in this scope.')
   else {

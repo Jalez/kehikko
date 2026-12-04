@@ -61,7 +61,7 @@ import { navigatesOf, type ShowingManifest } from 'kehikot-module-protocol'
 import { NO_ADDRESSES, accepted, addressOn, noteReacts, SHOWS_PAGES, type Addresses, type Offer } from '@/shared/address.ts'
 import { AddressOffer } from './canvas/AddressOffer.tsx'
 import { openExternal } from './host/releaseNotes.ts'
-import { Adopting, standingAt } from './app/Adopting.tsx'
+import { Adopting, openingRun, standingAt } from './app/Adopting.tsx'
 import { Starting } from './app/Starting.tsx'
 import { useServiceCalls } from './app/useServiceCalls.ts'
 import { kehikkoOnWire, toWireContext, type Subject } from './host/context.ts'
@@ -3002,6 +3002,7 @@ export function App() {
           focusContainer(module)
         }}
         onClose={() => setAdopting(null)}
+        onOpenRun={(run) => setAdopting(openingRun(run))}
       />
       {/* A module asks to have an agent started: the host's own question, every time. See `canvas/StartDialog.tsx`. */}
       <Starting

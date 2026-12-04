@@ -4,7 +4,7 @@ import type { ModuleContext } from 'kehikot-module-protocol'
 import { makeAsk, type CanvasControls } from '@/host/ask.ts'
 import { readableBy } from '@/host/context.ts'
 import { Conversation, type Ask, type ConversationWatcher } from '@/host/conversation.ts'
-import { speaksLanding, waitForLanding, type Captured, type GoneTo } from '@/host/goToIt.ts'
+import { waitForLanding, type Captured, type GoneTo } from '@/host/goToIt.ts'
 import type { FramedModule } from '@/host/registry.ts'
 import { answeredFor } from '@/shared/division.ts'
 
@@ -102,7 +102,7 @@ export function FramedView({ framed, src, title, context, canvas = null, ask, la
     let landing: ReturnType<typeof waitForLanding> | null = null
     const ready = () => {
       if (want && !landing) {
-        landing = waitForLanding(want.keys, (keys) => want.clear(keys), (gone) => want.done?.(gone), undefined, undefined, speaksLanding(builtWith))
+        landing = waitForLanding(want.keys, (keys) => want.clear(keys), (gone) => want.done?.(gone), undefined, undefined, builtWith)
         conversation.sendOpened(want.item, landing)
       }
       readyRef.current?.()

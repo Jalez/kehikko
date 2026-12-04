@@ -216,6 +216,18 @@ export const isDismissed = (entry: Entry): boolean => entry.dismissed === entry.
 /** Open, and not put away by the person: what still asks for them or reports on something. */
 export const isLive = (entry: Entry): boolean => isOpen(entry) && !isSeen(entry) && !isDismissed(entry)
 
+/** How long a finished thing nobody went to stays among what is going on before it leaves for Earlier on its own. */
+export const FINISHED_KEPT_MS = DAY
+/**
+ * A finished thing, open and not seen, that finished more than `FINISHED_KEPT_MS` before `now`: it is
+ * listed in Earlier as if seen. Derived on read; nothing is stored, so the module's word still holds
+ * (a `done` that enters again is fresh again) and the seen state stays the person's.
+ */
+export const finishedLongAgo = (entry: Entry, now: number): boolean =>
+  entry.state === 'done' && isLive(entry) && now - entry.entered >= FINISHED_KEPT_MS
+/** What the Inbox lists among what is going on at `now`: live, and not finished long ago. */
+export const isShown = (entry: Entry, now: number): boolean => isLive(entry) && !finishedLongAgo(entry, now)
+
 /** Whether the person may put it away: anything but what is going on, and that too when its module is not running, as nothing else may end it. */
 export const isDismissable = (entry: Pick<Entry, 'state' | 'quiet'>): boolean => entry.state !== 'working' || entry.quiet === true
 /** How fresh each entry is, as one key: what a page compares to see that only this changed. */
@@ -728,17 +740,19 @@ export interface Sections {
   needs: Entry[]
   working: Entry[]
   finished: Entry[]
-  /** Open `done` the person has seen: still reported, no longer news. Shown among the earlier. */
+  /** Open `done` the person has seen, or that finished long ago (`finishedLongAgo`): still reported, no longer news. Shown among the earlier. */
   seen: Entry[]
 }
 
-export function sections(entries: readonly Entry[]): Sections {
+/** The sections of a project's open entries; given `now`, what finished more than a day before it is among the seen. */
+export function sections(entries: readonly Entry[], now?: number): Sections {
   const open = entries.filter((one) => isOpen(one) && !isDismissed(one))
+  const old = (one: Entry): boolean => now !== undefined && finishedLongAgo(one, now)
   return {
     needs: open.filter((one) => one.state === 'attention').sort(byPressing),
     working: open.filter((one) => one.state === 'working').sort(byPressing),
-    finished: open.filter((one) => one.state === 'done' && !isSeen(one)).sort(newestFirst),
-    seen: open.filter((one) => isSeen(one)).sort(newestFirst),
+    finished: open.filter((one) => one.state === 'done' && !isSeen(one) && !old(one)).sort(newestFirst),
+    seen: open.filter((one) => isSeen(one) || old(one)).sort(newestFirst),
   }
 }
 
@@ -1024,6 +1038,9 @@ export function closedWords(entry: Pick<Entry, 'state' | 'how' | 'origin'>): str
   return 'stopped'
 }
 
+/** A finished thing in Earlier: seen by the person, or left there on its own a day after it finished. */
+export const finishedWords = (row: Pick<LogRow, 'aged'>): string => (row.aged ? 'finished, left the list after a day unseen' : 'finished, seen')
+
 /** A past state, in words. */
 export const wasWords = (state: ActivityState): string =>
   state === 'attention' ? 'was waiting for you' : state === 'done' ? 'had finished' : 'was working'
@@ -1036,6 +1053,8 @@ export interface LogRow {
   key: string
   /** `cleared`: open, and put away by an agent (`src/shared/clearing.ts`); `act` and `by` say how and who. */
   kind: 'closed' | 'past' | 'seen' | 'cleared'
+  /** A `seen` row the person never went to: it finished long ago and left the list on its own (`finishedLongAgo`). */
+  aged?: true
   act?: string
   by?: string
   module: string
@@ -1058,13 +1077,15 @@ export interface LogRow {
  *
  * A closed entry is ONE row (its last state, when it closed); the states it
  * passed through are not repeated. An open entry contributes a row for each
- * state it has left, and a `done` that was seen contributes one for itself.
+ * state it has left, and a `done` that was seen contributes one for itself — as does, given `now`, one
+ * that finished long ago (`finishedLongAgo`).
  */
 export function logRows(
   entries: readonly Entry[],
   moves: readonly Move[],
   /** What an agent put away and is still away (`Inbox.clearedActs`): one `cleared` row each, saying who. */
   cleared: ReadonlyMap<string, { act: string; at: number; by: string }> = new Map(),
+  now?: number,
 ): LogRow[] {
   const movesOf = new Map<string, Move[]>()
   for (const move of moves) {
@@ -1128,11 +1149,13 @@ export function logRows(
         at: own[i + 1]!.at,
       })
     }
-    if (isSeen(entry)) {
+    const aged = now !== undefined && finishedLongAgo(entry, now)
+    if (isSeen(entry) || aged) {
       rows.push({
         ...base,
         key: `s:${rowKey(entry)}`,
         kind: 'seen',
+        ...(aged ? { aged: true as const } : {}),
         state: 'done',
         label: entry.label,
         ...(entry.detail ? { detail: entry.detail } : {}),

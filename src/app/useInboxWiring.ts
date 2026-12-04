@@ -7,6 +7,7 @@ import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
 import { fetchAdoption, fetchAfters, forgetAdoptions, onAdoptionsForgotten, postAdopt, postUntrack, undoLast } from '@/host/adoptClient.ts'
 import { adoptWithStep } from '@/shared/adoption.ts'
+import { adoptingAll, type Adopting_ } from './Adopting.tsx'
 import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
 import { onMac, openSettings } from '@/host/openSettings.ts'
 import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
@@ -15,7 +16,7 @@ import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type LastN
 import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
 import { fetchLink, fetchLog, postWent } from '@/host/inboxClient.ts'
-import { captured, focusWhenReleased, goesToConversation, speaksLanding, waitForLanding } from '@/host/goToIt.ts'
+import { captured, focusWhenReleased, goesToConversation, waitForLanding } from '@/host/goToIt.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
 import { fetchNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { clearingDoor } from '@/host/clearingClient.ts'
@@ -70,10 +71,10 @@ function entriesIn(inbox: { open: readonly Entry[]; others: readonly { project: 
 function tellArrived(presses: Presses, entry: Entry, entries: readonly Entry[], project: number, registry: RegistryView | null): () => void {
   if (!goesToConversation(entry)) return () => void presses.opened(entry.module, entry.id)
   const keys = captured(entries, entry)
-  /* A page that speaks the landing is waited for longer, and its silence clears nothing (`waitForLanding`). */
-  const speaks = speaksLanding(registry?.presences.find((one) => one.id === entry.module)?.module?.build?.protocol)
+  /* How long to wait, and what silence means, follows the page's protocol (`waitForLanding`). */
+  const protocol = registry?.presences.find((one) => one.id === entry.module)?.module?.build?.protocol
   return () => {
-    const landing = waitForLanding(keys, (went) => void postWent(project, went), undefined, undefined, undefined, speaks)
+    const landing = waitForLanding(keys, (went) => void postWent(project, went), undefined, undefined, undefined, protocol)
     if (!presses.opened(entry.module, entry.id, landing)) {
       landing.cancel()
       return
@@ -669,7 +670,7 @@ export function useInboxWiring({
               },
             }
           : null,
-      items: topItems([...inbox.open, ...inbox.others.flatMap((one) => one.entries)]),
+      items: topItems([...inbox.open, ...inbox.others.flatMap((one) => one.entries)], undefined, Date.now()),
       colour: inboxColour,
       onColour: setInboxColour,
       /* Messages between agent sessions in the open project (protocol 2.41.0): read-only, at the foot. */
@@ -686,7 +687,7 @@ export function useInboxWiring({
     for (const id of inboxModulesRef.current) presses.inbox(id, { kind: 'changed', rev: inboxRevRef.current })
   })
   /* The adoption dialog with the person's agent for Kehikot's own tasks, when one is open. */
-  const [adopting, setAdopting] = useState<{ project: number; item: { module: string; id: string } } | null>(null)
+  const [adopting, setAdopting] = useState<Adopting_ | null>(null)
   /** Moves when any project's record does: what the dialog of an adoption reads again on. */
   const adoptionNews = `${inbox.rev}|${othersRev}`
   /** The open kehikko's key, for the open project alone: another project's item is adopted on a kehikko of its own. */
@@ -703,6 +704,7 @@ export function useInboxWiring({
     namesOf,
     moduleOf: (id) => registry?.presences.find((one) => one.id === id) ?? null,
     projectId: () => projectId,
+    now: () => Date.now(),
     projectName: () => project?.name ?? null,
     log: (scope, offset, limit) =>
       projectId === null ? Promise.resolve(null) : fetchLog(projectId, { scope, epic: about.epic, kehikko: open?.key ?? null }, offset, limit),
@@ -735,7 +737,7 @@ export function useInboxWiring({
         /* The host's server did not answer: say so in its words, not as "no agent". */
         if (got.outcome === 'declined' && got.why) return { why: got.why }
         const step = adoptWithStep(got)
-        if (step.kind === 'dialog') setAdopting({ project: at, item: key })
+        if (step.kind === 'dialog') setAdopting(adoptingAll(entriesIn(inbox, at, projectId), at, key))
         else if (step.kind === 'update') openUpdates(step.module)
         else if (step.kind === 'add') openModuleList()
         return step.kind === 'none' ? 'no-agent' : 'opened'

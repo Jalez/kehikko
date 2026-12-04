@@ -167,9 +167,9 @@ describe('the settings route', () => {
     return { db, read: async () => (await (await route(new Request(url), url))!.json()).chime, post: (body: unknown) => route(new Request(url, { method: 'POST', body: JSON.stringify(body) }), url) }
   }
 
-  test('how long a toast stays: until dismissed by default, kept machine-wide, a bad value refused', async () => {
+  test('how long a toast stays: by what it is for by default, kept machine-wide, a bad value refused', async () => {
     const { db, read, post } = desk()
-    expect((await read()).toastFor).toBe('dismiss')
+    expect((await read()).toastFor).toBe('auto')
     expect((await post({ chime: { toastFor: 7 } }))!.status).toBe(400)
     await post({ chime: { toastFor: 10 } })
     expect((await read()).toastFor).toBe(10)

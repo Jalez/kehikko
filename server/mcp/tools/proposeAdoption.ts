@@ -1,7 +1,7 @@
 import { LIMITS } from 'kehikot-module-protocol'
 
 import type { Canvas } from '../../projects/canvases.ts'
-import type { Door } from '../door.ts'
+import type { Door, Placed } from '../door.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
 
@@ -28,14 +28,23 @@ export const proposeAdoption = kehikkoTool({
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
-  run: ({ door, canvas }, args) => proposeAt(canvas, args, door),
+  run: ({ door, canvas, placed }, args) => proposeAt(canvas, args, door, callerOf(placed())),
 })
+
+/**
+ * The conversation that calls, as the host resolved its place token: the module keeping its record and its
+ * conversation id. Never a name the caller sends; null when the call carried no token Kehikot knows.
+ */
+export function callerOf(placed: Placed | undefined): { module: string; conversation: string } | null {
+  const here = placed?.here
+  return here && here.via === 'token' && here.module && here.conversation ? { module: here.module, conversation: here.conversation } : null
+}
 
 /**
  * `propose_adoption`: an agent's proposal for a tracker item no epic names. Fills the person's dialog;
  * adopts nothing. The person's press in the page adopts (`inbox.adopt`), and no tool reaches it.
  */
-function proposeAt(canvas: Canvas, args: Record<string, unknown>, door: Door): { text: string; failed: boolean } {
+function proposeAt(canvas: Canvas, args: Record<string, unknown>, door: Door, from: { module: string; conversation: string } | null): { text: string; failed: boolean } {
   if (!door.adoption) return { text: 'This host takes no adoption proposals.', failed: true }
   if (canvas.project === null) return { text: `kehikko ${canvas.id} (${canvas.name}) is in no project. Pass project (a project’s folder, name or id) to act on any project this host knows.`, failed: true }
   const slug = /^[a-z0-9-]{1,80}$/
@@ -49,6 +58,6 @@ function proposeAt(canvas: Canvas, args: Record<string, unknown>, door: Door): {
   if (!ref || !epic || !why || parts === null || conversations === null) {
     return { text: 'propose_adoption needs ref, epic (the top-level space’s id) and why (and optionally parts — its direct sub-spaces — and conversations), as your prompt spells them.', failed: true }
   }
-  const out = door.adoption.propose(canvas.project, ref, { epic, parts, conversations, why })
+  const out = door.adoption.propose(canvas.project, ref, { epic, parts, conversations, why }, from)
   return out.ok ? { text: out.said, failed: false } : { text: out.why, failed: true }
 }
