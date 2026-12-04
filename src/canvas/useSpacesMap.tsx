@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { fetchMapSetting, fetchMapViews, onMapChanged } from '@/host/mapClient.ts'
-import { framedIn, type AgentView } from '@/host/sessionPanel.ts'
-import { goesToConversation } from '@/host/goToIt.ts'
-import { threadOf, type Entry } from '@/shared/inbox.ts'
-import { spacesOfPlace } from '@/shared/spaces.ts'
+import { mapGoTarget, type AgentView } from '@/host/sessionPanel.ts'
+import type { Entry } from '@/shared/inbox.ts'
 import type { MapPanelInputs } from './SessionPanel.tsx'
 import { SpacesMap } from './SpacesMap.tsx'
 
@@ -101,10 +99,9 @@ export function useSpacesMap(project: { id: number; name: string; missing?: bool
 
   const goTo = useCallback(
     (entry: Entry): boolean => {
-      if (!on || id === null || !goesToConversation(entry) || !framedIn(views, entry.module)) return false
-      const path = spacesOfPlace(entry.place)[0]
-      if (!path) return false
-      setOpened({ only: [path], focus: { path, thread: threadOf(entry) } })
+      const target = on && id !== null ? mapGoTarget(entry, views) : null
+      if (!target) return false
+      setOpened({ only: [target.path], focus: target })
       return true
     },
     [on, id, views],

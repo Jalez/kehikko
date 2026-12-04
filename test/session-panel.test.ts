@@ -12,6 +12,7 @@ import {
   keepsContract,
   keptWarm,
   listLine,
+  mapGoTarget,
   openSession,
   panelShows,
   sessionsAt,
@@ -212,5 +213,23 @@ describe('what one framed view lands on', () => {
     expect(land.keys.map((one) => one.id).sort()).toEqual([mine.id, newer.id, sibling.id].sort())
     expect(land.keys.every((one) => one.module === 'kehikot.a')).toBe(true)
     expect(landingFor([sibling, other], 'kehikot.a', 'c-1', () => undefined)).toBeNull()
+  })
+})
+
+describe('Inbox Go to it into the Map', () => {
+  const views = new Map([
+    ['kehikot.a', { module: 'kehikot.a', name: 'A', view: '/app?session={session}', current: true }],
+    ['kehikot.b', { module: 'kehikot.b', name: 'B', view: '/app?session={session}', current: false }],
+  ])
+  test('a question of a module whose view the panel frames, in a space: its node, framing that session', () => {
+    const question = ask({ session: 'c-1' })
+    expect(mapGoTarget(question, views)).toEqual({ path: ['auth', 'login'], thread: 'kehikot.a\u0000c-1' })
+  })
+  test('otherwise the place as ever: an older module, none, not a question, no session, no space', () => {
+    expect(mapGoTarget(ask({ module: 'kehikot.b' }), views)).toBeNull()
+    expect(mapGoTarget(ask({ module: 'kehikot.c' }), views)).toBeNull()
+    expect(mapGoTarget(entry(), views)).toBeNull()
+    expect(mapGoTarget(ask({ session: undefined }), views)).toBeNull()
+    expect(mapGoTarget(ask({ place: undefined }), views)).toBeNull()
   })
 })

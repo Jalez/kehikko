@@ -186,3 +186,13 @@ export function keptWarm(was: readonly string[], current: string | null, most = 
   if (current === null) return [...was].slice(0, most)
   return [current, ...was.filter((one) => one !== current)].slice(0, most)
 }
+
+/**
+ * Where Inbox Go to it on an entry opens the Map (protocol 2.121.0): a module's question, of a module whose view the
+ * panel frames, naming a space — its node, and the session to frame there. Null otherwise: the place is gone to as ever.
+ */
+export function mapGoTarget(entry: Entry, views: ReadonlyMap<string, AgentView>): { path: string[]; thread: string | null } | null {
+  if (!goesToConversation(entry) || !framedIn(views, entry.module)) return null
+  const path = spacesOfPlace(entry.place)[0]
+  return path ? { path, thread: threadOf(entry) } : null
+}
