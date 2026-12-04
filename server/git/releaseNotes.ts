@@ -92,6 +92,15 @@ export function isRepo(repo: unknown): repo is string {
   return typeof repo === 'string' && REPO.test(repo) && !repo.includes('..')
 }
 
+/**
+ * Whether a module's list entry (official, or the person's own) names `repo` on GitHub: how a
+ * registered module installed from a release bundle — no git checkout, so no remote to read — is
+ * found to be in the repository whose notes are asked for. Case does not matter; `host` absent is GitHub.
+ */
+export function listedIn(repo: string, entry: { repo: string; host?: string } | null | undefined): boolean {
+  return !!entry && (entry.host ?? 'github.com') === 'github.com' && entry.repo.toLowerCase() === repo.toLowerCase()
+}
+
 type Asked = { ok: true; value: unknown; until: number } | { ok: false; why: string; status: number; url: string; until: number; waiting?: boolean }
 
 type Kept<T> = { at: number; until: number; got: Got<T> }

@@ -5,7 +5,6 @@
   {"file":"server/answers/serverAsk.ts","name":"serverAskDesk","score":112},
   {"file":"server/answers/serverAsk.ts","name":"serverAskDesk > route","score":68},
   {"file":"server/base/trafficProcesses.ts","name":"ProcessSampler.look","score":61},
-  {"file":"server/git/feedback.ts","name":"feedbackDesk","score":68},
   {"file":"server/git/github.ts","name":"githubGateway","score":91},
   {"file":"server/git/githubAccount.ts","name":"githubAccount","score":211},
   {"file":"server/git/releaseNotes.ts","name":"releaseNotesDesk","score":143},
