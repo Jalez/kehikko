@@ -1,4 +1,10 @@
+import type { ModuleContext } from 'kehikot-module-protocol'
+
 import { AdoptDialog, type AgentFrame } from '@/canvas/AdoptDialog.tsx'
+import type { FramedLanding } from '@/canvas/FramedView.tsx'
+import type { CanvasControls } from '@/host/ask.ts'
+import { captured, goesToConversation, type Captured } from '@/host/goToIt.ts'
+import { needsPerson, type Entry } from '@/shared/inbox.ts'
 import type { StandingAt } from '@/host/adoptClient.ts'
 import { shownFor } from '@/host/agentHandoff.ts'
 import type { RegistryView } from '@/host/registry.ts'
@@ -19,6 +25,11 @@ export interface AdoptingProps {
   news: string
   registry: RegistryView | null
   theme: 'light' | 'dark'
+  /**
+   * What greets the agent's view as a protocol conversation (protocol 2.121.0, `FramedView`), and the open project's
+   * entries and how they are put away, for landing on its question in the dialog. Absent: framed by address alone.
+   */
+  framing?: { context: ModuleContext; canvas: CanvasControls | null; entries: readonly Entry[]; went(project: number, keys: readonly Captured[]): void }
   onPlacements(placements: Placement[]): void
   /** Bring the container into view and the keyboard to it. */
   onShown(module: string): void
@@ -26,16 +37,51 @@ export interface AdoptingProps {
 }
 
 /** How this page frames an agent module's page: at its entry's origin, in the theme drawn now; null while it does not answer. */
-export function agentFrame(registry: RegistryView | null, theme: 'light' | 'dark', module: string): AgentFrame | null {
+export function agentFrame(
+  registry: RegistryView | null,
+  theme: 'light' | 'dark',
+  module: string,
+  framing?: { context: ModuleContext; canvas: CanvasControls | null; landing?: (session: string) => FramedLanding | null },
+): AgentFrame | null {
   const presence = registry?.presences.find((one) => one.id === module)
   if (presence?.condition !== 'ready' || !presence.module) return null
   const framed = presence.module
-  return { entry: framed.entry, storage: framed.declares.storage, themed: (address) => framedAddress(address, theme, Boolean(framed.build)) }
+  return {
+    entry: framed.entry,
+    storage: framed.declares.storage,
+    themed: (address) => framedAddress(address, theme, Boolean(framed.build)),
+    ...(framing ? { greeted: { framed, context: framing.context, canvas: framing.canvas } } : {}),
+    ...(framing?.landing ? { landing: framing.landing } : {}),
+  }
 }
 
-export function Adopting({ adopting, projectId, open, from, news, registry, theme, onPlacements, onShown, onClose }: AdoptingProps) {
+/**
+ * The landing for a conversation's question in a framed view (protocol 2.121.0): the newest entry of that module's
+ * session that asks the person now, and every open entry of its conversation captured at this call; null when none
+ * asks. Only what was captured is put away, and only once the page landed (`waitForLanding`).
+ */
+export function landingFor(entries: readonly Entry[], module: string, session: string, clear: (keys: readonly Captured[]) => void): FramedLanding | null {
+  const asks = entries.filter((one) => one.module === module && one.session === session && goesToConversation(one) && needsPerson(one))
+  if (!asks.length) return null
+  const entry = asks.reduce((a, b) => (b.entered > a.entered ? b : a))
+  return { item: entry.id, keys: captured(entries, entry), clear }
+}
+
+export function Adopting({ adopting, projectId, open, from, news, registry, theme, framing, onPlacements, onShown, onClose }: AdoptingProps) {
   if (!adopting) return null
-  const frameOf = (module: string) => agentFrame(registry, theme, module)
+  /* Landing needs the record of the project the item is in: the open one's, which the page holds. */
+  const project = adopting.project
+  const frameOf = (module: string) =>
+    agentFrame(
+      registry,
+      theme,
+      module,
+      framing && {
+        context: framing.context,
+        canvas: framing.canvas,
+        ...(project === projectId ? { landing: (session: string) => landingFor(framing.entries, module, session, (keys) => framing.went(project, keys)) } : {}),
+      },
+    )
   if (adopting.project !== projectId) return <AdoptDialog key={adopting.item.id} project={adopting.project} item={adopting.item} kehikko={null} news={news} frameOf={frameOf} onClose={onClose} />
   const show = (module: string) => {
     const placements = shownFor(open?.placements ?? [], module)

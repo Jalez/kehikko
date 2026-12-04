@@ -116,7 +116,7 @@ export class AdoptTasks {
     held.task = { ...held.task, name: got.name }
     const early = this.#early.get(`${got.module}\n${got.session}`)
     if (early) this.#apply(held, early)
-    else if (!got.pending) held.task = { ...held.task, phase: 'started', view: this.#view(held, got.session) }
+    else if (!got.pending) held.task = { ...held.task, phase: 'started', view: this.#view(held, got.session), session: got.session }
   }
 
   /** What became of an accepted task (`tasks.report`), from the module it was handed to. */
@@ -136,7 +136,7 @@ export class AdoptTasks {
     const failed = reportSaid({ name: held.task.name, title: held.title }, report)
     held.task = failed
       ? { ...held.task, phase: 'failed', why: failed }
-      : { ...held.task, phase: 'started', view: this.#view(held, report.conversation ?? report.session) }
+      : { ...held.task, phase: 'started', view: this.#view(held, report.conversation ?? report.session), session: report.conversation ?? report.session }
   }
 
   /** The module's own page for one conversation, on its origin; null when it says none now. */

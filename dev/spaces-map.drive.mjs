@@ -7,6 +7,7 @@
  * The bar's Map button opens the map over the canvas with every space folded; a press unfolds one; Esc closes it and M
  * opens it again; the space picker's map icon opens one space's map alone. With Map and flows turned off for the
  * project (`POST /host/map/setting`), the button and the icons are gone and M does nothing; turned on, they are back.
+ * A space's Sessions opens the side panel beside the map, and pressed again closes it.
  */
 import { bootHost, scratch } from './scratch-host.mjs'
 
@@ -69,6 +70,22 @@ async function drive(kind) {
   const badge = page.locator('[data-map-space="methods"] [data-state-badge]').first()
   expect(((await badge.getAttribute('aria-label')) ?? '').length > 0 && (await badge.innerText()).trim() === '', `${kind}: a badge is an icon with its word as its spoken name`)
   await shot('spaces-map-methods')
+
+  /* The side panel: a space's Sessions opens its list (no agent works on a scratch host, so it says so), beside the map. */
+  await page.locator('[data-map-pick="methods"]').click()
+  const panel = await page.waitForSelector('[data-map-panel="methods"] [data-map-panel-list]', { timeout: CEILING }).then(() => true, () => false)
+  expect(panel, `${kind}: Sessions opens Methods' side panel with its list`)
+  const beside = await page.evaluate(() => {
+    const body = document.querySelector('[data-map-body]')?.getBoundingClientRect()
+    const side = document.querySelector('[data-map-panel]')?.getBoundingClientRect()
+    return Boolean(body && side && side.width > 200 && side.left >= body.right - 1)
+  })
+  expect(beside, `${kind}: the panel stands beside the map, not over it`)
+  const views = await (await fetch(`${api}/host/map/views`)).json()
+  expect(views.ok === true && Array.isArray(views.views), `${kind}: the host says which agent views the panel can frame`)
+  await shot('spaces-map-panel')
+  await page.locator('[data-map-pick="methods"]').click()
+  expect((await page.locator('[data-map-panel]').count()) === 0, `${kind}: pressed again, the panel closes`)
 
   await page.keyboard.press('Escape')
   expect(!(await open()), `${kind}: Esc closes the Map`)

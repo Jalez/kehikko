@@ -8,6 +8,7 @@ import { SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
 import { StepSpaces } from './projects/stepSpaces.ts'
 import { LinkMarks } from './projects/linkMarks.ts'
 import { mapDesk } from './projects/mapRoutes.ts'
+import { agentViews } from './agents/agentViews.ts'
 import { followSpaceLinks } from './projects/spaceLinks.ts'
 import { StepFolders } from './agents/stepFolders.ts'
 import { changedIn } from './git/ownCheckout.ts'
@@ -3199,6 +3200,7 @@ const mapRoutes = mapDesk({
   entries: (project) => inbox.open(project),
   turns: (root, epic) => stepStatus.status(root, epic),
   nameOf: spokenName,
+  views: () => agentViews([...lastPresences.values()].flatMap((presence) => (presence.condition === 'ready' && presence.module ? [presence.module] : []))),
   mapChanged: (project) => wakes.mapChanged(project),
 })
 const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })
