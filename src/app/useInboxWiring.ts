@@ -669,7 +669,7 @@ export function useInboxWiring({
               },
             }
           : null,
-      items: topItems([...inbox.open, ...inbox.others.flatMap((one) => one.entries)]),
+      items: topItems([...inbox.open, ...inbox.others.flatMap((one) => one.entries)], undefined, Date.now()),
       colour: inboxColour,
       onColour: setInboxColour,
       /* Messages between agent sessions in the open project (protocol 2.41.0): read-only, at the foot. */
@@ -703,6 +703,7 @@ export function useInboxWiring({
     namesOf,
     moduleOf: (id) => registry?.presences.find((one) => one.id === id) ?? null,
     projectId: () => projectId,
+    now: () => Date.now(),
     projectName: () => project?.name ?? null,
     log: (scope, offset, limit) =>
       projectId === null ? Promise.resolve(null) : fetchLog(projectId, { scope, epic: about.epic, kehikko: open?.key ?? null }, offset, limit),

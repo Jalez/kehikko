@@ -229,3 +229,27 @@ describe('every Inbox answer fits the protocol', () => {
     expect(inboxReadResult.safeParse((answer as { data: unknown }).data).success).toBe(true)
   })
 })
+
+describe('what finished a day ago', () => {
+  const day = 86_400_000
+  const now = 10 * day
+  const fresh = entry('fresh', { state: 'done', entered: now - 60_000 })
+  const old = entry('old', { state: 'done', entered: now - day })
+  const waiting = entry('waiting', { entered: now - 3 * day })
+
+  test('is not read among what is going on, here or in another project, once the door has a clock', () => {
+    const got = read(
+      door({
+        now: () => now,
+        entries: () => [fresh, old, waiting],
+        elsewhere: () => [{ project: { id: 2, name: 'Other' }, entries: [old, fresh] }],
+      }),
+    )
+    expect(got.items.map((one) => one.id)).toEqual(['fresh', 'waiting'])
+    expect(got.elsewhere[0]!.items.map((one) => one.id)).toEqual(['fresh'])
+  })
+
+  test('without a clock nothing ages', () => {
+    expect(read(door({ entries: () => [fresh, old, waiting] })).items.map((one) => one.id)).toEqual(['fresh', 'old', 'waiting'])
+  })
+})
