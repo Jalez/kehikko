@@ -179,7 +179,7 @@ import { releaseFollower } from './modules/moduleReleases.ts'
 import { bundleDesk, isBundle } from './modules/moduleBundles.ts'
 import { describeFolder, readMine } from './modules/myModules.ts'
 import { feedbackDesk, githubRepo, spawnRunner } from './git/feedback.ts'
-import { APP_REPO, releaseNotesDesk } from './git/releaseNotes.ts'
+import { APP_REPO, listedIn, releaseNotesDesk } from './git/releaseNotes.ts'
 import { ForgeLogins } from './trackers/forgeLogins.ts'
 import { mentionsDesk } from './inbox/whatsNewMentions.ts'
 import { APP_ITEM } from '../src/shared/whatsNew.ts'
@@ -824,6 +824,9 @@ const feedback = feedbackDesk({
              named, and the stamp carries the version without a commit. */
           { id: 'host', repo: HOST_REPO }
       : (registered.get(id) ?? (await readRegistrations()).registrations.find((r) => r.id === id) ?? null),
+  /* Where an installed module came from: its list entry, never its folder (a bundle has no git). */
+  listed: (id) => (id === 'host' ? null : entryOf(id)),
+  installed: (dir) => isInstalled(dir),
   version: async (id) => {
     if (id === 'host') return HOST_VERSION
     const registration = registered.get(id)
@@ -962,6 +965,8 @@ const proposals = proposalDesk({
     return registration ? ((await look(registration)).module ?? null) : null
   },
   remembered: (id) => known(db).get(id) ?? null,
+  mine: (id) => readMine(myModulesFile()).modules.find((one) => one.id === id) ?? null,
+  installed: (dir) => isInstalled(dir),
 })
 
 /**
@@ -1530,6 +1535,8 @@ const releaseNotes = releaseNotesDesk({
     if (official.current().some((one) => one.repo.toLowerCase() === asked)) return true
     for (const registration of registered.values()) {
       if (!registration.dir) continue
+      /* A copy installed from the person's own list is that entry's repository: a bundle has no remote to read. */
+      if (listedIn(asked, entryOf(registration.id))) return true
       let kept = remotesByDir.get(registration.dir)
       if (!kept || Date.now() - kept.at > 60_000) {
         const remote = await remoteOf(registration.dir, runQuietly)
