@@ -4,6 +4,7 @@ import { nodeKey } from '../../../src/shared/map.ts'
 import { STARTS_LISTED_MS } from '../../../src/shared/serviceCalls.ts'
 import type { Project } from '../../projects/projects.ts'
 import type { AgentStarts } from '../agentStarts.ts'
+import { HOST_ASKER } from '../serviceCalls.ts'
 import type { OrchestratorStore } from './store.ts'
 import type { SpacesLook, WatchedLink } from './watch.ts'
 
@@ -81,7 +82,8 @@ export class SpaceConcerns {
 
     /* Its own starts for a step: started or failed after the call was answered. */
     for (const row of this.deps.starts.startedByConversations(project.id, this.#now() - STARTS_LISTED_MS)) {
-      if (row.tree !== null || !row.asker || !row.step || (row.outcome !== 'started' && row.outcome !== 'failed')) continue
+      /* The host's own starts (a space's own orchestrating, host E) have no conversation to tell. */
+      if (row.tree !== null || !row.asker || row.asker.module === HOST_ASKER || !row.step || (row.outcome !== 'started' && row.outcome !== 'failed')) continue
       const title = digestName(row.title, String(row.id))
       due.push({ key: `space:start:${row.id}`, to: row.asker, body: row.outcome === 'started' ? SPACE_SAYS.started(row.id, title, digestName(row.agent.name, row.agent.module)) : SPACE_SAYS.failed(row.id, title) })
     }

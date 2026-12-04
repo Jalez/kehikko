@@ -28,6 +28,14 @@ import type { AgentStarts, Seen } from '../agentStarts.ts'
 import type { OrchestratorOf, ServiceCalls } from '../serviceCalls.ts'
 import type { LogRow, OrchestratorRow, OrchestratorStore, QueuedStart } from './store.ts'
 
+/** A space's own orchestrating, as this needs it (`SpaceOrchestrating` in `sweep.ts`, host E; spelled here so neither imports the other). */
+export interface OrchestratingSide {
+  propose(here: Here | null | undefined, args: Record<string, unknown>): Answer
+  setByPerson(project: number, space: readonly string[], on: boolean): void
+  orchestratingOf(project: number): ReadonlyMap<string, 'person' | 'orchestrator'>
+  soon(project: number): void
+}
+
 /**
  * The project orchestrator, host slice H1 (protocol 2.122.0): the person's choice and its binding, the four door
  * tools only the orchestrator calls, its log with Take back, and Stop. What wakes it (the watcher, the digest, the
@@ -70,6 +78,8 @@ export interface OrchestrationDeps {
   log?(line: string): void
   /** An acting door call of the orchestrator's came: the watcher counts it against its idle wakes (`watch.ts`). */
   acted?(project: number): void
+  /** A space's own orchestrating (host E, `sweep.ts`): proposals, the person's switch, and a sweep when one is turned on. */
+  orchestrating?(): OrchestratingSide | null
 }
 
 /** Where a door call stands with the orchestrator of its project (`OrchestratorCaller`). */
@@ -241,7 +251,20 @@ export class Orchestration {
       log: this.deps.store.logged(project.id, 50).map((one) => this.#logLine(one)),
       spaces: this.#flat(project.path),
       never: this.deps.rule() === 'never',
+      orchestrating: this.deps.store.orchestrating(project.id).map((ids) => ({ ids, names: this.#names(project.path, ids), by: this.deps.store.spaceOrchestration(project.id, ids)?.by === 'orchestrator' ? ('orchestrator' as const) : ('person' as const) })),
     }
+  }
+
+  /** The person's switch for a space's own orchestrating (Settings › Project, page-only; host E). */
+  setOrchestrating(project: Project, raw: unknown, on: unknown): { ok: true } | { ok: false; why: string } {
+    if (!this.deps.mapOn(project.path)) return { ok: false, why: ORCHESTRATOR_WORDS.needsMap }
+    if (typeof on !== 'boolean') return { ok: false, why: 'on is true or false.' }
+    const space = this.#space(project, raw)
+    if (!space.ok) return space
+    const orchestrating = this.deps.orchestrating?.() ?? null
+    if (!orchestrating) return { ok: false, why: 'A space’s own orchestrating is not available on this host.' }
+    orchestrating.setByPerson(project.id, space.ids, on)
+    return { ok: true }
   }
 
   #aboutSaid(root: string, about: OrchestratorWatch['about']): string {
@@ -500,7 +523,24 @@ export class Orchestration {
     this.deps.store.setSpaceOrchestration(project.id, space.ids, args.on, 'orchestrator')
     this.deps.store.log(project.id, 'orchestration', `Turned ${space.names.join(' › ')}’s own orchestrating ${args.on ? 'on' : 'off'}`, { space: space.ids, was: had ? had.on : null, by: had?.by ?? 'person' })
     this.deps.changed(project.id)
-    return { text: `Turned ${name}’s own orchestrating ${args.on ? 'on' : 'off'}. It is kept as a flag: Kehikot does not start its steps by itself yet. The person sees it in your log, with Take back.`, failed: false }
+    if (args.on) this.deps.orchestrating?.()?.soon(project.id)
+    const what = args.on
+      ? space.ids.length === 1
+        ? 'Kehikot now starts each step of its plan that is ready, by itself; those starts count against your limits, and you are told of them as your own business.'
+        : 'Only a top-level space’s plan has steps, so it starts nothing by itself.'
+      : 'Kehikot starts none of its steps by itself.'
+    return { text: `Turned ${name}’s own orchestrating ${args.on ? 'on' : 'off'}. ${what} The person sees it in your log, with Take back.`, failed: false }
+  }
+
+  /** `propose_orchestration`: anyone's proposal for the person, Turn on / Dismiss (host E). */
+  proposeOrchestration(here: Here | null | undefined, args: Record<string, unknown>): Answer {
+    const orchestrating = this.deps.orchestrating?.() ?? null
+    return orchestrating ? orchestrating.propose(here, args) : { text: 'propose_orchestration is not available on this host.', failed: true }
+  }
+
+  /** The spaces of a project whose own orchestrating is on, by key, and who turned each on: the Map's and read_map's. */
+  orchestratingOf(project: number): ReadonlyMap<string, 'person' | 'orchestrator'> {
+    return this.deps.orchestrating?.()?.orchestratingOf(project) ?? new Map()
   }
 
   watch(here: Here | null | undefined, caller: Caller, args: Record<string, unknown>): Answer {

@@ -48,6 +48,10 @@ export interface OrchestrationDoor {
   afterCall(here: Here | null | undefined, caller: OrchestratorCaller, name: string, args: Record<string, unknown>, answer: Answer): void
   /** An acting call of the orchestrator's answered: its watcher's heartbeat does not back off (host slice H2). */
   acted?(project: number): void
+  /** `propose_orchestration` (host E): anyone's proposal of a space's own orchestrating, for the person's press. */
+  proposeOrchestration?(here: Here | null | undefined, args: Record<string, unknown>): Answer
+  /** The spaces of a project whose own orchestrating is on, by key, and who turned each on (host E): read_map says it. */
+  orchestratingOf?(project: number): ReadonlyMap<string, 'person' | 'orchestrator'>
 }
 
 /**

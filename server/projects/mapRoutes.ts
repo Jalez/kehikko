@@ -39,6 +39,8 @@ export interface MapRouteDeps {
   mapChanged(project: number): void
   /** The project orchestrator's open watches, by the space key each names: the Map's eye (host slice H2). */
   watched?(project: number): ReadonlyMap<string, number>
+  /** The spaces whose own orchestrating is on (host E). */
+  orchestrating?(project: number): ReadonlyMap<string, 'person' | 'orchestrator'>
 }
 
 export function mapDesk(deps: MapRouteDeps): Desk {
@@ -53,7 +55,7 @@ export function mapDesk(deps: MapRouteDeps): Desk {
       const project = projectIn(url.searchParams.get('project'))
       if (!project) return json({ error: 'There is no project with that id here.' }, 404)
       const unfold = (url.searchParams.get('unfold') ?? '').split(',').map((one) => one.trim()).filter(Boolean)
-      const map = await readMap({ db, project, entries: deps.entries(project.id), turns: deps.turns, nameOf: deps.nameOf, ...(deps.watched ? { watched: deps.watched } : {}) }, unfold)
+      const map = await readMap({ db, project, entries: deps.entries(project.id), turns: deps.turns, nameOf: deps.nameOf, ...(deps.watched ? { watched: deps.watched } : {}), ...(deps.orchestrating ? { orchestrating: deps.orchestrating } : {}) }, unfold)
       return json({ ok: true, map })
     },
 

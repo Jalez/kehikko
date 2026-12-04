@@ -120,4 +120,33 @@ export const readOrchestrationTool = doorTool({
   },
 })
 
-export const orchestratorTools = [startInSpaceTool, setSpaceOrchestrationTool, watchTool, readOrchestrationTool]
+/**
+ * `propose_orchestration` (host E, map design §5): ANY conversation proposes that a top-level space start its plan's
+ * ready steps by itself. One item of Kehikot's own in the person's Inbox, Turn on / Dismiss; only their press turns it
+ * on, and the proposing conversation is told what they chose.
+ */
+export const proposeOrchestrationTool = doorTool({
+  name: 'propose_orchestration',
+  schema: {
+    description:
+      'Propose to the person that a top-level space of this project start its own steps: each step of its plan that is ready '
+      + 'would be started by Kehikot itself, with the kehikko’s agent, within the person’s limits. It ONLY proposes: one item in '
+      + 'their Inbox, Turn on or Dismiss, and you are told what they chose. Refused when the space already does, has no steps, '
+      + 'when starts by conversations are Never, and when you asked within a day and they have not answered.',
+    annotations: { title: 'Propose a space’s own orchestrating', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        space: SPACE_ARG,
+        why: { type: 'string', description: 'One or two sentences the person reads, at most 200 characters.' },
+      },
+      required: ['space', 'why'],
+    },
+  },
+  run: ({ door }, args) => {
+    const orchestration = of(door)
+    return orchestration?.proposeOrchestration ? orchestration.proposeOrchestration(door.here, args) : unset('propose_orchestration')
+  },
+})
+
+export const orchestratorTools = [startInSpaceTool, setSpaceOrchestrationTool, watchTool, readOrchestrationTool, proposeOrchestrationTool]

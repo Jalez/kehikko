@@ -14,8 +14,8 @@ import { ORCHESTRATOR_DEFAULTS, type OrchestratorLogAct, type OrchestratorSettin
  *  - `orchestrator_watches`: what it subscribed to by an explicit act (`watch`): fired once, then ended.
  *  - `orchestrator_seen`: the keys of events it has been told of, so a restart re-tells nothing (the watcher's).
  *  - `orchestrator_events`: its queue — starts that wait for a limit, at most `ORCHESTRATION.QUEUED`.
- *  - `space_orchestration`: a space's own orchestrating, on or off, and who set it. Only the flag is kept here; the
- *    sweep that acts on it is the host's later work.
+ *  - `space_orchestration`: a space's own orchestrating, on or off, and who set it. The sweep that acts on it is
+ *    `sweep.ts` (host E).
  */
 
 export function ensureOrchestrators(db: Database): void {
@@ -434,6 +434,11 @@ export class OrchestratorStore {
       .query<{ space: string }, [number]>('select space from space_orchestration where project = ? and "on" = 1')
       .all(project)
       .map((row) => row.space.split('/'))
+  }
+
+  /** The projects where some space's own orchestrating is on (host E's sweep looks at these alone). */
+  orchestratingProjects(): number[] {
+    return this.db.query<{ project: number }, []>('select distinct project from space_orchestration where "on" = 1').all().map((row) => row.project)
   }
 
   setSpaceOrchestration(project: number, space: readonly string[], on: boolean, by: 'person' | 'orchestrator'): void {

@@ -118,7 +118,7 @@ export function repliesOf(all: readonly AgentMessage[], self: { module: string; 
 }
 
 /** A run for a step, as `steps.status` says it: its state, its step's turn, its change, its branch. */
-function stepRunLook(row: StartRow, status: StepsStatusResult | null | undefined): RunLook | null {
+export function stepRunLook(row: StartRow, status: StepsStatusResult | null | undefined): RunLook | null {
   const step = status?.steps.find((one) => one.module === row.step!.module && one.id === row.step!.id)
   if (!step) return null
   const run = step.runs.find((one) => one.agent.module === row.agent.module && one.at === iso(row.at))

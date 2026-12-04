@@ -15,6 +15,7 @@ import type { Orchestration } from './orchestration.ts'
  *  - `POST /host/orchestrator/bind { project, how: 'newest' | 'start' }`
  *  - `POST /host/orchestrator/stop { project }`, `POST /host/orchestrator/resume { project }`
  *  - `POST /host/orchestrator/take-back { project, id }`
+ *  - `POST /host/orchestrator/space { project, space, on }` — a space's own orchestrating, the person's switch (host E)
  */
 export const ORCHESTRATOR_ROUTES = {
   read: { method: 'GET', path: '/host/orchestrator' },
@@ -23,6 +24,7 @@ export const ORCHESTRATOR_ROUTES = {
   stop: { method: 'POST', path: '/host/orchestrator/stop', pageOnly: true },
   resume: { method: 'POST', path: '/host/orchestrator/resume', pageOnly: true },
   takeBack: { method: 'POST', path: '/host/orchestrator/take-back', pageOnly: true },
+  space: { method: 'POST', path: '/host/orchestrator/space', pageOnly: true },
 } as const satisfies RouteTable
 
 export interface OrchestratorRouteDeps {
@@ -86,6 +88,14 @@ export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
       if (typeof said?.id !== 'number' || !Number.isInteger(said.id)) return json({ ok: false, why: 'id names one act of the log.' }, 400)
       const done = await orchestration.takeBack(project, said.id)
       return json(done.ok ? { ok: true, said: done.said, orchestrator: orchestration.view(project) } : done)
+    },
+    /* The person's switch for a space's own orchestrating (host E): theirs alone, never an agent's. */
+    space: async (request) => {
+      const said = await body(request)
+      const project = projectIn(said?.project)
+      if (!project) return json({ error: NO_PROJECT }, 404)
+      const done = orchestration.setOrchestrating(project, said?.space, said?.on)
+      return json(done.ok ? { ok: true, orchestrator: orchestration.view(project) } : done)
     },
   })
 }

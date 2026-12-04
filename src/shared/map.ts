@@ -29,6 +29,8 @@ export interface MapNode {
   step?: { module: string; id: string }
   /** How many open watches of the project orchestrator's name it (host slice H2): the eye icon. Absent: none. */
   watched?: number
+  /** Its own orchestrating is on (host E): it starts its plan's ready steps by itself; who turned it on. Absent: off. */
+  orchestrating?: 'person' | 'orchestrator'
   children: MapNode[]
 }
 
@@ -55,6 +57,10 @@ export const STACKED_SAID = 'Stacked: the later may start on the earlier’s unm
 
 /** What a node's eye says: the project orchestrator watches it (`watch`), with how many watches. */
 export const watchedSaid = (n: number): string => `The project orchestrator watches this (${n} open watch${n === 1 ? '' : 'es'}); remove one in its log.`
+
+/** What a node's mark says when its own orchestrating is on (host E). */
+export const orchestratingSaid = (by: 'person' | 'orchestrator'): string =>
+  `Starts its own steps: each step of its plan that is ready is started by Kehikot${by === 'orchestrator' ? ' (turned on by the orchestrator)' : ''}. Switch it in Settings › Project.`
 
 /** What `GET /host/map` answers. */
 export interface MapRead {

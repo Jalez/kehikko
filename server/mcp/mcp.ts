@@ -315,7 +315,7 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
       const done = await call(name as ToolName, args, door)
       /* Said every time a tool fell back to the person's view for want of a record — never silently. */
       const fellBack =
-        door.here === null && args.kehikko === undefined && args.project === undefined && !done.failed && !['my_place', 'set_my_place', 'read_canvas', 'send_message', 'read_messages', 'post_notice', 'end_notice', 'read_notices', 'start_in_space', 'set_space_orchestration', 'watch', 'read_orchestration'].includes(name)
+        door.here === null && args.kehikko === undefined && args.project === undefined && !done.failed && !['my_place', 'set_my_place', 'read_canvas', 'send_message', 'read_messages', 'post_notice', 'end_notice', 'read_notices', 'start_in_space', 'set_space_orchestration', 'watch', 'read_orchestration', 'propose_orchestration'].includes(name)
       const note = fellBack ? `\n\n${door.unrecorded ? unreadLine(door.unrecorded) : UNPLACED_LINE}` : ''
       /* Said once, on the call that settled the connection: where it was put, and how to change that. */
       const settled = door.settled && door.here && name !== 'my_place' && name !== 'set_my_place' ? `\n\n${settledWords(door.here)}` : ''

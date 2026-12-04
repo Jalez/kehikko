@@ -39,7 +39,9 @@ export const bindOrchestrator = (project: number, how: 'newest' | 'start'): Prom
 export const stopOrchestrator = (project: number): Promise<OrchestratorDone> => post('stop', project)
 export const resumeOrchestrator = (project: number): Promise<OrchestratorDone> => post('resume', project)
 export const takeBackAct = (project: number, id: number): Promise<OrchestratorDone> => post('take-back', project, { id })
+/** The person's switch for a space's own orchestrating (host E). */
+export const setOrchestrating = (project: number, space: readonly string[], on: boolean): Promise<OrchestratorDone> => post('space', project, { space: [...space], on })
 
 /** Everything the page asks of the orchestrator's routes, injectable for tests. */
-export const ORCHESTRATOR_DOOR = { load: fetchOrchestrator, save: saveOrchestrator, bind: bindOrchestrator, stop: stopOrchestrator, resume: resumeOrchestrator, takeBack: takeBackAct }
+export const ORCHESTRATOR_DOOR = { load: fetchOrchestrator, save: saveOrchestrator, bind: bindOrchestrator, stop: stopOrchestrator, resume: resumeOrchestrator, takeBack: takeBackAct, orchestrating: setOrchestrating }
 export type OrchestratorDoor = typeof ORCHESTRATOR_DOOR

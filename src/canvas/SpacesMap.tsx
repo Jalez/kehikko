@@ -1,10 +1,10 @@
-import { Activity, Check, ChevronDown, ChevronRight, CircleHelp, Eye, Layers, Lock, Map as MapIcon, Pause, Play, Share2, X, type LucideIcon } from 'lucide-react'
+import { Activity, Check, ChevronDown, ChevronRight, CircleHelp, Eye, Layers, Lock, Map as MapIcon, Pause, Play, Share2, Workflow, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SHARES_MEANS, SPACE_STATE_WORDS, STATE_ICONS, type SpaceState } from 'kehikot-module-protocol'
 
 import { Button } from '@/components/ui/button.tsx'
 import { fetchMap, onMapChanged, pressLink, type LinkAct } from '@/host/mapClient.ts'
-import { BOX, dimmedUnder, eachNode, foldedSaid, layoutSpace, NO_FILTERS, shownUnder, STACKED_SAID, watchedSaid, type MapEdge, type MapFilters, type MapNode, type MapRead } from '@/shared/map.ts'
+import { BOX, dimmedUnder, eachNode, foldedSaid, layoutSpace, NO_FILTERS, shownUnder, orchestratingSaid, STACKED_SAID, watchedSaid, type MapEdge, type MapFilters, type MapNode, type MapRead } from '@/shared/map.ts'
 
 /**
  * The Spaces Map (protocol 2.121.0): the project's spaces over the canvas, read-only. Opened by the bar's Map button,
@@ -39,6 +39,17 @@ function WatchedEye({ n }: { n: number | undefined }) {
   return (
     <span role="img" aria-label={said} title={said} data-map-watched={n} className="text-muted-foreground inline-flex shrink-0">
       <Eye aria-hidden className="size-3" />
+    </span>
+  )
+}
+
+/** A space whose own orchestrating is on (host E): the icon, its words the tooltip and spoken name. Switched in Settings › Project. */
+function OrchestratingMark({ by }: { by: MapNode['orchestrating'] }) {
+  if (!by) return null
+  const said = orchestratingSaid(by)
+  return (
+    <span role="img" aria-label={said} title={said} data-map-orchestrating={by} className="text-muted-foreground inline-flex shrink-0">
+      <Workflow aria-hidden className="size-3" />
     </span>
   )
 }
@@ -232,6 +243,7 @@ function TopSpace({
         </button>
         <StateBadge state={state} />
         <h3 className="text-sm font-medium">{node.name}</h3>
+        <OrchestratingMark by={node.orchestrating} />
         <WatchedEye n={node.watched} />
         <span className="text-muted-foreground text-xs" data-map-counts>
           {folded.line}
@@ -349,6 +361,7 @@ function SpaceBox({ node, dim, filters, at }: { node: MapNode; dim: boolean; fil
     >
       <div className="flex items-center gap-1.5">
         <span className="min-w-0 flex-1 truncate text-xs font-medium">{node.name}</span>
+        <OrchestratingMark by={node.orchestrating} />
         <WatchedEye n={node.watched} />
         <StateBadge state={node.state} />
       </div>

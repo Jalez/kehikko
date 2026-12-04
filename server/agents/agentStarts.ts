@@ -425,6 +425,19 @@ export class AgentStarts {
     return this.#since(project, since).filter((row) => row.asker !== null)
   }
 
+  /**
+   * The starts for one step of a plan since then, by anyone — the person, a conversation, the orchestrator, a space's
+   * own orchestrating — that did not fail: what one ten-minute window over all of them reads (host E).
+   */
+  /** Every start of a project since then, by anyone, oldest first. */
+  since(project: number, at: number): StartRow[] {
+    return this.#since(project, at)
+  }
+
+  forStep(project: number, step: { module: string; epic: string; id: string }, since: number): StartRow[] {
+    return this.#since(project, since).filter((row) => row.outcome !== 'failed' && row.step?.module === step.module && row.step.epic === step.epic && row.step.id === step.id)
+  }
+
   /* ---- what became of one ---- */
 
   /** The module answered `start`: accepted (a report follows) or running. A report that came first is taken now. */

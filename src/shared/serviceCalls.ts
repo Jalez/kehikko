@@ -291,6 +291,12 @@ export function startLabel(state: Pick<StartState, 'agent' | 'title' | 'phase' |
 }
 
 /** Who asked for it: the conversation, by the module that runs it, and the module it asked through. */
+/** A start a space's own orchestrating made (host E): by Kehikot, for a step of a plan, never a conversation's ask. */
+export function sweepDetail(plan: string, why: string): string {
+  const who = `Started by Kehikot: its space starts its own steps, and ${clip(plan, 40)}’s plan says this one is ready.`
+  return clip(why ? `${who} ${why}` : who, LIMITS.ACTIVITY_DETAIL)
+}
+
 export function startDetail(asked: { by: string; session: string; through: string }, why: string): string {
   const who = `Asked for by a conversation of ${clip(asked.by, 40)} (${clip(asked.session, 12)}), through ${clip(asked.through, 40)}.`
   return clip(why ? `${who} ${why}` : who, LIMITS.ACTIVITY_DETAIL)

@@ -137,7 +137,20 @@ export interface OrchestratorView {
   spaces: { ids: string[]; names: string[] }[]
   /** Starts by conversations are Never (Settings › Conversations): it starts nothing. */
   never: boolean
+  /**
+   * The spaces whose own orchestrating is on (host E): each starts its plan's ready steps by itself. Who turned it on:
+   * the person, or the orchestrator. The person switches each in Settings › Project, with or without an orchestrator.
+   */
+  orchestrating: { ids: string[]; names: string[]; by: 'person' | 'orchestrator' }[]
 }
+
+/** What a space's own orchestrating says on the page (host E). */
+export const ORCHESTRATING_WORDS = {
+  heading: 'Spaces that start their own steps',
+  lead: 'A space turned on here starts each step of its plan that is ready, by itself, with the kehikko’s agent and within your limits for conversations. Only a top-level space’s plan has steps. Kept on this computer only, so a pull never starts agents.',
+  byOrchestrator: 'Turned on by the orchestrator',
+  mark: 'Starts its own steps',
+} as const
 
 /**
  * The host's own Inbox list of the orchestrator's lines (host slice H2, `HOST_LISTS`): its wakes held past the hour's

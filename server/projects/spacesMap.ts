@@ -118,6 +118,8 @@ export interface MapDeps {
   nameOf(module: string): string
   /** How many open watches of the project orchestrator's name each space, by its key (host slice H2). Absent: none. */
   watched?(project: number): ReadonlyMap<string, number>
+  /** The spaces whose own orchestrating is on, by key, and who turned each on (host E). Absent: none. */
+  orchestrating?(project: number): ReadonlyMap<string, 'person' | 'orchestrator'>
 }
 
 /** The map of one project, with the top-level spaces `unfold` asks worked out in full. */
@@ -172,6 +174,8 @@ export async function readMap(deps: MapDeps, unfold: readonly string[]): Promise
   const all = flat(nodes)
   const watched = deps.watched?.(project.id)
   if (watched) for (const node of all) if (watched.get(node.key)) node.watched = watched.get(node.key)
+  const orchestrating = deps.orchestrating?.(project.id)
+  if (orchestrating) for (const node of all) if (orchestrating.get(node.key)) node.orchestrating = orchestrating.get(node.key)
   const name = new Map(all.map((node) => [node.key, node.name]))
   const base = new Map<string, SpaceState>()
   for (const node of all) base.set(node.key, spaceStateOf({ sessions: sessions.get(node.key) ?? [], turn: turns.get(node.key) ?? null, waitsFor: [] }).state)
