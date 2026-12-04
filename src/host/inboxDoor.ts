@@ -54,6 +54,7 @@ import {
 } from '../shared/inbox.ts'
 import { mayMute, mayMuteModule } from './inboxUse.ts'
 import { isHostEntry, isHostQuestion, moduleSaid } from '../shared/hostIds.ts'
+import { clearedWords, clearingAfter } from '../shared/clearing.ts'
 import { proposalOf } from '../shared/noticeBoard.ts'
 import { TRACKER_NOTICES_MODULE, notInAnEpic } from '../shared/trackerNotices.ts'
 import { noticesSaid, type NoticesDoor } from './noticesDoor.ts'
@@ -107,6 +108,10 @@ export interface InboxDoor {
   hasProject(project: number): boolean
   /** The project's notice board (protocol 2.114.0). Absent on a page built without it: the methods are declined. */
   notices?: NoticesDoor
+  /** The person's Undo of what an agent closed or a proposal cleared (`server/inbox/clearing.ts`), by the host's own item. */
+  clearing?: {
+    undo(key: { module: string; id: string }, project?: number): Promise<{ outcome: 'done' | 'declined'; changed: number; why: string }>
+  }
   /**
    * Adopting a tracker item no epic names (protocol 2.88.0): the server's answers, by the item's key.
    * Absent on a page built without it: the methods are declined.
@@ -349,8 +354,9 @@ export function readOf(door: InboxDoor): InboxReadResult {
 /** Names nothing: another project's names, before any are known. */
 const NAMELESS: Namer = { epic: () => null, part: () => null, kehikko: () => null }
 
-/** An item's line after its last act, from a project's lines. */
-const aftersOf = (lines: ReadonlyMap<string, { said: string; undo: boolean }> | undefined) => (entry: Entry) => lines?.get(`${entry.module}\u0000${entry.id}`)
+/** An item's line after its last act, from a project's lines; the host's own "closed" / "cleared" item says its Undo (`clearingAfter`). */
+const aftersOf = (lines: ReadonlyMap<string, { said: string; undo: boolean }> | undefined) => (entry: Entry) =>
+  clearingAfter(entry) ?? lines?.get(`${entry.module}\u0000${entry.id}`)
 
 /**
  * What Next goes to as a page is told it (protocol 2.112.0): its key, and its `project` when that is
@@ -377,7 +383,7 @@ export function logRowsOf(rows: readonly LogRow[], names: Namer, projectName: st
 export function logRowOf(row: LogRow, names: Namer, projectName: string | null, from?: { name?: string | null; icon?: string | null } | null): InboxLogRow {
   const place = placePieces(row.place, names)
   const icon = from?.icon
-  const what = row.kind === 'closed' ? closedWords(row) : row.kind === 'seen' ? 'finished, seen' : wasWords(row.state)
+  const what = row.kind === 'closed' ? closedWords(row) : row.kind === 'seen' ? 'finished, seen' : row.kind === 'cleared' ? clearedWords(row.act, row.by) : wasWords(row.state)
   return {
     key: row.key,
     module: row.module,
@@ -543,6 +549,14 @@ async function answerUnchecked(
     case 'inbox.adoptWith':
     case 'inbox.untrack':
     case 'inbox.undo': {
+      /* What an agent closed or a proposal cleared (`src/shared/clearing.ts`): the host's own item, taken back by the host. */
+      if (method === 'inbox.undo') {
+        const entry = find(door, String(params.module), String(params.id), project)
+        if (entry && isHostQuestion(entry, 'undo')) {
+          if (!door.clearing) return declined(method, DOOR_SAYS.noItem)
+          return ok(await door.clearing.undo({ module: entry.module, id: entry.id }, project))
+        }
+      }
       const adopting = door.adopting
       if (!adopting) return declined(method, DOOR_SAYS.noAdopting)
       const key = { module: String(params.module), id: String(params.id) }

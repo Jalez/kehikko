@@ -771,6 +771,12 @@ export class ExitRestarts {
     return { wait: this.backoff[Math.min(ends.length - 1, this.backoff.length - 1)] ?? 0, times: ends.length }
   }
 
+  /** How many times its process ended within the window, without counting one: for saying, never for deciding. */
+  recent(id: string): number {
+    const now = this.now()
+    return (this.#ends.get(id) ?? []).filter((at) => now - at < this.window).length
+  }
+
   /** A person pressed Start or Restart: their press, and the count begins again. */
   forget(id: string): void {
     this.#ends.delete(id)

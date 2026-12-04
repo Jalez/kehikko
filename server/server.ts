@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /* First: the host's own log captures everything after it (`hostLogStart.ts`). */
-import { homedir } from 'node:os'
+import { homedir, release as osRelease } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited } from './projects/spaces.ts'
 import { setSpaceChanges } from './projects/spaceChanges.ts'
@@ -97,6 +97,8 @@ import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
 import { inboxDesk } from './inbox/inboxRoutes.ts'
+import { clearingDesk } from './inbox/clearing.ts'
+import { CLEARING_MODULE } from '../src/shared/clearing.ts'
 import { ModuleQuiet } from './inbox/moduleQuiet.ts'
 import { Adoption, kehikkoOf } from './agents/adoption.ts'
 import { wakeForTask } from './agents/agentWake.ts'
@@ -188,7 +190,9 @@ import { githubGateway } from './git/github.ts'
 import { anonymousBudget, budgetRows, githubAccount, pressed, pressedRequest } from './git/githubAccount.ts'
 import { PageLog } from './base/pageLog.ts'
 import { logsDir } from './base/machineDirs.ts'
-import { because, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, trafficDoor, TrafficRecord, type ReceivedFrom } from './base/traffic.ts'
+import { because, fromThePage, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, trafficDoor, TrafficRecord, type ReceivedFrom } from './base/traffic.ts'
+import { readLogs } from './base/readLogs.ts'
+import { HOST_LINES, type DiagnosticFacts } from './git/feedbackDiagnostics.ts'
 import { parsePs, programsUnder, runQuiet } from './base/processTable.ts'
 import { exeName, PeerLookup, type Found, type Root } from './base/callers.ts'
 import { ListenerTable, ProcessSampler } from './base/trafficProcesses.ts'
@@ -828,6 +832,10 @@ const feedback = feedbackDesk({
   /* Where an installed module came from: its list entry, never its folder (a bundle has no git). */
   listed: (id) => (id === 'host' ? null : entryOf(id)),
   installed: (dir) => isInstalled(dir),
+  /* The diagnostics a person may add, shown to them first (`feedbackDiagnostics.ts`). */
+  diagnose: (id) => feedbackFacts(id),
+  scrubbing: () => ({ home: homedir(), projects: listProjects(db).map((project) => ({ name: project.name, path: project.path })) }),
+  fromPage: (request) => fromThePage(request, OWN.origins),
   version: async (id) => {
     if (id === 'host') return HOST_VERSION
     const registration = registered.get(id)
@@ -835,6 +843,41 @@ const feedback = feedbackDesk({
     return (await look(registration)).module?.version ?? null
   },
 })
+
+/** This computer's macOS version, asked once (`sw_vers`); the platform and kernel where that cannot say. */
+let systemSaid: Promise<string> | null = null
+function systemVersion(): Promise<string> {
+  systemSaid ??= spawnRunner(['sw_vers', '-productVersion'], { timeout: 3_000 })
+    .then((ran) => (ran.code === 0 && ran.out ? `macOS ${ran.out} (${process.arch})` : `${process.platform} ${osRelease()} (${process.arch})`))
+    .catch(() => `${process.platform} ${osRelease()} (${process.arch})`)
+  return systemSaid
+}
+
+/**
+ * What the diagnostics a person may add to feedback on a module say, unscrubbed (`feedbackDiagnostics.ts`
+ * scrubs every line): versions, the module's state here, and the log lines that name it. Null for an id
+ * that is not registered.
+ */
+async function feedbackFacts(id: string): Promise<DiagnosticFacts | null> {
+  const registration = registered.get(id) ?? (await readRegistrations()).registrations.find((r) => r.id === id)
+  if (!registration) return null
+  const module = await look(registration).then((seen) => seen.module ?? null).catch(() => null)
+  const host = readLogs({ which: 'host', grep: id, lines: HOST_LINES })
+  const page = readLogs({ which: 'page', grep: id, lines: 100 })
+  return {
+    app: process.env.KEHIKKO_APP_VERSION ?? null,
+    host: HOST_VERSION,
+    hostProtocol: PACKAGE_VERSION,
+    module: { id, version: module?.version ?? null, protocol: module?.declares.protocol ?? null },
+    os: await systemVersion(),
+    state: lastPresences.get(id)?.line ?? null,
+    restarts: states.exitRestarts.recent(id),
+    lastError: failures.get(id)?.line ?? null,
+    hostLog: host.ok ? host.lines : [],
+    /* The page's warnings and errors that name this module: what its frame reported. */
+    frameLog: page.ok ? page.lines.filter((line) => /\b(WARN|ERROR)\b/.test(line)) : [],
+  }
+}
 
 /* The official module list as it stands now: the one this host was built with,
    under the one published on this repository's `main`. Asked for here, once,
@@ -2468,8 +2511,31 @@ const inboxRoutes = inboxDesk({
   /* A tracker notice's ref and page: what pressing it picks on a kehikko, or opens. */
   linkOf: (project, module, id) => (module === TRACKER_NOTICES_MODULE ? trackerNotices.link(project, id) : null),
   /* The retired modules' "Uninstall them?": the host does it itself. `retired.ts`. */
-  hostAnswer: (_project, entry, text) => (isHostQuestion(entry, 'answer') && entry.module === RETIRED_INBOX_MODULE && entry.id === RETIRED_ITEM ? retiredOffers.answer(text) : null),
+  /* An agent's proposal to clear items: Clear them / Keep them, the host's own act. `clearing.ts`. */
+  hostAnswer: (project, entry, text) =>
+    isHostQuestion(entry, 'answer') && entry.module === CLEARING_MODULE
+      ? clearing.answer(project, entry, text)
+      : isHostQuestion(entry, 'answer') && entry.module === RETIRED_INBOX_MODULE && entry.id === RETIRED_ITEM
+        ? retiredOffers.answer(text)
+        : null,
 })
+
+/*
+ * An agent clearing Inbox items, in the two ways the person allowed: its own conversation's
+ * (`close_my_items`), or a proposal the person answers (`propose_clearing`). `clearing.ts`.
+ */
+const clearing = clearingDesk({
+  db,
+  inbox,
+  nameOf: (module) => {
+    const presence = lastPresences.get(module)
+    return presence?.module?.name ?? presence?.name ?? null
+  },
+  changed: (project, rev) => wakes.inboxChanged(project, rev),
+})
+/* What outlived a restart is said again; what is past its Undo leaves the list. */
+clearing.restate()
+setInterval(() => because('inbox: clearings past their undo', () => clearing.restate()), 10 * 60_000).unref?.()
 
 /*
  * Adopting a tracker item no epic names, and the conversations that worked on it (protocol 2.88.0).
@@ -3340,6 +3406,8 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       },
     },
     inbox,
+    /* An agent closing its own conversation's Inbox items, or proposing clearing others to the person. `clearing.ts`. */
+    clearing,
     /* An agent's proposal for adopting an item: fills the person's dialog, adopts nothing. `adoption.ts`. */
     adoption: {
       propose: (project, ref, proposal) => {
@@ -3615,6 +3683,9 @@ async function answerRequest(request: Request): Promise<Response> {
     /* The inbox: what the modules said they are doing, held per project. `inbox.ts`. */
     const inboxAnswer = await inboxRoutes.route(request, url)
     if (inboxAnswer) return inboxAnswer
+    /* The person's Undo of what an agent cleared. `clearing.ts`. */
+    const clearingAnswer = await clearing.route(request, url)
+    if (clearingAnswer) return clearingAnswer
     /* Adopting a tracker item no epic names, and this host's passes for the modules it calls. `adoptRoutes.ts`. */
     const adoptAnswer = await adoptDesk(request, url)
     if (adoptAnswer) return adoptAnswer
