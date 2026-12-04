@@ -44,7 +44,7 @@ export interface RunItemView {
   into?: string
 }
 
-/** One adoption run as the page is told it (`GET /host/inbox/runs`). Every string is text. */
+/** One adoption run as the page is told it (`GET /host/adoptions`). Every string is text. */
 export interface AdoptRunView {
   id: number
   project: number

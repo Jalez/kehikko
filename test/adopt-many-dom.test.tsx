@@ -100,7 +100,7 @@ function host(answers: { reads?: (id: string) => Record<string, unknown>; run?: 
     }
     if (at.pathname === '/host/inbox/run-start') return Response.json({ ok: true, result: { task: { module: 'kehikot.c', name: 'Claude', phase: 'started', view: '/app?session=t-1', why: '', where: 'Wide' }, run: answers.run?.() ?? runOf() } })
     if (at.pathname === '/host/inbox/run') return Response.json({ ok: true, run: answers.run?.() ?? runOf() })
-    if (at.pathname === '/host/inbox/runs') return Response.json({ ok: true, runs: answers.runs?.() ?? [] })
+    if (at.pathname === '/host/adoptions') return Response.json({ ok: true, runs: answers.runs?.() ?? [] })
     if (at.pathname === '/host/inbox/adopt') return Response.json({ ok: true, result: { outcome: 'adopted', said: 'Added', brought: [], why: '' } })
     if (at.pathname === '/host/inbox/run-stop') return Response.json({ ok: true, result: { outcome: 'stopped', why: '' } })
     if (at.pathname.startsWith('/host/inbox/run-')) return Response.json({ ok: true, result: { outcome: 'done', why: '' } })
@@ -242,7 +242,7 @@ test('a card’s Stop, Confirm, Undo and Close act on the person’s press, and 
   await act(async () => (card(4).querySelector('[data-adopt-card-act="close"]') as HTMLButtonElement).click())
   await settle()
   expect(seen.find((one) => one.path === '/host/inbox/run-dismiss')!.body).toEqual({ project: 1, run: 4 })
-  expect(seen.filter((one) => one.path === '/host/inbox/runs').length).toBeGreaterThan(4)
+  expect(seen.filter((one) => one.path === '/host/adoptions').length).toBeGreaterThan(4)
 })
 
 test('no runs: no cards; the host not answering leaves what is drawn', async () => {

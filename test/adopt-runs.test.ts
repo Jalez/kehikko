@@ -311,7 +311,7 @@ describe('one conversation for several items', () => {
     expect((await call('/host/inbox/run-start', { project, items: ids, kehikko: 'k1' })).body.error).toBe(ADOPT_SAYS.noPress)
     const started = await call('/host/inbox/run-start', { project, items: ids, kehikko: 'k1', pressed: true })
     const id = started.body.result!.run!.id
-    expect((await call('/host/inbox/runs')).body.runs!.map((one) => one.id)).toEqual([id])
+    expect((await call('/host/adoptions')).body.runs!.map((one) => one.id)).toEqual([id])
     expect((await call(`/host/inbox/run?project=${project}&id=${id}`)).body.run!.id).toBe(id)
     for (const path of ['/host/inbox/run-out', '/host/inbox/run-stop', '/host/inbox/run-undo']) expect((await call(path, { project, run: id, item: ids[0] })).status).toBe(403)
     expect((await call('/host/inbox/adopt', { project, module: TRACKER_NOTICES_MODULE, id: ids[0], epic: 'results' })).status).toBe(403)
@@ -320,7 +320,7 @@ describe('one conversation for several items', () => {
     expect((await call('/host/inbox/run-out', { project, run: id, item: ids[0], pressed: true })).body.result!.outcome).toBe('done')
     expect((await call('/host/inbox/run-stop', { project, run: id, pressed: true })).body.result!.outcome).toBe('stopped')
     expect((await call('/host/inbox/run-dismiss', { project, run: id })).body.result!.outcome).toBe('done')
-    expect((await call('/host/inbox/runs')).body.runs).toEqual([])
+    expect((await call('/host/adoptions')).body.runs).toEqual([])
   })
 })
 

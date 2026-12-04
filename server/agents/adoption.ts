@@ -858,7 +858,7 @@ export class Adoption {
     }
   }
 
-  /** The runs whose card shows now, in every project, newest first (`GET /host/inbox/runs`). */
+  /** The runs whose card shows now, in every project, newest first (`GET /host/adoptions`). */
   runs(): AdoptRunView[] {
     const now = this.#now()
     return this.#runs

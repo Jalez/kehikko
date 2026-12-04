@@ -198,7 +198,7 @@ export async function postRetrack(project: number, id: string): Promise<boolean>
 
 /** Every run whose card shows now, in every project; null when the host did not answer (what is drawn stays). */
 export async function fetchRuns(): Promise<AdoptRunView[] | null> {
-  const got = await ask<{ runs?: AdoptRunView[] }>('/host/inbox/runs')
+  const got = await ask<{ runs?: AdoptRunView[] }>('/host/adoptions')
   return Array.isArray(got?.runs) ? got.runs : null
 }
 

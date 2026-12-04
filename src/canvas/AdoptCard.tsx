@@ -10,7 +10,7 @@ import { TRACKER_NOTICES_MODULE } from '@/shared/trackerNotices.ts'
  * stacked, newest on top — "Adopting 5 items with Claude…" with Open and Stop, then "Claude proposes
  * Results" with Confirm, "Adopted into Results" with Undo — and gone when the run ends and its time is up,
  * or the person closes it. What each says and offers is `cardOf`, from the server's run record alone
- * (`GET /host/inbox/runs`), read again whenever the host's record moves (`news`): the dialog can be closed
+ * (`GET /host/adoptions`), read again whenever the host's record moves (`news`): the dialog can be closed
  * at any time, and a reload or an app restart shows the same cards.
  *
  * Reached by keyboard (each card is a labelled region of buttons), named for a screen reader, and never

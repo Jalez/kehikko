@@ -20,7 +20,7 @@ import type { Adoption } from './adoption.ts'
  *
  * Adopting several items with ONE conversation (an adoption run, `src/shared/adoptRuns.ts`, kept in `adoptRuns.ts`):
  *
- *  - `GET  /host/inbox/runs` — `{ runs }`: every run whose card shows now, in every project, newest first.
+ *  - `GET  /host/adoptions` — `{ runs }`: every run whose card shows now, in every project, newest first.
  *  - `GET  /host/inbox/run?project=N&id=R` — `{ run }`: one run, as the dialog draws it.
  *  - `POST /host/inbox/run-start` — `{ project, items, kehikko, agent?, from?, pressed: true }`: one conversation for
  *    the items no live run holds (`startRun`); `{ task, run }`.
@@ -49,7 +49,7 @@ export const ADOPT_ROUTES = [
   '/host/inbox/untracked',
   '/host/inbox/retrack',
   '/host/inbox/task',
-  '/host/inbox/runs',
+  '/host/adoptions',
   '/host/inbox/run',
   '/host/inbox/run-start',
   '/host/inbox/run-out',
@@ -195,8 +195,8 @@ export function adoptRoutes(deps: AdoptRouteDeps) {
       return reply({ ok: true, minted: spendServerPass(url.searchParams.get('pass')) })
     }
     if (!(ADOPT_ROUTES as readonly string[]).includes(url.pathname)) return null
-    if (url.pathname === '/host/inbox/runs') {
-      if (request.method !== 'GET') return reply({ ok: false, error: '/host/inbox/runs answers GET.' }, 405)
+    if (url.pathname === '/host/adoptions') {
+      if (request.method !== 'GET') return reply({ ok: false, error: '/host/adoptions answers GET.' }, 405)
       return reply({ ok: true, runs: deps.adoption.runs() })
     }
     if (request.method === 'GET') {

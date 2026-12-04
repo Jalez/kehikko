@@ -2086,7 +2086,7 @@
   live run holds opens that run; never a second conversation for it. The Inbox module draws the
   items waiting as one row with one Adopt… (`adoptable`, generic: no tracker named there).
 - The dialog and the cards (`AdoptCard.tsx`, bottom-right, stacked) are drawn from the run record
-  alone (`GET /host/inbox/runs`, re-read on news): closing, a reload or a restart loses nothing.
+  alone (`GET /host/adoptions`, re-read on news): closing, a reload or a restart loses nothing.
   What a card says and offers is `cardOf`, one table-tested function. "Needs you" is derived when
   read (`adoptionAsks`: the agent module's open `attention` item for that conversation), never
   stored; its sound is the Inbox's own for that item, never a second one.
