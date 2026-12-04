@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
  */
 
 const inChild = process.env.ADOPT_DIALOG_DOM === '1'
-const TESTS = 13
+const TESTS = 14
 
 if (!inChild) {
   test('the adoption dialog, rendered in a process of its own', () => {
@@ -174,6 +174,46 @@ test('the host’s news is read again: started, with where it is kept and its ow
   await settle()
   expect(closed).toEqual(['Added to Auth'])
   expect(seen.filter((one) => one.path === '/host/inbox/task')).toHaveLength(1)
+})
+
+test('the agent’s view is greeted as a protocol conversation, and lands in the dialog on the question its session asks', async () => {
+  if (!inChild) return
+  host(() => adoption({ agent: { module: 'kehikot.b', name: 'B' }, at: AT, task: { ...STARTED, session: 'c-1' } }))
+  const asked: string[] = []
+  const cleared: unknown[] = []
+  const keys = [{ module: 'kehikot.b', id: 'q', entered: 1 }]
+  const framed = { id: 'kehikot.b', name: 'B', entry: 'http://kehikot.b.invalid/app', declares: { protocol: '2.121.0', uses: [], storage: false }, build: null }
+  const { toWireContext } = await import('../src/host/context.ts')
+  await render(
+    <Adopt.AdoptDialog
+      project={1}
+      item={ITEM_KEY}
+      kehikko="k1"
+      frameOf={(module) => ({
+        entry: `http://${module}.invalid/app`,
+        storage: false,
+        themed: (address) => address,
+        greeted: { framed, context: toWireContext({ epic: null, project: null } as never, 'dark'), ask: async () => ({ ok: true, data: null }) } as never,
+        landing: (session) => (asked.push(session), { item: 'q', keys, clear: (got) => void cleared.push(got) }),
+      })}
+      onClose={() => {}}
+    />,
+  )
+  await settle()
+  const frame = document.querySelector<HTMLIFrameElement>('iframe[data-adopt-view]')!
+  expect(frame.getAttribute('data-framed-view')).toBe('kehikot.b')
+  expect(frame.getAttribute('src')).toBe('http://kehikot.b.invalid/app?session=c-1')
+  expect(asked).toEqual(['c-1'])
+  const sent: Record<string, unknown>[] = []
+  const inside = { postMessage: (message: unknown) => void sent.push(message as Record<string, unknown>) }
+  Object.defineProperty(frame, 'contentWindow', { value: inside, configurable: true })
+  const { MESSAGE, PROTOCOL } = await import('kehikot-module-protocol')
+  act(() => void frame.dispatchEvent(new Event('load')))
+  act(() => void window.dispatchEvent(new MessageEvent('message', { data: { type: MESSAGE.READY, id: 'kehikot.b', protocol: PROTOCOL }, source: inside as never, origin: 'null' })))
+  const opened = sent.find((one) => one.type === MESSAGE.OPENED)!
+  expect(opened.item).toBe('q')
+  act(() => void window.dispatchEvent(new MessageEvent('message', { data: { type: MESSAGE.LANDED, protocol: PROTOCOL, item: 'q', go: opened.go, landed: 'conversation', why: 'further up' }, source: inside as never, origin: 'null' })))
+  expect(cleared).toEqual([keys])
 })
 
 test('opened again while the agent works, or after it proposed: nothing is started twice', async () => {
