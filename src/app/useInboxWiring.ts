@@ -16,7 +16,7 @@ import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type LastN
 import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
 import { fetchLink, fetchLog, postWent } from '@/host/inboxClient.ts'
-import { captured, focusWhenReleased, goesToConversation, speaksLanding, waitForLanding } from '@/host/goToIt.ts'
+import { captured, focusWhenReleased, goesToConversation, waitForLanding } from '@/host/goToIt.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
 import { fetchNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { clearingDoor } from '@/host/clearingClient.ts'
@@ -71,10 +71,10 @@ function entriesIn(inbox: { open: readonly Entry[]; others: readonly { project: 
 function tellArrived(presses: Presses, entry: Entry, entries: readonly Entry[], project: number, registry: RegistryView | null): () => void {
   if (!goesToConversation(entry)) return () => void presses.opened(entry.module, entry.id)
   const keys = captured(entries, entry)
-  /* A page that speaks the landing is waited for longer, and its silence clears nothing (`waitForLanding`). */
-  const speaks = speaksLanding(registry?.presences.find((one) => one.id === entry.module)?.module?.build?.protocol)
+  /* How long to wait, and what silence means, follows the page's protocol (`waitForLanding`). */
+  const protocol = registry?.presences.find((one) => one.id === entry.module)?.module?.build?.protocol
   return () => {
-    const landing = waitForLanding(keys, (went) => void postWent(project, went), undefined, undefined, undefined, speaks)
+    const landing = waitForLanding(keys, (went) => void postWent(project, went), undefined, undefined, undefined, protocol)
     if (!presses.opened(entry.module, entry.id, landing)) {
       landing.cancel()
       return
