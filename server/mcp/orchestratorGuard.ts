@@ -81,6 +81,9 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   read_map: { kind: 'pinned', acts: false },
   /* Removing a link that is not an agent's is refused by the tool itself, for everyone. */
   link_spaces: { kind: 'pinned', acts: true },
+  /* The Inbox: only its own items closed, or a clearing proposed for the person to press; nobody's else dismissed. */
+  close_my_items: { kind: 'allowed', acts: true },
+  propose_clearing: { kind: 'allowed', acts: true },
   start_in_space: { kind: 'allowed', acts: true },
   set_space_orchestration: { kind: 'allowed', acts: true },
   watch: { kind: 'allowed', acts: true },

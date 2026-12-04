@@ -311,6 +311,7 @@ describe('the host’s server, running', () => {
       expect(door.tools.ok).toBe(true)
       expect(door.tools.tools?.map((t) => t.name).sort()).toEqual([
         'arrange_modules',
+        'close_my_items',
         'create_epic',
         'create_kehikko',
         'edit_space',
@@ -330,6 +331,7 @@ describe('the host’s server, running', () => {
         'post_notice',
         'press_item',
         'propose_adoption',
+        'propose_clearing',
         'read_canvas',
         'read_inbox',
         'read_logs',

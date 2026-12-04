@@ -1,0 +1,2 @@
+- `close_my_items { ids?, why? }` puts away only Inbox items YOUR OWN conversation raised (read_inbox marks them and prints each key "<module>/<item id>"). Who you are comes only from your place token. Never Kehikot's, another conversation's or project's; the person can undo it.
+- For anything else `propose_clearing { ids (1–50 keys), why (≤ 200 chars) }` only proposes: Kehikot files ONE item naming your conversation; the person presses Clear them or Keep them, with Undo. One open proposal per conversation, 5 per project an hour.
