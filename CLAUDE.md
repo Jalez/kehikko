@@ -52,7 +52,7 @@
   the person or reviewer, and why), `## Test plan` (`- [ ]` items a human can run
   through), `<details><summary>Implementation details</summary> ... </details>`,
   then the `## Release note` with its `Kind:` that the `release note` check reads.
-- A decision worth outliving the PR goes in `docs/adr/NNNN-short-title.md`. An
+- A decision worth outliving the PR goes in a numbered ADR file under docs/adr. An
   accepted ADR is not re-argued: a new one supersedes it.
 
 ## Where code goes
