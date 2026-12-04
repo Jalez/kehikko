@@ -1,4 +1,4 @@
-import { readBuild, START_HEADER, startVerdict, WELL_KNOWN } from 'kehikot-module-protocol'
+import { CALLER_STEP, PLACE_PARAM, readBuild, START_HEADER, startVerdict, toolsForCaller, WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { REFUSAL_HEADER } from './quiet.ts'
 import { because, tag } from '../base/traffic.ts'
@@ -180,6 +180,13 @@ export interface ProxyDeps {
   wake?(id: string): { ok: true } | { ok: false; why: string } | null
   /** Every request at the module's MCP door: an agent is using it (the host's idle stop counts this). */
   used?(id: string): void
+  /**
+   * The place of the token on a door's URL (`kehikot-place`), as far as a caller-step tool cares (protocol 2.124.0):
+   * whether this host's own record of that conversation's start names a step. A `tools/list` answered through the
+   * door lists a tool marked `acts: 'caller-step'` only when it does (`toolsForCaller`). Absent: such tools are listed
+   * to nobody through the door.
+   */
+  callerPlace?(token: string | null): Promise<{ step: unknown } | null>
   /** Where the one line per held request goes. */
   log?: (line: string) => void
   /** `HOLD_MS` and `HOLD_POLL_MS`, for a test that cannot wait that long. */
@@ -448,9 +455,16 @@ export class ModuleProxy {
       /* Bytes as the module sent them: decoding would leave a `content-encoding` that lies. */
       decompress: false,
     }
+    /* A call at a module's door is read first when it is small: a `tools/list` answer is filtered for its caller below. */
+    let asked: string | null = null
     if (method !== 'GET' && method !== 'HEAD' && request.body) {
-      init.body = request.body
-      init.duplex = 'half'
+      if (door && method === 'POST' && readable(request.headers)) {
+        asked = await request.text()
+        init.body = asked
+      } else {
+        init.body = request.body
+        init.duplex = 'half'
+      }
     }
     let answer: Response
     try {
@@ -468,6 +482,15 @@ export class ModuleProxy {
     }
     if (verdict === 'same') this.#confirmed(keyOf({ id: route.id, ...(route.version ? { version: route.version } : {}) }), target)
     const status = answer.status
+    if (asked !== null && status === 200 && listsTools(asked)) {
+      const filtered = await forCaller(answer, () => this.#deps.callerPlace?.(url.searchParams.get(PLACE_PARAM)) ?? Promise.resolve(null))
+      if (filtered) {
+        const headers = backHeaders(answer.headers, route, real, this.#deps.port)
+        headers.delete('content-length')
+        headers.delete('content-encoding')
+        return new Response(filtered, { status, statusText: answer.statusText, headers })
+      }
+    }
     const body = status === 204 || status === 304 || method === 'HEAD' ? null : answer.body
     return new Response(body, { status, statusText: answer.statusText, headers: backHeaders(answer.headers, route, real, this.#deps.port) })
   }
@@ -594,6 +617,63 @@ function said(route: ModuleRoute): string {
 export function isMcpDoor(route: ModuleRoute): boolean {
   if (route.kind !== 'machine' || route.version) return false
   return route.path === '/mcp' || route.path.endsWith('/mcp')
+}
+
+/** The most of a door call's body that is read before it is forwarded, to see whether it is a `tools/list`. */
+const ASKED_MOST = 64 * 1024
+
+/** A request body that is small enough to read whole: its length is said, and it is at most `ASKED_MOST`. */
+function readable(headers: Headers): boolean {
+  const length = Number(headers.get('content-length') ?? '')
+  return Number.isInteger(length) && length > 0 && length <= ASKED_MOST && !headers.get('content-encoding')
+}
+
+/** Whether a JSON-RPC body (one call, or a batch) asks `tools/list`. */
+export function listsTools(body: string): boolean {
+  try {
+    const said = JSON.parse(body) as unknown
+    const calls = Array.isArray(said) ? said : [said]
+    return calls.some((one) => typeof one === 'object' && one !== null && (one as { method?: unknown }).method === 'tools/list')
+  } catch {
+    return false
+  }
+}
+
+/** One JSON-RPC answer with its `result.tools` held to `toolsForCaller`. */
+function filteredMessage(message: unknown, place: { step: unknown } | null): unknown {
+  if (typeof message !== 'object' || message === null) return message
+  const result = (message as { result?: unknown }).result
+  if (typeof result !== 'object' || result === null || !Array.isArray((result as { tools?: unknown }).tools)) return message
+  const tools = (result as { tools: { acts?: unknown }[] }).tools
+  return { ...(message as object), result: { ...(result as object), tools: toolsForCaller(tools, place as { step?: never } | null) } }
+}
+
+/**
+ * A door's answer to `tools/list`, with every tool marked `acts: 'caller-step'` left out unless the caller's place has
+ * a step (protocol 2.124.0, `toolsForCaller`): the host's own proxied doors filter as the protocol's doors do. JSON
+ * or an event stream of JSON; the place is asked only when such a tool is listed. Null when the answer is not text
+ * this can read (encoded), which then passes as it came.
+ */
+export async function forCaller(answer: Response, placeOf: () => Promise<{ step: unknown } | null>): Promise<string | null> {
+  if (answer.headers.get('content-encoding')) return null
+  const text = await answer.text()
+  if (!text.includes(CALLER_STEP)) return text
+  const place = await placeOf().catch(() => null)
+  const json = (raw: string): string | null => {
+    try {
+      const said = JSON.parse(raw) as unknown
+      return JSON.stringify(Array.isArray(said) ? said.map((one) => filteredMessage(one, place)) : filteredMessage(said, place))
+    } catch {
+      return null
+    }
+  }
+  if ((answer.headers.get('content-type') ?? '').includes('text/event-stream')) {
+    return text
+      .split('\n')
+      .map((line) => (line.startsWith('data:') ? `data: ${json(line.slice(5).trim()) ?? line.slice(5).trim()}` : line))
+      .join('\n')
+  }
+  return json(text) ?? text
 }
 
 /** Wait, or stop waiting when the client gives up. */

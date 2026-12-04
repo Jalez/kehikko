@@ -273,7 +273,8 @@ export const NEWS_EVERY_MS = 1000
 /**
  * The news that what `steps.status` answers may have changed (`CONTENT_STEP_STATUS`), told at most once a
  * second per project: the first at once, the rest gathered into one at the end of the second. Several epics
- * moved in one second are told as one change of no one epic (null), which a reader takes as any.
+ * moved in one second are told as one change of no one epic (null), which a reader takes as any. A step's
+ * record (protocol 2.124.0, `stepRecord.ts`) is told the same way, under its own source (`CONTENT_STEP_RECORD`).
  */
 export class StepNews {
   readonly #last = new Map<string, number>()
@@ -282,6 +283,7 @@ export class StepNews {
   constructor(
     private readonly announce: (root: string, source: string, epic: string | null) => void,
     private readonly now: () => number = Date.now,
+    private readonly source: string = CONTENT_STEP_STATUS,
   ) {}
 
   moved(root: string, epic: string | null): void {
@@ -303,7 +305,7 @@ export class StepNews {
 
   #tell(root: string, epic: string | null): void {
     this.#last.set(root, this.now())
-    this.announce(root, CONTENT_STEP_STATUS, epic)
+    this.announce(root, this.source, epic)
   }
 
   close(): void {

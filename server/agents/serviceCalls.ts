@@ -13,6 +13,10 @@ import {
   agentTaskStopResult,
   tasksStop,
   tasksTake,
+  STOP_SAYS,
+  stopCannotNoRoute,
+  stopTarget,
+  type StartedRecord,
   SERVICE_CALLER_HEADER,
   SERVICE_PASS_HEADER,
   HOST_CALLER,
@@ -55,7 +59,8 @@ import type { StepAt, StepFolders } from './stepFolders.ts'
  * How a call is read, what is open and what only the host says is the protocol's (`readServiceCall`,
  * `SERVICE_OPS`); the relaying is its `relayServiceCall`, as this host's own (`vouchHost`), within its
  * bounds. What is here is this host's: who the provider is, where it is filed and works, the person's
- * yes, and the limits. One operation is open, `agent.tasks.start`. No module is named, and the caller
+ * yes, and the limits. Two operations are open: `agent.tasks.start`, and (2.125.0) `agent.tasks.stop` of a
+ * conversation the calling module started, held to this host's record of starts. No module is named, and the caller
  * never learns which one answered.
  *
  * ## The agent is the kehikko's
@@ -213,8 +218,10 @@ const LOOKED_FOR = 8
 /** How long a module's server is kept waiting while a step's space and worktree are made: well within its own wait (`LIMITS.SERVICE_CALL_MS`). */
 export const MAKING_ANSWER_MS = 4000
 
-/** The only operation this host knows how to relay: one the protocol opens later is not relayed by this one. */
+/** The operations this host knows how to relay: one the protocol opens later is not relayed by this one. */
 const isStart = (call: Call): boolean => call.service === AGENT_TASKS && call.op === 'start'
+/** 2.125.0: a module asks to stop a conversation it started. Held to this host's record of starts; never counted against the start limits. */
+const isStop = (call: Call): boolean => call.service === AGENT_TASKS && call.op === 'stop'
 const bodyOf = (call: Call): StartBody => call.body as unknown as StartBody
 
 /** A start a module's server is told of while its step's worktree is still being made: accepted, and its outcome is its Inbox line. */
@@ -248,7 +255,7 @@ export class ServiceCalls {
     if (held.held) return no(held.why)
     const call = readServiceCall(ask.params, { kind: 'page', pressed: true })
     if (!call.ok) return call
-    if (!isStart(call)) return { ok: false, result: callUnavailable(SERVICE_CALL_SAYS.none) }
+    if (!isStart(call) && !isStop(call)) return { ok: false, result: callUnavailable(SERVICE_CALL_SAYS.none) }
     const root = this.deps.pathOf(ask.project)
     if (!root) return no(START_SAYS.noProject)
     const step = this.#step(ask.project, ask.module, call)
@@ -259,6 +266,30 @@ export class ServiceCalls {
   async offer(ask: PageCall): Promise<{ offer: StartOffer } | { result: ServicesCallResult }> {
     const read = this.#pageCall(ask)
     if (!read.ok) return { result: read.result }
+    if (isStop(read.call)) {
+      /* Shown in the same dialog, on the same fresh press: which conversation, whose agent, and why it is stopped. */
+      const target = this.#stopTarget(ask.project, ask.module, read.call)
+      if (!target.ok) return { result: target.result }
+      const at = this.deps.kehikkoAt(ask.project, ask.kehikko)
+      return {
+        offer: {
+          from: { module: ask.module, name: this.deps.nameOf(ask.module) },
+          service: read.call.service,
+          op: read.call.op,
+          title: target.row?.title ?? target.session,
+          brief: STOP_SAYS.reason,
+          agent: target.row?.agent ?? null,
+          choose: [],
+          update: [],
+          placed: true,
+          at,
+          folder: target.row?.folder ?? read.root,
+          runs: '',
+          had: null,
+          step: null,
+        },
+      }
+    }
     const { title, brief } = bodyOf(read.call)
     const at = this.deps.kehikkoAt(ask.project, ask.kehikko)
     const picked = this.deps.taskAgent(ask.project, read.root, at?.key ?? null)
@@ -294,6 +325,7 @@ export class ServiceCalls {
     const failed = (why: string): StartState => ({ id: 0, agent: { module: ask.agent ?? '', name: ask.agent ? this.deps.nameOf(ask.agent) : '' }, title: '', phase: 'failed', why, where: null, session: null, at: this.deps.starts.now() })
     const read = this.#pageCall(ask)
     if (!read.ok) return failed(read.result.why)
+    if (isStop(read.call)) return this.#stopPressed(ask.project, ask.module, read.call)
     const at = this.deps.kehikkoAt(ask.project, ask.kehikko)
     const picked = this.deps.taskAgent(ask.project, read.root, at?.key ?? null)
     const offered = [...(picked?.agent ? [picked.agent] : []), ...(picked?.choose ?? [])]
@@ -350,6 +382,8 @@ export class ServiceCalls {
     const by = here!
     if (asked.named && asked.project !== by.project.path) return callDeclined(START_SAYS.elsewhere)
     if (!by.conversation) return callDeclined(START_SAYS.unnamed)
+    /* A stop (2.125.0): for the conversation the token names, within no start limit — stopping starts nothing. */
+    if (isStop(call)) return this.#stop(by.project.id, module, call, { module, session: sessionIdOf(by.conversation, token as string) })
     if (!isStart(call)) return callUnavailable(SERVICE_CALL_SAYS.none)
     const who = { module: by.module!, conversation: by.conversation, token: token as string }
     const may = await this.#mayAsk(who, by.project.id)
@@ -614,6 +648,70 @@ export class ServiceCalls {
 
   /** The branch a sweep's start stands on, by its row, while its worktree is made. */
   readonly #stackFor = new Map<number, { branch: string; blocker: number }>()
+
+  /* ---- a module's stop of a conversation it started (protocol 2.125.0) ---- */
+
+  /** This host's record of what it started in a project, as a stop reads it: who asked, the conversation, its step. Oldest first. */
+  #started(project: number): { record: StartedRecord; row: StartRow }[] {
+    return this.deps.starts.since(project, 0).flatMap((row) => {
+      const session = row.conversation ?? row.handle
+      return session ? [{ record: { module: row.module, session, step: row.step ? { epic: row.step.epic, id: row.step.id } : null }, row }] : []
+    })
+  }
+
+  /** Which conversation a stop is for, and the start that is (`stopTarget`): only one this module started. */
+  #stopTarget(project: number, module: string, call: Call): { ok: true; session: string; row: StartRow | null } | { ok: false; result: ServicesCallResult } {
+    const started = this.#started(project)
+    const target = stopTarget(call.body, module, started.map((one) => one.record))
+    if (!target.ok) return target
+    const row = started.findLast((one) => one.record.module === module && one.record.session === target.session)?.row ?? null
+    return { ok: true, session: target.session, row }
+  }
+
+  /**
+   * Relay a stop to the agent module that runs the conversation, at its `stop` route, as this host's own: the
+   * project, the session and the reason are the host's. Nothing is relayed for a conversation this module did not
+   * start (`notYours`), and an agent with no `stop` route is answered `cannot` here.
+   */
+  async #stop(project: number, module: string, call: Call, asker: ServiceAsker): Promise<ServicesCallResult> {
+    const target = this.#stopTarget(project, module, call)
+    if (!target.ok) return target.result
+    const root = this.deps.pathOf(project)
+    if (!root) return callDeclined(START_SAYS.noProject)
+    const agent = target.row?.agent.module
+    const provider = agent ? this.deps.providers(AGENT_TASKS, root).find((one) => one.module === agent) : undefined
+    const path = provider ? tasksStop(serviceDescriptor(AGENT_TASKS, provider.descriptor)) : null
+    if (!provider || !path) return stopCannotNoRoute()
+    const origin = await this.deps.originOf(provider.module).catch(() => null)
+    if (!origin) return callUnavailable(SERVICE_CALL_SAYS.none)
+    const request = serviceRequest(call, { project: root, session: target.session, why: STOP_SAYS.reason }, asker)
+    if (!request) return callDeclined(START_SAYS.notPut)
+    const relayed = await because(`agent.tasks.stop for ${asker.module}`, () =>
+      relayServiceCall({ origin, path, spec: call.spec, request, pass: mintServerPass(), ...(this.deps.fetch ? { fetch: this.deps.fetch } : {}) }),
+    )
+    return relayed.result
+  }
+
+  /** The person pressed Stop in the dialog: the stop relayed, and what came of it said as the dialog's outcome. */
+  async #stopPressed(project: number, module: string, call: Call): Promise<StartState> {
+    const target = this.#stopTarget(project, module, call)
+    const row = target.ok ? target.row : null
+    const result = await this.#stop(project, module, call, { module })
+    const answer = result.answer as { outcome?: string; why?: string } | null
+    const outcome = answer?.outcome === 'stopped' ? 'stopped' : result.outcome === 'answered' ? (answer?.outcome === 'notYours' ? 'notYours' : 'cannot') : 'cannot'
+    const why = answer?.why || result.why || STOP_SAYS.cannot
+    return {
+      id: row?.id ?? 0,
+      agent: row?.agent ?? { module: '', name: '' },
+      title: row?.title ?? '',
+      phase: outcome === 'stopped' ? 'started' : 'failed',
+      why,
+      where: null,
+      session: null,
+      at: this.deps.starts.now(),
+      stop: { outcome, why },
+    }
+  }
 
   /**
    * The person stopped the orchestrator: every run of its tree that may be at work is held (its line says so, with

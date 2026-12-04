@@ -34,6 +34,7 @@ import type { Inbox } from '../inbox/inbox.ts'
 import { HOST_ID } from '../projects/kehikot.ts'
 import { projectAt, type Project } from '../projects/projects.ts'
 import { doorName } from './register.ts'
+import { placeStepOf } from './stepRecord.ts'
 
 /**
  * The routes of a conversation's place (protocol 2.4.0), and the asks in the Inbox.
@@ -322,6 +323,16 @@ async function bodyOf(request: Request): Promise<Record<string, unknown> | null>
   }
 }
 
+/**
+ * `GET /host/place`'s place, with the step the conversation was started for (protocol 2.124.0): only from this
+ * host's own record of the start, linked by the token or by `tasks.report`'s conversation — never the step a
+ * module's record says. Null for none, and for a place this host recorded itself (no token).
+ */
+function placeWithStep(db: Database, here: Here, open: number | null): Record<string, unknown> {
+  const step = here.via === 'token' ? (placeStepOf(db, here)?.step ?? null) : null
+  return { ...doorPlaceOf(here, lookingAt(db, open)), step }
+}
+
 export function placeDesk(deps: PlaceDeps) {
   const { db } = deps
   ensureDoorPlaces(db)
@@ -422,7 +433,7 @@ export function placeDesk(deps: PlaceDeps) {
   async function route(request: Request, url: URL): Promise<Response | null> {
     if (url.pathname === '/host/place' && request.method === 'GET') {
       const { here, unrecorded } = await resolve(url.searchParams.get(PLACE_PARAM), null)
-      return reply({ ok: true, place: here ? doorPlaceOf(here, lookingAt(db, deps.open())) : null, ...(unrecorded ? { why: `No record: ${unrecorded.why}.` } : {}) })
+      return reply({ ok: true, place: here ? placeWithStep(db, here, deps.open()) : null, ...(unrecorded ? { why: `No record: ${unrecorded.why}.` } : {}) })
     }
 
     if (url.pathname === '/host/place' && request.method === 'POST') {

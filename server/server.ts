@@ -118,6 +118,8 @@ import { spaceTree } from './projects/spaces.ts'
 import { readMap } from './projects/spacesMap.ts'
 import { atWork } from './agents/atWork.ts'
 import { StepNews, StepStatus, askFacts } from './agents/stepStatus.ts'
+import { StepRecords, placeStepOf, startOfToken, stepPageDesk } from './agents/stepRecord.ts'
+import { CONTENT_STEP_RECORD } from 'kehikot-module-protocol'
 import { ServiceCalls } from './agents/serviceCalls.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { readStartsRule } from './settings/startsRule.ts'
@@ -512,7 +514,39 @@ const contents = new Contents({
  * tracker reading; kept nowhere. `stepNews` tells every page standing in the project when an input moved, at most
  * once a second. `server/agents/stepStatus.ts`.
  */
-const stepNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic))
+const stepNews = new StepNews((root, source, epic) => {
+  void contents.announce(root, source, epic)
+  /* What moved may be a start, an `aside` or a `marked`: the host's own rows of the step's record (protocol 2.124.0). */
+  stepRecords.sync(root, epic)
+})
+/**
+ * A step's record (protocol 2.124.0, `record.add` / `record.read`): kept in `frame.sqlite`, per project; a row with a
+ * token only for the step this host's own record of that conversation's start names. Told at most once a second per
+ * project (`CONTENT_STEP_RECORD`). `server/agents/stepRecord.ts`.
+ */
+const recordNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_STEP_RECORD)
+const stepRecords = new StepRecords({
+  db,
+  projectOf: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
+  stepsOf: (root, epic) => {
+    const dir = epicsIn(root)
+    const said = dir ? readStepsAnswer(dir, epic) : null
+    if (said === null) return null
+    return Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
+  },
+  epicsOf: (root) => {
+    const dir = epicsIn(root)
+    return dir ? listEpics(dir).map((one) => one.slug) : []
+  },
+  /* The token's start, from this host's own record: by the token, or by the conversation its module says it is. `placeRoutes` is made below; asked only later. */
+  callerOf: async (token) => {
+    const found = startOfToken(db, token)
+    if (found) return found
+    const here = (await placeRoutes.resolve(token, null).catch(() => ({ here: null }))).here
+    return here?.via === 'token' ? startOfToken(db, token, { module: here.module, conversation: here.conversation }) : null
+  },
+  moved: (root, epic) => recordNews.moved(root, epic),
+})
 const stepStatus = new StepStatus({
   db,
   projectOf: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
@@ -3170,6 +3204,8 @@ const serverAsk = serverAskDesk({
       services: servicesHere,
       /* Whose turn each step is (protocol 2.119.0), worked out on the ask. `stepStatus.ts`. */
       steps: stepStatus,
+      /* A step's record (protocol 2.124.0). `stepRecord.ts`. */
+      records: stepRecords,
     }),
   messages: (module, method, params, root) => messageRoutes.serverAnswer(module, method, params, root ?? null),
   /* The notice board (protocol 2.114.0): a module's own notice, and the board for a session it runs. */
@@ -3319,6 +3355,12 @@ const moduleProxy = new ModuleProxy({
   },
   /* An agent using a module's tools keeps it from the idle stop, as an open kehikko does. */
   used: (id) => idleness.noted([id]),
+  /* A caller-step tool is listed through the door only to a conversation started for a step (protocol 2.124.0): the host's own record says. */
+  callerPlace: async (token) => {
+    if (!token) return null
+    const here = (await placeRoutes.resolve(token, null).catch(() => ({ here: null }))).here
+    return here?.via === 'token' ? { step: placeStepOf(db, here)?.step ?? null } : null
+  },
 })
 
 /**
@@ -3465,6 +3507,30 @@ const callRoutes = callDesk({
   trafficReading,
   servicesHere,
   steps: stepStatus,
+  records: stepRecords,
+})
+/* A step's own page in the canvas (protocol 2.124.0): its record, the sections the modules contribute, its links read. `stepRecord.ts`. */
+const stepPageRoutes = stepPageDesk({
+  records: stepRecords,
+  rootOf: (project) => {
+    const at = projectById(db, project)
+    return at && !at.missing ? at.path : null
+  },
+  stepsOf: (root, epic) => {
+    const dir = epicsIn(root)
+    const said = dir ? readStepsAnswer(dir, epic) : null
+    if (said === null) return null
+    return Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
+  },
+  modules: () => lastManifests(),
+  /* Through the tracker reading, held to the project's own sources: a ref a module names is never a reason to read another repository. */
+  links: async (root, refs) => {
+    const reading = trackers.get(root, { refs: [...refs] }, 'summary', { by: 'server', own: await trackers.own(root) })
+    const out: Record<string, { title: string; state: string }> = {}
+    if ('refused' in reading) return out
+    for (const row of reading.rows ?? []) out[row.ref] = { title: row.title, state: row.state }
+    return out
+  },
 })
 const personRoutes = personDesk({ db, intros, installedCopies, follower, progress, auto, mentions, wakes })
 const settingsRoutes = settingsRouteDesk({ db, storage, settingsListed, moduleSettings, personGrants, setupDeps, agentSync })
@@ -3774,6 +3840,10 @@ async function answerRequest(request: Request): Promise<Response> {
     /* The Spaces Map, its setting, and the person's press on an agent's link. `mapRoutes.ts`. */
     const mapAnswer = await mapRoutes.route(request, url)
     if (mapAnswer) return mapAnswer
+
+    /* A step's own page: its record and the sections beside it. `stepRecord.ts`. */
+    const stepPageAnswer = await stepPageRoutes.route(request, url)
+    if (stepPageAnswer) return stepPageAnswer
 
     /* The project orchestrator's settings, Stop, Resume and Take back: the page's alone. `orchestrator/routes.ts`. */
     const orchestratorAnswer = await orchestratorRoutes.route(request, url)

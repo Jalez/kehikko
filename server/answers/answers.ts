@@ -22,7 +22,7 @@ import type { ReadBy } from '../trackers/readPlan.ts'
 import type { Edit, Edited } from '../trackers/edit.ts'
 import type { Source } from '../trackers/sources.ts'
 import type { TrackerListing } from '../../src/shared/trackerSources.ts'
-import type { PickedProject, ServiceProvider, StepsStatusResult, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
+import type { PickedProject, RecordAddResult, RecordReadResult, ServiceProvider, StepsStatusResult, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
 import type { TrafficDoor } from '../base/traffic.ts'
 
 /**
@@ -288,6 +288,11 @@ export interface AnswerDeps {
    * worked out on the ask: null when the project has no such epic. Absent, it is refused with a sentence.
    */
   steps?: { status(root: string, epic: string): Promise<StepsStatusResult | null> } | null
+  /**
+   * A step's record (`record.add` / `record.read`, protocol 2.124.0; `server/agents/stepRecord.ts`), kept in
+   * `frame.sqlite`. Absent, both are refused with a sentence.
+   */
+  records?: { add(root: string, module: string, params: unknown): Promise<RecordAddResult>; read(root: string, params: unknown): RecordReadResult } | null
 }
 
 /** A disposition kept nowhere: what `mark` says when the caller gave none. */
@@ -391,6 +396,10 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
   /* Whose turn each step is (protocol 2.119.0): answered by `answerCall`, because the answer waits on what the
      agent modules say of their conversations. Reached here only by a caller that did not go through it. */
   'steps.status': () => notMineToSay('steps.status is answered when the agent modules have said what their conversations are doing; this host asks them in answerCall.'),
+
+  /* A step's record (protocol 2.124.0): answered by `answerCall`, which waits on the token's place. */
+  'record.add': () => notMineToSay('record.add is answered in answerCall, where a token is looked up.'),
+  'record.read': () => notMineToSay('record.read is answered in answerCall.'),
 
   /**
    * An epic's parts, each with what the modules hold for it (protocol 2.21.0):
@@ -794,6 +803,7 @@ export function answer(moduleId: string, method: string, rawParams: unknown, dep
     mine: deps.mine ?? null,
     services: deps.services ?? null,
     steps: deps.steps ?? null,
+    records: deps.records ?? null,
   })
 }
 
@@ -892,6 +902,22 @@ export async function answerCall(moduleId: string, method: string, rawParams: un
     const said = await deps.steps.status(root!, (asked.data as { epic: string }).epic)
     if (said === null) return notMineToSay('There is no epic here under that name.')
     return nothingToShow('steps.status', said)
+  }
+  if ((method === 'record.add' || method === 'record.read') && knownModule(moduleId)) {
+    /* A step's record (protocol 2.124.0): held to the manifest and the params as every call is; a token waits on its place. */
+    const why = kept(moduleId, method, grants)
+    if (why) return notMineToSay(why)
+    const asked = params.get(method)!.safeParse(rawParams ?? {})
+    if (!asked.success) return answer(moduleId, method, rawParams, deps)
+    if (!deps.records) return notMineToSay('This host was not given a record of steps to keep.')
+    if (!root) return notMineToSay('This call is standing in no project, so there is no step record here.')
+    try {
+      return method === 'record.add'
+        ? nothingToShow('record.add', await deps.records.add(root, moduleId, asked.data))
+        : nothingToShow('record.read', deps.records.read(root, asked.data))
+    } catch (error) {
+      return notMineToSay(clip(error instanceof Error ? error.message : String(error)))
+    }
   }
   if (method !== 'tracker.refresh' || !knownModule(moduleId)) {
     return answer(moduleId, method, rawParams, deps)

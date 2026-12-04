@@ -17,6 +17,7 @@ import type { Epics as HeldEpics, Project } from '@/shared/projects.ts'
 import { subjectOf, type SubjectEdit, type Subjects } from '@/shared/subject.ts'
 import type { SpaceNode } from 'kehikot-module-protocol'
 import { kehikkoKeyForPlace, withSpaceKehikko } from './useSpaceKehikot.ts'
+import { announceStepShown } from '@/host/stepRecord.ts'
 
 export interface ProjectSwitchInputs {
   projectId: number | null
@@ -52,6 +53,12 @@ export interface ProjectSwitchInputs {
     here: () => readonly Canvas[]
     inbox: () => Pick<ReturnType<typeof useInbox>, 'act'>
   }
+}
+
+/** A jump or a taken offer that named a step and arrived there: the step's own page opens, folded (protocol 2.124.0). */
+function stepShownAfter(target: { step?: number | null }, at: { project: number; epic: string | null; step?: number | null }): void {
+  if (target.step == null || at.step == null || !at.epic) return
+  announceStepShown({ project: at.project, epic: at.epic, n: at.step })
 }
 
 /** Who a taken offer's Go back mark says made it: the module, as a person is told its name (`moduleSaid`), or the agent signing. */
@@ -310,6 +317,7 @@ export function useProjectSwitch({
         return
       }
       setJumpMark((was) => markAfter(was, before, came.at, order.title, JUMP_SIGNED, from))
+      stepShownAfter(plan.target, came.at)
       await answerPress(order.id, { ok: true, why: '', ...(came.told ? { told: came.told } : {}) })
     })()
   }
@@ -353,6 +361,7 @@ export function useProjectSwitch({
       }
       leave(came.at)
       took()
+      stepShownAfter(plan.target, came.at)
     })
   }
   /* Go back: the person's place, exactly — project, kehikko, epic, parts, picks, step and the canvas's
