@@ -2,6 +2,8 @@ import { readBundleInfo } from 'kehikot-module-protocol/bundle'
 
 import { QUIET_ENV } from '../base/quietEnv.ts'
 import { idOf } from '../../src/shared/whatsNew.ts'
+import type { ScrubContext } from '../../src/shared/feedbackScrub.ts'
+import { checkDiagnostics, diagnosticLines, withDiagnostics, type DiagnosticFacts } from './feedbackDiagnostics.ts'
 
 /**
  * Feedback on a module, as GitHub issues in that module's own repository.
@@ -236,6 +238,12 @@ export interface Deps {
   listed?(id: string): { repo: string; host?: string } | null
   /** Whether a directory is a copy this host installed (under the installs directory), not somebody's checkout. */
   installed?(dir: string): boolean
+  /** What the diagnostics a person may add say about a (canonical) module id, unscrubbed; null for an unknown id. */
+  diagnose?(id: string): Promise<DiagnosticFacts | null>
+  /** The home folder and the projects every diagnostic line is scrubbed of (`feedbackScrub.ts`). */
+  scrubbing?(): ScrubContext
+  /** Whether a request is this host's own page (`fromThePage`): only it is shown the diagnostics. Absent: nobody is. */
+  fromPage?(request: Request): boolean
   now?(): number
 }
 
@@ -257,11 +265,31 @@ export interface Sent {
   body: string
   kehikko: string | null
   epic: string | null
+  /** The diagnostic lines the person kept, as posted: checked again in `create` before anything is filed. */
+  diagnostics?: unknown
 }
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; why: string; status: number }
 
 const refused = (why: string, status = 409): Found => ({ ok: false, why, status })
+
+/** `gh issue list --json …` read back as items; null when it is not a list. */
+function itemsOf(out: string): Item[] | null {
+  let rows: unknown
+  try {
+    rows = JSON.parse(out || '[]')
+  } catch {
+    return null
+  }
+  if (!Array.isArray(rows)) return null
+  return rows.map((row: Record<string, unknown>) => ({
+    number: Number(row.number),
+    title: String(row.title ?? ''),
+    status: statusOf(String(row.state ?? ''), row.stateReason as string | null),
+    url: String(row.url ?? ''),
+    updatedAt: String(row.updatedAt ?? row.createdAt ?? ''),
+  }))
+}
 
 /** Where feedback on an id goes, in the order the head of this file gives. Never from a request. */
 export async function repositoryOf(deps: Pick<Deps, 'run' | 'registration' | 'listed' | 'installed'>, asked: string): Promise<Found> {
@@ -314,6 +342,14 @@ export function feedbackDesk(deps: Deps) {
      for a minute. So a list is kept only if nothing was filed while it was out. */
   const filed = new Map<string, number>()
   const repoOf = (id: string) => repositoryOf(deps, id)
+  const scrubbing = (): ScrubContext => deps.scrubbing?.() ?? { home: null, projects: [] }
+
+  /** `GET /host/feedback/diagnostics`: the lines a person may add, scrubbed, for them to look at first. */
+  async function diagnosticsOf(asked: string): Promise<Outcome<{ lines: string[] }>> {
+    const facts = deps.diagnose ? await deps.diagnose(idOf(asked)) : null
+    if (!facts) return { ok: false, why: 'No module is registered under that id.', status: 404 }
+    return { ok: true, value: { lines: diagnosticLines(facts, scrubbing()) } }
+  }
 
   async function list(id: string): Promise<Outcome<Listing>> {
     const found = await repoOf(id)
@@ -331,31 +367,22 @@ export function feedbackDesk(deps: Deps) {
       '--json', 'number,title,state,stateReason,url,createdAt,updatedAt',
     ])
     if (ran.code !== 0) return { ok: false, why: ghTrouble(ran), status: 502 }
-    let rows: unknown
-    try {
-      rows = JSON.parse(ran.out || '[]')
-    } catch {
-      return { ok: false, why: 'gh answered with something that is not a list of issues.', status: 502 }
-    }
-    if (!Array.isArray(rows)) return { ok: false, why: 'gh answered with something that is not a list of issues.', status: 502 }
-    const items: Item[] = rows.map((row: Record<string, unknown>) => ({
-      number: Number(row.number),
-      title: String(row.title ?? ''),
-      status: statusOf(String(row.state ?? ''), row.stateReason as string | null),
-      url: String(row.url ?? ''),
-      updatedAt: String(row.updatedAt ?? row.createdAt ?? ''),
-    }))
+    const items = itemsOf(ran.out)
+    if (!items) return { ok: false, why: 'gh answered with something that is not a list of issues.', status: 502 }
     if ((filed.get(found.repo) ?? 0) === filedBefore) cache.set(found.repo, { at: now(), items })
     return { ok: true, value: { repo: found.repo, items } }
   }
 
   async function create(sent: Sent): Promise<Outcome<{ repo: string; item: Item }>> {
     const module = idOf(sent.module)
+    /* Before anything reaches gh: a diagnostic line that still holds a secret stops the send. */
+    const diagnostics = checkDiagnostics(sent.diagnostics, scrubbing())
+    if (!diagnostics.ok) return { ok: false, why: diagnostics.why, status: 422 }
     const found = await repoOf(module)
     if (!found.ok) return found
     const [version, commit] = await Promise.all([deps.version(module).catch(() => null), commitOf(deps.run, found.dir)])
     const body = composeBody(
-      sent.body,
+      withDiagnostics(sent.body.trim(), diagnostics.lines),
       footer({
         module,
         version,
@@ -392,6 +419,7 @@ export function feedbackDesk(deps: Deps) {
 
   /** `/host/feedback`, GET and POST; null for any other request. */
   async function route(request: Request, url: URL): Promise<Response | null> {
+    if (url.pathname === '/host/feedback/diagnostics' && request.method === 'GET') return diagnosticsRoute(deps, request, url, diagnosticsOf)
     if (url.pathname !== '/host/feedback') return null
     if (request.method === 'GET') {
       const id = moduleId(url.searchParams.get('module'))
@@ -411,7 +439,21 @@ export function feedbackDesk(deps: Deps) {
     return null
   }
 
-  return { repoOf, list, create, route }
+  return { repoOf, list, create, diagnosticsOf, route }
+}
+
+/** `GET /host/feedback/diagnostics`: this host's own page only, about one module. */
+async function diagnosticsRoute(
+  deps: Pick<Deps, 'fromPage'>,
+  request: Request,
+  url: URL,
+  read: (id: string) => Promise<Outcome<{ lines: string[] }>>,
+): Promise<Response> {
+  if (!deps.fromPage?.(request)) return reply({ error: 'Only this host’s own page is shown the diagnostics.' }, 403)
+  const id = moduleId(url.searchParams.get('module'))
+  if (!id) return reply({ error: 'Diagnostics are asked for about one module.' }, 400)
+  const got = await read(id)
+  return got.ok ? reply(got.value) : reply({ error: got.why }, got.status)
 }
 
 function moduleId(value: unknown): string | null {
@@ -435,7 +477,8 @@ export function readSent(raw: unknown): { ok: true; value: Sent } | { ok: false;
   const kehikko =
     typeof body.kehikko === 'string' && body.kehikko.trim() ? body.kehikko.replace(/\s+/g, ' ').trim().slice(0, 200) : null
   const epic = typeof body.epic === 'string' && /^[A-Za-z0-9._-]{1,100}$/.test(body.epic) ? body.epic : null
-  return { ok: true, value: { module, title, body: text, kehikko, epic } }
+  const diagnostics = body.diagnostics === undefined ? {} : { diagnostics: body.diagnostics }
+  return { ok: true, value: { module, title, body: text, kehikko, epic, ...diagnostics } }
 }
 
 function reply(body: unknown, status = 200): Response {

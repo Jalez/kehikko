@@ -59,6 +59,15 @@ export interface Draft {
   body: string
   kehikko: string | null
   epic: string | null
+  /** The diagnostic lines the person kept, when they chose to add them; the server checks them again. */
+  diagnostics?: string[]
+}
+
+/** The diagnostics a person may add about a module, already scrubbed by the host, line by line. */
+export async function fetchDiagnostics(module: string, signal?: AbortSignal): Promise<string[]> {
+  const response = await fetch(`/host/feedback/diagnostics?module=${encodeURIComponent(module)}`, { signal, cache: 'no-store' })
+  if (!response.ok) throw new FeedbackRefused(await reason(response), response.status)
+  return z.object({ lines: z.array(z.string()) }).parse(await response.json()).lines
 }
 
 /** File one issue; the new item is put at the top of the kept listing. */

@@ -341,6 +341,7 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/development': 'where the official modules run from (Kehikko development)',
   '/host/unused-folders': 'a person clears the folders Kehikot no longer uses',
   '/host/feedback': 'a person sends feedback',
+  '/host/feedback/diagnostics': 'a person looks at the diagnostics they may add to feedback',
   '/host/is-project': 'a module asks whether a folder is a project',
   '/host/place': 'a session’s place',
   '/host/settings-pass': 'a module checks a settings pass',
