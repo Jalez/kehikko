@@ -1,5 +1,6 @@
 import { listing, type Tool, type ToolSchema } from './tool.ts'
 import { arrangeModules } from './tools/arrangeModules.ts'
+import { closeMyItems, proposeClearing } from './tools/clearing.ts'
 import { createKehikko } from './tools/createKehikko.ts'
 import { linkSpacesTool, readMapTool } from './tools/map.ts'
 import { createEpicTool, editSpace, setParts } from './tools/editSpace.ts'
@@ -40,6 +41,9 @@ const REGISTERED: readonly Tool[] = [
   kehikkoSkills,
   readCanvas,
   readInbox,
+  /* An agent clearing Inbox items: its own conversation's, or a proposal for the person. `clearing.ts`. */
+  closeMyItems,
+  proposeClearing,
   pressItem,
   reloadContainer,
   jump,

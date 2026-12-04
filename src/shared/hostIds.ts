@@ -19,7 +19,7 @@
 const HOST = 'kehikko'
 
 /** The lists of the Inbox the host writes: exactly these. `Inbox` takes `'host'` for no other. */
-export const HOST_LISTS = ['kehikko', 'kehikko.modules', 'kehikko.trackers', 'kehikko.notices', 'kehikko.settings', 'kehikko.whatsnew', 'kehikko.starts'] as const
+export const HOST_LISTS = ['kehikko', 'kehikko.modules', 'kehikko.trackers', 'kehikko.notices', 'kehikko.settings', 'kehikko.whatsnew', 'kehikko.starts', 'kehikko.clearing'] as const
 const LISTS: ReadonlySet<string> = new Set(HOST_LISTS)
 export const isHostList = (module: string): boolean => LISTS.has(module)
 
@@ -102,13 +102,18 @@ export function moduleSaid(module: string, name: string | null | undefined): str
  * The questions of the host's own that are answered from the Inbox: the list, the item's id, and by
  * which way. Exactly these; a new one is added here. `answer` is `POST /host/inbox/answer` (the retired
  * modules' Uninstall / Not now); `adopt` is a tracker item's adopt, adopt with, don't track and undo
- * (`adoptRoutes.ts`); `keep` is a proposed notice's Keep and Decline (`noticeRoutes.ts`).
+ * (`adoptRoutes.ts`); `keep` is a proposed notice's Keep and Decline (`noticeRoutes.ts`). In
+ * `kehikko.clearing` (`server/inbox/clearing.ts`): an agent's proposal to clear items is answered (Clear
+ * them / Keep them), and what a conversation closed or a proposal cleared is taken back with `undo`
+ * (`POST /host/inbox/clearing/undo`).
  */
-export type HostAct = 'answer' | 'adopt' | 'keep'
+export type HostAct = 'answer' | 'adopt' | 'keep' | 'undo'
 const HOST_QUESTIONS: readonly { list: (typeof HOST_LISTS)[number]; item: RegExp; by: HostAct }[] = [
   { list: 'kehikko.modules', item: /^retired-installed$/, by: 'answer' },
   { list: 'kehikko.trackers', item: /./, by: 'adopt' },
   { list: 'kehikko.notices', item: /^notice:[1-9]\d{0,14}:[1-9]\d{0,14}$/, by: 'keep' },
+  { list: 'kehikko.clearing', item: /^proposal:[1-9]\d{0,14}$/, by: 'answer' },
+  { list: 'kehikko.clearing', item: /^(?:closed|cleared):[1-9]\d{0,14}$/, by: 'undo' },
 ]
 
 /** Whether the host wrote this entry AND it is one of its questions, answered that way. */

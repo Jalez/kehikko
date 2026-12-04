@@ -158,7 +158,7 @@ describe('PAGE_ONLY and the route tables say the same', () => {
       [
         '/host/notices/act', '/host/notices/reply', '/host/notices/use', '/host/notices/write',
         '/host/agent-reload', '/host/arranging', '/host/base-branch', '/host/connections', '/host/development', '/host/headers',
-        '/host/inbox/act', '/host/inbox/adopt', '/host/inbox/adoption', '/host/inbox/afters', '/host/inbox/answer',
+        '/host/inbox/act', '/host/inbox/adopt', '/host/inbox/adoption', '/host/inbox/afters', '/host/inbox/answer', '/host/inbox/clearing/undo',
         '/host/inbox/migrate', '/host/inbox/notice', '/host/inbox/report', '/host/inbox/retrack', '/host/inbox/task',
         '/host/inbox/undo', '/host/inbox/untrack', '/host/inbox/untracked', '/host/inbox/use', '/host/kehikko-settings',
         '/host/kehikko-skills', '/host/kehikot/copy', '/host/layouts', '/host/log', '/host/logs/open', '/host/map/link', '/host/map/setting',

@@ -532,7 +532,15 @@ export function ContainerHeader({
           <FrameMenu parts={frameParts} entries={frameEntries} which={ownOverflow.which as 'frame' | 'more'} controls={overflowControls} help={overflowHelp} />
         ) : null}
         {/* The Help menu's Feedback dialog: once, wherever the row was drawn from. */}
-        <FeedbackDialog feedback={feedback} module={presence.id} name={name} kehikko={kehikko} epic={epic} />
+        <FeedbackDialog
+          feedback={feedback}
+          module={presence.id}
+          name={name}
+          kehikko={kehikko}
+          epic={epic}
+          /* This container, frame included, for the screenshot the shell may take of it. */
+          frame={() => grip.current?.closest<HTMLElement>('[data-module]')?.getBoundingClientRect() ?? null}
+        />
 
         {/*
          * Fold this container down to its header, or open it again.
