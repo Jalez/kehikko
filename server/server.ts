@@ -6,6 +6,9 @@ import { editSpaces, type SpaceEdit, type SpaceEdited } from './projects/spaces.
 import { setSpaceChanges } from './projects/spaceChanges.ts'
 import { SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
 import { StepSpaces } from './projects/stepSpaces.ts'
+import { LinkMarks } from './projects/linkMarks.ts'
+import { mapDesk } from './projects/mapRoutes.ts'
+import { followSpaceLinks } from './projects/spaceLinks.ts'
 import { StepFolders } from './agents/stepFolders.ts'
 import { changedIn } from './git/ownCheckout.ts'
 import { runOwnGit } from './git/ownGit.ts'
@@ -359,6 +362,8 @@ const spaceCheckoutRows = new SpaceCheckoutRows(db)
 const spaceKehikot = new SpaceKehikot(db)
 /* The space made for each step a start was for follows the space too. `stepSpaces.ts`. */
 const stepSpaces = new StepSpaces(db)
+/* Which agent conversation made each link between spaces (protocol 2.121.0). `linkMarks.ts`. */
+const linkMarks = new LinkMarks(db)
 setSpaceChanges((root, change) => {
   try {
     spaceCheckoutRows.follow(root, change)
@@ -366,7 +371,14 @@ setSpaceChanges((root, change) => {
     try {
       spaceKehikot.follow(root, change)
     } finally {
-      stepSpaces.follow(root, change)
+      try {
+        stepSpaces.follow(root, change)
+      } finally {
+        /* The project's links between spaces follow too, and their marks with them. `spaceLinks.ts`. */
+        const said = followSpaceLinks(root, change)
+        const uid = listProjects(db).find((one) => one.path === root)?.uid
+        if (uid && (said.removed.length || said.moved.length)) linkMarks.follow(uid, said)
+      }
     }
   }
 })
@@ -3247,6 +3259,14 @@ const canvasRoutes = canvasDesk({ db, official })
 const kehikkoRoutes = kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer, spaceKehikot })
 const projectRoutes = projectDesk({ db, wakes, trackers, followMoved, watchOpenProjects })
 const spaceRoutes = spaceDesk({ db, wakes, listEpics, epicWritten, partsEdited, spacesEdited })
+/* The Spaces Map for the page (protocol 2.121.0): worked out on each read, from what the host holds. `mapRoutes.ts`. */
+const mapRoutes = mapDesk({
+  db,
+  entries: (project) => inbox.open(project),
+  turns: (root, epic) => stepStatus.status(root, epic),
+  nameOf: spokenName,
+  mapChanged: (project) => wakes.mapChanged(project),
+})
 const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })
 /* Each space's own checkout and the project's other ones: read each time, kept nowhere. `trackers/checkouts.ts`. */
 const workingIn = workOf({
@@ -3359,6 +3379,9 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     arranging: (kehikko) => arranging.busy(kehikko),
     arranges: paces.arranges,
     jumps: paces.jumps,
+    /* Links between spaces (protocol 2.121.0): their caps, and the pages told. `tools/map.ts`. */
+    links: paces.links,
+    mapChanged: (project) => wakes.mapChanged(project),
     epicsChanged: (project) => wakes.epicsChanged(project),
     epicWritten: (project, slug) => {
       const root = projectById(db, project)?.path
@@ -3590,6 +3613,10 @@ async function answerRequest(request: Request): Promise<Response> {
     /* One project's epics, spaces and parts, and the marks on its refs. `spaceRoutes.ts`. */
     const spaceAnswer = await spaceRoutes.route(request, url)
     if (spaceAnswer) return spaceAnswer
+
+    /* The Spaces Map, its setting, and the person's press on an agent's link. `mapRoutes.ts`. */
+    const mapAnswer = await mapRoutes.route(request, url)
+    if (mapAnswer) return mapAnswer
 
     /* A space's own worktree, made. `projects/spaceCheckout.ts`. */
     const spaceCheckoutAnswer = await spaceCheckoutRoutes.route(request, url)

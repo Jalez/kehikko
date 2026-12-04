@@ -1,8 +1,8 @@
-import { spaceFromEpicParts, worstActivity, type ActivityItem, type ActivityState, type SpaceNode } from 'kehikot-module-protocol'
+import { worstActivity, type ActivityItem, type ActivityState, type SpaceNode } from 'kehikot-module-protocol'
 
 import { DAY, HOUR, JUST_NOW, MINUTE } from '../shared/relativeTime.ts'
 import { spaceVisitedAt, type PickerSort, type Visits } from '../shared/pickerOrder.ts'
-import { keyOf } from '../shared/spaces.ts'
+import { keyOf, spacesOfPlace } from '../shared/spaces.ts'
 
 /**
  * What the space picker shows of each space's life: the activity dot (the worst live state of the
@@ -28,18 +28,8 @@ export interface SpaceActivity {
 
 const RANK: Record<ActivityState, number> = { attention: 3, working: 2, done: 1 }
 
-/**
- * The spaces (paths) an item's place names: its `space` when it says one, else what its epic and parts
- * make — one part is that child, several parts are each of those children, an epic alone is its
- * top-level space. None for a place naming no epic.
- */
-export function spacesOfPlace(place: Place | undefined): string[][] {
-  if (!place) return []
-  if (place.space?.length && place.space[0] === place.epic) return [[...place.space]]
-  const held = spaceFromEpicParts(place.epic, place.parts ?? [])
-  if (!held) return []
-  return held.picked.length ? held.picked.map((id) => [...held.ids, id]) : [held.ids]
-}
+/* The spaces an item's place names: in `src/shared/spaces.ts` since the Spaces Map reads it on the server too. */
+export { spacesOfPlace }
 
 /** Each space (by `keyOf` its path) a live item names, with the worst state named there itself. */
 export function directMarks(items: readonly SpaceActivity[]): Map<string, ActivityState> {

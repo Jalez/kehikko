@@ -14,6 +14,7 @@ import { doorTool } from '../tool.ts'
 import { decide, looking } from '../where.ts'
 import { missingSaid } from '../words.ts'
 import { turnWords } from '../turnWords.ts'
+import { linkWords } from './map.ts'
 
 export const myPlaceTool = doorTool({
   name: 'my_place',
@@ -129,6 +130,7 @@ async function myPlace(door: Door): Promise<{ text: string; failed: boolean }> {
         baseBranchWords(here.project),
         await checkoutWords(door, here),
         await turnWords(door, here.project.path, here.epic),
+        here.project.missing ? '' : linkWords(here.project, here.space ?? null),
         lookingWords(here, now),
         here.via === 'session'
           ? `Recorded for this connection${door.settled ? ' just now' : ''}: set by Kehikot from what it knows (the project, and its top-level space only when the project has just one) or with set_my_place. If it is not right, call set_my_place with the space this conversation is for (or epic: null, the older name, for the whole project). If the agent restarts or reconnects, it is a new connection and is placed again.`

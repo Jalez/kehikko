@@ -42,6 +42,7 @@ import { fetchCanvases, answerPress, type AddressOrder, type FrameOrder, type Pr
 import { JumpMark } from './canvas/JumpMark.tsx'
 import { ArrangeMark } from './canvas/ArrangeMark.tsx'
 import { usePinnedPlaces } from './canvas/usePinnedPlaces.ts'
+import { useSpacesMap } from './canvas/useSpacesMap.tsx'
 import { targetOf } from './shared/pinnedPlaces.ts'
 import { MISSED_NEWS_MS, oneAfterAnother, stillMoving } from './host/looks.ts'
 import { canBeAsked } from './host/find.ts'
@@ -2192,6 +2193,8 @@ export function App() {
    * is gone to by `goPlace`, the one path the person's pickers, an agent's
    * jump and Go back share — into another project with the calm switch.
    */
+  /* The Spaces Map (protocol 2.121.0): the bar's button, M, the picker's map icons, and the map. `useSpacesMap.tsx`. */
+  const spacesMap = useSpacesMap(project)
   const pinned = usePinnedPlaces({
     here: targetOf(placeNow),
     go: (place) => {
@@ -2708,7 +2711,9 @@ export function App() {
           onEdit: project && !project.missing ? onEditSpaces : null,
           activity: spaceActivity,
           readCheckouts: fetchCheckouts,
+          onMap: spacesMap.pickerOnMap,
         }}
+        map={spacesMap.bar}
         /* The host's own door. The id the server answers for it comes from
            the sweep — `registry.host.id` — so the page never spells the host's
            name itself; see `hostDoor` in `server/agents/register.ts`. */
@@ -2751,6 +2756,8 @@ export function App() {
        * `dev/viewport.mjs` scrolls the canvas to the middle of its travel and
        * asserts every page is within zero pixels of its container's body.
        */}
+      {/* The Spaces Map over the canvas, while it is open (protocol 2.121.0). */}
+      {spacesMap.element}
       <main ref={surface} className="relative min-h-0 flex-1 overflow-auto">
         {/* A project whose folder is gone opens on the sentence, not on a canvas
             whose modules would be pointed at a path that is not there. */}

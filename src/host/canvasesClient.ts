@@ -9,6 +9,7 @@ import { announceUpdatesChanged } from './updates.ts'
 import { announceRestartChanged } from './restartQueue.ts'
 import { announceStepsChanged } from './jobSteps.ts'
 import { announceMessagesChanged } from './messagesClient.ts'
+import { announceMapChanged } from './mapClient.ts'
 import { registryIn, type RegistryView } from './registry.ts'
 import { REASON_MOST, type FrameFacts } from '../shared/frameReload.ts'
 import type { Told } from '../shared/jump.ts'
@@ -473,6 +474,9 @@ function heardCounts(wake: Wake, { wrote, inboxed, marked }: CanvasWatchers): vo
   /* Messages between agent sessions changed (protocol 2.41.0): the view reads again. */
   const messaged = wake?.messages
   if (whole(messaged)) announceMessagesChanged(messaged)
+  /* A project's Spaces Map changed (protocol 2.121.0): a link, or Map and flows switched. The map reads again. */
+  const mapped = (wake as { map?: unknown } | null | undefined)?.map
+  if (whole(mapped)) announceMapChanged(mapped)
   const disposed = wake?.dispositions
   if (whole(disposed)) marked?.(disposed)
 }
