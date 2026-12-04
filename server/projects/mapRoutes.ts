@@ -37,6 +37,8 @@ export interface MapRouteDeps {
   nameOf(module: string): string
   /** Every page showing the project's Map reads it again. */
   mapChanged(project: number): void
+  /** The project orchestrator's open watches, by the space key each names: the Map's eye (host slice H2). */
+  watched?(project: number): ReadonlyMap<string, number>
 }
 
 export function mapDesk(deps: MapRouteDeps): Desk {
@@ -51,7 +53,7 @@ export function mapDesk(deps: MapRouteDeps): Desk {
       const project = projectIn(url.searchParams.get('project'))
       if (!project) return json({ error: 'There is no project with that id here.' }, 404)
       const unfold = (url.searchParams.get('unfold') ?? '').split(',').map((one) => one.trim()).filter(Boolean)
-      const map = await readMap({ db, project, entries: deps.entries(project.id), turns: deps.turns, nameOf: deps.nameOf }, unfold)
+      const map = await readMap({ db, project, entries: deps.entries(project.id), turns: deps.turns, nameOf: deps.nameOf, ...(deps.watched ? { watched: deps.watched } : {}) }, unfold)
       return json({ ok: true, map })
     },
 
@@ -76,11 +78,19 @@ export function mapDesk(deps: MapRouteDeps): Desk {
       const body = (await request.json().catch(() => null)) as { project?: unknown; key?: unknown; act?: unknown } | null
       const project = projectIn(body?.project)
       if (!project) return json({ error: 'There is no project with that id here.' }, 404)
-      if (typeof body?.key !== 'string' || (body.act !== 'take-back' && body.act !== 'keep')) return json({ error: 'A press names a link by its key, and take-back or keep.' }, 400)
+      if (typeof body?.key !== 'string' || !['take-back', 'keep', 'stack', 'unstack'].includes(body.act as string)) return json({ error: 'A press names a link by its key, and take-back, keep, stack or unstack.' }, 400)
       const read = readSpaceLinks(project.path)
       if (!read.ok) return json({ ok: false, why: read.why })
       const link = read.file.links.find((one) => linkKey(one) === body.key)
       if (!link) return json({ ok: false, why: 'That link is not there any more.' })
+      /* Stacked starts (host slice H2): the person marks any blocks link, theirs or an agent's. */
+      if (body.act === 'stack' || body.act === 'unstack') {
+        if (link.kind !== 'blocks') return json({ ok: false, why: 'Only a blocks link is stacked: a shares link makes nothing wait.' })
+        const done = editSpaceLinks(project.path, { stack: body.key, on: body.act === 'stack' })
+        if (done.outcome === 'declined') return json({ ok: false, why: done.why })
+        if (done.outcome === 'changed') deps.mapChanged(project.id)
+        return json({ ok: true, outcome: done.outcome })
+      }
       if (!link.by) return json({ ok: false, why: 'That link is yours already.' })
       const done = editSpaceLinks(project.path, body.act === 'take-back' ? { remove: body.key } : { keep: body.key })
       if (done.outcome === 'declined') return json({ ok: false, why: done.why })

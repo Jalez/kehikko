@@ -1,10 +1,10 @@
-import { Activity, Check, ChevronDown, ChevronRight, CircleHelp, Lock, Map as MapIcon, Pause, Play, Share2, X, type LucideIcon } from 'lucide-react'
+import { Activity, Check, ChevronDown, ChevronRight, CircleHelp, Eye, Layers, Lock, Map as MapIcon, Pause, Play, Share2, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SHARES_MEANS, SPACE_STATE_WORDS, STATE_ICONS, type SpaceState } from 'kehikot-module-protocol'
 
 import { Button } from '@/components/ui/button.tsx'
-import { fetchMap, onMapChanged, pressLink } from '@/host/mapClient.ts'
-import { BOX, dimmedUnder, eachNode, foldedSaid, layoutSpace, NO_FILTERS, shownUnder, type MapEdge, type MapFilters, type MapNode, type MapRead } from '@/shared/map.ts'
+import { fetchMap, onMapChanged, pressLink, type LinkAct } from '@/host/mapClient.ts'
+import { BOX, dimmedUnder, eachNode, foldedSaid, layoutSpace, NO_FILTERS, shownUnder, STACKED_SAID, watchedSaid, type MapEdge, type MapFilters, type MapNode, type MapRead } from '@/shared/map.ts'
 
 /**
  * The Spaces Map (protocol 2.121.0): the project's spaces over the canvas, read-only. Opened by the bar's Map button,
@@ -30,6 +30,17 @@ const TONE: Record<SpaceState, string> = {
   ready: 'text-primary',
   idle: 'text-muted-foreground',
   done: 'text-green-700 dark:text-green-400',
+}
+
+/** The project orchestrator's eye on a node with open watches (host slice H2): the icon, its words the tooltip and spoken name. */
+function WatchedEye({ n }: { n: number | undefined }) {
+  if (!n) return null
+  const said = watchedSaid(n)
+  return (
+    <span role="img" aria-label={said} title={said} data-map-watched={n} className="text-muted-foreground inline-flex shrink-0">
+      <Eye aria-hidden className="size-3" />
+    </span>
+  )
 }
 
 /** One state as a badge: the icon alone, its word the tooltip and the spoken name. */
@@ -200,7 +211,7 @@ function TopSpace({
   filters: MapFilters
   edges: readonly MapEdge[]
   names: ReadonlyMap<string, string>
-  onPress(key: string, act: 'take-back' | 'keep'): void
+  onPress(key: string, act: LinkAct): void
 }) {
   const folded = foldedSaid(node)
   const state = node.children.length ? folded.state : node.state
@@ -221,6 +232,7 @@ function TopSpace({
         </button>
         <StateBadge state={state} />
         <h3 className="text-sm font-medium">{node.name}</h3>
+        <WatchedEye n={node.watched} />
         <span className="text-muted-foreground text-xs" data-map-counts>
           {folded.line}
         </span>
@@ -262,7 +274,7 @@ function whoseOf(edge: MapEdge): string {
  * arrow, shares dashed with a dot at both ends, the plan's order drawn as blocks — each with its label on the line.
  * An agent's line's label is a button: pressed, it offers Take back and Keep.
  */
-function Drawn({ nodes, edges, filters, onPress }: { nodes: readonly MapNode[]; edges: readonly MapEdge[]; filters: MapFilters; onPress(key: string, act: 'take-back' | 'keep'): void }) {
+function Drawn({ nodes, edges, filters, onPress }: { nodes: readonly MapNode[]; edges: readonly MapEdge[]; filters: MapFilters; onPress(key: string, act: LinkAct): void }) {
   const layout = useMemo(() => layoutSpace(nodes, edges), [nodes, edges])
   const [asked, setAsked] = useState<string | null>(null)
   if (nodes.length === 0) return null
@@ -292,7 +304,12 @@ function Drawn({ nodes, edges, filters, onPress }: { nodes: readonly MapNode[]; 
       {layout.lines.map(({ edge, mid }) => {
         const agent = edge.source === 'link' && Boolean(edge.by)
         return (
-          <span key={edge.key} className="absolute z-20 -translate-x-1/2 -translate-y-1/2" style={{ left: mid.x, top: mid.y }} data-map-label={edge.key}>
+          <span key={edge.key} className="absolute z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-0.5" style={{ left: mid.x, top: mid.y }} data-map-label={edge.key}>
+            {edge.stacked ? (
+              <span role="img" aria-label={STACKED_SAID} title={STACKED_SAID} data-map-stacked={edge.key} className="bg-background text-muted-foreground inline-flex rounded border p-0.5">
+                <Layers aria-hidden className="size-2.5" />
+              </span>
+            ) : null}
             {agent ? (
               <button type="button" title={whoseOf(edge)} aria-label={`${edge.kind}, ${whoseOf(edge)}`} aria-expanded={asked === edge.key} className="bg-background text-muted-foreground hover:text-foreground rounded border px-1 font-mono text-[10px]" onClick={() => setAsked(asked === edge.key ? null : edge.key)}>
                 {edge.kind} · agent
@@ -332,6 +349,7 @@ function SpaceBox({ node, dim, filters, at }: { node: MapNode; dim: boolean; fil
     >
       <div className="flex items-center gap-1.5">
         <span className="min-w-0 flex-1 truncate text-xs font-medium">{node.name}</span>
+        <WatchedEye n={node.watched} />
         <StateBadge state={node.state} />
       </div>
       <p className="text-muted-foreground text-[11px] leading-snug">{node.why}</p>
@@ -350,7 +368,7 @@ function SpaceBox({ node, dim, filters, at }: { node: MapNode; dim: boolean; fil
 }
 
 /** One edge in words: who waits for whom, or who shares with whom, and whose it is; an agent's with Take back and Keep. */
-function EdgeRow({ edge, names, onPress }: { edge: MapEdge; names: ReadonlyMap<string, string>; onPress(key: string, act: 'take-back' | 'keep'): void }) {
+function EdgeRow({ edge, names, onPress }: { edge: MapEdge; names: ReadonlyMap<string, string>; onPress(key: string, act: LinkAct): void }) {
   const from = names.get(edge.from) ?? edge.from
   const to = names.get(edge.to) ?? edge.to
   const whose = edge.source === 'plan' ? `from the plan (${edge.plan})` : edge.by ? `an agent’s: ${edge.by.name}` : 'yours'
@@ -363,7 +381,13 @@ function EdgeRow({ edge, names, onPress }: { edge: MapEdge; names: ReadonlyMap<s
       )}
       <span>{edge.kind === 'blocks' ? `${to} waits for ${from}` : `${from} shares with ${to}`}</span>
       <span className="text-muted-foreground">· {whose}</span>
+      {edge.stacked ? <span className="text-muted-foreground" data-map-edge-stacked>· {STACKED_SAID}</span> : null}
       {edge.mark?.why ? <span className="text-muted-foreground">· “{edge.mark.why}”</span> : null}
+      {edge.source === 'link' && edge.kind === 'blocks' ? (
+        <Button variant="ghost" size="sm" className="h-5 px-1.5 text-[11px]" data-map-stack={edge.stacked ? 'off' : 'on'} onClick={() => onPress(edge.key, edge.stacked ? 'unstack' : 'stack')}>
+          {edge.stacked ? 'Wait for the merge' : 'Start on its unmerged branch'}
+        </Button>
+      ) : null}
       {edge.source === 'link' && edge.by ? (
         <span className="flex gap-1" data-map-mark>
           <Button variant="outline" size="sm" className="h-5 px-1.5 text-[11px]" data-map-take-back onClick={() => onPress(edge.key, 'take-back')}>

@@ -134,6 +134,14 @@ export interface ServiceCallDeps {
    * is on, and the person's limits and depth for its tree. Absent, or null: there is none, and depth stays 1.
    */
   orchestrator?(project: number): OrchestratorOf | null
+  /**
+   * Stacked starts (host slice H2, `watch.ts`): the unmerged branch a start of the orchestrator's tree in one of these
+   * spaces may stand on — a blocks link into it marked so, whose blocker's run finished its turn with its change open —
+   * and the blocker's row; null for none. Absent: every worktree starts from the base.
+   */
+  stackOn?(project: number, spaces: readonly (readonly string[])[]): { branch: string; blocker: number } | null
+  /** A worktree was made on a blocker's branch: kept, so its run is told once if that change is closed unmerged. */
+  stacked?(project: number, start: number, blocker: number, branch: string): void
   fetch?: typeof fetch
 }
 
@@ -597,8 +605,11 @@ export class ServiceCalls {
       starts.ended(row.id, 'failed', why.slice(0, LIMITS.REASON))
       return { ok: false as const, result: callUnavailable(why.slice(0, LIMITS.REASON)) }
     }
-    const made = await this.deps.steps!.make(row.project, step, row.module).catch((error: unknown) => ({ ok: false as const, why: STEP_SAYS.failed(error instanceof Error ? error.message : String(error)) }))
+    /* A start of the orchestrator's tree may stand on its blocker's unmerged branch, where the link is marked so (host slice H2). */
+    const stack = row.tree !== null ? (this.deps.stackOn?.(row.project, [step.under, ...(row.place?.space ? [row.place.space] : [])]) ?? null) : null
+    const made = await this.deps.steps!.make(row.project, step, row.module, stack?.branch).catch((error: unknown) => ({ ok: false as const, why: STEP_SAYS.failed(error instanceof Error ? error.message : String(error)) }))
     if (!made.ok) return failed(made.why)
+    if (stack && made.checkout?.outcome === 'made') this.deps.stacked?.(row.project, row.id, stack.blocker, stack.branch)
     const root = this.deps.pathOf(row.project) ?? row.folder
     const takes = made.checkout !== null && this.#takes(root, [row.agent]).length > 0
     const space = made.space

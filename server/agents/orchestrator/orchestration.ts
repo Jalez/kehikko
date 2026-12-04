@@ -31,7 +31,8 @@ import type { LogRow, OrchestratorRow, OrchestratorStore, QueuedStart } from './
 /**
  * The project orchestrator, host slice H1 (protocol 2.122.0): the person's choice and its binding, the four door
  * tools only the orchestrator calls, its log with Take back, and Stop. What wakes it (the watcher, the digest, the
- * heartbeat) is not here yet: an act of its own is answered, and the person's acts are kept for it to be told.
+ * heartbeat) is `watch.ts` (host slice H2): an act of its own is answered here, and the person's acts are kept for
+ * the watcher to tell it once.
  *
  * ## Who is calling
  *
@@ -67,6 +68,8 @@ export interface OrchestrationDeps {
   changed(project: number): void
   /** One line for the host log. */
   log?(line: string): void
+  /** An acting door call of the orchestrator's came: the watcher counts it against its idle wakes (`watch.ts`). */
+  acted?(project: number): void
 }
 
 /** Where a door call stands with the orchestrator of its project (`OrchestratorCaller`). */
@@ -136,6 +139,7 @@ export class Orchestration {
     const seen = { module: here.module, conversation: here.conversation, token: here.token }
     if (row && row.module === here.module && row.session === sessionIdOf(here.conversation, here.token)) {
       this.#seen.set(project, seen)
+      this.deps.store.rememberToken(project, here.token)
       return { role: 'orchestrator', project, on: row.on }
     }
     /* A conversation the host started to be it, before its module said which conversation that is. */
@@ -144,6 +148,7 @@ export class Orchestration {
       if (start && start.agent.module === here.module && (start.token === here.token || start.handle === here.conversation || start.conversation === here.conversation)) {
         this.deps.store.bind(project, here.module, sessionIdOf(here.conversation, here.token))
         this.#seen.set(project, seen)
+        this.deps.store.rememberToken(project, here.token)
         this.deps.changed(project)
         return { role: 'orchestrator', project, on: row.on }
       }
@@ -154,6 +159,30 @@ export class Orchestration {
       return { role: 'tree', project, tree: started.tree, depth: started.depth, held: !tree?.on || started.stopped !== null }
     }
     return { role: 'none' }
+  }
+
+  /**
+   * The orchestrator's conversation as a start is asked as it: its last door call's, or — after a restart, when it has
+   * called nothing yet — its binding with the place token it last came with (host slice H2: the queue is drained from
+   * the watcher, not only once its token was seen again).
+   */
+  #whoOf(project: number): Seen | null {
+    const seen = this.#seen.get(project)
+    if (seen) return seen
+    const row = this.#row(project)
+    const token = this.deps.store.tokenOf(project)
+    return row?.module && row.session && token ? { module: row.module, conversation: row.session, token } : null
+  }
+
+  /** Whether this session is the project's bound orchestrator: its `you.role` (protocol 2.122.0, `deliveryFor`'s role case). */
+  isOrchestrator(project: number, module: string, session: string): boolean {
+    const row = this.#row(project)
+    return row !== null && row.module === module && row.session === session
+  }
+
+  /** An acting door call of the orchestrator's came (`call` in `mcp.ts`): the watcher's backoff is reset. */
+  acted(project: number): void {
+    this.deps.acted?.(project)
   }
 
   /** Whether messages to or from this session are held: one of a stopped orchestrator's tree, or the stopped orchestrator. */
@@ -404,7 +433,7 @@ export class Orchestration {
   }
 
   async #start(project: Project, ask: QueuedStart, names: readonly string[], queuedId?: number): Promise<Answer> {
-    const who = this.#seen.get(project.id)
+    const who = this.#whoOf(project.id)
     if (!who) return { text: ORCHESTRATION_SAYS.notOrchestrator('start_in_space'), failed: true }
     const where = names.join(' › ')
     const got = await this.deps.calls.orchestrator({ project: project.id, who, space: ask.space, ...(ask.step ? { step: ask.step } : {}), title: ask.title, brief: ask.brief })
@@ -432,12 +461,12 @@ export class Orchestration {
   async drain(project: Project): Promise<number> {
     if (this.#draining.has(project.id)) return 0
     const row = this.deps.store.get(project.id)
-    if (!row?.on || !this.#seen.has(project.id) || this.deps.rule() === 'never') return 0
+    const who = this.#whoOf(project.id)
+    if (!row?.on || !who || this.deps.rule() === 'never') return 0
     this.#draining.add(project.id)
     let started = 0
     try {
       for (const one of this.deps.store.queued(project.id)) {
-        const who = this.#seen.get(project.id)!
         const got = await this.deps.calls.orchestrator({ project: project.id, who, space: one.start.space, ...(one.start.step ? { step: one.start.step } : {}), title: one.start.title, brief: one.start.brief })
         if (got.outcome === 'limit') break
         this.deps.store.dequeue(project.id, one.id)

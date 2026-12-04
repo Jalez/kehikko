@@ -94,7 +94,16 @@ export interface MessageDeps {
   projectIdAt?(root: string): number | null
   /** Injected by tests: the timer that says the messages changed when held news is due. */
   setTimer?(run: () => void, ms: number): unknown
+  /**
+   * The role the host gave this session in its project (protocol 2.122.0, `you.role` in `messages.read`'s answer):
+   * `orchestrator` for the project's bound orchestrator, which its module then resumes within 2 minutes
+   * (`deliveryFor`'s role case). Absent, or null: none.
+   */
+  roleOf?(project: number, module: string, session: string): 'orchestrator' | null
 }
+
+/** Who the host's own word to one session is from (`hostSay`): the orchestration, under the host's id. */
+export const ORCHESTRATION_FROM = { module: 'kehikot.host', name: 'Orchestration' } as const
 
 /** What a message's params carry beside the body (protocol 2.50.0). */
 const extrasOf = (data: { kind?: Extras['kind']; choices?: string[]; replyTo?: number; once?: boolean }): Extras => ({
@@ -353,7 +362,7 @@ export function messageDesk(deps: MessageDeps) {
       ok: true,
       data: messageReadResult.parse({
         ...read,
-        you: { module, session: reader.session, place: { epic: found.here.epic, parts: found.here.parts, kehikko: found.here.key } },
+        you: { module, session: reader.session, place: { epic: found.here.epic, parts: found.here.parts, kehikko: found.here.key }, ...roleSaid(deps, found.here.project.id, module, reader.session) },
       }),
     }
   }
@@ -546,5 +555,23 @@ export function messageDesk(deps: MessageDeps) {
     return null
   }
 
-  return { serverAnswer, outside, forNotes, route, pageAnswer, mutes, hostTell }
+  return { serverAnswer, outside, forNotes, route, pageAnswer, mutes, hostTell, hostSay: (project: number, to: { module: string; session: string }, body: string) => hostSay(deps, project, to, body) }
+}
+
+/** `you.role` of a reader, when the host gave it one (protocol 2.122.0); nothing otherwise. */
+function roleSaid(deps: Pick<MessageDeps, 'roleOf'>, project: number, module: string, session: string): { role?: 'orchestrator' } {
+  const role = deps.roleOf?.(project, module, session) ?? null
+  return role ? { role } : {}
+}
+
+/**
+ * The host's own word to ONE session (host slice H2, the project orchestrator's wake and the spaces' notes): kept
+ * as a report to that session alone, stamped `ORCHESTRATION_FROM` with no session and no place, and then the
+ * delivering modules are knocked on (`changed`), so its module types it in or resumes it. The body is built by the
+ * caller from structured facts only (`orchestratorDigest`). Bounded as a module's notices are, per receiving session.
+ */
+function hostSay(deps: Pick<MessageDeps, 'messages' | 'changed'>, project: number, to: { module: string; session: string }, body: string): { ok: true; id: number } | { ok: false; why: string } {
+  const sent = deps.messages.send(project, { ...ORCHESTRATION_FROM, session: '', epic: null, parts: [], kehikko: null }, body, { session: { module: to.module, session: to.session } }, null, { kind: 'report', notice: true })
+  if (sent.ok) deps.changed(project)
+  return sent
 }

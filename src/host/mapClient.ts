@@ -44,7 +44,10 @@ export async function postMapSetting(project: number, on: boolean): Promise<{ ok
 }
 
 /** The person's press on an agent's link: Take back removes it, Keep makes it theirs. */
-export async function pressLink(project: number, key: string, act: 'take-back' | 'keep'): Promise<{ ok: true } | { ok: false; why: string }> {
+/** The person's presses on a link: an agent's taken back or kept, a blocks link stacked or not (host slice H2). */
+export type LinkAct = 'take-back' | 'keep' | 'stack' | 'unstack'
+
+export async function pressLink(project: number, key: string, act: LinkAct): Promise<{ ok: true } | { ok: false; why: string }> {
   try {
     const response = await fetch('/host/map/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, key, act }) })
     const got = (await response.json().catch(() => null)) as { ok?: unknown; why?: unknown; error?: unknown } | null

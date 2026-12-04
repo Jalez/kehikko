@@ -212,6 +212,23 @@ describe('at the host’s door', () => {
     expect(map.text).toContain('Release waits for Session store — an agent’s (Claude): the release needs the store')
   })
 
+  test('link_spaces marks a blocks link stacked, alone or as it links; the Map and read_map say so (host slice H2)', async () => {
+    const { call, door, kehikko, dir, db, id } = await standing({ module: 'kehikot.claude', conversation: 'c1' })
+    const { readMap } = await import('../server/projects/spacesMap.ts')
+    const made = await call('link_spaces', { kehikko, from: 'auth/login', to: 'auth/docs', kind: 'blocks', stacked: true }, door)
+    expect(made.text).toContain('Stacked: once Auth › Login’s run finished its turn and its change is open, Auth › Docs may start on Auth › Login’s unmerged branch.')
+    expect((await call('link_spaces', { kehikko, from: 'auth/login', to: 'ci', kind: 'shares', stacked: true }, door)).text).toBe('stacked is for a blocks link only: a shares link makes nothing wait. Nothing was linked.')
+    expect((await call('link_spaces', { kehikko, from: 'auth/login', to: 'auth/docs', kind: 'blocks', stacked: true }, door)).text).toBe('That link is stacked already; nothing changed.')
+    const read = readSpaceLinks(dir)
+    expect(read.ok && (read.file as Record<string, unknown>).stacked).toEqual(['blocks:auth/login>auth/docs'])
+    const map = await readMap({ db, project: { id, path: dir, uid: null }, entries: [], nameOf: (one) => one, watched: () => new Map([['auth/docs', 1]]) }, ['auth'])
+    expect(map.edges.find((one) => one.key === 'blocks:auth/login>auth/docs')?.stacked).toBe(true)
+    expect(map.nodes.find((one) => one.key === 'auth')?.children.find((one) => one.key === 'auth/docs')?.watched).toBe(1)
+    expect((await call('read_map', { kehikko, spaces: [['auth']] }, door)).text).toContain('Docs waits for Login — an agent’s (Claude) — stacked: may start on its unmerged branch')
+    const off = await call('link_spaces', { kehikko, from: 'auth/login', to: 'auth/docs', kind: 'blocks', stacked: false }, door)
+    expect(off.text).toBe('Not stacked: Auth › Docs waits for Auth › Login’s change to be merged.')
+  })
+
   test('refusals are said in words, and change nothing', async () => {
     const { call, door, kehikko, dir } = await standing({ module: 'kehikot.claude' })
     await call('link_spaces', { kehikko, from: 'auth/login', to: 'auth/docs', kind: 'blocks' }, door)

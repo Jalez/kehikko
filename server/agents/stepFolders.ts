@@ -137,12 +137,13 @@ export class StepFolders {
    * The step's space and its worktree, made when there are none: after Start only, and it may take a minute or two.
    * `by`: the module whose call it is for. Fails closed: no worktree, no start, except where the project has no repository.
    */
-  async make(projectId: number, at: StepAt, by: string): Promise<StepMade | { ok: false; why: string }> {
+  async make(projectId: number, at: StepAt, by: string, onBranch?: string): Promise<StepMade | { ok: false; why: string }> {
     const project = this.deps.projectById(projectId)
     if (!project?.uid) return { ok: false, why: STEP_SAYS.failed(CHECKOUT_SAYS.unknown) }
     const space = await this.#space(project, at)
     if (!space.ok) return space
-    const got: CheckoutOutcome = await this.deps.checkouts.spaceCheckout(projectId, space.ids, { by })
+    /* `onBranch`: stacked on the blocker's unmerged branch (host slice H2); a worktree there already is kept as it is. */
+    const got: CheckoutOutcome = await this.deps.checkouts.spaceCheckout(projectId, space.ids, { by, ...(onBranch ? { onBranch } : {}) })
     if (got.outcome === 'declined') return got.why === CHECKOUT_SAYS.noRepository ? { ok: true, space: space.ids, checkout: null } : { ok: false, why: STEP_SAYS.failed(got.why) }
     const { folder, branch, repository } = got.checkout
     const row = this.deps.rows.get(project.uid, space.ids, repository)

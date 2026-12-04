@@ -92,6 +92,13 @@ export const linkSpacesTool = kehikkoTool({
         to: SPACE_ARG,
         kind: { type: 'string', enum: ['blocks', 'shares'] },
         remove: { type: 'boolean', description: 'true: take back this link (an agent’s only).' },
+        stacked: {
+          type: 'boolean',
+          description:
+            'blocks only. true: "start on an unmerged branch" — once the blocker’s run finished its turn and its change is open, the next step may start '
+            + 'with its worktree based on the blocker’s branch instead of waiting for the merge (never rebased by Kehikot). false: wait for the merge (the default). '
+            + 'Given for a blocks link that is there already, it sets only this.',
+        },
         why: { type: 'string', description: `Why, in one line of at most ${LIMITS.SPACE_LINK_WHY} characters.` },
       },
       required: ['from', 'to', 'kind'],
@@ -181,19 +188,39 @@ async function linkSpacesAt(door: Door, canvas: Canvas, args: Record<string, unk
     return { text: `Took back: ${said(ask.from)} ${kind === 'blocks' ? 'blocks' : 'shares with'} ${said(ask.to)}.`, failed: false }
   }
 
+  const stacked = typeof args.stacked === 'boolean' ? args.stacked : undefined
+  if (stacked !== undefined && kind !== 'blocks') return { text: 'stacked is for a blocks link only: a shares link makes nothing wait. Nothing was linked.', failed: true }
+  /* The stacked mark of a blocks link that is there already: set alone. */
+  if (stacked !== undefined && read.file.links.some((one) => linkKey(one) === key)) {
+    const slow = paced(door, project, session)
+    if (slow) return { text: slow, failed: true }
+    const done = editSpaceLinks(project.path, { stack: key, on: stacked })
+    if (done.outcome === 'declined') return { text: done.why, failed: true }
+    if (done.outcome === 'unchanged') return { text: `That link is ${stacked ? 'stacked' : 'not stacked'} already; nothing changed.`, failed: false }
+    counted(door, project, session)
+    door.mapChanged?.(project.id)
+    return { text: stackedSaid(said(ask.to), said(ask.from), stacked), failed: false }
+  }
   const refused = linkRefusal(read.file.links, plansOf(door.db, project, tree, nameOf), tree, ask)
   if (refused) return { text: refused, failed: refused !== 'Already linked so; nothing changed.' }
   const slow = paced(door, project, session)
   if (slow) return { text: slow, failed: true }
   const module = door.here?.module ?? null
   const by: SpaceLinkBy = module ? { module, name: nameOf(module) } : AGENT_WITHOUT_MODULE
-  const done = editSpaceLinks(project.path, { add: { ...ask, at: new Date(door.now?.() ?? Date.now()).toISOString(), by } })
+  const done = editSpaceLinks(project.path, { add: { ...ask, at: new Date(door.now?.() ?? Date.now()).toISOString(), by }, ...(stacked !== undefined ? { stacked } : {}) })
   if (done.outcome === 'declined') return { text: done.why, failed: true }
   counted(door, project, session)
   if (project.uid && done.link) marks?.mark(project.uid, linkKey(done.link), by.module, session === 'unknown' ? null : session, why || null)
   door.mapChanged?.(project.id)
-  const line = kind === 'blocks' ? `${said(ask.to)} now waits for ${said(ask.from)}.` : `${said(ask.from)} and ${said(ask.to)} now share. ${SHARES_MEANS}`
+  const line = kind === 'blocks' ? `${said(ask.to)} now waits for ${said(ask.from)}.${stacked ? ` ${stackedSaid(said(ask.to), said(ask.from), true)}` : ''}` : `${said(ask.from)} and ${said(ask.to)} now share. ${SHARES_MEANS}`
   return { text: `Linked: ${line} It is marked on the person’s Map as an agent’s, with Take back.`, failed: false }
+}
+
+/** What a stacked mark means, said where it is set and read (host slice H2). */
+export function stackedSaid(to: string, from: string, on: boolean): string {
+  return on
+    ? `Stacked: once ${from}’s run finished its turn and its change is open, ${to} may start on ${from}’s unmerged branch. Kehikot never rebases it; if ${from}’s change is closed unmerged, ${to}’s run is told once.`
+    : `Not stacked: ${to} waits for ${from}’s change to be merged.`
 }
 
 /** The map's nodes and edges in lines an agent reads. */
@@ -213,7 +240,8 @@ export function mapText(map: MapRead, only: string | null, projectName: string):
   const named = (key: string) => byKey.get(key)?.name ?? key
   const edgeLine = (edge: MapEdge) => {
     const whose = edge.source === 'plan' ? `from the plan (${edge.plan})` : edge.by ? `an agent’s (${edge.by.name})${edge.mark?.why ? `: ${edge.mark.why}` : ''}` : 'the person’s'
-    return edge.kind === 'blocks' ? `- ${named(edge.to)} waits for ${named(edge.from)} — ${whose}` : `- ${named(edge.from)} shares with ${named(edge.to)} — ${whose}`
+    const stack = edge.stacked ? ' — stacked: may start on its unmerged branch' : ''
+    return edge.kind === 'blocks' ? `- ${named(edge.to)} waits for ${named(edge.from)} — ${whose}${stack}` : `- ${named(edge.from)} shares with ${named(edge.to)} — ${whose}`
   }
   if (map.edges.length) lines.push('Edges:', ...map.edges.map(edgeLine))
   else lines.push('No edges: no links, and no plan orders the steps of an unfolded space.')

@@ -8,6 +8,10 @@ import { placePieces, type Namer } from '@/shared/activity.ts'
 import { fetchAdoption, fetchAfters, forgetAdoptions, onAdoptionsForgotten, postAdopt, postUntrack, undoLast } from '@/host/adoptClient.ts'
 import { adoptWithStep } from '@/shared/adoption.ts'
 import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
+import { ORCHESTRATOR_INBOX_MODULE } from '@/shared/orchestrator.ts'
+
+/** The host's lists whose lines are about Settings, not a place: pressed, they open Settings. */
+const ABOUT_SETTINGS: ReadonlySet<string> = new Set([SETTINGS_INBOX_MODULE, ORCHESTRATOR_INBOX_MODULE])
 import { onMac, openSettings } from '@/host/openSettings.ts'
 import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
@@ -300,8 +304,8 @@ export function useInboxRecord({
       }
       if (entry.state === 'done') inbox.see([entry], project)
       setInboxOpen(false)
-      /* The agent sync's lines have no place on a canvas: they are about Settings. */
-      if (entry.module === SETTINGS_INBOX_MODULE) {
+      /* The agent sync's lines, and the project orchestrator's own, have no place on a canvas: they are about Settings. */
+      if (ABOUT_SETTINGS.has(entry.module)) {
         openSettings()
         return
       }

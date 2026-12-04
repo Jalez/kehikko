@@ -20,7 +20,7 @@ import { spacesOfPlace } from '../../src/shared/spaces.ts'
 import { mapAndFlowsOn } from '../git/baseBranch.ts'
 import { epicsIn, readStepsAnswer } from './holdings.ts'
 import { LinkMarks } from './linkMarks.ts'
-import { readSpaceLinks } from './spaceLinks.ts'
+import { readSpaceLinks, stackedOf } from './spaceLinks.ts'
 import { spaceTree } from './spaces.ts'
 import { StepSpaces } from './stepSpaces.ts'
 
@@ -116,6 +116,8 @@ export interface MapDeps {
   turns?(root: string, epic: string): Promise<StepsStatusResult | null>
   /** A module as the person reads it. */
   nameOf(module: string): string
+  /** How many open watches of the project orchestrator's name each space, by its key (host slice H2). Absent: none. */
+  watched?(project: number): ReadonlyMap<string, number>
 }
 
 /** The map of one project, with the top-level spaces `unfold` asks worked out in full. */
@@ -124,6 +126,7 @@ export async function readMap(deps: MapDeps, unfold: readonly string[]): Promise
   const tree = spaceTree(project.path)
   const read = readSpaceLinks(project.path)
   const links: SpaceLink[] = read.ok ? read.file.links : []
+  const stacked = read.ok ? stackedOf(read.file) : new Set<string>()
   const unfolded = unfoldedOf(unfold, tree.map((one) => one.id))
   const sessions = sessionsBySpace(deps.entries)
   const marks = project.uid ? new Map(new LinkMarks(db).all(project.uid).map((one) => [one.key, one])) : new Map()
@@ -160,12 +163,15 @@ export async function readMap(deps: MapDeps, unfold: readonly string[]): Promise
       source: 'link',
       ...(link.by ? { by: link.by } : {}),
       ...(link.by && mark ? { mark: { session: mark.session, why: mark.why ?? null } } : {}),
+      ...(stacked.has(key) ? { stacked: true as const } : {}),
     })
   }
 
   /* Each node's own state, first without what it waits for, then with it: what is not done (or not known) holds. */
   const nodes = build(tree, [], ghosts)
   const all = flat(nodes)
+  const watched = deps.watched?.(project.id)
+  if (watched) for (const node of all) if (watched.get(node.key)) node.watched = watched.get(node.key)
   const name = new Map(all.map((node) => [node.key, node.name]))
   const base = new Map<string, SpaceState>()
   for (const node of all) base.set(node.key, spaceStateOf({ sessions: sessions.get(node.key) ?? [], turn: turns.get(node.key) ?? null, waitsFor: [] }).state)

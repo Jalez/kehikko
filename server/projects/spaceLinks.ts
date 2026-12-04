@@ -68,8 +68,27 @@ function writeLinks(root: string, file: SpaceLinksFile): void {
   }
 }
 
-/** One edit: a link added, one taken away by its key, or one kept as the person's (its `by` cleared). */
-export type LinkEdit = { add: SpaceLink } | { remove: string } | { keep: string }
+/**
+ * Stacked starts (host slice H2): the blocks links marked "start on an unmerged branch", by their keys, in the file's
+ * own `stacked` list beside `links` — kept with the links, committed with them, and off by default. A host from before
+ * this keeps the list as it is (the file's other keys are kept whole) and starts nothing stacked. A key that names no
+ * blocks link of the file counts for nothing and is dropped at the next write.
+ */
+export function stackedOf(file: SpaceLinksFile): Set<string> {
+  const raw = (file as Record<string, unknown>).stacked
+  const keys = new Set(Array.isArray(raw) ? raw.filter((one): one is string => typeof one === 'string') : [])
+  return new Set(file.links.filter((one) => one.kind === 'blocks' && keys.has(linkKey(one))).map((one) => linkKey(one)))
+}
+
+/** The file with its stacked list as given, only for blocks links it has: none, and the key goes. */
+function withStacked(file: SpaceLinksFile, links: SpaceLink[], stacked: ReadonlySet<string>): SpaceLinksFile {
+  const { stacked: _was, ...rest } = file as SpaceLinksFile & { stacked?: unknown }
+  const kept = links.filter((one) => one.kind === 'blocks' && stacked.has(linkKey(one))).map((one) => linkKey(one))
+  return { ...rest, links, ...(kept.length ? { stacked: kept } : {}) } as SpaceLinksFile
+}
+
+/** One edit: a link added, one taken away by its key, one kept as the person's (its `by` cleared), or a blocks link's stacked mark set. */
+export type LinkEdit = { add: SpaceLink; stacked?: boolean } | { remove: string } | { keep: string } | { stack: string; on: boolean }
 
 export type LinksEdited =
   | { outcome: 'changed' | 'unchanged'; links: SpaceLink[]; link: SpaceLink | null }
@@ -85,11 +104,21 @@ export function editSpaceLinks(root: string, edit: LinkEdit): LinksEdited {
   const read = readSpaceLinks(root)
   if (!read.ok) return { outcome: 'declined', why: read.why }
   const links = [...read.file.links]
+  const stacked = stackedOf(read.file)
   let link: SpaceLink | null = null
-  if ('add' in edit) {
+  if ('stack' in edit) {
+    link = links.find((one) => linkKey(one) === edit.stack) ?? null
+    if (!link || link.kind !== 'blocks' || stacked.has(edit.stack) === edit.on) return { outcome: 'unchanged', links, link }
+    if (edit.on) stacked.add(edit.stack)
+    else stacked.delete(edit.stack)
+  } else if ('add' in edit) {
     link = normalLink(edit.add)
-    if (links.some((one) => linkKey(one) === linkKey(link!))) return { outcome: 'unchanged', links, link }
-    links.push(link)
+    const key = linkKey(link)
+    const had = links.some((one) => linkKey(one) === key)
+    if (had && (edit.stacked === undefined || link.kind !== 'blocks' || stacked.has(key) === edit.stacked)) return { outcome: 'unchanged', links, link }
+    if (!had) links.push(link)
+    if (edit.stacked === true && link.kind === 'blocks') stacked.add(key)
+    else if (edit.stacked === false) stacked.delete(key)
   } else {
     const at = links.findIndex((one) => linkKey(one) === ('remove' in edit ? edit.remove : edit.keep))
     if (at < 0) return { outcome: 'unchanged', links, link: null }
@@ -103,7 +132,7 @@ export function editSpaceLinks(root: string, edit: LinkEdit): LinksEdited {
     }
   }
   try {
-    writeLinks(root, { ...read.file, links })
+    writeLinks(root, withStacked(read.file, links, stacked))
   } catch (error) {
     return { outcome: 'declined', why: `The links could not be written: ${(error as Error).message}` }
   }
@@ -137,6 +166,9 @@ export function followSpaceLinks(root: string, change: SpaceChange): { removed: 
     kept.push(next)
   }
   if (!removed.length && !moved.length) return none
+  /* A stacked mark follows its link's move, and goes with it. */
+  const stacked = stackedOf(read.file)
+  for (const [was, now] of moved) if (stacked.delete(was)) stacked.add(now)
   /* A move that makes two links one, or a link to itself or its own ancestor, keeps the first and drops the rest. */
   const seen = new Set<string>()
   const links = kept.filter((one) => {
@@ -150,7 +182,7 @@ export function followSpaceLinks(root: string, change: SpaceChange): { removed: 
     return true
   })
   try {
-    writeLinks(root, { ...read.file, links })
+    writeLinks(root, withStacked(read.file, links, stacked))
   } catch (error) {
     console.warn(`kehikko: the links between spaces of ${root} could not follow a change: ${(error as Error).message}`)
     return none
