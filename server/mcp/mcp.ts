@@ -1,3 +1,5 @@
+import { PREPARE_SAYS, onlyReads } from 'kehikot-module-protocol'
+
 import type { Door } from './door.ts'
 import { TOOL_NAMES, type ToolName } from './names.ts'
 import { ORCHESTRATOR_TOOLS, orchestratorGuard } from './orchestratorGuard.ts'
@@ -302,7 +304,9 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
   if (typeof rpc.method === 'string' && rpc.method.startsWith('notifications/')) {
     return { status: 202, body: null }
   }
-  if (rpc.method === 'tools/list') return reply({ tools: toolList() })
+  /* Protocol 2.126.0: a conversation that only reads, as this host recorded its start, is listed and may call only the tools that only read. */
+  const readsOnly = door.readsOnly === true
+  if (rpc.method === 'tools/list') return reply({ tools: readsOnly ? toolList().filter(onlyReads) : toolList() })
 
   if (rpc.method === 'tools/call') {
     const name = String(rpc.params?.name ?? '')
@@ -311,6 +315,7 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
       const shown = name.length > 60 ? `${name.slice(0, 60)}…` : name
       return text(`no tool "${shown}" here. This door has ${TOOL_NAMES.join(', ')}.`, true)
     }
+    if (readsOnly && !toolList().some((one) => one.name === name && onlyReads(one))) return text(PREPARE_SAYS.door, true)
     try {
       const done = await call(name as ToolName, args, door)
       /* Said every time a tool fell back to the person's view for want of a record — never silently. */

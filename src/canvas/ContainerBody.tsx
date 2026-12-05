@@ -17,7 +17,7 @@ import { TileFace } from './Tile.tsx'
  */
 export type ContainerBodyProps = Pick<
   ContainerProps,
-  'presence' | 'showing' | 'body' | 'coverDetail' | 'fault' | 'collapsed' | 'onKeyboard' | 'onStarted' | 'onRestart' | 'onReload' | 'expand'
+  'presence' | 'showing' | 'body' | 'coverDetail' | 'fault' | 'collapsed' | 'onKeyboard' | 'onStarted' | 'onRestart' | 'onReload' | 'expand' | 'beneath'
 > &
   Required<Pick<ContainerProps, 'loading' | 'tiled' | 'onFooterPress' | 'oneEpic' | 'activity' | 'find'>> & {
     name: string
@@ -61,6 +61,7 @@ export function ContainerBody({
   oneEpic,
   activity,
   find,
+  beneath,
   width,
   expand,
   onFooterPress,
@@ -170,6 +171,9 @@ export function ContainerBody({
         ) : null}
 
       </div>
+
+      {/* The conversation that only reads for this module's open draft (protocol 2.126.0), beneath its page. */}
+      {beneath ?? null}
 
       {/* A fault is not a condition. The module is working; it did one thing the
           host could not make sense of, and a line under the container is the right

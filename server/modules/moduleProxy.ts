@@ -1,4 +1,4 @@
-import { CALLER_STEP, PLACE_PARAM, readBuild, START_HEADER, startVerdict, toolsForCaller, WELL_KNOWN } from 'kehikot-module-protocol'
+import { CALLER_DRAFT, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, readBuild, START_HEADER, startVerdict, toolsForCaller, WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { REFUSAL_HEADER } from './quiet.ts'
 import { because, tag } from '../base/traffic.ts'
@@ -186,12 +186,25 @@ export interface ProxyDeps {
    * door lists a tool marked `acts: 'caller-step'` only when it does (`toolsForCaller`). Absent: such tools are listed
    * to nobody through the door.
    */
-  callerPlace?(token: string | null): Promise<{ step: unknown } | null>
+  callerPlace?(token: string | null): Promise<CallerPlace | null>
+  /**
+   * Whether any conversation that only reads is on record (protocol 2.126.0). Only then is the caller of a door asked
+   * about on every `tools/list` and `tools/call`: a caller that only reads is listed only the tools that say
+   * `readOnlyHint: true`, and a call of any other is refused in words before it reaches the module. Absent: never.
+   */
+  preparing?(): boolean
   /** Where the one line per held request goes. */
   log?: (line: string) => void
   /** `HOLD_MS` and `HOLD_POLL_MS`, for a test that cannot wait that long. */
   holdMs?: number
   pollMs?: number
+}
+
+/** A door caller's place, as far as the door's tools care: its step (2.124.0), and whether it only reads and its draft (2.126.0). */
+export interface CallerPlace {
+  step: unknown
+  prepare?: boolean
+  draft?: { module: string; id: string; epic: string | null } | null
 }
 
 /** The part of Bun's server a handshake is upgraded with. */
@@ -466,6 +479,12 @@ export class ModuleProxy {
         init.duplex = 'half'
       }
     }
+    /* Protocol 2.126.0: a caller that only reads calls only tools that say they only read. Refused here, before the module. */
+    const token = url.searchParams.get(PLACE_PARAM)
+    if (door && method === 'POST' && token && this.#deps.preparing?.()) {
+      const refusal = await this.#preparingRefusal(route.id, asked, token)
+      if (refusal) return refusal
+    }
     let answer: Response
     try {
       answer = await this.#fetch(`${real.origin}${route.path}${url.search}`, init)
@@ -483,7 +502,11 @@ export class ModuleProxy {
     if (verdict === 'same') this.#confirmed(keyOf({ id: route.id, ...(route.version ? { version: route.version } : {}) }), target)
     const status = answer.status
     if (asked !== null && status === 200 && listsTools(asked)) {
-      const filtered = await forCaller(answer, () => this.#deps.callerPlace?.(url.searchParams.get(PLACE_PARAM)) ?? Promise.resolve(null))
+      const filtered = await forCaller(answer, () => this.#deps.callerPlace?.(token) ?? Promise.resolve(null), {
+        module: route.id,
+        ask: Boolean(token && this.#deps.preparing?.()),
+        listed: (tools) => this.#readOnly.set(route.id, new Set(tools.filter(onlyReads).map((tool) => String((tool as { name?: unknown }).name)))),
+      })
       if (filtered) {
         const headers = backHeaders(answer.headers, route, real, this.#deps.port)
         headers.delete('content-length')
@@ -493,6 +516,32 @@ export class ModuleProxy {
     }
     const body = status === 204 || status === 304 || method === 'HEAD' ? null : answer.body
     return new Response(body, { status, statusText: answer.statusText, headers: backHeaders(answer.headers, route, real, this.#deps.port) })
+  }
+
+  /** The tools each module's door last listed as only reading (2.126.0), by module id: what a caller that only reads may call. */
+  readonly #readOnly = new Map<string, Set<string>>()
+
+  /**
+   * Why a door call is refused because its caller only reads (protocol 2.126.0), as a JSON-RPC tool error, or null. A
+   * `tools/call` of a tool the door's last listing did not mark `readOnlyHint: true` is refused — one never listed too,
+   * and a body too large to read: it fails closed. Every other call passes.
+   */
+  async #preparingRefusal(module: string, asked: string | null, token: string): Promise<Response | null> {
+    const place = await (this.#deps.callerPlace?.(token) ?? Promise.resolve(null)).catch(() => null)
+    if (!place?.prepare) return null
+    const refuse = (id: unknown) => ({ jsonrpc: '2.0', id: id ?? null, result: { content: [{ type: 'text', text: PREPARE_SAYS.door }], isError: true } })
+    if (asked === null) return Response.json(refuse(null))
+    let said: unknown
+    try {
+      said = JSON.parse(asked)
+    } catch {
+      return null
+    }
+    const calls = (Array.isArray(said) ? said : [said]) as { method?: unknown; id?: unknown; params?: { name?: unknown } }[]
+    const allowed = this.#readOnly.get(module) ?? new Set<string>()
+    const refused = calls.filter((one) => one && one.method === 'tools/call' && !allowed.has(String(one.params?.name ?? '')))
+    if (!refused.length) return null
+    return Response.json(Array.isArray(said) ? refused.map((one) => refuse(one.id)) : refuse(refused[0]!.id))
   }
 
   /**
@@ -639,13 +688,21 @@ export function listsTools(body: string): boolean {
   }
 }
 
+/** How a door's `tools/list` answer is read for its caller (2.126.0): the door's module, whether to ask the place whatever is listed, and what to keep of the listing. */
+export interface ForCaller {
+  module?: string
+  ask?: boolean
+  listed?(tools: readonly { annotations?: unknown }[]): void
+}
+
 /** One JSON-RPC answer with its `result.tools` held to `toolsForCaller`. */
-function filteredMessage(message: unknown, place: { step: unknown } | null): unknown {
+function filteredMessage(message: unknown, place: CallerPlace | null, how: ForCaller = {}): unknown {
   if (typeof message !== 'object' || message === null) return message
   const result = (message as { result?: unknown }).result
   if (typeof result !== 'object' || result === null || !Array.isArray((result as { tools?: unknown }).tools)) return message
-  const tools = (result as { tools: { acts?: unknown }[] }).tools
-  return { ...(message as object), result: { ...(result as object), tools: toolsForCaller(tools, place as { step?: never } | null) } }
+  const tools = (result as { tools: { acts?: unknown; annotations?: unknown }[] }).tools
+  how.listed?.(tools)
+  return { ...(message as object), result: { ...(result as object), tools: toolsForCaller(tools, place as Parameters<typeof toolsForCaller>[1], how.module) } }
 }
 
 /**
@@ -654,15 +711,28 @@ function filteredMessage(message: unknown, place: { step: unknown } | null): unk
  * or an event stream of JSON; the place is asked only when such a tool is listed. Null when the answer is not text
  * this can read (encoded), which then passes as it came.
  */
-export async function forCaller(answer: Response, placeOf: () => Promise<{ step: unknown } | null>): Promise<string | null> {
+export async function forCaller(answer: Response, placeOf: () => Promise<CallerPlace | null>, how: ForCaller = {}): Promise<string | null> {
   if (answer.headers.get('content-encoding')) return null
   const text = await answer.text()
-  if (!text.includes(CALLER_STEP)) return text
+  /* 2.126.0: a caller-draft tool, or a caller that may only read (`how.ask`), is asked about too; the listing is kept either way. */
+  const asks = text.includes(CALLER_STEP) || text.includes(CALLER_DRAFT) || how.ask === true
+  if (!asks) {
+    /* Nothing to filter: the listing is only kept, and passes as it came. */
+    if (how.listed) for (const raw of (answer.headers.get('content-type') ?? '').includes('text/event-stream') ? text.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()) : [text]) {
+      try {
+        const said = JSON.parse(raw) as unknown
+        for (const one of Array.isArray(said) ? said : [said]) filteredMessage(one, null, { listed: how.listed })
+      } catch {
+        /* not JSON: nothing kept */
+      }
+    }
+    return text
+  }
   const place = await placeOf().catch(() => null)
   const json = (raw: string): string | null => {
     try {
       const said = JSON.parse(raw) as unknown
-      return JSON.stringify(Array.isArray(said) ? said.map((one) => filteredMessage(one, place)) : filteredMessage(said, place))
+      return JSON.stringify(Array.isArray(said) ? said.map((one) => filteredMessage(one, place, how)) : filteredMessage(said, place, how))
     } catch {
       return null
     }

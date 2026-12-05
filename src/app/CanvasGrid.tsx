@@ -76,6 +76,8 @@ type ForModule<K extends keyof ContainerProps> = NonNullable<ContainerProps[K]> 
  * and read here exactly as the loop read them there.
  */
 export interface CanvasWiring {
+  /** What is drawn beneath a module's page (protocol 2.126.0: the conversation for its open draft); absent or null for none. */
+  beneath?(module: string): ReactNode | null
   byId: ReadonlyMap<string, Presence>
   registry: RegistryView | null
   lastModules: ReturnType<typeof rememberedModules>
@@ -239,6 +241,7 @@ function CanvasContainer({ placement, wiring }: { placement: Placement; wiring: 
   return (
     <Container
       presence={presence}
+      beneath={wiring.beneath?.(presence.id) ?? undefined}
       /* The page, the cover, or a notice. Nothing found yet is a
          module that has been framed and has not spoken, which
          `condition` alone cannot express: discovery said `ready`

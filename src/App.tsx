@@ -46,6 +46,7 @@ import { useSpacesMap } from './canvas/useSpacesMap.tsx'
 import { StepDock } from './canvas/StepPage.tsx'
 import { useOrchestratorBar } from './canvas/OrchestratorLine.tsx'
 import type { MapPanelInputs } from './canvas/SessionPanel.tsx'
+import { useDraftBeneath } from './app/useDraftConversations.tsx'
 import { postWent } from './host/inboxClient.ts'
 import type { Entry } from './shared/inbox.ts'
 import { targetOf } from './shared/pinnedPlaces.ts'
@@ -2494,6 +2495,8 @@ export function App() {
     onPlaceRef,
     inboxAskRef,
   })
+  /* The conversations that only read for a module's draft (protocol 2.126.0), each beneath its module's container. */
+  const draftBeneath = useDraftBeneath({ project: projectId, news: adoptionNews, registry, theme, context, canvas: controls })
 
   /* "Tracker news to agents" (`shared/trackerNews.ts`): the "Messages to agents" mute under the host's own id. */
   const trackerNews = useMemo(
@@ -2875,6 +2878,7 @@ export function App() {
           gestures={gestures}
           containers={containers}
           wiring={{
+            beneath: draftBeneath,
             byId,
             registry,
             lastModules,

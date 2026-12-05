@@ -1,4 +1,4 @@
-import { SERVICE_CALL_SAYS, callDeclined, callUnavailable, readServiceCall, type ServicesCallResult } from 'kehikot-module-protocol'
+import { SERVICE_CALL_SAYS, asksPerson, callDeclined, callUnavailable, readServiceCall, type ServicesCallResult } from 'kehikot-module-protocol'
 
 import { START_SAYS, type StartOffer } from '../shared/serviceCalls.ts'
 import type { StandingAt } from './adoptClient.ts'
@@ -12,7 +12,8 @@ import type { CallFrom } from './serviceCallsClient.ts'
  *    closed this host's own dialog activates the whole document, so for a moment after it only a press
  *    this page saw into the module's frame counts: a module cannot ask again off the back of a Cancel.
  *  - **The host's dialog, every time**: the call is answered `asked` once it is open, and what the person
- *    chooses there is never sent. There is no "do not ask again".
+ *    chooses there is never sent. There is no "do not ask again". One exception (protocol 2.126.0, `asksPerson`):
+ *    closing a draft stops the conversation that was only reading for it, on the press alone (`direct`).
  *  - **One at a time**, whichever module asks.
  *  - **Three dismissals in ten minutes** mute the module here until the page is loaded again: kept in this
  *    page, so a load is the way back, and the module is told so in words.
@@ -53,6 +54,12 @@ export interface ServiceCallDoorDeps {
   sawPress(module: string): boolean
   /** Refused for want of a press: the next one into the frame should be one this page sees. */
   letGo(module: string): void
+  /**
+   * A call the person is NOT asked about in the dialog (protocol 2.126.0, `asksPerson`: a stop `forDraft` — the person
+   * closed the draft): sent on the fresh press alone, and answered with what came of it. Absent: such a call is put to the
+   * dialog like every other.
+   */
+  direct?(call: CallFrom, from: StandingAt): Promise<ServicesCallResult>
   clock?: () => number
 }
 
@@ -82,6 +89,7 @@ export class ServiceCallDoor {
     const here = this.deps.here(module)
     if ('why' in here) return callDeclined(here.why)
     if (here.busy) return callDeclined(SERVICE_CALL_PAGE_SAYS.busy)
+    if (this.deps.direct && !asksPerson(read)) return this.deps.direct({ module, project: here.project, kehikko: here.kehikko, params }, here.from)
     /* Taken before anything is awaited: a second call in the same moment finds it taken. */
     this.#waiting = true
     const call: CallFrom = { module, project: here.project, kehikko: here.kehikko, params }

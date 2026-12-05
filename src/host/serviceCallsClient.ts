@@ -57,3 +57,23 @@ export async function fetchStart(project: number, id: number): Promise<StartStat
     return null
   }
 }
+
+/** A conversation that only reads for a module's draft (protocol 2.126.0), as `GET /host/service-calls/drafts` answers it. */
+export interface DraftConversation {
+  id: number
+  module: string
+  draft: { module: string; id: string; epic: string | null }
+  agent: { module: string; name: string }
+  session: string
+}
+
+/** The draft conversations open in a project; null when it could not be read (what was shown stays). */
+export async function fetchDrafts(project: number): Promise<DraftConversation[] | null> {
+  try {
+    const response = await fetch(`/host/service-calls/drafts?project=${project}`, { signal: AbortSignal.timeout(WITHIN_MS) })
+    const body = (await response.json()) as { drafts?: DraftConversation[] }
+    return response.ok && Array.isArray(body.drafts) ? body.drafts : null
+  } catch {
+    return null
+  }
+}

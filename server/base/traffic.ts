@@ -401,6 +401,7 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/settings': 'settings',
   '/host/service-calls/offer': 'a module asks to have something started',
   '/host/service-calls/start': 'the person starts an agent for a module',
+  '/host/service-calls/drafts': 'the conversations preparing a module’s draft',
   '/host/server-pass': 'a module checks that Kehikot called it',
   '/host/visits': 'when places were last visited',
   '/host/sounds': 'the Inbox chime’s own sounds',

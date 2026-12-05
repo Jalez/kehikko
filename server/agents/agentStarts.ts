@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Database } from 'bun:sqlite'
-import { LIMITS, taskStepSchema, type ConversationPlace, type TaskStep, type TasksReportParams } from 'kehikot-module-protocol'
+import { LIMITS, taskDraftSchema, taskStepSchema, type ConversationPlace, type TaskDraft, type TaskStep, type TasksReportParams } from 'kehikot-module-protocol'
 
 import { ORCHESTRATOR_START_SAYS, START_LIMITS, START_SAYS, STEP_SAYS, type StartPhase, type StartsMost } from '../../src/shared/serviceCalls.ts'
 import { readStartsMost } from '../settings/startsRule.ts'
@@ -62,6 +62,10 @@ export interface StartRow {
   at: number
   /** The step of a plan it was started for (protocol 2.117.0); null for none. */
   step: TaskStep | null
+  /** It only reads (protocol 2.126.0, `agent.tasks.start { prepare: true }`). */
+  prepare: boolean
+  /** The draft it prepares, when it was started for one (protocol 2.126.0); null for none. */
+  draft: TaskDraft | null
   /** The space made for that step, by its path of ids, once it was had. */
   space: string[] | null
   /** The `space_checkouts` row of that space's worktree, once it was had; null for none (or no step). */
@@ -82,7 +86,13 @@ export interface StartRow {
   stopSaid: string
 }
 
-export type StartAsk = Pick<StartRow, 'project' | 'module' | 'asker' | 'agent' | 'title' | 'place' | 'folder'> & { brief: string; step?: TaskStep | null; tree?: { id: number; depth: number } | null }
+export type StartAsk = Pick<StartRow, 'project' | 'module' | 'asker' | 'agent' | 'title' | 'place' | 'folder'> & {
+  brief: string
+  step?: TaskStep | null
+  tree?: { id: number; depth: number } | null
+  /** Protocol 2.126.0: what makes a start that only reads another start than one that writes with the same words (`preparedKey`). */
+  prepared?: string | null
+}
 
 /** The orchestrator's own limits, for a start of its tree: in place of the person's two numbers for conversations. */
 export interface TreeLimits {
@@ -119,6 +129,8 @@ interface Row {
   why: string
   at: number
   step: string | null
+  prepare: number | null
+  draft: string | null
   space: string | null
   checkout: number | null
   works: string | null
@@ -180,6 +192,9 @@ export function ensureAgentStarts(db: Database): void {
   for (const column of ['tree', 'depth', 'stopped']) if (!columns.some((one) => one.name === column)) db.exec(`alter table agent_starts add column ${column} integer`)
   /* What its module said to the person's Stop, in words (host slice H3). Absent from an older file; an older host ignores it. */
   if (!columns.some((one) => one.name === 'stop_said')) db.exec('alter table agent_starts add column stop_said text')
+  /* A start that only reads, and the draft it prepares (protocol 2.126.0). Absent from an older file; an older host ignores them. */
+  if (!columns.some((one) => one.name === 'prepare')) db.exec('alter table agent_starts add column prepare integer')
+  if (!columns.some((one) => one.name === 'draft')) db.exec('alter table agent_starts add column draft text')
 }
 
 /** The newest place token's number: tokens are numbered as they are issued, whatever the clock says. */
@@ -197,15 +212,32 @@ const NOT_KNOWN = "s.asker_session is not null and s.token is null and not (s.ou
 const nameOfId = (module: string, id: string): string => `${module}\n${id}`
 
 /** What says two starts are the same one: the title and the brief, as they are sent, and the step they are for when there is one. */
-export const sameKey = (title: string, brief: string, step?: TaskStep | null): string =>
+export const sameKey = (title: string, brief: string, step?: TaskStep | null, prepared?: string | null): string =>
   createHash('sha256')
-    .update(JSON.stringify(step ? [title, brief, step.module, step.epic, step.id] : [title, brief]))
+    .update(JSON.stringify([...(step ? [title, brief, step.module, step.epic, step.id] : [title, brief]), ...(prepared ? ['prepare', prepared] : [])]))
     .digest('hex')
+
+/** Protocol 2.126.0: the part of a start's sameness that says it only reads, and for which draft; null for one that writes. */
+export const preparedKey = (body: Record<string, unknown>): string | null => {
+  if (body.prepare === undefined) return null
+  const draft = body.draft as { id?: unknown; epic?: unknown } | undefined
+  return draft ? `${String(draft.epic ?? '')}/${String(draft.id ?? '')}` : '-'
+}
 
 function placeOf(text: string | null): ConversationPlace | null {
   if (!text) return null
   try {
     return JSON.parse(text) as ConversationPlace
+  } catch {
+    return null
+  }
+}
+
+function draftOf(text: string | null | undefined): TaskDraft | null {
+  if (!text) return null
+  try {
+    const draft = taskDraftSchema.safeParse(JSON.parse(text))
+    return draft.success ? draft.data : null
   } catch {
     return null
   }
@@ -246,6 +278,8 @@ const read = (row: Row): StartRow => ({
   why: row.why,
   at: row.at,
   step: stepOf(row.step),
+  prepare: row.prepare === 1,
+  draft: draftOf(row.draft),
   space: row.space ? row.space.split('/') : null,
   checkout: row.checkout,
   works: row.works ?? '',
@@ -306,11 +340,11 @@ export class AgentStarts {
   }
 
   /** The same start, made lately and neither failed nor given up on: the one a second press is about. */
-  same(project: number, title: string, brief: string, step?: TaskStep | null): StartRow | null {
+  same(project: number, title: string, brief: string, step?: TaskStep | null, prepared?: string | null): StartRow | null {
     const now = this.clock()
     const row = this.db
       .query<Row, [number, string, number]>("select * from agent_starts where project = ? and same = ? and at > ? and outcome <> 'failed' order by id desc limit 1")
-      .get(project, sameKey(title, brief, step), now - START_LIMITS.sameMs)
+      .get(project, sameKey(title, brief, step, prepared), now - START_LIMITS.sameMs)
     return row ? read(row) : null
   }
 
@@ -329,7 +363,7 @@ export class AgentStarts {
         ask.agent.module,
         ask.agent.name,
         ask.title,
-        sameKey(ask.title, ask.brief, ask.step),
+        sameKey(ask.title, ask.brief, ask.step, ask.prepared),
         ask.place ? JSON.stringify(ask.place) : null,
         ask.folder,
         /* A start for a step is made under the row that counts it, and its space and worktree after. */
@@ -350,7 +384,7 @@ export class AgentStarts {
    */
   byPerson(ask: StartAsk, again = false): { row: StartRow; made: boolean } {
     return this.db.transaction(() => {
-      const had = this.same(ask.project, ask.title, ask.brief, ask.step)
+      const had = this.same(ask.project, ask.title, ask.brief, ask.step, ask.prepared)
       if (had && !(again && phaseOf(had, this.clock()).phase === 'unknown')) return { row: had, made: false }
       return { row: this.#insert(ask), made: true }
     })()
@@ -369,7 +403,7 @@ export class AgentStarts {
     limits?: TreeLimits,
   ): { ok: true; row: StartRow } | ({ limit: 'hour' | 'running' } & Refused) | Refused {
     return this.db.transaction((): { ok: true; row: StartRow } | ({ limit: 'hour' | 'running' } & Refused) | Refused => {
-      if (this.same(ask.project, ask.title, ask.brief, ask.step)) return { ok: false, why: START_SAYS.same }
+      if (this.same(ask.project, ask.title, ask.brief, ask.step, ask.prepared)) return { ok: false, why: START_SAYS.same }
       const now = this.clock()
       const tree = ask.tree?.id ?? null
       const most = tree !== null && limits ? limits : this.most()
@@ -536,6 +570,11 @@ export class AgentStarts {
     if (row.token !== one.token) this.bound(row.id, one.token)
     this.#keep(row.id, nameOfId(one.module, one.conversation))
     return true
+  }
+
+  /** A start that only reads, and the draft it prepares (protocol 2.126.0): marked on its row before anything is sent. */
+  prepared(id: number, draft: TaskDraft | null): void {
+    this.db.query('update agent_starts set prepare = 1, draft = ? where id = ?').run(draft ? JSON.stringify(draft) : null, id)
   }
 
   bound(id: number, token: string): void {
