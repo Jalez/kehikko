@@ -1,4 +1,5 @@
 import { AGENT_SETUP_KEYS } from 'kehikot-module-protocol'
+import type { CheckoutCare } from '../shared/checkoutCare.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { SettingsAnswer, SettingsSection } from '../shared/agentSettings.ts'
@@ -25,6 +26,7 @@ export type Change =
   | { appearance: AppearancePatch }
   | { starts: { rule: StartsRule } | { most: Partial<StartsMost> } }
   | { inbox: { colour: boolean } }
+  | { checkouts: Partial<CheckoutCare> }
 
 /**
  * The settings, read once per page load whoever asks (the one-time question, the introduction),

@@ -22,7 +22,7 @@ import type { ReadBy } from '../trackers/readPlan.ts'
 import type { Edit, Edited } from '../trackers/edit.ts'
 import type { Source } from '../trackers/sources.ts'
 import type { TrackerListing } from '../../src/shared/trackerSources.ts'
-import type { PickedProject, RecordAddResult, RecordReadResult, ServiceProvider, StepsStatusResult, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
+import type { MadeCheckout, PickedProject, RecordAddResult, RecordReadResult, ServiceProvider, StepsStatusResult, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
 import type { TrafficDoor } from '../base/traffic.ts'
 
 /**
@@ -293,6 +293,11 @@ export interface AnswerDeps {
    * `frame.sqlite`. Absent, both are refused with a sentence.
    */
   records?: { add(root: string, module: string, params: unknown): Promise<RecordAddResult>; read(root: string, params: unknown): RecordReadResult } | null
+  /**
+   * The worktrees this host made for a project's spaces (`checkouts.list`, protocol 2.127.0;
+   * `server/projects/checkoutCare.ts`). Absent, it is refused with a sentence.
+   */
+  checkouts?: { list(root: string): Promise<MadeCheckout[]> } | null
 }
 
 /** A disposition kept nowhere: what `mark` says when the caller gave none. */
@@ -400,6 +405,9 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
   /* A step's record (protocol 2.124.0): answered by `answerCall`, which waits on the token's place. */
   'record.add': () => notMineToSay('record.add is answered in answerCall, where a token is looked up.'),
   'record.read': () => notMineToSay('record.read is answered in answerCall.'),
+
+  /* The worktrees this host made (protocol 2.127.0): answered by `answerCall`, which reads git. */
+  'checkouts.list': () => notMineToSay('checkouts.list is answered in answerCall.'),
 
   /**
    * An epic's parts, each with what the modules hold for it (protocol 2.21.0):
@@ -804,6 +812,7 @@ export function answer(moduleId: string, method: string, rawParams: unknown, dep
     services: deps.services ?? null,
     steps: deps.steps ?? null,
     records: deps.records ?? null,
+    checkouts: deps.checkouts ?? null,
   })
 }
 
@@ -867,6 +876,17 @@ function overlay(
   return out
 }
 
+/** The worktrees this host made for the project's spaces (protocol 2.127.0): held to the manifest and the params as every call is. */
+async function answerCheckouts(moduleId: string, rawParams: unknown, deps: AnswerDeps): Promise<Answer> {
+  const why = kept(moduleId, 'checkouts.list', deps.grants ?? null)
+  if (why) return notMineToSay(why)
+  const asked = params.get('checkouts.list')!.safeParse(rawParams ?? {})
+  if (!asked.success) return answer(moduleId, 'checkouts.list', rawParams, deps)
+  if (!deps.checkouts) return notMineToSay('This host was not given the worktrees it made.')
+  if (!deps.root) return notMineToSay('This call is standing in no project, so there are no worktrees of its spaces to list.')
+  return nothingToShow('checkouts.list', { checkouts: await deps.checkouts.list(deps.root) })
+}
+
 /**
  * Answer one call, waiting where the answer waits on something.
  *
@@ -919,6 +939,7 @@ export async function answerCall(moduleId: string, method: string, rawParams: un
       return notMineToSay(clip(error instanceof Error ? error.message : String(error)))
     }
   }
+  if (method === 'checkouts.list' && knownModule(moduleId)) return answerCheckouts(moduleId, rawParams, deps)
   if (method !== 'tracker.refresh' || !knownModule(moduleId)) {
     return answer(moduleId, method, rawParams, deps)
   }

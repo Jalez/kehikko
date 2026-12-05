@@ -28,6 +28,8 @@ import { appearancePatched } from '../../src/shared/appearance.ts'
 import { STARTS_MOST, startsMostChange, startsRuleChange } from '../../src/shared/serviceCalls.ts'
 import { readStartsMost, readStartsRule, writeStartsMost, writeStartsRule } from './startsRule.ts'
 import type { RouteTable } from '../base/routes.ts'
+import { careChange, CARE_BOUNDS } from '../../src/shared/checkoutCare.ts'
+import { readCare, writeCare } from '../projects/checkoutCare.ts'
 
 /**
  * The copy of the agent setup choice (`src/shared/agentSettings.ts` has the shape
@@ -242,7 +244,13 @@ export const AGENT_SETTINGS_ROUTES = {
 } as const satisfies RouteTable
 
 /** A change that is only a row to write: null when it was written, why not in words, or undefined when the body names none. */
-function written(db: Database, body: { github?: unknown; starts?: unknown }): string | null | undefined {
+function written(db: Database, body: { github?: unknown; starts?: unknown; checkouts?: unknown }): string | null | undefined {
+  if (body.checkouts !== undefined) {
+    const change = careChange(body.checkouts)
+    if (change === null) return `A change of the worktree folder settings is { folders: <${CARE_BOUNDS.folders.min} to ${CARE_BOUNDS.folders.max}>, quietDays: <${CARE_BOUNDS.quietDays.min} to ${CARE_BOUNDS.quietDays.max}> }, either or both.`
+    writeCare(db, change)
+    return null
+  }
   if (body.github !== undefined) {
     const share = shareChange(body.github)
     if (share === null) return 'A change of the GitHub share is { share: <whole percent from 5 to 50> }.'
@@ -271,6 +279,7 @@ export function settingsRoute(deps: SettingsDeps) {
     chime: readChime(deps.db),
     inbox: { colour: readInboxColour(deps.db) },
     starts: { rule: readStartsRule(deps.db), most: readStartsMost(deps.db) },
+    checkouts: readCare(deps.db),
     appearance: readAppearance(deps.db),
     picker: readSorts(deps.db),
     visits: readVisits(deps.db),
@@ -285,7 +294,7 @@ export function settingsRoute(deps: SettingsDeps) {
 
     const raw = await request.text()
     if (raw.length > BODY_MAX) return json({ ok: false, why: 'That request is too large.' }, 413)
-    let body: { settings?: unknown; except?: unknown; notices?: unknown; modules?: unknown; updates?: unknown; github?: unknown; chime?: unknown; picker?: unknown; inbox?: unknown; appearance?: unknown; starts?: unknown }
+    let body: { settings?: unknown; except?: unknown; notices?: unknown; modules?: unknown; updates?: unknown; github?: unknown; chime?: unknown; picker?: unknown; inbox?: unknown; appearance?: unknown; starts?: unknown; checkouts?: unknown }
     try {
       body = JSON.parse(raw)
     } catch {

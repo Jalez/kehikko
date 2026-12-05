@@ -1,4 +1,5 @@
 import type { AgentSetupChoice } from 'kehikot-module-protocol'
+import type { CheckoutCare } from './checkoutCare.ts'
 
 import type { ChimeSettings } from './chime.ts'
 import { GITHUB_SHARE_TARGET } from './githubShare.ts'
@@ -478,6 +479,8 @@ export interface SettingsAnswer {
   inbox?: { colour: boolean }
   /** "Agents may start agents", and how many (`server/settings/startsRule.ts`). Absent from an older host, `most` too. */
   starts?: { rule: StartsRule; most?: StartsMost }
+  /** Settings › Worktrees: ask past this many folders, and the quiet days before the Inbox asks (`server/projects/checkoutCare.ts`). Absent from an older host. */
+  checkouts?: CheckoutCare
   /** How the project, epic and kehikko pickers are ordered (`server/projects/pickerOrder.ts`). Absent from an older host. */
   picker?: PickerSorts
   /** When each place was last visited (`server/projects/pickerOrder.ts`), read with the settings so the pickers need no request of their own at start-up. Absent from an older host. */

@@ -17,6 +17,7 @@ import {
   type SpaceCheckout,
 } from '../../src/shared/spaceCheckout.ts'
 import { keyOf } from '../../src/shared/spaces.ts'
+import { CARE_SAYS, suggestionSaid, toFinish, type CareFolder } from '../../src/shared/checkoutCare.ts'
 import { isReadOnlyRoot, READ_ONLY_SAID } from '../base/projectRoot.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { originDefault, readBaseBranch } from '../git/baseBranch.ts'
@@ -60,6 +61,11 @@ export interface SpaceCheckoutDeps {
   log?(line: string): void
   /** How long a making waits for another one of the same repository. */
   waitMs?: number
+  /**
+   * The person's limit of folders per project, and the folders it counts (`checkoutCare.ts`): past it, a new one is
+   * made only when the person was asked (`CheckoutAsk.beyond`). Absent: no limit.
+   */
+  care?: { limit(): number; crowd(project: Project & { uid: string }): CareFolder[]; now?(): number }
 }
 
 export interface CheckoutAsk {
@@ -73,6 +79,8 @@ export interface CheckoutAsk {
    * the base — only on a blocks link marked so, and only for a worktree made now. Never rebased by the host.
    */
   onBranch?: string
+  /** The person was told the project is past its limit of folders, and pressed for one more. Only the page and a person's own Start say so. */
+  beyond?: boolean
 }
 
 interface Repository {
@@ -207,7 +215,27 @@ export class SpaceCheckouts {
     const planned = await this.#plan(place, 'base')
     if (!planned.ok) return declined(planned.why)
     const { folder, branch, base, facts, notes } = planned
-    return { outcome: 'none', repository: place.repository.key, folder, branch, base, offer: await this.#offer(place, base.commit), notes: [...notes, ...this.#notes(place, folder, facts)] }
+    const full = this.#full(place)
+    return {
+      outcome: 'none',
+      repository: place.repository.key,
+      folder,
+      branch,
+      base,
+      offer: await this.#offer(place, base.commit),
+      notes: [...(full ? [CARE_SAYS.fullAsk(full.count, full.limit, full.suggestions)] : []), ...notes, ...this.#notes(place, folder, facts)],
+    }
+  }
+
+  /** Past the person's limit of folders for the project: how many there are, the limit, and what to finish. Null within it. */
+  #full(place: Place): { count: number; limit: number; suggestions: string[] } | null {
+    const care = this.deps.care
+    if (!care) return null
+    const limit = care.limit()
+    const crowd = care.crowd(place.project)
+    if (crowd.length < limit) return null
+    const now = care.now?.() ?? Date.now()
+    return { count: crowd.length, limit, suggestions: toFinish(crowd).map((one) => suggestionSaid(one, now)) }
   }
 
   /* ---- what would be made ---- */
@@ -332,6 +360,9 @@ export class SpaceCheckouts {
   }
 
   async #make(place: Place, ask: CheckoutAsk): Promise<CheckoutOutcome> {
+    /* Past the person's limit, another folder is made only when they were asked and pressed for it. */
+    const full = this.#full(place)
+    if (full && !ask.beyond) return declined(CARE_SAYS.fullNobody(full.count, full.limit, full.suggestions))
     const planned = await this.#plan(place, ask.from ?? 'base', ask.onBranch)
     if (!planned.ok) return declined(planned.why)
     const { folder, branch, base, facts, notes } = planned
@@ -481,6 +512,8 @@ const askBody = z
     space: spaceIdsSchema,
     repository: z.string().min(1).max(255).optional(),
     from: z.enum(CHECKOUT_FROM).optional(),
+    /** The person was told the project is past its limit of folders, and pressed for one more. */
+    beyond: z.literal(true).optional(),
   })
   .strict()
 
@@ -505,8 +538,8 @@ export function spaceCheckoutDesk({ checkouts, patient }: SpaceCheckoutRouteDeps
       const got = askBody.safeParse(body)
       if (!got.success) return json({ error: 'A worktree is asked for with one project and one of its spaces, and the repository where there are several.' }, 400)
       patient(request)
-      const { project, space, repository, from } = got.data
-      return json({ ok: true, result: await checkouts.spaceCheckout(project, space, { repository, from, by: 'person' }) })
+      const { project, space, repository, from, beyond } = got.data
+      return json({ ok: true, result: await checkouts.spaceCheckout(project, space, { repository, from, by: 'person', ...(beyond ? { beyond } : {}) }) })
     },
   })
 }

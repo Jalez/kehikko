@@ -4,7 +4,8 @@ import { homedir, release as osRelease } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited } from './projects/spaces.ts'
 import { setSpaceChanges } from './projects/spaceChanges.ts'
-import { SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
+import { repositoryOf, SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
+import { askKeeper, checkoutCareDesk, FinishedSpaces, QUIET_MODULE, readCare } from './projects/checkoutCare.ts'
 import { StepSpaces } from './projects/stepSpaces.ts'
 import { LinkMarks } from './projects/linkMarks.ts'
 import { mapDesk } from './projects/mapRoutes.ts'
@@ -380,6 +381,8 @@ const spaceKehikot = new SpaceKehikot(db)
 const stepSpaces = new StepSpaces(db)
 /* Which agent conversation made each link between spaces (protocol 2.121.0). `linkMarks.ts`. */
 const linkMarks = new LinkMarks(db)
+/* The spaces the person finished, folded away until reopened, follow the space too. `checkoutCare.ts`. */
+const finishedSpaces = new FinishedSpaces(db)
 setSpaceChanges((root, change) => {
   try {
     spaceCheckoutRows.follow(root, change)
@@ -394,11 +397,20 @@ setSpaceChanges((root, change) => {
         const said = followSpaceLinks(root, change)
         const uid = listProjects(db).find((one) => one.path === root)?.uid
         if (uid && (said.removed.length || said.moved.length)) linkMarks.follow(uid, said)
+        /* The spaces the person finished follow too. `checkoutCare.ts`. */
+        if (uid) finishedSpaces.follow(uid, change)
       }
     }
   }
 })
-const spaceCheckouts = new SpaceCheckouts({ rows: spaceCheckoutRows, projectById: (id) => projectById(db, id), home: homedir(), log: (line) => console.log(line) })
+const spaceCheckouts = new SpaceCheckouts({
+  rows: spaceCheckoutRows,
+  projectById: (id) => projectById(db, id),
+  home: homedir(),
+  log: (line) => console.log(line),
+  /* Past the person's limit of folders a project has, they are asked before another is made. `checkoutCare.ts`. */
+  care: { limit: () => readCare(db).folders, crowd: (project) => checkoutCare.crowd(project) },
+})
 /* Each project's notice board (protocol 2.114.0): what is true there for a while. `notices.ts`. */
 const noticeBoard = new Notices(db)
 /* Which modules the person allowed to send messages as them, as this host saw it (protocol 2.50.0). `personGrants.ts`. */
@@ -2564,8 +2576,11 @@ const inboxRoutes = inboxDesk({
       ? clearing.answer(project, entry, text)
       : isHostQuestion(entry, 'answer') && entry.module === RETIRED_INBOX_MODULE && entry.id === RETIRED_ITEM
         ? retiredOffers.answer(text)
-        : /* An agent's proposal that a space start its own steps: Turn on / Dismiss (host E). `orchestrator/sweep.ts`. */
-          isHostQuestion(entry, 'answer') && entry.module === ORCHESTRATING_MODULE
+        : /* A quiet worktree's line: Keep, Finish or Remove folder, the person's press. `checkoutCare.ts`. */
+          isHostQuestion(entry, 'answer') && entry.module === QUIET_MODULE
+          ? checkoutCare.answer(project, entry.id, text)
+          : /* An agent's proposal that a space start its own steps: Turn on / Dismiss (host E). `orchestrator/sweep.ts`. */
+            isHostQuestion(entry, 'answer') && entry.module === ORCHESTRATING_MODULE
           ? (() => {
               const said = orchestrating?.answer(project, entry, text) ?? null
               return said ? Promise.resolve(said) : null
@@ -3207,6 +3222,8 @@ const serverAsk = serverAskDesk({
       steps: stepStatus,
       /* A step's record (protocol 2.124.0). `stepRecord.ts`. */
       records: stepRecords,
+      /* The worktrees this host made for a project's spaces (protocol 2.127.0). `checkoutCare.ts`. */
+      checkouts: { list: (root) => checkoutCare.list(root) },
     }),
   messages: (module, method, params, root) => messageRoutes.serverAnswer(module, method, params, root ?? null),
   /* The notice board (protocol 2.114.0): a module's own notice, and the board for a session it runs. */
@@ -3468,6 +3485,36 @@ const mapRoutes = mapDesk({
   orchestrating: (project) => orchestration.orchestratingOf(project),
 })
 const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })
+/* The module that keeps worktrees, asked as this host to remove one on the person's press (protocol 2.127.0). */
+const keeperDeps = {
+  providers: (service: string, root: string | null) => servicesHere(service, root, null),
+  originOf: async (module: string) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
+}
+/* Finish and Reopen on a space, the worktrees this host made (`checkouts.list`), and the Inbox line of quiet work. `checkoutCare.ts`. */
+const checkoutCare = checkoutCareDesk({
+  db,
+  finished: finishedSpaces,
+  rows: spaceCheckoutRows,
+  projectById: (id) => projectById(db, id),
+  projects: () => listProjects(db),
+  mainOf: async (root, repository) => {
+    const found = await repositoryOf(root, repository).catch(() => null)
+    return found?.ok ? found.repository.main : null
+  },
+  trackers,
+  keeper: keeperDeps,
+  remake: async (project, space, repository) => {
+    const made = await spaceCheckouts.spaceCheckout(project, space, { repository, by: 'person', beyond: true })
+    return made.outcome === 'declined' ? { ok: false, why: made.why } : { ok: true, folder: made.checkout.folder }
+  },
+  inbox,
+  changed: (project, rev) => wakes.inboxChanged(project, rev),
+  news: (project) => wakes.epicsChanged(project),
+  log: (line) => console.log(line),
+})
+/* The quiet folders, looked at on start and every six hours. */
+setTimeout(() => checkoutCare.sweep(), 60_000).unref?.()
+setInterval(() => checkoutCare.sweep(), 6 * 60 * 60_000).unref?.()
 /* Each space's own checkout and the project's other ones: read each time, kept nowhere. `trackers/checkouts.ts`. */
 const workingIn = workOf({
   db,
@@ -3539,7 +3586,15 @@ const stepPageRoutes = stepPageDesk({
 })
 const personRoutes = personDesk({ db, intros, installedCopies, follower, progress, auto, mentions, wakes })
 const settingsRoutes = settingsRouteDesk({ db, storage, settingsListed, moduleSettings, personGrants, setupDeps, agentSync })
-const developmentRoutes = developmentRouteDesk({ uninstalling, development })
+const developmentRoutes = developmentRouteDesk({
+  uninstalling,
+  development,
+  /* To the Trash only through the module that keeps worktrees (protocol 2.127.0): this host moves nothing. */
+  trash: async (dir) => {
+    const done = await askKeeper(keeperDeps, null, { why: 'unused', folder: dir })
+    return done.outcome === 'removed' ? { ok: true } : { ok: false, why: done.outcome === 'gone' ? 'it is not there any more' : done.why }
+  },
+})
 /** The port each request in hand came from, for the process at its other end (`mcpDoor`'s `caller`). */
 const clientPorts = new WeakMap<Request, number>()
 
@@ -3859,6 +3914,10 @@ async function answerRequest(request: Request): Promise<Response> {
     /* A space's own worktree, made. `projects/spaceCheckout.ts`. */
     const spaceCheckoutAnswer = await spaceCheckoutRoutes.route(request, url)
     if (spaceCheckoutAnswer) return spaceCheckoutAnswer
+
+    /* Finish and Reopen on a space, and which are finished. `projects/checkoutCare.ts`. */
+    const careAnswer = await checkoutCare.route(request, url)
+    if (careAnswer) return careAnswer
 
     /* Which git checkouts each space has. `trackers/checkouts.ts`. */
     const checkoutsAnswer = await checkoutRoutes.route(request, url)

@@ -5,7 +5,7 @@ import { SHARES_MEANS, SPACE_STATE_WORDS, STATE_ICONS, type SpaceState } from 'k
 import { Button } from '@/components/ui/button.tsx'
 import { fetchMap, onMapChanged, pressLink, type LinkAct } from '@/host/mapClient.ts'
 import type { AgentView } from '@/host/sessionPanel.ts'
-import { BOX, dimmedUnder, eachNode, foldedSaid, layoutSpace, NO_FILTERS, shownUnder, orchestratingSaid, STACKED_SAID, watchedSaid, type MapEdge, type MapFilters, type MapNode, type MapRead } from '@/shared/map.ts'
+import { BOX, dimmedUnder, eachNode, foldFinishedNodes, foldedSaid, layoutSpace, NO_FILTERS, shownUnder, orchestratingSaid, STACKED_SAID, watchedSaid, type MapEdge, type MapFilters, type MapNode, type MapRead } from '@/shared/map.ts'
 import { SessionPanel, type MapPanelInputs } from './SessionPanel.tsx'
 import { StepPage } from './StepPage.tsx'
 import type { fetchStepPage } from '@/host/stepRecord.ts'
@@ -130,7 +130,10 @@ export function SpacesMap({ project, only, onClose, read = fetchMap, press = pre
       return next
     })
 
-  const shown = (map?.nodes ?? []).filter((node) => !scoped || tops.includes(node.path[0]!))
+  /* Finished spaces fold under one "Finished" line at the foot, as in the space picker; opened, they are listed by name. */
+  const folded = useMemo(() => foldFinishedNodes(map?.nodes ?? [], new Set(map?.finished ?? [])), [map])
+  const [finishedOpen, setFinishedOpen] = useState(false)
+  const shown = folded.open.filter((node) => !scoped || tops.includes(node.path[0]!))
   const names = new Map(eachNode(map?.nodes ?? []).map((node) => [node.key, node.name]))
   const title = scoped ? `${project.name}: ${shown.map((one) => one.name).join(', ') || 'the spaces picked'}` : `${project.name}: all spaces`
   const allOpen = shown.length > 0 && shown.every((node) => unfolded.has(node.path[0]!))
@@ -220,6 +223,7 @@ export function SpacesMap({ project, only, onClose, read = fetchMap, press = pre
                   }}
                 />
               ))}
+              <FinishedLine nodes={folded.finished} open={finishedOpen} onOpen={setFinishedOpen} />
               <p className="text-muted-foreground mt-3 text-[11px]" data-map-legend>
                 Blocks: the later space waits until the earlier is done. Shares: {SHARES_MEANS} Sibling sub-spaces share without a line.
               </p>
@@ -229,6 +233,27 @@ export function SpacesMap({ project, only, onClose, read = fetchMap, press = pre
         {picked && panel ? <MapSide project={project.id} picked={picked} name={names.get(picked.path.join('/')) ?? picked.name} panel={panel} stepRead={stepRead} /> : null}
         </div>
       </section>
+    </div>
+  )
+}
+
+/** The one "Finished (n)" line: folded until pressed, then each finished space by name. Nothing when none is finished. */
+function FinishedLine({ nodes, open, onOpen }: { nodes: readonly MapNode[]; open: boolean; onOpen(open: boolean): void }) {
+  if (!nodes.length) return null
+  return (
+    <div className="mt-2" data-map-finished>
+      <button type="button" aria-expanded={open} className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-xs" onClick={() => onOpen(!open)}>
+        {open ? <ChevronDown aria-hidden className="size-3" /> : <ChevronRight aria-hidden className="size-3" />} Finished ({nodes.length})
+      </button>
+      {open ? (
+        <ul className="text-muted-foreground mt-1 space-y-0.5 pl-4 text-xs">
+          {nodes.map((node) => (
+            <li key={node.key} data-map-finished-row={node.key}>
+              {node.name}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   )
 }

@@ -160,6 +160,9 @@ export interface Refusal {
  *  - `/host/spaces/checkout` — a space's own git worktree, made when there is none (`spaceCheckout.ts`):
  *    it writes beside the project and runs git. What an agent starts in one goes through the host's own
  *    start, never through here.
+ *  - `/host/spaces/finish`, `/host/spaces/reopen` — Finish and Reopen on a space (`checkoutCare.ts`): Finish
+ *    asks the module that keeps worktrees to remove its folder and branch when safe. Removal is never an
+ *    agent's word, so no tool reaches either.
  *  - `/host/kehikko-settings` — a kehikko's own settings (`kehikkoSettings.ts`):
  *    which agent module is primary, and so who is handed the kehikko's shared
  *    news. Only the person chooses; no MCP tool reads or changes it.
