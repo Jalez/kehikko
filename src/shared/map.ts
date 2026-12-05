@@ -73,6 +73,8 @@ export interface MapRead {
   edges: MapEdge[]
   /** The top-level spaces worked out in full. */
   unfolded: string[]
+  /** The spaces the person finished, by key (`checkoutCare.ts`): folded under one "Finished" line. Absent from an older host. */
+  finished?: string[]
 }
 
 /** The three filters, each off by default. */
@@ -104,6 +106,24 @@ export function foldedSaid(node: Pick<MapNode, 'children'>): { state: SpaceState
     states.length ? `${count('done')}/${states.length} done` : 'no sub-spaces',
   ].filter(Boolean)
   return { state: summaryStateOf(states), line: parts.join(' · ') }
+}
+
+/**
+ * The map less the finished spaces (and what is under each), and the finished ones in map order: what the Map folds
+ * under its one "Finished" line, as the space picker does. A space under a finished one folds with it. Pure.
+ */
+export function foldFinishedNodes(nodes: readonly MapNode[], finished: ReadonlySet<string>): { open: MapNode[]; finished: MapNode[] } {
+  if (!finished.size) return { open: [...nodes], finished: [] }
+  const out: MapNode[] = []
+  const walk = (list: readonly MapNode[]): MapNode[] =>
+    list.flatMap((node) => {
+      if (!node.ghost && finished.has(node.key)) {
+        out.push(node)
+        return []
+      }
+      return [{ ...node, children: walk(node.children) }]
+    })
+  return { open: walk(nodes), finished: out }
 }
 
 /** Every node of a forest, depth first. */

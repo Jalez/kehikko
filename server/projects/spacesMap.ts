@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite'
+import { FinishedSpaces } from './checkoutCare.ts'
 import {
   linkKey,
   spaceAt,
@@ -187,7 +188,9 @@ export async function readMap(deps: MapDeps, unfold: readonly string[]): Promise
     node.state = said.state
     node.why = node.ghost && said.state !== 'blocked' ? `${said.why} Not started: no space, no folder yet.` : said.why
   }
-  return { project: project.id, on: mapAndFlowsOn(project.path), links: read.ok ? { ok: true } : { ok: false, why: read.why }, nodes, edges, unfolded }
+  /* The spaces the person finished fold away on the Map as in the picker (`checkoutCare.ts`). */
+  const finished = project.uid ? [...new FinishedSpaces(db).of(project.uid)] : []
+  return { project: project.id, on: mapAndFlowsOn(project.path), links: read.ok ? { ok: true } : { ok: false, why: read.why }, nodes, edges, unfolded, finished }
 }
 
 function build(tree: readonly SpaceNode[], above: readonly string[], ghosts: ReadonlyMap<string, MapNode[]>): MapNode[] {

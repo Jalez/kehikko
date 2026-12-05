@@ -10,12 +10,15 @@ import type { MapRead } from '../src/shared/map.ts'
  * back, and the space picker's map icons.
  */
 const inChild = process.env.SPACES_MAP_DOM === '1'
-const DOM_TESTS = 15
+const DOM_TESTS = 16
 
 const TREE: SpaceNode[] = [
   { id: 'auth', name: 'Auth', children: [{ id: 'login', name: 'Login', children: [] }, { id: 'store', name: 'Session store', children: [] }] },
   { id: 'ci', name: 'CI', children: [{ id: 'release', name: 'Release', children: [] }] },
 ]
+
+/** The spaces the person finished, as the host answers them with the map. */
+let finishedKeys: string[] = []
 
 /** A map as the host answers it: Auth with a blocked Login, a working store and a ghost step; CI done. */
 function mapOf(unfold: readonly string[]): MapRead {
@@ -27,6 +30,7 @@ function mapOf(unfold: readonly string[]): MapRead {
     on: true,
     links: { ok: true },
     unfolded: [...unfold],
+    finished: [...finishedKeys],
     nodes: [
       {
         key: 'auth',
@@ -132,6 +136,26 @@ if (!inChild) {
         done,
       }
     }
+
+    test('finished spaces leave the map: folded under one Finished line, listed by name only when pressed', async () => {
+      finishedKeys = ['ci', 'auth/store']
+      try {
+        const first = await draw()
+        expect(count('[data-map-fold="ci"]')).toBe(0)
+        expect(count('[data-map-node="auth/store"]')).toBe(0)
+        expect(count('[data-map-fold="auth"]')).toBe(1)
+        expect($('[data-map-finished] button')!.textContent).toContain('Finished (2)')
+        expect(count('[data-map-finished-row]')).toBe(0)
+        click($('[data-map-finished] button')!)
+        expect($$('[data-map-finished-row]').map((one) => one.textContent)).toEqual(['Session store', 'CI'])
+        first.done()
+        finishedKeys = []
+        await draw()
+        expect(count('[data-map-finished]')).toBe(0)
+      } finally {
+        finishedKeys = []
+      }
+    })
 
     test('every space starts folded: one line each, its counts and a dot per sub-space, nothing unfolded asked', async () => {
       const view = await draw()
