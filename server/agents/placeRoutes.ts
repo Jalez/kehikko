@@ -35,6 +35,7 @@ import { HOST_ID } from '../projects/kehikot.ts'
 import { projectAt, type Project } from '../projects/projects.ts'
 import { doorName } from './register.ts'
 import { placeStepOf } from './stepRecord.ts'
+import { prepareOfToken } from './prepareStarts.ts'
 
 /**
  * The routes of a conversation's place (protocol 2.4.0), and the asks in the Inbox.
@@ -330,7 +331,9 @@ async function bodyOf(request: Request): Promise<Record<string, unknown> | null>
  */
 function placeWithStep(db: Database, here: Here, open: number | null): Record<string, unknown> {
   const step = here.via === 'token' ? (placeStepOf(db, here)?.step ?? null) : null
-  return { ...doorPlaceOf(here, lookingAt(db, open)), step }
+  /* Protocol 2.126.0: a conversation that only reads, and the draft it prepares — from the same record, never a module's. */
+  const prepared = here.via === 'token' ? prepareOfToken(db, here) : null
+  return { ...doorPlaceOf(here, lookingAt(db, open)), step, ...(prepared ? { prepare: true, draft: prepared.draft } : {}) }
 }
 
 export function placeDesk(deps: PlaceDeps) {

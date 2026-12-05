@@ -5,7 +5,8 @@ import type { StandingAt } from '@/host/adoptClient.ts'
 import type { Framing } from '@/host/framing.ts'
 import { framePresses, letGoOfFrame } from '@/host/gesture.ts'
 import { SERVICE_CALL_PAGE_SAYS, ServiceCallDoor, type AskedFrom, type Asking } from '@/host/serviceCalls.ts'
-import { fetchOffer } from '@/host/serviceCallsClient.ts'
+import { fetchOffer, postStart } from '@/host/serviceCallsClient.ts'
+import { callUnavailable } from 'kehikot-module-protocol'
 
 /**
  * A module's page calling another module's service, as the page wires it (`host/serviceCalls.ts`): where
@@ -38,6 +39,11 @@ export function useServiceCalls(inputs: ServiceCallInputs) {
     show: setAsking,
     sawPress: (module) => framePresses.freshFor(module),
     letGo: (module) => void letGoOfFrame(document, module),
+    /* Protocol 2.126.0: a draft closed stops its reading conversation with no dialog; the server holds it to its record of starts. */
+    direct: async (call, from) => {
+      const state = await postStart(call, from, { module: '', name: '' }, false)
+      return state.stop ? { outcome: 'answered', why: '', answer: { outcome: state.stop.outcome, why: state.stop.why } } : callUnavailable(state.why || 'Kehikot could not be asked.')
+    },
   })
   inputs.callServiceRef.current = (from, params, pressed, at) => {
     stands.current = { of: from, at }

@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AGENT_TASKS, SERVER_ASK_PATH, SERVICE_CALL_SAYS, type ActivityItem, type AgentTasks, type ServicesCallResult } from 'kehikot-module-protocol'
+import { AGENT_TASKS, PREPARE_SAYS, SERVER_ASK_PATH, SERVICE_CALL_SAYS, type ActivityItem, type AgentTasks, type ServicesCallResult } from 'kehikot-module-protocol'
 import { mintServerPass, serverPassReply, spendServerPass } from 'kehikot-module-protocol/serve'
 import { fakeServiceProvider, type FakeServiceProvider } from 'kehikot-module-protocol/testing'
 
@@ -860,6 +860,7 @@ describe('what is kept', () => {
       'checkout',
       'conversation',
       'depth',
+      'draft',
       'folder',
       'handle',
       'id',
@@ -867,6 +868,7 @@ describe('what is kept', () => {
       'module',
       'outcome',
       'place',
+      'prepare',
       'project',
       'same',
       'space',
@@ -1366,5 +1368,66 @@ describe('agent.tasks.stop (protocol 2.125.0): only what this module started, re
     expect(askedSaid({ op: 'stop', from: { module: PLANNER, name: 'Planner' } })).toBe('Planner asks Kehikot to stop a conversation it started.')
     expect(askedSaid({ op: 'start', from: { module: PLANNER, name: 'Planner' } })).toBe('Planner asks Kehikot to start a conversation with an agent.')
     expect(START_DIALOG.stopTitle).toBe('Stop a conversation?')
+  })
+})
+
+/* ---------------------------------------------------------------- protocol 2.126.0: a conversation that only reads */
+
+describe('preparing: a start that only reads, for a module’s draft', () => {
+  const READER: AgentTasks = { ...ONE.tasks, takes: ['prepare'], reads: 'One Code runs in its read-only mode.' }
+  const DRAFTING = { ...BODY, prepare: true, draft: { id: 'd-1' } }
+  const startedRow = () => starts.since(project.id, 0).at(-1)!
+
+  test('to an agent that cannot be held to reading, nothing is sent and the person is told why, before any dialog', async () => {
+    const got = await calls.offer(page(DRAFTING))
+    expect(got).toMatchObject({ result: { outcome: 'declined', why: PREPARE_SAYS.cannot('One') } })
+    const pressed = await press(DRAFTING)
+    expect(pressed.phase).toBe('failed')
+    const one = conversation(1)
+    expect((await asServer(one, DRAFTING)).outcome).toBe('declined')
+    expect(posted).toHaveLength(0)
+  })
+
+  test('to one that can, it is sent with the draft as the calling module’s own, and the row says so', async () => {
+    agents = [{ ...ONE, tasks: READER }]
+    const pressed = await press(DRAFTING)
+    expect(pressed.phase).not.toBe('failed')
+    expect(posted[0]!.body).toMatchObject({ prepare: true, draft: { module: PLANNER, id: 'd-1', epic: null } })
+    expect(posted[0]!.body).not.toHaveProperty('folder')
+    expect(startedRow()).toMatchObject({ prepare: true, draft: { module: PLANNER, id: 'd-1', epic: null } })
+    const one = conversation(2)
+    expect((await asServer(one, { ...DRAFTING, draft: { id: 'd-2', epic: 'methods' } })).outcome).toBe('answered')
+    expect(startedRow()).toMatchObject({ prepare: true, draft: { module: PLANNER, id: 'd-2', epic: 'methods' } })
+  })
+
+  test('an ordinary start is not marked', async () => {
+    agents = [{ ...ONE, tasks: READER }]
+    await press()
+    expect(startedRow()).toMatchObject({ prepare: false, draft: null })
+  })
+
+  test('the open drafts are listed for the page, and closing one stops it and takes it off at once', async () => {
+    agents = [{ ...ONE, tasks: { ...READER, stop: '/api/tasks/stop' } }]
+    await press(DRAFTING)
+    await press()
+    expect(calls.drafts(project.id)).toEqual([{ id: startedRow().id - 1, module: PLANNER, draft: { module: PLANNER, id: 'd-1', epic: null }, agent: { module: ONE.module, name: 'One' }, session: 'h-1' }])
+    answers = (path) => (path === '/api/tasks/stop' ? Response.json({ outcome: 'stopped', why: '' }) : accepted())
+    const stopped = await calls.start({ ...page(undefined, { params: { service: 'agent.tasks', op: 'stop', body: { forDraft: 'd-1' } } }), from: { epic: null, parts: [] }, agent: null, again: false })
+    expect(stopped.stop?.outcome).toBe('stopped')
+    expect(calls.drafts(project.id)).toEqual([])
+    /* Another module's draft of the same id is not this one's to close. */
+    const theirs = await calls.start({ ...page(undefined, { module: OTHER, params: { service: 'agent.tasks', op: 'stop', body: { forDraft: 'd-1' } } }), from: { epic: null, parts: [] }, agent: null, again: false })
+    expect(theirs.stop?.outcome).not.toBe('stopped')
+  })
+
+  test('the drafts route answers a project it holds', async () => {
+    agents = [{ ...ONE, tasks: READER }]
+    await press(DRAFTING)
+    const desk = serviceCallDesk({ calls, hasProject: (id) => id === project.id })
+    const url = new URL(`http://127.0.0.1:4171${SERVICE_CALL_ROUTES.drafts.path}?project=${project.id}`)
+    const said = (await (await desk.route(new Request(url), url))!.json()) as { drafts: unknown[] }
+    expect(said.drafts).toHaveLength(1)
+    const none = new URL(`http://127.0.0.1:4171${SERVICE_CALL_ROUTES.drafts.path}?project=999`)
+    expect((await desk.route(new Request(none), none))!.status).toBe(404)
   })
 })

@@ -7,6 +7,9 @@ import {
   callUnavailable,
   conversationPlaceSchema,
   readServiceCall,
+  prepareRefused,
+  taskDraftSchema,
+  type TaskDraft,
   serviceDescriptor,
   serviceRequest,
   servicesCallResult,
@@ -49,7 +52,7 @@ import {
 import { because } from '../base/traffic.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Here } from '../messages/doorPlaces.ts'
-import { phaseOf, type AgentStarts, type Seen, type StartRow, type TreeLimits } from './agentStarts.ts'
+import { phaseOf, preparedKey, type AgentStarts, type Seen, type StartRow, type TreeLimits } from './agentStarts.ts'
 import { ANSWER_WITHIN_MS } from './adoptTasks.ts'
 import type { AtWork } from './atWork.ts'
 import type { StepAt, StepFolders } from './stepFolders.ts'
@@ -237,6 +240,20 @@ export class ServiceCalls {
     return this.deps.steps.read(project, module, call.body)
   }
 
+  /** Why this agent may not be sent this start (protocol 2.126.0: one that only reads, to an agent that cannot be held to reading), or null. */
+  #cannotPrepare(root: string, call: Call, agent: Agent): string | null {
+    if (call.body.prepare === undefined) return null
+    const provider = this.deps.providers(AGENT_TASKS, root).find((one) => one.module === agent.module)
+    return prepareRefused(call.body, provider ? serviceDescriptor(AGENT_TASKS, provider.descriptor) : null, agent.name)
+  }
+
+  /** A start that only reads is marked so on its row, with the draft as the calling module's own (protocol 2.126.0): what every door is told. */
+  #markPrepared(id: number, call: Call, module: string): void {
+    if (call.body.prepare === undefined) return
+    const draft = call.body.draft ? taskDraftSchema.safeParse({ ...(call.body.draft as object), module }) : null
+    this.deps.starts.prepared(id, draft?.success ? (draft.data as TaskDraft) : null)
+  }
+
   /** Which of these agents run in a folder they are given (`takes: ['folder']`). */
   #takes(root: string, agents: readonly Agent[]): string[] {
     return this.deps
@@ -293,8 +310,11 @@ export class ServiceCalls {
     const { title, brief } = bodyOf(read.call)
     const at = this.deps.kehikkoAt(ask.project, ask.kehikko)
     const picked = this.deps.taskAgent(ask.project, read.root, at?.key ?? null)
+    /* Protocol 2.126.0: one that only reads goes only to an agent that can be held to reading; said at once, before any dialog. */
+    const cannot = picked?.agent ? this.#cannotPrepare(read.root, read.call, picked.agent) : null
+    if (cannot) return { result: callDeclined(cannot) }
     const runs = runsIn(read.root)
-    const had = this.deps.starts.same(ask.project, title, brief, read.step?.step)
+    const had = this.deps.starts.same(ask.project, title, brief, read.step?.step, preparedKey(read.call.body))
     const offered = [...(picked?.agent ? [picked.agent] : []), ...(picked?.choose ?? [])]
     const step = read.step ? await this.deps.steps!.offer(ask.project, read.step, this.#takes(read.root, offered)) : null
     return {
@@ -333,8 +353,11 @@ export class ServiceCalls {
     if (!agent) return failed(offered.length ? `${ask.agent ? this.deps.nameOf(ask.agent) : 'No agent'} cannot start it on this kehikko now. Open it again to choose another.` : START_SAYS.noAgent)
     const { title, brief } = bodyOf(read.call)
     const place: ConversationPlace | null = at ? { epic: ask.from.epic, parts: [...ask.from.parts], kehikko: at.key, ...(ask.from.epic && ask.from.space?.length ? { space: [...ask.from.space] } : {}) } : null
-    const { row, made } = this.deps.starts.byPerson({ project: ask.project, module: ask.module, asker: null, agent, title, brief, place, folder: runsIn(read.root).folder, step: read.step?.step ?? null }, ask.again)
+    const cannot = this.#cannotPrepare(read.root, read.call, agent)
+    if (cannot) return failed(cannot)
+    const { row, made } = this.deps.starts.byPerson({ project: ask.project, module: ask.module, asker: null, agent, title, brief, place, folder: runsIn(read.root).folder, step: read.step?.step ?? null, prepared: preparedKey(read.call.body) }, ask.again)
     if (!made) return this.#state(row)
+    this.#markPrepared(row.id, read.call, ask.module)
     let told = false
     const run = this.#go(row, read.call, { module: ask.module }, read.step).then(() => {
       const now = this.deps.starts.get(row.id)
@@ -395,6 +418,8 @@ export class ServiceCalls {
     if (!step.ok) return step.result
     const picked = this.deps.taskAgent(by.project.id, root, this.deps.kehikkoAt(by.project.id, by.key)?.key ?? null)
     if (!picked?.agent) return picked?.choose.length ? callDeclined(START_SAYS.choose) : callUnavailable(START_SAYS.noAgent)
+    const cannot = this.#cannotPrepare(root, call, picked.agent)
+    if (cannot) return callDeclined(cannot)
     const { title, brief } = bodyOf(call)
     const asker = { module: who.module, session: sessionIdOf(who.conversation, who.token) }
     const limits = this.#limitsOf(tree)
@@ -402,11 +427,12 @@ export class ServiceCalls {
     /* The person may have said Never while they were asked about. */
     if (this.deps.rule() === 'never') return callDeclined(START_SAYS.never)
     const claimed = this.deps.starts.byConversation(
-      { project: by.project.id, module, asker, agent: picked.agent, title, brief, place: placeOf(by), folder: runsIn(root).folder, step: step.at?.step ?? null, tree },
+      { project: by.project.id, module, asker, agent: picked.agent, title, brief, place: placeOf(by), folder: runsIn(root).folder, step: step.at?.step ?? null, tree, prepared: preparedKey(call.body) },
       atWork,
       limits,
     )
     if (!claimed.ok) return callDeclined(claimed.why)
+    this.#markPrepared(claimed.row.id, call, module)
     const told = () => {
       this.#tell(by.project.id)
       this.deps.news(by.project.id)
@@ -649,13 +675,30 @@ export class ServiceCalls {
   /** The branch a sweep's start stands on, by its row, while its worktree is made. */
   readonly #stackFor = new Map<number, { branch: string; blocker: number }>()
 
+  /* ---- a draft's conversation, which only reads (protocol 2.126.0) ---- */
+
+  /**
+   * The conversations open now that only read for a module's draft: the newest start per draft, not failed, not
+   * stopped, whose conversation is known — what the page shows beneath that module's container, framed as its agent's
+   * view. A draft closed (`stop { forDraft }`) leaves this list at once.
+   */
+  drafts(project: number): DraftConversation[] {
+    const rows = this.deps.starts.since(project, this.deps.starts.now() - DRAFT_KEPT_MS).filter((row) => row.prepare && row.draft && row.stopped === null && row.outcome !== 'failed')
+    const newest = new Map<string, StartRow>()
+    for (const row of rows) newest.set(`${row.module}\n${row.draft!.id}`, row)
+    return [...newest.values()].flatMap((row) => {
+      const session = row.conversation ?? row.handle
+      return session ? [{ id: row.id, module: row.module, draft: row.draft!, agent: row.agent, session }] : []
+    })
+  }
+
   /* ---- a module's stop of a conversation it started (protocol 2.125.0) ---- */
 
   /** This host's record of what it started in a project, as a stop reads it: who asked, the conversation, its step. Oldest first. */
   #started(project: number): { record: StartedRecord; row: StartRow }[] {
     return this.deps.starts.since(project, 0).flatMap((row) => {
       const session = row.conversation ?? row.handle
-      return session ? [{ record: { module: row.module, session, step: row.step ? { epic: row.step.epic, id: row.step.id } : null }, row }] : []
+      return session ? [{ record: { module: row.module, session, step: row.step ? { epic: row.step.epic, id: row.step.id } : null, draft: row.draft?.id ?? null }, row }] : []
     })
   }
 
@@ -696,6 +739,11 @@ export class ServiceCalls {
   async #stopPressed(project: number, module: string, call: Call): Promise<StartState> {
     const target = this.#stopTarget(project, module, call)
     const row = target.ok ? target.row : null
+    /* Protocol 2.126.0: a draft closed — its conversation leaves the page at once, whatever its agent answers; it only read. */
+    if (row && call.body.forDraft !== undefined) {
+      this.deps.starts.stopped([row.id])
+      this.deps.news(project)
+    }
     const result = await this.#stop(project, module, call, { module })
     const answer = result.answer as { outcome?: string; why?: string } | null
     const outcome = answer?.outcome === 'stopped' ? 'stopped' : result.outcome === 'answered' ? (answer?.outcome === 'notYours' ? 'notYours' : 'cannot') : 'cannot'
@@ -812,6 +860,9 @@ export class ServiceCalls {
     const descriptor = provider ? serviceDescriptor(AGENT_TASKS, provider.descriptor) : null
     const origin = provider ? await this.deps.originOf(provider.module) : null
     if (!descriptor || !origin) return unsent(`${row.agent.name} cannot start it now: it is not running here, or its version is too old to take one.`, SERVICE_CALL_SAYS.none)
+    /* Protocol 2.126.0: never sent as one that writes. */
+    const cannot = prepareRefused(call.body, descriptor, row.agent.name)
+    if (cannot) return unsent(cannot, cannot)
     /* The folder and branch go only to an agent that takes them; to any other, nothing of the kind (`taskTaken`). */
     const there = sent && tasksTake(descriptor, 'folder') ? sent : {}
     const request = serviceRequest(call, { project: this.deps.pathOf(row.project) ?? root, place: row.place, ...there }, asker, descriptor.takes ?? [])
@@ -891,6 +942,19 @@ export class ServiceCalls {
       }),
     )
   }
+}
+
+/** How long a draft's conversation is offered beneath its module: a day, like the starts listed. */
+export const DRAFT_KEPT_MS = 24 * 60 * 60_000
+
+/** A conversation that only reads for a module's draft, as the page shows it beneath that module (protocol 2.126.0). */
+export interface DraftConversation {
+  id: number
+  /** The module whose draft it is: the one that asked. */
+  module: string
+  draft: TaskDraft
+  agent: { module: string; name: string }
+  session: string
 }
 
 /** Who asks when the host starts one on the person's press, or for a space's own orchestrating: the host itself. */

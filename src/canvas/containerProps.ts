@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { ActivityState, FilterGroup, FooterItem, HeaderItem } from 'kehikot-module-protocol'
 
 import type { Collapse } from '@/shared/appearance.ts'
@@ -16,6 +17,12 @@ import type { PressNote, Surface } from './HeaderMenus.tsx'
 
 /** What a container is handed: the module, what it shows, and every press it can make. */
 export interface ContainerProps {
+  /**
+   * Drawn beneath the module's page, inside the container (protocol 2.126.0): the conversation that only reads for
+   * the module's open draft (`DraftConversation.tsx`). The page's body shrinks to make room, and is measured as ever.
+   * Absent: nothing beneath.
+   */
+  beneath?: ReactNode
   /**
    * The find bar over this container's page (protocol 2.69.0, `host/find.ts`): its state and what
    * its controls do. Absent or closed: no bar.

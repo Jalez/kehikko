@@ -14,6 +14,8 @@ import type { ServiceCalls } from './serviceCalls.ts'
  *    chosen of those offered) and `again` (one nothing is known of is made again): the person's press on
  *    Start. Answered within a few seconds with how far it got (`StartState`).
  *  - `GET  /host/service-calls/start?project=N&id=I` — one start as it stands, read again on news.
+ *  - `GET  /host/service-calls/drafts?project=N` — the conversations open now that only read for a module's draft
+ *    (protocol 2.126.0), each shown beneath that module's container; read again on news.
  *
  * Both POSTs are the page's alone (`PAGE_ONLY`): a program that could start one would be an agent that
  * starts agents with no limit, and what `offer` answers is what the person is asked about. No MCP tool
@@ -23,6 +25,7 @@ export const SERVICE_CALL_ROUTES = {
   offer: { method: 'POST', path: '/host/service-calls/offer', pageOnly: true },
   start: { method: 'POST', path: '/host/service-calls/start', pageOnly: true },
   state: { method: 'GET', path: '/host/service-calls/start' },
+  drafts: { method: 'GET', path: '/host/service-calls/drafts' },
 } as const satisfies RouteTable
 
 /** A body of 64 KB as JSON, and what says where it is from. */
@@ -68,6 +71,11 @@ export function serviceCallDesk({ calls, hasProject }: { calls: ServiceCalls; ha
       const id = Number(url.searchParams.get('id'))
       const state = Number.isInteger(project) && Number.isInteger(id) ? calls.state(project, id) : null
       return state ? json({ ok: true, start: state }) : json({ ok: false, error: 'That names nothing that was started in this project.' }, 404)
+    },
+    drafts: (_request, url) => {
+      const project = Number(url.searchParams.get('project'))
+      if (!Number.isInteger(project) || !hasProject(project)) return json({ ok: false, error: 'That is not a project here.' }, 404)
+      return json({ ok: true, drafts: calls.drafts(project) })
     },
   })
 }

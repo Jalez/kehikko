@@ -297,6 +297,11 @@ export interface Door {
   here?: Here | null
   /** A token the call carried whose record could not be read, and why. */
   unrecorded?: Unrecorded | null
+  /**
+   * Protocol 2.126.0: the call's conversation only reads, as this host's record of its start says (`prepareOfToken`,
+   * resolved by the server). The door then lists and runs only the tools that say they only read. Absent: false.
+   */
+  readsOnly?: boolean
   /** This call settled the connection in `here`, with nobody asked (`settle` in placeRoutes.ts): its answer says so. */
   settled?: boolean
   /** The MCP session the call carried (`Mcp-Session-Id`), when the door gave it one. */

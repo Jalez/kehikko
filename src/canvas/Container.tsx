@@ -127,6 +127,7 @@ export function Container({
   messagesUse,
   expand,
   find = null,
+  beneath,
 }: ContainerProps) {
   const name = presence.name ?? presence.id
   /* How much of the header's left side there is room for (`host/headerFit.ts`), kept as the
@@ -376,6 +377,7 @@ export function Container({
         oneEpic={oneEpic}
         activity={activity}
         find={find}
+        beneath={beneath}
         width={width}
         expand={expand}
         onFooterPress={onFooterPress}

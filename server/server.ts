@@ -119,6 +119,7 @@ import { readMap } from './projects/spacesMap.ts'
 import { atWork } from './agents/atWork.ts'
 import { StepNews, StepStatus, askFacts } from './agents/stepStatus.ts'
 import { StepRecords, placeStepOf, startOfToken, stepPageDesk } from './agents/stepRecord.ts'
+import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
 import { CONTENT_STEP_RECORD } from 'kehikot-module-protocol'
 import { ServiceCalls } from './agents/serviceCalls.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
@@ -3359,8 +3360,12 @@ const moduleProxy = new ModuleProxy({
   callerPlace: async (token) => {
     if (!token) return null
     const here = (await placeRoutes.resolve(token, null).catch(() => ({ here: null }))).here
-    return here?.via === 'token' ? { step: placeStepOf(db, here)?.step ?? null } : null
+    if (here?.via !== 'token') return null
+    /* Protocol 2.126.0: a caller that only reads, and its draft, from the same record. */
+    const prepared = prepareOfToken(db, here)
+    return { step: placeStepOf(db, here)?.step ?? null, ...(prepared ? { prepare: true, draft: prepared.draft } : {}) }
   },
+  preparing: () => anyPreparing(db),
 })
 
 /**
@@ -3581,7 +3586,9 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       if (here?.via === 'token' && here.module) {
         tag(request, { by: here.module, via: 'process', caller: { kind: 'session', name: `${receivedFrom.nameOf!(here.module)} session${place ? ` on ${place}` : ''}`.slice(0, LIMITS.TRAFFIC_CALLER), how: 'token', ...(place ? { place } : {}) } })
       } else if (place) tag(request, { place })
-      return { here, unrecorded, settled: settled === true }
+      /* Protocol 2.126.0: a conversation that only reads, as this host recorded its start. */
+      const readsOnly = here?.via === 'token' && anyPreparing(db) && prepareOfToken(db, here) !== null
+      return { here, unrecorded, settled: settled === true, readsOnly }
     })()),
     session: session && /^[A-Za-z0-9_-]{16,64}$/.test(session) ? session : null,
     places: placeRoutes.places,
