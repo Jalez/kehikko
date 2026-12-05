@@ -295,6 +295,8 @@ describe('the routes that are the page’s alone', () => {
       '/host/sounds/rename',
       '/host/space-kehikot',
       '/host/spaces/checkout',
+      '/host/spaces/finish',
+      '/host/spaces/reopen',
       '/host/startup',
       '/host/steps/cancel',
       '/host/stop-module',

@@ -36,6 +36,9 @@ export const ANSWERED_BY_THE_SERVER = [
   /* A step's record (protocol 2.124.0): kept by the server in `frame.sqlite`, per project. See `server/agents/stepRecord.ts`. */
   'record.add',
   'record.read',
+  /* The worktrees this host made for a project's spaces (protocol 2.127.0): its rows in `frame.sqlite` and git. A
+     module's SERVER asks it (the one that keeps worktrees). See `server/projects/checkoutCare.ts`. */
+  'checkouts.list',
   'live.get',
   'stage.report',
   /* A module's own kept state. Storage, so the half that has a database. */

@@ -32,6 +32,8 @@ import {
 import { ActivityDot } from './Activity.tsx'
 import { Hint } from './Hint.tsx'
 import { CurrentPlace, NoOthers } from './Menu.tsx'
+import type { FinishDoor } from '@/host/finishClient.ts'
+import { FinishedFold, RowFinish, useFinishing } from './SpaceFinished.tsx'
 import { CurrentCheckouts, describedBy, LooseCheckouts, RowCheckouts, useCheckoutRows, useCheckouts, type ReadCheckouts } from './SpaceCheckouts.tsx'
 
 /**
@@ -110,6 +112,11 @@ export interface SpacePickerProps {
    * the picked spaces' map or every space's. Absent or null where Map and flows are off: no icon, no foot.
    */
   onMap?: ((only: string[][] | null) => void) | null
+  /**
+   * Finish and Reopen (`checkoutCare.ts`): a finished space folds under "Finished" at the list's foot, with its
+   * conversations, and its folder is asked to go. Absent or null: nothing is finished here.
+   */
+  finishing?: FinishDoor | null
 }
 
 /** The words of the order switch: the space picker says what Recent means here. */
@@ -139,6 +146,7 @@ export function SpacePicker({
   clock = Date.now,
   regroupEvery = REGROUP_MS,
   onMap = null,
+  finishing = null,
 }: SpacePickerProps) {
   const projectId = project?.id ?? null
   const [isOpen, setOpen] = useState(defaultOpen)
@@ -172,6 +180,9 @@ export function SpacePicker({
     const tick = setInterval(() => setNow(clock()), regroupEvery)
     return () => clearInterval(tick)
   }, [isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* Finished spaces fold under "Finished" at the list's foot (`SpaceFinished.tsx`). */
+  const finished = useFinishing(finishing, onEdit !== null, projectId, isOpen, tree, setTrouble)
+  const folded = finished.folded
   const checkouts = useCheckouts(projectId, isOpen, readCheckouts, checkoutsEvery)
   const checkoutRows = useCheckoutRows(checkouts, tree)
   const lives = useMemo(() => spaceLives(tree, projectId, visits, activity, now), [tree, projectId, visits, activity, now])
@@ -187,7 +198,7 @@ export function SpacePicker({
   /* Whether a row is what is open, and so no choice. With several children picked none is: the space they are in is one press up. */
   const isCurrent = (ids: readonly string[]): boolean => here !== null && !several && keyOf(ids) === hereKey
   /* Each level's siblings in the chosen order — by match while filtering — and the tree kept. */
-  const ordered = useMemo(() => (filter.trim() ? matchedTree(tree, filter) : sortedTree(tree, sort, lives)), [tree, filter, sort, lives])
+  const ordered = useMemo(() => (filter.trim() ? matchedTree(folded.open, filter) : sortedTree(folded.open, sort, lives)), [folded, filter, sort, lives])
   const rows = useMemo(() => treeRows(ordered, opened, filter, shut), [ordered, opened, filter, shut])
   /* The time headings: under Recent only, and never while filtering. */
   const headed = useMemo(
@@ -685,6 +696,7 @@ export function SpacePicker({
                         >
                           <Plus className="size-3" />
                         </button>
+                        <RowFinish finishing={finished} ids={row.ids} name={row.name} />
                         <button
                           type="button"
                           tabIndex={-1}
@@ -763,6 +775,7 @@ export function SpacePicker({
             </button>
           )
         ) : null}
+        <FinishedFold finishing={finished} pick={pick} />
         <LooseCheckouts all={checkouts} nameOf={checkoutRows?.nameOf} />
         <MapFoot onMap={onMap} spaces={tree.length} here={hereIds} picked={pickedHere} close={closeList} />
         {trouble ? (

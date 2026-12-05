@@ -38,6 +38,7 @@ import { EventBus } from './host/events.ts'
 import { Presses } from './host/presses.ts'
 import { inProject, place, unplace, type Canvas, type Placement } from './shared/canvases.ts'
 import { fetchCheckouts } from './host/checkoutsClient.ts'
+import { finishDoor } from './host/finishClient.ts'
 import { fetchCanvases, answerPress, type AddressOrder, type FrameOrder, type PressOrder, type JumpOrder } from './host/canvasesClient.ts'
 import { JumpMark } from './canvas/JumpMark.tsx'
 import { ArrangeMark } from './canvas/ArrangeMark.tsx'
@@ -2758,6 +2759,8 @@ export function App() {
           activity: spaceActivity,
           readCheckouts: fetchCheckouts,
           onMap: spacesMap.pickerOnMap,
+          /* Finish and Reopen on a space (`checkoutCare.ts`). */
+          finishing: finishDoor,
         }}
         map={spacesMap.bar}
         orchestrator={orchestratorBar}

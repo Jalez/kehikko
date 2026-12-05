@@ -1,7 +1,7 @@
 import type { developmentDesk } from './development.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import type { uninstallDesk } from './uninstall.ts'
-import { folderSize, inspect as inspectUnused, moveToTrash, runGit, trashUnused as trashUnusedFolders, type UnusedDeps } from '../projects/unusedFolders.ts'
+import { folderSize, inspect as inspectUnused, runGit, trashUnused as trashUnusedFolders, type UnusedDeps } from '../projects/unusedFolders.ts'
 
 /**
  * Taking modules and their folders off this machine, and where the official modules run from:
@@ -22,10 +22,12 @@ export const DEVELOPMENT_ROUTES = {
 export interface DevelopmentRouteDeps {
   uninstalling: Pick<ReturnType<typeof uninstallDesk>, 'preview' | 'uninstall'>
   development: Pick<ReturnType<typeof developmentDesk>, 'state' | 'setOn' | 'setModule' | 'unusedCandidates' | 'usedBy' | 'cleared'>
+  /** Moving one folder to the Trash: asked of the module that keeps worktrees (`askKeeper`), never done here. */
+  trash(dir: string): Promise<{ ok: true } | { ok: false; why: string }>
 }
 
 export function developmentRouteDesk(deps: DevelopmentRouteDeps): Desk {
-  const { uninstalling, development } = deps
+  const { uninstalling, development, trash } = deps
 
   /* What "Move unused folders to the Trash" reads and moves with. */
   const unusedDeps = (): UnusedDeps => ({
@@ -33,7 +35,7 @@ export function developmentRouteDesk(deps: DevelopmentRouteDeps): Desk {
     usedBy: (dir) => development.usedBy(dir),
     git: runGit,
     size: folderSize,
-    trash: moveToTrash,
+    trash,
   })
 
   return routes(DEVELOPMENT_ROUTES, {

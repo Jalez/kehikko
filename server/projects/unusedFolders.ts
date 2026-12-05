@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, readdirSync, renameSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { existsSync, readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import type { UnusedFolder } from '../../src/shared/unusedFolders.ts'
@@ -19,7 +18,9 @@ import { QUIET_ENV } from '../base/quietEnv.ts'
  *    commits on no remote (`git log --branches --not --remotes`), or when git cannot be asked.
  *  - Beside a checkout, `<name>-worktrees` goes too only when every worktree in it passes the same
  *    checks; otherwise it stays, and says so.
- *  - Moved to the Trash, never deleted: Finder first (so "Put Back" works), else the Trash folder.
+ *  - Moved to the Trash, never deleted, and never by this host: the one module that keeps worktrees
+ *    (protocol 2.127.0 `checkouts.keeper`, `why: 'unused'`) does it after its own checks, asked as this
+ *    host on the person's press (`askKeeper` in `checkoutCare.ts`). With none running, nothing moves.
  *  - Every request checks again: a listing is never trusted at the press.
  *
  * Nothing here is reachable from an agent: the route is the page's alone (`PAGE_ONLY`), and there is
@@ -34,6 +35,7 @@ export interface UnusedDeps {
   /** Run `git` in `cwd`: its output, or null when it could not be run or failed. */
   git(cwd: string, args: string[]): Promise<string | null>
   size(dir: string): Promise<number>
+  /** Ask the keeper to move it to the Trash; this host moves nothing itself. */
   trash(dir: string): Promise<{ ok: true } | { ok: false; why: string }>
 }
 
@@ -119,33 +121,4 @@ export function folderSize(dir: string): Promise<number> {
       done(error && !Number.isFinite(kilobytes) ? 0 : (Number.isFinite(kilobytes) ? kilobytes : 0) * 1024)
     })
   })
-}
-
-/** To the macOS Trash through Finder (so "Put Back" works), else into the Trash folder; never a delete. */
-export async function moveToTrash(dir: string): Promise<{ ok: true } | { ok: false; why: string }> {
-  if (!statSyncOk(dir)) return { ok: false, why: 'it is not there any more' }
-  if (process.platform === 'darwin') {
-    await new Promise<void>((done) => {
-      execFile('osascript', ['-e', 'on run argv', '-e', 'tell application "Finder" to delete (POSIX file (item 1 of argv))', '-e', 'end run', dir], { timeout: 120_000 }, () => done())
-    })
-    if (!existsSync(dir)) return { ok: true }
-  }
-  const trash = join(homedir(), '.Trash') // kehikot-storage: allow the person's own Trash is where a folder they asked to clear goes
-  if (!existsSync(trash)) return { ok: false, why: 'there is no Trash folder here to move it to' }
-  let target = join(trash, basename(dir))
-  for (let n = 2; existsSync(target); n += 1) target = join(trash, `${basename(dir)} ${n}`)
-  try {
-    renameSync(dir, target)
-    return { ok: true }
-  } catch (error) {
-    return { ok: false, why: `it could not be moved to the Trash: ${error instanceof Error ? error.message : String(error)}` }
-  }
-}
-
-function statSyncOk(dir: string): boolean {
-  try {
-    return statSync(dir).isDirectory()
-  } catch {
-    return false
-  }
 }

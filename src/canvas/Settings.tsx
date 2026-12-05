@@ -49,6 +49,7 @@ import { SkillsDialog } from './Skills.tsx'
 import { fetchSettings, postSettings, useAgentSettings, type Change } from '@/host/settingsClient.ts'
 import { APP_NAME, APP_REPO, openExternal, releasePage } from '@/host/releaseNotes.ts'
 import { openStorage } from '@/host/openStorage.ts'
+import { CARE_BOUNDS, CARE_COUNTS, careCountFromInput, type CareCount } from '@/shared/checkoutCare.ts'
 import { STARTS_COUNTS, STARTS_MOST, STARTS_MOST_DEFAULT, STARTS_RULES, STARTS_WORDS, startsCountFromInput, type StartsCount, type StartsMost, type StartsRule } from '@/shared/serviceCalls.ts'
 import { TRACKERS_ARE_FOR } from '@/shared/trackerSources.ts'
 import { TRACKER_NEWS_WORDS } from '@/shared/trackerNews.ts'
@@ -602,6 +603,7 @@ function PageView({ page, shown, said, answer, trouble, onChange, onClose, proje
           <ProjectSettings project={project} door={baseBranch} />
           <ProjectMap project={project} />
           <ProjectModules project={project} answer={answer} onChange={onChange} />
+          <CheckoutCareSettings answer={answer} onChange={onChange} />
         </>
       ) : null
     case 'modules':
@@ -1130,6 +1132,62 @@ function ProjectModules({ project, answer, onChange }: { project: SettingsProjec
         </div>
       </Rows>
     </>
+  )
+}
+
+/**
+ * Settings › Worktrees (`src/shared/checkoutCare.ts`): when the person is asked before another worktree folder is
+ * made, and how long work may be quiet before the Inbox asks to keep, finish or remove it. For this computer.
+ */
+function CheckoutCareSettings({ answer, onChange }: { answer: SettingsAnswer | null; onChange(what: Change): void }) {
+  const care = answer?.checkouts
+  if (!care) return null
+  return (
+    <>
+      <Heading id="worktrees" lead={CARE_WORDS.lead}>
+        Worktree folders
+      </Heading>
+      <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2" data-checkout-care>
+        {CARE_COUNTS.map((which) => (
+          <CareCountField key={which} which={which} value={care[which]} onChange={(count) => onChange({ checkouts: { [which]: count } })} />
+        ))}
+      </div>
+      <p className="text-muted-foreground text-xs leading-relaxed">{CARE_WORDS.removal}</p>
+    </>
+  )
+}
+
+const CARE_WORDS = {
+  lead: 'The folders Kehikot makes beside a repository for each space’s work. On this computer, for every project.',
+  counts: {
+    folders: { before: 'Ask before making more than', after: 'folders in a project', about: 'You are asked, with what to finish, before one more is made.' },
+    quietDays: { before: 'Ask after', after: 'quiet days', about: 'One Inbox line: keep it, finish the space, or remove its folder. Nothing is removed by itself.' },
+  },
+  removal: 'Removing a merged folder by itself, and how long it waits, is a setting of the module that keeps worktrees. A folder is removed only when nothing in it would be lost.',
+} as const
+
+function CareCountField({ which, value, onChange }: { which: CareCount; value: number; onChange(count: number): void }) {
+  const id = useId()
+  const words = CARE_WORDS.counts[which]
+  return (
+    <div className="min-w-0 space-y-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm">
+        <span id={`${id}-before`}>{words.before}</span>
+        <WholeNumber
+          value={value}
+          bounds={CARE_BOUNDS[which]}
+          read={(text) => careCountFromInput(which, text)}
+          onChange={onChange}
+          aria-labelledby={`${id}-before ${id}-after`}
+          aria-describedby={`${id}-about`}
+          data-checkout-care-count={which}
+        />
+        <span id={`${id}-after`}>{words.after}</span>
+      </div>
+      <p id={`${id}-about`} className="text-muted-foreground text-xs leading-relaxed">
+        {words.about} {CARE_BOUNDS[which].min} to {CARE_BOUNDS[which].max}; {CARE_BOUNDS[which].default} unless you change it.
+      </p>
+    </div>
   )
 }
 

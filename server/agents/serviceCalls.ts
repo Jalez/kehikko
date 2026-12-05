@@ -822,7 +822,8 @@ export class ServiceCalls {
     /* A start of the orchestrator's tree may stand on its blocker's unmerged branch, where the link is marked so (host slice H2). */
     /* A space's own orchestrating names the branch itself (host E). */
     const stack = this.#stackFor.get(row.id) ?? (row.tree !== null ? (this.deps.stackOn?.(row.project, [step.under, ...(row.place?.space ? [row.place.space] : [])]) ?? null) : null)
-    const made = await this.deps.steps!.make(row.project, step, row.module, stack?.branch).catch((error: unknown) => ({ ok: false as const, why: STEP_SAYS.failed(error instanceof Error ? error.message : String(error)) }))
+    /* Past the person's limit of folders, one more only for a start the person pressed, whose dialog said so. */
+    const made = await this.deps.steps!.make(row.project, step, row.module, stack?.branch, row.asker === null).catch((error: unknown) => ({ ok: false as const, why: STEP_SAYS.failed(error instanceof Error ? error.message : String(error)) }))
     if (!made.ok) return failed(made.why)
     if (stack && made.checkout?.outcome === 'made') this.deps.stacked?.(row.project, row.id, stack.blocker, stack.branch)
     const root = this.deps.pathOf(row.project) ?? row.folder
