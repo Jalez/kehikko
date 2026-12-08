@@ -14,7 +14,7 @@ import { ModuleIcon } from './ModuleIcon.tsx'
 import { whenNoDialog } from '@/host/dialogs.ts'
 
 /**
- * Kehikko settings: one kehikko's own settings, drawn as the Kehikko scope of the app's Settings —
+ * Kehikko settings: one kehikko's own settings, drawn as that kehikko's settings window —
  * General (its name), Skills (the person's skills for it) and Agents (which agent module is the
  * primary one). Opened from the gear on each row of the kehikko menu, or by
  * `openKehikkoSettings(section, target, kehikko)` from anywhere; `AgentSettingsHost` hears it.
@@ -274,7 +274,7 @@ function GeneralSection({ kehikko, onRename }: { kehikko: KehikkoRef; onRename(i
 }
 
 /**
- * One page of a kehikko's own settings, as Settings › Kehikko "<name>" draws it: General (its name),
+ * One page of a kehikko's own settings, as its settings window draws it: General (its name),
  * Skills (the person's skills for it) or Agents (which agent module is primary). Each page reads
  * what it needs itself, while it is shown.
  */
@@ -351,7 +351,7 @@ export const KEHIKKO_SECTION_SAID = SECTION_SAID
 
 /**
  * The primary-agent question, held once beside the app's other windows. A kehikko's own settings
- * are pages of the app's Settings (`KehikkoPage`, opened by `openKehikkoSettings`).
+ * are its own settings window (`KehikkoPage`, opened by `openKehikkoSettings`).
  *
  * The question is asked for the kehikko on screen: on opening it, and whenever what is placed on it
  * changes (a person adding a module, or an agent through `place_modules`, which the page sees on its

@@ -1,4 +1,4 @@
-import { ChevronRight, CornerLeftUp, FolderGit2, FolderOpen, FolderPlus, FolderSearch, HardDrive, Layers, Palette, Settings2 } from 'lucide-react'
+import { ChevronRight, CornerLeftUp, FolderGit2, FolderOpen, FolderPlus, FolderSearch, HardDrive, Layers, Settings2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -13,7 +13,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
-import { SETTINGS_TARGETS } from '@/shared/agentSettings.ts'
 import { openSettings } from '@/host/openSettings.ts'
 import { onOpenStorage } from '@/host/openStorage.ts'
 import { ordered, projectVisitKey } from '@/shared/pickerOrder.ts'
@@ -258,17 +257,15 @@ export function Projects({
             <HardDrive className="text-muted-foreground size-3 shrink-0" />
             <span className="min-w-0 flex-1">storage…</span>
           </DropdownMenuItem>
-          {/* How Kehikot works with the person's agents, for every project at
-              once — so beside storage, which is about all of them too. */}
-          <DropdownMenuItem onSelect={() => openSettings()}>
-            <Settings2 className="text-muted-foreground size-3 shrink-0" />
-            <span className="min-w-0 flex-1">settings…</span>
-          </DropdownMenuItem>
-          {/* How the app looks: Settings › Appearance, where the bar's Headers and theme buttons went. */}
-          <DropdownMenuItem data-appearance-link onSelect={() => openSettings(SETTINGS_TARGETS.appearance.section, SETTINGS_TARGETS.appearance.target)}>
-            <Palette className="text-muted-foreground size-3 shrink-0" />
-            <span className="min-w-0 flex-1">appearance…</span>
-          </DropdownMenuItem>
+          {/* The open project's own settings, and only those: its window of
+              settings (base branch, map, modules kept running, trackers). The
+              app's settings are the gear in the strip. */}
+          {open ? (
+            <DropdownMenuItem data-project-settings onSelect={() => openSettings('project')}>
+              <Settings2 className="text-muted-foreground size-3 shrink-0" />
+              <span className="min-w-0 flex-1">project settings…</span>
+            </DropdownMenuItem>
+          ) : null}
 
           {/*
            * Whether the open project's `.kehikot/` is committed with it.

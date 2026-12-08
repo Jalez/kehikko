@@ -70,7 +70,6 @@ import { useServiceCalls } from './app/useServiceCalls.ts'
 import { kehikkoOnWire, toWireContext, type Subject } from './host/context.ts'
 import { receiverContext, type ContextFacts } from './host/connectionContext.ts'
 import { connectionsOf, delivered, sidesOf, type ConnectionModule } from './shared/connections.ts'
-import { settingsOf } from './shared/moduleSettings.ts'
 import { partsOnWire, type Part } from './shared/parts.ts'
 import { movesEpic, subjectOf, withEdit, type SubjectEdit } from './shared/subject.ts'
 import { editSubject } from './host/subjectClient.ts'
@@ -3105,10 +3104,10 @@ export function App() {
         onPlace={(id) => onPlaceRef.current(id)}
       />
 
-      {/* Settings, grouped by scope: this computer, the open project, a
-          kehikko (the gear on a kehikko menu row), and each module's own page
-          (its row in Kehikko modules). Opened from the projects menu, a
-          module's Tools or Skills window, and the sync's lines in the Inbox. */}
+      {/* The host's settings windows, one per scope: the app's (the gear in
+          the strip, ⌘,), the open project's (the projects menu) and a
+          kehikko's (the gear on a kehikko menu row). A module's own settings
+          are its own window (`ModuleDialogs`). */}
       <AgentSettingsHost
         project={project}
         trackers={trackersDoor}
@@ -3117,7 +3116,6 @@ export function App() {
             id: p.id,
             name: p.name ?? p.id,
             ...(p.module?.icon ? { icon: p.module.icon } : {}),
-            ...(settingsOf(p.module).length > 0 ? { settings: true } : {}),
             ...(p.module?.events?.length ? { events: p.module.events } : {}),
           })) ?? []
         }
@@ -3139,7 +3137,7 @@ export function App() {
       />
 
       {/* The question of which agent is primary when a kehikko has more than one
-          (a kehikko's own settings are the Kehikko pages of Settings, above).
+          (a kehikko's own settings are its own settings window, above).
           See `KehikkoSettings.tsx`. */}
       <KehikkoSettingsHost open={open} />
 

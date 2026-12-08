@@ -10,7 +10,7 @@ import type { SpaceNode } from 'kehikot-module-protocol'
  */
 
 const inChild = process.env.CURRENT_PLACE_DOM === '1'
-const TESTS = 23
+const TESTS = 24
 
 if (!inChild) {
   test('the current place in each menu, rendered in a process of its own', () => {
@@ -269,6 +269,31 @@ describe('the project menu', () => {
     await openMenu('switch project')
     expect(block()).toBeNull()
     expect(others().slice(0, 3).map((one) => one.textContent)).toEqual(['apple', 'mango', 'zebra'])
+  })
+
+  test('"project settings…" opens the open project’s settings window, the menu has no app setting, and it is not there with none open', async () => {
+    const { OPEN_EVENT, settingsLinkOf } = await import('../src/shared/agentSettings.ts')
+    const links: unknown[] = []
+    const hear = (event: Event) => void links.push(settingsLinkOf((event as CustomEvent).detail))
+    window.addEventListener(OPEN_EVENT, hear)
+    await drawProjects()
+    await openMenu('switch project')
+    const item = document.querySelector<HTMLElement>('[data-project-settings]')!
+    expect(item.textContent).toBe('project settings…')
+    /* No app-wide "settings…" here any more: that is the gear in the strip. */
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((one) => one.textContent?.trim())).not.toContain('settings…')
+    /* Nor appearance: that is the app's, in App settings. */
+    expect(document.querySelector('[data-appearance-link]')).toBeNull()
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((one) => one.textContent?.trim())).not.toContain('appearance…')
+    await act(async () => item.click())
+    await act(async () => void (await new Promise((done) => setTimeout(done, 5))))
+    expect(links).toEqual([{ section: 'project', target: null }])
+    window.removeEventListener(OPEN_EVENT, hear)
+    act(() => unmount?.())
+    document.body.innerHTML = ''
+    await drawProjects(undefined, null)
+    await openMenu('switch project')
+    expect(document.querySelector('[data-project-settings]')).toBeNull()
   })
 })
 

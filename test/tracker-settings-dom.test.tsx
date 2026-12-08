@@ -370,26 +370,32 @@ test('an owner-wide source says what it costs and what it could not hold, and ta
   ])
 })
 
-test('the news switch and the GitHub share are in Settings › Trackers, and the share is gone from Modules', async () => {
+test('the news switch is in the project’s Trackers and the GitHub share in the app’s, and the share is gone from Modules', async () => {
   if (!inChild) return
   const turned: boolean[] = []
   const changes: unknown[] = []
-  await render(
+  const body = (section: 'trackers' | 'notices') => (
     <Settings.SettingsBody
       answer={answer()}
       busy={false}
-      section="trackers"
+      section={section}
       onSection={() => {}}
       onChange={(what) => changes.push(what)}
       trackers={{ tracker: tracker(), onRefresh() {}, news: { on: true, onChange: (on) => turned.push(on) } }}
-      modulesApi={{ list: async () => ({ ok: true, modules: [] }) } as never}
-    />,
+    />
   )
+  await render(body('trackers'))
   const news = document.querySelector('[data-settings-target="tracker-news"]')!
   expect(news.textContent).toContain('Tracker news to agents')
   await act(async () => (news.querySelector('[role="switch"]') as HTMLButtonElement).click())
   expect(turned).toEqual([false])
+  /* The share is this computer's: not in the project's window. */
+  expect(document.querySelector('[data-settings-target="github-share"]')).toBeNull()
+  act(() => unmount?.())
+  document.body.innerHTML = ''
 
+  await render(body('notices'))
+  expect(document.querySelector('[data-settings-target="tracker-news"]')).toBeNull()
   const share = document.querySelector('[data-settings-target="github-share"]')!
   expect(share.closest('[data-trackers-machine]')).toBeTruthy()
   const input = share.querySelector('input')!
@@ -404,13 +410,16 @@ test('the news switch and the GitHub share are in Settings › Trackers, and the
   expect(document.querySelectorAll('[data-settings-target="github-share"]').length).toBe(1)
 })
 
-test('with no project open there is no Project scope; the GitHub share is this computer’s, under Trackers', async () => {
+test('with no project open the project’s window has no Trackers; the GitHub share is this computer’s, under the app’s Trackers', async () => {
   if (!inChild) return
   await render(<Settings.SettingsBody answer={answer()} busy={false} section="trackers" onSection={() => {}} onChange={() => {}} />)
-  expect(document.querySelector('[data-settings-scope="project"]')).toBeNull()
   expect(document.querySelector('[data-trackers-project]')).toBeNull()
+  expect(document.querySelector('[data-settings-empty="project"]')).not.toBeNull()
+  act(() => unmount?.())
+  document.body.innerHTML = ''
+  await render(<Settings.SettingsBody answer={answer()} busy={false} section="notices" onSection={() => {}} onChange={() => {}} />)
   const share = document.querySelector('[data-settings-target="github-share"]')!
-  expect(share.closest('[role="tabpanel"]')!.id).toBe(document.querySelector('[data-settings-scope="app"] [data-section="notices"]')!.getAttribute('aria-controls')!)
+  expect(share.closest('[role="tabpanel"]')!.id).toBe(document.querySelector('[data-settings-nav="app"] [data-section="notices"]')!.getAttribute('aria-controls')!)
   act(() => unmount?.())
   document.body.innerHTML = ''
   /* No project and an older host that says no share: no Trackers tab at all. */
@@ -434,8 +443,10 @@ test('a deep link lands on each moved control: the schedule, the remotes, the ne
     const row = document.querySelector(`[data-settings-target="${link.target}"]`)!
     expect(row.getAttribute('data-lit')).toBe('true')
     expect(document.activeElement).toBe(row.querySelector(control))
+    /* Each lands in its own scope's window: the share in the app's, the rest in the project's. */
+    expect(document.querySelector('[data-settings]')!.getAttribute('data-settings')).toBe(link === SETTINGS_TARGETS.githubShare ? 'app' : 'project')
+    if (link === SETTINGS_TARGETS.trackerNews) expect(document.querySelector('[data-tracker-news]')!.getAttribute('data-tracker-news')).toBe('off')
   }
-  expect(document.querySelector('[data-tracker-news]')!.getAttribute('data-tracker-news')).toBe('off')
 })
 
 /**
