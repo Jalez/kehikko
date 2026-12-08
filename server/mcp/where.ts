@@ -67,6 +67,18 @@ export function projectIn(db: Database, value: unknown): { ok: true; project: Pr
 }
 
 /**
+ * The `project` argument, read ONE way for every tool that takes it (#556): absent is the conversation's own
+ * place (`null`), anything else is the project `projectIn` names, or refused in words — never dropped.
+ */
+export function projectArg(door: Pick<Door, 'db'>, args: Record<string, unknown>): { ok: true; project: Project | null; added: string | null } | { ok: false; why: string } {
+  if (args.project === undefined || args.project === null) return { ok: true, project: null, added: null }
+  const found = projectIn(door.db, args.project)
+  if (!found.ok) return found
+  if (found.project.missing) return { ok: false, why: missingSaid(found.project) }
+  return found
+}
+
+/**
  * Which kehikko a call is about, decided once for every tool.
  *
  * Three ways it can go and all three are said out loud in the answer, because
@@ -93,11 +105,10 @@ export function decide(
   const id = asked ?? null
   const here = door.here ?? null
   /* A project named: any project this host knows, whichever one is on screen. */
-  if (args.project !== undefined && args.project !== null) {
-    const found = projectIn(door.db, args.project)
-    if (!found.ok) return { ok: false, why: found.why }
-    const { project, added } = found
-    if (project.missing) return { ok: false, why: missingSaid(project) }
+  const named = projectArg(door, args)
+  if (!named.ok) return named
+  if (named.project) {
+    const { project, added } = named
     const addedSaid = added ? `${added} ` : ''
     if (id !== null) {
       const canvas = listCanvases(door.db).find((c) => c.id === id)

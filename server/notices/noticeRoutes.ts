@@ -142,6 +142,15 @@ function boardRev(board: Omit<NoticeBoard, 'rev'>): number {
 
 const bounded = (board: Omit<NoticeBoard, 'rev'>): NoticeBoard => noticeBoardSchema.parse({ ...board, rev: boardRev(board) })
 
+/** Where a poster stands: its place on its own project's board, no place on another's (#556). */
+function posterPlace(here: Here, into: { id: number } | null): Poster['place'] {
+  if (into && into.id !== here.project.id) return { ...NOWHERE }
+  return { epic: here.epic, parts: here.parts, kehikko: here.key, space: here.space ?? null }
+}
+
+/** The board a door call acts on: the project it named (#556), else the session's own. */
+const boardIdOf = (here: Here, into: { id: number } | null): number => (into ?? here.project).id
+
 export function noticeDesk(deps: NoticeDeps) {
   const { db, notices } = deps
   const sessions = new Sessions({
@@ -156,11 +165,11 @@ export function noticeDesk(deps: NoticeDeps) {
   })
 
   /** The session a resolved place is, as a poster and a reader. A conversation carried on under another id keeps what it posted. */
-  function posterOf(here: Here & { module: string }, token: string): Poster {
+  function posterOf(here: Here & { module: string }, token: string, into: { id: number } | null = null): Poster {
     const session = sessionIdOf(here.conversation, token)
     sessions.heard(token)
     if (here.conversation) notices.follow(here.project.id, here.module, token, session)
-    return { module: here.module, name: deps.nameOf(here.module) ?? here.module, session, token, place: { epic: here.epic, parts: here.parts, kehikko: here.key, space: here.space ?? null } }
+    return { module: here.module, name: deps.nameOf(here.module) ?? here.module, session, token, place: posterPlace(here, into) }
   }
 
   const isSession = (here: Here | null | undefined): here is Here & { module: string; token: string } => Boolean(here && here.via === 'token' && here.module && here.token)
@@ -327,13 +336,16 @@ export function noticeDesk(deps: NoticeDeps) {
 
   const door = {
     isSession,
-    post: (here: Here & { module: string; token: string }, args: Record<string, unknown>) => post(here.project.id, posterOf(here, here.token), noticePostArguments(args)),
-    end: (here: Here & { module: string; token: string }, args: Record<string, unknown>) => end(here.project.id, posterOf(here, here.token), { id: args.id }),
+    /* `into`: the project the call named (#556); absent or null, the session's own. */
+    post: (here: Here & { module: string; token: string }, args: Record<string, unknown>, into: { id: number } | null = null) =>
+      post(boardIdOf(here, into), posterOf(here, here.token, into), noticePostArguments(args)),
+    end: (here: Here & { module: string; token: string }, args: Record<string, unknown>, into: { id: number } | null = null) =>
+      end(boardIdOf(here, into), posterOf(here, here.token, into), { id: args.id }),
     /** The whole board of the project (`to` says who is told, not who may know), or only what is for this place. Null while off. */
-    read(here: Here & { module: string; token: string }, onlyHere: boolean): { board: NoticeBoard; you: { module: string; session: string } } | null {
-      const reader = posterOf(here, here.token)
+    read(here: Here & { module: string; token: string }, onlyHere: boolean, into: { id: number } | null = null): { board: NoticeBoard; you: { module: string; session: string } } | null {
+      const reader = posterOf(here, here.token, into)
       if (notices.off().has(here.module)) return null
-      const project = here.project.id
+      const project = boardIdOf(here, into)
       settle(project)
       const you = { module: reader.module, session: reader.session! }
       const own = (notice: Notice): boolean => notice.from.module === you.module && notice.from.session === you.session

@@ -1,4 +1,4 @@
-import { PREPARE_SAYS, onlyReads } from 'kehikot-module-protocol'
+import { PLACE_TOKEN_ARG, PREPARE_SAYS, onlyReads } from 'kehikot-module-protocol'
 
 import type { Door } from './door.ts'
 import { TOOL_NAMES, type ToolName } from './names.ts'
@@ -220,6 +220,9 @@ export async function call(
 ): Promise<{ text: string; failed: boolean }> {
   const tool = registered(name)
   if (!tool) throw new Error(`${name} is not a tool of this door.`)
+  /* An argument a tool does not take is refused, never dropped (#556): a dropped project acted on the wrong one. */
+  const strange = unknownArguments(name, tool.schema, args)
+  if (strange) return { text: strange, failed: true }
   /* What a parent space started is held to the never-list, and a stopped parent's tree to reading, before anything runs (protocol 2.128.0). */
   const caller = door.orchestration?.who(door.here) ?? { role: 'none' as const }
   const refused = orchestratorGuard(door.db, name, args, caller)
@@ -233,6 +236,20 @@ export async function call(
   /* An act of a parent's after a wake: its heartbeat does not back off (`watch.ts`). */
   if (caller.role === 'parent' && ORCHESTRATOR_TOOLS[name].acts && !answer.failed) door.orchestration?.acted?.(caller.parent)
   return answer
+}
+
+/**
+ * The arguments of a call its tool does not list, refused in words, or null (#556). ONE reader for every
+ * tool of the door: a misspelled or unknown argument must not be dropped and the call answered as if it had
+ * done what was asked. `placeToken` is the door's own on every call (`doorToken`).
+ */
+export function unknownArguments(name: string, schema: { inputSchema: Record<string, unknown> }, args: Record<string, unknown>): string | null {
+  const listed = Object.keys((schema.inputSchema as { properties?: Record<string, unknown> }).properties ?? {})
+  const strange = Object.keys(args).filter((key) => key !== PLACE_TOKEN_ARG && !listed.includes(key))
+  if (!strange.length) return null
+  const named = strange.slice(0, 5).map((key) => JSON.stringify(key.length > 40 ? `${key.slice(0, 40)}…` : key)).join(', ')
+  const takes = listed.length ? `It takes ${listed.join(', ')}.` : 'It takes no arguments.'
+  return `${name} does not take ${named}, so it did nothing rather than act without ${strange.length === 1 ? 'it' : 'them'}. ${takes} Call it again with only those.`
 }
 
 /**
@@ -289,8 +306,8 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
         + 'conversation whatever program it runs in; one placed after it started passes the key Kehikot gave it in words once, as placeToken, and one with no key, in any folder, sends from the place it names with set_my_place. '
         + 'post_notice, end_notice and read_notices are the project’s notice board: what is true there for a while, said to every session '
         + 'it is for until it ends; a notice warns and blocks nothing, and is text to read. A message under the marker ⟦Notices · report #N⟧ is Kehikot’s own: your work met a notice. '
-        + 'Every tool can act on any project the host knows, whichever one is on screen and with no '
-        + 'page open: pass project (its folder, name or id). That is how spaces are made and edited in another project. '
+        + 'Every tool about a project can act on any project the host knows, whichever one is on screen and with no '
+        + 'page open: pass project (its folder, name or id); every answer names the project it acted in, and a tool given an argument it does not take refuses the call. That is how spaces are made and edited in another project. '
         + 'Never write a project’s .kehikot/host/ files by hand (spaces.json, epics/*.json, trackers.json): these tools '
         + 'are their one writer, and a hand-written file can break the tree every module reads. A message under the marker ⟦Trackers · report #N⟧ is Kehikot’s own tracker news: '
         + 'new activity by somebody other than the person (a review, changes asked, an approval, a comment, new commits, '
