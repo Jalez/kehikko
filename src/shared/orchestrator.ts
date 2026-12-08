@@ -5,14 +5,14 @@ import { isAnswered, isLive, type Entry } from './inbox.ts'
 
 /**
  * Parent spaces (protocol 2.128.0, 2.129.0), as the server (`server/agents/orchestrator/`) and the page
- * (`src/canvas/Settings.tsx`, `src/canvas/ParentsLine.tsx`, `src/canvas/SpacesMap.tsx`) share them: the person's
+ * (`src/canvas/Settings.tsx`, `src/canvas/ParentsLine.tsx`, `src/canvas/SpacePicker.tsx`) share them: the person's
  * limits and their bounds, what the page is told, and the words. Pure.
  *
  * Nothing is chosen and nothing is called an orchestrator. A space's conversation reports to the conversation of
  * its parent space and asks it about the work; a parent works its sub-spaces through with the person. The project is
  * the ROOT space, called Root: a conversation placed at the project with no space is the parent of the
  * top-level spaces. One set of limits per project applies to every parent's subtree, and the person switches a
- * space's running of its sub-spaces off on the space itself (the Map, the space menu). All machine-level
+ * space's running of its sub-spaces off on the space itself (its own menu in the space picker, or a module through `spaces.parent`). All machine-level
  * (`frame.sqlite`), never committed: a teammate's pull never starts agents. No MCP tool reaches any of it.
  */
 
@@ -131,8 +131,6 @@ export interface ParentLine {
 
 /** Parent spaces of a project, as the page is told them. */
 export interface ParentsView {
-  /** Map and flows is on in the project: a parent's tools need it. */
-  mapOn: boolean
   settings: ParentSettings
   /** Starts by conversations are Never (Settings › Conversations): no parent starts anything. */
   never: boolean
@@ -163,12 +161,11 @@ export function parentsLine(parents: readonly Pick<ParentLine, 'names' | 'off' |
 export const PARENT_INBOX_MODULE = 'kehikko.orchestrator'
 export const PARENT_INBOX_BY = 'Kehikot'
 
-/** What Settings › Project, the Map and the space menu say of parent spaces. */
+/** What Settings › Project and a space's own menu in the space picker say of parent spaces. */
 export const PARENT_WORDS = {
   heading: 'Spaces that run their sub-spaces',
   lead:
     'A space’s conversation reports to the conversation of the space above it and asks it about the work; that conversation may start work in its sub-spaces, link them and watch them, and works them through with you. The project itself is the top space: a conversation placed at the project runs its top-level spaces. When a space has no live conversation, its sub-spaces work with you directly. Kept on this computer only, so a pull never starts agents.',
-  needsMap: 'Running sub-spaces needs Map and flows on in this project.',
   atWork: { label: 'At work at once', about: (min: number, max: number, d: number) => `Runs spaces started in their sub-spaces, counted for each space and everything under it. ${min} to ${max}; ${d} unless you change it.` },
   startsAnHour: { label: 'Starts an hour', about: (min: number, max: number, d: number) => `By spaces in their sub-spaces, counted the same way. ${min} to ${max}; ${d} unless you change it.` },
   depth: { label: 'How deep', about: (min: number, max: number, d: number) => `1: only the space’s own conversation starts. 2: what it started may start once more. ${min} to ${max}; ${d} unless you change it.` },
@@ -179,6 +176,7 @@ export const PARENT_WORDS = {
     'Never, whatever is set, for work a space started: it accepts no program’s permission request, merges nothing, publishes nothing, sends no email or message to people, spends nothing, changes none of your settings or its limits, deletes nothing, and acts in no other project. What its program does in its own shell is held by that program’s permission prompts, which only you answer; Kehikot cannot see it.',
   conversationsNever: 'Starts by agents are Never in Settings › Conversations, so no space starts anything.',
   switchOn: 'Runs its sub-spaces',
+  switchWhere: 'Whether a space runs its sub-spaces is switched in that space’s own menu in the space picker: go into the space and press its switch. Root’s is the project’s.',
   switchOff: (name: string) => `${name} does not run its sub-spaces: its conversation is an ordinary one, and its sub-spaces work with you directly.`,
   noLive: 'no live conversation',
   stopped: 'Stopped. What it started is held: no message reaches them or comes from them, and their acting calls are refused.',

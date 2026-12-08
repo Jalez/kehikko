@@ -80,8 +80,12 @@ export interface MessageDeps {
   resolve(token: string): Promise<{ here: Here | null }>
   /** A module's registered name, for the sender's by-line: the host names no module itself. */
   nameOf(module: string): string | null
-  /** The project's messages changed: pages read them again. */
-  changed(project: number): void
+  /**
+   * The project's messages changed: pages read them again, and the modules that deliver are knocked on — only
+   * `modules`, when given: the modules whose sessions a message is for (#548: a message to one session knocked every
+   * agent module in the project, and each re-read every session it runs). `[]`: knock nobody (nothing to deliver).
+   */
+  changed(project: number, modules?: readonly string[]): void
   /** Whether a project with this id is held here (2.50.0: a page names one by id). */
   hasProject?(project: number): boolean
   /** Whether a module is registered here (the last sweep's callers). */
@@ -95,6 +99,10 @@ export interface MessageDeps {
   /** Injected by tests: the timer that says the messages changed when held news is due. */
   setTimer?(run: () => void, ms: number): unknown
 }
+
+/** The modules a message is for, to knock on: one session's or one module's; every one (undefined) for a place or the project. */
+export const modulesFor = (to: { session?: { module: string } | null; module?: string | null } | null | undefined): readonly string[] | undefined =>
+  to?.session ? [to.session.module] : to?.module ? [to.module] : undefined
 
 /** Who the host's own word to one session is from (`hostSay`): Kehikot, under the host's id. */
 export const ORCHESTRATION_FROM = { module: 'kehikot.host', name: 'Kehikot' } as const
@@ -216,7 +224,7 @@ export function messageDesk(deps: MessageDeps) {
       asked.data.thread ?? null,
       { ...(asked.data.kind !== undefined ? { kind: asked.data.kind } : {}), notice: true },
     )
-    if (sent.ok) deps.changed(here.project.id)
+    if (sent.ok) deps.changed(here.project.id, [here.module])
     return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
   }
 
@@ -253,7 +261,7 @@ export function messageDesk(deps: MessageDeps) {
       asked.data.thread ?? null,
       { ...(asked.data.kind !== undefined ? { kind: asked.data.kind } : {}), notice: true, observed: true },
     )
-    if (sent.ok) deps.changed(here.project.id)
+    if (sent.ok) deps.changed(here.project.id, [here.module])
     return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
   }
 
@@ -338,7 +346,7 @@ export function messageDesk(deps: MessageDeps) {
         asked.data.thread ?? null,
         extrasOf(asked.data),
       )
-      if (sent.ok) deps.changed(here.project.id)
+      if (sent.ok) deps.changed(here.project.id, modulesFor(asked.data.to))
       return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
     }
     const asked = messageReadParams.safeParse(params ?? {})
@@ -388,7 +396,7 @@ export function messageDesk(deps: MessageDeps) {
         asked.data.thread ?? null,
         extrasOf(asked.data),
       )
-      if (sent.ok) deps.changed(here.project.id)
+      if (sent.ok) deps.changed(here.project.id, modulesFor(asked.data.to))
       return sent.ok ? { ok: true, data: messageSendResult.parse({ outcome: 'sent', id: sent.id }) } : declined(sent.why)
     },
 
@@ -535,7 +543,8 @@ export function messageDesk(deps: MessageDeps) {
       if (module === null) return reply({ ok: false, error: 'A mute names the module.' }, 400)
       if (typeof body?.muted !== 'boolean') return reply({ ok: false, error: 'muted is true (take none of its messages) or false (take them again).' }, 400)
       const out = mutes.set(project, module, body.muted)
-      if (out.changed) deps.changed(project)
+      /* Nothing new to deliver: pages read again, no module is knocked on. */
+      if (out.changed) deps.changed(project, [])
       return reply({ ok: true, changed: out.changed, muted: mutes.muted(project) })
     }
     if (at(MESSAGE_ROUTES.clear, request, url)) {
@@ -543,7 +552,7 @@ export function messageDesk(deps: MessageDeps) {
       const project = body?.project
       if (typeof project !== 'number' || !Number.isInteger(project) || project <= 0) return reply({ ok: false, error: 'project is a project’s number.' }, 400)
       const cleared = messages.clear(project)
-      deps.changed(project)
+      deps.changed(project, [])
       return reply({ ok: true, cleared })
     }
     return null
@@ -560,7 +569,7 @@ export function messageDesk(deps: MessageDeps) {
  */
 function hostSay(deps: Pick<MessageDeps, 'messages' | 'changed'>, project: number, to: { module: string; session: string }, body: string): { ok: true; id: number } | { ok: false; why: string } {
   const sent = deps.messages.send(project, { ...ORCHESTRATION_FROM, session: '', epic: null, parts: [], kehikko: null }, body, { session: { module: to.module, session: to.session } }, null, { kind: 'report', notice: true })
-  if (sent.ok) deps.changed(project)
+  if (sent.ok) deps.changed(project, [to.module])
   return sent
 }
 

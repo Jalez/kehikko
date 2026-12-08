@@ -3,6 +3,7 @@ import { BUILD_HEADER, buildStamp } from 'kehikot-module-protocol'
 import { MANIFEST_TIMEOUT_MS, type Presence } from './discover.ts'
 import { ASK_FIRST_MS, nextAsk } from './launch.ts'
 import type { Registration } from './registrations.ts'
+import { silenceOf } from './liveness.ts'
 
 /**
  * What each module's manifest said, kept: ONE cache per module, so a sweep is not a request to
@@ -26,6 +27,10 @@ import type { Registration } from './registrations.ts'
  *   start asks the same refused port from every sweep in a row (the page's first reads, a stream
  *   opening, a module's server asking), and Monitor's record on 0.1.72 showed every starting
  *   module's manifest fetched 28 times in 9.5 s. Within that short time a sweep reads the refusal.
+ *   Each refusal in a row doubles that time, up to `MANIFEST_FRESH_MS` (#548: modules that are not
+ *   running were asked every 16 s, the sweeps' own rhythm, for as long as the host ran): a module
+ *   started in a terminal minutes ago is seen within a minute, one just stopped within seconds, and
+ *   anything the host does to it, or a person's press, asks at once (`forget`).
  * - A module the host has just started is asked by the host's wait for it (`wait`) and by nothing
  *   else: every read while the wait runs is what the wait's last ask found, and the answer that
  *   ends it is kept as any read is, so the sweep after it asks nothing.
@@ -68,6 +73,8 @@ interface Kept {
   url: string
   at: number
   presence: Presence
+  /** For one that did not answer: how many asks in a row it did not. */
+  misses?: number
 }
 
 /** The host's own wait for a module it started: what its last ask found, and its first ask while out. */
@@ -146,7 +153,7 @@ export class ManifestCache {
     const kept = this.#kept.get(id)
     if (!fresh && kept && kept.url === url && (stale || this.#now() - kept.at < this.#freshMs)) return Promise.resolve(kept.presence)
     const refused = this.#unanswered.get(id)
-    if (!fresh && refused && refused.url === url && (stale || this.#now() - refused.at < this.#unansweredMs)) return Promise.resolve(refused.presence)
+    if (!fresh && refused && refused.url === url && (stale || this.#now() - refused.at < this.#refusedFor(refused))) return Promise.resolve(refused.presence)
     const out = this.#reading.get(id)
     if (out && out.url === url) return out.read
     return this.#ask(registration)
@@ -172,13 +179,19 @@ export class ManifestCache {
     return read
   }
 
+  /** How long a refusal stands: `UNANSWERED_MS`, doubled for each refusal in a row before it, at most `MANIFEST_FRESH_MS`. */
+  #refusedFor(refused: Kept): number {
+    return Math.min(this.#freshMs, this.#unansweredMs * 2 ** Math.max(0, (refused.misses ?? 1) - 1))
+  }
+
   #keep(id: string, url: string, presence: Presence): void {
     if (presence.reached) {
       this.#kept.set(id, { url, at: this.#now(), presence })
       this.#unanswered.delete(id)
     } else {
       this.#kept.delete(id)
-      this.#unanswered.set(id, { url, at: this.#now(), presence })
+      const was = this.#unanswered.get(id)
+      this.#unanswered.set(id, { url, at: this.#now(), presence, misses: was && was.url === url ? (was.misses ?? 1) + 1 : 1 })
     }
   }
 
@@ -296,8 +309,8 @@ export async function probe(url: string, fetchImpl: typeof fetch = fetch, timeou
     void response.body?.cancel().catch(() => {})
     return { reached: true, stamp: response.headers.get(BUILD_HEADER) }
   } catch (error) {
-    const name = (error as Error)?.name
-    return { reached: name === 'AbortError' || name === 'TimeoutError', stamp: null }
+    /* Slow is still there; only one that is down is not reached (`liveness.ts`). */
+    return { reached: silenceOf(error) === 'slow', stamp: null }
   } finally {
     clearTimeout(timer)
   }

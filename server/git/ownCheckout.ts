@@ -131,11 +131,18 @@ export interface TreeFacts {
   sparse: boolean
 }
 
+/** What git says when a file a partial clone has not got may not be fetched. */
+const PROMISOR_SAID = /from promisor remote|lazy fetching disabled/
+
 /** What a commit's files are, before one is written. */
 export async function treeFacts(git: OwnGit, main: string, commit: string): Promise<Said<{ facts: TreeFacts }>> {
-  const ran = await git(main, ['ls-tree', '-r', '-l', '-z', '--full-tree', commit], { ms: CHECKOUT_MS })
+  let ran = await git(main, ['ls-tree', '-r', '-l', '-z', '--full-tree', commit], { ms: CHECKOUT_MS })
+  /* A partial clone without the files: a newer git says their size is unknown (`-`, below); git before 2.45 stops
+     at the first blob it may not fetch (`GIT_NO_LAZY_FETCH`). The same answer either way: asked again without sizes. */
+  const missing = ran.code !== 0 && PROMISOR_SAID.test(ran.err)
+  if (missing) ran = await git(main, ['ls-tree', '-r', '-z', '--full-tree', commit], { ms: CHECKOUT_MS })
   if (ran.code !== 0) return { ok: false, why: `git could not say what is in it: ${gitSaid(ran)}.` }
-  let bytes: number | null = 0
+  let bytes: number | null = missing ? null : 0
   let submodules = 0
   const paths: string[] = []
   for (const line of ran.out.split('\0')) {

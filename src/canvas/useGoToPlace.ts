@@ -19,7 +19,7 @@ export interface GoToPlaceDeps {
   /** Open a kehikko of this project by its key, as its tab does. */
   openKehikko(key: string): void
   /** `view.goto`: the epic, its parts and (optionally) a kehikko, checked before anything changes. */
-  goto(call: { epic: string; parts: string[]; kehikko?: string }): Moved
+  goto(call: { epic: string; parts: string[]; kehikko?: string; space?: string[] }): Moved
   /** Light a module's container on the open kehikko; `later` when the screen is still changing. */
   highlight(module: string, later: boolean): void
   /**
@@ -83,7 +83,7 @@ export function useGoToPlace(deps: GoToPlaceDeps) {
       const pick = of('pick')
       const outside = of('outside')
       if (epic) {
-        const moved = d.goto({ epic: epic.epic, parts: epic.parts, ...(kehikko ? { kehikko: kehikko.key } : {}) })
+        const moved = d.goto({ epic: epic.epic, parts: epic.parts, ...(epic.space ? { space: epic.space } : {}), ...(kehikko ? { kehikko: kehikko.key } : {}) })
         if (moved.outcome !== 'moved') {
           finish([plan.note, moved.why].filter(Boolean).join(' ') || 'This notice could not be gone to.')
           return

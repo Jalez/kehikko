@@ -23,10 +23,9 @@ import {
 } from 'kehikot-module-protocol'
 
 import { isLive, type Entry } from '../../../src/shared/inbox.ts'
-import { nodeKey } from '../../../src/shared/map.ts'
 export { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../../../src/shared/orchestrator.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
-import { spacesOfPlace } from '../../../src/shared/spaces.ts'
+import { keyOf as nodeKey, spacesOfPlace } from '../../../src/shared/spaces.ts'
 import type { Project } from '../../projects/projects.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
 import { isParentSpace, type Orchestration } from './orchestration.ts'
@@ -104,7 +103,7 @@ export interface WatchedLink {
   stacked: boolean
 }
 
-/** The Map's state of the spaces a look needs: each space's state by its key, and what blocks each. */
+/** The state of the spaces a look needs (`spaceStates.ts`): each space's state by its key, and what blocks each. */
 export interface SpacesLook {
   state: ReadonlyMap<string, SpaceState>
   /** The keys of the spaces that block a space, by its key (links and the plans' order). */
@@ -143,7 +142,7 @@ export interface WatchDeps {
   nameOf(module: string): string
   /** What each run is doing now, by its row's id (`steps.status`'s cache, its module's facts). One that cannot be said is left out. */
   runs(project: Project, rows: readonly StartRow[]): Promise<ReadonlyMap<number, RunLook>>
-  /** The Map's state of these top-level spaces' spaces. */
+  /** The state of these top-level spaces' spaces. */
   spaces(project: Project, tops: readonly string[]): Promise<SpacesLook>
   /** A step as a watch on it needs it; null when the plan has no such step. */
   step(project: Project, step: OrchestrationStep): Promise<StepLook | null>
@@ -566,7 +565,7 @@ export class OrchestratorWatcher {
     for (const line of acts) {
       if (line.act !== 'link' || line.takenBack !== null || typeof line.undo?.key !== 'string') continue
       if (links.some((one) => linkKey(one) === line.undo!.key)) continue
-      /* The person removed a link it made, on the Map: kept as taken back, and told once. */
+      /* The person removed a link it made: kept as taken back, and told once. */
       store.takenBack(line.id)
       store.addEvent(row.id, 'taken-back', { act: String(line.id), kind: 'link' })
     }
@@ -621,7 +620,7 @@ export class OrchestratorWatcher {
     if (look.change === 'closed') add({ ...base, kind: 'change-closed', key: `change-closed:${row.id}` }, fact)
   }
 
-  /** The events of its open watches: what each names, as the Map, the step's status or the reports say it now. */
+  /** The events of its open watches: what each names, as the spaces' states, the step's status or the reports say it now. */
   async #watchEvents(
     project: Project,
     _row: ParentRow,

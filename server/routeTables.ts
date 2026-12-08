@@ -1,4 +1,4 @@
-import { AGENT_RELOAD_ROUTES } from './modules/agentReloads.ts'
+import { AGENT_RELOAD_ROUTES, AGENT_RESTART_ROUTES } from './modules/agentReloads.ts'
 import { AGENT_ROUTES } from './agents/agentRoutes.ts'
 import { AGENT_SETTINGS_ROUTES } from './settings/agentSettings.ts'
 import { ANYWAY_ROUTES } from './modules/anyway.ts'
@@ -14,7 +14,6 @@ import { INBOX_ROUTES } from './inbox/inboxRoutes.ts'
 import { CLEARING_ROUTES } from './inbox/clearing.ts'
 import { KEHIKKO_ROUTES } from './projects/kehikkoRoutes.ts'
 import { LOG_ROUTES } from './page/logRoutes.ts'
-import { MAP_ROUTES } from './projects/mapRoutes.ts'
 import { MCP_ROUTES } from './mcp/mcpRoutes.ts'
 import { MESSAGE_ROUTES } from './messages/messageRoutes.ts'
 import { MODULE_ROUTES } from './modules/moduleRoutes.ts'
@@ -27,6 +26,7 @@ import { PROJECT_ROUTES } from './projects/projectRoutes.ts'
 import { RESTART_MODULE_ROUTES } from './modules/restartModule.ts'
 import { RESTART_ROUTES } from './modules/restartRoutes.ts'
 import type { RouteTable } from './base/routes.ts'
+import { AGENT_VIEW_ROUTES } from './agents/agentViews.ts'
 import { SERVER_ASK_ROUTES } from './answers/serverAsk.ts'
 import { SERVICE_CALL_ROUTES } from './agents/serviceCallRoutes.ts'
 import { SETTINGS_ROUTES } from './settings/settingsRoutes.ts'
@@ -47,7 +47,9 @@ import { UPDATE_ROUTES } from './modules/updateRoutes.ts'
  * whether only this host's page may write to it.
  */
 export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
+  AGENT_VIEW_ROUTES,
   AGENT_RELOAD_ROUTES,
+  AGENT_RESTART_ROUTES,
   AGENT_ROUTES,
   AGENT_SETTINGS_ROUTES,
   ANYWAY_ROUTES,
@@ -63,7 +65,6 @@ export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   INBOX_ROUTES,
   KEHIKKO_ROUTES,
   LOG_ROUTES,
-  MAP_ROUTES,
   MCP_ROUTES,
   MESSAGE_ROUTES,
   MINE_ROUTES,

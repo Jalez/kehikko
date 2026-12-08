@@ -47,6 +47,7 @@ import {
   isOffer,
   isShown,
   placeLines,
+  PLACE_UNKNOWN,
   threadOf,
   wasWords,
   type Entry,
@@ -197,7 +198,9 @@ const placeOf = (entry: Pick<Entry, 'place' | 'module' | 'id' | 'origin'>, names
   /* A tracker notice of a ref no epic names says so, and where it is: not the project's name. */
   if (isHostEntry(entry) && entry.module === TRACKER_NOTICES_MODULE && entry.place?.epic === undefined && entry.place?.kehikko === undefined) return notInAnEpic(entry.id)
   const { here, epic } = placeLines(entry, names, projectName)
-  return [here, epic].filter(Boolean).join(' · ') || projectName || PROJECT_GROUP
+  const said = [here, epic].filter(Boolean).join(' · ') || projectName || PROJECT_GROUP
+  /* A module's item that names no space (or named one the project does not have, held without it): said plainly (#561). */
+  return !isHostEntry(entry) && entry.place?.epic === undefined ? `${said} · ${PLACE_UNKNOWN}` : said
 }
 
 /** One entry as an `inboxItemSchema` item: the host's words, and nothing of where an answer goes. */

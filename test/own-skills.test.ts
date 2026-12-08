@@ -104,7 +104,7 @@ describe('Kehikot’s own skills', () => {
     expect(/^name: kehikko-reorganize-spaces$/m.test(front)).toBe(true)
     const allowed = /allowed-tools: (.*)/.exec(front)![1]!.split(/,\s*/)
     /* Every edit is the person's to allow: only reading is pre-approved. */
-    expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__read_canvas', 'mcp__kehikko__read_map'])
+    expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__read_canvas'])
     const body = skill.split('---').slice(2).join('---')
     for (const said of ['`read_canvas`', '`my_place`', '`edit_space`', '`[]` is the top level', 'Never remove unless the person asked', 'Ask before a big change', '## Names and shape', '1–2 words', 'about 3–9', 'Move rather than recreate', 'short indented list', '`reorganization_complete`', 'when your turn ends', 'restorable by the person', '`finish_space { path }`']) expect(body).toContain(said)
   })

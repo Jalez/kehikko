@@ -2,7 +2,7 @@ import type { ModuleContext } from 'kehikot-module-protocol'
 
 import type { CanvasControls } from '@/host/ask.ts'
 import type { RegistryView } from '@/host/registry.ts'
-import { cannotShow, viewAddress } from '@/host/sessionPanel.ts'
+import { cannotShow, viewAddress } from '@/host/agentView.ts'
 import type { DraftConversation as Draft } from '@/host/serviceCallsClient.ts'
 import { framedAddress } from '@/host/theme.ts'
 import type { AgentView } from '@/shared/agentViews.ts'
@@ -10,7 +10,7 @@ import { FramedView } from './FramedView.tsx'
 
 /**
  * A conversation that only reads for a module's draft (protocol 2.126.0), beneath that module's container: the agent's
- * own `agent.tasks` view, framed as the Spaces Map's side panel frames one (`SessionPanel.tsx`) — the person types into
+ * own `agent.tasks` view, framed (`viewAddress`) — the person types into
  * it there. One line above it says whose it is and that it changes nothing. Closing is the module's (its draft's close
  * stops it), so there is no close here; it leaves when the draft does.
  */

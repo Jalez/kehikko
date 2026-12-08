@@ -1,5 +1,5 @@
 import type { ParentChange, ParentsView } from '../shared/orchestrator.ts'
-import { announceMapChanged } from './mapClient.ts'
+import { announceSpacesChanged } from './spacesNews.ts'
 
 /**
  * The page's side of parent spaces (protocol 2.128.0, `server/agents/orchestrator/routes.ts`): read them, and the
@@ -26,7 +26,7 @@ async function post(path: string, project: number, body: Record<string, unknown>
     const response = await fetch(`/host/orchestrator/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, ...body }) })
     const got = (await response.json().catch(() => null)) as { ok?: unknown; parents?: unknown; why?: unknown; error?: unknown; said?: unknown } | null
     if (got?.ok === true && got.parents && typeof got.parents === 'object') {
-      announceMapChanged(project)
+      announceSpacesChanged(project)
       return { ok: true, view: got.parents as ParentsView, ...(typeof got.said === 'string' ? { said: got.said } : {}) }
     }
     return { ok: false, why: typeof got?.why === 'string' ? got.why : typeof got?.error === 'string' ? got.error : 'Kehikot did not answer.' }
