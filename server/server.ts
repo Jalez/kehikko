@@ -123,7 +123,7 @@ import { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../src/shared/orchestrator
 import { mapAndFlowsOn } from './projects/mapSetting.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { atWork } from './agents/atWork.ts'
-import { StepNews, StepStatus, askFacts } from './agents/stepStatus.ts'
+import { StepNews, StepStatus, askFacts, hasStepRuns } from './agents/stepStatus.ts'
 import { StepRecords, placeStepOf, startOfToken, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
 import { CONTENT_SPACES, CONTENT_STEP_RECORD, type ParentMark } from 'kehikot-module-protocol'
@@ -2600,9 +2600,10 @@ const inboxRoutes = inboxDesk({
   messagesChanged: (project) => wakes.messagesChanged(project),
   changed: (project, rev) => {
     wakes.inboxChanged(project, rev)
-    /* A module's report (an agent's activity among them) moved the Inbox: whose turn a step is may have too (protocol 2.119.0). */
+    /* A module's report (an agent's activity among them) moved the Inbox: whose turn a step is may have too
+       (protocol 2.119.0) — only where a conversation was started for a step, whose facts the turn is read from. */
     const root = projectById(db, project)?.path
-    if (root) stepNews.moved(root, null)
+    if (root && hasStepRuns(db, project)) stepNews.moved(root, null)
   },
   /* A tracker notice's ref and page: what pressing it picks on a kehikko, or opens. */
   linkOf: (project, module, id) => (module === TRACKER_NOTICES_MODULE ? trackerNotices.link(project, id) : null),
