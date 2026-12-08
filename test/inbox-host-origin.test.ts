@@ -17,11 +17,12 @@ import { readOfficial, readRetired } from '../server/modules/official.ts'
 import { readRegistration, readRegistrations } from '../server/modules/registrations.ts'
 import { BY, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredItem, retiredOffer } from '../server/modules/retired.ts'
 import { HOST_ID } from '../server/projects/kehikot.ts'
+import { QUIET_MODULE } from '../server/projects/checkoutCare.ts'
 import { listCanvases, open } from '../server/projects/canvases.ts'
 import { addProject } from '../server/projects/projects.ts'
 import { SETTINGS_INBOX_MODULE } from '../src/shared/agentSettings.ts'
 import { byLine, byName, fold, foldNameless, heldQuestion, retire, withNameless, type Entry } from '../src/shared/inbox.ts'
-import { HOST_LISTS, isHostEntry, isHostQuestion, isReservedId } from '../src/shared/hostIds.ts'
+import { HOST_LISTS, isHostEntry, isHostList, isHostQuestion, isReservedId } from '../src/shared/hostIds.ts'
 import { mayMute, unmuted } from '../src/host/inboxUse.ts'
 import { adoptable, answerInbox, itemOf, type InboxDoor } from '../src/host/inboxDoor.ts'
 import { planGo } from '../src/host/goToPlace.ts'
@@ -82,8 +83,26 @@ describe('the ids', () => {
   })
 
   test('the table of the host’s lists is the one its own files spell', () => {
-    expect([...HOST_LISTS].sort() as string[]).toEqual([HOST_ID, BY.module, RETIRED_INBOX_MODULE, TRACKER_NOTICES_MODULE, NOTICES_MODULE, SETTINGS_INBOX_MODULE, MENTIONS_MODULE, STARTS_MODULE, CLEARING_MODULE, PARENT_INBOX_MODULE, SPACES_INBOX_MODULE].filter((one, i, all) => all.indexOf(one) === i).sort())
+    expect([...HOST_LISTS].sort() as string[]).toEqual([HOST_ID, BY.module, RETIRED_INBOX_MODULE, TRACKER_NOTICES_MODULE, NOTICES_MODULE, SETTINGS_INBOX_MODULE, MENTIONS_MODULE, STARTS_MODULE, CLEARING_MODULE, PARENT_INBOX_MODULE, SPACES_INBOX_MODULE, QUIET_MODULE].filter((one, i, all) => all.indexOf(one) === i).sort())
     for (const id of HOST_LISTS) expect(isReservedId(id)).toBe(true)
+  })
+
+  test('a quiet worktree line is written by the host and answered from the Inbox', () => {
+    expect(isHostList(QUIET_MODULE)).toBe(true)
+    expect(isHostQuestion({ module: QUIET_MODULE, id: 'quiet:12', origin: 'host' }, 'answer')).toBe(true)
+    expect(isHostQuestion({ module: QUIET_MODULE, id: 'quiet:x', origin: 'host' }, 'answer')).toBe(false)
+    expect(isHostQuestion({ module: QUIET_MODULE, id: 'quiet:12', origin: 'activity' }, 'answer')).toBe(false)
+    const db = open(':memory:')
+    const inbox = new Inbox(db)
+    const folder = mkdtempSync(join(tmpdir(), 'kehikko-quiet-'))
+    try {
+      const made = addProject(db, folder, 'quiet')
+      if (!made.ok) throw new Error('no project')
+      expect(() => inbox.report(made.project.id, QUIET_MODULE, 'Kehikot', [], { origin: 'host' })).not.toThrow()
+    } finally {
+      db.close()
+      rmSync(folder, { recursive: true, force: true })
+    }
   })
 
   test('the host’s questions are an exact table, and only of what the host wrote', () => {
