@@ -66,7 +66,7 @@ interface Placed {
   key: string
 }
 
-function placeSteps(db: Database, uid: string | null, tree: readonly SpaceNode[], epic: string, steps: readonly PlanStepRead[]): Placed[] {
+export function placeSteps(db: Database, uid: string | null, tree: readonly SpaceNode[], epic: string, steps: readonly PlanStepRead[]): Placed[] {
   const spaces = uid ? new StepSpaces(db) : null
   return steps.map((step) => {
     const made = spaces?.get(uid!, { module: step.module, epic, id: step.id }) ?? null

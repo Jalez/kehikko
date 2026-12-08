@@ -81,6 +81,42 @@ describe('reads', () => {
     expect(map.tree('/nowhere')).toBeNull()
   })
 
+  test('spaces.tree (2.134.0): each space’s one kehikko, its own or the one above it, and the root’s', async () => {
+    const { createCanvas, listCanvases } = await import('../server/projects/canvases.ts')
+    const { SpaceKehikot } = await import('../server/projects/spaceKehikot.ts')
+    const { map, dir, db, project } = standing()
+    const first = listCanvases(db).find((one) => one.project === project.id)!
+    const wide = createCanvas(db, 'Wide', project.id, 'wide')
+    const memory = new SpaceKehikot(db)
+    memory.remember(project.id, 'auth', 'wide')
+    const tree = spacesTreeResult.parse(map.tree(dir))
+    const auth = tree.tree.find((one) => one.id === 'auth')!
+    expect(auth.kehikko).toEqual({ key: 'wide', name: 'Wide', id: wide.id, own: true })
+    expect(auth.children[0]!.kehikko).toEqual({ key: 'wide', name: 'Wide', id: wide.id, own: false })
+    /* None anywhere above: the project's first, not its own. */
+    expect(tree.tree.find((one) => one.id === 'ci')!.kehikko).toEqual({ key: first.key!, name: first.name, id: first.id, own: false })
+    expect(tree.root.kehikko).toEqual({ key: first.key!, name: first.name, id: first.id, own: false })
+    memory.remember(project.id, '', first.key!)
+    expect(spacesTreeResult.parse(map.tree(dir)).root.kehikko?.own).toBe(true)
+  })
+
+  test('spaces.states (2.134.0): the plans’ steps of the space asked about, a started one with its space, the rest ghosts', async () => {
+    const { writePlan } = await import('kehikot-module-protocol/serve')
+    const { StepSpaces } = await import('../server/projects/stepSpaces.ts')
+    const { map, dir, db, project } = standing()
+    writePlan(dir, 'kehikot.plans', 'auth', { steps: [{ id: 'design', title: 'Design' }, { id: 'build', title: 'Build', after: ['design'] }] })
+    new StepSpaces(db).set(project.uid!, { module: 'kehikot.plans', epic: 'auth', id: 'design' }, ['auth', 'login'])
+    const read = spacesStatesResult.parse(await map.states(dir, ['auth', 'login']))
+    expect(read.steps.map((one) => [one.id, one.space, one.after, one.top])).toEqual([
+      ['design', ['auth', 'login'], [], 'auth'],
+      ['build', null, ['design'], 'auth'],
+    ])
+    expect(read.steps[1]!.state).toBe('blocked')
+    /* Ghosts stay out of the spaces' rows; no space asked, no steps. */
+    expect(read.states.some((one) => one.space.some((id) => id.startsWith('~')))).toBe(false)
+    expect(spacesStatesResult.parse(await map.states(dir)).steps).toEqual([])
+  })
+
   test('spaces.links: provenance (by, session, why), stacked, and off when the file does not read', () => {
     const { map, dir, db, project } = standing()
     editSpaceLinks(dir, { add: { from: ['auth', 'store'], to: ['auth', 'login'], kind: 'blocks', at: '2026-12-08T10:00:00.000Z', by: { module: 'kehikot.claude', name: 'Claude' } }, stacked: true })
