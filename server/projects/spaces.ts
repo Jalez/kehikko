@@ -6,6 +6,7 @@ import { LIMITS, nodeAt, spaceIdFor, spaceTreeSchema, type SpaceNode } from 'keh
 import { heldAt, ownsHeld, positionalHeld, stampFor, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
 import { createEpic, deleteEpic, editParts, listEpics, readParts, retitleEpic, type EpicSummary } from './holdings.ts'
 import { epicsDir, hostPath } from '../base/hostData.ts'
+import { readTreeFolders, rootRecord, treeSwitched, writeTree, type TreeWrite } from '../base/hostTree.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID } from '../base/projectRoot.ts'
 import { spaceChanged, type SpaceChange } from './spaceChanges.ts'
 
@@ -102,6 +103,11 @@ function withStamps(nodes: readonly SpaceNode[], raw: unknown): HeldNode[] {
 
 /** The tree in `spaces.json` as written, or null when there is none or it cannot be read. */
 export function readSpacesFile(root: string | null | undefined): SpacesFile | null {
+  /* Protocol 2.134.0: on the tree, the folders and their records are the file (`hostTree.ts`). */
+  if (root && treeSwitched(root)) {
+    const base = join(root, '.kehikot')
+    return { version: 1, migrated: rootRecord(base).migrated, spaces: readTreeFolders(base) }
+  }
   const path = root ? hostPath(root, SPACES_FILE) : null
   if (!path) return null
   let raw: unknown
@@ -252,10 +258,21 @@ export function spaceTree(root: string | null | undefined, epics?: readonly Epic
   }
 }
 
-/** Write the file beside and rename it, so a reader never finds half. Throws on failure. */
-function writeFile(root: string, file: SpacesFile): void {
+/**
+ * Write the file beside and rename it, so a reader never finds half. Throws on failure. On the tree (protocol 2.134.0)
+ * the folders are made to say it instead (`writeTree`): a move is its folder renamed, a space deleted for good its
+ * folder removed.
+ */
+function writeFile(root: string, file: SpacesFile, how: TreeWrite = {}): void {
+  if (treeSwitched(root)) {
+    writeTree(root, file.spaces, { ...how, migrated: file.migrated || undefined }, (path) => treeWrites.noted?.(root, path))
+    return
+  }
   writeText(root, `${JSON.stringify(file, null, 2)}\n`)
 }
+
+/** Who is told of the files the tree writer touched, so the content watcher does not hear the host's own writes. Set by the server. */
+export const treeWrites: { noted?: (root: string, path: string) => void } = {}
 
 function writeText(root: string, text: string): void {
   const path = hostPath(root, SPACES_FILE)
@@ -296,6 +313,8 @@ export function migrateSpaces(
 ): SpacesMigrated {
   try {
     if (!projectRootExists(root) || isReadOnlyRoot(root)) return { wrote: false, backedUp: 0 }
+    /* On the tree the folders are the tree: nothing to make. */
+    if (treeSwitched(root)) return { wrote: false, backedUp: 0 }
     const path = hostPath(root, SPACES_FILE)
     if (!path || existsSync(path)) return { wrote: false, backedUp: 0 }
     let files: string[]
@@ -338,6 +357,8 @@ export function migrateSpaces(
  * `MOVES_BACKUP`, once. Never moves or deletes one. False when the copy could not be made.
  */
 export function backupBeforeMoves(root: string): boolean {
+  /* On the tree a move is a folder rename, logged in `moves.json`, and the old files are kept as they were: nothing to copy. */
+  if (treeSwitched(root)) return true
   const backup = hostPath(root, MOVES_BACKUP)
   if (!backup) return false
   if (existsSync(backup)) return true
@@ -490,16 +511,16 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit | Sp
 
   const file = readSpacesFile(root)
   const migrated = file?.migrated || new Date().toISOString().slice(0, 10)
-  const write = (tree: HeldNode[]): string | null => {
+  const write = (tree: HeldNode[], how: TreeWrite = {}): string | null => {
     try {
-      writeFile(root, { version: 1, migrated, spaces: merged(root, { spaces: tree }).kept })
+      writeFile(root, { version: 1, migrated, spaces: merged(root, { spaces: tree }).kept }, how)
       return null
     } catch (error) {
       return `The spaces could not be written: ${(error as Error).message}`
     }
   }
-  const save = (tree: HeldNode[], path: string[] | null): SpaceEdited => {
-    const failed = write(tree)
+  const save = (tree: HeldNode[], path: string[] | null, how: TreeWrite = {}): SpaceEdited => {
+    const failed = write(tree, how)
     if (failed) return refused('declined', failed)
     return { outcome: 'changed', why: '', path, tree: now() }
   }
@@ -651,7 +672,7 @@ function restoreSpace(root: string, path: string[], { tree, view, refused, save,
   delete node.deleted
   if (stamp) node.held = stamp
   else delete node.held
-  const failed = write([...tree, node])
+  const failed = write([...tree, node], { moved: { from: path, to: [id] } })
   if (failed) return refused('declined', failed)
   const back = spaceTree(root)
   const after = keysUnder(back, [id])
@@ -686,7 +707,8 @@ function purgeSpace(root: string, path: string[], { tree, refused, save }: MoveT
   }
   const from = path.slice(0, -1)
   const list = childrenAt(tree, from) ?? []
-  return { ...told(root, save(setChildren(tree, from, list.filter((one) => one.id !== path[path.length - 1])), null), { removed: path }), path: null }
+  /* On the tree, its folder goes too: everything any module filed for it and the spaces under it (protocol 2.134.0). */
+  return { ...told(root, save(setChildren(tree, from, list.filter((one) => one.id !== path[path.length - 1])), null, { removed: path }), { removed: path }), path: null }
 }
 
 interface MoveTools {
@@ -694,8 +716,8 @@ interface MoveTools {
   view: HeldNode[]
   file: SpacesFile | null
   refused: (outcome: SpaceEdited['outcome'], why: string) => SpaceEdited
-  save: (tree: HeldNode[], path: string[] | null) => SpaceEdited
-  write: (tree: HeldNode[]) => string | null
+  save: (tree: HeldNode[], path: string[] | null, how?: TreeWrite) => SpaceEdited
+  write: (tree: HeldNode[], how?: TreeWrite) => string | null
   missing: (path: readonly string[]) => SpaceEdited
 }
 
@@ -723,19 +745,24 @@ function moveSpace(root: string, move: { path: string[]; after?: string | null; 
     const held = heldAt(tree, path)!
     const stamp = stampFor(id, held, to.length ? heldAt(tree, to) : null, ownsHeld(tree, path) !== null)
     if (stamp && !backupBeforeMoves(root)) return refused('declined', 'The copy of the spaces kept before the first such move could not be made, so nothing was moved.')
-    const previous = (() => {
-      try {
-        return readFileSync(hostPath(root, SPACES_FILE)!, 'utf8')
-      } catch {
-        return null
-      }
-    })()
+    const onTree = treeSwitched(root)
+    /* What to put back if the read-back fails: the file's text, or on the tree the folders' tree as it was. */
+    const previous = onTree
+      ? null
+      : (() => {
+          try {
+            return readFileSync(hostPath(root, SPACES_FILE)!, 'utf8')
+          } catch {
+            return null
+          }
+        })()
+    const previousTree = onTree ? JSON.parse(JSON.stringify(readSpacesFile(root)?.spaces ?? [])) as HeldNode[] : null
     const source = childrenAt(tree, from)!
     const without = setChildren(tree, from, source.filter((one) => one !== node))
     if (stamp) node.held = stamp
     else delete node.held
     const next = placed(childrenAt(without, to)!, node, after)!
-    const failed = write(setChildren(without, to, next))
+    const failed = write(setChildren(without, to, next), onTree ? { moved: { from: path, to: [...to, id] } } : {})
     if (failed) return refused('declined', failed)
 
     /* Read back: the moved space and every space under it hold what they held, and are shown. */
@@ -744,7 +771,8 @@ function moveSpace(root: string, move: { path: string[]; after?: string | null; 
     const same = before.size === after_.size && [...before].every(([key, value]) => after_.get(key) === value)
     if (!same) {
       try {
-        if (previous === null) unlinkSync(hostPath(root, SPACES_FILE)!)
+        if (previousTree) writeTree(root, previousTree, { moved: { from: [...to, id], to: path } })
+        else if (previous === null) unlinkSync(hostPath(root, SPACES_FILE)!)
         else writeText(root, previous)
       } catch {
         /* What was there could not be put back; the copy in MOVES_BACKUP has it. */

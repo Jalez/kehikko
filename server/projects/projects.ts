@@ -7,8 +7,10 @@ import { LIMITS, ignoresKehikot, withKehikotIgnored, withoutKehikotIgnored } fro
 
 import { createCanvas, listCanvases } from './canvases.ts'
 import { baseBranchOf, readBaseBranch } from '../git/baseBranch.ts'
-import { epicsDir, migrateHostData } from '../base/hostData.ts'
+import { keepsEpics, migrateHostData } from '../base/hostData.ts'
+import { treeSwitched } from '../base/hostTree.ts'
 import { migrateSpaces } from './spaces.ts'
+import { migrateTree } from './treeMigration.ts'
 import { scratchHost } from '../base/machineDirs.ts'
 import { bookmarks, type Bookmarks } from '../base/bookmarks.ts'
 import { idFileIsOurs, isHome, mainFolderOf, projectFileTracked, readProjectId, sayIdentity, writeProjectId } from '../base/projectIdentity.ts'
@@ -122,6 +124,8 @@ export interface Project {
    * default branch. Null when neither says (`baseBranch.ts`).
    */
   baseBranch: string | null
+  /** Protocol 2.134.0: `'tree'` once the project's `.kehikot/` mirrors the tree of spaces (`hostTree.ts`). */
+  storage?: 'tree'
 }
 
 /** How many projects a person may have open. Far above anybody, low enough to bound a list. */
@@ -308,6 +312,7 @@ function described({ followed_from, picked, ...row }: Row & { followed_from?: st
     missing,
     uid: row.uid,
     baseBranch: missing ? null : git ? baseBranchOf(row.path).branch : readBaseBranch(row.path),
+    ...(!missing && treeSwitched(row.path) ? { storage: 'tree' as const } : {}),
     /* The fallback only: a home folder the person picked is a project like any other. */
     ...(isHome(row.path) && !picked ? { home: true as const } : {}),
   }
@@ -349,7 +354,7 @@ export function named(path: string): string {
 /** Whether a folder brings its own epics. Not every project does — see `addProject`. */
 export function holdsEpics(root: string): boolean {
   try {
-    return statSync(epicsDir(resolve(root))).isDirectory()
+    return keepsEpics(resolve(root))
   } catch {
     return false
   }
@@ -620,6 +625,7 @@ export function addProject(
   if (chosen) {
     migrateHostData(real)
     migrateSpaces(real)
+    migrateTree(real)
   }
 
   /* Already open. Not an error and not a second row: the person picked the
@@ -634,6 +640,7 @@ export function addProject(
       db.query('update projects set picked = 1 where id = ? and picked is null').run(standing.id)
       migrateHostData(real)
       migrateSpaces(real)
+      migrateTree(real)
     }
     identify(db, standing.id)
     keepBookmark(db, standing.id)
@@ -754,6 +761,7 @@ export function adopt(
     if (project.missing) continue
     migrateHostData(project.path)
     migrateSpaces(project.path)
+    migrateTree(project.path)
   }
   /* Every project's id, oldest first, so that of two folders carrying one id
      the project added first keeps it. See `identify`. */

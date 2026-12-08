@@ -75,6 +75,11 @@ export const projectSchema = z.object({
    * says; absent from an older host.
    */
   baseBranch: z.string().nullable().optional(),
+  /**
+   * Protocol 2.134.0: `'tree'` once the project's `.kehikot/` mirrors the tree of spaces
+   * (`server/base/hostTree.ts`); absent before, and from an older host. Told to modules as `context.storage`.
+   */
+  storage: z.literal('tree').optional().catch(undefined),
 })
 export type Project = z.infer<typeof projectSchema>
 

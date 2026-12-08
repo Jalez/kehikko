@@ -2,6 +2,7 @@ import { existsSync, readdirSync, renameSync, rmdirSync, statSync } from 'node:f
 import { join } from 'node:path'
 
 import { moveHostFolder } from './hostFolderMove.ts'
+import { placeTreeEpic, treeEpicFile, treeHostDir, treeStateFile, treeSwitched, epicFolders } from './hostTree.ts'
 import { isReadOnlyRoot, makeUnderRoot, projectRootExists } from './projectRoot.ts'
 
 import { HOST_FOLDER, KEHIKOT_DIR, LEGACY_HOST_FOLDER, hostDir as hostFolder, hostFile, legacyHostFile } from 'kehikot-module-protocol'
@@ -58,6 +59,8 @@ export const STATE_REL = `${KEHIKOT_DIR}/${HOST_FOLDER}/state`
 export function hostRoot(root: string): string {
   const now = hostFolder(root)
   if (now === null) throw new Error('There is no project, so there is no host folder in it.')
+  /* Protocol 2.134.0: a project on the tree keeps the host's project files in Root's `modules/host/` (`hostTree.ts`). */
+  if (treeSwitched(root)) return treeHostDir(root)
   if (existsSync(now)) return now
   const before = hostFolder(root, { legacy: true })!
   return isDir(before) ? before : now
@@ -72,6 +75,8 @@ export function hostPath(projectPath: string | null | undefined, ...segments: st
   const checked = hostFile(projectPath, ...segments)
   if (checked === null) return null
   const root = hostRoot(projectPath!)
+  /* On the tree: the same segments under Root's `modules/host/`. */
+  if (root === treeHostDir(projectPath!)) return join(root, ...segments)
   /* Moved or new: exactly the protocol's spelling. */
   if (root === hostFolder(projectPath)) return checked
   return legacyHostFile(projectPath, ...segments)
@@ -82,9 +87,49 @@ function hostDir(root: string, name: 'epics' | 'state'): string {
   return join(hostRoot(root), name)
 }
 
-/** A project's epics directory. */
+/** A project's epics directory (the old layout's; a project on the tree has none: `epicFile`). */
 export function epicsDir(root: string): string {
   return hostDir(root, 'epics')
+}
+
+/**
+ * Where an epic's record is: `epics/<slug>.json` in the old layout; on the tree, `epic.json` in the folder
+ * of the space that holds it (`hostTree.ts`), or — when no space holds it with one — where the old layout
+ * would have it, which is not there, so a read finds nothing. Every reader and writer of an epic's file goes
+ * through this, `newEpicFile` or `epicFileSlugs`.
+ */
+export function epicFile(root: string, slug: string): string {
+  if (treeSwitched(root)) return treeEpicFile(root, slug) ?? join(treeHostDir(root), 'no-epic', `${slug}.json`)
+  return join(epicsDir(root), `${slug}.json`)
+}
+
+/** Where a NEW epic's record is written: as `epicFile`, and on the tree its space's folder made first (`placeTreeEpic`). Throws a sentence. */
+export function newEpicFile(root: string, slug: string, title: string): string {
+  if (treeSwitched(root)) return placeTreeEpic(root, slug, title)
+  return join(epicsDir(root), `${slug}.json`)
+}
+
+/** Every epic's slug with a record in a project, either layout; null when it keeps no epics at all. */
+export function epicFileSlugs(root: string): string[] | null {
+  if (treeSwitched(root)) return [...epicFolders(root).keys()]
+  try {
+    return readdirSync(epicsDir(root))
+      .filter((file) => file.endsWith('.json'))
+      .map((file) => file.slice(0, -'.json'.length))
+  } catch {
+    return null
+  }
+}
+
+/** Whether a project keeps epics: the old epics folder, or a project on the tree. */
+export function keepsEpics(root: string): boolean {
+  return treeSwitched(root) || isDir(epicsDir(root))
+}
+
+/** Where an epic's tracker state from before is: `state/<slug>.json`, or on the tree beside its record. */
+export function stateFile(root: string, slug: string): string {
+  if (treeSwitched(root)) return treeStateFile(root, slug) ?? join(treeHostDir(root), 'no-state', `${slug}.json`)
+  return join(stateDir(root), `${slug}.json`)
 }
 
 /** A project's tracker-state directory. */

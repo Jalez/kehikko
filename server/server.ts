@@ -195,7 +195,7 @@ import { TrackerNotices } from './inbox/trackerNotices.ts'
 import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { Contents, ContentWatch, folderSource } from './projects/content.ts'
-import { epicsDir } from './base/hostData.ts'
+import { epicFile } from './base/hostData.ts'
 import { headOf, hostNeedsRestart, readCheckout, update } from './modules/updates.ts'
 import type { Place } from './modules/updatePlaces.ts'
 import { releaseFollower } from './modules/moduleReleases.ts'
@@ -654,7 +654,7 @@ setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()
  * when the file event arrives.
  */
 function epicWritten(root: string, slug: string): void {
-  contentWatch.noted(root, join(epicsDir(root), `${slug}.json`))
+  contentWatch.noted(root, epicFile(root, slug))
   contents.announce(root, CONTENT_HOST, slug)
 }
 
@@ -2695,7 +2695,7 @@ const adoption = new Adoption({
     return listEpics(dir).map((one) => {
       let repo: string | undefined
       try {
-        const own = JSON.parse(readFileSync(join(epicsDir(root), `${one.slug}.json`), 'utf8')) as { repo?: unknown }
+        const own = JSON.parse(readFileSync(epicFile(root, one.slug), 'utf8')) as { repo?: unknown }
         if (typeof own.repo === 'string') repo = own.repo
       } catch {
         /* No repository named. */

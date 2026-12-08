@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 
 import { positionalHeld, type Held } from '../../src/shared/spaceHeld.ts'
 import { hostPath } from '../base/hostData.ts'
+import { readTreeFolders, treeSwitched } from '../base/hostTree.ts'
+import { join } from 'node:path'
 
 /**
  * What the spaces marked deleted hold, read off `spaces.json` alone (`server/projects/spaces.ts` keeps the mark, a
@@ -42,7 +44,8 @@ export function deletedHeldIn(root: string | null | undefined): DeletedHeld {
   if (!path) return NONE
   let raw: unknown
   try {
-    raw = JSON.parse(readFileSync(path, 'utf8'))
+    /* Protocol 2.134.0: on the tree, the folders' records are the file. */
+    raw = treeSwitched(root) ? { spaces: readTreeFolders(join(root!, '.kehikot')) } : JSON.parse(readFileSync(path, 'utf8'))
   } catch {
     return NONE
   }

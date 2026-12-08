@@ -23,6 +23,7 @@ import {
 
 import type { Entry } from '../../src/shared/inbox.ts'
 import { eachNode } from '../../src/shared/map.ts'
+import { ownsHeld, type HeldNode } from '../../src/shared/spaceHeld.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Here } from '../messages/doorPlaces.ts'
 import { FinishedSpaces } from '../projects/checkoutCare.ts'
@@ -111,7 +112,8 @@ export class SpaceMap {
   tree(root: string): SpacesTreeResult | null {
     const project = this.projectAt(root)
     if (!project) return null
-    return { tree: spaceTree(project.path), finished: this.#finished(project) }
+    const tree = spaceTree(project.path)
+    return { tree, finished: this.#finished(project), holds: holdsOf(tree) }
   }
 
   /** `spaces.links`: every link with whose it is, and every plan's order between spaces. */
@@ -289,4 +291,22 @@ export class SpaceMap {
     if (!space.length) return this.deps.rootParent?.(project) ?? null
     return this.deps.parents?.(project.id).get(space.join('/')) ?? null
   }
+}
+
+/**
+ * Protocol 2.134.0, `spaces.tree`'s `holds`: every space that holds an epic or a part as its own, and which, so a
+ * module moving its epic-keyed data into the tree files each where it is now (`spaceOfHeld`), moved spaces included.
+ */
+export function holdsOf(tree: readonly HeldNode[]): { path: string[]; epic: string; part?: string }[] {
+  const out: { path: string[]; epic: string; part?: string }[] = []
+  const walk = (nodes: readonly HeldNode[], above: string[]): void => {
+    for (const node of nodes) {
+      const path = [...above, node.id]
+      const held = ownsHeld(tree, path)
+      if (held) out.push({ path, epic: held.epic, ...(held.part !== undefined ? { part: held.part } : {}) })
+      walk(node.children, path)
+    }
+  }
+  walk(tree, [])
+  return out
 }
