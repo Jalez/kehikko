@@ -134,7 +134,7 @@ describe('planGo', () => {
     expect(plan.note).toContain('unknown')
   })
 
-  test('Root is a space like any other: Go to it stands in Root, on the kehikko named or open (protocol 2.141.0)', () => {
+  test('Root is a space like any other: Go to it stands in Root, on the kehikko named or open (protocol 2.142.0)', () => {
     const root = { module: 'kehikot.claude', name: 'Claude', place: { space: [] as string[], kehikko: 'k-design' } }
     expect(planGo(root, here(), target())).toEqual({
       steps: [

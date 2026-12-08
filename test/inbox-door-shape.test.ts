@@ -87,7 +87,7 @@ describe('inbox.read fits the protocol', () => {
     expect(read(door({ entries: () => [entry('s1')] })).items[0]!.where).toBe('Thesis · place unknown')
     expect(read(door({ entries: () => [entry('s1', { place: { kehikko: 'k1' } })], names })).items[0]!.where).toEndWith('· place unknown')
     expect(read(door({ entries: () => [entry('s1', { place: { epic: 'kollekti' } })], names })).items[0]!.where).toBe('Kollekti')
-    /* Root is a place, said by its name, and its pieces say the empty path (protocol 2.141.0). */
+    /* Root is a place, said by its name, and its pieces say the empty path (protocol 2.142.0). */
     const atRoot = read(door({ entries: () => [entry('s1', { place: { space: [] } })] })).items[0]!
     expect(atRoot.where).toBe('Root')
     expect(atRoot.place?.space).toEqual([])

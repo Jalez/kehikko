@@ -471,7 +471,7 @@ export function useInbox(options: {
         taken,
         why: unknown ? `${unknown} of these name a project Kehikot does not know, and were not kept.` : '',
         projects: true,
-        /* Protocol 2.141.0: a place may name Root (`space: []`), and this host goes there. */
+        /* Protocol 2.142.0: a place may name Root (`space: []`), and this host goes there. */
         roots: true,
       }
     },
