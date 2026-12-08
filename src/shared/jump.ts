@@ -1,4 +1,5 @@
 import { placeSpaceKey } from './spaceKehikot.ts'
+import { ROOT_SPACE_NAME } from './spaces.ts'
 
 /**
  * An agent jumping the person's view, and the walk to a step.
@@ -209,7 +210,7 @@ export interface JumpMark {
 /** What a place's things were called, kept so that a mark can say where the person was once they are gone. */
 export interface PlaceNames {
   project: string
-  /** The space by its path of names, or null for the root space (the whole project, or no space): the project's name says it. */
+  /** The space by its path of names, or null for the root space (the whole project, or no space): it is called Root. */
   space: string | null
   kehikko: string | null
 }
@@ -274,7 +275,7 @@ export function goMark(from: Origin, to: Place, said: { offer?: string; title?: 
 export function cameFrom({ names, back, to }: Pick<JumpMark, 'back' | 'to' | 'names'>): string {
   if (!names) return ''
   const away = back.project !== to.project
-  const where = [away || names.space === null ? names.project : '', names.space ?? ''].filter(Boolean).join(' › ')
+  const where = [away ? names.project : '', names.space ?? ROOT_SPACE_NAME].filter(Boolean).join(' › ')
   return `You were at ${where}${names.kehikko ? ` · ${names.kehikko}` : ''}${back.step !== null ? `, step ${back.step}` : ''}.`
 }
 

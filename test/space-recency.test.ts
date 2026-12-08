@@ -212,8 +212,8 @@ describe('the time headings, in local time', () => {
     return rows.map((row, index) => [row.ids.join('/'), marks.get(index) ?? null])
   }
 
-  test('the root space: the project, by its name, with its top-level spaces under its own headings', () => {
-    expect(crumbsTo('Thesis', TREE, []).map((one) => one.name)).toEqual(['Thesis'])
+  test('the root space: called Root, with its top-level spaces under its own headings', () => {
+    expect(crumbsTo(TREE, []).map((one) => one.name)).toEqual(['Root'])
     expect(headed([])).toEqual([
       ['auth', 'hour'],
       ['billing', 'today'],

@@ -119,7 +119,7 @@ describe('a go from the Inbox leaves the same mark', () => {
     expect(jumpMarkText(goMark(from({ ...here, step: 2 }), there)!)).toBe('Went here from the Inbox. You were at Kehikko › Share › Auth · Main, step 2.')
     expect(jumpMarkText(goMark(from(stood), { ...stood, kehikko: 'side' })!)).toBe('Went here from the Inbox. You were at Share › Auth · Main.')
     const nowhere = goMark({ place: { ...stood, epic: null, parts: [] }, names: { ...names, space: null } }, here)!
-    expect(jumpMarkText(nowhere)).toBe('Went here from the Inbox. You were at Kehikko · Main.')
+    expect(jumpMarkText(nowhere)).toBe('Went here from the Inbox. You were at Root · Main.')
     expect(jumpMarkText(goMark(from(stood), there, { offer: 'Agent' })!)).toBe('Went here on Agent’s offer. You were at Kehikko › Share › Auth · Main.')
   })
   test('a go that lands where the person already is leaves none; one that only picks or only turns the step leaves one', () => {
