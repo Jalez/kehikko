@@ -271,7 +271,7 @@ describe('the project menu', () => {
     expect(others().slice(0, 3).map((one) => one.textContent)).toEqual(['apple', 'mango', 'zebra'])
   })
 
-  test('"project settings…" opens the open project’s settings window, and is not there with none open', async () => {
+  test('"project settings…" opens the open project’s settings window, the menu has no app setting, and it is not there with none open', async () => {
     const { OPEN_EVENT, settingsLinkOf } = await import('../src/shared/agentSettings.ts')
     const links: unknown[] = []
     const hear = (event: Event) => void links.push(settingsLinkOf((event as CustomEvent).detail))
@@ -282,6 +282,9 @@ describe('the project menu', () => {
     expect(item.textContent).toBe('project settings…')
     /* No app-wide "settings…" here any more: that is the gear in the strip. */
     expect([...document.querySelectorAll('[role="menuitem"]')].map((one) => one.textContent?.trim())).not.toContain('settings…')
+    /* Nor appearance: that is the app's, in App settings. */
+    expect(document.querySelector('[data-appearance-link]')).toBeNull()
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((one) => one.textContent?.trim())).not.toContain('appearance…')
     await act(async () => item.click())
     await act(async () => void (await new Promise((done) => setTimeout(done, 5))))
     expect(links).toEqual([{ section: 'project', target: null }])
