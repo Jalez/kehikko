@@ -14,11 +14,16 @@ import { TRACKER_NOTICES_MODULE } from '../shared/trackerNotices.ts'
  * true is left out, so an item of the open kehikko and epic only lights its
  * container.
  *
- * Never a container somewhere else instead: when the place's kehikko is gone,
- * or the module is not on it, the person is taken as far as can be (the
- * project, the epic) and `note` says why it stopped there. An item with no
- * place keeps what was always done — the module's container is found on this
- * kehikko or another — and `note` says the item did not say where it came from.
+ * Never a container somewhere else instead (#561), one rule for every module:
+ *  - an item with no place (or one whose place did not resolve when it was
+ *    reported, held without it) goes nowhere: its place is unknown, nothing is
+ *    lit or opened, and `note` says so;
+ *  - a place's space is gone to by its whole path (`space`, at any depth), and
+ *    a space the project does not have stops the go before anything is lit;
+ *  - with a kehikko named, that kehikko; with none, the kehikko open — never
+ *    another one because the module happens to be on it;
+ *  - the module's container is lit (and told which item) only on that kehikko,
+ *    in that space. Where it is not there, `note` says why it stopped.
  */
 
 /** A kehikko of the item's project, as far as going there needs. */
@@ -36,6 +41,8 @@ export interface Here {
   parts: readonly string[]
   /** The open kehikko's key. */
   kehikko: string | null
+  /** The open space by its path of ids, when it is deeper than epic and parts say. */
+  space?: readonly string[]
 }
 
 /** What is known of the project the item belongs to. */
@@ -49,7 +56,8 @@ export interface Target {
 export type GoStep =
   | { kind: 'project'; project: number }
   | { kind: 'kehikko'; key: string }
-  | { kind: 'epic'; epic: string; parts: string[] }
+  /** The place's space: its epic and parts, and its whole path when it is deeper (`space`, first id the epic). */
+  | { kind: 'epic'; epic: string; parts: string[]; space?: string[] }
   | { kind: 'highlight'; module: string }
   /** Pick these refs as the project's selection, after any move (a new epic clears it). */
   | { kind: 'pick'; refs: string[] }
@@ -65,7 +73,8 @@ export interface GoPlan {
   note: string | null
 }
 
-const NO_PLACE = 'This notice did not say where it came from, so its module is shown where it is.'
+/** An item that names no place it can be gone to (#561). */
+export const placeUnknown = (who: string): string => `${who} did not say which space this is in, so its place is unknown and nothing was opened.`
 const NO_EPIC = 'No space of this project names it.'
 
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((one) => b.includes(one))
@@ -93,33 +102,24 @@ export function planGo(
   /* After a project switch nothing of `here` holds: every step is needed. */
   const at: Here = elsewhere ? { project: target.project, epic: null, parts: [], kehikko: null } : here
 
-  const named = place?.kehikko !== undefined || place?.epic !== undefined
   /* The host's own tracker notices are on no kehikko: they go to the epic naming the ref, and light nothing. */
   const own = isHostEntry(item) && item.module === TRACKER_NOTICES_MODULE
   if (own) return planNotice(item, at, target, steps, reactsOf)
-  if (!named) {
-    /* Today's behaviour: the module where it is, this kehikko first. */
-    const on = target.kehikot.find((one) => one.key === at.kehikko && one.modules.includes(item.module))
-      ?? target.kehikot.find((one) => one.modules.includes(item.module))
-    if (on && on.key !== at.kehikko) steps.push({ kind: 'kehikko', key: on.key })
-    if (on) steps.push({ kind: 'highlight', module: item.module })
-    return { steps, note: NO_PLACE }
+  /* A space to go to is the place's epic (with its parts, or its whole path). No space, no go: never a guess. */
+  if (place?.epic === undefined) return { steps: [], note: placeUnknown(who) }
+  if (target.epics !== null && !target.epics.includes(place.epic)) {
+    return { steps: [], note: `This project has no space ${place.epic} any more, so the place of ${who}’s item is unknown and nothing was opened.` }
   }
 
   const notes: string[] = []
-  /* The epic, when it is one this project has. Unknown epics (another project's, not read yet) are tried. */
-  let epicStep: GoStep | null = null
-  if (place?.epic !== undefined) {
-    if (target.epics !== null && !target.epics.includes(place.epic)) {
-      notes.push(`This project has no space ${place.epic} any more.`)
-    } else {
-      const parts = [...new Set(place.parts ?? [])]
-      if (place.epic !== at.epic || !sameSet(parts, at.parts)) epicStep = { kind: 'epic', epic: place.epic, parts }
-    }
-  }
+  const parts = [...new Set(place.parts ?? [])]
+  const space = place.space && place.space.length && place.space[0] === place.epic ? [...place.space] : null
+  const there = space !== null ? (at.space ?? []).join('/') === space.join('/') : place.epic === at.epic && sameSet(parts, at.parts)
+  const epicStep: GoStep | null = there ? null : { kind: 'epic', epic: place.epic, parts, ...(space ? { space } : {}) }
 
+  /* The kehikko it names, else the one open: the module is lit only there. */
   let lit: KehikkoAt | null = null
-  if (place?.kehikko !== undefined) {
+  if (place.kehikko !== undefined) {
     const kehikko = target.kehikot.find((one) => one.key === place.kehikko) ?? null
     if (kehikko === null) {
       notes.push(`The kehikko ${who} spoke from is gone, so nothing is lit.`)
@@ -128,16 +128,10 @@ export function planGo(
       if (kehikko.modules.includes(item.module)) lit = kehikko
       else notes.push(`${who} is not on ${kehikko.name} any more, so nothing is lit.`)
     }
-  } else if (!own) {
-    /* A place of an epic alone: the module where it is, this kehikko first. */
-    const on = target.kehikot.find((one) => one.key === at.kehikko && one.modules.includes(item.module))
-      ?? target.kehikot.find((one) => one.modules.includes(item.module))
-      ?? null
-    if (on === null) notes.push(`${who} is on no kehikko of this project, so nothing is lit.`)
-    else {
-      if (on.key !== at.kehikko) steps.push({ kind: 'kehikko', key: on.key })
-      lit = on
-    }
+  } else {
+    const open = target.kehikot.find((one) => one.key === at.kehikko) ?? null
+    if (open?.modules.includes(item.module)) lit = open
+    else notes.push(`${who} is not on ${open ? open.name : 'the kehikko open'}, so nothing is lit.`)
   }
   if (epicStep) steps.push(epicStep)
   if (lit) steps.push({ kind: 'highlight', module: item.module })

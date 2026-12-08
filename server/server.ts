@@ -2572,14 +2572,17 @@ const inboxRoutes = inboxDesk({
   inbox,
   pathOf: (project) => projectById(db, project)?.path,
   /* What an entry's module and place are checked against: what is installed (as of the last
-     sweep; nothing before one), the project's kehikot and its epics. */
+     sweep; nothing before one), the project's kehikot, its epics and its tree of spaces. */
   present: (project) => {
     const kehikot = listCanvases(db).filter((one) => one.project === project)
+    const root = projectById(db, project)?.path
     return {
       modules: lastRegistry,
       kehikot: new Set(kehikot.map((one) => one.key)),
-      epics: epicSlugs(projectById(db, project)?.path),
+      epics: epicSlugs(root),
       placed: new Set(kehikot.flatMap((one) => one.placements.map((p) => p.i))),
+      /* The spaces at every depth: a place naming one the project does not have is unknown (#561). */
+      tree: spaceTree(root),
     }
   },
   /* What a module's items may name as an event: its manifest's, as last seen. */

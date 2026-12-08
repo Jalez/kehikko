@@ -266,10 +266,11 @@ export function useInboxRecord({
    * Pressing an item goes to where it happened (`host/goToPlace.ts`): its
    * project, its kehikko by key, its epic and parts, and then its module's
    * container is lit THERE — with the pickers' own functions. Where that stops
-   * short, or the item named no place, a line says so (`WentTo`).
+   * short, or the item named no place (its place is unknown, and nothing is
+   * opened), a line says so (`WentTo`).
    */
   const placeGo = useGoToPlace({
-    here: { project: projectId, epic: about.epic, parts: about.parts, kehikko: open?.key ?? null },
+    here: { project: projectId, epic: about.epic, parts: about.parts, kehikko: open?.key ?? null, ...(about.space ? { space: about.space.ids } : {}) },
     targetOf: (project) => ({
       project,
       kehikot: inProject(canvases, project).flatMap((one) =>
