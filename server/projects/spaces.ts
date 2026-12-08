@@ -1,13 +1,16 @@
 import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { LIMITS, nodeAt, spaceIdFor, spaceTreeSchema, type SpaceNode } from 'kehikot-module-protocol'
+import { LIMITS, nodeAt, spaceIdFor, type SpaceNode } from 'kehikot-module-protocol'
 
 import { heldAt, ownsHeld, positionalHeld, stampFor, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
 import { createEpic, deleteEpic, editParts, listEpics, readParts, retitleEpic, type EpicSummary } from './holdings.ts'
 import { epicsDir, hostPath } from '../base/hostData.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID } from '../base/projectRoot.ts'
 import { spaceChanged, type SpaceChange } from './spaceChanges.ts'
+import { readSpaces, SPACES_FILE, unreadSaid, type SpacesFile } from './spacesFile.ts'
+
+export { SPACES_FILE }
 
 /**
  * A project's spaces: one tree, to any depth, in place of the two fixed levels epic → parts.
@@ -40,7 +43,10 @@ import { spaceChanged, type SpaceChange } from './spaceChanges.ts'
  *
  * `editSpaces` is the only function that writes the tree. What an epic file says it writes through the
  * epic writers (`createEpic`, `retitleEpic`, `deleteEpic`, `editParts`), so an epic or a part is made
- * one way whoever asks; everything else is `spaces.json`. `create_epic` and `set_parts` keep working.
+ * one way whoever asks; everything else is `spaces.json`. The older words come here too: `create_epic`, `set_parts`
+ * and a module's `parts.set` are translated into one of these edits (`partsAsSpaces.ts`), so removing a part is
+ * the same restorable mark as removing any space. The file is read in one place, `spacesFile.ts`, and a file that
+ * is there but will not read is never written over.
  *
  * ## The migrations
  *
@@ -55,66 +61,11 @@ import { spaceChanged, type SpaceChange } from './spaceChanges.ts'
  * it was and the move refused.
  */
 
-/** The file, under the host's folder. */
-export const SPACES_FILE = 'spaces.json'
-
 /** Where the epic files are copied before the first `spaces.json` is written, under the host's folder. */
 export const SPACES_BACKUP = 'epics-before-spaces'
 
 /** Where `spaces.json` and the epic files are copied before the first move across the top two levels. */
 export const MOVES_BACKUP = 'spaces-before-moves'
-
-interface SpacesFile {
-  version: 1
-  /** When this project's epics were first made spaces (ISO date). */
-  migrated: string
-  spaces: HeldNode[]
-}
-
-/** A node's stamp as the file says it, or undefined when it says none that reads. */
-function heldIn(raw: unknown): Held | undefined {
-  if (!raw || typeof raw !== 'object') return undefined
-  const said = raw as { epic?: unknown; part?: unknown }
-  const id = /^[a-z0-9][a-z0-9-]{0,79}$/
-  if (typeof said.epic !== 'string' || !id.test(said.epic)) return undefined
-  if (said.part !== undefined && (typeof said.part !== 'string' || !id.test(said.part))) return undefined
-  const inside = said.part !== undefined && (raw as { inside?: unknown }).inside === true ? { inside: true as const } : {}
-  return said.part === undefined ? { epic: said.epic } : { epic: said.epic, part: said.part, ...inside }
-}
-
-/** When a raw node was marked deleted (ms), or undefined. */
-function deletedIn(raw: unknown): number | undefined {
-  const at = (raw as { deleted?: unknown } | undefined)?.deleted
-  return typeof at === 'number' && Number.isFinite(at) && at > 0 ? Math.floor(at) : undefined
-}
-
-/** The parsed tree with the stamps the raw file gave its nodes (the protocol's schema knows none). */
-function withStamps(nodes: readonly SpaceNode[], raw: unknown): HeldNode[] {
-  const list = Array.isArray(raw) ? raw : []
-  return nodes.map((node, at) => {
-    const was = list[at] as { id?: unknown; held?: unknown; children?: unknown } | undefined
-    const mine = was && was.id === node.id ? was : undefined
-    const held = heldIn(mine?.held)
-    const deleted = deletedIn(mine)
-    return { id: node.id, name: node.name, ...(held ? { held } : {}), ...(deleted ? { deleted } : {}), children: withStamps(node.children, mine?.children) }
-  })
-}
-
-/** The tree in `spaces.json` as written, or null when there is none or it cannot be read. */
-export function readSpacesFile(root: string | null | undefined): SpacesFile | null {
-  const path = root ? hostPath(root, SPACES_FILE) : null
-  if (!path) return null
-  let raw: unknown
-  try {
-    raw = JSON.parse(readFileSync(path, 'utf8'))
-  } catch {
-    return null
-  }
-  if (!raw || typeof raw !== 'object') return null
-  const said = raw as { migrated?: unknown; spaces?: unknown }
-  const tree = spaceTreeSchema.safeParse(said.spaces ?? [])
-  return { version: 1, migrated: typeof said.migrated === 'string' ? said.migrated : '', spaces: tree.success ? withStamps(tree.data, said.spaces) : [] }
-}
 
 /** The epics with their parts, as the files say them. */
 function epicLevels(root: string, epics?: readonly EpicSummary[]): SpaceNode[] {
@@ -246,7 +197,10 @@ function ownerOf(tree: HeldNode[], key: Held): HeldNode | null {
 export function spaceTree(root: string | null | undefined, epics?: readonly EpicSummary[]): HeldNode[] {
   if (!root) return []
   try {
-    return merged(root, readSpacesFile(root), epics).view
+    /* A file that will not read is no tree: not the one the epic files alone would make (`spacesFile.ts`). */
+    const read = readSpaces(root)
+    if (read.state === 'unreadable') return []
+    return merged(root, read.state === 'read' ? read.file : null, epics).view
   } catch {
     return []
   }
@@ -320,7 +274,8 @@ export function migrateSpaces(
     const tree = merged(root, null).kept
     writeFile(root, { version: 1, migrated: today, spaces: tree })
     /* Read it back: what was written must be the tree the epics make. */
-    const back = readSpacesFile(root)
+    const read = readSpaces(root)
+    const back = read.state === 'read' ? read.file : null
     if (!back || JSON.stringify(back.spaces) !== JSON.stringify(tree)) {
       log(`kehikko: ${path} did not read back as written; the epic files are unchanged and stay the truth`)
     } else {
@@ -488,7 +443,11 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit | Sp
   if (!projectRootExists(root)) return refused('declined', `${MISSING_SAID} The spaces were not changed.`)
   if (isReadOnlyRoot(root)) return refused('declined', `${READ_ONLY_SAID} The spaces were not changed.`)
 
-  const file = readSpacesFile(root)
+  /* Never over a file that will not read: the tree would be made again from the epic files alone, and every deeper
+     space, held stamp and deleted mark in it lost. */
+  const read = readSpaces(root)
+  if (read.state === 'unreadable') return refused('declined', unreadSaid(root, read.why))
+  const file = read.state === 'read' ? read.file : null
   const migrated = file?.migrated || new Date().toISOString().slice(0, 10)
   const write = (tree: HeldNode[]): string | null => {
     try {
@@ -596,7 +555,8 @@ export interface DeletedSpace {
 export function keptTree(root: string | null | undefined): HeldNode[] {
   if (!root) return []
   try {
-    return merged(root, readSpacesFile(root)).kept
+    const read = readSpaces(root)
+    return read.state === 'read' ? merged(root, read.file).kept : read.state === 'absent' ? merged(root, null).kept : []
   } catch {
     return []
   }

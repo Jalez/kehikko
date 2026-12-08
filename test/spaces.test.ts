@@ -9,11 +9,18 @@ import { open as openDb, readSubject, setSubject, spaceOfSubject } from '../serv
 import { epicsDir, hostPath } from '../server/base/hostData.ts'
 import { listEpics } from '../server/projects/holdings.ts'
 import { addProject } from '../server/projects/projects.ts'
-import { SPACES_BACKUP, editSpaces, migrateSpaces, readSpacesFile, spaceEditIn, spaceTree } from '../server/projects/spaces.ts'
+import { SPACES_BACKUP, editSpaces, migrateSpaces, spaceEditIn, spaceTree } from '../server/projects/spaces.ts'
+import { readSpaces } from '../server/projects/spacesFile.ts'
 import { parseView, serializeView } from '../server/projects/view.ts'
 import { toWireContext } from '../src/host/context.ts'
 import { edited } from '../src/shared/subject.ts'
 import { spaceHere, standIn } from '../src/shared/spaces.ts'
+
+const fileOf = (dir: string) => {
+  const read = readSpaces(dir)
+  if (read.state !== 'read') throw new Error(`spaces.json is ${read.state}`)
+  return read.file
+}
 
 /**
  * Spaces (protocol 2.89.0): one tree of spaces, to any depth, in place of epic → parts.
@@ -50,7 +57,7 @@ describe('the migration', () => {
   test('adding a project makes its epics spaces', () => {
     const dir = project({ auth: AUTH })
     addProject(openDb(':memory:'), dir, undefined, true)
-    expect(ids(readSpacesFile(dir)!.spaces)).toEqual([['auth', [['login', []], ['signup', []]]]])
+    expect(ids(fileOf(dir).spaces)).toEqual([['auth', [['login', []], ['signup', []]]]])
   })
 
   test('epics become top-level spaces and parts child spaces, with the same ids', () => {
@@ -58,7 +65,7 @@ describe('the migration', () => {
     const before = epicFiles(dir)
     const done = migrateSpaces(dir, () => {}, '2026-11-12')
     expect(done).toEqual({ wrote: true, backedUp: 2 })
-    const file = readSpacesFile(dir)!
+    const file = fileOf(dir)
     expect(file.migrated).toBe('2026-11-12')
     expect(ids(file.spaces)).toEqual([['auth', [['login', []], ['signup', []]]], ['billing', [['login', []]]]])
     expect(file.spaces[0]!.name).toBe('Auth')
