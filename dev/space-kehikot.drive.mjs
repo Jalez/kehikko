@@ -1,10 +1,10 @@
 /*
- * The kehikko last looked at in each space (`src/shared/spaceKehikot.ts`), on a scratch host
+ * Each space's one kehikko (`src/shared/spaceKehikot.ts`), on a scratch host
  * (`dev/scratch-host.mjs`), in WebKit and Chromium:
  *
  *     node dev/space-kehikot.drive.mjs     # BROWSERS=chromium to run one, SHOTS=<dir> for pictures
  *
- * The person stands in project-a on Methods, on the kehikko Wide, every space last looked at on Wide.
+ * The person stands in project-a on Methods, on the kehikko Wide, every space using Wide.
  * They pick Tall there and go to Results with the space picker: Wide. Back to Methods with the
  * picker opens Tall — in ONE calm switch: prepared once, and nothing visible moves after it is shown
  * (`dev/calm-samples.mjs`). Results opens Wide again; another project and back opens Wide, the one

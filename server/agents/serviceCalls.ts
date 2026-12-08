@@ -112,7 +112,8 @@ export interface ServiceCallDeps {
   nameOf(module: string): string
   /** The folder of a project work can be started in: one of the person's, there, and picked. Null otherwise. */
   pathOf(project: number): string | null
-  kehikkoAt(project: number, key: string | null): { id: number; key: string; name: string } | null
+  /** The kehikko a key names; with none, the kehikko of `space` (none: the root space's), else the project's first (`kehikkoOf`). */
+  kehikkoAt(project: number, key: string | null, space?: readonly string[]): { id: number; key: string; name: string } | null
   /** Which agent does it on a kehikko (`Adoption.taskAgent`). */
   taskAgent(project: number, root: string, kehikko: string | null): { agent: Agent | null; choose: Agent[]; update: Agent[]; placed: boolean } | null
   providers(service: string, root: string): ServiceProvider[]
@@ -567,7 +568,8 @@ export class ServiceCalls {
     const module = ask.step?.module ?? ask.who.module
     const step = this.#step(ask.project, module, call)
     if (!step.ok) return declined(step.result.why)
-    const at = this.deps.kehikkoAt(ask.project, null)
+    /* One space has one kehikko: the work starts on the sub-space's own. */
+    const at = this.deps.kehikkoAt(ask.project, null, ask.space)
     const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null)
     if (!picked?.agent) return declined(picked?.choose.length ? START_SAYS.choose : START_SAYS.noAgent)
     const place = conversationPlaceSchema.safeParse({ epic: ask.space[0], parts: ask.space.length > 1 ? [ask.space[1]] : [], kehikko: at?.key ?? null, space: [...ask.space] })

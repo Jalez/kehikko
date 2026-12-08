@@ -372,7 +372,7 @@ ensureKehikkoSettings(db)
 const agentMessages = new AgentMessages(db, undefined, (project, reader) => takesNewsAt(db, project, reader.kehikko, reader.module, agentModulesOn))
 /* The worktree each space has, made when work starts in it. What is kept of it follows the space. `spaceCheckout.ts`. */
 const spaceCheckoutRows = new SpaceCheckoutRows(db)
-/* The kehikko last looked at in each space follows the space too. `spaceKehikot.ts`. */
+/* The kehikko each space uses follows the space too. `spaceKehikot.ts`. */
 const spaceKehikot = new SpaceKehikot(db)
 /* The space made for each step a start was for follows the space too. `stepSpaces.ts`. */
 const stepSpaces = new StepSpaces(db)
@@ -2681,7 +2681,7 @@ const adoption = new Adoption({
   },
   resting: restingAgents,
   wake: (module) => wakeAgent(module, 'the person is adopting an item with it'),
-  kehikkoAt: (project, key) => kehikkoOf(listCanvases(db), project, key),
+  kehikkoAt: (project, key, space) => kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), spaceKehikot.all()),
   news: (project) => wakes.inboxChanged(project, inbox.touched(project)),
   /* What an adoption's conversation asks of the person now: its module's open `attention` item for it. Never stored. */
   asking: (project, module, sessions) => adoptionAsks(inbox.open(project), module, sessions),
@@ -2724,7 +2724,7 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
     const at = projectById(db, project)
     return at && !at.missing && !isReadOnlyRoot(at.path) ? at.path : null
   },
-  kehikkoAt: (project, key) => kehikkoOf(listCanvases(db), project, key),
+  kehikkoAt: (project, key, space) => kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), spaceKehikot.all()),
   taskAgent: (project, root, kehikko) => adoption.taskAgent(project, root, kehikko),
   providers: (service, root) => servicesHere(service, root, null),
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,

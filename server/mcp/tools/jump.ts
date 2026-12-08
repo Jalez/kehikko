@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto'
 
 import { isReservedId, reservedSaid } from '../../../src/shared/hostIds.ts'
 import { JUMP_SIGNED, paceRefusal, toldWords } from '../../../src/shared/jump.ts'
-import { listCanvases, readSubject, type Canvas } from '../../projects/canvases.ts'
+import { listCanvases, readSubject, spaceOfSubject, type Canvas } from '../../projects/canvases.ts'
+import { SpaceKehikot } from '../../projects/spaceKehikot.ts'
 import { belongsWords } from '../../messages/doorPlaces.ts'
 import { epicsIn, listEpics, readParts, readStepsAnswer } from '../../projects/holdings.ts'
 import { mutedIn } from '../../messages/messageMutes.ts'
@@ -23,7 +24,8 @@ export const jump = doorTool({
       + 'walkthrough the person started; never on your own initiative otherwise — to show the person something '
       + 'they did not ask to see, use offer_jump, which lets them decide. It goes as the person’s own pickers go '
       + '(another project with the same calm switch), on the page on screen; with no Kehikot page open nothing '
-      + 'moves. A step walks every container on the kehikko to it (kehikot.goto): every container that follows a '
+      + 'moves. One space has one kehikko: a jump goes to a space on its own kehikko, and naming another kehikko than '
+      + 'the one that space uses is refused, since only the person swaps it (offer_jump lets them). A step walks every container on the kehikko to it (kehikot.goto): every container that follows a '
       + 'walk shows the step and says so, and the answer names them. Name the space with space: its path of ids or '
       + 'one id. epic and parts are older names, still accepted (the top-level space / its direct sub-spaces). '
       + 'Names are resolved strictly: an unknown project, kehikko, space or step is refused with the ones that '
@@ -50,7 +52,7 @@ export const jump = doorTool({
         },
         kehikko: {
           type: 'string',
-          description: 'A kehikko of that project: its name or key, as read_canvas prints them. Left out: in another space, the one the person last looked at there when there is one, else the one open there.',
+          description: 'A kehikko of that project: its name or key, as read_canvas prints them. One space has one kehikko and only the person swaps it, so a kehikko other than the one the space uses is refused (offer it with offer_jump instead). Left out: the space’s own kehikko.',
         },
         space: {
           type: ['array', 'string'],
@@ -116,7 +118,7 @@ export const offerJump = doorTool({
         },
         kehikko: {
           type: 'string',
-          description: 'A kehikko of that project: its name or key, as read_canvas prints them. Left out: in another space, the one the person last looked at there when there is one, else the one they have open when they take it.',
+          description: 'A kehikko of that project: its name or key, as read_canvas prints them. Taking an offer that names a kehikko other than the one its space uses makes it that space’s kehikko: the person’s swap. Left out: the space’s own kehikko.',
         },
         space: {
           type: ['array', 'string'],
@@ -334,6 +336,39 @@ export function projectNamed(projects: readonly Project[], asked: string): Proje
   return found
 }
 
+/** The space a target stands the project in, by its path of ids: the one it names, else the one open there; [] is the root space. */
+function targetSpaceIds(door: Door, target: Target): string[] {
+  if (target.askedEpic !== undefined && target.epic !== null) return target.space ?? (target.parts?.length === 1 ? [target.epic, target.parts[0]!] : [target.epic])
+  const subject = readSubject(door.db, target.project.id)
+  return subject ? (spaceOfSubject(subject)?.ids ?? []) : []
+}
+
+/**
+ * Why a jump naming a kehikko is refused: one space has one kehikko, and only the person swaps it. A kehikko that
+ * is not the one the space gone to uses would be a swap, so `jump` refuses it, names the space's own and the spaces
+ * that use the one asked for, and points to `offer_jump`, whose taking is the person's swap. Null: no swap.
+ */
+function swapRefusal(door: Door, target: Target): string | null {
+  if (!target.kehikko) return null
+  const memory = new SpaceKehikot(door.db)
+  const ids = targetSpaceIds(door, target)
+  const own = memory.of(target.project.id, ids)
+  if (!own || own.id === target.kehikko.id) return null
+  const tree = spaceTree(target.project.path)
+  const named = (key: string) => {
+    if (key === '') return `the root space (${target.project.name})`
+    const found = findSpace(tree, { ids: key.split('/') })
+    return found.ok ? `space ${placeSpaceWords({ epic: key.split('/')[0]!, parts: [], space: key.split('/') })} (${key})` : null
+  }
+  const using = Object.entries(memory.all()[String(target.project.id)] ?? {}).filter(([, key]) => key === target.kehikko!.key).flatMap(([key]) => named(key) ?? [])
+  const here = ids.length ? `space ${ids.join('/')}` : `the root space (${target.project.name})`
+  return (
+    `One space has one kehikko, and only the person swaps it: ${here} uses the kehikko ${own.name} (key ${own.key}), not ${target.kehikko.name}. `
+    + (using.length ? `${target.kehikko.name} is the kehikko of ${listWords(using)}: jump to that space, leaving kehikko out. ` : '')
+    + `Leave kehikko out to go to ${here} on its own kehikko, or offer it with offer_jump: if the person takes it, ${target.kehikko.name} becomes that space’s kehikko.`
+  )
+}
+
 /** A kehikko of the project by its key, id or exact name. */
 export function kehikkoNamed(kehikot: readonly Canvas[], project: Pick<Project, 'name'>, asked: string): Canvas | { why: string } {
   const found = kehikot.find((c) => c.key === asked) ?? kehikot.find((c) => String(c.id) === asked) ?? onlyNamed(kehikot, (c) => same(c.name, asked))
@@ -409,6 +444,8 @@ async function jumpOn(args: Record<string, unknown>, door: Door): Promise<{ text
   if (!target.ok) return target
   const { project, away, kehikko, askedEpic, epic, parts, step, title, unchecked, space } = target
   const askedProject = target.askedProject ? project.name : undefined
+  const swaps = swapRefusal(door, target)
+  if (swaps) return refuse(swaps)
 
   /* The paces the server keeps for every request (`paces.ts`); none handed in, none outlives this call. */
   const jumps = door.jumps ?? new Map<number, number>()

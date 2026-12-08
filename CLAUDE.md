@@ -626,7 +626,7 @@
   rules are `src/shared/spaces.ts` (`standIn`, `heldSpaceOf`), shared by the page
   and the server. Modules are told `context.space` and still `epic`/`parts`
   (`epicPartsOf`).
-- Kehikkos are per project as before and work in every space at any depth.
+- Kehikkos are per project, and ONE SPACE HAS ONE KEHIKKO (see "One space, one kehikko").
 - Person-facing text says "space", never "epic" or "part"; wire names stay.
 - A space IS its worktree: at most ONE for each repository, made by this host when work starts in the space and
   never before (a second piece of work is a sub-space). `SpaceCheckouts.spaceCheckout` (`server/projects/spaceCheckout.ts`)
@@ -1772,12 +1772,8 @@
   measurements, `canvas/useCalmSwitch.ts` drives it, and
   `dev/calm-switch.drive.mjs` measures it in a browser (visible moves per
   painted frame; zero after the switch is shown, on a revisit).
-- Going back to a space opens the kehikko last looked at there (`src/shared/spaceKehikot.ts`):
-  one row per project and space in `frame.sqlite` (`server/projects/spaceKehikot.ts`, following
-  `spaceChanges.ts`), written only by the page (`POST /host/space-kehikot`, `pageOnly`), once the
-  switch is shown (`useSpaceKehikot`). A person's move to a space goes through `toSpace`
-  (`useSpaceMoves`), which sets the kehikko BEFORE the subject: one switch. Whatever names a
-  kehikko wins; a module's `view.goto` and the Inbox's go keep theirs. No inheriting a parent's.
+- Going to a space opens its one kehikko (see "One space, one kehikko"). A person's move to a space
+  goes through `toSpace` (`useSpaceMoves`), which sets the kehikko BEFORE the subject: one switch.
 - Change the open kehikko through `setOpenId` in `src/app/usePageState.ts`, never the raw
   `setOpenIdNow`: it keeps a still copy of the kehikko being left on screen
   while the next is drawn out of sight. The raw setter is only for inside a
@@ -2178,6 +2174,33 @@
 - Which conversation made a link is machine-level (`link_marks` in
   `frame.sqlite`), never in the committed file. The map is worked out on each
   read (`server/projects/spacesMap.ts`); never store a space's state.
+
+## One space, one kehikko (protocol 2.130.0)
+
+- Every space, the root (the project, key `''`) included, uses exactly ONE kehikko. The rule is
+  `kehikkoOfSpace` in `src/shared/spaceKehikot.ts`, read by the page and the server alike: the space's own
+  row, else the nearest space above it with one, else (page) stay where you are or (server) the project's
+  first. Rows live in `space_kehikot` (`frame.sqlite`, `server/projects/spaceKehikot.ts`, following
+  `spaceChanges.ts`), never in the project: a teammate's pull never moves the person's canvas.
+- A row is written by the space's creator once and by the person's swap, nothing else. `edit_space`
+  create and the space picker's new space choose it (`server/projects/newSpaceKehikko.ts`: `{ use }`,
+  `{ from, take?, name? }` through `copyKehikko`, or a new empty kehikko named as the space when none is
+  chosen; the choice is checked before the space is made). The person swaps in the header (`Canvases.tsx`:
+  "This space's kehikko", "Use another kehikko here"), or by taking a jump, pin or Inbox item that names
+  another kehikko: once shown, `useSpaceKehikot` keeps it when it is not the one the space uses
+  (`swapsSpace`), and never writes a row for a space that only uses its parent's.
+- Only the person swaps. An agent's `jump` naming another kehikko than the target space uses is refused
+  (`swapRefusal` in `server/mcp/tools/jump.ts`), naming the spaces that use it and `offer_jump`. No MCP tool
+  writes `space_kehikot`; `POST /host/space-kehikot` stays `pageOnly`. The older `create_epic`/`set_parts`
+  and module-made spaces get no row: they use their parent's until swapped.
+- The server's defaults follow it: a parent's `start_in_space` and an adoption place the conversation on
+  the target space's kehikko (`kehikkoAt(project, key, space)` → `kehikkoOf`), `set_my_place` with a space
+  and no kehikko records the space's, and a call naming a project and nothing else answers about its root
+  space's kehikko (`decide` in `server/mcp/where.ts`).
+- The Spaces Map is the only map: each node says its space's kehikko (`MapNode.kehikko`, `read_map`).
+  There is no kehikko flow view and no `link_kehikot`; `.kehikot/host/kehikko-flows.json` is never read or
+  written (the protocol's `kehikko-flows.ts` is deprecated). What one space hands another is a link
+  between spaces and their conversations.
 
 ## Parent spaces (protocol 2.128.0, 2.129.0)
 

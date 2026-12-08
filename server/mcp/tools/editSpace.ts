@@ -6,10 +6,12 @@ import { createEpic, editParts } from '../../projects/holdings.ts'
 import { keep } from '../../projects/kehikot.ts'
 import { projectById } from '../../projects/projects.ts'
 import { editSpaces, spaceEditIn } from '../../projects/spaces.ts'
+import { giveSpaceKehikko, kehikkoChoiceIn, kehikkoPlanOf, type KehikkoPlan } from '../../projects/newSpaceKehikko.ts'
 import { MAX_TEXT, textIn } from '../bounds.ts'
 import type { Door } from '../door.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
+import { projectIn } from '../where.ts'
 import { missingSaid, quoted, roster, spacesText } from '../words.ts'
 
 export const editSpace = kehikkoTool({
@@ -18,11 +20,14 @@ export const editSpace = kehikkoTool({
     description:
       'Make ONE edit to the tree of spaces of the project a kehikko is standing in: create a space, rename one, '
       + 'move one, or remove one — at any depth. This is the tool for spaces; create_epic and set_parts are older '
-      + 'names for the same edits at the top two levels. A space can hold spaces to any depth; each has its own '
-      + 'kehikot like any other. A space is named by its path of ids from the top, e.g. ["auth", "login", '
+      + 'names for the same edits at the top two levels. A space can hold spaces to any depth. One space has one '
+      + 'kehikko: create chooses the new space’s with kehikko — { use } one of the project’s kehikot (key, exact name or '
+      + 'id), { from: { project?, kehikko }, take?, name? } a new one made from another (as create_kehikko with from), or '
+      + '{ name? } a new empty one; left out, a new empty kehikko named as the space. Only the person swaps a space’s '
+      + 'kehikko later (offer them a jump instead). A space is named by its path of ids from the top, e.g. ["auth", "login", '
       + '"errors"], which read_canvas prints (epic and part are the older names of a top-level space and its '
       + 'direct sub-spaces, with the same ids). create: { parent: [] for a top-level space or the path of the space to '
-      + 'make it in, name, after? }. rename: { path, name }. move: { path, after?, parent? } — after: the id it '
+      + 'make it in, name, after?, kehikko? }. rename: { path, name }. move: { path, after?, parent? } — after: the id it '
       + 'goes right after among its siblings, null for first; parent moves a space deeper than the second level '
       + 'under another such space. remove: { path, confirm } — without confirm: true the answer only says what '
       + 'would go; ask the person first. It never changes which space somebody is looking at. Pass project to edit '
@@ -34,7 +39,21 @@ export const editSpace = kehikkoTool({
         ...KEHIKKO_PROPERTY,
         create: {
           type: 'object',
-          properties: { parent: { type: 'array', items: { type: 'string' } }, name: { type: 'string' }, after: { type: ['string', 'null'] } },
+          properties: {
+            parent: { type: 'array', items: { type: 'string' } },
+            name: { type: 'string' },
+            after: { type: ['string', 'null'] },
+            kehikko: {
+              type: 'object',
+              description: 'The new space’s one kehikko. { use }: a kehikko of this project. { from: { project?, kehikko }, take?, name? }: a new one made from another. { name? }: a new empty one. Left out: a new empty kehikko named as the space.',
+              properties: {
+                use: { type: ['string', 'number'] },
+                from: { type: 'object', properties: { project: { type: 'string' }, kehikko: { type: ['string', 'number'] } }, required: ['kehikko'] },
+                take: { type: 'object', properties: { general: { type: 'boolean' }, skills: { type: 'boolean' }, agents: { type: 'boolean' } } },
+                name: { type: 'string' },
+              },
+            },
+          },
           required: ['name'],
         },
         rename: { type: 'object', properties: { path: { type: 'array', items: { type: 'string' } }, name: { type: 'string' } }, required: ['path', 'name'] },
@@ -170,10 +189,17 @@ function editSpaceAt(canvas: Canvas, args: Record<string, unknown>, door: Door):
   const asked = args.rename as { path?: unknown } | undefined
   if (asked && typeof asked === 'object' && Array.isArray(asked.path) && asked.path.length === 0) return { text: ROOT_RENAME_SAYS(project.name), failed: true }
   const edit = spaceEditIn(args)
-  if (!edit) return { text: 'nothing was changed — name exactly one of create: { parent, name, after? }, rename: { path, name }, move: { path, after?, parent? }, remove: { path, confirm }.', failed: true }
+  if (!edit) return { text: 'nothing was changed — name exactly one of create: { parent, name, after?, kehikko? }, rename: { path, name }, move: { path, after?, parent? }, remove: { path, confirm }.', failed: true }
+  /* The new space's one kehikko, chosen by its creator and checked before anything is made (`newSpaceKehikko.ts`). */
+  const plan = 'create' in edit ? planIn(door, project.id, (args.create as Record<string, unknown>).kehikko) : null
+  if (plan && !plan.ok) return { text: `nothing was changed — ${plan.why}`, failed: true }
   const done = editSpaces(project.path, edit)
   if (done.outcome === 'confirm') return { text: done.why, failed: false }
   if (done.outcome !== 'changed') return { text: done.outcome === 'unchanged' ? 'Already so; nothing was changed.' : `nothing was changed — ${done.why}`, failed: done.outcome !== 'unchanged' }
+  const said = done.path ? spaceAt(done.tree, done.path) : null
+  /* Before the spaces are said to the pages, which read each space's kehikko again with them. */
+  const given = plan?.ok && done.path ? giveSpaceKehikko(door.db, project.id, done.path, said?.[said.length - 1]?.name ?? ('create' in edit ? edit.create.name : ''), plan.plan) : null
+  if (given?.ok) door.wake(given.canvas.id)
   if ('remove' in edit) {
     const now = readSubject(door.db, project.id)
     const here = now ? spaceOfSubject(now) : null
@@ -187,11 +213,25 @@ function editSpaceAt(canvas: Canvas, args: Record<string, unknown>, door: Door):
   door.epicsChanged(project.id)
   const top = 'create' in edit ? (done.path ?? edit.create.parent)[0] : ('rename' in edit ? edit.rename.path : 'move' in edit ? edit.move.path : edit.remove.path)[0]
   if (top) door.epicWritten?.(project.id, top)
-  const said = done.path ? spaceAt(done.tree, done.path) : null
+  const kehikkoSaid = given ? ` ${given.ok ? given.said : `Its kehikko could not be made (${given.why}); it uses the kehikko of the space above it until the person chooses one.`}` : ''
   return {
-    text: `${'remove' in edit ? `Removed ${edit.remove.path.join('/')}` : `Done: ${said ? `${spaceSaid(said)} (${done.path!.join('/')})` : done.path?.join('/')}`}. The spaces of ${project.name} now:\n${spacesText(done.tree)}`,
+    text: `${'remove' in edit ? `Removed ${edit.remove.path.join('/')}` : `Done: ${said ? `${spaceSaid(said)} (${done.path!.join('/')})` : done.path?.join('/')}`}.${kehikkoSaid} The spaces of ${project.name} now:\n${spacesText(done.tree)}`,
     failed: false,
   }
+}
+
+/** The creator's kehikko choice, its `from.project` turned from a folder, name or id into one of this host's projects, and checked. */
+function planIn(door: Door, project: number, raw: unknown): { ok: true; plan: KehikkoPlan } | { ok: false; why: string } {
+  let asked = raw
+  const from = raw && typeof raw === 'object' ? (raw as { from?: unknown }).from : undefined
+  if (from && typeof from === 'object' && (from as { project?: unknown }).project !== undefined && (from as { project?: unknown }).project !== null) {
+    const found = projectIn(door.db, (from as { project: unknown }).project)
+    if (!found.ok) return { ok: false, why: found.why }
+    if (found.project.missing) return { ok: false, why: missingSaid(found.project) }
+    asked = { ...(raw as object), from: { ...(from as object), project: found.project.id } }
+  }
+  const choice = kehikkoChoiceIn(asked)
+  return choice.ok ? kehikkoPlanOf(door.db, project, choice.choice) : choice
 }
 
 /**

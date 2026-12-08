@@ -19,7 +19,7 @@ describe('the tour’s steps', () => {
       ['project-bar', 'Your projects'],
       ['space-bar', 'Where you are'],
       ['sub-space-bar', 'Spaces inside spaces'],
-      ['kehikko-bar', 'Your kehikot'],
+      ['kehikko-bar', 'This space’s kehikko'],
       ['kehikko-skills', 'Kehikko settings'],
       ['pinned', 'Pinned places'],
       ['modules', 'Kehikko modules'],

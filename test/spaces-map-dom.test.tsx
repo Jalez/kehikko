@@ -38,8 +38,9 @@ function mapOf(unfold: readonly string[]): MapRead {
         name: 'Auth',
         state: 'working',
         why: '',
+        kehikko: 'Wide',
         children: [
-          { key: 'auth/login', path: ['auth', 'login'], name: 'Login', state: 'blocked', why: 'It waits for Session store.', watched: 2, children: [] },
+          { key: 'auth/login', path: ['auth', 'login'], name: 'Login', state: 'blocked', why: 'It waits for Session store.', watched: 2, kehikko: 'Forms', children: [] },
           { key: 'auth/store', path: ['auth', 'store'], name: 'Session store', state: 'working', why: 'A conversation here is at work.', children: [] },
           ...ghost,
         ],
@@ -168,6 +169,9 @@ if (!inChild) {
       expect($('[data-map-space="auth"] [data-map-counts]')!.textContent).toBe('1 working · 1 blocked · 0/2 done')
       expect(count('[data-map-space="auth"] [data-map-dots] span')).toBe(2)
       expect($('#spaces-map-title')!.textContent).toBe('Thesis: all spaces')
+      /* Each space's one kehikko, by name; none said where none is known. */
+      expect($('[data-map-space="auth"] [data-map-kehikko]')!.textContent).toBe('kehikko Wide')
+      expect($('[data-map-space="ci"] [data-map-kehikko]')).toBeNull()
       view.done()
     })
 
@@ -180,6 +184,7 @@ if (!inChild) {
       expect(view.asked.at(-1)).toEqual(['auth'])
       expect($('[data-map-fold="auth"]')!.getAttribute('aria-expanded')).toBe('true')
       expect($$('[data-map-node]').map((one) => one.getAttribute('data-map-node'))).toEqual(['auth/login', 'auth/store', 'auth/~kehikot.plans~docs'])
+      expect($('[data-map-node="auth/login"] [data-map-kehikko]')!.getAttribute('data-map-kehikko')).toBe('Forms')
       expect($('[data-map-space="ci"]')!.hasAttribute('data-map-folded')).toBe(true)
       click($('[data-map-fold="auth"]')!)
       await settle()

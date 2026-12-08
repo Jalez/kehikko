@@ -278,7 +278,7 @@ describe('the kehikko menu', () => {
   test('the open one is not a choice: pressing it does nothing and leaves the menu open', async () => {
     await drawKehikot()
     await openMenu('switch kehikko')
-    expect(block().getAttribute('aria-label')).toBe('Current kehikko: Wide')
+    expect(block().getAttribute('aria-label')).toBe('This space’s kehikko: Wide')
     expect(block().querySelector('[aria-current="true"]')!.textContent).toBe('Wide')
     for (const part of [block(), block().querySelector('[aria-current]')!]) {
       await press(part)
@@ -286,7 +286,7 @@ describe('the kehikko menu', () => {
       expect(focused().getAttribute('role')).not.toBe('menuitem')
     }
     expect(heard).toEqual([])
-    expect(menu()!.textContent).toContain('Other kehikot')
+    expect(menu()!.textContent).toContain('Use another kehikko here')
     expect(others().slice(0, 2).map((one) => one.textContent)).toEqual(['Alpha0', 'Narrow0'])
   })
 
@@ -351,7 +351,7 @@ describe('the kehikko menu', () => {
     await press(flat)
     await press(flat)
     expect(heard).toEqual([])
-    expect(document.querySelector('[data-no-others]')!.textContent).toBe('No other kehikot.')
+    expect(document.querySelector('[data-no-others]')!.textContent).toBe('No other kehikko to use here.')
     expect(document.querySelector('[data-sort-switch]')).toBeNull()
   })
 })

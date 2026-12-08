@@ -9,6 +9,7 @@ import { keep } from './kehikot.ts'
 import { projectById } from './projects.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { spaceEditIn, spaceTree, type SpaceEdit, type SpaceEdited } from './spaces.ts'
+import { giveSpaceKehikko, kehikkoChoiceIn, kehikkoPlanOf } from './newSpaceKehikko.ts'
 
 /**
  * One project's epics, its tree of spaces and the parts of an epic, and the marks on its refs:
@@ -42,6 +43,20 @@ export interface SpaceRouteDeps {
   spacesEdited(project: { id: number; path: string }, edit: SpaceEdit): SpaceEdited
 }
 
+/** A new space with its one kehikko, chosen by the person making it (`newSpaceKehikko.ts`): checked first, made after. */
+function createdWithKehikko(deps: SpaceRouteDeps, project: { id: number; path: string }, edit: Extract<SpaceEdit, { create: unknown }>, asked: unknown) {
+  const choice = kehikkoChoiceIn(asked)
+  const plan = choice.ok ? kehikkoPlanOf(deps.db, project.id, choice.choice) : choice
+  if (!plan.ok) return { outcome: 'declined', why: plan.why, path: null, tree: [] }
+  const done = deps.spacesEdited(project, edit)
+  if (done.outcome !== 'changed' || !done.path) return done
+  const given = giveSpaceKehikko(deps.db, project.id, done.path, edit.create.name, plan.plan)
+  /* Said again now that the space has its kehikko: the pages read each space's kehikko with the spaces. */
+  deps.wakes.epicsChanged(project.id)
+  if (!given.ok) return { ...done, kehikko: null, why: given.why }
+  return { ...done, kehikko: { id: given.canvas.id, key: given.canvas.key, name: given.canvas.name } }
+}
+
 export function spaceDesk(deps: SpaceRouteDeps): Desk {
   const { db, wakes, listEpics, epicWritten, partsEdited, spacesEdited } = deps
   return routes(SPACE_ROUTES, {
@@ -71,7 +86,8 @@ export function spaceDesk(deps: SpaceRouteDeps): Desk {
 
     /*
      * One edit of the project's spaces, from the space picker in the bar: `{ project, create | rename |
-     * move | remove }` (`spaceEditIn`). The one writer is `editSpaces`; the door's space tools come to
+     * move | remove }` (`spaceEditIn`); a create may carry `kehikko`, the new space's (`newSpaceKehikko.ts`),
+     * and is answered with the kehikko it got. The one writer is `editSpaces`; the door's space tools come to
      * the same function. A remove without `confirm` is answered `confirm` with what would go.
      */
     spaces: async (request) => {
@@ -81,7 +97,7 @@ export function spaceDesk(deps: SpaceRouteDeps): Desk {
       if (!project) return json({ error: 'There is no project with that id.' }, 404)
       const edit = spaceEditIn(body)
       if (!edit) return json({ error: 'One change at a time: create, rename, move or remove, each with its path.' }, 400)
-      return json(spacesEdited(project, edit))
+      return json('create' in edit ? createdWithKehikko(deps, project, edit, (body.create as Record<string, unknown>).kehikko) : spacesEdited(project, edit))
     },
 
     /*

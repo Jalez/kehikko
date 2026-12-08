@@ -17,6 +17,7 @@ import {
   NO_SPACES,
   isSpaceKey,
   placeSpaceKey,
+  kehikkoOfSpace,
   rememberedIn,
   spaceKehikkoOf,
   spaceKehikotFrom,
@@ -28,7 +29,7 @@ import { resetSpaceKehikot } from '../src/host/spaceKehikotStore.ts'
 import type { Canvas } from '../src/shared/canvases.ts'
 
 /*
- * Which kehikko the person last looked at in each space (`shared/spaceKehikot.ts`): the rules, the
+ * Which kehikko each space uses (`shared/spaceKehikot.ts`): the rules, the
  * host's store in `frame.sqlite` and how it follows the spaces' edits, its routes, and the plan of an
  * agent's jump that reads it.
  */
@@ -73,9 +74,12 @@ describe('the rules', () => {
     expect(rememberedIn(withRemembered(NO_SPACES, 2, 'auth', 'review'), 2, 'auth', CANVASES)).toBeNull()
   })
 
-  test('a space without its own memory does not take its parent’s', () => {
+  test('a space without its own row has none of its own, and uses the nearest space above it that has one', () => {
     const memory = withRemembered(NO_SPACES, 1, 'auth', 'review')
     expect(rememberedIn(memory, 1, 'auth/login', CANVASES)).toBeNull()
+    expect(kehikkoOfSpace(memory, 1, 'auth/login', CANVASES)?.id).toBe(2)
+    expect(kehikkoOfSpace(memory, 1, 'billing', CANVASES)).toBeNull()
+    expect(kehikkoOfSpace(withRemembered(memory, 1, NO_SPACE, 'main'), 1, 'billing', CANVASES)?.id).toBe(1)
   })
 
   test('writing what is already held is the same object; a write changes only that space', () => {
@@ -94,19 +98,23 @@ describe('the rules', () => {
     expect(spaceKehikotFrom({ '1': { auth: 'review', Bad: 'x', ok: 'no/slash' }, x: { auth: 'main' }, '2': 'no' })).toEqual({ '1': { auth: 'review' } })
   })
 
-  test('the person’s own move to a space opens its kehikko; staying in the space, or a space never looked at, keeps the one open', () => {
+  test('the person’s own move to a space opens its kehikko, or the nearest above it; staying in the space keeps the one open', () => {
     resetSpaceKehikot(withRemembered(withRemembered(NO_SPACES, 1, 'auth', 'review'), 1, NO_SPACE, 'main'))
     const subjects = { 1: { epic: null, parts: [], selection: [] } }
     expect(kehikkoForEdit(1, subjects, { space: { ids: ['auth'], picked: [] } }, CANVASES)?.id).toBe(2)
     expect(kehikkoForEdit(1, subjects, { epic: 'auth' }, CANVASES)?.id).toBe(2)
-    expect(kehikkoForEdit(1, subjects, { epic: 'billing' }, CANVASES)).toBeNull()
+    /* Billing has none of its own: the root's. */
+    expect(kehikkoForEdit(1, subjects, { epic: 'billing' }, CANVASES)?.id).toBe(1)
     const inAuth = { 1: { epic: 'auth', parts: [], selection: [] } }
     expect(kehikkoForEdit(1, inAuth, { scope: 'project' }, CANVASES)?.id).toBe(1)
     /* A pick of refs, or the same space again: no move, nothing opened. */
     expect(kehikkoForEdit(1, inAuth, { selection: ['gh#1'] }, CANVASES)).toBeNull()
     expect(kehikkoForEdit(1, inAuth, { epic: 'auth' }, CANVASES)).toBeNull()
-    /* A child of a remembered space, never looked at itself. */
-    expect(kehikkoForEdit(1, inAuth, { parts: ['login'] }, CANVASES)).toBeNull()
+    /* A child with none of its own: its parent's. */
+    expect(kehikkoForEdit(1, inAuth, { parts: ['login'] }, CANVASES)?.id).toBe(2)
+    /* Nothing anywhere: the kehikko stays. */
+    resetSpaceKehikot(NO_SPACES)
+    expect(kehikkoForEdit(1, subjects, { epic: 'billing' }, CANVASES)).toBeNull()
   })
 })
 
@@ -117,7 +125,7 @@ describe('the page’s wiring', () => {
     expect(app).toContain("onPickAll: () => toSpace({ scope: 'project' })")
     expect(app).toContain('onParts={(ids) => toSpace({ parts: ids })}')
     expect(app).toContain("(next: Subject) => toSpace(next.scope === 'project' ? { scope: 'project' } : { epic: next.epic })")
-    expect(app).toContain("useSpaceKehikot({ projectId, about, open, shown: calm.phase === 'shown' })")
+    expect(app).toContain("useSpaceKehikot({ projectId, about, open, shown: calm.phase === 'shown', canvasesRef })")
     expect(app).toMatch(/useProjectActions\(\{[\s\S]*?kehikkoFor,\n {2}\}\)/)
     expect(app).toContain('const { toSpace, kehikkoFor } = useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })')
     /* The kehikko first, then the space: one switch, the still copy made of what was on screen. */
@@ -169,7 +177,7 @@ describe('an agent’s jump that names no kehikko', () => {
     const listed = await mcp({ id: 1, method: 'tools/list' }, door, { name: 'kehikko', version: '0' })
     const tools = (listed.body as { result: { tools: { name: string; inputSchema: { properties: Record<string, { description: string }> } }[] } }).result.tools
     for (const name of ['jump', 'offer_jump']) {
-      expect(tools.find((one) => one.name === name)!.inputSchema.properties.kehikko!.description).toContain('the one the person last looked at there')
+      expect(tools.find((one) => one.name === name)!.inputSchema.properties.kehikko!.description).toContain('Left out: the space’s own kehikko.')
     }
     /* And no tool of the door writes it: none names it. */
     expect(JSON.stringify(tools)).not.toContain('space-kehikot')

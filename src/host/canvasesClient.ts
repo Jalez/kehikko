@@ -10,6 +10,7 @@ import { announceRestartChanged } from './restartQueue.ts'
 import { announceStepsChanged } from './jobSteps.ts'
 import { announceMessagesChanged } from './messagesClient.ts'
 import { announceMapChanged } from './mapClient.ts'
+import { loadSpaceKehikot } from './spaceKehikotStore.ts'
 import { registryIn, type RegistryView } from './registry.ts'
 import { REASON_MOST, type FrameFacts } from '../shared/frameReload.ts'
 import type { Told } from '../shared/jump.ts'
@@ -465,7 +466,11 @@ function heardSignals(wake: Wake, { looked, relisted }: CanvasWatchers): void {
 /** The news that names a project: its epics, its inbox (with its revision), its messages, its dispositions. */
 function heardCounts(wake: Wake, { wrote, inboxed, marked }: CanvasWatchers): void {
   const project = wake?.epics
-  if (whole(project)) wrote?.(project)
+  if (whole(project)) {
+    wrote?.(project)
+    /* A space made with its own kehikko (`newSpaceKehikko.ts`) is said with the spaces: its kehikko is read too. */
+    void loadSpaceKehikot()
+  }
   const inbox = wake?.inbox
   if (whole(inbox)) {
     const rev = wake!.rev

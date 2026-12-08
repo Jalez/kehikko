@@ -50,8 +50,14 @@ import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
  * Every rule is in `src/shared/spaces.ts` and `src/host/spaceRecency.ts`; this draws.
  */
 
+/**
+ * A new space's one kehikko, as the person chose it beside its name (`server/projects/newSpaceKehikko.ts`): one of
+ * the project's kehikot, a new one made from one of them, or (left out) a new empty kehikko named as the space.
+ */
+export type NewSpaceKehikko = { use: string } | { from: { kehikko: string } }
+
 export type SpaceEditAsked =
-  | { create: { parent: string[]; name: string } }
+  | { create: { parent: string[]; name: string; kehikko?: NewSpaceKehikko } }
   | { rename: { path: string[]; name: string } }
   | { remove: { path: string[]; confirm?: boolean } }
 
@@ -100,6 +106,77 @@ export interface SpacePickerProps {
    * beside its row. Null for a space with none. Absent: nothing is said.
    */
   kehikkoOf?: ((space: string) => string | null) | null
+  /** The project's kehikot, for a new space's kehikko: use one, or a new one made from one. Absent: always a new empty one. */
+  kehikot?: readonly { key: string; name: string }[]
+}
+
+/** The choice of a new space's kehikko, as the select holds it: '' for a new empty one, `use:<key>`, `from:<key>`. */
+export function newSpaceKehikkoOf(value: string): NewSpaceKehikko | undefined {
+  if (value.startsWith('use:')) return { use: value.slice(4) }
+  if (value.startsWith('from:')) return { from: { kehikko: value.slice(5) } }
+  return undefined
+}
+
+const NO_KEHIKOT: readonly { key: string; name: string }[] = []
+
+/** A new space asked for: its parent, its name, and its kehikko when one was chosen. */
+function createAsked(parent: string[], name: string, choice: string): SpaceEditAsked {
+  const kehikko = newSpaceKehikkoOf(choice)
+  return { create: { parent, name, ...(kehikko ? { kehikko } : {}) } }
+}
+
+/**
+ * Beside a new space's name: which kehikko it starts with — a new empty one (the default), one of the project's
+ * kehikot, or a new one made from one of them (`newSpaceKehikkoOf`).
+ */
+function NewSpaceKehikkoSelect({
+  value,
+  kehikot,
+  onChange,
+  onEnter,
+  onEscape,
+}: {
+  value: string
+  kehikot: readonly { key: string; name: string }[]
+  onChange(value: string): void
+  onEnter(): void
+  onEscape(): void
+}) {
+  const onKeyDown = (event: KeyboardEvent<HTMLSelectElement>) => {
+    event.stopPropagation()
+    if (event.key === 'Enter') onEnter()
+    if (event.key === 'Escape') onEscape()
+  }
+  return (
+    <select
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={onKeyDown}
+      aria-label="the new space's kehikko"
+      data-new-space-kehikko=""
+      className="border-input bg-background h-6 rounded-md border px-1 text-xs"
+    >
+      <option value="">its kehikko: a new empty one</option>
+      {kehikot.length ? (
+        <>
+          <optgroup label="use one of this project’s">
+            {kehikot.map((one) => (
+              <option key={`use:${one.key}`} value={`use:${one.key}`}>
+                {one.name}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="a new one made from">
+            {kehikot.map((one) => (
+              <option key={`from:${one.key}`} value={`from:${one.key}`}>
+                a copy of {one.name}
+              </option>
+            ))}
+          </optgroup>
+        </>
+      ) : null}
+    </select>
+  )
 }
 
 /** The words of the order switch: the space picker says what Recent means here. */
@@ -138,6 +215,7 @@ export function SpacePicker({
   onMap = null,
   finishing = null,
   kehikkoOf = null,
+  kehikot = NO_KEHIKOT,
 }: SpacePickerProps) {
   const projectId = project?.id ?? null
   const projectName = project?.name ?? ''
@@ -152,6 +230,8 @@ export function SpacePicker({
   /** A name being typed: under which parent (a new space) or for which space (a rename). */
   const [naming, setNaming] = useState<{ parent: string[] } | { path: string[] } | null>(null)
   const [name, setName] = useState('')
+  /* A new space's kehikko, beside its name: '' a new empty one (`newSpaceKehikkoOf`). */
+  const [kehikkoChoice, setKehikkoChoice] = useState('')
   const [arming, setArming] = useState<{ key: string; why: string } | null>(null)
   const [trouble, setTrouble] = useState('')
   const typed = useRef({ text: '', at: 0 })
@@ -263,6 +343,7 @@ export function SpacePicker({
       add: () => {
         setNaming({ parent: row.ids })
         setName('')
+        setKehikkoChoice('')
       },
     }
     if (!row.ids.length) return out
@@ -312,7 +393,7 @@ export function SpacePicker({
     if (!naming || !onEdit) return
     const said = name.trim()
     if (!said) return
-    const answer = await onEdit('parent' in naming ? { create: { parent: naming.parent, name: said } } : { rename: { path: naming.path, name: said } })
+    const answer = await onEdit('parent' in naming ? createAsked(naming.parent, said, kehikkoChoice) : { rename: { path: naming.path, name: said } })
     if (answer.outcome === 'changed' || answer.outcome === 'unchanged') {
       unname()
       setName('')
@@ -371,6 +452,11 @@ export function SpacePicker({
     />
   )
 
+  /* Which kehikko the new space starts with: one space has one kehikko, and its maker chooses it. */
+  const kehikkoSelect = (
+    <NewSpaceKehikkoSelect value={kehikkoChoice} kehikot={kehikot} onChange={setKehikkoChoice} onEnter={() => void submit()} onEscape={unname} />
+  )
+
   const drawRow = (row: LevelRow, index: number) => {
     const key = keyOf(row.ids)
     const head = !filtering && index === 0
@@ -411,7 +497,12 @@ export function SpacePicker({
         after={
           <>
             {armedWhy ? <p className="text-muted-foreground px-6 pb-1 text-[11px]">{armedWhy}</p> : null}
-            {adding ? <div className="py-0.5 pl-6">{nameBox(`A space in ${row.name}`, "the new space's name", true, 'h-6 text-xs')}</div> : null}
+            {adding ? (
+              <div className="flex flex-col gap-1 py-0.5 pl-6">
+                {nameBox(`A space in ${row.name}`, "the new space's name", true, 'h-6 text-xs')}
+                {kehikkoSelect}
+              </div>
+            ) : null}
           </>
         }
         /* The tour's "a space inside a space" points at the + of the first space in the list. */
