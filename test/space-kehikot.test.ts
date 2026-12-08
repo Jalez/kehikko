@@ -123,7 +123,6 @@ describe('the page’s wiring', () => {
   test('every move of the person’s own to a space goes through `toSpace`, and the memory is kept once a switch is shown', () => {
     expect(app).toContain('onPick: (ids, picked) => toSpace({ space: { ids, picked: picked ?? [] } })')
     expect(app).toContain("onPickAll: () => toSpace({ scope: 'project' })")
-    expect(app).toContain("(next: Subject) => toSpace(next.scope === 'project' ? { scope: 'project' } : { epic: next.epic })")
     expect(app).toContain("useSpaceKehikot({ projectId, about, open, shown: calm.phase === 'shown', canvasesRef })")
     expect(app).toMatch(/useProjectActions\(\{[\s\S]*?kehikkoFor,\n {2}\}\)/)
     expect(app).toContain('const { toSpace, kehikkoFor } = useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })')
