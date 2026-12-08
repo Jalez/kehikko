@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { LIMITS } from 'kehikot-module-protocol'
 
 import {
-  canvasesHolding,
   createCanvas,
   databaseFile,
   deleteCanvas,
@@ -431,7 +430,7 @@ describe('removing a canvas', () => {
     editCanvas(db, two.id, { placements: [{ i: 'a.one', x: 0, y: 0, w: 6, h: 10 }] })
 
     expect(deleteCanvas(db, one.id)).toBe('deleted')
-    expect(canvasesHolding(db, 'a.one')).toEqual([two.id])
+    expect(db.query<{ canvas: number }, [string]>('select canvas from placements where module = ?').all('a.one').map((row) => row.canvas)).toEqual([two.id])
   })
 
   test('the only canvas is refused, because this host with no canvas has no state to be in', () => {
@@ -457,18 +456,6 @@ describe('a first run has a canvas without anybody making one', () => {
   test('a database with canvases in it is left exactly as it is', () => {
     createCanvas(db, 'mine')
     expect(ensureCanvases(db).map((canvas) => canvas.name)).toEqual(['mine'])
-  })
-})
-
-describe('which canvases hold a module, which is why placements are rows', () => {
-  test('a module on two canvases is reported on both', () => {
-    const one = createCanvas(db, 'one')
-    const two = createCanvas(db, 'two')
-    editCanvas(db, one.id, { placements: [{ i: 'a.shared', x: 0, y: 0, w: 6, h: 10 }] })
-    editCanvas(db, two.id, { placements: [{ i: 'a.shared', x: 0, y: 0, w: 6, h: 10 }] })
-
-    expect(canvasesHolding(db, 'a.shared')).toEqual([one.id, two.id])
-    expect(canvasesHolding(db, 'a.elsewhere')).toEqual([])
   })
 })
 

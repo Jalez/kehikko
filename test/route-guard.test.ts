@@ -175,7 +175,7 @@ describe('the running server and where a request came from', () => {
     const made = await send('POST', '/host/canvases', { name: 'second', project }, fromProgram())
     expect(made.status).toBe(201)
     const second: number = made.body.canvas.id
-    expect((await send('POST', '/host/epics', { project, slug: 'one', title: 'One' }, fromProgram())).status).toBe(201)
+    expect((await send('POST', '/host/spaces', { project, create: { parent: [], name: 'One', id: 'one' } }, fromProgram())).body.outcome).toBe('changed')
 
     /**
      * One of each family. Where a route would run a program outside this host
@@ -190,10 +190,10 @@ describe('the running server and where a request came from', () => {
       { method: 'PATCH', path: '/host/projects', body: { id: project, shared: true } },
       { method: 'DELETE', path: '/host/projects', body: { id: project } },
       { method: 'PATCH', path: '/host/subject', body: { project, epic: 'one' } },
-      { method: 'POST', path: '/host/epics', body: { project, slug: 'two', title: 'Two' } },
-      { method: 'PATCH', path: '/host/epics', body: { project, slug: 'one', title: 'Renamed' } },
-      { method: 'DELETE', path: '/host/epics', body: { project, slug: 'one' } },
-      { method: 'POST', path: '/host/parts', body: { project, epic: 'one', add: { name: 'Unwanted' } } },
+      { method: 'POST', path: '/host/spaces', body: { project, create: { parent: [], name: 'Two' } } },
+      { method: 'POST', path: '/host/spaces', body: { project, rename: { path: ['one'], name: 'Renamed' } } },
+      { method: 'POST', path: '/host/spaces', body: { project, create: { parent: ['one'], name: 'Unwanted' } } },
+      { method: 'POST', path: '/host/spaces', body: { project, remove: { path: ['one'], confirm: true } } },
       { method: 'POST', path: '/host/tracker/refresh', body: { project: 999999 } },
       { method: 'POST', path: '/host/versions', body: { module: 'kehikot.nothing', kehikko, version: null } },
       { method: 'POST', path: '/host/call', body: { module: 'kehikot.nothing', method: 'state.set', params: {} } },
@@ -270,23 +270,32 @@ describe('the running server and where a request came from', () => {
     expect((await pressed('PATCH', '/host/projects', { id: added.body.project.id, shared: false })).status).toBe(409)
     expect((await pressed('DELETE', '/host/projects', { id: added.body.project.id })).status).toBe(200)
 
-    expect((await pressed('POST', '/host/epics', { project, slug: 'two', title: 'Two' })).status).toBe(201)
+    /* The page's one write of the spaces (`POST /host/spaces`): an epic is a top-level space and a part a space under it. */
+    expect((await pressed('POST', '/host/spaces', { project, create: { parent: [], name: 'Two', id: 'two' } })).body).toMatchObject({ outcome: 'changed', path: ['two'] })
     /* The storage overview answers the page, measured and read-only. */
     const measured = await pressed('POST', '/host/storage', {})
     expect(measured.status).toBe(200)
     expect(Array.isArray(measured.body.projects)).toBe(true)
     expect(Array.isArray(measured.body.machine.parts)).toBe(true)
-    expect((await pressed('PATCH', '/host/epics', { project, slug: 'two', title: 'Second' })).body.epic.title).toBe('Second')
+    expect((await pressed('POST', '/host/spaces', { project, rename: { path: ['two'], name: 'Second' } })).body.outcome).toBe('changed')
     expect((await pressed('PATCH', '/host/subject', { project, epic: 'two' })).body.subject.epic).toBe('two')
-    /* The picker's edit of an epic's parts: the protocol's result, and the row as it now reads. */
-    const part = await pressed('POST', '/host/parts', { project, epic: 'two', add: { name: 'A first part' } })
-    expect(part.body.result).toMatchObject({ outcome: 'changed', id: 'a-first-part', parts: [{ id: 'a-first-part', name: 'A first part' }] })
-    expect(part.body.epic.parts).toEqual([{ id: 'a-first-part', heading: 'A first part', refs: [], steps: 0 }])
-    expect((await pressed('POST', '/host/parts', { project, epic: 'two', remove: { id: 'nope' } })).body.result.outcome).toBe('no-such-part')
-    expect((await pressed('POST', '/host/parts', { project, epic: 'no-such-epic', add: { name: 'A' } })).body.result.outcome).toBe('declined')
-    expect((await pressed('POST', '/host/parts', { project, epic: 'two' })).status).toBe(400)
-    expect((await send('GET', `/host/epics?project=${project}`, undefined, {})).body.epics.find((e: { slug: string }) => e.slug === 'two').parts).toHaveLength(1)
-    expect((await pressed('DELETE', '/host/epics', { project, slug: 'two' })).body.deleted).toBe('two')
+    expect((await pressed('POST', '/host/spaces', { project, create: { parent: ['two'], name: 'A first part' } })).body).toMatchObject({ outcome: 'changed', path: ['two', 'a-first-part'] })
+    const listed = (await send('GET', `/host/epics?project=${project}`, undefined, {})).body
+    expect(listed.epics.find((e: { slug: string }) => e.slug === 'two')).toMatchObject({ title: 'Second', parts: [{ id: 'a-first-part', heading: 'A first part' }] })
+    /* The epic and parts writers that went around the one writer are gone: nothing answers there, and nothing is written. */
+    for (const [method, path, body] of [
+      ['POST', '/host/epics', { project, slug: 'three', title: 'Three' }],
+      ['PATCH', '/host/epics', { project, slug: 'two', title: 'Renamed around' }],
+      ['DELETE', '/host/epics', { project, slug: 'two' }],
+      ['POST', '/host/parts', { project, epic: 'two', add: { name: 'B' } }],
+      ['POST', '/host/parts', { project, epic: 'two', remove: { id: 'a-first-part' } }],
+    ] as const) {
+      expect((await pressed(method, path, body)).status, `${method} ${path}`).toBe(404)
+    }
+    expect((await send('GET', `/host/epics?project=${project}`, undefined, {})).body).toMatchObject({ epics: listed.epics, spaces: listed.spaces })
+    /* A remove is the restorable mark: under Deleted, never gone for good. */
+    expect((await pressed('POST', '/host/spaces', { project, remove: { path: ['two', 'a-first-part'], confirm: true } })).body.outcome).toBe('changed')
+    expect((await send('GET', `/host/spaces/deleted?project=${project}`, undefined, {})).body.deleted).toMatchObject([{ path: ['two', 'a-first-part'] }])
 
     expect((await pressed('POST', '/host/tracker/refresh', { project: 999999 })).status).toBe(404)
     expect((await pressed('POST', '/host/base-branch', { project, branch: null })).body.outcome).toBe('unchanged')
@@ -342,7 +351,8 @@ describe('the running server and where a request came from', () => {
 
     /* And what the page changed is what is there now. */
     const after = await send('GET', '/host/canvases', undefined, {})
-    expect(after.body.canvases.map((one: { name: string }) => one.name).sort()).toEqual(['renamed', 'third'])
+    /* Each space made through the one writer got its own kehikko, named as the space. */
+    expect(after.body.canvases.map((one: { name: string }) => one.name).sort()).toEqual(['A first part', 'One', 'Two', 'renamed', 'third'])
     expect(after.body.projects.map((one: { id: number }) => one.id)).toEqual([project])
     expect(readFileSync(at('claude.json'), 'utf8')).toBe(JSON.parse(before).agent)
   }, 60000)

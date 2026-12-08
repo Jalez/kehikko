@@ -157,7 +157,7 @@ describe('PAGE_ONLY and the route tables say the same', () => {
     expect([...PAGE_ONLY].sort()).toEqual(
       [
         '/host/notices/act', '/host/notices/reply', '/host/notices/use', '/host/notices/write', '/host/agent-reload', '/host/arranging', '/host/base-branch', '/host/connections', '/host/development', '/host/headers',
-        '/host/inbox/act', '/host/inbox/adopt', '/host/inbox/adoption', '/host/inbox/afters', '/host/inbox/answer', '/host/inbox/clearing/undo',
+        '/host/inbox/act', '/host/inbox/afters', '/host/inbox/answer', '/host/inbox/clearing/undo',
         '/host/inbox/migrate', '/host/inbox/notice', '/host/inbox/report', '/host/inbox/retrack',
         '/host/inbox/undo', '/host/inbox/untrack', '/host/inbox/untracked', '/host/inbox/use', '/host/kehikko-settings',
         '/host/kehikko-skills', '/host/kehikot/copy', '/host/layouts', '/host/log', '/host/logs/open', '/host/map/link', '/host/map/setting',
@@ -165,15 +165,15 @@ describe('PAGE_ONLY and the route tables say the same', () => {
         '/host/mine/check', '/host/mine/install', '/host/mine/remove', '/host/module-addresses/check', '/host/module-settings',
         '/host/module-settings/file', '/host/module-settings/list', '/host/module-settings/set', '/host/onboarding', '/host/orchestrator/resume', '/host/orchestrator/settings', '/host/orchestrator/switch', '/host/orchestrator/stop', '/host/orchestrator/take-back', '/host/pinned-places',
         '/host/pressed', '/host/projects/followed', '/host/projects/locate', '/host/restart-anyway', '/host/restart-module',
-        '/host/restart/now', '/host/restart/queue', '/host/service-calls/offer', '/host/service-calls/start', '/host/settings', '/host/skills', '/host/sounds', '/host/space-kehikot', '/host/instance-view', '/host/spaces/checkout', '/host/spaces/edit', '/host/spaces/finish', '/host/spaces/purge', '/host/spaces/reopen', '/host/spaces/restore',
-        '/host/sounds/remove', '/host/sounds/rename', '/host/startup', '/host/steps/cancel', '/host/stop-module',
+        '/host/restart/now', '/host/restart/queue', '/host/service-calls/offer', '/host/service-calls/start', '/host/settings', '/host/skills', '/host/space-kehikot', '/host/instance-view', '/host/spaces/checkout', '/host/spaces/edit', '/host/spaces/finish', '/host/spaces/purge', '/host/spaces/reopen', '/host/spaces/restore',
+        '/host/startup', '/host/steps/cancel', '/host/stop-module',
         '/host/storage', '/host/tracker/refresh', '/host/trackers', '/host/uninstall', '/host/unused-folders',
         '/host/updates/cancel', '/host/updates/step-back', '/host/visits', '/host/whats-new', '/host/whats-new/mentions',
       ].sort(),
     )
     expect([...PAGE_ONLY].sort()).toEqual([...new Set([...pageOnlyPaths(...Object.values(TABLES)), ...ADOPT_ROUTES])].sort())
     /* Answered to programs too, as before. */
-    for (const path of ['/host/updates', '/host/restart', '/host/canvases', '/host/projects', '/host/subject', '/host/epics', '/host/spaces', '/host/parts', '/host/modules', '/host/versions', '/host/start', '/host/call', '/host/tools', '/host/agent', '/host/hello', '/host/health', '/host/quiet', '/host/open', '/host/watch', '/mcp', '/host/inbox', '/host/messages', '/host/mine', '/host/server-ask']) expect(PAGE_ONLY).not.toContain(path)
+    for (const path of ['/host/updates', '/host/restart', '/host/canvases', '/host/projects', '/host/subject', '/host/epics', '/host/spaces', '/host/modules', '/host/versions', '/host/start', '/host/call', '/host/tools', '/host/agent', '/host/hello', '/host/health', '/host/quiet', '/host/open', '/host/watch', '/mcp', '/host/inbox', '/host/messages', '/host/mine', '/host/server-ask']) expect(PAGE_ONLY).not.toContain(path)
   })
 
   test('guard.ts spells no path: the list is gone', () => {
@@ -196,7 +196,7 @@ describe('PAGE_ONLY and the route tables say the same', () => {
 
   test('the desks that match by hand match on their tables: no path is spelled outside the table', () => {
     const dir = join(import.meta.dir, '..', 'server')
-    for (const file of ['modules/anyway.ts', 'modules/restartModule.ts', 'modules/stopModule.ts', 'page/headers.ts', 'page/arranging.ts', 'inbox/inboxRoutes.ts', 'messages/messageRoutes.ts', 'modules/myModules.ts', 'agents/skills.ts', 'settings/agentSettings.ts', 'projects/pickerOrder.ts', 'settings/chime.ts']) {
+    for (const file of ['modules/anyway.ts', 'modules/restartModule.ts', 'modules/stopModule.ts', 'page/headers.ts', 'page/arranging.ts', 'inbox/inboxRoutes.ts', 'messages/messageRoutes.ts', 'modules/myModules.ts', 'agents/skills.ts', 'settings/agentSettings.ts', 'projects/pickerOrder.ts']) {
       const source = readFileSync(join(dir, file), 'utf8')
       const table = source.match(/^export const \w+ = \{\n(?:  .*\n)*?\} as const satisfies RouteTable/m)?.[0] ?? ''
       expect(table.length, file).toBeGreaterThan(0)

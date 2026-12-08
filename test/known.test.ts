@@ -156,17 +156,6 @@ describe('where a module’s door was', () => {
   })
 })
 
-describe('a module installed from a repository, never awake', () => {
-  test('is named by the lists, not by its id', async () => {
-    const { namedByLists } = await import('../server/projects/known.ts')
-    const mine = [{ id: 'kehikot.antigravity', name: 'Antigravity', summary: 'A terminal.', tags: ['agents'] }]
-    const official = [{ id: 'kehikot.codex', name: 'Codex' }]
-    expect(namedByLists('kehikot.antigravity', [official, mine])).toEqual({ name: 'Antigravity', summary: 'A terminal.', tags: ['agents'] })
-    expect(namedByLists('kehikot.codex', [official, mine])?.name).toBe('Codex')
-    expect(namedByLists('kehikot.unlisted', [official, mine])).toBeNull()
-  })
-})
-
 describe('a module that is not answering', () => {
   const stale = { name: 'Codex', summary: 'old', tags: ['old'], icon: 'lucide:bot' }
   const listed = { name: 'Codex', summary: 'new', tags: ['agents'], icon: 'brand:openai' }
