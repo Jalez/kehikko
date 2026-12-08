@@ -163,9 +163,11 @@ function questionOf(text: string | null, row: { module: string; origin: string }
 function answeredOf(text: string | null): { answered?: EntryAnswer } {
   const value = parseJson<unknown>(text, null)
   if (typeof value !== 'object' || value === null) return {}
-  const { entered, at, text: said, by } = value as Record<string, unknown>
+  const { entered, at, text: said, by, space } = value as Record<string, unknown>
+  /* `orchestrator`: an answer the chosen orchestrator of protocol 2.122.0 gave, read as a space's. */
+  const bySpace = by === 'space' || by === 'orchestrator'
   return typeof entered === 'number' && typeof at === 'number' && typeof said === 'string' && said
-    ? { answered: { entered, at, text: said, ...(by === 'orchestrator' ? { by } : {}) } }
+    ? { answered: { entered, at, text: said, ...(bySpace ? { by: 'space' as const, ...(typeof space === 'string' && space ? { space: space.slice(0, LIMITS.TITLE) } : {}) } : {}) } }
     : {}
 }
 
@@ -880,19 +882,19 @@ export class Inbox {
   }
 
   /**
-   * The project orchestrator answered an open entry's question meant for the person (host slice H3), which the person
-   * let it (`answersForMe`): its answer went to the asking conversation as the orchestrator's own message. Held against
+   * A parent space's conversation answered an open entry's question its sub-space meant for the person (protocol
+   * 2.128.0), which the person let it (`answersForMe`): its answer went to the asking conversation as its own message. Held against
    * the `entered` the question was relayed at — a question asked again since is not marked — and recorded in the
    * entry's timeline as an act, as the person's answer is. Only a module's question, never the host's own, and never
    * one answered already. Null when there is nothing open to mark.
    */
-  answerByOrchestrator(project: number, module: string, id: string, entered: number, text: string): { rev: number; entry: Entry } | null {
+  answerBySpace(project: number, module: string, id: string, entered: number, text: string, space: string): { rev: number; entry: Entry } | null {
     const run = this.db.transaction(() => {
       const was = this.entry(project, module, id)
       if (!was || !isOpen(was) || was.state !== 'attention' || !was.question || was.entered !== entered || isAnswered(was) || isHostEntry(was)) return null
       const at = this.clock()
       const said = text.slice(0, LIMITS.MESSAGE_BODY)
-      const entry: Entry = { ...was, answered: { entered: was.entered, at, text: said, by: 'orchestrator' } }
+      const entry: Entry = { ...was, answered: { entered: was.entered, at, text: said, by: 'space', space: space.slice(0, LIMITS.TITLE) } }
       this.#write(project, entry)
       this.db
         .query("insert into inbox_moves (project, module, id, state, at, label, act) values (?, ?, ?, ?, ?, ?, 'answered')")

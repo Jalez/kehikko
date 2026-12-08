@@ -228,11 +228,14 @@ export function mapText(map: MapRead, only: string | null, projectName: string):
   const all = eachNode(map.nodes)
   const byKey = new Map(all.map((node) => [node.key, node]))
   const keep = (node: MapNode) => (only === 'needs-me' ? node.state === 'you' : only === 'blocked' ? node.state === 'blocked' : only === 'not-done' ? node.state !== 'done' : true)
-  const lines: string[] = [`The Spaces Map of ${projectName}${map.unfolded.length ? ` (worked out in full: ${map.unfolded.join(', ')})` : ''}:`]
+  const lines: string[] = [
+    `The Spaces Map of ${projectName}${map.unfolded.length ? ` (worked out in full: ${map.unfolded.join(', ')})` : ''}:`,
+    `${projectName} itself is the root space: the parent of the top-level spaces. Each space’s parent is the space it is under; a conversation reports to its parent space’s conversation, or works with the person directly when that has none live.`,
+  ]
   if (!map.links.ok) lines.push(map.links.why)
   const walk = (nodes: readonly MapNode[], depth: number) => {
     for (const node of nodes) {
-      if (keep(node)) lines.push(`${'  '.repeat(depth)}- ${node.name} (${node.ghost ? `a step of a plan, ${node.step?.id}` : node.key}): ${SPACE_STATE_WORDS[node.state]} — ${node.why}${node.orchestrating ? ` Its own orchestrating is on (${node.orchestrating === 'orchestrator' ? 'the orchestrator turned it on' : 'the person’s'}): Kehikot starts its plan’s ready steps.` : ''}`)
+      if (keep(node)) lines.push(`${'  '.repeat(depth)}- ${node.name} (${node.ghost ? `a step of a plan, ${node.step?.id}` : node.key}): ${SPACE_STATE_WORDS[node.state]} — ${node.why}${node.parent === 'off' ? ' Its sub-spaces work with the person directly: the person switched off its running of them.' : node.parent === 'stopped' ? ' The person stopped its running of its sub-spaces.' : ''}`)
       walk(node.children, depth + 1)
     }
   }
@@ -259,7 +262,7 @@ async function readMapAt(door: Door, canvas: Canvas, args: Record<string, unknow
   const unfold = args.unfold === true ? tree.map((one) => one.id) : asked.length ? asked : placedSpace?.length ? [placedSpace[0]!] : []
   const only = typeof args.only === 'string' ? args.only : null
   const nameOf = await namesOf(door)
-  const map = await readMap({ db: door.db, project, entries: door.inbox?.open(project.id) ?? [], turns: door.stepTurns ? (root, epic) => door.stepTurns!.status(root, epic) : undefined, nameOf, ...(door.orchestration?.orchestratingOf ? { orchestrating: (id: number) => door.orchestration!.orchestratingOf!(id) } : {}) }, unfold)
+  const map = await readMap({ db: door.db, project, entries: door.inbox?.open(project.id) ?? [], turns: door.stepTurns ? (root, epic) => door.stepTurns!.status(root, epic) : undefined, nameOf, ...(door.orchestration?.marks ? { parents: () => door.orchestration!.marks!(project) } : {}) }, unfold)
   return { text: mapText(map, only, project.name), failed: false }
 }
 

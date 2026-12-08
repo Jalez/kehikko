@@ -9,10 +9,10 @@ import { fetchAdoption, fetchAfters, forgetAdoptions, onAdoptionsForgotten, post
 import { adoptWithStep } from '@/shared/adoption.ts'
 import { adoptingAll, type Adopting_ } from './Adopting.tsx'
 import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
-import { ORCHESTRATOR_INBOX_MODULE } from '@/shared/orchestrator.ts'
+import { PARENT_INBOX_MODULE } from '@/shared/orchestrator.ts'
 
 /** The host's lists whose lines are about Settings, not a place: pressed, they open Settings. */
-const ABOUT_SETTINGS: ReadonlySet<string> = new Set([SETTINGS_INBOX_MODULE, ORCHESTRATOR_INBOX_MODULE])
+const ABOUT_SETTINGS: ReadonlySet<string> = new Set([SETTINGS_INBOX_MODULE, PARENT_INBOX_MODULE])
 import { onMac, openSettings } from '@/host/openSettings.ts'
 import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'

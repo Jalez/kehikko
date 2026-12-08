@@ -45,7 +45,7 @@ import { ArrangeMark } from './canvas/ArrangeMark.tsx'
 import { usePinnedPlaces } from './canvas/usePinnedPlaces.ts'
 import { useSpacesMap } from './canvas/useSpacesMap.tsx'
 import { StepDock } from './canvas/StepPage.tsx'
-import { useOrchestratorBar } from './canvas/OrchestratorLine.tsx'
+import { useParentsBar } from './canvas/ParentsLine.tsx'
 import type { MapPanelInputs } from './canvas/SessionPanel.tsx'
 import { useDraftBeneath } from './app/useDraftConversations.tsx'
 import { postWent } from './host/inboxClient.ts'
@@ -2234,8 +2234,8 @@ export function App() {
    */
   /* The Spaces Map (protocol 2.121.0): the bar's button, M, the picker's map icons, and the map. `useSpacesMap.tsx`. */
   const spacesMap = useSpacesMap(project)
-  /* The project orchestrator's line in the bar, its log and Stop (protocol 2.122.0). `OrchestratorLine.tsx`. */
-  const orchestratorBar = useOrchestratorBar(project)
+  /* Parent spaces' line in the bar, their logs and Stop (protocol 2.128.0). `ParentsLine.tsx`. */
+  const orchestratorBar = useParentsBar(project)
   /* Inbox Go to it on a module's question opens the Map on its node, framing that session, when it can (`goTo`). */
   const mapGoRef = useRef<((entry: Entry, inProject: number) => boolean) | null>(null)
   mapGoRef.current = mapGoFor(projectId, spacesMap.goTo)

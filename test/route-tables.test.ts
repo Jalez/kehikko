@@ -164,7 +164,7 @@ describe('PAGE_ONLY and the route tables say the same', () => {
         '/host/kehikko-skills', '/host/kehikot/copy', '/host/layouts', '/host/log', '/host/logs/open', '/host/map/link', '/host/map/setting',
         '/host/messages/clear', '/host/messages/mute', '/host/messages/say', '/host/mine/add', '/host/mine/adopt',
         '/host/mine/check', '/host/mine/install', '/host/mine/remove', '/host/module-addresses/check', '/host/module-settings',
-        '/host/module-settings/file', '/host/module-settings/list', '/host/module-settings/set', '/host/onboarding', '/host/orchestrator/bind', '/host/orchestrator/resume', '/host/orchestrator/settings', '/host/orchestrator/space', '/host/orchestrator/stop', '/host/orchestrator/take-back', '/host/pinned-places',
+        '/host/module-settings/file', '/host/module-settings/list', '/host/module-settings/set', '/host/onboarding', '/host/orchestrator/resume', '/host/orchestrator/settings', '/host/orchestrator/switch', '/host/orchestrator/stop', '/host/orchestrator/take-back', '/host/pinned-places',
         '/host/pressed', '/host/projects/followed', '/host/projects/locate', '/host/restart-anyway', '/host/restart-module',
         '/host/restart/now', '/host/restart/queue', '/host/service-calls/offer', '/host/service-calls/start', '/host/settings', '/host/skills', '/host/sounds', '/host/space-kehikot', '/host/spaces/checkout', '/host/spaces/finish', '/host/spaces/reopen',
         '/host/sounds/remove', '/host/sounds/rename', '/host/startup', '/host/steps/cancel', '/host/stop-module',

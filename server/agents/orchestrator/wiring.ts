@@ -1,6 +1,6 @@
 import { LIMITS, linkKey, runStateOf, type ActivityItem, type AgentMessage, type StepRef, type StepsStatusResult } from 'kehikot-module-protocol'
 
-import { isLive, type Entry } from '../../../src/shared/inbox.ts'
+import type { Entry } from '../../../src/shared/inbox.ts'
 import { eachNode } from '../../../src/shared/map.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
@@ -15,12 +15,12 @@ import type { QuestionWaits } from '../../../src/shared/orchestrator.ts'
 import type { Orchestration } from './orchestration.ts'
 import { OrchestratorQuestions } from './questions.ts'
 import { SpaceConcerns } from './spaces.ts'
-import type { OrchestratorStore } from './store.ts'
+import type { ParentStore } from './store.ts'
 import { OrchestratorWatcher, type RunLook, type SpacesLook, type ThreadNews, type WatchedLink } from './watch.ts'
 import type { Database } from 'bun:sqlite'
 
 /**
- * The orchestrator's watcher and every space's notes, made from what the host process holds (host slice H2), so
+ * The parents' watcher and every space's notes, made from what the host process holds (protocol 2.128.0), so
  * `server.ts` hands over its parts and wires the triggers, and nothing of the rule lives there. Everything read here
  * is what the host has already: `steps.status`'s cache, the Inbox's open entries, the tracker reading through it,
  * the links file, the messages record.
@@ -28,7 +28,7 @@ import type { Database } from 'bun:sqlite'
 
 export interface WatchWiring {
   db: Database
-  store: OrchestratorStore
+  store: ParentStore
   starts: AgentStarts
   orchestration: Orchestration
   /** `steps.status` (`StepStatus.status`), with its cache. */
@@ -50,15 +50,15 @@ export interface WatchWiring {
   log(line: string): void
   /** The place tokens issued in a project, newest first (`tokensOf`): where a conversation's own token is looked for. */
   tokens?(project: Project): readonly { token: string; module: string }[]
-  /** Mark an entry's question answered by the orchestrator (`Inbox.answerByOrchestrator`); false when it no longer asks it. */
-  answered?(project: number, module: string, id: string, entered: number, text: string): boolean
+  /** Mark an entry's question answered by a parent space's conversation (`Inbox.answerBySpace`); false when it no longer asks it. */
+  answered?(project: number, module: string, id: string, entered: number, text: string, space: string): boolean
 }
 
 /**
  * What a conversation waits for the person for, asked of its own module now (`facts.waits`, protocol 2.117.0): its
  * place token is found among the project's by resolving each of its module's until one names it (kept once found),
  * then its facts are asked. Null when it cannot be found or asked, or says it waits for nothing: unknown never hands a
- * question over (`questionForOrchestrator`).
+ * question over (`questionForParent`).
  */
 export function waitsAsker(w: Pick<WatchWiring, 'tokens' | 'resolve' | 'facts'>): (project: Project, module: string, session: string) => Promise<QuestionWaits> {
   const known = new Map<string, string>()
@@ -108,7 +108,7 @@ export function threadNewsOf(all: readonly AgentMessage[], self: { module: strin
 
 /**
  * What one session sent replying to one message, oldest first: who to, the body, and whether it was the person's own
- * (a message the person typed through a page is never a session's, so never the orchestrator's answer).
+ * (a message the person typed through a page is never a session's, so never a parent's answer).
  */
 export function repliesOf(all: readonly AgentMessage[], self: { module: string; session: string }, to: number): { id: number; body: string; to: { module: string; session: string } | null; person: boolean }[] {
   return all
@@ -131,7 +131,7 @@ export function stepRunLook(row: StartRow, status: StepsStatusResult | null | un
   }
 }
 
-/** What each run of its tree is doing now: a step's from `steps.status`'s cache, any other's from its module's facts. */
+/** What each run of a parent's tree is doing now: a step's from `steps.status`'s cache, any other's from its module's facts. */
 async function runsOf(w: WatchWiring, project: Project, rows: readonly StartRow[]): Promise<Map<number, RunLook>> {
   const out = new Map<number, RunLook>()
   const epics = [...new Set(rows.flatMap((row) => (row.step ? [row.step.epic] : [])))]
@@ -184,14 +184,14 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     say: w.say,
   })
 
-  /* Questions meant for the person, while the person lets it answer them (host slice H3). */
+  /* Questions its sub-spaces meant for the person, while the person lets a parent answer them. */
   const questions = new OrchestratorQuestions(
     {
       entries: w.entries,
       waits: waitsAsker(w),
       held: (project, module, session) => w.orchestration.withheld(project, module, session),
       replies: (project, self, to) => repliesOf(w.messages(project), self, to),
-      answered: (project, module, id, entered, text) => w.answered?.(project, module, id, entered, text) ?? false,
+      answered: (project, module, id, entered, text, space) => w.answered?.(project, module, id, entered, text, space) ?? false,
     },
     w.store,
     w.say,
@@ -205,6 +205,8 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     orchestration: w.orchestration,
     projectById: w.projectById,
     tree: spaceTree,
+    entries: w.entries,
+    nameOf: w.nameOf,
     runs: (project, rows) => runsOf(w, project, rows),
     spaces: spacesOf,
     step: async (project, step) => {
@@ -214,22 +216,18 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     },
     links,
     threadNews: (project, self, after, since) => threadNewsOf(w.messages(project), self, after, since),
-    reports: (project, space, since) =>
+    reports: (project, space, since, exact) =>
       w
         .messages(project)
-        .filter((one) => one.kind === 'report' && one.from.session !== null && Date.parse(one.at) >= since && within(senderSpace(one) ?? [], space))
-        .map((one) => one.id),
+        .filter((one) => {
+          if (one.kind !== 'report' || one.from.session === null || one.from.person || Date.parse(one.at) < since) return false
+          const from = senderSpace(one)
+          return from !== null && (exact ? from.length === space.length && within(from, space) : within(from, space))
+        })
+        .map((one) => ({ id: one.id, from: one.from.name, session: one.from.session!.slice(0, LIMITS.SHOW_ID) })),
     say: w.say,
     moduleUp: w.moduleUp,
     wakeModule: w.wakeModule,
-    present: async (project, module, session) => {
-      if (!w.moduleUp(module)) return null
-      if (w.entries(project.id).some((one) => isLive(one) && one.module === module && one.session?.slice(0, LIMITS.SHOW_ID) === session)) return true
-      const token = w.store.tokenOf(project.id)
-      if (!token) return null
-      const { here } = await w.resolve(token).catch(() => ({ here: null }))
-      return Boolean(here && here.module === module && here.conversation && sessionIdOf(here.conversation, token) === session)
-    },
     inbox: w.inbox,
     rule: w.rule,
     changed: w.changed,

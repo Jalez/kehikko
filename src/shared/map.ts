@@ -27,10 +27,13 @@ export interface MapNode {
   ghost?: true
   /** The plan step it is, when it is one. */
   step?: { module: string; id: string }
-  /** How many open watches of the project orchestrator's name it (host slice H2): the eye icon. Absent: none. */
+  /** How many open watches of a parent space's conversation name it: the eye icon. Absent: none. */
   watched?: number
-  /** Its own orchestrating is on (host E): it starts its plan's ready steps by itself; who turned it on. Absent: off. */
-  orchestrating?: 'person' | 'orchestrator'
+  /**
+   * A space that is the parent of its sub-spaces (protocol 2.128.0; a top-level space, or one with sub-spaces): whether
+   * it runs them (`on`), the person switched that off (`off`), or stopped it (`stopped`). Absent: not a parent.
+   */
+  parent?: ParentMark
   children: MapNode[]
 }
 
@@ -55,12 +58,19 @@ export interface MapEdge {
 /** What a stacked line's icon says, as its tooltip and spoken name. */
 export const STACKED_SAID = 'Stacked: the later may start on the earlier’s unmerged branch once its run finished its turn; never rebased by Kehikot.'
 
-/** What a node's eye says: the project orchestrator watches it (`watch`), with how many watches. */
-export const watchedSaid = (n: number): string => `The project orchestrator watches this (${n} open watch${n === 1 ? '' : 'es'}); remove one in its log.`
+/** What a node's eye says: its parent space's conversation watches it (`watch`), with how many watches. */
+export const watchedSaid = (n: number): string => `Its parent space’s conversation watches this (${n} open watch${n === 1 ? '' : 'es'}); remove one in that space’s log.`
 
-/** What a node's mark says when its own orchestrating is on (host E). */
-export const orchestratingSaid = (by: 'person' | 'orchestrator'): string =>
-  `Starts its own steps: each step of its plan that is ready is started by Kehikot${by === 'orchestrator' ? ' (turned on by the orchestrator)' : ''}. Switch it in Settings › Project.`
+/** Whether a parent space runs its sub-spaces, as the Map marks it. */
+export type ParentMark = 'on' | 'off' | 'stopped'
+
+/** What a parent space's switch on the Map says, and what pressing it does. */
+export const parentSaid = (mark: ParentMark, name: string): { label: string; title: string } =>
+  mark === 'off'
+    ? { label: 'Sub-spaces: with you', title: `${name}’s sub-spaces work with you directly; its conversation does not run them. Press to let it run them.` }
+    : mark === 'stopped'
+      ? { label: 'Sub-spaces: stopped', title: `You stopped ${name}’s running of its sub-spaces. Resume it from the bar’s line. Press to switch its running off.` }
+      : { label: 'Sub-spaces: run by it', title: `${name}’s conversation runs its sub-spaces: they report to it and it works them through with you. Press to have them work with you directly.` }
 
 /** What `GET /host/map` answers. */
 export interface MapRead {

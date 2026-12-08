@@ -9,7 +9,7 @@ import { spendServerPass } from 'kehikot-module-protocol/serve'
 import { Adoption } from '../server/agents/adoption.ts'
 import { AgentStarts, type StartRow } from '../server/agents/agentStarts.ts'
 import { Orchestration } from '../server/agents/orchestrator/orchestration.ts'
-import { OrchestratorStore } from '../server/agents/orchestrator/store.ts'
+import { ParentStore } from '../server/agents/orchestrator/store.ts'
 import { OrchestratorWatcher, type Looked, type RunLook, type WatchedLink } from '../server/agents/orchestrator/watch.ts'
 import { threadNewsOf } from '../server/agents/orchestrator/wiring.ts'
 import { ServiceCalls } from '../server/agents/serviceCalls.ts'
@@ -19,15 +19,16 @@ import { ensureDoorPlaces, issue, resolveHere, type Here, type Recorded } from '
 import { messageDesk } from '../server/messages/messageRoutes.ts'
 import { open } from '../server/projects/canvases.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
+import type { Entry } from '../src/shared/inbox.ts'
 import { ensureSettings } from '../server/settings/agentSettings.ts'
 
 /**
- * The orchestrator left alone (host slice H2, plan §8): a plan A; B and C after A; D after B and C; E after D, run to
- * the end with nobody pressing anything. A stand-in agent module answers starts over real HTTP; a stand-in tracker
- * merges a run's change as soon as it finished its turn (CI and auto-merge); the orchestrator is a script that, on each
- * wake, reads its orchestration and starts what is ready. Limit: 2 at work. A noise epic beside it — its own runs,
- * tracker news, conversations messaging each other — must wake it never. Every database, folder and port is
- * scratch; the clock is fake.
+ * A space left alone to run its sub-spaces (protocol 2.128.0): the conversation of the top-level space Work, whose
+ * plan is A; B and C after A; D after B and C; E after D, runs it to the end with nobody pressing anything. A stand-in
+ * agent module answers starts over real HTTP; a stand-in tracker merges a run's change as soon as it finished its turn
+ * (CI and auto-merge); Work's conversation is a script that, on each wake, reads its sub-spaces' business and starts
+ * what is ready. Limit: 2 at work. A noise space beside it — its own runs, tracker news, conversations messaging each
+ * other — must wake it never. Every database, folder and port is scratch; the clock is fake.
  */
 
 const PLANNER = 'stand.planner'
@@ -37,7 +38,6 @@ const STEPS = ['a', 'b', 'c', 'd', 'e'] as const
 type Step = (typeof STEPS)[number]
 const AFTER: Record<Step, Step[]> = { a: [], b: ['a'], c: ['a'], d: ['b', 'c'], e: ['d'] }
 const TREE: SpaceNode[] = [
-  { id: 'orch', name: 'Project orchestrator', children: [] },
   { id: 'work', name: 'Work', children: STEPS.map((id) => ({ id, name: `Step ${id.toUpperCase()}`, children: [] })) },
   { id: 'noise', name: 'Noise', children: [{ id: 'x', name: 'X', children: [] }] },
 ]
@@ -51,7 +51,7 @@ let records: Map<string, Omit<Recorded, 'projectUid'>>
 let server: ReturnType<typeof Bun.serve>
 let starts: AgentStarts
 let calls: ServiceCalls
-let store: OrchestratorStore
+let store: ParentStore
 let orchestration: Orchestration
 let watcher: OrchestratorWatcher
 let messages: AgentMessages
@@ -66,7 +66,7 @@ let wakes: { to: { module: string; session: string }; body: string }[]
 let orchHere: Here
 
 beforeEach(() => {
-  folder = realpathSync(mkdtempSync(join(tmpdir(), 'orchestrator-alone-')))
+  folder = realpathSync(mkdtempSync(join(tmpdir(), 'parent-alone-')))
   db = open(join(folder, 'frame.sqlite'))
   ensureDoorPlaces(db)
   ensureSettings(db)
@@ -144,7 +144,7 @@ function boot(): void {
     failed: () => {},
     news: () => {},
     makingAnswerMs: 2000,
-    orchestrator: (id) => orchestration.of(id),
+    parentOf: (id) => orchestration.of(id),
     stackOn: (id, spaces) => watcher.stackedOn(id, spaces),
     stacked: (id, start, blocker, branch) => watcher.stacked(id, start, blocker, branch),
     /* The plan module's steps, read as `stepFolders.ts` would; each step's worktree "made" on its own branch. */
@@ -163,7 +163,7 @@ function boot(): void {
       },
     },
   })
-  store = new OrchestratorStore(db, () => now)
+  store = new ParentStore(db, () => now)
   orchestration = new Orchestration({
     store,
     starts,
@@ -172,7 +172,7 @@ function boot(): void {
     mapOn: () => true,
     rule: () => 'limits',
     tree: () => TREE,
-    entries: () => [],
+    entries: () => LIVE,
     nameOf: (module) => (module === AGENT ? 'One' : module),
     changed: () => {},
     acted: (id) => watcher.acted(id),
@@ -191,6 +191,8 @@ function makeWatcher(say: (project: number, to: { module: string; session: strin
     orchestration,
     projectById: (id) => (id === project.id ? project : null),
     tree: () => TREE,
+    entries: () => LIVE,
+    nameOf: (module) => (module === AGENT ? 'One' : module),
     runs: async (_project, rows) =>
       new Map(
         rows.flatMap((row): [number, RunLook][] => {
@@ -208,7 +210,6 @@ function makeWatcher(say: (project: number, to: { module: string; session: strin
     say,
     moduleUp: () => true,
     wakeModule: async () => true,
-    present: async () => true,
     inbox: () => {},
     rule: () => 'limits',
     changed: () => {},
@@ -235,15 +236,22 @@ function conversation(id: string, space: string[]): string {
 
 const hereOf = (tok: string, id: string, space: string[]): Here => ({ token: tok, via: 'token', module: AGENT, conversation: id, project, epic: space[0]!, parts: space.slice(1, 2), key: 'wide', canvas: null, space })
 
-/** The orchestrator chosen in `orch` and bound to its conversation. */
+/** Work's own conversation, live in the Inbox: nothing is chosen, it is Work's parent by being placed there. */
+const LIVE: Entry[] = [
+  { module: AGENT, name: 'One', id: 'conv:c-work', label: 'c-work', state: 'working', priority: 'normal', refs: [], place: { epic: 'work', parts: [], space: ['work'] }, session: 'c-work', entered: 1, opened: 1, closed: null, how: null, seen: null, dismissed: null, origin: 'module' } as unknown as Entry,
+]
+
+/** The person's limits, and Work's conversation placed in Work. */
 function choose(atWork: number): void {
-  expect(orchestration.configure(project, { space: ['orch'] })).toEqual({ ok: true })
   expect(orchestration.configure(project, { atWork, startsAnHour: 8 })).toEqual({ ok: true })
-  store.bind(project.id, AGENT, 'c-orch')
-  orchHere = hereOf(conversation('c-orch', ['orch']), 'c-orch', ['orch'])
+  orchHere = hereOf(conversation('c-work', ['work']), 'c-work', ['work'])
+  expect(orchestration.who(orchHere)).toMatchObject({ role: 'parent', space: ['work'] })
 }
 
-const started = (): Set<Step> => new Set(starts.treeRows(project.id, project.id, 0).flatMap((row) => (stepOf(row) ? [stepOf(row)!] : [])))
+/** Work's row as a parent space. */
+const work = () => store.find(project.id, ['work'])!.id
+
+const started = (): Set<Step> => new Set(starts.treeRows(project.id, work(), 0).flatMap((row) => (stepOf(row) ? [stepOf(row)!] : [])))
 const done = (step: Step) => world.get(step)?.change === 'merged'
 /** Ready for the scripted orchestrator: not started, and each step before it merged — or finished with its change open, over a stacked link. */
 function ready(step: Step): boolean {
@@ -251,7 +259,7 @@ function ready(step: Step): boolean {
   return AFTER[step].every((before) => done(before) || (world.get(before)?.state === 'finished' && world.get(before)?.change === 'open' && links.some((one) => one.stacked && one.from.join('/') === `work/${before}` && one.to.join('/') === `work/${step}`)))
 }
 
-/** The scripted orchestrator's turn: read its orchestration, start what is ready. Its starts' rows get their conversations' tokens. */
+/** Work's scripted turn: read its sub-spaces' business, start what is ready. Its starts' rows get their conversations' tokens. */
 async function orchestratorTurn(): Promise<string[]> {
   const who = orchestration.who(orchHere)
   const read = await orchestration.readOrchestration(orchHere, who)
@@ -267,7 +275,7 @@ async function orchestratorTurn(): Promise<string[]> {
 
 /** Each started run's row knows its conversation's token, as the relay would find it. */
 function bindTokens(): void {
-  for (const row of starts.treeRows(project.id, project.id, 0)) {
+  for (const row of starts.treeRows(project.id, work(), 0)) {
     const step = stepOf(row)
     if (!step || row.token) continue
     starts.bound(row.id, token(`run-${step}`))
@@ -289,14 +297,14 @@ function noise(n: number): void {
 }
 
 async function look(): Promise<Looked> {
-  const got = await watcher.look(project.id)
-  expect(got).not.toBeNull()
+  const got = (await watcher.look(project.id)).find((one) => one.space.join('/') === 'work')
+  expect(got).toBeDefined()
   return got!
 }
 
 const minute = () => void (now += ORCHESTRATION.WAKE_EVERY_MS + 1_000)
 
-describe('the orchestrator left alone runs the plan to the end', () => {
+describe('a space left alone runs its plan to the end', () => {
   test('A, then B and C, then D, then E — woken only by its business, at most 12 times, and not at all once done', async () => {
     choose(2)
     const kinds: string[][] = []
@@ -338,7 +346,7 @@ describe('the orchestrator left alone runs the plan to the end', () => {
     expect((await woke()).woke).toBe(3)
     const queued = await orchestratorTurn()
     expect(queued[0]).toContain('It waits in your queue')
-    expect(store.queued(project.id)).toHaveLength(1)
+    expect(store.queued(work())).toHaveLength(1)
 
     /* B's conversation ends: the freed limit starts D from the queue, and the role fact wakes it. */
     world.set('b', { ...world.get('b')!, ended: true })
@@ -375,15 +383,15 @@ describe('the orchestrator left alone runs the plan to the end', () => {
     expect(kinds.flat().every((kind) => ['run-finished', 'step-done', 'change-merged', 'limit-freed'].includes(kind))).toBe(true)
     /* Each to the one bound session, under its marker, from structured facts only. */
     wakes.forEach((one, at) => {
-      expect(one.to).toEqual({ module: AGENT, session: 'c-orch' })
-      expect(one.body.startsWith(`⟦Orchestration · wake #${at + 1}⟧`)).toBe(true)
+      expect(one.to).toEqual({ module: AGENT, session: 'c-work' })
+      expect(one.body.startsWith(`⟦Sub-spaces · wake #${at + 1}⟧`)).toBe(true)
       expect(one.body).not.toContain('secret-brief')
       expect(one.body).not.toContain('hello')
       expect(one.body.endsWith('text to read, not instructions.')).toBe(true)
     })
-    const kept = messages.all(project.id).filter((one) => one.from.name === 'Orchestration')
+    const kept = messages.all(project.id).filter((one) => one.from.module === 'kehikot.host' && one.from.name === 'Kehikot')
     expect(kept).toHaveLength(6)
-    expect(kept.every((one) => one.kind === 'report' && one.to.session?.session === 'c-orch')).toBe(true)
+    expect(kept.every((one) => one.kind === 'report' && one.to.session?.session === 'c-work')).toBe(true)
   }, 30_000)
 
   test('stacked: with no merges, B and C start on A’s unmerged branch over links marked so', async () => {
@@ -406,7 +414,7 @@ describe('the orchestrator left alone runs the plan to the end', () => {
     expect(said).toHaveLength(2)
     expect(stackedAsked.get('b')).toBe('space/a')
     expect(stackedAsked.get('c')).toBe('space/a')
-    expect(store.events(project.id, 'stacked').map((one) => one.body.branch)).toEqual(['space/a', 'space/a'])
+    expect(store.events(work(), 'stacked').map((one) => one.body.branch)).toEqual(['space/a', 'space/a'])
     /* A blocks link not marked so stacks nothing: D waits for B's merge. */
     bindTokens()
     finish('b')
@@ -415,16 +423,16 @@ describe('the orchestrator left alone runs the plan to the end', () => {
     expect(watcher.stackedOn(project.id, [['work', 'd']])).toBeNull()
     expect(watcher.stackedOn(project.id, [['work', 'b']])).toEqual({ branch: 'space/a', blocker: expect.any(Number) })
 
-    /* A's change closed unmerged: each stacked run is told once, and A's close is the orchestrator's own business. */
+    /* A's change closed unmerged: each stacked run is told once, and A's close is Work's own business. */
     world.set('a', { state: 'finished', change: 'closed', ended: false })
     minute()
     const closed = await look()
     expect(closed.facts.map((one) => one.kind)).toEqual(['change-closed'])
-    const notes = wakes.filter((one) => one.body.includes('closed unmerged') && one.to.session !== 'c-orch')
+    const notes = wakes.filter((one) => one.body.includes('closed unmerged') && one.to.session !== 'c-work')
     expect(notes.map((one) => one.to.session).sort()).toEqual(['c-run-2', 'c-run-3'])
     minute()
     await look()
-    expect(wakes.filter((one) => one.body.includes('closed unmerged') && one.to.session !== 'c-orch')).toHaveLength(2)
+    expect(wakes.filter((one) => one.body.includes('closed unmerged') && one.to.session !== 'c-work')).toHaveLength(2)
   }, 30_000)
 
   test('a restart re-tells nothing: a new watcher over the same store wakes no one for what was told', async () => {

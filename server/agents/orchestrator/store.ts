@@ -1,53 +1,68 @@
 import type { Database } from 'bun:sqlite'
 import { ORCHESTRATION, type WatchAbout, type WatchWhen } from 'kehikot-module-protocol'
 
-import { ORCHESTRATOR_DEFAULTS, type OrchestratorLogAct, type OrchestratorSettings } from '../../../src/shared/orchestrator.ts'
+import { PARENT_DEFAULTS, type ParentLogAct, type ParentSettings } from '../../../src/shared/orchestrator.ts'
 
 /**
- * The project orchestrator's tables in `frame.sqlite` (protocol 2.122.0). Machine-level, like `agent_starts` and
- * `space_orchestration`: which space and conversation run a project is this computer's business, and a file in the
- * project would let a teammate's pull start agents. A host from before this ignores the tables.
+ * The tables of parent spaces in `frame.sqlite` (protocol 2.128.0: the parent space runs its sub-spaces).
+ * Machine-level, like `agent_starts`: which conversations run which spaces is this computer's business, and a file
+ * in the project would let a teammate's pull start agents. Nothing is chosen: a row of `space_parents` is made the
+ * first time a space's conversation acts as a parent, is woken as one, or the person flips its switch.
  *
- *  - `orchestrators`: one row per project — the space the person chose, the conversation bound to it (or the start
- *    made to have one), whether it is on, the person's limits, depth and answering switch, and when it was stopped.
- *  - `orchestrator_log`: every act of its the person may want to see, with what puts it back (`undo_json`).
- *  - `orchestrator_watches`: what it subscribed to by an explicit act (`watch`): fired once, then ended.
- *  - `orchestrator_seen`: the keys of events it has been told of, so a restart re-tells nothing (the watcher's).
- *  - `orchestrator_events`: its queue — starts that wait for a limit, at most `ORCHESTRATION.QUEUED`.
- *  - `space_orchestration`: a space's own orchestrating, on or off, and who set it. The sweep that acts on it is
- *    `sweep.ts` (host E).
+ *  - `space_parents`: one row per parent space — the person's switch (`off`), their Stop (`stopped_at`), and the
+ *    conversation last seen acting there with its place token (what a queued start is started as after a restart).
+ *  - `parent_limits`: the person's limits, ONE set per project, applying to every parent's subtree.
+ *  - `parent_log`: every act of a parent's the person may want to see, with what puts it back (`undo_json`).
+ *  - `parent_watches`: what a parent subscribed to by an explicit act (`watch`): fired once, then ended.
+ *  - `parent_seen`: the keys of events a parent has been told of, so a restart re-tells nothing.
+ *  - `parent_events`: a parent's queue (starts that wait for a limit) and the facts kept for the watcher.
+ *  - `parent_wakes`: its wakes, their number and when.
+ *  - `space_notes_seen`: the project-wide notes every space is told (`spaces.ts`), each once.
+ *
+ * MIGRATION (quiet, on open): the chosen orchestrator of protocol 2.122.0 (`orchestrators` and its `orchestrator_*`
+ * tables, and `space_orchestration`) is dropped; its four numbers are carried into `parent_limits`. Nothing in the
+ * project, and nothing of the person's tree, is touched. Old `agent_starts.tree` rows are left alone and never read.
  */
 
-export function ensureOrchestrators(db: Database): void {
+const OLD_TABLES = ['orchestrator_log', 'orchestrator_watches', 'orchestrator_seen', 'orchestrator_events', 'orchestrator_wakes', 'space_orchestration', 'orchestrators'] as const
+
+const exists = (db: Database, table: string): boolean => db.query<{ one: number }, [string]>("select 1 as one from sqlite_master where type = 'table' and name = ?").get(table) !== null
+
+export function ensureParents(db: Database): void {
   db.exec(`
-    -- The orchestrator of each project (orchestrator/store.ts).
-    create table if not exists orchestrators (
+    create table if not exists space_parents (
+      id         integer primary key autoincrement,
+      project    integer not null references projects(id) on delete cascade,
+      space      text    not null,
+      off        integer not null default 0,
+      stopped_at integer,
+      module     text,
+      session    text,
+      token      text,
+      at         integer not null,
+      unique (project, space)
+    );
+    create table if not exists parent_limits (
       project        integer primary key references projects(id) on delete cascade,
-      space          text    not null,
-      module         text,
-      session        text,
-      start          integer,
-      "on"           integer not null default 1,
       running        integer not null,
       hour           integer not null,
       depth          integer not null,
       answers_for_me integer not null default 0,
-      stopped_at     integer,
       at             integer not null
     );
-    create table if not exists orchestrator_log (
+    create table if not exists parent_log (
       id         integer primary key autoincrement,
-      project    integer not null references projects(id) on delete cascade,
+      parent     integer not null references space_parents(id) on delete cascade,
       act        text    not null,
       target     text    not null,
       undo_json  text,
       at         integer not null,
       taken_back integer
     );
-    create index if not exists orchestrator_log_project on orchestrator_log (project, id);
-    create table if not exists orchestrator_watches (
+    create index if not exists parent_log_parent on parent_log (parent, id);
+    create table if not exists parent_watches (
       id        text    primary key,
-      project   integer not null references projects(id) on delete cascade,
+      parent    integer not null references space_parents(id) on delete cascade,
       about     text    not null,
       condition text    not null,
       why       text    not null,
@@ -57,62 +72,69 @@ export function ensureOrchestrators(db: Database): void {
       log       integer,
       at        integer not null
     );
-    create index if not exists orchestrator_watches_project on orchestrator_watches (project);
-    create table if not exists orchestrator_seen (
+    create index if not exists parent_watches_parent on parent_watches (parent);
+    create table if not exists parent_seen (
+      parent integer not null references space_parents(id) on delete cascade,
+      key    text    not null,
+      at     integer not null,
+      primary key (parent, key)
+    );
+    create table if not exists parent_events (
+      id     integer primary key autoincrement,
+      parent integer not null references space_parents(id) on delete cascade,
+      kind   text    not null,
+      body   text    not null,
+      at     integer not null
+    );
+    create index if not exists parent_events_parent on parent_events (parent, id);
+    create table if not exists parent_wakes (
+      parent integer not null references space_parents(id) on delete cascade,
+      n      integer not null,
+      at     integer not null,
+      heart  integer not null default 0,
+      primary key (parent, n)
+    );
+    create table if not exists space_notes_seen (
       project integer not null references projects(id) on delete cascade,
       key     text    not null,
       at      integer not null,
       primary key (project, key)
     );
-    create table if not exists orchestrator_events (
-      id      integer primary key autoincrement,
-      project integer not null references projects(id) on delete cascade,
-      kind    text    not null,
-      body    text    not null,
-      at      integer not null
-    );
-    create index if not exists orchestrator_events_project on orchestrator_events (project, id);
-    -- Its wakes (host slice H2, watch.ts): their number, when, and whether an act came after.
-    create table if not exists orchestrator_wakes (
-      project integer not null references projects(id) on delete cascade,
-      n       integer not null,
-      at      integer not null,
-      heart   integer not null default 0,
-      primary key (project, n)
-    );
-    -- A space's own orchestrating (machine-level: a pull never starts agents).
-    create table if not exists space_orchestration (
-      project integer not null references projects(id) on delete cascade,
-      space   text    not null,
-      "on"    integer not null,
-      by      text    not null,
-      at      integer not null,
-      primary key (project, space)
-    );
   `)
-  /* The bound conversation's last place token (host slice H2): its queue is drained as it after a restart. */
-  const columns = db.query<{ name: string }, []>('pragma table_info(orchestrators)').all()
-  if (!columns.some((one) => one.name === 'token')) db.exec('alter table orchestrators add column token text')
+  migrateOrchestrator(db)
 }
 
-export interface OrchestratorRow {
+/** The chosen orchestrator of protocol 2.122.0, dropped quietly: its numbers carried over, every table of it gone. */
+export function migrateOrchestrator(db: Database): void {
+  if (!OLD_TABLES.some((table) => exists(db, table))) return
+  db.transaction(() => {
+    if (exists(db, 'orchestrators')) {
+      db.exec(`insert or ignore into parent_limits (project, running, hour, depth, answers_for_me, at)
+               select project, running, hour, depth, answers_for_me, at from orchestrators where project in (select id from projects)`)
+    }
+    for (const table of OLD_TABLES) db.exec(`drop table if exists ${table}`)
+  })()
+}
+
+export interface ParentRow {
+  id: number
   project: number
   space: string[]
-  /** The conversation bound, by the module that runs it and its session id there (`sessionIdOf`). */
+  /** The person switched this space's running of its sub-spaces off. */
+  off: boolean
+  /** When the person pressed Stop; null when they did not, or pressed Resume. */
+  stoppedAt: number | null
+  /** The conversation last seen acting here as the parent, by its module and session id, and its place token. */
   module: string | null
   session: string | null
-  /** The `agent_starts` row of a start made to have one, until its conversation is bound. */
-  start: number | null
-  on: boolean
-  settings: OrchestratorSettings
-  stoppedAt: number | null
+  token: string | null
   at: number
 }
 
 export interface LogRow {
   id: number
-  project: number
-  act: OrchestratorLogAct
+  parent: number
+  act: ParentLogAct
   target: string
   undo: Record<string, unknown> | null
   at: number
@@ -121,7 +143,7 @@ export interface LogRow {
 
 export interface WatchRow {
   id: string
-  project: number
+  parent: number
   about: WatchAbout
   when: WatchWhen
   why: string
@@ -141,17 +163,14 @@ export interface QueuedStart {
 }
 
 interface Raw {
+  id: number
   project: number
   space: string
+  off: number
+  stopped_at: number | null
   module: string | null
   session: string | null
-  start: number | null
-  on: number
-  running: number
-  hour: number
-  depth: number
-  answers_for_me: number
-  stopped_at: number | null
+  token: string | null
   at: number
 }
 
@@ -164,154 +183,162 @@ const json = <T>(text: string | null): T | null => {
   }
 }
 
-const readRow = (row: Raw): OrchestratorRow => ({
+const readRow = (row: Raw): ParentRow => ({
+  id: row.id,
   project: row.project,
   space: row.space.split('/').filter(Boolean),
+  off: row.off === 1,
+  stoppedAt: row.stopped_at,
   module: row.module,
   session: row.session,
-  start: row.start,
-  on: row.on === 1,
-  settings: { atWork: row.running, startsAnHour: row.hour, depth: row.depth, answersForMe: row.answers_for_me === 1 },
-  stoppedAt: row.stopped_at,
+  token: row.token,
   at: row.at,
 })
 
-/** How many log lines a project keeps; the oldest go first. */
+/** How many log lines a parent keeps; the oldest go first. */
 const LOG_KEPT = 500
 
-export class OrchestratorStore {
+export class ParentStore {
   constructor(
     readonly db: Database,
     private readonly clock: () => number = Date.now,
   ) {
-    ensureOrchestrators(db)
+    ensureParents(db)
   }
 
   now(): number {
     return this.clock()
   }
 
-  /* ---- the choice ---- */
+  /* ---- parents ---- */
 
-  get(project: number): OrchestratorRow | null {
-    const row = this.db.query<Raw, [number]>('select * from orchestrators where project = ?').get(project)
+  get(id: number): ParentRow | null {
+    const row = this.db.query<Raw, [number]>('select * from space_parents where id = ?').get(id)
     return row ? readRow(row) : null
   }
 
-  all(): OrchestratorRow[] {
-    return this.db.query<Raw, []>('select * from orchestrators').all().map(readRow)
+  /** The row of a space, or null when it was never made. */
+  find(project: number, space: readonly string[]): ParentRow | null {
+    const row = this.db.query<Raw, [number, string]>('select * from space_parents where project = ? and space = ?').get(project, space.join('/'))
+    return row ? readRow(row) : null
   }
 
-  /** The person chose a space: the row made, or its space changed (and its binding forgotten when the space changed). */
-  choose(project: number, space: readonly string[]): OrchestratorRow {
-    const had = this.get(project)
-    const path = space.join('/')
-    if (!had) {
-      const d = ORCHESTRATOR_DEFAULTS
-      this.db
-        .query('insert into orchestrators (project, space, "on", running, hour, depth, answers_for_me, at) values (?, ?, 1, ?, ?, ?, ?, ?)')
-        .run(project, path, d.atWork, d.startsAnHour, d.depth, d.answersForMe ? 1 : 0, this.clock())
-    } else if (had.space.join('/') !== path) {
-      this.db.query('update orchestrators set space = ?, module = null, session = null, start = null, at = ? where project = ?').run(path, this.clock(), project)
-    }
-    return this.get(project)!
+  /** The row of a space, made when it was not. */
+  of(project: number, space: readonly string[]): ParentRow {
+    this.db.query('insert or ignore into space_parents (project, space, at) values (?, ?, ?)').run(project, space.join('/'), this.clock())
+    return this.find(project, space)!
   }
 
-  /** The person took the choice back: nothing of it is left but its log. */
-  forget(project: number): void {
-    this.db.query('delete from orchestrators where project = ?').run(project)
+  /** Every row of a project, or of every project. */
+  all(project?: number): ParentRow[] {
+    const rows = project === undefined ? this.db.query<Raw, []>('select * from space_parents').all() : this.db.query<Raw, [number]>('select * from space_parents where project = ?').all(project)
+    return rows.map(readRow)
   }
 
-  settings(project: number, change: Partial<OrchestratorSettings>): void {
-    const had = this.get(project)
-    if (!had) return
-    const next = { ...had.settings, ...change }
-    this.db.query('update orchestrators set running = ?, hour = ?, depth = ?, answers_for_me = ? where project = ?').run(next.atWork, next.startsAnHour, next.depth, next.answersForMe ? 1 : 0, project)
+  /** The person's switch: off, a parent is an ordinary conversation. */
+  setOff(project: number, space: readonly string[], off: boolean): ParentRow {
+    const row = this.of(project, space)
+    this.db.query('update space_parents set off = ? where id = ?').run(off ? 1 : 0, row.id)
+    return this.get(row.id)!
   }
 
-  bind(project: number, module: string, session: string): void {
-    this.db.query('update orchestrators set module = ?, session = ?, start = null where project = ?').run(module, session, project)
+  /** The conversation acting here, as its door calls came. */
+  seen(id: number, module: string, session: string, token: string): void {
+    this.db.query('update space_parents set module = ?, session = ?, token = ? where id = ? and (module is not ? or session is not ? or token is not ?)').run(module, session, token, id, module, session, token)
   }
 
-  /** A start was made to have a conversation to bind. */
-  starting(project: number, start: number): void {
-    this.db.query('update orchestrators set module = null, session = null, start = ? where project = ?').run(start, project)
+  stop(id: number): void {
+    this.db.query('update space_parents set stopped_at = ? where id = ?').run(this.clock(), id)
   }
 
-  stop(project: number): void {
-    this.db.query('update orchestrators set "on" = 0, stopped_at = ? where project = ?').run(this.clock(), project)
+  resume(id: number): void {
+    this.db.query('update space_parents set stopped_at = null where id = ?').run(id)
   }
 
-  resume(project: number): void {
-    this.db.query('update orchestrators set "on" = 1, stopped_at = null where project = ?').run(project)
+  /* ---- the person's limits, one set per project ---- */
+
+  settings(project: number): ParentSettings {
+    const row = this.db.query<{ running: number; hour: number; depth: number; answers_for_me: number }, [number]>('select * from parent_limits where project = ?').get(project)
+    return row ? { atWork: row.running, startsAnHour: row.hour, depth: row.depth, answersForMe: row.answers_for_me === 1 } : { ...PARENT_DEFAULTS }
+  }
+
+  setSettings(project: number, change: Partial<ParentSettings>): void {
+    const next = { ...this.settings(project), ...change }
+    this.db
+      .query(
+        'insert into parent_limits (project, running, hour, depth, answers_for_me, at) values (?, ?, ?, ?, ?, ?) on conflict (project) do update set running = excluded.running, hour = excluded.hour, depth = excluded.depth, answers_for_me = excluded.answers_for_me, at = excluded.at',
+      )
+      .run(project, next.atWork, next.startsAnHour, next.depth, next.answersForMe ? 1 : 0, this.clock())
   }
 
   /* ---- the log ---- */
 
-  log(project: number, act: OrchestratorLogAct, target: string, undo: Record<string, unknown> | null): number {
-    const { lastInsertRowid } = this.db
-      .query('insert into orchestrator_log (project, act, target, undo_json, at) values (?, ?, ?, ?, ?)')
-      .run(project, act, target, undo ? JSON.stringify(undo) : null, this.clock())
-    this.db.query('delete from orchestrator_log where project = ? and id <= (select max(id) from orchestrator_log where project = ?) - ?').run(project, project, LOG_KEPT)
+  log(parent: number, act: ParentLogAct, target: string, undo: Record<string, unknown> | null): number {
+    const { lastInsertRowid } = this.db.query('insert into parent_log (parent, act, target, undo_json, at) values (?, ?, ?, ?, ?)').run(parent, act, target, undo ? JSON.stringify(undo) : null, this.clock())
+    this.db.query('delete from parent_log where parent = ? and id <= (select max(id) from parent_log where parent = ?) - ?').run(parent, parent, LOG_KEPT)
     return Number(lastInsertRowid)
   }
 
-  logged(project: number, limit = 50): LogRow[] {
-    return this.db
-      .query<{ id: number; project: number; act: string; target: string; undo_json: string | null; at: number; taken_back: number | null }, [number, number]>(
-        'select * from orchestrator_log where project = ? order by id desc limit ?',
-      )
-      .all(project, limit)
-      .map((row) => ({ id: row.id, project: row.project, act: row.act as OrchestratorLogAct, target: row.target, undo: json<Record<string, unknown>>(row.undo_json), at: row.at, takenBack: row.taken_back }))
+  /** A log line's words and what puts it back, once a queued start came to something. */
+  relog(id: number, target: string, undo: Record<string, unknown> | null): void {
+    this.db.query('update parent_log set target = ?, undo_json = ? where id = ?').run(target, undo ? JSON.stringify(undo) : null, id)
   }
 
-  logLine(project: number, id: number): LogRow | null {
-    return this.logged(project, LOG_KEPT).find((one) => one.id === id) ?? null
+  logged(parent: number, limit = 50): LogRow[] {
+    return this.db
+      .query<{ id: number; parent: number; act: string; target: string; undo_json: string | null; at: number; taken_back: number | null }, [number, number]>('select * from parent_log where parent = ? order by id desc limit ?')
+      .all(parent, limit)
+      .map((row) => ({ id: row.id, parent: row.parent, act: row.act as ParentLogAct, target: row.target, undo: json<Record<string, unknown>>(row.undo_json), at: row.at, takenBack: row.taken_back }))
+  }
+
+  logLine(parent: number, id: number): LogRow | null {
+    return this.logged(parent, LOG_KEPT).find((one) => one.id === id) ?? null
   }
 
   takenBack(id: number): void {
-    this.db.query('update orchestrator_log set taken_back = ? where id = ? and taken_back is null').run(this.clock(), id)
+    this.db.query('update parent_log set taken_back = ? where id = ? and taken_back is null').run(this.clock(), id)
   }
 
   /* ---- watches ---- */
 
-  watches(project: number): WatchRow[] {
+  watches(parent: number): WatchRow[] {
     return this.db
-      .query<{ id: string; project: number; about: string; condition: string; why: string; until: string; fired: number; ended: number | null; log: number | null; at: number }, [number]>(
-        'select * from orchestrator_watches where project = ? order by at',
-      )
-      .all(project)
-      .map((row) => ({ id: row.id, project: row.project, about: json<WatchAbout>(row.about)!, when: row.condition as WatchWhen, why: row.why, until: row.until, fired: row.fired === 1, ended: row.ended, log: row.log, at: row.at }))
+      .query<{ id: string; parent: number; about: string; condition: string; why: string; until: string; fired: number; ended: number | null; log: number | null; at: number }, [number]>('select * from parent_watches where parent = ? order by at')
+      .all(parent)
+      .map((row) => ({ id: row.id, parent: row.parent, about: json<WatchAbout>(row.about)!, when: row.condition as WatchWhen, why: row.why, until: row.until, fired: row.fired === 1, ended: row.ended, log: row.log, at: row.at }))
       .filter((row) => row.about !== null)
   }
 
   /** The watches that are open now: not fired, not ended, not past their end. */
-  openWatches(project: number): WatchRow[] {
+  openWatches(parent: number): WatchRow[] {
     const now = this.clock()
-    return this.watches(project).filter((one) => !one.fired && one.ended === null && Date.parse(one.until) > now)
+    return this.watches(parent).filter((one) => !one.fired && one.ended === null && Date.parse(one.until) > now)
   }
 
-  watch(project: number, id: string, about: WatchAbout, when: WatchWhen, why: string, until: string, log: number): void {
-    this.db
-      .query('insert into orchestrator_watches (id, project, about, condition, why, until, log, at) values (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, project, JSON.stringify(about), when, why, until, log, this.clock())
+  watch(parent: number, id: string, about: WatchAbout, when: WatchWhen, why: string, until: string, log: number): void {
+    this.db.query('insert into parent_watches (id, parent, about, condition, why, until, log, at) values (?, ?, ?, ?, ?, ?, ?, ?)').run(id, parent, JSON.stringify(about), when, why, until, log, this.clock())
   }
 
   /** A watch ended: removed by it, taken back, or every one at Stop. True when one was open. */
-  endWatch(project: number, id: string): boolean {
-    return this.db.query('update orchestrator_watches set ended = ? where project = ? and id = ? and ended is null').run(this.clock(), project, id).changes > 0
+  endWatch(parent: number, id: string): boolean {
+    return this.db.query('update parent_watches set ended = ? where parent = ? and id = ? and ended is null').run(this.clock(), parent, id).changes > 0
   }
 
-  endWatches(project: number): number {
-    return this.db.query('update orchestrator_watches set ended = ? where project = ? and ended is null').run(this.clock(), project).changes
+  endWatches(parent: number): number {
+    return this.db.query('update parent_watches set ended = ? where parent = ? and ended is null').run(this.clock(), parent).changes
+  }
+
+  /** A watch fired: it ends. */
+  fired(parent: number, id: string): void {
+    this.db.query('update parent_watches set fired = 1, ended = ? where parent = ? and id = ? and ended is null').run(this.clock(), parent, id)
   }
 
   /* ---- the queue ---- */
 
-  queued(project: number): { id: number; start: QueuedStart; at: number; log: number | null }[] {
+  queued(parent: number): { id: number; start: QueuedStart; at: number; log: number | null }[] {
     return this.db
-      .query<{ id: number; body: string; at: number }, [number]>("select id, body, at from orchestrator_events where project = ? and kind = 'queued' order by id")
-      .all(project)
+      .query<{ id: number; body: string; at: number }, [number]>("select id, body, at from parent_events where parent = ? and kind = 'queued' order by id")
+      .all(parent)
       .flatMap((row) => {
         const body = json<QueuedStart & { log?: number }>(row.body)
         return body ? [{ id: row.id, start: { space: body.space, ...(body.step ? { step: body.step } : {}), title: body.title, brief: body.brief }, at: row.at, log: body.log ?? null }] : []
@@ -319,131 +346,105 @@ export class OrchestratorStore {
   }
 
   /** A start put in the queue, or null when it is full (`ORCHESTRATION.QUEUED`). */
-  enqueue(project: number, start: QueuedStart, log: number): number | null {
+  enqueue(parent: number, start: QueuedStart, log: number): number | null {
     return this.db.transaction(() => {
-      if (this.queued(project).length >= ORCHESTRATION.QUEUED) return null
-      const { lastInsertRowid } = this.db.query("insert into orchestrator_events (project, kind, body, at) values (?, 'queued', ?, ?)").run(project, JSON.stringify({ ...start, log }), this.clock())
+      if (this.queued(parent).length >= ORCHESTRATION.QUEUED) return null
+      const { lastInsertRowid } = this.db.query("insert into parent_events (parent, kind, body, at) values (?, 'queued', ?, ?)").run(parent, JSON.stringify({ ...start, log }), this.clock())
       return Number(lastInsertRowid)
     })()
   }
 
-  dequeue(project: number, id: number): boolean {
-    return this.db.query("delete from orchestrator_events where project = ? and id = ? and kind = 'queued'").run(project, id).changes > 0
+  dequeue(parent: number, id: number): boolean {
+    return this.db.query("delete from parent_events where parent = ? and id = ? and kind = 'queued'").run(parent, id).changes > 0
   }
 
-  emptyQueue(project: number): number {
-    return this.db.query("delete from orchestrator_events where project = ? and kind = 'queued'").run(project).changes
+  emptyQueue(parent: number): number {
+    return this.db.query("delete from parent_events where parent = ? and kind = 'queued'").run(parent).changes
   }
 
-  /* ---- the watcher's (host slice H2, watch.ts) ---- */
+  /* ---- the watcher's ---- */
 
-  /** The bound conversation's last place token, as its door calls came with it. */
-  rememberToken(project: number, token: string): void {
-    this.db.query('update orchestrators set token = ? where project = ? and (token is null or token != ?)').run(token, project, token)
+  /** Whether an event's key was told. */
+  told(parent: number, key: string): boolean {
+    return this.db.query<{ one: number }, [number, string]>('select 1 as one from parent_seen where parent = ? and key = ?').get(parent, key) !== null
   }
 
-  tokenOf(project: number): string | null {
-    return this.db.query<{ token: string | null }, [number]>('select token from orchestrators where project = ?').get(project)?.token ?? null
-  }
-
-  /** Whether an event's key was told (or is a space's note already sent). */
-  told(project: number, key: string): boolean {
-    return this.db.query<{ one: number }, [number, string]>('select 1 as one from orchestrator_seen where project = ? and key = ?').get(project, key) !== null
-  }
-
-  /** The keys told whose key starts so: what `concernsOf` is handed as `told`. */
-  toldKeys(project: number, prefix = ''): string[] {
+  /** The keys told whose key starts so. */
+  toldKeys(parent: number, prefix = ''): string[] {
     return this.db
-      .query<{ key: string }, [number, string]>("select key from orchestrator_seen where project = ? and key like ? escape '\\'")
-      .all(project, `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`)
+      .query<{ key: string }, [number, string]>("select key from parent_seen where parent = ? and key like ? escape '\\'")
+      .all(parent, `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`)
       .map((row) => row.key)
   }
 
-  tell(project: number, keys: readonly string[]): void {
+  tell(parent: number, keys: readonly string[]): void {
     const at = this.clock()
-    const put = this.db.query('insert or ignore into orchestrator_seen (project, key, at) values (?, ?, ?)')
+    const put = this.db.query('insert or ignore into parent_seen (parent, key, at) values (?, ?, ?)')
     this.db.transaction(() => {
-      for (const key of keys) put.run(project, key, at)
+      for (const key of keys) put.run(parent, key, at)
     })()
   }
 
   /** Keys that may be told again: a run that went back to work finishes another turn. */
-  untell(project: number, keys: readonly string[]): void {
-    const drop = this.db.query('delete from orchestrator_seen where project = ? and key = ?')
-    for (const key of keys) drop.run(project, key)
+  untell(parent: number, keys: readonly string[]): void {
+    const drop = this.db.query('delete from parent_seen where parent = ? and key = ?')
+    for (const key of keys) drop.run(parent, key)
   }
 
   /** Forget what was told long ago: a run's events are not looked for after a week. */
-  forgetTold(project: number, before: number): void {
-    this.db.query('delete from orchestrator_seen where project = ? and at < ?').run(project, before)
+  forgetTold(parent: number, before: number): void {
+    this.db.query('delete from parent_seen where parent = ? and at < ?').run(parent, before)
   }
 
   /** A wake sent: its number. */
-  woke(project: number, heart: boolean): number {
-    const n = (this.db.query<{ n: number | null }, [number]>('select max(n) as n from orchestrator_wakes where project = ?').get(project)?.n ?? 0) + 1
-    this.db.query('insert into orchestrator_wakes (project, n, at, heart) values (?, ?, ?, ?)').run(project, n, this.clock(), heart ? 1 : 0)
-    this.db.query('delete from orchestrator_wakes where project = ? and at < ?').run(project, this.clock() - 2 * 86_400_000)
+  woke(parent: number, heart: boolean): number {
+    const n = (this.db.query<{ n: number | null }, [number]>('select max(n) as n from parent_wakes where parent = ?').get(parent)?.n ?? 0) + 1
+    this.db.query('insert into parent_wakes (parent, n, at, heart) values (?, ?, ?, ?)').run(parent, n, this.clock(), heart ? 1 : 0)
+    this.db.query('delete from parent_wakes where parent = ? and at < ?').run(parent, this.clock() - 2 * 86_400_000)
     return n
   }
 
-  wakes(project: number, since: number): { n: number; at: number; heart: boolean }[] {
+  wakes(parent: number, since: number): { n: number; at: number; heart: boolean }[] {
     return this.db
-      .query<{ n: number; at: number; heart: number }, [number, number]>('select n, at, heart from orchestrator_wakes where project = ? and at >= ? order by n')
-      .all(project, since)
+      .query<{ n: number; at: number; heart: number }, [number, number]>('select n, at, heart from parent_wakes where parent = ? and at >= ? order by n')
+      .all(parent, since)
       .map((row) => ({ n: row.n, at: row.at, heart: row.heart === 1 }))
   }
 
-  lastWake(project: number): { n: number; at: number } | null {
-    return this.db.query<{ n: number; at: number }, [number]>('select n, at from orchestrator_wakes where project = ? order by n desc limit 1').get(project) ?? null
+  lastWake(parent: number): { n: number; at: number } | null {
+    return this.db.query<{ n: number; at: number }, [number]>('select n, at from parent_wakes where parent = ? order by n desc limit 1').get(parent) ?? null
   }
 
-  /** Events of a kind kept for the watcher (`taken-back`, `restart`, `stacked`, `refused`), oldest first. */
-  events(project: number, kind: string, since = 0): { id: number; body: Record<string, unknown>; at: number }[] {
+  /** Events of a kind kept for the watcher (`taken-back`, `freed`, `stacked`, `question`), oldest first. */
+  events(parent: number, kind: string, since = 0): { id: number; body: Record<string, unknown>; at: number }[] {
     return this.db
-      .query<{ id: number; body: string; at: number }, [number, string, number]>('select id, body, at from orchestrator_events where project = ? and kind = ? and at >= ? order by id')
-      .all(project, kind, since)
+      .query<{ id: number; body: string; at: number }, [number, string, number]>('select id, body, at from parent_events where parent = ? and kind = ? and at >= ? order by id')
+      .all(parent, kind, since)
       .flatMap((row) => {
         const body = json<Record<string, unknown>>(row.body)
         return body ? [{ id: row.id, body, at: row.at }] : []
       })
   }
 
-  addEvent(project: number, kind: string, body: Record<string, unknown>): number {
-    return Number(this.db.query('insert into orchestrator_events (project, kind, body, at) values (?, ?, ?, ?)').run(project, kind, JSON.stringify(body), this.clock()).lastInsertRowid)
+  addEvent(parent: number, kind: string, body: Record<string, unknown>): number {
+    return Number(this.db.query('insert into parent_events (parent, kind, body, at) values (?, ?, ?, ?)').run(parent, kind, JSON.stringify(body), this.clock()).lastInsertRowid)
   }
 
-  dropEvent(project: number, id: number): void {
-    this.db.query('delete from orchestrator_events where project = ? and id = ?').run(project, id)
+  dropEvent(parent: number, id: number): void {
+    this.db.query('delete from parent_events where parent = ? and id = ?').run(parent, id)
   }
 
-  /** A watch fired: it ends. */
-  fired(project: number, id: string): void {
-    this.db.query('update orchestrator_watches set fired = 1, ended = ? where project = ? and id = ? and ended is null').run(this.clock(), project, id)
+  /* ---- every space's notes (`spaces.ts`), per project ---- */
+
+  noteTold(project: number, key: string): boolean {
+    return this.db.query<{ one: number }, [number, string]>('select 1 as one from space_notes_seen where project = ? and key = ?').get(project, key) !== null
   }
 
-  /* ---- a space's own orchestrating ---- */
-
-  spaceOrchestration(project: number, space: readonly string[]): { on: boolean; by: string } | null {
-    const row = this.db.query<{ on: number; by: string }, [number, string]>('select "on" as "on", by from space_orchestration where project = ? and space = ?').get(project, space.join('/'))
-    return row ? { on: row.on === 1, by: row.by } : null
-  }
-
-  /** Every space of a project whose own orchestrating is on, by its path. */
-  orchestrating(project: number): string[][] {
-    return this.db
-      .query<{ space: string }, [number]>('select space from space_orchestration where project = ? and "on" = 1')
-      .all(project)
-      .map((row) => row.space.split('/'))
-  }
-
-  /** The projects where some space's own orchestrating is on (host E's sweep looks at these alone). */
-  orchestratingProjects(): number[] {
-    return this.db.query<{ project: number }, []>('select distinct project from space_orchestration where "on" = 1').all().map((row) => row.project)
-  }
-
-  setSpaceOrchestration(project: number, space: readonly string[], on: boolean, by: 'person' | 'orchestrator'): void {
-    this.db
-      .query('insert into space_orchestration (project, space, "on", by, at) values (?, ?, ?, ?, ?) on conflict (project, space) do update set "on" = excluded."on", by = excluded.by, at = excluded.at')
-      .run(project, space.join('/'), on ? 1 : 0, by, this.clock())
+  noteTell(project: number, keys: readonly string[]): void {
+    const at = this.clock()
+    const put = this.db.query('insert or ignore into space_notes_seen (project, key, at) values (?, ?, ?)')
+    this.db.transaction(() => {
+      for (const key of keys) put.run(project, key, at)
+    })()
   }
 }

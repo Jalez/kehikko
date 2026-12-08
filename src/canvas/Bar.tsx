@@ -177,7 +177,7 @@ export function Bar({
   pinned?: PinnedView | null
   /** The Spaces Map's button (protocol 2.121.0), or null where Map and flows are off. See `SpacesMap.tsx`. */
   map?: { open(): void } | null
-  /** The project orchestrator's line, Log and Stop (protocol 2.122.0), or null where there is none. See `OrchestratorLine.tsx`. */
+  /** Parent spaces' line, Log and Stop (protocol 2.128.0), or null where there is none. See `ParentsLine.tsx`. */
   orchestrator?: ReactNode
 }) {
   const presences = registry?.presences ?? []

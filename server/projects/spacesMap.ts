@@ -16,7 +16,7 @@ import {
 } from 'kehikot-module-protocol'
 
 import { isLive, type Entry } from '../../src/shared/inbox.ts'
-import { ghostKey, nodeKey, unfoldedOf, type MapEdge, type MapNode, type MapRead } from '../../src/shared/map.ts'
+import { ghostKey, nodeKey, unfoldedOf, type MapEdge, type MapNode, type MapRead, type ParentMark } from '../../src/shared/map.ts'
 import { spacesOfPlace } from '../../src/shared/spaces.ts'
 import { mapAndFlowsOn } from '../git/baseBranch.ts'
 import { epicsIn, readStepsAnswer } from './holdings.ts'
@@ -117,10 +117,10 @@ export interface MapDeps {
   turns?(root: string, epic: string): Promise<StepsStatusResult | null>
   /** A module as the person reads it. */
   nameOf(module: string): string
-  /** How many open watches of the project orchestrator's name each space, by its key (host slice H2). Absent: none. */
+  /** How many open watches of parent spaces' conversations name each space, by its key. Absent: none. */
   watched?(project: number): ReadonlyMap<string, number>
-  /** The spaces whose own orchestrating is on, by key, and who turned each on (host E). Absent: none. */
-  orchestrating?(project: number): ReadonlyMap<string, 'person' | 'orchestrator'>
+  /** The parent spaces, by key, and whether each runs its sub-spaces (protocol 2.128.0). Absent: none marked. */
+  parents?(project: number): ReadonlyMap<string, ParentMark>
 }
 
 /** The map of one project, with the top-level spaces `unfold` asks worked out in full. */
@@ -175,8 +175,8 @@ export async function readMap(deps: MapDeps, unfold: readonly string[]): Promise
   const all = flat(nodes)
   const watched = deps.watched?.(project.id)
   if (watched) for (const node of all) if (watched.get(node.key)) node.watched = watched.get(node.key)
-  const orchestrating = deps.orchestrating?.(project.id)
-  if (orchestrating) for (const node of all) if (orchestrating.get(node.key)) node.orchestrating = orchestrating.get(node.key)
+  const parents = deps.parents?.(project.id)
+  if (parents) for (const node of all) if (!node.ghost && parents.get(node.key)) node.parent = parents.get(node.key)
   const name = new Map(all.map((node) => [node.key, node.name]))
   const base = new Map<string, SpaceState>()
   for (const node of all) base.set(node.key, spaceStateOf({ sessions: sessions.get(node.key) ?? [], turn: turns.get(node.key) ?? null, waitsFor: [] }).state)
