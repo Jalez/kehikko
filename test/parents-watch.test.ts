@@ -195,9 +195,11 @@ describe('pace: one wake a minute, twenty an hour', () => {
   // The clock's hour must not matter: starts just before, on and after an hour boundary, and the real now.
   const HOUR_MS = 3_600_000
   const boundary = Math.ceil(Date.now() / HOUR_MS) * HOUR_MS
-  const starting = [0, 1_000, 60_000, 10 * 60_000, 21 * 60_000, 22 * 60_000, 30 * 60_000].map((before) => boundary - before).concat([boundary + 1, Date.now()])
+  const starting = [0, 1_000, 60_000, 10 * 60_000, 21 * 60_000, 22 * 60_000, 30 * 60_000].map((before) => boundary - before).concat([boundary + 1, Date.now(), Date.now() + 2 * HOUR_MS, Date.now() - 30 * 24 * HOUR_MS])
   test.each(starting)('past twenty in an hour: one Inbox line naming the space, and the rest waits for the next hour (starting at %d)', async (start) => {
     now = start
+    /* The parent was made in beforeEach on the real clock; a heartbeat counts from it, so it is made again at this start. */
+    db.query('update space_parents set at = ? where id = ?').run(start, parent.id)
     const ids = Array.from({ length: 22 }, (_, n) => run(`r${n}`, { state: 'working' }))
     await look()
     for (const id of ids.slice(0, 20)) {
