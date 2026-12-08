@@ -368,6 +368,8 @@ const TREE_OWNERS = new Set(['kehikko', 'kehikko-protocol'])
 export function scanTreeText(text: string, file: string, repo = ''): TreeWarning[] {
   if (TREE_OWNERS.has(repo) || extname(file) === '.sh') return []
   const lines = text.split('\n')
+  /* A built bundle (an installed module's `serve.ts`) carries the protocol inlined: its source repository is what is held. */
+  if (lines.slice(0, 3).some((line) => line.trim() === '// @bun')) return []
   const state = { block: false }
   const found: TreeWarning[] = []
   for (let n = 0; n < lines.length; n++) {

@@ -224,7 +224,8 @@ describe('the storage check knows the tree', () => {
     expect(rules('const file = `${slug}.json`')).toEqual(['id-in-module-folder'])
     expect(rules("const epic = join(project, HOST_FOLDER, 'x.json')")).toEqual(['host-files-by-hand'])
     expect(rules('const dir = moduleDir(project, MODULE) // kehikot-storage: legacy-read moving the old folder')).toEqual([])
-    /* The tree's own writers are not held to it. */
+    /* A built bundle is not held (its source is), nor are the tree's own writers. */
+    expect(scanTreeText('#!/usr/bin/env bun\n// @bun\nconst dir = moduleDir(project, MODULE)', 'serve.ts', 'kehikot.notes')).toEqual([])
     expect(scanTreeText('const dir = moduleDir(project, MODULE)', 'server/a.ts', 'kehikko')).toEqual([])
   })
 
