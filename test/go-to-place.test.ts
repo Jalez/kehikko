@@ -119,4 +119,18 @@ describe('planGo', () => {
     const top = { module: 'kehikot.claude', name: 'Claude', place: { epic: 'tables', space: ['tables'], kehikko: 'k-design' } }
     expect(planGo(top, here(), target()).steps[0]).toEqual({ kind: 'epic', epic: 'tables', parts: [], space: ['tables'] })
   })
+
+  test('a space moved since it was said is gone to where it is now — the rule the server checked it by; one gone is said', () => {
+    const tree = [
+      { id: 'kiosk', name: 'Kiosk', children: [{ id: 'p1', name: 'P1', children: [] }] },
+      { id: 'tables', name: 'Tables', children: [{ id: 'fixes', name: 'Fixes', children: [] }] },
+    ]
+    /* `fixes` was under kiosk/p1 when the module said it; it is under tables now. */
+    const moved = { module: 'kehikot.claude', name: 'Claude', place: { epic: 'kiosk', parts: ['p1'], space: ['kiosk', 'p1', 'fixes'], kehikko: 'k-design' } }
+    expect(planGo(moved, here(), target({ tree })).steps[0]).toEqual({ kind: 'epic', epic: 'tables', parts: ['fixes'], space: ['tables', 'fixes'] })
+    const gone = { module: 'kehikot.claude', name: 'Claude', place: { epic: 'kiosk', parts: ['p1'], space: ['kiosk', 'p1', 'nowhere'], kehikko: 'k-design' } }
+    const plan = planGo(gone, here(), target({ tree }))
+    expect(plan.steps).toEqual([])
+    expect(plan.note).toContain('unknown')
+  })
 })

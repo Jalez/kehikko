@@ -26,7 +26,7 @@ import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClien
 import { onNextEvent } from '@/host/nextEvent.ts'
 import { fetchOfficial, installOfficial } from '@/host/official.ts'
 import type { Presses } from '@/host/presses.ts'
-import type { Epics as HeldEpics, Project } from '@/shared/projects.ts'
+import { treeOf, type Epics as HeldEpics, type Project } from '@/shared/projects.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import type { Origin } from '@/shared/jump.ts'
 import type { SpaceActivity } from '@/host/spaceRecency.ts'
@@ -277,6 +277,7 @@ export function useInboxRecord({
         one.key === undefined ? [] : [{ key: one.key, name: one.name, modules: one.placements.map((p) => p.i) }],
       ),
       epics: project === projectId && held ? held.epics.map((one) => one.slug) : null,
+      tree: project === projectId && held ? treeOf(held) : null,
     }),
     switchProject: (project, entry) => {
       goElsewhere.current = { project, entry, cleared: false }

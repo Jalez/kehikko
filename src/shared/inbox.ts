@@ -14,8 +14,7 @@ import { DAY, HOUR, MINUTE } from './relativeTime.ts'
 import { placeOpened, placeSplit, type Namer, type Where } from './activity.ts'
 import { isHostEntry, isHostList, isReservedId, isUnverified, moduleSaid, unverifiedName } from './hostIds.ts'
 import { NOTICES_MODULE } from './noticeBoard.ts'
-import { spacesOfPlace } from './spaces.ts'
-import { relocate } from './spaceHeld.ts'
+import { spacePathNow, spacesOfPlace } from './spaces.ts'
 import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
 
 /**
@@ -565,11 +564,8 @@ export function placeGone(place: Place | undefined, present: Pick<Present, 'kehi
   if (place.epic !== undefined && place.epic !== '' && present.epics !== null && !present.epics.has(place.epic)) return true
   const tree = present.tree
   if (!tree || !tree.length) return false
-  /* A space said by its path is that space, where it is now (`relocate`): never the space above it standing in for it. */
-  if (place.space?.length) {
-    const held = relocate(tree, place)
-    return held === null || held.ids.at(-1) !== place.space.at(-1)
-  }
+  /* A space said by its path is that space, where it is now (`spacePathNow`, as Go to it reads it). */
+  if (place.space?.length) return spacePathNow(place.space, place, tree) === null
   if (place.epic) {
     const paths = spacesOfPlace(place, tree)
     if (paths.length === 0 || paths.some((path) => nodeAt(tree, path) === null)) return true

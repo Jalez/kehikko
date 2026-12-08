@@ -1,4 +1,7 @@
+import type { SpaceNode } from 'kehikot-module-protocol'
+
 import type { Place } from '../shared/inbox.ts'
+import { spacePathNow } from '../shared/spaces.ts'
 import { isHostEntry, moduleSaid } from '../shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../shared/trackerNotices.ts'
 
@@ -51,6 +54,8 @@ export interface Target {
   kehikot: readonly KehikkoAt[]
   /** Its epics' slugs, or null while they are not read (another project's are read on arrival). */
   epics: readonly string[] | null
+  /** Its tree of spaces, when read: a space said by its path is found where it is now (`spacePathNow`). */
+  tree?: readonly SpaceNode[] | null
 }
 
 export type GoStep =
@@ -112,10 +117,16 @@ export function planGo(
   }
 
   const notes: string[] = []
-  const parts = [...new Set(place.parts ?? [])]
-  const space = place.space && place.space.length && place.space[0] === place.epic ? [...place.space] : null
-  const there = space !== null ? (at.space ?? []).join('/') === space.join('/') : place.epic === at.epic && sameSet(parts, at.parts)
-  const epicStep: GoStep | null = there ? null : { kind: 'epic', epic: place.epic, parts, ...(space ? { space } : {}) }
+  /* A space said by its path: where it is now, after any move — the same rule the server checked it by. */
+  const said = place.space && place.space.length && place.space[0] === place.epic ? place.space : null
+  const space = said ? spacePathNow(said, place, target.tree) : null
+  if (said && space === null) {
+    return { steps: [], note: `This project has no space ${said.join('/')} any more, so the place of ${who}’s item is unknown and nothing was opened.` }
+  }
+  const epic = space ? space[0]! : place.epic
+  const parts = space ? space.slice(1, 2) : [...new Set(place.parts ?? [])]
+  const there = space !== null ? (at.space ?? [at.epic, ...at.parts].filter(Boolean)).join('/') === space.join('/') : epic === at.epic && sameSet(parts, at.parts)
+  const epicStep: GoStep | null = there ? null : { kind: 'epic', epic, parts, ...(space ? { space } : {}) }
 
   /* The kehikko it names, else the one open: the module is lit only there. */
   let lit: KehikkoAt | null = null
