@@ -9,6 +9,8 @@ import {
   LIMITS,
   MODULE_ID,
   PLAN_FILE,
+  TREE_MODULES,
+  TREE_SPACES,
   kehikotDir,
   type ContentChange,
 } from 'kehikot-module-protocol'
@@ -338,7 +340,7 @@ export class ContentWatch {
 
     const full = join(dir, name)
     /* Protocol 2.136.0, the tree: `modules/<m>/…` at Root or `spaces/…/modules/<m>/…` in a space. */
-    if (folder === 'modules' || folder === 'spaces') {
+    if (folder === TREE_MODULES || folder === TREE_SPACES) {
       const place = treePlace(parts)
       if (!place) return
       if (place.module === HOST_FOLDER) {
@@ -426,8 +428,8 @@ export class ContentWatch {
  */
 export function treePlace(parts: readonly string[]): { module: string; rest: string[] } | null {
   let at = 0
-  while (parts[at] === 'spaces' && parts[at + 1] !== undefined) at += 2
-  if (parts[at] !== 'modules' || parts[at + 1] === undefined || parts.length < at + 3) return null
+  while (parts[at] === TREE_SPACES && parts[at + 1] !== undefined) at += 2
+  if (parts[at] !== TREE_MODULES || parts[at + 1] === undefined || parts.length < at + 3) return null
   return { module: parts[at + 1]!, rest: parts.slice(at + 2) }
 }
 

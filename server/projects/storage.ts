@@ -6,6 +6,7 @@ import { HOST_FOLDER, KEHIKOT_DIR, LEGACY_HOST_FOLDER, MOVED_FILE, moduleFolder,
 import { spaceFoldersUnder } from 'kehikot-module-protocol/serve'
 
 import { treeSwitched } from '../base/hostTree.ts'
+import { olderHostChanges } from './treeMigration.ts'
 
 import {
   HOST_NAME,
@@ -235,7 +236,8 @@ export function leftFromBefore(projectPath: string): string[] {
     return []
   }
   return names
-    .filter((name) => name === HOST_FOLDER || name === LEGACY_HOST_FOLDER || (name !== TREE_MODULES && name !== TREE_SPACES && existsSync(join(root, TREE_MODULES, name, `${MOVED_FILE}.json`))))
+    /* The old host folder only while it is as it was moved: an older Kehikot's later changes there are in no tree. */
+    .filter((name) => (name === HOST_FOLDER && olderHostChanges(projectPath).length === 0) || name === LEGACY_HOST_FOLDER || (name !== TREE_MODULES && name !== TREE_SPACES && existsSync(join(root, TREE_MODULES, name, `${MOVED_FILE}.json`))))
     .filter((name) => {
       try {
         return lstatSync(join(root, name)).isDirectory()

@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { LIMITS, nodeAt, spaceIdFor, type SpaceNode } from 'kehikot-module-protocol'
+import { LIMITS, eachSpace, nodeAt, spaceIdFor, type SpaceNode } from 'kehikot-module-protocol'
 
 import { heldAt, ownsHeld, positionalHeld, stampFor, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
 import { createEpic, deleteEpic, editParts, listEpics, readParts, retitleEpic, type EpicSummary } from './holdings.ts'
@@ -652,12 +652,10 @@ function purgeSpace(root: string, path: string[], { tree, refused, save }: MoveT
   if (!deletedAt(tree, path)) return refused('no-such-space', notDeleted(path))
   const epics: string[] = []
   const parts: Held[] = []
-  const walk = (ids: string[]): void => {
+  for (const { path: ids } of eachSpace([nodeAt(tree, path) as HeldNode], path.slice(0, -1))) {
     const owner = ownsHeld(tree, ids)
     if (owner) (owner.part === undefined ? epics.push(owner.epic) : parts.push(owner))
-    for (const child of (nodeAt(tree, ids) as HeldNode).children) walk([...ids, child.id])
   }
-  walk([...path])
   for (const epic of epics) {
     const done = deleteEpic(root, epic)
     if (!done.ok && done.status !== 404) return refused('declined', done.why.replace(/\bepic\b/g, 'space'))

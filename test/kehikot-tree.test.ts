@@ -272,3 +272,14 @@ describe('a module’s folders, and what is left from before', () => {
     expect(deletePreviewSaid(preview)).toContain('In its folder: Notes 3 files, Slides 1 file.')
   })
 })
+
+describe('what an older Kehikot changed is never offered for removal', () => {
+  test('the old host folder stays out of the Remove once it changed after the move', async () => {
+    const { leftFromBefore } = await import('../server/projects/storage.ts')
+    const dir = oldProject()
+    migrateTree(dir, quiet, '2026-12-08', 'oc')
+    expect(leftFromBefore(dir)).toContain('host')
+    writeFileSync(join(dir, '.kehikot', 'host', 'trackers.json'), '{"sources":[{"changed":true}]}\n')
+    expect(leftFromBefore(dir)).not.toContain('host')
+  })
+})

@@ -1,11 +1,11 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, sep } from 'node:path'
 
-import { HOST_FOLDER, KEHIKOT_DIR, LIMITS, MOVES_FILE, TREE_MODULES, TREE_SPACES, kehikotMovesSchema, moduleDir, moduleFolder, readKehikotMoves, spaceDirUnder, type KehikotMove } from 'kehikot-module-protocol'
+import { HOST_FOLDER, KEHIKOT_DIR, LIMITS, MOVES_FILE, TREE_MODULES, TREE_SPACES, eachSpace, kehikotMovesSchema, moduleDir, moduleFolder, readKehikotMoves, spaceDirUnder, type KehikotMove } from 'kehikot-module-protocol'
 import { spaceFoldersUnder } from 'kehikot-module-protocol/serve'
 import { makeUnderRoot } from './projectRoot.ts'
 
-import type { Held, HeldNode } from '../../src/shared/spaceHeld.ts'
+import { ownsHeld, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
 
 /**
  * The host's side of `.kehikot/` mirroring the tree of spaces (protocol 2.136.0, `TREE_MODULES`).
@@ -148,46 +148,35 @@ export function readTreeFolders(base: string): HeldNode[] {
   return nodes.has('') ? build('') : []
 }
 
-const sameHeld = (a: Held, b: Held): boolean => a.epic === b.epic && (a.part ?? null) === (b.part ?? null)
-const positional = (id: string, parent: Held | null): Held => (!parent ? { epic: id } : parent.part === undefined ? { epic: parent.epic, part: id } : { epic: parent.epic, part: parent.part })
+/**
+ * Every space that holds an epic as its own (`ownsHeld`), in the tree's order, with its path. The protocol's one walk
+ * (`eachSpace`) and the shared rule of what a space holds: nothing of either is repeated here.
+ */
+function epicOwners(tree: readonly HeldNode[]): { epic: string; path: string[]; stamped: boolean }[] {
+  return eachSpace(tree).flatMap(({ node, path }) => {
+    const key = ownsHeld(tree, path)
+    return key && key.part === undefined ? [{ epic: key.epic, path: [...path], stamped: !!(node as HeldNode).held }] : []
+  })
+}
 
 /**
  * The path of the space holding an epic as its own, a stamped one first (as `ownerOf` in `spaces.ts`), or
  * null. Deleted spaces count: a deleted space still holds what it held.
  */
 export function epicOwnerPath(tree: readonly HeldNode[], epic: string): string[] | null {
-  let found: { path: string[]; stamped: boolean } | null = null
-  const walk = (nodes: readonly HeldNode[], parent: Held | null, above: string[]): void => {
-    for (const node of nodes) {
-      const key = node.held ?? positional(node.id, parent)
-      const owns = !node.held?.inside && (!parent || !sameHeld(parent, key))
-      const path = [...above, node.id]
-      if (owns && key.part === undefined && key.epic === epic && (!found || (node.held && !found.stamped))) found = { path, stamped: !!node.held }
-      walk(node.children, key, path)
-    }
-  }
-  walk(tree, null, [])
-  return (found as { path: string[] } | null)?.path ?? null
+  const owners = epicOwners(tree).filter((one) => one.epic === epic)
+  return (owners.find((one) => one.stamped) ?? owners[0])?.path ?? null
 }
 
 /** Every epic a tree's spaces hold as their own whose folder has its record, slug → folder. */
 export function epicFolders(root: string): Map<string, string> {
   const base = join(root, KEHIKOT_DIR)
   const out = new Map<string, string>()
-  const walk = (nodes: readonly HeldNode[], parent: Held | null, above: string[]): void => {
-    for (const node of nodes) {
-      const key = node.held ?? positional(node.id, parent)
-      const owns = !node.held?.inside && (!parent || !sameHeld(parent, key))
-      const path = [...above, node.id]
-      if (owns && key.part === undefined) {
-        const folder = hostIn(spaceFolderIn(base, path))
-        /* A stamped owner wins over a copy an older layout left (as `ownerOf`). */
-        if ((!out.has(key.epic) || node.held) && existsSync(join(folder, EPIC_FILE))) out.set(key.epic, folder)
-      }
-      walk(node.children, key, path)
-    }
+  for (const one of epicOwners(readTreeFolders(base))) {
+    const folder = hostIn(spaceFolderIn(base, one.path))
+    /* A stamped owner wins over a copy an older layout left (as `ownerOf`). */
+    if ((!out.has(one.epic) || one.stamped) && existsSync(join(folder, EPIC_FILE))) out.set(one.epic, folder)
   }
-  walk(readTreeFolders(base), null, [])
   return out
 }
 
@@ -232,19 +221,11 @@ function writeRecord(path: string, said: Record<string, unknown>, drop: readonly
 
 /** How long the longest folder of a tree would be, relative to `.kehikot/`. */
 export function longestPath(tree: readonly HeldNode[]): number {
-  let most = 0
-  const walk = (nodes: readonly HeldNode[], at: number): void => {
-    for (const node of nodes) {
-      const here = at + TREE_SPACES.length + node.id.length + 2
-      most = Math.max(most, here + `/${TREE_MODULES}/${HOST_FOLDER}/${SPACE_FILE}`.length)
-      walk(node.children, here)
-    }
-  }
-  walk(tree, 0)
-  return most
+  /* `spaces/<id>/` per level, then `modules/host/space.json`: through the protocol's one walk. */
+  const tail = `/${TREE_MODULES}/${HOST_FOLDER}/${SPACE_FILE}`.length
+  return eachSpace(tree).reduce((most, { path }) => Math.max(most, path.reduce((sum, id) => sum + TREE_SPACES.length + id.length + 2, 0) + tail), 0)
 }
 
-/** The sentence a create or a move past the path budget is refused with. */
 export const PATH_BUDGET_SAID = `That would make a folder in ${KEHIKOT_DIR}/ longer than ${LIMITS.SPACE_PATH} characters, more than some computers can open. Use shorter names or fewer levels.`
 
 export interface TreeWrite {
@@ -306,27 +287,23 @@ export function writeTreeAt(base: string, kept: readonly HeldNode[], options: Tr
     touched(to)
   }
 
-  const visit = (nodes: readonly HeldNode[], above: string[]): void => {
-    for (const node of nodes) {
-      const path = [...above, node.id]
-      const folder = spaceFolderIn(base, path)
-      const said = { name: node.name, order: node.children.map((one) => one.id), held: node.held ? { ...node.held } : undefined, deleted: node.deleted ?? undefined }
-      if (!isDir(folder)) {
-        /* New: made beside, then renamed in, so no reader finds a space folder without its record. */
-        const beside = join(spaceFolderIn(base, above), TREE_SPACES, `.${node.id}.new-${process.pid}`)
-        rmSync(beside, { recursive: true, force: true })
-        makeDir(hostIn(beside))
-        writeFileSync(join(hostIn(beside), SPACE_FILE), recordText(join(hostIn(beside), SPACE_FILE), said, ['held', 'deleted']), 'utf8')
-        renameSync(beside, folder)
-      } else {
-        makeDir(hostIn(folder))
-        writeRecord(join(hostIn(folder), SPACE_FILE), said, ['held', 'deleted'])
-      }
-      touched(join(hostIn(folder), SPACE_FILE))
-      visit(node.children, path)
+  /* Parents before their children (the protocol's one walk), so each folder's parent is there when it is made. */
+  for (const { node, path } of eachSpace(kept)) {
+    const above = path.slice(0, -1)
+    const folder = spaceFolderIn(base, path)
+    const said = { name: node.name, order: node.children.map((one) => one.id), held: node.held ? { ...node.held } : undefined, deleted: node.deleted ?? undefined }
+    if (!isDir(folder)) {
+      const beside = join(spaceFolderIn(base, above), TREE_SPACES, `.${node.id}.new-${process.pid}`)
+      rmSync(beside, { recursive: true, force: true })
+      makeDir(hostIn(beside))
+      writeFileSync(join(hostIn(beside), SPACE_FILE), recordText(join(hostIn(beside), SPACE_FILE), said, ['held', 'deleted']), 'utf8')
+      renameSync(beside, folder)
+    } else {
+      makeDir(hostIn(folder))
+      writeRecord(join(hostIn(folder), SPACE_FILE), said, ['held', 'deleted'])
     }
+    touched(join(hostIn(folder), SPACE_FILE))
   }
-  visit(kept, [])
 
   if (options.rootFile !== false) {
     const rootFile = join(hostDir, SPACE_FILE)

@@ -7,6 +7,7 @@ import {
   spaceLinkOwnerRefusal,
   spacesLinkParams,
   spacesLinkResult,
+  eachSpace,
   spacesParentParams,
   type ParentMark,
   type SpaceEdge,
@@ -299,15 +300,8 @@ export class SpaceMap {
  * module moving its epic-keyed data into the tree files each where it is now (`spaceOfHeld`), moved spaces included.
  */
 export function holdsOf(tree: readonly HeldNode[]): { path: string[]; epic: string; part?: string }[] {
-  const out: { path: string[]; epic: string; part?: string }[] = []
-  const walk = (nodes: readonly HeldNode[], above: string[]): void => {
-    for (const node of nodes) {
-      const path = [...above, node.id]
-      const held = ownsHeld(tree, path)
-      if (held) out.push({ path, epic: held.epic, ...(held.part !== undefined ? { part: held.part } : {}) })
-      walk(node.children, path)
-    }
-  }
-  walk(tree, [])
-  return out
+  return eachSpace(tree).flatMap(({ path }) => {
+    const held = ownsHeld(tree, path)
+    return held ? [{ path, epic: held.epic, ...(held.part !== undefined ? { part: held.part } : {}) }] : []
+  })
 }
