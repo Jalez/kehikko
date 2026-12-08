@@ -1500,13 +1500,6 @@ export function hintSubject(db: Database, canvas: number): number | null {
   return row.project
 }
 
-export function canvasesHolding(db: Database, module: string): number[] {
-  return db
-    .query<{ canvas: number }, [string]>('select canvas from placements where module = ? order by canvas')
-    .all(module)
-    .map((row) => row.canvas)
-}
-
 /**
  * A selection read back out of its column.
  *

@@ -55,7 +55,6 @@
   {"file":"src/host/conversation.ts","name":"Conversation.receive","score":78},
   {"file":"src/host/inboxDoor.ts","name":"answerUnchecked","score":83},
   {"file":"src/host/relations.ts","name":"sentenceFor","score":65},
-  {"file":"src/shared/chime.ts","name":"chimePatched","score":94},
   {"file":"src/shared/connections.ts","name":"connectionsOf","score":151},
   {"file":"src/shared/parts.ts","name":"partsHeld","score":69},
   {"file":"src/shared/trackerNotices.ts","name":"happenings","score":126}

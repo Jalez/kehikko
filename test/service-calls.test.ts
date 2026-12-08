@@ -7,12 +7,11 @@ import { AGENT_TASKS, PREPARE_SAYS, SERVER_ASK_PATH, SERVICE_CALL_SAYS, type Act
 import { mintServerPass, serverPassReply, spendServerPass } from 'kehikot-module-protocol/serve'
 import { fakeServiceProvider, type FakeServiceProvider } from 'kehikot-module-protocol/testing'
 
-import { Adoption } from '../server/agents/adoption.ts'
 import { STARTING_MOST_MS } from '../server/agents/agentSession.ts'
 import { AgentStarts } from '../server/agents/agentStarts.ts'
 import { atWork, type AtWork } from '../server/agents/atWork.ts'
 import { SERVICE_CALL_ROUTES, serviceCallDesk } from '../server/agents/serviceCallRoutes.ts'
-import { ASKED_AT_ONCE, ServiceCalls } from '../server/agents/serviceCalls.ts'
+import { ASKED_AT_ONCE, ServiceCalls, taskAgentOn } from '../server/agents/serviceCalls.ts'
 import { answer } from '../server/answers/answers.ts'
 import { serverAskDesk } from '../server/answers/serverAsk.ts'
 import { PAGE_ONLY, own, refusal } from '../server/guard.ts'
@@ -96,19 +95,6 @@ const accepted = () => Response.json({ outcome: 'started', session: `h-${(nextHa
 function boot(): void {
   starts = new AgentStarts(db, () => now)
   const providers = (service: string) => (service === AGENT_TASKS ? agents.map((one) => ({ module: one.module, name: one.name, placed: null, descriptor: one.tasks })) : [])
-  const adoption = new Adoption({
-    db,
-    notices: { seen: () => null, track: () => null },
-    entry: () => null,
-    pathOf: () => null,
-    epics: () => [],
-    rows: () => [],
-    editRef: () => ({ outcome: 'declined', why: '' }),
-    providers,
-    originOf: async () => null,
-    agentsOn: () => ({ agents: onKehikko, primary }),
-    changed: () => {},
-  })
   calls = new ServiceCalls({
     starts,
     known: (module) => module === PLANNER || module === OTHER,
@@ -116,7 +102,7 @@ function boot(): void {
     nameOf: (module) => ({ [PLANNER]: 'Planner', [OTHER]: 'Other' })[module] ?? FIVE.find((one) => one.module === module)?.name ?? module,
     pathOf: (id) => (id === project.id ? project.path : id === elsewhere.id ? elsewhere.path : null),
     kehikkoAt: (id, key) => (id === project.id && (key === null || key === 'wide') ? { id: 7, key: 'wide', name: 'Wide' } : id === elsewhere.id ? { id: 8, key: 'far', name: 'Far' } : null),
-    taskAgent: (id, root, kehikko) => adoption.taskAgent(id, root, kehikko),
+    taskAgent: (id, root, kehikko) => taskAgentOn({ providers, agentsOn: () => ({ agents: onKehikko, primary }) }, id, root, kehikko),
     providers,
     originOf: async (module) => (agents.some((one) => one.module === module) ? `http://127.0.0.1:${server.port}` : null),
     wake: async (module) => {
