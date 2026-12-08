@@ -1,6 +1,8 @@
-# The host's tests on every pull request and on main: types, the unit suite and
-# the storage boundary. Browser tests do not run here (KEHIKOT_BROWSER_TESTS is
-# unset, so they skip); they run on bee, see CLAUDE.md.
+# The host's tests on every pull request and on main: `bun run verify` — the
+# storage boundary, docs/behaviour.md up to date, types, the unit suite and the
+# behaviour suite's quick tier (a real host per scenario, `behaviour/`). Browser
+# tests do not run here (KEHIKOT_BROWSER_TESTS is unset, so they skip, the
+# behaviour suite's screens tier too); they run on bee, see CLAUDE.md.
 #
 # Read-only, no secrets, and not pull_request_target: a fork's pull request runs
 # its own code with a read-only token.
@@ -41,10 +43,7 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      - run: bunx tsc --noEmit
-
-      - run: bun test
-
-      # Scans this host; the protocol checkout and registered modules are
-      # absent here and are reported as missing, not failures.
-      - run: bun run check:storage
+      # check:storage scans this host; the protocol checkout and registered
+      # modules are absent here and are reported as missing, not failures.
+      # CI=true: every step runs, none replayed from an earlier pass.
+      - run: bun run verify
