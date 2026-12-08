@@ -179,7 +179,7 @@ export function SpacePicker({
   const lives = useMemo(() => spaceLives(tree, projectId, visits, activity, now), [tree, projectId, visits, activity, now])
 
   /* Another project starts where its own place opens. */
-  useEffect(() => setAt(openingAt(here, all)), [projectId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useOnAnotherProject(projectId, () => setAt(openingAt(here, all)))
 
   /* The root space is current when the whole project is open, and when no space is picked. */
   const atRoot = all || here === null
@@ -652,4 +652,14 @@ function useLevelKept(level: readonly string[], at: readonly string[], setAt: (p
     if (level.length < at.length) setAt(level)
   }, [level, at]) // eslint-disable-line react-hooks/exhaustive-deps
   return arriving
+}
+
+/** `start` when the project becomes another one: a project read again, or briefly not known, is the same one, and the list stays where it is. */
+function useOnAnotherProject(projectId: number | null, start: () => void) {
+  const last = useRef(projectId)
+  useEffect(() => {
+    if (projectId === null || projectId === last.current) return
+    last.current = projectId
+    start()
+  }, [projectId]) // eslint-disable-line react-hooks/exhaustive-deps
 }
