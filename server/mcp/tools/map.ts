@@ -20,6 +20,7 @@ import { LinkMarks } from '../../projects/linkMarks.ts'
 import { projectById, type Project } from '../../projects/projects.ts'
 import { editSpaceLinks, readSpaceLinks } from '../../projects/spaceLinks.ts'
 import { plansOf, readMap } from '../../projects/spacesMap.ts'
+import { LINKS_PER_PROJECT_DAY, LINKS_PER_SESSION_HOUR } from '../../answers/spaceMap.ts'
 import { spaceTree } from '../../projects/spaces.ts'
 import type { Answer, Door } from '../door.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
@@ -33,9 +34,8 @@ import { missingSaid, roster } from '../words.ts'
  * with Map and flows off, both answer `MAP_AND_FLOWS_OFF` and change nothing.
  */
 
-/** How many links one conversation may change in an hour, and one project in a day. */
-export const LINKS_PER_SESSION_HOUR = 20
-export const LINKS_PER_PROJECT_DAY = 200
+/* How many links one conversation may change in an hour, and one project in a day: one count with `spaces.link` (`spaceMap.ts`). */
+export { LINKS_PER_PROJECT_DAY, LINKS_PER_SESSION_HOUR }
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
 
@@ -230,7 +230,7 @@ export function mapText(map: MapRead, only: string | null, projectName: string):
   const keep = (node: MapNode) => (only === 'needs-me' ? node.state === 'you' : only === 'blocked' ? node.state === 'blocked' : only === 'not-done' ? node.state !== 'done' : true)
   const lines: string[] = [
     `The Spaces Map of ${projectName}${map.unfolded.length ? ` (worked out in full: ${map.unfolded.join(', ')})` : ''}:`,
-    `${projectName} itself is the root space: the parent of the top-level spaces. Each space’s parent is the space it is under; a conversation reports to its parent space’s conversation, or works with the person directly when that has none live.`,
+    `Root, the project’s own space, is the root space: the parent of the top-level spaces. Each space’s parent is the space it is under; a conversation reports to its parent space’s conversation, or works with the person directly when that has none live.`,
   ]
   if (!map.links.ok) lines.push(map.links.why)
   const walk = (nodes: readonly MapNode[], depth: number) => {

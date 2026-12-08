@@ -8,7 +8,7 @@ import { mintServerPass, serverPassReply, spendServerPass } from 'kehikot-module
 import { fakeServiceProvider, type FakeServiceProvider } from 'kehikot-module-protocol/testing'
 
 import { Adoption } from '../server/agents/adoption.ts'
-import { STARTING_MOST_MS } from '../server/agents/adoptTasks.ts'
+import { STARTING_MOST_MS } from '../server/agents/agentSession.ts'
 import { AgentStarts } from '../server/agents/agentStarts.ts'
 import { atWork, type AtWork } from '../server/agents/atWork.ts'
 import { SERVICE_CALL_ROUTES, serviceCallDesk } from '../server/agents/serviceCallRoutes.ts'

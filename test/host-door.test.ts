@@ -310,6 +310,7 @@ describe('the host’s server, running', () => {
       expect(door.agent.kind).toBe('told')
       expect(door.tools.ok).toBe(true)
       expect(door.tools.tools?.map((t) => t.name).sort()).toEqual([
+        'adopt_item',
         'arrange_modules',
         'close_my_items',
         'create_epic',
@@ -330,8 +331,7 @@ describe('the host’s server, running', () => {
         'place_modules',
         'post_notice',
         'press_item',
-        'propose_adoption',
-        'propose_clearing',
+                'propose_clearing',
         'read_canvas',
         'read_inbox',
         'read_logs',
@@ -340,6 +340,7 @@ describe('the host’s server, running', () => {
         'read_notices',
         'read_orchestration',
         'read_tracker',
+        'read_unadopted',
         'reload_container',
         'reorganization_complete',
         'select_modules',

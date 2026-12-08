@@ -294,7 +294,7 @@ describe('a parent acts over its own subtree only', () => {
     expect(String(sent.body.brief)).toEndWith('Do Login.')
     const root = placed('c-root', [])
     await startIn(root, ['ci'], 'CI')
-    expect(String(posted.at(-1)!.body.brief)).toContain(`your parent space ${project.name} (the project itself, the root space)`)
+    expect(String(posted.at(-1)!.body.brief)).toContain('your parent space Root, the root space')
   })
 })
 
@@ -339,11 +339,11 @@ describe('the never-list holds for what a parent started, and adds nothing to th
     expect(orchestratorGuard(db, 'edit_space', { remove: { path: ['ci'], confirm: true } }, orchestration.who(run))).toContain('never deletes anything')
   })
 
-  test('renaming the root renames nothing: it is the project, named as its folder', async () => {
+  test('renaming the root renames nothing: it is called Root, and is not renamed', async () => {
     const auth = placed('c-auth', ['auth'])
     const got = await call('edit_space', { project: project.path, rename: { path: [], name: 'Other' } }, door(auth))
     expect(got.failed).toBe(true)
-    expect(got.text).toBe(ROOT_RENAME_SAYS(project.name))
+    expect(got.text).toBe(ROOT_RENAME_SAYS)
   })
 
   test('no MCP tool can change the limits, a switch, Stop or Take back: those routes are the page’s alone', () => {
@@ -552,20 +552,20 @@ describe('Stop, per parent', () => {
 })
 
 describe('what a conversation is told of its family (my_place)', () => {
-  test('a top-level space names the project as its parent, and its live conversation when there is one', () => {
+  test('a top-level space names Root as its parent, and its live conversation when there is one', () => {
     const auth = placed('c-auth', ['auth'])
-    expect(orchestration.familyWords(auth)[0]).toBe(`Its parent space: ${project.name}, the project itself (the root space). It has no live conversation now: work with the person directly.`)
+    expect(orchestration.familyWords(auth)[0]).toBe(`Its parent space: Root, the root space. It has no live conversation now: work with the person directly.`)
     live('c-root', [])
     expect(orchestration.familyWords(auth)[0]).toBe(
-      `Its parent space: ${project.name}, the project itself (the root space). Its conversation is One c-root (module stand.one): report to it with send_message when you are done or blocked, and ask it about the work. It works out with the person what only they decide.`,
+      `Its parent space: Root, the root space. Its conversation is One c-root (module stand.one): report to it with send_message when you are done or blocked, and ask it about the work. It works out with the person what only they decide.`,
     )
     live('c-login', ['auth', 'login'])
     expect(orchestration.familyWords(auth)[1]).toBe('Its sibling spaces: CI (ci).')
     expect(orchestration.familyWords(auth)[2]).toStartWith('Its sub-spaces: Login (auth/login, 1 conversation), Session store (auth/store, no conversation). As their parent, this conversation may start work in them')
   })
 
-  test('the root says it is the project, and a leaf has no sub-spaces; set_my_place gives no powers', () => {
-    expect(orchestration.familyWords(placed('c-root', []))[0]).toBe(`This conversation is in ${project.name} itself, the root space, named as the project: it has no parent and works with the person directly.`)
+  test('the root says it is called Root, and a leaf has no sub-spaces; set_my_place gives no powers', () => {
+    expect(orchestration.familyWords(placed('c-root', []))[0]).toBe('This conversation is in the root space, called Root: it has no parent and works with the person directly.')
     expect(orchestration.familyWords(placed('c-store', ['auth', 'store']))).toEqual([
       'Its parent space: Auth (auth). It has no live conversation now: work with the person directly.',
       'Its sibling spaces: Login (auth/login).',

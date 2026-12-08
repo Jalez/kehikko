@@ -1,5 +1,6 @@
-import { useMemo, useReducer } from 'react'
+import { useEffect, useMemo, useReducer } from 'react'
 import type { IntroAbout } from '@/canvas/Modules.tsx'
+import { onOpenModuleSettings } from '@/host/openSettings.ts'
 
 /**
  * Which of the host's windows about one module are open, and for whom.
@@ -27,7 +28,11 @@ export interface Dialogs {
      list's "?" with "Add to this kehikko" (`add`), from the container's Help menu
      without it. */
   introOpen: { id: string; about: IntroAbout; add: boolean } | null
-  /** Whose settings are open in the modal (protocol 2.15.0), from a container's gear or Container menu. */
+  /**
+   * Whose settings are open in the modal (protocol 2.15.0), from a container's gear or Container menu,
+   * and from anywhere else that names the module (`openModuleSettings`: its row in Kehikko modules, a
+   * line that says a choice is that module's). A module's settings have this one window.
+   */
   settingsFor: string | null
   /* The setting the dialog opens at, when a module's page asked for one (`settings.open`). */
   settingsTarget: string | null
@@ -89,5 +94,7 @@ export function useDialogs() {
     }),
     [],
   )
+  /* `openModuleSettings` from anywhere on the page opens the same window as the container's gear. */
+  useEffect(() => onOpenModuleSettings((id, target) => acts.openSettings(id, target)), [acts])
   return { dialogs, ...acts }
 }

@@ -12,7 +12,7 @@ import { DEFAULT_NOTICES } from '../src/shared/trackerNotices.ts'
  */
 
 const inChild = process.env.SETTINGS_DIALOG_DOM === '1'
-const TESTS = 25
+const TESTS = 28
 
 if (!inChild) {
   test('the settings windows, rendered in a process of their own', () => {
@@ -143,7 +143,7 @@ test('Settings: a section nav, tools and skills with status in words, who holds 
   /* The nav: one tab per page under its scope, the first chosen; no Agents tab any more. */
   const tabs = [...body.querySelectorAll('[role="tab"]')]
   expect(tabs.map((one) => one.textContent)).toEqual(['Module tools1 left alone', 'Skills', 'Conversations', 'Modules', 'Development', 'Appearance', 'About'])
-  expect([...body.querySelectorAll('[data-settings-scope]')].map((one) => one.getAttribute('data-settings-scope'))).toEqual(['app'])
+  expect([...body.querySelectorAll('[data-settings-pages]')].map((one) => one.getAttribute('data-settings-pages'))).toEqual(['app'])
   expect(body.querySelector('[data-section="agents"]')).toBeNull()
   expect(body.querySelector('[role="tablist"]')!.getAttribute('aria-orientation')).toBe('vertical')
   expect(tabs[0]!.getAttribute('aria-selected')).toBe('true')
@@ -248,21 +248,22 @@ test('Project: “Keep this project’s modules running” is the project’s ow
   expect(saved).toEqual([{ modules: { project: 4, keep: false } }])
 })
 
-test('Project: another project’s value does not show here, and nothing is under This computer', async () => {
+test('Project: another project’s value does not show here, and nothing of it is in the app’s window', async () => {
   if (!inChild) return
-  await render(
-    <Settings.SettingsBody
-      answer={answer({ modules: { default: true, projects: { '9': false } } })}
-      busy={false}
-      section="modules"
-      onSection={() => {}}
-      onChange={() => {}}
-      project={{ id: 4, name: 'kollekti', git: true, home: false, missing: false }}
-      baseBranch={{ load: (() => new Promise(() => {})) as never, save: (() => new Promise(() => {})) as never }}
-    />,
-  )
+  const props = {
+    answer: answer({ modules: { default: true, projects: { '9': false } } }),
+    busy: false,
+    onSection: () => {},
+    onChange: () => {},
+    project: { id: 4, name: 'kollekti', git: true, home: false, missing: false },
+    baseBranch: { load: (() => new Promise(() => {})) as never, save: (() => new Promise(() => {})) as never },
+  }
+  await render(<Settings.SettingsBody {...props} section="project" />)
   expect(on(switches().find((one) => named(one) === Settings.KEEP_RUNNING.label)!)).toBe(true)
-  expect(panelOf(document.querySelector('[data-keep-running-setting]'))).not.toBe(panelFor('modules'))
+  act(() => unmount?.())
+  document.body.innerHTML = ''
+  await render(<Settings.SettingsBody {...props} section="modules" />)
+  expect(document.querySelector('[data-keep-running-setting]')).toBeNull()
 })
 
 test('Project: no keep-running switch from a host that does not say it', async () => {
@@ -334,7 +335,7 @@ test('Tracker notices: on, which items, and each event, every one a labelled nat
   expect(body.querySelector('[data-notices-scope="roles"]')).not.toBeNull()
   expect(body.textContent).toContain('Only where I have a role')
   /* This computer's: under App, as Trackers. */
-  expect([...body.querySelectorAll('[data-settings-scope="app"] [role="tab"]')].map((one) => one.textContent)).toContain('Trackers')
+  expect([...body.querySelectorAll('[data-settings-nav="app"] [role="tab"]')].map((one) => one.textContent)).toContain('Trackers')
   const told = Object.values(DEFAULT_NOTICES.events).filter(Boolean).length
   expect(body.querySelector('[data-status="notices"]')!.textContent).toBe(`On · only where you have a role · ${told} of ${Object.keys(DEFAULT_NOTICES.events).length} events`)
   const approved = body.querySelector<HTMLButtonElement>('[data-notice-event="approved"] [role="switch"]')!
@@ -573,10 +574,12 @@ test('Project: the open project’s base branch, origin’s default until set, c
       baseBranch={door}
     />,
   )
-  const body = document.querySelector('[data-settings]')!
-  expect([...body.querySelectorAll('[data-settings-scope="app"] [role="tab"]')].map((one) => one.textContent)).toEqual(['Module tools1 left alone', 'Skills', 'Conversations', 'Modules', 'Development', 'Appearance', 'About'])
-  expect(body.querySelector('[data-settings-scope="project"] h3')!.textContent).toBe('Project “kollekti”')
-  expect([...body.querySelectorAll('[data-settings-scope="project"] [role="tab"]')].map((one) => one.textContent)).toEqual(['Base branch'])
+  /* The project's own window: titled with its name, no app page in it, and one page, so no nav. */
+  const body = document.querySelector('[data-settings="project"]')!
+  expect(body.querySelector('[data-modal-header] h2')!.textContent).toBe('Project settings: kollekti')
+  expect(body.querySelectorAll('[role="tab"]')).toHaveLength(0)
+  expect(body.querySelector('[data-settings-nav]')).toBeNull()
+  expect(body.querySelector('[data-section="tools"], [data-status="tools"]')).toBeNull()
   const form = body.querySelector('[data-base-branch]')!
   expect(form.getAttribute('data-base-branch')).toBe('default')
   expect(form.textContent).toContain('The branch agents start their work from and updates are pulled from.')
@@ -690,138 +693,210 @@ test('pressing "Change limit" opens Settings at the share control, focused and l
 
 const SCOPED = { notices: DEFAULT_NOTICES, github: { share: 50 }, updates: { auto: true }, modules: { default: true, projects: { '4': false } } }
 const MODULE_REFS = [
-  { id: 'kehikot.agent', name: 'Agent', settings: true },
+  { id: 'kehikot.agent', name: 'Agent' },
   { id: 'kehikot.notes', name: 'Notes' },
 ]
 const KEHIKKO = { id: 3, name: 'Writing', project: 4 }
 const PROJECT = { id: 4, name: 'kollekti', git: true, home: false, missing: false }
 const never = (() => new Promise(() => {})) as never
 const panelOf = (el: Element | null) => el?.closest('[role="tabpanel"]')?.id ?? null
-const panelFor = (page: string) => document.querySelector(`[data-section="${page}"]`)!.getAttribute('aria-controls')
+/* A page's panel, whether or not the window has a nav. */
+const panelFor = (page: string) => document.querySelector(`[role="tabpanel"][id$="-content-${page}"]`)?.id ?? null
+const TRACKERS = { tracker: { project: 4, at: null, running: false, sources: [], listing: null } as never, onRefresh() {}, news: { on: true, onChange() {} } }
 
-test('each setting appears under the scope it is stored at, and each scope says what it affects', async () => {
+test('each window holds only its own scope’s settings: the app’s, the project’s, a kehikko’s', async () => {
   if (!inChild) return
-  await render(
-    <Settings.SettingsBody
-      answer={answer(SCOPED)}
-      busy={false}
-      section="tools"
-      onSection={() => {}}
-      onChange={() => {}}
-      project={PROJECT}
-      baseBranch={{ load: never, save: never }}
-      modules={MODULE_REFS}
-      kehikko={KEHIKKO}
-      trackers={{ tracker: { project: 4, at: null, running: false, sources: [], listing: null } as never, onRefresh() {}, news: { on: true, onChange() {} } }}
-    />,
-  )
-  const scopes = [...document.querySelectorAll('[data-settings-scope]')]
-  expect(scopes.map((one) => one.getAttribute('data-settings-scope'))).toEqual(['app', 'project', 'kehikko', 'module'])
-  expect(scopes.map((one) => one.querySelector('h3')!.textContent)).toEqual(['This computer', 'Project “kollekti”', 'Kehikko “Writing”', 'Modules'])
-  /* Every tab list is named by its scope's heading. */
-  for (const scope of scopes) expect(scope.querySelector('[role="tablist"]')!.getAttribute('aria-labelledby')).toBe(scope.querySelector('h3')!.id)
-  const tabsOf = (scope: string) => [...document.querySelectorAll(`[data-settings-scope="${scope}"] [role="tab"]`)].map((one) => one.getAttribute('data-section'))
-  expect(tabsOf('app')).toEqual(['tools', 'skills', 'hook', 'notices', 'modules', 'development', 'appearance', 'about'])
-  expect(tabsOf('project')).toEqual(['project', 'trackers'])
-  expect(tabsOf('kehikko')).toEqual(['kehikko-general', 'kehikko-skills', 'kehikko-agents'])
-  expect(tabsOf('module')).toEqual(['module:kehikot.agent'])
+  const at = async (section: string) => {
+    act(() => unmount?.())
+    document.body.innerHTML = ''
+    await render(
+      <Settings.SettingsBody
+        answer={answer(SCOPED)}
+        busy={false}
+        section={section as never}
+        onSection={() => {}}
+        onChange={() => {}}
+        project={PROJECT}
+        baseBranch={{ load: never, save: never }}
+        modules={MODULE_REFS}
+        kehikko={KEHIKKO}
+        kehikkoApi={{ load: never, save: never }}
+        trackers={TRACKERS}
+      />,
+    )
+    return [...document.querySelectorAll('[role="tab"]')].map((one) => one.getAttribute('data-section'))
+  }
+  const mark = (selector: string) => document.querySelector(selector) !== null
 
-  /* Machine-wide (frame.sqlite): under This computer. */
+  /* The app's: machine-wide (frame.sqlite), nothing of a project, a kehikko or a module. */
+  expect(await at('tools')).toEqual(['tools', 'skills', 'hook', 'notices', 'modules', 'development', 'appearance', 'about'])
+  expect(document.querySelector('[data-settings-pages]')!.getAttribute('data-settings-pages')).toBe('app')
   expect(panelOf(document.querySelector('[data-auto-updates-setting]'))).toBe(panelFor('modules'))
   expect(panelOf(document.querySelector('[data-settings-target="github-share"]'))).toBe(panelFor('notices'))
   expect(panelOf(document.querySelector('[data-notices-scope]'))).toBe(panelFor('notices'))
-  /* The project's own (its .kehikot/, or keyed by its id): under the project. */
+  for (const not of ['[data-base-branch]', '[data-keep-running-setting]', '[data-tracker-news]', '[data-trackers-project]', '[data-module-settings]', '[data-settings-module]']) expect(mark(not)).toBe(false)
+  expect(document.querySelector('[data-modules-own]')!.textContent).toContain('its own settings window')
+
+  /* The project's (its .kehikot/, or keyed by its id). */
+  expect(await at('project')).toEqual(['project', 'trackers'])
+  expect(document.querySelector('[data-settings-pages]')!.getAttribute('data-settings-pages')).toBe('project')
   expect(panelOf(document.querySelector('[data-trackers-project]'))).toBe(panelFor('trackers'))
   expect(panelOf(document.querySelector('[data-tracker-news]'))).toBe(panelFor('trackers'))
   expect(panelOf(document.querySelector('[data-base-branch]'))).toBe(panelFor('project'))
   expect(panelOf(document.querySelector('[data-keep-running-setting]'))).toBe(panelFor('project'))
   expect(document.querySelector('[data-keep-running-setting]')!.textContent).toContain('Applies only to the project kollekti.')
-  /* No module's form anywhere among them. */
-  expect(document.querySelector('[data-module-settings]')).toBeNull()
-  expect(document.querySelector('[data-scope-lead]')!.textContent).toBe('This computer · These apply to every project on this computer.')
+  for (const not of ['[data-auto-updates-setting]', '[data-settings-target="github-share"]', '[data-notices-scope]', '[data-status="tools"]']) expect(mark(not)).toBe(false)
+
+  /* A kehikko's. */
+  expect(await at('kehikko-general')).toEqual(['kehikko-general', 'kehikko-skills', 'kehikko-agents'])
+  expect(document.querySelector('[data-settings-pages]')!.getAttribute('data-settings-pages')).toBe('kehikko')
+  for (const not of ['[data-auto-updates-setting]', '[data-base-branch]', '[data-tracker-news]', '[data-notices-scope]']) expect(mark(not)).toBe(false)
 })
 
-test('the scope sentence follows the page: project, kehikko, module', async () => {
+test('no window has a page for a module: a module’s settings are its own window', async () => {
   if (!inChild) return
-  const lead = async (section: string) => {
-    await render(
-      <Settings.SettingsBody answer={answer(SCOPED)} busy={false} section={section as never} onSection={() => {}} onChange={() => {}} project={PROJECT} baseBranch={{ load: never, save: never }} modules={MODULE_REFS} kehikko={KEHIKKO} modulesApi={{ list: never, read: never, set: never, file: never }} />,
-    )
-    const said = document.querySelector('[data-scope-lead]')!.textContent
+  for (const section of ['tools', 'project', 'kehikko-general']) {
+    await render(<Settings.SettingsBody answer={answer(SCOPED)} busy={false} section={section as never} onSection={() => {}} onChange={() => {}} project={PROJECT} baseBranch={{ load: never, save: never }} modules={MODULE_REFS} kehikko={KEHIKKO} trackers={TRACKERS} />)
+    expect(document.querySelector('[data-section^="module:"]')).toBeNull()
+    expect(document.querySelector('[data-setting]')).toBeNull()
+    act(() => unmount?.())
+    document.body.innerHTML = ''
+  }
+})
+
+test('each window’s title says whose settings they are, and its sentence what they affect', async () => {
+  if (!inChild) return
+  const header = async (section: string) => {
+    await render(<Settings.SettingsDialog open onOpenChange={() => {}} load={never} section={section as never} project={PROJECT} baseBranch={{ load: never, save: never }} kehikko={KEHIKKO} kehikkoApi={{ load: never, save: never }} />)
+    const head = document.querySelector('[data-modal-header]')!
+    const said = [head.querySelector('h2')!.textContent, head.querySelector('p')!.textContent]
     act(() => unmount?.())
     document.body.innerHTML = ''
     return said
   }
-  expect(await lead('project')).toBe('Project “kollekti” · These apply only to the project kollekti.')
-  expect(await lead('kehikko-general')).toBe('Kehikko “Writing” · These apply only to the kehikko Writing.')
-  expect(await lead('module:kehikot.agent')).toContain('These are Agent’s own settings.')
+  expect(await header('tools')).toEqual(['App settings', 'These apply to every project on this computer.'])
+  expect(await header('project')).toEqual(['Project settings: kollekti', 'These apply only to the project kollekti.'])
+  expect(await header('kehikko-general')).toEqual(['Kehikko settings: Writing', 'These apply only to the kehikko Writing.'])
+  expect(AgentSettings.settingsTitle('module', 'Agent')).toBe('Agent settings')
 })
 
-test('entry points land on the right scope, the page’s tab focused; Escape closes', async () => {
+test('a window whose project or kehikko is not open says so', async () => {
+  if (!inChild) return
+  await render(<Settings.SettingsBody answer={answer()} busy={false} scope="project" section="project" onSection={() => {}} onChange={() => {}} />)
+  expect(document.querySelector('[data-settings-empty="project"]')!.textContent).toBe('No project is open, so there are no project settings to show.')
+  act(() => unmount?.())
+  document.body.innerHTML = ''
+  await render(<Settings.SettingsBody answer={answer()} busy={false} scope="kehikko" section="kehikko-general" onSection={() => {}} onChange={() => {}} />)
+  expect(document.querySelector('[data-settings-empty="kehikko"]')!.textContent).toBe('No kehikko is open, so there are no kehikko settings to show.')
+})
+
+test('every entry opens only its own scope’s window, the page’s tab focused; Escape closes', async () => {
   if (!inChild) return
   const held = { module: 'kehikot.agent', name: 'Agent', program: 'Agent CLI' }
+  const modules: [string, string | null][] = []
+  const offModules = OpenSettings.onOpenModuleSettings((module, target) => void modules.push([module, target]))
   await render(
-    <Settings.AgentSettingsHost
-      load={async () => answer({ ...SCOPED, setup: held })}
-      project={PROJECT}
-      modules={MODULE_REFS}
-      kehikko={KEHIKKO}
-      kehikot={[KEHIKKO, { id: 5, name: 'Review', project: 4 }]}
-      trackers={{ tracker: { project: 4, at: null, running: false, sources: [], listing: null } as never, onRefresh() {}, news: null }}
-    />,
+    <>
+      <Bar.SettingsGear />
+      <Settings.AgentSettingsHost
+        load={async () => answer({ ...SCOPED, setup: held })}
+        project={PROJECT}
+        modules={MODULE_REFS}
+        kehikko={KEHIKKO}
+        kehikot={[KEHIKKO, { id: 5, name: 'Review', project: 4 }]}
+        kehikkoApi={{ load: never, save: never }}
+        trackers={TRACKERS}
+      />
+    </>,
   )
   const active = () => document.querySelector('[role="tab"][data-state="active"]')
-  const lead = () => document.querySelector('[data-scope-lead]')?.getAttribute('data-scope-lead')
+  const tabs = () => [...document.querySelectorAll('[data-settings] [role="tab"]')].map((one) => one.getAttribute('data-section'))
+  const shown = () => document.querySelector('[data-settings]')?.getAttribute('data-settings')
+  const title = () => document.querySelector('[data-settings] [data-modal-header] h2')!.textContent
   const escape = async () => {
     await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     await act(async () => {})
     expect(document.querySelector('[data-settings]')).toBeNull()
   }
 
-  /* A module's row in Kehikko modules: its own page. */
-  await act(async () => OpenSettings.openModuleSettings('kehikot.agent'))
+  /* The gear in the strip: the app's settings only. */
+  await act(async () => document.querySelector<HTMLElement>('[data-testid="settings-gear"]')!.click())
   await act(async () => {})
-  expect(active()!.getAttribute('data-section')).toBe('module:kehikot.agent')
-  expect(lead()).toBe('module')
+  expect(shown()).toBe('app')
+  expect(title()).toBe('App settings')
+  expect(tabs()).toEqual(['tools', 'skills', 'hook', 'notices', 'modules', 'development', 'appearance', 'about'])
   expect(document.activeElement).toBe(active())
   await escape()
 
-  /* The tracker notice's "Change sources": the project's Trackers. */
-  await act(async () => OpenSettings.openSettings(AgentSettings.SETTINGS_TARGETS.trackerSources.section, AgentSettings.SETTINGS_TARGETS.trackerSources.target))
+  /* "project settings…" in the projects menu: the project's only. */
+  await act(async () => OpenSettings.openSettings('project'))
   await act(async () => {})
-  expect(active()!.getAttribute('data-section')).toBe('trackers')
-  expect(lead()).toBe('project')
+  expect(shown()).toBe('project')
+  expect(title()).toBe('Project settings: kollekti')
+  expect(tabs()).toEqual(['project', 'trackers'])
+  expect(active()!.getAttribute('data-section')).toBe('project')
   await escape()
 
-  /* The kehikko menu's gear on another kehikko's row: that kehikko's pages. */
+  /* The tracker notice's "Change sources": the project's Trackers, at the control. */
+  await act(async () => OpenSettings.openSettings(AgentSettings.SETTINGS_TARGETS.trackerSources.section, AgentSettings.SETTINGS_TARGETS.trackerSources.target))
+  await act(async () => new Promise((done) => setTimeout(done, 30)))
+  expect(shown()).toBe('project')
+  expect(active()!.getAttribute('data-section')).toBe('trackers')
+  expect(document.querySelector('[data-settings-target="tracker-sources"]')).not.toBeNull()
+  await escape()
+
+  /* The kehikko menu's gear on another kehikko's row: that kehikko's settings only. */
   await act(async () => (await import('../src/host/kehikkoSettingsClient.ts')).openKehikkoSettings('general', undefined, 5))
   await act(async () => {})
+  expect(shown()).toBe('kehikko')
+  expect(title()).toBe('Kehikko settings: Review')
+  expect(tabs()).toEqual(['kehikko-general', 'kehikko-skills', 'kehikko-agents'])
   expect(active()!.getAttribute('data-section')).toBe('kehikko-general')
-  expect(document.querySelector('[data-settings-scope="kehikko"] h3')!.textContent).toBe('Kehikko “Review”')
   await escape()
 
-  /* The share link: This computer › Trackers. */
+  /* The share link: the app's Trackers. */
   await act(async () => OpenSettings.openSettings(AgentSettings.SETTINGS_TARGETS.githubShare.section, AgentSettings.SETTINGS_TARGETS.githubShare.target))
   await act(async () => {})
+  expect(shown()).toBe('app')
   expect(active()!.getAttribute('data-section')).toBe('notices')
-  expect(lead()).toBe('app')
 
-  /* "Open Agent's settings" where the agent setup is shown: the module's page. */
+  /* "Open Agent's settings" where the agent setup is shown: the module's own window, this one closed. */
   await act(async () => pressTab(document.querySelector('[data-section="tools"]')!))
   await act(async () => button('Open Agent’s settings').click())
   await act(async () => {})
-  expect(active()!.getAttribute('data-section')).toBe('module:kehikot.agent')
-  await escape()
+  expect(modules).toEqual([['kehikot.agent', null]])
+  expect(document.querySelector('[data-settings]')).toBeNull()
+  offModules()
 })
 
-test('moving focus to another scope’s tab does not change the page; Enter opens it', async () => {
+test('moving focus to another page’s tab does not change the page; Enter opens it', async () => {
   if (!inChild) return
   const opened: string[] = []
   await render(<Settings.SettingsBody answer={answer(SCOPED)} busy={false} section="appearance" onSection={(page) => void opened.push(page)} onChange={() => {}} project={PROJECT} baseBranch={{ load: never, save: never }} modules={MODULE_REFS} />)
-  const other = document.querySelector<HTMLElement>('[data-section="project"]')!
+  const other = document.querySelector<HTMLElement>('[data-section="about"]')!
   await act(async () => other.focus())
   expect(opened).toEqual([])
   expect(document.querySelector('[role="tab"][data-state="active"]')!.getAttribute('data-section')).toBe('appearance')
   await act(async () => other.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  expect(opened).toEqual(['project'])
+  expect(opened).toEqual(['about'])
+})
+
+test('openModuleSettings opens the module’s own window, the one its container’s gear opens, at a setting when named', async () => {
+  if (!inChild) return
+  const { useDialogs } = await import('../src/app/useDialogs.ts')
+  function Probe() {
+    const { dialogs } = useDialogs()
+    return <p data-probe={`${dialogs.settingsFor ?? ''}|${dialogs.settingsTarget ?? ''}`} />
+  }
+  await render(<Probe />)
+  const probe = () => document.querySelector('[data-probe]')!.getAttribute('data-probe')
+  expect(probe()).toBe('|')
+  await act(async () => OpenSettings.openModuleSettings('kehikot.agent', 'agentSetup.toolsExcept'))
+  expect(probe()).toBe('kehikot.agent|agentSetup.toolsExcept')
+  /* What is not a module id opens nothing. */
+  await act(async () => window.dispatchEvent(new CustomEvent(OpenSettings.MODULE_OPEN_EVENT, { detail: { module: '"><x' } })))
+  expect(probe()).toBe('kehikot.agent|agentSetup.toolsExcept')
+  /* The app's own event never opens a module's window. */
+  await act(async () => OpenSettings.openSettings('tools'))
+  expect(probe()).toBe('kehikot.agent|agentSetup.toolsExcept')
 })

@@ -31,7 +31,7 @@ import {
   type ParentsView,
   type StopRun,
 } from '../../../src/shared/orchestrator.ts'
-import { spacesOfPlace } from '../../../src/shared/spaces.ts'
+import { ROOT_SPACE_NAME, spacesOfPlace } from '../../../src/shared/spaces.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import { spaceOfRecord, type Here } from '../../messages/doorPlaces.ts'
@@ -226,7 +226,7 @@ export class Orchestration {
   /* ---- words ---- */
 
   #names(project: Project, ids: readonly string[]): string[] {
-    return ids.length ? namesOf(this.deps.tree(project.path), ids) : [project.name]
+    return ids.length ? namesOf(this.deps.tree(project.path), ids) : [ROOT_SPACE_NAME]
   }
 
   #said(project: Project, ids: readonly string[]): string {
@@ -249,10 +249,10 @@ export class Orchestration {
     if (!family) return []
     const lines: string[] = []
     const ownName = this.#names(project, space).at(-1)!
-    if (space.length === 0) lines.push(`This conversation is in ${project.name} itself, the root space, named as the project: it has no parent and works with the person directly.`)
+    if (space.length === 0) lines.push(`This conversation is in the root space, called ${ROOT_SPACE_NAME}: it has no parent and works with the person directly.`)
     else {
       const parentIds = space.slice(0, -1)
-      const parentName = parentIds.length ? `${this.#said(project, parentIds)} (${parentIds.join('/')})` : `${project.name}, the project itself (the root space)`
+      const parentName = parentIds.length ? `${this.#said(project, parentIds)} (${parentIds.join('/')})` : `${ROOT_SPACE_NAME}, the root space`
       const live = this.#live(project.id, parentIds)[0]
       if (this.deps.store.find(project.id, parentIds)?.off) lines.push(`Its parent space: ${parentName}. The person switched off its running of its sub-spaces: work with the person directly.`)
       else if (live)
@@ -330,7 +330,7 @@ export class Orchestration {
   view(project: Project): ParentsView {
     const tree = this.deps.tree(project.path)
     const parents: ParentLine[] = []
-    if (tree.length) parents.push(this.#line(project, [], [project.name]))
+    if (tree.length) parents.push(this.#line(project, [], [ROOT_SPACE_NAME]))
     for (const one of this.#flat(tree)) if (one.children > 0) parents.push(this.#line(project, one.ids, one.names))
     return { mapOn: this.deps.mapOn(project.path), settings: this.deps.store.settings(project.id), never: this.deps.rule() === 'never', parents }
   }
@@ -503,7 +503,7 @@ export class Orchestration {
   briefOf(project: Project, row: ParentRow, who: Pick<Seen, 'module' | 'conversation' | 'token'>, brief: string): string {
     const name = this.#said(project, row.space)
     const session = sessionIdOf(who.conversation, who.token).slice(0, LIMITS.SHOW_ID)
-    const line = `Started by the conversation of your parent space ${name}${row.space.length ? '' : ' (the project itself, the root space)'}: ${this.deps.nameOf(who.module)} ${session} (module ${who.module}). Report to it with send_message when you are done or blocked, and ask it about the work; it works out with the person what only they decide.`
+    const line = `Started by the conversation of your parent space ${name}${row.space.length ? '' : ', the root space'}: ${this.deps.nameOf(who.module)} ${session} (module ${who.module}). Report to it with send_message when you are done or blocked, and ask it about the work; it works out with the person what only they decide.`
     return `${line}\n\n${brief}`.slice(0, AGENT_TASK_CALL_BRIEF_MAX)
   }
 
@@ -609,7 +609,7 @@ export class Orchestration {
     const children = (row.space.length ? familyOf(tree, row.space)?.children : rootFamily(tree).children) ?? []
     const lines = [
       `This conversation is the parent of ${me.name}’s sub-spaces: ${children.map((one) => `${one.name || one.id} (${[...row.space, one.id].join('/')})`).join(', ') || 'none yet; its plan’s steps become them'}. ${row.stoppedAt === null ? 'Running.' : PARENT_SAYS.stopped(me.name)}`,
-      `Budget, counted under ${top.length ? this.#said(project, top) : project.name}: at work ${counted} of ${settings.atWork}; ${Math.max(0, settings.startsAnHour - hour)} of ${settings.startsAnHour} starts left this hour; what you start may start ${settings.depth} deep.`,
+      `Budget, counted under ${top.length ? this.#said(project, top) : ROOT_SPACE_NAME}: at work ${counted} of ${settings.atWork}; ${Math.max(0, settings.startsAnHour - hour)} of ${settings.startsAnHour} starts left this hour; what you start may start ${settings.depth} deep.`,
       `The person ${settings.answersForMe ? 'lets you answer' : 'does not let you answer'} questions your sub-spaces meant for them.`,
       ...(this.deps.rule() === 'never' ? [PARENT_SAYS.never] : []),
       `Runs you started (${runs.length}):`,

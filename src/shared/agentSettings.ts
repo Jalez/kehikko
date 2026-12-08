@@ -16,7 +16,7 @@ import type { StartsMost, StartsRule } from './serviceCalls.ts'
  * ## Who owns the choice
  *
  * The agent module whose program it sets up (protocol 2.91.0, `agent.setup`): it is that module's own
- * machine setting, shown in its settings (its page under Settings › Modules, and its container's window). The host never asks for it. It
+ * machine setting, shown in its own settings window (from its container's menu, or its row in Kehikko modules). The host never asks for it. It
  * reads the choice at the module's settings door and keeps a copy here (`AgentSettings`, one row of
  * `frame.sqlite`), which the sync acts on while the module sleeps (`server/settings/agentSetup.ts`).
  *
@@ -305,10 +305,11 @@ export function nextChordSaid(mac: boolean): string {
 }
 
 /**
- * The fixed pages of the Settings dialog, in the order its nav lists them. Each belongs to one scope
- * (`SECTION_SCOPE`), the place its effect applies — which is where it is stored — and the nav groups
- * them under that scope's heading. A module's own page is not fixed: it is `module:<id>`
- * (`modulePage`), one per module that declared settings.
+ * The pages of the settings windows, in the order each window's nav lists them. Each belongs to one
+ * scope (`SECTION_SCOPE`), the place its effect applies — which is where it is stored — and is shown
+ * only in that scope's window: the app's (the gear in the strip), the project's (the projects menu),
+ * or one kehikko's (the gear on its row in the kehikko menu). A module's own settings are its own
+ * window (`ModuleSettingsDialog`, from its container's menu), not a page here.
  */
 export const SETTINGS_SECTIONS = [
   'tools',
@@ -328,18 +329,20 @@ export const SETTINGS_SECTIONS = [
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
 /**
- * Where a setting's effect applies, and so where it is kept:
+ * Where a setting's effect applies, and so where it is kept, and which window shows it:
  * - `app`: this computer, every project (the machine directory and `frame.sqlite`);
  * - `project`: the project on screen (its `.kehikot/`, or a row keyed by its id);
  * - `kehikko`: one kehikko (rows keyed by its key, its skills folder);
  * - `module`: one module's own settings, kept by the module through its settings door.
- * There is no space scope: no setting is kept per space yet, and the nav shows a scope only when it
- * has something in it.
+ * Each scope is a window of its own, the same window drawn for each, titled with whose settings
+ * they are (`settingsTitle`); there are no tabs between scopes. There is no space scope: no setting
+ * is kept per space yet.
  */
 export type SettingsScope = 'app' | 'project' | 'kehikko' | 'module'
-export const SETTINGS_SCOPES: readonly SettingsScope[] = ['app', 'project', 'kehikko', 'module']
+/** The scopes the host's own settings window draws; a module's is the module's window. */
+export type HostScope = Exclude<SettingsScope, 'module'>
 
-export const SECTION_SCOPE: Record<SettingsSection, Exclude<SettingsScope, 'module'>> = {
+export const SECTION_SCOPE: Record<SettingsSection, HostScope> = {
   tools: 'app',
   skills: 'app',
   hook: 'app',
@@ -355,28 +358,24 @@ export const SECTION_SCOPE: Record<SettingsSection, Exclude<SettingsScope, 'modu
   'kehikko-agents': 'kehikko',
 }
 
-/** One page of Settings: a fixed section, or one module's own page. */
-export type SettingsPage = SettingsSection | `module:${string}`
-
-export const modulePage = (module: string): SettingsPage => `module:${module}`
-/** The module a page is the page of, or null for a fixed section. */
-export function moduleOfPage(page: string): string | null {
-  return page.startsWith('module:') && page.length > 'module:'.length ? page.slice('module:'.length) : null
-}
-export function scopeOfPage(page: SettingsPage): SettingsScope {
-  return moduleOfPage(page) !== null ? 'module' : SECTION_SCOPE[page as SettingsSection]
-}
-
 /**
- * Each scope as the nav heads it and as its pages begin: one sentence of what it affects, naming the
- * project, kehikko or module it is for. `name` is the person's own name for it (data, said as text).
+ * Each window's title: whose settings these are. `name` is the person's own name for the project,
+ * kehikko or module (data, said as text).
  */
-export function scopeHeading(scope: SettingsScope, name: string | null): string {
-  if (scope === 'app') return 'This computer'
-  if (scope === 'module') return 'Modules'
-  const kind = scope === 'project' ? 'Project' : 'Kehikko'
-  return name ? `${kind} “${name}”` : kind
+export function settingsTitle(scope: SettingsScope, name: string | null): string {
+  switch (scope) {
+    case 'app':
+      return 'App settings'
+    case 'project':
+      return name ? `Project settings: ${name}` : 'Project settings'
+    case 'kehikko':
+      return name ? `Kehikko settings: ${name}` : 'Kehikko settings'
+    case 'module':
+      return name ? `${name} settings` : 'Module settings'
+  }
 }
+
+/** Each window's one sentence under its title: what its settings affect. */
 export function scopeLead(scope: SettingsScope, name: string | null): string {
   switch (scope) {
     case 'app':
@@ -399,14 +398,14 @@ const isSection = (value: unknown): value is SettingsSection => (SETTINGS_SECTIO
  * (`target`, the id a control marks with `data-settings-target`). The generic
  * deep link: any button opens Settings at a control with `openSettings(section, target)`,
  * and `SettingsDialog` scrolls it into view, focuses it and lights it for a moment
- * (`src/host/settingsTarget.ts`). Controls a link may name are listed in `SETTINGS_TARGETS`.
- * `module` opens one module's page instead (`openModuleSettings`). The Kehikko pages are opened with
- * `openKehikkoSettings` (`host/kehikkoSettingsClient.ts`), which names the kehikko.
+ * (`src/host/settingsTarget.ts`). Controls a link may name are listed in `SETTINGS_TARGETS`. The
+ * section says which window opens (`SECTION_SCOPE`); none is the app's. A module's own window is
+ * opened with `openModuleSettings`, a kehikko's with `openKehikkoSettings`
+ * (`host/kehikkoSettingsClient.ts`), which names the kehikko.
  */
 export interface SettingsLink {
   section: SettingsSection | null
   target: string | null
-  module?: string
 }
 
 /** The controls a button elsewhere can open Settings at. */
@@ -424,17 +423,15 @@ export const SETTINGS_TARGETS = {
 } as const satisfies Record<string, { section: SettingsSection; target: string }>
 
 const TARGET_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
-const MODULE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 
 /** What an `openSettings` event carries, read strictly: a section name (older callers), or `{ section, target }`. */
 export function settingsLinkOf(detail: unknown): SettingsLink {
   if (isSection(detail)) return { section: detail, target: null }
   if (detail && typeof detail === 'object') {
-    const { section, target, module } = detail as { section?: unknown; target?: unknown; module?: unknown }
+    const { section, target } = detail as { section?: unknown; target?: unknown }
     return {
       section: isSection(section) ? section : null,
       target: typeof target === 'string' && TARGET_ID.test(target) ? target : null,
-      ...(typeof module === 'string' && MODULE_ID.test(module) ? { module } : {}),
     }
   }
   return { section: null, target: null }

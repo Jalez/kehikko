@@ -40,6 +40,11 @@ export const AGENT_START_MS = 8000
 /** The longest prompt handed over: a few lines, never a dump. */
 export const AGENT_PROMPT_MOST = 2000
 
+/** How long a start's answer is waited for before the page is told it is still starting. Under the page's own 10 s. */
+export const ANSWER_WITHIN_MS = 6000
+/** How long a task may stay `starting`: longer, and its module has not said what became of it, so it may be tried again. */
+export const STARTING_MOST_MS = 180_000
+
 export type AgentStarted = { ok: true; module: string; name: string; session: string; pending: boolean } | { ok: false; why: string; noAgent?: true }
 
 /** A task a module accepted (protocol 2.99.0), kept until it reports what became of it. */

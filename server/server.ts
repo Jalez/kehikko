@@ -10,7 +10,9 @@ import { StepSpaces } from './projects/stepSpaces.ts'
 import { Reorganizations } from './agents/orchestrator/reorganize.ts'
 import { followPaths } from './projects/followPaths.ts'
 import { LinkMarks } from './projects/linkMarks.ts'
-import { mapDesk } from './projects/mapRoutes.ts'
+import { mapDesk, type MapRouteDeps } from './projects/mapRoutes.ts'
+import { SpaceMap } from './answers/spaceMap.ts'
+import { spaceMapDesk } from './answers/spaceMapRoutes.ts'
 import { agentViews } from './agents/agentViews.ts'
 import { followSpaceLinks } from './projects/spaceLinks.ts'
 import { StepFolders } from './agents/stepFolders.ts'
@@ -104,7 +106,7 @@ import { inboxDesk } from './inbox/inboxRoutes.ts'
 import { clearingDesk } from './inbox/clearing.ts'
 import { CLEARING_MODULE } from '../src/shared/clearing.ts'
 import { ModuleQuiet } from './inbox/moduleQuiet.ts'
-import { Adoption, adoptionAsks, kehikkoOf } from './agents/adoption.ts'
+import { Adoption, kehikkoOf } from './agents/adoption.ts'
 import { wakeForTask } from './agents/agentWake.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
@@ -121,7 +123,7 @@ import { atWork } from './agents/atWork.ts'
 import { StepNews, StepStatus, askFacts } from './agents/stepStatus.ts'
 import { StepRecords, placeStepOf, startOfToken, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
-import { CONTENT_STEP_RECORD } from 'kehikot-module-protocol'
+import { CONTENT_SPACES, CONTENT_STEP_RECORD, type ParentMark } from 'kehikot-module-protocol'
 import { ServiceCalls } from './agents/serviceCalls.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { readStartsRule } from './settings/startsRule.ts'
@@ -1826,7 +1828,7 @@ const settingsModuleOf = (presence: Presence | undefined): SettingsModule | null
   presence?.condition === 'ready' && presence.module
     ? { id: presence.id, name: presence.module.name, origin: presence.at, fields: presence.module.declares.settings ?? [] }
     : null
-/** Every registered module, and the settings it declared when it is running: each module’s page in Settings (Settings › Modules › <name>) and `module_settings`. */
+/** Every registered module, and the settings it declared when it is running: each module’s settings window and `module_settings`. */
 async function settingsListed() {
   return (await sweep()).presences.map((presence) => ({
     id: presence.id,
@@ -2610,10 +2612,6 @@ clearing.restate()
 setInterval(() => because('inbox: clearings past their undo', () => clearing.restate()), 10 * 60_000).unref?.()
 
 /*
- * Adopting a tracker item no epic names, and the conversations that worked on it (protocol 2.88.0).
- * The person's acts, from the page only; an agent only proposes (`propose_adoption`). `adoption.ts`.
- */
-/*
  * Tasks an agent module accepted from `agent.tasks` and is still starting (protocol 2.99.0): what it
  * reports of one (`tasks.report`) is answered, and a failure goes in the person's Inbox in words.
  */
@@ -2621,8 +2619,6 @@ const acceptedTasks = new AcceptedTasks()
 
 /** What became of an accepted task, from its module's server: a failure said in the project's Inbox, by the module's name. */
 function taskReported(module: string, report: import('kehikot-module-protocol').TasksReportParams): import('kehikot-module-protocol').TasksReportResult {
-  /* The dialog of an item being adopted follows its conversation (`adoptTasks.ts`). */
-  adoption.reported(module, report)
   /* And one started for a module that asked, whichever run of this host started it (`serviceCalls.ts`). */
   const called = serviceCalls.reported(module, report)
   const task = acceptedTasks.take(module, report.session)
@@ -2656,11 +2652,16 @@ const wakeAgent = (module: string, why: string, within?: number) =>
     within,
   )
 
+/*
+ * Adopting a tracker item no space names, and the conversations that worked on it (protocol 2.88.0): an
+ * agent with the `/kehikko-adopt` skill, at the door (`read_unadopted`, `adopt_item`); the person's Undo,
+ * and an older Inbox's press, from the page only. `adoption.ts`.
+ */
 const adoption = new Adoption({
-  accepted: acceptedTasks,
   db,
   notices: trackerNotices,
   entry: (project, module, id) => inbox.entry(project, module, id),
+  open: (project) => inbox.open(project),
   pathOf: (project) => projectById(db, project)?.path ?? null,
   epics: (root) => {
     const dir = epicsIn(root)
@@ -2693,18 +2694,7 @@ const adoption = new Adoption({
     return { agents, primary: readKehikkoSettings(db, project, key).primary, names }
   },
   resting: restingAgents,
-  wake: (module) => wakeAgent(module, 'the person is adopting an item with it'),
   kehikkoAt: (project, key) => kehikkoOf(listCanvases(db), project, key),
-  news: (project) => wakes.inboxChanged(project, inbox.touched(project)),
-  /* What an adoption's conversation asks of the person now: its module's open `attention` item for it. Never stored. */
-  asking: (project, module, sessions) => adoptionAsks(inbox.open(project), module, sessions),
-  /* The person stopped an adoption, or took an item out: told in its conversation, as the host (`messages.send`). */
-  tell: (project, to, body) => {
-    const sent = agentMessages.send(project, { ...HOST_BY, session: '', epic: null, parts: [], kehikko: null }, body, { session: to }, null, { kind: 'note' })
-    if (sent.ok) wakes.messagesChanged(project)
-    return sent.ok ? { ok: true } : { ok: false, why: sent.why }
-  },
-  projectName: (project) => projectById(db, project)?.name ?? null,
   changed: (project) => {
     const root = projectById(db, project)?.path
     const out = trackerNotices.restateOne(project, root ? epicsByRef(root) : undefined)
@@ -3198,6 +3188,8 @@ const serverAsk = serverAskDesk({
       records: stepRecords,
       /* The worktrees this host made for a project's spaces (protocol 2.127.0). `checkoutCare.ts`. */
       checkouts: { list: (root) => checkoutCare.list(root) },
+      /* The spaces' map, read (protocol 2.132.0). `spaceMap.ts`. */
+      spaces: spaceMapReads,
     }),
   messages: (module, method, params, root) => messageRoutes.serverAnswer(module, method, params, root ?? null),
   /* The notice board (protocol 2.114.0): a module's own notice, and the board for a session it runs. */
@@ -3211,6 +3203,8 @@ const serverAsk = serverAskDesk({
   tasks: taskReported,
   /* Another module's service, called for a conversation (protocol 2.116.0). */
   calls: (module, params, asked) => serviceCalls.server(module, params, asked),
+  /* An agent's edit of the links between spaces, for the conversation a token names (protocol 2.132.0). */
+  spaceLink: (params, asked) => spaceMap.fromServer(params, asked),
   /* A restart this host asked a work queue to hold may go, or was cancelled (protocol 2.110.0). */
   restart: (module, params) => restartReleased(module, params),
   /* A module that asked before this host read what it declares: its manifest, read now. */
@@ -3437,7 +3431,7 @@ const kehikkoRoutes = kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSett
 const projectRoutes = projectDesk({ db, wakes, trackers, followMoved, watchOpenProjects })
 const spaceRoutes = spaceDesk({ db, wakes, listEpics, epicWritten, partsEdited, spacesEdited })
 /* The Spaces Map for the page (protocol 2.121.0): worked out on each read, from what the host holds. `mapRoutes.ts`. */
-const mapRoutes = mapDesk({
+const mapSources: MapRouteDeps = {
   db,
   entries: (project) => inbox.open(project),
   turns: (root, epic) => stepStatus.status(root, epic),
@@ -3458,8 +3452,34 @@ const mapRoutes = mapDesk({
   /* The parent spaces and whether each runs its sub-spaces: the Map's switch (protocol 2.128.0). */
   parents: (project) => {
     const at = projectById(db, project)
-    return at ? orchestration.marks(at) : new Map()
+    return at ? orchestration.marks(at) : new Map<string, ParentMark>()
   },
+}
+const mapRoutes = mapDesk(mapSources)
+/*
+ * The spaces' map for a module (protocol 2.132.0): the same sources, the links file's one writer, the door's link pace
+ * (`paces.links`), and the parent spaces' switch. Read through `/host/call` and `/host/server-ask`; the person's edits on
+ * `/host/spaces/edit` (page only), an agent's through a module's server for its conversation. `spaceMap.ts`.
+ */
+const spaceMap = new SpaceMap({
+  ...mapSources,
+  rootParent: (project) => {
+    const row = orchestratorStore.find(project.id, [])
+    return row?.off ? 'off' : row?.stoppedAt != null ? 'stopped' : spaceTree(project.path).length ? 'on' : null
+  },
+  setOff: (project, space, off) => orchestration.setOff(project, space, off),
+  paces: paces.links,
+  resolve: (token) => placeRoutes.resolve(token, null),
+})
+const spaceMapReads = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) }
+const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
+/* What a module reading the spaces' map follows (`CONTENT_SPACES`): any news of the map, the epics or the Inbox, told at most once a second per project. */
+const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES)
+wakes.listen((news) => {
+  const said = news as { map?: number; epics?: number; inbox?: number }
+  const project = said.map ?? said.epics ?? said.inbox
+  const root = typeof project === 'number' ? projectById(db, project)?.path : undefined
+  if (root) spacesNews.moved(root, null)
 })
 const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })
 /* The module that keeps worktrees, asked as this host to remove one on the person's press (protocol 2.127.0). */
@@ -3537,6 +3557,7 @@ const callRoutes = callDesk({
   servicesHere,
   steps: stepStatus,
   records: stepRecords,
+  spaces: spaceMapReads,
 })
 /* A step's own page in the canvas (protocol 2.124.0): its record, the sections the modules contribute, its links read. `stepRecord.ts`. */
 const stepPageRoutes = stepPageDesk({
@@ -3667,19 +3688,12 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     inbox,
     /* An agent closing its own conversation's Inbox items, or proposing clearing others to the person. `clearing.ts`. */
     clearing,
-    /* An agent's proposal for adopting an item: fills the person's dialog, adopts nothing. `adoption.ts`. */
+    /* Adopting at the door (`read_unadopted`, `adopt_item`, the `/kehikko-adopt` skill): the person undoes each from its line. `adoption.ts`. */
     adoption: {
-      propose: (project, ref, proposal, from) => {
-        const id = trackerNotices.idOfRef(project, ref)
-        if (!id) return { ok: false, why: `No tracker item ${ref} is held in this project. Spell the ref as your brief does.` }
-        if (trackerNotices.seen(project, id)?.epic) return { ok: false, why: `${ref} is in a space already: the person adopted it.` }
-        const root = projectById(db, project)?.path
-        if (!root || !epicsIn(root) || !listEpics(epicsIn(root)!).some((one) => one.slug === proposal.epic)) return { ok: false, why: `This project has no epic ${proposal.epic}.` }
-        /* A late proposal from an adoption the person stopped is ignored, and the agent is told. */
-        const kept = adoption.propose(project, id, proposal, from)
-        if (kept.outcome === 'ignored') return { ok: false, why: kept.why }
-        return { ok: true, said: `Proposed ${ref} → ${proposal.epic}. The person confirms it in Kehikot with one press, or changes it; nothing is written until then.` }
-      },
+      unadopted: (project) => adoption.unadopted(project),
+      idOf: (project, ref) => trackerNotices.idOfRef(project, ref),
+      adopt: (project, id, epic, parts, kehikko, also, space) => adoption.adopt(project, TRACKER_NOTICES_MODULE, id, epic, parts, kehikko, also, space),
+      untrack: (project, id) => adoption.untrack(project, TRACKER_NOTICES_MODULE, id),
     },
     /* An agent's offer filed in a project's Inbox (`offer_jump`): every page reads it again. */
     inboxChanged: (project, rev) => wakes.inboxChanged(project, rev),
@@ -3880,6 +3894,9 @@ async function answerRequest(request: Request): Promise<Response> {
     /* The Spaces Map, its setting, and the person's press on an agent's link. `mapRoutes.ts`. */
     const mapAnswer = await mapRoutes.route(request, url)
     if (mapAnswer) return mapAnswer
+    /* The person's edits of the spaces' map from a module's page (protocol 2.132.0). `spaceMapRoutes.ts`. */
+    const spaceMapAnswer = await spaceMapRoutes.route(request, url)
+    if (spaceMapAnswer) return spaceMapAnswer
 
     /* A step's own page: its record and the sections beside it. `stepRecord.ts`. */
     const stepPageAnswer = await stepPageRoutes.route(request, url)

@@ -25,6 +25,10 @@ export const OWN_SKILLS = [
     summary: 'Lets your agent take you to a project, kehikko, space or step when you ask, marked on the kehikko with Go back.',
   },
   {
+    name: 'kehikko-adopt',
+    summary: 'Type /kehikko-adopt in any agent conversation: it places the tracker items no space holds, each in its space, and asks you where it is unsure.',
+  },
+  {
     name: 'kehikko-reorganize-spaces',
     summary: 'Type /kehikko-reorganize-spaces: your agent restructures a project’s spaces at any depth, asks you before big changes, and tells each moved space once at the end.',
   },

@@ -111,6 +111,7 @@ describe('the door says what it is and what it offers', () => {
        with Take back, a person's link never removed by an agent — see
        `test/space-links-store.test.ts`. */
     expect(tools.map((tool) => tool.name).sort()).toEqual([
+      'adopt_item',
       'arrange_modules',
       'close_my_items',
       'create_epic',
@@ -131,8 +132,7 @@ describe('the door says what it is and what it offers', () => {
       'place_modules',
       'post_notice',
       'press_item',
-      'propose_adoption',
-      'propose_clearing',
+            'propose_clearing',
       'read_canvas',
       'read_inbox',
       'read_logs',
@@ -141,6 +141,7 @@ describe('the door says what it is and what it offers', () => {
       'read_notices',
       'read_orchestration',
       'read_tracker',
+      'read_unadopted',
       'reload_container',
       'reorganization_complete',
       'select_modules',

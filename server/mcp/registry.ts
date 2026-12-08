@@ -16,7 +16,7 @@ import { myPlaceTool, setMyPlaceTool } from './tools/myPlace.ts'
 import { openAddress } from './tools/openAddress.ts'
 import { placeModules } from './tools/placeModules.ts'
 import { pressItem } from './tools/pressItem.ts'
-import { proposeAdoption } from './tools/proposeAdoption.ts'
+import { adoptItem, readUnadopted } from './tools/adoptItem.ts'
 import { readCanvas } from './tools/readCanvas.ts'
 import { readInbox } from './tools/readInbox.ts'
 import { readLogsTool } from './tools/readLogs.ts'
@@ -61,7 +61,8 @@ const REGISTERED: readonly Tool[] = [
   createEpicTool,
   setParts,
   markDisposition,
-  proposeAdoption,
+  readUnadopted,
+  adoptItem,
   readTracker,
   setTrackerSource,
   moduleVersions,

@@ -64,13 +64,12 @@ import { navigatesOf, type ShowingManifest } from 'kehikot-module-protocol'
 import { NO_ADDRESSES, accepted, addressOn, noteReacts, SHOWS_PAGES, type Addresses, type Offer } from '@/shared/address.ts'
 import { AddressOffer } from './canvas/AddressOffer.tsx'
 import { openExternal } from './host/releaseNotes.ts'
-import { Adopting, openingRun, standingAt } from './app/Adopting.tsx'
+import { standingAt } from './host/adoptClient.ts'
 import { Starting } from './app/Starting.tsx'
 import { useServiceCalls } from './app/useServiceCalls.ts'
 import { kehikkoOnWire, toWireContext, type Subject } from './host/context.ts'
 import { receiverContext, type ContextFacts } from './host/connectionContext.ts'
 import { connectionsOf, delivered, sidesOf, type ConnectionModule } from './shared/connections.ts'
-import { settingsOf } from './shared/moduleSettings.ts'
 import { partsOnWire, type Part } from './shared/parts.ts'
 import { movesEpic, subjectOf, withEdit, type SubjectEdit } from './shared/subject.ts'
 import { editSubject } from './host/subjectClient.ts'
@@ -2478,7 +2477,7 @@ export function App() {
   }, [projectId, held])
   /* "Next that needs me", the bar's count, "Messages to agents" and the Inbox a module's page is
      answered: see `useInboxWiring` in `app/useInboxWiring.ts`. */
-  const { spaceActivity, inboxCount, messagesMuted, muteMessages, adopting, setAdopting, adoptionNews } = useInboxWiring({
+  const { spaceActivity, inboxCount, messagesMuted, muteMessages, adoptionNews } = useInboxWiring({
     inbox,
     registry,
     open,
@@ -2597,7 +2596,7 @@ export function App() {
     open,
     from: standingAt(about, spaceNow),
     framings,
-    others: [asking, adopting],
+    others: [asking],
   })
   /* The container shown large now: on the open kehikko and showing its page. One that is not
      (folded, removed, another kehikko, its page gone to a cover) is put back. */
@@ -3001,23 +3000,6 @@ export function App() {
 
       {/* A module asked to show a page and nothing here shows pages: the person
           chooses. Nothing is opened before a press. See `AddressOffer.tsx`. */}
-      <Adopting
-        adopting={adopting}
-        projectId={projectId}
-        open={open ?? null}
-        from={standingAt(about, spaceNow)}
-        news={adoptionNews}
-        registry={registry}
-        theme={theme}
-        framing={{ context, canvas: controls, entries: inbox.open, went: (inProject, keys) => void postWent(inProject, keys) }}
-        onPlacements={(placements) => change({ placements })}
-        onShown={(module) => {
-          showLanded([module])
-          focusContainer(module)
-        }}
-        onClose={() => setAdopting(null)}
-        onOpenRun={(run) => setAdopting(openingRun(run))}
-      />
       {/* A module asks to have an agent started: the host's own question, every time. See `canvas/StartDialog.tsx`. */}
       <Starting
         asking={starting.asking}
@@ -3124,10 +3106,10 @@ export function App() {
         onPlace={(id) => onPlaceRef.current(id)}
       />
 
-      {/* Settings, grouped by scope: this computer, the open project, a
-          kehikko (the gear on a kehikko menu row), and each module's own page
-          (its row in Kehikko modules). Opened from the projects menu, a
-          module's Tools or Skills window, and the sync's lines in the Inbox. */}
+      {/* The host's settings windows, one per scope: the app's (the gear in
+          the strip, ⌘,), the open project's (the projects menu) and a
+          kehikko's (the gear on a kehikko menu row). A module's own settings
+          are its own window (`ModuleDialogs`). */}
       <AgentSettingsHost
         project={project}
         trackers={trackersDoor}
@@ -3136,7 +3118,6 @@ export function App() {
             id: p.id,
             name: p.name ?? p.id,
             ...(p.module?.icon ? { icon: p.module.icon } : {}),
-            ...(settingsOf(p.module).length > 0 ? { settings: true } : {}),
             ...(p.module?.events?.length ? { events: p.module.events } : {}),
           })) ?? []
         }
@@ -3158,7 +3139,7 @@ export function App() {
       />
 
       {/* The question of which agent is primary when a kehikko has more than one
-          (a kehikko's own settings are the Kehikko pages of Settings, above).
+          (a kehikko's own settings are its own settings window, above).
           See `KehikkoSettings.tsx`. */}
       <KehikkoSettingsHost open={open} />
 

@@ -156,17 +156,16 @@ describe('PAGE_ONLY and the route tables say the same', () => {
     /* Byte for byte what `PAGE_ONLY` held as a literal list before the tables: 65 paths, and the ones added since. */
     expect([...PAGE_ONLY].sort()).toEqual(
       [
-        '/host/notices/act', '/host/notices/reply', '/host/notices/use', '/host/notices/write',
-        '/host/adoptions', '/host/agent-reload', '/host/arranging', '/host/base-branch', '/host/connections', '/host/development', '/host/headers',
+        '/host/notices/act', '/host/notices/reply', '/host/notices/use', '/host/notices/write', '/host/agent-reload', '/host/arranging', '/host/base-branch', '/host/connections', '/host/development', '/host/headers',
         '/host/inbox/act', '/host/inbox/adopt', '/host/inbox/adoption', '/host/inbox/afters', '/host/inbox/answer', '/host/inbox/clearing/undo',
-        '/host/inbox/migrate', '/host/inbox/notice', '/host/inbox/report', '/host/inbox/retrack', '/host/inbox/run', '/host/inbox/run-dismiss', '/host/inbox/run-out', '/host/inbox/run-start', '/host/inbox/run-stop', '/host/inbox/run-undo', '/host/inbox/task',
+        '/host/inbox/migrate', '/host/inbox/notice', '/host/inbox/report', '/host/inbox/retrack',
         '/host/inbox/undo', '/host/inbox/untrack', '/host/inbox/untracked', '/host/inbox/use', '/host/kehikko-settings',
         '/host/kehikko-skills', '/host/kehikot/copy', '/host/layouts', '/host/log', '/host/logs/open', '/host/map/link', '/host/map/setting',
         '/host/messages/clear', '/host/messages/mute', '/host/messages/say', '/host/mine/add', '/host/mine/adopt',
         '/host/mine/check', '/host/mine/install', '/host/mine/remove', '/host/module-addresses/check', '/host/module-settings',
         '/host/module-settings/file', '/host/module-settings/list', '/host/module-settings/set', '/host/onboarding', '/host/orchestrator/resume', '/host/orchestrator/settings', '/host/orchestrator/switch', '/host/orchestrator/stop', '/host/orchestrator/take-back', '/host/pinned-places',
         '/host/pressed', '/host/projects/followed', '/host/projects/locate', '/host/restart-anyway', '/host/restart-module',
-        '/host/restart/now', '/host/restart/queue', '/host/service-calls/offer', '/host/service-calls/start', '/host/settings', '/host/skills', '/host/sounds', '/host/space-kehikot', '/host/spaces/checkout', '/host/spaces/finish', '/host/spaces/reopen',
+        '/host/restart/now', '/host/restart/queue', '/host/service-calls/offer', '/host/service-calls/start', '/host/settings', '/host/skills', '/host/sounds', '/host/space-kehikot', '/host/spaces/checkout', '/host/spaces/edit', '/host/spaces/finish', '/host/spaces/reopen',
         '/host/sounds/remove', '/host/sounds/rename', '/host/startup', '/host/steps/cancel', '/host/stop-module',
         '/host/storage', '/host/tracker/refresh', '/host/trackers', '/host/uninstall', '/host/unused-folders',
         '/host/updates/cancel', '/host/updates/step-back', '/host/visits', '/host/whats-new', '/host/whats-new/mentions',
