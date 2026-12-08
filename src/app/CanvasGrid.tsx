@@ -30,6 +30,7 @@ import { showing } from '@/host/standing.ts'
 import type { subjectOf } from '@/shared/subject.ts'
 import { pinnedPresence } from '@/host/versions.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
+import { heldSpaceOf } from '@/shared/spaces.ts'
 import type { Live } from './live.ts'
 import type { ReloadMarks } from './useAgentReloads.ts'
 import type { useAgentMarks } from './useAgentMarks.ts'
@@ -342,7 +343,7 @@ function CanvasContainer({ placement, wiring }: { placement: Placement; wiring: 
       onStarted={() => void look(true)}
       onRemove={() => onUnplace(presence.id)}
       kehikko={open?.name ?? null}
-      epic={about.epic}
+      space={heldSpaceOf(about)?.ids.join('/') || null}
       oneEpic={!waiting && coveredForScope(about.scope, presence.module, placement.pinned, placement.scope)}
       canvas={open?.id ?? null}
       version={placement.version ?? null}

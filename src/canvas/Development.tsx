@@ -1,15 +1,14 @@
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
-import { Label } from '@/components/ui/label.tsx'
-import { Switch } from '@/components/ui/switch.tsx'
 import { cn } from '@/lib/utils'
 import { sizeSaid, TRASH_BUTTON, trashedSaid, verdictSaid, type UnusedList } from '@/shared/unusedFolders.ts'
 import { fetchUnused, trashUnused } from '@/host/unusedFoldersClient.ts'
 import { DEVELOPMENT, runsCounted, drifted, MODES, moveNowWarning, moveSaid, pathSaid, runsSaid, showsRuns, type DevModule, type Development, type DevelopmentChange } from '@/shared/development.ts'
 import { changeDevelopment, fetchDevelopment } from '@/host/developmentClient.ts'
+import { SwitchRow } from './settingsKit.tsx'
 
 /**
  * "Kehikko development", as the page draws it: the switch in Settings › Development with each official
@@ -63,30 +62,12 @@ export function useDevelopment(): {
 /** The switch and, under it, every official module with where it runs from. */
 export function DevelopmentSetting() {
   const { state, trouble, change } = useDevelopment()
-  const id = useId()
   if (!state) return trouble ? <p className="text-xs text-amber-600 dark:text-amber-400">{trouble}</p> : null
   /* Every official module, whether development is on or off: where each runs from is always worth seeing. */
   const listed = state.modules
   return (
     <div data-development-setting className="rounded-lg border px-4">
-      <div className="flex min-w-0 items-start justify-between gap-4 py-3.5">
-        <div className="min-w-0 space-y-1">
-          <Label htmlFor={id} className="text-sm leading-snug">
-            {DEVELOPMENT.label}
-          </Label>
-          <p id={`${id}-about`} className="text-muted-foreground text-xs leading-relaxed">
-            {DEVELOPMENT.description}
-          </p>
-        </div>
-        <Switch
-          id={id}
-          checked={state.on}
-          onCheckedChange={(on) => void change({ on })}
-          aria-describedby={`${id}-about`}
-          className="mt-0.5"
-          data-testid="development-switch"
-        />
-      </div>
+      <SwitchRow label={DEVELOPMENT.label} description={DEVELOPMENT.description} checked={state.on} onChange={(on) => void change({ on })} switchAttrs={{ 'data-testid': 'development-switch' }} />
       {trouble ? (
         <p role="alert" className="pb-2 text-xs text-amber-600 dark:text-amber-400">
           {trouble}

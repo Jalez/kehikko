@@ -1,11 +1,11 @@
 /*
- * A space's lifecycle in the space picker (`src/canvas/SpacePicker.tsx`, `SpaceDeleted.tsx`), on a scratch host
+ * A space's lifecycle in the space picker (`src/canvas/SpacePicker.tsx`, `SpaceSetAside.tsx`), on a scratch host
  * (`dev/scratch-host.mjs`), in WebKit and Chromium:
  *
  *     node dev/space-lifecycle.drive.mjs     # BROWSERS=chromium to run one, SHOTS=<dir> for pictures
  *
  * project-a has Methods and Results and stands on Methods. Going into Results in the list, "Delete space…" asks once
- * with what is filed under it, and the second press marks it deleted: it leaves the list and folds under "Deleted".
+ * with what is filed under it, and the second press marks it deleted: it leaves the list and folds under "Set aside" (per space; Root lists all).
  * Restore puts it back with one press. "Move to…" on Results puts it under Methods, through the move writer, and the
  * list stays on Results where it now is, while the project still stands on Methods. Then Results is deleted again,
  * and "Delete permanently…" asks once and deletes it for good.
@@ -70,6 +70,9 @@ async function drive(kind, first) {
   const open = async () => {
     if (!(await page.locator('[data-space-picker]').isVisible().catch(() => false))) await picker.click()
     await page.locator('[data-space-picker]').waitFor({ state: 'visible', timeout: CEILING })
+    /* The list opens at the space the person is in; these rows are Root's, one step up. */
+    const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
+    if (await up.count()) await up.click()
   }
   const into = async (key) => {
     await page.locator(`[data-space-picker] [data-space-row="${key}"]`).hover()
@@ -79,6 +82,11 @@ async function drive(kind, first) {
   const headAction = async (what) => {
     await page.locator('[data-space-picker] [data-space-head]').hover()
     await page.locator(`[data-space-picker] [data-space-head] [${what}]`).click()
+  }
+  /* A row's actions show under the pointer, as on every row of the bar's lists (`MenuRow`). */
+  const asideAction = async (key, what) => {
+    await page.locator(`[data-space-picker] [data-space-set-aside-row="${key}"]`).hover()
+    await page.locator(`[data-space-picker] [data-space-set-aside-row="${key}"] [${what}]`).click()
   }
   const appears = (selector) => page.waitForSelector(selector, { timeout: CEILING }).then(() => true, () => false)
   const goes = (selector) => page.waitForSelector(selector, { state: 'detached', timeout: CEILING }).then(() => true, () => false)
@@ -93,10 +101,10 @@ async function drive(kind, first) {
   await headAction('data-space-remove')
   expect(await goes('[data-space-picker] [data-space-row="results"]'), `${kind}: the second press takes Results out of the list`)
   expect(!shape(await tree()).includes('results'), `${kind}: and out of the tree (${shape(await tree())})`)
-  expect(await appears('[data-space-picker] [data-space-deleted]'), `${kind}: "Deleted" is at the list's foot`)
-  await page.locator('[data-space-picker] [data-space-deleted] button[aria-expanded]').click()
+  expect(await appears('[data-space-picker] [data-space-set-aside]'), `${kind}: "Set aside" is at the list's foot`)
+  await page.locator('[data-space-picker] [data-space-set-aside] button[aria-expanded]').click()
   await shot('lifecycle-deleted')
-  await page.locator('[data-space-picker] [data-space-deleted-row="results"] [data-space-restore]').click()
+  await asideAction('results', 'data-space-restore')
   expect(await appears('[data-space-picker] [data-space-row="results"]'), `${kind}: Restore puts Results back in the list with one press`)
   expect(shape(await tree()).includes('results'), `${kind}: and in the tree (${shape(await tree())})`)
 
@@ -124,13 +132,13 @@ async function drive(kind, first) {
   /* Delete permanently…: only from Deleted, asking once. */
   await headAction('data-space-remove')
   await headAction('data-space-remove')
-  expect(await appears('[data-space-picker] [data-space-deleted]'), `${kind}: deleted again, under Deleted`)
-  const fold = page.locator('[data-space-picker] [data-space-deleted] button[aria-expanded]')
+  expect(await appears('[data-space-picker] [data-space-set-aside]'), `${kind}: deleted again, under Set aside in Methods, where the list went`)
+  const fold = page.locator('[data-space-picker] [data-space-set-aside] button[aria-expanded]')
   if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
-  await page.locator('[data-space-picker] [data-space-deleted-row="methods/results"] [data-space-purge]').click()
+  await asideAction('methods/results', 'data-space-purge')
   expect(await appears('[data-space-picker] [data-space-purge-why]'), `${kind}: the first press of Delete permanently… says what goes`)
-  await page.locator('[data-space-picker] [data-space-deleted-row="methods/results"] [data-space-purge]').click()
-  expect(await goes('[data-space-picker] [data-space-deleted]'), `${kind}: the second deletes it for good, and Deleted is empty`)
+  await asideAction('methods/results', 'data-space-purge')
+  expect(await goes('[data-space-picker] [data-space-set-aside]'), `${kind}: the second deletes it for good, and Set aside is empty`)
   const gone = await (await fetch(`${api}/host/spaces/deleted?project=${a.id}`)).json()
   expect(gone.deleted.length === 0, `${kind}: the host holds no deleted space (${JSON.stringify(gone.deleted)})`)
 

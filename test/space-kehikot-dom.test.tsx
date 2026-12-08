@@ -415,7 +415,7 @@ describe.if(inChild)('a load', () => {
         setOpenId,
         setTrouble: noop,
         setAskedFor: noop,
-        setHeld: noop,
+        readHeld: async () => false,
         orderedRef: nothing,
         addressedRef: nothing,
         jumpedRef: nothing,

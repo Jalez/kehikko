@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Label } from '@/components/ui/label.tsx'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select.tsx'
-import { Switch } from '@/components/ui/switch.tsx'
 import { cn } from '@/lib/utils'
 import { SETTINGS_TARGETS } from '@/shared/agentSettings.ts'
 import { openSettings } from '@/host/openSettings.ts'
@@ -41,6 +40,7 @@ import {
   type TrackerListing,
 } from '@/shared/trackerSources.ts'
 import { useNow, WithLimitLink } from './TrackerReading.tsx'
+import { ChoiceRow, Rows, SubSection, SwitchRow } from './settingsKit.tsx'
 
 /**
  * Settings › Trackers, the open project's part: its sources and how they are read. Everything a
@@ -129,8 +129,7 @@ export function TrackerSourcesSettings({ door }: { door: TrackersDoor }) {
   if (!listing) {
     /* A host that does not say what its sources are for: what it does say, and nothing to change. */
     return (
-      <section {...target(SETTINGS_TARGETS.trackerSources.target)} className={cn('min-w-0 space-y-2', LIT_ROW)} data-tracker-sources="plain">
-        <h4 className="text-sm font-medium">Sources</h4>
+      <SubSection title="Sources" {...target(SETTINGS_TARGETS.trackerSources.target)} className={LIT_ROW} data-tracker-sources="plain">
         <ul className="divide-y rounded-lg border px-4">
           {tracker.sources.map((s) => (
             <li key={`${s.tracker}|${s.host}|${s.repo}`} className="py-2.5 text-xs leading-snug">
@@ -147,14 +146,13 @@ export function TrackerSourcesSettings({ door }: { door: TrackersDoor }) {
             </li>
           ))}
         </ul>
-      </section>
+      </SubSection>
     )
   }
 
   return (
     <>
-      <section {...target(SETTINGS_TARGETS.trackerSources.target)} tabIndex={-1} className={cn('min-w-0 space-y-2 outline-none', LIT_ROW)} data-tracker-sources="listed">
-        <h4 className="text-sm font-medium">Sources</h4>
+      <SubSection title="Sources" {...target(SETTINGS_TARGETS.trackerSources.target)} tabIndex={-1} className={cn('outline-none', LIT_ROW)} data-tracker-sources="listed">
         {listing.broken ? <Broken listing={listing} busy={busy} onFresh={() => void send({ kind: 'fresh' })} /> : null}
         {listing.sources.length ? (
           <ul className="divide-y rounded-lg border px-4">
@@ -182,22 +180,21 @@ export function TrackerSourcesSettings({ door }: { door: TrackersDoor }) {
             <WithLimitLink text={said.text} />
           </div>
         ) : null}
-      </section>
+      </SubSection>
       {listing.broken ? null : (
-        <section className="min-w-0 space-y-2">
-          <h4 className="text-sm font-medium">How they are read</h4>
-          <div className="divide-y rounded-lg border px-4">
+        <SubSection title="How they are read">
+          <Rows>
             <ModeRow mode={listing.mode ?? trackerModeOf({ every: listing.every })} busy={busy} onChange={(mode) => void send({ kind: 'mode', mode })} />
             {(listing.mode ?? trackerModeOf({ every: listing.every })) === 'schedule' ? (
               <Schedule every={listing.every} busy={busy} onChange={(every) => void send({ kind: 'schedule', every })} />
             ) : null}
             <RemotesRow on={listing.remotes} busy={busy} onChange={(on) => void send({ kind: 'remotes', on })} />
-          </div>
+          </Rows>
           <p className="text-muted-foreground text-xs leading-relaxed">
             Read with your own logged-in <span className="font-mono">gh</span> and <span className="font-mono">glab</span>. Every container on
             this project is told when a read lands.
           </p>
-        </section>
+        </SubSection>
       )}
     </>
   )
@@ -219,91 +216,51 @@ const MODE_ABOUT: Readonly<Record<TrackerMode, string>> = {
 
 /** "Read the trackers": on a schedule, only on a press, or not at all. */
 function ModeRow({ mode, busy, onChange }: { mode: TrackerMode; busy: boolean; onChange(mode: TrackerMode): void }) {
-  const id = useId()
   return (
-    <div {...target(SETTINGS_TARGETS.trackerMode.target)} className={cn('flex min-w-0 items-start justify-between gap-4 py-3.5', LIT_ROW)}>
-      <div className="min-w-0 space-y-1">
-        <Label htmlFor={id} className="text-sm leading-snug">
-          Read the trackers
-        </Label>
-        <p id={`${id}-about`} className="text-muted-foreground text-xs leading-relaxed">
-          {MODE_ABOUT[mode]}
-        </p>
-      </div>
-      <div className="w-44 shrink-0">
-        <NativeSelect
-          id={id}
-          aria-label="When the host reads the trackers"
-          aria-describedby={`${id}-about`}
-          disabled={busy}
-          value={mode}
-          onChange={(e) => {
-            const picked = MODE_CHOICES.find((one) => one.mode === e.target.value)
-            if (picked) onChange(picked.mode)
-          }}
-        >
-          {MODE_CHOICES.map((one) => (
-            <NativeSelectOption key={one.mode} value={one.mode}>
-              {one.said}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </div>
-    </div>
+    <ChoiceRow
+      label="Read the trackers"
+      description={MODE_ABOUT[mode]}
+      name="When the host reads the trackers"
+      value={mode}
+      choices={MODE_CHOICES.map((one) => ({ value: one.mode, said: one.said }))}
+      disabled={busy}
+      onChange={onChange}
+      attrs={{ ...target(SETTINGS_TARGETS.trackerMode.target), className: LIT_ROW }}
+    />
   )
 }
 
 /** "Read again every … while looking". */
 function Schedule({ every, busy, onChange }: { every: number; busy: boolean; onChange(every: number): void }) {
-  const id = useId()
   return (
-    <div {...target(SETTINGS_TARGETS.trackerSchedule.target)} className={cn('flex min-w-0 items-start justify-between gap-4 py-3.5', LIT_ROW)}>
-      <div className="min-w-0 space-y-1">
-        <Label htmlFor={id} className="text-sm leading-snug">
-          Read again every
-        </Label>
-        <p id={`${id}-about`} className="text-muted-foreground text-xs leading-relaxed">
-          While somebody is looking at this project. A reference a space or a module names and nobody has read yet is read by the next one; one an agent names, only when it is of these sources.
-        </p>
-      </div>
-      <div className="w-36 shrink-0">
-        <NativeSelect
-          id={id}
-          aria-label="Read again every N minutes while somebody is looking"
-          aria-describedby={`${id}-about`}
-          disabled={busy}
-          value={every}
-          onChange={(e) => onChange(Number(e.target.value))}
-        >
-          {[...new Set([...EVERY_CHOICES, every])]
-            .filter((n) => n > 0)
-            .sort((a, b) => a - b)
-            .map((n) => (
-              <NativeSelectOption key={n} value={n}>
-                {n === 0 ? 'never' : `${n} minutes`}
-              </NativeSelectOption>
-            ))}
-        </NativeSelect>
-      </div>
-    </div>
+    <ChoiceRow
+      label="Read again every"
+      description="While somebody is looking at this project. A reference a space or a module names and nobody has read yet is read by the next one; one an agent names, only when it is of these sources."
+      name="Read again every N minutes while somebody is looking"
+      value={every}
+      choices={[...new Set([...EVERY_CHOICES, every])]
+        .filter((n) => n > 0)
+        .sort((a, b) => a - b)
+        .map((n) => ({ value: n, said: `${n} minutes` }))}
+      width="w-36"
+      disabled={busy}
+      onChange={onChange}
+      attrs={{ ...target(SETTINGS_TARGETS.trackerSchedule.target), className: LIT_ROW }}
+    />
   )
 }
 
 /** "Use this project's git remotes". */
 function RemotesRow({ on, busy, onChange }: { on: boolean; busy: boolean; onChange(on: boolean): void }) {
-  const id = useId()
   return (
-    <div {...target(SETTINGS_TARGETS.trackerRemotes.target)} className={cn('flex min-w-0 items-start justify-between gap-4 py-3.5', LIT_ROW)}>
-      <div className="min-w-0 space-y-1">
-        <Label htmlFor={id} className="text-sm leading-snug">
-          Use this project&apos;s git remotes
-        </Label>
-        <p id={`${id}-about`} className="text-muted-foreground text-xs leading-relaxed">
-          A GitHub or GitLab remote of the project&apos;s repository is a source without being added. Off, only the sources added here are read.
-        </p>
-      </div>
-      <Switch id={id} checked={on} disabled={busy} onCheckedChange={onChange} aria-describedby={`${id}-about`} className="mt-0.5" />
-    </div>
+    <SwitchRow
+      label="Use this project's git remotes"
+      description="A GitHub or GitLab remote of the project's repository is a source without being added. Off, only the sources added here are read."
+      checked={on}
+      disabled={busy}
+      onChange={onChange}
+      attrs={{ ...target(SETTINGS_TARGETS.trackerRemotes.target), className: LIT_ROW }}
+    />
   )
 }
 

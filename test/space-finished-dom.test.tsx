@@ -8,7 +8,7 @@ const TREE: SpaceNode[] = [
 ]
 
 /*
- * Finish and Reopen in the space picker (`SpaceFinished.tsx`), in a DOM of its own process (the pattern of
+ * Finish and Reopen in the space picker (`SpaceSetAside.tsx`), in a DOM of its own process (the pattern of
  * `space-picker-dom.test.tsx`).
  */
 const inChild = process.env.SPACE_FINISHED_DOM === '1'
@@ -32,7 +32,6 @@ if (!inChild) {
     const act = React.act
     const { SpacePicker } = await import('../src/canvas/SpacePicker.tsx')
     const { TooltipProvider } = await import('../src/components/ui/tooltip.tsx')
-    const { spaceHere } = await import('../src/shared/spaces.ts')
     type Door = import('../src/host/finishClient.ts').FinishDoor
     globalThis.fetch = (async () => Response.json({ ok: false })) as never
 
@@ -52,7 +51,7 @@ if (!inChild) {
           <TooltipProvider>
             <SpacePicker
               tree={TREE}
-              here={spaceHere(TREE, { epic: 'auth', parts: [] })}
+              here={null}
               all={false}
               project={{ id: 1, name: 'Thesis' }}
               onPick={() => {}}
@@ -75,7 +74,7 @@ if (!inChild) {
     }
     const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 
-    test('Finish folds the space away at once, under Finished, and Reopen puts it back', async () => {
+    test('Finish folds the space away at once, under Set aside, and Reopen puts it back without taking the list into it', async () => {
       const view = await draw({ finished: async () => [], finish: async () => ({ ok: true, said: [] }), reopen: async () => ({ ok: true, said: [] }) })
       expect(rowKeys()).toEqual(['auth', 'billing', 'search'])
       /* Never on a row among its siblings. */
@@ -84,13 +83,17 @@ if (!inChild) {
       await settle()
       /* Finished, it leaves the view at once and the list is back in the space above it. */
       expect(rowKeys()).toEqual(['auth', 'billing'])
-      const fold = document.querySelector('[data-space-finished] button')!
-      expect(fold.textContent).toContain('Finished (1)')
+      const fold = document.querySelector('[data-space-set-aside] button')!
+      expect(fold.textContent).toContain('Set aside (1)')
       click(fold)
-      click(document.querySelector('[data-space-finished-row="search"] [data-space-reopen]')!)
+      const set = document.querySelector('[data-space-set-aside-row="search"]')!
+      expect(set.getAttribute('data-set-aside')).toBe('finished')
+      /* Drawn with the row every list draws: the eye's slot first, its actions after the name. */
+      expect(set.querySelector('[data-row-actions]')).not.toBeNull()
+      click(set.querySelector('[data-space-reopen]')!)
       await settle()
       expect(rowKeys()).toEqual(['auth', 'billing', 'search'])
-      expect(document.querySelector('[data-space-finished]')).toBeNull()
+      expect(document.querySelector('[data-space-set-aside]')).toBeNull()
       expect(view.calls).toEqual(['finished 1', 'finish search', 'reopen search'])
       view.done()
     })

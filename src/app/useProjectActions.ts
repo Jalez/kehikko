@@ -1,7 +1,8 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type { SpaceEditAnswer, SpaceEditAsked } from '@/canvas/SpacePicker.tsx'
 import { chooseOpen, editCanvas, fetchCanvases, readOpen, removeCanvas, saveConnections } from '@/host/canvasesClient.ts'
-import { addProject, editSpaces, fetchEpics, fetchProjects, forgetProject, shareProject } from '@/host/projectsClient.ts'
+import type { Held } from './useHeld.ts'
+import { addProject, editSpaces, fetchProjects, forgetProject, shareProject } from '@/host/projectsClient.ts'
 import type { Writer } from '@/host/writer.ts'
 import { loadSpaceKehikot } from '@/host/spaceKehikotStore.ts'
 import type { Canvas } from '@/shared/canvases.ts'
@@ -24,6 +25,8 @@ export interface ProjectActionInputs {
   setCanvases: Dispatch<SetStateAction<Canvas[]>>
   setSubjects: Dispatch<SetStateAction<Subjects>>
   setHeld: Dispatch<SetStateAction<HeldEpics | null>>
+  /** Read the open project's holdings again (`app/useHeld.ts`): an answer older than the latest read is dropped. */
+  readHeld: Held['readHeld']
   setLocating: (project: number | null) => void
   setTrouble: (said: string | null) => void
   /**
@@ -75,6 +78,7 @@ export function useProjectActions({
   setCanvases,
   setSubjects,
   setHeld,
+  readHeld,
   setLocating,
   setTrouble,
   kehikkoFor,
@@ -148,7 +152,7 @@ export function useProjectActions({
       try {
         const done = await editSpaces(projectId, edit)
         if (done.outcome === 'changed') {
-          setHeld(await fetchEpics(projectId))
+          await readHeld(projectId)
           if ('create' in edit && done.path) await intoNewSpace(done.path, done.kehikko, { setCanvases, setOpenId, changeSubject: changeSubjectRef.current })
         }
         return done
