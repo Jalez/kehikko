@@ -1,0 +1,1 @@
+- `read_map` and `link_spaces` are no longer on the kehikko door. A module on the kehikko may offer the spaces' map and their links with its own tools; `read_canvas` and `my_place` still say a space's links.

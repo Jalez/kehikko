@@ -138,6 +138,8 @@ import { BY as HOST_BY, noteOf, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer
 import { isOwnCheckout, runCleanUp, uninstallDesk, uninstalledModules } from './modules/uninstall.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
 import { changesOfCopy, hostChanges } from './agents/agentChanges.ts'
+import { lookForNews } from './agents/agentNews.ts'
+import { UPDATED_FROM } from './messages/updateNews.ts'
 import { moduleDir, withoutForAgents } from 'kehikot-module-protocol'
 import { free, modulePort } from 'kehikot-module-protocol/serve'
 import { AgentMessages } from './messages/agentMessages.ts'
@@ -737,6 +739,8 @@ const callers = new Map<string, string>()
 const registered = new Map<string, import('./modules/registrations.ts').Registration>()
 /** Look again at the retired modules still installed (`retired.ts`); set once the offer exists. */
 let offerRetired: () => void = () => {}
+/** Say what an update changed for agents, after a sweep (`agentNews.ts`); set once the messages can be sent. */
+let tellUpdates: (presences: readonly { id: string; name?: string | null; module?: { name?: string } | null }[]) => void = () => {}
 
 /** Where the desktop shell watches for a restart request, when it started this host. */
 const RESTART_FILE = process.env.KEHIKKO_RESTART_FILE?.trim() || null
@@ -1236,6 +1240,8 @@ async function survey(kept = false): Promise<{
   for (const presence of presences) lastPresences.set(presence.id, presence)
   /* The retired modules still installed: one Inbox item, put up or taken down. `retired.ts`. */
   offerRetired()
+  /* What an update of Kehikot or of a module changed for agents, said once. `agentNews.ts`. */
+  tellUpdates(presences)
   /* Whether anything the agent sync cares about moved. It runs only when so. `agentSync.ts`. */
   agentSync.saw(seenOf(presences))
   /* What each module's manifest asks for, kept from the last sweep that READ
@@ -2891,12 +2897,30 @@ offerRetired()
  * A conversation's place (protocol 2.4.0): the token a session carries on every
  * Kehikot door's URL, and the asks in the Inbox. See `placeRoutes.ts`.
  */
-/** A copy's version and lines for agents, as a module's fields in the place answer; nothing for a copy with no version. */
-const copyChanges = (dir: string | null | undefined) => {
-  const read = changesOfCopy(dir)
-  return read.version ? { version: read.version, changes: read.changes } : {}
-}
+/*
+ * What an update changed for agents (#578): Kehikot's own from FOR_AGENTS.md, a module's from the copy it
+ * runs, said once as the host's message to every session of the projects it concerns. `agentNews.ts`.
+ */
 const HOST_CHANGES = hostChanges()
+tellUpdates = (presences) => {
+  try {
+    lookForNews({
+      db,
+      host: () => HOST_CHANGES,
+      modules: () =>
+        presences.map((presence) => ({ id: presence.id, name: presence.module?.name ?? presence.name ?? knownName(presence.id) ?? presence.id, ...changesOfCopy(registered.get(presence.id)?.dir) })),
+      projects: () => listProjects(db).map((one) => one.id),
+      canvases: () => listCanvases(db),
+      send: (project, body) => {
+        const sent = agentMessages.send(project, { ...UPDATED_FROM, session: '', epic: null, parts: [], kehikko: null }, body, { project: true }, null, { kind: 'report' })
+        if (sent.ok) wakes.messagesChanged(project)
+        return sent
+      },
+    })
+  } catch (error) {
+    console.error(`[kehikko] what an update changed for agents was not said: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
 
 const placeRoutes = placeDesk({
   db,
@@ -2923,8 +2947,6 @@ const placeRoutes = placeDesk({
       skills: presence.module?.declares.skills ?? [],
       /* What a skill's needs are matched against (protocol 2.21.0). */
       ...(presence.module ? { manifest: presence.module } : {}),
-      /* The version its copy runs and what its releases say to agents (protocol 2.61.0), read from the copy. */
-      ...copyChanges(registered.get(presence.id)?.dir),
     })),
   /* What the Settings sync keeps installed for every conversation, told to a module that installs skills for its own agent (2.23.0). */
   everywhere: async (asker) => {
@@ -2961,8 +2983,6 @@ const placeRoutes = placeDesk({
     noticeBoard.says(module)
     return noticeRoutes.boardFor(here, token)
   },
-  /* Kehikot's own changes for agents (protocol 2.61.0), from FOR_AGENTS.md. */
-  host: () => HOST_CHANGES,
 })
 
 /*
