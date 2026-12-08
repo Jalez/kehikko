@@ -18,7 +18,7 @@ const TREE: SpaceNode[] = [
  * The list itself, opened, in a DOM of its own process (the pattern of `onboarding-dom.test.tsx`).
  */
 const inChild = process.env.SPACE_PICKER_DOM === '1'
-const DOM_TESTS = 17
+const DOM_TESTS = 18
 
 if (!inChild) {
   test('the picker’s list, rendered in a process of its own', () => {
@@ -56,7 +56,7 @@ if (!inChild) {
     const NOW = new Date(2026, 10, 12, 15, 0).getTime()
     const HOUR = 3_600_000
 
-    function draw(here = spaceHere(TREE, { epic: 'auth', parts: ['login'] }), activity: Activity[] = [], opts: { clock?: () => number; regroupEvery?: number; kehikkoOf?: (space: string) => string | null } = {}) {
+    function draw(here = spaceHere(TREE, { epic: 'auth', parts: [] }), activity: Activity[] = [], opts: { clock?: () => number; regroupEvery?: number; kehikkoOf?: (space: string) => string | null } = {}) {
       const picks: Array<[string[], string[] | undefined]> = []
       const host = document.createElement('div')
       document.body.appendChild(host)
@@ -105,7 +105,7 @@ if (!inChild) {
       expect(document.querySelector('[data-space-crumbs]')).toBeNull()
       expect(rowKeys()).toEqual(['auth', 'billing', 'search'])
       /* The selection is still said: in the bar, and on the row above it. */
-      expect(document.querySelector('nav[aria-label="space"]')!.textContent).toContain('Login')
+      expect(document.querySelector('nav[aria-label="space"]')!.textContent).toContain('Auth')
       view.done()
     })
 
@@ -116,7 +116,7 @@ if (!inChild) {
       expect(head().getAttribute('data-space-row')).toBe('auth')
       expect(crumbs()).toEqual(['Thesis'])
       expect(document.querySelector('[role="listbox"]')!.getAttribute('aria-label')).toBe('Auth and the spaces in it')
-      expect(row('auth/login').getAttribute('aria-current')).toBe('location')
+      expect(head().getAttribute('aria-current')).toBe('location')
       click(into('auth/login'))
       click(into('auth/login/errors'))
       expect(rowKeys()).toEqual(['auth/login/errors/copy'])
@@ -132,6 +132,9 @@ if (!inChild) {
 
     test('a row holding the current space says so, at any depth; one that does not, does not', () => {
       const view = draw(spaceHere(TREE, { epic: 'auth', parts: ['login'], space: { ids: ['auth', 'login', 'errors'], picked: [] } }))
+      /* It opens on the space above the current one, its row among its siblings. */
+      expect(rowKeys()).toEqual(['auth/login/errors'])
+      click(crumb(''))
       expect(into('auth').getAttribute('aria-label')).toBe('go into Auth, 4 spaces under it (contains the current space)')
       expect(row('auth').querySelector('[data-space-holds-current]')).not.toBeNull()
       expect(into('billing').getAttribute('aria-label')).toBe('go into Billing, 1 space under it')
@@ -194,10 +197,12 @@ if (!inChild) {
       plain.done()
     })
 
-    test('the space you are in carries an eye on its own row, in a slot every row keeps, and is no choice', () => {
-      const view = draw()
-      click(into('auth'))
+    test('it opens on the space above the one you are in: its row, with an eye in a slot every row keeps, among its siblings', () => {
+      const view = draw(spaceHere(TREE, { epic: 'auth', parts: ['login'] }))
+      expect(head().getAttribute('data-space-row')).toBe('auth')
+      expect(rowKeys()).toEqual(['auth/login', 'auth/signup'])
       const here = row('auth/login')
+      expect(here.getAttribute('data-focused')).toBe('true')
       expect(here.getAttribute('aria-current')).toBe('location')
       expect(here.querySelector('[data-space-here]')!.getAttribute('title')).toBe('You are here')
       expect(here.querySelector('[data-space-here] svg')).not.toBeNull()
@@ -223,7 +228,14 @@ if (!inChild) {
       whole.done()
     })
 
-    test('the list opens on the root again each time', () => {
+    test('a top-level space, or the root, opens on the root', () => {
+      const view = draw(spaceHere(TREE, { epic: 'search', parts: [] }))
+      expect(head().getAttribute('data-space-row')).toBe('')
+      expect(row('search').getAttribute('aria-current')).toBe('location')
+      view.done()
+    })
+
+    test('it opens in the same place again each time, whatever was gone into', () => {
       const view = draw()
       click(into('auth'))
       expect(rowKeys()).toContain('auth/login')

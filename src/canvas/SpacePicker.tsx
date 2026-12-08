@@ -27,13 +27,14 @@ import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
  * one component (`SpaceRow`); what an action cannot do to a space is left out of its row by data (the root space
  * cannot be renamed here, finished or marked for deletion). A row that holds spaces has a "go into" control (its
  * count and a chevron); going in shows that space the same way, and the breadcrumb above the list goes back up to
- * any space above it. The list opens on the root each time; where it shows is plain state the person alone changes
- * (`at`), never derived from the selection.
+ * any space above it. Each time it opens, the list shows the space above the one you are in (`openingAt`: the root
+ * for a top-level space or the root), so your row stands among its siblings; after that, where it shows is plain
+ * state the person alone changes (`at`). Nothing scrolls for it.
  *
  * The space the project is on is marked where it stands, by an eye on its own row (in a slot every row keeps, so
  * nothing moves), and it is not a choice: pressing its name or Enter on it does nothing and leaves the list open.
  * A row holding it says so in its name and carries a dot. With several siblings picked, what is current is those
- * (ticked); the space above them stays a choice. "Finish space" and "Mark for deletion" are on the space gone into,
+ * (ticked); the space above them stays a choice. "Finish space" and "Delete space…" are on the space gone into,
  * never on a child row. "+ new space…" at the foot makes a space in the space shown.
  *
  * The keyboard is the same at every depth (`levelKey`): Up and Down move, Right goes in, Left goes up, Enter
@@ -108,6 +109,16 @@ const NO_ACTIVITY: readonly SpaceActivity[] = []
 const REGROUP_MS = 15_000
 const CHECKOUTS_MS = 60_000
 const ROOT: readonly string[] = []
+
+/**
+ * Where the list opens: the space above the one you are in, so its row and its siblings are in sight — the root for a
+ * top-level space and for the root itself. With several siblings picked, the space they are in.
+ */
+export function openingAt(here: Space | null, all: boolean): readonly string[] {
+  if (all || !here) return ROOT
+  const ids = here.path.map((step) => step.id)
+  return here.picked.length ? ids : ids.slice(0, -1)
+}
 const NO_HEADINGS: ReadonlyMap<number, Bucket> = new Map()
 
 export function SpacePicker({
@@ -133,9 +144,9 @@ export function SpacePicker({
   const [isOpen, setOpen] = useState(defaultOpen)
   /* The map icons close the list as they open the map. */
   const closeList = () => setOpen(false)
-  /* The space the list shows (its path; empty for the root space, the project): plain state, the person's alone,
-     the root each time the list opens and never derived from the space the project is on. */
-  const [at, setAt] = useState<readonly string[]>(ROOT)
+  /* The space the list shows (its path; empty for the root space, the project): where it opens (`openingAt`), then
+     plain state, the person's alone. */
+  const [at, setAt] = useState<readonly string[]>(() => openingAt(here, all))
   const [filter, setFilter] = useState('')
   const [focus, setFocus] = useState(0)
   /** A name being typed: under which parent (a new space) or for which space (a rename). */
@@ -166,8 +177,8 @@ export function SpacePicker({
   const checkoutRows = useCheckoutRows(checkouts, tree)
   const lives = useMemo(() => spaceLives(tree, projectId, visits, activity, now), [tree, projectId, visits, activity, now])
 
-  /* Another project starts at its root too. */
-  useEffect(() => setAt(ROOT), [projectId])
+  /* Another project starts where its own place opens. */
+  useEffect(() => setAt(openingAt(here, all)), [projectId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* The root space is current when the whole project is open, and when no space is picked. */
   const atRoot = all || here === null
@@ -207,9 +218,9 @@ export function SpacePicker({
     const kids = levelRows(ordered, ids)
     return kids.length ? 1 + focusIn(kids, from, hereIds) : 0
   }
-  /* Opening the list puts the focus there, in the root space. Nothing scrolls for it. */
+  /* Opening the list puts the focus there, on the row that is or holds where you are. Nothing scrolls for it. */
   useEffect(() => {
-    if (isOpen) setFocus(entry(ROOT, null))
+    if (isOpen) setFocus(entry(openingAt(here, all), null))
   }, [isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Show another space: going into a row, or up to a step of the breadcrumb. Only the person's own press does it. */
@@ -244,7 +255,7 @@ export function SpacePicker({
   }
 
   /* What may be done to a space from its row. The root space is the project: it is not renamed, finished or
-     marked for deletion here. Finish and Mark for deletion are on the space gone into only. */
+     marked for deletion here. Finish and Delete space… are on the space gone into only. */
   const actionsOf = (row: LevelRow, head: boolean): SpaceRowActions | null => {
     if (!onEdit) return null
     const key = keyOf(row.ids)
@@ -418,7 +429,7 @@ export function SpacePicker({
       open={isOpen}
       onOpenChange={(next) => {
         setOpen(next)
-        setAt(ROOT)
+        setAt(openingAt(here, all))
         if (!next) {
           setFilter('')
           setNaming(null)

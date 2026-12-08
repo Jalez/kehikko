@@ -365,7 +365,7 @@ describe('the space picker', () => {
     await drawSpaces()
     expect(document.querySelector('[data-current-place]')).toBeNull()
     expect(focused().hasAttribute('data-space-filter')).toBe(true)
-    await press(into('auth'))
+    /* It opens on the space above the one you are in: Auth, with Login among its children. */
     const current = row('auth/login')
     expect(current.getAttribute('aria-current')).toBe('location')
     expect(current.querySelector('[data-space-here]')).not.toBeNull()
@@ -400,8 +400,9 @@ describe('the space picker', () => {
     expect(heard).toEqual(['pick search'])
   })
 
-  test('Finish space and Mark for deletion are on the space gone into, never on a child row, and never on the root', async () => {
+  test('Finish space and Delete space… are on the space gone into, never on a child row, and never on the root', async () => {
     await drawSpaces()
+    await press(document.querySelector<HTMLElement>('[data-space-crumbs] button[data-space-crumb=""]')!)
     /* The root space: add and its map, no rename, no Finish, no deletion. */
     expect(head().querySelector('[data-space-add]')).not.toBeNull()
     expect(head().querySelector('[aria-label="rename Thesis"]')).toBeNull()
@@ -409,15 +410,15 @@ describe('the space picker', () => {
     expect(document.querySelector('[data-space-finish]')).toBeNull()
     expect(document.querySelector('[data-space-remove]')).toBeNull()
     await press(into('auth'))
-    expect(head().querySelector('[data-space-remove]')!.getAttribute('aria-label')).toBe('mark Auth for deletion')
+    expect(head().querySelector('[data-space-remove]')!.getAttribute('aria-label')).toBe('delete Auth')
     expect(head().querySelector('[aria-label="rename Auth"]')).not.toBeNull()
     expect(row('auth/login').querySelector('[data-space-remove]')).toBeNull()
     expect(row('auth/login').querySelector('[aria-label="rename Login"]')).not.toBeNull()
   })
 
-  test('Mark for deletion asks once, with what goes, and is done on the second press', async () => {
+  test('Delete space… asks once, with what goes, and deletes on the second press', async () => {
     await drawSpaces()
-    await press(into('auth'))
+
     await press(head().querySelector('[data-space-remove]')!)
     expect(popover()!.textContent).toContain('Two spaces go with it.')
     expect(head().querySelector('[data-space-remove]')!.getAttribute('aria-label')).toBe('really delete Auth')
@@ -427,7 +428,7 @@ describe('the space picker', () => {
 
   test('F2 renames the focused space, at any depth', async () => {
     await drawSpaces()
-    await press(into('auth'))
+
     await act(async () => list().focus())
     await key('F2')
     const box = document.querySelector<HTMLInputElement>('[aria-label="the space\'s name"]')!
@@ -450,8 +451,9 @@ describe('the space picker', () => {
 
   test('several picked: they are ticked, and the space above them is one press up', async () => {
     await drawSpaces({ parts: ['login', 'signup'] })
-    expect(row('auth').getAttribute('aria-current')).toBeNull()
-    await press(into('auth'))
+    expect(head().getAttribute('data-space-row')).toBe('auth')
+    expect(head().getAttribute('aria-current')).toBeNull()
+
     expect(row('auth/login').getAttribute('aria-selected')).toBe('true')
     expect(row('auth/signup').getAttribute('aria-selected')).toBe('true')
     await press([...head().querySelectorAll('button')].find((one) => one.textContent === 'Auth')!)
@@ -459,7 +461,7 @@ describe('the space picker', () => {
   })
 
   test('"new space…" makes a space in the space shown: the project at the root, the space gone into at any depth', async () => {
-    await drawSpaces()
+    await drawSpaces({ epic: 'search', parts: [] })
     const make = async (name: string) => {
       await press(document.querySelector<HTMLElement>('[data-tour="new-space"]')!)
       const box = document.querySelector<HTMLInputElement>('[data-tour="space-form"]')!

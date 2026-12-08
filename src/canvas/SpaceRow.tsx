@@ -11,7 +11,7 @@ import { RowCheckouts, type CheckoutRows } from './SpaceCheckouts.tsx'
  * One space in the space picker's list, and the ONLY way a space is drawn there: the space the list shows (its
  * head, the root space — the project — included) and each of its children alike. What differs is data: the head
  * is not gone into and stands above its children; an action that cannot apply to a space is absent from its
- * `actions` (the root space has no rename, Finish or Mark for deletion), never a second component.
+ * `actions` (the root space has no rename, Finish or Delete), never a second component.
  */
 
 /** What may be done to a space from its row. Each absent where it does not apply. */
@@ -20,7 +20,7 @@ export interface SpaceRowActions {
   rename?: () => void
   /** "Finish space": only on the space gone into, never on the root. */
   finish?: () => void
-  /** "Mark for deletion": the remove that asks once (armed) and goes on the second press. */
+  /** "Delete space…": the remove that asks once (armed, with the server's sentence of what goes) and deletes on the second press. */
   remove?: { armed: boolean; press(): void }
 }
 
@@ -163,8 +163,8 @@ function RowActions({ actions, name, tourAdd }: { actions: SpaceRowActions; name
         <button
           type="button"
           tabIndex={-1}
-          aria-label={remove.armed ? `really delete ${name}` : `mark ${name} for deletion`}
-          title={remove.armed ? 'Press again to delete it' : 'Mark for deletion'}
+          aria-label={remove.armed ? `really delete ${name}` : `delete ${name}`}
+          title={remove.armed ? 'Press again to delete it' : 'Delete space…'}
           className={remove.armed ? 'text-destructive' : ''}
           data-space-remove
           onClick={remove.press}

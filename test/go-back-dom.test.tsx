@@ -283,7 +283,7 @@ describe.if(inChild)('Go back after a go from the Inbox', () => {
     const { page, run, unmount } = await mount()
     await run(() => page.edit({ scope: 'project' }))
     await run(() => page.go(entry('a', { kehikko: 'main', epic: 'beta' })))
-    expect(text()).toBe('Went here from the Inbox. You were at All spaces · Main.')
+    expect(text()).toBe('Went here from the Inbox. You were at p1 · Main.')
     await back()
     await arrive()
     expect([page.about.scope, page.about.epic]).toEqual(['project', null])

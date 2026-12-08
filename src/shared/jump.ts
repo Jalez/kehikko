@@ -209,7 +209,7 @@ export interface JumpMark {
 /** What a place's things were called, kept so that a mark can say where the person was once they are gone. */
 export interface PlaceNames {
   project: string
-  /** The space by its path of names, "All spaces", or null for none. */
+  /** The space by its path of names, or null for the root space (the whole project, or no space): the project's name says it. */
   space: string | null
   kehikko: string | null
 }
