@@ -88,10 +88,25 @@ describe('Kehikot’s own skills', () => {
     expect(ran.status.modules[0]!.skills).toEqual([
       { name: 'kehikot-module', state: 'installed' },
       { name: 'kehikko-jump', state: 'installed' },
+      { name: 'kehikko-adopt', state: 'installed' },
     ])
     expect(readFileSync(join(root, 'kehikot-module', 'SKILL.md'), 'utf8')).toBe(text('kehikot-module'))
     expect(readFileSync(join(root, 'kehikko-jump', 'SKILL.md'), 'utf8')).toBe(text('kehikko-jump'))
-    expect(told).toEqual(['Installed the /kehikot-module skill for your agent', 'Installed the /kehikko-jump skill for your agent'])
+    expect(readFileSync(join(root, 'kehikko-adopt', 'SKILL.md'), 'utf8')).toBe(text('kehikko-adopt'))
+    expect(told).toEqual(['Installed the /kehikot-module skill for your agent', 'Installed the /kehikko-jump skill for your agent', 'Installed the /kehikko-adopt skill for your agent'])
+  })
+
+  test('/kehikko-adopt makes the conversation the adopter: the list, the tools that place, ask when unsure; it pre-approves only reads', () => {
+    const skill = text('kehikko-adopt')
+    const front = skill.split('---')[1]!
+    expect(/^name: kehikko-adopt$/m.test(front)).toBe(true)
+    const allowed = /allowed-tools: (.*)/.exec(front)![1]!.split(/,\s*/)
+    /* Writing is never pre-approved: each adopt_item and edit_space is the person's to allow. */
+    expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__read_canvas', 'mcp__kehikko__read_inbox', 'mcp__kehikko__read_tracker', 'mcp__kehikko__read_unadopted'])
+    const body = skill.split('---').slice(2).join('---')
+    for (const said of ['You are the adopter', '`read_unadopted`', '`adopt_item { ref, space: [path of ids] }`', 'Ask the person in ONE question', '`edit_space`', 'track: false', 'Undo']) expect(body).toContain(said)
+    /* Nothing the host no longer has: no proposal, no dialog, no start. */
+    expect(skill).not.toMatch(/propose_adoption|dialog|start_in_space/)
   })
 
   test('/kehikko-jump names the jump tool, pre-approves it and the read tools only, and says when to jump', () => {

@@ -48,7 +48,7 @@ describe('what agents read of the door says spaces', () => {
   test('the instructions and the tools that are about places teach spaces', async () => {
     const { instructions, tools } = await read()
     expect(instructions).toMatch(/\bspaces?\b/)
-    for (const name of ['my_place', 'set_my_place', 'read_canvas', 'jump', 'offer_jump', 'edit_space', 'create_epic', 'set_parts', 'propose_adoption']) {
+    for (const name of ['my_place', 'set_my_place', 'read_canvas', 'jump', 'offer_jump', 'edit_space', 'create_epic', 'set_parts', 'read_unadopted', 'adopt_item']) {
       const tool = tools.find((one) => one.name === name)!
       expect(tool.description, name).toMatch(/\bspaces?\b/)
     }
@@ -65,8 +65,8 @@ describe('what agents read of the door says spaces', () => {
 
   test('a tool that takes space lists it before the older epic and parts, and those say they are older names', async () => {
     const { tools } = await read()
-    /* The project orchestrator's tools (protocol 2.122.0) came after the rename: space alone, no older names at all. */
-    const orchestrators = ['set_space_orchestration', 'start_in_space', 'propose_orchestration']
+    /* The project orchestrator's tools (protocol 2.122.0) and adopt_item came after the rename: space alone, no older names at all. */
+    const orchestrators = ['set_space_orchestration', 'start_in_space', 'propose_orchestration', 'adopt_item']
     for (const tool of tools.filter((one) => orchestrators.includes(one.name))) {
       expect(Object.keys(tool.inputSchema.properties!), tool.name).toContain('space')
       expect(Object.keys(tool.inputSchema.properties!), tool.name).not.toContain('epic')

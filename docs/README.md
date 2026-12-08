@@ -694,6 +694,16 @@ module took the press, not whether a run has finished; the container says
 "an agent pressed Compile" for a few seconds. The arrangement is never changed
 by it. `server/page/headers.ts` and `server/mcp/mcp.ts` have the argument.
 
+`read_unadopted` and `adopt_item` are how an agent adopts the tracker items no
+space holds yet — what the Inbox lists under "Not in any space" — when the person
+asks: the `/kehikko-adopt` skill Kehikot installs makes the conversation the
+adopter. It reads the list, places each item in a space at any depth
+(`adopt_item { ref, space }`, the conversations that worked on it coming along)
+or, when the person says so, stops tracking it (`track: false`), and asks the
+person where it is unsure. Each act is said on the item's line in the Inbox,
+with an Undo that only the person presses. Kehikot starts no conversation to
+adopt and shows no dialog for it.
+
 `jump` is how an agent takes the person somewhere when they ask ("take me to the
 auth space", "show me Login", "open the Wide kehikko in project X"), or step by
 step through a walkthrough they started; the `/kehikko-jump` skill Kehikot
