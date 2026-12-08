@@ -333,6 +333,122 @@ function walk(root: string, rel: string, skip: Set<string>, into: string[]): voi
   }
 }
 
+/**
+ * ## The tree (protocol 2.136.0)
+ *
+ * `.kehikot/` mirrors the tree of spaces: a module keeps a space's data in `moduleDir(p, id, space)` and the whole
+ * project's in `moduleDir(p, id, [])`, never a file keyed by epic, part or space, never a path into the tree built by
+ * hand, never the host's files. These rules are WARNINGS while modules move (`TREE_FAILS` false); once every official
+ * module is on the tree they fail like the rules above. They hold modules only: the host and the protocol are the
+ * tree's own writers and readers (the migration reads the flat layout on purpose).
+ */
+export type TreeRule = 'flat-module-dir' | 'hand-built-tree' | 'id-in-module-folder' | 'host-files-by-hand'
+
+export interface TreeWarning {
+  repo: string
+  file: string
+  line: number
+  rule: TreeRule
+  text: string
+}
+
+/** Whether the tree rules fail the check (H5) instead of warning. */
+export const TREE_FAILS = false
+
+/** A line kept on the flat layout on purpose (reading old data, moving it): `// kehikot-storage: legacy-read <reason>`. */
+const LEGACY_READ = /kehikot-storage:\s*legacy-read\s+\S/
+
+const TREE_RULES: ReadonlyArray<{ rule: TreeRule; match: RegExp }> = [
+  /* Two arguments: the deprecated flat folder. Three (or four for a file) name the space. */
+  { rule: 'flat-module-dir', match: /\bmoduleDir\(\s*[^,()]+(?:\([^()]*\))?\s*,\s*[^,()]+(?:\([^()]*\))?\s*\)|\bmoduleFile\(\s*[^,()]+(?:\([^()]*\))?\s*,\s*[^,()]+\s*,\s*[^,()]+\s*\)/ },
+  { rule: 'id-in-module-folder', match: /\bjoin\(\s*(?:moduleDir|dir|folder|own)\b[^;]*,\s*`?\$?\{?\s*(?:epic|part|slug|space)\w*|`[^`]*\$\{\s*(?:epic|part|slug)\w*\s*\}\.(?:json|md)`/ },
+  { rule: 'hand-built-tree', match: /\b(?:join|resolve)\([^;]*['"`](?:spaces|modules)['"`]|\b(?:join|resolve)\([^;]*\bKEHIKOT_DIR\s*,|\$\{\s*KEHIKOT_DIR\s*\}\/(?:spaces|modules|\$\{)/ },
+  { rule: 'host-files-by-hand', match: /\bHOST_FOLDER\b|\bhostFile\(|\bhostDir\(|['"`]\.kehikot\/host\/|['"`]epics['"`]/ },
+]
+
+/** The repositories the tree rules do not hold: the tree's own writers and readers. */
+const TREE_OWNERS = new Set(['kehikko', 'kehikko-protocol'])
+
+/** One file's tree warnings. Exported for the tests. */
+export function scanTreeText(text: string, file: string, repo = ''): TreeWarning[] {
+  if (TREE_OWNERS.has(repo) || extname(file) === '.sh') return []
+  const lines = text.split('\n')
+  const state = { block: false }
+  const found: TreeWarning[] = []
+  for (let n = 0; n < lines.length; n++) {
+    const raw = lines[n] ?? ''
+    const was = state.block
+    const trimmed = raw.trimStart()
+    const stripped = !was && /^\*(?:\s|\/|$)/.test(trimmed) ? '' : code(raw, false, state)
+    if (!stripped.trim()) continue
+    if (LEGACY_READ.test(raw) || LEGACY_READ.test(lines[n - 1] ?? '') || INLINE.test(raw) || INLINE.test(lines[n - 1] ?? '')) continue
+    const hit = TREE_RULES.find((one) => one.match.test(stripped))
+    if (hit) found.push({ repo, file, line: n + 1, rule: hit.rule, text: raw.trim().slice(0, 160) })
+  }
+  return found
+}
+
+/** Every tree warning in one repository. */
+export function scanRepoTree(repo: Repo): TreeWarning[] {
+  const files: string[] = []
+  walk(repo.dir, '', new Set(repo.skip ?? []), files)
+  return files.flatMap((file) => {
+    try {
+      return scanTreeText(readFileSync(join(repo.dir, file), 'utf8'), file, repo.name)
+    } catch {
+      return []
+    }
+  })
+}
+
+/** What may be at the top of a project's `.kehikot/` on the tree, besides `modules/` and `spaces/`. */
+const ROOT_ALSO = /^(?:project\.json|\.git.*|\.gitignore|\.tree-(?:staging|abandoned)-.+|\.DS_Store)$/
+
+/**
+ * The disk lint (`--project <path>`): a project on the tree has, in every space folder, only `modules/` and `spaces/`
+ * (and a sub-space folder only under `spaces/`); Root has those, `project.json`, git's files, and the folders kept from
+ * before the move (the old host folder and modules' flat folders, which are allowed and listed). Read-only.
+ */
+export function lintProject(project: string): { problems: string[]; before: string[] } {
+  const base = join(project, '.kehikot')
+  const problems: string[] = []
+  const before: string[] = []
+  let top: string[] = []
+  try {
+    top = readdirSync(base)
+  } catch {
+    return { problems: [`${base} is not there.`], before }
+  }
+  if (!existsSync(join(base, 'modules', 'host', 'space.json'))) return { problems: [`${base} does not mirror the tree yet.`], before }
+  for (const name of top) {
+    if (name === 'modules' || name === 'spaces' || ROOT_ALSO.test(name)) continue
+    before.push(name)
+  }
+  const space = (dir: string, label: string): void => {
+    for (const name of readdirSync(dir)) {
+      if (name === 'modules' || name === 'spaces' || name === '.DS_Store') continue
+      problems.push(`${label}/${name} is beside modules/ and spaces/, where nothing else goes.`)
+    }
+    let children: string[] = []
+    try {
+      children = readdirSync(join(dir, 'spaces'))
+    } catch {
+      return
+    }
+    for (const child of children) {
+      if (child.startsWith('.')) continue
+      if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(child)) problems.push(`${label}/spaces/${child} is not named by a space id.`)
+      else space(join(dir, 'spaces', child), `${label}/spaces/${child}`)
+    }
+  }
+  try {
+    for (const child of readdirSync(join(base, 'spaces'))) if (!child.startsWith('.')) space(join(base, 'spaces', child), `.kehikot/spaces/${child}`)
+  } catch {
+    /* No spaces yet. */
+  }
+  return { problems, before }
+}
+
 /** Every violation in one repository. */
 export function scanRepo(repo: Repo): Violation[] {
   const files: string[] = []
@@ -411,11 +527,30 @@ export function format(violations: Violation[], repos: Repo[]): string {
 }
 
 if (import.meta.main) {
-  const args = new Set(process.argv.slice(2))
+  const argv = process.argv.slice(2)
+  const args = new Set(argv)
+  if (args.has('--project')) {
+    const at = argv[argv.indexOf('--project') + 1]
+    if (!at) {
+      console.error('kehikot-storage: --project needs a project folder')
+      process.exit(2)
+    }
+    const { problems, before } = lintProject(at)
+    for (const line of problems) console.error(`kehikot-storage: ${line}`)
+    if (before.length) console.log(`kehikot-storage: kept from before the move to the tree: ${before.map((one) => `.kehikot/${one}`).join(', ')}`)
+    if (!problems.length) console.log('kehikot-storage: the folder mirrors the tree')
+    process.exit(problems.length ? 1 : 0)
+  }
   const { repos, missing } = workspace()
   const violations = repos.flatMap(scanRepo)
+  const tree = repos.flatMap(scanRepoTree)
+  if (tree.length && !args.has('--json')) {
+    const say = TREE_FAILS ? console.error : console.warn
+    say(`kehikot-storage: ${tree.length} place(s) do not keep data in the tree of spaces yet (${TREE_FAILS ? 'failing' : 'a warning while modules move'}):`)
+    for (const one of tree) say(`  ${one.repo}: ${one.file}:${one.line}  [${one.rule}]  ${one.text}`)
+  }
   if (args.has('--json')) {
-    console.log(JSON.stringify({ repos, missing, violations }, null, 2))
+    console.log(JSON.stringify({ repos, missing, violations, tree }, null, 2))
   } else if (violations.length) {
     const bar = '!'.repeat(78)
     console.error(bar)
@@ -428,5 +563,5 @@ if (import.meta.main) {
   } else {
     console.log(`kehikot-storage: clean — ${repos.length} repo(s) scanned${missing.length ? `; missing: ${missing.join(', ')}` : ''}`)
   }
-  if (violations.length && !args.has('--warn')) process.exit(1)
+  if ((violations.length || (TREE_FAILS && tree.length)) && !args.has('--warn')) process.exit(1)
 }

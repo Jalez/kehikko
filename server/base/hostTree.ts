@@ -1,13 +1,13 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { HOST_FOLDER, KEHIKOT_DIR, LIMITS, MOVES_FILE, TREE_MODULES, TREE_SPACES, kehikotMovesSchema, readKehikotMoves, spaceDirUnder, type KehikotMove } from 'kehikot-module-protocol'
+import { HOST_FOLDER, KEHIKOT_DIR, LIMITS, MOVES_FILE, TREE_MODULES, TREE_SPACES, kehikotMovesSchema, moduleDir, moduleFolder, readKehikotMoves, spaceDirUnder, type KehikotMove } from 'kehikot-module-protocol'
 import { spaceFoldersUnder } from 'kehikot-module-protocol/serve'
 
 import type { Held, HeldNode } from '../../src/shared/spaceHeld.ts'
 
 /**
- * The host's side of `.kehikot/` mirroring the tree of spaces (protocol 2.134.0, `TREE_MODULES`).
+ * The host's side of `.kehikot/` mirroring the tree of spaces (protocol 2.136.0, `TREE_MODULES`).
  *
  * ## The layout
  *
@@ -345,6 +345,23 @@ export function writeTreeAt(base: string, kept: readonly HeldNode[], options: Tr
   }
 }
 
+/**
+ * After an epic's own writer changed what spaces it makes (a part added through `set_parts`, an epic made through
+ * `create_epic`, a title), the folders are made to say it at once, so every space shown has its folder for modules to
+ * write in. Set by `spaces.ts` (its one writer); the epic writers in `holdings.ts` call `syncTree`.
+ */
+export const treeSync: { after?: (root: string) => void } = {}
+
+/** Bring the folders level with the epic records, in a project on the tree; nothing otherwise. Never throws. */
+export function syncTree(root: string): void {
+  if (!treeSwitched(root)) return
+  try {
+    treeSync.after?.(root)
+  } catch {
+    /* The next edit of the tree writes it; nothing an epic writer said is lost. */
+  }
+}
+
 /** Where an epic's record is in a project on the tree, or null when no space holds it with one. */
 export function treeEpicFile(root: string, slug: string): string | null {
   const folder = epicFolders(root).get(slug)
@@ -410,6 +427,22 @@ export function filedUnder(root: string, path: readonly string[]): Map<string, n
       const files = count(join(space.dir, TREE_MODULES, name))
       if (files) out.set(name, (out.get(name) ?? 0) + files)
     }
+  }
+  return out
+}
+
+/**
+ * Every folder one module keeps in a project, as they are on disk: its flat `.kehikot/<m>/` from before the tree, and
+ * its `modules/<m>/` in every space of the tree, Root included (the protocol's one walk). What uninstall removes,
+ * what `projects.mine` asks about. Throws for an id that is no module's.
+ */
+export function moduleFolders(projectPath: string, moduleId: string, has: (dir: string) => boolean = existsSync): string[] {
+  const flat = moduleDir(projectPath, moduleId)
+  const folder = moduleFolder(moduleId)
+  const out = flat && has(flat) ? [flat] : []
+  for (const space of spaceFoldersUnder(join(projectPath, KEHIKOT_DIR), [])) {
+    const dir = join(space.dir, TREE_MODULES, folder)
+    if (has(dir)) out.push(dir)
   }
   return out
 }

@@ -294,7 +294,7 @@ export class SpaceMap {
 }
 
 /**
- * Protocol 2.134.0, `spaces.tree`'s `holds`: every space that holds an epic or a part as its own, and which, so a
+ * Protocol 2.136.0, `spaces.tree`'s `holds`: every space that holds an epic or a part as its own, and which, so a
  * module moving its epic-keyed data into the tree files each where it is now (`spaceOfHeld`), moved spaces included.
  */
 export function holdsOf(tree: readonly HeldNode[]): { path: string[]; epic: string; part?: string }[] {

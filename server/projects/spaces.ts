@@ -6,7 +6,7 @@ import { LIMITS, nodeAt, spaceIdFor, spaceTreeSchema, type SpaceNode } from 'keh
 import { heldAt, ownsHeld, positionalHeld, stampFor, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
 import { createEpic, deleteEpic, editParts, listEpics, readParts, retitleEpic, type EpicSummary } from './holdings.ts'
 import { epicsDir, hostPath } from '../base/hostData.ts'
-import { readTreeFolders, rootRecord, treeSwitched, writeTree, type TreeWrite } from '../base/hostTree.ts'
+import { readTreeFolders, rootRecord, treeSwitched, treeSync, writeTree, type TreeWrite } from '../base/hostTree.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID } from '../base/projectRoot.ts'
 import { spaceChanged, type SpaceChange } from './spaceChanges.ts'
 
@@ -103,7 +103,7 @@ function withStamps(nodes: readonly SpaceNode[], raw: unknown): HeldNode[] {
 
 /** The tree in `spaces.json` as written, or null when there is none or it cannot be read. */
 export function readSpacesFile(root: string | null | undefined): SpacesFile | null {
-  /* Protocol 2.134.0: on the tree, the folders and their records are the file (`hostTree.ts`). */
+  /* Protocol 2.136.0: on the tree, the folders and their records are the file (`hostTree.ts`). */
   if (root && treeSwitched(root)) {
     const base = join(root, '.kehikot')
     return { version: 1, migrated: rootRecord(base).migrated, spaces: readTreeFolders(base) }
@@ -259,7 +259,7 @@ export function spaceTree(root: string | null | undefined, epics?: readonly Epic
 }
 
 /**
- * Write the file beside and rename it, so a reader never finds half. Throws on failure. On the tree (protocol 2.134.0)
+ * Write the file beside and rename it, so a reader never finds half. Throws on failure. On the tree (protocol 2.136.0)
  * the folders are made to say it instead (`writeTree`): a move is its folder renamed, a space deleted for good its
  * folder removed.
  */
@@ -269,6 +269,12 @@ function writeFile(root: string, file: SpacesFile, how: TreeWrite = {}): void {
     return
   }
   writeText(root, `${JSON.stringify(file, null, 2)}\n`)
+}
+
+/* On the tree, an epic writer's change is written into the folders at once (`syncTree`), through the one writer here. */
+treeSync.after = (root) => {
+  const file = readSpacesFile(root)
+  writeFile(root, { version: 1, migrated: file?.migrated ?? '', spaces: merged(root, file).kept })
 }
 
 /** Who is told of the files the tree writer touched, so the content watcher does not hear the host's own writes. Set by the server. */
@@ -707,7 +713,7 @@ function purgeSpace(root: string, path: string[], { tree, refused, save }: MoveT
   }
   const from = path.slice(0, -1)
   const list = childrenAt(tree, from) ?? []
-  /* On the tree, its folder goes too: everything any module filed for it and the spaces under it (protocol 2.134.0). */
+  /* On the tree, its folder goes too: everything any module filed for it and the spaces under it (protocol 2.136.0). */
   return { ...told(root, save(setChildren(tree, from, list.filter((one) => one.id !== path[path.length - 1])), null, { removed: path }), { removed: path }), path: null }
 }
 

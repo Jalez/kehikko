@@ -301,7 +301,7 @@ export class ContentWatch {
     for (const own of [epicsDir(root), stateDir(root)]) {
       for (const file of jsonIn(own)) seen.set(file, signature(file))
     }
-    /* On the tree (protocol 2.134.0): each epic's record and state, in the folder of the space holding it. */
+    /* On the tree (protocol 2.136.0): each epic's record and state, in the folder of the space holding it. */
     if (treeSwitched(root)) {
       for (const folder of epicFolders(root).values()) for (const file of [join(folder, EPIC_FILE), join(folder, STATE_FILE)]) seen.set(file, signature(file))
     }
@@ -337,7 +337,7 @@ export class ContentWatch {
     if (!folder || parts.length < 2 || leaf.startsWith('.') || leaf.endsWith('~') || /\.tmp(-|$)|\.swp$/.test(leaf)) return
 
     const full = join(dir, name)
-    /* Protocol 2.134.0, the tree: `modules/<m>/…` at Root or `spaces/…/modules/<m>/…` in a space. */
+    /* Protocol 2.136.0, the tree: `modules/<m>/…` at Root or `spaces/…/modules/<m>/…` in a space. */
     if (folder === 'modules' || folder === 'spaces') {
       const place = treePlace(parts)
       if (!place) return
@@ -420,7 +420,7 @@ export class ContentWatch {
 }
 
 /**
- * Where a path under `.kehikot/` is in the tree (protocol 2.134.0): the module folder it is in and the rest
+ * Where a path under `.kehikot/` is in the tree (protocol 2.136.0): the module folder it is in and the rest
  * of the path below it, at Root (`modules/<m>/…`) or in a space at any depth (`spaces/<id>/…/modules/<m>/…`);
  * null for anything else (a space's folder itself, a sub-space list).
  */

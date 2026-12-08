@@ -124,7 +124,7 @@ export interface Project {
    * default branch. Null when neither says (`baseBranch.ts`).
    */
   baseBranch: string | null
-  /** Protocol 2.134.0: `'tree'` once the project's `.kehikot/` mirrors the tree of spaces (`hostTree.ts`). */
+  /** Protocol 2.136.0: `'tree'` once the project's `.kehikot/` mirrors the tree of spaces (`hostTree.ts`). */
   storage?: 'tree'
 }
 

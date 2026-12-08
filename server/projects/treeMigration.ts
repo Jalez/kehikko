@@ -11,7 +11,7 @@ import { isReadOnlyRoot, projectRootExists } from '../base/projectRoot.ts'
 import { MOVES_BACKUP, SPACES_BACKUP, SPACES_FILE, keptTree } from './spaces.ts'
 
 /**
- * A project's own data moved into the tree (protocol 2.134.0, `TREE_MODULES`): once per project, at start and
+ * A project's own data moved into the tree (protocol 2.136.0, `TREE_MODULES`): once per project, at start and
  * whenever a project is added, after `migrateHostData` and `migrateSpaces`.
  *
  *  1. The whole tree is built in `.kehikot/.tree-staging-<stamp>/` from the old one as this host reads it
@@ -120,7 +120,7 @@ export function olderChangedSaid(files: readonly string[]): string {
 
 /** Say an older Kehikot's changes once per set of changes (`told` in `migrated.json`). */
 function tellOlderChanges(root: string, files: readonly string[]): void {
-  if (!files.length) return
+  if (!files.length || !treeNotices.tell) return
   const path = join(treeHostDir(root), MIGRATED_FILE)
   const record = readJson(path)
   if (!record) return

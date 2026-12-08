@@ -11,12 +11,14 @@ import {
   type ProjectHoldings,
   type StepsFrom,
 } from 'kehikot-module-protocol'
-import { holdingsSpoken, readHoldings, readJourneys, readPlans, type PublishedPlans } from 'kehikot-module-protocol/serve'
+import { readJourneys, type PublishedPlans } from 'kehikot-module-protocol/serve'
+import { allHoldings as readHoldings, allHoldingsSpoken as holdingsSpoken, allPlans as readPlans } from './treeReaders.ts'
 
 import { slugFrom } from '../../src/shared/epics.ts'
 
 import { edited, listedIn, partsHeld, type Part, type PartsEdit } from '../../src/shared/parts.ts'
 import { EPICS_REL, epicFile, epicFileSlugs, epicsDir, keepsEpics, newEpicFile, stateFile } from '../base/hostData.ts'
+import { syncTree } from '../base/hostTree.ts'
 import { epicPlans, stepsAnswer } from './plans.ts'
 import { spaceChanged } from './spaceChanges.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../base/projectRoot.ts'
@@ -569,6 +571,7 @@ export function retitleEpic(root: string, slug: string, title: string): Retitled
   }
 
   const now = { ...epic, title: wanted }
+  syncTree(root)
   return { ok: true, epic: summarise(slug, epicOf(root, slug, now), now, readHoldings(root), root) }
 }
 
@@ -706,7 +709,7 @@ export function createEpic(
 
   let path: string
   try {
-    /* On the tree (protocol 2.134.0) this makes the space's folder the record goes in (`placeTreeEpic`). */
+    /* On the tree (protocol 2.136.0) this makes the space's folder the record goes in (`placeTreeEpic`). */
     path = newEpicFile(root, slug, title)
   } catch (error) {
     return { ok: false, why: (error as Error).message, status: 409 }
@@ -729,6 +732,7 @@ export function createEpic(
     return { ok: false, why: `${slug}.json could not be written: ${(error as Error).message}`, status: 500 }
   }
 
+  syncTree(root)
   return { ok: true, epic: summarise(slug, epicOf(root, slug, epic), epic, readHoldings(root), root), file: path, madeDirectory }
 }
 
@@ -891,6 +895,7 @@ export function editParts(root: string | null | undefined, slug: unknown, edit: 
     return declined(`${slug}.json could not be written: ${(error as Error).message}`, list)
   }
   if ('remove' in edit) spaceChanged(root, { removed: [slug, edit.remove.id] })
+  syncTree(root)
   const now = { ...own, parts: result.parts }
   return { result, epic: summarise(slug, epicOf(root, slug, now), now, holdings, root), written: true }
 }

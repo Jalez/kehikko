@@ -14,7 +14,7 @@ import { holdsOf } from '../server/answers/spaceMap.ts'
 import { toWireContext } from '../src/host/context.ts'
 
 /**
- * `.kehikot/` mirrors the tree of spaces (protocol 2.135.0): a project's own data moved once into a folder per space
+ * `.kehikot/` mirrors the tree of spaces (protocol 2.136.0): a project's own data moved once into a folder per space
  * (staging, read back, switch last, the old files kept), then every edit of the tree is folders — a move one rename,
  * a delete a mark, a permanent delete the folder gone — and an older Kehikot writing the old files is said once.
  * Scratch projects only.
@@ -137,21 +137,31 @@ describe('the tree after the switch', () => {
     expect(existsSync(join(dir, '.kehikot', 'spaces', 'login', 'modules', 'flows', 'flow.json'))).toBe(true)
   })
 
-  test('a move past the path budget is refused with a sentence and nothing moves', () => {
+  test('a create or a move past the path budget is refused with a sentence and nothing moves', () => {
     const dir = moved()
-    let parent: string[] = ['billing']
-    for (let at = 0; at < 9; at += 1) {
-      const name = `a-very-long-space-name-that-goes-on-and-on-${at}`
-      const done = editSpaces(dir, { create: { parent, name } })
-      if (done.outcome !== 'changed') {
-        expect(done.why).toContain(PATH_BUDGET_SAID)
-        return
+    const chain = (top: string): string[] => {
+      let parent: string[] = []
+      for (let at = 0; at < 4; at += 1) {
+        const done = editSpaces(dir, { create: { parent, name: `${top} ${'x'.repeat(60)} ${at}` } })
+        expect(done.outcome).toBe('changed')
+        parent = done.path!
       }
-      parent = done.path!
+      return parent
     }
-    const done = editSpaces(dir, { move: { path: ['auth'], parent } })
-    expect(done.outcome).toBe('declined')
-    expect(existsSync(join(dir, '.kehikot', 'spaces', 'auth'))).toBe(true)
+    const x = chain('first')
+    const y = chain('second')
+    const moving = editSpaces(dir, { move: { path: [x[0]!], parent: y } })
+    expect(moving.outcome).toBe('declined')
+    expect(moving.why).toContain(PATH_BUDGET_SAID)
+    expect(existsSync(join(dir, '.kehikot', 'spaces', x[0]!))).toBe(true)
+    let parent = y
+    let refused = ''
+    for (let at = 0; at < 6 && !refused; at += 1) {
+      const done = editSpaces(dir, { create: { parent, name: `deeper ${'y'.repeat(60)} ${at}` } })
+      if (done.outcome === 'changed') parent = done.path!
+      else refused = done.why
+    }
+    expect(refused).toContain(PATH_BUDGET_SAID)
   })
 
   test('delete is a mark in the space’s record; restore takes it off; permanent delete removes the folder', () => {
@@ -200,5 +210,65 @@ describe('the content watcher reads tree paths', () => {
     expect(treePlace(['spaces', 'a', 'modules', 'host', 'epic.json'])).toEqual({ module: 'host', rest: ['epic.json'] })
     expect(treePlace(['spaces', 'a'])).toBeNull()
     expect(treePlace(['spaces', 'a', 'modules', 'flows'])).toBeNull()
+  })
+})
+
+describe('the storage check knows the tree', () => {
+  test('a module’s flat folder, a hand-built tree path, an id in a file name and the host’s files warn', async () => {
+    const { scanTreeText, TREE_FAILS } = await import('../dev/storage-boundary.ts')
+    expect(TREE_FAILS).toBe(false)
+    const rules = (line: string) => scanTreeText(line, 'src/a.ts', 'kehikko-flows').map((one) => one.rule)
+    expect(rules('const dir = moduleDir(project, MODULE)')).toEqual(['flat-module-dir'])
+    expect(rules('const dir = moduleDir(project, MODULE, context.space)')).toEqual([])
+    expect(rules("const p = join(root, '.kehikot', 'spaces', id)")).toEqual(['hand-built-tree'])
+    expect(rules('const file = `${slug}.json`')).toEqual(['id-in-module-folder'])
+    expect(rules("const epic = join(project, HOST_FOLDER, 'x.json')")).toEqual(['host-files-by-hand'])
+    expect(rules('const dir = moduleDir(project, MODULE) // kehikot-storage: legacy-read moving the old folder')).toEqual([])
+    /* The tree's own writers are not held to it. */
+    expect(scanTreeText('const dir = moduleDir(project, MODULE)', 'server/a.ts', 'kehikko')).toEqual([])
+  })
+
+  test('the disk lint: a space folder holds only modules/ and spaces/', async () => {
+    const { lintProject } = await import('../dev/storage-boundary.ts')
+    const dir = oldProject()
+    migrateTree(dir, quiet, '2026-12-08', 'lint')
+    expect(lintProject(dir)).toEqual({ problems: [], before: ['host', 'notes'] })
+    writeFileSync(join(dir, '.kehikot', 'spaces', 'auth', 'stray.json'), '{}')
+    expect(lintProject(dir).problems).toEqual(['.kehikot/spaces/auth/stray.json is beside modules/ and spaces/, where nothing else goes.'])
+  })
+})
+
+describe('a module’s folders, and what is left from before', () => {
+  test('moduleFolders finds the flat folder and one in every space, Root included', async () => {
+    const { moduleFolders } = await import('../server/base/hostTree.ts')
+    const dir = oldProject()
+    migrateTree(dir, quiet, '2026-12-08', 'mf')
+    expect(moduleFolders(dir, 'kehikot.notes')).toEqual([join(dir, '.kehikot', 'notes')])
+    const root = join(dir, '.kehikot', 'modules', 'notes')
+    const deep = join(dir, '.kehikot', 'spaces', 'auth', 'spaces', 'login', 'modules', 'notes')
+    mkdirSync(root, { recursive: true })
+    mkdirSync(deep, { recursive: true })
+    expect(moduleFolders(dir, 'kehikot.notes').sort()).toEqual([join(dir, '.kehikot', 'notes'), deep, root].sort())
+  })
+
+  test('left from before: the old host folder, and a module’s flat folder only once it moved; the person’s Remove takes exactly those', async () => {
+    const { leftFromBefore, removeLeftFromBefore } = await import('../server/projects/storage.ts')
+    const dir = oldProject()
+    expect(leftFromBefore(dir)).toEqual([])
+    migrateTree(dir, quiet, '2026-12-08', 'lb')
+    expect(leftFromBefore(dir)).toEqual(['host'])
+    mkdirSync(join(dir, '.kehikot', 'modules', 'notes'), { recursive: true })
+    writeFileSync(join(dir, '.kehikot', 'modules', 'notes', 'moved.json'), '{"version":1,"entries":[]}\n')
+    expect(leftFromBefore(dir)).toEqual(['host', 'notes'])
+    expect(removeLeftFromBefore(dir)).toEqual({ removed: ['host', 'notes'], left: [] })
+    expect(readdirSync(join(dir, '.kehikot')).sort()).toEqual(['modules', 'project.json', 'spaces'].filter((one) => existsSync(join(dir, '.kehikot', one))))
+    expect(treeSwitched(dir)).toBe(true)
+  })
+
+  test('the permanent delete’s preview names what its folder holds', async () => {
+    const { purgePreviewSaid, deletePreviewSaid } = await import('../src/shared/spaceLifecycle.ts')
+    const preview = { name: 'Auth', kinds: [], keeping: [], inFolder: [{ name: 'Notes', files: 3 }, { name: 'Slides', files: 1 }] }
+    expect(purgePreviewSaid(preview)).toContain('Its folder goes with it: Notes 3 files, Slides 1 file.')
+    expect(deletePreviewSaid(preview)).toContain('In its folder: Notes 3 files, Slides 1 file.')
   })
 })

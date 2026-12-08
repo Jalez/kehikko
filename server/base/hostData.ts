@@ -59,7 +59,7 @@ export const STATE_REL = `${KEHIKOT_DIR}/${HOST_FOLDER}/state`
 export function hostRoot(root: string): string {
   const now = hostFolder(root)
   if (now === null) throw new Error('There is no project, so there is no host folder in it.')
-  /* Protocol 2.134.0: a project on the tree keeps the host's project files in Root's `modules/host/` (`hostTree.ts`). */
+  /* Protocol 2.136.0: a project on the tree keeps the host's project files in Root's `modules/host/` (`hostTree.ts`). */
   if (treeSwitched(root)) return treeHostDir(root)
   if (existsSync(now)) return now
   const before = hostFolder(root, { legacy: true })!

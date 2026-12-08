@@ -17,8 +17,10 @@ import { deletedSpaces, keptTree, type SpaceEdited, type SpaceLifeEdit } from '.
  * "Delete space…" marks a space deleted (`editSpaces` remove with confirm): it leaves the tree and the picker and folds
  * under Deleted, keeping its id, its files and its kehikko, and Restore puts it back with one press. Delete permanently
  * is the person's only, from Deleted, after the same preview: the space and its epic files go, and what keeps something
- * of it by path follows. What a module filed under its id is the module's: no method asks a module to drop it yet, so
- * every module that keeps its own files in the project is named as keeping them.
+ * of it by path follows. In a project on the tree (protocol 2.136.0) the space's folder goes too, with everything every
+ * module filed for it and the spaces under it (`inFolder` in the preview): that is "drop what you filed", for every
+ * module at once, with no method. A module still keeping its flat folder from before the tree is named as keeping its
+ * files.
  *
  *  - `GET  /host/spaces/deleted?project=` — the deleted spaces, newest first.
  *  - `GET  /host/spaces/preview?project=&path=a/b` — what is filed under a space and its sub-spaces, counted per kind.
@@ -38,8 +40,10 @@ export interface PreviewDeps {
   liveIn(project: number, space: readonly string[]): readonly { module: string; session: string }[]
   /** The worktrees Kehikot made for the project's spaces (`space_checkouts`). */
   checkouts(project: Project): readonly { space: string | null; folder: string }[]
-  /** The modules that keep their own files in the project, by name. */
+  /** The modules that keep their own files in the project outside the tree (their flat folder), by name. */
   keepers(project: Project): string[]
+  /** Protocol 2.136.0: what each module filed in a space's folder and those under it, by name (`filedUnder`). Absent: none. */
+  filed?(project: Project, path: readonly string[]): { name: string; files: number }[]
   /** Every tracker ref an epic names, its parts' and steps' too (`epicRefs` in `trackers/reading.ts`). */
   epicRefs(root: string, slug: string): readonly string[]
 }
@@ -103,7 +107,8 @@ export function previewOf(deps: PreviewDeps, project: Project, path: readonly st
     { kind: 'conversations', count: conversations.size },
     { kind: 'worktrees', count: worktrees },
   ]
-  return { name: node.name || node.id, kinds, keeping: deps.keepers(project) }
+  const inFolder = deps.filed?.(project, path) ?? []
+  return { name: node.name || node.id, kinds, keeping: deps.keepers(project), ...(inFolder.length ? { inFolder } : {}) }
 }
 
 export interface LifeDeps extends PreviewDeps {

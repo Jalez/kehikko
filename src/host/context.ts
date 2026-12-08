@@ -157,7 +157,7 @@ export type WireContext = ModuleContext & { baseBranch?: string }
 
 function withBaseBranch(context: ModuleContext, project: Project | null): WireContext {
   const branch = project?.baseBranch
-  /* Protocol 2.134.0: how the project's `.kehikot/` is laid out, said only once it mirrors the tree. */
+  /* Protocol 2.136.0: how the project's `.kehikot/` is laid out, said only once it mirrors the tree. */
   const stored = project?.storage === 'tree' ? { ...context, storage: 'tree' as const } : context
   return typeof branch === 'string' && branch ? { ...stored, baseBranch: branch } : stored
 }

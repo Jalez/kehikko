@@ -4,7 +4,8 @@ import { join } from 'node:path'
 
 import type { Database } from 'bun:sqlite'
 
-import { LIMITS, UNINSTALL_SCRIPT, moduleDir, readUninstallReport, type UninstallReport } from 'kehikot-module-protocol'
+import { LIMITS, UNINSTALL_SCRIPT, readUninstallReport, type UninstallReport } from 'kehikot-module-protocol'
+import { moduleFolders } from '../base/hostTree.ts'
 
 import { readDevelopment, writeDevelopment } from './development.ts'
 import { INCOMING, PREVIOUS, sizeSaid } from './moduleBundles.ts'
@@ -332,17 +333,13 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
       .map((file) => join(deps.registry, file))
   }
 
-  function projectData(id: string): { id: number; name: string; path: string; bytes: number; dir: string }[] {
-    const out: { id: number; name: string; path: string; bytes: number; dir: string }[] = []
+  /** Every folder a module keeps in each project: its flat one and, on the tree, its folder in every space, Root included. */
+  function projectData(id: string): { id: number; name: string; path: string; bytes: number; dirs: string[] }[] {
+    const out: { id: number; name: string; path: string; bytes: number; dirs: string[] }[] = []
     for (const project of deps.projects()) {
-      let dir: string | null
-      try {
-        dir = moduleDir(project.path, id)
-      } catch {
-        dir = null
-      }
-      if (!dir || !existsSync(dir)) continue
-      out.push({ ...project, dir, bytes: sizeOf(dir) })
+      const dirs = moduleFolders(project.path, id)
+      if (!dirs.length) continue
+      out.push({ ...project, dirs, bytes: dirs.reduce((sum, dir) => sum + sizeOf(dir), 0) })
     }
     return out
   }
@@ -367,7 +364,7 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
       name: deps.nameOf(id),
       ...(found.own ? { own: found.own } : {}),
       bytes: found.places.reduce((sum, one) => sum + sizeOf(one.path), 0),
-      projects: projectData(id).map(({ dir: _dir, ...one }) => one),
+      projects: projectData(id).map(({ dirs: _dirs, ...one }) => one),
       cleanUp: dir !== null && existsSync(join(dir, UNINSTALL_SCRIPT)),
     }
   }
@@ -434,12 +431,15 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
       /* Project data, only when the person ticked it. */
       if (options.projects === true) {
         for (const project of projectData(id)) {
-          try {
-            rmSync(project.dir, { recursive: true, force: true })
-            removed.push({ what: `Its saved data in ${project.name}`, path: project.dir, bytes: project.bytes })
-            freed += project.bytes
-          } catch (error) {
-            left.push({ what: `Its saved data in ${project.name}`, path: project.dir, why: (error as Error).message })
+          for (const dir of project.dirs) {
+            const bytes = sizeOf(dir)
+            try {
+              rmSync(dir, { recursive: true, force: true })
+              removed.push({ what: `Its saved data in ${project.name}`, path: dir, bytes })
+              freed += bytes
+            } catch (error) {
+              left.push({ what: `Its saved data in ${project.name}`, path: dir, why: (error as Error).message })
+            }
           }
         }
       }

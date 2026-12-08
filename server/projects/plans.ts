@@ -9,7 +9,8 @@ import {
   type StepsFrom,
   type StepsListResult,
 } from 'kehikot-module-protocol'
-import { readJourneys, readPlans, type PublishedPlans } from 'kehikot-module-protocol/serve'
+import { readJourneys, type PublishedPlans } from 'kehikot-module-protocol/serve'
+import { allPlans as readPlans } from './treeReaders.ts'
 
 import { folderSource } from './content.ts'
 

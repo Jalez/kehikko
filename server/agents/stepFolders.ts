@@ -1,7 +1,8 @@
 import { realpathSync } from 'node:fs'
 
 import { LIMITS, moduleFolder, nodeAt, partIdFor, plainWords, spaceIdFor, stepOfCall, type ServicesCallResult, type SpaceNode, type TaskStep } from 'kehikot-module-protocol'
-import { readPlans, type PublishedPlans } from 'kehikot-module-protocol/serve'
+import type { PublishedPlans } from 'kehikot-module-protocol/serve'
+import { allPlans as readPlans } from '../projects/treeReaders.ts'
 
 import { STEP_SAYS, type StepCheckout, type StepOffer } from '../../src/shared/serviceCalls.ts'
 import { CHECKOUT_SAYS, type CheckoutFound, type CheckoutOutcome } from '../../src/shared/spaceCheckout.ts'

@@ -44,7 +44,7 @@ export function deletedHeldIn(root: string | null | undefined): DeletedHeld {
   if (!path) return NONE
   let raw: unknown
   try {
-    /* Protocol 2.134.0: on the tree, the folders' records are the file. */
+    /* Protocol 2.136.0: on the tree, the folders' records are the file. */
     raw = treeSwitched(root) ? { spaces: readTreeFolders(join(root!, '.kehikot')) } : JSON.parse(readFileSync(path, 'utf8'))
   } catch {
     return NONE

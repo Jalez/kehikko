@@ -80,25 +80,53 @@
 
 ## Where data lives
 
-- Project data goes **only** under `<project>/.kehikot/<module>/`, built with the
-  protocol helpers (`KEHIKOT_DIR`, `kehikotDir`, `moduleDir`, `moduleFile` from
-  `kehikot-module-protocol`). Never `join(ROOT|HERE|import.meta.dir|process.cwd()|__dirname, 'data', …)`,
+- `.kehikot/` mirrors the tree of spaces (protocol 2.136.0). Root is the project
+  itself and is a space like any other — no rule, path or reader may treat it,
+  the top level or any depth specially:
+  ```
+  .kehikot/project.json
+  .kehikot/modules/<m>/                        Root's (the whole project's) files
+  .kehikot/modules/host/space.json             Root's record — THE SWITCH
+  .kehikot/spaces/<id>/modules/<m>/            that space's files
+  .kehikot/spaces/<id>/modules/host/{space.json, epic.json, state.json}
+  .kehikot/spaces/<id>/spaces/<id>/…
+  ```
+  A module keeps a space's data in `moduleDir(p, id, space)` /
+  `moduleFile(p, id, name, space)` (`[]` or `null` is Root), made with
+  `ensureModuleDir` from `/serve`; never a file named for an epic, part or
+  space, never a path into the tree built by hand. Every disk walk of the tree
+  is the protocol's `spaceFoldersUnder` (a subtree is just a folder walk; Root's
+  subtree is the whole project); an in-memory walk is `eachSpace`/`mapSpaces`.
+  Never `join(ROOT|HERE|import.meta.dir|process.cwd()|__dirname, 'data', …)`,
   never `homedir()` for storage.
-- The host's own folder is `<project>/.kehikot/host/` (protocol 2.2.0:
-  `HOST_FOLDER`, `hostDir`, `hostFile`): epics/state, `kehikot.json`,
+- The host writes the tree's folders, and only the host: `server/base/hostTree.ts`
+  (`writeTree`: a move is ONE folder rename logged in `modules/host/moves.json`,
+  a new folder is made beside and renamed in, the path budget is
+  `LIMITS.SPACE_PATH`; a permanent delete removes the space's folder with what
+  every module filed for it, after the preview names it). Epics stay whole as
+  `epic.json` in the folder of the space that holds the epic (the epic writers
+  edit text in place). Reach the host's files only through `hostRoot`/`hostPath`/
+  `epicFile`/`newEpicFile`/`stateFile`/`keepsEpics` in `server/base/hostData.ts`,
+  which answer the tree once Root's `space.json` is there and the flat layout
+  before; never `moduleFile(…, HOST_ID, …)`. `HOST_ID` stays `kehikko` on the wire.
+- The move (`server/projects/treeMigration.ts`, at start and when a project is
+  added): staged in `.kehikot/.tree-staging-<stamp>`, read back (tree shape and
+  every file's bytes), renamed in, `migrated.json`, Root's `space.json` LAST. A
+  crashed run's leftovers are put aside as `.tree-abandoned-<stamp>`, never
+  removed. `.kehikot/host/` is kept as it was and NEVER written again; an older
+  Kehikot that changes it afterwards is said once in the Inbox, nothing merged.
+  The Storage view lists what is left from before and only the person removes
+  it (`POST /host/storage/before`, `PAGE_ONLY`, no tool). Each module moves its
+  own flat `.kehikot/<m>/` (`adoptRootFolder`/`copyIntoTree`, `moved.json`);
+  until then the host reads both layouts (`server/projects/treeReaders.ts`), and
+  an unofficial module's flat folder stays readable.
+- Before the tree (and in a project not moved yet) the host's folder was
+  `.kehikot/host/` (`.kehikot/kehikko/` before protocol 2.2.0, renamed once by
+  `server/base/hostFolderMove.ts`). Its files: epics/state, `kehikot.json`,
   `trackers.json`, the tracker reading, dispositions, `data-versions.json`,
   `settings.json` (the project's base branch; `server/git/baseBranch.ts` is its
-  one writer, `POST /host/base-branch` in `PAGE_ONLY`, and it travels; it writes
-  only where `projectWritable` says, so the home fallback never gets one, and
-  older hosts ignore the file).
-  Reach it only through `hostRoot`/`hostPath`/`epicsDir`/`stateDir` in
-  `server/base/hostData.ts`; never `moduleFile(…, HOST_ID, …)`. `HOST_ID` stays
-  `kehikko` — the host's name on the wire and its MCP door — only the folder
-  changed. It was `.kehikot/kehikko/` before; `server/base/hostFolderMove.ts`
-  renames it once (at start and when a project is added; both there → keep
-  `host/`, leave `kehikko/`, log). Until moved (a read-only project) `hostRoot`
-  answers the old folder; nothing ever creates `.kehikot/kehikko/`. Hosts
-  ≤0.1.25 find no data after the move — accepted.
+  one writer, `POST /host/base-branch` in `PAGE_ONLY`) — on the tree they are in
+  Root's `modules/host/`.
 - The ONE exception: `<project>/.kehikot/project.json` (protocol 2.1.0,
   `projectFile`), the project's permanent id, written only by the host
   (`server/base/projectIdentity.ts`; `identify` in `server/projects/projects.ts`) and kept
@@ -109,7 +137,8 @@
   file says in `projects.carries` (`keepId`, `idFileIsOurs`). Opening a project
   must never change what git tracks; whether a folder is a project is
   `isFolderOf`, never a comparison of ids of your own. Nothing else goes at
-  the top of `.kehikot/`. A project is its id: `projects.uid` beside the path,
+  the top of `.kehikot/` but `modules/` and `spaces/` (and, after the move,
+  what is kept from before). A project is its id: `projects.uid` beside the path,
   a moved folder is relinked (`relinkProject`, "Locate…"), and the paths it had
   are in `project_paths`. `/host/is-project` (`isProjectAnswer`) answers a
   project with its `id`, and a path in `project_paths` of a project still here
@@ -152,7 +181,12 @@
   (`KEHIKKO_RESTART_FILE`, and the shell's own `KEHIKKO_HOST_DIR`,
   `KEHIKKO_PORT`, `KEHIKKO_API_PORT`) keeps its `KEHIKKO_` name.
 - Run `bun run check:storage` before finishing; it scans this host,
-  the protocol and every registered module, and fails on violations.
+  the protocol and every registered module, and fails on violations. Its tree
+  rules (`flat-module-dir`, `hand-built-tree`, `id-in-module-folder`,
+  `host-files-by-hand`, modules only) warn while modules move (`TREE_FAILS`);
+  a line kept on the flat layout on purpose says
+  `// kehikot-storage: legacy-read <reason>`. `bun dev/storage-boundary.ts
+  --project <folder>` lints a project's folder on disk.
 - Tests never reach the real machine: `test/setup.ts` (preloaded through
   `bunfig.toml`) points every location above, and `CLAUDE_CONFIG`, at a scratch
   directory and fails a test that leaves one resolving under the real home. A

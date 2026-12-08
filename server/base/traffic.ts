@@ -408,6 +408,7 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/sounds': 'the Inbox chime’s own sounds',
   '/host/module-settings': 'a module’s settings',
   '/host/storage': 'the storage overview',
+  '/host/storage/before': 'removing what is left from before the move to the tree',
   '/mcp': 'an agent asks Kehikot',
 }
 
