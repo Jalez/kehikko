@@ -63,7 +63,7 @@ export const keyOf = (ids: readonly string[]): string => ids.join('/')
  * The spaces (paths) an Inbox item's place names: its `space` when it says one, else what its epic and parts
  * make — one part is that child, several parts are each of those children, an epic alone is its
  * top-level space. None for a place naming no epic. With the project's `tree`, the place is read where its space is
- * now, after any move (`relocate` in `spaceHeld.ts`). (The space picker's dots and the Spaces Map read it.)
+ * now, after any move (`relocate` in `spaceHeld.ts`). (The space picker's dots and the spaces' states read it.)
  */
 export function spacesOfPlace(place: ActivityItem['place'] | undefined, tree?: readonly SpaceNode[]): string[][] {
   if (!place) return []

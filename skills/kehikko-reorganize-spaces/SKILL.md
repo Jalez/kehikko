@@ -1,7 +1,7 @@
 ---
 name: kehikko-reorganize-spaces
 description: Reorganize a Kehikot project's tree of spaces — move, rename, create, nest or un-nest spaces at any depth — with the kehikko door's edit_space tool, then tell the spaces once with reorganization_complete. Use when the person asks to clean up, restructure, regroup or tidy the spaces of a project ("put Billing under Payments", "this sub-space should be its own top-level space", "overhaul the space tree").
-allowed-tools: mcp__kehikko__my_place, mcp__kehikko__read_canvas, mcp__kehikko__read_map
+allowed-tools: mcp__kehikko__my_place, mcp__kehikko__read_canvas
 ---
 
 A Kehikot project holds one tree of spaces, to any depth, under the root space (**Root**). Every space works the same at every depth: any space can move under any other space, or to the top, and everything filed under it — refs, steps, documents, what modules keep for it — goes with it.
@@ -10,7 +10,7 @@ A Kehikot project holds one tree of spaces, to any depth, under the root space (
 
 - `read_canvas` prints the project's whole tree, each space with its name and its path of ids (`auth/login/errors`). Use those paths; never guess an id.
 - `my_place` says which space this conversation belongs to, with its parent, siblings, sub-spaces and links.
-- `read_map` shows the links between spaces, if the restructure should respect them.
+- Links between spaces follow a space you move or rename; a space you remove takes its links with it.
 
 ## Names and shape
 

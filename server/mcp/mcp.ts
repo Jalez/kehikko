@@ -230,7 +230,6 @@ export async function call(
     if (!where.ok) return { text: where.why, failed: true }
     return tool.run({ door, canvas: where.canvas, how: where.how, placed: () => placedOf(door) }, args)
   })()
-  door.orchestration?.afterCall(door.here, caller, name, args, answer)
   /* An act of a parent's after a wake: its heartbeat does not back off (`watch.ts`). */
   if (caller.role === 'parent' && ORCHESTRATOR_TOOLS[name].acts && !answer.failed) door.orchestration?.acted?.(caller.parent)
   return answer

@@ -41,8 +41,6 @@ export const TOOL_NAMES = [
   'post_notice',
   'end_notice',
   'read_notices',
-  'read_map',
-  'link_spaces',
   'start_in_space',
   'watch',
   'read_orchestration',

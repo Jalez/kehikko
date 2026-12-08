@@ -48,7 +48,7 @@ describe('the built-in layouts', () => {
     /* "Build software" became "Development": one layout, not two names for it. */
     expect(BUILT_IN_LAYOUTS.some((one) => one.name === 'Build software')).toBe(false)
     const modulesOf = (id: string) => BUILT_IN_LAYOUTS.find((one) => one.id === id)!.containers.map((c) => c.module.replace('kehikot.', ''))
-    expect(modulesOf('design')).toEqual(['browser', 'flows', 'claude', 'notes', 'references'])
+    expect(modulesOf('design')).toEqual(['browser', 'map', 'claude', 'notes', 'references'])
     expect(modulesOf('research')).toEqual(['paper', 'browser', 'notes', 'citations', 'references', 'claude'])
     expect(modulesOf('development')).toEqual(['journeys', 'references', 'checklist', 'claude', 'review', 'factory'])
     expect(modulesOf('review')).toEqual(['references', 'checklist', 'diff', 'review', 'browser', 'claude'])
@@ -58,9 +58,10 @@ describe('the built-in layouts', () => {
     for (const layout of BUILT_IN_LAYOUTS) {
       for (const c of layout.containers) expect(listed.has(c.module) || c.optional === true).toBe(true)
     }
-    /* Flows is not on the list: it is used when it is here and left out without a word when not. */
+    /* The Map, which replaced Flows, is optional where Flows was: used when it is here, left out without a word when not. */
     const plan = BUILT_IN_LAYOUTS.find((one) => one.id === 'plan-an-epic')!
-    expect(plan.containers.find((c) => c.module === 'kehikot.flows')?.optional).toBe(true)
+    expect(plan.containers.find((c) => c.module === 'kehikot.map')?.optional).toBe(true)
+    expect(BUILT_IN_LAYOUTS.some((one) => one.containers.some((c) => c.module === 'kehikot.flows'))).toBe(false)
   })
 
   test('each fits the grid — the canvas’s columns, the canvas’s rows — and no two containers overlap', () => {
