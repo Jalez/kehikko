@@ -80,8 +80,8 @@ describe('the rules', () => {
     expect(placeGone({ epic: 'e1' }, present)).toBe(false)
     expect(placeGone({ epic: 'e1', parts: ['p1'] }, present)).toBe(false)
     expect(placeGone({ epic: 'e1', parts: ['nope'] }, present)).toBe(true)
-    expect(placeGone({ epic: 'e1', space: ['e1', 'p1', 'deep'] }, present)).toBe(false)
-    expect(placeGone({ epic: 'e1', space: ['e1', 'p1', 'gone'] }, present)).toBe(true)
+    expect(placeGone({ epic: 'e1', parts: ['p1'], space: ['e1', 'p1', 'deep'] }, present)).toBe(false)
+    expect(placeGone({ epic: 'e1', parts: ['p1'], space: ['e1', 'p1', 'gone'] }, present)).toBe(true)
     expect(placeGone({ epic: 'e1', space: ['e1', 'p1', 'gone'] }, { kehikot: null, epics: null, tree: [] })).toBe(false)
   })
 
