@@ -2,7 +2,7 @@ import { methodParams, spaceAt, spaceSaid } from 'kehikot-module-protocol'
 
 import { editIn } from '../../../src/shared/parts.ts'
 import { readSubject, setSubject, spaceOfSubject, type Canvas } from '../../projects/canvases.ts'
-import { createEpic, editParts } from '../../projects/holdings.ts'
+import { spaceEditOfParts } from '../../projects/partsAsSpaces.ts'
 import { keep } from '../../projects/kehikot.ts'
 import { projectById } from '../../projects/projects.ts'
 import { editSpaces, spaceEditIn, spaceTree } from '../../projects/spaces.ts'
@@ -13,7 +13,7 @@ import type { Door } from '../door.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
 import { projectIn } from '../where.ts'
-import { missingSaid, quoted, roster, spacesText } from '../words.ts'
+import { missingSaid, roster, spacesText } from '../words.ts'
 import { deletePreviewSaid } from '../../../src/shared/spaceLifecycle.ts'
 
 export const editSpace = kehikkoTool({
@@ -128,14 +128,13 @@ export const createEpicTool = kehikkoTool({
   name: 'create_epic',
   schema: {
     description:
-      'Create a top-level space in the project a kehikko is standing in (older name: an epic; edit_space with '
-      + 'create: { parent: [], name } is preferred and does the same). One file, .kehikot/host/epics/<id>.json, '
-      + 'with the id, the title and today’s date, and nothing else invented — steps and prose come later, through '
-      + 'the host. The id is derived from the title (lowercase, dashes) unless you give one as slug. The person '
-      + 'sees the space appear in their picker at once. It does NOT open the space on the kehikko: which space '
-      + 'somebody is looking at is theirs to change, so if you want them to look at it, say so to them. An id that '
-      + 'is already a top-level space here is refused, never overwritten. A project with no .kehikot/host/epics '
-      + 'gets the directory made. Pass project to make it in any project this host knows; never write the file by hand.',
+      'Create a top-level space in the project a kehikko is standing in (older name: an epic). The same edit as '
+      + 'edit_space with create: { parent: [], name }, which is preferred: the same writer, and the same answer — the new '
+      + 'space gets its one kehikko (a new empty one named as the space) and the spaces it changed are told the same way. '
+      + 'The id is derived from the title (lowercase, dashes) unless you give one as slug. The person sees the space appear '
+      + 'in their picker at once. It does NOT open the space on the kehikko: which space somebody is looking at is theirs '
+      + 'to change, so if you want them to look at it, say so to them. An id that is already a top-level space here is '
+      + 'refused, never overwritten. Pass project to make it in any project this host knows; never write the file by hand.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -164,15 +163,15 @@ export const setParts = kehikkoTool({
   schema: {
     description:
       'Make ONE edit to the direct sub-spaces of a top-level space (older name: the parts of an epic) in the '
-      + 'project a kehikko is standing in: add one, rename one, move one, or remove one. edit_space is preferred: '
-      + 'it does the same at any depth, by path. A sub-space belongs to its space — an id, a name and a place in '
-      + 'an order — and every module on the kehikko narrows to the ones a person picks. They are kept in the '
-      + 'top-level space’s own file and this is the same writer the person’s picker in the bar uses; they see the '
-      + 'change at once. Name exactly one of add, rename, move, remove. The id of a new sub-space is made here '
-      + 'from its name and never changes: rename changes the name only, move the order only. remove takes it out '
-      + 'of the list and touches nothing else — what modules filed under its id stays theirs. It does not pick or '
-      + 'unpick one: what somebody is looking at is theirs. The answer is the whole list as it then stands. '
-      + 'read_canvas prints the ids. Pass project to edit any project this host knows; never edit the file by hand.',
+      + 'project a kehikko is standing in: add one, rename one, move one, or remove one. The same edit as edit_space, '
+      + 'which is preferred: it does the same at any depth, by path. A sub-space is named here by the id of its top-level '
+      + 'space (older name: epic) and its own id, wherever it now sits, and the edit is made by edit_space’s writer and '
+      + 'answered as edit_space answers: the whole tree as it then stands. Name exactly one of add, rename, move, remove. The id of a new '
+      + 'sub-space is made from its name and never changes: rename changes the name only, move the order among its '
+      + 'siblings only. remove marks it deleted, as edit_space does: it leaves the tree and goes under Deleted, everything '
+      + 'filed under it kept, restored with one press; without confirm: true the answer only says what is filed under it, '
+      + 'so ask the person first. It does not pick or unpick one: what somebody is looking at is theirs. read_canvas '
+      + 'prints the ids. Pass project to edit any project this host knows; never edit the file by hand.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -201,8 +200,8 @@ export const setParts = kehikkoTool({
         },
         remove: {
           type: 'object',
-          description: 'Take the sub-space with this id out of the list.',
-          properties: { id: { type: 'string' } },
+          description: 'Delete the sub-space with this id: marked deleted, restored with one press. Without confirm: true, only what would go is said.',
+          properties: { id: { type: 'string' }, confirm: { type: 'boolean' } },
           required: ['id'],
         },
       },
@@ -210,13 +209,13 @@ export const setParts = kehikkoTool({
     },
     annotations: {
       title: 'Edit a space’s sub-spaces',
-      /* It writes one field of the epic's file. */
+      /* It writes the project's spaces. */
       readOnlyHint: false,
       /* One tool, four edits, and a hint cannot vary by argument: `remove`
-         takes an entry out and `rename` writes over a name, so the tool as
+         marks a space deleted and `rename` writes over a name, so the tool as
          a whole is not additive-only and says so. What it cannot do is
-         lose anybody's material — a removed part's holdings stay with the
-         modules, and adding it again under the same name gives the same id. */
+         lose anybody's material — a removed sub-space is restored with one
+         press, and what modules filed under it stays theirs. */
       destructiveHint: true,
       /* `add` twice is two parts. */
       idempotentHint: false,
@@ -298,29 +297,14 @@ function planIn(door: Door, project: number, raw: unknown): { ok: true; plan: Ke
 }
 
 /**
- * `create_epic`: a file in the project this kehikko stands in, and nothing on
- * the canvas changed.
- *
- * All of the checking is `createEpic`'s in `holdings.ts` — the same function
- * the page's `+` reaches through `POST /host/epics` — and this end only turns
- * a kehikko into a folder and bounds what it hands over.
+ * `create_epic`: the older words for `edit_space` with create: { parent: [], name } — the same edit, through the
+ * same writer, told and answered the same way. Only the title and the id are checked here, for their bounds.
  */
 function createEpicAt(
   canvas: Canvas,
   args: Record<string, unknown>,
   door: Door,
 ): { text: string; failed: boolean } {
-  const project = canvas.project === null ? null : projectById(door.db, canvas.project)
-  if (!project) {
-    return {
-      text:
-        `kehikko ${canvas.id} (${canvas.name}) is in no project, so there is no folder to make a space in. `
-        + `Pass project (a project’s folder, name or id) to act on any project this host knows.\n\n${roster(door.db)}`,
-      failed: true,
-    }
-  }
-  if (project.missing) return { text: missingSaid(project), failed: true }
-
   const title = textIn(args.title)
   if (title === null || title === undefined) {
     return {
@@ -332,36 +316,17 @@ function createEpicAt(
   if (slug === null) {
     return { text: 'slug, when given, is a string of lowercase letters, digits and dashes.', failed: true }
   }
-
-  const made = createEpic(project.path, { title, slug })
-  if (!made.ok) return { text: made.why, failed: true }
-
-  /* The page re-reads its dropdown. NOT `door.wake(canvas.id)`: the kehikko has
-     not changed, and a wake that said it had would have the page re-read an
-     arrangement that is exactly what it already shows. */
-  door.epicsChanged(project.id)
-  door.epicWritten?.(project.id, made.epic.slug)
-
-  return {
-    text:
-      `Created the top-level space ${made.epic.slug} ("${made.epic.title}") in ${project.name} — ${made.file}`
-      + (made.madeDirectory ? ', and made .kehikot/host/epics there, which did not exist' : '')
-      + `. It is in the picker now. ${project.name} is still in ${
-        readSubject(door.db, project.id)?.epic ? `the space ${readSubject(door.db, project.id)?.epic}` : 'no space'
-      }: this tool does not switch what somebody is looking at. If they should open it, ask them.`,
-    failed: false,
-  }
+  return editSpaceAt(canvas, { create: { parent: [], name: title, ...(slug ? { id: slug } : {}) } }, door)
 }
 
 /**
  * `set_parts`: one edit of an epic's list of parts, in the project this
  * kehikko stands in.
  *
- * The arguments go through the protocol's own schema for `parts.set`, and the
- * write is `editParts` in `holdings.ts` — the function the picker in the bar
- * and a module's `parts.set` reach — so an agent, a module and a person are
- * refused for the same things and a new part gets the same id whoever asked.
- * Nothing on the canvas changes and nothing is picked.
+ * The arguments go through the protocol's own schema for `parts.set`, and are
+ * then the edit of the tree they name, made by `edit_space` — the one writer,
+ * the same telling and the same answer — so a part is a space like any other
+ * and removing one marks it deleted. Nothing is picked.
  */
 function setPartsAt(
   canvas: Canvas,
@@ -407,27 +372,13 @@ function setPartsAt(
     }
   }
 
-  const done = editParts(project.path, parsed.data.epic, edit)
-  if (done.written) door.epicWritten?.(project.id, parsed.data.epic)
-
-  const { outcome, parts, id, why } = done.result
-  const list = parts.length ? parts.map((part) => `${part.id} — ${quoted(part.name)}`).join('; ') : 'none'
-  const now = `The direct sub-spaces of ${parsed.data.epic} (id — name), in order: ${list}.`
-  if (outcome === 'declined') return { text: `nothing was changed — ${why}`, failed: true }
-  if (outcome === 'no-such-part') {
-    return { text: `nothing was changed — an id or an after names no sub-space of ${parsed.data.epic}. ${now}`, failed: true }
-  }
-  const did =
-    outcome === 'unchanged'
-      ? 'It already was as asked, so nothing was written.'
-      : 'add' in edit
-        ? `Added ${id}.`
-        : 'rename' in edit
-          ? `Renamed ${id}; its id did not change.`
-          : 'move' in edit
-            ? `Moved ${id}.`
-            : `Removed ${id} from the list; what modules hold under that id was not touched.`
-  return { text: `${did} ${now}${note ? `\n\n${note}` : ''}`, failed: false }
+  /* The older words for one edit of the tree (`partsAsSpaces.ts`), made by edit_space: a remove is the same restorable
+     mark, asked again with confirm the same way. */
+  const confirm = (args.remove as { confirm?: unknown } | undefined)?.confirm === true
+  const asked = spaceEditOfParts(spaceTree(project.path), parsed.data.epic, edit, confirm)
+  if (!asked.ok) return { text: `nothing was changed — ${asked.why}`, failed: true }
+  const done = editSpaceAt(canvas, asked.edit, door)
+  return note ? { ...done, text: `${done.text}\n\n${note}` } : done
 }
 
 const UNPLACED_PARTS =

@@ -173,7 +173,7 @@ describe('PAGE_ONLY and the route tables say the same', () => {
     )
     expect([...PAGE_ONLY].sort()).toEqual([...new Set([...pageOnlyPaths(...Object.values(TABLES)), ...ADOPT_ROUTES])].sort())
     /* Answered to programs too, as before. */
-    for (const path of ['/host/updates', '/host/restart', '/host/canvases', '/host/projects', '/host/subject', '/host/epics', '/host/spaces', '/host/parts', '/host/modules', '/host/versions', '/host/start', '/host/call', '/host/tools', '/host/agent', '/host/hello', '/host/health', '/host/quiet', '/host/open', '/host/watch', '/mcp', '/host/inbox', '/host/messages', '/host/mine', '/host/server-ask']) expect(PAGE_ONLY).not.toContain(path)
+    for (const path of ['/host/updates', '/host/restart', '/host/canvases', '/host/projects', '/host/subject', '/host/epics', '/host/spaces', '/host/modules', '/host/versions', '/host/start', '/host/call', '/host/tools', '/host/agent', '/host/hello', '/host/health', '/host/quiet', '/host/open', '/host/watch', '/mcp', '/host/inbox', '/host/messages', '/host/mine', '/host/server-ask']) expect(PAGE_ONLY).not.toContain(path)
   })
 
   test('guard.ts spells no path: the list is gone', () => {

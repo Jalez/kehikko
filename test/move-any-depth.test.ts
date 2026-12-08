@@ -9,7 +9,8 @@ import { epicsDir, hostPath } from '../server/base/hostData.ts'
 import { followSubjects, open as openDb, readSubject, setSubject, spaceOfSubject } from '../server/projects/canvases.ts'
 import { editEpicRef, editParts, listEpics, readEpic, readParts } from '../server/projects/holdings.ts'
 import { addProject } from '../server/projects/projects.ts'
-import { MOVES_BACKUP, SPACES_FILE, editSpaces, migrateSpaces, readSpacesFile, spaceTree } from '../server/projects/spaces.ts'
+import { MOVES_BACKUP, SPACES_FILE, editSpaces, migrateSpaces, spaceTree } from '../server/projects/spaces.ts'
+import { readSpaces } from '../server/projects/spacesFile.ts'
 import { doorToken, ensureDoorPlaces, issue, openSession, resolveHere, spaceOfRecord } from '../server/messages/doorPlaces.ts'
 import { organizerOf } from '../server/mcp/tools/editSpace.ts'
 import { heldAt, heldPlace, placeOfHeld, relocate, type HeldNode } from '../src/shared/spaceHeld.ts'
@@ -21,6 +22,12 @@ import { FinishedSpaces } from '../server/projects/checkoutCare.ts'
 import { editSpaceLinks, followSpaceLinks, readSpaceLinks } from '../server/projects/spaceLinks.ts'
 import { followPaths } from '../server/projects/followPaths.ts'
 import { ParentStore } from '../server/agents/orchestrator/store.ts'
+
+const fileOf = (dir: string) => {
+  const read = readSpaces(dir)
+  if (read.state !== 'read') throw new Error(`spaces.json is ${read.state}`)
+  return read.file
+}
 
 /**
  * Spaces move freely at any depth (the person, 8 Dec 2026): any space under any other or to the top, and what is
@@ -98,7 +105,7 @@ describe('edit_space move, across every level boundary', () => {
     expect((epicFile(dir, 'auth').parts as { id: string }[]).map((part) => part.id)).toEqual(['login', 'signup', 'tokens'])
     /* Back to the top: no stamp is left. */
     expect(editSpaces(dir, { move: { path: ['billing', 'auth'], parent: [] } }).path).toEqual(['auth'])
-    expect(JSON.stringify(readSpacesFile(dir)!.spaces)).not.toContain('"held"')
+    expect(JSON.stringify(fileOf(dir).spaces)).not.toContain('"held"')
   })
 
   test('a part to the top and under another epic: it holds its part, its epic still lists it, and its refs are its own', () => {

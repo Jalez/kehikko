@@ -84,8 +84,9 @@ import {
 } from './projects/canvases.ts'
 import { adopt, followProjects, knowFolders, listProjects, projectAt, projectById } from './projects/projects.ts'
 import { HOST_ID, keep, syncEvery, syncProject } from './projects/kehikot.ts'
-import { editEpicRef, editParts, epicSlugs, epicsIn, listEpics, readParts, readStepsAnswer, type PartsEdited } from './projects/holdings.ts'
-import type { StatusStep } from 'kehikot-module-protocol'
+import { editEpicRef, epicSlugs, epicsIn, listEpics, readParts, readStepsAnswer } from './projects/holdings.ts'
+import { partsSetBy } from './projects/partsAsSpaces.ts'
+import type { PartsSetResult, StatusStep } from 'kehikot-module-protocol'
 import { agentKnows, awarenessOf, type AgentAwareness } from './agents/agents.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
 import { AcceptedTasks, callModule, reportSaid } from './agents/agentSession.ts'
@@ -658,19 +659,9 @@ function epicWritten(root: string, slug: string): void {
   contents.announce(root, CONTENT_HOST, slug)
 }
 
-/**
- * One edit of an epic's parts, made and told.
- *
- * The picker, a module's `parts.set` and the door's `set_parts` all come
- * through here, so there is one place that says a list changed: every
- * container showing the epic is told (`context.content`, the host's entry),
- * which is also what has every page in the project read its epics — and so
- * its parts — again.
- */
-function partsEdited(root: string, slug: string, edit: PartsEdit): PartsEdited {
-  const done = editParts(root, slug, edit)
-  if (done.written) epicWritten(root, slug)
-  return done
+/** One edit of an epic's parts from a module's `parts.set`, made by the one writer and told like every other (`partsAsSpaces.ts`). */
+function partsSet(project: { id: number; path: string }, epic: string, edit: PartsEdit): PartsSetResult {
+  return partsSetBy(project, epic, edit, spacesEdited)
 }
 
 /**
@@ -3460,7 +3451,7 @@ const updateRoutes = updateDesk({
 const canvasRoutes = canvasDesk({ db, official })
 const kehikkoRoutes = kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer, spaceKehikot })
 const projectRoutes = projectDesk({ db, wakes, trackers, followMoved, watchOpenProjects })
-const spaceRoutes = spaceDesk({ db, wakes, listEpics, epicWritten, partsEdited, spacesEdited })
+const spaceRoutes = spaceDesk({ db, wakes, listEpics, spacesEdited })
 /* Deleted spaces: the list, the preview of what is filed under a space, Restore and Delete permanently. `spaceLifecycle.ts`. */
 const spaceLifeRoutes = spaceLifeDesk({ ...previewDeps, projectById: (id) => projectById(db, id), edited: (project, edit) => spacesEdited(project, edit) })
 /* Finish and Reopen (`checkoutCare.ts`), then deleted spaces: the routes of a space's lifecycle, asked in that order. */
@@ -3587,7 +3578,7 @@ const callRoutes = callDesk({
   trackers,
   contentWatch,
   contents,
-  partsEdited,
+  partsSet,
   trafficReading,
   servicesHere,
   steps: stepStatus,
@@ -3926,7 +3917,7 @@ async function answerRequest(request: Request): Promise<Response> {
     const projectAnswer = await projectRoutes.route(request, url)
     if (projectAnswer) return projectAnswer
 
-    /* One project's epics, spaces and parts, and the marks on its refs. `spaceRoutes.ts`. */
+    /* One project's epics and spaces, and the marks on its refs. `spaceRoutes.ts`. */
     const spaceAnswer = await spaceRoutes.route(request, url)
     if (spaceAnswer) return spaceAnswer
 
