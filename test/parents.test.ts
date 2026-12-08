@@ -25,8 +25,8 @@ import { editSpaceLinks, readSpaceLinks } from '../server/projects/spaceLinks.ts
 import { ensureSettings } from '../server/settings/agentSettings.ts'
 import { writeStartsMost } from '../server/settings/startsRule.ts'
 import { ORCHESTRATOR_START_SAYS, START_SAYS, type StartsRule } from '../src/shared/serviceCalls.ts'
-import { PARENT_INBOX_MODULE, SUB_SPACES_WORDS, parentChange, stopSaid, subSpacesControl } from '../src/shared/orchestrator.ts'
-import type { ActivityItem } from 'kehikot-module-protocol'
+import { PARENT_INBOX_MODULE, SUB_SPACES_WORDS, parentActItem, parentChange, stopSaid, subSpacesControl } from '../src/shared/orchestrator.ts'
+import { activityItemSchema, type ActivityItem } from 'kehikot-module-protocol'
 import type { Entry } from '../src/shared/inbox.ts'
 
 /**
@@ -444,7 +444,10 @@ describe('Take back, per act', () => {
     const parent = rowAt(['auth']).id
     const line = store.logged(parent).find((one) => one.act === 'start')!
     /* Its act is an item of the Inbox, by its id, in the parent's place, until it is taken back. */
-    expect(reported.get(project.id)!.find((one) => one.id === `act:${line.id}`)).toMatchObject({ state: 'done', place: { epic: 'auth', parts: [], space: ['auth'] }, group: 'Auth' })
+    expect(reported.get(project.id)!.find((one) => one.id === `act:${line.id}`)).toMatchObject({ state: 'done', place: { epic: 'auth', space: ['auth'] }, group: 'Auth' })
+    /* Every item is one the protocol takes, at every depth (a place's parts are never empty). */
+    for (const item of reported.get(project.id)!) expect(activityItemSchema.safeParse(item).success).toBe(true)
+    expect(activityItemSchema.safeParse(parentActItem({ id: 9, act: 'link', target: 'Linked', at: now }, ['auth', 'login', 'form'], ['Auth', 'Login', 'Form'])).success).toBe(true)
     /* Another project names nothing of this one's. */
     expect((await orchestration.takeBack(other, line.id)).ok).toBe(false)
     expect(await orchestration.takeBack(project, line.id)).toEqual({ ok: true, said: 'Its run was stopped.' })

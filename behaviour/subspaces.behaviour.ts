@@ -23,7 +23,7 @@ feature(
       and<Kehikot>('a conversation of Alpha is live in <space>', async (w) => {
         await w.host.addModule('kehikot.alpha', 'Alpha')
         await w.person.inbox().moduleSays('kehikot.alpha', 'Alpha', [
-          { id: 'conversation', state: 'working', label: 'Working', session: 'alpha-1', ...(path.length ? { place: { epic: path[0]!, parts: path.slice(1, 2), space: [...path] } } : {}) },
+          { id: 'conversation', state: 'working', label: 'Working', session: 'alpha-1', ...(path.length ? { place: { epic: path[0]!, ...(path.length > 1 ? { parts: [path[1]!] } : {}), space: [...path] } } : {}) },
         ])
       }),
       and<Kehikot>('I switched off <space>’s running of its sub-spaces', (w) => w.person.subSpaces(path).switchOff()),

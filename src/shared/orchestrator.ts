@@ -194,7 +194,7 @@ export function parentActItem(act: { id: number; act: ParentLogAct; target: stri
     since: act.at,
     priority: 'low',
     group: clipped(names.join(' › ') || ROOT_SPACE_NAME, LIMITS.ACTIVITY_GROUP),
-    ...(space.length ? { place: { epic: space[0], parts: space.slice(1, 2), space: [...space] } } : {}),
+    ...(space.length ? { place: { epic: space[0], ...(space.length > 1 ? { parts: [space[1]!] } : {}), space: [...space] } } : {}),
   }
 }
 
