@@ -57,6 +57,7 @@ import { mayMute, mayMuteModule } from './inboxUse.ts'
 import { isHostEntry, isHostQuestion, moduleSaid } from '../shared/hostIds.ts'
 import { ADOPT_BY_SKILL } from '../shared/adoption.ts'
 import { clearedWords, clearingAfter } from '../shared/clearing.ts'
+import { PARENT_INBOX_MODULE, parentActAfter } from '../shared/orchestrator.ts'
 import { proposalOf } from '../shared/noticeBoard.ts'
 import { TRACKER_NOTICES_MODULE, notInAnEpic } from '../shared/trackerNotices.ts'
 import { noticesSaid, type NoticesDoor } from './noticesDoor.ts'
@@ -115,6 +116,10 @@ export interface InboxDoor {
   /** The person's Undo of what an agent closed or a proposal cleared (`server/inbox/clearing.ts`), by the host's own item. */
   clearing?: {
     undo(key: { module: string; id: string }, project?: number): Promise<{ outcome: 'done' | 'declined'; changed: number; why: string }>
+  }
+  /** The person's Take back of a parent space's act (`act:<n>` in `kehikko.orchestrator`, `parentActItem`), by the host's own item. */
+  parents?: {
+    takeBack(key: { module: string; id: string }, project?: number): Promise<{ outcome: 'done' | 'declined'; changed: number; why: string }>
   }
   /**
    * Adopting a tracker item no epic names (protocol 2.88.0): the server's answers, by the item's key.
@@ -357,9 +362,9 @@ export function readOf(door: InboxDoor): InboxReadResult {
 /** Names nothing: another project's names, before any are known. */
 const NAMELESS: Namer = { epic: () => null, part: () => null, kehikko: () => null }
 
-/** An item's line after its last act, from a project's lines; the host's own "closed" / "cleared" item says its Undo (`clearingAfter`). */
+/** An item's line after its last act, from a project's lines; the host's own "closed" / "cleared" item says its Undo (`clearingAfter`), a parent's act its Take back (`parentActAfter`). */
 const aftersOf = (lines: ReadonlyMap<string, { said: string; undo: boolean }> | undefined) => (entry: Entry) =>
-  clearingAfter(entry) ?? lines?.get(`${entry.module}\u0000${entry.id}`)
+  clearingAfter(entry) ?? parentActAfter(entry) ?? lines?.get(`${entry.module}\u0000${entry.id}`)
 
 /**
  * What Next goes to as a page is told it (protocol 2.112.0): its key, and its `project` when that is
@@ -558,8 +563,10 @@ async function answerUnchecked(
       if (method === 'inbox.undo') {
         const entry = find(door, String(params.module), String(params.id), project)
         if (entry && isHostQuestion(entry, 'undo')) {
-          if (!door.clearing) return declined(method, DOOR_SAYS.noItem)
-          return ok(await door.clearing.undo({ module: entry.module, id: entry.id }, project))
+          /* A parent space's act: its Take back. */
+          const undo = entry.module === PARENT_INBOX_MODULE ? door.parents?.takeBack : door.clearing?.undo
+          if (!undo) return declined(method, DOOR_SAYS.noItem)
+          return ok(await undo({ module: entry.module, id: entry.id }, project))
         }
       }
       const adopting = door.adopting

@@ -1,11 +1,12 @@
-import { LIMITS, ORCHESTRATOR_SETTINGS } from 'kehikot-module-protocol'
+import { LIMITS, ORCHESTRATOR_SETTINGS, type ActivityItem } from 'kehikot-module-protocol'
 
-import { isHostEntry } from './hostIds.ts'
+import { isHostEntry, isHostQuestion } from './hostIds.ts'
 import { isAnswered, isLive, type Entry } from './inbox.ts'
+import { ROOT_SPACE_NAME } from './spaces.ts'
 
 /**
  * Parent spaces (protocol 2.128.0, 2.129.0), as the server (`server/agents/orchestrator/`) and the page
- * (`src/canvas/Settings.tsx`, `src/canvas/ParentsLine.tsx`, `src/canvas/SpacesMap.tsx`) share them: the person's
+ * (`src/canvas/Settings.tsx`, `src/canvas/SubSpaces.tsx`, `src/canvas/SpacesMap.tsx`) share them: the person's
  * limits and their bounds, what the page is told, and the words. Pure.
  *
  * Nothing is chosen and nothing is called an orchestrator. A space's conversation reports to the conversation of
@@ -77,19 +78,6 @@ export function parentChange(body: unknown): { ok: true; change: ParentChange } 
 export const PARENT_LOG_ACTS = ['start', 'link', 'watch', 'answer'] as const
 export type ParentLogAct = (typeof PARENT_LOG_ACTS)[number]
 
-/** One act in a parent's log, as the page shows it. */
-export interface ParentLogLine {
-  id: number
-  act: ParentLogAct
-  /** What it did, in words built from names the person wrote and ids. */
-  said: string
-  at: number
-  /** When the person took it back; null while it stands. */
-  takenBack: number | null
-  /** Whether Take back can be pressed: not for an answer, nor for one taken back already. */
-  canTakeBack: boolean
-}
-
 /** An open watch, as the page lists it. */
 export interface ParentWatchLine {
   id: string
@@ -97,7 +85,7 @@ export interface ParentWatchLine {
   when: string
   why: string
   until: string
-  /** Its line in the log: Take back there removes it. */
+  /** Its act in the Inbox (`act:<n>`): Take back there removes it. */
   log: number | null
 }
 
@@ -122,11 +110,10 @@ export interface ParentLine {
   stoppedAt: number | null
   /** Its live conversations, newest first: none, and its sub-spaces work with the person directly. */
   live: LiveConversation[]
-  /** Runs it started that may be at work, its queued starts, its open watches, its log. */
+  /** Runs it started that may be at work, its queued starts, its open watches. Its acts are Inbox items (`parentActItem`). */
   atWork: number
   queued: number
   watches: ParentWatchLine[]
-  log: ParentLogLine[]
 }
 
 /** Parent spaces of a project, as the page is told them. */
@@ -140,25 +127,88 @@ export interface ParentsView {
   parents: ParentLine[]
 }
 
-/** Whether a parent has something the bar line says: at work, queued, watching, or stopped. */
-export const busyParent = (line: Pick<ParentLine, 'off' | 'stoppedAt' | 'atWork' | 'queued' | 'watches'>): boolean =>
-  !line.off && (line.stoppedAt !== null || line.atWork > 0 || line.queued > 0 || line.watches.length > 0)
+/** Whether a parent has business: runs at work, a queue, or open watches. */
+const busy = (line: Pick<ParentLine, 'atWork' | 'queued' | 'watches'>): boolean => line.atWork > 0 || line.queued > 0 || line.watches.length > 0
 
-const nameOf = (line: Pick<ParentLine, 'names'>): string => line.names.at(-1) || 'This project'
+/**
+ * Whether a space runs its sub-spaces now: its running is on and not stopped, and its conversation is live or what
+ * it started is still at work. The same at Root and at every depth.
+ */
+export const runsSubSpaces = (line: Pick<ParentLine, 'off' | 'stoppedAt' | 'live' | 'atWork' | 'queued' | 'watches'>): boolean =>
+  !line.off && line.stoppedAt === null && (line.live.length > 0 || busy(line))
 
-/** The bar's line for the parents with business: one says itself, several are folded into a count. Null for none. */
-export function parentsLine(parents: readonly Pick<ParentLine, 'names' | 'off' | 'stoppedAt' | 'atWork' | 'queued' | 'watches'>[]): string | null {
-  const busy = parents.filter(busyParent)
-  if (!busy.length) return null
-  if (busy.length > 1) return `${busy.length} spaces are running their sub-spaces`
-  const one = busy[0]!
-  const counts = `${one.atWork} at work${one.queued ? ` · ${one.queued} queued` : ''}${one.watches.length ? ` · ${one.watches.length} ${one.watches.length === 1 ? 'watch' : 'watches'}` : ''}`
-  return one.stoppedAt !== null ? `${nameOf(one)}’s sub-spaces are stopped · ${counts}` : `${nameOf(one)} is running its sub-spaces · ${counts}`
+/**
+ * The ONE control in a space's header for its sub-spaces (`src/canvas/SubSpaces.tsx`): Stop while it runs them, Start
+ * sub-spaces while it does not. Start switches its running on and resumes it; the starts themselves are its
+ * conversation's, through `start_in_space`, under the person's limits and the never-list. So Start needs a live
+ * conversation there, and Never in Settings › Conversations holds it. The same rule at Root and at every depth.
+ */
+export type SubSpacesControl = { kind: 'stop' } | { kind: 'start'; can: true } | { kind: 'start'; can: false; why: string }
+
+export function subSpacesControl(line: Pick<ParentLine, 'names' | 'off' | 'stoppedAt' | 'live' | 'atWork' | 'queued' | 'watches'>, never: boolean): SubSpacesControl {
+  if (runsSubSpaces(line)) return { kind: 'stop' }
+  if (never) return { kind: 'start', can: false, why: PARENT_WORDS.conversationsNever }
+  if (!line.live.length) return { kind: 'start', can: false, why: SUB_SPACES_WORDS.noConversation(nameOf(line)) }
+  return { kind: 'start', can: true }
+}
+
+const nameOf = (line: Pick<ParentLine, 'names'>): string => line.names.at(-1) || ROOT_SPACE_NAME
+
+/** The words of the header's control. */
+export const SUB_SPACES_WORDS = {
+  start: 'Start sub-spaces',
+  stop: 'Stop',
+  startAbout: (name: string) => `Let ${name}’s conversation start work in its sub-spaces again. What it starts stays inside your limits.`,
+  stopAbout: (name: string) => `Stop ${name}’s running of its sub-spaces and everything it started.`,
+  noConversation: (name: string) => `No conversation in ${name} can run its sub-spaces. Start one there first.`,
+  /** What the space's conversation is told when the person presses Start. */
+  told: (name: string) =>
+    `⟦Sub-spaces · started⟧ The person pressed Start sub-spaces for ${name}. You may start work in your sub-spaces again with start_in_space, under their limits. read_orchestration says what is open.`,
+} as const
+
+/* ---- a parent's acts, as items of the Inbox ---- */
+
+/** How long a parent's act stays in the Inbox with its Take back. */
+export const PARENT_ACT_LISTED_MS = 24 * 60 * 60_000
+
+/** The Inbox item id of one act: `act:<n>` can be taken back, `answer:<n>` cannot. */
+export const parentActId = (act: { id: number; act: ParentLogAct }): string => `${act.act === 'answer' ? 'answer' : 'act'}:${act.id}`
+
+/** The act an item id names, or null. */
+export function parentActOf(id: string): number | null {
+  const found = /^(?:act|answer):([1-9]\d{0,14})$/.exec(id)
+  return found ? Number(found[1]) : null
 }
 
 /**
- * The host's own Inbox list of parents' lines (`HOST_LISTS`): a parent's wakes held past the hour's cap. The id is
- * the one this list always had, so an older entry is the same list.
+ * One act of a parent, as an item of the host's own list (`PARENT_INBOX_MODULE`): what it did, in the parent space's
+ * place, grouped under the space's name. Its Take back is the item's (`parentActAfter`). The ONE record of what a
+ * parent did: the Inbox shows it, `read_inbox` reads it, and `read_orchestration` reads the same items.
+ */
+export function parentActItem(act: { id: number; act: ParentLogAct; target: string; at: number }, space: readonly string[], names: readonly string[]): ActivityItem {
+  return {
+    id: parentActId(act),
+    state: 'done',
+    label: clipped(act.target, LIMITS.ACTIVITY_LABEL),
+    detail: act.act === 'answer' ? `By ${names.join(' › ')}. ${PARENT_SAYS_BACK.answer}` : `By ${names.join(' › ')}.`,
+    since: act.at,
+    priority: 'low',
+    group: clipped(names.join(' › ') || ROOT_SPACE_NAME, LIMITS.ACTIVITY_GROUP),
+    ...(space.length ? { place: { epic: space[0], parts: space.slice(1, 2), space: [...space] } } : {}),
+  }
+}
+
+/** Why an answer has no Take back. */
+const PARENT_SAYS_BACK = { answer: 'An answer cannot be taken back.' } as const
+
+/** The line under a parent's act in the Inbox, with Take back (`inbox.undo`): only the host's own `act:<n>` items. */
+export const parentActAfter = (entry: { module: string; id: string; origin?: string }): { said: string; undo: boolean } | undefined =>
+  entry.module === PARENT_INBOX_MODULE && isHostQuestion(entry, 'undo') ? { said: 'Take back undoes it: a start stops its run, a link is removed, a watch ends.', undo: true } : undefined
+
+/**
+ * The host's own Inbox list of parents (`HOST_LISTS`): every act of a parent space's conversation (`parentActItem`,
+ * with Take back) and a parent's wakes held past the hour's cap. The id is the one this list always had, so an older
+ * entry is the same list.
  */
 export const PARENT_INBOX_MODULE = 'kehikko.orchestrator'
 export const PARENT_INBOX_BY = 'Kehikot'

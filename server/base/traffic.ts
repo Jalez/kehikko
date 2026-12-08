@@ -330,7 +330,7 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/orchestrator/settings': 'the person sets the limits for spaces that run their sub-spaces',
   '/host/orchestrator/switch': 'the person switches a space’s running of its sub-spaces',
   '/host/orchestrator/stop': 'the person stops a space’s running of its sub-spaces',
-  '/host/orchestrator/resume': 'the person resumes a space’s running of its sub-spaces',
+  '/host/orchestrator/start': 'the person starts a space’s running of its sub-spaces',
   '/host/orchestrator/take-back': 'the person takes back an act of a space’s conversation',
   '/host/epics': 'the page reads the epics',
   '/host/checkouts': 'the page reads the spaces’ git checkouts',

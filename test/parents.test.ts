@@ -25,14 +25,15 @@ import { editSpaceLinks, readSpaceLinks } from '../server/projects/spaceLinks.ts
 import { ensureSettings } from '../server/settings/agentSettings.ts'
 import { writeStartsMost } from '../server/settings/startsRule.ts'
 import { ORCHESTRATOR_START_SAYS, START_SAYS, type StartsRule } from '../src/shared/serviceCalls.ts'
-import { parentChange, parentsLine, stopSaid } from '../src/shared/orchestrator.ts'
+import { PARENT_INBOX_MODULE, SUB_SPACES_WORDS, parentChange, stopSaid, subSpacesControl } from '../src/shared/orchestrator.ts'
+import type { ActivityItem } from 'kehikot-module-protocol'
 import type { Entry } from '../src/shared/inbox.ts'
 
 /**
  * Parent spaces, the host's half (protocol 2.128.0, 2.129.0): who is a parent (the root, a top-level space, a space
  * with sub-spaces; never by set_my_place), its tools held to its own subtree, the never-list for what it started and
  * not for the conversation the person talks to, depth and limits counted under the topmost running parent, the queue,
- * the log with Take back, the person's switch and Stop — holding even where a program cannot stop. Real HTTP between
+ * its acts as Inbox items with Take back, the person's switch, Start sub-spaces and Stop — holding even where a program cannot stop. Real HTTP between
  * the host's relay and a stand-in agent module that asks whether the host vouched; every place and database is
  * scratch, every port the system's.
  */
@@ -45,6 +46,7 @@ const TREE: SpaceNode[] = [
   { id: 'auth', name: 'Auth', children: [{ id: 'login', name: 'Login', children: [{ id: 'form', name: 'Form', children: [] }] }, { id: 'store', name: 'Session store', children: [] }] },
   { id: 'ci', name: 'CI', children: [] },
 ]
+const TREE_NAMES: Record<string, string> = { auth: 'Auth', 'auth/login': 'Login', 'auth/login/form': 'Form', 'auth/store': 'Session store', ci: 'CI' }
 const token = (n: number | string) => `token-${String(n).padStart(26, '0')}`
 
 let folder: string
@@ -66,6 +68,10 @@ let orchestration: Orchestration
 let changed: number
 let runs: number
 let entries: Entry[]
+/** The host's own list of parents as last said to the Inbox, per project. */
+let reported: Map<number, ActivityItem[]>
+/** What the host told sessions. */
+let told: { to: { module: string; session: string }; body: string }[]
 
 function boot(): void {
   starts = new AgentStarts(db, () => now)
@@ -103,6 +109,11 @@ function boot(): void {
     entries: () => entries,
     nameOf: (module) => (module === AGENT ? 'One' : module),
     changed: () => void (changed += 1),
+    inbox: (id, items) => void reported.set(id, items),
+    say: (_id, to, body) => {
+      told.push({ to, body })
+      return { ok: true, id: told.length }
+    },
   })
 }
 
@@ -127,6 +138,8 @@ beforeEach(() => {
   changed = 0
   runs = 0
   entries = []
+  reported = new Map()
+  told = []
   stopAnswer = () => Response.json({ outcome: 'stopped', why: '' })
   server = Bun.serve({
     port: 0,
@@ -332,10 +345,10 @@ describe('the never-list holds for what a parent started, and adds nothing to th
     expect(got.text).toBe(ROOT_RENAME_SAYS)
   })
 
-  test('no MCP tool can change the limits, a switch, Stop or Take back: those routes are the page’s alone', () => {
-    for (const route of ['settings', 'switch', 'stop', 'resume', 'takeBack'] as const) expect(PAGE_ONLY).toContain(ORCHESTRATOR_ROUTES[route].path)
+  test('no MCP tool can change the limits, a switch, Start, Stop or Take back: those routes are the page’s alone', () => {
+    for (const route of ['settings', 'switch', 'start', 'stop', 'takeBack'] as const) expect(PAGE_ONLY).toContain(ORCHESTRATOR_ROUTES[route].path)
     const tools = readFileSync(join(import.meta.dir, '..', 'server', 'mcp', 'tools', 'orchestrator.ts'), 'utf8')
-    expect(tools).not.toMatch(/configure\(|setOff\(|\.stop\(|\.resume\(|takeBack\(/)
+    expect(tools).not.toMatch(/configure\(|setOff\(|\.start\(|\.stop\(|\.resume\(|takeBack\(/)
   })
 
   test('a settings change is read whole, inside its bounds, and names no space', () => {
@@ -430,12 +443,15 @@ describe('Take back, per act', () => {
     await startIn(auth, ['auth', 'login'], 'Login')
     const parent = rowAt(['auth']).id
     const line = store.logged(parent).find((one) => one.act === 'start')!
-    expect(await orchestration.takeBack(project, parent, line.id)).toEqual({ ok: true, said: 'Its run was stopped.' })
+    /* Its act is an item of the Inbox, by its id, in the parent's place, until it is taken back. */
+    expect(reported.get(project.id)!.find((one) => one.id === `act:${line.id}`)).toMatchObject({ state: 'done', place: { epic: 'auth', parts: [], space: ['auth'] }, group: 'Auth' })
+    /* Another project names nothing of this one's. */
+    expect((await orchestration.takeBack(other, line.id)).ok).toBe(false)
+    expect(await orchestration.takeBack(project, line.id)).toEqual({ ok: true, said: 'Its run was stopped.' })
     expect(posted.at(-1)).toEqual({ path: '/api/tasks/stop', body: { project: project.path, session: 'c-run-1', why: 'The person took this start back.' } })
-    expect((await orchestration.takeBack(project, parent, line.id)).ok).toBe(false)
-    /* Another parent's id names nothing of this one's. */
-    placed('c-root', [])
-    expect((await orchestration.takeBack(project, rowAt([]).id, line.id)).ok).toBe(false)
+    expect((await orchestration.takeBack(project, line.id)).ok).toBe(false)
+    /* Taken back, it leaves the Inbox at once. */
+    expect(reported.get(project.id)!.some((one) => one.id === `act:${line.id}`)).toBe(false)
   })
 
   test('a link it made is removed', async () => {
@@ -445,7 +461,7 @@ describe('Take back, per act', () => {
     orchestration.afterCall(auth, orchestration.who(auth), 'link_spaces', { from: 'auth/login', to: 'auth/store', kind: 'blocks' }, { text: 'Linked: Login blocks Session store.', failed: false })
     const parent = rowAt(['auth']).id
     const line = store.logged(parent).find((one) => one.act === 'link')!
-    expect(await orchestration.takeBack(project, parent, line.id)).toEqual({ ok: true, said: 'The link was removed.' })
+    expect(await orchestration.takeBack(project, line.id)).toEqual({ ok: true, said: 'The link was removed.' })
     const read = readSpaceLinks(project.path)
     expect(read.ok && read.file.links.length).toBe(0)
   })
@@ -455,10 +471,12 @@ describe('Take back, per act', () => {
     expect(orchestration.watch(auth, orchestration.who(auth), { about: { space: ['auth', 'store'] }, when: 'done', why: 'after the store' }).failed).toBe(false)
     const parent = rowAt(['auth']).id
     const line = store.logged(parent).find((one) => one.act === 'watch')!
-    expect(await orchestration.takeBack(project, parent, line.id)).toEqual({ ok: true, said: 'The watch was removed.' })
+    expect(await orchestration.takeBack(project, line.id)).toEqual({ ok: true, said: 'The watch was removed.' })
     expect(store.openWatches(parent).length).toBe(0)
     const answer = store.log(parent, 'answer', 'Answered a question meant for the person', null)
-    expect(await orchestration.takeBack(project, parent, answer)).toEqual({ ok: false, why: PARENT_SAYS.noAnswerBack })
+    expect(await orchestration.takeBack(project, answer)).toEqual({ ok: false, why: PARENT_SAYS.noAnswerBack })
+    /* An answer is an item too, with no Take back (`answer:<n>` is no host question). */
+    expect(reported.get(project.id)!.find((one) => one.id === `answer:${answer}`)!.detail).toContain('An answer cannot be taken back.')
   })
 })
 
@@ -477,7 +495,8 @@ describe('Stop, per parent', () => {
     expect(store.get(parent)!.stoppedAt).not.toBeNull()
     expect(store.queued(parent)).toEqual([])
     expect(store.openWatches(parent)).toEqual([])
-    expect(parentsLine(orchestration.view(project).parents)).toStartWith('Auth’s sub-spaces are stopped')
+    const line = orchestration.view(project).parents.find((one) => one.ids.join('/') === 'auth')!
+    expect(subSpacesControl(line, false)).toEqual({ kind: 'start', can: false, why: SUB_SPACES_WORDS.noConversation('Auth') })
     /* Its own parent tools refuse; reading still answers; CI is untouched. */
     expect((await startIn(auth, ['auth', 'login'], 'More')).text).toBe(PARENT_SAYS.stopped('Auth'))
     expect((await orchestration.readOrchestration(auth, orchestration.who(auth))).failed).toBe(false)
@@ -569,18 +588,60 @@ describe('what a conversation is told of its family (my_place)', () => {
 })
 
 describe('the page’s view, and a restart', () => {
-  test('the root and every space with sub-spaces, each with its live conversations, switch and log', async () => {
+  test('the root and every space with sub-spaces, each with its live conversations and switch; its acts are Inbox items', async () => {
     live('c-auth', ['auth'])
     const auth = placed('c-auth', ['auth'])
     await startIn(auth, ['auth', 'login'], 'Login')
     const view = orchestration.view(project)
     expect(view.parents.map((one) => one.ids.join('/'))).toEqual(['', 'auth', 'auth/login'])
     const line = view.parents.find((one) => one.ids.join('/') === 'auth')!
-    expect([line.live.map((one) => one.session), line.atWork, line.log.length]).toEqual([['c-auth'], 1, 1])
-    expect(parentsLine(view.parents)).toBe('Auth is running its sub-spaces · 1 at work')
+    expect([line.live.map((one) => one.session), line.atWork]).toEqual([['c-auth'], 1])
+    expect(subSpacesControl(line, false)).toEqual({ kind: 'stop' })
     expect([...orchestration.marks(project)]).toEqual([['auth', 'on'], ['auth/login', 'on'], ['ci', 'on']])
+    expect(reported.get(project.id)!.map((one) => one.label)).toEqual(['Started “Login” in Auth › Login with One'])
+    /* read_orchestration reads the same items the Inbox shows. */
+    const read = await orchestration.readOrchestration(auth, orchestration.who(auth))
+    expect(read.text).toContain(`- ${PARENT_INBOX_MODULE}/${reported.get(project.id)![0]!.id}: Started “Login” in Auth › Login with One`)
+    reported.clear()
     boot()
-    expect(orchestration.view(project).parents.find((one) => one.ids.join('/') === 'auth')!.log.length).toBe(1)
+    orchestration.sayInbox(project.id)
+    expect(reported.get(project.id)!.length).toBe(1)
+  })
+})
+
+describe('Start sub-spaces, the same at Root and at every depth', () => {
+  const SAID: Record<string, string> = { '': 'Root', auth: 'Auth', 'auth/login': 'Auth › Login' }
+  for (const space of [[], ['auth'], ['auth', 'login']] as string[][]) {
+    const at = space.join('/') || 'Root'
+    test(`${at}: Start switches it on, resumes it and tells its conversation; Stop stops it; nothing is started by the press`, async () => {
+      const name = space.length ? TREE_NAMES[space.join('/')]! : 'Root'
+      const row = store.of(project.id, space)
+      /* No conversation there: Start says why, and changes nothing. */
+      expect(orchestration.start(project, space)).toEqual({ ok: false, why: SUB_SPACES_WORDS.noConversation(name) })
+      live(`c-${at}`, space)
+      orchestration.setOff(project, space, true)
+      const off = orchestration.view(project).parents.find((one) => one.ids.join('/') === space.join('/'))!
+      expect(subSpacesControl(off, false)).toEqual({ kind: 'start', can: true })
+      expect(orchestration.start(project, space).ok).toBe(true)
+      expect(told.at(-1)).toEqual({ to: { module: AGENT, session: `c-${at}` }, body: SUB_SPACES_WORDS.told(SAID[space.join('/')]!) })
+      expect(store.get(row.id)!.off).toBe(false)
+      const on = orchestration.view(project).parents.find((one) => one.ids.join('/') === space.join('/'))!
+      expect(subSpacesControl(on, false)).toEqual({ kind: 'stop' })
+      expect(runs).toBe(0)
+      await orchestration.stop(project, row.id)
+      const stopped = orchestration.view(project).parents.find((one) => one.ids.join('/') === space.join('/'))!
+      expect(subSpacesControl(stopped, false)).toEqual({ kind: 'start', can: true })
+      expect(orchestration.start(project, space).ok).toBe(true)
+      expect(store.get(row.id)!.stoppedAt).toBeNull()
+      /* Never in Settings › Conversations holds Start. */
+      rule = 'never'
+      expect(orchestration.start(project, space)).toEqual({ ok: false, why: PARENT_SAYS.never })
+    })
+  }
+
+  test('a space with no sub-spaces has no Start', () => {
+    live('c-store', ['auth', 'store'])
+    expect(orchestration.start(project, ['auth', 'store'])).toEqual({ ok: false, why: 'Auth › Session store has no sub-spaces.' })
   })
 })
 

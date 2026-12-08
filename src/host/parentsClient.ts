@@ -1,10 +1,10 @@
-import type { ParentChange, ParentsView } from '../shared/orchestrator.ts'
+import { parentActOf, type ParentChange, type ParentsView } from '../shared/orchestrator.ts'
 import { announceMapChanged } from './mapClient.ts'
 
 /**
  * The page's side of parent spaces (protocol 2.128.0, `server/agents/orchestrator/routes.ts`): read them, and the
- * person's presses — the limits and the answering switch, a space's switch, Stop, Resume and Take back, each for one
- * parent by its row id. Every write is a page-only route. A read answers null when the server could not be reached; a
+ * person's presses — the limits and the answering switch, a space's switch, Start sub-spaces and Stop in a space's
+ * header, and Take back on an act's Inbox item. Every write is a page-only route. A read answers null when the server could not be reached; a
  * write answers what is in force after, or why not.
  */
 
@@ -38,10 +38,22 @@ async function post(path: string, project: number, body: Record<string, unknown>
 export const saveParents = (project: number, change: ParentChange): Promise<ParentsDone> => post('settings', project, change)
 /** The person's switch of one space's running of its sub-spaces (`[]`: the project itself). */
 export const switchParent = (project: number, space: readonly string[], off: boolean): Promise<ParentsDone> => post('switch', project, { space: [...space], off })
+/** Start sub-spaces in a space's header (`[]`: Root). */
+export const startParent = (project: number, space: readonly string[]): Promise<ParentsDone> => post('start', project, { space: [...space] })
 export const stopParent = (project: number, parent: number): Promise<ParentsDone> => post('stop', project, { parent })
-export const resumeParent = (project: number, parent: number): Promise<ParentsDone> => post('resume', project, { parent })
-export const takeBackAct = (project: number, parent: number, id: number): Promise<ParentsDone> => post('take-back', project, { parent, id })
 
 /** Everything the page asks of the parents' routes, injectable for tests. */
-export const PARENTS_DOOR = { load: fetchParents, save: saveParents, switch: switchParent, stop: stopParent, resume: resumeParent, takeBack: takeBackAct }
+export const PARENTS_DOOR = { load: fetchParents, save: saveParents, switch: switchParent, start: startParent, stop: stopParent }
+
+type Done = { outcome: 'done' | 'declined'; changed: number; why: string }
+
+/** What the Inbox door is handed (`InboxDoor.parents`): Take back on a parent's act, by its item, in the open project unless another is named. */
+export const parentActsDoor = (open: number | null) => ({
+  takeBack: async (key: { module: string; id: string }, project?: number): Promise<Done> => {
+    const id = parentActOf(key.id)
+    if (id === null) return { outcome: 'declined', changed: 0, why: 'That item is not an act that can be taken back.' }
+    const got = await post('take-back', project ?? open ?? 0, { id })
+    return got.ok ? { outcome: 'done', changed: 1, why: '' } : { outcome: 'declined', changed: 0, why: got.why }
+  },
+})
 export type ParentsDoor = typeof PARENTS_DOOR

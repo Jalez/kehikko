@@ -1,0 +1,48 @@
+import { expect } from 'bun:test'
+
+import { and, feature, given, then, when } from './dsl.ts'
+import { AT_EVERY_DEPTH, STARTING_TREE, kehikot, type Kehikot } from './harness/world.ts'
+
+/*
+ * A space runs its sub-spaces: one control in its header, Start sub-spaces while it does not, Stop while it does —
+ * the same at Root and at every depth. The starts themselves are its conversation's (start_in_space), under my limits.
+ */
+feature(
+  'I start and stop a space running its sub-spaces from its header',
+  {
+    file: import.meta.path,
+    about: [
+      'A space with sub-spaces has one control in its header: Start sub-spaces while it is not running them, Stop while it is. There is no separate line saying it runs them, and what it did in them is in my Inbox, each with Take back.',
+    ],
+    world: kehikot,
+  },
+  ({ outline }) => {
+    outline('Start sub-spaces becomes Stop, and Stop becomes Start sub-spaces', AT_EVERY_DEPTH, ({ path }) => [
+      given<Kehikot>(`the project’s spaces are ${STARTING_TREE}`, (w) => w.startingTree()),
+      and<Kehikot>('<space> has a sub-space Next', (w) => w.agent.must('edit_space', { project: w.host.project, create: { parent: [...path], name: 'Next' } })),
+      and<Kehikot>('a conversation of Alpha is live in <space>', async (w) => {
+        await w.host.addModule('kehikot.alpha', 'Alpha')
+        await w.person.inbox().moduleSays('kehikot.alpha', 'Alpha', [
+          { id: 'conversation', state: 'working', label: 'Working', session: 'alpha-1', ...(path.length ? { place: { epic: path[0]!, parts: path.slice(1, 2), space: [...path] } } : {}) },
+        ])
+      }),
+      and<Kehikot>('I switched off <space>’s running of its sub-spaces', (w) => w.person.subSpaces(path).switchOff()),
+      then<Kehikot>('the header of <space> offers Start sub-spaces', async (w) => {
+        expect(await w.person.subSpaces(path).shows()).toEqual({ kind: 'start', can: true })
+      }),
+      when<Kehikot>('I press Start sub-spaces', async (w) => {
+        w.kept.set('said', await w.person.subSpaces(path).pressStart())
+      }),
+      then<Kehikot>('its conversation is told it may start work in its sub-spaces', (w) => {
+        expect(w.kept.get('said')).toBe('Started. Its conversation was told it may start work in its sub-spaces.')
+      }),
+      and<Kehikot>('the same place in the header is Stop', async (w) => {
+        expect(await w.person.subSpaces(path).shows()).toEqual({ kind: 'stop' })
+      }),
+      when<Kehikot>('I press Stop', (w) => w.person.subSpaces(path).pressStop()),
+      then<Kehikot>('the header of <space> offers Start sub-spaces again', async (w) => {
+        expect(await w.person.subSpaces(path).shows()).toEqual({ kind: 'start', can: true })
+      }),
+    ])
+  },
+)

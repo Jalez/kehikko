@@ -2776,7 +2776,7 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
 })
 /*
  * Parent spaces (protocol 2.128.0): a space's conversation runs its sub-spaces — the person's limits and switches,
- * the tools, the log, Take back and Stop, kept in frame.sqlite. Its writes are the page's alone. `server/agents/orchestrator/`.
+ * the tools, its acts in the Inbox with Take back, Start and Stop, kept in frame.sqlite. Its writes are the page's alone. `server/agents/orchestrator/`.
  */
 const orchestratorStore = new ParentStore(db)
 const orchestration: Orchestration = new Orchestration({
@@ -2793,7 +2793,13 @@ const orchestration: Orchestration = new Orchestration({
   log: (line) => console.info(line),
   /* An act of a parent's after a wake: its heartbeat does not back off. */
   acted: (parent) => watching?.watcher.acted(parent),
+  /* Its acts, with Take back, and the watcher's lines: ONE host list of the Inbox (`parentActItem`). */
+  inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, PARENT_INBOX_MODULE, PARENT_INBOX_BY, items, { origin: 'host' }).rev),
+  /* Start sub-spaces tells the space's conversation; the messages desk is made below, and this is called only after. */
+  say: (project, to, body) => messageRoutes.hostSay(project, to, body),
 })
+/* Each project's parents' acts said once on start: what was said before this host ran is said as it stands now. */
+for (const one of listProjects(db)) orchestration.sayInbox(one.id)
 const orchestratorRoutes = orchestratorDesk({ db, orchestration })
 /* What wakes a parent space's conversation, and every space's notes: made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
@@ -3005,7 +3011,7 @@ watching = orchestratorWatching({
   moduleUp: answering,
   wakeModule: async (module) => (await wakeAgent(module, 'a space’s conversation is told of its sub-spaces')).ok,
   resolve: (token) => placeRoutes.resolve(token, null),
-  inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, PARENT_INBOX_MODULE, PARENT_INBOX_BY, items, { origin: 'host' }).rev),
+  inbox: (project, items) => orchestration.lines(project, items),
   projectById: (id) => projectById(db, id),
   rule: () => readStartsRule(db),
   changed: (project) => wakes.mapChanged(project),
