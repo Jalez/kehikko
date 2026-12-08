@@ -10,7 +10,7 @@ import type { Orchestration } from './orchestration.ts'
  * `PAGE_ONLY` in `guard.ts`): the limits and the answering switch, a space's switch, Stop, Resume and Take back are the
  * person's presses, and no MCP tool reaches any of them. A parent is named by its row id (`parent`), as the view lists it.
  *
- *  - `GET  /host/orchestrator?project=<id>` — what Settings, the bar's line, the Map and the log show (`ParentsView`).
+ *  - `GET  /host/orchestrator?project=<id>` — what Settings, the bar's line, the space picker and the log show (`ParentsView`).
  *  - `POST /host/orchestrator/settings { project, atWork?, startsAnHour?, depth?, answersForMe? }`
  *  - `POST /host/orchestrator/switch { project, space, off }` — one space's running of its sub-spaces (`[]`: the project)
  *  - `POST /host/orchestrator/stop { project, parent }`, `POST /host/orchestrator/resume { project, parent }`

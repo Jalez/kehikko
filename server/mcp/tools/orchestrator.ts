@@ -14,14 +14,14 @@ import { doorTool } from '../tool.ts'
 const SPACE_ARG = {
   type: ['array', 'string'],
   items: { type: 'string' },
-  description: 'A space at any depth: its path of ids from the top (["auth", "login"] or "auth/login"), or one id when it names one space. read_map prints them.',
+  description: 'A space at any depth: its path of ids from the top (["auth", "login"] or "auth/login"), or one id when it names one space. read_canvas prints them.',
 }
 
 const STEP_ARG = {
   type: 'object',
   properties: { module: { type: 'string' }, epic: { type: 'string' }, id: { type: 'string' } },
   required: ['module', 'epic', 'id'],
-  description: 'A step of a plan, as read_map lists it: the module that keeps the plan, the top-level space it is for (epic, that space’s older name), and the step’s id.',
+  description: 'A step of a plan, as its plan’s module lists it: the module that keeps the plan, the top-level space it is for (epic, that space’s older name), and the step’s id.',
 }
 
 const unset = (tool: string): Answer => ({ text: `${tool} is not available on this host.`, failed: true })

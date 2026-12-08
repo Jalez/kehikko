@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
 import { PARENTS_DOOR, type ParentsDone, type ParentsDoor } from '@/host/parentsClient.ts'
-import { onMapChanged } from '@/host/mapClient.ts'
+import { onSpacesChanged } from '@/host/spacesNews.ts'
 import { busyParent, parentsLine, type ParentLine, type ParentsView } from '@/shared/orchestrator.ts'
 
 /**
@@ -12,11 +12,10 @@ import { busyParent, parentsLine, type ParentLine, type ParentsView } from '@/sh
  * runs it started are at work, what waits in its queue, how many watches are open — and, per such space, its Log and
  * one Stop that halts it and everything it started. Stopped, it says so and Stop becomes Resume — both the person's
  * presses. The log lists every act with Take back where it can be done (a start stops its run, a link is removed, a
- * watch is removed; an answer cannot be taken back). Nothing is drawn while no space has business, or Map and flows is
- * off.
+ * watch is removed; an answer cannot be taken back). Nothing is drawn while no space has business.
  */
 
-/** The parents of a project, read again whenever the host says its map changed, and every half minute. */
+/** The parents of a project, read again whenever the host says its spaces changed, and every half minute. */
 export function useParents(project: number | null, door: Pick<ParentsDoor, 'load'> = PARENTS_DOOR): [ParentsView | null, (view: ParentsView) => void] {
   const [view, setView] = useState<ParentsView | null>(null)
   useEffect(() => {
@@ -25,7 +24,7 @@ export function useParents(project: number | null, door: Pick<ParentsDoor, 'load
     let live = true
     const read = () => void door.load(project).then((got) => live && setView(got))
     read()
-    const off = onMapChanged((changed) => changed === project && read())
+    const off = onSpacesChanged((changed) => changed === project && read())
     const timer = setInterval(read, 30_000)
     return () => {
       live = false
@@ -58,7 +57,7 @@ export function ParentsLine({
 }) {
   const [trouble, setTrouble] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)
-  if (!view || !view.mapOn) return null
+  if (!view) return null
   const busy = view.parents.filter((one) => one.id !== null && busyParent(one))
   const line = parentsLine(busy)
   if (!line) return null
