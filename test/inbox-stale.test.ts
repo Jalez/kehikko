@@ -9,7 +9,7 @@ import type { ActivityItem } from 'kehikot-module-protocol'
 import { open } from '../server/projects/canvases.ts'
 import { epicSlugs } from '../server/projects/holdings.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
-import { inboxDesk } from '../server/inbox/inboxRoutes.ts'
+import { inboxDesk, missingPlaceLine } from '../server/inbox/inboxRoutes.ts'
 import { addProject } from '../server/projects/projects.ts'
 import {
   REREPORT_GRACE_MS,
@@ -47,17 +47,19 @@ describe('the rules', () => {
     ])
   })
 
-  test('a list naming a place that is gone is not held, and what was held for it closes as gone', () => {
+  test('a list naming a place that is gone is held without it — its place unknown — and said (#561)', () => {
     const gone = (place: ActivityItem['place']) => place?.kehikko === 'removed'
     const have = applyList([], 'm', 'M', [item('a', 'attention', { place: { kehikko: 'removed' } })], { now: T0 }).puts
     const again = applyList(have, 'm', 'M', [item('a', 'attention', { place: { kehikko: 'removed' } }), item('b', 'attention')], { now: T0 + 5, gone })
-    expect(again.puts.map((e) => [e.id, e.closed, e.how])).toEqual([
+    expect(again.puts.map((e) => [e.id, e.closed, e.place ?? null])).toEqual([
+      ['a', null, null],
       ['b', null, null],
-      ['a', T0 + 5, 'gone'],
     ])
+    expect(again.unplaced).toEqual(['a'])
     expect(again.news.map((e) => e.id)).toEqual(['b'])
     const fresh = applyList([], 'm', 'M', [item('c', 'attention', { place: { kehikko: 'removed' } })], { now: T0, gone })
-    expect(fresh.puts).toEqual([])
+    expect(fresh.puts.map((e) => [e.id, e.place ?? null])).toEqual([['c', null]])
+    expect(fresh.unplaced).toEqual(['c'])
   })
 
   test('a place is gone when it names a kehikko or an epic the project does not have; not knowing retires nothing', () => {
@@ -70,6 +72,17 @@ describe('the rules', () => {
     expect(placeGone({ kehikko: 'k2', epic: 'e2' }, { kehikot: null, epics: null })).toBe(false)
     /* A project whose kehikot cannot be listed yet says nothing about which are gone. */
     expect(placeGone({ kehikko: 'k2' }, { kehikot: new Set(), epics: null })).toBe(false)
+  })
+
+  test('with the project’s tree, a space is gone at any depth by one rule; an empty tree checks nothing', () => {
+    const tree = [{ id: 'e1', name: 'E1', children: [{ id: 'p1', name: 'P1', children: [{ id: 'deep', name: 'Deep', children: [] }] }] }]
+    const present = { kehikot: null, epics: new Set(['e1']), tree }
+    expect(placeGone({ epic: 'e1' }, present)).toBe(false)
+    expect(placeGone({ epic: 'e1', parts: ['p1'] }, present)).toBe(false)
+    expect(placeGone({ epic: 'e1', parts: ['nope'] }, present)).toBe(true)
+    expect(placeGone({ epic: 'e1', parts: ['p1'], space: ['e1', 'p1', 'deep'] }, present)).toBe(false)
+    expect(placeGone({ epic: 'e1', parts: ['p1'], space: ['e1', 'p1', 'gone'] }, present)).toBe(true)
+    expect(placeGone({ epic: 'e1', space: ['e1', 'p1', 'gone'] }, { kehikot: null, epics: null, tree: [] })).toBe(false)
   })
 
   test('retire closes what an uninstalled module, a removed kehikko or a deleted epic left open; never the host’s own for its module', () => {
@@ -206,7 +219,7 @@ describe('over the routes', () => {
     expect(inbox.all(project).map((e) => [e.id, e.how])).toEqual([['a', 'unreported']])
   })
 
-  test('a read retires what is gone; a report for a gone place is not held; the host’s own stays', async () => {
+  test('a read retires what is gone; a report for a gone place is held without it, its place unknown; the host’s own stays', async () => {
     await send('/host/inbox/report', { project, module: 'kehikot.uninstalled', name: 'U', items: [item('a', 'attention')] })
     await send('/host/inbox/report', { project, module: 'kehikot.m', name: 'M', items: [item('b', 'attention', { place: { kehikko: 'removed' } }), item('c', 'attention', { place: { epic: 'mcp-support-tickets', kehikko: 'k1' } })] })
     inbox.report(project, 'kehikko', 'Kehikot', [item('place-ask:s', 'attention')], { origin: 'host' })
@@ -214,7 +227,18 @@ describe('over the routes', () => {
     const read = await send(`/host/inbox?project=${project}`)
     expect(read.body.open.map((e: { id: string }) => e.id).sort()).toEqual(['c', 'place-ask:s'])
     const again = await send('/host/inbox/report', { project, module: 'kehikot.m', name: 'M', items: [item('b', 'attention', { place: { kehikko: 'removed' } }), item('c', 'attention', { place: { epic: 'mcp-support-tickets', kehikko: 'k1' } })] })
-    expect(again.body.open.map((e: { id: string }) => e.id).sort()).toEqual(['c', 'place-ask:s'])
-    expect(again.body.news).toEqual([])
+    expect(again.body.open.map((e: { id: string }) => e.id).sort()).toEqual(['b', 'c', 'place-ask:s'])
+    expect(again.body.open.find((e: { id: string }) => e.id === 'b').place).toBeUndefined()
+  })
+})
+
+describe('a report missing its place is logged (#561)', () => {
+  test('each item whose place the project does not have, and each needing the person with none; nothing when all are placed', () => {
+    const line = missingPlaceLine('kehikot.m', [item('a', 'attention'), item('b', 'attention', { place: { epic: 'gone' } }), item('c', 'working'), item('d', 'attention', { place: { epic: 'e1' } })], ['b'])
+    expect(line).toContain('kehikot.m')
+    expect(line).toContain('a place this project does not have: b')
+    expect(line).toContain('no space, needing the person: a')
+    expect(line).not.toContain(': c')
+    expect(missingPlaceLine('kehikot.m', [item('d', 'attention', { place: { epic: 'e1' } }), item('c', 'working')], [])).toBeNull()
   })
 })

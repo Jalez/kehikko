@@ -168,7 +168,7 @@
   bookmark is not followed into one, and "Locate…"/Add relink past it.
 - Machine-level state only where the allowlist in `dev/storage-boundary.ts`
   says so (`~/Library/Application Support/Kehikot/` — `modules/` registry,
-  `frame.sqlite`, `versions/`, `installed/`, `official-modules.json`, `app-protocols.json`, `my-modules.json`, the Browser module's `browser-profile/`, `keys/` (Review's Factory key), `factory/` (Factory's per-author re-review rules) and `layouts/` (the person's own suggested layouts) — `~/.claude*`, `~/Library/Logs/Kehikot`, temp dirs), each with a one-line reason. A one-off exception needs
+  `frame.sqlite`, `versions/`, `installed/`, `official-modules.json`, `app-protocols.json`, `my-modules.json`, the Browser module's `browser-profile/`, `keys/` (Review's Factory key), `factory/` (Factory's per-author re-review rules) `layouts/` (the person's own suggested layouts) and `lid-closed.json` (the desktop app's lid-closed setting and its undo record, written only by the app) — `~/.claude*`, `~/Library/Logs/Kehikot`, temp dirs), each with a one-line reason. A one-off exception needs
   `// kehikot-storage: allow <reason>` on the line.
 - The machine directory is spelled once, in `server/base/machineDirs.ts`; use its
   helpers.
@@ -904,6 +904,22 @@
   (`callers.ts`), in every case. The paces are read from `agent_reloads`
   (`frame.sqlite`), machine-wide over all agents; the person's rule
   (`agent_restart_rules`) is written by `POST /host/agent-reload`, the page's alone.
+
+## An agent restarting a module
+
+- `restart_module` (`server/mcp/tools/restartModule.ts`) restarts by the ONE path
+  the person's "Restart module" takes (`restartModuleDesk().run`); never a second
+  way to stop or start a module. Every rule is `src/shared/agentRestart.ts`
+  (`restartRefusal`, `restartPaceRefusal`); the facts are the reload's (`ReloadSeen`,
+  a `look` at every window showing it), so text and work mean the same in both.
+- The person's rule per module (`agent_restart_rules.restart`: never, ask, yes;
+  default ask; `over_work`) is written by `POST /host/agent-restart`, the page's
+  alone. "Ask" is one host item in `kehikko.restarts` (`server/modules/agentRestarts.ts`,
+  in `HOST_QUESTIONS`): only the person's answer restarts, and the asking
+  conversation is told either way (`RESTARTS_NOTE`, `hostSay`).
+- Paces and the second failure are read from `agent_restarts` (`frame.sqlite`); a
+  `stuck` row is an item that needs the person. The mark on containers is the
+  host's (`GET /host/agent-restarts`, taken off by `POST /host/agent-restarts/seen`).
 
 ## A module's footer (protocol 2.38.0)
 

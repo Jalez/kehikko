@@ -23,6 +23,7 @@ import { readLogsTool } from './tools/readLogs.ts'
 import { selectModules } from './tools/selectModules.ts'
 import { storage } from './tools/storage.ts'
 import { reloadContainer } from './tools/reloadContainer.ts'
+import { restartModule } from './tools/restartModule.ts'
 import { readTracker, setTrackerSource } from './tools/tracker.ts'
 import { moduleVersions, pinVersion } from './tools/versions.ts'
 
@@ -47,6 +48,7 @@ const REGISTERED: readonly Tool[] = [
   proposeClearing,
   pressItem,
   reloadContainer,
+  restartModule,
   jump,
   offerJump,
   openAddress,

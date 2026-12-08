@@ -82,6 +82,14 @@ describe('inbox.read fits the protocol', () => {
     expect(inEpic.where).toBe('Auth')
   })
 
+  test('a module’s item that names no space says its place is unknown; the host’s own lists and a placed one do not (#561)', () => {
+    const names = () => ({ epic: () => 'Kollekti', part: () => null, kehikko: () => null })
+    expect(read(door({ entries: () => [entry('s1')] })).items[0]!.where).toBe('Thesis · place unknown')
+    expect(read(door({ entries: () => [entry('s1', { place: { kehikko: 'k1' } })], names })).items[0]!.where).toEndWith('· place unknown')
+    expect(read(door({ entries: () => [entry('s1', { place: { epic: 'kollekti' } })], names })).items[0]!.where).toBe('Kollekti')
+    expect(read(door({ entries: () => [entry(HOST_ASKS.id, { module: HOST_ASKS.module, origin: 'host' })] })).items[0]!.where).not.toContain('place unknown')
+  })
+
   test('a question with more choices than the protocol carries: at most six, the last one kept', () => {
     const choices = read(door({ entries: () => [asking] })).items[0]!.question!.choices
     expect(choices.length).toBe(LIMITS.MESSAGE_CHOICES)
