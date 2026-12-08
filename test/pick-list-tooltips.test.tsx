@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { ActivityDot } from '../src/canvas/Activity.tsx'
-import { HIT_AREA, Remove, RowPencil, removeWords } from '../src/canvas/Menu.tsx'
+import { HIT_AREA, Remove, RowPencil } from '../src/canvas/Menu.tsx'
 import { sizeWords } from '../src/shared/projects.ts'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
