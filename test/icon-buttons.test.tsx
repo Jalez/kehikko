@@ -60,10 +60,30 @@ function bareTags(body: string): string {
 /** Whether what a button holds says anything in words, rather than only drawing an icon. */
 function saysWords(body: string): boolean {
   const bare = bareTags(body.replace(/\{\/\*[\s\S]*?\*\/\}/g, ''))
-  /* Text between tags, anywhere, a quoted string, or an expression child that is a value rather than a choice of tags. */
-  if (/>[^<>{}]*[\p{L}\p{N}…?][^<>{}]*</u.test(bare) || /^[^<{]*[\p{L}\p{N}]/u.test(bare)) return true
-  if (/(['"`])(?:(?!\1).)*\p{L}(?:(?!\1).)*\1/u.test(bare)) return true
-  return /\{\s*[\w.]+(?:\([^(){}<]*\))?\s*\}/.test(bare)
+  const letters = /[\p{L}\p{N}…?]/u
+  const quoted = /(['"`])(?:(?!\1).)*\p{L}(?:(?!\1).)*\1/u
+  let outside = ''
+  for (let i = 0; i < bare.length; i += 1) {
+    if (bare[i] !== '{') {
+      outside += bare[i]
+      continue
+    }
+    /* A brace group, whole. */
+    let depth = 0
+    let j = i
+    for (; j < bare.length; j += 1) {
+      if (bare[j] === '{') depth += 1
+      else if (bare[j] === '}' && (depth -= 1) === 0) break
+    }
+    const inner = bare.slice(i + 1, j)
+    i = j
+    if (quoted.test(inner)) return true
+    if (inner.includes('<')) {
+      /* A choice of elements: words only where an element holds text, or an expression, of its own. */
+      if (/>[^<>]*[\p{L}\p{N}][^<>]*</u.test(inner)) return true
+    } else if (!/^\s*(?:null|undefined|false|true)?\s*$/.test(inner)) return true /* a value, drawn as text */
+  }
+  return letters.test(outside.replace(/<[^<>]*>/g, ''))
 }
 
 interface Found {
@@ -169,6 +189,7 @@ describe('icon-only buttons', () => {
     expect(one('<button><X /> Close</button>')).toEqual([])
     expect(one("<Button>{busy ? <><Spin /> Checking…</> : 'Check'}</Button>")).toEqual([])
     expect(one('<button><X />{label}</button>')).toEqual([])
+    expect(one('<Button><X /><span>{current ?? item.label}</span></Button>')).toEqual([])
     expect(one('<IconButton asChild label="a"><span role="button"><Pencil /></span></IconButton>')).toEqual([])
     expect(one('<IconButton label="close"><X /></IconButton>')).toEqual([])
   })
