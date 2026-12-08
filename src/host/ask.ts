@@ -113,6 +113,12 @@ export interface GotoCall {
   project?: string
   show?: ShowAsk
 }
+/**
+ * The move within the open project the page makes for itself (the Inbox's Go to it, a switch's arrival): a
+ * `GotoCall`, or a space by its whole path — `[]` and no epic being Root, the whole project.
+ */
+export type HereCall = Omit<GotoCall, 'epic'> & { epic: string | null; space?: string[]; spacePicked?: string[] }
+
 export interface GotoAnswer {
   outcome: 'moved' | 'declined' | 'no-such-target'
   epic: string | null

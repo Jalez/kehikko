@@ -2,7 +2,7 @@ import { useMemo, useRef, type Dispatch, type MutableRefObject, type SetStateAct
 import { callUnavailable, type ExpandResult, type FilterChoice, type SettingsOpenResult } from 'kehikot-module-protocol'
 import type { Framing } from '@/host/framing.ts'
 import { handed, readersOn, opensOutside, type Addresses, type Asker, type Offer } from '@/shared/address.ts'
-import type { CanvasControls, Filtered, Folded, GotoAnswer, GotoCall, Picked } from '@/host/ask.ts'
+import type { CanvasControls, Filtered, Folded, GotoAnswer, GotoCall, HereCall, Picked } from '@/host/ask.ts'
 import type { Canvas, Placement } from '@/shared/canvases.ts'
 import { delivered, readersFor, stepsWithheld } from '@/shared/connections.ts'
 import type { EventBus } from '@/host/events.ts'
@@ -298,7 +298,7 @@ export function useCanvasControls({
   }))
   /* The move within the open project alone, for the Inbox's press and for the
      arrival of a switch of project; assigned with `gotoRef`. */
-  const gotoHereRef = useRef<(call: GotoCall, from?: string) => GotoAnswer>(() => ({
+  const gotoHereRef = useRef<(call: HereCall, from?: string) => GotoAnswer>(() => ({
     outcome: 'declined',
     epic: null,
     why: 'This host is not ready to move yet.',

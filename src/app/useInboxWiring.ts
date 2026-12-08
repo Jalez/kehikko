@@ -12,7 +12,7 @@ import { PARENT_INBOX_MODULE } from '@/shared/orchestrator.ts'
 /** The host's lists whose lines are about Settings, not a place: pressed, they open Settings. */
 const ABOUT_SETTINGS: ReadonlySet<string> = new Set([SETTINGS_INBOX_MODULE, PARENT_INBOX_MODULE])
 import { onMac, openSettings } from '@/host/openSettings.ts'
-import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
+import type { CanvasControls, GotoAnswer, HereCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type LastNext, type NoticeLine } from '@/shared/inbox.ts'
 import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
@@ -98,7 +98,7 @@ export interface InboxRecordInputs {
   setTrouble: Dispatch<SetStateAction<string | null>>
   reactsOf: (id: string) => readonly string[] | undefined
   whenShownRef: { readonly current: (then: () => void) => void }
-  gotoHereRef: { readonly current: (call: GotoCall, from?: string) => GotoAnswer }
+  gotoHereRef: { readonly current: (call: HereCall, from?: string) => GotoAnswer }
   changeSubjectRef: { readonly current: (edit: SubjectEdit) => void }
   projectRef: { readonly current: number | null }
   setSelectedByRef: { readonly current: Dispatch<SetStateAction<Record<number, string | null>>> }
@@ -270,7 +270,7 @@ export function useInboxRecord({
    * opened), a line says so (`WentTo`).
    */
   const placeGo = useGoToPlace({
-    here: { project: projectId, epic: about.epic, parts: about.parts, kehikko: open?.key ?? null, ...(about.space ? { space: about.space.ids } : {}) },
+    here: { project: projectId, epic: about.epic, parts: about.parts, kehikko: open?.key ?? null, ...(about.space ? { space: about.space.ids } : {}), ...(about.scope === 'project' ? { scope: 'project' as const } : {}) },
     targetOf: (project) => ({
       project,
       kehikot: inProject(canvases, project).flatMap((one) =>

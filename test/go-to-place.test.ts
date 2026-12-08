@@ -133,4 +133,19 @@ describe('planGo', () => {
     expect(plan.steps).toEqual([])
     expect(plan.note).toContain('unknown')
   })
+
+  test('Root is a space like any other: Go to it stands in Root, on the kehikko named or open (protocol 2.141.0)', () => {
+    const root = { module: 'kehikot.claude', name: 'Claude', place: { space: [] as string[], kehikko: 'k-design' } }
+    expect(planGo(root, here(), target())).toEqual({
+      steps: [
+        { kind: 'epic', epic: null, parts: [], space: [] },
+        { kind: 'highlight', module: 'kehikot.claude' },
+      ],
+      note: null,
+    })
+    /* Already in Root: only the container is lit. */
+    expect(planGo(root, here({ epic: null, scope: 'project' }), target()).steps).toEqual([{ kind: 'highlight', module: 'kehikot.claude' }])
+    /* Root with no kehikko: the open one, as any space. */
+    expect(planGo({ ...root, place: { space: [] } }, here({ kehikko: 'k-reviews' }), target()).note).toBe('Claude is not on Reviews, so nothing is lit.')
+  })
 })

@@ -3,6 +3,7 @@ import {
   INBOX_ITEMS_MAX,
   INBOX_NEXT_MS,
   LIMITS,
+  ROOT_SPACE_NAME,
   actNeedsPress,
   inboxActResult,
   inboxAnswerResult,
@@ -24,6 +25,7 @@ import {
   inboxUndoResult,
   isModuleIcon,
   methodParams,
+  placeIsRoot,
   type InboxItem,
   type InboxNextKey,
   type InboxLogResult,
@@ -197,9 +199,11 @@ const placeOf = (entry: Pick<Entry, 'place' | 'module' | 'id' | 'origin'>, names
   /* A tracker notice of a ref no epic names says so, and where it is: not the project's name. */
   if (isHostEntry(entry) && entry.module === TRACKER_NOTICES_MODULE && entry.place?.epic === undefined && entry.place?.kehikko === undefined) return notInAnEpic(entry.id)
   const { here, epic } = placeLines(entry, names, projectName)
-  const said = [here, epic].filter(Boolean).join(' · ') || projectName || PROJECT_GROUP
+  /* Root (`space: []`) is said by its name, as every other space is. */
+  const root = placeIsRoot(entry.place)
+  const said = [here, root ? ROOT_SPACE_NAME : epic].filter(Boolean).join(' · ') || projectName || PROJECT_GROUP
   /* A module's item that names no space (or named one the project does not have, held without it): said plainly (#561). */
-  return !isHostEntry(entry) && entry.place?.epic === undefined ? `${said} · ${PLACE_UNKNOWN}` : said
+  return !isHostEntry(entry) && !root && entry.place?.epic === undefined ? `${said} · ${PLACE_UNKNOWN}` : said
 }
 
 /** One entry as an `inboxItemSchema` item: the host's words, and nothing of where an answer goes. */

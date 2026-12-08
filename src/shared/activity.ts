@@ -1,4 +1,4 @@
-import { LIMITS, spaceFromEpicParts, worstActivity, type ActivityItem, type ActivityState, type InboxPlace, type SpaceStep } from 'kehikot-module-protocol'
+import { LIMITS, placeIsRoot, spaceFromEpicParts, worstActivity, type ActivityItem, type ActivityState, type InboxPlace, type SpaceStep } from 'kehikot-module-protocol'
 
 /**
  * What the modules say they are doing (protocol 1.5.0, `activity.set`): the
@@ -119,8 +119,10 @@ export function placePieces(place: Place | undefined, names: Namer): InboxPlace 
     space.push({ id: step.id, name })
   }
   const kehikko = place.kehikko !== undefined ? names.kehikko(place.kehikko) : null
-  if (!space.length && !kehikko) return null
-  return { ...(space.length ? { space } : {}), ...(kehikko ? { kehikko } : {}) }
+  /* Root (`space: []`) is a space like any other: said as the empty path, which a page says as Root. */
+  const root = placeIsRoot(place)
+  if (!root && !space.length && !kehikko) return null
+  return { ...(space.length || root ? { space } : {}), ...(kehikko ? { kehikko } : {}) }
 }
 
 /** A title for a mark: the state's words, and the label when there is one. */

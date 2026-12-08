@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { nodeAt } from 'kehikot-module-protocol'
-import type { GotoAnswer, GotoCall } from '@/host/ask.ts'
+import type { GotoAnswer, HereCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { answerPress, type JumpOrder } from '@/host/canvasesClient.ts'
 import { moduleSaid } from '@/shared/hostIds.ts'
@@ -38,7 +38,7 @@ export interface ProjectSwitchInputs {
   setSelectedByRef: MutableRefObject<Dispatch<SetStateAction<Record<number, string | null>>>>
   setShownTo: Dispatch<SetStateAction<HeldShow | null>>
   setTrouble: Dispatch<SetStateAction<string | null>>
-  gotoHereRef: MutableRefObject<(call: GotoCall, from?: string) => GotoAnswer>
+  gotoHereRef: MutableRefObject<(call: HereCall, from?: string) => GotoAnswer>
   walkStepRef: MutableRefObject<(target: { epic: string; step: number }, from: string) => void>
   jumpedRef: MutableRefObject<((order: JumpOrder) => void) | null>
   /** The canvas that scrolls, for where Go back puts it; and once a switch has shown the kehikko it is on. */
@@ -402,8 +402,21 @@ export function useProjectSwitch({
   /* The move within the open project: what `view.goto` always did, and what
      the Inbox's press uses. With a `show` (2.28.0), the show is handed to the
      kehikko the move ended on once it moved. */
-  const gotoHere = ({ epic, parts, kehikko: key, show, space, spacePicked }: GotoCall & { space?: string[]; spacePicked?: string[] }, from?: string): GotoAnswer => {
+  const gotoHere = ({ epic, parts, kehikko: key, show, space, spacePicked }: HereCall, from?: string): GotoAnswer => {
     const now = about.epic
+    /* Root, the whole project (`space: []`): a space like any other, stood in as the picker's Root does. */
+    if (space && space.length === 0) {
+      const canvas = key === undefined ? null : (later.here().find((one) => one.key === key) ?? null)
+      if (key !== undefined && canvas === null) return { outcome: 'no-such-target', epic: now, why: `This project has no kehikko ${key}.` }
+      if (canvas !== null) setOpenId(canvas.id)
+      changeSubjectRef.current({ scope: 'project', selection: [] })
+      const id = projectRef.current
+      if (id !== null) setSelectedByRef.current((was) => (was[id] === null ? was : { ...was, [id]: null }))
+      const landed = canvas?.id ?? openId
+      if (show && landed !== null) setShownTo({ kehikko: landed, show: shownBy(show, from, new Date()) })
+      return { outcome: 'moved', epic: null, why: '' }
+    }
+    if (epic === null) return { outcome: 'no-such-target', epic: now, why: 'That names no space.' }
     const row = held?.epics.find((one) => one.slug === epic)
     if (held === null) {
       return { outcome: 'declined', epic: now, why: "This project's epics are still being read. Ask again in a moment." }

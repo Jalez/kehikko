@@ -1,4 +1,4 @@
-import type { SpaceNode } from 'kehikot-module-protocol'
+import { placeIsRoot, type SpaceNode } from 'kehikot-module-protocol'
 
 import type { Place } from '../shared/inbox.ts'
 import { spacePathNow } from '../shared/spaces.ts'
@@ -46,6 +46,8 @@ export interface Here {
   kehikko: string | null
   /** The open space by its path of ids, when it is deeper than epic and parts say. */
   space?: readonly string[]
+  /** `'project'`: the person stands in Root, the whole project. */
+  scope?: 'epic' | 'project'
 }
 
 /** What is known of the project the item belongs to. */
@@ -61,8 +63,8 @@ export interface Target {
 export type GoStep =
   | { kind: 'project'; project: number }
   | { kind: 'kehikko'; key: string }
-  /** The place's space: its epic and parts, and its whole path when it is deeper (`space`, first id the epic). */
-  | { kind: 'epic'; epic: string; parts: string[]; space?: string[] }
+  /** The place's space: its epic and parts, and its whole path (`space`, first id the epic; `[]` and no epic for Root). */
+  | { kind: 'epic'; epic: string | null; parts: string[]; space?: string[] }
   | { kind: 'highlight'; module: string }
   /** Pick these refs as the project's selection, after any move (a new epic clears it). */
   | { kind: 'pick'; refs: string[] }
@@ -110,9 +112,10 @@ export function planGo(
   /* The host's own tracker notices are on no kehikko: they go to the epic naming the ref, and light nothing. */
   const own = isHostEntry(item) && item.module === TRACKER_NOTICES_MODULE
   if (own) return planNotice(item, at, target, steps, reactsOf)
-  /* A space to go to is the place's epic (with its parts, or its whole path). No space, no go: never a guess. */
-  if (place?.epic === undefined) return { steps: [], note: placeUnknown(who) }
-  if (target.epics !== null && !target.epics.includes(place.epic)) {
+  /* A space to go to: Root (`space: []`), or the place's epic with its parts or its whole path. No space, no go: never a guess. */
+  const root = placeIsRoot(place)
+  if (!place || (!root && place.epic === undefined)) return { steps: [], note: placeUnknown(who) }
+  if (place.epic !== undefined && target.epics !== null && !target.epics.includes(place.epic)) {
     return { steps: [], note: `This project has no space ${place.epic} any more, so the place of ${who}’s item is unknown and nothing was opened.` }
   }
 
@@ -123,10 +126,12 @@ export function planGo(
   if (said && space === null) {
     return { steps: [], note: `This project has no space ${said.join('/')} any more, so the place of ${who}’s item is unknown and nothing was opened.` }
   }
-  const epic = space ? space[0]! : place.epic
-  const parts = space ? space.slice(1, 2) : [...new Set(place.parts ?? [])]
-  const there = space !== null ? (at.space ?? [at.epic, ...at.parts].filter(Boolean)).join('/') === space.join('/') : epic === at.epic && sameSet(parts, at.parts)
-  const epicStep: GoStep | null = there ? null : { kind: 'epic', epic, parts, ...(space ? { space } : {}) }
+  const ids = root ? [] : space
+  const epic = ids ? (ids[0] ?? null) : place.epic!
+  const parts = ids ? ids.slice(1, 2) : [...new Set(place.parts ?? [])]
+  const atIds = at.scope === 'project' ? [] : (at.space ?? [at.epic, ...at.parts].filter((one): one is string => Boolean(one)))
+  const there = ids !== null ? atIds.join('/') === ids.join('/') && (ids.length > 0 || at.scope === 'project') : epic === at.epic && sameSet(parts, at.parts)
+  const epicStep: GoStep | null = there ? null : { kind: 'epic', epic, parts, ...(ids ? { space: [...ids] } : {}) }
 
   /* The kehikko it names, else the one open: the module is lit only there. */
   let lit: KehikkoAt | null = null
