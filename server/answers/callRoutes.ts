@@ -42,6 +42,8 @@ export interface CallRouteDeps {
   steps?: AnswerDeps['steps']
   /** A step's record (protocol 2.124.0). Absent: refused with a sentence. */
   records?: AnswerDeps['records']
+  /** The spaces' map, read (protocol 2.132.0). Absent: refused with a sentence. */
+  spaces?: AnswerDeps['spaces']
 }
 
 export function callDesk(deps: CallRouteDeps): Desk {
@@ -175,6 +177,8 @@ export function callDesk(deps: CallRouteDeps): Desk {
           steps: deps.steps ?? null,
           /* A step's record (protocol 2.124.0). */
           records: deps.records ?? null,
+          /* The spaces' map, read (protocol 2.132.0). */
+          spaces: deps.spaces ?? null,
         }),
       )
     },

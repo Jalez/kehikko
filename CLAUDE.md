@@ -2139,9 +2139,16 @@
 - Links live in `<project>/.kehikot/host/space-links.json`, committed. Its ONE
   writer is `editSpaceLinks` in `server/projects/spaceLinks.ts` (and
   `followSpaceLinks` for a space's move or removal); the door's `link_spaces`
-  the page's Take back / Keep (`POST /host/map/link`, `PAGE_ONLY`) and a parent space's log Take back reach
-  it. A file that will not read is never written over. A test reads the
-  source to hold this.
+  the page's Take back / Keep (`POST /host/map/link`, `PAGE_ONLY`), a parent space's log Take back and a
+  module's `spaces.link` (`server/answers/spaceMap.ts`) reach it. A file that will not read is never
+  written over. A test reads the source to hold this.
+- A module reads and edits the map through the protocol (2.132.0): `spaces.tree`, `spaces.links`,
+  `spaces.states` (`spaces:read`), `spaces.link` and `spaces.parent` (`spaces:links`), all in
+  `SpaceMap`. Whose an edit is comes from where it came, never from a param: from a page it is the
+  person's, only on their fresh press, relayed on `POST /host/spaces/edit` (`PAGE_ONLY`); from a
+  module's server it is an agent's, for the conversation its token names — signed with that
+  conversation's module, marked in `link_marks`, paced on the door's own counts (`paces.links`) and
+  never removing, keeping or taking back the person's link. The host announces `CONTENT_SPACES`.
 - A plan's order (`after`) is the plan's: the map draws it, nothing copies it,
   and `link_spaces` refuses a link between two steps of one plan.
 - What `shares` means is `SHARES_MEANS` in the protocol, said once; quote it,
