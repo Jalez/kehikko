@@ -19,6 +19,7 @@ import {
   type Showing,
   type ShowAsk,
 } from 'kehikot-module-protocol'
+import { instanceSlot, instanceSpaceForWrite } from '@/shared/instances.ts'
 import type { Emitted } from './events.ts'
 
 /**
@@ -352,7 +353,12 @@ export interface CanvasControls {
    * 2.51.0), told to the page before the server has it, so the next context for
    * that container carries it. The page holds it; it never reads it.
    */
-  kept?(module: string, kehikko: number, state: string): void
+  kept?(module: string, kehikko: number | null, state: string, slot?: string | null): void
+  /**
+   * The instance THIS frame was last told it is (protocol 2.133.0): `context.instance.key`, this module in
+   * the space the page shows. Where a `state.set` that names none is kept. Absent or null: none said.
+   */
+  instance?(): string | null
 }
 
 /** What the person is told back when their message could not be proven theirs (protocol 2.50.0). */
@@ -404,17 +410,36 @@ function spaceEdit(moduleId: string, method: string, rawParams: unknown, how: { 
   return relaySpaceEdit(moduleId, method, rawParams, how?.pressed === true, canvas.project())
 }
 
+const NOT_KEEPING = { keeping: null, standingInstance: null } as const
+
+/**
+ * A `state.set`, told to the page before the server has it (protocol 2.51.0): for the container, and since
+ * 2.133.0 for the instance — the one it names when it is its own, else its frame's. Answers what the call
+ * to the server carries.
+ */
+function keptHere(moduleId: string, rawParams: unknown, canvas: CanvasControls): { keeping: ReturnType<typeof keptAt>; standingInstance: string | null } {
+  const keeping = keptAt(rawParams, canvas.kehikko?.() ?? null)
+  if (!keeping) return NOT_KEEPING
+  const standingInstance = canvas.instance?.() ?? null
+  const instanceSpace = instanceSpaceForWrite(moduleId, keeping.instance, standingInstance)
+  const project = canvas.project()
+  const slot = instanceSpace !== null && project !== null ? instanceSlot(project, instanceSpace) : null
+  if (slot !== null || keeping.kehikko !== null) canvas.kept?.(moduleId, keeping.kehikko, keeping.state, slot)
+  return { keeping, standingInstance }
+}
+
 /**
  * Where a `state.set` is kept and what (protocol 2.51.0): the kehikko the
- * module named, else `standing` (the frame's), and the string. `null` for a
+ * module named, else `standing` (the frame's), and the string; since 2.133.0
+ * also the instance it named, if any. `null` for a
  * call that is not a well-formed `state.set`, which the server refuses itself.
  */
-export function keptAt(params: unknown, standing: number | null): { kehikko: number | null; state: string } | null {
+export function keptAt(params: unknown, standing: number | null): { kehikko: number | null; state: string; instance: string | null } | null {
   if (typeof params !== 'object' || params === null) return null
-  const { state, kehikko } = params as { state?: unknown; kehikko?: unknown }
+  const { state, kehikko, instance } = params as { state?: unknown; kehikko?: unknown; instance?: unknown }
   if (typeof state !== 'string' || state.length > LIMITS.MODULE_STATE) return null
   if (kehikko !== undefined && !(typeof kehikko === 'number' && Number.isInteger(kehikko))) return null
-  return { kehikko: typeof kehikko === 'number' ? kehikko : standing, state }
+  return { kehikko: typeof kehikko === 'number' ? kehikko : standing, state, instance: typeof instance === 'string' ? instance : null }
 }
 
 /**
@@ -462,8 +487,7 @@ export function makeAsk(
 
     /* Protocol 2.51.0: a module's kept string is for one container — the
        kehikko it names, else the one its frame stands on. */
-    const keeping = method === 'state.set' ? keptAt(rawParams, canvas.kehikko?.() ?? null) : null
-    if (keeping && keeping.kehikko !== null) canvas.kept?.(moduleId, keeping.kehikko, keeping.state)
+    const { keeping, standingInstance } = method === 'state.set' ? keptHere(moduleId, rawParams, canvas) : NOT_KEEPING
 
     try {
       const response = await fetch('/host/call', {
@@ -478,6 +502,7 @@ export function makeAsk(
              now rather than captured — see `project` on `CanvasControls`. */
           project: canvas.project(),
           ...(keeping ? { kehikko: keeping.kehikko } : {}),
+          ...(standingInstance ? { instance: standingInstance } : {}),
         }),
       })
       const body = (await response.json()) as Answer

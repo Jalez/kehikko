@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 /* First: the host's own log captures everything after it (`hostLogStart.ts`). */
+import { readInstances } from './projects/instanceState.ts'
 import { homedir, release as osRelease } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit } from './projects/spaces.ts'
@@ -1288,6 +1289,9 @@ async function survey(kept = false): Promise<{
           state: readState(db, presence.id),
           /* Protocol 2.51.0: what it kept for each of its containers, by kehikko id. */
           kept: readKept(db, presence.id),
+          /* Protocol 2.133.0: its instances, by project and space — what it kept and how its
+             container is set up there, whatever kehikko shows it (`instanceState.ts`). */
+          instances: readInstances(db, presence.id),
           agent: awareness(presence),
           /* Where the registration says the program lives, for the details under a
              row in the module list. Absent for a module somebody starts themselves. */

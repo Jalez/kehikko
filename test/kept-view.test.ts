@@ -88,9 +88,10 @@ describe('state.set', () => {
   })
 
   test('the page files a write under the kehikko named, else the frame\'s; a malformed one under none', () => {
-    expect(keptAt({ state: 's', kehikko: 4 }, 9)).toEqual({ kehikko: 4, state: 's' })
-    expect(keptAt({ state: 's' }, 9)).toEqual({ kehikko: 9, state: 's' })
-    expect(keptAt({ state: 's' }, null)).toEqual({ kehikko: null, state: 's' })
+    expect(keptAt({ state: 's', kehikko: 4 }, 9)).toEqual({ kehikko: 4, state: 's', instance: null })
+    expect(keptAt({ state: 's', kehikko: 4, instance: 'a:kehikot.x' }, 9)).toEqual({ kehikko: 4, state: 's', instance: 'a:kehikot.x' })
+    expect(keptAt({ state: 's' }, 9)).toEqual({ kehikko: 9, state: 's', instance: null })
+    expect(keptAt({ state: 's' }, null)).toEqual({ kehikko: null, state: 's', instance: null })
     expect(keptAt({ state: 7 }, 9)).toBeNull()
     expect(keptAt({ state: 's', kehikko: 'x' }, 9)).toBeNull()
     expect(keptAt(null, 9)).toBeNull()

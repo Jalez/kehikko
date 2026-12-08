@@ -4,6 +4,7 @@ import { keyOf } from '../../src/shared/spaces.ts'
 import { kehikkoOfSpace, spaceKehikotFrom, type SpaceKehikot as Remembered } from '../../src/shared/spaceKehikot.ts'
 import { listCanvases, type Canvas } from './canvases.ts'
 import type { SpaceChange } from './spaceChanges.ts'
+import { followInstances, settleSwap } from './instanceState.ts'
 
 /**
  * Which kehikko each space uses (`src/shared/spaceKehikot.ts` has the rules): one space has one kehikko.
@@ -63,9 +64,17 @@ export class SpaceKehikot {
     return kehikkoOfSpace(this.all(), project, keyOf(space), listCanvases(this.db).filter((one) => one.project === project))
   }
 
-  /** A space's kehikko, kept. False for a project this host does not know. */
-  remember(project: number, space: string, kehikko: string): boolean {
+  /**
+   * A space's kehikko, kept. False for a project this host does not know. The space's module instances are
+   * settled first (`settleSwap`, protocol 2.133.0): a swap re-arranges them and loses none. A space just made
+   * (`fresh`) has no instances to carry, and is not given the ones of the kehikko above it.
+   */
+  remember(project: number, space: string, kehikko: string, how: { fresh?: boolean } = {}): boolean {
     if (!this.db.query<{ id: number }, [number]>('select id from projects where id = ?').get(project)) return false
+    const to = listCanvases(this.db).find((one) => one.project === project && one.key === kehikko)
+    const from = how.fresh ? null : (this.of(project, space === '' ? [] : space.split('/'))?.id ?? null)
+    /* A space that used no kehikko yet has nothing to carry: its modules read what the one it shows kept, until they keep their own. */
+    if (to && (how.fresh || from !== null)) settleSwap(this.db, project, space, from, to.id, this.clock)
     this.db
       .query(
         `insert into space_kehikot (project, space, kehikko, at) values (?, ?, ?, ?)
@@ -75,8 +84,9 @@ export class SpaceKehikot {
     return true
   }
 
-  /** A space's edit, followed: its row and those of the spaces under it go to the new path, or go. */
+  /** A space's edit, followed: its row and those of the spaces under it go to the new path, or go; its instances move with it and stay when it goes. */
   follow(root: string, change: SpaceChange): void {
+    followInstances(this.db, root, change)
     const project = this.db.query<{ id: number }, [string]>('select id from projects where path = ?').get(root)?.id
     if (project === undefined) return
     const rows = this.db.query<{ space: string }, [number]>('select space from space_kehikot where project = ?').all(project)

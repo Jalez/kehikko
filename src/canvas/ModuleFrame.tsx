@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { instanceFor, instanceSpaceOf } from '@/shared/instances.ts'
 import type { FilterChoice, ModuleContext, ModuleScope } from 'kehikot-module-protocol'
 
 import { readableBy } from '@/host/context.ts'
@@ -195,8 +196,11 @@ export function ModuleFrame({
          every context so its page has the other kehikko's when the person
          moves. The same string the greeting carries; the page never reads it. */
       kept: state,
+      /* Protocol 2.133.0: the instance this frame is — its module in the space the page shows. What it
+         keeps is filed under it, so a kehikko swap in the space shows the same. */
+      instance: instanceFor(instanceSpaceOf(context), framed.id),
     }),
-    [context, builtWith, background, pinned, prompt, filtersKey, scope, state],
+    [context, builtWith, background, pinned, prompt, filtersKey, scope, state, framed.id],
   )
 
   const contextRef = useRef(told)
@@ -256,6 +260,8 @@ export function ModuleFrame({
       makeAsk(framed.id, forwarded(canvasRef, {
         /* The kehikko THIS frame was last told it is on, pinned or not (protocol 2.51.0). */
         kehikko: () => contextRef.current.kehikko?.id ?? null,
+        /* The instance THIS frame was last told it is, pinned or not (protocol 2.133.0). */
+        instance: () => contextRef.current.instance?.key ?? null,
         /* Where this frame stands, pinned or not, for a call of another module's service (protocol 2.116.0):
            what its page was last sent, which a pin holds still. */
         stands: () => {
