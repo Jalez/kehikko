@@ -3,16 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { activitySetResult, type ActivityItem } from 'kehikot-module-protocol'
 
 import { ActivityDot, dotClasses } from '../src/canvas/Activity.tsx'
-import { Canvases } from '../src/canvas/Canvases.tsx'
 import { Parts } from '../src/canvas/Parts.tsx'
 import { TooltipProvider } from '../src/components/ui/tooltip.tsx'
 import {
   ACTIVITY_WORDS,
   clearStored,
-  epicMarks,
-  kehikkoMarks,
-  moduleMark,
-  partMarks,
   placeOpened,
   placeWords,
   storedFor,
@@ -40,35 +35,8 @@ const items = (...list: Array<ActivityItem & { module?: string }>): HeldItem[] =
   list.map((one, i) => ({ module: 'm', entered: one.since ?? i + 1, ...one }))
 
 describe('aggregation', () => {
-  test('attention beats working beats done, on a container', () => {
-    const held = items(item({ id: 'a', state: 'done' }), item({ id: 'b', state: 'working' }), item({ id: 'c', state: 'attention' }))
-    expect(moduleMark(held, 'm')).toBe('attention')
-    expect(moduleMark(held.slice(0, 2), 'm')).toBe('working')
-    expect(moduleMark(held.slice(0, 1), 'm')).toBe('done')
-    expect(moduleMark(held, 'other')).toBeNull()
-  })
-
-  test('an epic holds its own items and those naming its parts; a part is the open epic’s; a kehikko by key', () => {
-    const held = items(
-      item({ id: 'a', state: 'done', place: { epic: 'thesis' } }),
-      item({ id: 'b', state: 'working', place: { epic: 'thesis', parts: ['intro', 'method'] } }),
-      item({ id: 'c', state: 'attention', place: { epic: 'other', parts: ['intro'] } }),
-      item({ id: 'd', state: 'done', place: { kehikko: 'writing' } }),
-      item({ id: 'e', state: 'working' }),
-    )
-    const epics = epicMarks(held, 'thesis')
-    expect(epics.get('thesis')).toBe('working')
-    expect(epics.get('other')).toBe('attention')
-    const parts = partMarks(held, 'thesis')
-    expect([...parts]).toEqual([['intro', 'working'], ['method', 'working']])
-    expect(partMarks(held, 'other').get('intro')).toBe('attention')
-    expect([...kehikkoMarks(held)]).toEqual([['writing', 'done']])
-  })
-
   test('an item naming something that does not exist marks nothing known, and is still a row', () => {
     const held = items(item({ id: 'a', state: 'attention', place: { epic: 'gone', parts: ['x'], kehikko: 'nowhere' } }))
-    expect(epicMarks(held, 'thesis').get('thesis')).toBeUndefined()
-    expect(partMarks(held, 'thesis').size).toBe(0)
     expect(placeWords(held[0]!.place, { epic: () => null, part: () => null, kehikko: () => null })).toBe('gone · x · nowhere')
   })
 })
@@ -146,7 +114,7 @@ describe('the dots', () => {
     expect(dotClasses('done')).toContain('emerald')
   })
 
-  test('a part row and a kehikko row carry a dot where something there holds activity, and none elsewhere', () => {
+  test('a part row carries a dot where something there holds activity, and none elsewhere', () => {
     const parts = [
       { id: 'intro', heading: 'Introduction', refs: [], steps: 0 },
       { id: 'method', heading: 'Method', refs: [], steps: 0 },
@@ -160,16 +128,6 @@ describe('the dots', () => {
       </TooltipProvider>,
     )
     expect(narrowed).toContain('data-activity="attention"')
-    const canvases = [
-      { id: 1, key: 'k1', name: 'One', placements: [] },
-      { id: 2, key: 'k2', name: 'Two', placements: [] },
-    ] as never
-    const switcher = renderToStaticMarkup(
-      <TooltipProvider>
-        <Canvases canvases={canvases} open={(canvases as unknown as never[])[0] as never} onOpen={() => {}} onCreate={() => {}} onDelete={() => {}} marks={new Map([['k2', 'done' as const]])} />
-      </TooltipProvider>,
-    )
-    expect(switcher).toContain('data-activity="done"')
   })
 })
 

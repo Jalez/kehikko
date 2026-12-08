@@ -57,65 +57,6 @@ export function placeOpened(place: Place | undefined, at: Where): boolean {
   return true
 }
 
-const worst = (items: Iterable<HeldItem>): ActivityState | null => worstActivity([...items].map((one) => one.state))
-
-/** A container's mark: the worst of that module's items. */
-export function moduleMark(items: readonly HeldItem[], module: string): ActivityState | null {
-  return worst(items.filter((one) => one.module === module))
-}
-
-/** Each epic that holds something, with its worst state. An item naming a part of an epic marks that epic through its own `epic`. */
-export function epicMarks(
-  items: readonly HeldItem[],
-  open: string | null,
-  partsOf: (epic: string) => readonly string[] = () => [],
-): Map<string, ActivityState> {
-  const out = new Map<string, ActivityState>()
-  const add = (epic: string, state: ActivityState) => {
-    const was = out.get(epic)
-    if (!was || RANK[state] > RANK[was]) out.set(epic, state)
-  }
-  for (const item of items) {
-    const { place } = item
-    if (!place) continue
-    if (place.epic !== undefined) add(place.epic, item.state)
-    else if (place.parts?.length && open !== null) {
-      /* No epic named but parts: they are the open epic's, or the epic that
-         has such a part. */
-      const ids = partsOf(open)
-      if (place.parts.some((id) => ids.includes(id))) add(open, item.state)
-    }
-  }
-  return out
-}
-
-/** The open epic's parts that hold something. An item naming another epic marks none of these. */
-export function partMarks(items: readonly HeldItem[], open: string | null): Map<string, ActivityState> {
-  const out = new Map<string, ActivityState>()
-  for (const item of items) {
-    const { place } = item
-    if (!place?.parts?.length) continue
-    if (place.epic !== undefined && place.epic !== open) continue
-    for (const id of place.parts) {
-      const was = out.get(id)
-      if (!was || RANK[item.state] > RANK[was]) out.set(id, item.state)
-    }
-  }
-  return out
-}
-
-/** Each kehikko (by key) that holds something. */
-export function kehikkoMarks(items: readonly HeldItem[]): Map<string, ActivityState> {
-  const out = new Map<string, ActivityState>()
-  for (const item of items) {
-    const key = item.place?.kehikko
-    if (key === undefined) continue
-    const was = out.get(key)
-    if (!was || RANK[item.state] > RANK[was]) out.set(key, item.state)
-  }
-  return out
-}
-
 /** The worst of the marks of every key except `except`. */
 export function worstOther(marks: ReadonlyMap<string, ActivityState>, except: string | null): ActivityState | null {
   return worstActivity([...marks].filter(([key]) => key !== except).map(([, state]) => state))
@@ -125,10 +66,6 @@ export function worstOther(marks: ReadonlyMap<string, ActivityState>, except: st
 export function ordered(items: readonly HeldItem[]): HeldItem[] {
   return [...items].sort((a, b) => RANK[b.state] - RANK[a.state] || b.entered - a.entered)
 }
-
-/** How many items need the person: the menu badge. */
-export const attentionCount = (items: readonly HeldItem[]): number =>
-  items.filter((one) => one.state === 'attention').length
 
 /** What names the place, in words: epic · parts · kehikko. Names the page does not know fall back to the id. */
 export interface Namer {

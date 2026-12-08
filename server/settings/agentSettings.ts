@@ -15,8 +15,6 @@ import {
 import { noticesPatched } from '../../src/shared/trackerNotices.ts'
 import { readNotices, writeNotices } from '../inbox/trackerNotices.ts'
 import { keepRunningChange, keepRunningProjects, KEEP_RUNNING_DEFAULT, readKeepRunning, writeKeepRunning } from '../modules/keepRunning.ts'
-import { chimePatched } from '../../src/shared/chime.ts'
-import { readChime, writeChime } from './chime.ts'
 import { readSorts, readVisits, writeSorts } from '../projects/pickerOrder.ts'
 import { sortsPatched } from '../../src/shared/pickerOrder.ts'
 import { autoUpdatesChange, readAutoUpdates, writeAutoUpdates } from '../modules/autoUpdates.ts'
@@ -276,7 +274,6 @@ export function settingsRoute(deps: SettingsDeps) {
     modules: { default: KEEP_RUNNING_DEFAULT, projects: keepRunningProjects(deps.db) },
     updates: { auto: readAutoUpdates(deps.db) },
     github: { share: readGithubShare(deps.db) },
-    chime: readChime(deps.db),
     inbox: { colour: readInboxColour(deps.db) },
     starts: { rule: readStartsRule(deps.db), most: readStartsMost(deps.db) },
     checkouts: readCare(deps.db),
@@ -342,13 +339,6 @@ export function settingsRoute(deps: SettingsDeps) {
       return json(answer())
     }
 
-    if (body.chime !== undefined) {
-      const next = chimePatched(readChime(deps.db), body.chime)
-      if (!next) return json({ ok: false, why: 'That is not a change the Inbox chime takes.' }, 400)
-      writeChime(deps.db, next)
-      return json(answer())
-    }
-
     if (body.updates !== undefined) {
       const auto = autoUpdatesChange(body.updates)
       if (auto === null) return json({ ok: false, why: 'A change of the module updates is { auto: true } or { auto: false }.' }, 400)
@@ -365,6 +355,8 @@ export function settingsRoute(deps: SettingsDeps) {
     if (body.settings !== undefined || body.except !== undefined) {
       return json({ ok: false, why: 'Whether your agent is set up outside Kehikot, and which modules are left out, are chosen in the settings of the agent module that offers it.' }, 400)
     }
+    /* An older page still sends the Inbox chime it no longer has: nothing keeps it, and nothing is refused. */
+    if ('chime' in body) return json(answer())
     return json({ ok: false, why: 'A change names one of these settings.' }, 400)
   }
 }
