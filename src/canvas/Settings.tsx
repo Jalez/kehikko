@@ -34,7 +34,6 @@ import { DevelopmentSetting } from './Development.tsx'
 import { isGitReason } from '@/host/gitSaid.ts'
 import { BASE_BRANCH_SAID, type BaseBranch, type Project } from '@/shared/projects.ts'
 import { fetchBaseBranch, setBaseBranch } from '@/host/projectsClient.ts'
-import { fetchMapSetting, postMapSetting } from '@/host/mapClient.ts'
 import { PARENTS_DOOR, type ParentsDoor, type ParentsDone } from '@/host/parentsClient.ts'
 import { PARENT_WORDS, parentCountFromInput, type ParentChange, type ParentsView } from '@/shared/orchestrator.ts'
 import { notAnswering } from '@/host/reachable.ts'
@@ -531,7 +530,7 @@ function PageView({ page, shown, answer, trouble, onChange, onClose, project, ba
       return project ? (
         <>
           <ProjectSettings project={project} door={baseBranch} />
-          <ProjectMap project={project} />
+          <ProjectParents project={project} />
           <ProjectModules project={project} answer={answer} onChange={onChange} />
           <CheckoutCareSettings answer={answer} onChange={onChange} />
         </>
@@ -1068,76 +1067,27 @@ function CareCountField({ which, value, onChange }: { which: CareCount; value: n
   )
 }
 
-/** What "Map and flows" does, said under its switch. */
-export const MAP_AND_FLOWS_SAID =
-  'The Spaces Map, the links between spaces and how kehikot hand work on. Off hides the Map, its icons and the flows, and agents’ map tools change nothing here. Nothing is deleted: turned on again, everything is as it was.'
-
 /**
- * Project › Map and flows (protocol 2.121.0): on by default, kept in the project's own settings file so everyone
- * working on it shares it (`mapAndFlowsOn` in `server/git/baseBranch.ts`).
+ * Project › Spaces that run their sub-spaces (protocol 2.128.0): the person's limits for what spaces start in their
+ * sub-spaces, how deep that may start, and whether a space's conversation may answer questions its sub-spaces meant
+ * for them. Each space's own switch — the root space's, Root, the same as every other — is in that space's menu in the
+ * space picker. Machine-level (`frame.sqlite`), never in the project's folder. Every change is a page-only route; no
+ * agent reaches any of it.
  */
-const MAP_SETTING_DOOR = { load: fetchMapSetting, save: postMapSetting }
-function ProjectMap({ project, door = MAP_SETTING_DOOR }: { project: SettingsProject; door?: typeof MAP_SETTING_DOOR }) {
-  const [on, setOn] = useState<boolean | null>(null)
-  const [trouble, setTrouble] = useState<string | null>(null)
-  useEffect(() => {
-    setOn(null)
-    setTrouble(null)
-    if (project.home || project.missing) return
-    let live = true
-    void door.load(project.id).then((said) => live && setOn(said ?? true))
-    return () => {
-      live = false
-    }
-  }, [project.id, project.home, project.missing, door])
-  if (project.home || project.missing) return null
-  return (
-    <>
-      <Heading id="project-map" lead={`Kept in ${project.name}’s folder, so everyone working on it shares it.`}>
-        Map and flows
-      </Heading>
-      <Rows>
-        <div data-map-and-flows-setting>
-          <SettingRow
-            label="Map and flows"
-            description={MAP_AND_FLOWS_SAID}
-            checked={on ?? true}
-            disabled={on === null}
-            onChange={(next) => {
-              setTrouble(null)
-              void door.save(project.id, next).then((done) => (done.ok ? setOn(done.on) : setTrouble(done.why)))
-            }}
-          />
-        </div>
-      </Rows>
-      {trouble ? <Trouble>{trouble}</Trouble> : null}
-      {/* Spaces that run their sub-spaces need Map and flows (protocol 2.128.0): under it, and only with it on. */}
-      <ProjectParents project={project} mapOn={on === true} />
-    </>
-  )
-}
-
-/**
- * Project › Map and flows › Spaces that run their sub-spaces (protocol 2.128.0): the person's limits for what spaces
- * start in their sub-spaces, how deep that may start, whether a space's conversation may answer questions its
- * sub-spaces meant for them, and the project's own switch (the root space). A space's own switch is on the Map, with
- * the space. Machine-level (`frame.sqlite`), never in the project's folder. Shown only with Map and flows on, which it
- * needs. Every change is a page-only route; no agent reaches any of it.
- */
-export function ProjectParents({ project, mapOn, door = PARENTS_DOOR }: { project: SettingsProject; mapOn: boolean; door?: ParentsDoor }) {
+export function ProjectParents({ project, door = PARENTS_DOOR }: { project: SettingsProject; door?: Pick<ParentsDoor, 'load' | 'save'> }) {
   const [view, setView] = useState<ParentsView | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const pickId = useId()
   useEffect(() => {
     setView(null)
     setTrouble(null)
-    if (project.home || project.missing || !mapOn) return
+    if (project.home || project.missing) return
     let live = true
     void door.load(project.id).then((said) => live && setView(said))
     return () => {
       live = false
     }
-  }, [project.id, project.home, project.missing, mapOn, door])
+  }, [project.id, project.home, project.missing, door])
   if (project.home || project.missing) return null
   const done = (got: ParentsDone) => (got.ok ? setView(got.view) : setTrouble(got.why))
   const save = (change: ParentChange) => {
@@ -1146,32 +1096,17 @@ export function ProjectParents({ project, mapOn, door = PARENTS_DOOR }: { projec
   }
   const W = PARENT_WORDS
   const counts = (['atWork', 'startsAnHour', 'depth'] as const).map((which) => ({ which, bounds: ORCHESTRATOR_SETTINGS[which], words: W[which] }))
-  const root = view?.parents.find((one) => one.ids.length === 0) ?? null
   return (
     <div data-parents-settings className="space-y-3">
       <Heading id="project-parents" lead={W.lead}>
         {W.heading}
       </Heading>
-      {!mapOn ? (
-        <p className="text-muted-foreground text-xs" data-parents-needs-map>
-          {W.needsMap}
-        </p>
-      ) : view ? (
+      {view ? (
         <>
+          <p className="text-muted-foreground text-xs leading-relaxed" data-parents-switch-where>
+            {W.switchWhere}
+          </p>
           <Rows>
-            {root ? (
-              <div data-parents-root>
-                <SettingRow
-                  label={`${project.name}: ${W.switchOn.toLowerCase()}`}
-                  description={root.off ? W.switchOff(project.name) : root.live[0] ? `${root.live[0].name} ${root.live[0].session}` : W.noLive}
-                  checked={!root.off}
-                  onChange={(next) => {
-                    setTrouble(null)
-                    void door.switch(project.id, [], !next).then(done)
-                  }}
-                />
-              </div>
-            ) : null}
             {counts.map(({ which, bounds, words }) => (
               <div key={which} className="flex min-w-0 items-start justify-between gap-4 py-3.5">
                 <div className="min-w-0 space-y-1">

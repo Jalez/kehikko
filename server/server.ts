@@ -13,10 +13,9 @@ import { StepSpaces } from './projects/stepSpaces.ts'
 import { Reorganizations } from './agents/orchestrator/reorganize.ts'
 import { followPaths } from './projects/followPaths.ts'
 import { LinkMarks } from './projects/linkMarks.ts'
-import { mapDesk, type MapRouteDeps } from './projects/mapRoutes.ts'
 import { SpaceMap } from './answers/spaceMap.ts'
 import { spaceMapDesk } from './answers/spaceMapRoutes.ts'
-import { agentViews } from './agents/agentViews.ts'
+import { agentViews, agentViewsDesk } from './agents/agentViews.ts'
 import { followSpaceLinks } from './projects/spaceLinks.ts'
 import { StepFolders } from './agents/stepFolders.ts'
 import { changedIn } from './git/ownCheckout.ts'
@@ -119,9 +118,9 @@ import { Orchestration } from './agents/orchestrator/orchestration.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
 import { ParentStore } from './agents/orchestrator/store.ts'
 import { orchestratorWatching } from './agents/orchestrator/wiring.ts'
-import { ghostKey, nodeKey } from '../src/shared/map.ts'
+import { ghostKey } from './projects/spaceStates.ts'
+import { keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../src/shared/orchestrator.ts'
-import { mapAndFlowsOn } from './projects/mapSetting.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { atWork } from './agents/atWork.ts'
 import { StepNews, StepStatus, askFacts, hasStepRuns } from './agents/stepStatus.ts'
@@ -2785,7 +2784,6 @@ const orchestration: Orchestration = new Orchestration({
   starts: agentStarts,
   calls: serviceCalls,
   projectById: (id) => projectById(db, id),
-  mapOn: (root) => mapAndFlowsOn(root),
   rule: () => readStartsRule(db),
   tree: (root) => spaceTree(root),
   entries: (project) => inbox.open(project),
@@ -3457,16 +3455,17 @@ const spaceRoutes = spaceDesk({ db, wakes, listEpics, spacesEdited })
 const spaceLifeRoutes = spaceLifeDesk({ ...previewDeps, projectById: (id) => projectById(db, id), edited: (project, edit) => spacesEdited(project, edit) })
 /* Finish and Reopen (`checkoutCare.ts`), then deleted spaces: the routes of a space's lifecycle, asked in that order. */
 const lifecycleRoutes = { route: async (request: Request, url: URL) => (await checkoutCare.route(request, url)) ?? spaceLifeRoutes.route(request, url) }
-/* The Spaces Map for the page (protocol 2.121.0): worked out on each read, from what the host holds. `mapRoutes.ts`. */
-const mapSources: MapRouteDeps = {
+/* Which agent modules' conversation view the page can frame (a draft's conversation, `DraftConversation.tsx`). */
+const agentViewRoutes = agentViewsDesk(() => agentViews([...lastPresences.values()].flatMap((presence) => (presence.condition === 'ready' && presence.module ? [presence.module] : []))))
+/* What the spaces' states are worked out from (protocol 2.121.0): on each read, from what the host holds. `spaceStates.ts`. */
+const spaceSources = {
   db,
-  entries: (project) => inbox.open(project),
-  turns: (root, epic) => stepStatus.status(root, epic),
+  entries: (project: number) => inbox.open(project),
+  turns: (root: string, epic: string) => stepStatus.status(root, epic),
   nameOf: spokenName,
-  views: () => agentViews([...lastPresences.values()].flatMap((presence) => (presence.condition === 'ready' && presence.module ? [presence.module] : []))),
-  mapChanged: (project) => wakes.mapChanged(project),
-  /* Parent spaces' open watches: the Map's eye on what each names. */
-  watched: (project) => {
+  mapChanged: (project: number) => wakes.mapChanged(project),
+  /* Parent spaces' open watches, by the space each names. */
+  watched: (project: number) => {
     const uid = projectById(db, project)?.uid ?? null
     const out = new Map<string, number>()
     for (const one of orchestratorStore.all(project).flatMap((row) => orchestratorStore.openWatches(row.id))) {
@@ -3476,20 +3475,19 @@ const mapSources: MapRouteDeps = {
     }
     return out
   },
-  /* The parent spaces and whether each runs its sub-spaces: the Map's switch (protocol 2.128.0). */
-  parents: (project) => {
+  /* The parent spaces and whether each runs its sub-spaces: the person's switch (protocol 2.128.0). */
+  parents: (project: number) => {
     const at = projectById(db, project)
     return at ? orchestration.marks(at) : new Map<string, ParentMark>()
   },
 }
-const mapRoutes = mapDesk(mapSources)
 /*
  * The spaces' map for a module (protocol 2.132.0): the same sources, the links file's one writer, the door's link pace
  * (`paces.links`), and the parent spaces' switch. Read through `/host/call` and `/host/server-ask`; the person's edits on
  * `/host/spaces/edit` (page only), an agent's through a module's server for its conversation. `spaceMap.ts`.
  */
 const spaceMap = new SpaceMap({
-  ...mapSources,
+  ...spaceSources,
   rootParent: (project) => {
     const row = orchestratorStore.find(project.id, [])
     return row?.off ? 'off' : row?.stoppedAt != null ? 'stopped' : spaceTree(project.path).length ? 'on' : null
@@ -3497,6 +3495,9 @@ const spaceMap = new SpaceMap({
   setOff: (project, space, off) => orchestration.setOff(project, space, off),
   paces: paces.links,
   resolve: (token) => placeRoutes.resolve(token, null),
+  /* A run of a stopped parent's tree acts on nothing; a parent's own link below it is logged, with Take back. */
+  parentRefusal: (here) => orchestration.editRefusal(here),
+  linkedBy: (here, link) => orchestration.linkedBy(here, link),
 })
 const spaceMapReads = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) }
 const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
@@ -3685,9 +3686,6 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     arranging: (kehikko) => arranging.busy(kehikko),
     arranges: paces.arranges,
     jumps: paces.jumps,
-    /* Links between spaces (protocol 2.121.0): their caps, and the pages told. `tools/map.ts`. */
-    links: paces.links,
-    mapChanged: (project) => wakes.mapChanged(project),
     /* Parent spaces: the guard on what they started and their three tools (protocol 2.128.0). `orchestratorGuard.ts`. */
     orchestration,
     reorganizations,
@@ -3922,9 +3920,9 @@ async function answerRequest(request: Request): Promise<Response> {
     const spaceAnswer = await spaceRoutes.route(request, url)
     if (spaceAnswer) return spaceAnswer
 
-    /* The Spaces Map, its setting, and the person's press on an agent's link. `mapRoutes.ts`. */
-    const mapAnswer = await mapRoutes.route(request, url)
-    if (mapAnswer) return mapAnswer
+    /* Which agent modules' conversation view the page can frame. `agentViews.ts`. */
+    const agentViewAnswer = await agentViewRoutes.route(request, url)
+    if (agentViewAnswer) return agentViewAnswer
     /* The person's edits of the spaces' map from a module's page (protocol 2.132.0). `spaceMapRoutes.ts`. */
     const spaceMapAnswer = await spaceMapRoutes.route(request, url)
     if (spaceMapAnswer) return spaceMapAnswer

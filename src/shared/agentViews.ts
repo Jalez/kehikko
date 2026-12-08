@@ -1,14 +1,14 @@
 import { compareVersions } from './worksWith.ts'
 
 /**
- * Which agent modules' `agent.tasks` view the Spaces Map's side panel can frame a conversation in (protocol 2.121.0),
- * on the server (`server/agents/agentViews.ts`, `GET /host/map/views`) and the page (`src/host/sessionPanel.ts`) alike.
+ * Which agent modules' `agent.tasks` view the page can frame a conversation in (protocol 2.121.0), on the server
+ * (`server/agents/agentViews.ts`, `GET /host/agent-views`) and the page (`src/host/agentView.ts`) alike.
  */
 
-/** The protocol whose view contract the panel frames: any conversation by its own id, landing on `go`. */
+/** The protocol whose view contract the page frames: any conversation by its own id, landing on `go`. */
 export const VIEW_CONTRACT = '2.121.0'
 
-/** An agent module's view, as `GET /host/map/views` says it: its address with `{session}`, and whether it keeps the contract. */
+/** An agent module's view, as `GET /host/agent-views` says it: its address with `{session}`, and whether it keeps the contract. */
 export interface AgentView {
   module: string
   name: string

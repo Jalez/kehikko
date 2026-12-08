@@ -1,4 +1,4 @@
-import { ChevronDown, Map as MapIcon, Plus } from 'lucide-react'
+import { ChevronDown, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { nodeAt, type Space, type SpaceNode } from 'kehikot-module-protocol'
 
@@ -20,6 +20,8 @@ import { useMoving } from './SpaceMove.tsx'
 import type { NewSpaceKehikko, SpaceEditAnswer, SpaceEditAsked } from './spaceEdits.ts'
 import { describedBy, LooseCheckouts, useCheckoutRows, useCheckouts, type ReadCheckouts } from './SpaceCheckouts.tsx'
 import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
+import type { ParentsDoor } from '@/host/parentsClient.ts'
+import { useParents } from './ParentsLine.tsx'
 
 /**
  * The space picker in the bar: one breadcrumb, "Space › Sub-space", in place of the epic and parts pickers it
@@ -82,10 +84,10 @@ export interface SpacePickerProps {
   /** For tests: how often the headings are regrouped while the list is open. */
   regroupEvery?: number
   /**
-   * The Spaces Map (protocol 2.121.0): a map icon on each row opens that space's map alone, and the list's foot opens
-   * the picked spaces' map or every space's. Absent or null where Map and flows are off: no icon, no foot.
+   * Parent spaces (protocol 2.128.0): a space that has sub-spaces — the root space, the project, the same as any — has
+   * its switch "runs its sub-spaces" in its own menu, beside Finish, Move to… and Delete. Absent or null: no switch.
    */
-  onMap?: ((only: string[][] | null) => void) | null
+  parents?: Pick<ParentsDoor, 'load' | 'switch'> | null
   /**
    * Finish and Reopen (`checkoutCare.ts`): a finished space folds under "Finished" at the list's foot, with its
    * conversations, and its folder is asked to go. Absent or null: nothing is finished here.
@@ -214,7 +216,7 @@ export function SpacePicker({
   checkoutsEvery = CHECKOUTS_MS,
   clock = Date.now,
   regroupEvery = REGROUP_MS,
-  onMap = null,
+  parents: parentsDoor = null,
   finishing = null,
   deleting: lifeDoor = null,
   kehikkoOf = null,
@@ -222,8 +224,6 @@ export function SpacePicker({
 }: SpacePickerProps) {
   const projectId = project?.id ?? null
   const [isOpen, setOpen] = useState(defaultOpen)
-  /* The map icons close the list as they open the map. */
-  const closeList = () => setOpen(false)
   /* The space the list shows (its path; empty for the root space, the project): where it opens (`openingAt`), then
      plain state, the person's alone. */
   const [at, setAt] = useState<readonly string[]>(() => openingAt(here, all))
@@ -236,6 +236,8 @@ export function SpacePicker({
   const [kehikkoChoice, setKehikkoChoice] = useState('')
   const [arming, setArming] = useState<{ key: string; why: string } | null>(null)
   const [trouble, setTrouble] = useState('')
+  /* Each parent space's switch, read while the list is open and again when the host says the spaces changed. */
+  const parentOf = useParentSwitch(isOpen ? parentsDoor : null, projectId, setTrouble)
   const typed = useRef({ text: '', at: 0 })
   const treeRef = useRef<HTMLDivElement | null>(null)
   const filterRef = useRef<HTMLInputElement | null>(null)
@@ -339,7 +341,8 @@ export function SpacePicker({
   /* What may be done to a space from its row. The root space is the project: it is not renamed, finished or
      marked for deletion here. Finish and Delete space… are on the space gone into only. */
   const actionsOf = (row: LevelRow, head: boolean): SpaceRowActions | null => {
-    if (!onEdit) return null
+    const parent = head ? parentOf(row) : {}
+    if (!onEdit) return parent.parent ? parent : null
     const key = keyOf(row.ids)
     const out: SpaceRowActions = {
       add: () => {
@@ -347,6 +350,7 @@ export function SpacePicker({
         setName('')
         setKehikkoChoice('')
       },
+      ...parent,
     }
     if (!row.ids.length) return out
     out.rename = () => {
@@ -497,14 +501,6 @@ export function SpacePicker({
         kehikko={kehikkoOf?.(key) ?? null}
         checkouts={checkoutRows}
         actions={actionsOf(row, head)}
-        map={
-          onMap
-            ? () => {
-                closeList()
-                onMap(row.ids.length ? [row.ids] : null)
-              }
-            : null
-        }
         editor={renaming ? nameBox(undefined, "the space's name", false, 'h-6 flex-1 text-xs') : null}
         after={
           <>
@@ -663,7 +659,6 @@ export function SpacePicker({
         <FinishedFold finishing={finished} pick={pick} />
         <DeletedFold deleting={deleting} />
         <LooseCheckouts all={checkouts} nameOf={checkoutRows?.nameOf} />
-        <MapFoot onMap={onMap} spaces={tree.length} here={hereIds} picked={pickedHere} close={closeList} />
         {trouble ? (
           <p role="alert" className="text-destructive px-2 py-1 text-[11px]">
             {trouble}
@@ -672,6 +667,24 @@ export function SpacePicker({
       </PopoverContent>
     </Popover>
   )
+}
+
+/**
+ * A space's switch of its running of its sub-spaces (protocol 2.128.0), for its own menu: any space with sub-spaces —
+ * the root space by the same rule as every other — as the parents' view says it, read again when the host says the
+ * spaces changed. No door: no switch.
+ */
+function useParentSwitch(door: Pick<ParentsDoor, 'load' | 'switch'> | null, project: number | null, say: (why: string) => void): (row: LevelRow) => Pick<SpaceRowActions, 'parent'> {
+  const [view, setView] = useParents(door ? project : null, door ?? undefined)
+  return (row) => {
+    const line = view?.parents.find((one) => keyOf(one.ids) === keyOf(row.ids))
+    if (!line || !door || project === null) return {}
+    const press = () => {
+      say('')
+      void door.switch(project, line.ids, !line.off).then((got) => (got.ok ? setView(got.view) : say(got.why)))
+    }
+    return { parent: { on: !line.off, name: line.names.at(-1) ?? row.name, press } }
+  }
 }
 
 /** The order switch at the list's top: Recent activity or Alphabetical, remembered (`PickerSorts`, its `epics` entry). */
@@ -713,28 +726,6 @@ function OrderSwitch({ sort }: { sort: PickerSort }) {
     </div>
   )
 }
-
-/** The list's foot (protocol 2.121.0): the picked spaces on the map, or every space. Nothing where Map and flows are off. */
-function MapFoot({ onMap, spaces, here, picked: ids, close }: { onMap: ((only: string[][] | null) => void) | null; spaces: number; here: readonly string[]; picked: readonly string[]; close(): void }) {
-  if (!onMap || spaces === 0) return null
-  const picked = ids.map((id) => [...here, id])
-  return (
-    <button
-      type="button"
-      className="hover:bg-accent mt-1 flex w-full items-center gap-1.5 rounded-sm border-t px-2 py-1 text-left text-xs"
-      data-space-map-foot
-      onClick={() => {
-        close()
-        onMap(picked.length ? picked : null)
-      }}
-    >
-      <MapIcon aria-hidden className="size-3" />
-      <span className="flex-1">{picked.length ? `Show the ${picked.length} picked on the map` : 'Show all spaces on the map'}</span>
-      <kbd className="text-muted-foreground text-[10px]">M</kbd>
-    </button>
-  )
-}
-
 
 /**
  * Where the list is when the space it shows went away (removed, finished): the deepest space above it still there; a

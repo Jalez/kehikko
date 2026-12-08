@@ -1,8 +1,8 @@
 import type { Database } from 'bun:sqlite'
 
 /**
- * Which agent conversation made which link between spaces (`link_marks` in `frame.sqlite`), for the mark the Map
- * draws on an agent's link with Take back and Keep. Machine-level: a conversation's id is this computer's fact and
+ * Which agent conversation made which link between spaces (`link_marks` in `frame.sqlite`), for the mark a module
+ * reading `spaces.links` draws on an agent's link with Take back and Keep. Machine-level: a conversation's id is this computer's fact and
  * never goes in the committed `space-links.json`, which says only the module (`by`). A link whose mark is gone
  * (another computer made it, or the row was forgotten) still shows whose module made it, from the file.
  *

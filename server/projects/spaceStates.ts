@@ -1,12 +1,17 @@
 import type { Database } from 'bun:sqlite'
 import { FinishedSpaces } from './checkoutCare.ts'
 import {
+  eachSpace,
+  mapSpaces,
   linkKey,
   spaceAt,
   spaceStateOf,
+  type ParentMark,
   type PlanSpaceEdge,
   type PlanStepSpace,
   type SpaceLink,
+  type SpaceLinkBy,
+  type SpaceLinkKind,
   type SpaceNode,
   type SpacePlans,
   type SpaceSessionState,
@@ -16,29 +21,92 @@ import {
 } from 'kehikot-module-protocol'
 
 import { isLive, type Entry } from '../../src/shared/inbox.ts'
-import { ghostKey, nodeKey, unfoldedOf, type MapEdge, type MapNode, type MapRead, type ParentMark } from '../../src/shared/map.ts'
-import { spacesOfPlace } from '../../src/shared/spaces.ts'
-import { kehikkoOfSpace } from '../../src/shared/spaceKehikot.ts'
-import { listCanvases } from './canvases.ts'
-import { SpaceKehikot } from './spaceKehikot.ts'
-import { mapAndFlowsOn } from '../git/baseBranch.ts'
+import { keyOf, spacesOfPlace } from '../../src/shared/spaces.ts'
 import { epicsIn, readStepsAnswer } from './holdings.ts'
 import { LinkMarks } from './linkMarks.ts'
 import { readSpaceLinks, stackedOf } from './spaceLinks.ts'
 import { spaceTree } from './spaces.ts'
 import { StepSpaces } from './stepSpaces.ts'
 
+/** How many top-level spaces one read works out in full (their steps' turns). */
+export const UNFOLD_MOST = 8
+
+/** The key of a step that has no space yet: under its top-level space, never an id a space can have (`~`). The Map module spells it the same. */
+export const ghostKey = (epic: string, module: string, step: string): string => `${epic}/~${module}~${step}`
+
+/** One space, in the state it is in — or a step of a plan that has no space yet (a ghost). */
+export interface StateNode {
+  /** Its own id: a space's id, or a ghost's last part. */
+  id: string
+  key: string
+  /** Its space's path of ids; a ghost's is its top-level space's followed by its key's last part. */
+  path: string[]
+  name: string
+  state: SpaceState
+  why: string
+  /** A step of a plan that has not started: no space, no folder yet. */
+  ghost?: true
+  /** The plan step it is, when it is one. */
+  step?: { module: string; id: string }
+  /** How many open watches of a parent space's conversation name it. Absent: none. */
+  watched?: number
+  /** A space that is the parent of its sub-spaces (protocol 2.128.0): whether it runs them. Absent: not a parent. */
+  parent?: ParentMark
+  children: StateNode[]
+}
+
+/** One edge: a link from the file, or a step's order from its plan (`after`), drawn and never copied. */
+export interface StateEdge {
+  /** The link's key (`linkKey`); for a plan edge, `plan:<from>><to>`. */
+  key: string
+  from: string
+  to: string
+  kind: SpaceLinkKind
+  source: 'link' | 'plan'
+  /** For a plan edge: the plan's module, as the person reads it. */
+  plan?: string
+  /** For an agent's link: its module (absent, the person's). */
+  by?: SpaceLinkBy
+  /** For an agent's link made on this computer: the conversation and why, from the machine's own record. */
+  mark?: { session: string | null; why: string | null }
+  /** A blocks link marked "start on an unmerged branch". */
+  stacked?: true
+}
+
+/** The states of one project's spaces, worked out now. */
+export interface SpaceStates {
+  project: number
+  /** Why the links are off, when the file will not read. */
+  links: { ok: true } | { ok: false; why: string }
+  nodes: StateNode[]
+  edges: StateEdge[]
+  /** The top-level spaces worked out in full. */
+  unfolded: string[]
+  /** The spaces the person finished, by key (`checkoutCare.ts`). */
+  finished: string[]
+}
+
+/** Every node of a forest, depth first: the protocol's one walk of a tree of spaces. */
+export const eachStateNode = (nodes: readonly StateNode[]): StateNode[] => eachSpace(nodes).map((one) => one.node)
+
+/** The top-level spaces a read should work out: the asked ones that exist, at most `UNFOLD_MOST`. */
+export function unfoldedOf(asked: readonly string[], tops: readonly string[]): string[] {
+  return [...new Set(asked)].filter((id) => tops.includes(id)).slice(0, UNFOLD_MOST)
+}
+
 /**
- * The Spaces Map, worked out on every read and kept nowhere (protocol 2.121.0): the project's tree of spaces, each
- * in the state `spaceStateOf` says, the steps of the unfolded epics' plans that have no space yet (ghosts), and the
- * edges — the links in `space-links.json` and each plan's order (`after`) drawn from the plan, never copied.
+ * The state of every space of a project, worked out on every read and kept nowhere: the tree of spaces, each in the
+ * state `spaceStateOf` says, the steps of the unfolded top-level spaces' plans that have no space yet (ghosts), and the
+ * edges — the links in `space-links.json` and each plan's order (`after`) drawn from the plan, never copied. What the
+ * protocol's `spaces.states` answers a module from (`server/answers/spaceMap.ts`), and what the parent spaces read
+ * (`server/agents/orchestrator/wiring.ts`). The host draws no map of it.
  *
  * Read from what the host already holds: the Inbox record in memory (which conversations wait or work, by space),
  * the step turns `steps.status` answers from its own cache, only for the unfolded epics (at most
- * `MAP_UNFOLD_MOST`), the links file and the steps' spaces (`step_spaces`). It starts nothing and asks no module.
+ * `UNFOLD_MOST`), the links file and the steps' spaces (`step_spaces`). It starts nothing and asks no module.
  */
 
-/** A step of a plan as the steps answer gives it, enough of one for the map. */
+/** A step of a plan as the steps answer gives it, enough of one for its state. */
 interface PlanStepRead {
   module: string
   id: string
@@ -58,7 +126,7 @@ export function planStepsOf(root: string, epic: string): PlanStepRead[] {
   )
 }
 
-/** Where each step of each epic is on the map: its space's path when a start made one that is still in the tree, else its ghost. */
+/** Where each step of each epic is: its space's path when a start made one that is still in the tree, else its ghost. */
 interface Placed {
   epic: string
   step: PlanStepRead
@@ -71,12 +139,12 @@ export function placeSteps(db: Database, uid: string | null, tree: readonly Spac
   return steps.map((step) => {
     const made = spaces?.get(uid!, { module: step.module, epic, id: step.id }) ?? null
     const space = made && spaceAt(tree, made) ? made : null
-    return { epic, step, space, key: space ? nodeKey(space) : ghostKey(epic, step.module, step.id) }
+    return { epic, step, space, key: space ? keyOf(space) : ghostKey(epic, step.module, step.id) }
   })
 }
 
 /**
- * What every plan of the project says, for `linkRefusal` and the map: each plan's order as edges between the spaces
+ * What every plan of the project says, for `linkRefusal` and the states: each plan's order as edges between the spaces
  * its steps were started in, and which spaces are steps of which plan. `nameOf` says a module as the person reads it.
  */
 export function plansOf(db: Database, project: { path: string; uid: string | null }, tree: readonly SpaceNode[], nameOf: (module: string) => string): SpacePlans {
@@ -104,14 +172,14 @@ export function sessionsBySpace(entries: readonly Entry[]): Map<string, SpaceSes
   for (const entry of entries) {
     if (!isLive(entry)) continue
     for (const ids of spacesOfPlace(entry.place)) {
-      const key = nodeKey(ids)
+      const key = keyOf(ids)
       out.set(key, [...(out.get(key) ?? []), SESSION_OF[entry.state]])
     }
   }
   return out
 }
 
-export interface MapDeps {
+export interface StateDeps {
   db: Database
   project: { id: number; path: string; uid: string | null }
   /** The Inbox's open entries for the project. */
@@ -126,8 +194,8 @@ export interface MapDeps {
   parents?(project: number): ReadonlyMap<string, ParentMark>
 }
 
-/** The map of one project, with the top-level spaces `unfold` asks worked out in full. */
-export async function readMap(deps: MapDeps, unfold: readonly string[]): Promise<MapRead> {
+/** The states of one project's spaces, with the top-level spaces `unfold` asks worked out in full. */
+export async function readSpaceStates(deps: StateDeps, unfold: readonly string[]): Promise<SpaceStates> {
   const { db, project } = deps
   const tree = spaceTree(project.path)
   const read = readSpaceLinks(project.path)
@@ -139,8 +207,8 @@ export async function readMap(deps: MapDeps, unfold: readonly string[]): Promise
 
   /* The steps of the unfolded epics, where they are, and whose turn each is. */
   const turns = new Map<string, StepTurn>()
-  const ghosts = new Map<string, MapNode[]>()
-  const edges: MapEdge[] = []
+  const ghosts = new Map<string, StateNode[]>()
+  const edges: StateEdge[] = []
   for (const epic of unfolded) {
     const placed = placeSteps(db, project.uid, tree, epic, planStepsOf(project.path, epic))
     const status = deps.turns ? await deps.turns(project.path, epic).catch(() => null) : null
@@ -149,7 +217,7 @@ export async function readMap(deps: MapDeps, unfold: readonly string[]): Promise
       if (turn) turns.set(one.key, turn)
       if (!one.space) {
         const list = ghosts.get(epic) ?? []
-        list.push({ key: one.key, path: [epic, one.key.slice(epic.length + 1)], name: one.step.title, state: 'idle', why: 'Not started: no space, no folder yet.', ghost: true, step: { module: one.step.module, id: one.step.id }, children: [] })
+        list.push({ id: one.key.slice(epic.length + 1), key: one.key, path: [epic, one.key.slice(epic.length + 1)], name: one.step.title, state: 'idle', why: 'Not started: no space, no folder yet.', ghost: true, step: { module: one.step.module, id: one.step.id }, children: [] })
         ghosts.set(epic, list)
       }
       for (const before of one.step.after) {
@@ -163,8 +231,8 @@ export async function readMap(deps: MapDeps, unfold: readonly string[]): Promise
     const mark = marks.get(key)
     edges.push({
       key,
-      from: nodeKey(link.from),
-      to: nodeKey(link.to),
+      from: keyOf(link.from),
+      to: keyOf(link.to),
       kind: link.kind,
       source: 'link',
       ...(link.by ? { by: link.by } : {}),
@@ -173,14 +241,13 @@ export async function readMap(deps: MapDeps, unfold: readonly string[]): Promise
     })
   }
 
-  /* Each node's own state, first without what it waits for, then with it: what is not done (or not known) holds. */
-  const nodes = build(tree, [], ghosts)
-  const all = flat(nodes)
+  const nodes = stateTree(tree, ghosts)
+  const all = eachStateNode(nodes)
   const watched = deps.watched?.(project.id)
   if (watched) for (const node of all) if (watched.get(node.key)) node.watched = watched.get(node.key)
   const parents = deps.parents?.(project.id)
   if (parents) for (const node of all) if (!node.ghost && parents.get(node.key)) node.parent = parents.get(node.key)
-  nameKehikot(db, project.id, all)
+  /* Each node's own state, first without what it waits for, then with it: what is not done (or not known) holds. */
   const name = new Map(all.map((node) => [node.key, node.name]))
   const base = new Map<string, SpaceState>()
   for (const node of all) base.set(node.key, spaceStateOf({ sessions: sessions.get(node.key) ?? [], turn: turns.get(node.key) ?? null, waitsFor: [] }).state)
@@ -192,30 +259,20 @@ export async function readMap(deps: MapDeps, unfold: readonly string[]): Promise
     node.state = said.state
     node.why = node.ghost && said.state !== 'blocked' ? `${said.why} Not started: no space, no folder yet.` : said.why
   }
-  /* The spaces the person finished fold away on the Map as in the picker (`checkoutCare.ts`). */
+  /* The spaces the person finished (`checkoutCare.ts`). */
   const finished = project.uid ? [...new FinishedSpaces(db).of(project.uid)] : []
-  return { project: project.id, on: mapAndFlowsOn(project.path), links: read.ok ? { ok: true } : { ok: false, why: read.why }, nodes, edges, unfolded, finished }
+  return { project: project.id, links: read.ok ? { ok: true } : { ok: false, why: read.why }, nodes, edges, unfolded, finished }
 }
 
-/** Each space's one kehikko, by name: the Spaces Map is the only map, and says which kehikko each space uses. */
-function nameKehikot(db: Database, project: number, nodes: readonly MapNode[]): void {
-  const memory = new SpaceKehikot(db).all()
-  const theirs = listCanvases(db).filter((one) => one.project === project)
-  for (const node of nodes) {
-    const kehikko = node.ghost ? null : kehikkoOfSpace(memory, project, node.key, theirs)
-    if (kehikko) node.kehikko = kehikko.name
-  }
-}
-
-function build(tree: readonly SpaceNode[], above: readonly string[], ghosts: ReadonlyMap<string, MapNode[]>): MapNode[] {
-  return tree.map((space) => {
-    const path = [...above, space.id]
-    const children = build(space.children, path, ghosts)
-    if (above.length === 0) children.push(...(ghosts.get(space.id) ?? []))
-    return { key: nodeKey(path), path, name: space.name || space.id, state: 'idle' as SpaceState, why: '', children }
-  })
-}
-
-function flat(nodes: readonly MapNode[]): MapNode[] {
-  return nodes.flatMap((node) => [node, ...flat(node.children)])
+/** The tree of spaces as nodes not yet worked out, by the protocol's one walk; a top-level space's ghosts stand with its sub-spaces. */
+function stateTree(tree: readonly SpaceNode[], ghosts: ReadonlyMap<string, StateNode[]>): StateNode[] {
+  return mapSpaces(tree, (space, path, children: StateNode[]): StateNode => ({
+    id: space.id,
+    key: keyOf(path),
+    path,
+    name: space.name || space.id,
+    state: 'idle',
+    why: '',
+    children: path.length === 1 ? [...children, ...(ghosts.get(space.id) ?? [])] : children,
+  }))
 }

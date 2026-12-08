@@ -42,8 +42,10 @@ describe('the retired list', () => {
     expect(mergeRetired([LIST[0]!], null, [entry('kehikot.gone')])).toEqual([])
   })
 
-  test('the built-in list retires three modules and no longer offers them', () => {
-    expect(RETIRED.map((one) => one.id).sort()).toEqual(['kehikot.atlas', 'kehikot.notifications', 'kehikot.tests'])
+  test('the built-in list retires four modules and no longer offers them; Flows is replaced by Map, which it offers', () => {
+    expect(RETIRED.map((one) => one.id).sort()).toEqual(['kehikot.atlas', 'kehikot.flows', 'kehikot.notifications', 'kehikot.tests'])
+    expect(RETIRED.find((one) => one.id === 'kehikot.flows')?.replacedBy).toBe('kehikot.map')
+    expect(OFFICIAL.find((one) => one.id === 'kehikot.map')).toMatchObject({ repo: 'Jalez/kehikko-map', protocol: '2.135.0' })
     expect(OFFICIAL.some((one) => RETIRED.some((gone) => gone.id === one.id))).toBe(false)
   })
 })

@@ -29,7 +29,7 @@ export interface SpaceActivity {
 
 const RANK: Record<ActivityState, number> = { attention: 3, working: 2, done: 1 }
 
-/* The spaces an item's place names: in `src/shared/spaces.ts` since the Spaces Map reads it on the server too. */
+/* The spaces an item's place names: in `src/shared/spaces.ts` since the server reads it too. */
 export { spacesOfPlace }
 
 /** Each space (by `keyOf` its path) a live item names, with the worst state named there itself. */

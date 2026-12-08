@@ -106,11 +106,6 @@ export interface InboxRecordInputs {
   takeOfferRef: { readonly current: (entry: Entry, project: number, from?: Origin | null) => void }
   /** Where the person is as a go begins, and the Go back mark it leaves (`useProjectSwitch`). */
   origin: () => Origin | null
-  /**
-   * Go to it on a module's question into the Spaces Map (protocol 2.121.0, `useSpacesMap.goTo`): true when the map
-   * opened on its node with the panel framing that session, and nothing else is done; false, the place is gone to.
-   */
-  mapGoRef?: { readonly current: ((entry: Entry, project: number) => boolean) | null }
   leaveMark: (from: Origin, note: string | null, taken: () => void) => void
   kehikkoRef: { readonly current: { key?: string } | null }
   /* Assigned here: what reaches the record from a module, the stream, and a legacy notice. */
@@ -133,12 +128,6 @@ function openedNoPlace(entry: Entry): boolean {
     return true
   }
   return false
-}
-
-/** Whether Go to it on an entry opened the Spaces Map on it instead (`mapGoRef`); never when the place itself was asked for. */
-function intoTheMap(entry: Entry, project: number, how: { place?: boolean }, mapGoRef: InboxRecordInputs['mapGoRef']): boolean {
-  if (how.place || !goesToConversation(entry)) return false
-  return mapGoRef?.current?.(entry, project) === true
 }
 
 /** Going to what a conversation had started: its agent's container at its place, told which conversation. */
@@ -177,7 +166,6 @@ export function useInboxRecord({
   activityRef,
   inboxWokeRef,
   legacyNoticeRef,
-  mapGoRef,
 }: InboxRecordInputs) {
   /*
    * What the modules say they are doing (`activity.set`) and the lines they
@@ -316,7 +304,7 @@ export function useInboxRecord({
     },
   })
   const goToEntry = useCallback(
-    (entry: Entry, project: number | null = projectId, how: { place?: boolean } = {}) => {
+    (entry: Entry, project: number | null = projectId, _how: { place?: boolean } = {}) => {
       if (project === null) return
       /* A go pressed while another is on its way to its project takes its place: the person is back
          from both where the first began, which is the last place they stood. */
@@ -340,9 +328,6 @@ export function useInboxRecord({
       }
       /* A notice proposed to be kept is about no place: Keep and Decline are where it is drawn. */
       if (entry.module === NOTICES_MODULE) return
-      /* A module's question whose module has a view: the Map, on its node, framing that conversation (unless the
-         person asked for the place itself — the panel's Open kehikko). */
-      if (intoTheMap(entry, project, how, mapGoRef)) return
       goFrom.current = from
       placeGo.go(entry, project)
     },
