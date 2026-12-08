@@ -1,0 +1,153 @@
+/**
+ * The screens tier: the page itself, in a real browser, on bee only.
+ *
+ * `Pilot` runs `pilot.mjs` (Playwright under node, as the `dev/` drives do) and sends it one order at a time.
+ * The screen objects — `Bar` and `SpacePicker` — are the only place a selector is written; a scenario speaks
+ * through them. The world is the quick tier's (a fresh host, with the page served, the person and an agent),
+ * and a page error or a 500 the page met fails the scenario like one behind the host.
+ */
+import { join } from 'node:path'
+import type { Subprocess } from 'bun'
+
+import type { World } from '../dsl.ts'
+import { Host } from './host.ts'
+import { Agent, Person, nodeAt, type Path } from './screens.ts'
+
+const BROWSER = process.env.BEHAVIOUR_BROWSER ?? 'chromium'
+
+export class Pilot {
+  private readonly child: Subprocess<'pipe', 'pipe', 'inherit'>
+  private readonly waiting = new Map<number, (answer: { ok: boolean; value?: unknown; why?: string }) => void>()
+  private next = 1
+
+  constructor() {
+    this.child = Bun.spawn([process.env.NODE ?? 'node', join(import.meta.dir, 'pilot.mjs'), BROWSER], { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' })
+    void this.listen()
+  }
+
+  private async listen(): Promise<void> {
+    const decoder = new TextDecoder()
+    let held = ''
+    for await (const chunk of this.child.stdout as unknown as AsyncIterable<Uint8Array>) {
+      held += decoder.decode(chunk, { stream: true })
+      for (let end = held.indexOf('\n'); end >= 0; end = held.indexOf('\n')) {
+        const line = held.slice(0, end)
+        held = held.slice(end + 1)
+        if (!line.trim()) continue
+        const answer = JSON.parse(line) as { id: number; ok: boolean; value?: unknown; why?: string }
+        this.waiting.get(answer.id)?.(answer)
+        this.waiting.delete(answer.id)
+      }
+    }
+    for (const [id, done] of this.waiting) done({ ok: false, why: `the browser ended (order ${id} unanswered)` })
+    this.waiting.clear()
+  }
+
+  async order<T = unknown>(op: string, said: Record<string, unknown> = {}): Promise<T> {
+    const id = this.next++
+    const answer = await new Promise<{ ok: boolean; value?: unknown; why?: string }>((done) => {
+      this.waiting.set(id, done)
+      this.child.stdin.write(`${JSON.stringify({ id, op, ...said })}\n`)
+      this.child.stdin.flush()
+    })
+    if (!answer.ok) throw new Error(answer.why ?? `${op} failed`)
+    return answer.value as T
+  }
+
+  async close(): Promise<void> {
+    await this.order('close').catch(() => {})
+    this.child.kill('SIGTERM')
+    await this.child.exited
+  }
+}
+
+const SPACE_BUTTON = 'button[aria-label="the space this project is on"]'
+const KEHIKKO_BUTTON = 'button[aria-label="switch kehikko"]'
+const words = (text: string) => text.replace(/\s+/g, '')
+
+/** The bar across the top: which project, space and kehikko I am on. */
+export class Bar {
+  constructor(private readonly pilot: Pilot) {}
+
+  /** Until the space control names this space (its path of names from Root, or Root). */
+  async saysSpace(space: string): Promise<void> {
+    const last = space.split('›').pop()!.trim()
+    const said = await this.pilot.order<string>('until', { selector: SPACE_BUTTON, want: last })
+    if (!words(said).includes(words(space))) throw new Error(`the bar says "${said}", not "${space}"`)
+  }
+
+  async saysKehikko(name: string): Promise<void> {
+    await this.pilot.order('until', { selector: KEHIKKO_BUTTON, want: name })
+  }
+}
+
+/** The space picker in the bar. */
+export class SpacePicker {
+  constructor(private readonly pilot: Pilot) {}
+
+  /** Go to a space by its ids and name: Root by going back up to it, any other by finding it by name. */
+  async go(path: Path, name: string): Promise<void> {
+    await this.pilot.order('click', { selector: SPACE_BUTTON })
+    if (!path.length) {
+      await this.pilot.order('click', { selector: '[data-space-picker] [data-space-crumb=""]' }).catch(() => {})
+      await this.pilot.order('click', { selector: '[data-space-picker] [data-space-row=""] button', text: 'Root' })
+    } else {
+      await this.pilot.order('fill', { selector: '[data-space-picker] [data-space-filter]', value: name })
+      await this.pilot.order('click', { selector: `[data-space-picker] [data-space-row="${path.join('/')}"] button`, text: name })
+    }
+    await this.pilot.order('settled')
+  }
+}
+
+export class Screens implements World {
+  readonly person: Person
+  readonly agent: Agent
+  readonly pilot: Pilot
+  readonly bar: Bar
+  readonly picker: SpacePicker
+
+  private constructor(readonly host: Host) {
+    this.person = new Person(host)
+    this.agent = new Agent(host)
+    this.pilot = new Pilot()
+    this.bar = new Bar(this.pilot)
+    this.picker = new SpacePicker(this.pilot)
+  }
+
+  static async open(scenario: string): Promise<Screens> {
+    const host = new Host(scenario, { page: true })
+    await host.start()
+    return new Screens(host)
+  }
+
+  /** The page opens, as the app opens it. */
+  async openPage(): Promise<void> {
+    await this.pilot.order('goto', { url: this.host.pageUrl })
+    await this.pilot.order('settled')
+  }
+
+  /** What the person is looking at, before the page opens: a space by its ids (Root is `[]`). */
+  async lookingAt(path: Path): Promise<void> {
+    const project = await this.person.project()
+    const tree = await this.person.spaces()
+    if (path.length && !nodeAt(tree, path)) throw new Error(`no space at ${path.join('/')}`)
+    const response = await this.host.fetch('/host/subject', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', origin: this.host.pageOrigin },
+      body: JSON.stringify({ project: project.id, space: path.length ? { ids: path, picked: [] } : null }),
+    })
+    if (!response.ok) throw new Error(`the page could not be pointed at ${path.join('/') || 'Root'}: ${response.status}`)
+  }
+
+  async problems(): Promise<string[]> {
+    return [...this.host.problems(), ...(await this.pilot.order<string[]>('problems').catch((error) => [`the browser: ${error.message}`]))]
+  }
+
+  async end(): Promise<void> {
+    if (process.env.SHOTS) await this.pilot.order('shot', { path: join(process.env.SHOTS, `behaviour-${Date.now()}.png`) }).catch(() => {})
+    await this.pilot.close()
+    await this.host.stop()
+  }
+}
+
+export const screens = (scenario: string) => Screens.open(scenario)
