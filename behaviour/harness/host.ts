@@ -71,6 +71,11 @@ export class Host {
     return `http://127.0.0.1:${this.port + 1}`
   }
 
+  /** The page's origins and this host's own, as `KEHIKOT_ORIGINS` says them. */
+  private origins(): string {
+    return [this.pageOrigin, `http://localhost:${this.port + 1}`, this.api, `http://localhost:${this.port}`].join(' ')
+  }
+
   private env(): Record<string, string> {
     const inherited: Record<string, string> = {}
     for (const [key, value] of Object.entries(process.env)) {
@@ -84,6 +89,12 @@ export class Host {
       ...inherited,
       HOME: at('home'),
       PORT: String(this.port),
+      /* Where the page's server sends /host (`vite.config.ts`), and the only host the modules beside it ask:
+         this one. Unset, the page talks to whatever answers on the default port. */
+      HOST_PORT: String(this.port),
+      KEHIKOT_ORIGIN: this.origins(),
+      KEHIKOT_ORIGINS: this.origins(),
+      KEHIKOT_HOST: this.api,
       CLAUDE_CONFIG: at('home/.claude.json'),
       CLAUDE_CONFIG_DIR: at('claude'),
       KEHIKOT_FRAME_DB: at('frame.sqlite'),
@@ -155,7 +166,7 @@ export class Host {
    */
   async addModule(id: string, name: string): Promise<void> {
     const port = freePort()
-    const origins = [this.pageOrigin, `http://localhost:${this.port + 1}`, this.api].join(' ')
+    const origins = this.origins()
     const out = Bun.file(join(this.root, `${name}.log`))
     const child = Bun.spawn(['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), origins], { cwd: HOST_DIR, env: this.env(), stdout: out, stderr: out })
     this.modules.set(id, child)

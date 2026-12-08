@@ -1,17 +1,18 @@
 import { expect } from 'bun:test'
 
 import { feature, given, then, when } from './dsl.ts'
-import { STARTING_TREE, kehikot, type Kehikot } from './harness/world.ts'
+import { AT_EVERY_DEPTH, STARTING_TREE, kehikot, type Kehikot } from './harness/world.ts'
 
 /*
  * The parent space is the orchestrator: a space's conversation knows its parent and its sub-spaces, at every
  * depth. Root has no parent and works with the person directly.
  */
-const FAMILIES = [
-  { space: 'Root', path: [] as string[], parent: 'none: it works with the person directly', parentSaid: 'it has no parent and works with the person directly', children: 'Auth and Billing', childrenSaid: ['Auth (auth', 'Billing (billing'] },
-  { space: 'Auth', path: ['auth'], parent: 'Root', parentSaid: 'Its parent space: Root, the root space.', children: 'Login', childrenSaid: ['Its sub-spaces: Login (auth/login'] },
-  { space: 'Auth › Login › Errors', path: ['auth', 'login', 'errors'], parent: 'Auth › Login', parentSaid: 'Its parent space: Auth › Login (auth/login).', children: 'none', childrenSaid: ['It has no sub-spaces.'] },
-] as const
+const FAMILY = {
+  0: { parent: 'none: it works with the person directly', parentSaid: 'it has no parent and works with the person directly', children: 'Auth and Billing', childrenSaid: ['Auth (auth', 'Billing (billing'] },
+  1: { parent: 'Root', parentSaid: 'Its parent space: Root, the root space.', children: 'Login', childrenSaid: ['Its sub-spaces: Login (auth/login'] },
+  3: { parent: 'Auth › Login', parentSaid: 'Its parent space: Auth › Login (auth/login).', children: 'none', childrenSaid: ['It has no sub-spaces.'] },
+} as const
+const FAMILIES = AT_EVERY_DEPTH.map((place) => ({ ...place, ...FAMILY[place.depth] }))
 
 feature(
   'A space knows its parent and its sub-spaces',

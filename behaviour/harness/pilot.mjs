@@ -28,7 +28,8 @@ const locate = ({ selector, text }) => (text ? page.locator(selector, { hasText:
 const ops = {
   goto: async ({ url }) => {
     await page.goto(url, { waitUntil: 'domcontentloaded' })
-    await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30_000 })
+    /* The bar is drawn once the page has heard from its host; a kehikko with nothing on it has no frames. */
+    await page.waitForSelector('button[aria-label="the space this project is on"]:not([disabled])', { timeout: 30_000 })
   },
   click: async (said) => {
     await locate(said).click({ timeout: CEILING })

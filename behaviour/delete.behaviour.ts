@@ -4,8 +4,6 @@ import { and, feature, given, then, when } from './dsl.ts'
 import { BELOW_ROOT, STARTING_TREE, kehikot, type Kehikot } from './harness/world.ts'
 import { nodeAt, type Path } from './harness/screens.ts'
 
-const nameOf = (path: Path) => ({ auth: 'Auth', errors: 'Errors' })[path[path.length - 1] as 'auth' | 'errors']
-
 feature(
   'Deleting a space can be undone',
   {
@@ -21,14 +19,14 @@ feature(
     const deleteIt = (path: Path, space = '<space>') =>
       when<Kehikot>(`an agent deletes ${space}, the person having said so`, (w) => w.agent.must('edit_space', { project: w.host.project, remove: { path, confirm: true } }))
 
-    outline('Deleting a space first says what is filed under it, and changes nothing', BELOW_ROOT, ({ path }) => [
+    outline('Deleting a space first says what is filed under it, and changes nothing', BELOW_ROOT, ({ path, name }) => [
       tree,
       when<Kehikot>('an agent asks to delete <space> without confirming', async (w) => {
         w.kept.set('answer', await w.agent.must('edit_space', { project: w.host.project, remove: { path } }))
       }),
       then<Kehikot>('it is told what is filed under <space>, and to ask again with confirm', (w) => {
         const answer = w.kept.get('answer') as string
-        expect(answer).toContain(`Filed under ${nameOf(path)}:`)
+        expect(answer).toContain(`Filed under ${name}:`)
         expect(answer).toContain('confirm: true')
       }),
       and<Kehikot>('<space> is still in the tree, and nothing is under Deleted', async (w) => {
@@ -48,17 +46,17 @@ feature(
       }),
     ])
 
-    outline('I restore a deleted space with one press, back where it was with what was under it', BELOW_ROOT, ({ path }) => [
+    outline('I restore a deleted space with one press, back where it was with what was under it', BELOW_ROOT, ({ path, name }) => [
       tree,
       and<Kehikot>('<space> uses its own kehikko', async (w) => {
         w.kept.set('kehikko', await w.person.kehikkoOf(path))
-        expect(w.kept.get('kehikko')).toBe(nameOf(path))
+        expect(w.kept.get('kehikko')).toBe(name)
       }),
       deleteIt(path),
       when<Kehikot>('I press Restore on <space> under Deleted', (w) => w.person.restore(path)),
       then<Kehikot>('<space> is back where it was, with the spaces that were under it', async (w) => {
         const node = await w.node(path)
-        expect(node.name).toBe(nameOf(path))
+        expect(node.name).toBe(name)
         if (path.length === 1) expect((await w.node([...path, 'login', 'errors'])).name).toBe('Errors')
       }),
       and<Kehikot>('it still uses its own kehikko', async (w) => {

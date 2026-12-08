@@ -10,12 +10,12 @@ import { Agent, Person, Stranger, nodeAt, type Path, type TreeNode } from './scr
 
 /**
  * The places a behaviour about spaces is said at: Root, a space at depth 1, and one three deep. The same steps
- * run at each (the recursive rule): `space` is how the person names it, `path` its ids.
+ * run at each (the recursive rule): `space` is how the person names it, `name` its own name, `path` its ids.
  */
 export const AT_EVERY_DEPTH = [
-  { space: 'Root', path: [] as Path, depth: 0 },
-  { space: 'Auth', path: ['auth'] as Path, depth: 1 },
-  { space: 'Auth › Login › Errors', path: ['auth', 'login', 'errors'] as Path, depth: 3 },
+  { space: 'Root', name: 'Root', path: [] as Path, depth: 0 },
+  { space: 'Auth', name: 'Auth', path: ['auth'] as Path, depth: 1 },
+  { space: 'Auth › Login › Errors', name: 'Errors', path: ['auth', 'login', 'errors'] as Path, depth: 3 },
 ] as const
 
 /** The same, without Root: for what Root, the project's own space, is the one exception to. */
@@ -57,11 +57,6 @@ export class Kehikot implements World {
     const host = new Host(scenario)
     await host.start()
     return new Kehikot(host)
-  }
-
-  /** Another conversation, in the same app. */
-  anotherAgent(): Agent {
-    return new Agent(this.host)
   }
 
   /** The starting tree (`makeStartingTree`). */

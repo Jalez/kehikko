@@ -47,16 +47,6 @@ export function nodeAt(tree: readonly TreeNode[], path: Path): TreeNode | null {
   return node
 }
 
-/** Where a space with this id is in the tree, or null. */
-export function pathOf(tree: readonly TreeNode[], id: string, above: string[] = []): string[] | null {
-  for (const node of tree) {
-    if (node.id === id) return [...above, id]
-    const below = pathOf(node.children, id, [...above, node.id])
-    if (below) return below
-  }
-  return null
-}
-
 export class Person {
   constructor(private readonly host: Host) {}
 
