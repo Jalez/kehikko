@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import type { FooterItem, HeaderItem, SharedAddress, SharedLocation, StepsStatusResult } from 'kehikot-module-protocol'
+import type { FooterItem, HeaderItem, SharedAddress, SharedLocation, SpaceNode, StepsStatusResult } from 'kehikot-module-protocol'
 
 import type { Checkouts } from '../../src/shared/checkouts.ts'
 import type { ConnectionModule } from '../../src/shared/connections.ts'
@@ -18,6 +18,7 @@ import type { ClearingDesk } from '../inbox/clearing.ts'
 import type { WhichKehikko } from '../page/open.ts'
 import type { Pinned, VersionListing } from '../modules/pins.ts'
 import type { Project } from '../projects/projects.ts'
+import type { SpaceEdit } from '../projects/spaces.ts'
 import type { ParentMark } from '../../src/shared/map.ts'
 import type { ArrangeNote, FoldNote, FrameOrder } from '../page/wake.ts'
 import type { ParentCaller } from '../../src/shared/orchestrator.ts'
@@ -311,6 +312,14 @@ export interface Door {
    * a call of its. The guard in `call` (`orchestratorGuard.ts`) reads it. Absent: no call is the orchestrator's.
    */
   orchestration?: OrchestrationDoor
+  /**
+   * Telling spaces of a reorganization of the tree (`server/agents/orchestrator/reorganize.ts`): an edit_space edit
+   * collected for its conversation, and `reorganization_complete`. Absent: nobody is told.
+   */
+  reorganizations?: {
+    edited(project: { id: number; path: string }, organizer: string | null, edit: SpaceEdit, before: readonly SpaceNode[]): number
+    complete(project: number, organizer: string, summary: string | null): { told: { module: string; session: string; space: string }[] }
+  }
   /** Sessions and places: what `my_place` and `set_my_place` need. See `doorPlaces.ts`. */
   places?: {
     /** A new MCP session, for `initialize`. `client` is what the client calls itself. */

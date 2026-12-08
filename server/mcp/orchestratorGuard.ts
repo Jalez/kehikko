@@ -61,6 +61,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
     acts: true,
     refuse: (args) => (args.remove !== undefined ? neverSaid('edit_space remove', `${NEVER.delete} anything`) : null),
   },
+  /* It tells the spaces its own edit_space edits changed: in its own project, like those edits. */
+  reorganization_complete: { kind: 'pinned', acts: true },
   mark_disposition: { kind: 'refused', acts: true, why: neverSaid('mark_disposition', 'marks why a ref closed: that is the person’s word') },
   read_tracker: { kind: 'pinned', acts: false },
   set_tracker_source: { kind: 'refused', acts: true, why: neverSaid('set_tracker_source', NEVER.settings) },

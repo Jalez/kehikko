@@ -10,6 +10,7 @@ export const TOOL_NAMES = [
   'create_epic',
   'set_parts',
   'edit_space',
+  'reorganization_complete',
   'mark_disposition',
   'read_tracker',
   'set_tracker_source',

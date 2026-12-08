@@ -17,6 +17,8 @@ import { STORED_GROUPS } from '../../src/shared/filters.ts'
 import { CANVAS_ROWS, COLUMNS, COLUMNS_BEFORE, finer, ROWS_BEFORE, wider } from '../../src/shared/fit.ts'
 import { partIdsIn } from '../../src/shared/parts.ts'
 import { deepSpace, heldSpaceOf } from '../../src/shared/spaces.ts'
+import { heldPlace, placeOfHeld, positional } from '../../src/shared/spaceHeld.ts'
+import { spaceTree } from './spaces.ts'
 /* The one rule for when a write leaves "All epics", shared with the page. */
 import { scopeAfter } from '../../src/shared/subject.ts'
 import { frameDbFile } from '../base/machineDirs.ts'
@@ -1338,18 +1340,29 @@ function subjectFrom(row: { epic: string | null; scope: string | null; parts: st
   const out: Subject = { epic: subject(row.epic), parts: partsFrom(row.parts), selection: refsFrom(row.selection) }
   const space = storedSpace(row.space)
   /* Kept only while it still says what the columns say: an older host that moved the project left it behind. */
-  if (space && spaceAgrees({ path: space.ids.map((id) => ({ id })), picked: space.picked }, out.epic, out.parts)) out.space = space
+  if (space && (spaceAgrees({ path: space.ids.map((id) => ({ id })), picked: space.picked }, out.epic, out.parts) || saidSame(space.said, out.epic, out.parts))) {
+    out.space = { ids: space.ids, picked: space.picked }
+  }
   return out
 }
 
-/** A stored space, bounded: ids only, at least three deep or with children picked below the top. */
-function storedSpace(raw: string | null | undefined): { ids: string[]; picked: string[] } | null {
+/** Whether the epic and parts a space was stored with are the columns still: no older host moved the project since. */
+const saidSame = (said: { epic: string | null; parts: string[] } | undefined, epic: string | null, parts: readonly string[]): boolean =>
+  !!said && said.epic === epic && [...said.parts].sort().join('+') === [...parts].sort().join('+')
+
+/**
+ * A stored space, bounded: ids only, at least three deep or with children picked below the top — or, for a
+ * space moved across the top two levels, any depth with the epic and parts it was stored with (`said`).
+ */
+function storedSpace(raw: string | null | undefined): { ids: string[]; picked: string[]; said?: { epic: string | null; parts: string[] } } | null {
   if (!raw) return null
   try {
-    const said = JSON.parse(raw) as { ids?: unknown; picked?: unknown }
-    const ids = partIdsIn(said.ids)
-    const picked = partIdsIn(said.picked)
+    const stored = JSON.parse(raw) as { ids?: unknown; picked?: unknown; said?: { epic?: unknown; parts?: unknown } }
+    const ids = partIdsIn(stored.ids)
+    const picked = partIdsIn(stored.picked)
     if (!ids.length || ids.length > LIMITS.SPACE_DEPTH) return null
+    const said = stored.said && typeof stored.said === 'object' && typeof stored.said.epic === 'string' ? { epic: stored.said.epic, parts: partIdsIn(stored.said.parts) } : undefined
+    if (said) return { ids, picked, said }
     return deepSpace(ids, picked) ? { ids, picked } : null
   } catch {
     return null
@@ -1395,15 +1408,19 @@ export function setSubject(db: Database, project: number, edit: SubjectEdit): Su
   const before = readSubject(db, project)
   if (!before) return null
   /* A space says the epic and the parts (`epicPartsOf`), and is kept itself only when they cannot say it. */
-  let keepSpace: { ids: string[]; picked: string[] } | null = null
+  let keepSpace: { ids: string[]; picked: string[]; said?: { epic: string | null; parts: string[] } } | null = null
   if (edit.space !== undefined) {
     const ids = edit.space ? partIdsIn(edit.space.ids).slice(0, LIMITS.SPACE_DEPTH) : []
     const picked = edit.space ? partIdsIn(edit.space.picked ?? []) : []
-    const said = epicPartsOf({ path: ids.map((id) => ({ id })), picked })
+    /* What the space holds, by the project's tree: a space moved across the top two levels keeps the epic and part it held. */
+    const tree = ids.length ? treeOf(db, project) : []
+    const said = tree.length ? heldPlace(tree, ids, picked) : epicPartsOf({ path: ids.map((id) => ({ id })), picked })
     edit = { ...edit, scope: edit.scope ?? 'epic', epic: said.epic, parts: said.parts }
-    if (ids.length && deepSpace(ids, picked)) keepSpace = { ids, picked }
+    if (ids.length && tree.length && !positional(tree, ids, picked)) keepSpace = { ids, picked, said }
+    else if (ids.length && deepSpace(ids, picked)) keepSpace = { ids, picked }
   } else if (edit.epic === undefined && edit.parts === undefined && edit.scope === undefined && before.space) {
-    keepSpace = before.space
+    const stored = storedSpace(db.query<{ space: string | null }, [number]>('select space from projects where id = ?').get(project)?.space)
+    keepSpace = stored ?? before.space
   }
   const scope = scopeAfter(before, edit)
   /* "All epics" holds no one epic. */
@@ -1413,7 +1430,13 @@ export function setSubject(db: Database, project: number, edit: SubjectEdit): Su
   /* No epic has no parts, whatever the edit says: there is nothing for an id
      to be a part of. "All epics" is no ONE epic, and has none either. */
   const parts = epic === null ? [] : edit.parts !== undefined ? partIdsIn(edit.parts) : moved ? [] : before.parts
-  const space = scope !== 'project' && keepSpace && keepSpace.ids[0] === epic ? keepSpace : null
+  let space = scope !== 'project' && keepSpace && (keepSpace.said ? keepSpace.said.epic === epic : keepSpace.ids[0] === epic) ? keepSpace : null
+  /* Epic and parts named without a space (a pin, an older module, an older place): the space holding them, by the tree — where a moved one is now. */
+  if (!space && edit.space === undefined && scope !== 'project' && epic !== null && (edit.epic !== undefined || edit.parts !== undefined)) {
+    const tree = treeOf(db, project)
+    const held = tree.length ? placeOfHeld(tree, epic, parts) : null
+    if (held && !positional(tree, held.ids, held.picked)) space = { ids: held.ids, picked: held.picked, said: { epic, parts } }
+  }
   db.query('update projects set epic = ?, scope = ?, parts = ?, selection = ?, space = ?, subject_pending = 0 where id = ?').run(
     epic,
     scope,
@@ -1423,7 +1446,13 @@ export function setSubject(db: Database, project: number, edit: SubjectEdit): Su
     project,
   )
   if (scope === 'project') return { epic, scope, parts, selection }
-  return space ? { epic, parts, selection, space } : { epic, parts, selection }
+  return space ? { epic, parts, selection, space: { ids: space.ids, picked: space.picked } } : { epic, parts, selection }
+}
+
+/** A project's tree of spaces, by its id: `[]` when it has none or no folder. */
+function treeOf(db: Database, project: number): ReturnType<typeof spaceTree> {
+  const path = db.query<{ path: string | null }, [number]>('select path from projects where id = ?').get(project)?.path
+  return path ? spaceTree(path) : []
 }
 
 /**
@@ -1805,4 +1834,24 @@ function bounded(value: unknown, low: number, high: number): number {
   const n = Math.round(Number(value))
   if (!Number.isFinite(n)) return low
   return Math.min(high, Math.max(low, n))
+}
+
+/**
+ * A space moved (`spaceChanged`), followed by the subject of every project at that folder: a project
+ * standing in the moved space, or in one under it, stands in it where it is now — the same space, never
+ * another — and keeps what is picked. Answers the projects whose subject was rewritten.
+ */
+export function followSubjects(db: Database, root: string, change: { moved: { from: readonly string[]; to: readonly string[] } } | { removed: readonly string[] }): number[] {
+  if (!('moved' in change)) return []
+  const rows = db.query<{ id: number }, [string]>('select id from projects where path = ?').all(root)
+  const out: number[] = []
+  for (const { id } of rows) {
+    const subject = readSubject(db, id)
+    const here = subject ? heldSpaceOf(subject) : null
+    const { from, to } = change.moved
+    if (!subject || !here || here.ids.length < from.length || !from.every((one, at) => here.ids[at] === one)) continue
+    setSubject(db, id, { space: { ids: [...to, ...here.ids.slice(from.length)], picked: here.picked }, selection: subject.selection })
+    out.push(id)
+  }
+  return out
 }

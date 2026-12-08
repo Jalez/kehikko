@@ -3,7 +3,8 @@ import { join } from 'node:path'
 
 import { LIMITS, nodeAt, spaceIdFor, spaceTreeSchema, type SpaceNode } from 'kehikot-module-protocol'
 
-import { createEpic, deleteEpic, editParts, listEpics, retitleEpic, type EpicSummary } from './holdings.ts'
+import { heldAt, ownsHeld, positionalHeld, stampFor, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
+import { createEpic, deleteEpic, editParts, listEpics, readParts, retitleEpic, type EpicSummary } from './holdings.ts'
 import { epicsDir, hostPath } from '../base/hostData.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID } from '../base/projectRoot.ts'
 import { spaceChanged, type SpaceChange } from './spaceChanges.ts'
@@ -13,32 +14,45 @@ import { spaceChanged, type SpaceChange } from './spaceChanges.ts'
  *
  * ## Whose is what
  *
- * The top two levels ARE the epics and their parts, and their files stay the truth for them: a
- * top-level space is `.kehikot/host/epics/<slug>.json` (its id the slug, its name the title), and its
- * children are that file's `parts` (their ids and names, in that order). Everything the host and its
- * modules read off an epic or a part — refs, steps, documents, what modules filed under an id — is
- * read exactly as before, and a host from before spaces still finds every epic and part it knew.
+ * `.kehikot/host/spaces.json` is the truth for the tree's SHAPE at every depth: which space is under
+ * which, in what order, and the names of spaces no epic file names. Any space can move under any other,
+ * or to the top, and what was filed under it goes with it.
  *
- * `.kehikot/host/spaces.json` keeps what the epic files cannot say: the order of the top-level
- * spaces, and every space deeper than a part. It also keeps a copy of the top two levels, so the file
- * on its own is the whole tree; but where the copy and the epic files differ, the files win
- * (`spaceTree`): an epic made or a part removed by an older host, or by hand, is simply what is there.
- * A node the files no longer have stays in `spaces.json`, unshown, so what was under it comes back
- * with it.
+ * The epic files are HOLDINGS: `.kehikot/host/epics/<slug>.json` is what is filed under an epic id —
+ * its title, its list of parts (ids and names), its refs — wherever the space holding it now sits. Which
+ * epic and part a space holds is its holding key (`src/shared/spaceHeld.ts`): by position as the
+ * protocol's mapping says, until it is moved across the top two levels; then the moved space keeps the
+ * key it had, as a `held` stamp on its node. So everything the host and its modules read off an epic or
+ * a part — refs, steps, documents, what modules filed under an id — is read exactly as before, and an
+ * older module standing in a moved space is told the epic and part it was always told.
+ *
+ * The files still say what is THERE: a space holding an epic shows while that file exists (named by its
+ * title); one holding a part where it was made shows while its epic lists it (named as listed), in the
+ * file's order among the epic's other listed parts; an epic or a listed part no space holds — made by an
+ * older host, or by hand — is added (at the top, or under its epic's space). A node whose file went
+ * stays in `spaces.json`, unshown, so what was under it comes back with it.
+ *
+ * A move across the top two levels never rewrites an epic file: a moved epic is still an epic and a
+ * moved part is still listed in its epic, so `epics.list` loses nothing. A host from before this reads
+ * the top two levels off the files and shows them where the files put them.
  *
  * ## The one writer
  *
- * `editSpaces` is the only function that writes the tree. At the top two levels it writes through the
+ * `editSpaces` is the only function that writes the tree. What an epic file says it writes through the
  * epic writers (`createEpic`, `retitleEpic`, `deleteEpic`, `editParts`), so an epic or a part is made
- * one way whoever asks; below that it writes `spaces.json`. `create_epic` and `set_parts` keep working
- * and are spaces at those two levels.
+ * one way whoever asks; everything else is `spaces.json`. `create_epic` and `set_parts` keep working.
  *
- * ## The migration
+ * ## The migrations
  *
  * `migrateSpaces`, on every start and whenever a project is added: once per project, when there is no
  * `spaces.json` and there are epics, it copies every epic file into `.kehikot/host/epics-before-spaces/`
  * (never moving or deleting one), writes `spaces.json` from the epics and their parts, and reads it back.
  * A second run finds the file and does nothing.
+ *
+ * The first move across the top two levels in a project copies `spaces.json` and every epic file into
+ * `.kehikot/host/spaces-before-moves/` first (once; never moving or deleting one), and every such move is
+ * read back: when a moved space, or one under it, would not hold what it held, the file is put back as
+ * it was and the move refused.
  */
 
 /** The file, under the host's folder. */
@@ -47,11 +61,36 @@ export const SPACES_FILE = 'spaces.json'
 /** Where the epic files are copied before the first `spaces.json` is written, under the host's folder. */
 export const SPACES_BACKUP = 'epics-before-spaces'
 
+/** Where `spaces.json` and the epic files are copied before the first move across the top two levels. */
+export const MOVES_BACKUP = 'spaces-before-moves'
+
 interface SpacesFile {
   version: 1
   /** When this project's epics were first made spaces (ISO date). */
   migrated: string
-  spaces: SpaceNode[]
+  spaces: HeldNode[]
+}
+
+/** A node's stamp as the file says it, or undefined when it says none that reads. */
+function heldIn(raw: unknown): Held | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const said = raw as { epic?: unknown; part?: unknown }
+  const id = /^[a-z0-9][a-z0-9-]{0,79}$/
+  if (typeof said.epic !== 'string' || !id.test(said.epic)) return undefined
+  if (said.part !== undefined && (typeof said.part !== 'string' || !id.test(said.part))) return undefined
+  const inside = said.part !== undefined && (raw as { inside?: unknown }).inside === true ? { inside: true as const } : {}
+  return said.part === undefined ? { epic: said.epic } : { epic: said.epic, part: said.part, ...inside }
+}
+
+/** The parsed tree with the stamps the raw file gave its nodes (the protocol's schema knows none). */
+function withStamps(nodes: readonly SpaceNode[], raw: unknown): HeldNode[] {
+  const list = Array.isArray(raw) ? raw : []
+  return nodes.map((node, at) => {
+    const was = list[at] as { id?: unknown; held?: unknown; children?: unknown } | undefined
+    const mine = was && was.id === node.id ? was : undefined
+    const held = heldIn(mine?.held)
+    return { id: node.id, name: node.name, ...(held ? { held } : {}), children: withStamps(node.children, mine?.children) }
+  })
 }
 
 /** The tree in `spaces.json` as written, or null when there is none or it cannot be read. */
@@ -67,10 +106,10 @@ export function readSpacesFile(root: string | null | undefined): SpacesFile | nu
   if (!raw || typeof raw !== 'object') return null
   const said = raw as { migrated?: unknown; spaces?: unknown }
   const tree = spaceTreeSchema.safeParse(said.spaces ?? [])
-  return { version: 1, migrated: typeof said.migrated === 'string' ? said.migrated : '', spaces: tree.success ? tree.data : [] }
+  return { version: 1, migrated: typeof said.migrated === 'string' ? said.migrated : '', spaces: tree.success ? withStamps(tree.data, said.spaces) : [] }
 }
 
-/** The epics with their parts, as the tree's top two levels read them. */
+/** The epics with their parts, as the files say them. */
 function epicLevels(root: string, epics?: readonly EpicSummary[]): SpaceNode[] {
   return (epics ?? listEpics(root)).map((epic) => ({
     id: epic.slug,
@@ -79,36 +118,123 @@ function epicLevels(root: string, epics?: readonly EpicSummary[]): SpaceNode[] {
   }))
 }
 
-const clone = (nodes: readonly SpaceNode[]): SpaceNode[] => nodes.map((node) => ({ id: node.id, name: node.name, children: clone(node.children) }))
+const clone = (nodes: readonly HeldNode[]): HeldNode[] => nodes.map((node) => ({ id: node.id, name: node.name, ...(node.held ? { held: { ...node.held } } : {}), children: clone(node.children) }))
+
+const heldKey = (held: Held): string => (held.part === undefined ? held.epic : `${held.epic}\u0000${held.part}`)
+
+/** `list` with the nodes that are an epic's listed parts put in the file's order, in the places they already take. */
+function inFileOrder(list: HeldNode[], listed: (node: HeldNode) => number | null): HeldNode[] {
+  const slots: number[] = []
+  const nodes: HeldNode[] = []
+  list.forEach((node, at) => {
+    if (listed(node) === null) return
+    slots.push(at)
+    nodes.push(node)
+  })
+  nodes.sort((a, b) => listed(a)! - listed(b)!)
+  const out = [...list]
+  slots.forEach((slot, at) => (out[slot] = nodes[at]!))
+  return out
+}
+
+/** The keys moved (stamped) nodes hold as their own: an unstamped node holding the same is a copy an older host put back. */
+function stampedKeys(nodes: readonly HeldNode[], into = new Set<string>()): Set<string> {
+  for (const node of nodes) {
+    if (node.held && !node.held.inside) into.add(heldKey(node.held))
+    stampedKeys(node.children, into)
+  }
+  return into
+}
+
+type Files = ReadonlyMap<string, SpaceNode>
 
 /**
- * The tree as it stands, and the file it would be written as: the epic files' top two levels in the
- * file's order (an epic the file does not know goes last), each part with the spaces the file keeps
- * under it; and `kept`, the same plus every node the files no longer have, for the file.
+ * Whether a node holding a key as its own is shown, and what it is called: an epic's space while its file exists
+ * (its title); a part's space where it was made while its epic lists it (as listed); a moved one always. A copy an
+ * older host put back beside a moved one is not shown.
  */
-function merged(root: string, file: SpacesFile | null, epics?: readonly EpicSummary[]): { view: SpaceNode[]; kept: SpaceNode[] } {
-  const levels = epicLevels(root, epics)
-  const saved = file?.spaces ?? []
-  const order = new Map(saved.map((node, index) => [node.id, index]))
-  const tops = [...levels].sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity))
-  const view: SpaceNode[] = []
-  const kept: SpaceNode[] = []
-  for (const top of tops) {
-    const before = saved.find((node) => node.id === top.id)
-    const children = top.children.map((part) => {
-      const was = before?.children.find((node) => node.id === part.id)
-      return { id: part.id, name: part.name, children: clone(was?.children ?? []) }
-    })
-    view.push({ id: top.id, name: top.name, children })
-    const gone = (before?.children ?? []).filter((node) => !top.children.some((part) => part.id === node.id))
-    kept.push({ id: top.id, name: top.name, children: [...clone(children), ...clone(gone)] })
+function shownAs(node: HeldNode, key: Held, files: Files, stamped: ReadonlySet<string>): { shown: boolean; name: string } {
+  const epic = files.get(key.epic)
+  const copy = !node.held && stamped.has(heldKey(key))
+  if (key.part === undefined) return epic ? { shown: !copy, name: epic.name } : { shown: false, name: node.name }
+  const listed = epic?.children.find((part) => part.id === key.part) ?? null
+  if (listed) return { shown: !copy, name: listed.name }
+  return { shown: !!node.held, name: node.name }
+}
+
+/** The children under an epic's own space with its listed parts in the file's order, in the places they take. */
+function epicOrder(list: HeldNode[], parent: Held | null, files: Files): HeldNode[] {
+  if (!parent || parent.part !== undefined) return list
+  const parts = files.get(parent.epic)?.children.map((part) => part.id) ?? []
+  return inFileOrder(list, (node) => (node.held || parts.indexOf(node.id) < 0 ? null : parts.indexOf(node.id)))
+}
+
+/** The saved tree read against the files: what is shown and what is kept, and every key some node holds as its own. */
+function visitSaved(nodes: readonly HeldNode[], parent: Held | null, files: Files, stamped: ReadonlySet<string>, placed: Set<string>): { view: HeldNode[]; kept: HeldNode[] } {
+  const view: HeldNode[] = []
+  const kept: HeldNode[] = []
+  for (const node of nodes) {
+    const key = node.held ?? positionalHeld(node.id, parent)
+    const owns = !node.held?.inside && (!parent || heldKey(parent) !== heldKey(key))
+    const as = owns ? shownAs(node, key, files, stamped) : { shown: true, name: node.name }
+    if (owns) placed.add(heldKey(key))
+    const below = visitSaved(node.children, key, files, stamped, placed)
+    const one = (children: HeldNode[]): HeldNode => ({ id: node.id, name: as.name, ...(node.held ? { held: { ...node.held } } : {}), children })
+    kept.push(one(below.kept))
+    if (as.shown) view.push(one(below.view))
   }
-  for (const node of saved) if (!levels.some((top) => top.id === node.id)) kept.push(clone([node])[0]!)
-  return { view, kept }
+  return { view: epicOrder(view, parent, files), kept: epicOrder(kept, parent, files) }
+}
+
+/** What the files have that no space holds: an epic at the top (in the order they list), a listed part under its epic's space. */
+function addUnplaced(trees: HeldNode[][], levels: readonly SpaceNode[], files: Files, placed: Set<string>): void {
+  for (const epic of levels) {
+    if (placed.has(epic.id)) continue
+    placed.add(epic.id)
+    for (const tree of trees) tree.push({ id: epic.id, name: epic.name, children: [] })
+  }
+  for (const epic of levels) {
+    const missing = epic.children.filter((part) => !placed.has(heldKey({ epic: epic.id, part: part.id })))
+    if (!missing.length) continue
+    for (const tree of trees) {
+      const at = ownerOf(tree, { epic: epic.id })
+      if (!at) continue
+      for (const part of missing) if (!at.children.some((one) => one.id === part.id)) at.children.push({ id: part.id, name: part.name, children: [] })
+      at.children = epicOrder(at.children, { epic: epic.id }, files)
+    }
+  }
+}
+
+/**
+ * The tree as it stands, and the file it would be written as (see the essay at the top): `view`, what is
+ * shown; `kept`, the same plus every node the files no longer have, for the file.
+ */
+function merged(root: string, file: Pick<SpacesFile, 'spaces'> | null, epics?: readonly EpicSummary[]): { view: HeldNode[]; kept: HeldNode[] } {
+  const levels = epicLevels(root, epics)
+  const files = new Map(levels.map((epic) => [epic.id, epic]))
+  const saved = file?.spaces ?? []
+  const placed = new Set<string>()
+  const out = visitSaved(saved, null, files, stampedKeys(saved), placed)
+  addUnplaced([out.view, out.kept], levels, files, placed)
+  return out
+}
+
+/** The node holding an epic as its own (a stamped one first), in a tree. */
+function ownerOf(tree: HeldNode[], key: Held): HeldNode | null {
+  let found: HeldNode | null = null
+  const walk = (nodes: HeldNode[], parent: Held | null): void => {
+    for (const node of nodes) {
+      const held = node.held ?? positionalHeld(node.id, parent)
+      if (!node.held?.inside && (!parent || heldKey(parent) !== heldKey(held)) && heldKey(held) === heldKey(key) && (!found || (node.held && !found.held))) found = node
+      walk(node.children, held)
+    }
+  }
+  walk(tree, null)
+  return found
 }
 
 /** A project's tree of spaces as it stands: `[]` for no project or none. Never throws. */
-export function spaceTree(root: string | null | undefined, epics?: readonly EpicSummary[]): SpaceNode[] {
+export function spaceTree(root: string | null | undefined, epics?: readonly EpicSummary[]): HeldNode[] {
   if (!root) return []
   try {
     return merged(root, readSpacesFile(root), epics).view
@@ -119,13 +245,17 @@ export function spaceTree(root: string | null | undefined, epics?: readonly Epic
 
 /** Write the file beside and rename it, so a reader never finds half. Throws on failure. */
 function writeFile(root: string, file: SpacesFile): void {
+  writeText(root, `${JSON.stringify(file, null, 2)}\n`)
+}
+
+function writeText(root: string, text: string): void {
   const path = hostPath(root, SPACES_FILE)
   if (!path) throw new Error('There is no project.')
   const folder = join(path, '..')
   if (!existsSync(folder) && !makeUnderRoot(root, folder)) throw new Error('The host folder could not be made in this project.')
   const beside = `${path}.tmp-${process.pid}`
   try {
-    writeFileSync(beside, `${JSON.stringify(file, null, 2)}\n`, 'utf8')
+    writeFileSync(beside, text, 'utf8')
     renameSync(beside, path)
   } catch (error) {
     try {
@@ -194,6 +324,31 @@ export function migrateSpaces(
   }
 }
 
+/**
+ * Before the first move across the top two levels: `spaces.json` and every epic file copied into
+ * `MOVES_BACKUP`, once. Never moves or deletes one. False when the copy could not be made.
+ */
+export function backupBeforeMoves(root: string): boolean {
+  const backup = hostPath(root, MOVES_BACKUP)
+  if (!backup) return false
+  if (existsSync(backup)) return true
+  try {
+    if (!makeUnderRoot(root, backup)) return false
+    const spaces = hostPath(root, SPACES_FILE)
+    if (spaces && existsSync(spaces)) copyFileSync(spaces, join(backup, SPACES_FILE))
+    let files: string[] = []
+    try {
+      files = readdirSync(epicsDir(root)).filter((file) => file.endsWith('.json'))
+    } catch {
+      /* No epics folder: nothing more to copy. */
+    }
+    for (const file of files) copyFileSync(join(epicsDir(root), file), join(backup, file))
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** One edit of the tree. A path is the ids from the top-level space down. */
 export type SpaceEdit =
   | { create: { parent: string[]; name: string; id?: string; after?: string | null } }
@@ -208,6 +363,8 @@ export interface SpaceEdited {
   path: string[] | null
   /** The tree as it reads after the call. */
   tree: SpaceNode[]
+  /** For a move to another parent that was written: where it was and where it is. */
+  moved?: { from: string[]; to: string[] }
 }
 
 const NAME_OK = (raw: unknown): string | null => {
@@ -251,7 +408,7 @@ export function spaceEditIn(raw: unknown): SpaceEdit | null {
 }
 
 /** `list` with `node` placed by `after`: right after that id, first for null, last when absent. Null for an unknown `after`. */
-function placed(list: readonly SpaceNode[], node: SpaceNode, after: string | null | undefined): SpaceNode[] | null {
+function placed(list: readonly HeldNode[], node: HeldNode, after: string | null | undefined): HeldNode[] | null {
   if (after === undefined) return [...list, node]
   if (after === null) return [node, ...list]
   const at = list.findIndex((one) => one.id === after)
@@ -259,42 +416,84 @@ function placed(list: readonly SpaceNode[], node: SpaceNode, after: string | nul
 }
 
 /** The children list at a parent path inside a (mutable) tree, or null. `[]` is the top level. */
-function childrenAt(tree: SpaceNode[], parent: readonly string[]): SpaceNode[] | null {
+function childrenAt(tree: HeldNode[], parent: readonly string[]): HeldNode[] | null {
   if (!parent.length) return tree
-  return nodeAt(tree, parent)?.children ?? null
+  return (nodeAt(tree, parent) as HeldNode | null)?.children ?? null
 }
 
-function setChildren(tree: SpaceNode[], parent: readonly string[], next: SpaceNode[]): SpaceNode[] {
+function setChildren(tree: HeldNode[], parent: readonly string[], next: HeldNode[]): HeldNode[] {
   if (!parent.length) return next
-  const node = nodeAt(tree, parent)
+  const node = nodeAt(tree, parent) as HeldNode | null
   if (node) node.children = next
   return tree
 }
 
+/** The ids an epic's file lists as its parts. */
+function listedParts(root: string, epic: string): string[] {
+  return (readParts(root, epic) ?? []).map((part) => part.id)
+}
+
 /**
- * THE writer of a project's spaces: create, rename, move (reorder among siblings at every level, and
- * to another parent below the top two levels), and remove (only with `confirm`, which the answer asks
- * for by saying what would go). Never throws; every refusal is a sentence in `why`.
+ * Among `siblings` under an epic's own space, the listed part a node placed by `after` comes right after
+ * in the epic's file: `undefined` (last) for no `after`, null for first or none before it.
+ */
+function listedAfter(root: string, epic: string, siblings: readonly HeldNode[], after: string | null | undefined, skip?: string): string | null | undefined {
+  if (after === undefined) return undefined
+  if (after === null) return null
+  const listed = new Set(listedParts(root, epic))
+  let last: string | null = null
+  for (const one of siblings) {
+    if (one.id !== skip && !one.held && listed.has(one.id)) last = one.id
+    if (one.id === after) break
+  }
+  return last
+}
+
+/** Every space's key at and under a path, by its path below the moved space: what a move must leave as it was. */
+function keysUnder(tree: readonly SpaceNode[], path: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>()
+  const node = nodeAt(tree, path)
+  if (!node) return out
+  const walk = (one: SpaceNode, ids: string[]): void => {
+    const held = heldAt(tree, ids)
+    out.set(ids.slice(path.length - 1).join('/'), held ? heldKey(held) : '')
+    for (const child of one.children) walk(child, [...ids, child.id])
+  }
+  walk(node, [...path])
+  return out
+}
+
+/**
+ * THE writer of a project's spaces: create, rename, move (among siblings, or under any other space or to
+ * the top, at any depth), and remove (only with `confirm`, which the answer asks for by saying what would
+ * go). Never throws; every refusal is a sentence in `why`.
  */
 export function editSpaces(root: string | null | undefined, edit: SpaceEdit): SpaceEdited {
-  const now = (): SpaceNode[] => spaceTree(root)
+  const now = (): HeldNode[] => spaceTree(root)
   const refused = (outcome: SpaceEdited['outcome'], why: string): SpaceEdited => ({ outcome, why, path: null, tree: root ? now() : [] })
   if (!root) return refused('declined', 'There is no project open.')
   if (!projectRootExists(root)) return refused('declined', `${MISSING_SAID} The spaces were not changed.`)
   if (isReadOnlyRoot(root)) return refused('declined', `${READ_ONLY_SAID} The spaces were not changed.`)
 
   const file = readSpacesFile(root)
-  const save = (tree: SpaceNode[], path: string[] | null): SpaceEdited => {
-    const kept = merged(root, { version: 1, migrated: file?.migrated || new Date().toISOString().slice(0, 10), spaces: tree }).kept
+  const migrated = file?.migrated || new Date().toISOString().slice(0, 10)
+  const write = (tree: HeldNode[]): string | null => {
     try {
-      writeFile(root, { version: 1, migrated: file?.migrated || new Date().toISOString().slice(0, 10), spaces: kept })
+      writeFile(root, { version: 1, migrated, spaces: merged(root, { spaces: tree }).kept })
+      return null
     } catch (error) {
-      return refused('declined', `The spaces could not be written: ${(error as Error).message}`)
+      return `The spaces could not be written: ${(error as Error).message}`
     }
+  }
+  const save = (tree: HeldNode[], path: string[] | null): SpaceEdited => {
+    const failed = write(tree)
+    if (failed) return refused('declined', failed)
     return { outcome: 'changed', why: '', path, tree: now() }
   }
   /* The file's tree with what the epic files say now, nodes they lost kept: what an edit is applied to. */
   const tree = merged(root, file).kept
+  const view = now()
+  const missing = (path: readonly string[]) => refused('no-such-space', `There is no space ${path.join('/')} in this project.`)
 
   if ('create' in edit) {
     const { parent, after } = edit.create
@@ -308,20 +507,25 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit): Sp
       const next = placed(top, { id: made.epic.slug, name, children: [] }, after) ?? [...top, { id: made.epic.slug, name, children: [] }]
       return save(next, [made.epic.slug])
     }
-    const view = now()
-    if (!nodeAt(view, parent)) return refused('no-such-space', `There is no space ${parent.join('/')} in this project.`)
-    if (parent.length === 1) {
-      const done = editParts(root, parent[0], { add: { name, after } })
+    if (!nodeAt(view, parent)) return missing(parent)
+    const siblings = childrenAt(tree, parent)!
+    if (after !== undefined && after !== null && !siblings.some((one) => one.id === after)) return refused('no-such-space', `There is no space ${after} beside it to put it after.`)
+    const owner = ownsHeld(tree, parent)
+    if (owner && owner.part === undefined) {
+      /* Under the space holding an epic: a part of it, made by the epic's own writer, in its file. */
+      const done = editParts(root, owner.epic, { add: { name, after: listedAfter(root, owner.epic, siblings, after) } })
       if (done.result.outcome !== 'changed' || !done.result.id) {
         return refused(done.result.outcome === 'no-such-part' ? 'no-such-space' : 'declined', done.result.why || 'The space was not added.')
       }
-      return save(merged(root, file).kept, [parent[0]!, done.result.id])
+      const id = done.result.id
+      const fresh = merged(root, { spaces: tree }).kept
+      const list = (childrenAt(fresh, parent) ?? []).filter((one) => one.id !== id)
+      const node = (childrenAt(fresh, parent) ?? []).find((one) => one.id === id) ?? { id, name, children: [] }
+      return save(setChildren(fresh, parent, placed(list, node, after) ?? [...list, node]), [...parent, id])
     }
     if (count(tree) >= LIMITS.SPACES) return refused('declined', `A project holds at most ${LIMITS.SPACES} spaces.`)
     const id = spaceIdFor(name, tree)
-    const list = childrenAt(tree, parent)!
-    const next = placed(list, { id, name, children: [] }, after)
-    if (!next) return refused('no-such-space', `There is no space ${after} beside it to put it after.`)
+    const next = placed(siblings, { id, name, children: [] }, after)!
     return save(setChildren(tree, parent, next), [...parent, id])
   }
 
@@ -329,66 +533,26 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit): Sp
     const { path } = edit.rename
     const name = NAME_OK(edit.rename.name)
     if (name === null) return refused('declined', `A space is called something: one line, at most ${LIMITS.TITLE} characters.`)
-    const node = nodeAt(now(), path)
-    if (!node) return refused('no-such-space', `There is no space ${path.join('/')} in this project.`)
-    if (node.name === name) return { outcome: 'unchanged', why: '', path, tree: now() }
-    if (path.length === 1) {
-      const done = retitleEpic(root, path[0]!, name)
+    const node = nodeAt(view, path)
+    if (!node) return missing(path)
+    if (node.name === name) return { outcome: 'unchanged', why: '', path, tree: view }
+    const owner = ownsHeld(tree, path)
+    if (owner && owner.part === undefined) {
+      const done = retitleEpic(root, owner.epic, name)
       if (!done.ok) return refused('declined', done.why.replace(/\bepic\b/g, 'space'))
-      return save(merged(root, file).kept, path)
+    } else if (owner && owner.part !== undefined && listedParts(root, owner.epic).includes(owner.part)) {
+      const done = editParts(root, owner.epic, { rename: { id: owner.part, name } })
+      if (done.result.outcome !== 'changed' && done.result.outcome !== 'unchanged') return refused('declined', done.result.why || 'The space was not renamed.')
     }
-    if (path.length === 2) {
-      const done = editParts(root, path[0], { rename: { id: path[1]!, name } })
-      if (done.result.outcome !== 'changed') return refused('declined', done.result.why || 'The space was not renamed.')
-      return save(merged(root, file).kept, path)
-    }
-    nodeAt(tree, path)!.name = name
+    ;(nodeAt(tree, path) as HeldNode).name = name
     return save(tree, path)
   }
 
-  if ('move' in edit) {
-    const { path, after } = edit.move
-    const from = path.slice(0, -1)
-    const to = edit.move.parent ?? from
-    const id = path[path.length - 1]!
-    if (!nodeAt(now(), path)) return refused('no-such-space', `There is no space ${path.join('/')} in this project.`)
-    const across = to.join('/') !== from.join('/')
-    if (across) {
-      if (from.length < 2 || to.length < 2) {
-        return refused('declined', 'A top-level space and the spaces right under one move only among their siblings; a deeper space can move under any space at that depth or below.')
-      }
-      if (to.length >= path.length && path.every((one, at) => to[at] === one)) {
-        return refused('declined', 'A space cannot move into itself or a space under it.')
-      }
-      const target = childrenAt(tree, to)
-      if (!target) return refused('no-such-space', `There is no space ${to.join('/')} in this project.`)
-      if (target.some((one) => one.id === id)) return refused('declined', `${to.join('/')} already holds a space ${id}.`)
-      if (to.length + 1 + depthOf(nodeAt(tree, path)!) - 1 > LIMITS.SPACE_DEPTH) return refused('declined', `Spaces nest at most ${LIMITS.SPACE_DEPTH} deep.`)
-      const source = childrenAt(tree, from)!
-      const node = source.find((one) => one.id === id)!
-      setChildren(tree, from, source.filter((one) => one !== node))
-      const next = placed(childrenAt(tree, to)!, node, after)
-      if (!next) return refused('no-such-space', `There is no space ${after} there to put it after.`)
-      return told(root, save(setChildren(tree, to, next), [...to, id]), { moved: { from: path, to: [...to, id] } })
-    }
-    if (after === id) return { outcome: 'unchanged', why: '', path, tree: now() }
-    if (path.length === 2) {
-      const done = editParts(root, path[0], { move: { id, after } })
-      if (done.result.outcome === 'unchanged') return { outcome: 'unchanged', why: '', path, tree: now() }
-      if (done.result.outcome !== 'changed') return refused('declined', done.result.why || 'The space was not moved.')
-      return save(merged(root, file).kept, path)
-    }
-    const list = childrenAt(tree, from)!
-    const node = list.find((one) => one.id === id)!
-    const next = placed(list.filter((one) => one !== node), node, after)
-    if (!next) return refused('no-such-space', `There is no space ${after} beside it to put it after.`)
-    if (next.every((one, index) => one === list[index])) return { outcome: 'unchanged', why: '', path, tree: now() }
-    return save(setChildren(tree, from, next), path)
-  }
+  if ('move' in edit) return moveSpace(root, edit.move, { tree, view, file, refused, save, write, missing })
 
   const { path, confirm } = edit.remove
-  const node = nodeAt(now(), path)
-  if (!node) return refused('no-such-space', `There is no space ${path.join('/')} in this project.`)
+  const node = nodeAt(view, path)
+  if (!node) return missing(path)
   if (!confirm) {
     const under = count(node.children)
     return refused(
@@ -396,16 +560,109 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit): Sp
       `Removing ${node.name} removes ${under ? `it and the ${under} space${under === 1 ? '' : 's'} under it` : 'it'}. What modules keep for it is theirs and stays. Ask again with confirm to remove it.`,
     )
   }
-  if (path.length === 1) {
-    const done = deleteEpic(root, path[0]!)
-    if (!done.ok) return refused('declined', done.why.replace(/\bepic\b/g, 'space'))
-  } else if (path.length === 2) {
-    const done = editParts(root, path[0], { remove: { id: path[1]! } })
+  /* Every epic and listed part the removed spaces hold goes out of its file, as removing a top-level space always did. */
+  const epics: string[] = []
+  const parts: Held[] = []
+  const walk = (ids: string[]): void => {
+    const owner = ownsHeld(view, ids)
+    if (owner) (owner.part === undefined ? epics.push(owner.epic) : parts.push(owner))
+    for (const child of (nodeAt(view, ids) as HeldNode).children) walk([...ids, child.id])
+  }
+  walk([...path])
+  for (const epic of epics) {
+    const done = deleteEpic(root, epic)
+    if (!done.ok && done.status !== 404) return refused('declined', done.why.replace(/\bepic\b/g, 'space'))
+  }
+  for (const part of parts) {
+    if (epics.includes(part.epic) || !listedParts(root, part.epic).includes(part.part!)) continue
+    const done = editParts(root, part.epic, { remove: { id: part.part! } })
     if (done.result.outcome !== 'changed') return refused('declined', done.result.why || 'The space was not removed.')
   }
   const from = path.slice(0, -1)
   const list = childrenAt(tree, from) ?? []
   return { ...told(root, save(setChildren(tree, from, list.filter((one) => one.id !== path[path.length - 1])), null), { removed: path }), path: null }
+}
+
+interface MoveTools {
+  tree: HeldNode[]
+  view: HeldNode[]
+  file: SpacesFile | null
+  refused: (outcome: SpaceEdited['outcome'], why: string) => SpaceEdited
+  save: (tree: HeldNode[], path: string[] | null) => SpaceEdited
+  write: (tree: HeldNode[]) => string | null
+  missing: (path: readonly string[]) => SpaceEdited
+}
+
+/**
+ * A move: among its siblings, or under any other space (`parent`, `[]` for the top), at any depth. The
+ * moved space keeps what it holds (`stampFor`); what is under it keeps its own by construction. Read back
+ * after the write: when a space would not hold what it held, the file is put back and the move refused.
+ */
+function moveSpace(root: string, move: { path: string[]; after?: string | null; parent?: string[] }, { tree, view, refused, save, write, missing }: MoveTools): SpaceEdited {
+  const { path, after } = move
+  const from = path.slice(0, -1)
+  const to = move.parent ?? from
+  const id = path[path.length - 1]!
+  if (!nodeAt(view, path)) return missing(path)
+  if (to.join('/') !== from.join('/')) {
+    if (to.length && !nodeAt(view, to)) return missing(to)
+    if (to.length >= path.length && path.every((one, at) => to[at] === one)) return refused('declined', 'A space cannot move into itself or a space under it.')
+    const target = childrenAt(tree, to)!
+    if (target.some((one) => one.id === id)) return refused('declined', `${to.length ? to.join('/') : 'The top level'} already holds a space ${id}.`)
+    const node = nodeAt(tree, path) as HeldNode
+    if (to.length + depthOf(node) > LIMITS.SPACE_DEPTH) return refused('declined', `Spaces nest at most ${LIMITS.SPACE_DEPTH} deep.`)
+    if (after !== undefined && after !== null && !target.some((one) => one.id === after)) return refused('no-such-space', `There is no space ${after} there to put it after.`)
+
+    const before = keysUnder(view, path)
+    const held = heldAt(tree, path)!
+    const stamp = stampFor(id, held, to.length ? heldAt(tree, to) : null, ownsHeld(tree, path) !== null)
+    if (stamp && !backupBeforeMoves(root)) return refused('declined', 'The copy of the spaces kept before the first such move could not be made, so nothing was moved.')
+    const previous = (() => {
+      try {
+        return readFileSync(hostPath(root, SPACES_FILE)!, 'utf8')
+      } catch {
+        return null
+      }
+    })()
+    const source = childrenAt(tree, from)!
+    const without = setChildren(tree, from, source.filter((one) => one !== node))
+    if (stamp) node.held = stamp
+    else delete node.held
+    const next = placed(childrenAt(without, to)!, node, after)!
+    const failed = write(setChildren(without, to, next))
+    if (failed) return refused('declined', failed)
+
+    /* Read back: the moved space and every space under it hold what they held, and are shown. */
+    const back = spaceTree(root)
+    const after_ = keysUnder(back, [...to, id])
+    const same = before.size === after_.size && [...before].every(([key, value]) => after_.get(key) === value)
+    if (!same) {
+      try {
+        if (previous === null) unlinkSync(hostPath(root, SPACES_FILE)!)
+        else writeText(root, previous)
+      } catch {
+        /* What was there could not be put back; the copy in MOVES_BACKUP has it. */
+      }
+      return refused('declined', `${id} could not be moved there without a space losing what is filed under it, so it was left where it was.`)
+    }
+    const done: SpaceEdited = { outcome: 'changed', why: '', path: [...to, id], tree: back, moved: { from: [...path], to: [...to, id] } }
+    return told(root, done, { moved: { from: path, to: [...to, id] } })
+  }
+
+  if (after === id) return { outcome: 'unchanged', why: '', path, tree: view }
+  const list = childrenAt(tree, from)!
+  const node = list.find((one) => one.id === id)!
+  const next = placed(list.filter((one) => one !== node), node, after)
+  if (!next) return refused('no-such-space', `There is no space ${after} beside it to put it after.`)
+  if (next.every((one, index) => one === list[index])) return { outcome: 'unchanged', why: '', path, tree: view }
+  /* An epic's own listed part keeps its file's order too, for whatever reads the file. */
+  const owner = from.length ? ownsHeld(tree, from) : null
+  if (owner && owner.part === undefined && !node.held && listedParts(root, owner.epic).includes(id)) {
+    const at = next.indexOf(node)
+    const done = editParts(root, owner.epic, { move: { id, after: listedAfter(root, owner.epic, next, at === 0 ? null : next[at - 1]!.id, id) ?? null } })
+    if (done.result.outcome !== 'changed' && done.result.outcome !== 'unchanged') return refused('declined', done.result.why || 'The space was not moved.')
+  }
+  return save(setChildren(tree, from, next), path)
 }
 
 /** An edit that was written, said to what keeps something of a space by its path. */

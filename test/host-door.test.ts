@@ -341,6 +341,7 @@ describe('the host’s server, running', () => {
         'read_orchestration',
         'read_tracker',
         'reload_container',
+        'reorganization_complete',
         'select_modules',
         'send_message',
         'set_my_place',

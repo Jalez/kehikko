@@ -88,10 +88,23 @@ describe('Kehikot’s own skills', () => {
     expect(ran.status.modules[0]!.skills).toEqual([
       { name: 'kehikot-module', state: 'installed' },
       { name: 'kehikko-jump', state: 'installed' },
+      { name: 'kehikko-reorganize-spaces', state: 'installed' },
     ])
     expect(readFileSync(join(root, 'kehikot-module', 'SKILL.md'), 'utf8')).toBe(text('kehikot-module'))
     expect(readFileSync(join(root, 'kehikko-jump', 'SKILL.md'), 'utf8')).toBe(text('kehikko-jump'))
-    expect(told).toEqual(['Installed the /kehikot-module skill for your agent', 'Installed the /kehikko-jump skill for your agent'])
+    expect(readFileSync(join(root, 'kehikko-reorganize-spaces', 'SKILL.md'), 'utf8')).toBe(text('kehikko-reorganize-spaces'))
+    expect(told).toEqual(['Installed the /kehikot-module skill for your agent', 'Installed the /kehikko-jump skill for your agent', 'Installed the /kehikko-reorganize-spaces skill for your agent'])
+  })
+
+  test('/kehikko-reorganize-spaces: read the tree, ask before big changes, edit_space at any depth, remove only when asked, finish with reorganization_complete; pre-approves only reads', () => {
+    const skill = text('kehikko-reorganize-spaces')
+    const front = skill.split('---')[1]!
+    expect(/^name: kehikko-reorganize-spaces$/m.test(front)).toBe(true)
+    const allowed = /allowed-tools: (.*)/.exec(front)![1]!.split(/,\s*/)
+    /* Every edit is the person's to allow: only reading is pre-approved. */
+    expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__read_canvas', 'mcp__kehikko__read_map'])
+    const body = skill.split('---').slice(2).join('---')
+    for (const said of ['`read_canvas`', '`my_place`', '`edit_space`', '`[]` is the top level', 'Never remove unless the person asked', 'Ask before a big change', '## Names and shape', '1–2 words', 'about 3–9', 'Move rather than recreate', 'short indented list', '`reorganization_complete`', 'when your turn ends']) expect(body).toContain(said)
   })
 
   test('/kehikko-jump names the jump tool, pre-approves it and the read tools only, and says when to jump', () => {

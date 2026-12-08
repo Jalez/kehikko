@@ -3,7 +3,7 @@ import { arrangeModules } from './tools/arrangeModules.ts'
 import { closeMyItems, proposeClearing } from './tools/clearing.ts'
 import { createKehikko } from './tools/createKehikko.ts'
 import { linkSpacesTool, readMapTool } from './tools/map.ts'
-import { createEpicTool, editSpace, setParts } from './tools/editSpace.ts'
+import { createEpicTool, editSpace, reorganizationComplete, setParts } from './tools/editSpace.ts'
 import { foldModules } from './tools/foldModules.ts'
 import { jump, offerJump } from './tools/jump.ts'
 import { kehikkoSkills } from './tools/kehikkoSkills.ts'
@@ -54,6 +54,7 @@ const REGISTERED: readonly Tool[] = [
   placeModules,
   createKehikko,
   editSpace,
+  reorganizationComplete,
   /* The Spaces Map (protocol 2.121.0): read it, and link two spaces. `tools/map.ts`. */
   readMapTool,
   linkSpacesTool,

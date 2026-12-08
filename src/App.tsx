@@ -927,6 +927,8 @@ export function App() {
    */
   const aboutRef = useRef(about)
   aboutRef.current = about
+  const spaceTreeRef = useRef(spaceTree)
+  spaceTreeRef.current = spaceTree
   const changeSubject = useCallback(
     (edit: SubjectEdit) => {
       const id = projectId
@@ -934,8 +936,8 @@ export function App() {
       /* A different epic — or "All epics" — redraws every module: switched
          like a kehikko, with the pages being left fading out as they were
          (`useCalmSwitch`). A pick of parts is not a switch. */
-      if (movesEpic(aboutRef.current, edit)) leavingRef.current(true)
-      setSubjects((was) => withEdit(was, id, edit))
+      if (movesEpic(aboutRef.current, edit, spaceTreeRef.current)) leavingRef.current(true)
+      setSubjects((was) => withEdit(was, id, edit, spaceTreeRef.current))
       editSubject(id, edit).catch((error: unknown) =>
         setTrouble(
           `What this project is about could not be saved: ${(error as Error).message}. What is on screen is unchanged; it is what is stored that is behind.`,
