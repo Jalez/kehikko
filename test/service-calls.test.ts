@@ -867,6 +867,7 @@ describe('what is kept', () => {
       'maker',
       'module',
       'outcome',
+      'parent',
       'place',
       'prepare',
       'project',

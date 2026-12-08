@@ -18,8 +18,9 @@ import type { ClearingDesk } from '../inbox/clearing.ts'
 import type { WhichKehikko } from '../page/open.ts'
 import type { Pinned, VersionListing } from '../modules/pins.ts'
 import type { Project } from '../projects/projects.ts'
+import type { ParentMark } from '../../src/shared/map.ts'
 import type { ArrangeNote, FoldNote, FrameOrder } from '../page/wake.ts'
-import type { OrchestratorCaller } from '../../src/shared/orchestrator.ts'
+import type { ParentCaller } from '../../src/shared/orchestrator.ts'
 
 /**
  * What the host's own door is handed, and what a tool answers.
@@ -35,23 +36,22 @@ export interface Answer {
 }
 
 /**
- * The project orchestrator as the door sees it (protocol 2.122.0, `Orchestration` in
- * `server/agents/orchestrator/orchestration.ts`): who a call is to it, its four tools, and what is logged after a call
- * of its.
+ * Parent spaces as the door sees them (protocol 2.128.0, `Orchestration` in
+ * `server/agents/orchestrator/orchestration.ts`): where a call stands, a parent's three tools, what is logged after a
+ * call of a parent's, and a space's family for `my_place`.
  */
 export interface OrchestrationDoor {
-  who(here: Here | null | undefined): OrchestratorCaller
-  startInSpace(here: Here | null | undefined, caller: OrchestratorCaller, args: Record<string, unknown>): Promise<Answer>
-  setSpaceOrchestration(here: Here | null | undefined, caller: OrchestratorCaller, args: Record<string, unknown>): Answer
-  watch(here: Here | null | undefined, caller: OrchestratorCaller, args: Record<string, unknown>): Answer
-  readOrchestration(here: Here | null | undefined, caller: OrchestratorCaller): Promise<Answer>
-  afterCall(here: Here | null | undefined, caller: OrchestratorCaller, name: string, args: Record<string, unknown>, answer: Answer): void
-  /** An acting call of the orchestrator's answered: its watcher's heartbeat does not back off (host slice H2). */
-  acted?(project: number): void
-  /** `propose_orchestration` (host E): anyone's proposal of a space's own orchestrating, for the person's press. */
-  proposeOrchestration?(here: Here | null | undefined, args: Record<string, unknown>): Answer
-  /** The spaces of a project whose own orchestrating is on, by key, and who turned each on (host E): read_map says it. */
-  orchestratingOf?(project: number): ReadonlyMap<string, 'person' | 'orchestrator'>
+  who(here: Here | null | undefined): ParentCaller
+  startInSpace(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Promise<Answer>
+  watch(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Answer
+  readOrchestration(here: Here | null | undefined, caller: ParentCaller): Promise<Answer>
+  afterCall(here: Here | null | undefined, caller: ParentCaller, name: string, args: Record<string, unknown>, answer: Answer): void
+  /** An acting call of a parent's answered: its watcher's heartbeat does not back off. */
+  acted?(parent: number): void
+  /** The family paragraph of `my_place`: its parent space and its conversation, its sub-spaces, and its powers over them. */
+  familyWords?(here: Here): string[]
+  /** The parent spaces of a project by Map key, and whether each runs its sub-spaces: `read_map` says so. */
+  marks?(project: Project): ReadonlyMap<string, ParentMark>
 }
 
 /**

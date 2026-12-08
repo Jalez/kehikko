@@ -40,9 +40,8 @@ import { isGitReason } from '@/host/gitSaid.ts'
 import { BASE_BRANCH_SAID, type BaseBranch, type Project } from '@/shared/projects.ts'
 import { fetchBaseBranch, setBaseBranch } from '@/host/projectsClient.ts'
 import { fetchMapSetting, postMapSetting } from '@/host/mapClient.ts'
-import { ORCHESTRATOR_DOOR, type OrchestratorDoor, type OrchestratorDone } from '@/host/orchestratorClient.ts'
-import { ORCHESTRATING_WORDS, ORCHESTRATOR_WORDS, orchestratorCountFromInput, type OrchestratorChange, type OrchestratorView } from '@/shared/orchestrator.ts'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select.tsx'
+import { PARENTS_DOOR, type ParentsDoor, type ParentsDone } from '@/host/parentsClient.ts'
+import { PARENT_WORDS, parentCountFromInput, type ParentChange, type ParentsView } from '@/shared/orchestrator.ts'
 import { notAnswering } from '@/host/reachable.ts'
 import { BUILD_A_MODULE_GUIDE, OWN_SKILLS_MODULE } from '@/shared/skills.ts'
 import { SkillsDialog } from './Skills.tsx'
@@ -1234,20 +1233,21 @@ function ProjectMap({ project, door = MAP_SETTING_DOOR }: { project: SettingsPro
         </div>
       </Rows>
       {trouble ? <Trouble>{trouble}</Trouble> : null}
-      {/* The project orchestrator needs Map and flows (protocol 2.122.0): under it, and only with it on. */}
-      <ProjectOrchestrator project={project} mapOn={on === true} />
+      {/* Spaces that run their sub-spaces need Map and flows (protocol 2.128.0): under it, and only with it on. */}
+      <ProjectParents project={project} mapOn={on === true} />
     </>
   )
 }
 
 /**
- * Project › Map and flows › Project orchestrator (protocol 2.122.0): which space runs this project, its limits, how
- * deep what it started may start, and whether it may answer questions meant for the person. Machine-level
- * (`frame.sqlite`), never in the project's folder. Shown only with Map and flows on, which it needs. Every change is a
- * page-only route; no agent reaches any of it.
+ * Project › Map and flows › Spaces that run their sub-spaces (protocol 2.128.0): the person's limits for what spaces
+ * start in their sub-spaces, how deep that may start, whether a space's conversation may answer questions its
+ * sub-spaces meant for them, and the project's own switch (the root space). A space's own switch is on the Map, with
+ * the space. Machine-level (`frame.sqlite`), never in the project's folder. Shown only with Map and flows on, which it
+ * needs. Every change is a page-only route; no agent reaches any of it.
  */
-export function ProjectOrchestrator({ project, mapOn, door = ORCHESTRATOR_DOOR }: { project: SettingsProject; mapOn: boolean; door?: OrchestratorDoor }) {
-  const [view, setView] = useState<OrchestratorView | null>(null)
+export function ProjectParents({ project, mapOn, door = PARENTS_DOOR }: { project: SettingsProject; mapOn: boolean; door?: ParentsDoor }) {
+  const [view, setView] = useState<ParentsView | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const pickId = useId()
   useEffect(() => {
@@ -1261,116 +1261,66 @@ export function ProjectOrchestrator({ project, mapOn, door = ORCHESTRATOR_DOOR }
     }
   }, [project.id, project.home, project.missing, mapOn, door])
   if (project.home || project.missing) return null
-  const done = (got: OrchestratorDone) => (got.ok ? setView(got.view) : setTrouble(got.why))
-  const save = (change: OrchestratorChange) => {
+  const done = (got: ParentsDone) => (got.ok ? setView(got.view) : setTrouble(got.why))
+  const save = (change: ParentChange) => {
     setTrouble(null)
     void door.save(project.id, change).then(done)
   }
-  const W = ORCHESTRATOR_WORDS
+  const W = PARENT_WORDS
   const counts = (['atWork', 'startsAnHour', 'depth'] as const).map((which) => ({ which, bounds: ORCHESTRATOR_SETTINGS[which], words: W[which] }))
+  const root = view?.parents.find((one) => one.ids.length === 0) ?? null
   return (
-    <div data-orchestrator-settings className="space-y-3">
-      <Heading id="project-orchestrator" lead={W.lead}>
+    <div data-parents-settings className="space-y-3">
+      <Heading id="project-parents" lead={W.lead}>
         {W.heading}
       </Heading>
       {!mapOn ? (
-        <p className="text-muted-foreground text-xs" data-orchestrator-needs-map>
+        <p className="text-muted-foreground text-xs" data-parents-needs-map>
           {W.needsMap}
         </p>
       ) : view ? (
         <>
           <Rows>
-            <div className="flex min-w-0 items-start justify-between gap-4 py-3.5">
-              <Label htmlFor={pickId} className="text-sm leading-snug">
-                {W.space}
-              </Label>
-              <div className="w-56 shrink-0">
-                <NativeSelect
-                  id={pickId}
-                  data-orchestrator-space
-                  value={view.space ? view.space.ids.join('/') : ''}
-                  onChange={(event) => save({ space: event.target.value ? event.target.value.split('/') : null })}
-                >
-                  <NativeSelectOption value="">{W.none}</NativeSelectOption>
-                  {view.spaces.map((one) => (
-                    <NativeSelectOption key={one.ids.join('/')} value={one.ids.join('/')}>
-                      {one.names.join(' › ')}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+            {root ? (
+              <div data-parents-root>
+                <SettingRow
+                  label={`${project.name}: ${W.switchOn.toLowerCase()}`}
+                  description={root.off ? W.switchOff(project.name) : root.live[0] ? `${root.live[0].name} ${root.live[0].session}` : W.noLive}
+                  checked={!root.off}
+                  onChange={(next) => {
+                    setTrouble(null)
+                    void door.switch(project.id, [], !next).then(done)
+                  }}
+                />
               </div>
-            </div>
-            {view.space ? (
-              <div className="space-y-2 py-3.5 text-xs" data-orchestrator-binding>
-                <p className="text-muted-foreground">{view.bound ? W.bound(view.bound.name, view.bound.session) : view.starting ? W.starting : W.bindNone}</p>
-                <div className="flex gap-2">
-                  <Button size="sm" variant="outline" className="h-7 text-xs" data-orchestrator-bind="newest" onClick={() => void door.bind(project.id, 'newest').then(done)}>
-                    {W.bindAgain}
-                  </Button>
-                  {!view.bound && !view.starting ? (
-                    <Button size="sm" variant="outline" className="h-7 text-xs" data-orchestrator-bind="start" onClick={() => void door.bind(project.id, 'start').then(done)}>
-                      {W.startOne}
-                    </Button>
-                  ) : null}
+            ) : null}
+            {counts.map(({ which, bounds, words }) => (
+              <div key={which} className="flex min-w-0 items-start justify-between gap-4 py-3.5">
+                <div className="min-w-0 space-y-1">
+                  <Label htmlFor={`${pickId}-${which}`} className="text-sm leading-snug">
+                    {words.label}
+                  </Label>
+                  <p className="text-muted-foreground text-xs leading-relaxed">{words.about(bounds.min, bounds.max, bounds.default)}</p>
                 </div>
+                <WholeNumber
+                  id={`${pickId}-${which}`}
+                  data-parents-count={which}
+                  value={view.settings[which]}
+                  bounds={bounds}
+                  read={(text) => parentCountFromInput(which, text)}
+                  onChange={(next) => save({ [which]: next })}
+                />
               </div>
-            ) : null}
-            {view.space
-              ? counts.map(({ which, bounds, words }) => (
-                  <div key={which} className="flex min-w-0 items-start justify-between gap-4 py-3.5">
-                    <div className="min-w-0 space-y-1">
-                      <Label htmlFor={`${pickId}-${which}`} className="text-sm leading-snug">
-                        {words.label}
-                      </Label>
-                      <p className="text-muted-foreground text-xs leading-relaxed">{words.about(bounds.min, bounds.max, bounds.default)}</p>
-                    </div>
-                    <WholeNumber
-                      id={`${pickId}-${which}`}
-                      data-orchestrator-count={which}
-                      value={view.settings[which]}
-                      bounds={bounds}
-                      read={(text) => orchestratorCountFromInput(which, text)}
-                      onChange={(next) => save({ [which]: next })}
-                    />
-                  </div>
-                ))
-              : null}
-            {view.space ? (
-              <div data-orchestrator-answers>
-                <SettingRow label={W.answers} description={W.answersAbout} checked={view.settings.answersForMe} onChange={(next) => save({ answersForMe: next })} />
-              </div>
-            ) : null}
+            ))}
+            <div data-parents-answers>
+              <SettingRow label={W.answers} description={W.answersAbout} checked={view.settings.answersForMe} onChange={(next) => save({ answersForMe: next })} />
+            </div>
           </Rows>
-          <p className="text-muted-foreground text-xs leading-relaxed" data-orchestrator-never>
+          <p className="text-muted-foreground text-xs leading-relaxed">{W.twice}</p>
+          <p className="text-muted-foreground text-xs leading-relaxed" data-parents-never>
             {W.never}
           </p>
           {view.never ? <p className="text-muted-foreground text-xs">{W.conversationsNever}</p> : null}
-          {/* A space's own orchestrating (host E): the person's switch per top-level space, with or without an orchestrator. */}
-          <div data-orchestrating-settings className="space-y-2">
-            <Heading id="spaces-orchestrating" lead={ORCHESTRATING_WORDS.lead}>
-              {ORCHESTRATING_WORDS.heading}
-            </Heading>
-            <Rows>
-              {view.spaces
-                .filter((one) => one.ids.length === 1)
-                .map((one) => {
-                  const on = view.orchestrating.find((o) => o.ids.join('/') === one.ids.join('/'))
-                  return (
-                    <div key={one.ids.join('/')} data-orchestrating-space={one.ids.join('/')}>
-                      <SettingRow
-                        label={one.names.join(' › ')}
-                        description={on?.by === 'orchestrator' ? ORCHESTRATING_WORDS.byOrchestrator : ''}
-                        checked={Boolean(on)}
-                        onChange={(next) => {
-                          setTrouble(null)
-                          void door.orchestrating(project.id, one.ids, next).then(done)
-                        }}
-                      />
-                    </div>
-                  )
-                })}
-            </Rows>
-          </div>
         </>
       ) : null}
       {trouble ? <Trouble>{trouble}</Trouble> : null}

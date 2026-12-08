@@ -4,8 +4,9 @@ import { SHARES_MEANS, SPACE_STATE_WORDS, STATE_ICONS, type SpaceState } from 'k
 
 import { Button } from '@/components/ui/button.tsx'
 import { fetchMap, onMapChanged, pressLink, type LinkAct } from '@/host/mapClient.ts'
+import { switchParent as switchParentSpace } from '@/host/parentsClient.ts'
 import type { AgentView } from '@/host/sessionPanel.ts'
-import { BOX, dimmedUnder, eachNode, foldFinishedNodes, foldedSaid, layoutSpace, NO_FILTERS, shownUnder, orchestratingSaid, STACKED_SAID, watchedSaid, type MapEdge, type MapFilters, type MapNode, type MapRead } from '@/shared/map.ts'
+import { BOX, dimmedUnder, eachNode, foldFinishedNodes, foldedSaid, layoutSpace, NO_FILTERS, shownUnder, parentSaid, STACKED_SAID, watchedSaid, type MapEdge, type MapFilters, type MapNode, type MapRead } from '@/shared/map.ts'
 import { SessionPanel, type MapPanelInputs } from './SessionPanel.tsx'
 import { StepPage } from './StepPage.tsx'
 import type { fetchStepPage } from '@/host/stepRecord.ts'
@@ -36,7 +37,7 @@ const TONE: Record<SpaceState, string> = {
   done: 'text-green-700 dark:text-green-400',
 }
 
-/** The project orchestrator's eye on a node with open watches (host slice H2): the icon, its words the tooltip and spoken name. */
+/** A parent space's eye on a node with open watches: the icon, its words the tooltip and spoken name. */
 function WatchedEye({ n }: { n: number | undefined }) {
   if (!n) return null
   const said = watchedSaid(n)
@@ -47,14 +48,39 @@ function WatchedEye({ n }: { n: number | undefined }) {
   )
 }
 
-/** A space whose own orchestrating is on (host E): the icon, its words the tooltip and spoken name. Switched in Settings › Project. */
-function OrchestratingMark({ by }: { by: MapNode['orchestrating'] }) {
-  if (!by) return null
-  const said = orchestratingSaid(by)
+/**
+ * A parent space's switch, with the space (protocol 2.128.0): whether its conversation runs its sub-spaces, its words
+ * the tooltip and spoken name; pressed, the person switches it. In a box it is drawn only when not running them.
+ */
+function ParentSwitch({ node, onSwitch, quiet = false }: { node: MapNode; onSwitch: ((node: MapNode, off: boolean) => void) | null; quiet?: boolean }) {
+  if (!node.parent || (quiet && node.parent === 'on')) return null
+  const said = parentSaid(node.parent, node.name)
+  const icon = <Workflow aria-hidden className={`size-3 ${node.parent === 'on' ? '' : 'opacity-50'}`} />
+  if (!onSwitch) {
+    return (
+      <span role="img" aria-label={said.title} title={said.title} data-map-parent={node.parent} className="text-muted-foreground inline-flex shrink-0">
+        {icon}
+      </span>
+    )
+  }
   return (
-    <span role="img" aria-label={said} title={said} data-map-orchestrating={by} className="text-muted-foreground inline-flex shrink-0">
-      <Workflow aria-hidden className="size-3" />
-    </span>
+    <button
+      type="button"
+      title={said.title}
+      aria-label={`${said.label}. ${said.title}`}
+      aria-pressed={node.parent === 'on'}
+      data-map-parent={node.parent}
+      data-map-parent-switch={node.key}
+      className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-0.5 rounded px-0.5 text-[10px]"
+      onClick={(event) => {
+        event.stopPropagation()
+        onSwitch(node, node.parent === 'on')
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      {icon}
+      {quiet ? null : <span className="max-[640px]:sr-only">{said.label}</span>}
+    </button>
   )
 }
 
@@ -84,6 +110,8 @@ export interface SpacesMapProps {
   focus?: { path: readonly string[]; thread: string | null } | null
   /** Reads a step's own page; injectable for a test. */
   stepRead?: typeof fetchStepPage
+  /** The person's switch of a parent space's running of its sub-spaces; injectable for a test. */
+  switchParent?: typeof switchParentSpace
 }
 
 /** The node open in the side panel. */
@@ -96,7 +124,7 @@ interface Picked {
   ghost?: boolean
 }
 
-export function SpacesMap({ project, only, onClose, read = fetchMap, press = pressLink, panel = null, focus = null, stepRead }: SpacesMapProps) {
+export function SpacesMap({ project, only, onClose, read = fetchMap, press = pressLink, panel = null, focus = null, stepRead, switchParent = switchParentSpace }: SpacesMapProps) {
   const tops = useMemo(() => [...new Set((only ?? []).map((path) => path[0]).filter((id): id is string => typeof id === 'string'))], [only])
   const [scoped, setScoped] = useState(tops.length > 0)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(tops))
@@ -159,35 +187,9 @@ export function SpacesMap({ project, only, onClose, read = fetchMap, press = pre
           <h2 id="spaces-map-title" className="mr-2 min-w-0 truncate text-sm font-medium">
             {title}
           </h2>
-          {scoped ? (
-            <Button variant="outline" size="sm" className="h-6 text-xs" data-map-show-all onClick={() => setScoped(false)}>
-              Show all spaces
-            </Button>
-          ) : shown.length > 0 ? (
-            <Button variant="outline" size="sm" className="h-6 text-xs" data-map-unfold-all onClick={() => setUnfolded(allOpen ? new Set() : new Set(shown.map((node) => node.path[0]!)))}>
-              {allOpen ? 'Fold all' : 'Unfold all'}
-            </Button>
-          ) : null}
+          <ScopeButton scoped={scoped} any={shown.length > 0} allOpen={allOpen} onShowAll={() => setScoped(false)} onUnfold={() => setUnfolded(allOpen ? new Set() : new Set(shown.map((node) => node.path[0]!)))} />
           <span className="flex-1" />
-          {(
-            [
-              ['needsMe', 'Needs me'],
-              ['blocked', 'Blocked'],
-              ['hideDone', 'Hide done'],
-            ] as const
-          ).map(([key, label]) => (
-            <Button
-              key={key}
-              variant={filters[key] ? 'default' : 'outline'}
-              size="sm"
-              className="h-6 text-xs"
-              aria-pressed={filters[key]}
-              data-map-filter={key}
-              onClick={() => setFilters((was) => ({ ...was, [key]: !was[key] }))}
-            >
-              {label}
-            </Button>
-          ))}
+          <FilterButtons filters={filters} onFilters={setFilters} />
           <Button ref={closeRef} variant="ghost" size="sm" className="h-6 text-xs" data-map-close onClick={onClose}>
             <X aria-hidden className="size-3" /> Close (Esc)
           </Button>
@@ -221,6 +223,11 @@ export function SpacesMap({ project, only, onClose, read = fetchMap, press = pre
                     if (!done.ok) setTrouble(done.why)
                     else void load()
                   }}
+                  onSwitch={async (one, off) => {
+                    const done = await switchParent(project.id, one.path, off)
+                    if (!done.ok) setTrouble(done.why)
+                    else void load()
+                  }}
                 />
               ))}
               <FinishedLine nodes={folded.finished} open={finishedOpen} onOpen={setFinishedOpen} />
@@ -234,6 +241,49 @@ export function SpacesMap({ project, only, onClose, read = fetchMap, press = pre
         </div>
       </section>
     </div>
+  )
+}
+
+/** Show all spaces while scoped to the ones picked; otherwise fold or unfold every top-level space. */
+function ScopeButton({ scoped, any, allOpen, onShowAll, onUnfold }: { scoped: boolean; any: boolean; allOpen: boolean; onShowAll(): void; onUnfold(): void }) {
+  if (scoped)
+    return (
+      <Button variant="outline" size="sm" className="h-6 text-xs" data-map-show-all onClick={onShowAll}>
+        Show all spaces
+      </Button>
+    )
+  if (!any) return null
+  return (
+    <Button variant="outline" size="sm" className="h-6 text-xs" data-map-unfold-all onClick={onUnfold}>
+      {allOpen ? 'Fold all' : 'Unfold all'}
+    </Button>
+  )
+}
+
+/** The map's three filters, each a pressed or unpressed button. */
+function FilterButtons({ filters, onFilters }: { filters: MapFilters; onFilters(change: (was: MapFilters) => MapFilters): void }) {
+  return (
+    <>
+      {(
+        [
+          ['needsMe', 'Needs me'],
+          ['blocked', 'Blocked'],
+          ['hideDone', 'Hide done'],
+        ] as const
+      ).map(([key, label]) => (
+        <Button
+          key={key}
+          variant={filters[key] ? 'default' : 'outline'}
+          size="sm"
+          className="h-6 text-xs"
+          aria-pressed={filters[key]}
+          data-map-filter={key}
+          onClick={() => onFilters((was) => ({ ...was, [key]: !was[key] }))}
+        >
+          {label}
+        </Button>
+      ))}
+    </>
   )
 }
 
@@ -302,6 +352,7 @@ function TopSpace({
   picked,
   onPick,
   onPress,
+  onSwitch = null,
 }: {
   node: MapNode
   open: boolean
@@ -312,6 +363,7 @@ function TopSpace({
   picked: string | null
   onPick: ((node: MapNode) => void) | null
   onPress(key: string, act: LinkAct): void
+  onSwitch?: ((node: MapNode, off: boolean) => void) | null
 }) {
   const folded = foldedSaid(node)
   const state = node.children.length ? folded.state : node.state
@@ -332,7 +384,7 @@ function TopSpace({
         </button>
         <StateBadge state={state} />
         <h3 className="text-sm font-medium">{node.name}</h3>
-        <OrchestratingMark by={node.orchestrating} />
+        <ParentSwitch node={node} onSwitch={onSwitch} />
         <WatchedEye n={node.watched} />
         <span className="text-muted-foreground text-xs" data-map-counts>
           {folded.line}
@@ -352,7 +404,7 @@ function TopSpace({
       </div>
       {open ? (
         <div className="overflow-x-auto border-t">
-          <Drawn nodes={node.children.filter((child) => shownUnder(filters, child))} edges={own} filters={filters} picked={picked} onPick={onPick} onPress={onPress} />
+          <Drawn nodes={node.children.filter((child) => shownUnder(filters, child))} edges={own} filters={filters} picked={picked} onPick={onPick} onPress={onPress} onSwitch={onSwitch} />
           {node.children.length === 0 ? <p className="text-muted-foreground px-2 py-2 text-xs">No sub-spaces and no plan steps.</p> : null}
           {/* The same edges in words, for a screen reader: the lines above are what the eye reads. */}
           {own.length ? (
@@ -387,11 +439,13 @@ function Drawn({
   picked,
   onPick,
   onPress,
+  onSwitch = null,
 }: {
   nodes: readonly MapNode[]
   edges: readonly MapEdge[]
   filters: MapFilters
   picked: string | null
+  onSwitch?: ((node: MapNode, off: boolean) => void) | null
   onPick: ((node: MapNode) => void) | null
   onPress(key: string, act: LinkAct): void
 }) {
@@ -419,7 +473,7 @@ function Drawn({
       </svg>
       {nodes.map((child) => {
         const at = layout.boxes.get(child.key)!
-        return <SpaceBox key={child.key} node={child} dim={dimmedUnder(filters, child)} filters={filters} at={at} picked={picked === child.key} onPick={onPick} />
+        return <SpaceBox key={child.key} node={child} dim={dimmedUnder(filters, child)} filters={filters} at={at} picked={picked === child.key} onPick={onPick} onSwitch={onSwitch} />
       })}
       {layout.lines.map(({ edge, mid }) => {
         const agent = edge.source === 'link' && Boolean(edge.by)
@@ -464,6 +518,7 @@ function SpaceBox({
   at,
   picked = false,
   onPick = null,
+  onSwitch = null,
 }: {
   node: MapNode
   dim: boolean
@@ -471,6 +526,7 @@ function SpaceBox({
   at: { x: number; y: number }
   picked?: boolean
   onPick?: ((node: MapNode) => void) | null
+  onSwitch?: ((node: MapNode, off: boolean) => void) | null
 }) {
   /* A space's box opens its sessions in the side panel: pressed, or Enter or Space on it. A ghost has no sessions. */
   const pickable = onPick && (!node.ghost || Boolean(node.step))
@@ -499,7 +555,7 @@ function SpaceBox({
     >
       <div className="flex items-center gap-1.5">
         <span className="min-w-0 flex-1 truncate text-xs font-medium">{node.name}</span>
-        <OrchestratingMark by={node.orchestrating} />
+        <ParentSwitch node={node} onSwitch={onSwitch} quiet />
         <WatchedEye n={node.watched} />
         <StateBadge state={node.state} />
       </div>

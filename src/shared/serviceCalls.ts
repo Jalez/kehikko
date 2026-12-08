@@ -125,7 +125,7 @@ export interface StartState {
   making?: boolean
   /** A start for a step, once that was made: where it works, in words (`worksSaid`). */
   works?: string
-  /** A run of the project orchestrator's tree the person stopped (protocol 2.122.0): held, and said so. */
+  /** A run a parent space started that the person stopped (protocol 2.128.0): held, and said so. */
   stopped?: boolean
   /** What its module said to that Stop, in words (host slice H3): it stopped it, or why it could not and that Kehikot holds it apart. */
   stopSaid?: string
@@ -231,14 +231,14 @@ export const START_SAYS = {
   noModule: 'This host has no module registered under that id.',
 } as const
 
-/** What a start of the project orchestrator's tree is told (protocol 2.122.0): its own limits, its depth, its Stop. */
+/** What a start a parent space made is told (protocol 2.128.0): the person's limits for parents, its depth, its Stop. */
 export const ORCHESTRATOR_START_SAYS = {
   running: (most: number) =>
-    `Nothing was started: ${most === 1 ? 'a run' : `${most} runs`} the orchestrator started (or what those started) ${most === 1 ? 'is' : 'are'} at work, and the person said at most ${most} at once (Settings › Project › Project orchestrator).`,
+    `Nothing was started: ${most === 1 ? 'a run' : `${most} runs`} that spaces started in their sub-spaces here ${most === 1 ? 'is' : 'are'} at work, and the person said at most ${most} at once (Settings › Project › Spaces that run their sub-spaces).`,
   hour: (most: number) =>
-    `Nothing was started: the orchestrator and what it started have started ${most === 1 ? 'a run' : `${most} runs`} within the hour, and the person said at most ${most} an hour (Settings › Project › Project orchestrator).`,
-  depth: (most: number) => `Nothing was started: the person lets the orchestrator’s tree start at most ${most} deep (Settings › Project › Project orchestrator). Ask the orchestrator with send_message.`,
-  stopped: 'Nothing was started: the person stopped the project orchestrator, and nothing it started may start or act until they resume it.',
+    `Nothing was started: spaces here have started ${most === 1 ? 'a run' : `${most} runs`} in their sub-spaces within the hour, and the person said at most ${most} an hour (Settings › Project › Spaces that run their sub-spaces).`,
+  depth: (most: number) => `Nothing was started: the person lets what a space started start at most ${most} deep (Settings › Project › Spaces that run their sub-spaces). Ask your parent space’s conversation with send_message.`,
+  stopped: 'Nothing was started: the person stopped this space’s running of its sub-spaces, and nothing it started may start or act until they resume it.',
 } as const
 
 /**
@@ -282,7 +282,7 @@ export function startLabel(state: Pick<StartState, 'agent' | 'title' | 'phase' |
   const agent = clip(state.agent.name, 40)
   const [before, after] =
     state.stopped
-      ? ['Stopped with the orchestrator: “', `” with ${agent}`]
+      ? ['Stopped with its space: “', `” with ${agent}`]
       : state.phase === 'failed'
       ? [`${agent} couldn’t start “`, '”']
       : state.phase === 'unknown'
@@ -294,12 +294,6 @@ export function startLabel(state: Pick<StartState, 'agent' | 'title' | 'phase' |
 }
 
 /** Who asked for it: the conversation, by the module that runs it, and the module it asked through. */
-/** A start a space's own orchestrating made (host E): by Kehikot, for a step of a plan, never a conversation's ask. */
-export function sweepDetail(plan: string, why: string): string {
-  const who = `Started by Kehikot: its space starts its own steps, and ${clip(plan, 40)}’s plan says this one is ready.`
-  return clip(why ? `${who} ${why}` : who, LIMITS.ACTIVITY_DETAIL)
-}
-
 export function startDetail(asked: { by: string; session: string; through: string }, why: string): string {
   const who = `Asked for by a conversation of ${clip(asked.by, 40)} (${clip(asked.session, 12)}), through ${clip(asked.through, 40)}.`
   return clip(why ? `${who} ${why}` : who, LIMITS.ACTIVITY_DETAIL)

@@ -1,29 +1,39 @@
 import type { Database } from 'bun:sqlite'
 
-import type { OrchestratorCaller as Caller } from '../../src/shared/orchestrator.ts'
+import type { ParentCaller as Caller } from '../../src/shared/orchestrator.ts'
 import { listCanvases } from '../projects/canvases.ts'
 import type { ToolName } from './names.ts'
 import { listProjects } from '../projects/projects.ts'
 
 /**
- * What the project orchestrator, and what it started, may do at the host's door (protocol 2.122.0): ONE guard, in
- * door dispatch (`call` in `mcp.ts`), reading ONE table that classifies every tool the door has. A tool missing
- * from the table does not typecheck, and `test/orchestrator-guard.test.ts` fails on a name in `names.ts` it
- * does not find here.
+ * What a run a parent space started may do at the host's door (protocol 2.128.0, the never-list): ONE guard, in door
+ * dispatch (`call` in `mcp.ts`), reading ONE table that classifies every tool the door has. A tool missing from the
+ * table does not typecheck, and `test/orchestrator-guard.test.ts` fails on a name in `names.ts` it does not find here.
  *
- *  - `allowed`: the orchestrator calls it as any conversation does.
+ * Who it holds:
+ *  - a run of a parent's tree (`tree`), at any depth: work a parent started, which nobody typed. Held to the table.
+ *  - a parent's own conversation (`parent`): one the person talks to. Its parent powers are ADDED and nothing ordinary
+ *    is taken from it, so the table does not hold it. While the person has stopped its running of its sub-spaces, its
+ *    parent tools refuse (`Orchestration`), and its ordinary tools still answer.
+ *  - anyone else: untouched.
+ *
+ * The table:
+ *  - `allowed`: a run of a tree calls it as any conversation does.
  *  - `pinned`: allowed in its own project only: a `project` or a `kehikko` naming another project is refused.
- *  - `refused`: never, whatever the person set — the decision's "never" list, said in words.
+ *  - `refused`: never, whatever the person set — the never-list, said in words.
  *
- * `acts`: the tool changes something. While the person has stopped the orchestrator, every acting call by it or by
- * any conversation of its tree is refused, so the halt holds even where a program cannot stop; reading still answers.
+ * `acts`: the tool changes something. While the person has stopped its parent, every acting call of a run of its tree
+ * is refused, so the halt holds even where a program cannot stop; reading still answers.
+ *
+ * Whether a call of a parent's own conversation was typed by the person or woken by its sub-spaces' news cannot be
+ * told at this door (a wake is a message like any other), so the table is not applied to it on a guess.
  *
  * The rest of "never" is held elsewhere, and said here so it is read in one place:
  *  - a program's permission request: no door tool answers one, delivery never types into a question (`deliveryFor`),
  *    and a start never passes a flag that skips permissions;
- *  - its settings, its limits and the choice of it: page-only routes (`ORCHESTRATOR_ROUTES`), which no tool reaches;
+ *  - the person's limits and switches: page-only routes (`ORCHESTRATOR_ROUTES`), which no tool reaches;
  *  - the Inbox: no tool dismisses another's item;
- *  - what its program does in its own shell (a merge with `gh`, mail) is held by that program's permission prompts,
+ *  - what a program does in its own shell (a merge with `gh`, mail) is held by that program's permission prompts,
  *    which only the person answers. The host cannot see it, and the setting's text says so.
  */
 
@@ -37,7 +47,7 @@ const NEVER = {
   delete: 'deletes',
 } as const
 
-const neverSaid = (tool: string, what: string): string => `The project orchestrator never ${what}: ${tool} is refused for it, whatever the person set. Ask the person.`
+const neverSaid = (tool: string, what: string): string => `Work a space started never ${what}: ${tool} is refused for it, whatever the person set. Ask the person, or your parent space’s conversation.`
 
 export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   read_canvas: { kind: 'pinned', acts: false },
@@ -85,11 +95,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   close_my_items: { kind: 'allowed', acts: true },
   propose_clearing: { kind: 'allowed', acts: true },
   start_in_space: { kind: 'allowed', acts: true },
-  set_space_orchestration: { kind: 'allowed', acts: true },
   watch: { kind: 'allowed', acts: true },
   read_orchestration: { kind: 'allowed', acts: false },
-  /* Its own project only (the conversation's place): a proposal the person answers; it turns nothing on. */
-  propose_orchestration: { kind: 'allowed', acts: true },
 }
 
 /** Whether an argument names a project other than this one: by `project`, or by a kehikko of another project. */
@@ -110,19 +117,18 @@ function elsewhere(db: Database, project: number, args: Record<string, unknown>)
 }
 
 export const GUARD_SAYS = {
-  held: (tool: string) => `The person stopped the project orchestrator, and ${tool} changes something: nothing it or what it started asks is done until they resume it. Reading still answers.`,
-  elsewhere: (tool: string) => `The project orchestrator acts in its own project only: ${tool} named another project. Nothing was done.`,
+  held: (tool: string) => `The person stopped the space that started this work, and ${tool} changes something: nothing it started asks is done until they resume it. Reading still answers.`,
+  elsewhere: (tool: string) => `Work a space started acts in its own project only: ${tool} named another project. Nothing was done.`,
 } as const
 
 /**
- * The guard: why this call is refused for this caller, in words, or null to go on. Anyone who is neither the
- * orchestrator nor of its tree goes on untouched.
+ * The guard: why this call is refused for this caller, in words, or null to go on. Only a run of a parent's tree is
+ * held; a parent's own conversation and anyone else go on untouched.
  */
 export function orchestratorGuard(db: Database, name: ToolName, args: Record<string, unknown>, caller: Caller): string | null {
-  if (caller.role === 'none') return null
+  if (caller.role !== 'tree') return null
   const rule = ORCHESTRATOR_TOOLS[name]
-  if (caller.role === 'tree') return caller.held && rule.acts ? GUARD_SAYS.held(name) : null
-  if (!caller.on && rule.acts) return GUARD_SAYS.held(name)
+  if (caller.held && rule.acts) return GUARD_SAYS.held(name)
   if (rule.kind === 'refused') return rule.why
   if (rule.kind === 'pinned') {
     if (elsewhere(db, caller.project, args)) return GUARD_SAYS.elsewhere(name)

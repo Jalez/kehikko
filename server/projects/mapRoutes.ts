@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 import { linkKey, type StepsStatusResult } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../src/shared/inbox.ts'
+import type { ParentMark } from '../../src/shared/map.ts'
 import { mapAndFlowsOn, setMapAndFlows } from '../git/baseBranch.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { LinkMarks } from './linkMarks.ts'
@@ -43,10 +44,10 @@ export interface MapRouteDeps {
   views?(): AgentView[]
   /** Every page showing the project's Map reads it again. */
   mapChanged(project: number): void
-  /** The project orchestrator's open watches, by the space key each names: the Map's eye (host slice H2). */
+  /** Parent spaces' open watches, by the space key each names: the Map's eye. */
   watched?(project: number): ReadonlyMap<string, number>
-  /** The spaces whose own orchestrating is on (host E). */
-  orchestrating?(project: number): ReadonlyMap<string, 'person' | 'orchestrator'>
+  /** The parent spaces and whether each runs its sub-spaces: the Map's switch (protocol 2.128.0). */
+  parents?(project: number): ReadonlyMap<string, ParentMark>
 }
 
 export function mapDesk(deps: MapRouteDeps): Desk {
@@ -61,7 +62,7 @@ export function mapDesk(deps: MapRouteDeps): Desk {
       const project = projectIn(url.searchParams.get('project'))
       if (!project) return json({ error: 'There is no project with that id here.' }, 404)
       const unfold = (url.searchParams.get('unfold') ?? '').split(',').map((one) => one.trim()).filter(Boolean)
-      const map = await readMap({ db, project, entries: deps.entries(project.id), turns: deps.turns, nameOf: deps.nameOf, ...(deps.watched ? { watched: deps.watched } : {}), ...(deps.orchestrating ? { orchestrating: deps.orchestrating } : {}) }, unfold)
+      const map = await readMap({ db, project, entries: deps.entries(project.id), turns: deps.turns, nameOf: deps.nameOf, ...(deps.watched ? { watched: deps.watched } : {}), ...(deps.parents ? { parents: deps.parents } : {}) }, unfold)
       return json({ ok: true, map })
     },
 

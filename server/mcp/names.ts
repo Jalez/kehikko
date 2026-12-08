@@ -41,9 +41,7 @@ export const TOOL_NAMES = [
   'read_map',
   'link_spaces',
   'start_in_space',
-  'set_space_orchestration',
   'watch',
   'read_orchestration',
-  'propose_orchestration',
 ] as const
 export type ToolName = (typeof TOOL_NAMES)[number]
