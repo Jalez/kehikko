@@ -7,7 +7,6 @@ import { conditionOf, lifecycleOf, overflowParts } from '@/host/containerView.ts
 import type { Standing } from '@/host/coverFit.ts'
 import type { HeaderFit } from '@/host/headerFit.ts'
 import type { HeaderLayout } from '@/host/headerOffer.ts'
-import { settingsHint } from '@/shared/moduleSettings.ts'
 import { releaseShown } from '@/shared/source.ts'
 import { ActivityDot } from './Activity.tsx'
 import { BranchMark } from './Branch.tsx'
@@ -514,11 +513,7 @@ export function ContainerHeader({
             name={name}
             onOpen={onSettings!}
             mode={layout.mode}
-            hint={(button) => (
-              <Hint label={settingsHint(name)} side="bottom">
-                {button}
-              </Hint>
-            )}
+            side="bottom"
           />
         ) : null}
 

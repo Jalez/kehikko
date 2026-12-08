@@ -202,7 +202,6 @@ function Compact({
           <IconButton
             label={action.label}
             className="text-muted-foreground hover:text-foreground size-6 shrink-0"
-            title={action.label}
             data-standing-action={action.kind}
             disabled={running}
             onClick={press!}

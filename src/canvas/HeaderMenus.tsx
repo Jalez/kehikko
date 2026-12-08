@@ -66,7 +66,6 @@ import { ScopeIcon } from './Scope.tsx'
 import { RESTART_LABEL, type Restartable, type RestartState } from '@/host/restartModule.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react'
 
-import { Button } from '@/components/ui/button.tsx'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -83,7 +82,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
-import { Hint } from './Hint.tsx'
 import {
   HEADER_MENUS,
   optionSections,

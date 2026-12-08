@@ -1,6 +1,6 @@
 import { Cable, FileJson, Lock, Plus, Settings as Gear, SlidersHorizontal, X } from 'lucide-react'
 import { ModeChoice, useDevelopment } from './Development.tsx'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -562,26 +562,24 @@ function useHeaderMode(anchor: RefObject<HTMLElement | null>): MenuMode {
  * the one "⋯" (`settingsPlaceFor`). `mode` is for tests;
  * left out, the header is measured.
  */
-export function SettingsButton({ name, onOpen, mode: asked, hint }: { name: string; onOpen(): void; mode?: MenuMode; hint?: (children: ReactElement) => ReactNode }) {
+export function SettingsButton({ name, onOpen, mode: asked, side }: { name: string; onOpen(): void; mode?: MenuMode; side?: 'top' | 'bottom' | 'left' | 'right' }) {
   const anchor = useRef<HTMLSpanElement>(null)
   const measured = useHeaderMode(anchor)
   const place = settingsPlaceFor(asked ?? measured)
   return (
     <span ref={anchor} className="contents" data-settings-place={place}>
-      {place === 'button'
-        ? (hint ?? ((children: ReactElement): ReactNode => children))(
-            <IconButton
-              label={settingsHint(name)}
-              title={hint ? undefined : settingsHint(name)}
-              data-settings-button
-              className="text-muted-foreground hover:text-foreground pointer-events-auto size-6 shrink-0 cursor-default"
-              onMouseDown={(event) => event.stopPropagation()}
-              onClick={onOpen}
-            >
-              <Gear className="size-3" aria-hidden />
-            </IconButton>,
-          )
-        : null}
+      {place === 'button' ? (
+        <IconButton
+          label={settingsHint(name)}
+          side={side}
+          data-settings-button
+          className="text-muted-foreground hover:text-foreground pointer-events-auto size-6 shrink-0 cursor-default"
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={onOpen}
+        >
+          <Gear className="size-3" aria-hidden />
+        </IconButton>
+      ) : null}
     </span>
   )
 }
