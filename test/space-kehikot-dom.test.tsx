@@ -2,13 +2,13 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
 /*
- * The kehikko last looked at in each space (`shared/spaceKehikot.ts`), run as the page runs it: the
- * page's state, going places (`useProjectSwitch`), the memory kept (`useSpaceKehikot`), the person's
- * own move to a space and a switch of project as `App.tsx` and `useProjectActions` make them, and the
- * first read of a load (`useCanvases`).
+ * Each space's one kehikko (`shared/spaceKehikot.ts`), run as the page runs it: the page's state, going
+ * places (`useProjectSwitch`), the kehikko kept (`useSpaceKehikot`), the person's own move to a space and
+ * a switch of project as `App.tsx` and `useProjectActions` make them, and the first read of a load
+ * (`useCanvases`).
  *
- *   - the space picker opens the kehikko last looked at in a space, and the person's pick of a
- *     kehikko there is the memory; a space never looked at keeps the kehikko open;
+ *   - the space picker opens a space's kehikko, and the person's swap there is the space's; a space with
+ *     none of its own uses the nearest space above it that has one, and is not given a row by a look;
  *   - nothing is kept while the switch to it is not yet shown;
  *   - an agent's jump naming no kehikko opens the space's; naming one, that one; Go back restores the
  *     kehikko the person was on, not the memory;
@@ -225,7 +225,7 @@ async function mount(options: { canvases?: Canvas[]; subjects?: Subjects; openId
       later: { here: () => here, inbox: () => ({ act: () => Promise.resolve() }) as never },
     })
     Switch.useAgentArrival(hook.agentArrival, projectId, held)
-    Memory.useSpaceKehikot({ projectId, about, open, shown })
+    Memory.useSpaceKehikot({ projectId, about, open, shown, canvasesRef })
     Object.assign(page, { projectId, openId, about, trouble, hook, jumpedRef, toSpace, pickKehikko: setOpenId, onProject, setShown, setHeld })
     return null
   }
@@ -241,7 +241,7 @@ const arrive = () => act(async () => wait(260))
 const space = (ids: string[]) => ({ space: { ids, picked: [] } })
 
 describe.if(inChild)('the kehikko last looked at in each space', () => {
-  test('the space picker opens the one last looked at there; a pick of a kehikko there is the memory; a space never looked at keeps the one open', async () => {
+  test('the space picker opens the space’s kehikko; a swap there is the space’s; a space with none uses the root’s', async () => {
     const said = host()
     const { page, unmount } = await mount()
     /* No space, on Main: kept as no space's. */
@@ -250,8 +250,8 @@ describe.if(inChild)('the kehikko last looked at in each space', () => {
     expect(page.openId).toBe(1)
     await act(async () => page.pickKehikko(2))
     await act(async () => page.toSpace(space(['billing'])))
-    /* Billing never looked at: Review stays, and is billing's now. */
-    expect(page.openId).toBe(2)
+    /* Billing has none of its own: the root's, Main. */
+    expect(page.openId).toBe(1)
     await act(async () => page.pickKehikko(3))
     const before = page.switches
     await act(async () => page.toSpace(space(['auth'])))
@@ -266,16 +266,17 @@ describe.if(inChild)('the kehikko last looked at in each space', () => {
     await unmount()
   })
 
-  test('a space at any depth has its own, and a child never looked at does not take its parent’s', async () => {
-    host()
+  test('a space at any depth has its own, and a child with none uses its parent’s until swapped', async () => {
+    const said = host()
     const { page, unmount } = await mount()
     await act(async () => page.toSpace(space(['auth'])))
     await act(async () => page.pickKehikko(2))
     await act(async () => page.toSpace(space(['billing'])))
     await act(async () => page.pickKehikko(3))
-    /* auth/login: never looked at, so Write stays — not auth's Review. */
+    /* auth/login: none of its own, so auth's Review — and that look gives it no row. */
     await act(async () => page.toSpace(space(['auth', 'login'])))
-    expect(page.openId).toBe(3)
+    expect(page.openId).toBe(2)
+    expect(said.kept['1']?.['auth/login']).toBeUndefined()
     await act(async () => page.pickKehikko(1))
     await act(async () => page.toSpace(space(['auth'])))
     expect(page.openId).toBe(2)
@@ -315,7 +316,7 @@ describe.if(inChild)('the kehikko last looked at in each space', () => {
     await unmount()
   })
 
-  test('a go naming no kehikko (a pinned place) opens the space’s, and one whose memory is gone keeps the kehikko, saying nothing', async () => {
+  test('a go naming no kehikko (a pinned place) opens the space’s, and one whose kehikko is gone uses the root’s, saying nothing', async () => {
     host()
     Store.resetSpaceKehikot({ '1': { auth: 'review', billing: 'gone' } })
     const { page, unmount } = await mount()
@@ -332,13 +333,14 @@ describe.if(inChild)('the kehikko last looked at in each space', () => {
     expect(page.openId).toBe(2)
     await act(async () => page.pickKehikko(3))
     expect(await go({ project: 1, kehikko: null, epic: 'billing', parts: [], step: null })).toMatchObject({ ok: true })
-    expect([page.openId, page.about.epic, page.trouble]).toEqual([3, 'billing', null])
-    /* Billing's memory is the kehikko shown there now; auth's is Write, picked while in it. */
-    await act(async () => page.pickKehikko(1))
+    /* Billing's kehikko is gone: the root's, Main, the one shown at the start. */
+    expect([page.openId, page.about.epic, page.trouble]).toEqual([1, 'billing', null])
+    /* A swap there is billing's; auth's is Write, picked while in it. */
+    await act(async () => page.pickKehikko(2))
     await act(async () => page.toSpace(space(['auth'])))
     expect(page.openId).toBe(3)
     await act(async () => page.toSpace(space(['billing'])))
-    expect(page.openId).toBe(1)
+    expect(page.openId).toBe(2)
     await unmount()
   })
 

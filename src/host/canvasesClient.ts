@@ -10,6 +10,7 @@ import { announceRestartChanged } from './restartQueue.ts'
 import { announceStepsChanged } from './jobSteps.ts'
 import { announceMessagesChanged } from './messagesClient.ts'
 import { announceMapChanged } from './mapClient.ts'
+import { loadSpaceKehikot } from './spaceKehikotStore.ts'
 import { registryIn, type RegistryView } from './registry.ts'
 import { REASON_MOST, type FrameFacts } from '../shared/frameReload.ts'
 import type { Told } from '../shared/jump.ts'
@@ -460,6 +461,9 @@ function heardSignals(wake: Wake, { looked, relisted }: CanvasWatchers): void {
   if (wake?.restart === true) announceRestartChanged()
   /* An install or update began, changed step or ended (`server/base/jobSteps.ts`): the steps are read again. */
   if (wake?.steps === true) announceStepsChanged()
+  /* The host gave a space its kehikko (a space made with one): each space's kehikko is read again. Only then,
+     never on every change of a project's spaces, where a read could land over the person's swap. */
+  if (wake?.spaceKehikot === true) void loadSpaceKehikot()
 }
 
 /** The news that names a project: its epics, its inbox (with its revision), its messages, its dispositions. */

@@ -18,7 +18,7 @@ const TREE: SpaceNode[] = [
  * The list itself, opened, in a DOM of its own process (the pattern of `onboarding-dom.test.tsx`).
  */
 const inChild = process.env.SPACE_PICKER_DOM === '1'
-const DOM_TESTS = 18
+const DOM_TESTS = 19
 
 if (!inChild) {
   test('the picker’s list, rendered in a process of its own', () => {
@@ -389,6 +389,60 @@ if (!inChild) {
       act(() => (document.querySelector('[data-space-row="auth/signup"] [data-space-check]') as HTMLElement).click())
       expect(view.picks).toEqual([[['auth'], ['signup']]])
       view.done()
+    })
+
+    test('a new space’s kehikko is chosen beside its name: a new empty one unless one of the project’s, or a copy of one, is picked', async () => {
+      const edits: unknown[] = []
+      const host = document.createElement('div')
+      document.body.appendChild(host)
+      const root = createRoot(host)
+      const onEdit = async (edit: unknown) => {
+        edits.push(edit)
+        return { outcome: 'changed', why: '', path: null }
+      }
+      act(() =>
+        root.render(
+          <TooltipProvider>
+            <SpacePicker tree={TREE} here={null} all={false} project={{ id: 1, name: 'Thesis' }} onPick={() => {}} onPickAll={() => {}} onEdit={onEdit} defaultOpen clock={() => NOW} kehikot={[{ key: 'main', name: 'Main' }, { key: 'wide', name: 'Wide' }]} />
+          </TooltipProvider>,
+        ),
+      )
+      const name = (text: string) =>
+        act(() => {
+          const input = document.querySelector('input[aria-label="the new space\'s name"]') as HTMLInputElement
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+      const choose = (value: string) =>
+        act(() => {
+          const select = document.querySelector('select[data-new-space-kehikko]') as HTMLSelectElement
+          Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, value)
+          select.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+      const enter = () =>
+        act(async () => {
+          document.querySelector('input[aria-label="the new space\'s name"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+        })
+      click(row('auth').querySelector('[data-space-add]')!)
+      const options = [...document.querySelectorAll('select[data-new-space-kehikko] option')].map((one) => one.textContent)
+      expect(options).toEqual(['its kehikko: a new empty one', 'Main', 'Wide', 'a copy of Main', 'a copy of Wide'])
+      name('Tokens')
+      await enter()
+      click(row('auth').querySelector('[data-space-add]')!)
+      name('Keys')
+      choose('use:wide')
+      await enter()
+      click(row('auth').querySelector('[data-space-add]')!)
+      name('Audit')
+      choose('from:main')
+      await enter()
+      expect(edits).toEqual([
+        { create: { parent: ['auth'], name: 'Tokens' } },
+        { create: { parent: ['auth'], name: 'Keys', kehikko: { use: 'wide' } } },
+        { create: { parent: ['auth'], name: 'Audit', kehikko: { from: { kehikko: 'main' } } } },
+      ])
+      act(() => root.unmount())
+      host.remove()
     })
   })
 }

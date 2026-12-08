@@ -1,12 +1,12 @@
 import { NO_SPACES, spaceKehikotFrom, withRemembered, type SpaceKehikot } from '../shared/spaceKehikot.ts'
 
 /**
- * The page's copy of which kehikko was last looked at in each space (`shared/spaceKehikot.ts`), so a
+ * The page's copy of which kehikko each space uses (`shared/spaceKehikot.ts`), so a
  * switch to a space can open its kehikko in the same breath as the space — one switch, never the
  * space first and the kehikko after. The host keeps the truth (`server/projects/spaceKehikot.ts`);
  * this is what it last said, read again whenever this window comes back to the person, so that the
- * choice made in another window meanwhile is the one this one goes by. Nothing here is written to
- * the browser.
+ * choice made in another window meanwhile is the one this one goes by, and whenever a project's spaces
+ * change (a new space comes with its kehikko). Nothing here is written to the browser.
  */
 
 let memory: SpaceKehikot = NO_SPACES
@@ -34,7 +34,7 @@ export async function loadSpaceKehikot(withinMs?: number): Promise<void> {
   clearTimeout(timer)
 }
 
-/** The kehikko shown in a space, kept: held at once, and told to the host when it is news. */
+/** A space's kehikko swapped: held at once, and told to the host when it is news. */
 export function rememberSpaceKehikko(project: number, space: string, kehikko: string): void {
   const next = withRemembered(memory, project, space, kehikko)
   if (next === memory) return

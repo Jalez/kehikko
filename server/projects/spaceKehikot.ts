@@ -1,30 +1,33 @@
 import type { Database } from 'bun:sqlite'
 
 import { keyOf } from '../../src/shared/spaces.ts'
-import { spaceKehikotFrom, type SpaceKehikot as Remembered } from '../../src/shared/spaceKehikot.ts'
+import { kehikkoOfSpace, spaceKehikotFrom, type SpaceKehikot as Remembered } from '../../src/shared/spaceKehikot.ts'
+import { listCanvases, type Canvas } from './canvases.ts'
 import type { SpaceChange } from './spaceChanges.ts'
 
 /**
- * Which kehikko the person last looked at in each space (`src/shared/spaceKehikot.ts` has the
- * rules): one row per project and space, the space by its path of ids (`keyOf`), `''` for no space.
+ * Which kehikko each space uses (`src/shared/spaceKehikot.ts` has the rules): one space has one kehikko.
+ * One row per project and space, the space by its path of ids (`keyOf`), `''` for the root space.
  *
  * ## Where it lives, and why there
  *
- * In `frame.sqlite`, beside `kehikko_settings`, never in the project: what a person last looked at
- * is this computer's, and a file in the repository would be a teammate's pull moving their canvas.
- * One row a space, so two windows do not fight: each writes its own choice, and the row is the last
- * one made.
+ * In `frame.sqlite`, beside `kehikko_settings`, never in the project: which kehikko a person uses in a
+ * space is this computer's, and a file in the repository would be a teammate's pull moving their canvas.
+ * One row a space, so two windows do not fight: each writes its own choice, and the row is the last one
+ * made.
  *
  * ## Who writes
  *
- * The page, `POST /host/space-kehikot`, which is `pageOnly` (`kehikkoRoutes.ts`). No MCP tool writes
- * it; an agent's jump is carried out by the page, which reads it there. A space moved or removed by
- * whoever edits the spaces (`spaceChanges.ts`) takes its row along, or away (`follow`).
+ * The page, `POST /host/space-kehikot`, which is `pageOnly` (`kehikkoRoutes.ts`): the person's swap. And
+ * the creation of a space, once, with the kehikko its creator chose (`newSpaceKehikko.ts`, reached by
+ * `edit_space` create and the page's new space). No MCP tool swaps a space's kehikko: an agent offers a
+ * jump, and the person takes it. A space moved or removed by whoever edits the spaces (`spaceChanges.ts`)
+ * takes its row along, or away (`follow`).
  */
 
 export function ensureSpaceKehikot(db: Database): void {
   db.exec(`
-    -- The kehikko last looked at in each space, per project: the person's (spaceKehikot.ts).
+    -- The kehikko each space uses, per project: the person's (spaceKehikot.ts).
     create table if not exists space_kehikot (
       project integer not null references projects(id) on delete cascade,
       space   text    not null,
@@ -52,7 +55,15 @@ export class SpaceKehikot {
     return spaceKehikotFrom(out)
   }
 
-  /** The kehikko shown in a space, kept. False for a project this host does not know. */
+  /**
+   * The kehikko a space uses (`kehikkoOfSpace`: its own, else the nearest space above it with one), among the
+   * project's kehikot; null when none has one.
+   */
+  of(project: number, space: readonly string[]): Canvas | null {
+    return kehikkoOfSpace(this.all(), project, keyOf(space), listCanvases(this.db).filter((one) => one.project === project))
+  }
+
+  /** A space's kehikko, kept. False for a project this host does not know. */
   remember(project: number, space: string, kehikko: string): boolean {
     if (!this.db.query<{ id: number }, [number]>('select id from projects where id = ?').get(project)) return false
     this.db

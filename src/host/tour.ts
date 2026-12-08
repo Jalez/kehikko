@@ -226,7 +226,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       {
         selectors: ['[data-tour="kehikko"]'],
         title: 'Your kehikot live here',
-        body: 'A kehikko is a set of modules side by side, all on this project and space — one for each way you work. Open this menu.',
+        body: 'A kehikko is a set of modules side by side, all on this project and space; each space has its own. Open this menu.',
         side: 'bottom',
         align: 'start',
       },
@@ -280,9 +280,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
     frames: [
       {
         selectors: ['[data-tour="kehikko"]', 'button[aria-label="switch kehikko"]'],
-        title: 'Your kehikot',
+        title: 'This space’s kehikko',
         body:
-          'A space can have several kehikot, each its own arrangement of modules. Switch between them here, or choose new kehikko… to make another.',
+          'Each space has one kehikko: its arrangement of modules. This names it; use another kehikko here to swap it, or choose new kehikko… to make one.',
         side: 'bottom',
         align: 'start',
       },

@@ -149,6 +149,8 @@ export interface Door {
   watched?(): number[]
   /** Say that a project's epics are not what the page last read. See `wake.ts`. */
   epicsChanged(project: number): void
+  /** Say that the host gave a space its kehikko: the pages read each space's kehikko again. See `wake.ts`. */
+  spaceKehikotChanged?(): void
   /** The door wrote this epic: every container showing it reads it again. See `server/projects/content.ts`. */
   epicWritten?(project: number, slug: string): void
   /** A project's dispositions file changed; see `dispositionsChanged` in `wake.ts`. */
