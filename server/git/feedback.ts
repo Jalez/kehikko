@@ -1,5 +1,5 @@
 import { readBundleInfo } from 'kehikot-module-protocol/bundle'
-import { LIMITS, SPACE_ID } from 'kehikot-module-protocol'
+import { idsOfKey, keyOf } from '../../src/shared/spaces.ts'
 
 import { QUIET_ENV } from '../base/quietEnv.ts'
 import { idOf } from '../../src/shared/whatsNew.ts'
@@ -480,8 +480,8 @@ export function readSent(raw: unknown): { ok: true; value: Sent } | { ok: false;
     typeof body.kehikko === 'string' && body.kehikko.trim() ? body.kehikko.replace(/\s+/g, ' ').trim().slice(0, 200) : null
   /* The space as a path of ids joined by `/`; a page from before spaces sends its `epic`, a one-step path. */
   const said = typeof body.space === 'string' ? body.space : body.epic
-  const steps = typeof said === 'string' ? said.split('/') : []
-  const space = steps.length > 0 && steps.length <= LIMITS.SPACE_DEPTH && steps.every((id) => SPACE_ID.test(id)) ? steps.join('/') : null
+  const ids = idsOfKey(said)
+  const space = ids?.length ? keyOf(ids) : null
   const diagnostics = body.diagnostics === undefined ? {} : { diagnostics: body.diagnostics }
   return { ok: true, value: { module, title, body: text, kehikko, space, ...diagnostics } }
 }

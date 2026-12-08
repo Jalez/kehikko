@@ -243,7 +243,6 @@ export function SpacePicker({
   }, [isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
   /* Finished and deleted spaces fold under "Set aside" at the list's foot, per space (`SpaceSetAside.tsx`). */
   const setAside = useSetAside({ finishing, deleting: lifeDoor }, onEdit !== null, projectId, isOpen, tree, setTrouble)
-  const folded = setAside
   const checkouts = useCheckouts(projectId, isOpen, readCheckouts, checkoutsEvery)
   const checkoutRows = useCheckoutRows(checkouts, tree)
   const lives = useMemo(() => spaceLives(tree, projectId, visits, activity, now), [tree, projectId, visits, activity, now])
@@ -258,16 +257,16 @@ export function SpacePicker({
   /* Whether a space is where the project is, and so no choice. With several children picked none is: the space they are in is one press up. */
   const isCurrent = (ids: readonly string[]): boolean => (ids.length === 0 ? atRoot : !atRoot && !several && keyOf(ids) === hereKey)
   /* Every space's children in the chosen order. */
-  const ordered = useMemo(() => sortedTree(folded.open, sort, lives), [folded, sort, lives])
+  const ordered = useMemo(() => sortedTree(setAside.open, sort, lives), [setAside.open, sort, lives])
   /* The space shown, or the deepest one above it still there when it went away (removed, finished): worked out
      every render from the tree and `at`, which only the person's presses set. A tree read from before an edit never
      arrives after it (`useHeld`), so nothing here has to hold the list on a moved space. */
-  const level = useMemo(() => deepestOf(folded.open, at), [folded, at])
+  const level = useMemo(() => deepestOf(setAside.open, at), [setAside.open, at])
   const filtering = filter.trim() !== ''
-  const crumbsHere = crumbsTo(folded.open, level)
+  const crumbsHere = crumbsTo(setAside.open, level)
   const levelName = crumbsHere[crumbsHere.length - 1]!.name
   /* The shown space on top and its children; while filtering, what the filter finds at every depth. */
-  const children = useMemo(() => (filtering ? foundRows(folded.open, filter) : levelRows(ordered, level)), [filtering, folded, filter, ordered, level])
+  const children = useMemo(() => (filtering ? foundRows(setAside.open, filter) : levelRows(ordered, level)), [filtering, setAside.open, filter, ordered, level])
   const rows = useMemo<LevelRow[]>(() => (filtering ? children : [{ ids: [...level], name: levelName, children: 0, above: [], head: true }, ...children]), [filtering, children, level, levelName])
   const first = filtering ? 0 : 1
   /* The time headings: under Recent only, never while filtering, and the same rule in every space. */
@@ -409,7 +408,7 @@ export function SpacePicker({
   }
 
   /* "Move to…" on the space gone into (`SpaceMove.tsx`): the list stays on the moved space, where it is now. */
-  const moving = useMoving(onEdit, folded.open, setTrouble, (path) => {
+  const moving = useMoving(onEdit, setAside.open, setTrouble, (path) => {
     /* The destination pressed is about to go: focus stays in the list, so the list stays open where it is. */
     treeRef.current?.focus()
     setAt(path)

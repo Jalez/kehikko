@@ -5,6 +5,7 @@ import type { AgentMessages } from '../messages/agentMessages.ts'
 import type { Narrowing, Inbox } from './inbox.ts'
 import { answerFor, type Entry, type Present, type Scope } from '../../src/shared/inbox.ts'
 import { isHostQuestion, isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
+import { idsOfKey } from '../../src/shared/spaces.ts'
 import { itemsIn } from './inbox.ts'
 import type { NoticeLink } from '../../src/shared/trackerNotices.ts'
 import type { RouteTable } from '../base/routes.ts'
@@ -141,7 +142,7 @@ const lineSchema = z.object({
 function narrowingIn(scope: unknown, epic: unknown, kehikko: unknown, space: unknown): Narrowing | null {
   if (scope !== 'here') return null
   const text = (value: unknown) => (typeof value === 'string' && value.length > 0 && value.length <= 200 ? value : null)
-  const path = typeof space === 'string' && space.length <= 2000 ? space.split('/').filter((id) => id.length > 0 && id.length <= 128) : null
+  const path = idsOfKey(space)
   return { scope: 'here' as Scope, at: { epic: text(epic), kehikko: text(kehikko), ...(path ? { space: path } : {}) } }
 }
 

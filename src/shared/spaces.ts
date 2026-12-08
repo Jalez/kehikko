@@ -1,4 +1,4 @@
-import { epicPartsOf, nodeAt, spaceFromEpicParts, spaceOf, type ActivityItem, type Space, type SpaceNode } from 'kehikot-module-protocol'
+import { epicPartsOf, nodeAt, spaceFromEpicParts, spaceIdsSchema, spaceOf, type ActivityItem, type Space, type SpaceNode } from 'kehikot-module-protocol'
 
 import { heldPlace, positional, relocate } from './spaceHeld.ts'
 
@@ -58,6 +58,17 @@ export function spaceHere(tree: readonly SpaceNode[], subject: Parameters<typeof
 
 /** A path's key, for sets of open branches and for React keys: ids joined by `/`. */
 export const keyOf = (ids: readonly string[]): string => ids.join('/')
+
+/**
+ * A key read back into a path, from a request or a stored line: `''` is Root (no ids), anything else must be a
+ * path the protocol accepts (`spaceIdsSchema`). Not one: null.
+ */
+export function idsOfKey(key: unknown): string[] | null {
+  if (typeof key !== 'string') return null
+  if (key === '') return []
+  const read = spaceIdsSchema.safeParse(key.split('/'))
+  return read.success ? read.data : null
+}
 
 /**
  * The spaces (paths) an Inbox item's place names: its `space` when it says one, else what its epic and parts
