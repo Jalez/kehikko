@@ -98,6 +98,8 @@ async function drive(kind) {
   /* The list opens at the space the person is in; Results is Root's, one step up. */
   const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
   if (await up.count()) await up.click()
+  /* A row's actions show under the pointer, as on every row of the bar's lists (`MenuRow`). */
+  await page.locator('[data-space-picker] [data-space-row="results"]').hover()
   const icon = page.locator('[data-space-picker] [data-space-map="results"]')
   await icon.waitFor({ state: 'visible', timeout: CEILING })
   await icon.click()
