@@ -236,8 +236,8 @@ export function SpacePicker({
   const [kehikkoChoice, setKehikkoChoice] = useState('')
   const [arming, setArming] = useState<{ key: string; why: string } | null>(null)
   const [trouble, setTrouble] = useState('')
-  /* Each parent space's switch, read again when the host says the spaces changed. */
-  const parentOf = useParentSwitch(parentsDoor, projectId, setTrouble)
+  /* Each parent space's switch, read while the list is open and again when the host says the spaces changed. */
+  const parentOf = useParentSwitch(isOpen ? parentsDoor : null, projectId, setTrouble)
   const typed = useRef({ text: '', at: 0 })
   const treeRef = useRef<HTMLDivElement | null>(null)
   const filterRef = useRef<HTMLInputElement | null>(null)

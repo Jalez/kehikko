@@ -1,13 +1,12 @@
 import { LIMITS, linkKey, runStateOf, type ActivityItem, type AgentMessage, type StepRef, type StepsStatusResult } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
-import { keyOf } from '../../../src/shared/spaces.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import type { Here } from '../../messages/doorPlaces.ts'
 import type { Project } from '../../projects/projects.ts'
 import { readSpaceLinks, stackedOf } from '../../projects/spaceLinks.ts'
-import { eachStateNode, plansOf, readSpaceStates } from '../../projects/spaceStates.ts'
+import { eachStateNode, readSpaceStates } from '../../projects/spaceStates.ts'
 import { spaceTree } from '../../projects/spaces.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
 import type { FactsSaid } from '../stepStatus.ts'
@@ -160,17 +159,15 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     return read.file.links.map((one) => ({ from: one.from, to: one.to, kind: one.kind, stacked: stacked.has(linkKey(one)) }))
   }
   /*
-   * Each space's state from the one reader the protocol's `spaces.states` answers from, and what blocks what straight
-   * from the links file and the plans' order: the tree and the links, never a drawing of them.
+   * Each space's state, and what blocks what (the links file's blocks links and the plans' order, steps not started
+   * included), from the one reader the protocol's `spaces.states` answers from (`spaceStates.ts`): no map setting, no
+   * drawing, no second reading of the file.
    */
   const spacesOf = async (project: Project, tops: readonly string[]): Promise<SpacesLook> => {
     const read = await readSpaceStates({ db: w.db, project, entries: w.entries(project.id), turns: w.status, nameOf: w.nameOf }, tops)
     const state = new Map(eachStateNode(read.nodes).map((node) => [node.key, node.state]))
     const blockers = new Map<string, string[]>()
-    const block = (from: readonly string[], to: readonly string[]) => blockers.set(keyOf(to), [...(blockers.get(keyOf(to)) ?? []), keyOf(from)])
-    const file = readSpaceLinks(project.path)
-    if (file.ok) for (const link of file.file.links) if (link.kind === 'blocks') block(link.from, link.to)
-    for (const edge of plansOf(w.db, project, spaceTree(project.path), w.nameOf).edges) block(edge.from, edge.to)
+    for (const edge of read.edges) if (edge.kind === 'blocks') blockers.set(edge.to, [...(blockers.get(edge.to) ?? []), edge.from])
     return { state, blockers }
   }
   const senderSpace = (one: AgentMessage): string[] | null => one.from.place.space?.length ? [...one.from.place.space] : one.from.place.epic ? [one.from.place.epic, ...one.from.place.parts.slice(0, 1)] : null
