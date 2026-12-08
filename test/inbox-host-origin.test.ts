@@ -1,4 +1,4 @@
-import { TREE_INBOX_MODULE } from '../server/projects/treeOffer.ts'
+import { TREE_INBOX_MODULE } from '../server/inbox/treeOffer.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'

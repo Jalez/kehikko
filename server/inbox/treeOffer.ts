@@ -1,9 +1,9 @@
 import type { ActivityItem } from 'kehikot-module-protocol'
 
 import type { HOST_LISTS } from '../../src/shared/hostIds.ts'
-import type { Inbox } from '../inbox/inbox.ts'
-import type { Project } from './projects.ts'
-import { migrateTree, waitsForTreeMove } from './treeMigration.ts'
+import type { Project } from '../projects/projects.ts'
+import { migrateTree, waitsForTreeMove } from '../projects/treeMigration.ts'
+import type { Inbox } from './inbox.ts'
 
 /**
  * The move to the tree of spaces for a project whose `.kehikot` git tracks (protocol 2.136.0).

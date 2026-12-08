@@ -412,7 +412,8 @@ export function lintProject(project: string): { problems: string[]; before: stri
   const before: string[] = []
   let top: string[] = []
   try {
-    top = readdirSync(base)
+    /* By name, so what it says is the same on every system (Linux lists a folder in no set order). */
+    top = readdirSync(base).sort()
   } catch {
     return { problems: [`${base} is not there.`], before }
   }
@@ -422,13 +423,13 @@ export function lintProject(project: string): { problems: string[]; before: stri
     before.push(name)
   }
   const space = (dir: string, label: string): void => {
-    for (const name of readdirSync(dir)) {
+    for (const name of readdirSync(dir).sort()) {
       if (name === 'modules' || name === 'spaces' || name === '.DS_Store') continue
       problems.push(`${label}/${name} is beside modules/ and spaces/, where nothing else goes.`)
     }
     let children: string[] = []
     try {
-      children = readdirSync(join(dir, 'spaces'))
+      children = readdirSync(join(dir, 'spaces')).sort()
     } catch {
       return
     }
@@ -439,7 +440,7 @@ export function lintProject(project: string): { problems: string[]; before: stri
     }
   }
   try {
-    for (const child of readdirSync(join(base, 'spaces'))) if (!child.startsWith('.')) space(join(base, 'spaces', child), `.kehikot/spaces/${child}`)
+    for (const child of readdirSync(join(base, 'spaces')).sort()) if (!child.startsWith('.')) space(join(base, 'spaces', child), `.kehikot/spaces/${child}`)
   } catch {
     /* No spaces yet. */
   }

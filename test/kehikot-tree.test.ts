@@ -291,7 +291,7 @@ describe('a .kehikot git tracks: offered, never moved by itself', () => {
     const { open } = await import('../server/projects/canvases.ts')
     const { addProject, projectById } = await import('../server/projects/projects.ts')
     const { Inbox } = await import('../server/inbox/inbox.ts')
-    const { TREE_INBOX_MODULE, TREE_OFFER_ID, TREE_OFFER_SAYS, treeOfferDesk } = await import('../server/projects/treeOffer.ts')
+    const { TREE_INBOX_MODULE, TREE_OFFER_ID, TREE_OFFER_SAYS, treeOfferDesk } = await import('../server/inbox/treeOffer.ts')
     const { waitsForTreeMove } = await import('../server/projects/treeMigration.ts')
     const git = (cwd: string, ...args: string[]): string =>
       execFileSync('git', ['-C', cwd, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { stdio: 'pipe', encoding: 'utf8' })
