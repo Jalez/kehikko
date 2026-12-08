@@ -24,7 +24,7 @@ export async function turnWords(door: Pick<Door, 'spaceStates'>, root: string | 
     const yours = [
       ...children.filter((row) => row.turn === 'you').map((row) => `“${nodeAt(tree, row.space)?.name || row.space.at(-1)}” (${row.space.join('/')}): ${row.turnWhy || row.why}`),
       /* The space's loose steps, which no start made a space of yet: whose turn is read the same way, from its plan. */
-      ...(said?.steps ?? []).filter((row) => row.state === 'you' && sameSpace(row.parent ?? [], space)).map((row) => `“${row.title || row.id}” (${row.id}): ${row.why}`),
+      ...(said?.steps ?? []).filter((row) => row.state === 'you' && row.space === null && sameSpace(row.parent ?? [], space)).map((row) => `“${row.title || row.id}” (${row.id}): ${row.why}`),
     ]
     if (!yours.length) return ''
     const named = yours.slice(0, YOURS_MOST)

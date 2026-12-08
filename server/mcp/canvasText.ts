@@ -14,6 +14,7 @@ import { belongsWords, lookingWords, sameAsLooking, type Here } from '../message
 import { readParts } from '../projects/holdings.ts'
 import { mutedIn } from '../messages/messageMutes.ts'
 import { MISSING_SAID, projectById, type Project } from '../projects/projects.ts'
+import { spacesUnreadSaid } from '../projects/spacesFile.ts'
 import { spaceTree } from '../projects/spaces.ts'
 import type { Placed, Sighting } from './door.ts'
 import { quoted, spacesText, UNPLACED_LINE, unreadLine } from './words.ts'
@@ -145,6 +146,9 @@ function spaceLines(project: Project | null, subject: Subject | null, here: Here
   const held = here ? (here.space ?? null) : subject ? (spaceOfSubject(subject)?.ids ?? null) : null
   const lines = [heldLine(held, held ? spaceAt(tree, held) : null, here, placed, openEpic)]
   if (tree.length) lines.push(`spaces of the project (name [path of ids]):\n${spacesText(tree)}`)
+  /* A spaces.json that will not read is said, not shown as the tree the epic files alone would make (`spacesFile.ts`). */
+  const unread = spacesUnreadSaid(project.path)
+  if (unread) lines.push(unread)
   return lines
 }
 

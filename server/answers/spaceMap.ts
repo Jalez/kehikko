@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 import {
   linkKey,
   linkRefusal,
+  mapSpaces,
   sameSpace,
   spaceAt,
   spaceStateOf,
@@ -20,13 +21,18 @@ import {
   type SpacesParentResult,
   type SpacesStatesResult,
   type SpaceStateRow,
-  type SpaceStepRow,
   type SpacesTreeResult,
+  type SpaceKehikko,
+  type SpaceMapNode,
+  type SpaceStepRow,
   type StepsStatusResult,
 } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../src/shared/inbox.ts'
 import { eachNode } from '../../src/shared/map.ts'
+import { NO_SPACE, kehikkoOfSpace, rememberedIn } from '../../src/shared/spaceKehikot.ts'
+import { listCanvases, type Canvas } from '../projects/canvases.ts'
+import { SpaceKehikot } from '../projects/spaceKehikot.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Here } from '../messages/doorPlaces.ts'
 import { FinishedSpaces } from '../projects/checkoutCare.ts'
@@ -116,11 +122,25 @@ export class SpaceMap {
     return project.uid ? [...new FinishedSpaces(this.deps.db).of(project.uid)].map(keyPath).filter((one) => one.length > 0) : []
   }
 
-  /** `spaces.tree`: the tree at every depth, and the finished spaces. */
+  /**
+   * `spaces.tree`: the tree at every depth, each space with the one kehikko it uses (protocol 2.134.0: its own, else
+   * the nearest above it with one, else the project's first — `kehikkoOfSpace`, the rule the page and the jump use),
+   * and the finished spaces.
+   */
   tree(root: string): SpacesTreeResult | null {
     const project = this.projectAt(root)
     if (!project) return null
-    return { tree: spaceTree(project.path), finished: this.#finished(project) }
+    const memory = new SpaceKehikot(this.deps.db).all()
+    const theirs = listCanvases(this.deps.db).filter((one) => one.project === project.id)
+    const said = (canvas: Canvas | null, own: boolean): SpaceKehikko | null =>
+      canvas?.key ? { key: canvas.key, name: canvas.name, id: canvas.id, own } : null
+    const kehikkoOf = (key: string): SpaceKehikko | null => {
+      const own = rememberedIn(memory, project.id, key, theirs)
+      if (own) return said(own, true)
+      return said(kehikkoOfSpace(memory, project.id, key, theirs) ?? theirs[0] ?? null, false)
+    }
+    const tree = mapSpaces(spaceTree(project.path), (node, path, children: SpaceMapNode[]): SpaceMapNode => ({ id: node.id, name: node.name, kehikko: kehikkoOf(path.join('/')), children }))
+    return { tree, finished: this.#finished(project), root: { kehikko: kehikkoOf(NO_SPACE) } }
   }
 
   /** `spaces.links`: every link with whose it is, and every plan's order between spaces. */
@@ -207,18 +227,27 @@ export class SpaceMap {
       const said = spaceStateOf({ sessions: live, turn: turn.turn, waitsFor: holds })
       return { ...row, state: said.state, why: said.why, turn: turn.turn, turnWhy: turn.why }
     })
-    /* The loose steps of the space asked about: its plans' steps no start made a space of yet, each naming that space as its parent. */
+    /*
+     * The plans' steps of the space asked about, at any depth (protocol 2.134.0; 2.138.0 any depth), in plan order, each
+     * naming that space as its parent: one a start made a space of is that child space (its row's state and why); one
+     * not started yet is loose, its state from its turn (`steps.status { space }`).
+     */
     const steps: SpaceStepRow[] = []
     if (asked) {
       const status = this.deps.spaceTurns ? await this.deps.spaceTurns(root, asked).catch(() => null) : null
       const keys = new SpacePlanKeys(this.deps.db)
       for (const step of spaceStepsOf(root, asked) ?? []) {
-        /* A step a start made a space of is that space, a child above; only the steps no start made one of yet are loose. */
-        const made = project.uid ? keys.get(project.uid, { module: step.module, epic: asked[0] ?? '', id: step.id }) : null
-        if (made && nodes.some((node) => sameSpace(node.path, made))) continue
-        const turn = status?.steps.find((one) => one.module === step.module && one.id === step.id) ?? null
-        const said = spaceStateOf({ sessions: [], turn: turn?.turn ?? null, waitsFor: [] })
-        steps.push({ top: asked[0] ?? '', parent: asked, module: step.module, id: step.id, title: step.title, after: [...step.after], space: null, plan: this.deps.nameOf(step.module), state: said.state, why: turn?.why || said.why })
+        const had = project.uid ? keys.get(project.uid, { module: step.module, epic: asked[0] ?? '', id: step.id }) : null
+        const child = had ? states.find((row) => sameSpace(row.space, had)) : undefined
+        if (child) {
+          steps.push({ top: asked[0] ?? '', parent: asked, module: step.module, id: step.id, title: step.title, after: [...step.after], space: child.space, plan: this.deps.nameOf(step.module), state: child.state, why: child.why })
+          continue
+        }
+        /* Its turn as `steps.status` works it out; asked of nothing, the one rule over what holds it: the steps it comes after that are not done. */
+        const holds = step.after.filter((id) => steps.find((one) => one.id === id && one.module === step.module)?.state !== 'done')
+        const turn = status?.steps.find((one) => one.module === step.module && one.id === step.id) ?? spaceTurnOf({ own: { marked: step.marked ?? undefined, aside: step.aside ?? undefined }, refs: [], runs: [], holds })
+        const said = spaceStateOf({ sessions: [], turn: turn.turn, waitsFor: [] })
+        steps.push({ top: asked[0] ?? '', parent: asked, module: step.module, id: step.id, title: step.title, after: [...step.after], space: null, plan: this.deps.nameOf(step.module), state: said.state, why: turn.why || said.why })
       }
     }
     return { states, root: { parent: this.deps.rootParent?.(project) ?? null }, steps }

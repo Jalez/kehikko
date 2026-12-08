@@ -1,9 +1,8 @@
-import { LIMITS, dispositionSchema, partsSetResult, trackerRefreshResult, trackerSourceSchema, type Disposition, type PartsSetResult, type TrackerRefreshResult, spaceTreeSchema } from 'kehikot-module-protocol'
-import type { PartsEdit } from '../shared/parts.ts'
+import { LIMITS, dispositionSchema, trackerRefreshResult, trackerSourceSchema, type Disposition, type TrackerRefreshResult, spaceTreeSchema } from 'kehikot-module-protocol'
 import { trackerEditedSchema, trackerListingSchema, type TrackerEdit, type TrackerEdited } from '../shared/trackerSources.ts'
 import { z } from 'zod'
 import { readSinceSchema, SINCE_SHOWN } from '../shared/trackerAge.ts'
-import { baseBranchSchema, epicSchema, listingSchema, projectSchema, type BaseBranch, type BaseBranchSet, type Epic, type Epics, type Listing, type Located, type Project, type TrackerState } from '../shared/projects.ts'
+import { baseBranchSchema, epicSchema, listingSchema, projectSchema, type BaseBranch, type BaseBranchSet, type Epics, type Listing, type Located, type Project, type TrackerState } from '../shared/projects.ts'
 
 /** The page's requests about projects, their spaces and what their trackers hold. The shapes are `projects.ts`. */
 
@@ -129,7 +128,7 @@ export async function fetchEpics(project: number, signal?: AbortSignal): Promise
   const response = await fetch(`/host/epics?project=${project}`, { signal, cache: 'no-store' })
   if (!response.ok) throw new Error(await reason(response))
   return z
-    .object({ holds: z.boolean(), epics: z.array(epicSchema), spaces: spaceTreeSchema.optional().catch(undefined) })
+    .object({ holds: z.boolean(), epics: z.array(epicSchema), spaces: spaceTreeSchema.optional().catch(undefined), unread: z.string().optional().catch(undefined) })
     .parse(await response.json())
 }
 
@@ -217,95 +216,6 @@ export async function refreshTracker(project: number): Promise<TrackerRefreshRes
   })
   if (!response.ok) throw new Error(await reason(response))
   return trackerRefreshResult.parse(await response.json())
-}
-
-/**
- * Make one edit of an epic's list of parts: add, rename, move or remove.
- *
- * The body is the protocol's own `parts.set`, so the picker asks for exactly
- * what a module may ask for and is answered by the same writer (`editParts`
- * in `server/projects/holdings.ts`). The answer is the protocol's result — `changed`,
- * `unchanged`, `declined` with a sentence, `no-such-part` — and the epic's
- * row as the server now reads it, which the caller puts in place of the one
- * it has rather than patching in what it sent, for `retitleEpic`'s reason.
- */
-export async function editParts(project: number, epic: string, edit: PartsEdit): Promise<{ result: PartsSetResult; epic: Epic | null }> {
-  const response = await fetch('/host/parts', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ project, epic, ...edit }),
-  })
-  if (!response.ok) throw new Error(await reason(response))
-  return z.object({ result: partsSetResult, epic: epicSchema.nullable() }).parse(await response.json())
-}
-
-/**
- * Change what one epic is called. Its slug does not move.
- *
- * The distinction is the whole of this function and it is why it is not called
- * `renameEpic`. A title is a label in one field of one file. A slug is the
- * identity: it is on `projects.epic`, it is what every framed module is told in
- * `kehikot.context.epic`, and the modules key their own material by it — a
- * record in `journeys.json`, a file per epic in `checklist/`, a whole directory
- * under `paper/`. Changing that is a migration across programs this host cannot
- * see inside, and `retitleEpic` in `server/projects/holdings.ts` says at length why it
- * is deliberately not offered.
- *
- * The epic comes back as the server re-read it, so a caller replaces its row
- * rather than patching in the title it just sent — the same decision
- * `shareProject` makes, for the same reason: the file is one a person can also
- * edit by hand.
- */
-export async function retitleEpic(project: number, slug: string, title: string): Promise<Epic> {
-  const response = await fetch('/host/epics', {
-    method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ project, slug, title }),
-  })
-  if (!response.ok) throw new Error(await reason(response))
-  return z.object({ epic: epicSchema }).parse(await response.json()).epic
-}
-
-/**
- * Make a new epic in one project: a file that did not exist.
- *
- * The slug is sent as the page shows it — derived by `slugFrom` in `epics.ts`
- * unless the person edited it — and NOT checked here. The server's `createEpic`
- * is the one rule about what a slug and a title may be, and its sentence is
- * what the error line shows when it refuses; a check on this side would be a second
- * copy of that rule, and the copy nobody tests against a real file is the one
- * that drifts. See `src/shared/epics.ts`.
- *
- * The epic comes back as the server wrote and re-read it, for the reason
- * `retitleEpic` gives. `madeDirectory` says whether `.kehikot/host/epics` had to be
- * created, which is worth a sentence to a person whose thesis folder just
- * gained a `.kehikot/`.
- */
-export async function createEpic(
-  project: number,
-  slug: string,
-  title: string,
-): Promise<{ epic: Epic; madeDirectory: boolean }> {
-  const response = await fetch('/host/epics', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ project, slug, title }),
-  })
-  if (!response.ok) throw new Error(await reason(response))
-  return z.object({ epic: epicSchema, madeDirectory: z.boolean() }).parse(await response.json())
-}
-
-/**
- * Delete one epic's file from a project. What modules filed under its slug
- * stays — see `deleteEpic` in `server/projects/holdings.ts`.
- */
-export async function deleteEpic(project: number, slug: string): Promise<void> {
-  const response = await fetch('/host/epics', {
-    method: 'DELETE',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ project, slug }),
-  })
-  if (!response.ok) throw new Error(await reason(response))
 }
 
 async function reason(response: Response): Promise<string> {
