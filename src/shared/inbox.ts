@@ -2,6 +2,8 @@ import {
   LIMITS,
   activityQuestionSchema,
   declaredEvent,
+  inSubtree,
+  placeSpaceIds,
   reportedSession,
   type ActivityItem,
   type ActivityState,
@@ -11,7 +13,7 @@ import {
 } from 'kehikot-module-protocol'
 
 import { DAY, HOUR, MINUTE } from './relativeTime.ts'
-import { placeOpened, placeSplit, type Namer, type Where } from './activity.ts'
+import { placeOpened, placeSplit, type Namer } from './activity.ts'
 import { isHostEntry, isHostList, isReservedId, isUnverified, moduleSaid, unverifiedName } from './hostIds.ts'
 import { NOTICES_MODULE } from './noticeBoard.ts'
 import { spacePathNow, spacesOfPlace } from './spaces.ts'
@@ -729,24 +731,28 @@ export function offerEntry(
 export type Here = 'here' | 'elsewhere' | 'unknown'
 
 /**
- * Whether an entry is on the kehikko the person is on.
- *
- *  - It names a kehikko: that kehikko or not.
- *  - It names only an epic: the person's epic is the project's, so it is here
- *    when that is the open epic, elsewhere when it is another.
- *  - It names neither (a project-wide thing), or the host does not know which
- *    kehikko is open: `unknown`. A scope never says an unknown is not here.
+ * Where the person (or a conversation) stands, for "here": a space by its ids, `[]` for Root (the whole project),
+ * null when the host does not know.
  */
-export function hereness(place: Place | undefined, at: Pick<Where, 'epic' | 'kehikko'>): Here {
-  if (place?.kehikko !== undefined) {
-    if (at.kehikko === null) return 'unknown'
-    return place.kehikko === at.kehikko ? 'here' : 'elsewhere'
-  }
-  if (place?.epic !== undefined) {
-    if (at.epic === null) return 'unknown'
-    return place.epic === at.epic ? 'here' : 'elsewhere'
-  }
-  return 'unknown'
+export interface HereAt {
+  space: readonly string[] | null
+  /** The kehikko open, for the notice board only (a notice may be said to one kehikko); the Inbox's here never reads it. */
+  kehikko?: string | null
+}
+
+/**
+ * Whether an entry is here: in the space stood in or any space under it, at any depth (protocol 2.137.0,
+ * `inSubtree`). Root holds everything. An entry's space is its `space`, else the one its epic and parts make
+ * (`placeSpaceIds`). A kehikko is an arrangement, not a place, so it decides nothing.
+ *
+ *  - It names a space (or an epic): here when that is in the subtree, elsewhere when not.
+ *  - It names none (a project-wide thing, or only a kehikko), or the host does not know where the person
+ *    stands: `unknown`. A scope never says an unknown is not here.
+ */
+export function hereness(place: Place | undefined, at: HereAt): Here {
+  const ids = place && (place.space?.length || place.epic !== undefined) ? placeSpaceIds(place) : null
+  if (ids === null || ids.length === 0 || at.space === null) return 'unknown'
+  return inSubtree(at.space, ids) ? 'here' : 'elsewhere'
 }
 
 export type Scope = 'here' | 'everywhere'
@@ -762,7 +768,7 @@ export function scopeFrom(stored: string | null | undefined): Scope {
 }
 
 /** Whether a scope shows an entry. `here` shows what is here and what cannot be told apart. */
-export function inScope(place: Place | undefined, scope: Scope, at: Pick<Where, 'epic' | 'kehikko'>): boolean {
+export function inScope(place: Place | undefined, scope: Scope, at: HereAt): boolean {
   return scope === 'everywhere' || hereness(place, at) !== 'elsewhere'
 }
 
@@ -909,7 +915,7 @@ export interface Tally {
   unknown: number
 }
 
-export function tally(entries: readonly Entry[], at: Pick<Where, 'epic' | 'kehikko'>): Tally {
+export function tally(entries: readonly Entry[], at: HereAt): Tally {
   const out: Tally = { needHere: 0, needElsewhere: 0, working: 0, finished: 0, unknown: 0 }
   /* One conversation's questions count once (protocol 2.120.0); one answered from the Inbox before it, not at all. */
   const counted = new Set<string>()

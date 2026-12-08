@@ -52,6 +52,7 @@ import {
   wasWords,
   type Entry,
   type Found,
+  type HereAt,
   type LogRow,
 } from '../shared/inbox.ts'
 import { mayMute, mayMuteModule } from './inboxUse.ts'
@@ -90,8 +91,8 @@ export interface InboxDoor {
   rev(): number
   /** What the host's Next goes to now, in any project. */
   next(): Found | null
-  /** Where the frame stands: the epic and kehikko key. */
-  at(): { epic: string | null; kehikko: string | null }
+  /** Where the frame stands: the space by its ids (`[]` for Root), null when not known. "Here" is it and every space under it. */
+  at(): HereAt
   /** The open project's names. */
   names(): Namer
   /** Another project's names, as far as they are known; absent, its items name no space and no kehikko. */
@@ -206,7 +207,7 @@ const placeOf = (entry: Pick<Entry, 'place' | 'module' | 'id' | 'origin'>, names
 export function itemOf(
   entry: Entry,
   names: Namer,
-  at: { epic: string | null; kehikko: string | null },
+  at: HereAt,
   projectName: string | null,
   after?: { said: string; undo: boolean },
   from?: { name?: string | null; icon?: string | null } | null,

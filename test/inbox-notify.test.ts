@@ -26,7 +26,7 @@ import { readFileSync } from 'node:fs'
 const M = 'kehikot.agent'
 const O = 'kehikot.other'
 const names = { epic: () => null, part: () => null, kehikko: () => null }
-const HERE = { epic: null, kehikko: null }
+const HERE = { space: null }
 
 const ask = (id: string, more: Partial<ActivityItem> & Record<string, unknown> = {}): ActivityItem =>
   ({

@@ -5,6 +5,7 @@ import { spawnBytes } from '../git/feedback.ts'
 import {
   LIMITS,
   readTrackerRef,
+  trackerScopeOf,
   spellTrackerRef,
   trackerSourceSchema,
   type TrackerColumns,
@@ -19,7 +20,8 @@ import {
 } from 'kehikot-module-protocol'
 
 import type { Runner } from '../git/feedback.ts'
-import { epicsIn, listEpics, readEpic, readParts } from '../projects/holdings.ts'
+import { epicsIn, listEpics, readParts } from '../projects/holdings.ts'
+import { epicOwnRefs, projectRefs, refsOf } from './spaceRefs.ts'
 import type { EpicPlace } from '../../src/shared/trackerNews.ts'
 import { makeUnderRoot } from '../base/projectRoot.ts'
 import { closerLink, withContributors, type Adapter, type Me } from './common.ts'
@@ -44,7 +46,7 @@ import { readBoards, readBranches, readDetail, readSources, type Fetched } from 
 
 /** Why a tracker read is made, for the record of traffic: whose project and how much of it. */
 export function trackerReason(root: string, scope: Scope): string {
-  const what = 'refs' in scope ? `${scope.refs.length} ref${scope.refs.length === 1 ? '' : 's'}` : 'epic' in scope ? `epic ${scope.epic}` : 'whole project'
+  const what = 'refs' in scope ? `${scope.refs.length} ref${scope.refs.length === 1 ? '' : 's'}` : wholeProject(scope) ? 'whole project' : `space ${scope.space.join('/')}`
   return `tracker read: ${basename(root)} (${what})`
 }
 
@@ -377,51 +379,13 @@ function withBranches(rows: TrackerRow[], branches: readonly StoredBranches[]): 
   })
 }
 
-/**
- * Every ref spelling an epic names, in `refs` and `related` arrays and `ref`/`issue`/`umbrella` fields at
- * any depth. `related` and `issue` are a published plan step's (protocol 2.21.0): the older record keeps
- * a step's prior art among its `refs`, a plan moves it to `related`, and the scope must be the same
- * before and after Journeys publishes. A gate's `waitsOn` is not read: the record never was.
- */
-export function refsInEpic(epic: unknown): string[] {
-  const out = new Set<string>()
-  const walk = (v: unknown, depth: number) => {
-    if (depth > 8 || v === null || typeof v !== 'object') return
-    if (Array.isArray(v)) return v.forEach((one) => walk(one, depth + 1))
-    for (const [key, value] of Object.entries(v)) {
-      if ((key === 'refs' || key === 'related') && Array.isArray(value)) {
-        for (const one of value) if (typeof one === 'string' && readTrackerRef(one.trim())) out.add(one.trim())
-      } else if ((key === 'ref' || key === 'issue' || key === 'umbrella') && typeof value === 'string' && readTrackerRef(value.trim())) {
-        out.add(value.trim())
-      } else walk(value, depth + 1)
-    }
-  }
-  walk(epic, 0)
-  return [...out]
-}
-
-export function epicRefs(root: string, slug: string): string[] | null {
-  const dir = epicsIn(root)
-  if (!dir) return null
-  const epic = readEpic(dir, slug)
-  return epic ? refsInEpic(epic) : null
-}
-
-export function allEpicRefs(root: string): string[] {
-  const dir = epicsIn(root)
-  if (!dir) return []
-  const out = new Set<string>()
-  for (const one of listEpics(dir)) for (const ref of epicRefs(root, one.slug) ?? []) out.add(ref)
-  return [...out]
-}
-
 /** Which epic names each ref spelling, the first by slug: where a tracker notice belongs. */
 export function epicsByRef(root: string): Map<string, string> {
   const out = new Map<string, string>()
   const dir = epicsIn(root)
   if (!dir) return out
   for (const one of listEpics(dir)) {
-    for (const ref of epicRefs(root, one.slug) ?? []) if (!out.has(ref)) out.set(ref, one.slug)
+    for (const ref of epicOwnRefs(root, one.slug)) if (!out.has(ref)) out.set(ref, one.slug)
   }
   return out
 }
@@ -438,7 +402,7 @@ export function epicPlacesByRef(root: string): Map<string, EpicPlace[]> {
   if (!dir) return out
   const add = (ref: string, place: EpicPlace) => out.set(ref, [...(out.get(ref) ?? []), place])
   for (const one of listEpics(dir)) {
-    const own = new Set(epicRefs(root, one.slug) ?? [])
+    const own = new Set(epicOwnRefs(root, one.slug))
     for (const ref of own) add(ref, { epic: one.slug, parts: [] })
     const byRef = new Map<string, string[]>()
     for (const part of readParts(root, one.slug) ?? []) {
@@ -450,11 +414,20 @@ export function epicPlacesByRef(root: string): Map<string, EpicPlace[]> {
 }
 
 /**
- * Which refs a call is about. `also`, with an epic (protocol 2.19.0, `tracker.get { epic, parts: true }`):
- * refs to answer beside the ones the epic names — what its parts hold. `agent`: a question held to
- * `Asker` named them, so they are read only among the project's own sources and not kept as a module's are.
+ * Which refs a call is about (protocol 2.137.0): these `refs`, or a `space` and every space under it, at any depth
+ * (`refsOf`); `space: []` is Root, the whole project, including each listed source's recent items. `agent`: a
+ * question held to `Asker` named the refs, so they are read only among the project's own sources and not kept as a
+ * module's are.
  */
-export type Scope = { refs: string[]; agent?: true } | { epic: string; also?: readonly string[] } | { project: true }
+export type Scope = { refs: string[]; agent?: true } | { space: readonly string[] }
+
+/** Whether a scope is Root's: the whole project. */
+export const wholeProject = (scope: Scope): boolean => 'space' in scope && scope.space.length === 0
+
+/** The one scope a tracker call's parameters name (`trackerScopeOf`: `epic` is a space, `project` is Root). */
+export function scopeOfParams(params: { refs?: readonly string[]; space?: readonly string[]; epic?: string; project?: true }): Scope {
+  return trackerScopeOf(params)
+}
 
 /**
  * Who a question is put for, when not for a module's page: an agent at the host's door, or a module's
@@ -496,12 +469,6 @@ function spelledKey(ref: string): string | null {
 const configOr = (config: ReturnType<typeof readConfig>): TrackerConfig =>
   config.ok ? config.config : { version: 1, sources: [], remotes: true, every: EVERY_DEFAULT }
 
-/** The refs an epic scope covers: the epic's own, then `also` that it does not name. Null for no such epic. */
-function epicScopeRefs(root: string, scope: { epic: string; also?: readonly string[] }): string[] | null {
-  const own = epicRefs(root, scope.epic)
-  if (own === null) return null
-  return [...new Set([...own, ...(scope.also ?? [])])]
-}
 
 interface Held {
   stored: Stored
@@ -816,7 +783,7 @@ export class Trackers {
       /* What the sources hold is read again as the person's mode allows: on the schedule at once (a
          project already read; a first read has its own look), on a press or never otherwise. */
       if (edit.kind !== 'fresh' && edit.kind !== 'mode' && edit.kind !== 'schedule' && this.#of(root).stored.at !== null) {
-        void this.refresh(root, { project: true }, 'schedule').catch(() => undefined)
+        void this.refresh(root, { space: [] }, 'schedule').catch(() => undefined)
       }
     }
     return { ...done, listing: this.listing(root, remotes) }
@@ -830,7 +797,7 @@ export class Trackers {
   sourcesChanged(root: string, remotes: readonly string[]): void {
     const held = this.#of(root)
     const config = readConfig(root)
-    held.sources = sourcesOf(configOr(config), remotes, [...allEpicRefs(root), ...held.stored.asked, ...held.stored.agentAsked])
+    held.sources = sourcesOf(configOr(config), remotes, [...projectRefs(root), ...held.stored.asked, ...held.stored.agentAsked])
   }
 
   /**
@@ -1025,24 +992,24 @@ export class Trackers {
 
     let rows: TrackerRow[] = []
     const missing: TrackerMissing[] = []
-    if ('project' in scope) {
+    if (wholeProject(scope)) {
       rows = [...byId.values()]
       if (held.stored.at === null) this.#firstLook(root)
     } else {
-      const refs = 'refs' in scope ? scope.refs : epicScopeRefs(root, scope)
-      if (refs === null) return { refused: 'There is no epic here under that name.' }
+      const refs = 'refs' in scope ? scope.refs : refsOf(root, scope.space)
+      if (refs === null) return { refused: 'There is no space here at that path.' }
       for (const ref of refs) {
         const one = this.#answerRef(ref, { held, sources, known, byId, notFound, detail, keeping })
         if (looking && one.look) look = one.look
         if ('row' in one) rows.push(one.row)
         else missing.push({ ref, reason: one.reason })
       }
-      /* An epic's issues come with the changes that are part of them
+      /* A space's issues come with the changes that are part of them
          (protocol 2.26.0, Jalez/kehikko#187): "Part of #3912" names the issue,
-         not the epic, so without this the change is missing from the epic
+         not the space, so without this the change is missing from the space
          while its issue is there. Only what the reading holds; nothing is
          asked for, and a ref asked for by name is answered as itself only. */
-      if ('epic' in scope) {
+      if ('space' in scope) {
         const answered = new Set(rows.map(rowIdentity))
         for (const issue of [...rows]) {
           if (issue.kind !== 'issue') continue
@@ -1095,7 +1062,7 @@ export class Trackers {
         else if (!away(ref)) keep('agentDetailed', ref)
       },
       askedBefore: (ref) => away(ref) || held.stored.asked.includes(ref) || (limit !== undefined && held.stored.agentAsked.includes(ref)),
-      namedElse: (ref) => (named ??= new Set([...allEpicRefs(root), ...held.stored.asked].map(spelledKey))).has(spelledKey(ref)),
+      namedElse: (ref) => (named ??= new Set([...projectRefs(root), ...held.stored.asked].map(spelledKey))).has(spelledKey(ref)),
       agents: limit || !held.stored.agentAsked.length ? null : wantedIdentities(new Map(), held.stored.agentAsked, this.#sourcesFor(held)),
     }
   }
@@ -1194,7 +1161,7 @@ export class Trackers {
    * that only mentions an issue has no link and folds nowhere.
    */
   live(root: string, epic: string): Record<string, unknown> | null {
-    const got = this.get(root, { epic })
+    const got = this.get(root, { space: [epic] })
     if ('refused' in got) return null
     /* A reading that has landed and has nothing of this epic's in it, with
        nothing of the epic's still being asked for, is an honest empty
@@ -1280,7 +1247,7 @@ export class Trackers {
     const key = this.spelled(root, ref)
     const joined = held.looking.get(key)
     if (joined) return { ok: true, landed: joined }
-    if (held.running && held.runningScope && ('project' in held.runningScope || ('refs' in held.runningScope && held.runningScope.refs.includes(ref)))) {
+    if (held.running && held.runningScope && (wholeProject(held.runningScope) || ('refs' in held.runningScope && held.runningScope.refs.includes(ref)))) {
       return { ok: true, landed: held.running }
     }
     if (tried !== null && held.lookTried.has(tried)) return { ok: false, why: 'tried' }
@@ -1345,7 +1312,7 @@ export class Trackers {
     const refused = this.refusal(root, by)
     if (refused) return Promise.resolve({ outcome: 'declined', at: held.stored.at, why: refused })
     if (held.running) {
-      if (held.runningScope && 'project' in held.runningScope && (by !== 'press' || held.runningBy === 'press')) return held.running
+      if (held.runningScope && wholeProject(held.runningScope) && (by !== 'press' || held.runningBy === 'press')) return held.running
       /* Asked again once that lands, unless the project was forgotten meanwhile: that would hold it, and write there, anew. */
       const again = (): Promise<TrackerRefreshResult> =>
         this.#held.has(root) ? this.refresh(root, scope, by) : Promise.resolve({ outcome: 'declined', at: null, why: 'This project is no longer on the list.' })
@@ -1374,9 +1341,9 @@ export class Trackers {
     const held = this.#of(root)
     const now = this.#now().toISOString()
     const nowMs = Date.parse(now)
-    const whole = 'project' in scope
+    const whole = wholeProject(scope)
     const config = readConfig(root)
-    const named = allEpicRefs(root)
+    const named = projectRefs(root)
     const remotes = await remotesOf(root, this.#run)
     /* What an agent named is read only among the project's own sources as they are now: not one named before its source was removed. */
     const own = sourcesOf(configOr(config), remotes)
@@ -1385,9 +1352,9 @@ export class Trackers {
 
     let refs: string[]
     if ('refs' in scope) refs = byAgent ? scope.refs.filter(ofOwn) : scope.refs
-    else if ('epic' in scope) {
-      const found = epicScopeRefs(root, scope)
-      if (found === null) return { outcome: 'declined', at: held.stored.at, why: 'There is no epic here under that name.' }
+    else if (!whole) {
+      const found = refsOf(root, scope.space)
+      if (found === null) return { outcome: 'declined', at: held.stored.at, why: 'There is no space here at that path.' }
       refs = found
     } else refs = [...new Set([...named, ...held.stored.asked, ...held.stored.agentAsked.filter(ofOwn)])]
 
@@ -1558,7 +1525,7 @@ export class Trackers {
       const { mode, every } = this.#modeOf(root)
       if (mode !== 'schedule') continue
       const last = held.stored.fullAt ? Date.parse(held.stored.fullAt) : 0
-      if (now - last >= every * 60_000) void this.refresh(root, { project: true }, 'schedule').catch(() => {})
+      if (now - last >= every * 60_000) void this.refresh(root, { space: [] }, 'schedule').catch(() => {})
     }
   }
 }

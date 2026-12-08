@@ -33,7 +33,8 @@ import { isReadOnlyRoot } from './base/projectRoot.ts'
 import { projectsMine } from './projects/projectsMine.ts'
 import { deliveryKnocker } from './messages/doorMessages.ts'
 import { providersOf } from './modules/services.ts'
-import { epicPlacesByRef, epicRefs, epicsByRef, Trackers } from './trackers/reading.ts'
+import { epicPlacesByRef, epicsByRef, Trackers } from './trackers/reading.ts'
+import { epicOwnRefs, refsOf } from './trackers/spaceRefs.ts'
 import { json } from './base/routes.ts'
 import { logDesk } from './page/logRoutes.ts'
 import { trackerDesk } from './trackers/trackerRoutes.ts'
@@ -710,7 +711,7 @@ const previewDeps: PreviewDeps = {
       })
       .map((id) => spokenName(id))
       .sort((a, b) => a.localeCompare(b)),
-  epicRefs: (root, slug) => epicRefs(root, slug) ?? [],
+  refsOf: (root, ids, tree) => refsOf(root, ids, tree),
 }
 
 /**
@@ -2705,7 +2706,7 @@ const adoption = new Adoption({
         epic: one.slug,
         title: one.title ?? one.slug,
         parts: (readParts(root, one.slug) ?? []).map((part) => ({ id: part.id, name: part.heading || part.id })),
-        refs: epicRefs(root, one.slug) ?? [],
+        refs: epicOwnRefs(root, one.slug),
         ...(repo ? { repo } : {}),
       }
     })

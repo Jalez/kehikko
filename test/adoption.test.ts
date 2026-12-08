@@ -428,7 +428,7 @@ describe('only the person\'s fresh press in a page adopts', () => {
     earlier: () => 0,
     rev: () => 1,
     next: () => null,
-    at: () => ({ epic: null, kehikko: null }),
+    at: () => ({ space: null }),
     names: () => ({ epic: () => null, part: () => null, kehikko: () => null }),
     projectName: () => 'P',
     log: async () => null,

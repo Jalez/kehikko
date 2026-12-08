@@ -313,7 +313,7 @@ describe('the Inbox module sees it as an item to go to, and only the person take
     earlier: () => 0,
     rev: () => 1,
     next: () => null,
-    at: () => ({ epic: 'auth', kehikko: 'main' }),
+    at: () => ({ space: ['auth'], kehikko: 'main' }),
     names: () => ({ epic: () => null, part: () => null, kehikko: () => null }),
     projectName: () => 'Kehikko',
     log: async () => null,
@@ -326,9 +326,9 @@ describe('the Inbox module sees it as an item to go to, and only the person take
 
   test('an offer carries go; an ordinary item does not', () => {
     const names = { epic: () => null, part: () => null, kehikko: () => null }
-    const item = itemOf(offerEntry(), names, { epic: 'auth', kehikko: 'main' }, 'Kehikko')
+    const item = itemOf(offerEntry(), names, { space: ['auth'] }, 'Kehikko')
     expect(inboxItemSchema.parse(item).go).toEqual({})
-    expect(itemOf({ ...offerEntry(), origin: 'activity', go: undefined }, names, { epic: null, kehikko: null }, null).go).toBeUndefined()
+    expect(itemOf({ ...offerEntry(), origin: 'activity', go: undefined }, names, { space: null }, null).go).toBeUndefined()
     const read = inboxReadResult.parse(readOf(pageDoor([offerEntry()], [], [])))
     expect(read.items[0]!.go).toEqual({})
   })
