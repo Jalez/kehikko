@@ -959,15 +959,6 @@ export function nextOf(projects: readonly ProjectEntries[], last: string | null,
   return list[(at + 1) % list.length]!
 }
 
-/** The sentence of what is going on when nothing needs a person. */
-export function elsewhereWords(t: Tally): string {
-  const bits = [
-    t.working ? `${t.working} working` : null,
-    t.finished ? `${t.finished} finished` : null,
-  ].filter(Boolean)
-  return bits.join(', ')
-}
-
 /* ---- words ---- */
 
 export const STATE_WORDS: Record<ActivityState, string> = {
@@ -1174,15 +1165,6 @@ export function logRows(
     }
   }
   return rows.sort((a, b) => b.at - a.at || a.key.localeCompare(b.key))
-}
-
-/* ---- for the dots: what is live, as the marks functions of `activity.ts` read it ---- */
-
-export const liveOf = (entries: readonly Entry[]): Entry[] => entries.filter(isLive)
-
-/** A container's worst live state, for its header dot. */
-export function worstOf(entries: readonly Entry[], module: string): ActivityState | null {
-  return worstActivity(entries.filter((one) => one.module === module && isLive(one)).map((one) => one.state))
 }
 
 /** Whether a place is open on screen: a notice line for it is not told. Re-exported for the page. */

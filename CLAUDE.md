@@ -140,7 +140,7 @@
   helpers.
 - Environment: `KEHIKOT_FRAME_DB`, `KEHIKOT_MODULES_DIR`, `KEHIKOT_VERSIONS_DIR`,
   `KEHIKOT_INSTALLS_DIR`, `KEHIKOT_OFFICIAL_CACHE`, `KEHIKOT_APP_PROTOCOLS_CACHE`,
-  `KEHIKOT_APP_PROTOCOLS` (`off` reads no app tags; the suite sets it), `KEHIKOT_MY_MODULES`, `KEHIKOT_LAYOUTS_DIR`, `KEHIKOT_SOUNDS_DIR`, `KEHIKOT_ONBOARDING` (`off`: the introduction counts as seen), `KEHIKOT_LOGS_DIR`, `KEHIKOT_BROWSER_PROFILE`, `KEHIKOT_KEYS_DIR`, `KEHIKOT_FACTORY_DIR`, `KEHIKOT_ORIGIN`,
+  `KEHIKOT_APP_PROTOCOLS` (`off` reads no app tags; the suite sets it), `KEHIKOT_MY_MODULES`, `KEHIKOT_LAYOUTS_DIR`, `KEHIKOT_ONBOARDING` (`off`: the introduction counts as seen), `KEHIKOT_LOGS_DIR`, `KEHIKOT_BROWSER_PROFILE`, `KEHIKOT_KEYS_DIR`, `KEHIKOT_FACTORY_DIR`, `KEHIKOT_ORIGIN`,
   `KEHIKOT_ORIGINS` (the list passed to modules the host starts),
   `KEHIKOT_HOST` (this host's own origin, set last on every module it starts: the one host a
   module asks and builds its agents' doors on — `server/modules/launch.ts`),
@@ -1363,9 +1363,7 @@
 - A module's named event (protocol 2.31.0, `events` in its manifest, `event` on an
   item) is a case of a state, never a kind of its own: `applyList` keeps it as
   `named` only when the manifest declares it for the item's state. Its sound is
-  `chimeFor` in `src/shared/chime.ts` (the person's choice, else the built-in
-  sound the module's manifest names for the event — `events[].sound`, protocol
-  2.33.0, `declaredSound` — else the kind's). The host keeps no table of event
+  the Inbox module's to sound: the host holds no sound table and plays none. The host keeps no table of event
   ids: the module picks ("Answer", formerly `research`, is still read).
 - **The same item** is one (project, module, item id) in one `state` since one
   `entered` (the module's `since`): `sameItem` in `src/canvas/useInbox.ts`. A
@@ -1416,13 +1414,7 @@
 - Entries about the whole project (`aboutProject`: no kehikko, no epic) are handed to the Inbox
   module as `project`, and one with no place said is at "This project" (`PROJECT_GROUP`). They
   belong to the project; never word them as a fault. How rows and choices are drawn is the module's.
-- The host plays no chime; it keeps the settings. The rules (most urgent kind
-  wins: urgent, needs you, finished, notice) are `src/shared/chime.ts`, which no
-  page calls; the choices (mute, a sound per kind, a sound per module, My chime) are the host's
-  `inbox-chime` setting through `POST /host/settings` (`{ chime }`), never
-  browser storage. The person's own clips are in `soundsDir()`
-  (`KEHIKOT_SOUNDS_DIR`), served only by id at `GET /host/sounds/<id>`; their
-  writes are in `PAGE_ONLY`. No MCP tool plays, mutes or picks a sound.
+- The host plays no chime and keeps no sound settings (an older page's `{ chime }` in a settings patch is ignored).
 - The Inbox is the only place a line goes. A module that still emits a legacy
   `kehikot.notifications@1` line (`events.emit`) lands in it through
   `/host/inbox/notice`; nothing forwards a line to a module, and no old module

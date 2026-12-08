@@ -118,7 +118,7 @@ import { orchestratorDesk } from './agents/orchestrator/routes.ts'
 import { ParentStore } from './agents/orchestrator/store.ts'
 import { orchestratorWatching } from './agents/orchestrator/wiring.ts'
 import { ghostKey, nodeKey } from '../src/shared/map.ts'
-import { PARENT_INBOX_BY, PARENT_INBOX_MODULE, RETIRED_ORCHESTRATING } from '../src/shared/orchestrator.ts'
+import { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../src/shared/orchestrator.ts'
 import { mapAndFlowsOn } from './projects/mapSetting.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { atWork } from './agents/atWork.ts'
@@ -126,7 +126,7 @@ import { StepNews, StepStatus, askFacts } from './agents/stepStatus.ts'
 import { StepRecords, placeStepOf, startOfToken, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
 import { CONTENT_SPACES, CONTENT_STEP_RECORD, type ParentMark } from 'kehikot-module-protocol'
-import { ServiceCalls } from './agents/serviceCalls.ts'
+import { ServiceCalls, taskAgentOn, type TaskAgentDeps } from './agents/serviceCalls.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { readStartsRule } from './settings/startsRule.ts'
 import { STARTS_BY, STARTS_MODULE } from '../src/shared/serviceCalls.ts'
@@ -162,7 +162,6 @@ import {
 import { logFile, readyLog } from './base/moduleLog.ts'
 import { ensureKeepRunning, keepingOf } from './modules/keepRunning.ts'
 import { foundIn, ReleaseWaits } from './modules/releaseWait.ts'
-import { soundsRoute } from './settings/chime.ts'
 import { ensurePickerOrder, visitsRoute } from './projects/pickerOrder.ts'
 import { readGithubShare } from './git/githubShare.ts'
 import { AutoUpdates, readAutoUpdates } from './modules/autoUpdates.ts'
@@ -2534,7 +2533,6 @@ const settingsDesk = settingsRoute({
   skillsAt: () => claudeSkillsDir(),
 })
 
-const soundsDesk = soundsRoute({ db })
 const visitsDesk = visitsRoute({ db })
 
 /* Whether the person has a hand in a kehikko's arrangement, for `arrange_modules`. `arranging.ts`. */
@@ -2681,7 +2679,7 @@ const wakeAgent = (module: string, why: string, within?: number) =>
 /*
  * Adopting a tracker item no space names, and the conversations that worked on it (protocol 2.88.0): an
  * agent with the `/kehikko-adopt` skill, at the door (`read_unadopted`, `adopt_item`); the person's Undo,
- * and an older Inbox's press, from the page only. `adoption.ts`.
+ * from the page only. `adoption.ts`.
  */
 const adoption = new Adoption({
   db,
@@ -2713,13 +2711,6 @@ const adoption = new Adoption({
   editRef: (root, epic, ref, parts, add) => editEpicRef(root, epic, ref, parts, add),
   providers: (service, root) => servicesHere(service, root, null),
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
-  agentsOn: (project, key) => {
-    const canvas = listCanvases(db).find((one) => one.project === project && one.key === key)
-    const agents = canvas ? agentModulesOfCanvas(canvas) : []
-    const names = Object.fromEntries(agents.map((id) => [id, lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)]))
-    return { agents, primary: readKehikkoSettings(db, project, key).primary, names }
-  },
-  resting: restingAgents,
   kehikkoAt: (project, key, space) => kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), spaceKehikot.all()),
   changed: (project) => {
     const root = projectById(db, project)?.path
@@ -2727,6 +2718,17 @@ const adoption = new Adoption({
     wakes.inboxChanged(project, out.rev)
   },
 })
+/** Which agent does a task on a kehikko: the one service calls start (`taskAgentOn`). */
+const taskAgentDeps: TaskAgentDeps = {
+  providers: (service, root) => servicesHere(service, root, null),
+  agentsOn: (project, key) => {
+    const canvas = listCanvases(db).find((one) => one.project === project && one.key === key)
+    const agents = canvas ? agentModulesOfCanvas(canvas) : []
+    const names = Object.fromEntries(agents.map((id) => [id, lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)]))
+    return { agents, primary: readKehikkoSettings(db, project, key).primary, names }
+  },
+  resting: restingAgents,
+}
 const adoptDesk = adoptRoutes({
   adoption,
   untracked: (project) => trackerNotices.untracked(project),
@@ -2754,7 +2756,7 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
     return at && !at.missing && !isReadOnlyRoot(at.path) ? at.path : null
   },
   kehikkoAt: (project, key, space) => kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), spaceKehikot.all()),
-  taskAgent: (project, root, kehikko) => adoption.taskAgent(project, root, kehikko),
+  taskAgent: (project, root, kehikko) => taskAgentOn(taskAgentDeps, project, root, kehikko),
   providers: (service, root) => servicesHere(service, root, null),
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   wake: (module, within) => wakeAgent(module, 'it is being started for work a module asked for', within),
@@ -3028,8 +3030,6 @@ wakes.listen((news) => {
   if (typeof project === 'number') watching?.watcher.soon(project, 'news')
 })
 watching.watcher.start()
-/* A space's own orchestrating is gone (protocol 2.128.0): an open proposal of it left in a project's Inbox is let go once. */
-for (const one of listProjects(db)) if (inbox.open(one.id).some((entry) => entry.module === RETIRED_ORCHESTRATING)) wakes.inboxChanged(one.id, inbox.report(one.id, RETIRED_ORCHESTRATING, PARENT_INBOX_BY, [], { origin: 'host' }).rev)
 
 /*
  * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true
@@ -4047,9 +4047,6 @@ async function answerRequest(request: Request): Promise<Response> {
     /* The app-wide agent settings. `agentSettings.ts`; the POST is PAGE_ONLY. */
     const settingsAnswer = await settingsDesk(request, url)
     if (settingsAnswer) return settingsAnswer
-    /* The Inbox chime's own sounds. `chime.ts`; every write is PAGE_ONLY. */
-    const soundsAnswer = await soundsDesk(request, url)
-    if (soundsAnswer) return soundsAnswer
     /* When each place was last visited, for the pickers' "Recent". `pickerOrder.ts`; the POST is PAGE_ONLY. */
     const visitsAnswer = await visitsDesk(request, url)
     if (visitsAnswer) return visitsAnswer

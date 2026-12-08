@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { EPIC_SLUG, KEHIKKO_KEY, LIMITS } from 'kehikot-module-protocol'
+import { LIMITS } from 'kehikot-module-protocol'
 import { spendServerPass } from 'kehikot-module-protocol/serve'
 
 import type { Adoption } from './adoption.ts'
@@ -7,10 +7,7 @@ import type { Adoption } from './adoption.ts'
 /**
  * The routes of adopting a tracker item no epic names (protocol 2.88.0; `adoption.ts`):
  *
- *  - `GET  /host/inbox/adoption?project=N&module=M&id=I` — what an older Inbox offers (`inboxAdoptionResult`); it names no agent.
  *  - `GET  /host/inbox/afters?project=N` — each item's line after its last adopt or untrack.
- *  - `POST /host/inbox/adopt` — `{ project, module, id, epic, parts?, space?, kehikko?, also?, pressed: true }`: an older
- *    Inbox's press (`pressed: true`, the page's word that the person's own press made it; `ADOPT_SAYS.noPress` without).
  *  - `POST /host/inbox/untrack` — `{ project, module, id }`.
  *  - `POST /host/inbox/undo` — `{ project, module, id }`: the Undo on an item's line, whoever adopted it.
  *  - `GET  /host/inbox/untracked?project=N`, `POST /host/inbox/retrack` `{ project, id }` — Settings › Trackers.
@@ -24,19 +21,12 @@ import type { Adoption } from './adoption.ts'
  */
 
 export const ADOPT_ROUTES = [
-  '/host/inbox/adoption',
   '/host/inbox/afters',
-  '/host/inbox/adopt',
   '/host/inbox/untrack',
   '/host/inbox/undo',
   '/host/inbox/untracked',
   '/host/inbox/retrack',
 ] as const
-
-/** What the routes answer in words. */
-export const ADOPT_SAYS = {
-  noPress: 'An adoption is acted on only on your own press in Kehikot, and none came with it. Nothing was done.',
-} as const
 
 export interface AdoptRouteDeps {
   adoption: Adoption
@@ -50,15 +40,6 @@ const reply = (body: unknown, status = 200): Response =>
 
 const project = z.number().int().positive()
 const key = z.object({ project, module: z.string().min(1).max(64), id: z.string().min(1).max(LIMITS.ACTIVITY_ID) })
-const adoptBody = key.extend({
-  epic: z.string().regex(EPIC_SLUG),
-  parts: z.array(z.string().regex(EPIC_SLUG)).max(LIMITS.PARTS).default([]),
-  kehikko: z.string().regex(KEHIKKO_KEY).nullable().default(null),
-  also: z.array(z.string().min(1).max(128)).max(20).default([]),
-  /* The space to adopt into, at any depth, by its path of ids (protocol 2.89.0); its first id is `epic`. */
-  space: z.array(z.string().regex(EPIC_SLUG)).min(1).max(LIMITS.SPACE_DEPTH).nullable().default(null),
-})
-
 const BODY_MAX = 64 * 1024
 
 async function bodyOf(request: Request): Promise<unknown> {
@@ -75,11 +56,7 @@ async function bodyOf(request: Request): Promise<unknown> {
 async function read(deps: AdoptRouteDeps, project: number, url: URL): Promise<Response> {
   if (url.pathname === '/host/inbox/afters') return reply({ ok: true, afters: deps.adoption.afters(project) })
   if (url.pathname === '/host/inbox/untracked') return reply({ ok: true, untracked: deps.untracked(project) })
-  if (url.pathname !== '/host/inbox/adoption') return reply({ ok: false, error: `${url.pathname} answers POST.` }, 405)
-  const module = url.searchParams.get('module') ?? ''
-  const item = url.searchParams.get('id') ?? ''
-  if (!module || !item) return reply({ ok: false, error: 'Name the item: module and id.' }, 400)
-  return reply({ ok: true, adoption: await deps.adoption.adoption(project, module, item) })
+  return reply({ ok: false, error: `${url.pathname} answers POST.` }, 405)
 }
 
 const retrackBody = z.object({ project, id: z.string().min(1).max(LIMITS.ACTIVITY_ID) })
@@ -100,13 +77,6 @@ const ACTS: Readonly<Record<string, Act>> = {
     const got = retrackBody.safeParse(raw)
     if (!got.success || !deps.hasProject(got.data.project)) return reply({ ok: false, error: 'That is not an item to track again.' }, 400)
     return reply({ ok: true, changed: deps.adoption.retrack(got.data.project, got.data.id) })
-  },
-  '/host/inbox/adopt': async (deps, raw) => {
-    if ((raw as { pressed?: unknown } | null)?.pressed !== true) return reply({ ok: false, error: ADOPT_SAYS.noPress }, 403)
-    const got = adoptBody.safeParse(raw)
-    if (!got.success || !deps.hasProject(got.data.project)) return reply({ ok: false, error: 'That is not an adoption Kehikot takes.' }, 400)
-    const b = got.data
-    return reply({ ok: true, result: await deps.adoption.adopt(b.project, b.module, b.id, b.epic, b.parts, b.kehikko, b.also, b.space) })
   },
   '/host/inbox/untrack': onItem((deps, b) => deps.adoption.untrack(b.project, b.module, b.id)),
   '/host/inbox/undo': onItem((deps, b) => deps.adoption.undo(b.project, b.module, b.id)),

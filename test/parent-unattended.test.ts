@@ -6,13 +6,12 @@ import { join } from 'node:path'
 import { AGENT_TASKS, ORCHESTRATION, linkKey, type AgentTasks, type SpaceNode } from 'kehikot-module-protocol'
 import { spendServerPass } from 'kehikot-module-protocol/serve'
 
-import { Adoption } from '../server/agents/adoption.ts'
 import { AgentStarts, type StartRow } from '../server/agents/agentStarts.ts'
 import { Orchestration } from '../server/agents/orchestrator/orchestration.ts'
 import { ParentStore } from '../server/agents/orchestrator/store.ts'
 import { OrchestratorWatcher, type Looked, type RunLook, type WatchedLink } from '../server/agents/orchestrator/watch.ts'
 import { threadNewsOf } from '../server/agents/orchestrator/wiring.ts'
-import { ServiceCalls } from '../server/agents/serviceCalls.ts'
+import { ServiceCalls, taskAgentOn } from '../server/agents/serviceCalls.ts'
 import type { StepAt } from '../server/agents/stepFolders.ts'
 import { AgentMessages } from '../server/messages/agentMessages.ts'
 import { ensureDoorPlaces, issue, resolveHere, type Here, type Recorded } from '../server/messages/doorPlaces.ts'
@@ -108,19 +107,6 @@ function boot(): void {
   starts = new AgentStarts(db, () => now)
   messages = new AgentMessages(db, () => now)
   const providers = (service: string) => (service === AGENT_TASKS ? [{ module: AGENT, name: 'One', placed: null, descriptor: TASKS }] : [])
-  const adoption = new Adoption({
-    db,
-    notices: { seen: () => null, track: () => null },
-    entry: () => null,
-    pathOf: () => null,
-    epics: () => [],
-    rows: () => [],
-    editRef: () => ({ outcome: 'declined', why: '' }),
-    providers,
-    originOf: async () => null,
-    agentsOn: () => ({ agents: [AGENT], primary: null }),
-    changed: () => {},
-  })
   calls = new ServiceCalls({
     starts,
     known: (module) => module === PLANNER,
@@ -128,7 +114,7 @@ function boot(): void {
     nameOf: (module) => (module === AGENT ? 'One' : module),
     pathOf: (id) => (id === project.id ? project.path : null),
     kehikkoAt: () => ({ id: 7, key: 'wide', name: 'Wide' }),
-    taskAgent: (id, root, kehikko) => adoption.taskAgent(id, root, kehikko),
+    taskAgent: (id, root, kehikko) => taskAgentOn({ providers, agentsOn: () => ({ agents: [AGENT], primary: null }) }, id, root, kehikko),
     providers,
     originOf: async (module) => (module === AGENT ? `http://127.0.0.1:${server.port}` : null),
     wake: async () => ({ ok: true }),

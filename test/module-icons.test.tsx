@@ -3,7 +3,6 @@ import { BRAND_MODULE_ICONS, LUCIDE_MODULE_ICONS, MODULE_ICONS, isModuleIcon } f
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import listed from '../modules.json'
-import { namedByLists } from '../server/projects/known.ts'
 import { readOfficial } from '../server/modules/official.ts'
 import { BRAND_MARKS } from '../src/canvas/brandMarks.ts'
 import { KEHIKOT_ITSELF, LUCIDE_DRAWN, ModuleIcon, iconOfModule, setListedIcons, setRegisteredIcons } from '../src/canvas/ModuleIcon.tsx'
@@ -220,7 +219,7 @@ describe('a module installed from a repository, not on the official list', () =>
   test('its row says its name while it has never answered, from the person’s own list, and the server fills it for every other surface', () => {
     const [row] = rowsOf([never], new Set(), [], [mineEntry])
     expect(row!.name).toBe('Antigravity')
-    const named = { ...never, ...namedByLists(never.id, [[], [mineEntry]]) }
+    const named = { ...never, name: row!.name }
     const html = renderToStaticMarkup(
       <TooltipProvider>
         <ModuleList registry={{ presences: [named], sweep: { dir: '/tmp/modules', rejected: [] }, protocol: 2 }} onCanvas={new Set()} onPlace={() => {}} onUnplace={() => {}} />

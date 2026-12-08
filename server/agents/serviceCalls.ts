@@ -32,6 +32,7 @@ import {
 } from 'kehikot-module-protocol'
 import { mintServerPass, relayServiceCall, type Relayed } from 'kehikot-module-protocol/serve'
 
+import { taskAgentFor } from '../../src/shared/adoption.ts'
 import { hold } from '../../src/shared/grants.ts'
 import {
   ORCHESTRATOR_START_SAYS,
@@ -67,8 +68,7 @@ import type { StepAt, StepFolders } from './stepFolders.ts'
  *
  * ## The agent is the kehikko's
  *
- * `taskAgentFor`, through `Adoption.taskAgent`: the kehikko's primary agent, or its only one — the same
- * choice Adopt makes, never a second one. One that is not running is brought up (`wakeForTask`). Two that
+ * `taskAgentFor`, through `taskAgentOn`: the kehikko's primary agent, or its only one — one choice, never a second one. One that is not running is brought up (`wakeForTask`). Two that
  * can and none primary: the person is shown the cubes; a conversation is told to ask the person.
  *
  * ## From a page: the person's press, and then the host's dialog, every time
@@ -114,7 +114,7 @@ export interface ServiceCallDeps {
   pathOf(project: number): string | null
   /** The kehikko a key names; with none, the kehikko of `space` (none: the root space's), else the project's first (`kehikkoOf`). */
   kehikkoAt(project: number, key: string | null, space?: readonly string[]): { id: number; key: string; name: string } | null
-  /** Which agent does it on a kehikko (`Adoption.taskAgent`). */
+  /** Which agent does it on a kehikko (`taskAgentOn`). */
   taskAgent(project: number, root: string, kehikko: string | null): { agent: Agent | null; choose: Agent[]; update: Agent[]; placed: boolean } | null
   providers(service: string, root: string): ServiceProvider[]
   originOf(module: string): Promise<string | null>
@@ -158,6 +158,43 @@ export interface ServiceCallDeps {
 interface Agent {
   module: string
   name: string
+}
+
+/** What `taskAgentOn` reads. */
+export interface TaskAgentDeps {
+  providers(service: string, root: string): ServiceProvider[]
+  /**
+   * The agent modules placed on a kehikko of the project, in order, and its chosen primary (Kehikko
+   * settings; null when none). Which of them does a task is `taskAgentFor`.
+   */
+  agentsOn(project: number, kehikko: string): { agents: string[]; primary: string | null; names?: Readonly<Record<string, string>> }
+  /** The modules known to provide `agent.tasks` that are not answering now: they can, once brought up. */
+  resting?(): readonly { module: string; name: string }[]
+}
+
+/**
+ * Which agent does the task on that kehikko (`taskAgentFor`): its primary, its only agent module, or
+ * the one that can; `choose` when two or more can and none is primary. One not running now can too
+ * (`resting`): it is brought up when it is started. With NO agent module on the kehikko, the installed
+ * ones that can (`placed: false`): never a dead end for want of a container. Nothing at no kehikko.
+ */
+export function taskAgentOn(
+  deps: TaskAgentDeps,
+  project: number,
+  root: string,
+  kehikko: string | null,
+): { agent: Agent | null; choose: Agent[]; update: Agent[]; placed: boolean } | null {
+  if (!kehikko) return null
+  const named = new Map<string, Agent>()
+  for (const one of deps.resting?.() ?? []) named.set(one.module, { module: one.module, name: one.name })
+  for (const one of deps.providers(AGENT_TASKS, root)) named.set(one.module, { module: one.module, name: one.name })
+  const able = [...named.keys()]
+  const on = deps.agentsOn(project, kehikko)
+  const placed = on.agents.length > 0
+  const pick = placed ? taskAgentFor(on.agents, able, on.primary) : taskAgentFor(able, able, null)
+  /* No agent there can: the ones that might after an update (an older version, before `agent.tasks`). */
+  const update = !pick.agent && !pick.choose.length ? on.agents.map((module) => ({ module, name: on.names?.[module] ?? module })) : []
+  return { agent: pick.agent ? (named.get(pick.agent) ?? null) : null, choose: pick.choose.flatMap((one) => named.get(one) ?? []), update, placed }
 }
 
 /** What the starts need to know of a parent space (protocol 2.128.0). */

@@ -29,7 +29,7 @@ import { NOTICES_MODULE, proposalItem, proposalOf } from '../src/shared/noticeBo
 import { STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { CLEARING_MODULE } from '../src/shared/clearing.ts'
 import { SPACES_INBOX_MODULE } from '../src/shared/spaceLifecycle.ts'
-import { PARENT_INBOX_MODULE, RETIRED_ORCHESTRATING } from '../src/shared/orchestrator.ts'
+import { PARENT_INBOX_MODULE } from '../src/shared/orchestrator.ts'
 import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { MENTIONS_MODULE, mentionId } from '../src/shared/whatsNewMentions.ts'
 
@@ -82,7 +82,7 @@ describe('the ids', () => {
   })
 
   test('the table of the host’s lists is the one its own files spell', () => {
-    expect([...HOST_LISTS].sort() as string[]).toEqual([HOST_ID, BY.module, RETIRED_INBOX_MODULE, TRACKER_NOTICES_MODULE, NOTICES_MODULE, SETTINGS_INBOX_MODULE, MENTIONS_MODULE, STARTS_MODULE, CLEARING_MODULE, PARENT_INBOX_MODULE, RETIRED_ORCHESTRATING, SPACES_INBOX_MODULE].filter((one, i, all) => all.indexOf(one) === i).sort())
+    expect([...HOST_LISTS].sort() as string[]).toEqual([HOST_ID, BY.module, RETIRED_INBOX_MODULE, TRACKER_NOTICES_MODULE, NOTICES_MODULE, SETTINGS_INBOX_MODULE, MENTIONS_MODULE, STARTS_MODULE, CLEARING_MODULE, PARENT_INBOX_MODULE, SPACES_INBOX_MODULE].filter((one, i, all) => all.indexOf(one) === i).sort())
     for (const id of HOST_LISTS) expect(isReservedId(id)).toBe(true)
   })
 
