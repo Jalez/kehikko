@@ -95,6 +95,9 @@ async function drive(kind) {
   await page.keyboard.press('Escape')
 
   await page.locator('button[aria-label="the space this project is on"]').click()
+  /* The list opens at the space the person is in; Results is Root's, one step up. */
+  const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
+  if (await up.count()) await up.click()
   const icon = page.locator('[data-space-picker] [data-space-map="results"]')
   await icon.waitFor({ state: 'visible', timeout: CEILING })
   await icon.click()

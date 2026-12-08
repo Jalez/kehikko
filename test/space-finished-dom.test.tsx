@@ -32,7 +32,6 @@ if (!inChild) {
     const act = React.act
     const { SpacePicker } = await import('../src/canvas/SpacePicker.tsx')
     const { TooltipProvider } = await import('../src/components/ui/tooltip.tsx')
-    const { spaceHere } = await import('../src/shared/spaces.ts')
     type Door = import('../src/host/finishClient.ts').FinishDoor
     globalThis.fetch = (async () => Response.json({ ok: false })) as never
 
@@ -52,7 +51,7 @@ if (!inChild) {
           <TooltipProvider>
             <SpacePicker
               tree={TREE}
-              here={spaceHere(TREE, { epic: 'auth', parts: [] })}
+              here={null}
               all={false}
               project={{ id: 1, name: 'Thesis' }}
               onPick={() => {}}

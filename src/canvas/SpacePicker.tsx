@@ -30,9 +30,10 @@ import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
  * one component (`SpaceRow`, on the row every list of the bar draws, `MenuRow`); what an action cannot do to a space is left out of its row by data (the root space
  * cannot be renamed here, finished or marked for deletion). A row that holds spaces has a "go into" control (its
  * count and a chevron); going in shows that space the same way, and the breadcrumb above the list goes back up to
- * any space above it. Each time it opens, the list shows the space above the one you are in (`openingAt`: the root
- * for a top-level space or the root), so your row stands among its siblings; after that, where it shows is plain
- * state the person alone changes (`at`). Nothing scrolls for it.
+ * any space above it. Each time it opens, the list shows the space you are in (`openingAt`), at every depth and
+ * the root alike: its own sub-spaces, with the way up to the space above it in the breadcrumb — and a space with
+ * none still opens at itself, an empty list with "+ new space…". After that, where it shows is plain state the
+ * person alone changes (`at`), and closing it forgets that. Nothing scrolls for it.
  *
  * The space the project is on is marked where it stands, by an eye on its own row (in a slot every row keeps, so
  * nothing moves), and it is not a choice: pressing its name or Enter on it does nothing and leaves the list open.
@@ -179,13 +180,12 @@ const CHECKOUTS_MS = 60_000
 const ROOT: readonly string[] = []
 
 /**
- * Where the list opens: the space above the one you are in, so its row and its siblings are in sight — the root for a
- * top-level space and for the root itself. With several siblings picked, the space they are in.
+ * Where the list opens: AT the space you are in, its sub-spaces listed (the root's children at the root), the same at
+ * every depth. With several siblings picked, the space they are in.
  */
 export function openingAt(here: Space | null, all: boolean): readonly string[] {
   if (all || !here) return ROOT
-  const ids = here.path.map((step) => step.id)
-  return here.picked.length ? ids : ids.slice(0, -1)
+  return here.path.map((step) => step.id)
 }
 const NO_HEADINGS: ReadonlyMap<number, Bucket> = new Map()
 

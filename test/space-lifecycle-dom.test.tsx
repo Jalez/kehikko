@@ -31,7 +31,6 @@ if (!inChild) {
     const act = React.act
     const { SpacePicker } = await import('../src/canvas/SpacePicker.tsx')
     const { TooltipProvider } = await import('../src/components/ui/tooltip.tsx')
-    const { spaceHere } = await import('../src/shared/spaces.ts')
     type Door = import('../src/host/spaceLifeClient.ts').SpaceLifeDoor
     type Deleted = import('../src/host/spaceLifeClient.ts').DeletedSpace
     type Edit = import('../src/canvas/SpacePicker.tsx').SpaceEditAsked
@@ -66,7 +65,7 @@ if (!inChild) {
           <TooltipProvider>
             <SpacePicker
               tree={tree}
-              here={spaceHere(tree, { epic: 'billing', parts: [] })}
+              here={null}
               all={false}
               project={{ id: 1, name: 'Thesis' }}
               onPick={(ids) => picks.push(ids.join('/'))}

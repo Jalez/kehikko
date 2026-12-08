@@ -136,6 +136,9 @@ async function drive(kind) {
     await settle()
     await page.locator('[data-tour="space"]').click({ timeout: CEILING })
     await picker.waitFor({ timeout: CEILING })
+    /* The list opens at the space the person is in; these rows are Root's, one step up. */
+    const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
+    if (await up.count()) await up.click()
     await page.locator('[role="option"][data-space-row]').first().waitFor({ timeout: CEILING })
     await sleep(400)
   }

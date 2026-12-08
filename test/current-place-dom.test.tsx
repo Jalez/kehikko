@@ -394,7 +394,10 @@ describe('the space picker', () => {
     await drawSpaces()
     expect(document.querySelector('[data-current-place]')).toBeNull()
     expect(focused().hasAttribute('data-space-filter')).toBe(true)
-    /* It opens on the space above the one you are in: Auth, with Login among its children. */
+    /* It opens at the space you are in, Login, its own row on top; one step up, Login is among Auth's children. */
+    expect(head().getAttribute('data-space-row')).toBe('auth/login')
+    expect(head().getAttribute('aria-current')).toBe('location')
+    await press(document.querySelector<HTMLElement>('[data-space-crumbs] button[data-space-crumb="auth"]')!)
     const current = row('auth/login')
     expect(current.getAttribute('aria-current')).toBe('location')
     expect(current.querySelector('[data-here]')).not.toBeNull()
@@ -446,7 +449,7 @@ describe('the space picker', () => {
   })
 
   test('Delete space… asks once, with what goes, and deletes on the second press', async () => {
-    await drawSpaces()
+    await drawSpaces({ parts: [] })
 
     await press(head().querySelector('[data-space-remove]')!)
     expect(popover()!.textContent).toContain('Two spaces go with it.')
@@ -456,7 +459,7 @@ describe('the space picker', () => {
   })
 
   test('F2 renames the focused space, at any depth', async () => {
-    await drawSpaces()
+    await drawSpaces({ parts: [] })
 
     await act(async () => list().focus())
     await key('F2')
@@ -490,7 +493,7 @@ describe('the space picker', () => {
   })
 
   test('"new space…" makes a space in the space shown: the project at the root, the space gone into at any depth', async () => {
-    await drawSpaces({ epic: 'search', parts: [] })
+    await drawSpaces({ all: true })
     const make = async (name: string) => {
       await press(document.querySelector<HTMLElement>('[data-tour="new-space"]')!)
       const box = document.querySelector<HTMLInputElement>('[data-tour="space-form"]')!

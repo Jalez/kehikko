@@ -70,6 +70,9 @@ async function drive(kind, first) {
   const open = async () => {
     if (!(await page.locator('[data-space-picker]').isVisible().catch(() => false))) await picker.click()
     await page.locator('[data-space-picker]').waitFor({ state: 'visible', timeout: CEILING })
+    /* The list opens at the space the person is in; these rows are Root's, one step up. */
+    const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
+    if (await up.count()) await up.click()
   }
   const into = async (key) => {
     await page.locator(`[data-space-picker] [data-space-row="${key}"]`).hover()

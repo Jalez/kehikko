@@ -381,7 +381,7 @@ if (!inChild) {
             </TooltipProvider>,
           ),
         )
-      draw(spaceHere(TREE, { epic: 'ci', parts: [] }))
+      draw(null)
       expect($('[data-space-map="auth"]')!.getAttribute('aria-label')).toBe('Map of Auth only')
       expect($('[data-space-map-foot]')!.textContent).toContain('Show all spaces on the map')
       click($('[data-space-map="auth"]')!)
@@ -412,7 +412,7 @@ if (!inChild) {
       act(() =>
         root.render(
           <TooltipProvider>
-            <SpacePicker tree={TREE} here={spaceHere(TREE, { epic: 'ci', parts: [] })} all={false} project={{ id: 1, name: 'Thesis' }} onPick={() => {}} onPickAll={() => {}} onEdit={null} defaultOpen onMap={() => {}} />
+            <SpacePicker tree={TREE} here={null} all={false} project={{ id: 1, name: 'Thesis' }} onPick={() => {}} onPickAll={() => {}} onEdit={null} defaultOpen onMap={() => {}} />
           </TooltipProvider>,
         ),
       )

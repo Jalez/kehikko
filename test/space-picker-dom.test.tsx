@@ -18,7 +18,7 @@ const TREE: SpaceNode[] = [
  * The list itself, opened, in a DOM of its own process (the pattern of `onboarding-dom.test.tsx`).
  */
 const inChild = process.env.SPACE_PICKER_DOM === '1'
-const DOM_TESTS = 19
+const DOM_TESTS = 20
 
 if (!inChild) {
   test('the picker’s list, rendered in a process of its own', () => {
@@ -56,7 +56,7 @@ if (!inChild) {
     const NOW = new Date(2026, 10, 12, 15, 0).getTime()
     const HOUR = 3_600_000
 
-    function draw(here = spaceHere(TREE, { epic: 'auth', parts: [] }), activity: Activity[] = [], opts: { clock?: () => number; regroupEvery?: number; kehikkoOf?: (space: string) => string | null } = {}) {
+    function draw(here: ReturnType<typeof spaceHere> = null, activity: Activity[] = [], opts: { clock?: () => number; regroupEvery?: number; kehikkoOf?: (space: string) => string | null; onEdit?: Parameters<typeof SpacePicker>[0]['onEdit'] } = {}) {
       const picks: Array<[string[], string[] | undefined]> = []
       const host = document.createElement('div')
       document.body.appendChild(host)
@@ -64,7 +64,7 @@ if (!inChild) {
       act(() =>
         root.render(
           <TooltipProvider>
-            <SpacePicker tree={TREE} here={here} all={false} project={{ id: 1, name: 'Thesis' }} onPick={(ids, picked) => picks.push([ids, picked])} onPickAll={() => picks.push([[], undefined])} onEdit={null} defaultOpen activity={activity} clock={opts.clock ?? (() => NOW)} regroupEvery={opts.regroupEvery} kehikkoOf={opts.kehikkoOf} />
+            <SpacePicker tree={TREE} here={here} all={false} project={{ id: 1, name: 'Thesis' }} onPick={(ids, picked) => picks.push([ids, picked])} onPickAll={() => picks.push([[], undefined])} onEdit={opts.onEdit ?? null} defaultOpen activity={activity} clock={opts.clock ?? (() => NOW)} regroupEvery={opts.regroupEvery} kehikkoOf={opts.kehikkoOf} />
           </TooltipProvider>,
         ),
       )
@@ -104,8 +104,6 @@ if (!inChild) {
       expect(document.body.textContent).not.toContain('All spaces')
       expect(document.querySelector('[data-space-crumbs]')).toBeNull()
       expect(rowKeys()).toEqual(['auth', 'billing', 'search'])
-      /* The selection is still said: in the bar, and on the row above it. */
-      expect(document.querySelector('nav[aria-label="space"]')!.textContent).toContain('Auth')
       view.done()
     })
 
@@ -116,7 +114,6 @@ if (!inChild) {
       expect(head().getAttribute('data-space-row')).toBe('auth')
       expect(crumbs()).toEqual(['Root'])
       expect(document.querySelector('[role="listbox"]')!.getAttribute('aria-label')).toBe('Auth and the spaces in it')
-      expect(head().getAttribute('aria-current')).toBe('location')
       click(into('auth/login'))
       click(into('auth/login/errors'))
       expect(rowKeys()).toEqual(['auth/login/errors/copy'])
@@ -132,8 +129,8 @@ if (!inChild) {
 
     test('a row holding the current space says so, at any depth; one that does not, does not', () => {
       const view = draw(spaceHere(TREE, { epic: 'auth', parts: ['login'], space: { ids: ['auth', 'login', 'errors'], picked: [] } }))
-      /* It opens on the space above the current one, its row among its siblings. */
-      expect(rowKeys()).toEqual(['auth/login/errors'])
+      /* It opens at the current space, three deep: its own sub-spaces. */
+      expect(rowKeys()).toEqual(['auth/login/errors/copy'])
       click(crumb(''))
       expect(into('auth').getAttribute('aria-label')).toBe('go into Auth, 4 spaces under it (contains the current space)')
       expect(row('auth').querySelector('[data-space-holds-current]')).not.toBeNull()
@@ -197,11 +194,12 @@ if (!inChild) {
       plain.done()
     })
 
-    test('it opens on the space above the one you are in: its row, with an eye in a slot every row keeps, among its siblings', () => {
+    test('the current row among its siblings: an eye in a slot every row keeps, and no head style of its own', () => {
       const view = draw(spaceHere(TREE, { epic: 'auth', parts: ['login'] }))
-      expect(head().getAttribute('data-space-row')).toBe('auth')
+      click(crumb('auth'))
       expect(rowKeys()).toEqual(['auth/login', 'auth/signup'])
       const here = row('auth/login')
+      /* Come up out of it, the focus is on it. */
       expect(here.getAttribute('data-focused')).toBe('true')
       expect(here.getAttribute('aria-current')).toBe('location')
       expect(here.querySelector('[data-here]')!.getAttribute('title')).toBe('You are here')
@@ -219,7 +217,8 @@ if (!inChild) {
     })
 
     test('the root space is picked like any space, and is current, with its eye, when the whole project is open', () => {
-      const view = draw()
+      const view = draw(spaceHere(TREE, { epic: 'auth', parts: [] }))
+      click(crumb(''))
       click([...head().querySelectorAll('button')].find((one) => one.textContent === 'Root')!)
       expect(view.picks).toEqual([[[], undefined]])
       view.done()
@@ -230,20 +229,47 @@ if (!inChild) {
       whole.done()
     })
 
-    test('a top-level space, or the root, opens on the root', () => {
-      const view = draw(spaceHere(TREE, { epic: 'search', parts: [] }))
-      expect(head().getAttribute('data-space-row')).toBe('')
-      expect(row('search').getAttribute('aria-current')).toBe('location')
+    test('it opens AT the space you are in, the same at every depth: Root, one deep, three deep', () => {
+      const at = () => ({ head: head().getAttribute('data-space-row'), current: head().getAttribute('aria-current'), rows: rowKeys(), crumbs: crumbs() })
+      /* Root: Root's children. */
+      let view = draw(null)
+      expect(at()).toEqual({ head: '', current: 'location', rows: ['auth', 'billing', 'search'], crumbs: [] })
+      view.done()
+      /* One deep: its own sub-spaces, and the way up to Root. */
+      view = draw(spaceHere(TREE, { epic: 'auth', parts: [] }))
+      expect(at()).toEqual({ head: 'auth', current: 'location', rows: ['auth/login', 'auth/signup'], crumbs: ['Root'] })
+      expect(head().querySelector('[data-here] svg')).not.toBeNull()
+      expect(row('auth/login').getAttribute('data-focused')).toBe('true')
+      view.done()
+      /* Three deep: the same. */
+      view = draw(spaceHere(TREE, { epic: 'auth', parts: ['login'], space: { ids: ['auth', 'login', 'errors'], picked: [] } }))
+      expect(at()).toEqual({ head: 'auth/login/errors', current: 'location', rows: ['auth/login/errors/copy'], crumbs: ['Root', 'Auth', 'Login'] })
+      /* The way up is one press to its parent. */
+      click(crumb('auth/login'))
+      expect(rowKeys()).toEqual(['auth/login/errors'])
       view.done()
     })
 
-    test('it opens in the same place again each time, whatever was gone into', () => {
-      const view = draw()
-      click(into('auth'))
-      expect(rowKeys()).toContain('auth/login')
+    test('a space with no sub-spaces still opens at itself: an empty list and "+ new space…", never the level above', () => {
+      const view = draw(spaceHere(TREE, { epic: 'search', parts: [] }), [], { onEdit: async () => ({ outcome: 'changed', why: '', path: null }) as never })
+      expect(head().getAttribute('data-space-row')).toBe('search')
+      expect(head().getAttribute('aria-current')).toBe('location')
+      expect(rowKeys()).toEqual([])
+      expect(crumbs()).toEqual(['Root'])
+      expect(document.querySelector('[data-tour="new-space"]')!.textContent).toContain('new space…')
+      view.done()
+    })
+
+    test('closed and opened again, it is back at the space you are in, whatever was gone into', () => {
+      const view = draw(spaceHere(TREE, { epic: 'auth', parts: ['login'] }))
+      expect(rowKeys()).toEqual(['auth/login/errors'])
+      click(crumb(''))
+      click(into('billing'))
+      expect(rowKeys()).toEqual(['billing/invoices'])
       act(() => void document.querySelector('[data-space-picker]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
       act(() => void (document.querySelector('[data-tour="space"]') as HTMLElement).click())
-      expect(rowKeys()).toEqual(['auth', 'billing', 'search'])
+      expect(head().getAttribute('data-space-row')).toBe('auth/login')
+      expect(rowKeys()).toEqual(['auth/login/errors'])
       view.done()
     })
 
@@ -283,6 +309,7 @@ if (!inChild) {
         { state: 'working', place: { epic: 'billing', parts: ['invoices'] }, entered: NOW - HOUR, live: true },
         { state: 'done', place: { epic: 'search' }, entered: NOW - HOUR, live: false },
       ])
+      click(crumb(''))
       const dot = (key: string) => document.querySelector(`[data-space-row="${key}"] [data-activity]`)
       /* Auth and Billing stand for what is inside them: their subtrees' worst shows on them, said in words. */
       expect(dot('auth')!.getAttribute('data-activity')).toBe('attention')
@@ -304,6 +331,7 @@ if (!inChild) {
       store.adoptVisits({ projects: {}, epics: { '1/search': NOW - 10 * 60_000 }, kehikot: {}, spaces: {} })
       const activity: Activity[] = [{ state: 'done', place: { epic: 'billing' }, entered: NOW - 26 * HOUR, live: false }]
       let view = draw(spaceHere(TREE, { epic: 'search', parts: [] }), activity)
+      click(crumb(''))
       const group = document.querySelector('[role="radiogroup"]')!
       expect(group.getAttribute('aria-label')).toBe('order of spaces')
       const radio = (word: string) => [...group.querySelectorAll<HTMLElement>('[role="radio"]')].find((one) => one.textContent === word)!
@@ -327,6 +355,7 @@ if (!inChild) {
 
       /* Remembered: drawn again, it is still A–Z. */
       view = draw(spaceHere(TREE, { epic: 'search', parts: [] }), activity)
+      click(crumb(''))
       expect(document.querySelector('[data-sort-switch="epics"] [data-order="az"]')!.getAttribute('aria-checked')).toBe('true')
       expect(rowKeys()).toEqual(['auth', 'billing', 'search'])
       view.done()
@@ -338,6 +367,7 @@ if (!inChild) {
       let clockNow = NOW
       store.adoptVisits({ projects: {}, epics: { '1/search': NOW - 4 * 60_000, '1/billing': NOW - 30 * 60_000 }, kehikot: {}, spaces: {} })
       const view = draw(spaceHere(TREE, { epic: 'auth', parts: [] }), [], { clock: () => clockNow, regroupEvery: 10 })
+      click(crumb(''))
       expect(rowKeys()).toEqual(['search', 'billing', 'auth'])
       expect(headingsNow()).toEqual(['Just now', 'Last hour', 'Not visited yet'])
       /* Two minutes pass with the list open: Search is now six minutes old, so it leaves "Just now". */
@@ -354,6 +384,7 @@ if (!inChild) {
         await store.setSort('epics', 'recent')
       })
       const view = draw(spaceHere(TREE, { epic: 'search', parts: [] }))
+      click(crumb(''))
       expect(headingsNow().length).toBeGreaterThan(0)
       typeFilter('in')
       expect(headingsNow()).toEqual([])
@@ -372,6 +403,7 @@ if (!inChild) {
       store.resetPickerStore()
       store.adoptVisits({ projects: {}, epics: { '1/billing': NOW - 30 * 60_000 }, kehikot: {}, spaces: { '1/auth/login': NOW - 26 * HOUR } })
       const view = draw(spaceHere(TREE, { epic: 'search', parts: [] }))
+      click(crumb(''))
       expect(headingsNow()).toEqual(['Last hour', 'Yesterday', 'Not visited yet'])
       click(into('auth'))
       expect(headingsNow()).toEqual(['Yesterday', 'Not visited yet'])
@@ -384,7 +416,9 @@ if (!inChild) {
 
     test('siblings under the current space carry checkboxes, for picking several', () => {
       const view = draw(spaceHere(TREE, { epic: 'auth', parts: [] }))
-      /* At the root they are not drawn; the person goes into the space. */
+      /* It opens in the space, so they are there at once; at the root they are not drawn. */
+      expect(document.querySelectorAll('[data-space-check]').length).toBe(2)
+      click(crumb(''))
       expect(document.querySelectorAll('[data-space-check]').length).toBe(0)
       click(into('auth'))
       expect(document.querySelectorAll('[data-space-check]').length).toBe(2)
