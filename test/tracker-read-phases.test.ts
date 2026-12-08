@@ -141,6 +141,7 @@ describe('what one source’s read comes to', () => {
     held: new Map(),
     listedBefore: new Map([[sourceKey(gh), { listedAt: ago(15 * 60_000), wholeAt: ago(DAY / 2), readsKey: readsKey(undefined) }]]),
     listLimit: 400,
+    reader: '',
     ...over,
   })
 

@@ -152,7 +152,7 @@ export function useProjectSwitch({
     const path = [...(pieces?.space ?? []).map((one) => one.name), ...(several.length ? [several.join(', ')] : [])].join(' › ')
     return {
       project: projects.find((one) => one.id === place.project)?.name ?? 'the project you were in',
-      /* The whole project is its root space: said by the project's name, as no space is. */
+      /* The whole project is its root space: called Root (`ROOT_SPACE_NAME`), as no space is. */
       space: place.scope === 'project' ? null : path || null,
       kehikko: pieces?.kehikko ?? null,
     }

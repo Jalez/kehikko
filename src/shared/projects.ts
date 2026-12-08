@@ -1,5 +1,6 @@
 import { LIMITS, PROJECT_ID, type TrackerSource, type SpaceNode } from 'kehikot-module-protocol'
 import { partSchema } from './parts.ts'
+import type { ReadSince } from './trackerAge.ts'
 import type { TrackerListing } from './trackerSources.ts'
 import { z } from 'zod'
 
@@ -165,6 +166,11 @@ export function treeOf(held: Epics | null): SpaceNode[] {
  */
 export interface TrackerState {
   at: string | null
+  /** When the project was last read whole; the strip's age (`trackerAge.ts`). Absent from a host that does not say. */
+  fullAt?: string | null
+  /** Items read after that whole read, newest first, at most `SINCE_SHOWN`; `sinceCount` counts them all. */
+  since?: ReadSince[]
+  sinceCount?: number
   refreshing: boolean
   sources: TrackerSource[]
   /** Which project this is, for the panel's edits. Absent until the first read of it. */

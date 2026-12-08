@@ -31,6 +31,7 @@ import { withStacks } from './stacks.ts'
 import { fileSchema, VERSION, type FileStored, type Stored, type StoredBoards, type StoredBranches } from './stored.ts'
 import { detailCurrent, detailVersion } from './itemDetail.ts'
 import { EVERY_DEFAULT, listSources, readConfig, remotesNamed, refAt, remotesOf, rowKeys, sourceKey, sourcesOf, type Source, type TrackerConfig } from './sources.ts'
+import { readSince, type ReadSince } from '../../src/shared/trackerAge.ts'
 import { MODE_REFUSED, trackerModeOf, type TrackerListing, type TrackerMode } from '../../src/shared/trackerSources.ts'
 import { hostPath } from '../base/hostData.ts'
 import { writtenReads } from '../../src/shared/trackerReads.ts'
@@ -145,6 +146,11 @@ const FIRST_LOOK_MS = 1000
 export const LOOK_REF_MS = 60_000
 export const LOOK_CAP = 10
 export const LOOK_WINDOW_MS = 60_000
+/** Why an agent's refresh of the refs it named was not read (`Trackers.#agentNamed`), in the sentence it is told. */
+export const AGENT_REFRESH_REFUSED = {
+  recent: 'Those were read less than a minute ago, so they were not read again. What was read is shown.',
+  cap: 'Ten reads of single items were started in the last minute, across every project, so this one was not. What was last read is shown; ask again in a minute.',
+} as const
 /** How long an agent's question waits for the one item it had read (`readOne`). */
 export const READ_ONE_MS = 10_000
 
@@ -684,6 +690,17 @@ export class Trackers {
   }
 
   /**
+   * How fresh the reading is, for the bar's strip and an agent (`trackerAge.ts`): when the
+   * whole project was last read, and the items read since — one an agent asked to refresh,
+   * or somebody opened. `at` alone would say a read of one item was a read of everything.
+   */
+  freshness(root: string): { fullAt: string | null; since: ReadSince[]; sinceCount: number } {
+    const stored = this.#of(root).stored
+    const { since, count } = readSince(stored.rows, stored.fullAt)
+    return { fullAt: stored.fullAt, since, sinceCount: count }
+  }
+
+  /**
    * The project's sources as a person is shown them: where each came from, its
    * switches, what it last read and how much — beside the schedule and the
    * remotes switch. Worked out from the file and the remotes, not from the
@@ -750,8 +767,9 @@ export class Trackers {
    * nothing when the mode is off): why a read asked `by` may not be made in this project now, or
    * null when it may. Off reads nothing, a press included; manual reads only on the person's
    * press; the schedule reads on its tick and on the person's press. The one item somebody has
-   * open, or whose text an agent asks, is read in either (`#look`, which holds its rate). Nothing else starts a read: any other
-   * question, a module's or an agent's refresh, a first look or an edit waits for one of those.
+   * open, or whose text an agent asks, is read in either (`#look`, which holds its rate), and on the
+   * schedule so are the refs an agent asks to refresh (`#agentNamed`, out of the same budget). Nothing else starts a read: any other
+   * question, a module's refresh, an agent's refresh of an epic or the project, a first look or an edit waits for one of those.
    */
   refusal(root: string, by: ReadBy): string | null {
     const { mode } = this.#modeOf(root)
@@ -1279,6 +1297,32 @@ export class Trackers {
   }
 
   /**
+   * An agent's refresh of the few refs it names (`read_tracker` with refs and `refresh`): on the
+   * schedule, one read the person asked for through their agent, so it is let through as a read
+   * of the items somebody has open is (`looking`) — at most `LIMITS.TRACKER_ASK` refs, of the
+   * project's own sources only (`#read` holds an agent's refs to those), and out of the same
+   * budget as `#look`: not when every ref named was read for this in the last `LOOK_REF_MS`, and
+   * as one of the `LOOK_CAP` such reads in `LOOK_WINDOW_MS`. The GitHub share is spent as for any
+   * read. A whole-project or epic refresh by an agent, and any refresh in manual or off, still
+   * follows the mode (`refusal`). Null when this is not such a refresh.
+   */
+  #agentNamed(root: string, scope: Scope, by: ReadBy): { ok: true } | { ok: false; why: string } | null {
+    if (by !== 'asked' || !('refs' in scope) || scope.agent !== true) return null
+    if (!scope.refs.length || scope.refs.length > LIMITS.TRACKER_ASK || this.#modeOf(root).mode !== 'schedule') return null
+    const held = this.#of(root)
+    const now = this.#now().getTime()
+    const keys = [...new Set(scope.refs.map((ref) => this.spelled(root, ref)))]
+    if (keys.every((key) => { const last = held.looks.get(key); return last !== undefined && now - last < LOOK_REF_MS })) {
+      return { ok: false, why: AGENT_REFRESH_REFUSED.recent }
+    }
+    this.#looksAt = this.#looksAt.filter((at) => now - at < LOOK_WINDOW_MS)
+    if (this.#looksAt.length >= LOOK_CAP) return { ok: false, why: AGENT_REFRESH_REFUSED.cap }
+    this.#looksAt.push(now)
+    for (const key of keys) held.looks.set(key, now)
+    return { ok: true }
+  }
+
+  /**
    * Read the trackers for one scope and answer when the read lands — or decline at once, reading
    * nothing, when the project's mode does not let a read `by` through (`refusal`). Every read of
    * the reading starts here.
@@ -1288,6 +1332,9 @@ export class Trackers {
   refresh(root: string, scope: Scope, by: ReadBy): Promise<TrackerRefreshResult> {
     const held = this.#of(root)
     held.lookedAt = Date.now()
+    const named = this.#agentNamed(root, scope, by)
+    if (named !== null && !named.ok) return Promise.resolve({ outcome: 'declined', at: held.stored.at, why: named.why })
+    if (named?.ok) by = 'looking'
     const refused = this.refusal(root, by)
     if (refused) return Promise.resolve({ outcome: 'declined', at: held.stored.at, why: refused })
     if (held.running) {
@@ -1361,9 +1408,10 @@ export class Trackers {
       held: new Map(held.stored.rows.map((row) => [rowIdentity(row), row])),
       listedBefore: new Map(held.stored.sources.map((s) => [sourceKey(s), s])),
       listLimit: this.#listLimit,
+      reader: root,
     })
     if (whole) await readBoards(sources, this.#adapters, fetched)
-    const branchesRead = whole ? await readBranches(sources, this.#adapters, fetched.failedOutright) : new Map<string, string[]>()
+    const branchesRead = whole ? await readBranches(sources, this.#adapters, fetched.failedOutright, root) : new Map<string, string[]>()
     const { errors, listedHow, listedNow, fresh } = fetched
 
     const wantedIds = wantedIdentities(plan, [...named, ...held.stored.asked, ...held.stored.agentAsked], holding)

@@ -18,7 +18,7 @@ export const TRACKER_ROUTES = {
 } as const satisfies RouteTable
 
 export interface TrackerRouteDeps {
-  trackers: Pick<Trackers, 'signal' | 'get' | 'describe' | 'check' | 'edit' | 'refresh'>
+  trackers: Pick<Trackers, 'signal' | 'get' | 'describe' | 'check' | 'edit' | 'refresh'> & Partial<Pick<Trackers, 'freshness'>>
   /** The project with this id, or null. */
   projectById(id: number): { path: string } | null
   startup: Pick<StartupTimeline, 'mark'>
@@ -29,7 +29,8 @@ export function trackerDesk(deps: TrackerRouteDeps): Desk {
   return routes(TRACKER_ROUTES, {
     /*
      * The open project's tracker reading, as the bar shows it: when it last
-     * changed, whether a read is running, and how each source fared. Asking
+     * changed, when it was last read whole and what was read since, whether a
+     * read is running, and how each source fared. Asking
      * is somebody looking, so the first ask for a project starts its first
      * read and keeps its schedule running — see `Trackers.signal`.
      */
@@ -41,7 +42,9 @@ export function trackerDesk(deps: TrackerRouteDeps): Desk {
       const signal = trackers.signal(project.path)
       const reading = trackers.get(project.path, { refs: [] })
       const listing = await trackers.describe(project.path)
-      return json({ ...signal, sources: 'refused' in reading ? [] : reading.sources, listing })
+      /* The whole read's time and what was read since: the strip's age is the whole read's (`trackerAge.ts`). */
+      const fresh = trackers.freshness?.(project.path)
+      return json({ ...signal, ...fresh, sources: 'refused' in reading ? [] : reading.sources, listing })
     },
 
     /*

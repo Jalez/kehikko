@@ -439,10 +439,10 @@ describe('the space picker', () => {
     expect(heard).toEqual([JSON.stringify({ rename: { path: ['auth', 'login'], name: 'Sign in' } })])
   })
 
-  test('the whole project open is the root space: by the project’s name, current, and no "All spaces" anywhere', async () => {
+  test('the whole project open is the root space: called Root, current, and no "All spaces" anywhere', async () => {
     await drawSpaces({ all: true })
     expect(head().getAttribute('aria-current')).toBe('location')
-    expect(head().textContent).toContain('Thesis')
+    expect(head().textContent).toContain('Root')
     expect(document.querySelector('[data-space-all]')).toBeNull()
     expect(document.body.textContent).not.toContain('All spaces')
     await press(head())
@@ -470,7 +470,7 @@ describe('the space picker', () => {
       await key('Enter')
       return box.placeholder
     }
-    expect(await make('Search')).toBe('A space in Thesis')
+    expect(await make('Search')).toBe('A space in Root')
     await press(into('auth'))
     expect(await make('Reset')).toBe('A space in Auth')
     expect(heard).toEqual([JSON.stringify({ create: { parent: [], name: 'Search' } }), JSON.stringify({ create: { parent: ['auth'], name: 'Reset' } })])
