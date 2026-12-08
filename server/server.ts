@@ -8,7 +8,9 @@ import { repositoryOf, SpaceCheckouts, spaceCheckoutDesk } from './projects/spac
 import { askKeeper, checkoutCareDesk, FinishedSpaces, QUIET_MODULE, readCare } from './projects/checkoutCare.ts'
 import { StepSpaces } from './projects/stepSpaces.ts'
 import { LinkMarks } from './projects/linkMarks.ts'
-import { mapDesk } from './projects/mapRoutes.ts'
+import { mapDesk, type MapRouteDeps } from './projects/mapRoutes.ts'
+import { SpaceMap } from './answers/spaceMap.ts'
+import { spaceMapDesk } from './answers/spaceMapRoutes.ts'
 import { agentViews } from './agents/agentViews.ts'
 import { followSpaceLinks } from './projects/spaceLinks.ts'
 import { StepFolders } from './agents/stepFolders.ts'
@@ -118,7 +120,7 @@ import { atWork } from './agents/atWork.ts'
 import { StepNews, StepStatus, askFacts } from './agents/stepStatus.ts'
 import { StepRecords, placeStepOf, startOfToken, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
-import { CONTENT_STEP_RECORD } from 'kehikot-module-protocol'
+import { CONTENT_SPACES, CONTENT_STEP_RECORD, type ParentMark } from 'kehikot-module-protocol'
 import { ServiceCalls } from './agents/serviceCalls.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { readStartsRule } from './settings/startsRule.ts'
@@ -3177,6 +3179,8 @@ const serverAsk = serverAskDesk({
       records: stepRecords,
       /* The worktrees this host made for a project's spaces (protocol 2.127.0). `checkoutCare.ts`. */
       checkouts: { list: (root) => checkoutCare.list(root) },
+      /* The spaces' map, read (protocol 2.132.0). `spaceMap.ts`. */
+      spaces: spaceMapReads,
     }),
   messages: (module, method, params, root) => messageRoutes.serverAnswer(module, method, params, root ?? null),
   /* The notice board (protocol 2.114.0): a module's own notice, and the board for a session it runs. */
@@ -3190,6 +3194,8 @@ const serverAsk = serverAskDesk({
   tasks: taskReported,
   /* Another module's service, called for a conversation (protocol 2.116.0). */
   calls: (module, params, asked) => serviceCalls.server(module, params, asked),
+  /* An agent's edit of the links between spaces, for the conversation a token names (protocol 2.132.0). */
+  spaceLink: (params, asked) => spaceMap.fromServer(params, asked),
   /* A restart this host asked a work queue to hold may go, or was cancelled (protocol 2.110.0). */
   restart: (module, params) => restartReleased(module, params),
   /* A module that asked before this host read what it declares: its manifest, read now. */
@@ -3416,7 +3422,7 @@ const kehikkoRoutes = kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSett
 const projectRoutes = projectDesk({ db, wakes, trackers, followMoved, watchOpenProjects })
 const spaceRoutes = spaceDesk({ db, wakes, listEpics, epicWritten, partsEdited, spacesEdited })
 /* The Spaces Map for the page (protocol 2.121.0): worked out on each read, from what the host holds. `mapRoutes.ts`. */
-const mapRoutes = mapDesk({
+const mapSources: MapRouteDeps = {
   db,
   entries: (project) => inbox.open(project),
   turns: (root, epic) => stepStatus.status(root, epic),
@@ -3437,8 +3443,34 @@ const mapRoutes = mapDesk({
   /* The parent spaces and whether each runs its sub-spaces: the Map's switch (protocol 2.128.0). */
   parents: (project) => {
     const at = projectById(db, project)
-    return at ? orchestration.marks(at) : new Map()
+    return at ? orchestration.marks(at) : new Map<string, ParentMark>()
   },
+}
+const mapRoutes = mapDesk(mapSources)
+/*
+ * The spaces' map for a module (protocol 2.132.0): the same sources, the links file's one writer, the door's link pace
+ * (`paces.links`), and the parent spaces' switch. Read through `/host/call` and `/host/server-ask`; the person's edits on
+ * `/host/spaces/edit` (page only), an agent's through a module's server for its conversation. `spaceMap.ts`.
+ */
+const spaceMap = new SpaceMap({
+  ...mapSources,
+  rootParent: (project) => {
+    const row = orchestratorStore.find(project.id, [])
+    return row?.off ? 'off' : row?.stoppedAt != null ? 'stopped' : spaceTree(project.path).length ? 'on' : null
+  },
+  setOff: (project, space, off) => orchestration.setOff(project, space, off),
+  paces: paces.links,
+  resolve: (token) => placeRoutes.resolve(token, null),
+})
+const spaceMapReads = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) }
+const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
+/* What a module reading the spaces' map follows (`CONTENT_SPACES`): any news of the map, the epics or the Inbox, told at most once a second per project. */
+const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES)
+wakes.listen((news) => {
+  const said = news as { map?: number; epics?: number; inbox?: number }
+  const project = said.map ?? said.epics ?? said.inbox
+  const root = typeof project === 'number' ? projectById(db, project)?.path : undefined
+  if (root) spacesNews.moved(root, null)
 })
 const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })
 /* The module that keeps worktrees, asked as this host to remove one on the person's press (protocol 2.127.0). */
@@ -3516,6 +3548,7 @@ const callRoutes = callDesk({
   servicesHere,
   steps: stepStatus,
   records: stepRecords,
+  spaces: spaceMapReads,
 })
 /* A step's own page in the canvas (protocol 2.124.0): its record, the sections the modules contribute, its links read. `stepRecord.ts`. */
 const stepPageRoutes = stepPageDesk({
@@ -3858,6 +3891,9 @@ async function answerRequest(request: Request): Promise<Response> {
     /* The Spaces Map, its setting, and the person's press on an agent's link. `mapRoutes.ts`. */
     const mapAnswer = await mapRoutes.route(request, url)
     if (mapAnswer) return mapAnswer
+    /* The person's edits of the spaces' map from a module's page (protocol 2.132.0). `spaceMapRoutes.ts`. */
+    const spaceMapAnswer = await spaceMapRoutes.route(request, url)
+    if (spaceMapAnswer) return spaceMapAnswer
 
     /* A step's own page: its record and the sections beside it. `stepRecord.ts`. */
     const stepPageAnswer = await stepPageRoutes.route(request, url)

@@ -298,8 +298,9 @@ describe('only the host writes the links file', () => {
     const naming = sources.filter((path) => /['"`]space-links\.json['"`]|\bSPACE_LINKS_FILE\b(?!\s*=)/.test(readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''))).map((path) => relative(repo, path))
     expect(naming).toEqual(['server/projects/spaceLinks.ts'])
     const writing = sources.filter((path) => /\beditSpaceLinks\(|\bfollowSpaceLinks\(/.test(readFileSync(path, 'utf8'))).map((path) => relative(repo, path)).sort()
-    /* The orchestrator's log removes a link it made on the person's Take back (protocol 2.122.0, a page-only route). */
-    expect(writing).toEqual(['server/agents/orchestrator/orchestration.ts', 'server/mcp/tools/map.ts', 'server/projects/mapRoutes.ts', 'server/projects/spaceLinks.ts', 'server/server.ts'])
+    /* The orchestrator's log removes a link it made on the person's Take back (protocol 2.122.0, a page-only route).
+       `spaceMap.ts`: a module's `spaces.link` (protocol 2.132.0), the person's from the page-only route, an agent's for its conversation. */
+    expect(writing).toEqual(['server/agents/orchestrator/orchestration.ts', 'server/answers/spaceMap.ts', 'server/mcp/tools/map.ts', 'server/projects/mapRoutes.ts', 'server/projects/spaceLinks.ts', 'server/server.ts'])
     /* The page never writes it: it presses through the page-only route. */
     const page = sources.filter((path) => path.includes(`${join(repo, 'src')}`) && /writeFileSync|space-links/.test(readFileSync(path, 'utf8')))
     expect(page).toEqual([])

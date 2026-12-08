@@ -55,6 +55,7 @@ import { shaped } from '../shared/shape.ts'
 import { ANSWERED_BY_THE_VIEW, assertEveryMethodIsAnswered } from '../shared/division.ts'
 import type { Answer, Ask } from './conversation.ts'
 import { CALL_NOT_MADE } from './reachable.ts'
+import { SPACE_EDIT_METHODS, relaySpaceEdit } from './spaceEdits.ts'
 import { SERVICE_CALL_PAGE_SAYS } from './serviceCalls.ts'
 import { hold, undeclaredLine } from '../shared/grants.ts'
 
@@ -397,6 +398,12 @@ async function callService(moduleId: string, rawParams: unknown, how: { pressed:
   return succeeded('services.call', await canvas.callService(moduleId, rawParams, how?.pressed === true, canvas.stands?.() ?? null))
 }
 
+/** The person's edit of the spaces' map (protocol 2.132.0), on their fresh press. Fails closed: with no manifest read (`read`), nothing is relayed. */
+function spaceEdit(moduleId: string, method: string, rawParams: unknown, how: { pressed: boolean } | undefined, canvas: CanvasControls, read: boolean): Promise<Answer> {
+  if (!read) return Promise.resolve(notAskedFor(method, SAY_SAYS.noManifest))
+  return relaySpaceEdit(moduleId, method, rawParams, how?.pressed === true, canvas.project())
+}
+
 /**
  * Where a `state.set` is kept and what (protocol 2.51.0): the kehikko the
  * module named, else `standing` (the frame's), and the string. `null` for a
@@ -447,6 +454,7 @@ export function makeAsk(
         return sayAsPerson(moduleId, rawParams, how, canvas)
       }
       if (method === 'services.call') return callService(moduleId, rawParams, how, canvas, may !== null)
+      if (SPACE_EDIT_METHODS.has(method)) return spaceEdit(moduleId, method, rawParams, how, canvas, may !== null)
       /* Protocol 2.117.0: this host opens no page in a window of its own yet, and says so (`ALWAYS_REFUSED`). */
       if (method === 'page.window') return succeeded(method, { outcome: 'unavailable', why: 'This Kehikot does not open a page in a window of its own. Nothing was opened.' })
       return answerInTheView(moduleId, method, rawParams, canvas, how)
@@ -792,6 +800,7 @@ function notAskedFor(method: string, why: string): Answer {
   if (method === 'messages.say') return succeeded(method, { outcome: 'declined', id: null, why })
   if (method === 'services.call') return succeeded(method, callDeclined(why))
   if (method === 'page.window') return succeeded(method, { outcome: 'declined', why })
+  if (SPACE_EDIT_METHODS.has(method)) return succeeded(method, { outcome: 'declined', why })
   return failed(why)
 }
 
