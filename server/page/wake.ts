@@ -105,7 +105,7 @@ export type News =
   | { restart: true }
   | { epics: number }
   | { dispositions: number }
-  /* A project's Spaces Map changed (protocol 2.121.0): a link, or Map and flows switched. Re-read `/host/map`. */
+  /* A project's spaces changed (protocol 2.121.0): a link, or a parent space switched, stopped or acting. Re-read them. */
   | { map: number }
   /* The inbox of a project: what its modules said they are doing, or what a
      person did with it, is not what a page last read. Carries the project and
@@ -457,8 +457,9 @@ export class Wakes {
   }
 
   /**
-   * Say that a project's Spaces Map is not what the pages last read (protocol 2.121.0): a link was made, taken
-   * back or kept, or Map and flows were turned on or off. Sent by whatever wrote it (`link_spaces`, `mapRoutes.ts`).
+   * Say that a project's spaces are not what the pages and modules last read (protocol 2.121.0): a link was made,
+   * taken back or kept, or a parent space was switched, stopped or acted. Sent by whatever wrote it (`answers/spaceMap.ts`,
+   * the parent spaces). The wire keeps the older name, `map`.
    */
   mapChanged(project: number): void {
     this.#tell({ map: project })

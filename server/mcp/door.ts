@@ -20,7 +20,6 @@ import type { WhichKehikko } from '../page/open.ts'
 import type { Pinned, VersionListing } from '../modules/pins.ts'
 import type { Project } from '../projects/projects.ts'
 import type { SpaceEdit } from '../projects/spaces.ts'
-import type { ParentMark } from '../../src/shared/map.ts'
 import type { ArrangeNote, FoldNote, FrameOrder } from '../page/wake.ts'
 import type { ParentCaller } from '../../src/shared/orchestrator.ts'
 
@@ -48,13 +47,10 @@ export interface OrchestrationDoor {
   startInSpace(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Promise<Answer>
   watch(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Answer
   readOrchestration(here: Here | null | undefined, caller: ParentCaller): Promise<Answer>
-  afterCall(here: Here | null | undefined, caller: ParentCaller, name: string, args: Record<string, unknown>, answer: Answer): void
   /** An acting call of a parent's answered: its watcher's heartbeat does not back off. */
   acted?(parent: number): void
   /** The family paragraph of `my_place`: its parent space and its conversation, its sub-spaces, and its powers over them. */
   familyWords?(here: Here): string[]
-  /** The parent spaces of a project by Map key, and whether each runs its sub-spaces: `read_map` says so. */
-  marks?(project: Project): ReadonlyMap<string, ParentMark>
 }
 
 /**
@@ -223,13 +219,6 @@ export interface Door {
    * between calls, so nothing is paced.
    */
   jumps?: Map<number, number>
-  /**
-   * When each conversation (`session:<id>`) and each project (`project:<id>`) last changed links between spaces,
-   * for `link_spaces`' caps (`server/mcp/tools/map.ts`). Made once at start (`doorPaces`). Absent: nothing is capped.
-   */
-  links?: Map<string, number[]>
-  /** A project's links between spaces changed: every page showing its Map reads it again (`wake.ts`, `mapChanged`). */
-  mapChanged?(project: number): void
   /** One line for the host log. Absent: `console.info`. */
   log?(line: string): void
   /** Say that a project's Inbox is not what the pages last read: `offer_jump` filed an offer there. */

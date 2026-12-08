@@ -243,8 +243,6 @@ describe('the routes that are the page’s alone', () => {
       '/host/layouts',
       '/host/log',
       '/host/logs/open',
-      '/host/map/link',
-      '/host/map/setting',
       '/host/messages/clear',
       '/host/messages/mute',
       '/host/messages/say',

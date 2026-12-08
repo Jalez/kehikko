@@ -160,7 +160,7 @@ describe('PAGE_ONLY and the route tables say the same', () => {
         '/host/inbox/act', '/host/inbox/afters', '/host/inbox/answer', '/host/inbox/clearing/undo',
         '/host/inbox/migrate', '/host/inbox/notice', '/host/inbox/report', '/host/inbox/retrack',
         '/host/inbox/undo', '/host/inbox/untrack', '/host/inbox/untracked', '/host/inbox/use', '/host/kehikko-settings',
-        '/host/kehikko-skills', '/host/kehikot/copy', '/host/layouts', '/host/log', '/host/logs/open', '/host/map/link', '/host/map/setting',
+        '/host/kehikko-skills', '/host/kehikot/copy', '/host/layouts', '/host/log', '/host/logs/open',
         '/host/messages/clear', '/host/messages/mute', '/host/messages/say', '/host/mine/add', '/host/mine/adopt',
         '/host/mine/check', '/host/mine/install', '/host/mine/remove', '/host/module-addresses/check', '/host/module-settings',
         '/host/module-settings/file', '/host/module-settings/list', '/host/module-settings/set', '/host/onboarding', '/host/orchestrator/resume', '/host/orchestrator/settings', '/host/orchestrator/switch', '/host/orchestrator/stop', '/host/orchestrator/take-back', '/host/pinned-places',

@@ -14,8 +14,8 @@ import type { SpaceChange } from './spaceChanges.ts'
  * ## The one writer
  *
  * `editSpaceLinks` is the only function that writes the file, and `followSpaceLinks` the only other one, for a
- * space that moved or was removed (`spaceChanged`). The door's `link_spaces`, the page's Take back and Keep and
- * nothing else reach them; a test reads the source to hold that (`space-links-store.test.ts`). An agent never
+ * space that moved or was removed (`spaceChanged`). The protocol's `spaces.link` (`answers/spaceMap.ts`: a module's page for
+ * the person, a module's server for an agent's conversation) and nothing else reaches them; a test reads the source to hold that (`space-links-store.test.ts`). An agent never
  * writes it by hand.
  *
  * ## A file that will not read

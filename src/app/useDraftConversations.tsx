@@ -5,7 +5,7 @@ import { DraftConversation as DraftView } from '@/canvas/DraftConversation.tsx'
 import type { CanvasControls } from '@/host/ask.ts'
 import type { RegistryView } from '@/host/registry.ts'
 
-import { fetchMapViews } from '@/host/mapClient.ts'
+import { fetchAgentViews } from '@/host/agentView.ts'
 import { fetchDrafts, type DraftConversation } from '@/host/serviceCallsClient.ts'
 import type { AgentView } from '@/shared/agentViews.ts'
 
@@ -13,7 +13,7 @@ import type { AgentView } from '@/shared/agentViews.ts'
  * The conversations that only read for a module's draft (protocol 2.126.0), by the module whose draft it is: each is
  * shown beneath that module's container while the draft is open (`DraftConversation.tsx`). Read when the project
  * changes and again on news (a start moved: one began, one was closed); never on a clock. The agents' views are read
- * once, as the Spaces Map reads them.
+ * once.
  */
 export function useDraftConversations(project: number | null, news: unknown): { drafts: ReadonlyMap<string, DraftConversation>; views: ReadonlyMap<string, AgentView> } {
   const [drafts, setDrafts] = useState<ReadonlyMap<string, DraftConversation>>(() => new Map())
@@ -34,7 +34,7 @@ export function useDraftConversations(project: number | null, news: unknown): { 
   useEffect(() => {
     if (!any) return
     let live = true
-    void fetchMapViews().then((got) => live && got && setViews(new Map(got.map((one) => [one.module, one]))))
+    void fetchAgentViews().then((got) => live && got && setViews(new Map(got.map((one) => [one.module, one]))))
     return () => {
       live = false
     }
