@@ -149,6 +149,9 @@ export type News =
   /* A space was given its kehikko by the host (a space made with one, `newSpaceKehikko.ts`). Carries nothing;
      the page re-reads `/host/space-kehikot`. Not sent for the person's own swap, which the page holds already. */
   | { spaceKehikot: true }
+  /* The marks of agents' restarts on containers changed (`agentRestarts.ts`): one was made, or the person took
+     one off. Carries nothing; the page re-reads `/host/agent-restarts`. */
+  | { agentRestarts: true }
 
 /**
  * One item of a module's header to press, handed to the page that has the
@@ -406,6 +409,11 @@ export class Wakes {
   /** Say that an app restart held behind queued work moved: held, let go, or cancelled (`restartHold.ts`). */
   restartChanged(): void {
     this.#tell({ restart: true })
+  }
+
+  /** Say that the marks of agents' restarts changed: one was made or ended, or the person took one off. */
+  agentRestartsChanged(): void {
+    this.#tell({ agentRestarts: true })
   }
 
   /** Say that an install or update began, changed step or ended. Sent by `JobSteps` only. */

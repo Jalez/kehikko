@@ -1,4 +1,4 @@
-import { AGENT_RELOAD_ROUTES } from './modules/agentReloads.ts'
+import { AGENT_RELOAD_ROUTES, AGENT_RESTART_ROUTES } from './modules/agentReloads.ts'
 import { AGENT_ROUTES } from './agents/agentRoutes.ts'
 import { AGENT_SETTINGS_ROUTES } from './settings/agentSettings.ts'
 import { ANYWAY_ROUTES } from './modules/anyway.ts'
@@ -49,6 +49,7 @@ import { UPDATE_ROUTES } from './modules/updateRoutes.ts'
 export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   AGENT_VIEW_ROUTES,
   AGENT_RELOAD_ROUTES,
+  AGENT_RESTART_ROUTES,
   AGENT_ROUTES,
   AGENT_SETTINGS_ROUTES,
   ANYWAY_ROUTES,

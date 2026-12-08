@@ -146,7 +146,9 @@ import { Notices } from './notices/notices.ts'
 import { branchesThere } from './git/branches.ts'
 import { NOTICES_BY, NOTICES_FROM, NOTICES_MODULE, proposalItem } from '../src/shared/noticeBoard.ts'
 import { PersonGrants } from './settings/personGrants.ts'
-import { AgentReloads, agentReloadDesk } from './modules/agentReloads.ts'
+import { AgentReloads, agentReloadDesk, agentRestartDesk } from './modules/agentReloads.ts'
+import { AgentRestarts, type Built, type RestartOutcome } from './modules/agentRestarts.ts'
+import { RESTARTS_MODULE } from '../src/shared/agentRestart.ts'
 import { PLACE_PARAM, doorToken, tokensOf } from './messages/doorPlaces.ts'
 import { restartModuleDesk } from './modules/restartModule.ts'
 import { stopModuleDesk } from './modules/stopModule.ts'
@@ -2610,7 +2612,10 @@ const inboxRoutes = inboxDesk({
           : /* A space an agent finished: Reopen or Keep it finished. `checkoutCare.ts`. */
             isHostQuestion(entry, 'answer') && entry.module === SPACES_INBOX_MODULE
             ? checkoutCare.answerFinished(project, entry.id, text)
-            : null,
+            : /* An agent's ask to restart a module, or one agents' restarts did not bring back. `agentRestarts.ts`. */
+              isHostQuestion(entry, 'answer') && entry.module === RESTARTS_MODULE
+              ? agentRestarts.answer(project, entry, text)
+              : null,
 })
 
 /*
@@ -3265,6 +3270,37 @@ const restartModuleDoor = restartModuleDesk({
   patient: (request) => patient(request),
 })
 
+/* An agent's restart of a module (`restart_module`): made through the same `run`, or asked of the person in the
+   Inbox, and marked on its containers. `agentRestarts.ts`; the rules are `src/shared/agentRestart.ts`. */
+async function builtOf(id: string): Promise<Built> {
+  const dir = registered.get(id)?.dir
+  const commit = dir ? await runQuiet(['git', '-C', dir, 'rev-parse', '--short', 'HEAD']) : null
+  return { version: lastPresences.get(id)?.module?.version ?? null, commit: commit?.trim() || null }
+}
+const agentRestarts = new AgentRestarts({
+  record: agentReloads,
+  inbox,
+  nameOf: (module) => spokenName(module),
+  restart: async (module): Promise<RestartOutcome> => {
+    const before = await builtOf(module)
+    const began = performance.now()
+    const out = await restartModuleDoor.run(module)
+    const ms = Math.round(performance.now() - began)
+    if (!out.body.ok) return { ok: false, why: out.body.why, detail: out.body.detail ?? [], ms, before }
+    return { ok: true, ms, before, after: await builtOf(module) }
+  },
+  containers: (module) => listCanvases(db).filter((one) => one.placements.some((p) => p.i === module && !p.version)).map((one) => `kehikko ${one.id} (${one.name})`),
+  say: (project, to, body) => messageRoutes.hostSay(project, to, body),
+  changed: (project, rev) => wakes.inboxChanged(project, rev),
+  marksChanged: () => wakes.agentRestartsChanged(),
+})
+/* What outlived a restart of the host is said again. */
+agentRestarts.restate()
+/** Whether a module is this host's to restart (`restartModuleDesk().refusal`, the press's own judgment), and whether the person stopped it. */
+async function restartOurs(id: string): Promise<{ notOurs: string | null; stopped: boolean }> {
+  return { notOurs: (await restartModuleDoor.refusal(id))?.replace(/\.$/, '') ?? null, stopped: stoppedByPerson.has(id) }
+}
+
 /* "Stop", in the modules menu: the held child, by its handle, as Restart stops it; remembered until a press on Start. `stopModule.ts`. */
 const stopModuleDoor = stopModuleDesk({
   registration: async (id) => (await readRegistrations()).registrations.find((r) => r.id === id) ?? null,
@@ -3705,6 +3741,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       read: (module, project) => moduleSettings.read(module, project),
     },
     headers: headerDesk.door,
+    restarts: { desk: agentRestarts, module: restartOurs },
     reloads: {
       record: agentReloads,
       module: reloadSeen,
@@ -3762,6 +3799,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
 }
 const agentRoutes = agentDesk({ db, doorOf, lastPresences })
 const agentReloadRoutes = agentReloadDesk(agentReloads)
+const agentRestartRoutes = agentRestartDesk(agentReloads, () => wakes.agentRestartsChanged())
 const hostRoutes = hostDesk({
   hostVersion: HOST_VERSION,
   port: PORT,
@@ -4049,6 +4087,9 @@ async function answerRequest(request: Request): Promise<Response> {
     /* Whether agents may reload a module's page: the person's rule. `agentReloads.ts`; the POST is PAGE_ONLY. */
     const agentReloadAnswer = await agentReloadRoutes.route(request, url)
     if (agentReloadAnswer) return agentReloadAnswer
+    /* Whether agents may restart a module, and the marks of their restarts. `agentReloads.ts`; the POSTs are PAGE_ONLY. */
+    const agentRestartAnswer = await agentRestartRoutes.route(request, url)
+    if (agentRestartAnswer) return agentRestartAnswer
 
     /* What a module's door offers, and the press that tells the agent about it. `agentRoutes.ts`. */
     const agentAnswer = await agentRoutes.route(request, url)

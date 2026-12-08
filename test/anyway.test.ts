@@ -470,7 +470,7 @@ describe('the route', () => {
 })
 
 describe('an agent has no way to do it', () => {
-  test('the host’s MCP door offers no tool that restarts or stops a module', async () => {
+  test('the host’s MCP door offers no tool that stops a module or restarts one anyway; its one restart is the person’s rule’s', async () => {
     const db = new Database(':memory:')
     const reply = await mcp(
       { id: 1, method: 'tools/list' },
@@ -483,7 +483,9 @@ describe('an agent has no way to do it', () => {
     for (const tool of tools) {
       /* By its words: `kehikko_skills` reads skills, and "skills" is not "kill". */
       /* The project orchestrator's start_in_space (protocol 2.122.0) starts a conversation in a space, never a module. */
-      if (tool.name !== 'start_in_space') expect(tool.name).not.toMatch(/(^|_)(restart|stop|kill|anyway|start)/i)
+      /* restart_module (#465) restarts under the person's rule, by the press's own path, which refuses a kept module: never "anyway". */
+      if (tool.name === 'restart_module') expect(tool.description).toContain('The person decides how far agents may go')
+      else if (tool.name !== 'start_in_space') expect(tool.name).not.toMatch(/(^|_)(restart|stop|kill|anyway|start)/i)
       else expect(tool.description).not.toMatch(/\b(restart|stop|kill)s? (a|the) module/i)
       expect(tool.description ?? '').not.toMatch(/restart-anyway|Restart anyway/i)
     }

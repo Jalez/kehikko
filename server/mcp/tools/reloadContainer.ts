@@ -159,7 +159,7 @@ async function reloadOn(canvas: Canvas, how: string, args: Record<string, unknow
 }
 
 /** What the Inbox has of a module as working, in any project: the module's own words, or null. */
-function workingOf(door: Door, module: string): string | null {
+export function workingOf(door: Door, module: string): string | null {
   for (const project of door.inbox ? listProjects(door.db) : []) {
     const entry = door.inbox!.open(project.id).find((one) => one.module === module && one.state === 'working')
     if (entry) return entry.label

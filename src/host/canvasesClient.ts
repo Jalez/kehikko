@@ -11,6 +11,7 @@ import { announceStepsChanged } from './jobSteps.ts'
 import { announceMessagesChanged } from './messagesClient.ts'
 import { announceSpacesChanged } from './spacesNews.ts'
 import { loadSpaceKehikot } from './spaceKehikotStore.ts'
+import { announceAgentRestartsChanged } from './agentReloads.ts'
 import { registryIn, type RegistryView } from './registry.ts'
 import { REASON_MOST, type FrameFacts } from '../shared/frameReload.ts'
 import type { Told } from '../shared/jump.ts'
@@ -464,6 +465,8 @@ function heardSignals(wake: Wake, { looked, relisted }: CanvasWatchers): void {
   /* The host gave a space its kehikko (a space made with one): each space's kehikko is read again. Only then,
      never on every change of a project's spaces, where a read could land over the person's swap. */
   if (wake?.spaceKehikot === true) void loadSpaceKehikot()
+  /* An agent restarted a module, or the person took a mark off: the containers' marks are read again. */
+  if ((wake as { agentRestarts?: unknown } | null | undefined)?.agentRestarts === true) announceAgentRestartsChanged()
 }
 
 /** The news that names a project: its epics, its inbox (with its revision), its messages, its dispositions. */

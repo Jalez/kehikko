@@ -24,7 +24,7 @@ import {
   type SettingsListed,
 } from '@/shared/moduleSettings.ts'
 import { modeFor, type MenuMode } from './HeaderMenus.tsx'
-import { AgentsMayReload } from './Reloading.tsx'
+import { AgentsMayReload, AgentsMayRestart } from './Reloading.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { ConnectionsTab, type ConnectionsProps } from './Connections.tsx'
 import { SettingsPages, SettingsWindow, type WindowPage } from './SettingsWindow.tsx'
@@ -522,6 +522,7 @@ export function ModuleSettingsDialog({
               {scope ? <ScopeControl module={module} scope={scope.value} onPick={scope.onPick} /> : null}
               {open ? <RunsFromChoice module={module} name={name} /> : null}
               {open ? <AgentsMayReload module={module} name={name} /> : null}
+              {open ? <AgentsMayRestart module={module} name={name} /> : null}
             </>
           ) : null
         }

@@ -74,6 +74,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   arrange_modules: { kind: 'pinned', acts: true },
   press_item: { kind: 'pinned', acts: true },
   reload_container: { kind: 'pinned', acts: true },
+  /* Its ask goes to its own project's Inbox; the person's rule for the module holds for every conversation. */
+  restart_module: { kind: 'pinned', acts: true },
   jump: { kind: 'pinned', acts: true },
   offer_jump: { kind: 'pinned', acts: true },
   read_unadopted: { kind: 'pinned', acts: false },

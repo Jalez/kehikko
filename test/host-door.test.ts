@@ -342,6 +342,7 @@ describe('the host’s server, running', () => {
         'read_unadopted',
         'reload_container',
         'reorganization_complete',
+        'restart_module',
         'select_modules',
         'send_message',
         'set_my_place',
