@@ -987,10 +987,10 @@
   a file inside that module's own folder.
 - Reached from the gear in a container's header (220 px and wider, folded or
   not; under 220 it is "Settings…" in the module's "⋯", `settingsPlaceFor`),
-  the Container menu's "Settings…" (every width) — the container's window — and,
-  as the same form, the module's own page of Settings (Settings › Modules ›
-  <name>, `openModuleSettings`), reached from "Settings…" on its row in Kehikko
-  modules and from "Open <name>'s settings" where its choice is shown. Every
+  the Container menu's "Settings…" (every width) — the container's window — and
+  the same window from "Settings…" on its row in Kehikko modules and from
+  "Open <name>'s settings" where its choice is shown (`openModuleSettings`,
+  heard in `useDialogs`). A module's settings have that one window. Every
   module on a kehikko has the gear and the Container row, settings or not: its window
   always has "Providers & Consumers" (see "Connections between modules").
 - A change is the person's only through a PASS: minted by `Passes.issue` in
@@ -1718,34 +1718,41 @@
   running". When it starts somewhere else, Kehikot's own entry is re-pointed.
   Its row says "Connected (not running now)" (`toolSays`).
 
-## Settings: one window, grouped by scope
+## Settings: one window per scope
 
-- Every setting sits under the scope its effect applies to, which is where it is
-  stored (`SECTION_SCOPE`, `SettingsScope` in `src/shared/agentSettings.ts`):
-  This computer (machine directory, `frame.sqlite`), Project "<name>" (its
-  `.kehikot/`, or rows keyed by its id), Kehikko "<name>" (rows keyed by its
-  key, its skills folder), and Modules › <name> (the module's own settings
-  door). A scope with nothing in it is not shown; there is no Space scope
-  because nothing is kept per space yet. Each page begins with `scopeLead`.
-  A new setting goes under the scope it is STORED at; if that reads wrong to a
-  person, fix where it is stored, not where it is drawn.
-- The nav is one tab list per scope, labelled by its heading, with manual
-  activation (Tab walks the lists without changing the page; Enter, Space or a
-  press opens one), and focus starts on the page's own tab.
-- No module's form is drawn among the app's pages: a module's settings are its
-  own page (`module:<id>`, only for a module that declared settings) or its
-  container's window.
+- The person (8 Dec 2026): settings live with what they are about. Each scope
+  is its own window, all drawn on one component (`SettingsWindow.tsx`:
+  `SettingsWindow` the dialog, `SettingsPages` its inside), the title saying
+  whose settings they are (`settingsTitle`) and the description what they
+  affect (`scopeLead`). No tabs between scopes; never put them back in one
+  window.
+- Every setting sits in the window of the scope its effect applies to, which is
+  where it is stored (`SECTION_SCOPE`, `SettingsScope` in
+  `src/shared/agentSettings.ts`): the app's (machine directory,
+  `frame.sqlite`), the project's (its `.kehikot/`, or rows keyed by its id), one
+  kehikko's (rows keyed by its key, its skills folder), and a module's own
+  (`ModuleSettingsDialog`, the module's settings door). There is no Space scope
+  because nothing is kept per space yet. A new setting goes in the window of the
+  scope it is STORED at; if that reads wrong to a person, fix where it is
+  stored, not where it is drawn.
+- A window of several pages has a nav: one tab list with manual activation (Tab
+  reaches it without changing the page; Enter, Space or a press opens one), and
+  focus starts on the page's own tab. A window of one page has no nav.
 
-## Settings: how it is reached
+## Settings: how each window is reached
 
-- The gear in the strip (`SettingsGear`, `src/canvas/Bar.tsx`), `⌘,` / `Ctrl+,`
-  (`isSettingsChord`, listened for in `AgentSettingsHost`), "settings…" in the
-  projects menu, a module's Tools or Skills window, and the sync's Inbox line.
-  Do not take that chord. All of them go through `openSettings(section?)`
-  (`openModuleSettings(module)` for a module's page, `openKehikkoSettings` for a
-  kehikko's pages: the gear on a kehikko menu row); the
-  window event `kehikot:settings` (`OPEN_EVENT`) is also the desktop shell's way
-  in for an app-menu "Settings…".
+- App: the gear in the strip (`SettingsGear`, `src/canvas/Bar.tsx`), `⌘,` /
+  `Ctrl+,` (`isSettingsChord`, listened for in `AgentSettingsHost`), a module's
+  Tools or Skills window, and the sync's Inbox line. Do not take that chord.
+- Project: "project settings…" in the projects menu.
+- Kehikko: the gear on each row of the kehikko menu (`openKehikkoSettings`).
+- Module: the gear and the Container menu's "Settings…" in its container's
+  header, and `openModuleSettings(module)` from anywhere (its row in Kehikko
+  modules), heard in `useDialogs`.
+- A link `openSettings(section, target)` opens the window of the section's
+  scope (`SECTION_SCOPE`) at that control; no section is the app's. The window
+  event `kehikot:settings` (`OPEN_EVENT`) is also the desktop shell's way in for
+  an app-menu "Settings…".
 
 ## Switching kehikko, project or space
 

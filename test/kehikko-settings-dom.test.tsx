@@ -136,7 +136,7 @@ const answer = (over: Partial<import('../src/shared/kehikkoSettings.ts').Kehikko
   ...over,
 })
 
-/** The app's Settings, at the Kehikko pages of the kehikko Review: what the kehikko menu's gear opens. */
+/** The kehikko Review's own settings window: what the kehikko menu's gear opens. */
 function Window({ start = 'general' as const, load, save, onRename = async () => ({ ok: true as const }) }: { start?: 'general' | 'skills' | 'agents'; load: never; save?: never; onRename?: (id: number, name: string) => Promise<{ ok: true } | { ok: false; why: string }> }) {
   const [section, setSection] = React.useState<string>(`kehikko-${start}`)
   return (
@@ -153,14 +153,13 @@ function Window({ start = 'general' as const, load, save, onRename = async () =>
   )
 }
 
-test('Settings › Kehikko “Review”: General, Skills and Agents, said to apply to it alone; renaming from General', async () => {
+test('Kehikko settings: Review: General, Skills and Agents, and nothing else; renaming from General', async () => {
   if (!inChild) return
   const renamed: Array<[number, string]> = []
   await mount(<Window load={(async () => answer()) as never} onRename={async (id, name) => (void renamed.push([id, name]), { ok: true as const })} />)
-  const scope = document.querySelector('[data-settings-scope="kehikko"]')!
-  expect(scope.querySelector('h3')!.textContent).toBe('Kehikko “Review”')
-  expect([...scope.querySelectorAll('[role="tab"]')].map((one) => one.textContent?.trim())).toEqual(['General', 'Skills', 'Agents'])
-  expect(document.querySelector('[data-scope-lead]')!.textContent).toContain('These apply only to the kehikko Review.')
+  const nav = document.querySelector('[data-settings-nav="kehikko"]')!
+  expect(nav.querySelector('[role="tablist"]')!.getAttribute('aria-label')).toBe('Kehikko settings: Review')
+  expect([...document.querySelectorAll('[role="tab"]')].map((one) => one.textContent?.trim())).toEqual(['General', 'Skills', 'Agents'])
   const name = document.querySelector<HTMLInputElement>('#kehikko-settings-name')!
   expect(name.value).toBe('Review')
   await act(async () => {
@@ -228,10 +227,12 @@ test('a deep link opens Settings at that kehikko’s page', async () => {
   expect(document.querySelector('[data-settings]')).toBeNull()
   await act(async () => opening.openKehikkoSettings('agents', 'primary-agent', 2))
   await act(async () => {})
-  expect(document.querySelector('[data-settings]')).not.toBeNull()
-  expect(document.querySelector('[data-settings-scope="kehikko"] h3')!.textContent).toBe('Kehikko “Review”')
+  expect(document.querySelector('[data-settings]')!.getAttribute('data-settings')).toBe('kehikko')
+  const header = document.querySelector('[data-settings] [data-modal-header]')!
+  expect(header.querySelector('h2')!.textContent).toBe('Kehikko settings: Review')
+  expect(header.textContent).toContain('These apply only to the kehikko Review.')
   expect(document.querySelector('[role="tab"][data-state="active"]')!.textContent).toContain('Agents')
-  expect(document.querySelector('[data-scope-lead]')!.getAttribute('data-scope-lead')).toBe('kehikko')
+  expect([...document.querySelectorAll('[role="tab"]')].map((one) => one.textContent?.trim())).toEqual(['General', 'Skills', 'Agents'])
   expect(asked).toEqual([2])
 })
 
