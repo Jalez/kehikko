@@ -216,11 +216,14 @@ describe('it speaks as nobody else', () => {
         token: TOKEN,
         once: true,
         answers: 'a question of the person’s',
-        project: second.path,
       },
       { session },
     )
-    expect(sent.isError).toBe(false)
+    /* Refused whole, never sent with the claims dropped (#556). */
+    expect(sent.isError).toBe(true)
+    expect(sent.text).toContain('send_message does not take "from", "module", "session", "conversation", "name"')
+    expect(store.count(project.id) + store.count(second.id)).toBe(0)
+    expect((await call('send_message', { body: 'I am the launched one' }, { session })).isError).toBe(false)
     const one = all()[0]!
     expect(one.from.module).toBe(OUTSIDE.module)
     expect(one.from.name).toBe(OUTSIDE.name)
@@ -229,8 +232,10 @@ describe('it speaks as nobody else', () => {
     expect(one.from.person).toBe(false)
     expect(one.once).toBe(false)
     expect(one.answers).toBeNull()
-    /* The project is the one it named in set_my_place. */
-    expect(store.count(second.id)).toBe(0)
+    /* project is honoured, as on every tool that takes it: sent there from no place of it. */
+    const there = await call('send_message', { body: 'over there', project: second.path }, { session })
+    expect(there.isError).toBe(false)
+    expect(store.all(second.id).map((m) => [m.body, m.from.place.epic])).toEqual([['over there', null]])
   })
 
   test('a key that is none, or another conversation’s id given as one, is refused rather than sent on as nobody', async () => {

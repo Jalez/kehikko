@@ -266,8 +266,9 @@ describe('posting', () => {
 
   test('a session with no key is told how it is placed, and nothing is posted; the key is passed once', async () => {
     const session = openSession(db, 'Some CLI')
-    for (const name of ['post_notice', 'end_notice', 'read_notices']) {
-      const said = await call(name, { text: 'x', id: 1, [PLACE_TOKEN_ARG]: token('g') }, { session })
+    const own = { post_notice: { text: 'x' }, end_notice: { id: 1 }, read_notices: {} } as const
+    for (const name of ['post_notice', 'end_notice', 'read_notices'] as const) {
+      const said = await call(name, { ...own[name], [PLACE_TOKEN_ARG]: token('g') }, { session })
       expect(said.isError).toBe(true)
       expect(said.text).toContain(NOT_PLACED_HEAD)
       expect(said.text).toContain('In Alpha CLI: Type /alpha-here in it.')
@@ -294,14 +295,14 @@ describe('posting', () => {
     start()
     expect(ids(await board(A, ONE))).toEqual([])
     expect((await board(B, TWO)).notices[0]!.from.session).toBe('conv-one-again')
-    expect((await call('end_notice', { id }, { url: ONE })).text).toBe(`Notice ${id} ended.`)
+    expect((await call('end_notice', { id }, { url: ONE })).text).toStartWith(`Notice ${id} ended.`)
   })
 
   test('and while its record names no conversation, by the same key', async () => {
     const id = await posted('mine')
     records[ONE] = { ...records[ONE]!, conversation: undefined as never }
     start()
-    expect((await call('end_notice', { id }, { url: ONE })).text).toBe(`Notice ${id} ended.`)
+    expect((await call('end_notice', { id }, { url: ONE })).text).toStartWith(`Notice ${id} ended.`)
   })
 
   test('about refs that are all done already is declined: it would end at once', async () => {
@@ -422,7 +423,7 @@ describe('when one ends', () => {
   test('by its author, and by the person', async () => {
     const one = await posted('one')
     const two = await posted('two')
-    expect((await call('end_notice', { id: one }, { url: ONE })).text).toBe(`Notice ${one} ended.`)
+    expect((await call('end_notice', { id: one }, { url: ONE })).text).toStartWith(`Notice ${one} ended.`)
     expect((await call('end_notice', { id: one }, { url: ONE })).text).toContain(`no open notice ${one}`)
     expect((await person('act', { do: 'end', id: two })).data.outcome).toBe('done')
     expect([await why(one), await why(two)]).toEqual(['author', 'person'])
@@ -517,7 +518,7 @@ describe('when one ends', () => {
     expect(ids(after)).toContain(id)
     expect(after.ended).toMatchObject([{ id: over, why: 'author' }])
     expect((await post('d')).text).toContain(NOTICES_SAY.rate('minute'))
-    expect((await call('end_notice', { id }, { url: ONE })).text).toBe(`Notice ${id} ended.`)
+    expect((await call('end_notice', { id }, { url: ONE })).text).toStartWith(`Notice ${id} ended.`)
     /* A number is never another notice's later. */
     now += 8 * 24 * 60 * 60_000
     await desk.tick()
@@ -815,7 +816,9 @@ describe('two projects', () => {
     expect((await call('read_notices', {}, { url: FAR })).text).not.toContain('thesis only')
     expect((await call('end_notice', { id: here }, { url: FAR })).text).toContain('no open notice')
     expect((await post('taken over', { id: here }, FAR)).text).toContain(NOTICES_SAY.none)
-    expect((await call('read_notices', { project: other.path }, { url: TWO })).text).not.toContain('other only')
+    /* Another project's board is read only when it is named (#556), and the answer names it. */
+    expect((await call('read_notices', {}, { url: TWO })).text).not.toContain('other only')
+    expect((await call('read_notices', { project: other.path }, { url: TWO })).text).toContain(`On the notice board of ${other.name}`)
     expect((await person('act', { do: 'end', id: far }, thesis)).data.outcome).toBe('no-such-notice')
     expect((await person('reply', { id: far, body: 'x' }, thesis)).data.outcome).toBe('no-such-notice')
     expect((await person('write', { text: 'x', id: far, rev: 1 }, thesis)).data.outcome).toBe('no-such-notice')
