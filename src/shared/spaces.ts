@@ -141,6 +141,9 @@ export function foundRows(tree: readonly SpaceNode[], filter: string): LevelRow[
   return out.sort((a, b) => a.score - b.score || byName(a, b) || a.ids.length - b.ids.length).map(({ score: _, ...row }) => row)
 }
 
+/** What the root space is called, everywhere: the page, the pins, Go back and what agents are told. Not the project's name. */
+export const ROOT_SPACE_NAME = 'Root'
+
 /** One step of the way down to the space the list shows: its path (empty for the root) and its name. */
 export interface Crumb {
   ids: string[]
@@ -148,11 +151,11 @@ export interface Crumb {
 }
 
 /**
- * The way from the root space down to the space the list shows. The root space is the project, named as the
- * project (renaming the project renames it; it is stored nowhere else), and holds every space of it.
+ * The way from the root space down to the space the list shows. The root space is the project's own space, called
+ * `ROOT_SPACE_NAME` (not the project's name; it is stored nowhere), and holds every space of it.
  */
-export function crumbsTo(project: string, tree: readonly SpaceNode[], at: readonly string[]): Crumb[] {
-  const out: Crumb[] = [{ ids: [], name: project }]
+export function crumbsTo(tree: readonly SpaceNode[], at: readonly string[]): Crumb[] {
+  const out: Crumb[] = [{ ids: [], name: ROOT_SPACE_NAME }]
   let level: readonly SpaceNode[] = tree
   for (const id of at) {
     const node = level.find((one) => one.id === id)

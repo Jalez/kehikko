@@ -5,7 +5,7 @@ import { nodeAt, type Space, type SpaceNode } from 'kehikot-module-protocol'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
-import { branchesTo, crumbsTo, deepestOf, focusIn, foundRows, keyOf, levelKey, levelRows, spacesUnder, typeAhead, type LevelRow } from '@/shared/spaces.ts'
+import { branchesTo, crumbsTo, deepestOf, focusIn, foundRows, keyOf, levelKey, levelRows, ROOT_SPACE_NAME, spacesUnder, typeAhead, type LevelRow } from '@/shared/spaces.ts'
 import { SORT_WORDS, type PickerSort } from '@/shared/pickerOrder.ts'
 import { loadVisits, setSort, usePickerSort, useVisits } from '@/host/pickerStore.ts'
 import { bucketOf, headings, sortedTree, spaceLives, worstElsewhere, type Bucket, type SpaceActivity } from '@/host/spaceRecency.ts'
@@ -22,7 +22,7 @@ import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
  * replaced.
  *
  * Its list shows ONE space at a time, and works the same in every one: the space itself on top, then its children
- * grouped under its own time headings. The root space is the project, named as the project — what was "All spaces"
+ * grouped under its own time headings. The root space is the project's own, called Root — what was "All spaces"
  * — and its children are the project's top-level spaces; nothing else sets the root apart. Every space is drawn by
  * one component (`SpaceRow`); what an action cannot do to a space is left out of its row by data (the root space
  * cannot be renamed here, finished or marked for deletion). A row that holds spaces has a "go into" control (its
@@ -140,7 +140,6 @@ export function SpacePicker({
   kehikkoOf = null,
 }: SpacePickerProps) {
   const projectId = project?.id ?? null
-  const projectName = project?.name ?? ''
   const [isOpen, setOpen] = useState(defaultOpen)
   /* The map icons close the list as they open the map. */
   const closeList = () => setOpen(false)
@@ -198,7 +197,7 @@ export function SpacePicker({
     if (level.length < at.length) setAt(level)
   }, [level, at])
   const filtering = filter.trim() !== ''
-  const crumbsHere = crumbsTo(projectName, folded.open, level)
+  const crumbsHere = crumbsTo(folded.open, level)
   const levelName = crumbsHere[crumbsHere.length - 1]!.name
   /* The shown space on top and its children; while filtering, what the filter finds at every depth. */
   const children = useMemo(() => (filtering ? foundRows(folded.open, filter) : levelRows(ordered, level)), [filtering, folded, filter, ordered, level])
@@ -343,13 +342,13 @@ export function SpacePicker({
     return out
   }, [rows, headed])
 
-  const crumbs = atRoot ? (project ? [projectName] : []) : here!.path.map((step) => step.name || step.id)
+  const crumbs = atRoot ? (project ? [ROOT_SPACE_NAME] : []) : here!.path.map((step) => step.name || step.id)
   const label = !project
     ? 'no project is open, so there are no spaces'
     : tree.length === 0
       ? 'this project has no spaces yet — open this to make one'
       : atRoot
-        ? `the space every module on this kehikko works in: ${projectName}, the whole project`
+        ? `the space every module on this kehikko works in: ${ROOT_SPACE_NAME}, the whole project`
         : `the space every module on this kehikko works in: ${crumbs.join(' › ')}`
   /* The tree is nothing but the space the project is on. */
   const noOthers = !atRoot && !several && tree.length === 1 && hereIds.length === 1 && tree[0]!.id === hereIds[0] && tree[0]!.children.length === 0

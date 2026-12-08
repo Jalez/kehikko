@@ -10,7 +10,7 @@ import { isAnswered, isLive, type Entry } from './inbox.ts'
  *
  * Nothing is chosen and nothing is called an orchestrator. A space's conversation reports to the conversation of
  * its parent space and asks it about the work; a parent works its sub-spaces through with the person. The project is
- * the ROOT space, named as the project: a conversation placed at the project with no space is the parent of the
+ * the ROOT space, called Root: a conversation placed at the project with no space is the parent of the
  * top-level spaces. One set of limits per project applies to every parent's subtree, and the person switches a
  * space's running of its sub-spaces off on the space itself (the Map, the space menu). All machine-level
  * (`frame.sqlite`), never committed: a teammate's pull never starts agents. No MCP tool reaches any of it.
@@ -114,7 +114,7 @@ export interface ParentLine {
   id: number | null
   /** Its path; `[]` is the root, the project itself. */
   ids: string[]
-  /** Its names, root first; the root's is the project's name. */
+  /** Its names, root first; the root's is Root. */
   names: string[]
   /** The person switched its running of its sub-spaces off. */
   off: boolean
