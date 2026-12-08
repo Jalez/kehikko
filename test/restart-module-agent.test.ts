@@ -219,7 +219,7 @@ describe('restart_module, refused', () => {
     allow()
     seen = { programs: ['zsh'] }
     await refusedWith('Alpha is running zsh, which a restart ends. The person has not let agents restart Alpha while it runs something')
-    seen = { working: null, programs: [] }
+    seen = { programs: [] }
     const report = inbox.report(project, A, 'Alpha', [{ id: 'job', state: 'working', label: 'bun test', priority: 'normal' } as never])
     expect(report.open.length).toBe(1)
     await refusedWith('Alpha says it is working (“bun test”)')
