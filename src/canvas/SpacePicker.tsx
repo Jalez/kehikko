@@ -297,6 +297,7 @@ export function SpacePicker({
 
   /* Show another space: going into a row, or up to a step of the breadcrumb. Only the person's own press does it. */
   const show = (ids: readonly string[]) => {
+    arriving.current = null
     const from = ids.length < level.length ? level.slice(0, ids.length + 1) : null
     setAt(ids)
     setFilter('')
@@ -526,6 +527,7 @@ export function SpacePicker({
         if (next && !isOpen) setAt(openingAt(here, all))
         setOpen(next)
         if (!next) {
+          arriving.current = null
           setFilter('')
           setNaming(null)
           setArming(null)
@@ -733,8 +735,9 @@ function MapFoot({ onMap, spaces, here, picked: ids, close }: { onMap: ((only: s
 function useLevelKept(level: readonly string[], at: readonly string[], setAt: (path: readonly string[]) => void) {
   const arriving = useRef<string | null>(null)
   useEffect(() => {
-    if (arriving.current === keyOf(at)) {
-      if (level.length === at.length) arriving.current = null
+    /* While a move is arriving, a render from before it (the list still on the old path) gives nothing up either. */
+    if (arriving.current !== null) {
+      if (arriving.current === keyOf(at) && level.length === at.length) arriving.current = null
       return
     }
     if (level.length < at.length) setAt(level)
