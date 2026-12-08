@@ -1,3 +1,4 @@
+import { hostRoot } from '../server/base/hostData.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -359,8 +360,8 @@ describe('text: true of one item alone', () => {
   const byName = (t: Awaited<ReturnType<typeof setUp>>) => t.f.asked.filter((argv) => argv.some((a) => /n\d+: issueOrPullRequest/.test(a))).length
   const gh = (t: Awaited<ReturnType<typeof setUp>>) => t.f.asked.filter((argv) => argv[0] === 'gh')
   const mode = (value: Record<string, unknown>) => {
-    mkdirSync(join(folder, '.kehikot', 'host'), { recursive: true })
-    writeFileSync(join(folder, '.kehikot', 'host', 'trackers.json'), JSON.stringify({ version: 1, ...value }))
+    mkdirSync(hostRoot(folder), { recursive: true })
+    writeFileSync(join(hostRoot(folder), 'trackers.json'), JSON.stringify({ version: 1, ...value }))
   }
 
   test('not held: it is read now and said so; held: it is not read again', async () => {

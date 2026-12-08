@@ -7,7 +7,7 @@ import { LIMITS, ignoresKehikot, withKehikotIgnored, withoutKehikotIgnored } fro
 
 import { createCanvas, listCanvases } from './canvases.ts'
 import { baseBranchOf, readBaseBranch } from '../git/baseBranch.ts'
-import { keepsEpics, migrateHostData } from '../base/hostData.ts'
+import { showsSpaces, migrateHostData } from '../base/hostData.ts'
 import { treeSwitched } from '../base/hostTree.ts'
 import { migrateSpaces } from './spaces.ts'
 import { migrateTree } from './treeMigration.ts'
@@ -354,7 +354,7 @@ export function named(path: string): string {
 /** Whether a folder brings its own epics. Not every project does — see `addProject`. */
 export function holdsEpics(root: string): boolean {
   try {
-    return keepsEpics(resolve(root))
+    return showsSpaces(resolve(root))
   } catch {
     return false
   }

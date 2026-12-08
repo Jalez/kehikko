@@ -5,7 +5,7 @@ import { moveHostFolder } from './hostFolderMove.ts'
 import { placeTreeEpic, treeEpicFile, treeHostDir, treeStateFile, treeSwitched, epicFolders } from './hostTree.ts'
 import { isReadOnlyRoot, makeUnderRoot, projectRootExists } from './projectRoot.ts'
 
-import { HOST_FOLDER, KEHIKOT_DIR, LEGACY_HOST_FOLDER, hostDir as hostFolder, hostFile, legacyHostFile } from 'kehikot-module-protocol'
+import { HOST_FOLDER, KEHIKOT_DIR, LEGACY_HOST_FOLDER, TREE_SPACES, hostDir as hostFolder, hostFile, legacyHostFile } from 'kehikot-module-protocol'
 
 export { HOST_FOLDER, LEGACY_HOST_FOLDER }
 
@@ -124,6 +124,19 @@ export function epicFileSlugs(root: string): string[] | null {
 /** Whether a project keeps epics: the old epics folder, or a project on the tree. */
 export function keepsEpics(root: string): boolean {
   return treeSwitched(root) || isDir(epicsDir(root))
+}
+
+/**
+ * What a project row says as `epics` ("no spaces yet" when false): an epics folder in the layout from before; on the
+ * tree, any space's folder at all (`keepsEpics` stays true there, since a space can always be made).
+ */
+export function showsSpaces(root: string): boolean {
+  if (!treeSwitched(root)) return isDir(epicsDir(root))
+  try {
+    return readdirSync(join(root, KEHIKOT_DIR, TREE_SPACES)).some((name) => !name.startsWith('.'))
+  } catch {
+    return false
+  }
 }
 
 /** Where an epic's tracker state from before is: `state/<slug>.json`, or on the tree beside its record. */

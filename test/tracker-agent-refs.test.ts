@@ -1,3 +1,5 @@
+import { seedEpic } from './seedEpic.ts'
+import { hostRoot } from '../server/base/hostData.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -43,12 +45,11 @@ afterEach(() => {
 })
 
 const file = (value: Record<string, unknown>) => {
-  mkdirSync(join(folder, '.kehikot', 'host'), { recursive: true })
-  writeFileSync(join(folder, '.kehikot', 'host', 'trackers.json'), JSON.stringify({ version: 1, ...value }))
+  mkdirSync(hostRoot(folder), { recursive: true })
+  writeFileSync(join(hostRoot(folder), 'trackers.json'), JSON.stringify({ version: 1, ...value }))
 }
 const epic = (refs: string[], slug = 'one') => {
-  mkdirSync(join(folder, '.kehikot', 'host', 'epics'), { recursive: true })
-  writeFileSync(join(folder, '.kehikot', 'host', 'epics', `${slug}.json`), JSON.stringify({ slug, title: slug, steps: [{ title: 's', refs }] }))
+  seedEpic(folder, slug, { slug, title: slug, steps: [{ title: 's', refs }] })
 }
 
 /** A project of `acme/widgets`, its tracker answering any item of any repository it is asked, and what it was asked, as `repo#n`. */
