@@ -26,6 +26,15 @@ export function kehikkoForEdit(project: number, subjects: Subjects, edit: Subjec
   return kehikkoForSpace(project, next, canvases)
 }
 
+/**
+ * The name of the kehikko in use in each space of a project (by space key; the root space is ''), for the space
+ * picker's rows: read from the memory as the list draws. Null where no project is open.
+ */
+export function kehikkoNamesIn(project: number | null, canvases: readonly Canvas[]): ((space: string) => string | null) | null {
+  if (project === null) return null
+  return (space) => rememberedIn(spaceKehikotNow(), project, space, canvases)?.name ?? null
+}
+
 /** The same for a place a go is made to: the key of the kehikko remembered in its space, or null. */
 export function kehikkoKeyForPlace(place: Pick<Place, 'project' | 'epic' | 'scope' | 'parts' | 'space' | 'spacePicked'>, canvases: readonly Canvas[]): string | null {
   return rememberedIn(spaceKehikotNow(), place.project, placeSpaceKey(place), canvases)?.key ?? null

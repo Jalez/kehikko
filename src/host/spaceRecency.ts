@@ -10,8 +10,9 @@ import { keyOf, spacesOfPlace } from '../shared/spaces.ts'
  * with (the person's own visit, or the last activity in it by anyone, whichever is later), the order
  * "Recent" puts siblings in, and the time headings it groups them under.
  *
- * Everything is per space and ALSO per subtree: a parent holds what its children hold, so a collapsed
- * branch says what goes on inside it and sorts by it. Pure: the clock and the time zone are passed in.
+ * Everything is per space and ALSO per subtree: a parent holds what its children hold, so a row says
+ * what goes on inside it and sorts and is grouped by it. Every space is grouped the same way, the root
+ * space (the project) and any depth under it alike. Pure: the clock and the time zone are passed in.
  */
 
 type Place = NonNullable<ActivityItem['place']>
@@ -155,22 +156,6 @@ export function sortedTree(tree: readonly SpaceNode[], sort: PickerSort, lives: 
   return walk(tree, [])
 }
 
-/**
- * While filtering: each level's siblings by how well they match — a name starting with the first word,
- * then one holding it, then a branch that only leads to a match — and A to Z within each.
- */
-export function matchedTree(tree: readonly SpaceNode[], filter: string): SpaceNode[] {
-  const first = filter.toLocaleLowerCase().split(/\s+/).filter(Boolean)[0] ?? ''
-  const score = (node: SpaceNode) => {
-    const name = (node.name || node.id).toLocaleLowerCase()
-    return name.startsWith(first) ? 0 : name.includes(first) || node.id.toLocaleLowerCase().includes(first) ? 1 : 2
-  }
-  const byName = (a: SpaceNode, b: SpaceNode) => (a.name || a.id).localeCompare(b.name || b.id, undefined, { numeric: true, sensitivity: 'base' })
-  const walk = (nodes: readonly SpaceNode[]): SpaceNode[] =>
-    nodes.map((node) => ({ ...node, children: walk(node.children) })).sort((a, b) => score(a) - score(b) || byName(a, b))
-  return walk(tree)
-}
-
 /** The time headings "Recent" groups siblings under, in order. `never` is for a space nobody has been to. */
 export const BUCKETS = ['now', 'hour', 'today', 'yesterday', 'week', 'lastWeek', 'month', 'older', 'never'] as const
 export type Bucket = (typeof BUCKETS)[number]
@@ -239,31 +224,16 @@ export function lifeWords(life: SpaceLife | undefined, now: number): string {
   return out.join(' · ')
 }
 
-/** One drawn row's place among its siblings, for the headings. */
-export interface HeadedRow {
-  ids: readonly string[]
-  depth: number
-}
-
 /**
- * Which rows open a heading under "Recent", and which: the first of each run of siblings in one bucket.
- * At the top level every run is headed; inside an opened space only when its children fall in more
- * than one bucket, so a quiet branch is not cut into one-row groups. Under a filter, or A to Z, none.
+ * Which rows of a space's list open a heading under "Recent", and which: the first of each run in one bucket,
+ * given each row's bucket in the list's order. The same in every space — the root space (the project) and any
+ * depth under it: a space's children are grouped by when each one's subtree was last interacted with. Under a
+ * filter, or A to Z, none (the caller asks for none).
  */
-export function headings(rows: readonly HeadedRow[], bucketAt: (ids: readonly string[]) => Bucket): Map<number, Bucket> {
+export function headings(buckets: readonly Bucket[]): Map<number, Bucket> {
   const out = new Map<number, Bucket>()
-  const parentOf = (row: HeadedRow) => keyOf(row.ids.slice(0, -1))
-  const levels = new Map<string, number[]>()
-  rows.forEach((row, index) => {
-    const parent = parentOf(row)
-    levels.set(parent, [...(levels.get(parent) ?? []), index])
+  buckets.forEach((bucket, at) => {
+    if (at === 0 || bucket !== buckets[at - 1]) out.set(at, bucket)
   })
-  for (const [parent, indexes] of levels) {
-    const buckets = indexes.map((index) => bucketAt(rows[index]!.ids))
-    if (parent !== '' && new Set(buckets).size < 2) continue
-    indexes.forEach((index, at) => {
-      if (at === 0 || buckets[at] !== buckets[at - 1]) out.set(index, buckets[at]!)
-    })
-  }
-  return new Map([...out].sort(([a], [b]) => a - b))
+  return out
 }

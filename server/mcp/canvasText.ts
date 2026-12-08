@@ -385,9 +385,9 @@ export function scopeWords(scope: ContainerScope): string {
   )
 }
 
-/** What `read_canvas` says when the project is on "All spaces". */
+/** What `read_canvas` says when the project is on its root space (the whole project; once "All spaces"). */
 export const ALL_EPICS_LINE =
-  'space: all spaces — the person chose "All spaces", so the project is in every space at once (context.scope '
+  'space: the root space — the person picked the project itself, which holds every space, so the project is in every space at once (context.scope '
   + '"project", with no space). A module that can show a whole project shows every top-level space, each item '
   + 'labelled with its space; one that works in one space at a time is covered by a sentence until a space is picked.'
 

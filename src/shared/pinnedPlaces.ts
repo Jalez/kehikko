@@ -70,7 +70,6 @@ export const PINNED_SAYS = {
   unpinRow: (label: string) => `Unpin ${label}`,
   upRow: (label: string) => `Move ${label} up`,
   downRow: (label: string) => `Move ${label} down`,
-  allEpics: 'All spaces',
   noEpic: 'no space',
   projectGone: (name: string) => `${name} is no longer a project here.`,
   folderGone: (name: string) => `The folder of ${name} is gone.`,
@@ -100,8 +99,8 @@ const SEP = ' › '
 /** The label of a place, from its names: "CS-DEGREE › thesis › methods, results · Wide". */
 export function labelOf(target: Pick<PinTarget, 'scope' | 'epic' | 'parts' | 'kehikko'>, names: PinNames): string {
   const crumbs = [names.project]
-  if (target.scope === 'project') crumbs.push(PINNED_SAYS.allEpics)
-  else if (target.epic !== null) {
+  /* The whole project is its root space, called by the project's name: nothing after it. */
+  if (target.scope !== 'project' && target.epic !== null) {
     crumbs.push(names.epic ?? target.epic)
     if (target.parts.length) crumbs.push(target.parts.map((id) => names.parts[id] ?? id).join(', '))
   }

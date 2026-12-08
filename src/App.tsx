@@ -116,7 +116,7 @@ import { useCanvasControls } from './app/useCanvasControls.ts'
 import { useHeaderPosting, useHeaderPresses } from './app/useHeaders.ts'
 import { useProjectActions } from './app/useProjectActions.ts'
 import { arrivalPending, useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
-import { useSpaceKehikot, useSpaceMoves } from './app/useSpaceKehikot.ts'
+import { kehikkoNamesIn, useSpaceKehikot, useSpaceMoves } from './app/useSpaceKehikot.ts'
 
 /**
  * The canvas.
@@ -2761,6 +2761,8 @@ export function App() {
           onMap: spacesMap.pickerOnMap,
           /* Finish and Reopen on a space (`checkoutCare.ts`). */
           finishing: finishDoor,
+          /* The kehikko in use in each space, beside its row: the per-space memory (`shared/spaceKehikot.ts`), read as the list draws. */
+          kehikkoOf: kehikkoNamesIn(projectId, canvases),
         }}
         map={spacesMap.bar}
         orchestrator={orchestratorBar}

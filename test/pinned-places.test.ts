@@ -44,7 +44,7 @@ describe('the rules', () => {
     expect(labelOf({ scope: 'epic', epic: 'thesis', parts: ['methods'], kehikko: 'k1' }, names)).toBe('CS-DEGREE › thesis › methods · Wide')
     expect(labelOf({ scope: 'epic', epic: 'thesis', parts: ['methods', 'results'], kehikko: 'k1' }, names)).toBe('CS-DEGREE › thesis › methods, results · Wide')
     expect(labelOf({ scope: 'epic', epic: 'thesis', parts: [], kehikko: null }, names)).toBe('CS-DEGREE › thesis')
-    expect(labelOf({ scope: 'project', epic: null, parts: [], kehikko: 'k1' }, names)).toBe('CS-DEGREE › All spaces · Wide')
+    expect(labelOf({ scope: 'project', epic: null, parts: [], kehikko: 'k1' }, names)).toBe('CS-DEGREE · Wide')
     expect(labelOf({ scope: 'epic', epic: null, parts: [], kehikko: 'k1' }, names)).toBe('CS-DEGREE · Wide')
     /* A name not kept is said by its id. */
     expect(labelOf({ scope: 'epic', epic: 'x', parts: ['p'], kehikko: 'k9' }, { project: 'P', kehikko: null, epic: null, parts: {} })).toBe('P › x › p · k9')
@@ -215,7 +215,7 @@ describe('the store', () => {
     pin(draft())
     pin({ project: a.id, kehikko: 'wide', epic: null, scope: 'project', parts: [] })
     const pinned = pin(thesis(['methods']))
-    expect(pinned.map((one) => one.label)).toEqual(['CS-DEGREE › All spaces · Wide', 'Paper › Draft · Main', 'CS-DEGREE › thesis › methods · Wide'])
+    expect(pinned.map((one) => one.label)).toEqual(['CS-DEGREE · Wide', 'Paper › Draft · Main', 'CS-DEGREE › thesis › methods · Wide'])
   })
 
   test('unpin removes that one and only that one', () => {

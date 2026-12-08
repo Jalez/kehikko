@@ -9,7 +9,6 @@ import type { useInbox } from '@/canvas/useInbox.ts'
 import { JUMP_SIGNED, backGone, goMark, markAfter, markStands, offerAsk, planJump as planAgentJump, sameView, walkersOf, type BackGone, type JumpMark as JumpMarkShape, type Origin, type Place as ViewPlace, type PlaceNames, type Told } from '@/shared/jump.ts'
 import { placePieces } from '@/shared/activity.ts'
 import { namerOf } from '@/host/inboxNames.ts'
-import { PINNED_SAYS } from '@/shared/pinnedPlaces.ts'
 import { walkAll, walkSoon } from '@/host/jumpWalk.ts'
 import { ARRIVAL_WAIT_MS, NAVIGATE_SAYS, shownBy, type HeldShow } from '@/shared/navigate.ts'
 import type { Presses } from '@/host/presses.ts'
@@ -153,7 +152,8 @@ export function useProjectSwitch({
     const path = [...(pieces?.space ?? []).map((one) => one.name), ...(several.length ? [several.join(', ')] : [])].join(' › ')
     return {
       project: projects.find((one) => one.id === place.project)?.name ?? 'the project you were in',
-      space: place.scope === 'project' ? PINNED_SAYS.allEpics : path || null,
+      /* The whole project is its root space: said by the project's name, as no space is. */
+      space: place.scope === 'project' ? null : path || null,
       kehikko: pieces?.kehikko ?? null,
     }
   }

@@ -1,4 +1,4 @@
-import { epicPartsOf, spaceFromEpicParts, spaceOf, type ActivityItem, type Space, type SpaceNode } from 'kehikot-module-protocol'
+import { epicPartsOf, nodeAt, spaceFromEpicParts, spaceOf, type ActivityItem, type Space, type SpaceNode } from 'kehikot-module-protocol'
 
 /**
  * Spaces on the page and the server alike: the rules both halves must agree on (protocol 2.89.0).
@@ -9,7 +9,7 @@ import { epicPartsOf, spaceFromEpicParts, spaceOf, type ActivityItem, type Space
  * picked in it) only when they cannot: deeper than a part. `epic` and `parts` are always filled, by
  * `epicPartsOf`, so everything that reads them goes on working.
  *
- * Pure: no `window`, no `node:fs`. The picker's own rules (which rows show, which are open, where the
+ * Pure: no `window`, no `node:fs`. The picker's own rules (which rows show in which space, where the
  * keyboard goes) are here too, so they are lines in a test.
  */
 
@@ -68,18 +68,22 @@ export function spacesOfPlace(place: ActivityItem['place'] | undefined): string[
   return held.picked.length ? held.picked.map((id) => [...held.ids, id]) : [held.ids]
 }
 
-/** One row of the picker's tree as it is drawn: a space, its depth, and whether it has children and is open. */
-export interface TreeRow {
+/**
+ * One row of the picker's list: a space, and how many spaces it holds directly. The list shows ONE space at a
+ * time — the root space (the project) or any space under it — and the same rule holds at every depth: the
+ * rows are that space's children (`levelRows`). Going into a row shows its children the same way.
+ */
+export interface LevelRow {
   ids: string[]
   name: string
-  depth: number
   children: number
-  open: boolean
-  /** Whether it matches the filter (always, with no filter). */
-  match: boolean
+  /** For a row a filter found at any depth: the names of the spaces it sits in, from the top. Empty otherwise. */
+  above: string[]
+  /** The space the list shows, drawn above its children: where the list already is, so not gone into. */
+  head?: true
 }
 
-/** The keys of every branch on the way to a space: the ones that get the "contains the current space" mark when closed. */
+/** The keys of every branch on the way to a space: the ones that get the "contains the current space" mark. */
 export function branchesTo(ids: readonly string[]): string[] {
   const out: string[] = []
   for (let at = 1; at < ids.length; at += 1) out.push(keyOf(ids.slice(0, at)))
@@ -92,62 +96,85 @@ function matches(node: SpaceNode, words: readonly string[]): boolean {
   return words.every((word) => said.includes(word))
 }
 
-const NONE: ReadonlySet<string> = new Set()
-
-/**
- * The rows the picker draws. Expansion is only what the person did: with no filter, the top-level
- * spaces and the children of every branch in `open` (keys of paths), whatever space the project is on.
- * With a filter: every space at any depth that matches, with the branches above it revealed so it shows,
- * and nothing else; a revealed branch the person closed meanwhile is in `shut` and stays closed.
- */
-export function treeRows(tree: readonly SpaceNode[], open: ReadonlySet<string>, filter = '', shut: ReadonlySet<string> = NONE): TreeRow[] {
-  const words = filter.toLocaleLowerCase().split(/\s+/).filter(Boolean)
-  const rows: TreeRow[] = []
-  if (!words.length) {
-    const walk = (nodes: readonly SpaceNode[], above: string[], depth: number): void => {
-      for (const node of nodes) {
-        const ids = [...above, node.id]
-        const isOpen = node.children.length > 0 && open.has(keyOf(ids))
-        rows.push({ ids, name: node.name, depth, children: node.children.length, open: isOpen, match: true })
-        if (isOpen) walk(node.children, ids, depth + 1)
-      }
-    }
-    walk(tree, [], 0)
-    return rows
+/** The deepest space on a path that is still in the tree: where the list stays when the space it showed went away. */
+export function deepestOf(tree: readonly SpaceNode[], ids: readonly string[]): string[] {
+  let level: readonly SpaceNode[] = tree
+  const out: string[] = []
+  for (const id of ids) {
+    const node = level.find((one) => one.id === id)
+    if (!node) break
+    out.push(id)
+    level = node.children
   }
-  /* Which subtrees hold a match, so only the branches leading to one are walked (and shown open). */
-  const holds = (node: SpaceNode): boolean => matches(node, words) || node.children.some(holds)
-  const walk = (nodes: readonly SpaceNode[], above: string[], depth: number): void => {
-    for (const node of nodes) {
-      if (!holds(node)) continue
-      const ids = [...above, node.id]
-      const holding = node.children.filter(holds).length
-      const isOpen = holding > 0 && !shut.has(keyOf(ids))
-      rows.push({ ids, name: node.name, depth, children: holding, open: isOpen, match: matches(node, words) })
-      if (isOpen) walk(node.children, ids, depth + 1)
-    }
-  }
-  walk(tree, [], 0)
-  return rows
+  return out
 }
 
-/** What a key does in the tree: where the focus goes, and which branch opens or closes, or a pick. */
-export type TreeMove =
-  | { focus: number }
-  | { focus: number; open: string }
-  | { focus: number; close: string }
-  | { pick: string[] }
-  | null
+/**
+ * The rows of one space, in the tree's order: its children. The root space — no ids — is the project, and its
+ * children are the project's top-level spaces. Nothing else differs between the root and any depth.
+ */
+export function levelRows(tree: readonly SpaceNode[], at: readonly string[]): LevelRow[] {
+  const nodes = at.length ? (nodeAt(tree, at)?.children ?? []) : tree
+  return nodes.map((node) => ({ ids: [...at, node.id], name: node.name, children: node.children.length, above: [] }))
+}
 
 /**
- * The tree's keyboard, as the WAI-ARIA tree pattern has it: Down and Up move, Home and End jump, Right
- * opens a closed branch (or moves into an open one), Left closes an open branch (or moves to its
- * parent), Enter picks. Null for any other key, or no rows.
+ * What a filter finds: every space of the project at any depth that matches, in one flat list, each with the
+ * names above it. A name starting with the first word comes first, then one holding it; A to Z within each.
  */
-export function treeKey(rows: readonly TreeRow[], at: number, key: string): TreeMove {
+export function foundRows(tree: readonly SpaceNode[], filter: string): LevelRow[] {
+  const words = filter.toLocaleLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return []
+  const out: Array<LevelRow & { score: number }> = []
+  const walk = (nodes: readonly SpaceNode[], above: string[], names: string[]): void => {
+    for (const node of nodes) {
+      const ids = [...above, node.id]
+      const name = node.name || node.id
+      if (matches(node, words)) {
+        out.push({ ids, name: node.name, children: node.children.length, above: names, score: name.toLocaleLowerCase().startsWith(words[0]!) ? 0 : 1 })
+      }
+      walk(node.children, ids, [...names, name])
+    }
+  }
+  walk(tree, [], [])
+  const byName = (a: LevelRow, b: LevelRow) => (a.name || a.ids.at(-1)!).localeCompare(b.name || b.ids.at(-1)!, undefined, { numeric: true, sensitivity: 'base' })
+  return out.sort((a, b) => a.score - b.score || byName(a, b) || a.ids.length - b.ids.length).map(({ score: _, ...row }) => row)
+}
+
+/** One step of the way down to the space the list shows: its path (empty for the root) and its name. */
+export interface Crumb {
+  ids: string[]
+  name: string
+}
+
+/**
+ * The way from the root space down to the space the list shows. The root space is the project, named as the
+ * project (renaming the project renames it; it is stored nowhere else), and holds every space of it.
+ */
+export function crumbsTo(project: string, tree: readonly SpaceNode[], at: readonly string[]): Crumb[] {
+  const out: Crumb[] = [{ ids: [], name: project }]
+  let level: readonly SpaceNode[] = tree
+  for (const id of at) {
+    const node = level.find((one) => one.id === id)
+    if (!node) break
+    out.push({ ids: [...out[out.length - 1]!.ids, id], name: node.name || node.id })
+    level = node.children
+  }
+  return out
+}
+
+/** What a key does in the list: where the focus goes, going into a row or up to the space above, or a pick. */
+export type LevelMove = { focus: number } | { into: string[] } | { up: true } | { pick: string[] } | null
+
+/**
+ * The list's keyboard, the same in every space: Down and Up move, Home and End jump, Right goes into a row (any
+ * space, one with nothing in it too, but not the space shown), Left goes up to the space above (not from the root), Enter picks. Null for any other key.
+ */
+export function levelKey(rows: readonly LevelRow[], at: number, key: string, deep: boolean): LevelMove {
+  if (key === 'ArrowLeft') return deep ? { up: true } : null
   if (!rows.length) return null
-  const here = rows[Math.min(Math.max(at, 0), rows.length - 1)]!
-  const index = rows.indexOf(here)
+  const index = Math.min(Math.max(at, 0), rows.length - 1)
+  const here = rows[index]!
   switch (key) {
     case 'ArrowDown':
       return { focus: Math.min(index + 1, rows.length - 1) }
@@ -158,15 +185,7 @@ export function treeKey(rows: readonly TreeRow[], at: number, key: string): Tree
     case 'End':
       return { focus: rows.length - 1 }
     case 'ArrowRight':
-      if (here.children && !here.open) return { focus: index, open: keyOf(here.ids) }
-      if (here.open) return { focus: Math.min(index + 1, rows.length - 1) }
-      return { focus: index }
-    case 'ArrowLeft': {
-      if (here.open) return { focus: index, close: keyOf(here.ids) }
-      const parent = keyOf(here.ids.slice(0, -1))
-      const up = rows.findIndex((row) => keyOf(row.ids) === parent)
-      return { focus: up >= 0 ? up : index }
-    }
+      return here.head ? { focus: index } : { into: here.ids }
     case 'Enter':
       return { pick: here.ids }
     default:
@@ -174,8 +193,22 @@ export function treeKey(rows: readonly TreeRow[], at: number, key: string): Tree
   }
 }
 
+/**
+ * Where the focus lands in a list just shown: on the space the person came up out of, else on the row that is or
+ * holds the current space, else on the first.
+ */
+export function focusIn(rows: readonly LevelRow[], from: readonly string[] | null, here: readonly string[]): number {
+  const at = (ids: readonly string[]) => rows.findIndex((row) => keyOf(row.ids) === keyOf(ids))
+  if (from) {
+    const back = at(from)
+    if (back >= 0) return back
+  }
+  const holding = rows.findIndex((row) => row.ids.length <= here.length && keyOf(here.slice(0, row.ids.length)) === keyOf(row.ids))
+  return holding >= 0 ? holding : 0
+}
+
 /** Type-ahead: the next row after `at` whose name starts with what was typed, wrapping; `at` when none does. */
-export function typeAhead(rows: readonly TreeRow[], at: number, typed: string): number {
+export function typeAhead(rows: readonly { name: string }[], at: number, typed: string): number {
   const said = typed.toLocaleLowerCase()
   if (!said) return at
   for (let step = 1; step <= rows.length; step += 1) {
@@ -190,11 +223,3 @@ export function spacesUnder(node: SpaceNode): number {
   return node.children.reduce((sum, child) => sum + 1 + spacesUnder(child), 0)
 }
 
-/** The breadcrumb's words: `Project › Space › Sub-space`, with the picked children joined by `+`. */
-export function breadcrumb(project: string | null, space: Space | null, all = false): string[] {
-  const out = project ? [project] : []
-  if (all) return [...out, 'All spaces']
-  if (!space) return out
-  const names = space.path.map((step) => step.name || step.id)
-  return [...out, ...names]
-}
