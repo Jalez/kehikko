@@ -2,7 +2,9 @@
 /* First: the host's own log captures everything after it (`hostLogStart.ts`). */
 import { homedir, release as osRelease } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
-import { editSpaces, type SpaceEdit, type SpaceEdited } from './projects/spaces.ts'
+import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit } from './projects/spaces.ts'
+import { previewOf, spaceLifeDesk, type PreviewDeps } from './projects/spaceLifecycle.ts'
+import { deletePreviewSaid, SPACES_INBOX_MODULE } from '../src/shared/spaceLifecycle.ts'
 import { setSpaceChanges } from './projects/spaceChanges.ts'
 import { repositoryOf, SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
 import { askKeeper, checkoutCareDesk, FinishedSpaces, QUIET_MODULE, readCare } from './projects/checkoutCare.ts'
@@ -21,7 +23,7 @@ import { runOwnGit } from './git/ownGit.ts'
 import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
 import { SpaceKehikot } from './projects/spaceKehikot.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { AGENT_DELIVERY, AGENT_SETUP, AGENT_TASKS, WORK_QUEUE, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
 import type { PartsEdit } from '../src/shared/parts.ts'
 import { undeclaredLine } from '../src/shared/grants.ts'
@@ -134,7 +136,7 @@ import { BY as HOST_BY, noteOf, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer
 import { isOwnCheckout, runCleanUp, uninstallDesk, uninstalledModules } from './modules/uninstall.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
 import { changesOfCopy, hostChanges } from './agents/agentChanges.ts'
-import { withoutForAgents } from 'kehikot-module-protocol'
+import { moduleDir, withoutForAgents } from 'kehikot-module-protocol'
 import { free, modulePort } from 'kehikot-module-protocol/serve'
 import { AgentMessages } from './messages/agentMessages.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
@@ -676,13 +678,19 @@ function partsEdited(root: string, slug: string, edit: PartsEdit): PartsEdited {
  * its spaces again (`epicsChanged`), every container showing the top-level space is told (as for an
  * epic), and a project standing in a space that was removed moves up to what holds it.
  */
-function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit): SpaceEdited {
+function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | SpaceLifeEdit): SpaceEdited {
   const before = spaceTree(project.path)
   const done = editSpaces(project.path, edit)
+  /* The first press of Delete space…: what is filed under it, counted per kind (`spaceLifecycle.ts`). */
+  if (done.outcome === 'confirm' && 'remove' in edit) {
+    const known = projectById(db, project.id)
+    const preview = known ? previewOf(previewDeps, known, edit.remove.path) : null
+    return preview ? { ...done, why: `${deletePreviewSaid(preview)} Press again to delete it.` } : done
+  }
   if (done.outcome !== 'changed') return done
   /* The person's own edit on the page: the spaces it changed are told at once (`reorganize.ts`). */
-  reorganizations.edited(project, null, edit, before)
-  const about = 'create' in edit ? (done.path ?? edit.create.parent) : 'rename' in edit ? edit.rename.path : 'move' in edit ? edit.move.path : edit.remove.path
+  if (!('restore' in edit) && !('purge' in edit)) reorganizations.edited(project, null, edit, before)
+  const about = 'create' in edit ? (done.path ?? edit.create.parent) : 'rename' in edit ? edit.rename.path : 'move' in edit ? edit.move.path : 'remove' in edit ? edit.remove.path : 'restore' in edit ? edit.restore.path : edit.purge.path
   if ('remove' in edit) {
     const now = readSubject(db, project.id)
     const here = now ? spaceOfSubject(now) : null
@@ -696,6 +704,21 @@ function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit): S
   wakes.epicsChanged(project.id)
   if (about[0]) epicWritten(project.path, about[0])
   return done
+}
+
+/** What a preview of a space reads besides its files: its live conversations, its worktrees, and the modules keeping files. `spaceLifecycle.ts`. */
+const previewDeps: PreviewDeps = {
+  liveIn: (project, space) => orchestration.liveIn(project, space),
+  checkouts: (project) => (project.uid ? spaceCheckoutRows.of(project.uid) : []),
+  keepers: (project) =>
+    [...(lastRegistry ?? [])]
+      .filter((id) => {
+        const dir = moduleDir(project.path, id)
+        return dir !== null && existsSync(dir)
+      })
+      .map((id) => spokenName(id))
+      .sort((a, b) => a.localeCompare(b)),
+  epicRefs: (root, slug) => epicRefs(root, slug) ?? [],
 }
 
 /**
@@ -2591,7 +2614,10 @@ const inboxRoutes = inboxDesk({
         : /* A quiet worktree's line: Keep, Finish or Remove folder, the person's press. `checkoutCare.ts`. */
           isHostQuestion(entry, 'answer') && entry.module === QUIET_MODULE
           ? checkoutCare.answer(project, entry.id, text)
-          : null,
+          : /* A space an agent finished: Reopen or Keep it finished. `checkoutCare.ts`. */
+            isHostQuestion(entry, 'answer') && entry.module === SPACES_INBOX_MODULE
+            ? checkoutCare.answerFinished(project, entry.id, text)
+            : null,
 })
 
 /*
@@ -3430,6 +3456,10 @@ const canvasRoutes = canvasDesk({ db, official })
 const kehikkoRoutes = kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer, spaceKehikot })
 const projectRoutes = projectDesk({ db, wakes, trackers, followMoved, watchOpenProjects })
 const spaceRoutes = spaceDesk({ db, wakes, listEpics, epicWritten, partsEdited, spacesEdited })
+/* Deleted spaces: the list, the preview of what is filed under a space, Restore and Delete permanently. `spaceLifecycle.ts`. */
+const spaceLifeRoutes = spaceLifeDesk({ ...previewDeps, projectById: (id) => projectById(db, id), edited: (project, edit) => spacesEdited(project, edit) })
+/* Finish and Reopen (`checkoutCare.ts`), then deleted spaces: the routes of a space's lifecycle, asked in that order. */
+const lifecycleRoutes = { route: async (request: Request, url: URL) => (await checkoutCare.route(request, url)) ?? spaceLifeRoutes.route(request, url) }
 /* The Spaces Map for the page (protocol 2.121.0): worked out on each read, from what the host holds. `mapRoutes.ts`. */
 const mapSources: MapRouteDeps = {
   db,
@@ -3664,6 +3694,9 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* Parent spaces: the guard on what they started and their three tools (protocol 2.128.0). `orchestratorGuard.ts`. */
     orchestration,
     reorganizations,
+    /* What a delete would take, and an agent's Finish (`spaceLifecycle.ts`, `checkoutCare.ts`). */
+    spacePreview: (project, path) => previewOf(previewDeps, project, path),
+    finishSpace: (project, path, module) => checkoutCare.finishBy(project, path, module ? spokenName(module) : 'A conversation'),
     epicsChanged: (project) => wakes.epicsChanged(project),
     spaceKehikotChanged: () => wakes.spaceKehikotChanged(),
     epicWritten: (project, slug) => {
@@ -3912,7 +3945,8 @@ async function answerRequest(request: Request): Promise<Response> {
     if (spaceCheckoutAnswer) return spaceCheckoutAnswer
 
     /* Finish and Reopen on a space, and which are finished. `projects/checkoutCare.ts`. */
-    const careAnswer = await checkoutCare.route(request, url)
+    /* And deleted spaces, the preview of a delete, Restore and Delete permanently. `projects/spaceLifecycle.ts`. */
+    const careAnswer = await lifecycleRoutes.route(request, url)
     if (careAnswer) return careAnswer
 
     /* Which git checkouts each space has. `trackers/checkouts.ts`. */

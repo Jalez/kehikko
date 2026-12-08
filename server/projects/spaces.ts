@@ -82,6 +82,12 @@ function heldIn(raw: unknown): Held | undefined {
   return said.part === undefined ? { epic: said.epic } : { epic: said.epic, part: said.part, ...inside }
 }
 
+/** When a raw node was marked deleted (ms), or undefined. */
+function deletedIn(raw: unknown): number | undefined {
+  const at = (raw as { deleted?: unknown } | undefined)?.deleted
+  return typeof at === 'number' && Number.isFinite(at) && at > 0 ? Math.floor(at) : undefined
+}
+
 /** The parsed tree with the stamps the raw file gave its nodes (the protocol's schema knows none). */
 function withStamps(nodes: readonly SpaceNode[], raw: unknown): HeldNode[] {
   const list = Array.isArray(raw) ? raw : []
@@ -89,7 +95,8 @@ function withStamps(nodes: readonly SpaceNode[], raw: unknown): HeldNode[] {
     const was = list[at] as { id?: unknown; held?: unknown; children?: unknown } | undefined
     const mine = was && was.id === node.id ? was : undefined
     const held = heldIn(mine?.held)
-    return { id: node.id, name: node.name, ...(held ? { held } : {}), children: withStamps(node.children, mine?.children) }
+    const deleted = deletedIn(mine)
+    return { id: node.id, name: node.name, ...(held ? { held } : {}), ...(deleted ? { deleted } : {}), children: withStamps(node.children, mine?.children) }
   })
 }
 
@@ -118,7 +125,8 @@ function epicLevels(root: string, epics?: readonly EpicSummary[]): SpaceNode[] {
   }))
 }
 
-const clone = (nodes: readonly HeldNode[]): HeldNode[] => nodes.map((node) => ({ id: node.id, name: node.name, ...(node.held ? { held: { ...node.held } } : {}), children: clone(node.children) }))
+const clone = (nodes: readonly HeldNode[]): HeldNode[] =>
+  nodes.map((node) => ({ id: node.id, name: node.name, ...(node.held ? { held: { ...node.held } } : {}), ...(node.deleted ? { deleted: node.deleted } : {}), children: clone(node.children) }))
 
 const heldKey = (held: Held): string => (held.part === undefined ? held.epic : `${held.epic}\u0000${held.part}`)
 
@@ -179,9 +187,10 @@ function visitSaved(nodes: readonly HeldNode[], parent: Held | null, files: File
     const as = owns ? shownAs(node, key, files, stamped) : { shown: true, name: node.name }
     if (owns) placed.add(heldKey(key))
     const below = visitSaved(node.children, key, files, stamped, placed)
-    const one = (children: HeldNode[]): HeldNode => ({ id: node.id, name: as.name, ...(node.held ? { held: { ...node.held } } : {}), children })
-    kept.push(one(below.kept))
-    if (as.shown) view.push(one(below.view))
+    const one = (children: HeldNode[], deleted?: number): HeldNode => ({ id: node.id, name: as.name, ...(node.held ? { held: { ...node.held } } : {}), ...(deleted ? { deleted } : {}), children })
+    kept.push(one(below.kept, node.deleted))
+    /* A space marked deleted is kept in the file, where it was, and shown nowhere, nor is anything under it. */
+    if (as.shown && !node.deleted) view.push(one(below.view))
   }
   return { view: epicOrder(view, parent, files), kept: epicOrder(kept, parent, files) }
 }
@@ -356,6 +365,9 @@ export type SpaceEdit =
   | { move: { path: string[]; after?: string | null; parent?: string[] } }
   | { remove: { path: string[]; confirm?: boolean } }
 
+/** The page's alone, never in `spaceEditIn`: a deleted space back, and one deleted for good (`spaceLifecycle.ts`). */
+export type SpaceLifeEdit = { restore: { path: string[] } } | { purge: { path: string[] } }
+
 export interface SpaceEdited {
   outcome: 'changed' | 'unchanged' | 'declined' | 'no-such-space' | 'confirm'
   why: string
@@ -454,10 +466,11 @@ function keysUnder(tree: readonly SpaceNode[], path: readonly string[]): Map<str
   const out = new Map<string, string>()
   const node = nodeAt(tree, path)
   if (!node) return out
+  /* A space marked deleted under it is shown nowhere, so it is not one the read-back finds: left out here too. */
   const walk = (one: SpaceNode, ids: string[]): void => {
     const held = heldAt(tree, ids)
     out.set(ids.slice(path.length - 1).join('/'), held ? heldKey(held) : '')
-    for (const child of one.children) walk(child, [...ids, child.id])
+    for (const child of one.children) if (!(child as HeldNode).deleted) walk(child, [...ids, child.id])
   }
   walk(node, [...path])
   return out
@@ -468,7 +481,7 @@ function keysUnder(tree: readonly SpaceNode[], path: readonly string[]): Map<str
  * the top, at any depth), and remove (only with `confirm`, which the answer asks for by saying what would
  * go). Never throws; every refusal is a sentence in `why`.
  */
-export function editSpaces(root: string | null | undefined, edit: SpaceEdit): SpaceEdited {
+export function editSpaces(root: string | null | undefined, edit: SpaceEdit | SpaceLifeEdit): SpaceEdited {
   const now = (): HeldNode[] => spaceTree(root)
   const refused = (outcome: SpaceEdited['outcome'], why: string): SpaceEdited => ({ outcome, why, path: null, tree: root ? now() : [] })
   if (!root) return refused('declined', 'There is no project open.')
@@ -550,6 +563,10 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit): Sp
 
   if ('move' in edit) return moveSpace(root, edit.move, { tree, view, file, refused, save, write, missing })
 
+  if ('restore' in edit) return restoreSpace(root, edit.restore.path, { tree, view, file, refused, save, write, missing })
+  if ('purge' in edit) return purgeSpace(root, edit.purge.path, { tree, view, file, refused, save, write, missing })
+
+  /* Delete is a mark (`deleted` on the node): out of the tree and the picker, its id, files and kehikko kept, restored with one press. */
   const { path, confirm } = edit.remove
   const node = nodeAt(view, path)
   if (!node) return missing(path)
@@ -557,16 +574,105 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit): Sp
     const under = count(node.children)
     return refused(
       'confirm',
-      `Removing ${node.name} removes ${under ? `it and the ${under} space${under === 1 ? '' : 's'} under it` : 'it'}. What modules keep for it is theirs and stays. Ask again with confirm to remove it.`,
+      `Deleting ${node.name} takes ${under ? `it and the ${under} space${under === 1 ? '' : 's'} under it` : 'it'} out of the tree, under Deleted, where one press restores it; everything filed under it is kept. Ask again with confirm to delete it.`,
     )
   }
-  /* Every epic and listed part the removed spaces hold goes out of its file, as removing a top-level space always did. */
+  ;(nodeAt(tree, path) as HeldNode).deleted = Date.now()
+  return { ...save(tree, null), path: null }
+}
+
+/** One of a project's spaces marked deleted: its path in the file's tree, its name, when, and whether what held it is gone. */
+export interface DeletedSpace {
+  path: string[]
+  name: string
+  at: number
+  /** The space it was in is gone or deleted too: Restore puts it under Root. */
+  parentGone: boolean
+  /** How many spaces are under it. */
+  under: number
+}
+
+/** The file's tree: what is shown and every node kept, the deleted ones among them. `[]` for none. Never throws. */
+export function keptTree(root: string | null | undefined): HeldNode[] {
+  if (!root) return []
+  try {
+    return merged(root, readSpacesFile(root)).kept
+  } catch {
+    return []
+  }
+}
+
+/** Every space of a project marked deleted, newest first; one inside another deleted one is listed too. Never throws. */
+export function deletedSpaces(root: string | null | undefined): DeletedSpace[] {
+  const tree = keptTree(root)
+  if (!tree.length) return []
+  const view = spaceTree(root)
+  const out: DeletedSpace[] = []
+  const walk = (nodes: readonly HeldNode[], above: string[]): void => {
+    for (const node of nodes) {
+      const ids = [...above, node.id]
+      if (node.deleted) out.push({ path: ids, name: node.name, at: node.deleted, parentGone: above.length > 0 && !nodeAt(view, above), under: count(node.children) })
+      walk(node.children, ids)
+    }
+  }
+  walk(tree, [])
+  return out.sort((a, b) => b.at - a.at)
+}
+
+/** The node at a path of the file's tree when it is marked deleted, else null. */
+const deletedAt = (tree: readonly HeldNode[], path: readonly string[]): HeldNode | null => {
+  const node = nodeAt(tree, path) as HeldNode | null
+  return node?.deleted ? node : null
+}
+
+const notDeleted = (path: readonly string[]): string => `There is no deleted space ${path.join('/')} in this project.`
+
+/**
+ * Restore: the mark taken off, so the space is back where it was with everything under it. When the space it was in is
+ * gone (deleted for good, or deleted itself), it comes back under Root, keeping what it holds, as a move to the top does.
+ */
+function restoreSpace(root: string, path: string[], { tree, view, refused, save, write }: MoveTools): SpaceEdited {
+  const node = deletedAt(tree, path)
+  if (!node) return refused('no-such-space', notDeleted(path))
+  const from = path.slice(0, -1)
+  const id = path[path.length - 1]!
+  if (!from.length || nodeAt(view, from)) {
+    delete node.deleted
+    return save(tree, path)
+  }
+  /* Its parent is not in the tree: under Root, as a move to the top, read back. */
+  if (view.some((one) => one.id === id) || tree.some((one) => one.id === id)) return refused('declined', `Root already holds a space ${id}, so ${node.name} was left under Deleted. Rename or move that one first.`)
+  const held = heldAt(tree, path)!
+  const stamp = stampFor(id, held, null, ownsHeld(tree, path) !== null)
+  if (stamp && !backupBeforeMoves(root)) return refused('declined', 'The copy of the spaces kept before the first such move could not be made, so nothing was restored.')
+  const before = keysUnder(tree, path)
+  const parent = nodeAt(tree, from) as HeldNode
+  parent.children = parent.children.filter((one) => one !== node)
+  delete node.deleted
+  if (stamp) node.held = stamp
+  else delete node.held
+  const failed = write([...tree, node])
+  if (failed) return refused('declined', failed)
+  const back = spaceTree(root)
+  const after = keysUnder(back, [id])
+  const same = before.size === after.size && [...before].every(([key, value]) => after.get(key) === value)
+  if (!same) return refused('declined', `${node.name} was restored under Root, but a space under it does not read what it held; the copy in ${MOVES_BACKUP} has the tree as it was.`)
+  return told(root, { outcome: 'changed', why: '', path: [id], tree: back, moved: { from: [...path], to: [id] } }, { moved: { from: path, to: [id] } })
+}
+
+/**
+ * Delete permanently, the person's only and only from Deleted: the space and everything under it leave the file, every epic
+ * and listed part they hold goes out of its file (as removing a space always did), and whatever keeps something of them
+ * by path is told. What modules filed under their ids is theirs: the caller asks them.
+ */
+function purgeSpace(root: string, path: string[], { tree, refused, save }: MoveTools): SpaceEdited {
+  if (!deletedAt(tree, path)) return refused('no-such-space', notDeleted(path))
   const epics: string[] = []
   const parts: Held[] = []
   const walk = (ids: string[]): void => {
-    const owner = ownsHeld(view, ids)
+    const owner = ownsHeld(tree, ids)
     if (owner) (owner.part === undefined ? epics.push(owner.epic) : parts.push(owner))
-    for (const child of (nodeAt(view, ids) as HeldNode).children) walk([...ids, child.id])
+    for (const child of (nodeAt(tree, ids) as HeldNode).children) walk([...ids, child.id])
   }
   walk([...path])
   for (const epic of epics) {
@@ -576,7 +682,7 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit): Sp
   for (const part of parts) {
     if (epics.includes(part.epic) || !listedParts(root, part.epic).includes(part.part!)) continue
     const done = editParts(root, part.epic, { remove: { id: part.part! } })
-    if (done.result.outcome !== 'changed') return refused('declined', done.result.why || 'The space was not removed.')
+    if (done.result.outcome !== 'changed') return refused('declined', done.result.why || 'The space was not deleted.')
   }
   const from = path.slice(0, -1)
   const list = childrenAt(tree, from) ?? []

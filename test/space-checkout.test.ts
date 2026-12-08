@@ -983,7 +983,10 @@ describe('what is kept', () => {
     expect(made(await one.make('auth/session/errors'))).toMatchObject({ outcome: 'kept', checkout: { folder: deep.folder, branch: deep.branch } })
     expect(editSpaces(one.dir, { remove: { path: ['auth', 'session', 'errors'] } }).outcome).toBe('confirm')
     expect(spaces()).toEqual(['auth/session/errors'])
+    /* Deleted is a mark: the row keeps its space until the space is deleted permanently. */
     expect(editSpaces(one.dir, { remove: { path: ['auth', 'session', 'errors'], confirm: true } }).outcome).toBe('changed')
+    expect(spaces()).toEqual(['auth/session/errors'])
+    expect(editSpaces(one.dir, { purge: { path: ['auth', 'session', 'errors'] } }).outcome).toBe('changed')
     expect(spaces()).toEqual([null])
     expect(existsSync(join(deep.folder, 'a.md'))).toBe(true)
     expect(git(deep.folder, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe(deep.branch)
@@ -998,11 +1001,11 @@ describe('what is kept', () => {
 
   test('a removal at any depth takes every space under it, whoever makes it: the space, its file, its part', async () => {
     for (const [remove, left] of [
-      [(dir: string) => editSpaces(dir, { remove: { path: ['auth'], confirm: true } }), ['billing']],
+      [(dir: string) => editSpaces(dir, { remove: { path: ['auth'], confirm: true } }) && editSpaces(dir, { purge: { path: ['auth'] } }), ['billing']],
       [(dir: string) => deleteEpic(dir, 'auth'), ['billing']],
       [(dir: string) => editParts(dir, 'auth', { remove: { id: 'login' } }), ['auth', 'billing']],
-      [(dir: string) => editSpaces(dir, { remove: { path: ['auth', 'login'], confirm: true } }), ['auth', 'billing']],
-      [(dir: string) => editSpaces(dir, { remove: { path: ['auth', 'login', 'errors'], confirm: true } }), ['auth', 'auth/login', 'billing']],
+      [(dir: string) => editSpaces(dir, { remove: { path: ['auth', 'login'], confirm: true } }) && editSpaces(dir, { purge: { path: ['auth', 'login'] } }), ['auth', 'billing']],
+      [(dir: string) => editSpaces(dir, { remove: { path: ['auth', 'login', 'errors'], confirm: true } }) && editSpaces(dir, { purge: { path: ['auth', 'login', 'errors'] } }), ['auth', 'auth/login', 'billing']],
     ] as const) {
       const one = world()
       setSpaceChanges((path, change) => one.rows.follow(path, change))

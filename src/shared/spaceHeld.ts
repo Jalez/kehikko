@@ -37,6 +37,11 @@ export interface Held {
 /** A node as `spaces.json` keeps it: a space, and its stamp when it was moved across the top two levels. */
 export interface HeldNode extends SpaceNode {
   held?: Held
+  /**
+   * When the space was marked deleted (ms): out of the tree and the picker, its id, files and kehikko kept, until it is
+   * restored or deleted for good (`server/projects/spaces.ts`). Absent: it is not.
+   */
+  deleted?: number
   children: HeldNode[]
 }
 
