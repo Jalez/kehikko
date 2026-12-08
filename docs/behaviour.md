@@ -7,7 +7,7 @@ fresh host with its own data folder and project, and fails on what went wrong be
 host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three
 deep, with the same steps — one rule at every depth.
 
-24 behaviours, 49 tests. `bun run verify` runs them (with the type check, the unit tests and the
+25 behaviours, 52 tests. `bun run verify` runs them (with the type check, the unit tests and the
 storage check) and keeps this file up to date.
 
 ## Agents and modules
@@ -106,6 +106,17 @@ Feature: Deleting a space can be undone
 ```gherkin
 Feature: A space knows its parent and its sub-spaces
   A child space reports to its parent space and works through it with me. So every space’s conversation is told its parent, if it has one, and its sub-spaces, if it has any — at every depth.
+
+  Scenario Outline: A conversation is told its place as its space’s path, Root as Root
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    When a conversation is for <space> and asks where it is
+    Then it is told it belongs to <space>, in the same words at every depth
+
+    Examples:
+      | space                 |
+      | Root                  |
+      | Auth                  |
+      | Auth › Login › Errors |
 
   Scenario Outline: A conversation in a space is told its parent space
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue

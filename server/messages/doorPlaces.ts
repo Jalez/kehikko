@@ -4,7 +4,7 @@ import type { Database } from 'bun:sqlite'
 import { isReservedId } from '../../src/shared/hostIds.ts'
 import { listCanvases, readSubject, spaceOfSubject, type Canvas } from '../projects/canvases.ts'
 import { spaceTree } from '../projects/spaces.ts'
-import { spaceAgrees, spaceAt, spaceFromEpicParts, type SpaceNode } from 'kehikot-module-protocol'
+import { placeSpaceIds, spaceAgrees, spaceAt, spaceFromEpicParts, spaceSaid, type SpaceNode } from 'kehikot-module-protocol'
 import { relocate } from '../../src/shared/spaceHeld.ts'
 import { projectById, type Project } from '../projects/projects.ts'
 
@@ -380,37 +380,45 @@ export function lookingAt(db: Database, open: number | null): Looking | null {
   }
 }
 
-/** Whether the person is looking at exactly this place. */
-export function sameAsLooking(here: Here, looking: Looking | null): boolean {
-  if (!looking || looking.project?.id !== here.project.id) return false
-  if (looking.epic !== here.epic) return false
-  /* "All epics" is not a place a conversation can belong to, so it is never the same as one. */
-  if (looking.scope === 'project') return false
-  if (here.canvas && looking.canvas.id !== here.canvas.id) return false
-  /* A space deeper than a part is a different place from its part, though epic and parts say the same. */
-  if ((here.space?.length ?? 0) > 2 || (looking.space?.length ?? 0) > 2) return (here.space ?? []).join('/') === (looking.space ?? []).join('/')
-  return [...looking.parts].sort().join('+') === [...here.parts].sort().join('+')
+/** A place's space by its ids, at any depth: its own path, else the one its epic and parts make. `[]` is Root. */
+export function placeIds(place: { epic: string | null; parts: readonly string[]; space?: readonly string[] | null }): string[] {
+  return place.space?.length ? [...place.space] : placeSpaceIds({ epic: place.epic, parts: place.parts })
 }
 
-const placeWords = (
-  epic: string | null,
-  parts: readonly string[],
-  kehikko: { name: string } | null,
-  scope: 'epic' | 'project' = 'epic',
-): string =>
-  `${scope === 'project' ? 'all spaces (scope: project)' : epic ? `space ${epic}` : 'no space'}${parts.length ? ` (sub-spaces ${parts.join(', ')})` : ''}${kehikko ? ` on kehikko "${kehikko.name}"` : ''}`
+/** The person's place by ids: "All spaces" is Root, like a place with no space. */
+const lookingIds = (looking: Looking): string[] => (looking.scope === 'project' ? [] : placeIds(looking))
+
+/** Whether the person is looking at exactly this place: the same space, at any depth (Root included), on the same kehikko. */
+export function sameAsLooking(here: Here, looking: Looking | null): boolean {
+  if (!looking || looking.project?.id !== here.project.id) return false
+  if (here.canvas && looking.canvas.id !== here.canvas.id) return false
+  return placeIds(here).join('/') === lookingIds(looking).join('/')
+}
+
+/**
+ * A space in words, one sentence shape at every depth: "space Auth › Login › Errors (auth/login/errors)", and Root as
+ * "Root (the whole project)". Names come from the project's tree; a space it no longer has is said by its ids.
+ */
+export function spaceWordsAt(projectPath: string, ids: readonly string[]): string {
+  if (!ids.length) return 'Root (the whole project)'
+  const path = spaceAt(spaceTree(projectPath), ids)
+  return `space ${path ? spaceSaid(path) : ids.join(' › ')} (${ids.join('/')})`
+}
+
+const placeWords = (projectPath: string, ids: readonly string[], kehikko: { name: string } | null): string =>
+  `${spaceWordsAt(projectPath, ids)}${kehikko ? ` on kehikko "${kehikko.name}"` : ''}`
 
 /** "This conversation belongs to …" — the protocol's `DOOR_PLACE_SAYS.belongs`, in the host's words for a project. */
 export function belongsWords(here: Here): string {
   const lost = here.key && !here.canvas ? ` (its kehikko ${here.key} is not in the project any more)` : ''
   const whose = here.via === 'token' ? `as ${here.module ?? 'the module that started it'} records it` : 'as recorded for this connection'
-  return `This conversation belongs to ${here.project.name} (${here.project.path}), ${placeWords(here.epic, here.parts, here.canvas)}${lost} — ${whose}.`
+  return `This conversation belongs to ${here.project.name} (${here.project.path}), ${placeWords(here.project.path, placeIds(here), here.canvas)}${lost} — ${whose}.`
 }
 
 /** Whether the person is looking at it, and what they are on if not. */
 export function lookingWords(here: Here | null, looking: Looking | null): string {
   if (!looking) return 'No page of Kehikot has a kehikko open, so the person is not looking at anything there now.'
-  const where = `${looking.project && looking.project.id !== here?.project.id ? `${looking.project.name}, ` : ''}${placeWords(looking.epic, looking.parts, looking.canvas, looking.scope)}`
+  const where = `${looking.project && looking.project.id !== here?.project.id ? `${looking.project.name}, ` : ''}${looking.project ? placeWords(looking.project.path, lookingIds(looking), looking.canvas) : `kehikko "${looking.canvas.name}"`}`
   if (!here) return `The person is looking at ${where}.`
   if (sameAsLooking(here, looking)) return 'The person is looking at this place now.'
   return `The person is looking at something else now (${where}); this conversation's place has not changed.`
