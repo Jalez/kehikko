@@ -28,6 +28,7 @@ import { keyOf } from '../../src/shared/spaces.ts'
 import { FINISHED_CHOICES, FINISHED_LINE, finishedLineId, SPACES_INBOX_MODULE } from '../../src/shared/spaceLifecycle.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import type { Project } from './projects.ts'
+import type { HOST_LISTS } from '../../src/shared/hostIds.ts'
 import type { CheckoutRow } from './spaceCheckoutRows.ts'
 import type { SpaceChange } from './spaceChanges.ts'
 import { spaceTree } from './spaces.ts'
@@ -261,7 +262,7 @@ export async function askKeeper(deps: KeeperDeps, root: string | null, params: C
 /* ---- the desk ---- */
 
 /** The host's own Inbox list the quiet lines are in. */
-export const QUIET_MODULE = 'kehikko.worktrees'
+export const QUIET_MODULE: (typeof HOST_LISTS)[number] = 'kehikko.worktrees'
 export const QUIET_BY = 'Kehikot'
 const QUIET_ID = /^quiet:(\d+)$/
 
