@@ -103,9 +103,20 @@ async function drive(kind, first) {
   /* Move to…: under Methods; the list stays on Results, the project on Methods. */
   await into('results')
   await headAction('data-space-move')
+  await page.evaluate(() => {
+    const seen = (window.__heads = [])
+    const look = () => {
+      const now = `${document.querySelector('[data-space-picker]') ? 'open' : 'closed'}:${document.querySelector('[data-space-picker] [data-space-head]')?.getAttribute('data-space-row') ?? '-'}`
+      if (seen.at(-1)?.[1] !== now) seen.push([Math.round(performance.now()), now])
+    }
+    look()
+    window.__headsTimer = setInterval(look, 10)
+  })
   await page.locator('[data-space-picker] [data-space-move-to="methods"]').click()
   const moved = await page.waitForFunction(() => document.querySelector('[data-space-picker] [data-space-head]')?.getAttribute('data-space-row') === 'methods/results', null, { timeout: CEILING }).then(() => true, () => false)
-  expect(moved, `${kind}: after Move to… Methods the list stays on Results, now Methods › Results`)
+  await page.waitForTimeout(500)
+  const heads = await page.evaluate(() => (clearInterval(window.__headsTimer), window.__heads.map(([t, h]) => `${t} ${h}`).join(' → ')))
+  expect(moved, `${kind}: after Move to… Methods the list stays on Results, now Methods › Results (${heads})`)
   expect(shape(await tree()) === 'methods(results)', `${kind}: the tree has Results under Methods (${shape(await tree())})`)
   expect((await picker.innerText()).includes('Methods') && !(await picker.innerText()).includes('Results'), `${kind}: the project still stands on Methods (${(await picker.innerText()).trim()})`)
   await shot('lifecycle-moved')
