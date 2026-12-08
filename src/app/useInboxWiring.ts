@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import { schemaFor } from 'kehikot-module-protocol'
 import { useInboxColour, type InboxCountView } from '@/canvas/InboxCount.tsx'
 import { useGoToPlace } from '@/canvas/useGoToPlace.ts'
+import type { Here, Target } from '@/host/goToPlace.ts'
 import { useInbox } from '@/canvas/useInbox.ts'
 import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
@@ -149,6 +150,33 @@ function goToStart(entry: Entry, project: number, go: (entry: Entry, project: nu
   })
 }
 
+/**
+ * What a go knows of the project an item belongs to: its kehikot by key, and — for the open project, whose
+ * spaces are read — its epics and its tree, so a moved space is gone to where it is now.
+ */
+function goTarget(project: number, canvases: readonly Canvas[], held: HeldEpics | null): Target {
+  return {
+    project,
+    kehikot: inProject(canvases, project).flatMap((one) =>
+      one.key === undefined ? [] : [{ key: one.key, name: one.name, modules: one.placements.map((p) => p.i) }],
+    ),
+    epics: held ? held.epics.map((one) => one.slug) : null,
+    tree: held ? treeOf(held) : null,
+  }
+}
+
+/** Where the person stands, for a go: the open space by its path, and Root when they stand in the whole project. */
+function goHere(project: number | null, about: InboxRecordInputs['about'], kehikko: string | null): Here {
+  return {
+    project,
+    epic: about.epic,
+    parts: about.parts,
+    kehikko,
+    ...(about.space ? { space: about.space.ids } : {}),
+    ...(about.scope === 'project' ? { scope: 'project' as const } : {}),
+  }
+}
+
 /** The record, and going to an item of it. */
 export function useInboxRecord({
   registry,
@@ -270,15 +298,8 @@ export function useInboxRecord({
    * opened), a line says so (`WentTo`).
    */
   const placeGo = useGoToPlace({
-    here: { project: projectId, epic: about.epic, parts: about.parts, kehikko: open?.key ?? null, ...(about.space ? { space: about.space.ids } : {}), ...(about.scope === 'project' ? { scope: 'project' as const } : {}) },
-    targetOf: (project) => ({
-      project,
-      kehikot: inProject(canvases, project).flatMap((one) =>
-        one.key === undefined ? [] : [{ key: one.key, name: one.name, modules: one.placements.map((p) => p.i) }],
-      ),
-      epics: project === projectId && held ? held.epics.map((one) => one.slug) : null,
-      tree: project === projectId && held ? treeOf(held) : null,
-    }),
+    here: goHere(projectId, about, open?.key ?? null),
+    targetOf: (project) => goTarget(project, canvases, projectId === project ? held : null),
     switchProject: (project, entry) => {
       goElsewhere.current = { project, entry, cleared: false }
       onProject(project)
