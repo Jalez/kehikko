@@ -53,7 +53,7 @@ export type ContainerHeaderProps = Pick<
   | 'onRefreshEvery'
   | 'onSettings'
   | 'kehikko'
-  | 'epic'
+  | 'space'
   | 'collapsed'
   | 'onCollapse'
   | 'onRemove'
@@ -122,7 +122,7 @@ export function ContainerHeader({
   onRefreshEvery,
   onSettings,
   kehikko,
-  epic,
+  space,
   collapsed,
   tiled,
   collapseMakes,
@@ -537,7 +537,7 @@ export function ContainerHeader({
           module={presence.id}
           name={name}
           kehikko={kehikko}
-          epic={epic}
+          space={space}
           /* This container, frame included, for the screenshot the shell may take of it. */
           frame={() => grip.current?.closest<HTMLElement>('[data-module]')?.getBoundingClientRect() ?? null}
         />

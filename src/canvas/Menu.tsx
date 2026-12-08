@@ -7,14 +7,13 @@ import { Input } from '@/components/ui/input.tsx'
 import { Hint } from './Hint.tsx'
 
 /**
- * The row grammar the three header menus share — project, epic, kehikko.
+ * What the project and kehikko menus do to a row, beside the row itself (`MenuRow`, the one row every list of
+ * the bar draws, the space picker's included).
  *
- * Each of them is what is open, apart at the top (`CurrentPlace`), over a list
- * of the others, and the same three things done to a row: renamed by a pencil (or F2) that puts a form where the
- * list was, removed by an X in two presses, and made by an item at the end of
- * the list. They used to be written three times over. They are written here
- * once, and what stays in each menu is only what is particular to it: what a
- * row shows, what a save writes, and what its empty states say.
+ * Each of them is a list in which the one you are on is a row like the others, marked by its eye, and the same
+ * things done to a row: removed by an X in two presses (or Delete on the row, `removeKey`), its settings or rename
+ * by F2, and made by an item at the end of the list. What stays in each menu is only what is particular to it:
+ * what a row shows, what a save writes, and what its empty states say.
  */
 
 /**
@@ -125,6 +124,21 @@ export function armedSelect(armed: boolean, disarm: () => void, select: () => vo
 }
 
 /**
+ * A row's `onKeyDown` that presses its remove on Delete (or Backspace): the first arms it, the second does it, as
+ * the X's two presses. The X is a button inside a menu item, which the arrow keys pass over, so this is how the
+ * keyboard reaches it, on every row alike — the one you are on too. A held key is one press.
+ */
+export function removeKey({ armed, disabled = false, onArm, onConfirm }: Pick<Parameters<typeof Remove>[0], 'armed' | 'disabled' | 'onArm' | 'onConfirm'>) {
+  return (event: React.KeyboardEvent) => {
+    if (event.key !== 'Delete' && event.key !== 'Backspace') return
+    event.preventDefault()
+    if (event.repeat || disabled) return
+    if (armed) onConfirm()
+    else onArm()
+  }
+}
+
+/**
  * A row's `onKeyDown` that starts its rename on F2 — because the pencil cannot
  * be reached from the keyboard: inside a menu, Tab dismisses and the arrows
  * move between items, so a button that is not an item is a button for the
@@ -227,7 +241,9 @@ export function RowButton({
  * ("Current project: thesis") on the way into its actions, and the name itself
  * is marked `aria-current`.
  *
- * Used by the project and kehikko menus and, in its popover, the space picker.
+ * Left for the epic picker alone (`Epics.tsx`), which goes with it: the project and kehikko menus and the
+ * space picker draw the one you are on as a row of their list, with its eye (`MenuRow`). So are
+ * `CurrentAction` and `CurrentRemove`.
  */
 export function CurrentPlace({
   label,

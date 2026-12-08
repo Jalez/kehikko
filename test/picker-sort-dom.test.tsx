@@ -91,7 +91,7 @@ async function openMenu(label: string) {
   expect(document.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull()
 }
 
-const rows = () => [...document.querySelectorAll('[role="menuitem"]')].filter((one) => !one.closest('[data-current-place]')).map((one) => (one.textContent ?? '').trim())
+const rows = () => [...document.querySelectorAll('[role="menuitem"]')].map((one) => (one.textContent ?? '').trim())
 const firstWords = (list: string[]) => list.map((text) => (text.split(/\s+/)[0] ?? '').replace(/\d+$/, ''))
 const choice = (word: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((one) => one.textContent === word)!
 const press = async (element: HTMLElement) => {

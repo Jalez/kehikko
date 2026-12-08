@@ -17,6 +17,7 @@ import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type LastNext, type NoticeLine } from '@/shared/inbox.ts'
 import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
+import { heldSpaceOf } from '@/shared/spaces.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
 import { fetchLink, fetchLog, postWent } from '@/host/inboxClient.ts'
 import { captured, focusWhenReleased, goesToConversation, waitForLanding } from '@/host/goToIt.ts'
@@ -687,6 +688,8 @@ export function useInboxWiring({
   const afters = useAfters(projectId, inbox.rev, () => {
     for (const id of inboxModulesRef.current) presses.inbox(id, { kind: 'changed', rev: inboxRevRef.current })
   })
+  /** The space the person is in, as ids (empty for Root). */
+  const spaceIds = heldSpaceOf(about)?.ids ?? []
   /** Moves when any project's record does: what a start's dialog reads again on. */
   const adoptionNews = `${inbox.rev}|${othersRev}`
   /** The open kehikko's key, for the open project alone: another project's item is adopted on a kehikko of its own. */
@@ -698,7 +701,8 @@ export function useInboxWiring({
     earlier: () => inbox.earlier,
     rev: () => inbox.rev,
     next: () => nextFound,
-    at: () => ({ epic: about.epic, kehikko: open?.key ?? null }),
+    /* "Here" is the space the person is in and its whole subtree; Root, no space, is all of it. */
+    at: () => ({ epic: about.epic, kehikko: open?.key ?? null, space: spaceIds }),
     names: () => activityNames,
     namesOf,
     moduleOf: (id) => registry?.presences.find((one) => one.id === id) ?? null,
@@ -706,8 +710,8 @@ export function useInboxWiring({
     now: () => Date.now(),
     projectName: () => project?.name ?? null,
     log: (scope, offset, limit) =>
-      projectId === null ? Promise.resolve(null) : fetchLog(projectId, { scope, epic: about.epic, kehikko: open?.key ?? null }, offset, limit),
-    act: (what, keys, scope, inProject) => inbox.act(what, keys, { scope, epic: about.epic, kehikko: open?.key ?? null }, inProject),
+      projectId === null ? Promise.resolve(null) : fetchLog(projectId, { scope, epic: about.epic, kehikko: open?.key ?? null, space: spaceIds }, offset, limit),
+    act: (what, keys, scope, inProject) => inbox.act(what, keys, { scope, epic: about.epic, kehikko: open?.key ?? null, space: spaceIds }, inProject),
     answer: (entry, said, inProject) => inbox.answer(entry, said, true, inProject),
     open: (entry, inProject) => goToEntry(entry, inProject ?? projectId),
     use: (module, on) => inbox.use(module, on),

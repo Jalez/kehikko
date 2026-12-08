@@ -9,7 +9,6 @@ import {
   DropdownMenuCheck,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
@@ -21,7 +20,8 @@ import type { Entry, Listing, Project } from '@/shared/projects.ts'
 import { fetchFolders } from '@/host/projectsClient.ts'
 import { Hint } from './Hint.tsx'
 import { MISSING_SAID, MissingMark } from './MissingProject.tsx'
-import { AddItem, armedSelect, CurrentAction, CurrentPlace, CurrentRemove, NoOthers, Remove } from './Menu.tsx'
+import { AddItem, armedSelect, NoOthers, Remove, removeKey, RowButton } from './Menu.tsx'
+import { MenuRow } from './MenuRow.tsx'
 import { SortSwitch } from './SortSwitch.tsx'
 import { Storage, type StorageViews } from './Storage.tsx'
 
@@ -43,8 +43,8 @@ import { Storage, type StorageViews } from './Storage.tsx'
  * want is not here" is answered where the question was asked — one press, in
  * the menu already open, below the last entry.
  *
- * The open project is not in that list: it stands apart at the top
- * (`CurrentPlace`), where a press on it is not a choice. What the menu says
+ * The open project is a row of that list like the others, marked by its eye
+ * (`MenuRow`), and a press on it is not a choice. What the menu says
  * about its `.kehikot/` stays at the bottom, out of the way of the pointer on
  * its way down the list: that press writes a file.
  */
@@ -98,8 +98,7 @@ export function Projects({
   const listed = ordered(projects, sort, (one) => one.name, (one) => visits.projects[projectVisitKey(one.id)])
 
   const others = listed.filter((one) => one.id !== open?.id)
-  /* Opened by the keyboard, the menu starts on the order switch and not on the
-     first item there is: for the open project that is forgetting it. */
+  /* Opened by the keyboard, the menu starts on the order switch, above the list. */
   const byKey = useRef(false)
   /*
    * Forget a project, in two presses.
@@ -191,58 +190,33 @@ export function Projects({
             event.currentTarget.querySelector<HTMLElement>('[role="menuitemradio"], [data-tour="add-project"]')?.focus({ preventScroll: true })
           }}
         >
-          {open ? (
-            <CurrentPlace
-              label="Current project"
-              name={<span className={gone(open)}>{open.name}</span>}
-              said={open.name}
-              marks={holds(open)}
-              actions={
-                <>
-                  {open.missing && onLocate ? (
-                    <CurrentAction label={`locate ${open.name}`} title="point it at where its folder went" onPress={() => onLocate(open.id)}>
-                      locate…
-                    </CurrentAction>
-                  ) : null}
-                  <CurrentRemove {...removal(open)} />
-                </>
-              }
-            />
-          ) : null}
-          {open && others.length === 0 ? (
-            <NoOthers>No other projects.</NoOthers>
-          ) : (
-            /* One line, which is the height the block above took. */
-            <div className="flex items-center">
-              <DropdownMenuLabel className="shrink-0">{open ? 'Other projects' : 'projects'}</DropdownMenuLabel>
-              <div className="min-w-0 flex-1 pt-1">
-                <SortSwitch picker="projects" label="projects" />
-              </div>
-            </div>
-          )}
-          {others.map((project) => (
-            <DropdownMenuItem
-              key={project.id}
-              onSelect={armedSelect(arming === project.id, () => setArming(null), () => onOpen(project.id))}
-            >
-              <span className={`min-w-0 truncate${gone(project)}`}>{project.name}</span>
-              <span className="flex-1" />
-              <Remove {...removal(project)} />
-              {holds(project)}
-              {/* Not stopped: the press also opens the project, which is
-                  where the person is about to be standing anyway. */}
-              {project.missing && onLocate ? (
-                <button
-                  type="button"
-                  className="text-muted-foreground hover:text-foreground shrink-0 text-[10px] underline-offset-2 hover:underline"
-                  aria-label={`locate ${project.name}`}
-                  onClick={() => onLocate(project.id)}
-                >
-                  locate…
-                </button>
-              ) : null}
-            </DropdownMenuItem>
-          ))}
+          {listed.length > 1 ? <SortSwitch picker="projects" label="projects" /> : null}
+          {/* Every project, the open one in its place among them with its eye (`MenuRow`), no choice. */}
+          {listed.map((project) => {
+            const remove = removal(project)
+            return (
+              <MenuRow
+                key={project.id}
+                kind="menu"
+                current={project.id === open?.id}
+                name={<span className={gone(project)}>{project.name}</span>}
+                said={project.name}
+                marks={holds(project)}
+                actions={
+                  <>
+                    {project.missing && onLocate ? (
+                      <RowButton label={`locate ${project.name}`} title="point it at where its folder went" icon={FolderSearch} onPress={() => onLocate(project.id)} />
+                    ) : null}
+                    <Remove {...remove} />
+                  </>
+                }
+                pinned={remove.armed}
+                onPick={armedSelect(remove.armed, () => setArming(null), () => onOpen(project.id))}
+                attrs={{ onKeyDown: removeKey(remove) }}
+              />
+            )
+          })}
+          {open && others.length === 0 ? <NoOthers>No other projects.</NoOthers> : null}
           {/* At the end of the list of projects, which is where it was asked
               for and where the question it answers gets asked. */}
           <AddItem icon={<FolderPlus className="text-muted-foreground size-3 shrink-0" />} onAdd={() => setBrowsing(true)} tour="add-project">

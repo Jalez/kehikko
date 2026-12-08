@@ -53,6 +53,7 @@ import {
   wasWords,
   type Entry,
   type Found,
+  type HereAt,
   type LogRow,
 } from '../shared/inbox.ts'
 import { mayMute, mayMuteModule } from './inboxUse.ts'
@@ -91,7 +92,8 @@ export interface InboxDoor {
   /** What the host's Next goes to now, in any project. */
   next(): Found | null
   /** Where the frame stands: the epic and kehikko key. */
-  at(): { epic: string | null; kehikko: string | null }
+  /** Where the person is: "here" is that space and its whole subtree (`hereness`). */
+  at(): HereAt
   /** The open project's names. */
   names(): Namer
   /** Another project's names, as far as they are known; absent, its items name no space and no kehikko. */

@@ -56,7 +56,8 @@ import { MISSED_NEWS_MS, oneAfterAnother, stillMoving } from './host/looks.ts'
 import { canBeAsked } from './host/find.ts'
 import { findControls, useFinds } from './canvas/useFinds.ts'
 import { treeOf, pickedFrom, type Epics as HeldEpics, type Project } from './shared/projects.ts'
-import { fetchEpics, fetchProjects } from './host/projectsClient.ts'
+import { fetchProjects } from './host/projectsClient.ts'
+import { useHeld } from './app/useHeld.ts'
 import { containersKey, containersOf } from '@/host/showing.ts'
 import { NOTHING_SAID, passageOn, pointed, pointedBy, type Said } from '@/host/said.ts'
 import { NO_LOCATIONS, located, locationOn, readLocations, stillStanding, writeLocations, type Locations } from '@/shared/location.ts'
@@ -346,7 +347,7 @@ export function App() {
    * sentence for each — see `Epics.tsx` — because an empty box is what a
    * project with none and a read that failed both look like.
    */
-  const [held, setHeld] = useState<HeldEpics | null>(null)
+  const { held, setHeld, readHeld } = useHeld()
   /*
    * Which project `held` was read for, and what each project held when it was
    * last read. Only the epic control's LABEL uses these: on a project switch
@@ -485,7 +486,7 @@ export function App() {
     setOpenId,
     setTrouble,
     setAskedFor,
-    setHeld,
+    readHeld,
     orderedRef,
     addressedRef,
     jumpedRef,
@@ -533,11 +534,7 @@ export function App() {
     setHeld(null)
     void (async () => {
       try {
-        const found = await fetchEpics(projectId, stop.signal)
-        if (!stop.signal.aborted) {
-          setHeld(found)
-          setHeldProject(projectId)
-        }
+        if (await readHeld(projectId, { signal: stop.signal })) setHeldProject(projectId)
       } catch {
         if (stop.signal.aborted) return
         /* The picker stays at "reading epics…", which is honest: nothing was
@@ -2070,6 +2067,7 @@ export function App() {
     setCanvases,
     setSubjects,
     setHeld,
+    readHeld,
     setLocating,
     setTrouble,
     kehikkoFor,

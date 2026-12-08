@@ -6,16 +6,15 @@ import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
 import { branchesTo, crumbsTo, deepestOf, focusIn, foundRows, keyOf, levelKey, levelRows, ROOT_SPACE_NAME, spacesUnder, typeAhead, type LevelRow } from '@/shared/spaces.ts'
-import { SORT_WORDS, type PickerSort } from '@/shared/pickerOrder.ts'
-import { loadVisits, setSort, usePickerSort, useVisits } from '@/host/pickerStore.ts'
+import { loadVisits, usePickerSort, useVisits } from '@/host/pickerStore.ts'
 import { bucketOf, headings, sortedTree, spaceLives, worstElsewhere, type Bucket, type SpaceActivity } from '@/host/spaceRecency.ts'
 import { ActivityDot } from './Activity.tsx'
 import { Hint } from './Hint.tsx'
 import { NoOthers } from './Menu.tsx'
 import type { FinishDoor } from '@/host/finishClient.ts'
-import { FinishedFold, useFinishing } from './SpaceFinished.tsx'
 import type { SpaceLifeDoor } from '@/host/spaceLifeClient.ts'
-import { DeletedFold, useDeleting } from './SpaceDeleted.tsx'
+import { SetAsideFold, useSetAside } from './SpaceSetAside.tsx'
+import { SortSwitch } from './SortSwitch.tsx'
 import { useMoving } from './SpaceMove.tsx'
 import type { NewSpaceKehikko, SpaceEditAnswer, SpaceEditAsked } from './spaceEdits.ts'
 import { describedBy, LooseCheckouts, useCheckoutRows, useCheckouts, type ReadCheckouts } from './SpaceCheckouts.tsx'
@@ -28,7 +27,7 @@ import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
  * Its list shows ONE space at a time, and works the same in every one: the space itself on top, then its children
  * grouped under its own time headings. The root space is the project's own, called Root — what was "All spaces"
  * — and its children are the project's top-level spaces; nothing else sets the root apart. Every space is drawn by
- * one component (`SpaceRow`); what an action cannot do to a space is left out of its row by data (the root space
+ * one component (`SpaceRow`, on the row every list of the bar draws, `MenuRow`); what an action cannot do to a space is left out of its row by data (the root space
  * cannot be renamed here, finished or marked for deletion). A row that holds spaces has a "go into" control (its
  * count and a chevron); going in shows that space the same way, and the breadcrumb above the list goes back up to
  * any space above it. Each time it opens, the list shows the space above the one you are in (`openingAt`: the root
@@ -39,7 +38,8 @@ import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
  * nothing moves), and it is not a choice: pressing its name or Enter on it does nothing and leaves the list open.
  * A row holding it says so in its name and carries a dot. With several siblings picked, what is current is those
  * (ticked); the space above them stays a choice. "Finish space" and "Delete space…" are on the space gone into,
- * never on a child row. "+ new space…" at the foot makes a space in the space shown.
+ * never on a child row. "+ new space…" at the foot makes a space in the space shown, and "Set aside" under it lists
+ * what was finished or deleted under the space shown (all of it at Root), with Reopen or Restore.
  *
  * The keyboard is the same at every depth (`levelKey`): Up and Down move, Right goes in, Left goes up, Enter
  * picks, F2 renames; typing a letter jumps to the next row starting with it, and the filter at the top finds
@@ -49,7 +49,8 @@ import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
  * Each row carries the activity dot (the worst live item of the Inbox record in it or under it), the kehikko in use
  * in it, and its own git checkout in words; the project's other checkouts are at the foot (`SpaceCheckouts.tsx`).
  * Recent sorts the shown space's children by the later of the person's last visit and the last activity by anyone,
- * in the child or under it, and groups them under time headings; Alphabetical is the other order.
+ * in the child or under it, and groups them under time headings; A–Z is the other order (`SortSwitch`, the switch
+ * the project and kehikko menus have too).
  *
  * Every rule is in `src/shared/spaces.ts` and `src/host/spaceRecency.ts`; this draws.
  */
@@ -85,13 +86,13 @@ export interface SpacePickerProps {
    */
   onMap?: ((only: string[][] | null) => void) | null
   /**
-   * Finish and Reopen (`checkoutCare.ts`): a finished space folds under "Finished" at the list's foot, with its
-   * conversations, and its folder is asked to go. Absent or null: nothing is finished here.
+   * Finish and Reopen (`checkoutCare.ts`): a finished space folds under "Set aside" at the foot of the space it was
+   * in (`SpaceSetAside.tsx`), with its conversations, and its folder is asked to go. Absent or null: nothing is finished here.
    */
   finishing?: FinishDoor | null
   /**
-   * Deleted spaces (`spaceLifecycle.ts`): "Delete space…" only marks a space, which folds under "Deleted" at the list's
-   * foot with Restore and Delete permanently…. Absent or null: no Deleted list.
+   * Deleted spaces (`spaceLifecycle.ts`): "Delete space…" only marks a space, which folds under "Set aside" beside the
+   * finished ones, with Restore and Delete permanently…. Absent or null: none listed.
    */
   deleting?: SpaceLifeDoor | null
   /**
@@ -172,9 +173,6 @@ function NewSpaceKehikkoSelect({
   )
 }
 
-/** The words of the order switch: the space picker says what Recent means here. */
-const ORDER_WORDS: Record<PickerSort, string> = { recent: 'Recent activity', az: 'Alphabetical' }
-const ORDERS: readonly PickerSort[] = ['recent', 'az']
 const NO_ACTIVITY: readonly SpaceActivity[] = []
 const REGROUP_MS = 15_000
 const CHECKOUTS_MS = 60_000
@@ -243,17 +241,12 @@ export function SpacePicker({
     const tick = setInterval(() => setNow(clock()), regroupEvery)
     return () => clearInterval(tick)
   }, [isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
-  /* Finished spaces fold under "Finished" at the list's foot (`SpaceFinished.tsx`). */
-  const finished = useFinishing(finishing, onEdit !== null, projectId, isOpen, tree, setTrouble)
-  const folded = finished.folded
-  /* Deleted spaces fold under "Deleted" beside it (`SpaceDeleted.tsx`). */
-  const deleting = useDeleting(lifeDoor, onEdit !== null, projectId, isOpen, tree, setTrouble)
+  /* Finished and deleted spaces fold under "Set aside" at the list's foot, per space (`SpaceSetAside.tsx`). */
+  const setAside = useSetAside({ finishing, deleting: lifeDoor }, onEdit !== null, projectId, isOpen, tree, setTrouble)
+  const folded = setAside
   const checkouts = useCheckouts(projectId, isOpen, readCheckouts, checkoutsEvery)
   const checkoutRows = useCheckoutRows(checkouts, tree)
   const lives = useMemo(() => spaceLives(tree, projectId, visits, activity, now), [tree, projectId, visits, activity, now])
-
-  /* Another project starts where its own place opens. */
-  useOnAnotherProject(projectId, () => setAt(openingAt(here, all)))
 
   /* The root space is current when the whole project is open, and when no space is picked. */
   const atRoot = all || here === null
@@ -266,9 +259,10 @@ export function SpacePicker({
   const isCurrent = (ids: readonly string[]): boolean => (ids.length === 0 ? atRoot : !atRoot && !several && keyOf(ids) === hereKey)
   /* Every space's children in the chosen order. */
   const ordered = useMemo(() => sortedTree(folded.open, sort, lives), [folded, sort, lives])
-  /* The space shown, or the deepest one above it still there when it went away (removed, finished). */
+  /* The space shown, or the deepest one above it still there when it went away (removed, finished): worked out
+     every render from the tree and `at`, which only the person's presses set. A tree read from before an edit never
+     arrives after it (`useHeld`), so nothing here has to hold the list on a moved space. */
   const level = useMemo(() => deepestOf(folded.open, at), [folded, at])
-  const arriving = useLevelKept(level, at, setAt)
   const filtering = filter.trim() !== ''
   const crumbsHere = crumbsTo(folded.open, level)
   const levelName = crumbsHere[crumbsHere.length - 1]!.name
@@ -297,7 +291,6 @@ export function SpacePicker({
 
   /* Show another space: going into a row, or up to a step of the breadcrumb. Only the person's own press does it. */
   const show = (ids: readonly string[]) => {
-    arriving.current = null
     const from = ids.length < level.length ? level.slice(0, ids.length + 1) : null
     setAt(ids)
     setFilter('')
@@ -345,7 +338,13 @@ export function SpacePicker({
       setName(row.name)
     }
     if (!head) return out
-    if (finished.door) out.finish = () => finished.finish(row.ids)
+    /* Finishing or deleting the space shown takes the list up to the space it was in, on that press: what went is
+       out of the view at once, and nothing later moves the list back into it. */
+    if (setAside.canFinish)
+      out.finish = () => {
+        setAt(row.ids.slice(0, -1))
+        setAside.finish(row.ids)
+      }
     out.move = moving.action(key)
     out.remove = { armed: arming?.key === key, press: () => void remove(row.ids) }
     return out
@@ -402,6 +401,8 @@ export function SpacePicker({
     const answer = await onEdit({ remove: { path: ids, confirm: armed } })
     if (answer.outcome === 'confirm') setArming({ key, why: answer.why })
     else if (answer.outcome === 'changed') {
+      /* Delete space… is on the space shown alone: the list goes up to the space it was in. */
+      setAt(ids.slice(0, -1))
       setArming(null)
       setTrouble('')
     } else setTrouble(answer.why)
@@ -409,7 +410,6 @@ export function SpacePicker({
 
   /* "Move to…" on the space gone into (`SpaceMove.tsx`): the list stays on the moved space, where it is now. */
   const moving = useMoving(onEdit, folded.open, setTrouble, (path) => {
-    arriving.current = keyOf(path)
     /* The destination pressed is about to go: focus stays in the list, so the list stays open where it is. */
     treeRef.current?.focus()
     setAt(path)
@@ -527,7 +527,6 @@ export function SpacePicker({
         if (next && !isOpen) setAt(openingAt(here, all))
         setOpen(next)
         if (!next) {
-          arriving.current = null
           setFilter('')
           setNaming(null)
           setArming(null)
@@ -598,7 +597,7 @@ export function SpacePicker({
           data-space-filter
           className="mb-1 h-7 text-xs"
         />
-        {spacesUnder({ id: '', name: '', children: [...tree] }) > 1 ? <OrderSwitch sort={sort} /> : null}
+        {spacesUnder({ id: '', name: '', children: [...tree] }) > 1 ? <SortSwitch picker="epics" label="spaces" kind="list" recentSays="the latest visit or activity first, under time headings" /> : null}
         {/* The spaces above the one shown, from the root — the project, by its name: each goes back up to it. */}
         {level.length && !filtering ? (
           <nav aria-label="the spaces above this list" data-space-crumbs className="flex min-w-0 items-center gap-0.5 px-2 pt-0.5 text-xs">
@@ -651,8 +650,7 @@ export function SpacePicker({
             <Plus className="size-3" /> new space…
           </button>
         ) : null}
-        <FinishedFold finishing={finished} pick={pick} />
-        <DeletedFold deleting={deleting} />
+        <SetAsideFold setAside={setAside} level={level} pick={pick} />
         <LooseCheckouts all={checkouts} nameOf={checkoutRows?.nameOf} />
         <MapFoot onMap={onMap} spaces={tree.length} here={hereIds} picked={pickedHere} close={closeList} />
         {trouble ? (
@@ -662,46 +660,6 @@ export function SpacePicker({
         ) : null}
       </PopoverContent>
     </Popover>
-  )
-}
-
-/** The order switch at the list's top: Recent activity or Alphabetical, remembered (`PickerSorts`, its `epics` entry). */
-function OrderSwitch({ sort }: { sort: PickerSort }) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label="order of spaces"
-      data-space-order
-      className="bg-muted mb-1 flex gap-0.5 rounded-md p-0.5"
-      onKeyDown={(event) => {
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-        event.preventDefault()
-        const next = sort === 'recent' ? 'az' : 'recent'
-        void setSort('epics', next).catch(() => undefined)
-        event.currentTarget.querySelector<HTMLElement>(`[data-order="${next}"]`)?.focus()
-      }}
-    >
-      {ORDERS.map((one) => (
-        <button
-          key={one}
-          type="button"
-          role="radio"
-          aria-checked={sort === one}
-          tabIndex={sort === one ? 0 : -1}
-          data-order={one}
-          title={one === 'recent' ? 'the latest visit or activity first, under time headings' : SORT_WORDS.az.says}
-          onClick={() => {
-            if (one !== sort) void setSort('epics', one).catch(() => undefined)
-          }}
-          className={`flex min-w-0 flex-1 items-center justify-center truncate rounded-sm px-2 py-0.5 text-[11px] ${sort === one ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground'}`}
-        >
-          {ORDER_WORDS[one]}
-        </button>
-      ))}
-      <span role="status" className="sr-only">
-        spaces ordered {sort === 'recent' ? 'by recent activity' : 'alphabetically'}
-      </span>
-    </div>
   )
 }
 
@@ -724,33 +682,4 @@ function MapFoot({ onMap, spaces, here, picked: ids, close }: { onMap: ((only: s
       <kbd className="text-muted-foreground text-[10px]">M</kbd>
     </button>
   )
-}
-
-
-/**
- * Where the list is when the space it shows went away (removed, finished): the deepest space above it still there; a
- * space that comes back (reopened) does not pull the list back into it. A space just moved (its path put in the ref
- * this answers) is not given up on before the tree that has it where it went arrives.
- */
-function useLevelKept(level: readonly string[], at: readonly string[], setAt: (path: readonly string[]) => void) {
-  const arriving = useRef<string | null>(null)
-  useEffect(() => {
-    /* While a move is arriving, a render from before it (the list still on the old path) gives nothing up either. */
-    if (arriving.current !== null) {
-      if (arriving.current === keyOf(at) && level.length === at.length) arriving.current = null
-      return
-    }
-    if (level.length < at.length) setAt(level)
-  }, [level, at]) // eslint-disable-line react-hooks/exhaustive-deps
-  return arriving
-}
-
-/** `start` when the project becomes another one: a project read again, or briefly not known, is the same one, and the list stays where it is. */
-function useOnAnotherProject(projectId: number | null, start: () => void) {
-  const last = useRef(projectId)
-  useEffect(() => {
-    if (projectId === null || projectId === last.current) return
-    last.current = projectId
-    start()
-  }, [projectId]) // eslint-disable-line react-hooks/exhaustive-deps
 }

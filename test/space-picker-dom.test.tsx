@@ -204,11 +204,13 @@ if (!inChild) {
       const here = row('auth/login')
       expect(here.getAttribute('data-focused')).toBe('true')
       expect(here.getAttribute('aria-current')).toBe('location')
-      expect(here.querySelector('[data-space-here]')!.getAttribute('title')).toBe('You are here')
-      expect(here.querySelector('[data-space-here] svg')).not.toBeNull()
+      expect(here.querySelector('[data-here]')!.getAttribute('title')).toBe('You are here')
+      expect(here.querySelector('[data-here] svg')).not.toBeNull()
       /* Every row has the slot; only the current one has an eye in it. */
-      expect(row('auth/signup').querySelector('[data-space-here]')).toBeNull()
+      expect(row('auth/signup').querySelector('[data-here]')).toBeNull()
       expect(row('auth/signup').firstElementChild!.className).toBe(here.firstElementChild!.className)
+      /* The space shown on top looks like any row: no head style of its own. */
+      expect(head().className).toBe(row('auth/signup').className)
       expect([...here.querySelectorAll('button')].some((one) => one.textContent === 'Login')).toBe(false)
       /* No "Current space" block above the list. */
       expect(document.querySelector('[data-current-place]')).toBeNull()
@@ -223,7 +225,7 @@ if (!inChild) {
       view.done()
       const whole = draw(null)
       expect(head().getAttribute('aria-current')).toBe('location')
-      expect(head().querySelector('[data-space-here]')).not.toBeNull()
+      expect(head().querySelector('[data-here]')).not.toBeNull()
       expect(document.querySelector('nav[aria-label="space"]')!.textContent).toBe('Root')
       whole.done()
     })
@@ -297,7 +299,7 @@ if (!inChild) {
       view.done()
     })
 
-    test('the order switch: Recent activity by default with time headings, Alphabetical on request, remembered and sent', async () => {
+    test('the order switch, the same one the project and kehikko menus have: Recent by default with time headings, A–Z on request, remembered and sent', async () => {
       store.resetPickerStore()
       store.adoptVisits({ projects: {}, epics: { '1/search': NOW - 10 * 60_000 }, kehikot: {}, spaces: {} })
       const activity: Activity[] = [{ state: 'done', place: { epic: 'billing' }, entered: NOW - 26 * HOUR, live: false }]
@@ -306,7 +308,7 @@ if (!inChild) {
       expect(group.getAttribute('aria-label')).toBe('order of spaces')
       const radio = (word: string) => [...group.querySelectorAll<HTMLElement>('[role="radio"]')].find((one) => one.textContent === word)!
       /* Activity order is the default, never alphabetical: Search visited ten minutes ago; Billing had activity yesterday; Auth never. */
-      expect(radio('Recent activity').getAttribute('aria-checked')).toBe('true')
+      expect(radio('Recent').getAttribute('aria-checked')).toBe('true')
       expect(rowKeys()).toEqual(['search', 'billing', 'auth'])
       expect(headingsNow()).toEqual(['Last hour', 'Yesterday', 'Not visited yet'])
       const billing = document.querySelector('[data-space-row="billing"]')!
@@ -315,17 +317,17 @@ if (!inChild) {
       expect(billing.querySelector('button[title]')!.getAttribute('title')).toBe('Activity 1 d ago')
 
       /* An explicit name sort is respected. */
-      act(() => radio('Alphabetical').click())
+      act(() => radio('A–Z').click())
       await flush()
       expect(sent.some((one) => one.url === '/host/settings' && JSON.stringify(one.body) === JSON.stringify({ picker: { epics: 'az' } }))).toBe(true)
-      expect(radio('Alphabetical').getAttribute('aria-checked')).toBe('true')
+      expect(radio('A–Z').getAttribute('aria-checked')).toBe('true')
       expect(rowKeys()).toEqual(['auth', 'billing', 'search'])
       expect(headingsNow()).toEqual([])
       view.done()
 
-      /* Remembered: drawn again, it is still Alphabetical. */
+      /* Remembered: drawn again, it is still A–Z. */
       view = draw(spaceHere(TREE, { epic: 'search', parts: [] }), activity)
-      expect(document.querySelector('[data-order="az"]')!.getAttribute('aria-checked')).toBe('true')
+      expect(document.querySelector('[data-sort-switch="epics"] [data-order="az"]')!.getAttribute('aria-checked')).toBe('true')
       expect(rowKeys()).toEqual(['auth', 'billing', 'search'])
       view.done()
       store.resetPickerStore()

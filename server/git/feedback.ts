@@ -1,4 +1,5 @@
 import { readBundleInfo } from 'kehikot-module-protocol/bundle'
+import { LIMITS, SPACE_ID } from 'kehikot-module-protocol'
 
 import { QUIET_ENV } from '../base/quietEnv.ts'
 import { idOf } from '../../src/shared/whatsNew.ts'
@@ -197,12 +198,12 @@ export function footer(context: {
   version: string | null
   commit: string | null
   kehikko: string | null
-  epic: string | null
+  space: string | null
 }): string {
   const version = context.version ?? 'version unknown'
   const commit = context.commit ? ` (${context.commit})` : ''
   const kehikko = context.kehikko ? `kehikko “${context.kehikko}”` : 'no kehikko'
-  return `— Sent from Kehikot · module ${context.module} ${version}${commit} · ${kehikko} · epic ${context.epic ?? 'none'}`
+  return `— Sent from Kehikot · module ${context.module} ${version}${commit} · ${kehikko} · space ${context.space ?? 'Root'}`
 }
 
 export function composeBody(text: string, foot: string): string {
@@ -264,7 +265,8 @@ export interface Sent {
   title: string
   body: string
   kehikko: string | null
-  epic: string | null
+  /** The space the project is in, its ids joined by `/`; null for Root. */
+  space: string | null
   /** The diagnostic lines the person kept, as posted: checked again in `create` before anything is filed. */
   diagnostics?: unknown
 }
@@ -388,7 +390,7 @@ export function feedbackDesk(deps: Deps) {
         version,
         commit,
         kehikko: sent.kehikko,
-        epic: sent.epic,
+        space: sent.space,
       }),
     )
     /* `--title=` as one argument, so a title that starts with a dash is still a
@@ -476,9 +478,12 @@ export function readSent(raw: unknown): { ok: true; value: Sent } | { ok: false;
   if (text.length > BODY_MAX) return { ok: false, why: `A description is at most ${BODY_MAX} characters.` }
   const kehikko =
     typeof body.kehikko === 'string' && body.kehikko.trim() ? body.kehikko.replace(/\s+/g, ' ').trim().slice(0, 200) : null
-  const epic = typeof body.epic === 'string' && /^[A-Za-z0-9._-]{1,100}$/.test(body.epic) ? body.epic : null
+  /* The space as a path of ids joined by `/`; a page from before spaces sends its `epic`, a one-step path. */
+  const said = typeof body.space === 'string' ? body.space : body.epic
+  const steps = typeof said === 'string' ? said.split('/') : []
+  const space = steps.length > 0 && steps.length <= LIMITS.SPACE_DEPTH && steps.every((id) => SPACE_ID.test(id)) ? steps.join('/') : null
   const diagnostics = body.diagnostics === undefined ? {} : { diagnostics: body.diagnostics }
-  return { ok: true, value: { module, title, body: text, kehikko, epic, ...diagnostics } }
+  return { ok: true, value: { module, title, body: text, kehikko, space, ...diagnostics } }
 }
 
 function reply(body: unknown, status = 200): Response {

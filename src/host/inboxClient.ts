@@ -26,6 +26,8 @@ export interface Narrowing {
   scope: Scope
   epic: string | null
   kehikko: string | null
+  /** The space the person is in, as a path of ids (empty for Root): "here" is it and its whole subtree. */
+  space: readonly string[]
 }
 
 async function ask<T>(url: string, init?: RequestInit): Promise<T | null> {
@@ -47,7 +49,7 @@ const post = (path: string, body: unknown) =>
 
 const query = (narrowing: Narrowing | null): string =>
   narrowing && narrowing.scope === 'here'
-    ? `&scope=here${narrowing.epic ? `&epic=${encodeURIComponent(narrowing.epic)}` : ''}${narrowing.kehikko ? `&kehikko=${encodeURIComponent(narrowing.kehikko)}` : ''}`
+    ? `&scope=here${narrowing.epic ? `&epic=${encodeURIComponent(narrowing.epic)}` : ''}${narrowing.kehikko ? `&kehikko=${encodeURIComponent(narrowing.kehikko)}` : ''}&space=${encodeURIComponent(narrowing.space.join('/'))}`
     : '&scope=everywhere'
 
 /**
@@ -138,7 +140,7 @@ export async function postAct(body: {
 }): Promise<(Snapshot & { changed: number }) | null> {
   const { narrowing, ...rest } = body
   const scope = narrowing && narrowing.scope === 'here'
-    ? { scope: 'here', epic: narrowing.epic, kehikko: narrowing.kehikko }
+    ? { scope: 'here', epic: narrowing.epic, kehikko: narrowing.kehikko, space: narrowing.space.join('/') }
     : {}
   const got = (await post('/host/inbox/act', { ...rest, ...scope })) as (Snapshot & { changed?: number; ok?: boolean }) | null
   return got && got.ok && Array.isArray(got.open)

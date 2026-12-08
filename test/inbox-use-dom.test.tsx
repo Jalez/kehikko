@@ -245,7 +245,7 @@ describe.if(inChild)('the Container menu’s "Use inbox" row', () => {
             onStarted={nothing}
             onRemove={nothing}
             kehikko="thesis"
-            epic={null}
+            space={null}
             inboxUse={{ on, onChange }}
           />
         </TooltipProvider>,

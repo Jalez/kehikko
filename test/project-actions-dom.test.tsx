@@ -31,6 +31,7 @@ let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Page: typeof import('../src/app/usePageState.ts')
 let Actions: typeof import('../src/app/useProjectActions.ts')
+let Held: typeof import('../src/app/useHeld.ts')
 let Subject: typeof import('../src/shared/subject.ts')
 let Client: typeof import('../src/host/canvasesClient.ts')
 
@@ -45,6 +46,7 @@ beforeAll(async () => {
   ;({ createRoot } = await import('react-dom/client'))
   Page = await import('../src/app/usePageState.ts')
   Actions = await import('../src/app/useProjectActions.ts')
+  Held = await import('../src/app/useHeld.ts')
   Subject = await import('../src/shared/subject.ts')
   Client = await import('../src/host/canvasesClient.ts')
 })
@@ -107,7 +109,7 @@ async function mount(start: Start = {}) {
   let left = 0
   function usePage() {
     const page = Page.usePageState()
-    const [heldNow, setHeld] = React.useState<any>(start.held ?? null)
+    const { held: heldNow, setHeld, readHeld } = Held.useHeld((start.held ?? null) as never)
     const [locating, setLocating] = React.useState<number | null>(start.locating ?? null)
     const [trouble, setTrouble] = React.useState<string | null>(start.trouble === undefined ? 'said before' : start.trouble)
     const [, again] = React.useState(0)
@@ -133,11 +135,12 @@ async function mount(start: Start = {}) {
       setCanvases: page.setCanvases,
       setSubjects: page.setSubjects,
       setHeld,
+      readHeld,
       setLocating,
       setTrouble,
       ...(start.kehikkoFor ? { kehikkoFor: start.kehikkoFor } : {}),
     })
-    return { page, actions, held: heldNow, setHeld, locating, trouble, again }
+    return { page, actions, held: heldNow as any, setHeld: setHeld as (next: any) => void, locating, trouble, again }
   }
   const out: { current: ReturnType<typeof usePage> | null } = { current: null }
   function Probe() {

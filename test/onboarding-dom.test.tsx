@@ -839,7 +839,7 @@ describe('the tour in the app', () => {
             onStarted={nothing}
             onRemove={nothing}
             kehikko="writing"
-            epic={null}
+            space={null}
             scope={scopeOfContainer({ modes: [{ id: 'paper', scope: 'epic', scopeSays: 'the open epic’s paper' }] }, null)}
           />
         </div>

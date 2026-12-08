@@ -6,7 +6,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
 import type { Canvas } from '@/shared/canvases.ts'
@@ -19,7 +18,8 @@ import { usePickerSort, useVisits } from '@/host/pickerStore.ts'
 import { ActivityDot } from './Activity.tsx'
 import { Hint } from './Hint.tsx'
 import { SortSwitch } from './SortSwitch.tsx'
-import { AddItem, armedSelect, CurrentAction, CurrentPlace, CurrentRemove, NoOthers, Remove, renameKey, RowButton } from './Menu.tsx'
+import { AddItem, armedSelect, NoOthers, Remove, removeKey, renameKey, RowButton } from './Menu.tsx'
+import { MenuRow } from './MenuRow.tsx'
 
 /**
  * This space's kehikko: one space has one kehikko (`shared/spaceKehikot.ts`), and
@@ -32,9 +32,9 @@ import { AddItem, armedSelect, CurrentAction, CurrentPlace, CurrentRemove, NoOth
  * controls of its own — a name field, a chevron, a `+` and a bin. Now it is
  * the row grammar in `Menu.tsx`: removed by the X in two presses, made by "new
  * kehikko" at the end. The remove is flat rather than gone when this is the
- * only kehikko, because the server refuses that. The open one is not a row of
- * the list: it stands apart at the top, with the same gear and X
- * (`CurrentPlace`), and F2 anywhere but on another row is its settings.
+ * only kehikko, because the server refuses that. The open one is a row of the
+ * list like the others, marked by its eye (`MenuRow`) and no choice, with the
+ * same gear and X, and F2 anywhere but on another row is its settings.
  *
  * Each row's gear (or F2 on the row) opens THAT kehikko's settings — its name,
  * its skills, its primary agent (`KehikkoSettings.tsx`). The person's words:
@@ -146,52 +146,41 @@ export function Canvases({
           if (open && !event.defaultPrevented) renameKey(() => settings(open.id))(event)
         }}
       >
-        {open ? (
-          <CurrentPlace
-            label="This space’s kehikko"
-            name={open.name}
-            said={open.name}
-            marks={
-              <>
-                {activity(open)}
-                {size(open)}
-              </>
-            }
-            actions={
-              <>
-                <CurrentAction label={`settings for ${open.name}`} title="kehikko settings (F2)" onPress={() => settings(open.id)} data-kehikko-settings-row={open.id}>
-                  <Settings className="size-3" />
-                </CurrentAction>
-                <CurrentRemove {...removal(open)} />
-              </>
-            }
-          />
-        ) : null}
-        {open && others.length === 0 ? (
-          <NoOthers>No other kehikko to use here.</NoOthers>
-        ) : (
-          /* One line, which is the height the block above took. */
-          <div className="flex items-center">
-            <DropdownMenuLabel className="shrink-0">{open ? 'Use another kehikko here' : 'kehikot'}</DropdownMenuLabel>
-            <div className="min-w-0 flex-1 pt-1">
-              <SortSwitch picker="kehikot" label="kehikot" />
-            </div>
-          </div>
-        )}
-        {others.map((canvas) => (
-          <DropdownMenuItem
-            key={canvas.id}
-            onSelect={armedSelect(arming === canvas.id, () => setArming(null), () => onOpen(canvas.id))}
-            onKeyDown={renameKey(() => settings(canvas.id))}
-            className="group/row"
-          >
-            <span className="min-w-0 flex-1 truncate">{canvas.name}</span>
-            {activity(canvas)}
-            <RowButton label={`settings for ${canvas.name}`} title="kehikko settings (F2)" icon={Settings} onPress={() => settings(canvas.id)} data-kehikko-settings-row={canvas.id} />
-            {size(canvas)}
-            <Remove {...removal(canvas)} />
-          </DropdownMenuItem>
-        ))}
+        {listed.length > 1 ? <SortSwitch picker="kehikot" label="kehikot" /> : null}
+        {/* Every kehikko of the project, the one this space uses in its place with its eye (`MenuRow`), no choice. */}
+        {listed.map((canvas) => {
+          const remove = removal(canvas)
+          return (
+            <MenuRow
+              key={canvas.id}
+              kind="menu"
+              current={canvas.id === open?.id}
+              name={canvas.name}
+              said={canvas.name}
+              marks={
+                <>
+                  {activity(canvas)}
+                  {size(canvas)}
+                </>
+              }
+              actions={
+                <>
+                  <RowButton label={`settings for ${canvas.name}`} title="kehikko settings (F2)" icon={Settings} onPress={() => settings(canvas.id)} data-kehikko-settings-row={canvas.id} />
+                  <Remove {...remove} />
+                </>
+              }
+              pinned={remove.armed}
+              onPick={armedSelect(remove.armed, () => setArming(null), () => onOpen(canvas.id))}
+              attrs={{
+                onKeyDown: (event) => {
+                  renameKey(() => settings(canvas.id))(event)
+                  removeKey(remove)(event)
+                },
+              }}
+            />
+          )
+        })}
+        {open && others.length === 0 ? <NoOthers>No other kehikko to use here.</NoOthers> : null}
         <AddItem onAdd={onCreate} tour="new-kehikko">
           new kehikko…
         </AddItem>

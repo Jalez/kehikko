@@ -364,7 +364,7 @@ async function container(over: Partial<import('../src/canvas/containerProps.ts')
           presence={presence} showing={{ kind: 'page' }} fault={null} body={nothing} grow={false} onGrow={nothing} pinned={false} onPin={nothing}
           collapsed={false} onCollapse={nothing} onPress={async () => ({ ok: true, why: '' })} filters={[]} chosen={{}} onChoose={nothing} onEverything={nothing}
           clear={null} onClear={nothing} refresh={undefined} refreshEvery={null} onRefresh={nothing} onRefreshEvery={nothing} selected={false} onSelect={nothing}
-          onPrompts={nothing} onTools={nothing} onStarted={nothing} onRemove={nothing} kehikko="thesis" epic={null}
+          onPrompts={nothing} onTools={nothing} onStarted={nothing} onRemove={nothing} kehikko="thesis" space={null}
           onReload={() => void (out.reloaded += 1)} onReloadSeen={() => void (out.seen += 1)}
           {...over}
         />

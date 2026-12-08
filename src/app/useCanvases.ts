@@ -6,9 +6,9 @@ import type { ArrangeNote } from '@/shared/arrange.ts'
 import { forgetRead, hostRead } from '@/host/hostRead.ts'
 import { reread, type FoldNote } from '@/host/folds.ts'
 import { arrive } from '@/host/looks.ts'
-import { chooseProject, readOpenProject, writeOpenProject, type Epics as HeldEpics, type Project } from '@/shared/projects.ts'
+import { chooseProject, readOpenProject, writeOpenProject, type Project } from '@/shared/projects.ts'
 import { spacesChanged } from '@/host/inboxNames.ts'
-import { fetchEpics } from '@/host/projectsClient.ts'
+import type { Held } from './useHeld.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import type { Subjects } from '@/shared/subject.ts'
 import { Writer } from '@/host/writer.ts'
@@ -26,7 +26,8 @@ export interface CanvasInputs {
   setOpenId: (next: number | null) => void
   setTrouble: Dispatch<SetStateAction<string | null>>
   setAskedFor: Dispatch<SetStateAction<number | null>>
-  setHeld: Dispatch<SetStateAction<HeldEpics | null>>
+  /** Read the open project's holdings again (`app/useHeld.ts`): an answer older than the latest read is dropped. */
+  readHeld: Held['readHeld']
   /* What the stream hands this page to do, assigned where the page can do it. */
   orderedRef: MutableRefObject<((order: PressOrder) => void) | null>
   addressedRef: MutableRefObject<((order: AddressOrder) => void) | null>
@@ -80,7 +81,7 @@ export function useCanvases({
   setOpenId,
   setTrouble,
   setAskedFor,
-  setHeld,
+  readHeld,
   orderedRef,
   addressedRef,
   jumpedRef,
@@ -357,7 +358,7 @@ export function useCanvases({
         if (project !== later.projectNow()) return
         void (async () => {
           try {
-            setHeld(await fetchEpics(project))
+            await readHeld(project, { still: () => project === later.projectNow() })
           } catch {
             /* The list the page has is the list it had. Nothing was lost. */
           }
@@ -386,8 +387,7 @@ export function useCanvases({
            one said is kept as the same object, so nothing downstream moves. */
         void (async () => {
           try {
-            const found = await fetchEpics(project)
-            if (project === later.projectNow()) setHeld((was) => (was && JSON.stringify(was) === JSON.stringify(found) ? was : found))
+            await readHeld(project, { still: () => project === later.projectNow() })
           } catch {
             /* The list the page has is the list it had. */
           }

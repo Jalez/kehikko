@@ -1,7 +1,8 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type { SpaceEditAnswer, SpaceEditAsked } from '@/canvas/SpacePicker.tsx'
 import { chooseOpen, editCanvas, fetchCanvases, readOpen, removeCanvas, saveConnections } from '@/host/canvasesClient.ts'
-import { addProject, createEpic, deleteEpic, editParts, editSpaces, fetchEpics, fetchProjects, forgetProject, retitleEpic, shareProject } from '@/host/projectsClient.ts'
+import type { Held } from './useHeld.ts'
+import { addProject, createEpic, deleteEpic, editParts, editSpaces, fetchProjects, forgetProject, retitleEpic, shareProject } from '@/host/projectsClient.ts'
 import type { Writer } from '@/host/writer.ts'
 import { loadSpaceKehikot } from '@/host/spaceKehikotStore.ts'
 import type { Canvas } from '@/shared/canvases.ts'
@@ -28,6 +29,8 @@ export interface ProjectActionInputs {
   setCanvases: Dispatch<SetStateAction<Canvas[]>>
   setSubjects: Dispatch<SetStateAction<Subjects>>
   setHeld: Dispatch<SetStateAction<HeldEpics | null>>
+  /** Read the open project's holdings again (`app/useHeld.ts`): an answer older than the latest read is dropped. */
+  readHeld: Held['readHeld']
   setLocating: (project: number | null) => void
   setTrouble: (said: string | null) => void
   /**
@@ -82,6 +85,7 @@ export function useProjectActions({
   setCanvases,
   setSubjects,
   setHeld,
+  readHeld,
   setLocating,
   setTrouble,
   kehikkoFor,
@@ -172,7 +176,7 @@ export function useProjectActions({
       if (projectId === null) return false
       try {
         await retitleEpic(projectId, slug, title)
-        setHeld(await fetchEpics(projectId))
+        await readHeld(projectId)
         setTrouble(null)
         return true
       } catch (error) {
@@ -195,7 +199,7 @@ export function useProjectActions({
       try {
         const done = await editSpaces(projectId, edit)
         if (done.outcome === 'changed') {
-          setHeld(await fetchEpics(projectId))
+          await readHeld(projectId)
           if ('create' in edit && done.path) await intoNewSpace(done.path, done.kehikko, { setCanvases, setOpenId, changeSubject: changeSubjectRef.current })
         }
         return done
@@ -277,7 +281,7 @@ export function useProjectActions({
       if (projectId === null) return false
       try {
         const made = await createEpic(projectId, slug, title)
-        setHeld(await fetchEpics(projectId))
+        await readHeld(projectId)
         changeSubject({ epic: made.epic.slug })
         setTrouble(null)
         return true
@@ -303,7 +307,7 @@ export function useProjectActions({
       if (projectId === null) return
       try {
         await deleteEpic(projectId, slug)
-        setHeld(await fetchEpics(projectId))
+        await readHeld(projectId)
         if (about.epic === slug) setSubjects((was) => withEdit(was, projectId, { epic: null }))
         setTrouble(null)
       } catch (error) {

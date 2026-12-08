@@ -109,7 +109,7 @@ describe('the desk', () => {
     })
     return { desk, calls }
   }
-  const sent = (diagnostics: unknown) => ({ module: 'kehikot.journeys', title: 't', body: 'It broke.', kehikko: null, epic: null, diagnostics })
+  const sent = (diagnostics: unknown) => ({ module: 'kehikot.journeys', title: 't', body: 'It broke.', kehikko: null, space: null, diagnostics })
 
   test('the kept lines go under the text, before the stamp', async () => {
     const { desk, calls } = world()

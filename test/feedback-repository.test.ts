@@ -80,7 +80,7 @@ describe('an official module installed from a release bundle', () => {
     const listed = await desk.list('kehikot.journeys')
     expect(listed).toMatchObject({ ok: true, value: { repo: 'Jalez/kehikko-journeys' } })
 
-    const made = await desk.create({ module: 'kehikot.journeys', title: 'Steps', body: 'b', kehikko: null, epic: null })
+    const made = await desk.create({ module: 'kehikot.journeys', title: 'Steps', body: 'b', kehikko: null, space: null })
     expect(made).toMatchObject({ ok: true, value: { repo: 'Jalez/kehikko-journeys' } })
     const create = calls.find((call) => call.argv[2] === 'create')!
     expect(create.stdin).toContain(`module kehikot.journeys 1.4.0 (${COMMIT.slice(0, 7)})`)
@@ -102,7 +102,7 @@ describe('a developer’s own registered checkout', () => {
   test('goes to its origin, stamped with its HEAD', async () => {
     const dir = join(root, 'dev', 'kehikko-scores')
     const { desk, calls } = world({ registered: { 'me.scores': dir }, remotes: { [dir]: ok('git@github.com:me/kehikko-scores.git') } })
-    const made = await desk.create({ module: 'me.scores', title: 't', body: '', kehikko: null, epic: null })
+    const made = await desk.create({ module: 'me.scores', title: 't', body: '', kehikko: null, space: null })
     expect(made).toMatchObject({ ok: true, value: { repo: 'me/kehikko-scores' } })
     expect(calls.find((call) => call.argv[2] === 'create')!.stdin).toContain('module me.scores 1.4.0 (abc1234)')
     expect(gitCalls(calls)).toEqual(['remote get-url origin', 'rev-parse --short HEAD'])
@@ -129,7 +129,7 @@ describe('a module on no list, installed on this computer', () => {
       why: 'other.thing is installed on this computer but is on no module list Kehikot keeps, so it is not known which repository its feedback belongs in. Ask its author where to send feedback, or add it under My modules from its repository so Kehikot knows where it lives.',
       status: 409,
     })
-    const made = await desk.create({ module: 'other.thing', title: 't', body: '', kehikko: null, epic: null })
+    const made = await desk.create({ module: 'other.thing', title: 't', body: '', kehikko: null, space: null })
     expect(made).toMatchObject({ ok: false, status: 409 })
     expect(calls).toEqual([])
   })
@@ -145,8 +145,8 @@ describe('a hostile module', () => {
       listed: { 'kehikot.notes': { repo: 'Jalez/kehikko-notes' } },
       remotes,
     })
-    expect(await desk.create({ module: 'kehikot.notes', title: 't', body: '', kehikko: null, epic: null })).toMatchObject({ ok: true, value: { repo: 'Jalez/kehikko-notes' } })
-    expect(await desk.create({ module: 'evil.mod', title: 't', body: '', kehikko: null, epic: null })).toMatchObject({ ok: false, status: 409 })
+    expect(await desk.create({ module: 'kehikot.notes', title: 't', body: '', kehikko: null, space: null })).toMatchObject({ ok: true, value: { repo: 'Jalez/kehikko-notes' } })
+    expect(await desk.create({ module: 'evil.mod', title: 't', body: '', kehikko: null, space: null })).toMatchObject({ ok: false, status: 409 })
     expect(ghRepos(calls)).toEqual(['Jalez/kehikko-notes'])
     expect(calls.some((call) => call.argv.join(' ').includes('evil/steal'))).toBe(false)
   })
@@ -169,7 +169,7 @@ describe('a module id from before the rename', () => {
     const dir = bundleAt('kehikot.checklist')
     const { desk, calls } = world({ registered: { 'kehikot.checklist': dir }, listed: { 'kehikot.checklist': { repo: 'Jalez/kehikko-checklist' } } })
     expect(await desk.list('roadmap.checklist')).toMatchObject({ ok: true, value: { repo: 'Jalez/kehikko-checklist' } })
-    await desk.create({ module: 'roadmap.checklist', title: 't', body: '', kehikko: null, epic: null })
+    await desk.create({ module: 'roadmap.checklist', title: 't', body: '', kehikko: null, space: null })
     expect(calls.find((call) => call.argv[2] === 'create')!.stdin).toContain('module kehikot.checklist ')
   })
 })
