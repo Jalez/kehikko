@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { fetchRestartMarks, onAgentRestartsChanged, restartMarkSeen } from '@/host/agentReloads.ts'
 import { answerPress, type FrameOrder } from '@/host/canvasesClient.ts'
 import type { FrameUses } from '@/host/frameUse.ts'
 import { decide } from '@/host/pageLog.ts'
@@ -50,12 +51,39 @@ export function frameFacts(id: string, { uses, headersRef, expandedRef }: Pick<A
  * doing, and gives the frame a new document (`Framing.generation`): what the server knew a moment
  * ago may not be so any more, and the person may have gone into the page meanwhile.
  *
- * The container is marked with who and why until the person takes the mark away.
+ * The container is marked with who and why until the person takes the mark away. The marks of an
+ * agent's restart of a module (`restart_module`) are the host's, read from it whenever it says they
+ * changed, and taken off there, so every window loses one at the person's press; a reload made in this
+ * window stands over one.
  */
 export function useAgentReloads({ uses, headersRef, byIdRef, openRef, expandedRef, setGenerations, framedRef }: AgentReloadInputs) {
-  const [marks, setMarks] = useState<ReloadMarks>({})
+  const [own, setMarks] = useState<ReloadMarks>({})
+  const [restarted, setRestarted] = useState<ReloadMarks>({})
+  useEffect(() => {
+    let live = true
+    const read = () =>
+      void fetchRestartMarks().then((marks) => {
+        if (live && marks) setRestarted(marks)
+      })
+    read()
+    const stop = onAgentRestartsChanged(read)
+    return () => {
+      live = false
+      stop()
+    }
+  }, [])
+  const marks: ReloadMarks = { ...restarted, ...own }
+  const restartedRef = useRef(restarted)
+  restartedRef.current = restarted
   const clearMark = useCallback((id: string) => {
+    const mark = restartedRef.current[id]
+    if (mark?.id !== undefined) void restartMarkSeen(mark.id)
     setMarks((was) => {
+      if (!(id in was)) return was
+      const { [id]: _gone, ...rest } = was
+      return rest
+    })
+    setRestarted((was) => {
       if (!(id in was)) return was
       const { [id]: _gone, ...rest } = was
       return rest

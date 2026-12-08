@@ -9,8 +9,8 @@ import type { FramedModule } from '@/host/registry.ts'
 import { answeredFor } from '@/shared/division.ts'
 
 /**
- * One agent module's `agent.tasks` view, framed OUTSIDE a container (protocol 2.121.0): in the Spaces Map's side
- * panel and in the adoption dialog. Unlike the address-only frame it replaces, the page is GREETED as a real protocol
+ * One agent module's `agent.tasks` view, framed OUTSIDE a container (protocol 2.121.0): beneath a module's draft
+ * and in the adoption dialog. Unlike the address-only frame it replaces, the page is GREETED as a real protocol
  * conversation (`Conversation`), on every load, with the canvas's context and what this host answers it — so it gets
  * its theme, takes its `ready`, and can hear `kehikot.opened`.
  *

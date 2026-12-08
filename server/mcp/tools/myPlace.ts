@@ -16,7 +16,7 @@ import { doorTool } from '../tool.ts'
 import { decide, looking } from '../where.ts'
 import { missingSaid } from '../words.ts'
 import { turnWords } from '../turnWords.ts'
-import { linkWords } from './map.ts'
+import { linkWords } from './linkWords.ts'
 
 export const myPlaceTool = doorTool({
   name: 'my_place',

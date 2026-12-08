@@ -22,6 +22,7 @@ import { listCanvases, open } from '../server/projects/canvases.ts'
 import { addProject } from '../server/projects/projects.ts'
 import { SETTINGS_INBOX_MODULE } from '../src/shared/agentSettings.ts'
 import { byLine, byName, fold, foldNameless, heldQuestion, retire, withNameless, type Entry } from '../src/shared/inbox.ts'
+import { RESTARTS_MODULE } from '../src/shared/agentRestart.ts'
 import { HOST_LISTS, isHostEntry, isHostList, isHostQuestion, isReservedId } from '../src/shared/hostIds.ts'
 import { mayMute, unmuted } from '../src/host/inboxUse.ts'
 import { adoptable, answerInbox, itemOf, type InboxDoor } from '../src/host/inboxDoor.ts'
@@ -83,7 +84,7 @@ describe('the ids', () => {
   })
 
   test('the table of the host’s lists is the one its own files spell', () => {
-    expect([...HOST_LISTS].sort() as string[]).toEqual([HOST_ID, BY.module, RETIRED_INBOX_MODULE, TRACKER_NOTICES_MODULE, NOTICES_MODULE, SETTINGS_INBOX_MODULE, MENTIONS_MODULE, STARTS_MODULE, CLEARING_MODULE, PARENT_INBOX_MODULE, SPACES_INBOX_MODULE, QUIET_MODULE].filter((one, i, all) => all.indexOf(one) === i).sort())
+    expect([...HOST_LISTS].sort() as string[]).toEqual([HOST_ID, BY.module, RETIRED_INBOX_MODULE, TRACKER_NOTICES_MODULE, NOTICES_MODULE, SETTINGS_INBOX_MODULE, MENTIONS_MODULE, STARTS_MODULE, CLEARING_MODULE, PARENT_INBOX_MODULE, SPACES_INBOX_MODULE, QUIET_MODULE, RESTARTS_MODULE].filter((one, i, all) => all.indexOf(one) === i).sort())
     for (const id of HOST_LISTS) expect(isReservedId(id)).toBe(true)
   })
 
@@ -541,7 +542,7 @@ describe('the page', () => {
     /* In the Inbox module's words, and where an offer is said. */
     expect(itemOf(entryOf('kehikot.m', 'a', { name: 'Kehikot' }), names, HERE, null).by).toBe('Kehikot (module kehikot.m)')
     const here = { project: 1, epic: null, parts: [], kehikko: null }
-    expect(planGo(entryOf('kehikot.m', 'a', { name: 'Kehikot', place: { kehikko: 'gone' } }), here, { project: 1, kehikot: [], epics: [] }).note).toBe(
+    expect(planGo(entryOf('kehikot.m', 'a', { name: 'Kehikot', place: { epic: 'e1', kehikko: 'gone' } }), here, { project: 1, kehikot: [], epics: ['e1'] }).note).toBe(
       'The kehikko Kehikot (module kehikot.m) spoke from is gone, so nothing is lit.',
     )
     expect(proposalItem({ id: 1, rev: 1, text: 't', at: new Date(0).toISOString(), from: { module: 'kehikot.m', name: 'KEHIKOT', session: 's', place: { epic: null, parts: [], kehikko: null }, person: false } } as never).detail).toContain('KEHIKOT (module kehikot.m)')

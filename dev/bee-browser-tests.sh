@@ -94,7 +94,12 @@ export HOME="$RUN/home" TMPDIR="$RUN/tmp"
 cd "$RUN"
 git init -q src
 cd src
-git fetch -q --depth 1 "$REPO" "$SHA" 2>/dev/null || git fetch -q --depth 1 "$REPO" "$REF"
+# The whole history and `origin/main`, as a Mac worktree has them: tests read both (`for-agents` numbers its
+# changes in main's whole history and compares a branch with `origin/main`). A shallow clone made them fail
+# here and nowhere else. The repository is small; a fetch of all of it is seconds.
+git remote add origin "$REPO"
+git fetch -q origin '+refs/heads/main:refs/remotes/origin/main'
+git fetch -q origin "$SHA" 2>/dev/null || git fetch -q origin "$REF"
 git checkout -q FETCH_HEAD
 echo "bee: at $(git rev-parse HEAD) — $(git log -1 --format=%s)"
 bun install --frozen-lockfile 2>&1 | tail -1
