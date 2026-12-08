@@ -43,7 +43,9 @@ let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Updates: typeof import('../src/canvas/Updates.tsx').Updates
 let UpdatesProvider: typeof import('../src/canvas/Updates.tsx').UpdatesProvider
-let ModuleUpdates: typeof import('../src/canvas/Updates.tsx').ModuleUpdates
+let ModuleUpdatesBar: typeof import('../src/canvas/Updates.tsx').ModuleUpdatesBar
+let ModuleUpdateDetail: typeof import('../src/canvas/Updates.tsx').ModuleUpdateDetail
+let ModuleVersionLine: typeof import('../src/canvas/Updates.tsx').ModuleVersionLine
 let useUpdates: typeof import('../src/canvas/Updates.tsx').useUpdates
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
 let forgetSummaries: () => void
@@ -61,7 +63,7 @@ beforeAll(async () => {
   React = await import('react')
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
-  ;({ Updates, UpdatesProvider, ModuleUpdates, useUpdates } = await import('../src/canvas/Updates.tsx'))
+  ;({ Updates, UpdatesProvider, ModuleUpdatesBar, ModuleUpdateDetail, ModuleVersionLine, useUpdates } = await import('../src/canvas/Updates.tsx'))
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
   ;({ forgetSummaries } = await import('../src/canvas/UpdateSummaries.tsx'))
 })
@@ -166,7 +168,7 @@ async function press(host: HTMLElement) {
 
 const panels = () => document.querySelectorAll('[data-slot="popover-content"]')
 /* What the Updates menu and the module list's Updates say, together: a module's row is in the list. */
-const text = () => `${panels()[0]?.textContent ?? ''}${document.querySelector('[data-testid="module-updates"]')?.textContent ?? ''}`
+const text = () => `${panels()[0]?.textContent ?? ''}${document.querySelector('[data-testid="module-list-stand-in"]')?.textContent ?? ''}`
 const settle = () => act(async () => await new Promise((resolve) => setTimeout(resolve, 10)))
 
 describe.skipIf(!inChild)('the updates panel', () => {
@@ -218,8 +220,6 @@ describe.skipIf(!inChild)('the updates panel', () => {
     expect([...document.querySelectorAll('[data-testid="updates-summary"]')].map((one) => one.textContent?.replace('•', '').trim())).toEqual(['in v1.6.0', 'in v1.5.0'])
     expect(document.querySelector('[data-testid="updates-summaries-more"]')).toBeNull()
     /* The level module says it follows main. */
-    const level = [...document.querySelectorAll('[data-testid="updates-level"] button')].find((b) => b.textContent === 'show') as HTMLButtonElement
-    await act(async () => level.click())
     expect(document.querySelector('[data-testid="updates-release"]')?.textContent).toBe('follows the latest version (no releases yet)')
 
     const whatsNew = document.querySelector('[data-testid="updates-whats-new"]') as HTMLButtonElement
@@ -432,7 +432,7 @@ describe.skipIf(!inChild)('the updates panel', () => {
     expect(row.querySelector('[role="progressbar"]')).not.toBeNull()
     expect(row.querySelector('[data-testid="step-line"]')?.textContent).toBe('Installing dependencies · step 3 of 6 · 0:12')
     /* The only bar and step line in the panel are the one in the row. */
-    expect(document.querySelectorAll('[data-testid="module-updates"] [role="progressbar"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-testid="module-list-stand-in"] [role="progressbar"]')).toHaveLength(1)
     expect(document.querySelectorAll('[data-testid="step-progress"]')).toHaveLength(1)
     /* Under the name line: after the title, inside the row's box. */
     const title = row.querySelector('[data-testid="updates-row-title"]')!
@@ -469,15 +469,13 @@ describe.skipIf(!inChild)('the updates panel', () => {
     expect(rows[0]?.textContent).toContain('notes')
     expect(rows[0]?.textContent).toContain('2 new commits')
     /* The host's own checkout is the app's: the module list counts only modules. */
-    expect(text()).toContain('2 others up to date')
+    expect(document.querySelectorAll('[data-testid="updates-level"]')).toHaveLength(2)
     expect(text()).not.toContain('Everything is up to date')
 
-    const show = [...document.querySelectorAll('button')].find((b) => b.textContent === 'show')!
-    await act(async () => show.click())
-    expect(document.querySelector('[data-testid="updates-level"]')?.textContent).toContain('learning')
+    expect(document.querySelector('[data-testid="updates-level"]')?.textContent).toContain('main @ abc1234')
   })
 
-  test('a press elsewhere whose remedy is an update opens the module list on its Updates and checks at once', async () => {
+  test('a press elsewhere whose remedy is an update opens the module list and checks at once', async () => {
     const { openUpdates } = await import('../src/host/updates.ts')
     let asked = 0
     answer = async (url) => {
@@ -495,8 +493,8 @@ describe.skipIf(!inChild)('the updates panel', () => {
     await settle()
     window.removeEventListener('kehikot:open-module-list', heard)
 
-    /* The module list opens on its Updates (the bar's list hears this); the check runs at once. */
-    expect(lists).toEqual([{ filter: 'updates', module: null }])
+    /* The module list opens (the bar's list hears this); the check runs at once. */
+    expect(lists).toEqual([{ module: null }])
     expect(asked).toBe(1)
     const rows = document.querySelectorAll('[data-testid="updates-row"]')
     expect(rows).toHaveLength(1)
@@ -504,7 +502,7 @@ describe.skipIf(!inChild)('the updates panel', () => {
     expect([...rows[0]!.querySelectorAll('button')].some((b) => b.textContent === 'Update')).toBe(true)
   })
 
-  test('"Update <Module>" opens the module list’s Updates at that module’s row, listed and focused even when it is up to date', async () => {
+  test('"Update <Module>" opens the module list at that module’s row, listed and focused even when it is up to date', async () => {
     const { openUpdates } = await import('../src/host/updates.ts')
     answer = async (url) => (url.startsWith('/host/updates') ? check([checkout('host', 0), checkout('kehikot.source', 0)]) : {})
     await mount()
@@ -515,7 +513,7 @@ describe.skipIf(!inChild)('the updates panel', () => {
 
     const row = document.querySelector<HTMLElement>('[data-updates-id="kehikot.source"]')
     expect(row).not.toBeNull()
-    expect(document.querySelector('[data-testid="updates-level"]')?.textContent).toContain('kehikot.source')
+    expect(row!.getAttribute('data-testid')).toBe('updates-level')
     expect(document.activeElement).toBe(row)
     /* Marked by a ring, and by focus — not by colour alone. */
     expect(row!.className).toContain('ring-2')
@@ -1078,8 +1076,26 @@ describe.skipIf(!inChild)('the updates panel', () => {
   })
 })
 
-/** The module list's Updates, from the one engine, drawn beside the menu as the bar does. */
+/**
+ * What the module list draws of the one engine, drawn beside the menu: the bar at its top and, for each
+ * module, the whole update row (the list draws the quiet Update for a plain one: `one-module-list.test.tsx`)
+ * and the version line of one that is up to date.
+ */
 function ModuleUpdatesHere() {
   const engine = useUpdates()
-  return engine ? <ModuleUpdates engine={engine} /> : null
+  if (!engine) return null
+  const modules = engine.attention.filter((one) => one.id !== 'host')
+  return (
+    <div data-testid="module-list-stand-in">
+      <ModuleUpdatesBar engine={engine} />
+      {modules.map((one) => (
+        <ModuleUpdateDetail key={one.id} engine={engine} id={one.id} />
+      ))}
+      {engine.level
+        .filter((one) => one.id !== 'host')
+        .map((one) => (
+          <ModuleVersionLine key={one.id} engine={engine} id={one.id} />
+        ))}
+    </div>
+  )
 }

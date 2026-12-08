@@ -1,14 +1,13 @@
 /**
  * Asks the bar's module list ("Kehikko modules") to open, for a press elsewhere whose remedy is in
  * it: putting a module on the kehikko (an adoption with no agent module there, `inbox.adoptWith`),
- * or a module's update (the Updates menu's Show, "Update <Module>" anywhere) — then on its Updates
- * filter, at that module when one is named. The list listens (`Bar.tsx`).
+ * or a module's update (the Updates menu's Show, "Update <Module>" anywhere) — at that module
+ * when one is named. The list listens (`Bar.tsx`).
  */
 export const OPEN_MODULE_LIST = 'kehikot:open-module-list'
 
-/** What the list opens on: every module (the default), or the ones with an update to see, at `module`. */
+/** What the list opens on: the one list of modules, brought to `module` when one is named. */
 export interface ModuleListAsk {
-  filter?: 'all' | 'updates'
   module?: string | null
 }
 
