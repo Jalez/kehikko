@@ -319,6 +319,27 @@ describe('news to the sessions at a place (protocol 2.75.0)', () => {
     expect(store.read(project.id, at(A, 's1', 'methods'), { unread: false, limit: 20 }).messages).toHaveLength(1)
   })
 
+  test('the host’s notes to one session fold in the same minute, and the same line is said once (#544)', () => {
+    const note = (session: string, body: string) => desk.hostNote(project.id, { module: A, session }, body)
+    /* Eight edits of one batch, each the same line to the same conversation. */
+    for (let n = 0; n < 8; n += 1) expect(note('s', 'Your space Auth: its sub-spaces changed.').ok).toBe(true)
+    expect(bodies(A, 's', 'methods')).toEqual(['Your space Auth: its sub-spaces changed.'])
+    expect(bodies(A, 'other', 'methods')).toEqual([])
+    /* More of the same within the minute, and after it: nothing new to say, nothing handed. */
+    now += 10_000
+    note('s', 'Your space Auth: its sub-spaces changed.')
+    now += 60_000
+    expect(bodies(A, 's', 'methods')).toEqual([])
+    /* Something new within the next minute waits for its end, merged. */
+    note('s', 'Your space Login moved: now under Billing (was under Auth).')
+    expect(bodies(A, 's', 'methods')).toEqual(['Your space Login moved: now under Billing (was under Auth).'])
+    note('s', 'Your space Billing: its sub-spaces changed.')
+    note('s', 'Your space Billing: its sub-spaces changed.')
+    expect(bodies(A, 's', 'methods')).toEqual([])
+    now += 61_000
+    expect(bodies(A, 's', 'methods')).toEqual(['Your space Billing: its sub-spaces changed.'])
+  })
+
   test('to parts: the sessions at any of them, and at the whole epic', async () => {
     await desk.serverAnswer(B, 'messages.tell', { to: { place: { epic: 'methods', parts: ['intro'] } }, body: 'news about intro' }, folder)
     expect(bodies(A, 'p1', 'methods', ['intro', 'data'])).toEqual(['news about intro'])

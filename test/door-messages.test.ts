@@ -190,4 +190,40 @@ describe('the delivery knock', () => {
     expect(knocked).toHaveLength(2)
     expect(AGENT_DELIVERY).toBe('agent.delivery')
   })
+
+  test('a message to one session knocks only its module; a mute or a clear knocks nobody (#548)', async () => {
+    const B = 'stand.beta'
+    const knocked: string[] = []
+    let now = 10_000
+    const knocker = deliveryKnocker({
+      deliverers: () => [DELIVERY, { ...DELIVERY, module: B }],
+      issuersIn: () => [A, B],
+      pathOf: () => folder,
+      originOf: async (module) => (module === A ? 'http://127.0.0.1:4701' : 'http://127.0.0.1:4702'),
+      now: () => now,
+      setTimer: () => 0,
+      fetch: (async (url: URL) => {
+        knocked.push(url.port === '4701' ? A : B)
+        return Response.json({ outcome: 'none', delivered: 0, why: '' })
+      }) as unknown as typeof fetch,
+    })
+    const settle = () => new Promise((done) => setTimeout(done, 5))
+    /* A minute of traffic as Monitor saw it: a message to one of B's sessions every 2 s. */
+    for (let s = 0; s < 60; s += 2) {
+      knocker.knock(project.id, 'messages', [B])
+      await settle()
+      now += 2000
+    }
+    /* Before: A was knocked 30 times a minute for messages none of its sessions could read. Now: never. */
+    expect(knocked.filter((one) => one === A)).toHaveLength(0)
+    expect(knocked.filter((one) => one === B)).toHaveLength(30)
+    knocker.knock(project.id, 'messages', [])
+    await settle()
+    expect(knocked).toHaveLength(30)
+    /* To a place or the project: everyone. */
+    now += 2000
+    knocker.knock(project.id)
+    await settle()
+    expect(knocked.slice(30).sort()).toEqual([A, B])
+  })
 })

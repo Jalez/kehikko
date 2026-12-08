@@ -123,7 +123,7 @@ import { keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../src/shared/orchestrator.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { atWork } from './agents/atWork.ts'
-import { StepNews, StepStatus, askFacts } from './agents/stepStatus.ts'
+import { StepNews, StepStatus, askFacts, hasStepRuns } from './agents/stepStatus.ts'
 import { StepRecords, placeStepOf, startOfToken, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
 import { CONTENT_SPACES, CONTENT_STEP_RECORD, type ParentMark } from 'kehikot-module-protocol'
@@ -2590,9 +2590,10 @@ const inboxRoutes = inboxDesk({
   messagesChanged: (project) => wakes.messagesChanged(project),
   changed: (project, rev) => {
     wakes.inboxChanged(project, rev)
-    /* A module's report (an agent's activity among them) moved the Inbox: whose turn a step is may have too (protocol 2.119.0). */
+    /* A module's report (an agent's activity among them) moved the Inbox: whose turn a step is may have too
+       (protocol 2.119.0) — only where a conversation was started for a step, whose facts the turn is read from. */
     const root = projectById(db, project)?.path
-    if (root) stepNews.moved(root, null)
+    if (root && hasStepRuns(db, project)) stepNews.moved(root, null)
   },
   /* A tracker notice's ref and page: what pressing it picks on a kehikko, or opens. */
   linkOf: (project, module, id) => (module === TRACKER_NOTICES_MODULE ? trackerNotices.link(project, id) : null),
@@ -2969,10 +2970,10 @@ const messageRoutes = messageDesk({
     const presence = lastPresences.get(module)
     return presence?.module?.name ?? presence?.name ?? null
   },
-  changed: (project) => {
+  changed: (project, modules) => {
     wakes.messagesChanged(project)
-    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`). */
-    knocker.knock(project)
+    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only those a message is for. */
+    knocker.knock(project, 'messages', modules)
   },
   hasProject: (project) => projectById(db, project) !== null,
   known: (module) => callers.has(module),
@@ -2985,7 +2986,8 @@ const reorganizations = new Reorganizations({
   store: orchestratorStore,
   tree: (root) => spaceTree(root),
   liveIn: (project, space) => orchestration.liveIn(project, space),
-  say: (project, to, body) => messageRoutes.hostSay(project, to, body),
+  /* Folded per conversation in the minute's window, whoever made the edits (#544). */
+  say: (project, to, body) => messageRoutes.hostNote(project, to, body),
 })
 inbox.onTurnEnded = (project, module, session) => void reorganizations.turnEnded(project, module, session)
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
