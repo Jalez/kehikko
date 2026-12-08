@@ -206,11 +206,11 @@ export function deliveryKnocker(deps: KnockerDeps) {
   const last = new Map<number, number>()
   const held = new Set<number>()
   /* What the next knock is about: messages, the notice board, or both. */
-  const about = new Map<number, { messages: boolean; notices: boolean }>()
+  const about = new Map<number, { messages: boolean; notices: boolean; modules: Set<string> | null }>()
 
   async function send(project: number): Promise<number> {
     last.set(project, now())
-    const news = about.get(project) ?? { messages: true, notices: false }
+    const news = about.get(project) ?? { messages: true, notices: false, modules: null }
     about.delete(project)
     const path = deps.pathOf(project)
     if (!path) return 0
@@ -219,7 +219,9 @@ export function deliveryKnocker(deps: KnockerDeps) {
     for (const provider of deps.deliverers()) {
       if (!issuers.has(provider.module)) continue
       const notices = news.notices && (deps.saysNotices?.(provider.module) ?? false)
-      if (!news.messages && !notices) continue
+      /* Messages for some modules' sessions only: the others have nothing new to read. */
+      const messages = news.messages && (news.modules === null || news.modules.has(provider.module))
+      if (!messages && !notices) continue
       const descriptor = serviceDescriptor(AGENT_DELIVERY, provider.descriptor)
       const origin = descriptor ? await deps.originOf(provider.module).catch(() => null) : null
       if (!descriptor || !origin) continue
@@ -239,9 +241,19 @@ export function deliveryKnocker(deps: KnockerDeps) {
   }
 
   return {
-    /** Messages (or, with `notices`, the notice board) changed in this project: knock now, or once when the second is up. */
-    knock(project: number, what: 'messages' | 'notices' = 'messages'): void {
-      about.set(project, { messages: false, notices: false, ...about.get(project), [what]: true })
+    /**
+     * Messages (or, with `notices`, the notice board) changed in this project: knock now, or once when the second is
+     * up. `modules`: the only modules messages are for (their sessions'); absent, every one; `[]`, none.
+     */
+    knock(project: number, what: 'messages' | 'notices' = 'messages', modules?: readonly string[]): void {
+      const was = about.get(project) ?? { messages: false, notices: false, modules: new Set<string>() }
+      if (what === 'messages' && modules?.length === 0) {
+        if (!was.messages && !was.notices) return
+      } else if (what === 'messages') {
+        was.messages = true
+        was.modules = was.modules === null || modules === undefined ? null : new Set([...was.modules, ...modules])
+      } else was.notices = true
+      about.set(project, was)
       const since = now() - (last.get(project) ?? -Infinity)
       if (since >= KNOCK_EVERY_MS) {
         void send(project)
