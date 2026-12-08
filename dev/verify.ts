@@ -1,0 +1,91 @@
+/**
+ * "Is this done?" — one command: `bun run verify`.
+ *
+ * Cheapest first, stopping at the first failure:
+ *
+ *   1. storage    — `bun run check:storage`: nothing writes where it must not.
+ *   2. behaviour.md — `docs/behaviour.md` made from the scenarios; when that changed it, the run fails (commit it).
+ *   3. typecheck  — `tsc --noEmit`.
+ *   4. unit       — `bun test`.
+ *   5. behaviour  — the behaviour suite (`behaviour/*.behaviour.ts`): a real host per scenario. The screens tier
+ *                   skips here; it runs on bee (`--screens`, below).
+ *
+ * A step that passed on exactly this tree is not run again: its stamp holds a hash of every file git would
+ * commit here (tracked, and new files not ignored) and the lockfile's, under `node_modules/.cache/kehikko-verify/`.
+ * `--fresh` runs everything. CI runs this whole command on every pull request (`.github/workflows/test.yml`).
+ *
+ * `--screens` also runs the screens tier on bee, for the branch checked out here as it is pushed
+ * (`dev/bee-browser-tests.sh <branch> ./behaviour/screens.behaviour.ts`). Browsers never start on this machine.
+ */
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const HOST = join(import.meta.dir, '..')
+const STAMPS = join(HOST, 'node_modules', '.cache', 'kehikko-verify')
+const args = new Set(process.argv.slice(2))
+const FRESH = args.has('--fresh') || process.env.CI === 'true'
+
+interface Step {
+  name: string
+  command: string[]
+  /** What it says when it fails, beyond its own output. */
+  failed?: string
+}
+
+const STEPS: Step[] = [
+  { name: 'storage', command: ['bun', 'run', 'check:storage'] },
+  { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'docs/behaviour.md was out of date and is now regenerated: commit it.' },
+  { name: 'typecheck', command: ['bun', 'x', 'tsc', '--noEmit'] },
+  { name: 'unit', command: ['bun', 'test'] },
+  { name: 'behaviour', command: ['bun', 'dev/behaviour.ts', 'test'] },
+]
+
+/** A hash of this tree as git would commit it: every tracked file and every new one not ignored. */
+function treeHash(): string {
+  const listed = Bun.spawnSync(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: HOST })
+  if (listed.exitCode !== 0) return `untracked-${Date.now()}`
+  const hash = createHash('sha256').update(Bun.version)
+  for (const file of listed.stdout.toString().split('\0').filter(Boolean).sort()) {
+    const path = join(HOST, file)
+    hash.update(file).update('\0')
+    if (existsSync(path)) hash.update(readFileSync(path))
+    hash.update('\0')
+  }
+  return hash.digest('hex')
+}
+
+function run(command: string[]): number {
+  return Bun.spawnSync(command, { cwd: HOST, stdout: 'inherit', stderr: 'inherit', env: process.env }).exitCode ?? 1
+}
+
+const seconds = (since: number) => `${((performance.now() - since) / 1000).toFixed(1)} s`
+
+const hash = treeHash()
+mkdirSync(STAMPS, { recursive: true })
+const started = performance.now()
+for (const step of STEPS) {
+  const stamp = join(STAMPS, step.name.replace(/[^a-z0-9.]/gi, '-'))
+  if (!FRESH && existsSync(stamp) && readFileSync(stamp, 'utf8') === hash) {
+    console.log(`verify: ${step.name} — passed on this tree before`)
+    continue
+  }
+  console.log(`verify: ${step.name} …`)
+  const at = performance.now()
+  if (run(step.command) !== 0) {
+    console.error(`verify: ${step.name} FAILED after ${seconds(at)}${step.failed ? ` — ${step.failed}` : ''}`)
+    process.exit(1)
+  }
+  writeFileSync(stamp, hash)
+  console.log(`verify: ${step.name} passed in ${seconds(at)}`)
+}
+
+if (args.has('--screens')) {
+  const branch = Bun.spawnSync(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], { cwd: HOST }).stdout.toString().trim()
+  console.log(`verify: screens on bee, for ${branch} as pushed …`)
+  if (run([join(HOST, 'dev/bee-browser-tests.sh'), branch, './behaviour/screens.behaviour.ts']) !== 0) {
+    console.error('verify: screens FAILED')
+    process.exit(1)
+  }
+}
+console.log(`verify: done in ${seconds(started)}`)

@@ -21,9 +21,14 @@ import { SPACE_NOTE } from './spaces.ts'
  * Inbox entry leaves `working`). No clock. An edit the person makes on the page has nobody to wait for: told at
  * once. A conversation Kehikot keeps no session of has no turn to end: told at once too.
  *
+ * Who made it: the conversation its place token names (on the door's URL, or passed as `placeToken` over the HTTP
+ * door from any MCP connection, `doorToken`), never the MCP connection: a call that names no token is nobody's, and
+ * is told at once (#544).
+ *
  * What: ONE note per live conversation of an affected space (the organizer itself is not told), the host's word
- * (`hostSay`), kept once by its key in `space_notes_seen` (a restart re-tells nothing). What was collected and not
- * yet told lives in memory: a host restart drops it.
+ * through the messages' minute fold (`hostNote`): several notes to one conversation in a minute, whoever made the
+ * edits, go as one, and the same line is said once. Kept once by its key in `space_notes_seen` (a restart re-tells
+ * nothing). What was collected and not yet told lives in memory: a host restart drops it.
  */
 
 export interface ReorganizeDeps {

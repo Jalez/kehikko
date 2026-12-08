@@ -292,23 +292,24 @@ longer in the old one. The epics
 are read again on any change to the project's material, so a module publishing
 a chapter for a part is seen at once.
 
-**The control in the bar is where parts are picked and where they are made.**
-It stands directly after the epic, for every open epic. It is a list of
-checkboxes, where nothing ticked means the whole epic; ticking some points
-every module at those parts, and the control is filled and names what it is
-narrowed to for as long as it is, with a clear button beside it. The list ends
-in **+ part**, which turns into a name box; a row under the pointer or the
-keyboard's focus shows, in the room its count otherwise takes, rename, move up,
-move down and remove (which asks once). F2 renames, Alt+↑/↓ move, Delete
-removes. An epic with no parts draws the same control, saying "no parts", and
-opens straight onto the name box.
+**Parts are spaces, made where every space is made.** The space picker in the
+bar is where a part is picked, made, renamed, moved and deleted, as a space
+under its epic's space.
 
-Every edit — the picker's (`POST /host/parts`), a module's **`parts.set`**
+Every edit — the picker's (`POST /host/spaces`), a module's **`parts.set`**
 (answered by the server; declined for a module whose manifest does not ask for
 `parts:set`, and for an epic that is not one of the open project's) and an
-agent's **`set_parts`** at the host's door — goes through one writer,
-`editParts` in `server/projects/holdings.ts`, which changes that one field of the file
-and leaves every other byte where it was.
+agent's **`set_parts`**, **`create_epic`** or **`edit_space`** at the host's
+door — goes through one writer of the tree, `editSpaces` in
+`server/projects/spaces.ts`; the older words are translated into its edits
+(`server/projects/partsAsSpaces.ts`). An epic's list of parts is written by
+`editParts` in `server/projects/holdings.ts`, called only from there, which
+changes that one field of the file and leaves every other byte where it was.
+Removing a part is the restorable mark every removed space gets: it goes under
+Deleted, its place in the epic's file kept. A `spaces.json` that is there but
+will not read is never written over: every edit is refused with a sentence,
+and the tree is said to be unreadable rather than shown as the epic files
+alone would make it (`server/projects/spacesFile.ts`).
 
 A module built with a protocol before 1.2.0 cannot read more than 32 parts and
 would drop the whole context for a longer epic, so each module is sent
@@ -647,6 +648,7 @@ these tools:
 | `arrange_modules` | resize, move and show containers on the conversation's OWN kehikko, or with `project` the one a page shows in that project — `{ containers: [{ module, size? (small, half, wide, full) or columns?, rows?, column?, row? }], show? }` — by the rules a person's drag is made by; never another kehikko by its number, never while the person is dragging or resizing, at most ten changes a minute; marked on the containers with **Undo**, which restores the arrangement before exactly |
 | `press_item` | press one item of a module's header — `{ module, item, value? }` — through the page that has the kehikko open |
 | `reload_container` | give one module's page a new document — `{ module, reason }` — in the window showing the kehikko; refused wherever that could lose the person's words or end something |
+| `restart_module` | restart one module's server as the app starts it, from what is installed — `{ module, reason }` — under the person's rule for it (never, **ask me** by default: an item in their Inbox with **Restart it** / **Not now**, and the conversation told the answer; or allowed); refused while the person is in or has used one of its pages, while it runs something unless the person allowed that, for the conversation's own module, and more than once in five minutes; two that fail wait for the person; the answer says the versions before and after, how long, which kehikot came back, and the last log lines when it did not; its containers carry the mark |
 | `jump` | jump the person's view when they ask — `{ project?, kehikko?, space?, step? }` (`epic?`, `parts?`: older names, still accepted), what is left out stays — on the page on screen, as their own pickers go; a step walks every container that follows `kehikot.goto`; marked on the kehikko with **Go back** |
 | `offer_jump` | offer to take the person somewhere they did not ask to see — `{ why, project?, kehikko?, space?, step? }`, jump's targets — as one item in their Inbox with **Take me there**; it moves nothing, a new offer replaces the session's last, and the person takes (with Go back) or dismisses it |
 | `close_my_items` | put away items the calling conversation ITSELF raised — `{ ids?, why? }`, keys as `read_inbox` prints them — its conversation read only from its place token; never the host's, another conversation's or another project's; Earlier says it, and the host's item "<agent> closed N items its conversation raised" has **Undo** |

@@ -134,7 +134,7 @@
   bookmark is not followed into one, and "Locate…"/Add relink past it.
 - Machine-level state only where the allowlist in `dev/storage-boundary.ts`
   says so (`~/Library/Application Support/Kehikot/` — `modules/` registry,
-  `frame.sqlite`, `versions/`, `installed/`, `official-modules.json`, `app-protocols.json`, `my-modules.json`, the Browser module's `browser-profile/`, `keys/` (Review's Factory key), `factory/` (Factory's per-author re-review rules) and `layouts/` (the person's own suggested layouts) — `~/.claude*`, `~/Library/Logs/Kehikot`, temp dirs), each with a one-line reason. A one-off exception needs
+  `frame.sqlite`, `versions/`, `installed/`, `official-modules.json`, `app-protocols.json`, `my-modules.json`, the Browser module's `browser-profile/`, `keys/` (Review's Factory key), `factory/` (Factory's per-author re-review rules) `layouts/` (the person's own suggested layouts) and `lid-closed.json` (the desktop app's lid-closed setting and its undo record, written only by the app) — `~/.claude*`, `~/Library/Logs/Kehikot`, temp dirs), each with a one-line reason. A one-off exception needs
   `// kehikot-storage: allow <reason>` on the line.
 - The machine directory is spelled once, in `server/base/machineDirs.ts`; use its
   helpers.
@@ -865,6 +865,22 @@
   (`callers.ts`), in every case. The paces are read from `agent_reloads`
   (`frame.sqlite`), machine-wide over all agents; the person's rule
   (`agent_restart_rules`) is written by `POST /host/agent-reload`, the page's alone.
+
+## An agent restarting a module
+
+- `restart_module` (`server/mcp/tools/restartModule.ts`) restarts by the ONE path
+  the person's "Restart module" takes (`restartModuleDesk().run`); never a second
+  way to stop or start a module. Every rule is `src/shared/agentRestart.ts`
+  (`restartRefusal`, `restartPaceRefusal`); the facts are the reload's (`ReloadSeen`,
+  a `look` at every window showing it), so text and work mean the same in both.
+- The person's rule per module (`agent_restart_rules.restart`: never, ask, yes;
+  default ask; `over_work`) is written by `POST /host/agent-restart`, the page's
+  alone. "Ask" is one host item in `kehikko.restarts` (`server/modules/agentRestarts.ts`,
+  in `HOST_QUESTIONS`): only the person's answer restarts, and the asking
+  conversation is told either way (`RESTARTS_NOTE`, `hostSay`).
+- Paces and the second failure are read from `agent_restarts` (`frame.sqlite`); a
+  `stuck` row is an item that needs the person. The mark on containers is the
+  host's (`GET /host/agent-restarts`, taken off by `POST /host/agent-restarts/seen`).
 
 ## A module's footer (protocol 2.38.0)
 
@@ -2152,32 +2168,37 @@
 - A module not installed here keeps its container (drawn by `Missing.tsx`);
   never drop it. `POST /host/kehikot/copy` is in `PAGE_ONLY`.
 
-## The Spaces Map and links between spaces
+## Links between spaces, and the Map
 
+- The host draws no map. The Map is a module (`kehikot.map`, on `modules.json`); everything it reads
+  and edits goes through the protocol, so it stays out of the host: no `/host/map*` route, no Map
+  setting, no map tool on the door. Do not add host UI for links or a space's state.
 - Links live in `<project>/.kehikot/host/space-links.json`, committed. Its ONE
   writer is `editSpaceLinks` in `server/projects/spaceLinks.ts` (and
-  `followSpaceLinks` for a space's move or removal); the door's `link_spaces`
-  the page's Take back / Keep (`POST /host/map/link`, `PAGE_ONLY`), a parent space's log Take back and a
-  module's `spaces.link` (`server/answers/spaceMap.ts`) reach it. A file that will not read is never
-  written over. A test reads the source to hold this.
-- A module reads and edits the map through the protocol (2.132.0): `spaces.tree`, `spaces.links`,
+  `followSpaceLinks` for a space's move or removal); a module's `spaces.link`
+  (`server/answers/spaceMap.ts`) and a parent space's log Take back reach it. A file that will not
+  read is never written over. A test reads the source to hold this.
+- A module reads and edits the spaces through the protocol (2.132.0): `spaces.tree`, `spaces.links`,
   `spaces.states` (`spaces:read`), `spaces.link` and `spaces.parent` (`spaces:links`), all in
   `SpaceMap`. Whose an edit is comes from where it came, never from a param: from a page it is the
   person's, only on their fresh press, relayed on `POST /host/spaces/edit` (`PAGE_ONLY`); from a
   module's server it is an agent's, for the conversation its token names — signed with that
-  conversation's module, marked in `link_marks`, paced on the door's own counts (`paces.links`) and
-  never removing, keeping or taking back the person's link. The host announces `CONTENT_SPACES`.
-- A plan's order (`after`) is the plan's: the map draws it, nothing copies it,
-  and `link_spaces` refuses a link between two steps of one plan.
+  conversation's module, marked in `link_marks`, paced per conversation and per project (`paces.links`),
+  held while the parent that started it is stopped (`parentRefusal`), logged for a parent with Take back
+  (`linkedBy`), and never removing, keeping or taking back the person's link. The host announces
+  `CONTENT_SPACES`.
+- A tree of spaces is walked with the protocol's `eachSpace` / `mapSpaces`, never a copy of the walk,
+  and no depth (the root included) is a special case.
+- A plan's order (`after`) is the plan's: the states draw it, nothing copies it,
+  and `spaces.link` refuses a link between two steps of one plan.
 - What `shares` means is `SHARES_MEANS` in the protocol, said once; quote it,
   never paraphrase it.
-- "Map and flows" is a project setting (`mapAndFlows: false` in
-  `.kehikot/host/settings.json`, `mapAndFlowsOn`). Off hides the Map and its
-  icons, and the map tools answer `MAP_AND_FLOWS_OFF` and change nothing;
-  nothing is deleted.
+- The old "Map and flows" project setting is gone; a `mapAndFlows` key in a project's
+  `.kehikot/host/settings.json` is kept as written and read by nothing.
 - Which conversation made a link is machine-level (`link_marks` in
-  `frame.sqlite`), never in the committed file. The map is worked out on each
-  read (`server/projects/spacesMap.ts`); never store a space's state.
+  `frame.sqlite`), never in the committed file. The spaces' states are worked out on each
+  read (`server/projects/spaceStates.ts`, for `spaces.states` and the parent spaces); never store a
+  space's state.
 
 ## One space, one kehikko (protocol 2.130.0)
 
@@ -2201,7 +2222,7 @@
   the target space's kehikko (`kehikkoAt(project, key, space)` → `kehikkoOf`), `set_my_place` with a space
   and no kehikko records the space's, and a call naming a project and nothing else answers about its root
   space's kehikko (`decide` in `server/mcp/where.ts`).
-- The Spaces Map is the only map: each node says its space's kehikko (`MapNode.kehikko`, `read_map`).
+- `spaces.tree` says each space's kehikko (its own or the one above it, marked; protocol 2.134.0).
   There is no kehikko flow view and no `link_kehikot`; `.kehikot/host/kehikko-flows.json` is never read or
   written (the protocol's `kehikko-flows.ts` is deprecated). What one space hands another is a link
   between spaces and their conversations.
@@ -2225,8 +2246,11 @@
   (`parent_limits`), a space's switch, Stop and seen conversation one
   `space_parents` row; all machine-level in `frame.sqlite`, never committed.
   Every write is a page-only route (`ORCHESTRATOR_ROUTES`). No MCP tool may
-  change them; a test reads `tools/orchestrator.ts` for it. The per-space
-  switch is on the Map (`ParentSwitch`), the root's in Settings › Project.
+  change them; a test reads `tools/orchestrator.ts` for it. Every space's
+  switch, Root's by the same rule, is in that space's own menu in the space
+  picker (`SpaceRowActions.parent`); the limits are in Settings › Project,
+  always shown. A module may switch one through `spaces.parent`. Nothing about
+  parents waits on a map: orchestration reads the tree and the links itself.
 - `orchestratorGuard` (`server/mcp/orchestratorGuard.ts`) runs in door dispatch
   (`call` in `mcp.ts`) before any tool and holds ONLY runs a parent started
   (`role: 'tree'`, `agent_starts.parent`/`depth`). `ORCHESTRATOR_TOOLS`
@@ -2258,3 +2282,15 @@
   `stacked` list (`stackedOf`, written only by `editSpaceLinks`/
   `followSpaceLinks`). A stacked worktree starts from the blocker's branch
   (`onBranch` in `spaceCheckout.ts`); the host never rebases it.
+
+## Behaviour, and "is this done?"
+
+- `bun run verify` answers it: the storage check, `docs/behaviour.md` up to date, types, the unit tests and
+  the behaviour suite — cheapest first, stopping at the first failure, replaying a step that passed on this
+  exact tree. CI runs it on every pull request. Run it through the queue.
+- The behaviour suite (`behaviour/*.behaviour.ts`) is the app's specification: each scenario is
+  `given / when / then` sentences in the person's words over a real host in a fresh data folder
+  (`behaviour/harness/`), speaking only through its screen objects (the person, an agent, the Inbox, the bar).
+  A behaviour about spaces is an outline over Root, depth 1 and a deep space (`AT_EVERY_DEPTH`): one rule at
+  every depth. The screens tier (a real browser) runs on bee only: `bun run verify --screens`.
+- `docs/behaviour.md` is generated from the scenarios (`bun run behaviour:doc`); never edit it by hand.

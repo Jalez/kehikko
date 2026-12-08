@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  */
 
 const inChild = process.env.PROJECT_ACTIONS_DOM === '1'
-const TESTS = 18
+const TESTS = 14
 
 if (!inChild) {
   test('the project actions, rendered in a process of their own', () => {
@@ -32,7 +32,6 @@ let createRoot: typeof import('react-dom/client').createRoot
 let Page: typeof import('../src/app/usePageState.ts')
 let Actions: typeof import('../src/app/useProjectActions.ts')
 let Held: typeof import('../src/app/useHeld.ts')
-let Subject: typeof import('../src/shared/subject.ts')
 let Client: typeof import('../src/host/canvasesClient.ts')
 
 const realFetch = globalThis.fetch
@@ -47,7 +46,6 @@ beforeAll(async () => {
   Page = await import('../src/app/usePageState.ts')
   Actions = await import('../src/app/useProjectActions.ts')
   Held = await import('../src/app/useHeld.ts')
-  Subject = await import('../src/shared/subject.ts')
   Client = await import('../src/host/canvasesClient.ts')
 })
 
@@ -65,7 +63,6 @@ afterEach(() => {
 const project = (id: number, over: object = {}) => ({ id, name: `p${id}`, path: `/p${id}`, epics: true, git: true, shared: false, ...over })
 const canvas = (id: number, of: number, name = `k${id}`) => ({ id, name, project: of, placements: [], connections: { off: [], only: [] } })
 const epic = (slug: string, title = slug, parts: object[] = []) => ({ slug, title, parts })
-const part = (id: string) => ({ id, heading: id, refs: [], steps: 0 })
 const held = (...epics: object[]) => ({ holds: true, epics })
 
 interface Asked {
@@ -113,21 +110,15 @@ async function mount(start: Start = {}) {
     const [locating, setLocating] = React.useState<number | null>(start.locating ?? null)
     const [trouble, setTrouble] = React.useState<string | null>(start.trouble === undefined ? 'said before' : start.trouble)
     const [, again] = React.useState(0)
-    const about = Subject.subjectOf(page.subjects, page.projectId)
     const changeSubject = React.useCallback((edit: object) => void edits.push({ project: page.projectId, ...edit }), [page.projectId])
     const changeSubjectRef = React.useRef<any>(changeSubject)
     changeSubjectRef.current = changeSubject
-    const storedPartsRef = React.useRef(about.parts)
-    storedPartsRef.current = about.parts
     const actions = Actions.useProjectActions({
       projectId: page.projectId,
       openId: page.openId,
       canvases: page.canvases,
-      about,
       writer: writer as any,
-      changeSubject,
       changeSubjectRef,
-      storedPartsRef,
       setOpenId: page.setOpenId,
       setOpenIdNow: page.setOpenIdNow,
       setProjectId: page.setProjectId,
@@ -332,76 +323,8 @@ describe.if(inChild)('projects', () => {
   })
 })
 
-describe.if(inChild)('epics and spaces', () => {
+describe.if(inChild)('spaces', () => {
   const READ = { 'GET /host/epics?project=1': held(epic('a', 'New'), epic('b')) }
-
-  test('retitled: written, the list read again, and the subject not touched', async () => {
-    const server = host({ 'PATCH /host/epics': { epic: epic('a', 'New') }, ...READ })
-    const m = await mount({ held: held(epic('a')) })
-    expect(await m.run((a) => a.onRetitleEpic('a', 'New'))).toBe(true)
-    expect(server.asked).toEqual([
-      { ask: 'PATCH /host/epics', body: { project: 1, slug: 'a', title: 'New' } },
-      { ask: 'GET /host/epics?project=1', body: null },
-    ])
-    expect(m.now.held.epics.map((one: any) => one.title)).toEqual(['New', 'b'])
-    expect([m.now.trouble, m.edits]).toEqual([null, []])
-
-    host({ 'PATCH /host/epics': REFUSED })
-    const before = m.state()
-    expect(await m.run((a) => a.onRetitleEpic('a', ''))).toBe(false)
-    expect(m.state()).toBe(before)
-    expect(m.now.trouble).toBe('a was not retitled: The host says no.')
-    await m.unmount()
-  })
-
-  test('created: the list is read before the subject moves to it', async () => {
-    const server = host({ 'POST /host/epics': { epic: epic('made-by-the-host'), madeDirectory: false }, ...READ })
-    const m = await mount({ held: held(epic('a')) })
-    expect(await m.run((a) => a.onCreateEpic('b', 'B'))).toBe(true)
-    expect(server.asked).toEqual([
-      { ask: 'POST /host/epics', body: { project: 1, slug: 'b', title: 'B' } },
-      { ask: 'GET /host/epics?project=1', body: null },
-    ])
-    expect(m.edits).toEqual([{ project: 1, epic: 'made-by-the-host' }])
-    expect(m.now.held.epics).toHaveLength(2)
-    expect(m.now.trouble).toBeNull()
-
-    for (const [slug, said] of [['b', 'b was not created: The host says no.'], ['', 'that epic was not created: The host says no.']] as const) {
-      host({ 'POST /host/epics': REFUSED })
-      const before = m.state()
-      expect(await m.run((a) => a.onCreateEpic(slug, 'B'))).toBe(false)
-      expect(m.state()).toBe(before)
-      expect(m.now.trouble).toBe(said)
-    }
-    /* Made, and the list could not be read: the subject does not move to a row that is not there. */
-    host({ 'POST /host/epics': { epic: epic('c'), madeDirectory: false }, 'GET /host/epics?project=1': REFUSED })
-    expect(await m.run((a) => a.onCreateEpic('c', 'C'))).toBe(false)
-    expect(m.edits).toHaveLength(1)
-    await m.unmount()
-  })
-
-  test('deleted: the list is read again, and a project that was on it is on none', async () => {
-    const server = host({ 'DELETE /host/epics': { ok: true }, ...READ })
-    const m = await mount({ subjects: { 1: { epic: 'a', selection: [], parts: [] }, 2: { epic: 'a', selection: [], parts: [] } } })
-    await m.run((a) => a.onDeleteEpic('gone'))
-    expect(server.asked).toEqual([
-      { ask: 'DELETE /host/epics', body: { project: 1, slug: 'gone' } },
-      { ask: 'GET /host/epics?project=1', body: null },
-    ])
-    expect(m.now.held.epics).toHaveLength(2)
-    expect(m.now.page.subjects[1]!.epic).toBe('a')
-    await m.run((a) => a.onDeleteEpic('a'))
-    expect(m.now.page.subjects[1]!.epic).toBeNull()
-    expect(m.now.page.subjects[2]!.epic).toBe('a')
-    expect([m.now.trouble, m.edits]).toEqual([null, []])
-
-    host({ 'DELETE /host/epics': REFUSED })
-    const before = m.state()
-    await m.run((a) => a.onDeleteEpic('b'))
-    expect(m.state()).toBe(before)
-    expect(m.now.trouble).toBe('b was not deleted: The host says no.')
-    await m.unmount()
-  })
 
   test('a space edited: read again when it changed, gone to when it is new; a refusal is the answer and not the error line', async () => {
     const changed = { outcome: 'changed', why: '', path: ['a', 'x'] }
@@ -430,54 +353,12 @@ describe.if(inChild)('epics and spaces', () => {
     await m.unmount()
   })
 
-  test('a part edited: the row is the host’s; a picked part the person removed is unpicked; a refusal is said', async () => {
-    const row = epic('a', 'a', [part('p2')])
-    const server = host({ 'POST /host/parts': { result: { outcome: 'changed' }, epic: row } })
-    const m = await mount({ held: held(epic('a', 'a', [part('p1'), part('p2')]), epic('b')), subjects: { 1: { epic: 'a', selection: [], parts: ['p1', 'p2'] } } })
-    expect(await m.run((a) => a.onEditParts({ remove: { id: 'p1' } }))).toBe(true)
-    expect(server.asked).toEqual([{ ask: 'POST /host/parts', body: { project: 1, epic: 'a', remove: { id: 'p1' } } }])
-    expect(m.now.held.epics.map((one: any) => [one.slug, one.parts.map((p: any) => p.id)])).toEqual([['a', ['p2']], ['b', []]])
-    expect(m.edits).toEqual([{ project: 1, parts: ['p2'] }])
-    expect(m.now.trouble).toBeNull()
-
-    /* Not one that was picked, and not a removal: nothing is unpicked. */
-    await m.run((a) => a.onEditParts({ remove: { id: 'p9' } }))
-    await m.run((a) => a.onEditParts({ add: { name: 'P3' } }))
-    expect(m.edits).toHaveLength(1)
-
-    for (const [result, said] of [
-      [{ outcome: 'declined', why: 'No room.' }, 'The parts of a were not changed: No room.'],
-      [{ outcome: 'no-such-part' }, 'The parts of a were not changed: that part is no longer one of them.'],
-    ] as const) {
-      host({ 'POST /host/parts': { result, epic: epic('a', 'a', [part('p7')]) } })
-      expect(await m.run((a) => a.onEditParts({ remove: { id: 'p2' } }))).toBe(false)
-      expect(m.now.trouble).toBe(said)
-      /* The row it answered with is true either way; the pick stays. */
-      expect(m.now.held.epics[0].parts.map((p: any) => p.id)).toEqual(['p7'])
-      expect(m.edits).toHaveLength(1)
-    }
-    host({ 'POST /host/parts': REFUSED })
-    const before = m.state()
-    expect(await m.run((a) => a.onEditParts({ remove: { id: 'p2' } }))).toBe(false)
-    expect(m.state()).toBe(before)
-    expect(m.now.trouble).toBe('The parts of a were not changed: The host says no.')
-    await m.unmount()
-  })
-
-  test('with no project open, or no epic, nothing is asked', async () => {
+  test('with no project open, nothing is asked', async () => {
     const server = host({})
     const m = await mount({ projectId: null })
-    expect(await m.run((a) => a.onRetitleEpic('a', 'A'))).toBe(false)
-    expect(await m.run((a) => a.onCreateEpic('a', 'A'))).toBe(false)
-    await m.run((a) => a.onDeleteEpic('a'))
     expect(await m.run((a) => a.onEditSpaces({ create: { name: 'X' } } as any))).toEqual({ outcome: 'declined', why: 'No project is open.', path: null })
-    expect(await m.run((a) => a.onEditParts({ add: { name: 'P' } }))).toBe(false)
     await m.unmount()
-    const none = await mount()
-    expect(await none.run((a) => a.onEditParts({ add: { name: 'P' } }))).toBe(false)
     expect(server.asked).toEqual([])
-    expect(none.now.trouble).toBe('said before')
-    await none.unmount()
   })
 })
 
@@ -555,7 +436,7 @@ describe.if(inChild)('identity', () => {
     host({})
     const m = await mount({ subjects: { 1: { epic: 'a', selection: [], parts: [] } } })
     const names = Object.keys(m.now.actions).sort() as (keyof typeof m.now.actions)[]
-    expect(names).toEqual(['onAddProject', 'onConnections', 'onCreateEpic', 'onDelete', 'onDeleteEpic', 'onEditParts', 'onEditSpaces', 'onForgetProject', 'onLocated', 'onProject', 'onRename', 'onRetitleEpic', 'onShareProject'])
+    expect(names).toEqual(['onAddProject', 'onConnections', 'onDelete', 'onEditSpaces', 'onForgetProject', 'onLocated', 'onProject', 'onRename', 'onShareProject'])
     let was = { ...m.now.actions }
     /** Which actions are new since the last look. */
     const fresh = () => {
@@ -576,14 +457,15 @@ describe.if(inChild)('identity', () => {
     /* Parts picked: the epic is the same. */
     await m.change((one) => one.page.setSubjects({ 1: { epic: 'a', selection: [], parts: ['p'] } } as any))
     expect(fresh()).toEqual([])
+    /* Another epic: no action reads it. */
     await m.change((one) => one.page.setSubjects({ 1: { epic: 'b', selection: [], parts: ['p'] } } as any))
-    expect(fresh()).toEqual(['onDeleteEpic', 'onEditParts'])
+    expect(fresh()).toEqual([])
     await m.change((one) => one.page.setOpenIdNow(11))
     expect(fresh()).toEqual(['onConnections'])
     await m.change((one) => one.page.setCanvases((was) => [...was]))
     expect(fresh()).toEqual(['onProject'])
     await m.change((one) => one.page.setProjectId(2))
-    expect(fresh()).toEqual(['onCreateEpic', 'onDeleteEpic', 'onEditParts', 'onEditSpaces', 'onForgetProject', 'onProject', 'onRetitleEpic'])
+    expect(fresh()).toEqual(['onEditSpaces', 'onForgetProject', 'onProject'])
     await m.unmount()
   })
 })

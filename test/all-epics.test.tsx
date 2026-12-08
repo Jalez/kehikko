@@ -3,7 +3,6 @@ import { Database } from 'bun:sqlite'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { renderToStaticMarkup } from 'react-dom/server'
 import { scopeOf } from 'kehikot-module-protocol'
 
 import { createCanvas, editCanvas, listSubjects, open as openDb, readSubject, setSubject } from '../server/projects/canvases.ts'
@@ -13,10 +12,8 @@ import { addProject, type Project } from '../server/projects/projects.ts'
 import { call, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/page/open.ts'
 import { Wakes } from '../server/page/wake.ts'
-import { Epics } from '../src/canvas/Epics.tsx'
-import { TooltipProvider } from '../src/components/ui/tooltip.tsx'
 import { toWireContext } from '../src/host/context.ts'
-import { ALL_EPICS, ONE_EPIC_AT_A_TIME, coveredForScope } from '../src/shared/scope.ts'
+import { ONE_EPIC_AT_A_TIME, coveredForScope } from '../src/shared/scope.ts'
 import { NOTHING, edited, scopeAfter, subjectsSchema } from '../src/shared/subject.ts'
 
 /**
@@ -172,37 +169,6 @@ describe('a module that works on one epic at a time is covered', () => {
 
   test('the sentence', () => {
     expect(ONE_EPIC_AT_A_TIME).toBe('This module works in one space at a time. Pick a space to use it.')
-  })
-})
-
-describe('the epic picker, closed', () => {
-  const held = {
-    holds: true,
-    epics: [{ slug: 'one', title: 'One' }],
-  } as never
-
-  test('says "All epics" while it is chosen, and the epic otherwise', () => {
-    const draw = (allEpics: boolean, epic: string | null) =>
-      renderToStaticMarkup(
-        <TooltipProvider>
-          <Epics
-            epic={epic}
-            allEpics={allEpics}
-            onPickAll={() => {}}
-            held={held}
-            hasProject
-            onPick={() => {}}
-            onRetitle={async () => true}
-            onCreate={async () => true}
-            onDelete={() => {}}
-          />
-        </TooltipProvider>,
-      )
-    expect(draw(true, null)).toContain(ALL_EPICS)
-    expect(draw(false, 'one')).not.toContain(ALL_EPICS)
-    expect(draw(false, 'one')).toContain('One')
-    /* A menu a keyboard can open, as before. */
-    expect(draw(true, null)).toContain('aria-haspopup="menu"')
   })
 })
 

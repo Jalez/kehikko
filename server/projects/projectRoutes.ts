@@ -4,7 +4,7 @@ import { baseBranchOf, setBaseBranch } from '../git/baseBranch.ts'
 import { setSubject } from './canvases.ts'
 import { browse, rootsFor } from './folders.ts'
 import { keep, syncProject } from './kehikot.ts'
-import { addProject, followedSaid, forgetProject, isProjectAnswer, listProjects, locateProject, projectAt, projectById, shareKehikot } from './projects.ts'
+import { addProject, followedSaid, forgetProject, isProjectAnswer, listProjects, projectNamedAnswer, locateProject, projectAt, projectById, shareKehikot } from './projects.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 
 /**
@@ -14,6 +14,7 @@ import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
  *  - `POST /host/projects/followed` — the page told the person a project was followed. The page's alone.
  *  - `POST /host/projects/locate` — "Locate…" for a project whose folder is gone. The page's alone.
  *  - `GET  /host/is-project` — whether one folder is a project here, for a module's server.
+ *  - `GET  /host/project-named` — one project by its id, folder or exact name, for a module's server.
  *  - `GET | POST /host/base-branch` — one project's base branch. The POST is the page's alone.
  *  - `PATCH /host/subject` — what one project is about.
  *  - `GET  /host/folders` — the folders under one folder, to pick a project from.
@@ -22,6 +23,7 @@ export const PROJECT_ROUTES = {
   projects: { method: 'GET', path: '/host/projects' },
   followed: { method: 'POST', path: '/host/projects/followed', pageOnly: true },
   isProject: { method: 'GET', path: '/host/is-project' },
+  projectNamed: { method: 'GET', path: '/host/project-named' },
   baseBranch: { method: 'GET', path: '/host/base-branch' },
   setBaseBranch: { method: 'POST', path: '/host/base-branch', pageOnly: true },
   share: { method: 'PATCH', path: '/host/projects' },
@@ -82,6 +84,13 @@ export function projectDesk(deps: ProjectRouteDeps): Desk {
       const asked = url.searchParams.get('path')
       return json(isProjectAnswer(db, asked))
     },
+
+    /*
+     * One project by its id, its folder or its exact name (protocol 2.134.0), for a module's door that takes a
+     * project the way this host's own door does. Strict, and one project at most, never the list
+     * (`projectNamedAnswer`). Answered like `/host/is-project`: to this host's page and programs on this machine.
+     */
+    projectNamed: (_request, url) => json(projectNamedAnswer(db, url.searchParams.get('named'))),
 
     /*
      * One project's base branch (`baseBranch.ts`): what its settings name,

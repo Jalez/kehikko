@@ -9,7 +9,7 @@ import type { StepAsked, StepPageRead } from '../src/host/stepRecord.ts'
  * contributed sections framed on their module's origin, folded over the canvas, and opened from the Map and a jump.
  */
 const inChild = process.env.STEP_PAGE_DOM === '1'
-const DOM_TESTS = 6
+const DOM_TESTS = 5
 
 const PAGE: StepPageRead = {
   step: { module: 'kehikot.plans', epic: 'auth', id: 'docs', title: 'Write the docs', n: 3 },
@@ -47,7 +47,6 @@ if (!inChild) {
     const { createRoot } = await import('react-dom/client')
     const act = React.act
     const { StepPage, StepDock } = await import('../src/canvas/StepPage.tsx')
-    const { SpacesMap } = await import('../src/canvas/SpacesMap.tsx')
     const { announceStepShown } = await import('../src/host/stepRecord.ts')
 
     const settle = async () => {
@@ -151,34 +150,6 @@ if (!inChild) {
       await settle()
       expect(count('[data-step-dock]')).toBe(0)
       done()
-    })
-
-    test('the Map: a step’s node, even one not started, opens its page in the side panel', async () => {
-      reads.length = 0
-      mount(
-        <SpacesMap
-          project={{ id: 1, name: 'Thesis' }}
-          only={[['auth']]}
-          onClose={() => {}}
-          read={async () => ({
-            project: 1,
-            on: true,
-            links: { ok: true },
-            unfolded: ['auth'],
-            nodes: [{ key: 'auth', path: ['auth'], name: 'Auth', state: 'ready', why: '', children: [{ key: 'auth/~kehikot.plans~docs', path: ['auth', '~kehikot.plans~docs'], name: 'Write the docs', state: 'ready', why: 'Not started.', ghost: true, step: { module: 'kehikot.plans', id: 'docs' }, children: [] }] }],
-            edges: [],
-          })}
-          panel={{ entries: [], registry, theme: 'light', context, canvas: null, kehikkoName: () => null, went: () => {}, openPlace: () => {}, views: new Map() }}
-          stepRead={read}
-        />,
-      )
-      await settle()
-      await click($('[data-map-node="auth/~kehikot.plans~docs"]'))
-      await settle()
-      expect(count('[data-map-step-panel] [data-step-page]')).toBe(1)
-      expect(count('[data-map-step-panel] [data-step-folded]')).toBe(0)
-      expect(count('[data-map-panel]')).toBe(0)
-      expect(reads.at(-1)).toEqual({ epic: 'auth', module: 'kehikot.plans', id: 'docs' })
     })
   })
 }

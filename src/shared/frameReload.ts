@@ -43,14 +43,19 @@ export function reasonIn(value: unknown): string | null {
 /** Who a reload is signed as: the module the conversation runs in and its place, or "an agent". */
 export const byOf = (module: string | null, place: string | null): string => (module === null ? 'an agent' : place ? `${module} (${place})` : module)
 
-/** A mark on a container an agent reloaded: who, and why. */
+/**
+ * A mark on a container an agent reloaded, or whose module an agent restarted (`did`, with the
+ * record's `id`, which the person's press on the mark is told back with): who, and why.
+ */
 export interface ReloadMark {
   by: string
   reason: string
+  did?: 'restarted'
+  id?: number
 }
 
 /** What the mark says, as its tooltip and to a screen reader. The reason is an agent's text, so it is quoted. */
-export const markSaid = (mark: ReloadMark): string => `reloaded by ${mark.by}: “${mark.reason}”`
+export const markSaid = (mark: ReloadMark): string => `${mark.did ?? 'reloaded'} by ${mark.by}: “${mark.reason}”`
 
 /* ------------------------------------------------------------------ *
  * The person's rule
@@ -59,7 +64,7 @@ export const markSaid = (mark: ReloadMark): string => `reloaded by ${mark.by}: �
 /** What the person lets agents do with a module, on this computer. */
 export type AgentRule = 'never' | 'ask' | 'yes'
 
-/** Reloading its page is allowed unless the person says never; restarting it would ask (nothing restarts one for an agent yet). */
+/** Reloading its page is allowed unless the person says never; restarting it asks the person (`agentRestart.ts`). */
 export const RULE_DEFAULTS: { readonly reload: AgentRule; readonly restart: AgentRule } = { reload: 'yes', restart: 'ask' }
 
 /** The setting's words. */
@@ -160,7 +165,8 @@ export function moduleRefusal(facts: ReloadFacts): string | null {
   return null
 }
 
-const listed = (names: readonly string[]): string => {
+/** Up to four names, and how many more. */
+export const listed = (names: readonly string[]): string => {
   const each = [...new Set(names)]
   return each.length > 4 ? `${each.slice(0, 4).join(', ')} and ${each.length - 4} more` : each.join(', ')
 }

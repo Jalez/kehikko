@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CONTENT_HOST, CONTENT_STEP_STATUS, LIMITS, moduleFile, splitAnswers, stepsStatusResult, type SessionFacts, type StatusStep } from 'kehikot-module-protocol'
@@ -8,7 +8,7 @@ import { writePlan } from 'kehikot-module-protocol/serve'
 import { expectStepsStatusConformance } from 'kehikot-module-protocol/testing'
 
 import { AgentStarts } from '../server/agents/agentStarts.ts'
-import { FACTS_AT_ONCE, FACTS_KEEP_MS, FACTS_MS, NEWS_EVERY_MS, STATUS_RUNS, StepNews, StepStatus, askFacts, type FactsSaid } from '../server/agents/stepStatus.ts'
+import { FACTS_AT_ONCE, FACTS_KEEP_MS, FACTS_MS, NEWS_EVERY_MS, STATUS_RUNS, StepNews, StepStatus, askFacts, hasStepRuns, type FactsSaid } from '../server/agents/stepStatus.ts'
 import { answerCall } from '../server/answers/answers.ts'
 import { turnWords, YOURS_MOST } from '../server/mcp/turnWords.ts'
 import { open } from '../server/projects/canvases.ts'
@@ -517,6 +517,21 @@ function walk(dir: string): string {
   go(dir)
   return out.join('\n')
 }
+
+describe('an agent’s activity is news for whose turn a step is only where a conversation was started for a step (#548)', () => {
+  test('no start for a step, or only failed ones: no news; one that did not fail: news', () => {
+    expect(hasStepRuns(db, project)).toBe(false)
+    started('a', { outcome: 'failed' })
+    expect(hasStepRuns(db, project)).toBe(false)
+    started('b')
+    expect(hasStepRuns(db, project)).toBe(true)
+  })
+
+  test('the Inbox’s change tells step-status only then, as the server wires it', () => {
+    const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
+    expect(source).toContain('if (root && hasStepRuns(db, project)) stepNews.moved(root, null)')
+  })
+})
 
 /* `SessionFacts` is what a module says; kept here so a change to its shape shows in this file. */
 export type _Facts = SessionFacts
