@@ -105,10 +105,10 @@ describe('tracker.get { epic, parts: true }', () => {
     expect(trackerReadingResult.parse(both.data).rows.map((r) => r.ref).sort()).toEqual(['gh#1', 'gh#2'])
   })
 
-  test('parts without an epic is refused, as the protocol says', () => {
+  test('parts is no longer read, so it is no longer refused without an epic', () => {
     const trackers = new Trackers({ run: remotes, adapters: { github: fake([]) }, now: () => NOW })
-    const refused = answer('kehikot.kanban', 'tracker.get', { refs: ['gh#1'], parts: true }, { knownModule: () => true, root: folder, trackers })
-    expect(refused.ok).toBe(false)
+    const asked = answer('kehikot.kanban', 'tracker.get', { refs: ['gh#1'], parts: true }, { knownModule: () => true, root: folder, trackers })
+    expect(asked.ok).toBe(true)
   })
 })
 
@@ -325,7 +325,10 @@ describe('a module’s server asks the host: /host/server-ask', () => {
     const parsed = serverAskResult.parse(said.body)
     if (!parsed.ok) throw new Error(parsed.error)
     expect(trackerReadingResult.parse(parsed.data).rows.map((r) => r.ref).sort()).toEqual(['gh#1', 'gh#2'])
-    const bad = serverAskResult.parse((await ask(route, question({ params: { refs: ['gh#1'], parts: true } }))).body)
+    /* Protocol 2.137.0: parts is no longer read, so refs with parts is answered like refs; a scope naming nothing is refused. */
+    const loose = serverAskResult.parse((await ask(route, question({ params: { refs: ['gh#1'], parts: true } }))).body)
+    expect(loose.ok).toBe(true)
+    const bad = serverAskResult.parse((await ask(route, question({ params: { parts: true } }))).body)
     expect(bad.ok).toBe(false)
   })
 })
