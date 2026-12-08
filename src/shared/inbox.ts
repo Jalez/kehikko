@@ -3,7 +3,6 @@ import {
   activityQuestionSchema,
   declaredEvent,
   reportedSession,
-  worstActivity,
   type ActivityItem,
   type ActivityState,
   type InboxEvent,
