@@ -6,8 +6,9 @@ import { join } from 'node:path'
 import { HOST_CALLER, SERVICE_CALLER_HEADER, SERVICE_PASS_HEADER, type ServiceProvider, type TrackerRow } from 'kehikot-module-protocol'
 import { mintServerPass } from 'kehikot-module-protocol/serve'
 
-import { Adoption, kehikkoOf, type AdoptionDeps } from '../server/agents/adoption.ts'
-import { AGENT_PROMPT_MOST } from '../server/agents/agentSession.ts'
+import { Adoption, type AdoptionDeps } from '../server/agents/adoption.ts'
+import { adoptAt, unadoptedText } from '../server/mcp/tools/adoptItem.ts'
+import type { Door } from '../server/mcp/door.ts'
 import { adoptRoutes, ADOPT_ROUTES } from '../server/agents/adoptRoutes.ts'
 import { open } from '../server/projects/canvases.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
@@ -17,15 +18,16 @@ import { TOOL_NAMES } from '../server/mcp/mcp.ts'
 import { addProject } from '../server/projects/projects.ts'
 import { TrackerNotices, writeNotices } from '../server/inbox/trackerNotices.ts'
 import { epicsByRef } from '../server/trackers/reading.ts'
-import { adoptPrompt, adoptedSaid, conversationRows, dialogPlan, suggestEpic, taskAgentFor, toBring } from '../src/shared/adoption.ts'
+import { ADOPT_BY_SKILL, adoptedSaid, suggestEpic, taskAgentFor, toBring } from '../src/shared/adoption.ts'
 import type { Entry } from '../src/shared/inbox.ts'
 import { answerInbox, readOf, type InboxDoor } from '../src/host/inboxDoor.ts'
 import { DEFAULT_NOTICES, TRACKER_NOTICES_MODULE, noticeItem, type Seen } from '../src/shared/trackerNotices.ts'
 
 /**
- * Adopting a tracker item no epic names (protocol 2.88.0): the suggestion, the one writer of an
+ * Adopting a tracker item no space names (protocol 2.88.0): the suggestion, the one writer of an
  * epic's adopted refs, the automatic bring of a confident conversation, Undo, "Don't track this", the
- * dialog's plan, and that only the person's fresh press in a page adopts. Scratch folders and
+ * list an agent with the `/kehikko-adopt` skill reads and the door's `adopt_item` it places each with, and
+ * that the host starts nothing to adopt. Scratch folders and
  * databases; fake agent modules — nothing reaches a forge or a real module.
  */
 
@@ -192,19 +194,12 @@ describe('adopting, bringing along, Undo and untrack', () => {
   })
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-  /*
-   * Each `make` is a host with no adoption on record: a run kept by the last one would be answered as it
-   * stands, never started again (`test/adopt-runs.test.ts` holds that, and a restart).
-   */
-  const make = (f: ReturnType<typeof fakes>, more: Partial<AdoptionDeps> = {}) => {
-    if (db.query("select name from sqlite_master where name = 'adopt_runs'").get()) db.exec('delete from adopt_runs')
-    return made(f, more)
-  }
-  const made = (f: ReturnType<typeof fakes>, more: Partial<AdoptionDeps> = {}) =>
+  const make = (f: ReturnType<typeof fakes>, more: Partial<AdoptionDeps> = {}) =>
     new Adoption({
       db,
       notices,
       entry: (p, module, item) => inbox.entry(p, module, item),
+      open: (p) => inbox.open(p),
       pathOf: () => root,
       epics: () => [{ epic: 'auth', title: 'Auth', parts: [{ id: 'login', name: 'Login' }], refs: epicsByRef(root).has('!4721') ? ['!4721'] : [] }],
       rows: () => [],
@@ -221,7 +216,7 @@ describe('adopting, bringing along, Undo and untrack', () => {
       ...more,
     })
 
-  test('an item the host did not write is not adopted, started on, untracked or undone, by its record alone or over a route', async () => {
+  test('an item the host did not write is not adopted, untracked or undone, by its record alone or over a route', async () => {
     const f = fakes([], { agent: true })
     const adoption = make(f)
     await adoption.adopt(project, TRACKER_NOTICES_MODULE, id, 'auth', [], null)
@@ -235,19 +230,17 @@ describe('adopting, bringing along, Undo and untrack', () => {
       /* As an older host stored it; another module's with the same id; and no entry for one that has none. */
       db.query("update inbox_items set origin = 'activity' where module = ? and id = ?").run(TRACKER_NOTICES_MODULE, id)
       inbox.report(project, 'kehikot.m', 'M', [{ id, state: 'attention', label: 'x' }])
-      expect((await adoption.adoption(project, module, id, null)).outcome).toBe('no-such-item')
+      expect((await adoption.adoption(project, module, id)).outcome).toBe('no-such-item')
       expect((await adoption.adopt(project, module, id, 'auth', [], null)).outcome).toBe('no-such-item')
-      expect((await adoption.startTask(project, module, id, 'k1')).phase).toBe('failed')
       expect(adoption.untrack(project, module, id).outcome).toBe('declined')
       expect((await adoption.undo(project, module, id)).outcome).toBe('declined')
       expect((await post('/host/inbox/adopt', { module, kehikko: null })).outcome).toBe('no-such-item')
       expect((await post('/host/inbox/untrack', { module })).outcome).toBe('declined')
       expect((await post('/host/inbox/undo', { module })).outcome).toBe('declined')
-      expect((await post('/host/inbox/task', { module })).phase).toBe('failed')
     }
     expect(edits.length).toBe(did)
     expect(notices.untracked(project)).toEqual([])
-    expect(f.calls.filter((one) => one.path === '/api/tasks')).toEqual([])
+    expect(adoption.unadopted(project)).toEqual([])
     /* The host writes it again: its own, in this project. */
     notices.restateOne(project)
     expect((await adoption.undo(project, TRACKER_NOTICES_MODULE, id)).outcome).toBe('done')
@@ -273,7 +266,7 @@ describe('adopting, bringing along, Undo and untrack', () => {
 
   test('adopting into a space deeper than a part: the ref goes where refs are kept, the conversation under the space itself', async () => {
     const f = fakes([{ session: 's1', title: 'Fix login', match: 'created', reason: 'created !4721', lastActive: 5 }])
-    const got = await make(f).adopt(project, TRACKER_NOTICES_MODULE, id, 'auth', [], 'k1', null, [], ['auth', 'login', 'errors'])
+    const got = await make(f).adopt(project, TRACKER_NOTICES_MODULE, id, 'auth', [], 'k1', [], ['auth', 'login', 'errors'])
     expect(got.outcome).toBe('adopted')
     /* Refs are kept at the top two levels: the depth-2 space that holds the chosen one. */
     expect(edits).toEqual(['+auth:!4721:login'])
@@ -330,213 +323,85 @@ describe('adopting, bringing along, Undo and untrack', () => {
     writeNotices(db, { ...DEFAULT_NOTICES, outside: false })
   })
 
-  test('the agent is started in one call: a new session with a short prompt naming the item and the tools, no finder asked', async () => {
-    const f = fakes([{ session: 's1', title: 'Fix login', match: 'created', reason: 'created !4721', lastActive: 5 }], { agent: true })
-    const got = await make(f).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')
-    expect(got).toEqual({ module: 'kehikot.agent', name: 'Agent', phase: 'started', view: '/app?session=task-1', why: '', where: null, session: 'task-1' })
-    expect(f.calls.map((one) => one.path)).toEqual(['/api/tasks'])
-    const start = f.calls[0]!
-    expect(start.headers[SERVICE_CALLER_HEADER]).toBe(HOST_CALLER)
-    expect(start.headers[SERVICE_PASS_HEADER]).toMatch(/^[A-Za-z0-9_-]{32,64}$/)
-    expect(start.body).toMatchObject({ project: root, place: { epic: null, parts: [], kehikko: 'k1' }, title: 'Place !4721 in a space' })
-    const prompt: string = start.body.brief
-    for (const line of ['!4721', 'Fix login', 'https://gitlab.example.org/group/app/-/merge_requests/4721', 'gitlab.example.org/group/app', 'propose_adoption', 'read_inbox', 'read_tracker', 'my_place', `project: "${root}"`]) {
-      expect(prompt).toContain(line)
-    }
-    expect(prompt.length).toBeLessThan(2000)
-    expect(prompt.length).toBeLessThanOrEqual(AGENT_PROMPT_MOST)
-    /* The agent the person chose, by its module. */
-    expect((await make(f).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1', 'kehikot.agent')).phase).toBe('started')
-    /* No agent module on the kehikko and none installed that can, or no kehikko at all, and none chosen: said, with nothing called. */
-    expect(await make(fakes([], { agent: false }), { agentsOn: () => ({ agents: [], primary: null }) }).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')).toMatchObject({ phase: 'failed', why: expect.stringContaining('No agent module') })
-    expect((await make(f).startTask(project, TRACKER_NOTICES_MODULE, id, null)).phase).toBe('failed')
-    /* One chosen that cannot take a session: said, naming it. */
-    expect(await make(fakes([], { agent: false })).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1', 'kehikot.agent')).toMatchObject({ phase: 'failed', why: expect.stringContaining('cannot start a session') })
-  })
-
-  test('it is filed where the person stands on the kehikko, so its container lists it; never at no kehikko', async () => {
-    const f = fakes([], { agent: true })
-    const named = (key: string | null) => ({ id: 3, key: key ?? 'own', name: 'Wide' })
-    const got = await make(f, { kehikkoAt: (_p, key) => named(key) }).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1', null, { epic: 'auth', parts: ['login'], space: ['auth', 'login'] })
-    expect(got).toMatchObject({ phase: 'started', where: 'Wide' })
-    expect(f.calls[0]!.body.place).toEqual({ epic: 'auth', parts: ['login'], kehikko: 'k1', space: ['auth', 'login'] })
-    /* In a project the person is not in: that project's own kehikko. */
-    const other = fakes([], { agent: true })
-    await make(other, { kehikkoAt: (_p, key) => named(key) }).startTask(project, TRACKER_NOTICES_MODULE, id, null)
-    expect(other.calls[0]!.body.place).toEqual({ epic: null, parts: [], kehikko: 'own' })
-    const brought = fakes([{ session: 's1', title: 'Fix login', match: 'created', reason: 'created !4721', lastActive: 5 }])
-    await make(brought, { kehikkoAt: (_p, key) => named(key) }).adopt(project, TRACKER_NOTICES_MODULE, id, 'auth', [], null)
-    expect(brought.calls.find((one) => one.path === '/api/bring')!.body.to).toMatchObject({ epic: 'auth', kehikko: 'own' })
-  })
-
-  test('an item of ANOTHER project: started in that project, at its own first kehikko and no space, never at the open one\'s', async () => {
-    const canvases = [
-      { id: 1, key: 'open1', name: 'Open', project: 9 },
-      { id: 2, key: 'theirs1', name: 'First', project },
-      { id: 3, key: 'theirs2', name: 'Second', project },
-    ]
-    expect(kehikkoOf(canvases, project, null)).toEqual({ id: 2, key: 'theirs1', name: 'First' })
-    expect(kehikkoOf(canvases, project, 'theirs2')).toEqual({ id: 3, key: 'theirs2', name: 'Second' })
-    /* The open project's kehikko is not one of this project's. */
-    expect(kehikkoOf(canvases, project, 'open1')).toBeNull()
-    expect(kehikkoOf(canvases, 8, null)).toBeNull()
-    const f = fakes([], { agent: true })
-    const got = await make(f, { pathOf: (p) => (p === project ? root : '/the/open/project'), kehikkoAt: (p, key) => kehikkoOf(canvases, p, key) }).startTask(project, TRACKER_NOTICES_MODULE, id, null)
-    expect(got).toMatchObject({ phase: 'started', where: 'First' })
-    expect(f.calls[0]!.body).toMatchObject({ project: root, place: { epic: null, parts: [], kehikko: 'theirs1' } })
-  })
-
-  test('a proposal is told to every page though no item changed, and is the item\'s line until the person decides', async () => {
-    const f = fakes([], { agent: true })
-    const news: number[] = []
-    const changed: number[] = []
-    const adoption = make(f, { news: (p) => news.push(p), changed: (p) => changed.push(p) })
-    await adoption.startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')
-    expect(adoption.afters(project)).toEqual([{ module: TRACKER_NOTICES_MODULE, id, said: 'Agent is working out which space it belongs in.', undo: false }])
-    news.length = 0
-    /* From the conversation the adoption started (`task-1`), as its place token says: no other is taken. */
-    adoption.propose(project, id, { epic: 'auth', parts: ['login'], conversations: [], why: 'Same repository.' }, { module: 'kehikot.agent', conversation: 'task-1' })
-    expect(news).toEqual([project])
-    expect(adoption.afters(project)[0]!.said).toBe('Agent proposes Auth › login. Press Adopt to confirm it or choose another.')
-    /* Opened again: the same task and the proposal, nothing started twice. */
-    const again = await adoption.startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')
-    expect(again.phase).toBe('started')
-    expect(f.calls.filter((one) => one.path === '/api/tasks')).toHaveLength(1)
-    expect((await adoption.adoption(project, TRACKER_NOTICES_MODULE, id, 'k1')).task).toMatchObject({ module: 'kehikot.agent', phase: 'started' })
-    await adoption.adopt(project, TRACKER_NOTICES_MODULE, id, 'auth', [], 'k1')
-    expect(adoption.afters(project)).toEqual([{ module: TRACKER_NOTICES_MODULE, id, said: 'Added to Auth', undo: true }])
-    expect((await adoption.adoption(project, TRACKER_NOTICES_MODULE, id, 'k1')).task).toBeNull()
-  })
-
-  test('an agent not running, or on no container of the kehikko, can still do it: brought up for it', async () => {
-    const asleep = { resting: () => [{ module: 'kehikot.rest', name: 'Rest' }] }
-    const none = fakes([], { agent: false })
-    const on = await make(none, { ...asleep, agentsOn: () => ({ agents: ['kehikot.rest'], primary: null }) }).adoption(project, TRACKER_NOTICES_MODULE, id, 'k1')
-    expect(on.agent).toEqual({ module: 'kehikot.rest', name: 'Rest' })
-    expect(on.agentsToUpdate).toBeUndefined()
-    expect(on.placed).toBeUndefined()
-    /* None on the kehikko: the installed one, which cannot be its primary; two are asked between. */
-    const off = await make(none, { ...asleep, agentsOn: () => ({ agents: [], primary: null }) }).adoption(project, TRACKER_NOTICES_MODULE, id, 'k1')
-    expect(off.agent).toEqual({ module: 'kehikot.rest', name: 'Rest' })
-    expect(off.placed).toBe(false)
-    const two = await make(fakes([], { agent: true }), { ...asleep, agentsOn: () => ({ agents: [], primary: null }) }).adoption(project, TRACKER_NOTICES_MODULE, id, 'k1')
-    expect(two.agent).toBeNull()
-    expect(two.taskAgents!.map((one) => one.module)).toEqual(['kehikot.rest', 'kehikot.agent'])
-    /* Brought up, then asked; one that cannot be is said, and nothing is asked. */
-    const woken: string[] = []
-    const f = fakes([], { agent: true })
-    expect((await make(f, { wake: async (module) => (woken.push(module), { ok: true }) }).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')).phase).toBe('started')
-    expect(woken).toEqual(['kehikot.agent'])
-    const stopped = fakes([], { agent: true })
-    const said = await make(stopped, { wake: async () => ({ ok: false, why: 'Agent is stopped.' }) }).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')
-    expect(said).toMatchObject({ phase: 'failed', why: 'Agent is stopped.' })
-    expect(stopped.calls).toEqual([])
-  })
-
-  test('the prompt stays short for a long title and path', () => {
-    const prompt = adoptPrompt({ project: `/x/${'p'.repeat(200)}`, kehikko: 'k1', item: { ref: '!1', title: 't'.repeat(200), url: `https://e.org/${'u'.repeat(300)}`, repo: 'g/a', host: 'e.org' } })
-    expect(prompt.length).toBeLessThan(2000)
-  })
-
-  test('propose fills the dialog and adopts nothing; the task\'s conversation is filed with the adoption', async () => {
-    const f = fakes([{ session: 's1', title: 'Fix login', match: 'mentioned', reason: 'mentioned !4721', lastActive: 5 }], { agent: true })
+  test('the list: every item the host wrote that no space holds, with the suggestion; an adopted one leaves it', async () => {
+    const f = fakes([])
     const adoption = make(f)
-    adoption.propose(project, id, { epic: 'auth', parts: [], conversations: ['s1'], why: 'Same repository.' })
-    expect(edits).toEqual([])
-    const read = await adoption.adoption(project, TRACKER_NOTICES_MODULE, id, 'k1')
-    expect(read.proposal).toEqual({ epic: 'auth', parts: [], conversations: ['s1'], why: 'Same repository.' })
-    expect(read.agent).toEqual({ module: 'kehikot.agent', name: 'Agent' })
-    /* Opening the dialog asks no finder: the agent found the conversations itself. */
-    expect(read.conversations).toEqual([])
-    expect(f.calls.filter((one) => one.path === '/api/find')).toEqual([])
-    /* The person's one press: the proposal's conversation, confirmed, comes along though weak, and so does the task's. */
-    const got = await adoption.adopt(project, TRACKER_NOTICES_MODULE, id, 'auth', [], null, { module: 'kehikot.agent', session: 'task-1' }, ['s1'])
-    expect(got.brought.map((one) => one.session)).toEqual(['s1'])
-    expect(f.calls.filter((one) => one.path === '/api/bring').map((one) => one.body.session)).toEqual(['s1', 'task-1'])
-    expect(adoption.proposalOf(project, id)).toBeNull()
+    const listed = adoption.unadopted(project)
+    expect(listed).toEqual([
+      { id, ref: '!4721', title: 'Fix login', url: 'https://gitlab.example.org/group/app/-/merge_requests/4721', repo: 'group/app', host: 'gitlab.example.org', branch: 'feat/login', suggested: null },
+    ])
+    const text = unadoptedText({ name: 'P', path: root }, listed)
+    expect(text).toContain('1 tracker item of P')
+    expect(text).toContain('- !4721 in gitlab.example.org/group/app: “Fix login”')
+    expect(text).toContain('adopt_item { ref, space')
+    await adoption.adopt(project, TRACKER_NOTICES_MODULE, id, 'auth', [], null)
+    expect(adoption.unadopted(project)).toEqual([])
+    expect(unadoptedText({ name: 'P', path: root }, [])).toContain('No tracker item of P')
   })
 
-  /*
-   * The failures a person met, one after another: the dialog waited on a finder scan across every
-   * agent module, then on a background start it polled, and then every POST under /host/inbox
-   * answered a bare 500 ("Body already used", `inbox-shared-prefix.test.ts`). The adopt path now asks
-   * no finder and makes one call to the agent, answered in words.
-   */
-  describe('the adopt path: one call to the agent, no finder, every failure in words', () => {
-    test('POST /host/inbox/task starts the agent and answers with its session; no finder is asked though five hang', async () => {
-      const f = fakes([{ session: 's1', title: 'x', match: 'created', reason: 'r', lastActive: 1 }], { agent: true, finders: 5, findMs: Infinity })
-      const adoption = make(f)
-      const handle = adoptRoutes({ adoption, untracked: () => [], hasProject: () => true })
-      const read = await handle(
-        new Request(`http://127.0.0.1/host/inbox/adoption?project=${project}&module=${TRACKER_NOTICES_MODULE}&id=${encodeURIComponent(id)}&kehikko=k1`),
-        new URL(`http://127.0.0.1/host/inbox/adoption?project=${project}&module=${TRACKER_NOTICES_MODULE}&id=${encodeURIComponent(id)}&kehikko=k1`),
-      )
-      expect(((await read!.json()) as { adoption: { agent: unknown } }).adoption.agent).toEqual({ module: 'kehikot.agent', name: 'Agent' })
-      const t0 = performance.now()
-      const answer = await handle(
-        new Request('http://127.0.0.1/host/inbox/task', { method: 'POST', body: JSON.stringify({ project, module: TRACKER_NOTICES_MODULE, id, kehikko: 'k1', agent: 'kehikot.agent' }) }),
-        new URL('http://127.0.0.1/host/inbox/task'),
-      )
-      expect(performance.now() - t0).toBeLessThan(500)
-      expect(await answer!.json()).toEqual({ ok: true, result: { module: 'kehikot.agent', name: 'Agent', phase: 'started', view: '/app?session=task-1', why: '', where: null, session: 'task-1' } })
-      expect(f.calls.map((one) => one.path)).toEqual(['/api/tasks'])
-    }, 3000)
+  /** The door's adoption, as the server wires it, over this test's record. */
+  const doorOf = (adoption: Adoption): Door =>
+    ({
+      db,
+      adoption: {
+        unadopted: (p: number) => adoption.unadopted(p),
+        idOf: (p: number, ref: string) => notices.idOfRef(p, ref),
+        adopt: (p: number, item: string, epic: string, parts: readonly string[], kehikko: string | null, also: readonly string[], space: readonly string[] | null) =>
+          adoption.adopt(p, TRACKER_NOTICES_MODULE, item, epic, parts, kehikko, also, space),
+        untrack: (p: number, item: string) => adoption.untrack(p, TRACKER_NOTICES_MODULE, item),
+      },
+    }) as unknown as Door
+  const canvasOf = () => ({ id: 1, key: 'k1', name: 'K', project }) as never
 
-    test('an agent that refuses, answers wrongly or does not answer is said in words, naming it', async () => {
-      const said = async (start: 'hang' | { status: number; body: unknown }) =>
-        await make(fakes([], { agent: true, start })).startTask(project, TRACKER_NOTICES_MODULE, id, 'k1')
-      expect((await said({ status: 200, body: { outcome: 'declined', session: null, why: 'its program is not signed in.' } })).why).toBe('Agent didn’t start a session: its program is not signed in.')
-      expect((await said({ status: 403, body: { ok: false, error: 'the host did not vouch for that call' } })).why).toBe('Agent didn’t start a session: the host did not vouch for that call.')
-      expect((await said({ status: 500, body: 'oops' })).why).toBe('Agent didn’t start a session: it answered HTTP 500.')
-      expect((await said({ status: 200, body: { nonsense: true } })).why).toBe('Agent didn’t start a session: it answered in a shape Kehikot does not read.')
-    })
+  test('adopt_item files the item in a space by its path, says so, and the person undoes it from its line', async () => {
+    const f = fakes([])
+    const adoption = make(f)
+    const got = await adoptAt(doorOf(adoption), canvasOf(), { ref: '!4721', space: ['auth', 'login'] })
+    expect(got.failed).toBe(false)
+    expect(got.text).toContain('!4721 is in Auth › Login now')
+    expect(got.text).toContain('undo it on its line in the Inbox')
+    expect(edits).toEqual(['+auth:!4721:login'])
+    expect(adoption.afters(project)).toEqual([{ module: TRACKER_NOTICES_MODULE, id, said: 'Added to Auth › Login', undo: true }])
+    expect((await adoption.undo(project, TRACKER_NOTICES_MODULE, id)).outcome).toBe('done')
+    expect(epicsByRef(root).has('!4721')).toBe(false)
+  })
 
-    test('an agent that does not answer is given up on within the start limit, in words', async () => {
-      const { startAgentSession } = await import('../server/agents/agentSession.ts')
-      const f = fakes([], { agent: true, start: 'hang' })
-      const got = await startAgentSession({ providers: f.providers, originOf: async () => 'http://127.0.0.1:9999', fetch: f.fetch }, { module: 'kehikot.agent', root, prompt: 'p', title: 't', ms: 100 })
-      expect(got).toEqual({ ok: false, why: 'Agent didn’t start a session: it did not answer within 0 s.' })
-    })
+  test('adopt_item refuses, in words and writing nothing: no ref, an item not waiting, a space not there, no space, both', async () => {
+    const f = fakes([])
+    const door = doorOf(make(f))
+    const refused = async (args: Record<string, unknown>, says: string) => {
+      const got = await adoptAt(door, canvasOf(), args)
+      expect(got.failed).toBe(true)
+      expect(got.text).toContain(says)
+    }
+    await refused({}, 'needs ref')
+    await refused({ ref: '!1', space: ['auth'] }, 'not waiting to be adopted')
+    await refused({ ref: '!4721', space: ['nowhere'] }, 'has no space nowhere')
+    await refused({ ref: '!4721' }, 'needs space')
+    await refused({ ref: '!4721', space: [] }, 'needs space')
+    await refused({ ref: '!4721', space: ['auth'], track: false }, 'not both')
+    await refused({ ref: '!4721', space: ['auth'], track: true }, 'track takes false')
+    await refused({ ref: '!4721', space: ['auth'], conversations: 'x' }, 'conversations is a list')
+    expect(edits).toEqual([])
+    expect((await adoptAt({ db } as unknown as Door, canvasOf(), { ref: '!4721', space: ['auth'] })).text).toContain('does not adopt')
+  })
+
+  test('adopt_item with track: false: not tracked, said, and undone by the person', async () => {
+    const f = fakes([])
+    const adoption = make(f)
+    const got = await adoptAt(doorOf(adoption), canvasOf(), { ref: '!4721', track: false })
+    expect(got).toEqual({ text: 'Not tracked: !4721. Kehikot tells nothing more about it here; the person can undo it on its line in the Inbox.', failed: false })
+    expect(notices.untracked(project).map((one) => one.ref)).toEqual(['!4721'])
+    expect((await adoption.undo(project, TRACKER_NOTICES_MODULE, id)).outcome).toBe('done')
+    expect(notices.untracked(project)).toEqual([])
   })
 })
 
-describe('the words and the dialog\'s plan', () => {
-  test('only confident matches are listed; the rest fold under one line, never more than a few by default', () => {
-    const one = (session: string, match: string) => ({ session, match })
-    const many = [one('c', 'created'), ...Array.from({ length: 20 }, (_, i) => one(`f${i}`, 'folder')), one('b', 'branch'), one('m', 'mentioned')]
-    const rows = conversationRows(many)
-    expect(rows.shown.map((r) => r.session)).toEqual(['c', 'b'])
-    expect(rows.folded).toHaveLength(21)
-    expect(rows.foldedSaid).toBe('21 other conversations worked in this repository')
-    /* One an agent proposed is listed though weak; at most three. */
-    expect(conversationRows(many, ['m']).shown.map((r) => r.session)).toEqual(['c', 'b', 'm'])
-    expect(conversationRows([one('a', 'created'), one('b', 'pushed'), one('c', 'branch'), one('d', 'created')]).shown).toHaveLength(3)
-    expect(conversationRows([one('a', 'created'), one('f', 'folder')]).foldedSaid).toBe('One other conversation worked in this repository')
-    expect(conversationRows([one('a', 'created')]).foldedSaid).toBeNull()
-  })
-
+describe('the words', () => {
   test('what an adoption says', () => {
     expect(adoptedSaid('Auth', [], [{ program: 'P', outcome: 'brought' }])).toBe('Added to Auth · its P conversation came along')
     expect(adoptedSaid('Auth', [], [])).toBe('Added to Auth')
     expect(toBring([{ match: 'created', place: null }, { match: 'folder', place: null }, { match: 'pushed', place: { epic: 'x', parts: [], kehikko: null } }])).toEqual([{ match: 'created', place: null }])
-  })
-  const epics = [{ epic: 'auth', title: 'Auth', parts: [{ id: 'login', name: 'Login' }] }]
-  const conversations = [{ session: 's1', title: 'Fix login', program: 'P' }]
-  test('with an agent: nothing to confirm until it proposes; then one press', () => {
-    expect(dialogPlan({ epics, suggested: null, agent: { module: 'm', name: 'A' }, proposal: null, conversations })).toEqual({ mode: 'agent', confirm: null })
-    expect(dialogPlan({ epics, suggested: null, agent: { module: 'm', name: 'A' }, proposal: { epic: 'auth', parts: ['login'], conversations: ['s1'] }, conversations }).confirm).toEqual({
-      epic: 'auth',
-      parts: ['login'],
-      label: 'Adopt into Auth › Login · bring Fix login (P)',
-      conversations: ['s1'],
-    })
-    expect(dialogPlan({ epics, suggested: null, agent: { module: 'm', name: 'A' }, proposal: { epic: 'gone', parts: [], conversations: [] }, conversations }).confirm).toBeNull()
-  })
-  test('with no agent picked: the picker, with the suggestion chosen', () => {
-    expect(dialogPlan({ epics, suggested: { epic: 'auth', parts: [] }, agent: null, proposal: null, conversations })).toEqual({
-      mode: 'picker',
-      confirm: { epic: 'auth', parts: [], label: 'Adopt into Auth', conversations: [] },
-    })
   })
 })
 
@@ -578,7 +443,7 @@ describe('only the person\'s fresh press in a page adopts', () => {
       afters: () => new Map([[`${TRACKER_NOTICES_MODULE}\u0000x`, { said: 'Added to Auth', undo: true }]]),
       adoption: async () => (ran.push('adoption'), { outcome: 'ok', why: '', item: null, epics: [], suggested: null, conversations: [], agent: null, proposal: null }),
       adopt: async (_key, epic) => (ran.push(`adopt ${epic}`), { outcome: 'adopted', said: 'Added to Auth', brought: [], why: '' }),
-      adoptWith: async () => (ran.push('with'), 'no-agent'),
+      adoptWith: async () => (ran.push('with'), { why: ADOPT_BY_SKILL }),
       untrack: async () => (ran.push('untrack'), { outcome: 'done', changed: 1, why: '' }),
       undo: async () => (ran.push('undo'), { outcome: 'done', changed: 1, why: '' }),
     },
@@ -606,7 +471,8 @@ describe('only the person\'s fresh press in a page adopts', () => {
     const ran: string[] = []
     const d = door([entry()], ran)
     expect(((await answerInbox('inbox.adopt', { ...key, epic: 'auth' }, true, d)) as any).data.outcome).toBe('adopted')
-    expect(((await answerInbox('inbox.adoptWith', key, true, d)) as any).data.outcome).toBe('no-agent')
+    /* Adopt with… opens nothing and starts nothing: it says to use the skill. */
+    expect(((await answerInbox('inbox.adoptWith', key, true, d)) as any).data).toEqual({ outcome: 'declined', why: ADOPT_BY_SKILL })
     expect(((await answerInbox('inbox.untrack', key, true, d)) as any).data.outcome).toBe('done')
     expect(((await answerInbox('inbox.undo', key, true, d)) as any).data.outcome).toBe('done')
     expect(ran).toEqual(['adopt auth', 'with', 'untrack', 'undo'])
@@ -621,9 +487,9 @@ describe('only the person\'s fresh press in a page adopts', () => {
     expect(b).toMatchObject({ adoptable: false, after: { said: 'Added to Auth', undo: true } })
   })
 
-  test('no agent tool adopts, untracks or undoes; the routes are the page\'s alone', () => {
-    for (const name of TOOL_NAMES) expect(name).not.toMatch(/adopt$|untrack|undo/)
-    expect(TOOL_NAMES).toContain('propose_adoption')
+  test('an agent adopts only with read_unadopted and adopt_item, and undoes nothing; the routes are the page\'s alone', () => {
+    expect(TOOL_NAMES.filter((name) => /adopt/.test(name))).toEqual(['read_unadopted', 'adopt_item'])
+    for (const name of TOOL_NAMES) expect(name).not.toMatch(/untrack|undo/)
     for (const path of ADOPT_ROUTES) expect(PAGE_ONLY).toContain(path)
     expect(PAGE_ONLY).not.toContain('/host/tasks-agent')
     expect(PAGE_ONLY).not.toContain('/host/server-pass')
@@ -654,89 +520,37 @@ describe('which agent does the task: the kehikko’s primary (2.91.0)', () => {
     expect(taskAgentFor([], ['a'], null)).toEqual({ agent: null, choose: [] })
     expect(taskAgentFor(['a'], [], null)).toEqual({ agent: null, choose: [] })
   })
-
-  test('the adoption names the agent, or the ones to choose between, or that none there can', async () => {
-    const db = open(':memory:')
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'kehikot-adopt-agents-')))
-    try {
-      const project = 1
-      const notices = { seen: () => ({ ref: '!1', title: 'T', link: null }) } as never
-      const tasks = { name: 'A', program: 'P', start: '/api/tasks', view: '/app?session={session}' }
-      const both: ServiceProvider[] = [
-        { module: 'kehikot.a', name: 'A', descriptor: tasks, placed: null },
-        { module: 'kehikot.b', name: 'B', descriptor: { ...tasks, name: 'B' }, placed: null },
-      ]
-      const make = (agents: string[], primary: string | null) =>
-        new Adoption({
-          db,
-          notices,
-          entry: (_project, module, item) => ({ module, id: item, origin: 'host' }),
-          pathOf: () => root,
-          epics: () => [],
-          rows: () => [],
-          editRef: () => ({ outcome: 'unchanged', why: '' }),
-          providers: (service) => (service === 'agent.tasks' ? both : []),
-          originOf: async () => 'http://127.0.0.1:9999',
-          agentsOn: () => ({ agents, primary }),
-          changed: () => {},
-          fetch: (async () => Response.json({ conversations: [] })) as unknown as typeof fetch,
-        })
-      const read = (agents: string[], primary: string | null, kehikko: string | null = 'k1') => make(agents, primary).adoption(project, TRACKER_NOTICES_MODULE, 'x', kehikko)
-      expect((await read(['kehikot.a', 'kehikot.b'], 'kehikot.b')).agent).toEqual({ module: 'kehikot.b', name: 'B' })
-      expect((await read(['kehikot.a'], null)).agent).toEqual({ module: 'kehikot.a', name: 'A' })
-      const asked = await read(['kehikot.a', 'kehikot.b'], null)
-      expect(asked.agent).toBeNull()
-      expect(asked.taskAgents).toEqual([{ module: 'kehikot.a', name: 'A' }, { module: 'kehikot.b', name: 'B' }])
-      const none = await read([], null)
-      expect(none.agent).toBeNull()
-      /* None on the kehikko: the installed ones that can, none of which can be its primary. */
-      expect(none.taskAgents).toEqual([{ module: 'kehikot.a', name: 'A' }, { module: 'kehikot.b', name: 'B' }])
-      expect(none.placed).toBe(false)
-      /* At no kehikko, nothing is said of agents. */
-      expect((await read(['kehikot.a'], null, null)).taskAgents).toBeUndefined()
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
-  })
 })
 
-describe('“Adopt with…” is never a dead end (2.91.0)', () => {
-  const read = (over: Record<string, unknown>) => ({ outcome: 'ok', agent: null, ...over })
-  test('the agent’s dialog, the choice, the update, or adding an agent module', async () => {
-    const { adoptWithStep } = await import('../src/shared/adoption.ts')
-    expect(adoptWithStep(read({ agent: { module: 'kehikot.a' } }))).toEqual({ kind: 'dialog' })
-    expect(adoptWithStep(read({ taskAgents: [{ module: 'kehikot.a' }, { module: 'kehikot.b' }] }))).toEqual({ kind: 'dialog' })
-    expect(adoptWithStep(read({ taskAgents: [], agentsToUpdate: [{ module: 'kehikot.old' }] }))).toEqual({ kind: 'update', module: 'kehikot.old' })
-    expect(adoptWithStep(read({ taskAgents: [] }))).toEqual({ kind: 'add' })
-    /* An older host's answer, or a read that failed: nothing known. */
-    expect(adoptWithStep(read({}))).toEqual({ kind: 'none' })
-    expect(adoptWithStep({ outcome: 'declined', agent: null })).toEqual({ kind: 'none' })
+describe('Adopt with… is the skill’s', () => {
+  test('the sentence names the skill as an agent module offers it, and the host’s own skills include it', async () => {
+    expect(ADOPT_BY_SKILL).toContain('/kehikko-adopt')
+    const { OWN_SKILLS } = await import('../src/shared/skills.ts')
+    expect(OWN_SKILLS.map((one) => one.name)).toContain('kehikko-adopt')
   })
 
-  test('an agent module on the kehikko that does not provide agent.tasks is named to update', async () => {
+  test('the read an older Inbox asks for names no agent, and nothing is started for it', async () => {
     const db = open(':memory:')
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'kehikot-adopt-update-')))
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'kehikot-adopt-read-')))
     try {
+      const calls: string[] = []
       const adoption = new Adoption({
         db,
-        notices: { seen: () => ({ ref: '!1', title: 'T', link: null }) } as never,
+        notices: { seen: () => ({ id: 'x', ref: '!1', title: 'T' }) } as never,
         entry: (_project, module, item) => ({ module, id: item, origin: 'host' }),
         pathOf: () => root,
         epics: () => [],
         rows: () => [],
         editRef: () => ({ outcome: 'unchanged', why: '' }),
-        providers: () => [],
-        originOf: async () => null,
-        agentsOn: () => ({ agents: ['kehikot.old'], primary: null, names: { 'kehikot.old': 'Old agent' } }),
+        providers: () => [{ module: 'kehikot.a', name: 'A', descriptor: { name: 'A', program: 'P', start: '/api/tasks', view: '/app' }, placed: null }],
+        originOf: async () => 'http://127.0.0.1:9999',
+        agentsOn: () => ({ agents: ['kehikot.a'], primary: null }),
         changed: () => {},
-        fetch: (async () => Response.json({ conversations: [] })) as unknown as typeof fetch,
+        fetch: (async (url: string) => (calls.push(url), Response.json({ conversations: [] }))) as unknown as typeof fetch,
       })
-      const got = await adoption.adoption(1, TRACKER_NOTICES_MODULE, 'x', 'k1')
-      expect(got.agent).toBeNull()
-      expect(got.taskAgents).toEqual([])
-      expect(got.agentsToUpdate).toEqual([{ module: 'kehikot.old', name: 'Old agent' }])
-      const task = await adoption.startTask(1, TRACKER_NOTICES_MODULE, 'x', 'k1')
-      expect(task.phase).toBe('failed')
+      const got = await adoption.adoption(1, TRACKER_NOTICES_MODULE, 'x')
+      expect(got).toMatchObject({ outcome: 'ok', agent: null, proposal: null })
+      expect(calls).toEqual([])
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

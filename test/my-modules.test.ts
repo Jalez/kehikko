@@ -520,8 +520,8 @@ describe('who may do any of it', () => {
     const tools = (reply.body as { result: { tools: { name: string; description?: string }[] } }).result.tools
     expect(tools.length).toBeGreaterThan(0)
     for (const tool of tools) {
-      /* `\badopt`: adopting a MODULE; `propose_adoption` proposes an epic for a tracker item and adopts nothing. */
-      expect(tool.name).not.toMatch(/install|repositor|mine|\badopt|uninstall/i)
+      /* `\badopt`: adopting a MODULE; `adopt_item` adopts a tracker item into a space, never a module. */
+      expect(tool.name === 'adopt_item' ? 'a tracker item' : tool.name).not.toMatch(/install|repositor|mine|\badopt|uninstall/i)
       expect(tool.description ?? '').not.toMatch(/\/host\/mine|my modules/i)
     }
     const door = doorSource()

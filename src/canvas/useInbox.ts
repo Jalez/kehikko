@@ -33,7 +33,6 @@ import {
   type Said,
   type Snapshot,
 } from '@/host/inboxClient.ts'
-import { aboutAdoption } from '@/host/adoptClient.ts'
 import { unmuted } from '@/host/inboxUse.ts'
 import { isMuted, isReservedId } from '@/shared/hostIds.ts'
 import { NOTICES_MODULE } from '@/shared/noticeBoard.ts'
@@ -207,11 +206,10 @@ export const HEARD_EVERY_MS = 60_000
  */
 /**
  * Whether news is held back because the person is looking at it: its place is open, which can only be so in
- * the open project. An adoption's conversation is filed at the place the person pressed Adopt in and is in
- * view only in its dialog, so its question still sounds (`aboutAdoption`), as anything needing them does.
+ * the open project.
  */
 export function inView(entry: Entry, project: number, open: number | null, at: Where): boolean {
-  return project === open && placeOpened(entry.place, at) && !aboutAdoption(entry)
+  return project === open && placeOpened(entry.place, at)
 }
 
 export function useInbox(options: {
