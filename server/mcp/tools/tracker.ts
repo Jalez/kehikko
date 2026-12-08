@@ -173,6 +173,10 @@ async function readTrackerAt(
   const now = door.now?.() ?? Date.now()
   const asksNew = args.new === true ? askedNew(args, now) : null
   if (asksNew && !asksNew.ok) return { text: asksNew.why, failed: true }
+  const text = args.text === true
+  if (text && !(Array.isArray(args.refs) && args.refs.length <= TEXT_REFS)) {
+    return { text: `text reads what is written on the items named: pass refs, at most ${TEXT_REFS}. Nothing was read.`, failed: true }
+  }
   /* Protocol 2.137.0: which space, read once (`doorSpaceOf`: space, the older epic, this conversation's own space, Root).
      A conversation reads its own space and everything under it unless it asks for more; `new` and `whole` read Root. */
   const here = door.here && door.here.project.id === project.id ? door.here : null
@@ -187,10 +191,6 @@ async function readTrackerAt(
   }
   const scope: Scope = Array.isArray(asked.data.refs) ? { refs: asked.data.refs, agent: true as const } : { space: asked.data.space ?? [] }
   const ownSpace = space && space.ok && space.from === 'session' && space.ids.length ? space : null
-  const text = args.text === true
-  if (text && !(Array.isArray(asked.data.refs) && asked.data.refs.length <= TEXT_REFS)) {
-    return { text: `text reads what is written on the items named: pass refs, at most ${TEXT_REFS}. Nothing was read.`, failed: true }
-  }
   let refreshed = ''
   if (args.refresh === true) {
     const result = await door.trackers.refresh(project.path, scope, 'asked')

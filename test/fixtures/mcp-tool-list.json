@@ -209,7 +209,7 @@
     },
     {
       "name": "read_inbox",
-      "description": "The host’s one inbox for a kehikko’s project: what the modules say needs the person (most pressing first: urgent, then the longest waiting), what is working, what has finished and not been seen, and what happened earlier. Each line says who said it before it says what — the name is the host’s, the words in quotes are the module’s. scope \"here\" (the default) is this kehikko plus whatever does not say which kehikko it belongs to; \"everywhere\" is the whole project, which is how to see what is going on in other kehikot and spaces. earlier is how many earlier lines to list (0 to 100, default 10). A line whose module named the case says \"(event <id>: \"<what the module calls it>\")\", e.g. a finished session that was research. A line whose module the person turned \"Use inbox\" off for says \"(muted by the person)\": it is kept, and the person is not shown it, sounded or counted for it. \"its module is not running\" says the line may be out of date: its work may go on or have ended, and nothing has said which. Each open line ends with its key (\"<module>/<item id>\"); a line this conversation raised says \"raised by this conversation\". Read-only: an agent marks nothing seen and mutes nothing. It may close only the items its own conversation raised (close_my_items), and only propose clearing anything else to the person (propose_clearing).",
+      "description": "The host’s one inbox for a kehikko’s project: what the modules say needs the person (most pressing first: urgent, then the longest waiting), what is working, what has finished and not been seen, and what happened earlier. Each line says who said it before it says what — the name is the host’s, the words in quotes are the module’s. scope \"here\" (the default) is this conversation’s space (else the one the person stands in) and every space under it, at any depth, plus whatever names no space; \"everywhere\" is the whole project, which is how to see what is going on in other spaces. earlier is how many earlier lines to list (0 to 100, default 10). A line whose module named the case says \"(event <id>: \"<what the module calls it>\")\", e.g. a finished session that was research. A line whose module the person turned \"Use inbox\" off for says \"(muted by the person)\": it is kept, and the person is not shown it, sounded or counted for it. \"its module is not running\" says the line may be out of date: its work may go on or have ended, and nothing has said which. Each open line ends with its key (\"<module>/<item id>\"); a line this conversation raised says \"raised by this conversation\". Read-only: an agent marks nothing seen and mutes nothing. It may close only the items its own conversation raised (close_my_items), and only propose clearing anything else to the person (propose_clearing).",
       "annotations": {
         "title": "Read the inbox",
         "readOnlyHint": true,
@@ -234,7 +234,7 @@
               "here",
               "everywhere"
             ],
-            "description": "\"here\" is this kehikko (and what names no kehikko); \"everywhere\" is the whole project."
+            "description": "\"here\" is this space and every space under it (and what names no space); \"everywhere\" is the whole project."
           },
           "earlier": {
             "type": "number",
@@ -1210,7 +1210,7 @@
     },
     {
       "name": "read_tracker",
-      "description": "What GitHub and GitLab last said about issues, merge requests and pull requests in the project a kehikko is standing in — the one reading every module on the canvas shows, read with the person’s own logged-in gh and glab. Name refs (e.g. \"gh#41\", \"#2274\", \"!1848\", \"gh:owner/repo#12\"), or a top-level space (epic, its older name), or neither for the whole project. Says when the reading is from and which sources failed. refresh: true reads the trackers again first and waits for it, which every module on the canvas then sees; leave it off to answer from what was last read. new: true lists only what is new since you last asked, one line each — the cheap way to find what needs doing; text: true with refs reads what is written on the few you need.",
+      "description": "What GitHub and GitLab last said about issues, merge requests and pull requests in the project a kehikko is standing in — the one reading every module on the canvas shows, read with the person’s own logged-in gh and glab. Name refs (e.g. \"gh#41\", \"#2274\", \"!1848\", \"gh:owner/repo#12\"), or a space — which includes every space under it, at any depth; [] or \"/\" is Root, the whole project — or neither for this conversation’s own space (the whole project when it has none). Says when the reading is from and which sources failed. refresh: true reads the trackers again first and waits for it, which every module on the canvas then sees; leave it off to answer from what was last read. new: true lists only what is new since you last asked, one line each — the cheap way to find what needs doing; text: true with refs reads what is written on the few you need.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1229,9 +1229,20 @@
             },
             "description": "Up to 200 refs, of the project’s own sources (its git remotes and the sources added to it); one of any other repository is answered only if it is held already."
           },
-          "epic": {
-            "type": "string",
-            "description": "Older name, still accepted: a top-level space’s id (an epic’s slug) — every ref it names."
+          "space": {
+            "description": "The space this is about: its path of ids (\"auth/sign-in\" or [\"auth\",\"sign-in\"]), or one id when it names exactly one space; [] or \"/\" is Root, the whole project. Absent: this conversation’s own space. A space includes everything under it.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 32
+              }
+            ]
           },
           "refresh": {
             "type": "boolean",
@@ -1239,7 +1250,7 @@
           },
           "whole": {
             "type": "boolean",
-            "description": "For a conversation that belongs to a space, where leaving out refs reads its top-level space: true reads the whole project instead."
+            "description": "For a conversation that belongs to a space, where leaving out refs reads that space and everything under it: true reads the whole project instead (the same as space: [])."
           },
           "new": {
             "type": "boolean",

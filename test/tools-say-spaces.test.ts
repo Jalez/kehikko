@@ -66,7 +66,8 @@ describe('what agents read of the door says spaces', () => {
   test('a tool that takes space lists it before the older epic and parts, and those say they are older names', async () => {
     const { tools } = await read()
     /* The project orchestrator's tools (protocol 2.122.0) and adopt_item came after the rename: space alone, no older names at all. */
-    const orchestrators = ['set_space_orchestration', 'start_in_space', 'propose_orchestration', 'adopt_item']
+    /* read_tracker (protocol 2.137.0) takes the shared `spaceArgument`: space alone; epic is read, never advertised. */
+    const orchestrators = ['set_space_orchestration', 'start_in_space', 'propose_orchestration', 'adopt_item', 'read_tracker']
     for (const tool of tools.filter((one) => orchestrators.includes(one.name))) {
       expect(Object.keys(tool.inputSchema.properties!), tool.name).toContain('space')
       expect(Object.keys(tool.inputSchema.properties!), tool.name).not.toContain('epic')

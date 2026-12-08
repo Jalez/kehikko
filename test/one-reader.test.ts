@@ -519,7 +519,7 @@ describe('only one file opens an epic', () => {
       .sort()
     /* `spaces.ts` lists the epics (titles and parts) as the top two levels of the tree of spaces; `partsAsSpaces.ts`
        reads an epic's parts as listed for `parts.set`'s answer. */
-    expect(importing).toEqual(['server/answers/answers.ts', 'server/inbox/inboxText.ts', 'server/mcp/tools/jump.ts', 'server/projects/partsAsSpaces.ts', 'server/projects/pinnedPlaces.ts', 'server/projects/spaces.ts', 'server/server.ts', 'server/trackers/reading.ts'])
+    expect(importing).toEqual(['server/answers/answers.ts', 'server/inbox/inboxText.ts', 'server/mcp/tools/jump.ts', 'server/projects/partsAsSpaces.ts', 'server/projects/pinnedPlaces.ts', 'server/projects/spaces.ts', 'server/server.ts', 'server/trackers/reading.ts', 'server/trackers/spaceRefs.ts'])
   })
 
   test('and only the reader opens the Journeys module’s file, through the protocol', () => {
