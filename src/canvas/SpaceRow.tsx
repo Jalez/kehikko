@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Eye, Map as MapIcon, Pencil, Plus, X } from 'lucide-react'
+import { Check, ChevronRight, Eye, FolderInput, Map as MapIcon, Pencil, Plus, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { Checkbox } from '@/components/ui/checkbox.tsx'
@@ -20,6 +20,8 @@ export interface SpaceRowActions {
   rename?: () => void
   /** "Finish space": only on the space gone into, never on the root. */
   finish?: () => void
+  /** "Move to…": only on the space gone into, never on the root; opens the destinations under the row. */
+  move?: { open: boolean; press(): void }
   /** "Delete space…": the remove that asks once (armed, with the server's sentence of what goes) and deletes on the second press. */
   remove?: { armed: boolean; press(): void }
 }
@@ -141,7 +143,7 @@ export function SpaceRow(props: SpaceRowProps) {
 
 /** A row's own actions, shown under the pointer or the keyboard: each only when it applies to this space. */
 function RowActions({ actions, name, tourAdd }: { actions: SpaceRowActions; name: string; tourAdd: boolean }) {
-  const { add, rename, finish, remove } = actions
+  const { add, rename, finish, move, remove } = actions
   return (
     <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex group-data-[focused]:flex">
       {add ? (
@@ -157,6 +159,11 @@ function RowActions({ actions, name, tourAdd }: { actions: SpaceRowActions; name
       {finish ? (
         <button type="button" tabIndex={-1} aria-label={`finish ${name}`} title="Finish space: fold it away and remove its folder when nothing would be lost" data-space-finish onClick={finish}>
           <Check className="size-3" />
+        </button>
+      ) : null}
+      {move ? (
+        <button type="button" tabIndex={-1} aria-label={`move ${name} to another space`} aria-expanded={move.open} title="Move to…" data-space-move onClick={move.press}>
+          <FolderInput className="size-3" />
         </button>
       ) : null}
       {remove ? (

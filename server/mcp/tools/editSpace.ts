@@ -14,6 +14,7 @@ import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
 import { projectIn } from '../where.ts'
 import { missingSaid, quoted, roster, spacesText } from '../words.ts'
+import { deletePreviewSaid } from '../../../src/shared/spaceLifecycle.ts'
 
 export const editSpace = kehikkoTool({
   name: 'edit_space',
@@ -33,7 +34,10 @@ export const editSpace = kehikkoTool({
       + 'the top level — a top-level space can go under another space and a deep one to the top, and everything filed '
       + 'under it (refs, steps, documents, what modules keep for it, its kehikko) goes with it. A move is refused into itself or a '
       + 'space under it, beside a sibling with the same id, or deeper than the tree allows. remove: { path, confirm } — '
-      + 'without confirm: true the answer only says what would go; ask the person first. It never changes which space '
+      + 'deletes the space by MARKING it deleted: it leaves the tree and the picker and goes under Deleted with its id, '
+      + 'everything filed under it and its kehikko kept, and the person restores it with one press; only the person '
+      + 'deletes a space permanently. Without confirm: true the answer only lists what is filed under it and its '
+      + 'sub-spaces, counted per kind; ask the person first. It never changes which space '
       + 'somebody is looking at. The live conversations of the spaces an edit changes (moved, renamed, their sub-spaces '
       + 'changed) are told in one line each when you call reorganization_complete, or when your turn ends. Pass project '
       + 'to edit the spaces of any project this host knows, with no page open; never write .kehikot/host/spaces.json or '
@@ -246,7 +250,11 @@ function editSpaceAt(canvas: Canvas, args: Record<string, unknown>, door: Door):
   const done = editSpaces(project.path, edit)
   /* The spaces it changed are told when this conversation says the reorganization is complete, or its turn ends (`reorganize.ts`). */
   if (done.outcome === 'changed') door.reorganizations?.edited(project, organizerOf(door), edit, before)
-  if (done.outcome === 'confirm') return { text: done.why, failed: false }
+  if (done.outcome === 'confirm') {
+    /* What is filed under it and its sub-spaces, counted per kind (`spaceLifecycle.ts`). */
+    const preview = 'remove' in edit ? (door.spacePreview?.(project, edit.remove.path) ?? null) : null
+    return { text: preview ? `${deletePreviewSaid(preview)} Ask again with confirm: true to delete it, once the person said so.` : done.why, failed: false }
+  }
   if (done.outcome !== 'changed') return { text: done.outcome === 'unchanged' ? 'Already so; nothing was changed.' : `nothing was changed — ${done.why}`, failed: done.outcome !== 'unchanged' }
   const said = done.path ? spaceAt(done.tree, done.path) : null
   /* Before the spaces are said to the pages, so a page that goes into the new space opens its kehikko. */
@@ -270,7 +278,7 @@ function editSpaceAt(canvas: Canvas, args: Record<string, unknown>, door: Door):
   if (top) door.epicWritten?.(project.id, top)
   const kehikkoSaid = given ? ` ${given.ok ? given.said : `Its kehikko could not be made (${given.why}); it uses the kehikko of the space above it until the person chooses one.`}` : ''
   return {
-    text: `${'remove' in edit ? `Removed ${edit.remove.path.join('/')}` : `Done: ${said ? `${spaceSaid(said)} (${done.path!.join('/')})` : done.path?.join('/')}`}.${kehikkoSaid} The spaces of ${project.name} now:\n${spacesText(done.tree)}`,
+    text: `${'remove' in edit ? `Deleted ${edit.remove.path.join('/')}: it is under Deleted in the space picker, everything filed under it kept, and the person can restore it with one press` : `Done: ${said ? `${spaceSaid(said)} (${done.path!.join('/')})` : done.path?.join('/')}`}.${kehikkoSaid} The spaces of ${project.name} now:\n${spacesText(done.tree)}`,
     failed: false,
   }
 }

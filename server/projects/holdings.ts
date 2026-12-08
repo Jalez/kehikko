@@ -21,6 +21,7 @@ import { epicPlans, stepsAnswer } from './plans.ts'
 import { spaceChanged } from './spaceChanges.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../base/projectRoot.ts'
 
+import { deletedHeldIn, partDeleted, type DeletedHeld } from './spaceDeleted.ts'
 /**
  * What this host actually holds, when it is pointed at something.
  *
@@ -179,9 +180,20 @@ export function epicSlugs(root: string | null | undefined): Set<string> | null {
 }
 
 export function listEpics(dir: string): EpicSummary[] {
+  /* A space marked deleted keeps its file, and is no space anybody is told of until it is restored (`spaceDeleted.ts`). */
+  const deleted = deletedHeldIn(dir)
   return readEpics(dir)
     .map(({ summary }) => summary)
+    .filter((summary) => !deleted.epics.has(summary.slug))
+    .map((summary) => (summary.parts?.some((part) => partDeleted(deleted, summary.slug, part.id)) ? withoutDeletedParts(summary, deleted) : summary))
     .sort((a, b) => (a.title ?? a.slug).localeCompare(b.title ?? b.slug))
+}
+
+/** An epic's row less its parts a deleted space holds. */
+function withoutDeletedParts(summary: EpicSummary, deleted: DeletedHeld): EpicSummary {
+  const parts = summary.parts!.filter((part) => !partDeleted(deleted, summary.slug, part.id))
+  const { parts: _all, ...rest } = summary
+  return parts.length ? { ...rest, parts } : rest
 }
 
 /** Every epic of a project with its row, in one reading: for a caller that needs what they all hold, and not each in a reading of its own (`readEpic`). */

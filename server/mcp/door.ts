@@ -24,6 +24,7 @@ import type { ParentMark } from '../../src/shared/map.ts'
 import type { ArrangeNote, FoldNote, FrameOrder } from '../page/wake.ts'
 import type { ParentCaller } from '../../src/shared/orchestrator.ts'
 
+import type { SpacePreview } from '../../src/shared/spaceLifecycle.ts'
 /**
  * What the host's own door is handed, and what a tool answers.
  *
@@ -326,6 +327,10 @@ export interface Door {
    * Telling spaces of a reorganization of the tree (`server/agents/orchestrator/reorganize.ts`): an edit_space edit
    * collected for its conversation, and `reorganization_complete`. Absent: nobody is told.
    */
+  /** What is filed under a space and its sub-spaces, counted per kind: what `edit_space remove` without confirm says (`spaceLifecycle.ts`). */
+  spacePreview?(project: Project, path: readonly string[]): SpacePreview | null
+  /** `finish_space`: a space folded under Finished by a conversation, said in its Inbox with Reopen; nothing is removed on its word (`checkoutCare.ts`). */
+  finishSpace?(project: number, path: readonly string[], module: string | null): { ok: true; said: string[] } | { ok: false; why: string }
   reorganizations?: {
     edited(project: { id: number; path: string }, organizer: string | null, edit: SpaceEdit, before: readonly SpaceNode[]): number
     complete(project: number, organizer: string, summary: string | null): { told: { module: string; session: string; space: string }[] }
