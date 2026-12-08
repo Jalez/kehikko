@@ -1,7 +1,6 @@
 import { CloudDownload, ScrollText } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, type Dispatch, type ReactNode } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx'
 
 import { Button } from '@/components/ui/button.tsx'
 import { Label } from '@/components/ui/label.tsx'
@@ -53,7 +52,6 @@ import {
 import { GitSaid } from './GitSaid.tsx'
 import { CompatBadgeView, UpdateSummaries, useAppTags } from './UpdateSummaries.tsx'
 import { compatBadge, summaryTags } from '@/host/updateSummaries.ts'
-import { Hint } from './Hint.tsx'
 import { KehikkoMark } from './Mark.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { MovedNotesDialog, NotesButton, useModuleNotes, useReleaseNotes } from './ReleaseNotes.tsx'
@@ -62,6 +60,7 @@ import { needsNewerSaid, needsNewerTip, releaseInView, releaseSaid, stepBackAske
 import { openWhatsNew, pokeWhatsNew, readInUpdates } from '@/host/whatsNewClient.ts'
 import type { JobSaid } from '@/host/jobSteps.ts'
 import { StepList, StepProgress, useJobSteps } from './StepProgress.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * One update system: the desktop app itself and every module, in one menu and
@@ -686,34 +685,33 @@ function UpdatesMenu({ engine }: { engine: UpdatesEngine }) {
 function UpdatesTrigger({ engine }: { engine: UpdatesEngine }) {
   const { open, label, shown, restartWaiting, checking, updating, restarting, retryingIds } = engine
   return (
-    <Hint label={label} align="end">
-      <PopoverTrigger
-        asChild
-        onClick={(event) => {
-          /* While it names a restart it restarts; see `restartWaiting`.
-             Prevented, so the same press does not also toggle the panel. */
-          if (shown?.tone !== 'action') return
-          event.preventDefault()
-          void restartWaiting()
-        }}
+    <PopoverTrigger
+      asChild
+      onClick={(event) => {
+        /* While it names a restart it restarts; see `restartWaiting`.
+           Prevented, so the same press does not also toggle the panel. */
+        if (shown?.tone !== 'action') return
+        event.preventDefault()
+        void restartWaiting()
+      }}
+    >
+      <IconButton
+        size={shown ? 'sm' : 'icon'}
+        label={shown ? `updates — ${shown.label}` : 'check for updates'}
+        about={label}
+        align="end"
+        data-busy={checking || updating !== null || restarting || retryingIds.length > 0}
+        data-testid="updates-indicator"
+        data-tour="updates"
+        data-tone={shown?.tone ?? 'none'}
+        className={triggerClass(shown, open)}
       >
-        <Button
-          variant="ghost"
-          size={shown ? 'sm' : 'icon'}
-          aria-label={shown ? `updates — ${shown.label}` : 'check for updates'}
-          data-busy={checking || updating !== null || restarting || retryingIds.length > 0}
-          data-testid="updates-indicator"
-          data-tour="updates"
-          data-tone={shown?.tone ?? 'none'}
-          className={triggerClass(shown, open)}
-        >
-          <CloudDownload
-            className={`size-3 ${checking || updating || restarting || shown?.tone === 'busy' ? 'animate-pulse' : ''}`}
-          />
-          {shown ? <span className="tabular-nums">{shown.label}</span> : null}
-        </Button>
-      </PopoverTrigger>
-    </Hint>
+        <CloudDownload
+          className={`size-3 ${checking || updating || restarting || shown?.tone === 'busy' ? 'animate-pulse' : ''}`}
+        />
+        {shown ? <span className="tabular-nums">{shown.label}</span> : null}
+      </IconButton>
+    </PopoverTrigger>
   )
 }
 
@@ -1435,34 +1433,25 @@ function repoOf(checkouts: readonly (Checkout | { id: string })[], id: string): 
   return one && 'release' in one ? (one.release?.repo ?? null) : null
 }
 
-/** The row's changelog icon: a scroll, "What changed in <name>", tooltip "Changelog". Shows notes and nothing else. */
+/** The row's changelog icon: a scroll, "What changed in <name>", its tooltip and name alike. Shows notes and nothing else. */
 function ChangelogButton({ name, disabled, onShow }: { name: string; disabled: boolean; onShow(opener: HTMLElement): void }) {
   const label = changelogLabel(name)
   return (
-    <Tooltip disableHoverableContent>
-      <TooltipTrigger
-        asChild
-        onFocus={(event) => {
-          if ((event.currentTarget as HTMLElement).dataset.quietFocus) event.preventDefault()
-        }}
-      >
-        <button
-          type="button"
-          aria-label={label}
-          disabled={disabled}
-          data-testid="updates-auto-changelog"
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            onShow(event.currentTarget)
-          }}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring relative inline-flex size-4 shrink-0 cursor-default items-center justify-center rounded-sm outline-none after:absolute after:-inset-1 after:content-[''] focus-visible:ring-2 disabled:opacity-40"
-        >
-          <ScrollText className="size-3" />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">Changelog</TooltipContent>
-    </Tooltip>
+    /* Focus handed back as the notes close does not raise the label (`data-quiet-focus`, which `Hint` reads). */
+    <IconButton
+      look="bare"
+      label={label}
+      disabled={disabled}
+      data-testid="updates-auto-changelog"
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onShow(event.currentTarget)
+      }}
+      className="text-muted-foreground hover:text-foreground focus-visible:ring-ring relative inline-flex size-4 shrink-0 cursor-default items-center justify-center rounded-sm outline-none after:absolute after:-inset-1 after:content-[''] focus-visible:ring-2 disabled:opacity-40"
+    >
+      <ScrollText className="size-3" />
+    </IconButton>
   )
 }
 

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { ActivityDot } from '../src/canvas/Activity.tsx'
 import { EpicSize } from '../src/canvas/Epics.tsx'
-import { HIT_AREA, Remove, RowPencil, removeWords } from '../src/canvas/Menu.tsx'
+import { HIT_AREA, Remove, RowPencil } from '../src/canvas/Menu.tsx'
 import { sizeWords } from '../src/shared/projects.ts'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -69,10 +69,10 @@ describe('the breakdown the server sends', () => {
 
 describe('icon controls in the pick lists', () => {
   test('a remove says what it does, or why it is flat, and has no native title', () => {
-    expect(removeWords({ label: 'delete thesis' })).toBe('delete thesis')
-    expect(removeWords({ label: 'remove it', why: 'the only kehikko cannot be removed' })).toBe(
-      'the only kehikko cannot be removed',
-    )
+    const flat = renderToStaticMarkup(<Remove armed={false} disabled label="remove it" why="the only kehikko cannot be removed" question="remove?" onArm={noop} onConfirm={noop} />)
+    expect(flat).toContain('aria-label="remove it"')
+    expect(flat).toContain('aria-description="the only kehikko cannot be removed"')
+    expect(flat).not.toContain('title=')
     const html = renderToStaticMarkup(
       <Remove armed={false} label="delete thesis" question="delete its file?" onArm={noop} onConfirm={noop} />,
     )
@@ -98,7 +98,7 @@ describe('icon controls in the pick lists', () => {
   })
 
   test('the pencil has the same reach and no native title', () => {
-    const html = renderToStaticMarkup(<RowPencil label="rename x" title="rename (F2)" onStart={noop} />)
+    const html = renderToStaticMarkup(<RowPencil label="rename x" onStart={noop} />)
     expect(html).toContain('after:-inset-1.5')
     expect(html).not.toContain('title=')
     expect(html).toContain('aria-label="rename x"')

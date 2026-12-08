@@ -3,6 +3,7 @@ import { LayoutGrid, Undo2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button.tsx'
 
 import { arrangeMarkText, type ArrangeMark as Mark } from '@/shared/arrange.ts'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The mark an agent's `arrange_modules` leaves on the kehikko: "Arranged by an agent: …", the
@@ -38,9 +39,9 @@ export function ArrangeMark({
         <Undo2 className="size-3" aria-hidden />
         Undo
       </Button>
-      <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="text-muted-foreground hover:text-foreground size-5 shrink-0 rounded">
+      <IconButton label="Close" onClick={onClose} className="text-muted-foreground hover:text-foreground size-5 shrink-0 rounded">
         <X className="size-3.5" aria-hidden />
-      </Button>
+      </IconButton>
     </div>
   )
 }

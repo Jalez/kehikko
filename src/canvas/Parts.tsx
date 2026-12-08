@@ -17,6 +17,7 @@ import { worstActivity, type ActivityState } from 'kehikot-module-protocol'
 import { ActivityDot } from './Activity.tsx'
 import { Hint } from './Hint.tsx'
 import { AddItem, HIT_AREA, Remove } from './Menu.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * Which parts of the open epic the project is pointed at.
@@ -374,17 +375,15 @@ export function Parts({
         </DropdownMenuContent>
       </DropdownMenu>
       {said.narrowed ? (
-        <Hint label="show the whole epic again">
-          <Button
-            variant="default"
-            size="sm"
-            aria-label="clear the focus and show the whole epic"
-            className="h-6 rounded-l-none border-l border-l-white/25 px-1 text-xs max-[480px]:hidden"
-            onClick={() => onPick([])}
-          >
-            <X className="size-3" />
-          </Button>
-        </Hint>
+        <IconButton
+          label="clear the focus and show the whole epic"
+          variant="default"
+          size="sm"
+          className="h-6 rounded-l-none border-l border-l-white/25 px-1 text-xs max-[480px]:hidden"
+          onClick={() => onPick([])}
+        >
+          <X className="size-3" />
+        </IconButton>
       ) : null}
       {/*
         A stored pick that names a part the epic no longer has. It narrows

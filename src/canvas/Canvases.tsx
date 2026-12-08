@@ -126,7 +126,7 @@ export function Canvases({
               marks={size(canvas)}
               actions={
                 <>
-                  <RowButton label={`settings for ${canvas.name}`} title="kehikko settings (F2)" icon={Settings} onPress={() => settings(canvas.id)} data-kehikko-settings-row={canvas.id} />
+                  <RowButton label={`settings for ${canvas.name}`} about="kehikko settings" shortcut="F2" icon={Settings} onPress={() => settings(canvas.id)} data-kehikko-settings-row={canvas.id} />
                   <Remove {...remove} />
                 </>
               }

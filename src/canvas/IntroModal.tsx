@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog, DialogClose, DialogDescription, DialogTitle } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalFooter } from '@/components/ui/modal.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The introduction dialog: the one modal both the app's own introduction (`Intro.tsx`) and a
@@ -107,16 +108,14 @@ export function IntroModal({
             {now + 1} / {count}
           </span>
           <DialogClose asChild>
-            <Button
-              variant="ghost"
-              size="icon"
+            <IconButton
+              label={closeLabel}
               className="text-muted-foreground hover:text-foreground size-7"
-              aria-label={closeLabel}
               data-intro-close=""
               data-modal-close=""
             >
               <XIcon className="size-4" />
-            </Button>
+            </IconButton>
           </DialogClose>
         </div>
 

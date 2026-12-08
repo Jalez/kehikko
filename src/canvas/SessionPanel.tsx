@@ -25,6 +25,7 @@ import {
 import { framedAddress } from '@/host/theme.ts'
 import type { Entry } from '@/shared/inbox.ts'
 import { FramedView } from './FramedView.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The Spaces Map's side panel for one node (protocol 2.121.0, design §4): its agent sessions, from the Inbox record.
@@ -97,13 +98,13 @@ export function SessionPanel({ project, path, name, views, focus = null, entries
           </div>
           {shows.of > 1 || (shows.of > 0 && shows.index < 0) ? (
             <div className="flex items-center gap-1.5 border-b px-2 py-1 text-xs" data-map-panel-wheel>
-              <Button variant="outline" size="sm" className="h-5 px-1" aria-label="Previous waiting" data-map-panel-prev onClick={() => setState(stepWheel(state, sessions, -1))}>
+              <IconButton variant="outline" size="sm" className="h-5 px-1" label="Previous waiting" data-map-panel-prev onClick={() => setState(stepWheel(state, sessions, -1))}>
                 <ChevronLeft aria-hidden className="size-3" />
-              </Button>
+              </IconButton>
               <span data-map-panel-count>{shows.index >= 0 ? `${shows.index + 1} of ${shows.of} waiting` : `${shows.of} waiting`}</span>
-              <Button variant="outline" size="sm" className="h-5 px-1" aria-label="Next waiting" data-map-panel-next onClick={() => setState(stepWheel(state, sessions, 1))}>
+              <IconButton variant="outline" size="sm" className="h-5 px-1" label="Next waiting" data-map-panel-next onClick={() => setState(stepWheel(state, sessions, 1))}>
                 <ChevronRight aria-hidden className="size-3" />
-              </Button>
+              </IconButton>
             </div>
           ) : null}
         </>

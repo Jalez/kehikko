@@ -10,6 +10,7 @@ import { BOX, dimmedUnder, eachNode, foldFinishedNodes, foldedSaid, layoutSpace,
 import { SessionPanel, type MapPanelInputs } from './SessionPanel.tsx'
 import { StepPage } from './StepPage.tsx'
 import type { fetchStepPage } from '@/host/stepRecord.ts'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The Spaces Map (protocol 2.121.0): the project's spaces over the canvas, read-only. Opened by the bar's Map button,
@@ -383,16 +384,16 @@ function TopSpace({
   return (
     <section className="mb-3 rounded-lg border" data-map-space={node.key} data-map-folded={open ? undefined : true}>
       <div className="flex flex-wrap items-center gap-2 px-2 py-1.5">
-        <button
-          type="button"
+        <IconButton
+          look="bare"
           aria-expanded={open}
-          aria-label={`${open ? 'Fold' : 'Unfold'} ${node.name}`}
+          label={`${open ? 'Fold' : 'Unfold'} ${node.name}`}
           data-map-fold={node.key}
           className="text-muted-foreground hover:text-foreground"
           onClick={() => onFold(!open)}
         >
           {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-        </button>
+        </IconButton>
         <StateBadge state={state} />
         <h3 className="text-sm font-medium">{node.name}</h3>
         <KehikkoName node={node} />

@@ -205,7 +205,7 @@ export function Projects({
                 actions={
                   <>
                     {project.missing && onLocate ? (
-                      <RowButton label={`locate ${project.name}`} title="point it at where its folder went" icon={FolderSearch} onPress={() => onLocate(project.id)} />
+                      <RowButton label={`locate ${project.name}`} about="point it at where its folder went" icon={FolderSearch} onPress={() => onLocate(project.id)} />
                     ) : null}
                     <Remove {...remove} />
                   </>

@@ -1,12 +1,12 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
-import { useEffect, useRef, type ReactElement } from 'react'
+import { useEffect, useRef } from 'react'
 
-import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Toggle } from '@/components/ui/toggle.tsx'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx'
 
 import { CANNOT_SEARCH, findBarMode, findCount, findCountShort, inputKeyOf, type FindBar as Bar } from '@/host/find.ts'
+import { Hint } from './Hint.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The find bar over the top of a container's page (protocol 2.69.0): the same for every module.
@@ -96,18 +96,14 @@ export function FindBar({
           <span className="text-muted-foreground shrink-0 px-0.5 text-[11px] tabular-nums" role="status" aria-live="polite">
             {count}
           </span>
-          <Tip label="Previous match (⇧Enter)">
-            <Button type="button" variant="ghost" size="icon" className={small} aria-label="Previous match" disabled={!bar.query} onClick={() => onStep('prev')}>
-              <ChevronUp className="size-3.5" />
-            </Button>
-          </Tip>
-          <Tip label="Next match (Enter)">
-            <Button type="button" variant="ghost" size="icon" className={small} aria-label="Next match" disabled={!bar.query} onClick={() => onStep('next')}>
-              <ChevronDown className="size-3.5" />
-            </Button>
-          </Tip>
+          <IconButton label="Previous match" shortcut="⇧Enter" className={small} disabled={!bar.query} onClick={() => onStep('prev')}>
+            <ChevronUp className="size-3.5" />
+          </IconButton>
+          <IconButton label="Next match" shortcut="Enter" className={small} disabled={!bar.query} onClick={() => onStep('next')}>
+            <ChevronDown className="size-3.5" />
+          </IconButton>
           {mode === 'tight' ? null : (
-            <Tip label="Match case">
+            <Hint label="Match case">
               <Toggle
                 size="sm"
                 className="text-muted-foreground size-6 min-w-6 shrink-0 rounded px-0 text-[11px] font-medium"
@@ -117,25 +113,13 @@ export function FindBar({
               >
                 Aa
               </Toggle>
-            </Tip>
+            </Hint>
           )}
         </>
       )}
-      <Tip label="Close (Escape)">
-        <Button ref={close} type="button" variant="ghost" size="icon" className={small} aria-label="Close find" onClick={onClose}>
-          <X className="size-3.5" />
-        </Button>
-      </Tip>
+      <IconButton label="Close find" shortcut="Escape" ref={close} className={small} onClick={onClose}>
+        <X className="size-3.5" />
+      </IconButton>
     </div>
-  )
-}
-
-/** A shadcn tooltip over one control; the control keeps its own aria-label. */
-function Tip({ label, children }: { label: string; children: ReactElement }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
-    </Tooltip>
   )
 }

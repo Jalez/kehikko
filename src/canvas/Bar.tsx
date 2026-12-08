@@ -34,6 +34,7 @@ import { TrackerReading } from './TrackerReading.tsx'
 import type { StorageViews } from './Storage.tsx'
 import { PinButton, PinnedMenu } from './PinnedPlaces.tsx'
 import type { PinnedView } from './usePinnedPlaces.ts'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The whole of the host's own interface.
@@ -425,32 +426,29 @@ export function Bar({
          * that number was most of the list most of the time and said nothing.
          */}
         <ModuleListPopover>
-          <Hint label={modules.label} align="end">
-            <PopoverTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={modules.label}
-                data-tour="modules"
-                data-needing={modules.needing > 0 ? modules.needing : undefined}
-                className={cn(
+          <PopoverTrigger asChild>
+            <IconButton
+              label={modules.label}
+              align="end"
+              data-tour="modules"
+              data-needing={modules.needing > 0 ? modules.needing : undefined}
+              className={cn(
                   'hover:text-foreground relative size-6',
                   modules.needing > 0 ? ATTENTION : 'text-muted-foreground',
                 )}
-              >
-                <LayoutGrid className="size-3" />
-                {modules.needing > 0 ? (
-                  <span
-                    aria-hidden="true"
-                    data-modules-mark=""
-                    className="absolute -top-0.5 -right-0.5 flex size-3 items-center justify-center rounded-full bg-amber-500 text-[9px] leading-none font-bold text-white dark:bg-amber-400 dark:text-black"
-                  >
-                    !
-                  </span>
-                ) : null}
-              </Button>
-            </PopoverTrigger>
-          </Hint>
+            >
+              <LayoutGrid className="size-3" />
+              {modules.needing > 0 ? (
+                <span
+                  aria-hidden="true"
+                  data-modules-mark=""
+                  className="absolute -top-0.5 -right-0.5 flex size-3 items-center justify-center rounded-full bg-amber-500 text-[9px] leading-none font-bold text-white dark:bg-amber-400 dark:text-black"
+                >
+                  !
+                </span>
+              ) : null}
+            </IconButton>
+          </PopoverTrigger>
           <PopoverContent align="end" className="w-96 max-w-[calc(100vw-1rem)] min-w-[17.5rem] p-0">
             <ModuleList
               registry={registry}
@@ -472,20 +470,17 @@ export function Bar({
 export function SettingsGear() {
   const mac = onMac()
   return (
-    <Hint label={`Settings (${chordSaid(mac)})`}>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label="Settings"
-        aria-keyshortcuts={mac ? 'Meta+,' : 'Control+,'}
-        data-testid="settings-gear"
-        data-tour="settings"
-        className="text-muted-foreground hover:text-foreground size-6"
-        onClick={() => openSettings()}
-      >
-        <Gear className="size-3" />
-      </Button>
-    </Hint>
+    <IconButton
+      label="Settings"
+      shortcut={chordSaid(mac)}
+      aria-keyshortcuts={mac ? 'Meta+,' : 'Control+,'}
+      data-testid="settings-gear"
+      data-tour="settings"
+      className="text-muted-foreground hover:text-foreground size-6"
+      onClick={() => openSettings()}
+    >
+      <Gear className="size-3" />
+    </IconButton>
   )
 }
 

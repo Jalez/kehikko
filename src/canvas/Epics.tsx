@@ -356,7 +356,6 @@ export function Epics({
                 <span className="min-w-0 flex-1 truncate">{titleOf(one)}</span>
                 <RowPencil
                   label={`retitle ${titleOf(one)} — its slug, ${one.slug}, does not change`}
-                  title={`retitle — the slug ${one.slug} does not change (F2)`}
                   onStart={() => setEditing(one.slug)}
                 />
                 {/* How much it names, when the file says. Never invented — see

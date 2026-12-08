@@ -1,13 +1,12 @@
 import { CircleHelp } from 'lucide-react'
 import type { Help } from 'kehikot-module-protocol'
 
-import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalHeader } from '@/components/ui/modal.tsx'
 import { aboutHelp, aboutTitle, helpTitle } from '@/host/moduleHelp.ts'
 import { introTitle } from '@/host/moduleIntro.ts'
-import { Hint } from './Hint.tsx'
 import { useListed } from './ModuleIntro.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * A module's "How to use" (protocol 2.52.0): what its manifest's `help` says, drawn by the host.
@@ -102,17 +101,15 @@ export function ModuleAboutDialog({
  */
 export function IntroButton({ name, onIntro }: { name: string; onIntro(): void }) {
   return (
-    <Hint label={`what ${name} is for, and how to start`} side="left">
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={introTitle(name)}
-        data-module-help-button=""
-        className="text-muted-foreground hover:text-foreground size-6 shrink-0"
-        onClick={onIntro}
-      >
-        <CircleHelp className="size-3.5" aria-hidden />
-      </Button>
-    </Hint>
+    <IconButton
+      label={introTitle(name)}
+      about={`what ${name} is for, and how to start`}
+      side="left"
+      data-module-help-button=""
+      className="text-muted-foreground hover:text-foreground size-6 shrink-0"
+      onClick={onIntro}
+    >
+      <CircleHelp className="size-3.5" aria-hidden />
+    </IconButton>
   )
 }

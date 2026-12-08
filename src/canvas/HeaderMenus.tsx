@@ -83,7 +83,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx'
+import { Hint } from './Hint.tsx'
 import {
   HEADER_MENUS,
   optionSections,
@@ -108,6 +108,7 @@ import { carry } from '@/host/carry.ts'
 import { DISARM_AFTER_MS } from './Clearing.tsx'
 import { FeedbackRows, type FeedbackState } from './Feedback.tsx'
 import type { StandingRow } from './Standing.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * A container's menus: the module's own View, Go and Run, and the host's Container menu.
@@ -598,53 +599,55 @@ function PinnedRun({ item, rows, word }: { item: RunItem; rows: Pressable; word:
   const shown: Said | null = word ?? (armed ? { item: item.id, menu: 'run', text: `${item.label} — press again to confirm`, tone: 'noted' } : null)
 
   return (
-    <Word hint={hint} word={shown} quiet={quiet}>
-      <Button
-        ref={ref}
-        variant="ghost"
-        type="button"
-        aria-label={item.label}
-        aria-disabled={inert || undefined}
-        aria-busy={busy || undefined}
-        data-pinned-run={item.id}
-        data-armed={armed ? 'true' : undefined}
-        data-state-run={item.state}
-        {...modal}
-        className={`pointer-events-auto aria-disabled:hover:bg-transparent size-6 shrink-0 cursor-default p-0 ${KEYBOARD_RING} ${
-          armed
-            ? 'bg-destructive/15 text-destructive ring-destructive ring-1'
-            : failed
-              ? 'text-destructive hover:text-destructive'
-              : 'text-muted-foreground hover:text-foreground'
-        } ${item.disabled !== null ? 'opacity-50' : ''}`}
-        onMouseDown={(event) => event.stopPropagation()}
-        onClick={() => {
-          if (inert) return
-          if (item.confirm && !armed) {
-            rows.arm(item)
-            return
-          }
-          /* A press that was sent puts the keyboard in the module's page, as a
-             menu's run does: the person continues in the content. A refused
-             one leaves it here, where the reason is said. */
-          rows.press(item, undefined, (came) => {
-            if (came.ok) rows.keyboard()
-          })
-        }}
-      >
-        {busy ? (
-          <LoaderCircle className="size-3 motion-safe:animate-spin" aria-hidden />
-        ) : failed ? (
-          <TriangleAlert className="size-3" aria-hidden />
-        ) : Drawn ? (
-          <Drawn className="size-3" aria-hidden data-icon={item.icon} />
-        ) : (
-          <span className="text-[10px] leading-none font-semibold" aria-hidden data-initials>
-            {initials(item.label)}
-          </span>
-        )}
-      </Button>
-    </Word>
+    <IconButton
+      size="default"
+      label={item.label}
+      about={hint.startsWith(`${item.label} — `) ? hint.slice(item.label.length + 3) : undefined}
+      said={shown}
+      quiet={quiet}
+      side="bottom"
+      align="end"
+      ref={ref}
+      aria-disabled={inert || undefined}
+      aria-busy={busy || undefined}
+      data-pinned-run={item.id}
+      data-armed={armed ? 'true' : undefined}
+      data-state-run={item.state}
+      {...modal}
+      className={`pointer-events-auto aria-disabled:hover:bg-transparent size-6 shrink-0 cursor-default p-0 ${KEYBOARD_RING} ${
+        armed
+          ? 'bg-destructive/15 text-destructive ring-destructive ring-1'
+          : failed
+            ? 'text-destructive hover:text-destructive'
+            : 'text-muted-foreground hover:text-foreground'
+      } ${item.disabled !== null ? 'opacity-50' : ''}`}
+      onMouseDown={(event) => event.stopPropagation()}
+      onClick={() => {
+        if (inert) return
+        if (item.confirm && !armed) {
+          rows.arm(item)
+          return
+        }
+        /* A press that was sent puts the keyboard in the module's page, as a
+           menu's run does: the person continues in the content. A refused
+           one leaves it here, where the reason is said. */
+        rows.press(item, undefined, (came) => {
+          if (came.ok) rows.keyboard()
+        })
+      }}
+    >
+      {busy ? (
+        <LoaderCircle className="size-3 motion-safe:animate-spin" aria-hidden />
+      ) : failed ? (
+        <TriangleAlert className="size-3" aria-hidden />
+      ) : Drawn ? (
+        <Drawn className="size-3" aria-hidden data-icon={item.icon} />
+      ) : (
+        <span className="text-[10px] leading-none font-semibold" aria-hidden data-initials>
+          {initials(item.label)}
+        </span>
+      )}
+    </IconButton>
   )
 }
 
@@ -732,55 +735,58 @@ function Menu({
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <Word hint={hint} word={open ? null : word} quiet={quiet}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            aria-label={`${which === 'more' ? 'menus' : title.toLowerCase()} of ${name}${state}${loud ? ` — tools ${tools!.state}` : ''}`}
-            data-menu={which}
-            data-tools={loud ? 'loud' : undefined}
-            data-run={busy ? 'busy' : failed ? 'failed' : undefined}
-            /* A word keeps its own width in a folded header: squared to eighteen pixels by the dense
-               rule in `index.css`, "View" spilled its letters over "Run" beside it. */
-            data-chip={mode === 'words' ? '' : undefined}
-            {...modal}
-            /* `pointer-events-auto` because the container is not, and the press
-               is stopped before the grid reads it as the start of a drag — both
-               as every control in this header does; see `ContainerHeader.tsx`. */
-            className={
-              mode === 'words'
-                ? `${failed ? 'text-destructive hover:text-destructive' : busy ? 'text-foreground' : 'text-muted-foreground hover:text-foreground data-[state=open]:text-foreground'} data-[state=open]:bg-accent pointer-events-auto relative h-6 shrink-0 cursor-default px-1.5 text-xs font-normal ${KEYBOARD_RING}`
-                : `text-foreground data-[state=open]:bg-accent pointer-events-auto relative size-6 shrink-0 cursor-default p-0 ${KEYBOARD_RING}`
-            }
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            {mode === 'words' ? (
-              <>
-                {title}
-                {/* A dot in the corner, not a glyph after the word: a run
-                    going busy must not widen the trigger and push letters off
-                    the module's name for as long as a compile takes. */}
-                {busy || failed ? (
-                  <span
-                    className={`ring-card absolute top-0.5 right-0 rounded-full ${failed ? 'size-2 ring-2' : 'size-1.5 ring-1'} ${failed ? 'bg-destructive' : 'bg-foreground animate-pulse'}`}
-                    aria-hidden
-                  />
-                ) : null}
-              </>
-            ) : busy ? (
-              <LoaderCircle className="size-3 motion-safe:animate-spin" aria-hidden />
-            ) : failed ? (
-              <TriangleAlert className="text-destructive size-3" aria-hidden />
-            ) : (
-              <>
-                <Glyph className="size-3" aria-hidden />
-                {/* The Container trigger's dot, for tools nobody has connected, comes into "⋯" with its rows. */}
-                {loud ? <span className="bg-foreground ring-card absolute top-0.5 right-0.5 size-1.5 rounded-full ring-1" aria-hidden /> : null}
-              </>
-            )}
-          </Button>
-        </DropdownMenuTrigger>
-      </Word>
+      <DropdownMenuTrigger asChild>
+        <IconButton
+          size="default"
+          label={`${which === 'more' ? 'menus' : title.toLowerCase()} of ${name}${state}${loud ? ` — tools ${tools!.state}` : ''}`}
+          about={hint}
+          said={open ? null : word}
+          quiet={quiet}
+          side="bottom"
+          align="end"
+          data-menu={which}
+          data-tools={loud ? 'loud' : undefined}
+          data-run={busy ? 'busy' : failed ? 'failed' : undefined}
+          /* A word keeps its own width in a folded header: squared to eighteen pixels by the dense
+             rule in `index.css`, "View" spilled its letters over "Run" beside it. */
+          data-chip={mode === 'words' ? '' : undefined}
+          {...modal}
+          /* `pointer-events-auto` because the container is not, and the press
+             is stopped before the grid reads it as the start of a drag — both
+             as every control in this header does; see `ContainerHeader.tsx`. */
+          className={
+            mode === 'words'
+              ? `${failed ? 'text-destructive hover:text-destructive' : busy ? 'text-foreground' : 'text-muted-foreground hover:text-foreground data-[state=open]:text-foreground'} data-[state=open]:bg-accent pointer-events-auto relative h-6 shrink-0 cursor-default px-1.5 text-xs font-normal ${KEYBOARD_RING}`
+              : `text-foreground data-[state=open]:bg-accent pointer-events-auto relative size-6 shrink-0 cursor-default p-0 ${KEYBOARD_RING}`
+          }
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          {mode === 'words' ? (
+            <>
+              {title}
+              {/* A dot in the corner, not a glyph after the word: a run
+                  going busy must not widen the trigger and push letters off
+                  the module's name for as long as a compile takes. */}
+              {busy || failed ? (
+                <span
+                  className={`ring-card absolute top-0.5 right-0 rounded-full ${failed ? 'size-2 ring-2' : 'size-1.5 ring-1'} ${failed ? 'bg-destructive' : 'bg-foreground animate-pulse'}`}
+                  aria-hidden
+                />
+              ) : null}
+            </>
+          ) : busy ? (
+            <LoaderCircle className="size-3 motion-safe:animate-spin" aria-hidden />
+          ) : failed ? (
+            <TriangleAlert className="text-destructive size-3" aria-hidden />
+          ) : (
+            <>
+              <Glyph className="size-3" aria-hidden />
+              {/* The Container trigger's dot, for tools nobody has connected, comes into "⋯" with its rows. */}
+              {loud ? <span className="bg-foreground ring-card absolute top-0.5 right-0.5 size-1.5 rounded-full ring-1" aria-hidden /> : null}
+            </>
+          )}
+        </IconButton>
+      </DropdownMenuTrigger>
 
       <DropdownMenuContent
         align="end"
@@ -948,53 +954,8 @@ function useOpen(onClosed: () => void, closing: MutableRefObject<Closing>): [boo
 }
 
 /**
- * A trigger's tooltip, which is also where a press that was not taken says why.
- *
- * `Hint` with one more thing it can do: stand open for a few seconds holding
- * a sentence nobody hovered for. That is the header's transient word — the
- * floating label every control here already has — rather than a row under
- * the header or a toast over the canvas. `disableHoverableContent` for the
- * reason `Hint.tsx` gives.
- *
- * `quiet` is the one focus it does not open for: the menu handing focus back
- * to its trigger as it closes. Radix's tooltip opens on focus, which is right
- * for somebody tabbing along the header and wrong here — nobody asked what
- * the trigger is, they have just used it, and the label stands over the top
- * of the module's page until something else takes focus. Marking the focus
- * event as handled is how a Radix handler is told to stand down.
- */
-function Word({
-  hint,
-  word,
-  quiet,
-  children,
-}: {
-  hint: string
-  word: Said | null
-  quiet: MutableRefObject<boolean>
-  children: ReactNode
-}) {
-  const [hovered, setHovered] = useState(false)
-  return (
-    <Tooltip disableHoverableContent open={word !== null || hovered} onOpenChange={setHovered}>
-      <TooltipTrigger
-        asChild
-        onFocus={(event) => {
-          if (quiet.current) event.preventDefault()
-        }}
-      >
-        {children}
-      </TooltipTrigger>
-      <TooltipContent side="bottom" align="end" className="max-w-64" data-word={word?.tone}>
-        {word ? word.text : hint}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
-
-/**
- * Mark the focus a closing menu is about to return to its trigger, so `Word`
- * does not open for it. The return is made in the same task, right after the
+ * Mark the focus a closing menu is about to return to its trigger, so its tooltip
+ * (`Hint`'s `quiet`) does not open for it. The return is made in the same task, right after the
  * handler this is called from, so the mark is taken down in the next one.
  */
 function returning(quiet: MutableRefObject<boolean>): void {
@@ -1443,21 +1404,21 @@ export function ContainerHelpMenu({ parts, entries }: { parts: FrameParts; entri
   const [open, setOpen] = useOpen(() => {}, closing)
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <Word hint={helpHint(name, entries, parts.helpWritten === true)} word={null} quiet={quiet}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`${HELP_TITLE.toLowerCase()} for ${name}`}
-            data-menu="help"
-            {...modal}
-            className={`text-muted-foreground hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground pointer-events-auto relative size-6 shrink-0 cursor-default ${KEYBOARD_RING}`}
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <CircleHelp className="size-3" aria-hidden />
-          </Button>
-        </DropdownMenuTrigger>
-      </Word>
+      <DropdownMenuTrigger asChild>
+        <IconButton
+          label={`${HELP_TITLE.toLowerCase()} for ${name}`}
+          about={helpHint(name, entries, parts.helpWritten === true)}
+          side="bottom"
+          align="end"
+          quiet={quiet}
+          data-menu="help"
+          {...modal}
+          className={`text-muted-foreground hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground pointer-events-auto relative size-6 shrink-0 cursor-default ${KEYBOARD_RING}`}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <CircleHelp className="size-3" aria-hidden />
+        </IconButton>
+      </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
         className="max-w-64 min-w-48"
@@ -1689,29 +1650,29 @@ export function FrameMenu({
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <Word hint={tools?.loud ? `${said}. ${tools.hint}` : said} word={null} quiet={quiet}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={tools?.loud ? `${label} — tools ${tools.state}` : label}
-            data-menu={which}
-            data-tools={tools?.loud ? 'loud' : undefined}
-            {...modal}
-            className={
+      <DropdownMenuTrigger asChild>
+        <IconButton
+          label={tools?.loud ? `${label} — tools ${tools.state}` : label}
+          about={tools?.loud ? `${said}. ${tools.hint}` : said}
+          side="bottom"
+          align="end"
+          quiet={quiet}
+          data-menu={which}
+          data-tools={tools?.loud ? 'loud' : undefined}
+          {...modal}
+          className={
               tools?.loud
                 ? `text-foreground data-[state=open]:bg-accent pointer-events-auto relative size-6 shrink-0 cursor-default ${KEYBOARD_RING}`
                 : `text-muted-foreground hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground pointer-events-auto relative size-6 shrink-0 cursor-default ${KEYBOARD_RING}`
             }
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <Glyph className="size-3" aria-hidden />
-            {tools?.loud ? (
-              <span className="bg-foreground ring-card absolute top-0.5 right-0.5 size-1.5 rounded-full ring-1" aria-hidden />
-            ) : null}
-          </Button>
-        </DropdownMenuTrigger>
-      </Word>
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <Glyph className="size-3" aria-hidden />
+          {tools?.loud ? (
+            <span className="bg-foreground ring-card absolute top-0.5 right-0.5 size-1.5 rounded-full ring-1" aria-hidden />
+          ) : null}
+        </IconButton>
+      </DropdownMenuTrigger>
 
       <DropdownMenuContent
         align="end"

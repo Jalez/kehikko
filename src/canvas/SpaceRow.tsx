@@ -7,6 +7,7 @@ import { keyOf, type LevelRow } from '@/shared/spaces.ts'
 import { ActivityDot } from './Activity.tsx'
 import { MenuRow } from './MenuRow.tsx'
 import { RowCheckouts, type CheckoutRows } from './SpaceCheckouts.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * One space in the space picker's list, and the ONLY way a space is drawn there: the space the list shows (its
@@ -111,11 +112,10 @@ export function SpaceRow(props: SpaceRowProps) {
             {head ? null : (
               /* Into the space: its children, the same way, and its own Finish and Delete space…. Every space has one;
                  its count says how many spaces are under it, when there are any. */
-              <button
-                type="button"
+              <IconButton
+                look="bare"
                 tabIndex={-1}
-                aria-label={`go into ${row.name}${props.under ? `, ${props.under} space${props.under === 1 ? '' : 's'} under it` : ''}${props.holdsCurrent ? ' (contains the current space)' : ''}`}
-                title={props.under ? `${props.under} space${props.under === 1 ? '' : 's'} under it` : `Go into ${row.name}`}
+                label={`go into ${row.name}${props.under ? `, ${props.under} space${props.under === 1 ? '' : 's'} under it` : ''}${props.holdsCurrent ? ' (contains the current space)' : ''}`}
                 className="text-muted-foreground hover:text-foreground relative flex shrink-0 items-center tabular-nums"
                 onClick={props.onInto}
                 data-space-into
@@ -124,7 +124,7 @@ export function SpaceRow(props: SpaceRowProps) {
                 {props.under ? <span className="max-[300px]:hidden">{props.under}</span> : null}
                 <ChevronRight aria-hidden className="size-3" />
                 {props.holdsCurrent ? <span aria-hidden data-space-holds-current className="bg-primary absolute -top-px -right-px size-1.5 rounded-full" /> : null}
-              </button>
+              </IconButton>
             )}
           </>
         }
@@ -154,37 +154,37 @@ function RowActions({ actions, name, tourAdd }: { actions: SpaceRowActions; name
   return (
     <>
       {add ? (
-        <button type="button" tabIndex={-1} aria-label={`add a space under ${name}`} title="Add a space under it" data-tour={tourAdd ? 'space-add' : undefined} data-space-add onClick={add}>
+        <IconButton look="bare" tabIndex={-1} label={`add a space under ${name}`} data-tour={tourAdd ? 'space-add' : undefined} data-space-add onClick={add}>
           <Plus className="size-3" />
-        </button>
+        </IconButton>
       ) : null}
       {rename ? (
-        <button type="button" tabIndex={-1} aria-label={`rename ${name}`} title="Rename" onClick={rename}>
+        <IconButton look="bare" tabIndex={-1} label={`rename ${name}`} shortcut="F2" onClick={rename}>
           <Pencil className="size-3" />
-        </button>
+        </IconButton>
       ) : null}
       {finish ? (
-        <button type="button" tabIndex={-1} aria-label={`finish ${name}`} title="Finish space: fold it away and remove its folder when nothing would be lost" data-space-finish onClick={finish}>
+        <IconButton look="bare" tabIndex={-1} label={`finish ${name}`} about="Fold it away, and remove its folder when nothing would be lost." data-space-finish onClick={finish}>
           <Check className="size-3" />
-        </button>
+        </IconButton>
       ) : null}
       {move ? (
-        <button type="button" tabIndex={-1} aria-label={`move ${name} to another space`} aria-expanded={move.open} title="Move to…" data-space-move onClick={move.press}>
+        <IconButton look="bare" tabIndex={-1} label={`move ${name} to another space`} aria-expanded={move.open} data-space-move onClick={move.press}>
           <FolderInput className="size-3" />
-        </button>
+        </IconButton>
       ) : null}
       {remove ? (
-        <button
-          type="button"
+        <IconButton
+          look="bare"
           tabIndex={-1}
-          aria-label={remove.armed ? `really delete ${name}` : `delete ${name}`}
-          title={remove.armed ? 'Press again to delete it' : 'Delete space…'}
+          label={remove.armed ? `really delete ${name}` : `delete ${name}`}
+          about={remove.armed ? 'Press again to delete it.' : undefined}
           className={remove.armed ? 'text-destructive' : ''}
           data-space-remove
           onClick={remove.press}
         >
           <X className="size-3" />
-        </button>
+        </IconButton>
       ) : null}
     </>
   )
@@ -207,8 +207,8 @@ function KehikkoInUse({ name, space }: { name: string | null; space: string }) {
 function RowMap({ name, ids, onMap }: { name: string; ids: readonly string[]; onMap(): void }) {
   const label = ids.length ? `Map of ${name} only` : `Map of every space in ${name}`
   return (
-    <button type="button" tabIndex={-1} aria-label={label} title={label} className="text-muted-foreground hover:text-foreground shrink-0 max-[240px]:hidden" data-space-map={ids.join('/')} onClick={onMap}>
+    <IconButton look="bare" tabIndex={-1} label={label} className="text-muted-foreground hover:text-foreground shrink-0 max-[240px]:hidden" data-space-map={ids.join('/')} onClick={onMap}>
       <MapIcon aria-hidden className="size-3" />
-    </button>
+    </IconButton>
   )
 }
