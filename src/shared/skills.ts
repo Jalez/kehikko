@@ -24,6 +24,10 @@ export const OWN_SKILLS = [
     name: 'kehikko-jump',
     summary: 'Lets your agent take you to a project, kehikko, space or step when you ask, marked on the kehikko with Go back.',
   },
+  {
+    name: 'kehikko-adopt',
+    summary: 'Type /kehikko-adopt in any agent conversation: it places the tracker items no space holds, each in its space, and asks you where it is unsure.',
+  },
 ] as const
 
 /** Where to read how a module is built: the guide in the protocol's repository. */

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import type { Place } from './jump.ts'
+import { ROOT_SPACE_NAME } from './spaces.ts'
 
 /**
  * Pinned places: the person's own quick way back to a place.
@@ -99,11 +100,11 @@ const SEP = ' › '
 /** The label of a place, from its names: "CS-DEGREE › thesis › methods, results · Wide". */
 export function labelOf(target: Pick<PinTarget, 'scope' | 'epic' | 'parts' | 'kehikko'>, names: PinNames): string {
   const crumbs = [names.project]
-  /* The whole project is its root space, called by the project's name: nothing after it. */
+  /* The whole project is its root space, called Root: the project's name (a pin may be in any project), then Root. */
   if (target.scope !== 'project' && target.epic !== null) {
     crumbs.push(names.epic ?? target.epic)
     if (target.parts.length) crumbs.push(target.parts.map((id) => names.parts[id] ?? id).join(', '))
-  }
+  } else crumbs.push(ROOT_SPACE_NAME)
   const kehikko = target.kehikko === null ? '' : ` · ${names.kehikko ?? target.kehikko}`
   return `${crumbs.join(SEP)}${kehikko}`
 }

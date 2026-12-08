@@ -38,16 +38,16 @@ describe('one space at a time, the same at every depth', () => {
     expect(levelRows(TREE, ['nowhere'])).toEqual([])
   })
 
-  test('the breadcrumb starts at the root space, named as the project, and goes down to the space shown', () => {
-    expect(crumbsTo('Thesis', TREE, [])).toEqual([{ ids: [], name: 'Thesis' }])
-    expect(crumbsTo('Thesis', TREE, ['auth', 'login', 'errors'])).toEqual([
-      { ids: [], name: 'Thesis' },
+  test('the breadcrumb starts at the root space, called Root, and goes down to the space shown', () => {
+    expect(crumbsTo(TREE, [])).toEqual([{ ids: [], name: 'Root' }])
+    expect(crumbsTo(TREE, ['auth', 'login', 'errors'])).toEqual([
+      { ids: [], name: 'Root' },
       { ids: ['auth'], name: 'Auth' },
       { ids: ['auth', 'login'], name: 'Login' },
       { ids: ['auth', 'login', 'errors'], name: 'Errors' },
     ])
-    /* Renaming the project renames the root: it is the project's name and nothing stored apart. */
-    expect(crumbsTo('Renamed', TREE, ['auth'])[0]!.name).toBe('Renamed')
+    /* The root is called Root, whatever the project is called. */
+    expect(crumbsTo(TREE, ['auth'])[0]!.name).toBe('Root')
   })
 
   test('a space that went away while shown: the list stays at the deepest space above it still there', () => {
@@ -114,14 +114,14 @@ describe('the breadcrumb', () => {
     expect(html.toLowerCase()).not.toMatch(/\bepic|\bpart\b|\bparts\b/)
   })
 
-  test('the root space — the whole project, or no space picked — is said by the project’s name, never "All spaces"', () => {
+  test('the root space — the whole project, or no space picked — is said as Root, never "All spaces"', () => {
     for (const [here, all] of [[null, true], [null, false]] as const) {
       const html = renderToStaticMarkup(
         <TooltipProvider>
           <SpacePicker tree={TREE} here={here} all={all} project={{ id: 1, name: 'Thesis' }} onPick={() => {}} onPickAll={() => {}} onEdit={null} />
         </TooltipProvider>,
       )
-      expect(html).toContain('>Thesis<')
+      expect(html).toContain('>Root<')
       expect(html).not.toContain('All spaces')
     }
   })

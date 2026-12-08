@@ -103,7 +103,7 @@ import { inboxDesk } from './inbox/inboxRoutes.ts'
 import { clearingDesk } from './inbox/clearing.ts'
 import { CLEARING_MODULE } from '../src/shared/clearing.ts'
 import { ModuleQuiet } from './inbox/moduleQuiet.ts'
-import { Adoption, adoptionAsks, kehikkoOf } from './agents/adoption.ts'
+import { Adoption, kehikkoOf } from './agents/adoption.ts'
 import { wakeForTask } from './agents/agentWake.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
@@ -2599,10 +2599,6 @@ clearing.restate()
 setInterval(() => because('inbox: clearings past their undo', () => clearing.restate()), 10 * 60_000).unref?.()
 
 /*
- * Adopting a tracker item no epic names, and the conversations that worked on it (protocol 2.88.0).
- * The person's acts, from the page only; an agent only proposes (`propose_adoption`). `adoption.ts`.
- */
-/*
  * Tasks an agent module accepted from `agent.tasks` and is still starting (protocol 2.99.0): what it
  * reports of one (`tasks.report`) is answered, and a failure goes in the person's Inbox in words.
  */
@@ -2610,8 +2606,6 @@ const acceptedTasks = new AcceptedTasks()
 
 /** What became of an accepted task, from its module's server: a failure said in the project's Inbox, by the module's name. */
 function taskReported(module: string, report: import('kehikot-module-protocol').TasksReportParams): import('kehikot-module-protocol').TasksReportResult {
-  /* The dialog of an item being adopted follows its conversation (`adoptTasks.ts`). */
-  adoption.reported(module, report)
   /* And one started for a module that asked, whichever run of this host started it (`serviceCalls.ts`). */
   const called = serviceCalls.reported(module, report)
   const task = acceptedTasks.take(module, report.session)
@@ -2645,11 +2639,16 @@ const wakeAgent = (module: string, why: string, within?: number) =>
     within,
   )
 
+/*
+ * Adopting a tracker item no space names, and the conversations that worked on it (protocol 2.88.0): an
+ * agent with the `/kehikko-adopt` skill, at the door (`read_unadopted`, `adopt_item`); the person's Undo,
+ * and an older Inbox's press, from the page only. `adoption.ts`.
+ */
 const adoption = new Adoption({
-  accepted: acceptedTasks,
   db,
   notices: trackerNotices,
   entry: (project, module, id) => inbox.entry(project, module, id),
+  open: (project) => inbox.open(project),
   pathOf: (project) => projectById(db, project)?.path ?? null,
   epics: (root) => {
     const dir = epicsIn(root)
@@ -2682,18 +2681,7 @@ const adoption = new Adoption({
     return { agents, primary: readKehikkoSettings(db, project, key).primary, names }
   },
   resting: restingAgents,
-  wake: (module) => wakeAgent(module, 'the person is adopting an item with it'),
   kehikkoAt: (project, key) => kehikkoOf(listCanvases(db), project, key),
-  news: (project) => wakes.inboxChanged(project, inbox.touched(project)),
-  /* What an adoption's conversation asks of the person now: its module's open `attention` item for it. Never stored. */
-  asking: (project, module, sessions) => adoptionAsks(inbox.open(project), module, sessions),
-  /* The person stopped an adoption, or took an item out: told in its conversation, as the host (`messages.send`). */
-  tell: (project, to, body) => {
-    const sent = agentMessages.send(project, { ...HOST_BY, session: '', epic: null, parts: [], kehikko: null }, body, { session: to }, null, { kind: 'note' })
-    if (sent.ok) wakes.messagesChanged(project)
-    return sent.ok ? { ok: true } : { ok: false, why: sent.why }
-  },
-  projectName: (project) => projectById(db, project)?.name ?? null,
   changed: (project) => {
     const root = projectById(db, project)?.path
     const out = trackerNotices.restateOne(project, root ? epicsByRef(root) : undefined)
@@ -3678,19 +3666,12 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     inbox,
     /* An agent closing its own conversation's Inbox items, or proposing clearing others to the person. `clearing.ts`. */
     clearing,
-    /* An agent's proposal for adopting an item: fills the person's dialog, adopts nothing. `adoption.ts`. */
+    /* Adopting at the door (`read_unadopted`, `adopt_item`, the `/kehikko-adopt` skill): the person undoes each from its line. `adoption.ts`. */
     adoption: {
-      propose: (project, ref, proposal, from) => {
-        const id = trackerNotices.idOfRef(project, ref)
-        if (!id) return { ok: false, why: `No tracker item ${ref} is held in this project. Spell the ref as your brief does.` }
-        if (trackerNotices.seen(project, id)?.epic) return { ok: false, why: `${ref} is in a space already: the person adopted it.` }
-        const root = projectById(db, project)?.path
-        if (!root || !epicsIn(root) || !listEpics(epicsIn(root)!).some((one) => one.slug === proposal.epic)) return { ok: false, why: `This project has no epic ${proposal.epic}.` }
-        /* A late proposal from an adoption the person stopped is ignored, and the agent is told. */
-        const kept = adoption.propose(project, id, proposal, from)
-        if (kept.outcome === 'ignored') return { ok: false, why: kept.why }
-        return { ok: true, said: `Proposed ${ref} → ${proposal.epic}. The person confirms it in Kehikot with one press, or changes it; nothing is written until then.` }
-      },
+      unadopted: (project) => adoption.unadopted(project),
+      idOf: (project, ref) => trackerNotices.idOfRef(project, ref),
+      adopt: (project, id, epic, parts, kehikko, also, space) => adoption.adopt(project, TRACKER_NOTICES_MODULE, id, epic, parts, kehikko, also, space),
+      untrack: (project, id) => adoption.untrack(project, TRACKER_NOTICES_MODULE, id),
     },
     /* An agent's offer filed in a project's Inbox (`offer_jump`): every page reads it again. */
     inboxChanged: (project, rev) => wakes.inboxChanged(project, rev),
