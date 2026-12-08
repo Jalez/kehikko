@@ -284,3 +284,60 @@ describe('what an older Kehikot changed is never offered for removal', () => {
     expect(leftFromBefore(dir)).not.toContain('host')
   })
 })
+
+describe('a .kehikot git tracks: offered, never moved by itself', () => {
+  test('read flat and offered in the Inbox; Move it does the staged move and leaves uncommitted changes; Not now dismisses', async () => {
+    const { execFileSync } = await import('node:child_process')
+    const { open } = await import('../server/projects/canvases.ts')
+    const { addProject, projectById } = await import('../server/projects/projects.ts')
+    const { Inbox } = await import('../server/inbox/inbox.ts')
+    const { TREE_INBOX_MODULE, TREE_OFFER_ID, TREE_OFFER_SAYS, treeOfferDesk } = await import('../server/projects/treeOffer.ts')
+    const { waitsForTreeMove } = await import('../server/projects/treeMigration.ts')
+    const git = (cwd: string, ...args: string[]): string =>
+      execFileSync('git', ['-C', cwd, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { stdio: 'pipe', encoding: 'utf8' })
+
+    const dir = oldProject()
+    git(dir, 'init', '-q')
+    git(dir, 'add', '-A')
+    git(dir, 'commit', '-qm', 'committed .kehikot')
+    const db = open(':memory:')
+    const inbox = new Inbox(db)
+    const waited: string[] = []
+    treeNotices.waits = (root) => waited.push(root)
+    try {
+      /* Opening it changes nothing git tracks: still flat, and the person is offered the move. */
+      const added = addProject(db, dir)
+      if (!added.ok) throw new Error(added.why)
+      expect(treeSwitched(dir)).toBe(false)
+      /* (Adding it may have kept project.json out of git in .gitignore, as it always did; nothing under .kehikot moved.) */
+      expect(git(dir, 'status', '--porcelain', '--untracked-files=all').split('\n').filter((one) => one.includes('.kehikot/'))).toEqual([])
+      expect(waitsForTreeMove(dir)).toBe(true)
+      expect(waited).toContain(dir)
+
+      const offer = treeOfferDesk({ inbox, projectById: (id) => projectById(db, id), changed: () => {}, by: 'Kehikot' })
+      offer.say(added.project)
+      const line = inbox.entry(added.project.id, TREE_INBOX_MODULE, TREE_OFFER_ID)
+      expect(line?.label).toBe(TREE_OFFER_SAYS.label)
+
+      /* Not now: dismissed, nothing moved. */
+      expect(await offer.answer(added.project.id, TREE_OFFER_ID, TREE_OFFER_SAYS.choices.later)).toEqual({ ok: true, said: '' })
+      expect(treeSwitched(dir)).toBe(false)
+
+      /* Move it: the same staged move, the old files kept, the rest left uncommitted for the person. */
+      expect(await offer.answer(added.project.id, TREE_OFFER_ID, TREE_OFFER_SAYS.choices.move)).toEqual({ ok: true, said: TREE_OFFER_SAYS.moved })
+      expect(treeSwitched(dir)).toBe(true)
+      expect(readEpic(dir, 'auth')?.title).toBe('Auth')
+      const changed = git(dir, 'status', '--porcelain', '--untracked-files=all')
+      expect(changed).toContain('.kehikot/modules/host/space.json')
+      expect(changed).toContain('.kehikot/spaces/auth/modules/host/epic.json')
+      expect(changed.split('\n').some((one) => one.startsWith(' D') || one.startsWith('D '))).toBe(false)
+      expect(git(dir, 'log', '--oneline').trim().split('\n')).toHaveLength(1)
+      /* And the line is gone. */
+      const after = inbox.entry(added.project.id, TREE_INBOX_MODULE, TREE_OFFER_ID)
+      expect(after === null || after.closed !== null).toBe(true)
+    } finally {
+      delete treeNotices.waits
+      db.close()
+    }
+  })
+})

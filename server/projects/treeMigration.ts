@@ -25,8 +25,10 @@ import { MOVES_BACKUP, SPACES_BACKUP, SPACES_FILE, keptTree } from './spaces.ts'
  *     old file) is written, and Root's `space.json` LAST: that file is the switch (`treeSwitched`), so a
  *     crash part-way leaves the project reading the old layout, and the next run starts again (what a
  *     crashed run left is put aside as `.kehikot/.tree-abandoned-<stamp>/`, never removed).
- *  0. Not moved: a `.kehikot` git tracks (opening a project never changes what git tracks; it stays flat, read
- *     as before). A `.kehikot` with no host data yet is put on the tree empty, so a new project is born there.
+ *  0. Not moved by itself: a `.kehikot` git tracks (opening a project never changes what git tracks). It is read
+ *     flat, as before, and the Inbox offers the move (`treeOffer.ts`); one press does this same move and leaves
+ *     it as uncommitted changes for the person to commit. A `.kehikot` with no host data yet is put on the tree
+ *     empty, so a new project is born there.
  *  4. `.kehikot/host/` is kept as it was and never written again. Module folders are not touched: each
  *     module moves its own (`adoptRootFolder` / `copyIntoTree` in the protocol's `/serve`).
  *
@@ -44,13 +46,24 @@ const NOT_CARRIED = new Set(['epics', 'state', SPACES_FILE, SPACES_BACKUP, MOVES
 const NOT_WATCHED = new Set(['tracker-reading.json'])
 
 /** Who is told of an older Kehikot's changes after a project moved. Set by the server. */
-export const treeNotices: { tell?: (root: string, sentence: string) => void } = {}
+export const treeNotices: {
+  tell?: (root: string, sentence: string) => void
+  /** A project left flat because git tracks its `.kehikot`: the server offers the person the move (`treeOffer.ts`). */
+  waits?: (root: string) => void
+} = {}
 
 export interface TreeMigrated {
   outcome: 'moved' | 'already' | 'skipped' | 'refused'
   why?: string
   /** After the switch: the old files an older Kehikot changed since, relative to `.kehikot/host`. */
   olderChanged?: string[]
+  /** Not moved because git tracks the `.kehikot`: the person is offered the move (`treeOffer.ts`). */
+  tracked?: true
+}
+
+/** Whether a project waits for the person's word to move: git tracks its `.kehikot`, which is not on the tree yet. */
+export function waitsForTreeMove(root: string): boolean {
+  return !treeSwitched(root) && existsSync(join(root, KEHIKOT_DIR)) && projectRootExists(root) && !isReadOnlyRoot(root) && kehikotInGit(root)
 }
 
 /** Projects already said to stay flat for a committed `.kehikot`, once per start. */
@@ -145,6 +158,8 @@ export function migrateTree(
   log: (line: string) => void = (line) => console.warn(line),
   today: string = new Date().toISOString().slice(0, 10),
   stamp: string = String(Date.now()),
+  /** `asked`: the person's press on the offer for a `.kehikot` git tracks (`treeOffer.ts`); the move then goes ahead. */
+  how: 'auto' | 'asked' = 'auto',
 ): TreeMigrated {
   try {
     if (!projectRootExists(root) || isReadOnlyRoot(root)) return { outcome: 'skipped' }
@@ -159,12 +174,13 @@ export function migrateTree(
     const old = hostRoot(root)
     /* A committed `.kehikot` is not moved: that would change what git tracks in every worktree and clone at once, and
        opening a project never changes what git tracks. It keeps the flat layout until the person moves it in git. */
-    if (kehikotInGit(root)) {
+    if (how === 'auto' && kehikotInGit(root)) {
       if (!committedSaid.has(root)) {
         committedSaid.add(root)
         log(`kehikko: the data of ${root} stays in the layout from before the tree of spaces, because git tracks its ${KEHIKOT_DIR}`)
       }
-      return { outcome: 'skipped', why: `git tracks its ${KEHIKOT_DIR}` }
+      treeNotices.waits?.(root)
+      return { outcome: 'skipped', why: `git tracks its ${KEHIKOT_DIR}`, tracked: true }
     }
     if (old !== join(base, HOST_FOLDER) && existsSync(old)) return { outcome: 'skipped', why: 'the host folder from before protocol 2.2.0 is still there' }
 

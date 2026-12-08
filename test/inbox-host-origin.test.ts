@@ -1,3 +1,4 @@
+import { TREE_INBOX_MODULE } from '../server/projects/treeOffer.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -83,7 +84,7 @@ describe('the ids', () => {
   })
 
   test('the table of the host’s lists is the one its own files spell', () => {
-    expect([...HOST_LISTS].sort() as string[]).toEqual([HOST_ID, BY.module, RETIRED_INBOX_MODULE, TRACKER_NOTICES_MODULE, NOTICES_MODULE, SETTINGS_INBOX_MODULE, MENTIONS_MODULE, STARTS_MODULE, CLEARING_MODULE, PARENT_INBOX_MODULE, SPACES_INBOX_MODULE, QUIET_MODULE].filter((one, i, all) => all.indexOf(one) === i).sort())
+    expect([...HOST_LISTS].sort() as string[]).toEqual([HOST_ID, BY.module, RETIRED_INBOX_MODULE, TRACKER_NOTICES_MODULE, NOTICES_MODULE, SETTINGS_INBOX_MODULE, MENTIONS_MODULE, STARTS_MODULE, CLEARING_MODULE, PARENT_INBOX_MODULE, SPACES_INBOX_MODULE, QUIET_MODULE, TREE_INBOX_MODULE].filter((one, i, all) => all.indexOf(one) === i).sort())
     for (const id of HOST_LISTS) expect(isReservedId(id)).toBe(true)
   })
 

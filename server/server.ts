@@ -200,6 +200,7 @@ import { epicFile } from './base/hostData.ts'
 import { filedUnder, treeSwitched } from './base/hostTree.ts'
 import { treeWrites } from './projects/spaces.ts'
 import { migrateTree, treeNotices } from './projects/treeMigration.ts'
+import { TREE_INBOX_MODULE, treeOfferDesk } from './projects/treeOffer.ts'
 import { headOf, hostNeedsRestart, readCheckout, update } from './modules/updates.ts'
 import type { Place } from './modules/updatePlaces.ts'
 import { releaseFollower } from './modules/moduleReleases.ts'
@@ -661,6 +662,12 @@ treeNotices.tell = (root, sentence) => {
   if (!project) return
   const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message: sentence, level: 'attention', refs: [] }, undefined, 'normal', 'host')
   wakes.inboxChanged(project.id, out.rev)
+}
+/* A project whose `.kehikot` git tracks is not moved by itself: its Inbox offers the move, the person's press (`treeOffer.ts`). */
+const treeOffer = treeOfferDesk({ inbox, projectById: (id) => projectById(db, id), changed: (project, rev) => wakes.inboxChanged(project, rev), by: HOST_BY.name })
+treeNotices.waits = (root) => {
+  const project = listProjects(db).find((one) => one.path === root)
+  if (project) treeOffer.say(project)
 }
 /* The projects met at start were moved before anybody could be told: they are looked at again now. */
 for (const one of listProjects(db)) if (!one.missing) migrateTree(one.path)
@@ -2638,7 +2645,10 @@ const inboxRoutes = inboxDesk({
           : /* A space an agent finished: Reopen or Keep it finished. `checkoutCare.ts`. */
             isHostQuestion(entry, 'answer') && entry.module === SPACES_INBOX_MODULE
             ? checkoutCare.answerFinished(project, entry.id, text)
-            : null,
+            : /* The move to the tree for a project whose `.kehikot` git tracks: Move it or Not now. `treeOffer.ts`. */
+              isHostQuestion(entry, 'answer') && entry.module === TREE_INBOX_MODULE
+              ? treeOffer.answer(project, entry.id, text)
+              : null,
 })
 
 /*

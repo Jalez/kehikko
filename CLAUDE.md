@@ -115,6 +115,11 @@
   crashed run's leftovers are put aside as `.tree-abandoned-<stamp>`, never
   removed. `.kehikot/host/` is kept as it was and NEVER written again; an older
   Kehikot that changes it afterwards is said once in the Inbox, nothing merged.
+  A `.kehikot` git tracks is not moved by itself (opening a project never
+  changes what git tracks): it is read flat and the Inbox offers "Move this
+  project's data into the tree of spaces" (`server/projects/treeOffer.ts`,
+  host list `kehikko.tree`); the person's press does the same move and leaves
+  it as uncommitted changes. No tool presses it.
   The Storage view lists what is left from before and only the person removes
   it (`POST /host/storage/before`, `PAGE_ONLY`, no tool). Each module moves its
   own flat `.kehikot/<m>/` (`adoptRootFolder`/`copyIntoTree`, `moved.json`);

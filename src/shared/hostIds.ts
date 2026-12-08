@@ -19,7 +19,7 @@
 const HOST = 'kehikko'
 
 /** The lists of the Inbox the host writes: exactly these. `Inbox` takes `'host'` for no other. */
-export const HOST_LISTS = ['kehikko', 'kehikko.modules', 'kehikko.trackers', 'kehikko.notices', 'kehikko.settings', 'kehikko.whatsnew', 'kehikko.starts', 'kehikko.clearing', 'kehikko.orchestrator', 'kehikko.spaces', 'kehikko.worktrees'] as const
+export const HOST_LISTS = ['kehikko', 'kehikko.modules', 'kehikko.trackers', 'kehikko.notices', 'kehikko.settings', 'kehikko.whatsnew', 'kehikko.starts', 'kehikko.clearing', 'kehikko.orchestrator', 'kehikko.spaces', 'kehikko.worktrees', 'kehikko.tree'] as const
 const LISTS: ReadonlySet<string> = new Set(HOST_LISTS)
 export const isHostList = (module: string): boolean => LISTS.has(module)
 
@@ -118,6 +118,8 @@ const HOST_QUESTIONS: readonly { list: (typeof HOST_LISTS)[number]; item: RegExp
   { list: 'kehikko.clearing', item: /^(?:closed|cleared):[1-9]\d{0,14}$/, by: 'undo' },
   /* A space an agent finished (`finish_space`): Reopen or Keep it finished (`src/shared/spaceLifecycle.ts`). */
   { list: 'kehikko.spaces', item: /^finished:[1-9]\d{0,14}$/, by: 'answer' },
+  /* A project whose .kehikot git tracks: Move it into the tree of spaces, or Not now (`server/projects/treeOffer.ts`). */
+  { list: 'kehikko.tree', item: /^move-to-tree$/, by: 'answer' },
 ]
 
 /** Whether the host wrote this entry AND it is one of its questions, answered that way. */
