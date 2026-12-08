@@ -145,6 +145,7 @@ describe('the door says what it is and what it offers', () => {
       'read_unadopted',
       'reload_container',
       'reorganization_complete',
+      'restart_module',
       'select_modules',
       'send_message',
       'set_my_place',

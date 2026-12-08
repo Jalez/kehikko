@@ -359,6 +359,8 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/server-ask': 'a module’s server asks',
   '/host/headers': 'the page reports a module’s header',
   '/host/agent-reload': 'whether agents may reload a module’s page',
+  '/host/agent-restart': 'whether agents may restart a module',
+  '/host/agent-restarts': 'the marks of agents’ restarts on containers',
   '/host/arranging': 'the page says the person is arranging a kehikko',
   '/host/pressed': 'the page reports a press',
   '/host/open': 'the page says what it has open',
