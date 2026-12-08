@@ -116,7 +116,9 @@ export function trackerReason(root: string, scope: Scope): string {
  * probed first (`Adapter.changed`, one conditional request; a 304 costs nothing
  * against the limit), and when nothing moved since the last clean listing there
  * is no listing. When something did, the listing asks only what changed since
- * (`ListHow.since`, the default `reads`). A ref somebody names is read again by
+ * (`ListHow.since`, the default `reads`) — since the earlier of when the last listing
+ * started and the newest item it saw in the tracker's own clock, less an overlap, so an
+ * item made while a read ran is never skipped (#407). A ref somebody names is read again by
  * name only when this read cannot vouch for it (`readAgain`): never read, an open
  * change whose CI was still running (`checking`), or a read that is not of what
  * changed — and not even then when it is a closed item older than the source
@@ -510,6 +512,8 @@ interface Held {
   sources: Source[] | null
   running: Promise<TrackerRefreshResult> | null
   runningScope: Scope | null
+  /** Who the running read is for: the person's Refresh all is not answered by a schedule's read (#407). */
+  runningBy: ReadBy | null
   /** Details asked for and not read yet: the next read that covers the ref reads them. */
   queuedDetail: Set<string>
   /** The schedule's first look at a project nobody has read, a moment after somebody first looks (`FIRST_LOOK_MS`). */
@@ -668,6 +672,7 @@ export class Trackers {
         sources: null,
         running: null,
         runningScope: null,
+        runningBy: null,
         queuedDetail: new Set(),
         soon: null,
         lookedAt: 0,
@@ -1327,7 +1332,9 @@ export class Trackers {
    * nothing, when the project's mode does not let a read `by` through (`refusal`). Every read of
    * the reading starts here.
    *
-   * Joins a whole-project read already running; waits behind anything else.
+   * Joins a whole-project read already running that reads as much as this one would; waits behind anything else —
+   * so the person's Refresh all, pressed while the schedule's read of only what changed runs, is read whole after it
+   * rather than answered by it (#407).
    */
   refresh(root: string, scope: Scope, by: ReadBy): Promise<TrackerRefreshResult> {
     const held = this.#of(root)
@@ -1338,7 +1345,7 @@ export class Trackers {
     const refused = this.refusal(root, by)
     if (refused) return Promise.resolve({ outcome: 'declined', at: held.stored.at, why: refused })
     if (held.running) {
-      if (held.runningScope && 'project' in held.runningScope) return held.running
+      if (held.runningScope && 'project' in held.runningScope && (by !== 'press' || held.runningBy === 'press')) return held.running
       /* Asked again once that lands, unless the project was forgotten meanwhile: that would hold it, and write there, anew. */
       const again = (): Promise<TrackerRefreshResult> =>
         this.#held.has(root) ? this.refresh(root, scope, by) : Promise.resolve({ outcome: 'declined', at: null, why: 'This project is no longer on the list.' })
@@ -1348,10 +1355,12 @@ export class Trackers {
     const run = because(trackerReason(root, scope), () => this.#read(root, scope, by)).finally(() => {
       held.running = null
       held.runningScope = null
+      held.runningBy = null
       this.#told(root, { at: held.stored.at, refreshing: false })
     })
     held.running = run
     held.runningScope = scope
+    held.runningBy = by
     this.#told(root, { at: held.stored.at, refreshing: true })
     return run
   }
