@@ -22,10 +22,10 @@ import { setSpaceChanges } from '../server/projects/spaceChanges.ts'
 import { SpaceCheckouts } from '../server/projects/spaceCheckout.ts'
 import { SpaceCheckoutRows } from '../server/projects/spaceCheckoutRows.ts'
 import { editSpaces, spaceTree } from '../server/projects/spaces.ts'
-import { StepSpaces } from '../server/projects/stepSpaces.ts'
+import { SpacePlanKeys } from '../server/projects/spacePlanKeys.ts'
 import { ensureSettings } from '../server/settings/agentSettings.ts'
 import { writeStartsMost } from '../server/settings/startsRule.ts'
-import { STEP_SAYS, startLabel, stepRunsSaid, type StartOffer, type StartState } from '../src/shared/serviceCalls.ts'
+import { START_SAYS, STEP_SAYS, startLabel, stepRunsSaid, type StartOffer, type StartState } from '../src/shared/serviceCalls.ts'
 
 /*
  * A start for a step of a module's plan (`services.call` with `step`, protocol 2.117.0): a space of its own under the
@@ -77,7 +77,7 @@ let dir: string
 let db: Database
 let project: Project
 let rows: SpaceCheckoutRows
-let spaces: StepSpaces
+let spaces: SpacePlanKeys
 let starts: AgentStarts
 let calls: ServiceCalls
 let deps: ServiceCallDeps
@@ -115,7 +115,7 @@ function repository(folder: string): void {
 /** This host as it starts, over the database there is: again is a restart. `checkouts`: what makes a worktree. */
 function boot(over: { git?: OwnGit; steps?: Partial<StepFolderDeps>; makingAnswerMs?: number } = {}): void {
   rows = new SpaceCheckoutRows(db)
-  spaces = new StepSpaces(db)
+  spaces = new SpacePlanKeys(db)
   setSpaceChanges((path, change) => {
     rows.follow(path, change)
     spaces.follow(path, change)
@@ -235,24 +235,33 @@ describe('the dialog shows what Start would make, and makes nothing', () => {
     expect(underLogin()).toEqual([])
     expect(existsSync(join(at, 'site-worktrees'))).toBe(false)
     expect(git(dir, 'branch', '--list', 'space/*').trim()).toBe('')
-    expect([counted('space_checkouts'), counted('step_spaces'), counted('agent_starts'), posted.length]).toEqual([0, 0, 0, 0])
+    expect([counted('space_checkouts'), counted('space_plan_keys'), counted('agent_starts'), posted.length]).toEqual([0, 0, 0, 0])
     /* A step of the whole epic is under the epic. */
     expect((await offered({ ...BODY, step: { epic: 'auth', id: 'whole' } })).step!.space.ids).toEqual(['auth', 'check-the-whole-of-it'])
   })
 
-  test('with no step it is as before: the project folder, nothing else', async () => {
+  test('with no step (2.138.0, one start path): it works in the space it names, else where the person stands, in that space’s own worktree; Root in the project folder', async () => {
     world()
-    const offer = await offered({ title: 'Plain', brief: 'No step.' })
-    expect(offer.step).toBeNull()
-    expect(offer.folder).toBe(project.path)
-    await settled((await press({ title: 'Plain', brief: 'No step.' })).id)
-    expect(posted[0]!.body).not.toHaveProperty('folder')
-    expect(posted[0]!.body).not.toHaveProperty('step')
-    expect(posted[0]!.body.place).toEqual({ epic: 'auth', parts: [], kehikko: 'wide' })
-    expect(underLogin()).toEqual([])
+    /* Root: the project itself, nothing to make. */
+    const atRoot = await offered({ title: 'Plain', brief: 'No step.' })
+    expect(atRoot.step).toMatchObject({ space: { ids: [], there: true }, checkout: { outcome: 'no-git' } })
+    /* A named space at any depth is offered with its worktree as it would be; nothing is made. */
+    const deep = await offered({ title: 'Plain', brief: 'No step.', space: ['auth', 'login'] })
+    expect(deep.step).toMatchObject({ space: { ids: ['auth', 'login'], names: ['Auth', 'Login'], there: true } })
+    expect(deep.step!.checkout.outcome).toBe('none')
     expect(trees()).toBe(1)
+    /* The person's press with no space works where they stand: Auth, in Auth's own worktree. */
+    const row = await settled((await press({ title: 'Plain', brief: 'No step.' })).id)
+    expect(row.space).toEqual(['auth'])
+    expect(posted[0]!.body).not.toHaveProperty('step')
+    expect(posted[0]!.body.space).toEqual(['auth'])
+    expect(posted[0]!.body.place).toMatchObject({ epic: 'auth', space: ['auth'] })
+    expect(underLogin()).toEqual([])
+    expect(trees()).toBe(2)
+    /* A space the project does not have is declined in words, with nothing made. */
+    const none = await calls.offer(call({ title: 'Plain', brief: 'No step.', space: ['auth', 'nope'] }))
+    expect('result' in none && none.result.why).toBe(START_SAYS.noSpace)
   })
-})
 
 describe('Start makes the space and its worktree, then starts the agent', () => {
   test('an agent that takes no folder: the space and worktree are made all the same, it is sent the project folder, and the dialog says so', async () => {
@@ -397,7 +406,7 @@ describe('hostile steps', () => {
       expect((await asServer(token, body)).outcome, what).toBe('declined')
     }
     expect((await calls.offer(call({ ...BODY, step: { epic: 'auth', id: 'nope' } }))) as unknown).toEqual({ result: { outcome: 'declined', why: SERVICE_CALL_SAYS.noStep, answer: null } })
-    expect([counted('agent_starts'), counted('step_spaces'), counted('space_checkouts'), posted.length]).toEqual([0, 0, 0, 0])
+    expect([counted('agent_starts'), counted('space_plan_keys'), counted('space_checkouts'), posted.length]).toEqual([0, 0, 0, 0])
     expect(underLogin()).toEqual([])
     expect(existsSync(join(at, 'site-worktrees'))).toBe(false)
   })
@@ -469,6 +478,27 @@ describe('from a conversation, within the limits', () => {
     expect(row.outcome).toBe('accepted')
     expect(posted).toHaveLength(1)
     expect(lists.at(-1)!.map((one) => one.state)).toEqual(['done'])
+  })
+
+  test('one guard (2.138.0): a conversation starts only in its own space’s subtree — its own space when it names none, never above or beside', async () => {
+    world()
+    const plain = { title: 'Plain', brief: 'No step.' }
+    /* Above it: Auth is not in Auth › Login or under it. */
+    const above = await asServer(conversation(1), { ...plain, space: ['auth'] })
+    expect(above).toMatchObject({ outcome: 'declined', why: START_SAYS.outside('Auth', 'Auth › Login') })
+    /* Root is above every space. */
+    expect(await asServer(conversation(2), { ...plain, space: [] })).toMatchObject({ outcome: 'declined', why: START_SAYS.outside('Root', 'Auth › Login') })
+    /* A step its plan files above the conversation is judged by where it is made: refused too. */
+    expect(await asServer(conversation(3), { ...BODY, step: { epic: 'auth', id: 'whole' } })).toMatchObject({ outcome: 'declined', why: START_SAYS.outside('Auth', 'Auth › Login') })
+    expect(posted).toEqual([])
+    expect(counted('agent_starts')).toBe(0)
+    /* Naming none: its own space, in that space's own worktree. */
+    const own = await asServer(conversation(4), plain)
+    expect(own.outcome).toBe('answered')
+    const row = await settled(db.query<{ id: number }, []>('select id from agent_starts order by id desc').get()!.id)
+    expect(row.space).toEqual(['auth', 'login'])
+    expect(posted.at(-1)!.body.space).toEqual(['auth', 'login'])
+    expect(trees()).toBe(2)
   })
 
   test('a worktree that cannot be made fails a conversation’s start too, said in its Inbox line', async () => {

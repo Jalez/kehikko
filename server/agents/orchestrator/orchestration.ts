@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { readSpacePlans } from 'kehikot-module-protocol/serve'
 import {
   AGENT_TASK_CALL_BRIEF_MAX,
   LIMITS,
@@ -9,6 +10,7 @@ import {
   linkKey,
   orchestrationStepSchema,
   rootFamily,
+  sameSpace,
   spaceUnder,
   spaceWithin,
   watchRefusal,
@@ -59,8 +61,9 @@ import type { LogRow, ParentRow, ParentStore, QueuedStart } from './store.ts'
  *
  * ## What a parent may do, over its own subtree only
  *
- * `start_in_space`, `watch`, `read_orchestration`: each target strictly below its own space (`spaceUnder`), never a
- * sibling, its own parent or another branch; refusals are words. Parent powers are ADDED to a conversation the person
+ * `watch`, `read_orchestration`: each target strictly below its own space (`spaceUnder`), never a sibling, its own
+ * parent or another branch; refusals are words. `start_in_space` is held to the ONE start guard every start meets
+ * (`ServiceCalls.parent`): its own space or one in its subtree, in that space's worktree. Parent powers are ADDED to a conversation the person
  * talks to: nothing ordinary is taken from it.
  *
  * ## Stop
@@ -139,6 +142,10 @@ export function isParentSpace(tree: readonly SpaceNode[], ids: readonly string[]
 /** The space a door call's conversation is in: its record's, or the root (`[]`) for one placed at the project with no space. */
 export const spaceOfHere = (here: Pick<Here, 'space' | 'epic' | 'parts'>): string[] => (here.space && here.space.length ? [...here.space] : (spaceOfRecord({ epic: here.epic, parts: here.parts }) ?? []))
 
+/** What my_place says under a space's sub-spaces: it delegates (the person's decision; the protocol's `delegateLine`). */
+export const DELEGATE_SAYS =
+  'Delegate: work that fits one of these sub-spaces goes to its conversation (start_in_space, or send_message to a live one) with a brief for just that task, rather than being done here or by your own subagents; when none fits and the work is substantial, create one with edit_space and start it there; do small glue yourself. Each reports back to you.'
+
 export class Orchestration {
   readonly #draining = new Set<number>()
 
@@ -151,7 +158,7 @@ export class Orchestration {
     const row = this.deps.store.get(parent)
     if (!row) return null
     const settings = this.deps.store.settings(row.project)
-    return { on: !row.off && row.stoppedAt === null, atWork: settings.atWork, startsAnHour: settings.startsAnHour, depth: settings.depth, top: this.#top(row.project, row.space) }
+    return { on: !row.off && row.stoppedAt === null, atWork: settings.atWork, startsAnHour: settings.startsAnHour, depth: settings.depth, top: this.#top(row.project, row.space), space: [...row.space] }
   }
 
   /** The topmost parent above a space, itself included, whose running is not switched off: what a start counts under. */
@@ -272,7 +279,8 @@ export class Orchestration {
     const kids = family.children.map((child) => {
       const ids = [...space, child.id]
       const count = this.liveIn(project.id, ids).length
-      return `${child.name || child.id} (${ids.join('/')}, ${count === 0 ? 'no conversation' : count === 1 ? '1 conversation' : `${count} conversations`})`
+      const forWhat = this.#forWhat(project.path, ids)
+      return `${child.name || child.id} (${ids.join('/')}, ${count === 0 ? 'no conversation' : count === 1 ? '1 conversation' : `${count} conversations`})${forWhat ? ` — for: ${forWhat}` : ''}`
     })
     const listed = kids.length ? `Its sub-spaces: ${kids.join(', ')}.` : 'Its plan’s steps are its sub-spaces once they have spaces of their own.'
     if (this.deps.store.find(project.id, space)?.off) {
@@ -284,7 +292,26 @@ export class Orchestration {
         ? 'As their parent, this conversation may start work in them (start_in_space), watch them (watch) and read what is open below it (read_orchestration), and is told what they report; it works out with the person what only they decide.'
         : 'Their parent is the conversation Kehikot placed here; a place named with set_my_place gives no parent powers.'
     lines.push(`${listed} ${powers}`)
+    /* The person's decision (2.138.0, the protocol's `delegateLine`): a space delegates; said where its sub-spaces are listed, at every depth. */
+    if (here.via === 'token') lines.push(DELEGATE_SAYS)
     return lines
+  }
+
+  /**
+   * What a sub-space is for, in one line: the outcomes its planners keep as its own (`own.doneWhen`, protocol 2.138.0),
+   * the open ones first, at most three. Empty when none says.
+   */
+  #forWhat(root: string, ids: readonly string[]): string {
+    try {
+      const outcomes = readSpacePlans(root, [...ids])
+        .filter((one) => sameSpace(one.ids, ids))
+        .flatMap((one) => one.own?.doneWhen ?? [])
+      const open = [...outcomes.filter((one) => !one.done), ...outcomes.filter((one) => one.done)]
+      const said = open.slice(0, 3).map((one) => one.text.replace(/\s+/g, ' ').trim()).filter(Boolean)
+      return said.length ? `${said.join('; ')}${open.length > 3 ? '; …' : ''}` : ''
+    } catch {
+      return ''
+    }
   }
 
   /* ---- the page ---- */
@@ -491,10 +518,8 @@ export class Orchestration {
       if (!read.success) return { text: 'step is { module, epic, id }: a step of a plan, as read_map lists it. Nothing was started.', failed: true }
       step = read.data
     }
-    /* A top-level space's plan step is started in that space: the step's own space is made under it. */
-    const ownStep = step !== undefined && me.space.length === 1 && step.epic === me.space[0] && space.ids.join('/') === me.space.join('/')
-    if (!ownStep && !spaceUnder(me.space, space.ids)) return { text: `${PARENT_SAYS.notUnder(space.names.join(' › '), me.name)} Nothing was started.`, failed: true }
-    if (step && step.epic !== space.ids[0]) return { text: `step ${step.id} is a step of ${step.epic}’s plan, not of ${space.names[0]}’s. Nothing was started.`, failed: true }
+    /* Where it works and whether it may — a step's own space made under the step's, or the space named, in this space's
+       subtree — is the one start path's (`ServiceCalls.parent`, the same guard every start is held to). */
     const ask: QueuedStart = { space: space.ids, ...(step ? { step } : {}), title, brief }
     return this.#start(project, me.row, me.seen, ask, space.names)
   }

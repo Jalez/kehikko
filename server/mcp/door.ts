@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import type { FooterItem, HeaderItem, InboxAdoptResult, SharedAddress, SharedLocation, SpaceNode, StepsStatusResult } from 'kehikot-module-protocol'
+import type { FooterItem, HeaderItem, InboxAdoptResult, SharedAddress, SharedLocation, SpaceNode, SpacesStatesResult, StepsStatusResult } from 'kehikot-module-protocol'
 
 import type { Checkouts } from '../../src/shared/checkouts.ts'
 import type { ConnectionModule } from '../../src/shared/connections.ts'
@@ -239,7 +239,10 @@ export interface Door {
    * nowhere (`server/agents/stepStatus.ts`): what `read_canvas` and `my_place` say of the steps whose turn is
    * the person's. Absent: they say nothing of it.
    */
-  stepTurns?: { status(root: string, epic: string): Promise<StepsStatusResult | null> }
+  /** Protocol 2.138.0: whose turn each loose step of a space's plans is, at any depth. */
+  stepTurns?: { status(root: string, space: readonly string[]): Promise<StepsStatusResult | null> }
+  /** Protocol 2.138.0: every space's state and each child's turn (`spaces.states`), for the turn words. */
+  spaceStates?: { states(root: string, space?: readonly string[]): Promise<SpacesStatesResult | null> }
   /** The clock `jump`'s pace reads. Absent: `Date.now`. */
   now?(): number
   /**

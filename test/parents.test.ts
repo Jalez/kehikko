@@ -4,10 +4,10 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AGENT_TASKS, ORCHESTRATION, type AgentTasks, type SpaceNode } from 'kehikot-module-protocol'
-import { spendServerPass } from 'kehikot-module-protocol/serve'
+import { spendServerPass, writeSpaceOwn } from 'kehikot-module-protocol/serve'
 
 import { AgentStarts } from '../server/agents/agentStarts.ts'
-import { PARENT_SAYS, Orchestration } from '../server/agents/orchestrator/orchestration.ts'
+import { DELEGATE_SAYS, PARENT_SAYS, Orchestration } from '../server/agents/orchestrator/orchestration.ts'
 import { ORCHESTRATOR_ROUTES } from '../server/agents/orchestrator/routes.ts'
 import { ParentStore } from '../server/agents/orchestrator/store.ts'
 import { ServiceCalls, taskAgentOn } from '../server/agents/serviceCalls.ts'
@@ -559,6 +559,16 @@ describe('what a conversation is told of its family (my_place)', () => {
     ])
     const named: Here = { ...hereOf(token('named'), 'c-named', ['auth']), via: 'session', token: null }
     expect(orchestration.familyWords(named)[2]).toContain('a place named with set_my_place gives no parent powers')
+  })
+
+  test('each sub-space is listed with what it is for, and a parent placed by Kehikot is told to delegate (2.138.0)', () => {
+    writeSpaceOwn(folder, 'kehikot.planner', ['auth', 'login'], { doneWhen: [{ id: 'a', text: 'People sign in with a passkey', done: false }, { id: 'b', text: 'Old done', done: true }] })
+    const words = orchestration.familyWords(placed('c-auth', ['auth']))
+    expect(words[2]).toContain('Login (auth/login, no conversation) — for: People sign in with a passkey; Old done')
+    expect(words[2]).toContain('Session store (auth/store, no conversation),')
+    expect(words.at(-1)).toBe(DELEGATE_SAYS)
+    /* The same at Root. */
+    expect(orchestration.familyWords(placed('c-root', [])).at(-1)).toBe(DELEGATE_SAYS)
   })
 
   test('a switched-off parent says its sub-spaces work with the person', () => {

@@ -14,7 +14,7 @@ import { spaceOfRecord } from '../server/messages/doorPlaces.ts'
 import { heldAt, heldPlace, placeOfHeld, relocate, type HeldNode } from '../src/shared/spaceHeld.ts'
 import { spacesOfPlace, standIn } from '../src/shared/spaces.ts'
 import { setSpaceChanges, type SpaceChange } from '../server/projects/spaceChanges.ts'
-import { StepSpaces } from '../server/projects/stepSpaces.ts'
+import { SpacePlanKeys } from '../server/projects/spacePlanKeys.ts'
 import { SpaceKehikot } from '../server/projects/spaceKehikot.ts'
 import { FinishedSpaces } from '../server/projects/checkoutCare.ts'
 import { editSpaceLinks, followSpaceLinks, readSpaceLinks } from '../server/projects/spaceLinks.ts'
@@ -275,13 +275,13 @@ describe('telling the spaces of a reorganization', () => {
 })
 
 describe('every host store keyed by a space follows a move across the top two levels', () => {
-  test('step_spaces, space_kehikot, links, finished spaces, parent rows, starts and the subject, as the server wires them', () => {
+  test('space plan keys, space_kehikot, links, finished spaces, parent rows, starts and the subject, as the server wires them', () => {
     const db = openDb(':memory:')
     const dir = project({ auth: AUTH, billing: BILLING })
     const added = addProject(db, dir, undefined, true)
     if (!added.ok) throw new Error(added.why)
     const { id, uid } = added.project
-    const steps = new StepSpaces(db)
+    const steps = new SpacePlanKeys(db)
     const kehikot = new SpaceKehikot(db)
     const finished = new FinishedSpaces(db)
     const parents = new ParentStore(db)

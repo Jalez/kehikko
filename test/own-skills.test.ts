@@ -122,6 +122,19 @@ describe('Kehikot’s own skills', () => {
     expect(skill).not.toMatch(/propose_adoption|dialog|start_in_space/)
   })
 
+  test('/kehikko-spaces-work: down — pick, brief, start, wait, never duplicate; up — report to the parent, the person only with no parent; Codex spells it $; pre-approves only reads', () => {
+    const skill = text('kehikko-spaces-work')
+    const front = skill.split('---')[1]!
+    expect(/^name: kehikko-spaces-work$/m.test(front)).toBe(true)
+    expect(front).toContain('$kehikko-spaces-work')
+    const allowed = /allowed-tools: (.*)/.exec(front)![1]!.split(/,\s*/)
+    /* Starting, creating and sending are the person's to allow: only reading is pre-approved. */
+    expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__read_canvas', 'mcp__kehikko__read_messages', 'mcp__kehikko__read_orchestration'])
+    const body = skill.split('---').slice(2).join('---')
+    for (const said of ['## Down — delegate', '**Pick the sub-space.**', '`edit_space`', 'small glue', '`send_message`', '**Write a task-specific brief.**', '`start_in_space { space: [path of ids], title, brief }`', '**Wait for the report.**', 'never the same work', 'own subagents',
+      '## Up — report', 'Your parent space’s conversation', 'what was done', 'what is left', 'what is needed', 'you work with the person directly', 'do not go around your parent', 'at Root']) expect(body).toContain(said)
+  })
+
   test('/kehikko-jump names the jump tool, pre-approves it and the read tools only, and says when to jump', () => {
     const skill = text('kehikko-jump')
     const front = skill.split('---')[1]!

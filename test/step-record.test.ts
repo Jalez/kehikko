@@ -288,3 +288,43 @@ describe('the step page’s read', () => {
     expect((byNumber.step as { id: string }).id).toBe('other')
   })
 })
+
+describe('the record is one per space, at any depth (protocol 2.138.0)', () => {
+  const DEPTHS: string[][] = [[], ['seam'], ['seam', 'a', 'b', 'c', 'd']]
+  const there = new Set(DEPTHS.map((one) => one.join('/')))
+  const spaced = (over: Partial<ConstructorParameters<typeof StepRecords>[0]> = {}) =>
+    records({ spaceThere: (_root, space) => there.has(space.join('/')), ...over })
+
+  test('added and read under the space, at every depth, Root included', async () => {
+    const r = spaced()
+    for (const space of DEPTHS) {
+      const added = await r.add(folder, WRITER, { space, kind: 'note', text: `At ${space.join('/') || 'Root'}` })
+      expect(added.outcome).toBe('added')
+      const read = recordReadResult.parse(r.read(folder, { space }))
+      expect(read.rows.map((row) => row.text)).toEqual([`At ${space.join('/') || 'Root'}`])
+    }
+  })
+  test('a space the project does not have is unknown, and nothing is added', async () => {
+    const r = spaced()
+    expect(await r.add(folder, WRITER, { space: ['seam', 'nope'], kind: 'note', text: 'x' })).toEqual({ outcome: 'unknown', id: null, why: RECORD_SAYS.noSpace })
+    expect(r.read(folder, { space: ['seam', 'nope'] }).rows).toEqual([])
+  })
+  test('a token adds to the space its conversation was started in or one below it, never above or beside', async () => {
+    const r = spaced({ callerSpaceOf: (token) => (token === TOKEN_MINE ? { space: ['seam', 'a'], session: 'c-1', project } : null) })
+    expect((await r.add(folder, WRITER, { space: ['seam', 'a', 'b', 'c', 'd'], token: TOKEN_MINE, kind: 'note', text: 'below' })).outcome).toBe('added')
+    expect(await r.add(folder, WRITER, { space: ['seam'], token: TOKEN_MINE, kind: 'note', text: 'above' })).toEqual({ outcome: 'declined', id: null, why: RECORD_SAYS.notThisSpace })
+    expect(await r.add(folder, WRITER, { space: [], token: TOKEN_OTHER, kind: 'note', text: 'unknown' })).toEqual({ outcome: 'declined', id: null, why: RECORD_SAYS.tokenUnknown })
+    expect(r.read(folder, { space: ['seam', 'a', 'b', 'c', 'd'] }).rows[0]).toMatchObject({ text: 'below', session: 'c-1' })
+  })
+  test('a step a start made a space of is that space’s record, its earlier rows kept', async () => {
+    const made = ['seam', 'a']
+    const r = spaced({ spaceOf: (_root, one) => (one.id === 'wire' ? made : null), stepOf: (_root, space) => (space.join('/') === 'seam/a' ? step('wire') : null) })
+    const before = records()
+    await before.add(folder, WRITER, { step: step('wire'), kind: 'note', text: 'before' })
+    await r.add(folder, WRITER, { space: made, kind: 'note', text: 'on the space' })
+    await r.add(folder, WRITER, { step: step('wire'), kind: 'note', text: 'by the step' })
+    const texts = (rows: { text: string }[]) => rows.map((row) => row.text).filter((text) => text !== 'An agent was started on it.')
+    expect(texts(r.read(folder, { space: made }).rows)).toEqual(['before', 'on the space', 'by the step'])
+    expect(texts(r.read(folder, { step: step('wire') }).rows)).toEqual(['before', 'on the space', 'by the step'])
+  })
+})

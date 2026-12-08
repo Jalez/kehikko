@@ -706,6 +706,17 @@ person where it is unsure. Each act is said on the item's line in the Inbox,
 with an Undo that only the person presses. Kehikot starts no conversation to
 adopt and shows no dialog for it.
 
+A conversation works through the tree of spaces in both directions, the same at
+Root and at every depth: down, work that fits a sub-space goes to that
+sub-space's conversation (`start_in_space`, or `send_message` to a live one)
+with a brief for just that task, a substantial piece no sub-space fits gets one
+(`edit_space`), and only small glue is done in place; up, a conversation that
+finishes, is blocked or needs a decision reports to its parent space's
+conversation, and only one with no parent conversation asks the person. The
+protocol's notes say it to every conversation, `my_place` lists the sub-spaces
+with what each is for, and the `/kehikko-spaces-work` skill Kehikot installs
+(`$kehikko-spaces-work` in Codex) says how.
+
 `jump` is how an agent takes the person somewhere when they ask ("take me to the
 auth space", "show me Login", "open the Wide kehikko in project X"), or step by
 step through a walkthrough they started; the `/kehikko-jump` skill Kehikot

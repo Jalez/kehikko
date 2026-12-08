@@ -29,6 +29,10 @@ export const OWN_SKILLS = [
     summary: 'Type /kehikko-adopt in any agent conversation: it places the tracker items no space holds, each in its space, and asks you where it is unsure.',
   },
   {
+    name: 'kehikko-spaces-work',
+    summary: 'Type /kehikko-spaces-work (in Codex, $kehikko-spaces-work): your agent hands work down to the sub-space it fits, with a brief for just that task, and reports up to its parent space when it is done, stuck or needs a decision.',
+  },
+  {
     name: 'kehikko-reorganize-spaces',
     summary: 'Type /kehikko-reorganize-spaces: your agent restructures a project’s spaces at any depth, asks you before big changes, and tells each moved space once at the end.',
   },

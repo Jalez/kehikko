@@ -262,7 +262,7 @@ async function readMapAt(door: Door, canvas: Canvas, args: Record<string, unknow
   const unfold = args.unfold === true ? tree.map((one) => one.id) : asked.length ? asked : placedSpace?.length ? [placedSpace[0]!] : []
   const only = typeof args.only === 'string' ? args.only : null
   const nameOf = await namesOf(door)
-  const map = await readMap({ db: door.db, project, entries: door.inbox?.open(project.id) ?? [], turns: door.stepTurns ? (root, epic) => door.stepTurns!.status(root, epic) : undefined, nameOf, ...(door.orchestration?.marks ? { parents: () => door.orchestration!.marks!(project) } : {}) }, unfold)
+  const map = await readMap({ db: door.db, project, entries: door.inbox?.open(project.id) ?? [], turns: door.stepTurns ? (root, epic) => door.stepTurns!.status(root, [epic]) : undefined, nameOf, ...(door.orchestration?.marks ? { parents: () => door.orchestration!.marks!(project) } : {}) }, unfold)
   return { text: mapText(map, only, project.name), failed: false }
 }
 

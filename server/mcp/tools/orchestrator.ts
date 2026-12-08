@@ -31,12 +31,13 @@ export const startInSpaceTool = doorTool({
   name: 'start_in_space',
   schema: {
     description:
-      'For the conversation of a space with sub-spaces (or of the project itself, the root space): start work in one of YOUR '
-      + 'sub-spaces, at any depth below yours — a new conversation with the kehikko’s agent, filed in that space (for a step of a '
-      + 'plan, in a space of its own with its own worktree). The person’s limits for spaces that run their sub-spaces hold; when one '
+      'For the conversation of a space with sub-spaces (or of the project itself, the root space): start work in YOUR space’s '
+      + 'subtree, at any depth — a new conversation with the kehikko’s agent, filed in that space and working in that space’s own '
+      + 'worktree (for a step of a plan, in a space of its own made for it). The person’s limits for spaces that run their sub-spaces hold; when one '
       + `is full the start waits in your queue (at most ${ORCHESTRATION.QUEUED}) and starts when a limit frees. Refused outside your `
       + 'subtree, the same start twice within ten minutes, and when the person said Never, switched your space’s running off or '
-      + 'stopped it. my_place says whether you are a parent.',
+      + 'stopped it. my_place says whether you are a parent. '
+      + DELEGATE_START,
     annotations: { title: 'Start work in a space', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: 'object',
@@ -54,6 +55,10 @@ export const startInSpaceTool = doorTool({
     return orchestration ? orchestration.startInSpace(door.here, orchestration.who(door.here), args) : unset('start_in_space')
   },
 })
+
+/** Said in start_in_space's description: the space delegates (the person's decision; the protocol's `delegateLine`). */
+export const DELEGATE_START =
+  'Delegate: work that fits a sub-space goes to it with this tool (or send_message to its live conversation), with a brief for just that task, rather than being done here or by your own subagents; its report comes back to you.'
 
 export const watchTool = doorTool({
   name: 'watch',
