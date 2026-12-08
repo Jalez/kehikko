@@ -14,6 +14,10 @@ import { Hint } from './Hint.tsx'
 import { NoOthers } from './Menu.tsx'
 import type { FinishDoor } from '@/host/finishClient.ts'
 import { FinishedFold, useFinishing } from './SpaceFinished.tsx'
+import type { SpaceLifeDoor } from '@/host/spaceLifeClient.ts'
+import { DeletedFold, useDeleting } from './SpaceDeleted.tsx'
+import { useMoving } from './SpaceMove.tsx'
+import type { NewSpaceKehikko, SpaceEditAnswer, SpaceEditAsked } from './spaceEdits.ts'
 import { describedBy, LooseCheckouts, useCheckoutRows, useCheckouts, type ReadCheckouts } from './SpaceCheckouts.tsx'
 import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
 
@@ -50,23 +54,7 @@ import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
  * Every rule is in `src/shared/spaces.ts` and `src/host/spaceRecency.ts`; this draws.
  */
 
-/**
- * A new space's one kehikko, as the person chose it beside its name (`server/projects/newSpaceKehikko.ts`): one of
- * the project's kehikot, a new one made from one of them, or (left out) a new empty kehikko named as the space.
- */
-export type NewSpaceKehikko = { use: string } | { from: { kehikko: string } }
-
-export type SpaceEditAsked =
-  | { create: { parent: string[]; name: string; kehikko?: NewSpaceKehikko } }
-  | { rename: { path: string[]; name: string } }
-  | { remove: { path: string[]; confirm?: boolean } }
-
-/** What the server said to an edit: whether it changed, and its sentence when not. */
-export interface SpaceEditAnswer {
-  outcome: string
-  why: string
-  path: string[] | null
-}
+export type { NewSpaceKehikko, SpaceEditAnswer, SpaceEditAsked } from './spaceEdits.ts'
 
 export interface SpacePickerProps {
   tree: readonly SpaceNode[]
@@ -101,6 +89,11 @@ export interface SpacePickerProps {
    * conversations, and its folder is asked to go. Absent or null: nothing is finished here.
    */
   finishing?: FinishDoor | null
+  /**
+   * Deleted spaces (`spaceLifecycle.ts`): "Delete space…" only marks a space, which folds under "Deleted" at the list's
+   * foot with Restore and Delete permanently…. Absent or null: no Deleted list.
+   */
+  deleting?: SpaceLifeDoor | null
   /**
    * The name of the kehikko in use in a space (by `keyOf` its path; the root space, the project, is ''), said quietly
    * beside its row. Null for a space with none. Absent: nothing is said.
@@ -214,6 +207,7 @@ export function SpacePicker({
   regroupEvery = REGROUP_MS,
   onMap = null,
   finishing = null,
+  deleting: lifeDoor = null,
   kehikkoOf = null,
   kehikot = NO_KEHIKOT,
 }: SpacePickerProps) {
@@ -252,12 +246,14 @@ export function SpacePicker({
   /* Finished spaces fold under "Finished" at the list's foot (`SpaceFinished.tsx`). */
   const finished = useFinishing(finishing, onEdit !== null, projectId, isOpen, tree, setTrouble)
   const folded = finished.folded
+  /* Deleted spaces fold under "Deleted" beside it (`SpaceDeleted.tsx`). */
+  const deleting = useDeleting(lifeDoor, onEdit !== null, projectId, isOpen, tree, setTrouble)
   const checkouts = useCheckouts(projectId, isOpen, readCheckouts, checkoutsEvery)
   const checkoutRows = useCheckoutRows(checkouts, tree)
   const lives = useMemo(() => spaceLives(tree, projectId, visits, activity, now), [tree, projectId, visits, activity, now])
 
   /* Another project starts where its own place opens. */
-  useEffect(() => setAt(openingAt(here, all)), [projectId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useOnAnotherProject(projectId, () => setAt(openingAt(here, all)))
 
   /* The root space is current when the whole project is open, and when no space is picked. */
   const atRoot = all || here === null
@@ -272,10 +268,7 @@ export function SpacePicker({
   const ordered = useMemo(() => sortedTree(folded.open, sort, lives), [folded, sort, lives])
   /* The space shown, or the deepest one above it still there when it went away (removed, finished). */
   const level = useMemo(() => deepestOf(folded.open, at), [folded, at])
-  /* That is where the list now is: a space that comes back (reopened) does not pull the list back into it. */
-  useEffect(() => {
-    if (level.length < at.length) setAt(level)
-  }, [level, at])
+  const arriving = useLevelKept(level, at, setAt)
   const filtering = filter.trim() !== ''
   const crumbsHere = crumbsTo(folded.open, level)
   const levelName = crumbsHere[crumbsHere.length - 1]!.name
@@ -304,6 +297,7 @@ export function SpacePicker({
 
   /* Show another space: going into a row, or up to a step of the breadcrumb. Only the person's own press does it. */
   const show = (ids: readonly string[]) => {
+    arriving.current = null
     const from = ids.length < level.length ? level.slice(0, ids.length + 1) : null
     setAt(ids)
     setFilter('')
@@ -352,6 +346,7 @@ export function SpacePicker({
     }
     if (!head) return out
     if (finished.door) out.finish = () => finished.finish(row.ids)
+    out.move = moving.action(key)
     out.remove = { armed: arming?.key === key, press: () => void remove(row.ids) }
     return out
   }
@@ -411,6 +406,15 @@ export function SpacePicker({
       setTrouble('')
     } else setTrouble(answer.why)
   }
+
+  /* "Move to…" on the space gone into (`SpaceMove.tsx`): the list stays on the moved space, where it is now. */
+  const moving = useMoving(onEdit, folded.open, setTrouble, (path) => {
+    arriving.current = keyOf(path)
+    /* The destination pressed is about to go: focus stays in the list, so the list stays open where it is. */
+    treeRef.current?.focus()
+    setAt(path)
+    setFocus(0)
+  })
 
   /* Which heading each row sits under: the last one opened above it. */
   const headingIds = useMemo(() => {
@@ -496,6 +500,7 @@ export function SpacePicker({
         after={
           <>
             {armedWhy ? <p className="text-muted-foreground px-6 pb-1 text-[11px]">{armedWhy}</p> : null}
+            {moving.targets(row)}
             {adding ? (
               <div className="flex flex-col gap-1 py-0.5 pl-6">
                 {nameBox(`A space in ${row.name}`, "the new space's name", true, 'h-6 text-xs')}
@@ -518,12 +523,15 @@ export function SpacePicker({
     <Popover
       open={isOpen}
       onOpenChange={(next) => {
+        /* Only opening starts it where the project is: a close asked while it is open changes nothing until it opens again. */
+        if (next && !isOpen) setAt(openingAt(here, all))
         setOpen(next)
-        setAt(openingAt(here, all))
         if (!next) {
+          arriving.current = null
           setFilter('')
           setNaming(null)
           setArming(null)
+          moving.close()
           setTrouble('')
         }
       }}
@@ -644,6 +652,7 @@ export function SpacePicker({
           </button>
         ) : null}
         <FinishedFold finishing={finished} pick={pick} />
+        <DeletedFold deleting={deleting} />
         <LooseCheckouts all={checkouts} nameOf={checkoutRows?.nameOf} />
         <MapFoot onMap={onMap} spaces={tree.length} here={hereIds} picked={pickedHere} close={closeList} />
         {trouble ? (
@@ -717,3 +726,31 @@ function MapFoot({ onMap, spaces, here, picked: ids, close }: { onMap: ((only: s
   )
 }
 
+
+/**
+ * Where the list is when the space it shows went away (removed, finished): the deepest space above it still there; a
+ * space that comes back (reopened) does not pull the list back into it. A space just moved (its path put in the ref
+ * this answers) is not given up on before the tree that has it where it went arrives.
+ */
+function useLevelKept(level: readonly string[], at: readonly string[], setAt: (path: readonly string[]) => void) {
+  const arriving = useRef<string | null>(null)
+  useEffect(() => {
+    /* While a move is arriving, a render from before it (the list still on the old path) gives nothing up either. */
+    if (arriving.current !== null) {
+      if (arriving.current === keyOf(at) && level.length === at.length) arriving.current = null
+      return
+    }
+    if (level.length < at.length) setAt(level)
+  }, [level, at]) // eslint-disable-line react-hooks/exhaustive-deps
+  return arriving
+}
+
+/** `start` when the project becomes another one: a project read again, or briefly not known, is the same one, and the list stays where it is. */
+function useOnAnotherProject(projectId: number | null, start: () => void) {
+  const last = useRef(projectId)
+  useEffect(() => {
+    if (projectId === null || projectId === last.current) return
+    last.current = projectId
+    start()
+  }, [projectId]) // eslint-disable-line react-hooks/exhaustive-deps
+}

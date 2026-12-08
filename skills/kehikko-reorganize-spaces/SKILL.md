@@ -29,7 +29,8 @@ For more than a couple of spaces, or when the intent is unclear, show the person
 - Move: `move: { path, parent, after? }`. `parent` is the path of the new parent at any depth; `[]` is the top level. `after` is the sibling id it goes right after, `null` for first; leave out `parent` to only reorder among siblings.
 - Rename: `rename: { path, name }`. Ids never change; only the name does.
 - Create: `create: { parent, name, after? }` (`parent: []` for a top-level space).
-- Remove: `remove: { path, confirm }` deletes the space and everything under it from the tree. Never remove unless the person asked for that exact removal; without `confirm: true` the answer only says what would go.
+- Remove: `remove: { path, confirm }` marks the space and everything under it deleted: out of the tree, under Deleted with all that is filed under it kept, restorable by the person, who alone deletes permanently. Never remove unless the person asked for that exact removal; without `confirm: true` the answer lists what is filed under it, per kind.
+- Finish: `finish_space { path }` folds a space whose work is done (yours, or one under it) under Finished; the person can reopen it.
 - Paths change as you move things: after each answer, use the paths it prints (or `read_canvas` again), not the ones from before.
 - A refusal says why (into itself, a sibling with the same id, too deep, no such space): correct the call or ask the person; never guess twice.
 - `create_epic` and `set_parts` are older names for edits at the top two levels; use `edit_space`.

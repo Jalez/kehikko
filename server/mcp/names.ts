@@ -11,6 +11,7 @@ export const TOOL_NAMES = [
   'set_parts',
   'edit_space',
   'reorganization_complete',
+  'finish_space',
   'mark_disposition',
   'read_tracker',
   'set_tracker_source',

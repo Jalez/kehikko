@@ -118,6 +118,7 @@ describe('the door says what it is and what it offers', () => {
       'create_kehikko',
       'edit_space',
       'end_notice',
+      'finish_space',
       'fold_modules',
       'jump',
       'kehikko_skills',

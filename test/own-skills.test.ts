@@ -106,7 +106,7 @@ describe('Kehikot’s own skills', () => {
     /* Every edit is the person's to allow: only reading is pre-approved. */
     expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__read_canvas', 'mcp__kehikko__read_map'])
     const body = skill.split('---').slice(2).join('---')
-    for (const said of ['`read_canvas`', '`my_place`', '`edit_space`', '`[]` is the top level', 'Never remove unless the person asked', 'Ask before a big change', '## Names and shape', '1–2 words', 'about 3–9', 'Move rather than recreate', 'short indented list', '`reorganization_complete`', 'when your turn ends']) expect(body).toContain(said)
+    for (const said of ['`read_canvas`', '`my_place`', '`edit_space`', '`[]` is the top level', 'Never remove unless the person asked', 'Ask before a big change', '## Names and shape', '1–2 words', 'about 3–9', 'Move rather than recreate', 'short indented list', '`reorganization_complete`', 'when your turn ends', 'restorable by the person', '`finish_space { path }`']) expect(body).toContain(said)
   })
 
   test('/kehikko-adopt makes the conversation the adopter: the list, the tools that place, ask when unsure; it pre-approves only reads', () => {

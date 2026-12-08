@@ -237,8 +237,10 @@ describe('the host’s store', () => {
     expect(editSpaces(one.dir, { move: { path: ['auth', 'login', 'errors'], parent: ['auth', 'session'] } }).outcome).toBe('changed')
     expect(rows()).toEqual({ auth: 'main', 'auth/login': 'review', 'auth/session/errors': 'main', '': 'main' })
     expect(editSpaces(one.dir, { remove: { path: ['auth', 'session'], confirm: true } }).outcome).toBe('changed')
+    expect(editSpaces(one.dir, { purge: { path: ['auth', 'session'] } }).outcome).toBe('changed')
     expect(rows()).toEqual({ auth: 'main', 'auth/login': 'review', '': 'main' })
     expect(editSpaces(one.dir, { remove: { path: ['auth'], confirm: true } }).outcome).toBe('changed')
+    expect(editSpaces(one.dir, { purge: { path: ['auth'] } }).outcome).toBe('changed')
     expect(rows()).toEqual({ '': 'main' })
   })
 

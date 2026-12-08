@@ -143,11 +143,13 @@ describe('edit_space move, across every level boundary', () => {
     expect(shape(spaceTree(dir))).toEqual([['auth', ['signup', 'login']]])
   })
 
-  test('removing a space that holds a moved epic removes that epic, as removing a top-level space always did', () => {
+  test('deleting a space that holds a moved epic keeps that epic until it is deleted permanently, which removes it as removing a top-level space always did', () => {
     const dir = project({ auth: AUTH, billing: BILLING })
     editSpaces(dir, { move: { path: ['auth'], parent: ['billing'] } })
     expect(editSpaces(dir, { remove: { path: ['billing'], confirm: true } }).outcome).toBe('changed')
     expect(spaceTree(dir)).toEqual([])
+    expect(existsSync(join(epicsDir(dir), 'auth.json'))).toBe(true)
+    expect(editSpaces(dir, { purge: { path: ['billing'] } }).outcome).toBe('changed')
     expect(existsSync(join(epicsDir(dir), 'auth.json'))).toBe(false)
   })
 })
