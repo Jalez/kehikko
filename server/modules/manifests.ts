@@ -3,6 +3,7 @@ import { BUILD_HEADER, buildStamp } from 'kehikot-module-protocol'
 import { MANIFEST_TIMEOUT_MS, type Presence } from './discover.ts'
 import { ASK_FIRST_MS, nextAsk } from './launch.ts'
 import type { Registration } from './registrations.ts'
+import { silenceOf } from './liveness.ts'
 
 /**
  * What each module's manifest said, kept: ONE cache per module, so a sweep is not a request to
@@ -296,8 +297,8 @@ export async function probe(url: string, fetchImpl: typeof fetch = fetch, timeou
     void response.body?.cancel().catch(() => {})
     return { reached: true, stamp: response.headers.get(BUILD_HEADER) }
   } catch (error) {
-    const name = (error as Error)?.name
-    return { reached: name === 'AbortError' || name === 'TimeoutError', stamp: null }
+    /* Slow is still there; only one that is down is not reached (`liveness.ts`). */
+    return { reached: silenceOf(error) === 'slow', stamp: null }
   } finally {
     clearTimeout(timer)
   }

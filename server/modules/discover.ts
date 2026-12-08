@@ -19,6 +19,7 @@ import {
 } from 'kehikot-module-protocol'
 import type { Lifecycle } from './lifecycle.ts'
 import type { Registration } from './registrations.ts'
+import { silenceOf, slowSaid } from './liveness.ts'
 import { formerRegistration } from '../projects/formerName.ts'
 import { isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
 import { moduleIconFor } from '../../src/shared/moduleIcon.ts'
@@ -298,7 +299,7 @@ export async function fetchManifest(
   origin: string,
   fetchImpl: typeof fetch = fetch,
   timeoutMs = MANIFEST_TIMEOUT_MS,
-): Promise<{ ok: true; text: string } | { ok: false; why: string; reached: boolean }> {
+): Promise<{ ok: true; text: string } | { ok: false; why: string; reached: boolean; waitedMs?: number }> {
   /* One path: the protocol's well-known manifest. */
   const path = WELL_KNOWN
   const url = new URL(path, origin).toString()
@@ -319,14 +320,12 @@ export async function fetchManifest(
     }
     return { ok: true, text }
   } catch (error) {
-    const name = (error as Error)?.name
-    /* A connection that opened and then went quiet. Something IS there: it took
-       the socket. Reported as reached for the same reason the sentence says
-       "did not answer within" rather than "nothing is answering" — see
-       `Presence.reached` for what turns on the difference. */
-    if (name === 'AbortError' || name === 'TimeoutError') {
-      return { ok: false, why: `did not answer within ${timeoutMs}ms`, reached: true }
-    }
+    /* Slow or not running, by the one rule (`liveness.ts`). A connection that
+       opened and then went quiet: something IS there, it took the socket.
+       Reported as reached for the same reason the sentence says "did not answer
+       within" rather than "nothing is answering" — see `Presence.reached` for
+       what turns on the difference. */
+    if (silenceOf(error) === 'slow') return { ok: false, why: `did not answer within ${timeoutMs}ms`, reached: true, waitedMs: timeoutMs }
     return { ok: false, why: 'nothing is answering', reached: false }
   } finally {
     clearTimeout(timer)
@@ -390,6 +389,9 @@ export async function look(
 
   const got = await fetchManifest(at, fetchImpl, timeoutMs)
   if (!got.ok) {
+    /* It took the connection and did not answer in time: it is running and
+       slow (`liveness.ts`), and saying "not running" of it would be false. */
+    if (got.waitedMs !== undefined) return { id, at, condition: 'silent', reached: true, line: slowSaid(id, at, got.waitedMs) }
     /* Nothing answered. This is the common case and the one the wording has to
        carry: a program that is not running looks exactly like a program that was
        never installed, and the difference between them is the difference between
