@@ -354,6 +354,7 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/feedback': 'a person sends feedback',
   '/host/feedback/diagnostics': 'a person looks at the diagnostics they may add to feedback',
   '/host/is-project': 'a module asks whether a folder is a project',
+  '/host/project-named': 'a module asks for a project by its name or id',
   '/host/place': 'a session’s place',
   '/host/settings-pass': 'a module checks a settings pass',
   '/host/agent-setup/carried': 'an agent module carries over the agent setup choice',

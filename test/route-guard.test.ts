@@ -421,6 +421,27 @@ describe('the running server and where a request came from', () => {
   })
 })
 
+describe('a project by its name or id (protocol 2.134.0)', () => {
+  const named = (it: string, headers: Shape = {}) => send('GET', `/host/project-named?named=${encodeURIComponent(it)}`, undefined, headers)
+
+  test('a program is told the one project its folder, id or exact name names, and never the list', async () => {
+    const byFolder = (await named(at('project'))).body
+    expect([byFolder.ok, byFolder.project, byFolder.path, PROJECT_ID.test(byFolder.id), typeof byFolder.name]).toEqual([true, true, at('project'), true, 'string'])
+    expect((await named(byFolder.id)).body).toEqual(byFolder)
+    expect((await named(byFolder.name.toUpperCase())).body).toEqual(byFolder)
+    const no = (await named('no such project')).body
+    expect(no).toEqual({ ok: true, project: false, why: 'no such project is not a project open in Kehikot.' })
+    expect((await named(byFolder.name.slice(0, 3))).body.project).toBe(false)
+  })
+
+  test('the host’s own page may ask; another page — a module’s — may not', async () => {
+    expect((await named(at('project'), { origin: page })).body.project).toBe(true)
+    for (const [name, shape] of Object.entries(others())) {
+      expect((await named(at('project'), shape)).status, name).toBe(403)
+    }
+  })
+})
+
 describe('whether a folder is a project the person added', () => {
   const ask = (path: string | null, headers: Shape = {}) =>
     send('GET', `/host/is-project${path === null ? '' : `?path=${encodeURIComponent(path)}`}`, undefined, headers)
