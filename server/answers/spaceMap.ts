@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 import {
   linkKey,
   linkRefusal,
+  mapSpaces,
   spaceAt,
   spaceLinkCallRefusal,
   spaceLinkOwnerRefusal,
@@ -18,11 +19,17 @@ import {
   type SpacesStatesResult,
   type SpaceStateRow,
   type SpacesTreeResult,
+  type SpaceKehikko,
+  type SpaceMapNode,
+  type SpaceStepRow,
   type StepsStatusResult,
 } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../src/shared/inbox.ts'
-import { eachNode } from '../../src/shared/map.ts'
+import { eachNode, type MapNode } from '../../src/shared/map.ts'
+import { NO_SPACE, kehikkoOfSpace, rememberedIn } from '../../src/shared/spaceKehikot.ts'
+import { listCanvases, type Canvas } from '../projects/canvases.ts'
+import { SpaceKehikot } from '../projects/spaceKehikot.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Here } from '../messages/doorPlaces.ts'
 import { FinishedSpaces } from '../projects/checkoutCare.ts'
@@ -30,7 +37,7 @@ import { LinkMarks } from '../projects/linkMarks.ts'
 import { MAP_AND_FLOWS_OFF, mapAndFlowsOn } from '../projects/mapSetting.ts'
 import { listProjects, type Project } from '../projects/projects.ts'
 import { editSpaceLinks, readSpaceLinks, stackedOf, type LinkEdit } from '../projects/spaceLinks.ts'
-import { plansOf, readMap } from '../projects/spacesMap.ts'
+import { placeSteps, planStepsOf, plansOf, readMap } from '../projects/spacesMap.ts'
 import { spaceTree } from '../projects/spaces.ts'
 
 /**
@@ -107,11 +114,25 @@ export class SpaceMap {
     return project.uid ? [...new FinishedSpaces(this.deps.db).of(project.uid)].map(keyPath).filter((one) => one.length > 0) : []
   }
 
-  /** `spaces.tree`: the tree at every depth, and the finished spaces. */
+  /**
+   * `spaces.tree`: the tree at every depth, each space with the one kehikko it uses (protocol 2.134.0: its own, else
+   * the nearest above it with one, else the project's first — `kehikkoOfSpace`, the rule the page and the jump use),
+   * and the finished spaces.
+   */
   tree(root: string): SpacesTreeResult | null {
     const project = this.projectAt(root)
     if (!project) return null
-    return { tree: spaceTree(project.path), finished: this.#finished(project) }
+    const memory = new SpaceKehikot(this.deps.db).all()
+    const theirs = listCanvases(this.deps.db).filter((one) => one.project === project.id)
+    const said = (canvas: Canvas | null, own: boolean): SpaceKehikko | null =>
+      canvas?.key ? { key: canvas.key, name: canvas.name, id: canvas.id, own } : null
+    const kehikkoOf = (key: string): SpaceKehikko | null => {
+      const own = rememberedIn(memory, project.id, key, theirs)
+      if (own) return said(own, true)
+      return said(kehikkoOfSpace(memory, project.id, key, theirs) ?? theirs[0] ?? null, false)
+    }
+    const tree = mapSpaces(spaceTree(project.path), (node, path, children: SpaceMapNode[]): SpaceMapNode => ({ id: node.id, name: node.name, kehikko: kehikkoOf(path.join('/')), children }))
+    return { tree, finished: this.#finished(project), root: { kehikko: kehikkoOf(NO_SPACE) } }
   }
 
   /** `spaces.links`: every link with whose it is, and every plan's order between spaces. */
@@ -172,10 +193,25 @@ export class SpaceMap {
       space?.length ? [space[0]!] : [],
     )
     const finished = new Set(map.finished ?? [])
-    const states: SpaceStateRow[] = eachNode(map.nodes)
+    const all = eachNode(map.nodes)
+    const states: SpaceStateRow[] = all
       .filter((node) => !node.ghost)
       .map((node) => ({ space: node.path, state: node.state, why: node.why, watched: node.watched ?? 0, parent: node.parent ?? null, finished: [...finished].some((key) => node.key === key || node.key.startsWith(`${key}/`)) }))
-    return { states, root: { parent: this.deps.rootParent?.(project) ?? null } }
+    return { states, root: { parent: this.deps.rootParent?.(project) ?? null }, steps: space?.length ? this.#steps(project, space[0]!, all) : [] }
+  }
+
+  /**
+   * The plans' steps of one top-level space, started or not (protocol 2.134.0), in plan order: each with the space
+   * a start made for it (null: a ghost, not started) and the state the map worked out for its node.
+   */
+  #steps(project: Project, top: string, nodes: readonly MapNode[]): SpaceStepRow[] {
+    const tree = spaceTree(project.path)
+    const byKey = new Map(nodes.map((node) => [node.key, node]))
+    return placeSteps(this.deps.db, project.uid, tree, top, planStepsOf(project.path, top)).flatMap((one) => {
+      const node = byKey.get(one.key)
+      if (!node) return []
+      return [{ top, module: one.step.module, id: one.step.id, title: one.step.title, after: [...one.step.after], space: one.space, plan: this.deps.nameOf(one.step.module), state: node.state, why: node.why }]
+    })
   }
 
   /** Whether this conversation, or this project, changed too many links lately: the words, or null. The door's rule. */
