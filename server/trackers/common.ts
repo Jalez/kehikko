@@ -75,6 +75,13 @@ export type Read =
        */
       partial?: string
       /**
+       * The newest `updatedAt` of everything the tracker answered a listing with, in the tracker's clock, items the
+       * listing then left out included (an owner-wide search filtered to a prefix). Absent: the newest of `rows`;
+       * null: not known from this listing (the last one known stands).
+       * The next listing of what changed asks from no later than this (#407, `listHowFor`).
+       */
+      newest?: string | null
+      /**
        * Said by a listing that has a limit of its own (an owner-wide one): what it could not hold,
        * in a sentence kept until the next whole listing, or null when it held everything. Nothing
        * failed, so unlike `partial` the source has listed.

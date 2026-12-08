@@ -117,7 +117,7 @@ function reorganizationCompleteAt(canvas: Canvas, args: Record<string, unknown>,
   if (summary === null && args.summary !== undefined && args.summary !== null) return { text: 'summary, when given, is one line of text.', failed: true }
   const organizer = organizerOf(door)
   if (!door.reorganizations || !organizer) {
-    return { text: 'Nothing was held to tell: this conversation is not one Kehikot keeps a session of, so the spaces its edits changed were told at once.', failed: false }
+    return { text: 'Nothing was held to tell: this call did not say which conversation it is (no place token on the door’s URL, or passed as placeToken), so the spaces its edits changed were told at once, folded into one note per conversation a minute. Pass placeToken with edit_space to have them held for you, and never told to you, until reorganization_complete.', failed: false }
   }
   const { told } = door.reorganizations.complete(project.id, organizer, summary ?? null)
   if (!told.length) return { text: `Done. Nobody was told: no live conversation is in a space your edits in ${project.name} changed (or nothing was held).`, failed: false }
