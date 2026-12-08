@@ -287,7 +287,7 @@ export function useUpdatesEngine({
   disarmMs = DISARM_ANYWAY_AFTER_MS,
 }: { markMs?: number; disarmMs?: number } = {}) {
   const [state, dispatch] = useReducer(updatesReducer, undefined, () => initialState(new Date()))
-  const { check, open, phase, outcomes, notice, restarting, retryingIds, armed, armingId, showLevel, asked, now, skipped, autoTrouble, held, app } = state
+  const { check, open, phase, outcomes, notice, restarting, retryingIds, armed, armingId, asked, now, skipped, autoTrouble, held, app } = state
   const controller = useRef<AbortController | null>(null)
   const busy = useRef(false)
   /** The checkouts whose updates this page started and has not seen end: closing the panel leaves them running. */
@@ -302,7 +302,6 @@ export function useUpdatesEngine({
   /* The setters the engine hands out, as React's: a value, or what to make of the one held. */
   const setOpen = useCallback((next: Next<boolean>) => dispatch({ type: 'openSet', open: next }), [])
   const setAsked = useCallback((next: Next<string | null>) => dispatch({ type: 'askedSet', asked: next }), [])
-  const setShowLevel = useCallback((next: Next<boolean>) => dispatch({ type: 'showLevelSet', showLevel: next }), [])
 
   /* The tooltip's "4 minutes ago" has to move while nobody is touching it. */
   useEffect(() => {
@@ -415,7 +414,7 @@ export function useUpdatesEngine({
     const onAsked = (event: Event) => {
       const module = askedModule(event)
       /* A module's update is in its row of the module list: that opens, on its Updates, at the module. */
-      openModuleList({ filter: 'updates', module })
+      openModuleList({ module })
       dispatch({ type: 'askedFor', module })
       void run(true)
     }
@@ -595,9 +594,9 @@ export function useUpdatesEngine({
       row?.focus({ preventScroll: true })
     }, 50)
     return () => clearTimeout(timer)
-  }, [askedDrawn, asked, showLevel])
+  }, [askedDrawn, asked])
 
-  return { open, setOpen, onOpenChange, label, shown, restartWaiting, checking, updating, restarting, retryingIds, notesOpen, status, check, setAuto, autoTrouble, appOne, held, restartPastHold, applyApp, checkAll, notes, phase, cancel, notice, lastFailed, steps, attention, appCalm, now, outcomes, asked, setAsked, mine, pins, told, retry, armed, restartAnyway, restartApp, showModuleNotes, app, updateAll, level, showLevel, setShowLevel, setMoved, checkouts, ready, endsAll, skipped, everything, unfetchedOnes, moduleNotes, moved, movedOpen, setMovedOpen, count, run }
+  return { open, setOpen, onOpenChange, label, shown, restartWaiting, checking, updating, restarting, retryingIds, notesOpen, status, check, setAuto, autoTrouble, appOne, held, restartPastHold, applyApp, checkAll, notes, phase, cancel, notice, lastFailed, steps, attention, appCalm, now, outcomes, asked, setAsked, mine, pins, told, retry, armed, restartAnyway, restartApp, showModuleNotes, app, updateAll, level, setMoved, checkouts, ready, endsAll, skipped, everything, unfetchedOnes, moduleNotes, moved, movedOpen, setMovedOpen, count, run }
 }
 
 export type UpdatesEngine = ReturnType<typeof useUpdatesEngine>
@@ -884,7 +883,7 @@ function ModulesToUpdate({ engine, onShow }: { engine: UpdatesEngine; onShow(): 
         className="h-6 px-2 text-xs"
         onClick={() => {
           onShow()
-          setTimeout(() => openModuleList({ filter: 'updates' }), 0)
+          setTimeout(() => openModuleList(), 0)
         }}
       >
         Show
@@ -894,36 +893,33 @@ function ModulesToUpdate({ engine, onShow }: { engine: UpdatesEngine; onShow(): 
 }
 
 /**
- * The module list's Updates: every module's update row, the ones up to date with their versions,
- * what "Update all" restarts, what was not updated and why, Check now and Update all — what the Updates
- * menu held for modules, now beside the modules themselves.
+ * The top of the module list ("Kehikko modules"): when the modules were last checked, what the check
+ * or an update said, what "Update all" restarts, what was not updated and why, Check now and Update
+ * all. Each module's own update is on its row (`ModuleUpdateDetail`, `InlineUpdate` in `Modules.tsx`).
  */
-export function ModuleUpdates({ engine }: { engine: UpdatesEngine }) {
-  const { attention, level: everyLevel, ready, updating, endsAll, skipped, checkAll, check, now, phase, notice, lastFailed, moduleNotes } = engine
+export function ModuleUpdatesBar({ engine }: { engine: UpdatesEngine }) {
+  const { attention, ready, updating, endsAll, skipped, checkAll, check, now, phase, notice, lastFailed, moduleNotes } = engine
   const modules = attention.filter((one) => one.id !== 'host')
-  /* The host's own checkout is the app's, not a module's: said in the Updates menu, not here. */
-  const level = everyLevel.filter((one) => one.id !== 'host')
+  const checking = phase.kind === 'checking'
   return (
-    <div className="flex flex-col gap-2" data-testid="module-updates">
-      {phase.kind === 'checking' ? <p className="text-muted-foreground text-xs">Asking GitHub what is new for each module…</p> : null}
+    <div className="flex flex-col gap-1.5 border-b px-3 py-2" data-testid="module-updates">
+      {checking ? <p className="text-muted-foreground text-xs">Asking GitHub what is new for each module…</p> : null}
       {notice ? <p className="text-muted-foreground text-xs">{notice}</p> : null}
       {lastFailed ? <p className="text-destructive text-xs">{lastFailed.why}</p> : null}
-      {check && !lastFailed && modules.length === 0 && phase.kind !== 'checking' ? (
-        <p className="text-muted-foreground text-xs" data-testid="module-updates-calm">
-          Every module is up to date · last checked {ago(check.checked, now)}
+      {check && !lastFailed && !checking ? (
+        <p className="text-muted-foreground text-xs" data-testid={modules.length === 0 ? 'module-updates-calm' : 'module-updates-checked'}>
+          {modules.length === 0 ? 'Every module is up to date · last checked ' : 'Last checked '}
+          {ago(check.checked, now)}
         </p>
       ) : null}
-      <UpdateRows engine={engine} only={(id) => id !== 'host'} />
-      {level.length > 0 ? <LevelModules engine={engine} level={level} /> : null}
-
       {ready.length > 1 && !updating && endsAll ? (
-        <p className="text-foreground px-1 text-xs" data-testid="updates-preview-all">
+        <p className="text-foreground text-xs" data-testid="updates-preview-all">
           {endsAll}
         </p>
       ) : null}
       {skipped.length > 0 && !updating ? <SkippedModules skipped={skipped} /> : null}
-      <div className="flex items-center justify-between gap-2 pt-1">
-        <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={updating !== null || phase.kind === 'checking'} onClick={checkAll}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" disabled={updating !== null || checking} onClick={checkAll}>
           Check now
         </Button>
         <UpdateAllButton engine={engine} />
@@ -933,64 +929,63 @@ export function ModuleUpdates({ engine }: { engine: UpdatesEngine }) {
   )
 }
 
-/** "N others up to date", with show: each with its version, its pins and "What's new". */
-function LevelModules({ engine, level }: { engine: UpdatesEngine; level: UpdatesEngine['level'] }) {
-  const { showLevel, setShowLevel } = engine
-  return (
-    <div className="text-muted-foreground text-xs" data-testid="updates-level">
-      <div className="flex items-center gap-2 px-1">
-        <span className="flex-1">
-          {level.length} other{level.length === 1 ? '' : 's'} up to date
-        </span>
-        <button
-          type="button"
-          className="hover:text-foreground underline-offset-2 hover:underline"
-          aria-expanded={showLevel}
-          onClick={() => setShowLevel((was) => !was)}
-        >
-          {showLevel ? 'hide' : 'show'}
-        </button>
-      </div>
-      {showLevel ? (
-        <ul className="mt-1 space-y-0.5 px-1">
-          {level.map((one) => (
-            <LevelModule key={one.id} engine={engine} one={one} />
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  )
+/** One module's whole update row, every state and every button (`UpdateRows`), under that module's row in the list. */
+export function ModuleUpdateDetail({ engine, id }: { engine: UpdatesEngine; id: string }) {
+  return <UpdateRows engine={engine} only={(one) => one === id} />
 }
 
-/** One module that is up to date: its name, its pins, the release or commit it runs, and "What's new". */
-function LevelModule({ engine, one }: { engine: UpdatesEngine; one: UpdatesEngine['level'][number] }) {
-  const { asked, pins, showModuleNotes } = engine
+/**
+ * How a module's update shows on its row: `plain` is only an Update (one press, and the version change
+ * said beside it); `detail` has more to read or decide — a failure, a kept module, a pin, a release
+ * that needs a newer Kehikot, what is running — and gets the whole update row (`ModuleUpdateDetail`).
+ */
+export function updateKindOf(engine: UpdatesEngine, id: string): 'plain' | 'detail' | null {
+  const one = engine.attention.find((it) => it.id === id)
+  if (!one) return null
+  const running = engine.updating && engine.mine(id) ? engine.updating.running[id]! : null
+  const { pins, told, outcomes } = engine
+  const row = moduleRow(one, outcomes[id] ?? null, running, Object.hasOwn(pins, id) ? pins[id] : undefined, Object.hasOwn(told, id) ? told[id] : undefined)
+  const release = isCheckout(one) ? one.release : undefined
+  const needsNewer = release !== undefined && needsNewerSaid(release, { app: engine.app?.current ?? null, protocol: engine.check?.protocol ?? null }) !== null
+  return row.state === 'available' && !row.fromSource && !row.autoSaid && !needsNewer && !release?.back ? 'plain' : 'detail'
+}
+
+/** The change a plain update makes, in words: "1.5.0 → 1.6.0", or how many commits a followed branch has. */
+export function changeSaid(engine: UpdatesEngine, id: string): string | null {
+  const one = engine.attention.find((it) => it.id === id)
+  if (!one || !isCheckout(one)) return null
+  if (one.release?.target) return releaseSaid(one.release)
+  return one.behind ? `${one.behind} new commit${one.behind === 1 ? '' : 's'} on ${one.upstream}` : null
+}
+
+/** What a module that is up to date runs, and its pins: one quiet line in its open row, with "What's new". */
+export function ModuleVersionLine({ engine, id }: { engine: UpdatesEngine; id: string }) {
+  const { pins, asked, showModuleNotes } = engine
+  const one = engine.level.find((it) => it.id === id)
+  if (!one) return null
   return (
-    <li
-      data-updates-id={one.id}
-      tabIndex={asked === one.id ? -1 : undefined}
-      className={cn('flex items-center gap-2', asked === one.id && 'ring-ring rounded-sm ring-2 outline-none')}
+    <p
+      className={cn('text-muted-foreground flex flex-wrap items-center gap-x-2 text-[11px]', asked === id && 'ring-ring rounded-sm ring-2 outline-none')}
+      data-testid="updates-level"
+      data-updates-id={id}
+      tabIndex={asked === id ? -1 : undefined}
     >
-      <ModuleIcon id={one.id} name={one.name} className="text-muted-foreground size-3" />
-      <span className="text-foreground min-w-0 flex-1 truncate">{one.name}</span>
-      {Object.hasOwn(pins, one.id) ? (
-        <span className="shrink-0 text-[11px] text-amber-700 dark:text-amber-300" data-testid="updates-pinned">
-          {pins[one.id]!.containers} pinned to {pins[one.id]!.versions.join(', ')}
+      {Object.hasOwn(pins, id) ? (
+        <span className="text-amber-700 dark:text-amber-300" data-testid="updates-pinned">
+          {pins[id]!.containers} pinned to {pins[id]!.versions.join(', ')}
         </span>
       ) : null}
       {one.release ? (
-        <span className="shrink-0 text-[11px]" data-testid="updates-release">
-          {releaseSaid(one.release)}
-        </span>
+        <span data-testid="updates-release">{releaseSaid(one.release)}</span>
       ) : (
-        <span className="shrink-0 font-mono text-[11px]">
+        <span className="font-mono">
           {one.branch ?? 'detached'} @ {one.commit}
         </span>
       )}
       {one.release?.repo && one.release.notes.length ? (
-        <WhatsNew release={one.release} onShow={(opener) => showModuleNotes(one.id, one.name, one.release!, opener)} />
+        <WhatsNew release={one.release} onShow={(opener) => showModuleNotes(id, one.name, one.release!, opener)} />
       ) : null}
-    </li>
+    </p>
   )
 }
 
