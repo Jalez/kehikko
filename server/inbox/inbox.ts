@@ -15,7 +15,6 @@ import {
   isAnswered,
   isAskable,
   inScope,
-  type HereAt,
   isDismissable,
   isDismissed,
   isOpen,
@@ -43,6 +42,7 @@ import {
   type Priority,
   type Scope,
 } from '../../src/shared/inbox.ts'
+import type { Where } from '../../src/shared/activity.ts'
 import { HOST_LISTS, isHostEntry, isHostList, isMuted, isReservedId, isUnverified } from '../../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../../src/shared/trackerNotices.ts'
 import { CLEARING_ACTS, isClearingAct, type ClearingAct } from '../../src/shared/clearing.ts'
@@ -217,7 +217,7 @@ function toEntry(row: ItemRow): Entry {
 /** The scope a call narrows by: the same inputs the page's panel has. */
 export interface Narrowing {
   scope: Scope
-  at: HereAt
+  at: Pick<Where, 'epic' | 'kehikko'>
 }
 
 export interface Snapshot {

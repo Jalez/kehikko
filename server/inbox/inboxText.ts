@@ -28,7 +28,6 @@ import {
 } from '../../src/shared/inbox.ts'
 import { listCanvases, readSubject, type Canvas } from '../projects/canvases.ts'
 import { listEpics } from '../projects/holdings.ts'
-import { heldSpaceOf } from '../../src/shared/spaces.ts'
 import type { Inbox } from './inbox.ts'
 import { projectById } from '../projects/projects.ts'
 
@@ -181,8 +180,7 @@ export function readInboxText(
   }
   const project = canvas.project
   const subject = readSubject(db, project)
-  /* Where the project stands: its space's whole subtree is "here" (Root, no space, is all of it). */
-  const at = { epic: subject?.epic ?? null, kehikko: canvas.key ?? null, space: subject ? (heldSpaceOf(subject)?.ids ?? []) : [] }
+  const at = { epic: subject?.epic ?? null, kehikko: canvas.key ?? null }
   const names = namerFor(db, project)
   const label = (entry: Entry) => {
     const h = hereness(entry.place, at)

@@ -210,26 +210,6 @@ describe('what is shown, and in what order', () => {
     expect(inScope({ kehikko: 'k2' }, 'here', { epic: null, kehikko: null })).toBe(true)
   })
 
-  test('hereness by space: a space is here with its whole subtree, at every depth; Root holds everything', () => {
-    const inLogin = { epic: 'auth', kehikko: 'k1', space: ['auth', 'login'] }
-    expect(hereness({ epic: 'auth', parts: ['login'] }, inLogin)).toBe('here')
-    /* Deeper than the space: still here (its subtree), whatever kehikko it names. */
-    expect(hereness({ epic: 'auth', space: ['auth', 'login', 'errors'], kehikko: 'k9' }, inLogin)).toBe('here')
-    /* A sibling, the space above, another branch: elsewhere. */
-    expect(hereness({ epic: 'auth', parts: ['signup'] }, inLogin)).toBe('elsewhere')
-    expect(hereness({ epic: 'auth', kehikko: 'k1' }, inLogin)).toBe('elsewhere')
-    expect(hereness({ epic: 'billing' }, inLogin)).toBe('elsewhere')
-    /* Naming no space: the kehikko decides, as before; naming nothing is unknown. */
-    expect(hereness({ kehikko: 'k1' }, inLogin)).toBe('here')
-    expect(hereness(undefined, inLogin)).toBe('unknown')
-    /* The top-level space holds its deep spaces too; Root (no space) holds every space. */
-    expect(hereness({ epic: 'auth', space: ['auth', 'login', 'errors'] }, { epic: 'auth', kehikko: 'k1', space: ['auth'] })).toBe('here')
-    const atRoot = { epic: null, kehikko: 'k0', space: [] }
-    expect(hereness({ epic: 'auth', space: ['auth', 'login', 'errors'], kehikko: 'k9' }, atRoot)).toBe('here')
-    expect(hereness({ epic: 'billing' }, atRoot)).toBe('here')
-    expect(inScope({ epic: 'auth', parts: ['signup'] }, 'here', inLogin)).toBe(false)
-  })
-
   test('the tally says what needs the person here and in other kehikot, and counts the unplaced', () => {
     const where = { epic: 'thesis', kehikko: 'k1' }
     const t = tally(
@@ -579,23 +559,6 @@ describe('the routes, and what an agent reads', () => {
     const forgot = await send('/host/inbox/act', { project, do: 'forget', scope: 'here', epic: 'thesis', kehikko: 'k1' })
     expect(forgot.body.changed).toBeGreaterThanOrEqual(2)
     expect((await send(`/host/inbox/log?project=${project}&scope=everywhere`)).body.rows).toEqual([])
-  })
-
-  test('the log narrowed to a space reads its whole subtree', async () => {
-    await send('/host/inbox/report', {
-      project,
-      module: 'kehikot.t',
-      name: 'T',
-      items: [
-        { ...item('deep', 'done', { since: 5 }), place: { epic: 'auth', space: ['auth', 'login', 'errors'] } },
-        { ...item('side', 'done', { since: 5 }), place: { epic: 'auth', parts: ['signup'] } },
-      ],
-    })
-    await send('/host/inbox/act', { project, do: 'seen', keys: [{ module: 'kehikot.t', id: 'deep' }, { module: 'kehikot.t', id: 'side' }] })
-    const log = await send(`/host/inbox/log?project=${project}&scope=here&epic=auth&kehikko=k1&space=auth/login&limit=5`)
-    expect(log.body.rows.map((r: { label: string }) => r.label)).toEqual(['Label deep'])
-    const root = await send(`/host/inbox/log?project=${project}&scope=here&kehikko=k1&space=&limit=5`)
-    expect(root.body.rows.map((r: { label: string }) => r.label).sort()).toEqual(['Label deep', 'Label side'])
   })
 
   test('paging the log', async () => {

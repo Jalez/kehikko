@@ -5,7 +5,6 @@ import type { AgentMessages } from '../messages/agentMessages.ts'
 import type { Narrowing, Inbox } from './inbox.ts'
 import { answerFor, type Entry, type Present, type Scope } from '../../src/shared/inbox.ts'
 import { isHostQuestion, isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
-import { idsOfKey } from '../../src/shared/spaces.ts'
 import { itemsIn } from './inbox.ts'
 import type { NoticeLink } from '../../src/shared/trackerNotices.ts'
 import type { RouteTable } from '../base/routes.ts'
@@ -134,16 +133,11 @@ const lineSchema = z.object({
     .optional(),
 })
 
-/**
- * The narrowing a request names: `scope=here` needs the key of the kehikko and the epic open, and the space the person
- * is in as ids joined by `/` (empty for Root): "here" is that space's whole subtree. A request without `space` (an
- * older page) narrows by kehikko and epic.
- */
-function narrowingIn(scope: unknown, epic: unknown, kehikko: unknown, space: unknown): Narrowing | null {
+/** The narrowing a request names: `scope=here` needs the key of the kehikko and the epic open. */
+function narrowingIn(scope: unknown, epic: unknown, kehikko: unknown): Narrowing | null {
   if (scope !== 'here') return null
   const text = (value: unknown) => (typeof value === 'string' && value.length > 0 && value.length <= 200 ? value : null)
-  const path = idsOfKey(space)
-  return { scope: 'here' as Scope, at: { epic: text(epic), kehikko: text(kehikko), ...(path ? { space: path } : {}) } }
+  return { scope: 'here' as Scope, at: { epic: text(epic), kehikko: text(kehikko) } }
 }
 
 /** The person's acts on named items, and what each is said to name. */
@@ -212,7 +206,6 @@ export function inboxDesk(deps: InboxDeps) {
           url.searchParams.get('scope'),
           url.searchParams.get('epic'),
           url.searchParams.get('kehikko'),
-          url.searchParams.get('space'),
         )
         const offset = Math.max(0, Math.floor(Number(url.searchParams.get('offset')) || 0))
         const limit = Math.min(LOG_PAGE_MAX, Math.max(1, Math.floor(Number(url.searchParams.get('limit')) || 20)))
@@ -302,7 +295,7 @@ export function inboxDesk(deps: InboxDeps) {
         if (changed) deps.changed(project, inbox.rev(project))
         return reply({ ok: true, changed, ...inbox.snapshot(project) })
       }
-      const narrowing = narrowingIn(body.scope, body.epic, body.kehikko, body.space)
+      const narrowing = narrowingIn(body.scope, body.epic, body.kehikko)
       const keys = body.keys === undefined ? null : keysSchema.safeParse(body.keys)
       if (keys && !keys.success) return reply({ ok: false, why: 'keys is a list of { module, id }.' }, 400)
       const changed = acted(inbox, project, act, keys ? keys.data : null, narrowing)

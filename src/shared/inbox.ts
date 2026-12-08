@@ -3,7 +3,6 @@ import {
   activityQuestionSchema,
   declaredEvent,
   reportedSession,
-  spaceWithin,
   type ActivityItem,
   type ActivityState,
   type InboxEvent,
@@ -11,7 +10,6 @@ import {
 
 import { DAY, HOUR, MINUTE } from './relativeTime.ts'
 import { placeOpened, placeSplit, type Namer, type Where } from './activity.ts'
-import { spacesOfPlace } from './spaces.ts'
 import { isHostEntry, isHostList, isReservedId, isUnverified, moduleSaid, unverifiedName } from './hostIds.ts'
 import { NOTICES_MODULE } from './noticeBoard.ts'
 import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
@@ -690,27 +688,15 @@ export function offerEntry(
 export type Here = 'here' | 'elsewhere' | 'unknown'
 
 /**
- * Where the person is, for "here": the open kehikko, the top-level space, and the space they are in as a path of
- * ids (empty for Root, the whole project). `space` absent: not known (an older caller), read by kehikko and epic.
- */
-export type HereAt = Pick<Where, 'epic' | 'kehikko'> & { space?: readonly string[] }
-
-/**
- * Whether an entry is where the person is.
+ * Whether an entry is on the kehikko the person is on.
  *
- *  - It names a space, and where the person is is known: here when that space is the person's or anywhere in its
- *    subtree (`spaceWithin`, the protocol's one rule for "in this space or below"; Root holds every space), elsewhere
- *    otherwise. The same rule at every depth: a space's "here" is its whole subtree.
  *  - It names a kehikko: that kehikko or not.
- *  - It names only an epic: here when that is the open epic, elsewhere when it is another.
+ *  - It names only an epic: the person's epic is the project's, so it is here
+ *    when that is the open epic, elsewhere when it is another.
  *  - It names neither (a project-wide thing), or the host does not know which
  *    kehikko is open: `unknown`. A scope never says an unknown is not here.
  */
-export function hereness(place: Place | undefined, at: HereAt): Here {
-  if (at.space !== undefined) {
-    const spaces = spacesOfPlace(place)
-    if (spaces.length) return spaces.some((one) => spaceWithin(at.space, one)) ? 'here' : 'elsewhere'
-  }
+export function hereness(place: Place | undefined, at: Pick<Where, 'epic' | 'kehikko'>): Here {
   if (place?.kehikko !== undefined) {
     if (at.kehikko === null) return 'unknown'
     return place.kehikko === at.kehikko ? 'here' : 'elsewhere'
@@ -735,7 +721,7 @@ export function scopeFrom(stored: string | null | undefined): Scope {
 }
 
 /** Whether a scope shows an entry. `here` shows what is here and what cannot be told apart. */
-export function inScope(place: Place | undefined, scope: Scope, at: HereAt): boolean {
+export function inScope(place: Place | undefined, scope: Scope, at: Pick<Where, 'epic' | 'kehikko'>): boolean {
   return scope === 'everywhere' || hereness(place, at) !== 'elsewhere'
 }
 
@@ -882,7 +868,7 @@ export interface Tally {
   unknown: number
 }
 
-export function tally(entries: readonly Entry[], at: HereAt): Tally {
+export function tally(entries: readonly Entry[], at: Pick<Where, 'epic' | 'kehikko'>): Tally {
   const out: Tally = { needHere: 0, needElsewhere: 0, working: 0, finished: 0, unknown: 0 }
   /* One conversation's questions count once (protocol 2.120.0); one answered from the Inbox before it, not at all. */
   const counted = new Set<string>()
