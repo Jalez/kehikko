@@ -83,6 +83,29 @@ export function restartModuleDesk(deps: RestartModuleDeps) {
   const claimed = new Set<string>()
 
   /**
+   * Whether it is this host's to restart now, as the press and an agent's restart both judge it: the
+   * registration and how to run it, or the refusal. `restart_module` reads the same (`refusal`).
+   */
+  async function judge(id: string): Promise<{ status: number; body: RestartBody & { ok: false } } | { registration: Registration; run: Runnable }> {
+    const no = (body: RestartBody & { ok: false }) => ({ status: 409, body })
+    const registration = await deps.registration(id)
+    if (!registration) return no({ ok: false, why: 'There is no registration for that module.' })
+    if (!registration.dir) return no({ ok: false, external: true, why: STARTED_OUTSIDE })
+    const can = deps.startable(registration)
+    if (!can.ok) return no({ ok: false, why: can.why })
+    if (deps.busy(id)) return no({ ok: false, busy: true, why: `${id} is already being started, restarted or updated. Nothing more was done.` })
+    /* Something answers that this host did not start: it is left alone. */
+    if (!deps.held(id) && (await deps.reached(registration))) return no({ ok: false, external: true, why: STARTED_OUTSIDE })
+    return { registration, run: can.run }
+  }
+
+  /** Why this host would not restart it now, in a sentence, or null. */
+  async function refusal(id: string): Promise<string | null> {
+    const judged = await judge(id)
+    return 'body' in judged ? judged.body.why : null
+  }
+
+  /**
    * One restart, judged and made: what the route answers, as its body and status. The person's press
    * comes here through `route`; an agent's `restart_module`, and the person's answer to its ask in the
    * Inbox, come here directly (`agentRestarts.ts`), so there is one path whoever asks.
@@ -92,17 +115,11 @@ export function restartModuleDesk(deps: RestartModuleDeps) {
     if (claimed.has(id)) return { status: 409, body: { ok: false, busy: true, why: `${id} is already restarting. Nothing more was done.` } }
     claimed.add(id)
     try {
-      const registration = await deps.registration(id)
-      if (!registration) return { status: 409, body: { ok: false, why: 'There is no registration for that module.' } }
-      if (!registration.dir) return { status: 409, body: { ok: false, external: true, why: STARTED_OUTSIDE } }
-      const can = deps.startable(registration)
-      if (!can.ok) return { status: 409, body: { ok: false, why: can.why } }
-      if (deps.busy(id)) return { status: 409, body: { ok: false, busy: true, why: `${id} is already being started, restarted or updated. Nothing more was done.` } }
-      /* Something answers that this host did not start: it is left alone. */
-      if (!deps.held(id) && (await deps.reached(registration))) return { status: 409, body: { ok: false, external: true, why: STARTED_OUTSIDE } }
-
+      const judged = await judge(id)
+      if ('body' in judged) return judged
+      const { registration, run: runnable } = judged
       if (request) deps.patient?.(request)
-      const done = await deps.restart(id, registration, can.run, RESTART_WITHIN_MS)
+      const done = await deps.restart(id, registration, runnable, RESTART_WITHIN_MS)
       if (!done.ok) {
         return { status: 409, body: { ok: false, why: done.why, detail: done.detail ?? [], ...(done.kept ? { kept: true } : {}) } }
       }
@@ -128,7 +145,7 @@ export function restartModuleDesk(deps: RestartModuleDeps) {
     return reply(out.body, out.status)
   }
 
-  return { route, run }
+  return { route, run, refusal }
 }
 
 function reply(body: unknown, status = 200): Response {

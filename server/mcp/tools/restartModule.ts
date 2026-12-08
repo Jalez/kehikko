@@ -104,6 +104,8 @@ async function restartFor(args: Record<string, unknown>, door: Door): Promise<An
       reason,
     }
     if (judged && 'ask' in judged) {
+      const waiting = reloads.record.openAsk(module)
+      if (waiting) return refuse(`The person has been asked already to restart ${seen.name} (ask ${waiting.id}, by ${waiting.by}), and has not answered. One ask is enough: wait for their answer.`)
       if (asker.project === null) return refuse(`The person asks to be asked before ${seen.name} is restarted, and this conversation has no project whose Inbox to ask in. Ask the person here.`)
       const id = restarts.desk.ask(asker)
       return {

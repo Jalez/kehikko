@@ -199,6 +199,11 @@ export class AgentReloads {
     return this.db.query<RestartRow, [number]>(`select * from agent_restarts where project = ? and status in ('asked', 'stuck') order by id`).all(project)
   }
 
+  /** An ask to restart this module that waits for the person, in any project, or null. */
+  openAsk(module: string): RestartRow | null {
+    return this.db.query<RestartRow, [string]>(`select * from agent_restarts where module = ? and status = 'asked' order by id limit 1`).get(module) ?? null
+  }
+
   /** The projects any of those are in. */
   restartProjects(): number[] {
     return this.db

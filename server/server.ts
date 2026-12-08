@@ -151,7 +151,7 @@ import { AgentReloads, agentReloadDesk, agentRestartDesk } from './modules/agent
 import { AgentRestarts, type Built, type RestartOutcome } from './modules/agentRestarts.ts'
 import { RESTARTS_MODULE } from '../src/shared/agentRestart.ts'
 import { PLACE_PARAM, doorToken, tokensOf } from './messages/doorPlaces.ts'
-import { restartModuleDesk, STARTED_OUTSIDE } from './modules/restartModule.ts'
+import { restartModuleDesk } from './modules/restartModule.ts'
 import { stopModuleDesk } from './modules/stopModule.ts'
 import { anywayDesk, Arms, type AnywayWorld } from './modules/anyway.ts'
 import {
@@ -3296,20 +3296,9 @@ const agentRestarts = new AgentRestarts({
 })
 /* What outlived a restart of the host is said again. */
 agentRestarts.restate()
-/** Whether a module is this host's to restart, as `restartModuleDesk().run` judges it, and whether the person stopped it. */
+/** Whether a module is this host's to restart (`restartModuleDesk().refusal`, the press's own judgment), and whether the person stopped it. */
 async function restartOurs(id: string): Promise<{ notOurs: string | null; stopped: boolean }> {
-  const registration = (await readRegistrations()).registrations.find((r) => r.id === id) ?? null
-  const can = registration?.dir ? startable(registration) : null
-  const notOurs = !registration
-    ? `There is no registration for ${id}`
-    : !registration.dir
-      ? STARTED_OUTSIDE
-      : can && !can.ok
-        ? can.why.replace(/\.$/, '')
-        : !nursery.holds(id) && (await look(registration)).reached
-          ? STARTED_OUTSIDE
-          : null
-  return { notOurs, stopped: stoppedByPerson.has(id) }
+  return { notOurs: (await restartModuleDoor.refusal(id))?.replace(/\.$/, '') ?? null, stopped: stoppedByPerson.has(id) }
 }
 
 /* "Stop", in the modules menu: the held child, by its handle, as Restart stops it; remembered until a press on Start. `stopModule.ts`. */

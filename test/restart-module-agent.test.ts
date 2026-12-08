@@ -319,6 +319,13 @@ describe('restart_module, ask me (the default)', () => {
     expect(rows().map((one) => one.status)).toEqual(['declined', 'declined'])
   })
 
+  test('one ask per module waits at a time, whoever asks', async () => {
+    await restart()
+    const again = await restart({ here: here('kehikot.other') })
+    expect(again.text).toContain('The person has been asked already to restart Alpha (ask 1')
+    expect(asks()).toHaveLength(1)
+  })
+
   test('the hard rules come first: an ask is never filed while the person types, or over work they did not allow', async () => {
     await aWindow(canvas, 'page-a', { focused: true })
     expect((await restart()).text).toContain('may be typing')
