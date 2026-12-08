@@ -42,7 +42,6 @@
   {"file":"src/app/useProjectActions.ts","name":"useProjectActions","score":92},
   {"file":"src/app/useProjectSwitch.ts","name":"useProjectSwitch","score":241},
   {"file":"src/app/useTrackerReading.ts","name":"useTrackerReading","score":61},
-  {"file":"src/canvas/AdoptDialog.tsx","name":"AdoptDialog","score":76},
   {"file":"src/canvas/AppearancePreview.tsx","name":"Example","score":62},
   {"file":"src/canvas/Epics.tsx","name":"Epics","score":74},
   {"file":"src/canvas/HeaderMenus.tsx","name":"HeaderMenus","score":65},

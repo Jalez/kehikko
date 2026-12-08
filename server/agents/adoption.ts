@@ -29,6 +29,7 @@ import {
   type EpicForAdoption,
   type RowForAdoption,
   type Suggestion,
+  type Unadopted,
 } from '../../src/shared/adoption.ts'
 import { spaceTree } from '../projects/spaces.ts'
 import { isHostQuestion } from '../../src/shared/hostIds.ts'
@@ -148,20 +149,6 @@ interface Record_ {
   brought: Brought[]
   said: string
   undone: boolean
-}
-
-/** One tracker item no space holds, as `read_unadopted` lists it. */
-export interface Unadopted {
-  id: string
-  ref: string
-  title: string
-  url: string
-  repo: string
-  host: string
-  branch?: string
-  author?: string
-  /** The space the host would suggest, and why; null when it cannot tell. */
-  suggested: Suggestion | null
 }
 
 const CALL_MS = 8000

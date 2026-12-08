@@ -176,3 +176,17 @@ export const TASK_AGENT_SAID = {
   /** None of them is on the kehikko: it has no primary to choose. */
   elsewhere: 'No agent is on this kehikko. These are installed, and can still do it.',
 } as const
+
+/** One tracker item no space holds, as `read_unadopted` lists it. */
+export interface Unadopted {
+  id: string
+  ref: string
+  title: string
+  url: string
+  repo: string
+  host: string
+  branch?: string
+  author?: string
+  /** The space the host would suggest, and why; null when it cannot tell. */
+  suggested: Suggestion | null
+}
