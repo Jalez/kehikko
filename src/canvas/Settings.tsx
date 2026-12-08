@@ -9,6 +9,7 @@ import {
   FolderOpen,
   Hammer,
   HardDrive,
+  Laptop,
   MessagesSquare,
   Palette,
   Plug,
@@ -31,6 +32,7 @@ import { active, chordSaid, heldSays, type HostScope, scopeLead, SECTION_SCOPE, 
 import { isSettingsChord, onMac, onOpenModuleSettings, onOpenSettings, openModuleSettings } from '@/host/openSettings.ts'
 import { AUTO_UPDATES } from '@/shared/autoUpdates.ts'
 import { DevelopmentSetting } from './Development.tsx'
+import { LidClosedSettings } from './LidClosedSettings.tsx'
 import { isGitReason } from '@/host/gitSaid.ts'
 import { BASE_BRANCH_SAID, type BaseBranch, type Project } from '@/shared/projects.ts'
 import { fetchBaseBranch, setBaseBranch } from '@/host/projectsClient.ts'
@@ -239,6 +241,7 @@ const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { titl
   hook: { title: 'Conversations', icon: MessagesSquare },
   notices: { title: 'Trackers', icon: Bell },
   modules: { title: 'Modules', icon: Blocks },
+  computer: { title: 'This computer', icon: Laptop },
   development: { title: 'Development', icon: Hammer },
   appearance: { title: 'Appearance', icon: Palette },
   about: { title: 'About', icon: KehikotMark },
@@ -269,7 +272,7 @@ export function pagesOf(
 ): SettingsSection[] {
   switch (scope) {
     case 'app':
-      return ['tools', 'skills', 'hook', ...(answer?.notices || answer?.github ? (['notices'] as const) : []), 'modules', 'development', 'appearance', 'about']
+      return ['tools', 'skills', 'hook', ...(answer?.notices || answer?.github ? (['notices'] as const) : []), 'modules', 'computer', 'development', 'appearance', 'about']
     case 'project':
       return [...(project ? (['project'] as const) : []), ...(trackers ? (['trackers'] as const) : [])]
     case 'kehikko':
@@ -538,6 +541,9 @@ function PageView({ page, shown, answer, trouble, onChange, onClose, project, ba
       ) : null
     case 'modules':
       return <ModulesPage answer={answer} onChange={onChange} />
+    case 'computer':
+      /* Only while it is shown: it reads the app's shell while it is on screen. */
+      return shown === 'computer' ? <ComputerPage /> : null
     case 'development':
       /* Where the official modules run from: Kehikot's releases, or your own folders. Machine-wide. */
       return shown === 'development' ? <DevelopmentPage /> : null
@@ -547,6 +553,18 @@ function PageView({ page, shown, answer, trouble, onChange, onClose, project, ba
 }
 
 type SectionKey = 'tools' | 'skills' | 'hook' | 'notices'
+
+/** App › This computer: what Kehikot does to the machine itself, kept by the desktop app. */
+function ComputerPage() {
+  return (
+    <>
+      <Heading id="computer" lead="What Kehikot does to this computer itself. The Kehikot app keeps these, and undoes them when it quits.">
+        This computer
+      </Heading>
+      <LidClosedSettings />
+    </>
+  )
+}
 
 /** How the Kehikko pages read and write; for tests. */
 export type KehikkoApi = Pick<ComponentProps<typeof KehikkoPage>, 'load' | 'save' | 'skills'>
