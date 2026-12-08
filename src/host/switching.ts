@@ -236,14 +236,16 @@ export function interactive(phase: Phase): boolean {
 
 /**
  * When the timer `useCalmSwitch` holds of its own, apart from the frames and
- * from `step`, moves the switch on (`finish`): from the newest press, the cap
- * and both fades; once the pages are arriving, the end of their fade. So a
- * driver that stopped (an effect that threw, a frame never painted) cannot
- * leave the canvas inert, and a slow one cannot skip the fade in.
+ * from `step`, moves the switch on (`finish`): `capMs` after the newest press
+ * the pages are released, whatever the frames did — the promise `preparingMs`
+ * makes, kept on a machine that paints slowly too, where the fade out is timed
+ * from when it is drawn and would run past it; once arriving, the end of their
+ * fade. So a driver that stopped (an effect that threw, a frame never painted)
+ * cannot leave the canvas inert, a slow one cannot hold the pages past the cap,
+ * and none skips the fade in.
  */
 export function deadline(state: Switch, timing: Timing = TIMING): number {
-  const ceiling = state.pressed + timing.capMs + timing.arriveMs
-  return state.phase === 'arriving' ? Math.max(ceiling, state.since + timing.arriveMs) : ceiling
+  return state.phase === 'arriving' ? Math.max(state.pressed + timing.capMs, state.since) + timing.arriveMs : state.pressed + timing.capMs
 }
 
 /**

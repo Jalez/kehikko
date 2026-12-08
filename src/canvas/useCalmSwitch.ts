@@ -202,24 +202,7 @@ export function useCalmSwitch({
   const pressed = state.pressed
   useLayoutEffect(() => {
     if (phase === 'shown') return
-    let waited = false
-    let timer: ReturnType<typeof setTimeout>
-    const fire = () => {
-      const at = stateRef.current
-      if (at.phase === 'arriving' && drawn.current !== 'arriving' && !waited) {
-        waited = true
-        timer = setTimeout(fire, timing.arriveMs + 40)
-        return
-      }
-      const left = deadline(at, timing) - now()
-      if (at.phase !== 'shown' && left > 0) {
-        timer = setTimeout(fire, left + 40)
-        return
-      }
-      move(finish(at, now(), timing))
-    }
-    timer = setTimeout(fire, Math.max(0, deadline(stateRef.current, timing) - now()) + 40)
-    return () => clearTimeout(timer)
+    return deadlineTimer(stateRef, drawn, timing, move)
   }, [phase, pressed, timing, move, stateRef])
 
   /* The quiet word, only for a switch slower than `slowMs`. */
@@ -266,6 +249,40 @@ export function useCalmSwitch({
     leaving,
     whenShown,
   }
+}
+
+/**
+ * The switch's own timer (`deadline`, `finish`), read against where the switch is whenever it fires: it releases
+ * the pages by the cap, gives an arriving not yet drawn one moment to be drawn, and sees it through to shown.
+ * Answers what stops it.
+ */
+function deadlineTimer(
+  stateRef: { current: Switch },
+  drawn: { readonly current: Phase | null },
+  timing: ReturnType<typeof timingFor>,
+  move: (next: Switch) => void,
+): () => void {
+  let waited = false
+  let timer: ReturnType<typeof setTimeout>
+  const arm = (at: Switch) => {
+    timer = setTimeout(fire, Math.max(0, deadline(at, timing) - now()))
+  }
+  const fire = () => {
+    const at = stateRef.current
+    if (at.phase === 'shown') return
+    if (at.phase === 'arriving' && drawn.current !== 'arriving' && !waited) {
+      waited = true
+      timer = setTimeout(fire, timing.arriveMs + 40)
+      return
+    }
+    if (deadline(at, timing) > now()) return arm(at)
+    const next = finish(at, now(), timing)
+    move(next)
+    /* Arriving now: this timer sees it through too, in case the page never draws it. */
+    if (next.phase !== 'shown') arm(next)
+  }
+  arm(stateRef.current)
+  return () => clearTimeout(timer)
 }
 
 function now(): number {
