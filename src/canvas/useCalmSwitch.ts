@@ -166,6 +166,8 @@ export function useCalmSwitch({
     let frame = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     const tick = () => {
+      /* Armed for this phase: a frame or a timer left over after a move it did not draw yet is not its to take. */
+      if (stateRef.current.phase !== phase) return
       const layout = readyRef.current && !waitsRef.current?.() ? (layoutOf(incoming.current) ?? '') : null
       const next = step(stateRef.current, now(), layout, timing)
       move(next)
@@ -189,11 +191,16 @@ export function useCalmSwitch({
   /* The hard ceiling, on a timer of its own: whatever the frames and the
      layout readings did, the pages arrive by `deadline` and the canvas takes
      input; and once arriving, it is shown when their fade is over and whatever
-     waited for it runs. A new phase is a new timer. */
+     waited for it runs. A new phase is a new timer, armed when the phase is
+     drawn; one armed for a phase the switch has left does nothing, so a phase
+     is never skipped before it was drawn (a busy page: the pages released and
+     shown in one commit, at full opacity). */
   const pressed = state.pressed
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (phase === 'shown') return
-    const timer = setTimeout(() => move(finish(stateRef.current, now(), timing)), Math.max(0, deadline(stateRef.current, timing) - now()) + 40)
+    const timer = setTimeout(() => {
+      if (stateRef.current.phase === phase) move(finish(stateRef.current, now(), timing))
+    }, Math.max(0, deadline(stateRef.current, timing) - now()) + 40)
     return () => clearTimeout(timer)
   }, [phase, pressed, timing, move, stateRef])
 
