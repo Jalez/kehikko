@@ -38,7 +38,8 @@
  * left, it lands on the page itself once the pages are released, the copy is
  * gone from the DOM once the switch is shown, and nothing on the canvas keeps
  * a `filter` or a `will-change` at rest. An epic switch tells every page its
- * new epic within the cap (300 ms, plus what a message takes).
+ * new epic within the cap (300 ms, plus what a message takes), counted from when
+ * the page could first act at the cap: one rule on every machine.
  *
  * ## The scratch host
  *
@@ -336,6 +337,10 @@ async function choose(page, kind, row, label) {
  * never more than the cap. Two presses, not one: the watching does work on every painted frame of
  * the host page, and a switch timed while it runs is timed with that work in its way.
  */
+/** The switch's cap (`capMs` in `src/host/switching.ts`), and what carrying a message into another page may take. */
+const CAP_MS = 300
+const MESSAGE_MS = 120
+
 async function chooseEpic(page, label, timed = false) {
   /* The other one: what a project is about is the host's to keep, so a second
      browser finds the epic the first one left it on. */
@@ -353,17 +358,27 @@ async function chooseEpic(page, label, timed = false) {
   /* When the press reached the host page, and when each page was told: both read in the
      browsers, on the clock they share, so what is measured is the host's hand-over and not how
      soon a driver on a busy machine got round to looking. */
-  await page.evaluate(() => {
+  await page.evaluate((CAP_MS) => {
     window.__pressedAt = 0
     window.__phases = []
     /* A menu row is chosen on its release, so that is the press the cap counts from. */
-    window.addEventListener('pointerup', () => void (window.__pressedAt ||= Date.now()), { capture: true, once: true })
+    window.addEventListener(
+      'pointerup',
+      () => {
+        window.__pressedAt ||= Date.now()
+        /* When the host page could first act at the cap: a timer for it, run when the page is free to run it.
+           The switch releases the pages on such a timer; on a machine busy drawing, both run late together. */
+        window.__capRanAt = 0
+        setTimeout(() => void (window.__capRanAt = Date.now()), CAP_MS)
+      },
+      { capture: true, once: true },
+    )
     /* The switch's phases as the host draws them, for a line that says where the time went. */
     new MutationObserver(() => {
       const phase = document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown'
       if (window.__phases.at(-1)?.[0] !== phase) window.__phases.push([phase, Date.now()])
     }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-switch'] })
-  })
+  }, CAP_MS)
   if (!timed) return void (await watched(page, label, () => press(page, box)))
   await press(page, box)
   /* Shown again after the switch it started: what the host draws, observed above, not polled. */
@@ -374,11 +389,16 @@ async function chooseEpic(page, label, timed = false) {
   const pressedAt = await page.evaluate(() => window.__pressedAt)
   const toldAt = arrived && pressedAt ? await Promise.all(frames.map((frame) => frame.evaluate(([slug, after]) => (window.__toldLog ?? []).find(([said, at]) => said === slug && at >= after)?.[1] ?? 0, [slug, pressedAt]))) : null
   const waited = toldAt?.every(Boolean) ? toldAt.map((at) => at - pressedAt) : null
-  /* The cap, and what it costs to carry a message from the host's page into another. */
-  const ok = waited !== null && Math.max(...waited) <= 300 + 120
+  /* The cap, and what it costs to carry a message from the host's page into another — counted from when the
+     page could first act at the cap. One rule on every machine: the host adds no wait of its own past the cap;
+     a page busy drawing for longer runs every timer late, the switch's and this one alike, and that lateness is
+     the machine's (on bee's WebKit, 150–350 ms), not a slower switch. */
+  const capRanAt = await page.evaluate(() => window.__capRanAt)
+  const from = pressedAt && capRanAt ? Math.max(CAP_MS, capRanAt - pressedAt) : CAP_MS
+  const ok = waited !== null && Math.max(...waited) <= from + MESSAGE_MS
   const phases = await page.evaluate(() => window.__phases)
   const timeline = pressedAt ? phases.map(([phase, at]) => `${phase} +${at - pressedAt}`).join(', ') : ''
-  say(`    ${ok ? 'ok  ' : 'FAIL'} every page told "${slug}" ${waited ? `within ${Math.max(...waited)} ms` : 'never'}${ok ? '' : ` (pressed, then ${timeline}; told ${waited?.map((ms) => `+${ms}`).join(' ') ?? 'never'})`}`)
+  say(`    ${ok ? 'ok  ' : 'FAIL'} every page told "${slug}" ${waited ? `within ${Math.max(...waited)} ms` : 'never'}${from > CAP_MS ? ` (the page could act at the cap only at +${from})` : ''}${ok ? '' : ` (pressed, then ${timeline}; told ${waited?.map((ms) => `+${ms}`).join(' ') ?? 'never'})`}`)
   if (!ok) failures.push(`${label}: the pages were told the new epic ${waited ? `only after ${Math.max(...waited)} ms` : 'never'}`)
 }
 

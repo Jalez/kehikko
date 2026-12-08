@@ -187,6 +187,11 @@ describe('the switch, phase by phase', () => {
     expect(phases.at(-1)).toBe('shown')
   })
 
+  test('the drive that times the hand-over holds the switch to its own cap', () => {
+    const drive = readFileSync(new URL('../dev/pages-take-input.drive.mjs', import.meta.url), 'utf8')
+    expect(drive).toContain(`const CAP_MS = ${TIMING.capMs}\n`)
+  })
+
   test('the hook holds a timer of its own to the deadline, and the canvas wrapper never takes the pointer', () => {
     const hook = readFileSync(new URL('../src/canvas/useCalmSwitch.ts', import.meta.url), 'utf8')
     expect(hook).toMatch(/return deadlineTimer\(stateRef, drawn, timing, move\)/)
