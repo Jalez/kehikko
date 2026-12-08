@@ -671,7 +671,7 @@ export class OrchestratorWatcher {
     if (pace.act === 'capped') {
       const oldest = hour[0]?.at ?? now
       this.#set(`pace:${row.id}`, () => this.poke(project.id, 'pace'), oldest + HOUR - now + 1)
-      this.#capped(project, row, now)
+      this.#capped(project, row, now, oldest)
       return null
     }
     this.#clear(`pace:${row.id}`)
@@ -725,9 +725,9 @@ export class OrchestratorWatcher {
     return this.#paced(project, row, self, facts, true, now)
   }
 
-  /** Its line in the Inbox past the hour's cap, said once per hour; the project's lines are sent whole. */
-  #capped(project: Project, row: ParentRow, now: number): void {
-    const key = `inbox:capped:${Math.floor(now / HOUR)}`
+  /** Its line in the Inbox past the hour's cap, said once per capped stretch (named by the oldest wake still counted, not by the clock's hour); the project's lines are sent whole. */
+  #capped(project: Project, row: ParentRow, now: number, oldest: number): void {
+    const key = `inbox:capped:${oldest}`
     if (this.deps.store.told(row.id, key)) return
     this.deps.store.tell(row.id, [key])
     const name = row.space.length ? namedPath(this.deps.tree(project.path), row.space).map((one) => one.name).join(' › ') : project.name
