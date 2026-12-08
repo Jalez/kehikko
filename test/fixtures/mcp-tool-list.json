@@ -851,7 +851,7 @@
     },
     {
       "name": "create_epic",
-      "description": "Create a top-level space in the project a kehikko is standing in (older name: an epic; edit_space with create: { parent: [], name } is preferred and does the same). One file, .kehikot/host/epics/<id>.json, with the id, the title and today’s date, and nothing else invented — steps and prose come later, through the host. The id is derived from the title (lowercase, dashes) unless you give one as slug. The person sees the space appear in their picker at once. It does NOT open the space on the kehikko: which space somebody is looking at is theirs to change, so if you want them to look at it, say so to them. An id that is already a top-level space here is refused, never overwritten. A project with no .kehikot/host/epics gets the directory made. Pass project to make it in any project this host knows; never write the file by hand.",
+      "description": "Create a top-level space in the project a kehikko is standing in (older name: an epic). The same edit as edit_space with create: { parent: [], name }, which is preferred: the same writer, and the same answer — the new space gets its one kehikko (a new empty one named as the space) and the spaces it changed are told the same way. The id is derived from the title (lowercase, dashes) unless you give one as slug. The person sees the space appear in their picker at once. It does NOT open the space on the kehikko: which space somebody is looking at is theirs to change, so if you want them to look at it, say so to them. An id that is already a top-level space here is refused, never overwritten. Pass project to make it in any project this host knows; never write the file by hand.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -879,7 +879,7 @@
     },
     {
       "name": "set_parts",
-      "description": "Make ONE edit to the direct sub-spaces of a top-level space (older name: the parts of an epic) in the project a kehikko is standing in: add one, rename one, move one, or remove one. edit_space is preferred: it does the same at any depth, by path. A sub-space belongs to its space — an id, a name and a place in an order — and every module on the kehikko narrows to the ones a person picks. They are kept in the top-level space’s own file and this is the same writer the person’s picker in the bar uses; they see the change at once. Name exactly one of add, rename, move, remove. The id of a new sub-space is made here from its name and never changes: rename changes the name only, move the order only. remove takes it out of the list and touches nothing else — what modules filed under its id stays theirs. It does not pick or unpick one: what somebody is looking at is theirs. The answer is the whole list as it then stands. read_canvas prints the ids. Pass project to edit any project this host knows; never edit the file by hand.",
+      "description": "Make ONE edit to the direct sub-spaces of a top-level space (older name: the parts of an epic) in the project a kehikko is standing in: add one, rename one, move one, or remove one. The same edit as edit_space, which is preferred: it does the same at any depth, by path. A sub-space is named here by the id of its top-level space (older name: epic) and its own id, wherever it now sits, and the edit is made by edit_space’s writer and answered as edit_space answers: the whole tree as it then stands. Name exactly one of add, rename, move, remove. The id of a new sub-space is made from its name and never changes: rename changes the name only, move the order among its siblings only. remove marks it deleted, as edit_space does: it leaves the tree and goes under Deleted, everything filed under it kept, restored with one press; without confirm: true the answer only says what is filed under it, so ask the person first. It does not pick or unpick one: what somebody is looking at is theirs. read_canvas prints the ids. Pass project to edit any project this host knows; never edit the file by hand.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -949,10 +949,13 @@
           },
           "remove": {
             "type": "object",
-            "description": "Take the sub-space with this id out of the list.",
+            "description": "Delete the sub-space with this id: marked deleted, restored with one press. Without confirm: true, only what would go is said.",
             "properties": {
               "id": {
                 "type": "string"
+              },
+              "confirm": {
+                "type": "boolean"
               }
             },
             "required": [

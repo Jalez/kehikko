@@ -5,8 +5,7 @@ import { useGoToPlace } from '@/canvas/useGoToPlace.ts'
 import { useInbox } from '@/canvas/useInbox.ts'
 import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
-import { fetchAdoption, fetchAfters, forgetAdoptions, onAdoptionsForgotten, postAdopt, postUntrack, undoLast } from '@/host/adoptClient.ts'
-import { ADOPT_BY_SKILL } from '@/shared/adoption.ts'
+import { fetchAfters, forgetAdoptions, onAdoptionsForgotten, postUntrack, undoLast } from '@/host/adoptClient.ts'
 import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
 import { PARENT_INBOX_MODULE } from '@/shared/orchestrator.ts'
 
@@ -514,8 +513,7 @@ export function useInboxWiring({
   useEffect(() => {
     for (const id of inboxModulesRef.current) presses.inbox(id, { kind: 'changed', rev: inbox.rev })
   }, [inbox.rev, fresh, othersRev, inbox.muted, nextSaid, aftersElsewhere, presses])
-  /* What an item offers to adopt is kept (`fetchAdoption`) until the record or the modules here change. */
-  const modulesSaid = (registry?.presences ?? []).map((one) => `${one.id}@${one.module?.version ?? ''}:${one.condition}`).join(',')
+    const modulesSaid = (registry?.presences ?? []).map((one) => `${one.id}@${one.module?.version ?? ''}:${one.condition}`).join(',')
   /* A change of the record reaches the Inbox modules by the press above; anything else that changes an offer is told below. */
   useEffect(() => forgetAdoptions({ tell: false }), [inbox.rev, othersRev])
   useEffect(() => forgetAdoptions(), [modulesSaid])
@@ -675,7 +673,6 @@ export function useInboxWiring({
   /** Moves when any project's record does: what a start's dialog reads again on. */
   const adoptionNews = `${inbox.rev}|${othersRev}`
   /** The open kehikko's key, for the open project alone: another project's item is adopted on a kehikko of its own. */
-  const keyHere = (project: number | null): string | null => (project === projectId ? (open?.key ?? null) : null)
   inboxDoorRef.current = {
     entries: () => inbox.open,
     elsewhere: () => inbox.others,
@@ -708,12 +705,6 @@ export function useInboxWiring({
     clearing: clearingDoor(projectId),
     adopting: {
       afters: (inProject) => (inProject === undefined || inProject === projectId ? afters : (aftersElsewhere[inProject] ?? new Map())),
-      /* The kehikko the person is on names the agent that would do the task: in this project only. */
-      adoption: (key, inProject) => fetchAdoption(inProject ?? projectId ?? 0, key, keyHere(inProject ?? projectId)),
-      /* In another project, a kehikko of that project: never the key of the one open here. */
-      adopt: (key, epic, parts, inProject) => postAdopt(inProject ?? projectId ?? 0, key, epic, parts, keyHere(inProject ?? projectId)),
-      /* Adopting is the `/kehikko-adopt` skill's, in any agent conversation: nothing is opened or started here. */
-      adoptWith: async () => ({ why: ADOPT_BY_SKILL }),
       untrack: (key, inProject) => postUntrack(inProject ?? projectId ?? 0, key),
       /* The last dismissal first: it is what the item is gone for. Else its last adopt or untrack. */
       undo: (key, inProject) => undoLast(() => inbox.undismiss(key, inProject), inProject ?? projectId ?? 0, key),

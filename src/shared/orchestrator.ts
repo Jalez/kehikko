@@ -160,8 +160,6 @@ export function parentsLine(parents: readonly Pick<ParentLine, 'names' | 'off' |
  */
 export const PARENT_INBOX_MODULE = 'kehikko.orchestrator'
 export const PARENT_INBOX_BY = 'Kehikot'
-/** The list a space's own orchestrating kept before protocol 2.128.0: its open proposals are let go on start, and nothing writes it again. */
-export const RETIRED_ORCHESTRATING = 'kehikko.orchestrating'
 
 /** What Settings › Project and a space's own menu in the space picker say of parent spaces. */
 export const PARENT_WORDS = {

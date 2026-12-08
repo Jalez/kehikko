@@ -178,7 +178,7 @@ describe('the kehikko a new space starts with', () => {
 
   test('the page’s new space: the kehikko it chose, said back; the pages are told to read each space’s kehikko once it has it', async () => {
     let told = 0
-    const desk = spaceDesk({ db, wakes: { epicsChanged: () => {}, spaceKehikotChanged: () => void told++ }, listEpics: () => [], epicWritten: () => {}, partsEdited: () => ({}) as never, spacesEdited: (at, edit) => editSpaces(at.path, edit) })
+    const desk = spaceDesk({ db, wakes: { epicsChanged: () => {}, spaceKehikotChanged: () => void told++ }, listEpics: () => [], spacesEdited: (at, edit) => editSpaces(at.path, edit) })
     const post = (body: unknown) => desk.route(new Request('http://127.0.0.1/host/spaces', { method: 'POST', body: JSON.stringify(body) }), new URL('http://127.0.0.1/host/spaces'))
     const answer = (await (await post({ project: project.id, create: { parent: ['billing'], name: 'Invoices', kehikko: { use: named('Review').key } } }))!.json()) as { outcome: string; kehikko: { key: string } | null }
     expect(answer).toMatchObject({ outcome: 'changed', kehikko: { key: named('Review').key, name: 'Review' } })

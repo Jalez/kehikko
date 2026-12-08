@@ -9,15 +9,12 @@ import { chordSaid } from '@/shared/agentSettings.ts'
 import { onMac, openSettings } from '@/host/openSettings.ts'
 import type { Canvas } from '@/shared/canvases.ts'
 import type { Subject } from '@/host/context.ts'
-import type { Epics as HeldEpics, Project, TrackerState } from '@/shared/projects.ts'
-import type { Part, PartsEdit } from '@/shared/parts.ts'
+import type { Project, TrackerState } from '@/shared/projects.ts'
 import { modulesButton } from '@/host/moduleMenu.ts'
 import { onOpenModuleList, type ModuleListAsk } from '@/host/moduleList.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import { ATTENTION, InboxCount, type InboxCountView } from './InboxCount.tsx'
 import { Canvases } from './Canvases.tsx'
-import { Epics } from './Epics.tsx'
-import { Parts } from './Parts.tsx'
 import { SpacePicker, type SpacePickerProps } from './SpacePicker.tsx'
 import { Hint } from './Hint.tsx'
 import { ModuleList, ModuleListAsked, type IntroAbout } from './Modules.tsx'
@@ -76,11 +73,6 @@ export function Bar({
   subject,
   projects,
   project,
-  held,
-  heldBefore = null,
-  onRetitleEpic,
-  onCreateEpic,
-  onDeleteEpic,
   onProject,
   onAddProject,
   onShareProject,
@@ -90,11 +82,6 @@ export function Bar({
   onOpen,
   onCreate,
   onDelete,
-  onSubject,
-  parts,
-  pickedParts,
-  onParts,
-  onEditParts = null,
   onPlace,
   onUnplace,
   onTools,
@@ -106,7 +93,7 @@ export function Bar({
   onRefreshTrackers = () => {},
   inbox = null,
   pinned = null,
-  spaces = null,
+  spaces,
   orchestrator = null,
 }: {
   registry: RegistryView | null
@@ -117,19 +104,6 @@ export function Bar({
   subject: Subject
   projects: readonly Project[]
   project: Project | null
-  /** What this project holds, or null while it is still being read. */
-  held: HeldEpics | null
-  /** What this project held when it was last read, while it is read again: for the epic control's label. */
-  heldBefore?: HeldEpics | null
-  /**
-   * Change what one of this project's epics is called. Never its slug — see
-   * `Epics.tsx` on why those are two different operations and only one is here.
-   */
-  onRetitleEpic(slug: string, title: string): Promise<boolean>
-  /** Make a new epic in this project and open it here. See `onCreateEpic` in `App.tsx`. */
-  onCreateEpic(slug: string, title: string): Promise<boolean>
-  /** Delete one epic's file from this project. See `onDeleteEpic` in `App.tsx`. */
-  onDeleteEpic(slug: string): void
   onProject(id: number): void
   onAddProject(path: string): void
   /** Whether the open project's `.kehikot/` is committed with it. */
@@ -143,16 +117,8 @@ export function Bar({
   onOpen(id: number): void
   onCreate(): void
   onDelete(id: number): void
-  onSubject(subject: Subject): void
-  /** The space picker (`SpacePicker.tsx`): when given, it stands in the bar in place of the epic and parts pickers. */
-  spaces?: Omit<SpacePickerProps, 'project'> | null
-  /** The parts the open epic is divided into. Empty when it has none, and when no epic is open. */
-  parts: readonly Part[]
-  /** The ids of the ones the project is pointed at. Empty is the whole epic. */
-  pickedParts: readonly string[]
-  onParts(ids: string[]): void
-  /** Make one edit of the open epic's list of parts; null while the epics are still being read. See `Parts.tsx`. */
-  onEditParts?: ((edit: PartsEdit) => Promise<boolean>) | null
+  /** The space picker (`SpacePicker.tsx`): the project's spaces, at any depth. */
+  spaces: Omit<SpacePickerProps, 'project'>
   onPlace(id: string): void
   onUnplace(id: string): void
   /** Open the window about the host's own MCP door. See the plug below. */
@@ -232,60 +198,13 @@ export function Bar({
         />
 
         {/*
-         * What the project is about. One epic, for every kehikko in it, and the
-         * argument for there being exactly one is in `host/context.ts`. It sits
-         * between the project and the kehikko and depends on only the first:
-         * switching kehikko changes the layout and leaves this where it is.
-         *
-         * A select over the project's own epics rather than the field you used
-         * to type a slug into. The host could not offer a list before, because
-         * it had no project to read one from; now it has, and a field next to a
-         * list of what exists is a way to make a typo authoritative.
+         * What the project is about: one space of its tree, at any depth, for
+         * every kehikko in it (`host/context.ts` argues for exactly one). It
+         * sits between the project and the kehikko and depends on only the
+         * first: switching kehikko changes the layout and leaves this where it
+         * is. See `SpacePicker.tsx`.
          */}
-        {spaces ? (
-          <SpacePicker {...spaces} project={project ? { id: project.id, name: project.name } : null} />
-        ) : (
-        <>
-        <Epics
-          epic={subject.epic}
-          allEpics={subject.scope === 'project'}
-          held={held}
-          heldBefore={heldBefore}
-          hasProject={project !== null}
-          project={project?.id ?? null}
-          /* Any epic, or none, is one epic's scope; "All epics" is the project's. */
-          onPick={(epic) => onSubject({ ...subject, epic, scope: 'epic' })}
-          onPickAll={() => onSubject({ ...subject, epic: null, scope: 'project' })}
-          /* Retitling does NOT touch the subject. The epic is the same epic; it
-             is called something else. A control that moved the canvas onto what
-             you had just renamed would be treating a label as an identity,
-             which is the exact confusion this control is built around. */
-          onRetitle={onRetitleEpic}
-          /* Creating DOES move the subject, and `App.tsx` says why the two
-             differ: a person who typed a title into a `+` has said which epic
-             they want to be on. */
-          onCreate={onCreateEpic}
-          onDelete={onDeleteEpic}
-        />
-
-        {/*
-         * Which parts of that epic. Directly after the epic and before the
-         * kehikko, because it depends on the first and not on the second: a
-         * kehikko is a layout and carries no focus. It is also where the
-         * parts are made, renamed, moved and removed. See `Parts.tsx`.
-         */}
-        {/* Not on "All epics": parts divide ONE epic, and there is none. */}
-        {subject.scope === 'project' ? null : (
-          <Parts
-            parts={parts}
-            picked={pickedParts}
-            onPick={onParts}
-            epic={subject.epic}
-            onEdit={onEditParts}
-          />
-        )}
-        </>
-        )}
+        <SpacePicker {...spaces} project={project ? { id: project.id, name: project.name } : null} />
 
         <span className="bg-border mx-1 h-4 w-px shrink-0 max-[480px]:hidden" />
 

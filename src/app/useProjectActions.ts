@@ -1,26 +1,22 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type { SpaceEditAnswer, SpaceEditAsked } from '@/canvas/SpacePicker.tsx'
 import { chooseOpen, editCanvas, fetchCanvases, readOpen, removeCanvas, saveConnections } from '@/host/canvasesClient.ts'
-import { addProject, createEpic, deleteEpic, editParts, editSpaces, fetchEpics, fetchProjects, forgetProject, retitleEpic, shareProject } from '@/host/projectsClient.ts'
+import { addProject, editSpaces, fetchEpics, fetchProjects, forgetProject, shareProject } from '@/host/projectsClient.ts'
 import type { Writer } from '@/host/writer.ts'
 import { loadSpaceKehikot } from '@/host/spaceKehikotStore.ts'
 import type { Canvas } from '@/shared/canvases.ts'
 import { tidy, type ConnectionsSetting } from '@/shared/connections.ts'
-import { unpicked, type PartsEdit } from '@/shared/parts.ts'
 import { chooseProject, type Epics as HeldEpics, type Project } from '@/shared/projects.ts'
-import { subjectOf, withEdit, type SubjectEdit, type Subjects } from '@/shared/subject.ts'
+import type { SubjectEdit, Subjects } from '@/shared/subject.ts'
 
 export interface ProjectActionInputs {
   projectId: number | null
   openId: number | null
   canvases: readonly Canvas[]
-  about: Pick<ReturnType<typeof subjectOf>, 'epic'>
   /** What is written a beat later: sent at once before the page moves on, or a kehikko goes. */
   writer: Pick<Writer, 'flushAll'>
-  changeSubject: (edit: SubjectEdit) => void
-  /** The same, and the stored picks, as they are when an answer lands. */
+  /** What changes the open project's subject, as it is when an answer lands. */
   changeSubjectRef: MutableRefObject<(edit: SubjectEdit) => void>
-  storedPartsRef: MutableRefObject<ReturnType<typeof subjectOf>['parts']>
   setOpenId: (next: number | null | ((was: number | null) => number | null)) => void
   setOpenIdNow: Dispatch<SetStateAction<number | null>>
   setProjectId: Dispatch<SetStateAction<number | null>>
@@ -70,11 +66,8 @@ export function useProjectActions({
   projectId,
   openId,
   canvases,
-  about,
   writer,
-  changeSubject,
   changeSubjectRef,
-  storedPartsRef,
   setOpenId,
   setOpenIdNow,
   setProjectId,
@@ -144,46 +137,6 @@ export function useProjectActions({
   }, [])
 
   /**
-   * Change what one epic is called. Nothing else about it moves.
-   *
-   * ## The subject is deliberately not touched
-   *
-   * A retitle is not a pick. `subject.epic` holds a SLUG, the slug has not
-   * changed, and every framed module goes on being told exactly what it was
-   * told before — no `kehikot.context` goes out, no module re-reads anything,
-   * and the project is on the same epic it was on a second ago. That is
-   * the whole claim this control makes, and the moment this handler also set a
-   * subject it would stop being true.
-   *
-   * ## Why the list is re-read rather than patched
-   *
-   * The server sorts epics by title, so the row that was just retitled belongs
-   * somewhere else in the list; patching the title in place would leave a
-   * picker sorted by what things used to be called. `held` is not cleared
-   * first, so the menu shows the list it already had until the new one lands
-   * rather than blinking through "reading epics…" under an open dropdown.
-   *
-   * Answers whether it was written, because the form stays open over a refusal
-   * — see `Epics.tsx`. The sentence is the server's own: "A title is at most
-   * 200 characters and that one is 640" is something a person can act on.
-   */
-  const onRetitleEpic = useCallback(
-    async (slug: string, title: string): Promise<boolean> => {
-      if (projectId === null) return false
-      try {
-        await retitleEpic(projectId, slug, title)
-        setHeld(await fetchEpics(projectId))
-        setTrouble(null)
-        return true
-      } catch (error) {
-        setTrouble(`${slug} was not retitled: ${(error as Error).message}`)
-        return false
-      }
-    },
-    [projectId],
-  )
-
-  /**
    * One edit of the project's spaces from the space picker (`POST /host/spaces`). The tree is read
    * again on success; the answer, refusal sentence included, goes back to the picker, which shows it.
    * A space the person created is where they go, on its own kehikko (the one they chose with it, or a
@@ -204,113 +157,6 @@ export function useProjectActions({
       }
     },
     [projectId],
-  )
-
-  /**
-   * One edit of the open epic's list of parts, from the picker in the bar:
-   * add, rename, move or remove. Answers whether it was made.
-   *
-   * The server decides and writes (`editParts` in `server/projects/holdings.ts`); the
-   * row it answers with replaces the one this page has, so the picker shows
-   * the edit at once and `context.parts` carries it to every module in the
-   * same render. Every other page standing in the project hears through
-   * `context.content`. A refusal is the server's own sentence on the error
-   * line, and the picker's name box is left standing.
-   */
-  const onEditParts = useCallback(
-    async (edit: PartsEdit): Promise<boolean> => {
-      const epic = about.epic
-      if (projectId === null || epic === null) return false
-      try {
-        const done = await editParts(projectId, epic, edit)
-        const row = done.epic
-        if (row) setHeld((was) => (was ? { ...was, epics: was.epics.map((one) => (one.slug === row.slug ? row : one)) } : was))
-        if (done.result.outcome === 'declined' || done.result.outcome === 'no-such-part') {
-          setTrouble(
-            done.result.outcome === 'declined'
-              ? `The parts of ${epic} were not changed: ${done.result.why}`
-              : `The parts of ${epic} were not changed: that part is no longer one of them.`,
-          )
-          return false
-        }
-        /* A part the person removed here while it was picked: the pick goes
-           with it, in the same render as the list, so the bar never says "a
-           picked part is gone" about their own press. See `unpicked`. */
-        const left = unpicked(storedPartsRef.current, edit)
-        if (left) changeSubjectRef.current({ parts: left })
-        setTrouble(null)
-        return true
-      } catch (error) {
-        setTrouble(`The parts of ${epic} were not changed: ${(error as Error).message}`)
-        return false
-      }
-    },
-    [projectId, about.epic],
-  )
-
-  /**
-   * Make a new epic in the open project, and open it on this kehikko.
-   *
-   * ## Opening it is the half that makes the button do something
-   *
-   * A create that left the kehikko on the epic it was on would be a `+` that
-   * appears to do nothing: the dropdown gains a row the menu is not open to
-   * show, and the person is looking at the same canvas. So the subject moves
-   * to the new epic — which is the opposite of what `onRetitleEpic` does, and
-   * the opposite of what the door's `create_epic` does, and all three are
-   * right. A retitle changes a label, not what the project is on. An agent
-   * creating an epic is not the person, and which epic a person is looking at
-   * is theirs. A person pressing `+` and typing a title has said, as plainly
-   * as a pointer can, that THIS is the epic they want to be on.
-   *
-   * The list is re-read before the subject moves, so that the select has the
-   * row to show as chosen by the time it is chosen; a subject set to a slug
-   * the list does not yet hold would draw the slug bare for a frame.
-   *
-   * Answers whether it was written, for the reason `onRetitleEpic` does: the
-   * form stays open over a refusal with the typed title and slug still in it,
-   * and the server's sentence — "there is already an epic called that" — goes
-   * to the header's error line, where every other refusal goes.
-   */
-  const onCreateEpic = useCallback(
-    async (slug: string, title: string): Promise<boolean> => {
-      if (projectId === null) return false
-      try {
-        const made = await createEpic(projectId, slug, title)
-        setHeld(await fetchEpics(projectId))
-        changeSubject({ epic: made.epic.slug })
-        setTrouble(null)
-        return true
-      } catch (error) {
-        setTrouble(`${slug || 'that epic'} was not created: ${(error as Error).message}`)
-        return false
-      }
-    },
-    [projectId, changeSubject],
-  )
-
-  /**
-   * Delete one epic's file from the open project.
-   *
-   * If the project was on it, it moves to no epic — a subject naming a file
-   * that is gone would be a header pointing at nothing. The server does the
-   * same on its side; this is the screen agreeing without waiting for a read.
-   * A slug remembered from somewhere this did not reach is left to
-   * `toWireContext`'s fallback, which is what it is for.
-   */
-  const onDeleteEpic = useCallback(
-    async (slug: string) => {
-      if (projectId === null) return
-      try {
-        await deleteEpic(projectId, slug)
-        setHeld(await fetchEpics(projectId))
-        if (about.epic === slug) setSubjects((was) => withEdit(was, projectId, { epic: null }))
-        setTrouble(null)
-      } catch (error) {
-        setTrouble(`${slug} was not deleted: ${(error as Error).message}`)
-      }
-    },
-    [projectId, about.epic],
   )
 
   /**
@@ -446,11 +292,7 @@ export function useProjectActions({
   return {
     onProject,
     onShareProject,
-    onRetitleEpic,
     onEditSpaces,
-    onEditParts,
-    onCreateEpic,
-    onDeleteEpic,
     onLocated,
     onForgetProject,
     onAddProject,

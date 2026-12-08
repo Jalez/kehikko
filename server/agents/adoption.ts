@@ -1,6 +1,5 @@
 import type { Database } from 'bun:sqlite'
 import {
-  AGENT_TASKS,
   CONVERSATION_MATCHES,
   epicPartsOf,
   CONVERSATIONS_FINDER,
@@ -12,7 +11,6 @@ import {
   type AdoptionConversation,
   type ConversationPlace,
   type InboxAdoptResult,
-  type InboxAdoptionResult,
   type ServiceProvider,
 } from 'kehikot-module-protocol'
 
@@ -20,9 +18,7 @@ import { callModule } from './agentSession.ts'
 import {
   adoptedSaid,
   elsewhere,
-  placeSaid,
   suggestEpic,
-  taskAgentFor,
   toBring,
   untrackedSaid,
   type BroughtOne,
@@ -31,7 +27,6 @@ import {
   type Suggestion,
   type Unadopted,
 } from '../../src/shared/adoption.ts'
-import { spaceTree } from '../projects/spaces.ts'
 import { isHostQuestion } from '../../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE, type Seen } from '../../src/shared/trackerNotices.ts'
 import { kehikkoOfSpace, NO_SPACES, type SpaceKehikot } from '../../src/shared/spaceKehikot.ts'
@@ -46,7 +41,7 @@ import { kehikkoOfSpace, NO_SPACES, type SpaceKehikot } from '../../src/shared/s
  * agent modules, adopts with the host's `/kehikko-adopt` skill (`skills/kehikko-adopt/SKILL.md`): it reads
  * the items no space holds (`unadopted`, the door's `read_unadopted`), places each with `adopt` (the
  * door's `adopt_item`) and asks the person where it is unsure. The Inbox lists the items and says to use
- * the skill (`ADOPT_BY_SKILL`); `inbox.adoptWith` answers with that sentence instead of opening anything.
+ * the skill (`ADOPT_BY_SKILL`); `inbox.adoption`, `inbox.adopt` and `inbox.adoptWith` are declined with that sentence.
  *
  * ## Every act is undone with one press
  *
@@ -90,13 +85,6 @@ export interface AdoptionDeps {
   /** A module's registered origin. */
   originOf(module: string): Promise<string | null>
   /**
-   * The agent modules placed on a kehikko of the project, in order, and its chosen primary (Kehikko
-   * settings; null when none). Which of them does a task is `taskAgentFor`.
-   */
-  agentsOn(project: number, kehikko: string): { agents: string[]; primary: string | null; names?: Readonly<Record<string, string>> }
-  /** The modules known to provide `agent.tasks` that are not answering now: they can, once brought up. */
-  resting?(): readonly { module: string; name: string }[]
-  /**
    * The kehikko a key names; with none, the kehikko of `space` (by its path of ids; none: the root space, the project),
    * else the project's own first one (`kehikkoOf`).
    */
@@ -127,12 +115,6 @@ interface Scan {
   done: boolean
   out: Candidate[]
   ended: Promise<void>
-}
-
-/** An agent module, as far as choosing one goes. */
-interface Agent {
-  module: string
-  name: string
 }
 
 /** One conversation brought along, kept for Undo: who runs it and where it was. */
@@ -295,12 +277,6 @@ export class Adoption {
     return { found: had && had !== current && had.done ? had.out : ranked(current.out), finding: true }
   }
 
-  /** What the last whole scan for an item found, when one is fresh: never asks a finder. */
-  #cached(root: string, seen: Seen): Candidate[] {
-    const scan = this.#scans.get(`${root}\u0000${seen.ref}\u0000${seen.link?.url ?? ''}\u0000${seen.link?.branch ?? ''}`)
-    return scan?.done && this.#now() - scan.at <= this.#limit('freshMs') ? scan.out : []
-  }
-
   #scan(root: string, seen: Seen): Scan {
     const link = seen.link
     const refs = [...new Set([seen.ref, ...(link ? [`${link.host}/${link.repo}${seen.ref.replace(/^[^#!]*/, '')}`] : [])])].slice(0, 8)
@@ -352,71 +328,6 @@ export class Adoption {
     return this.deps.kehikkoAt?.(project, kehikko, space) ?? null
   }
 
-  /**
-   * Which agent does the task on that kehikko (`taskAgentFor`): its primary, its only agent module, or
-   * the one that can; `choose` when two or more can and none is primary. One not running now can too
-   * (`resting`): it is brought up when it is started. With NO agent module on the kehikko, the installed
-   * ones that can (`placed: false`): never a dead end for want of a container. Nothing at no kehikko.
-   */
-  taskAgent(project: number, root: string, kehikko: string | null): { agent: Agent | null; choose: Agent[]; update: Agent[]; placed: boolean } | null {
-    if (!kehikko) return null
-    const named = new Map<string, Agent>()
-    for (const one of this.deps.resting?.() ?? []) named.set(one.module, { module: one.module, name: one.name })
-    for (const one of this.deps.providers(AGENT_TASKS, root)) named.set(one.module, { module: one.module, name: one.name })
-    const able = [...named.keys()]
-    const on = this.deps.agentsOn(project, kehikko)
-    const placed = on.agents.length > 0
-    const pick = placed ? taskAgentFor(on.agents, able, on.primary) : taskAgentFor(able, able, null)
-    /* No agent there can: the ones that might after an update (an older version, before `agent.tasks`). */
-    const update = !pick.agent && !pick.choose.length ? on.agents.map((module) => ({ module, name: on.names?.[module] ?? module })) : []
-    return { agent: pick.agent ? (named.get(pick.agent) ?? null) : null, choose: pick.choose.flatMap((one) => named.get(one) ?? []), update, placed }
-  }
-
-  /**
-   * `inbox.adoption`: what an older Inbox page reads to offer adopting one item. Asks no finder and no
-   * module, and names no agent: adopting is the `/kehikko-adopt` skill's, in any agent conversation.
-   */
-  async adoption(project: number, module: string, id: string): Promise<InboxAdoptionResult> {
-    const empty = (outcome: 'no-such-item' | 'declined', why: string): InboxAdoptionResult => ({
-      outcome,
-      why,
-      item: null,
-      epics: [],
-      suggested: null,
-      conversations: [],
-      agent: null,
-      proposal: null,
-    })
-    const root = this.deps.pathOf(project)
-    if (!root) return empty('declined', ADOPTION_SAYS.noProject)
-    const seen = this.#item(project, module, id)
-    if (!seen) return empty('no-such-item', ADOPTION_SAYS.noItem)
-    const epics = this.deps.epics(root)
-    const titleOf = (slug: string) => epics.find((one) => one.epic === slug)?.title ?? null
-    const found = this.#cached(root, seen)
-    const comes = new Set(toBring(found).map((one) => `${one.module}|${one.session}`))
-    return {
-      outcome: 'ok',
-      why: '',
-      item: {
-        ref: seen.ref,
-        title: seen.title.slice(0, LIMITS.TITLE),
-        url: seen.link?.url ?? '',
-        repo: seen.link?.repo ?? '',
-        host: seen.link?.host ?? '',
-        ...(seen.author ? { author: seen.author.slice(0, LIMITS.TITLE) } : {}),
-        ...(seen.link?.branch ? { branch: seen.link.branch } : {}),
-      },
-      epics: epics.slice(0, 200).map((one) => ({ epic: one.epic, title: one.title.slice(0, LIMITS.TITLE), parts: one.parts.slice(0, LIMITS.PARTS), refs: one.refs.slice(0, 200) })),
-      /* The whole tree, so a page can adopt into a space at any depth (protocol 2.89.0). */
-      spaces: spaceTree(root),
-      suggested: this.#suggest(root, seen, epics),
-      conversations: found.map(({ place, ...one }) => ({ ...one, placed: placeSaid(place, titleOf), comes: comes.has(`${one.module}|${one.session}`) })),
-      agent: null,
-      proposal: null,
-    }
-  }
-
   #suggest(root: string, seen: Seen, epics: readonly EpicForAdoption[]): Suggestion | null {
     if (!seen.link) return null
     return suggestEpic({ ref: seen.ref, host: seen.link.host, repo: seen.link.repo, ...(seen.link.branch ? { branch: seen.link.branch } : {}) }, epics, this.deps.rows(root))
@@ -426,8 +337,8 @@ export class Adoption {
 
   /**
    * `inbox.adopt`: the ref into the epic and parts, then every conversation that confidently worked on
-   * it and is filed under no place brought there by the module that runs it. Reached from the page's
-   * `inbox.adopt` (an older Inbox's press) and from the door's `adopt_item` (`/kehikko-adopt`).
+   * it and is filed under no place brought there by the module that runs it. Reached from the door's
+   * `adopt_item` (`/kehikko-adopt`).
    */
   async adopt(
     project: number,

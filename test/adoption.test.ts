@@ -10,6 +10,7 @@ import { Adoption, type AdoptionDeps } from '../server/agents/adoption.ts'
 import { adoptAt, unadoptedText } from '../server/mcp/tools/adoptItem.ts'
 import type { Door } from '../server/mcp/door.ts'
 import { adoptRoutes, ADOPT_ROUTES } from '../server/agents/adoptRoutes.ts'
+import { taskAgentOn } from '../server/agents/serviceCalls.ts'
 import { open } from '../server/projects/canvases.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
 import { editEpicRef, readParts } from '../server/projects/holdings.ts'
@@ -209,7 +210,6 @@ describe('adopting, bringing along, Undo and untrack', () => {
       },
       providers: f.providers,
       originOf: async () => 'http://127.0.0.1:9999',
-      agentsOn: () => ({ agents: ['kehikot.agent'], primary: null }),
       changed: (p) => notices.restateOne(p, epicsByRef(root)),
       fetch: f.fetch,
       clock: () => clock,
@@ -230,11 +230,9 @@ describe('adopting, bringing along, Undo and untrack', () => {
       /* As an older host stored it; another module's with the same id; and no entry for one that has none. */
       db.query("update inbox_items set origin = 'activity' where module = ? and id = ?").run(TRACKER_NOTICES_MODULE, id)
       inbox.report(project, 'kehikot.m', 'M', [{ id, state: 'attention', label: 'x' }])
-      expect((await adoption.adoption(project, module, id)).outcome).toBe('no-such-item')
       expect((await adoption.adopt(project, module, id, 'auth', [], null)).outcome).toBe('no-such-item')
       expect(adoption.untrack(project, module, id).outcome).toBe('declined')
       expect((await adoption.undo(project, module, id)).outcome).toBe('declined')
-      expect((await post('/host/inbox/adopt', { module, kehikko: null })).outcome).toBe('no-such-item')
       expect((await post('/host/inbox/untrack', { module })).outcome).toBe('declined')
       expect((await post('/host/inbox/undo', { module })).outcome).toBe('declined')
     }
@@ -441,9 +439,6 @@ describe('only the person\'s fresh press in a page adopts', () => {
     hasProject: () => true,
     adopting: {
       afters: () => new Map([[`${TRACKER_NOTICES_MODULE}\u0000x`, { said: 'Added to Auth', undo: true }]]),
-      adoption: async () => (ran.push('adoption'), { outcome: 'ok', why: '', item: null, epics: [], suggested: null, conversations: [], agent: null, proposal: null }),
-      adopt: async (_key, epic) => (ran.push(`adopt ${epic}`), { outcome: 'adopted', said: 'Added to Auth', brought: [], why: '' }),
-      adoptWith: async () => (ran.push('with'), { why: ADOPT_BY_SKILL }),
       untrack: async () => (ran.push('untrack'), { outcome: 'done', changed: 1, why: '' }),
       undo: async () => (ran.push('undo'), { outcome: 'done', changed: 1, why: '' }),
     },
@@ -454,8 +449,6 @@ describe('only the person\'s fresh press in a page adopts', () => {
     const ran: string[] = []
     const d = door([entry()], ran)
     for (const [method, params] of [
-      ['inbox.adopt', { ...key, epic: 'auth' }],
-      ['inbox.adoptWith', key],
       ['inbox.untrack', key],
       ['inbox.undo', key],
     ] as const) {
@@ -463,21 +456,35 @@ describe('only the person\'s fresh press in a page adopts', () => {
       expect(got.ok && (got.data as { outcome: string }).outcome).toBe('declined')
     }
     expect(ran).toEqual([])
-    expect((await answerInbox('inbox.adoption', key, false, d)).ok).toBe(true)
-    expect(ran).toEqual(['adoption'])
   })
 
-  test('a fresh press: each act runs; an item an epic names is not adoptable', async () => {
+  test('adopting is the skill’s: the three adopt methods are declined, press or none, and run nothing', async () => {
     const ran: string[] = []
     const d = door([entry()], ran)
-    expect(((await answerInbox('inbox.adopt', { ...key, epic: 'auth' }, true, d)) as any).data.outcome).toBe('adopted')
-    /* Adopt with… opens nothing and starts nothing: it says to use the skill. */
-    expect(((await answerInbox('inbox.adoptWith', key, true, d)) as any).data).toEqual({ outcome: 'declined', why: ADOPT_BY_SKILL })
+    for (const method of ['inbox.adoption', 'inbox.adopt', 'inbox.adoptWith'] as const) {
+      for (const pressed of [false, true]) {
+        const got = await answerInbox(method, { ...key, epic: 'auth' }, pressed, d)
+        expect(got.ok && got.data).toMatchObject(pressed ? { outcome: 'declined', why: ADOPT_BY_SKILL } : { outcome: 'declined' })
+      }
+    }
+    expect(ran).toEqual([])
+  })
+
+  test('the routes of the older adopt are gone: the adopt desk answers neither', async () => {
+    const route = adoptRoutes({ adoption: {} as Adoption, untracked: () => [], hasProject: () => true })
+    for (const [method, path] of [['GET', '/host/inbox/adoption?project=1&module=m&id=i'], ['POST', '/host/inbox/adopt']] as const) {
+      const url = new URL(`http://127.0.0.1${path}`)
+      expect(await route(new Request(url, { method, ...(method === 'POST' ? { body: '{}' } : {}) }), url)).toBeNull()
+    }
+    for (const path of ['/host/inbox/adoption', '/host/inbox/adopt']) expect(PAGE_ONLY).not.toContain(path)
+  })
+
+  test('a fresh press: each act runs', async () => {
+    const ran: string[] = []
+    const d = door([entry()], ran)
     expect(((await answerInbox('inbox.untrack', key, true, d)) as any).data.outcome).toBe('done')
     expect(((await answerInbox('inbox.undo', key, true, d)) as any).data.outcome).toBe('done')
-    expect(ran).toEqual(['adopt auth', 'with', 'untrack', 'undo'])
-    const inEpic = door([entry({ place: { epic: 'auth' } })], [])
-    expect(((await answerInbox('inbox.adopt', { ...key, epic: 'auth' }, true, inEpic)) as any).data.outcome).toBe('no-such-item')
+    expect(ran).toEqual(['untrack', 'undo'])
   })
 
   test('items say whether they are adoptable, and what the last act did', () => {
@@ -522,37 +529,23 @@ describe('which agent does the task: the kehikko’s primary (2.91.0)', () => {
   })
 })
 
+describe('taskAgentOn: the agent a start would use', () => {
+  const provider = (module: string): ServiceProvider => ({ module, name: module, descriptor: { name: module, program: 'P', start: '/api/tasks', view: '/app' }, placed: null })
+  test('the kehikko’s primary; none at no kehikko; the installed ones that can when nothing is placed', () => {
+    const deps = {
+      providers: () => [provider('kehikot.a'), provider('kehikot.b')],
+      agentsOn: (_project: number, kehikko: string) => (kehikko === 'bare' ? { agents: [], primary: null } : { agents: ['kehikot.a', 'kehikot.b'], primary: 'kehikot.b' }),
+    }
+    expect(taskAgentOn(deps, 1, '/r', null)).toBeNull()
+    expect(taskAgentOn(deps, 1, '/r', 'k')).toMatchObject({ agent: { module: 'kehikot.b' }, choose: [], placed: true })
+    expect(taskAgentOn(deps, 1, '/r', 'bare')).toMatchObject({ agent: null, choose: [{ module: 'kehikot.a' }, { module: 'kehikot.b' }], placed: false })
+  })
+})
+
 describe('Adopt with… is the skill’s', () => {
   test('the sentence names the skill as an agent module offers it, and the host’s own skills include it', async () => {
     expect(ADOPT_BY_SKILL).toContain('/kehikko-adopt')
     const { OWN_SKILLS } = await import('../src/shared/skills.ts')
     expect(OWN_SKILLS.map((one) => one.name)).toContain('kehikko-adopt')
-  })
-
-  test('the read an older Inbox asks for names no agent, and nothing is started for it', async () => {
-    const db = open(':memory:')
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'kehikot-adopt-read-')))
-    try {
-      const calls: string[] = []
-      const adoption = new Adoption({
-        db,
-        notices: { seen: () => ({ id: 'x', ref: '!1', title: 'T' }) } as never,
-        entry: (_project, module, item) => ({ module, id: item, origin: 'host' }),
-        pathOf: () => root,
-        epics: () => [],
-        rows: () => [],
-        editRef: () => ({ outcome: 'unchanged', why: '' }),
-        providers: () => [{ module: 'kehikot.a', name: 'A', descriptor: { name: 'A', program: 'P', start: '/api/tasks', view: '/app' }, placed: null }],
-        originOf: async () => 'http://127.0.0.1:9999',
-        agentsOn: () => ({ agents: ['kehikot.a'], primary: null }),
-        changed: () => {},
-        fetch: (async (url: string) => (calls.push(url), Response.json({ conversations: [] }))) as unknown as typeof fetch,
-      })
-      const got = await adoption.adoption(1, TRACKER_NOTICES_MODULE, 'x')
-      expect(got).toMatchObject({ outcome: 'ok', agent: null, proposal: null })
-      expect(calls).toEqual([])
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
   })
 })

@@ -1,5 +1,3 @@
-import type { InboxAdoptResult, InboxAdoptionResult } from 'kehikot-module-protocol'
-
 /**
  * The page's side of adopting a tracker item no space names (protocol 2.88.0): the server's routes
  * (`server/agents/adoptRoutes.ts`), every one the page's alone. The person's press is checked before any of
@@ -7,9 +5,6 @@ import type { InboxAdoptResult, InboxAdoptionResult } from 'kehikot-module-proto
  */
 
 type Key = { module: string; id: string }
-
-/** What the host says of one item's adoption, as a module is told it. */
-export type AdoptionRead = InboxAdoptionResult
 
 /** Where the person stands in a project: the place a conversation started for them is filed at. */
 export interface StandingAt {
@@ -73,14 +68,6 @@ export async function fetchAfters(project: number): Promise<Map<string, { said: 
   return new Map((got?.afters ?? []).map((one) => [`${one.module}\u0000${one.id}`, { said: one.said, undo: one.undo }]))
 }
 
-/**
- * Each item's offer as last answered, or the ask that is out for it, by project, item and kehikko.
- * An Inbox page asks again on every change of its record and every tick; the answer only changes
- * when something the page hears changes it (`forgetAdoptions`), so the rest are answered from here
- * (Jalez/kehikko#384). A failed ask is not kept.
- */
-const adoptions = new Map<string, Promise<AdoptionRead>>()
-
 /** Who hears that what an item offers may have changed: the page, which tells the Inbox modules on the kehikko. */
 const forgotten = new Set<() => void>()
 
@@ -96,52 +83,7 @@ export function onAdoptionsForgotten(listener: () => void): () => void {
  * never on a clock; `tell: false` where the news already reaches them (a change of the record).
  */
 export function forgetAdoptions({ tell = true }: { tell?: boolean } = {}): void {
-  adoptions.clear()
   if (tell) for (const listener of forgotten) listener()
-}
-
-/**
- * What to offer for one item; `kehikko` (its key) is the one the person is on, whose agent would do
- * the task. Kept until `forgetAdoptions`; `fresh` asks again, for a person's press.
- */
-export function fetchAdoption(project: number, key: Key, kehikko: string | null = null, { fresh = false }: { fresh?: boolean } = {}): Promise<AdoptionRead> {
-  const id = `${project}\u0000${key.module}\u0000${key.id}\u0000${kehikko ?? ''}`
-  const kept = fresh ? undefined : adoptions.get(id)
-  if (kept) return kept
-  const asking: Promise<AdoptionRead> = askAdoption(project, key, kehikko).then((got) => {
-    if (!got.ok && adoptions.get(id) === asking) adoptions.delete(id)
-    return got.adoption
-  })
-  adoptions.set(id, asking)
-  return asking
-}
-
-async function askAdoption(project: number, key: Key, kehikko: string | null): Promise<{ ok: boolean; adoption: AdoptionRead }> {
-  const at = kehikko ? `&kehikko=${encodeURIComponent(kehikko)}` : ''
-  const got = await asked<{ adoption?: AdoptionRead }>(
-    `/host/inbox/adoption?project=${project}&module=${encodeURIComponent(key.module)}&id=${encodeURIComponent(key.id)}${at}`,
-  )
-  if (got.ok && got.body.adoption) return { ok: true, adoption: got.body.adoption }
-  return {
-    ok: false,
-    adoption: { outcome: 'declined', why: got.ok ? NO_ANSWER : got.why, item: null, epics: [], suggested: null, conversations: [], agent: null, proposal: null },
-  }
-}
-
-export async function postAdopt(
-  project: number,
-  key: Key,
-  epic: string,
-  parts: readonly string[],
-  kehikko: string | null,
-  also: readonly string[] = [],
-  /** The space to adopt into, at any depth, by its path of ids (protocol 2.89.0); its first id is `epic`. */
-  space: readonly string[] | null = null,
-): Promise<InboxAdoptResult> {
-  /* The caller acts on the person's own press: an Inbox's `inbox.adopt` (`answerInbox`). */
-  const got = await post<{ result?: InboxAdoptResult }>('/host/inbox/adopt', { project, ...key, epic, parts, kehikko, also, ...(space ? { space } : {}), pressed: true })
-  forgetAdoptions()
-  return got?.result ?? { outcome: 'declined', said: '', brought: [], why: NO_ANSWER }
 }
 
 type Done = { outcome: 'done' | 'declined'; changed: number; why: string }
