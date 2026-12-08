@@ -1,8 +1,8 @@
 import { AGENT_SETUP_KEYS } from 'kehikot-module-protocol'
 import type { CheckoutCare } from '../shared/checkoutCare.ts'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import type { SettingsAnswer, SettingsSection } from '../shared/agentSettings.ts'
+import { excepting, type SettingsAnswer, type SettingsSection } from '../shared/agentSettings.ts'
 import { openSettings } from './openSettings.ts'
 import type { Appearance, AppearancePatch } from '../shared/appearance.ts'
 import { adoptAppearance } from './appearanceStore.ts'
@@ -93,12 +93,41 @@ function migrateAppearance(now: Appearance): void {
 }
 
 /**
+ * The answer as the person's change would leave it, for the control to show at once while the save is on its
+ * way. Only what the answer carries is moved; a change of something the answer does not hold (the appearance
+ * has its own store) leaves it as it is. The server's answer replaces this when it comes.
+ */
+export function shownWith(answer: SettingsAnswer, change: Change): SettingsAnswer {
+  if ('except' in change) return { ...answer, settings: excepting(answer.settings, change.except.kind, change.except.module, change.except.out) }
+  if ('notices' in change) {
+    if (!answer.notices) return answer
+    const { on, scope, events } = change.notices
+    return { ...answer, notices: { ...answer.notices, ...(on === undefined ? {} : { on }), ...(scope === undefined ? {} : { scope }), events: { ...answer.notices.events, ...events } } }
+  }
+  if ('modules' in change) return answer.modules ? { ...answer, modules: { ...answer.modules, projects: { ...answer.modules.projects, [String(change.modules.project)]: change.modules.keep } } } : answer
+  if ('updates' in change) return answer.updates ? { ...answer, updates: { auto: change.updates.auto } } : answer
+  if ('github' in change) return answer.github ? { ...answer, github: { share: change.github.share } } : answer
+  if ('inbox' in change) return answer.inbox ? { ...answer, inbox: { colour: change.inbox.colour } } : answer
+  if ('starts' in change) {
+    if (!answer.starts) return answer
+    return 'rule' in change.starts ? { ...answer, starts: { ...answer.starts, rule: change.starts.rule } } : { ...answer, starts: { ...answer.starts, most: { ...answer.starts.most, ...change.starts.most } as StartsMost } }
+  }
+  if ('checkouts' in change) return answer.checkouts ? { ...answer, checkouts: { ...answer.checkouts, ...change.checkouts } } : answer
+  return answer
+}
+
+/**
  * The settings as the server has them, read when `open`, and the way to change
  * them. Changes go one after another, in the order they were made, so a quick
  * second press is never lost to the first; `saved` counts the ones taken.
+ *
+ * `answer` is what the controls show: the server's answer with the changes still on their way laid over it,
+ * so a press shows at once. When a save fails the change is taken off again, the control is back at what the
+ * server has, and `trouble` says why.
  */
 export function useAgentSettings(open: boolean, load = fetchSettings, save = postSettings) {
-  const [answer, setAnswer] = useState<SettingsAnswer | null>(null)
+  const [kept, setAnswer] = useState<SettingsAnswer | null>(null)
+  const [pending, setPending] = useState<readonly Change[]>([])
   const [trouble, setTrouble] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(0)
@@ -120,6 +149,7 @@ export function useAgentSettings(open: boolean, load = fetchSettings, save = pos
 
   const change = useCallback(
     (what: Change) => {
+      setPending((now) => [...now, what])
       const next = queue.current.then(async () => {
         setBusy(true)
         try {
@@ -129,6 +159,7 @@ export function useAgentSettings(open: boolean, load = fetchSettings, save = pos
         } catch (error) {
           setTrouble(error instanceof Error ? error.message : String(error))
         } finally {
+          setPending((now) => now.filter((one) => one !== what))
           setBusy(false)
         }
       })
@@ -137,6 +168,8 @@ export function useAgentSettings(open: boolean, load = fetchSettings, save = pos
     },
     [save],
   )
+
+  const answer = useMemo(() => (kept ? pending.reduce(shownWith, kept) : null), [kept, pending])
 
   return { answer, trouble, busy, saved, read, change }
 }

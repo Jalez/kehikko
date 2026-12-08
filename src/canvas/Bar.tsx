@@ -491,7 +491,7 @@ export function SettingsGear() {
 /** The module list's popover, which a press elsewhere can open too (`openModuleList`). */
 function ModuleListPopover({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
-  /* What a press elsewhere opened it on: every module, or the Updates filter at one module. */
+  /* What a press elsewhere opened it on: the list, at one module when one is named. */
   const [ask, setAsk] = useState<ModuleListAsk>({})
   const updates = useUpdates()
   useEffect(

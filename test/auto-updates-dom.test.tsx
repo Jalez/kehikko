@@ -36,7 +36,9 @@ let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Updates: typeof import('../src/canvas/Updates.tsx').Updates
 let UpdatesProvider: typeof import('../src/canvas/Updates.tsx').UpdatesProvider
-let ModuleUpdates: typeof import('../src/canvas/Updates.tsx').ModuleUpdates
+let ModuleUpdatesBar: typeof import('../src/canvas/Updates.tsx').ModuleUpdatesBar
+let ModuleUpdateDetail: typeof import('../src/canvas/Updates.tsx').ModuleUpdateDetail
+let ModuleVersionLine: typeof import('../src/canvas/Updates.tsx').ModuleVersionLine
 let useUpdates: typeof import('../src/canvas/Updates.tsx').useUpdates
 let Settings: typeof import('../src/canvas/Settings.tsx')
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
@@ -55,7 +57,7 @@ beforeAll(async () => {
   React = await import('react')
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
-  ;({ Updates, UpdatesProvider, ModuleUpdates, useUpdates } = await import('../src/canvas/Updates.tsx'))
+  ;({ Updates, UpdatesProvider, ModuleUpdatesBar, ModuleUpdateDetail, ModuleVersionLine, useUpdates } = await import('../src/canvas/Updates.tsx'))
   Settings = await import('../src/canvas/Settings.tsx')
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
   ;({ announceUpdatesChanged } = await import('../src/host/updates.ts'))
@@ -340,8 +342,26 @@ describe.skipIf(!inChild)('Settings › Modules', () => {
   })
 })
 
-/** The module list's Updates, from the one engine, drawn beside the menu as the bar does. */
+/**
+ * What the module list draws of the one engine, drawn beside the menu: the bar at its top and, for each
+ * module, the whole update row (the list draws the quiet Update for a plain one: `one-module-list.test.tsx`)
+ * and the version line of one that is up to date.
+ */
 function ModuleUpdatesHere() {
   const engine = useUpdates()
-  return engine ? <ModuleUpdates engine={engine} /> : null
+  if (!engine) return null
+  const modules = engine.attention.filter((one) => one.id !== 'host')
+  return (
+    <div data-testid="module-list-stand-in">
+      <ModuleUpdatesBar engine={engine} />
+      {modules.map((one) => (
+        <ModuleUpdateDetail key={one.id} engine={engine} id={one.id} />
+      ))}
+      {engine.level
+        .filter((one) => one.id !== 'host')
+        .map((one) => (
+          <ModuleVersionLine key={one.id} engine={engine} id={one.id} />
+        ))}
+    </div>
+  )
 }

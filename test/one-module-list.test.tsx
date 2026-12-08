@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { ModuleList, ModuleListAsked } from '../src/canvas/Modules.tsx'
+import { ModuleList } from '../src/canvas/Modules.tsx'
 import { UpdatesContext, type UpdatesEngine } from '../src/canvas/Updates.tsx'
 import { TooltipProvider } from '../src/components/ui/tooltip.tsx'
 import type { Presence, RegistryView } from '../src/host/registry.ts'
 
 /*
- * One list of modules, as an editor's extensions view: every module in "All", each with its update on
- * its own row, and the Updates filter with every update's whole row — from the one engine the Updates
- * menu reads too (`Updates.tsx`).
+ * One list of modules, as an editor's extensions view: every module, each with its update on its own
+ * row (a quiet Update and the version change in words, or the whole update row when there is more to
+ * read), and Check now with the last-checked time and Update all at the top — from the one engine the
+ * Updates menu reads too (`Updates.tsx`). There is no separate Updates view.
  */
 
 const AT = 'http://127.0.0.1:7870'
@@ -18,8 +19,9 @@ const registry = { presences: [presence({ id: 'kehikot.paper', name: 'Paper', ta
 
 /** A stand-in engine: Paper has an update ready, Diff's update failed, Notes is up to date. */
 function engine(over: Partial<Record<string, unknown>> = {}): UpdatesEngine {
-  const paper = { id: 'kehikot.paper', name: 'Paper' }
-  const diff = { id: 'kehikot.diff', name: 'Diff' }
+  const checkout = (id: string, name: string, more: Record<string, unknown> = {}) => ({ id, name, dir: `/${id}`, branch: 'main', commit: 'abc1234', dirty: false, upstream: 'origin/main', behind: 2, ahead: 0, incoming: [], fetchFailed: null, blocked: null, ...more })
+  const paper = checkout('kehikot.paper', 'Paper')
+  const diff = checkout('kehikot.diff', 'Diff')
   return {
     attention: [paper, diff],
     ready: [paper],
@@ -35,7 +37,7 @@ function engine(over: Partial<Record<string, unknown>> = {}): UpdatesEngine {
     pins: {},
     told: {},
     steps: {},
-    check: null,
+    check: { checked: new Date(), previews: {}, protocol: null, restartable: false },
     retryingIds: [],
     cancel: () => {},
     retry: async () => {},
@@ -58,34 +60,52 @@ function engine(over: Partial<Record<string, unknown>> = {}): UpdatesEngine {
   } as unknown as UpdatesEngine
 }
 
-const draw = (with_: UpdatesEngine | null, filter?: 'all' | 'updates') =>
+const draw = (with_: UpdatesEngine | null) =>
   renderToStaticMarkup(
     <TooltipProvider>
       <UpdatesContext.Provider value={with_}>
-        <ModuleListAsked.Provider value={filter ? { filter } : {}}>
-          <ModuleList registry={registry} onCanvas={new Set()} onPlace={() => {}} onUnplace={() => {}} />
-        </ModuleListAsked.Provider>
+        <ModuleList registry={registry} onCanvas={new Set()} onPlace={() => {}} onUnplace={() => {}} />
       </UpdatesContext.Provider>
     </TooltipProvider>,
   )
 
 describe('one list of modules', () => {
-  test('All: the filter says how many have an update; each module’s update is on its own row', () => {
+  test('there is no Updates view: no filter, one list', () => {
     const html = draw(engine())
-    expect(html).toContain('data-module-filter="all"')
-    expect(html).toContain('Updates (2)')
-    /* Paper's update is only that: one press. Diff's failed one has more to read: See update. Notes has none. */
-    expect(html.match(/data-inline-update="ready"/g)).toHaveLength(1)
-    expect(html.match(/data-inline-update="see"/g)).toHaveLength(1)
+    expect(html).not.toContain('data-module-filter')
+    expect(html).not.toContain('Updates (')
   })
 
-  test('the Updates filter draws the updates, with Check now and the ones up to date', () => {
-    /* Nothing needs attention here: the row component itself is the Updates menu's, tested there. */
-    const html = draw(engine({ attention: [], ready: [] }), 'updates')
-    expect(html).toContain('data-testid="module-updates"')
+  test('each module’s update is on its own row: a quiet Update and the change in words; more to read is the whole row', () => {
+    const html = draw(engine())
+    /* Paper's update is only that: one press, and what it changes said under its name. Diff's failed one has more to read. */
+    expect(html.match(/data-inline-update="ready"/g)).toHaveLength(1)
+    expect(html).toContain('2 new commits on origin/main')
+    expect(html.match(/data-inline-update-detail/g)).toHaveLength(1)
+    expect(html).toContain('It did not start.')
+  })
+
+  test('a release says its version change, and Check now says when it last checked', () => {
+    const release = { installed: 'v1.5.0', target: 'v1.6.0', follows: 'release', notes: [], repo: null }
+    const paper = { id: 'kehikot.paper', name: 'Paper', dir: '/p', branch: 'main', commit: 'abc', dirty: false, upstream: 'origin/main', behind: 0, ahead: 0, incoming: [], fetchFailed: null, blocked: null, release }
+    const html = draw(engine({ attention: [paper], ready: [paper], outcomes: {} }))
+    expect(html).toContain('1.5.0 → 1.6.0')
     expect(html).toContain('Check now')
-    expect(html).toContain('1 other up to date')
-    /* The module rows of "All" are not drawn under it. */
+    expect(html).toContain('Last checked')
+  })
+
+  test('Update all is there only with more than one update', () => {
+    expect(draw(engine())).not.toContain('Update all')
+    const more = draw(engine({ everything: 2 }))
+    expect(more).toContain('Update all (2)')
+    expect(more).toContain('Check now')
+  })
+
+  test('nothing to update: one calm sentence with the last check and Check now, and no update on any row', () => {
+    const html = draw(engine({ attention: [], ready: [], outcomes: {}, everything: 0 }))
+    expect(html).toContain('data-testid="module-updates-calm"')
+    expect(html).toContain('Every module is up to date')
+    expect(html).toContain('Check now')
     expect(html).not.toContain('data-inline-update')
   })
 
@@ -94,9 +114,9 @@ describe('one list of modules', () => {
     expect(html).toContain('data-inline-update="running"')
   })
 
-  test('with no engine (a list drawn on its own) there is no filter and no update on any row', () => {
+  test('with no engine (a list drawn on its own) there is no Check now and no update on any row', () => {
     const html = draw(null)
-    expect(html).not.toContain('data-module-filter')
+    expect(html).not.toContain('Check now')
     expect(html).not.toContain('data-inline-update')
   })
 })

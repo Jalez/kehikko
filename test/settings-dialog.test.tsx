@@ -12,7 +12,7 @@ import { DEFAULT_NOTICES } from '../src/shared/trackerNotices.ts'
  */
 
 const inChild = process.env.SETTINGS_DIALOG_DOM === '1'
-const TESTS = 28
+const TESTS = 29
 
 if (!inChild) {
   test('the settings windows, rendered in a process of their own', () => {
@@ -352,6 +352,41 @@ test('Tracker notices: on, which items, and each event, every one a labelled nat
   await render(<Settings.SettingsDialog open onOpenChange={() => {}} load={async () => answer()} />)
   expect([...document.querySelectorAll('h3')].map((one) => one.textContent)).not.toContain('Tracker notices')
   expect([...document.querySelectorAll('[role="tab"]')].map((one) => one.textContent)).not.toContain('Tracker notices')
+})
+
+test('a choice shows at once, before the save is answered, and goes back with the reason when the save fails', async () => {
+  if (!inChild) return
+  let answerIt: (() => void) | null = null
+  let fail = false
+  let kept = { rule: 'limits' as 'never' | 'limits' }
+  await render(
+    <Settings.AgentSettingsHost
+      load={async () => answer({ starts: kept })}
+      save={(async (change: { starts: { rule: 'never' | 'limits' } }) => {
+        await new Promise<void>((done) => (answerIt = done))
+        if (fail) throw new Error('Kehikot did not save that change. Try again.')
+        kept = { rule: change.starts.rule }
+        return answer({ starts: kept })
+      }) as unknown as typeof Settings.postSettings}
+    />,
+  )
+  await act(async () => OpenSettings.openSettings('hook'))
+  await act(async () => {})
+  const radio = (value: string) => document.querySelector<HTMLInputElement>(`[data-agent-starts] input[value="${value}"]`)!
+  expect(radio('limits').checked).toBe(true)
+  await act(async () => radio('never').click())
+  /* The save has not been answered: the person's choice is already what they see. */
+  expect([radio('never').checked, radio('limits').checked]).toEqual([true, false])
+  await act(async () => answerIt!())
+  expect(radio('never').checked).toBe(true)
+  /* A save that fails: the control is back at what is saved, and the page says why. */
+  fail = true
+  await act(async () => radio('limits').click())
+  expect(radio('limits').checked).toBe(true)
+  await act(async () => answerIt!())
+  await act(async () => {})
+  expect([radio('never').checked, radio('limits').checked]).toEqual([true, false])
+  expect(document.querySelector('[data-settings]')!.textContent).toContain('Kehikot did not save that change. Try again.')
 })
 
 test('Agents starting agents: the rule, and the person’s two numbers, each a labelled field kept on Enter or on leaving it', async () => {
