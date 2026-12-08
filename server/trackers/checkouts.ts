@@ -11,7 +11,7 @@ import { projectById, type Project } from '../projects/projects.ts'
 import { epicsIn, readEpics } from '../projects/holdings.ts'
 import type { Worktrees } from '../git/worktrees.ts'
 import type { Runner } from '../git/feedback.ts'
-import { refsInEpic } from './reading.ts'
+import { refsInEpic } from './spaceRefs.ts'
 import { remotesOf, splitRemote } from './sources.ts'
 
 /**

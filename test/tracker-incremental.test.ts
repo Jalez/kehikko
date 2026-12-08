@@ -41,7 +41,7 @@ function setUp(tracker: 'github' | 'gitlab', size = 600) {
       clock += ms
       return new Date(clock - MIN).toISOString()
     },
-    read: (by: 'schedule' | 'press' = 'schedule') => trackers.refresh(folder, { project: true }, by),
+    read: (by: 'schedule' | 'press' = 'schedule') => trackers.refresh(folder, { space: [] }, by),
     row: (ref: string) => trackers.rowsHeld(folder).find((r) => r.ref === ref),
   }
 }
@@ -304,7 +304,7 @@ describe('an idle canvas', () => {
 
   test('nothing changing for 25 minutes on a 5-minute schedule starts five probes and nothing else', async () => {
     const { f, trackers, base, setClock } = project(5)
-    await trackers.refresh(folder, { project: true }, 'schedule')
+    await trackers.refresh(folder, { space: [] }, 'schedule')
     f.reset()
     await idle(trackers, 25, base, setClock)
     expect(said(f)).toHaveLength(5)
@@ -313,7 +313,7 @@ describe('an idle canvas', () => {
 
   test('with the trackers read only on Refresh all, an idle canvas starts nothing at all', async () => {
     const { f, trackers, base, setClock } = project(0)
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     f.reset()
     await idle(trackers, 25, base, setClock)
     expect(said(f)).toEqual([])

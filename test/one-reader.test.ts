@@ -9,7 +9,7 @@ import { readJourneys } from 'kehikot-module-protocol/serve'
 import { answer } from '../server/answers/answers.ts'
 import { createEpic, deleteEpic, listEpics, readEpic, readSteps, readStepsSaid, retitleEpic } from '../server/projects/holdings.ts'
 import { epicsDir } from '../server/base/hostData.ts'
-import { allEpicRefs, epicRefs, refsInEpic } from '../server/trackers/reading.ts'
+import { projectRefs, refsInEpic, refsOf } from '../server/trackers/spaceRefs.ts'
 import { partsOf } from '../src/shared/parts.ts'
 
 /**
@@ -104,7 +104,7 @@ describe('every answer about an epic is about the same epic', () => {
       const epic = asked(root, 'epic.get', { epic: slug })
       const steps = asked(root, 'steps.list', { epic: slug }).steps as Array<{ refs?: string[] }>
       const row = (asked(root, 'epics.list', {}).epics as Array<Record<string, unknown>>).find((one) => one.slug === slug)!
-      const scope = epicRefs(root, slug)!
+      const scope = refsOf(root, [slug])!
 
       test('`steps.list` hands over the steps `epic.get` has', () => {
         expect(steps.length).toBeGreaterThan(0)
@@ -128,7 +128,8 @@ describe('every answer about an epic is about the same epic', () => {
       test('the tracker reads every reference a step or a group names', () => {
         for (const step of steps) for (const ref of step.refs ?? []) expect(scope).toContain(ref)
         for (const part of partsOf(epic)) for (const ref of part.refs) expect(scope).toContain(ref)
-        expect(scope).toEqual(refsInEpic(epic))
+        /* Protocol 2.137.0: a space's scope is its own refs first, then what each space under it holds. */
+        expect(scope.slice(0, refsInEpic(epic).length)).toEqual(refsInEpic(epic))
       })
 
       test('and the direct reading is the one the wire answers with', () => {
@@ -137,15 +138,15 @@ describe('every answer about an epic is about the same epic', () => {
     })
   }
 
-  test('a project’s tracker scope is its epics’ scopes, and nothing read some other way', () => {
+  test('a project’s tracker scope is Root’s subtree: every space’s scope, and nothing read some other way', () => {
     const root = project()
-    const each = listEpics(root).flatMap((epic) => epicRefs(root, epic.slug) ?? [])
-    expect(allEpicRefs(root).sort()).toEqual([...new Set(each)].sort())
-    expect(allEpicRefs(root)).toContain('gh#20')
+    const each = listEpics(root).flatMap((epic) => refsOf(root, [epic.slug]) ?? [])
+    expect(projectRefs(root).sort()).toEqual([...new Set(each)].sort())
+    expect(projectRefs(root)).toContain('gh#20')
     /* As it has always been: a ref is read out of a `refs` array, a `ref` or
        an `umbrella`, and `watch` is none of those. Pinned so that a change to
        it is somebody's decision and not a side effect of moving the reader. */
-    expect(allEpicRefs(root)).not.toContain('gh#8')
+    expect(projectRefs(root)).not.toContain('gh#8')
   })
 
   test('an assigned step’s refs reach the part, the step, and the tracker alike', () => {
@@ -178,7 +179,7 @@ describe('every answer about an epic is about the same epic', () => {
     }
     expect(readEpic(root, 'no-such-epic')).toBeNull()
     expect(readSteps(root, 'no-such-epic')).toBeNull()
-    expect(epicRefs(root, 'no-such-epic')).toBeNull()
+    expect(refsOf(root, ['no-such-epic'])).toBeNull()
   })
 })
 
@@ -276,7 +277,7 @@ describe('when the two copies of an epic disagree', () => {
         const epic = asked(root, 'epic.get', { epic: slug })
         const steps = asked(root, 'steps.list', { epic: slug }).steps as Array<{ refs?: string[] }>
         const row = (asked(root, 'epics.list', {}).epics as Array<Record<string, unknown>>).find((one) => one.slug === slug)!
-        const scope = epicRefs(root, slug)!
+        const scope = refsOf(root, [slug])!
 
         expect(steps.length).toBeGreaterThan(0)
         expect(unmarked(steps)).toEqual(planned(epic))
@@ -288,7 +289,8 @@ describe('when the two copies of an epic disagree', () => {
         expect(row.title).toBe(epic.title as string)
         for (const step of steps) for (const ref of step.refs ?? []) expect(scope).toContain(ref)
         for (const part of parts) for (const ref of part.refs) expect(scope).toContain(ref)
-        expect(scope).toEqual(refsInEpic(epic))
+        /* Protocol 2.137.0: a space's scope is its own refs first, then what each space under it holds. */
+        expect(scope.slice(0, refsInEpic(epic).length)).toEqual(refsInEpic(epic))
         expect(readEpic(root, slug)).toEqual(epic)
       })
     }
@@ -348,7 +350,7 @@ describe('when the two copies of an epic disagree', () => {
       { id: 'the-agent-seam', heading: 'The agent seam', refs: ['gh#6', 'gh#2', 'gh#3'], steps: 1 },
       { id: 'what-the-page-shows', heading: 'What the page shows', refs: ['gh#7', 'gh#5'], steps: 1 },
     ])
-    const scope = epicRefs(root, 'the-posting-seam')!
+    const scope = refsOf(root, ['the-posting-seam'])!
     for (const ref of ['gh#100', 'gh#2', 'gh#3', 'gh#4', 'gh#5', 'gh#6', 'gh#7']) expect(scope).toContain(ref)
     /* The snapshot's umbrella is no longer anything this epic names. */
     expect(scope).not.toContain('gh#1')
@@ -357,7 +359,7 @@ describe('when the two copies of an epic disagree', () => {
        were for this host's file. Widening it is somebody's decision. */
     expect(scope).not.toContain('gh#8')
     expect(scope.sort()).toEqual(['gh#100', 'gh#2', 'gh#3', 'gh#4', 'gh#5', 'gh#6', 'gh#7'])
-    expect(allEpicRefs(root)).not.toContain('gh#8')
+    expect(projectRefs(root)).not.toContain('gh#8')
   })
 
   test('an epic the project keeps no journey for is answered from this host’s own file', () => {
@@ -374,7 +376,7 @@ describe('when the two copies of an epic disagree', () => {
     expect(readEpic(root, 'nobody-points-here')).toBeNull()
     expect(answer(ME, 'steps.list', { epic: 'nobody-points-here' }, { knownModule: registered, keep: () => {}, root }).ok).toBe(false)
     expect(listEpics(root).map((one) => one.slug).sort()).toEqual(['a-paper', 'plain', 'the-posting-seam'])
-    expect(allEpicRefs(root)).not.toContain('gh#99')
+    expect(projectRefs(root)).not.toContain('gh#99')
     /* …and an epic deleted here is gone, whatever the journeys still hold. */
     expect(deleteEpic(root, 'the-posting-seam').ok).toBe(true)
     expect(readEpic(root, 'the-posting-seam')).toBeNull()

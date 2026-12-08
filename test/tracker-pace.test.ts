@@ -255,9 +255,9 @@ describe('the reading keeps what a partial read did not reach', () => {
         ]),
       },
     })
-    await trackers.refresh(folder, { project: true }, 'press')
-    await trackers.refresh(folder, { project: true }, 'press')
-    const got = trackers.get(folder, { project: true })
+    await trackers.refresh(folder, { space: [] }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
+    const got = trackers.get(folder, { space: [] })
     if ('refused' in got) throw new Error(got.refused)
     const byNumber = new Map(got.rows.map((r) => [r.number, r]))
     expect(byNumber.get(1)).toMatchObject({ title: 'renamed', pipeline: 'success' })

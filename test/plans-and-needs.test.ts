@@ -8,7 +8,7 @@ import { writePlan } from 'kehikot-module-protocol/serve'
 import { answer, type Grants } from '../server/answers/answers.ts'
 import { setDisposition } from '../server/projects/dispositions.ts'
 import { editParts, readEpic } from '../server/projects/holdings.ts'
-import { epicRefs } from '../server/trackers/reading.ts'
+import { refsOf } from '../server/trackers/spaceRefs.ts'
 import { planOfJourney } from 'kehikot-module-protocol'
 import { modulesOn, type ModuleAbout } from '../server/agents/placeRoutes.ts'
 import { serverAskDesk, type ServerAskDeps } from '../server/answers/serverAsk.ts'
@@ -149,10 +149,10 @@ describe('the tracker scope is the same before and after Journeys publishes', ()
       gates: [{ id: 'legal', title: 'Legal', kind: 'issue', ref: 'gh#5' }],
     }
     writeJourneys(record)
-    const before = epicRefs(folder, 'seam')!.sort()
+    const before = refsOf(folder, ['seam'])!.sort()
     expect(before).toEqual(['gh#1', 'gh#2', 'gh#3', 'gh#4', 'gh#5'])
     writePlan(folder, JOURNEYS_MODULE, 'seam', planOfJourney(record)!)
-    const after = epicRefs(folder, 'seam')!.sort()
+    const after = refsOf(folder, ['seam'])!.sort()
     expect(after).toEqual(before)
   })
 })

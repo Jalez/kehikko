@@ -14,7 +14,8 @@ const ABOUT_SETTINGS: ReadonlySet<string> = new Set([SETTINGS_INBOX_MODULE, PARE
 import { onMac, openSettings } from '@/host/openSettings.ts'
 import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
-import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type LastNext, type NoticeLine } from '@/shared/inbox.ts'
+import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type HereAt, type LastNext, type NoticeLine } from '@/shared/inbox.ts'
+import { heldSpaceOf } from '@/shared/spaces.ts'
 import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
 import { fetchLink, fetchLog, postWent } from '@/host/inboxClient.ts'
@@ -681,6 +682,10 @@ export function useInboxWiring({
    * The person's Inbox, answered to a module's page that declares `inbox:person` (protocol
    * 2.79.0): from what this page holds, through the page's own routes. See `host/inboxDoor.ts`.
    */
+  /* Protocol 2.137.0: "here" in the Inbox is the space stood in and every space under it; "All spaces" is Root. */
+  const hereSpace = about.scope === 'project' ? '' : (heldSpaceOf(about)?.ids.join('/') ?? '')
+  const hereKehikko = open?.key ?? null
+  const hereAt = useMemo<HereAt>(() => ({ space: hereSpace ? hereSpace.split('/') : [], kehikko: hereKehikko }), [hereSpace, hereKehikko])
   const inboxDoorRef = useRef<InboxDoor | null>(null)
   const afters = useAfters(projectId, inbox.rev, () => {
     for (const id of inboxModulesRef.current) presses.inbox(id, { kind: 'changed', rev: inboxRevRef.current })
@@ -695,7 +700,7 @@ export function useInboxWiring({
     earlier: () => inbox.earlier,
     rev: () => inbox.rev,
     next: () => nextFound,
-    at: () => ({ epic: about.epic, kehikko: open?.key ?? null }),
+    at: () => hereAt,
     names: () => activityNames,
     namesOf,
     moduleOf: (id) => registry?.presences.find((one) => one.id === id) ?? null,
@@ -703,8 +708,8 @@ export function useInboxWiring({
     now: () => Date.now(),
     projectName: () => project?.name ?? null,
     log: (scope, offset, limit) =>
-      projectId === null ? Promise.resolve(null) : fetchLog(projectId, { scope, epic: about.epic, kehikko: open?.key ?? null }, offset, limit),
-    act: (what, keys, scope, inProject) => inbox.act(what, keys, { scope, epic: about.epic, kehikko: open?.key ?? null }, inProject),
+      projectId === null ? Promise.resolve(null) : fetchLog(projectId, { scope, space: hereAt.space }, offset, limit),
+    act: (what, keys, scope, inProject) => inbox.act(what, keys, { scope, space: hereAt.space }, inProject),
     answer: (entry, said, inProject) => inbox.answer(entry, said, true, inProject),
     open: (entry, inProject) => goToEntry(entry, inProject ?? projectId),
     use: (module, on) => inbox.use(module, on),

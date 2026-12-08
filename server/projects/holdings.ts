@@ -291,8 +291,8 @@ function summarise(
  *   `summarise`, which is where the parts are read (`partsHeld`) and where
  *   the size is counted;
  * - the parts in `context.parts` — the page composes them from that list;
- * - the tracker's scope for an epic and for a project — `epicRefs` and
- *   `allEpicRefs` in `trackers/reading.ts`.
+ * - the tracker's scope for a space and for the project — `refsOf` and
+ *   `projectRefs` in `trackers/spaceRefs.ts`.
  *
  * That is one function on purpose and `test/one-reader.test.ts` holds it to
  * one. Two readings of an epic are how a step count on a row disagrees with
