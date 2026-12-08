@@ -1,12 +1,11 @@
 import type { Database } from 'bun:sqlite'
-import { LIMITS } from 'kehikot-module-protocol'
+import { LIMITS, type PartsSetResult } from 'kehikot-module-protocol'
 
 import { hold, undeclaredLine } from '../../src/shared/grants.ts'
 import type { PartsEdit } from '../../src/shared/parts.ts'
 import { answerCall, type AnswerDeps } from './answers.ts'
 import { keepFor, keepState } from '../projects/canvases.ts'
 import { setDisposition } from '../projects/dispositions.ts'
-import type { PartsEdited } from '../projects/holdings.ts'
 import { known } from '../projects/known.ts'
 import { listProjects, projectById } from '../projects/projects.ts'
 import { projectsMine } from '../projects/projectsMine.ts'
@@ -33,8 +32,8 @@ export interface CallRouteDeps {
   trackers: AnswerDeps['trackers']
   contentWatch: { reported(root: string, module: string): void }
   contents: { announce(root: string, module: string, epic: string | null): void }
-  /** One edit of an epic's parts, made and told. */
-  partsEdited(root: string, slug: string, edit: PartsEdit): PartsEdited
+  /** One edit of an epic's parts, made by the one writer of the spaces and told. */
+  partsSet(project: { id: number; path: string }, epic: string, edit: PartsEdit): PartsSetResult
   trafficReading: TrafficDoor
   /** Who provides a service here. */
   servicesHere: NonNullable<AnswerDeps['services']>
@@ -47,7 +46,7 @@ export interface CallRouteDeps {
 }
 
 export function callDesk(deps: CallRouteDeps): Desk {
-  const { db, callers, sweep, declared, messageRoutes, wakes, trackers, contentWatch, contents, partsEdited, trafficReading, servicesHere } = deps
+  const { db, callers, sweep, declared, messageRoutes, wakes, trackers, contentWatch, contents, partsSet, trafficReading, servicesHere } = deps
 
   /** The open project's folder, when the call named a project this host has. */
   function rootOf(project: unknown): string | null {
@@ -158,10 +157,11 @@ export function callDesk(deps: CallRouteDeps): Desk {
             contents.announce(root, module, epic)
           },
           /* An edit of an epic's parts, for a module whose manifest asked for
-             it. Read off the last sweep's manifest, which no module can write. */
+             it. Read off the last sweep's manifest, which no module can write.
+             `root` is only ever this project's (`rootOf`), so its id goes with it. */
           divide: {
             may: declared,
-            edit: (root, epic, edit) => partsEdited(root, epic, edit).result,
+            edit: (root, epic, edit) => partsSet({ id: body.project as number, path: root }, epic, edit),
           },
           /* Every other method, held to the same list the same way. */
           grants: {

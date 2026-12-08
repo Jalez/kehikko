@@ -16,7 +16,7 @@
  * must go by the same calm switch to epic `plan`, and the Pin button must be filled there.
  */
 import { SAMPLER, movesAfterShown, movesSaid, shownAtIn, stopSampling } from './calm-samples.mjs'
-import { bootHost, scratch } from './scratch-host.mjs'
+import { bootHost, fixtureEpic, scratch } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 const pw = await import('playwright-core')
@@ -50,7 +50,7 @@ const send = async (method, path, body) => {
 }
 const listed = await (await fetch(`http://127.0.0.1:${scratch.api}/host/canvases`)).json()
 const b = listed.projects.find((one) => one.path === projectB)
-await send('POST', '/host/epics', { project: b.id, slug: 'plan', title: 'Plan' })
+fixtureEpic(b.path, 'plan', 'Plan')
 
 async function drive(kind) {
   let browser

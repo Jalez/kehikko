@@ -4,7 +4,6 @@ import { activitySetResult, type ActivityItem } from 'kehikot-module-protocol'
 
 import { ActivityDot, dotClasses } from '../src/canvas/Activity.tsx'
 import { Canvases } from '../src/canvas/Canvases.tsx'
-import { Parts } from '../src/canvas/Parts.tsx'
 import { TooltipProvider } from '../src/components/ui/tooltip.tsx'
 import {
   ACTIVITY_WORDS,
@@ -146,20 +145,7 @@ describe('the dots', () => {
     expect(dotClasses('done')).toContain('emerald')
   })
 
-  test('a part row and a kehikko row carry a dot where something there holds activity, and none elsewhere', () => {
-    const parts = [
-      { id: 'intro', heading: 'Introduction', refs: [], steps: 0 },
-      { id: 'method', heading: 'Method', refs: [], steps: 0 },
-    ]
-    const bare = renderToStaticMarkup(<TooltipProvider><Parts parts={parts} picked={[]} onPick={() => {}} epic="thesis" /></TooltipProvider>)
-    expect(bare).not.toContain('data-activity')
-    /* Narrowed to one part, with something in the other: the closed control says so. */
-    const narrowed = renderToStaticMarkup(
-      <TooltipProvider>
-        <Parts parts={parts} picked={['intro']} onPick={() => {}} epic="thesis" marks={new Map([['method', 'attention' as const]])} />
-      </TooltipProvider>,
-    )
-    expect(narrowed).toContain('data-activity="attention"')
+  test('a kehikko row carries a dot where something there holds activity', () => {
     const canvases = [
       { id: 1, key: 'k1', name: 'One', placements: [] },
       { id: 2, key: 'k2', name: 'Two', placements: [] },

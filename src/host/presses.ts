@@ -75,7 +75,7 @@ export interface Pressable {
    * ANSWER, which the protocol gives a walk and gives nothing else: found, or
    * not and why. Nothing in this host calls it at present: its one caller
    * walked a person to a module to make an epic's parts, and parts are made
-   * in the bar now (`canvas/Parts.tsx`).
+   * in the bar now, as spaces (`canvas/SpacePicker.tsx`).
    */
   walk(target: WalkTarget): Promise<Walked>
   /**

@@ -310,7 +310,6 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/connections': 'the person switches how a kehikko’s modules affect each other',
   '/host/subject': 'the page says which space is open',
   '/host/spaces': 'the page edits the project’s spaces',
-  '/host/parts': 'the page edits an epic’s parts',
   '/host/layouts': 'the page’s suggested layouts',
   '/host/kehikko-skills': 'the person’s skills for a kehikko',
   '/host/kehikot/elsewhere': 'the page reads other projects’ kehikot',

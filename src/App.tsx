@@ -341,24 +341,16 @@ export function App() {
    * What the open project holds, or null while it is being read.
    *
    * Null is "not known yet" and is not the same as `{ holds: false }`, which is
-   * "this project has no .kehikot/host/epics". The epic picker draws a different
-   * sentence for each — see `Epics.tsx` — because an empty box is what a
-   * project with none and a read that failed both look like.
+   * "this project has no .kehikot/host/epics": an empty box is what a project
+   * with none and a read that failed both look like.
    */
   const [held, setHeld] = useState<HeldEpics | null>(null)
   /*
-   * Which project `held` was read for, and what each project held when it was
-   * last read. Only the epic control's LABEL uses these: on a project switch
-   * `held` is still the project left for a render, then null while the new
-   * one is read, and the label — what the bar is laid out around — said the
-   * left project's epic, then "reading epics…", then the right one, each a
-   * different width, and everything after it in the bar moved with it. With
-   * these it says what the project held when it was last here. See
-   * `host/switching.ts`.
+   * Which project `held` was read for: on a project switch `held` is still the
+   * project left for a render, then null while the new one is read, and the
+   * tree of spaces is only the open project's. See `host/switching.ts`.
    */
   const [heldProject, setHeldProject] = useState<number | null>(null)
-  const heldBefore = useRef(new Map<number, HeldEpics>())
-  if (held !== null && projectId !== null && heldProject === projectId) heldBefore.current.set(projectId, held)
   /* The open project's dispositions, tracker reading and changed material: `reading`, from
      `useTrackerReading` (`app/useTrackerReading.ts`), called below the epics' read. */
   /* What each frame found, and the covers held over a page drawing or loading: see `app/useFrames.ts`. */
@@ -949,9 +941,6 @@ export function App() {
   /* For `controls`, which is built once — see `kehikkoRef`. */
   const changeSubjectRef = useRef(changeSubject)
   changeSubjectRef.current = changeSubject
-  /* The stored picks as they are NOW, for an edit that answers later. */
-  const storedPartsRef = useRef(about.parts)
-  storedPartsRef.current = about.parts
 
   /* The epic only. The project is not a property of the subject a person edits
      here — it is changed by opening a project, and changing it from this
@@ -2030,15 +2019,11 @@ export function App() {
     setOpenId(made.id)
   }, [])
 
-  /* What the person does to projects, kehikot, epics, parts and spaces: `app/useProjectActions.ts`. */
+  /* What the person does to projects, kehikot and spaces: `app/useProjectActions.ts`. */
   const {
     onProject,
     onShareProject,
-    onRetitleEpic,
     onEditSpaces,
-    onEditParts,
-    onCreateEpic,
-    onDeleteEpic,
     onLocated,
     onForgetProject,
     onAddProject,
@@ -2049,11 +2034,8 @@ export function App() {
     projectId,
     openId,
     canvases,
-    about,
     writer,
-    changeSubject,
     changeSubjectRef,
-    storedPartsRef,
     setOpenId,
     setOpenIdNow,
     setProjectId,
@@ -2714,11 +2696,6 @@ export function App() {
         subject={subject}
         projects={projects}
         project={project}
-        held={held !== null && heldProject === projectId ? held : null}
-        heldBefore={projectId === null ? null : (heldBefore.current.get(projectId) ?? null)}
-        onRetitleEpic={onRetitleEpic}
-        onCreateEpic={onCreateEpic}
-        onDeleteEpic={(slug) => void onDeleteEpic(slug)}
         onProject={onProject}
         onAddProject={(path) => void onAddProject(path)}
         onShareProject={(id, shared) => void onShareProject(id, shared)}
@@ -2728,18 +2705,6 @@ export function App() {
         onOpen={setOpenId}
         onCreate={() => openLayouts('new')}
         onDelete={(id) => void onDelete(id)}
-        onSubject={setSubject}
-        parts={epicParts}
-        pickedParts={about.parts}
-        /* Written at once, like the epic: `changeSubject` puts it on screen
-           and on the server, and `setSubject` there is what clears it when
-           the epic moves. */
-        onParts={(ids) => toSpace({ parts: ids })}
-        /* Only once the project's epics have been READ and the open epic is
-           among them: `epicParts` is empty while that list is on its way, and
-           "no parts" said then would be said, for half a second, about every
-           epic that has some. */
-        onEditParts={about.epic !== null && held?.epics.some((one) => one.slug === about.epic) ? onEditParts : null}
         onPlace={onPlace}
         onUnplace={onUnplace}
         trouble={trouble}
@@ -2752,6 +2717,7 @@ export function App() {
         pinned={pinned}
         spaces={{
           tree: spaceTree,
+          unread: held !== null && heldProject === projectId ? (held.unread ?? null) : null,
           here: subject.space ?? null,
           all: about.scope === 'project',
           /* With the space's kehikko (`toSpace`). */
