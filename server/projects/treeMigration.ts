@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 import { HOST_FOLDER, KEHIKOT_DIR, TREE_MODULES, TREE_SPACES } from 'kehikot-module-protocol'
 
 import type { HeldNode } from '../../src/shared/spaceHeld.ts'
 import { epicFileSlugs, epicsDir, hostRoot, stateDir } from '../base/hostData.ts'
-import { EPIC_FILE, SPACE_FILE, STATE_FILE, epicOwnerPath, hostIn, readTreeFolders, spaceFolderIn, treeHostDir, treeSwitched, writeAtomic, writeTreeAt } from '../base/hostTree.ts'
+import { EPIC_FILE, SPACE_FILE, STATE_FILE, epicOwnerPath, hostIn, makeDir, readTreeFolders, spaceFolderIn, treeHostDir, treeSwitched, writeAtomic, writeTreeAt } from '../base/hostTree.ts'
+import { kehikotInGit } from '../base/projectIdentity.ts'
 import { isReadOnlyRoot, projectRootExists } from '../base/projectRoot.ts'
 import { MOVES_BACKUP, SPACES_BACKUP, SPACES_FILE, keptTree } from './spaces.ts'
 
@@ -24,6 +25,8 @@ import { MOVES_BACKUP, SPACES_BACKUP, SPACES_FILE, keptTree } from './spaces.ts'
  *     old file) is written, and Root's `space.json` LAST: that file is the switch (`treeSwitched`), so a
  *     crash part-way leaves the project reading the old layout, and the next run starts again (what a
  *     crashed run left is put aside as `.kehikot/.tree-abandoned-<stamp>/`, never removed).
+ *  0. Not moved: a `.kehikot` git tracks (opening a project never changes what git tracks; it stays flat, read
+ *     as before). A `.kehikot` with no host data yet is put on the tree empty, so a new project is born there.
  *  4. `.kehikot/host/` is kept as it was and never written again. Module folders are not touched: each
  *     module moves its own (`adoptRootFolder` / `copyIntoTree` in the protocol's `/serve`).
  *
@@ -49,6 +52,9 @@ export interface TreeMigrated {
   /** After the switch: the old files an older Kehikot changed since, relative to `.kehikot/host`. */
   olderChanged?: string[]
 }
+
+/** Projects already said to stay flat for a committed `.kehikot`, once per start. */
+const committedSaid = new Set<string>()
 
 const sha = (file: string): string => createHash('sha1').update(readFileSync(file)).digest('hex')
 
@@ -78,7 +84,7 @@ function hashes(dir: string, skip: (rel: string) => boolean = () => false): Reco
 function copyTree(from: string, to: string): void {
   const found = lstatSync(from, { throwIfNoEntry: false })
   if (found?.isDirectory()) {
-    mkdirSync(to, { recursive: true })
+    makeDir(to)
     for (const name of readdirSync(from)) copyTree(join(from, name), join(to, name))
   } else if (found?.isFile()) {
     copyFileSync(from, to)
@@ -148,9 +154,18 @@ export function migrateTree(
       tellOlderChanges(root, olderChanged)
       return { outcome: 'already', olderChanged }
     }
-    /* A folder with no `.kehikot` is not given one here: it moves the first time it has one. */
+    /* A folder with no `.kehikot` is not given one here. One with no host data yet is born on the tree. */
     if (!existsSync(base)) return { outcome: 'skipped' }
     const old = hostRoot(root)
+    /* A committed `.kehikot` is not moved: that would change what git tracks in every worktree and clone at once, and
+       opening a project never changes what git tracks. It keeps the flat layout until the person moves it in git. */
+    if (kehikotInGit(root)) {
+      if (!committedSaid.has(root)) {
+        committedSaid.add(root)
+        log(`kehikko: the data of ${root} stays in the layout from before the tree of spaces, because git tracks its ${KEHIKOT_DIR}`)
+      }
+      return { outcome: 'skipped', why: `git tracks its ${KEHIKOT_DIR}` }
+    }
     if (old !== join(base, HOST_FOLDER) && existsSync(old)) return { outcome: 'skipped', why: 'the host folder from before protocol 2.2.0 is still there' }
 
     /* 1. Staging. */
@@ -179,7 +194,7 @@ export function migrateTree(
     }
     for (const name of names) if (!NOT_CARRIED.has(name)) copied.push([join(old, name), join(host, name)])
     for (const [from, to] of copied) {
-      mkdirSync(join(to, '..'), { recursive: true })
+      makeDir(join(to, '..'))
       copyTree(from, to)
     }
 
@@ -197,12 +212,12 @@ export function migrateTree(
     for (const leftover of [join(base, TREE_SPACES), join(base, TREE_MODULES, HOST_FOLDER)]) {
       if (!existsSync(leftover)) continue
       const aside = join(base, `.tree-abandoned-${stamp}`, relative(base, leftover))
-      mkdirSync(join(aside, '..'), { recursive: true })
+      makeDir(join(aside, '..'))
       renameSync(leftover, aside)
       log(`kehikko: put aside ${leftover} a move to the tree left unfinished, as ${aside}`)
     }
     if (existsSync(join(staging, TREE_SPACES))) renameSync(join(staging, TREE_SPACES), join(base, TREE_SPACES))
-    mkdirSync(join(base, TREE_MODULES), { recursive: true })
+    makeDir(join(base, TREE_MODULES))
     renameSync(host, treeHostDir(root))
     const files = existsSync(join(base, HOST_FOLDER)) ? hashes(join(base, HOST_FOLDER), (rel) => NOT_WATCHED.has(rel)) : {}
     writeFileSync(join(treeHostDir(root), MIGRATED_FILE), `${JSON.stringify({ version: 1, at: new Date().toISOString(), from: `${KEHIKOT_DIR}/${HOST_FOLDER}`, files }, null, 2)}\n`)

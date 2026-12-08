@@ -113,7 +113,8 @@ export class SpaceMap {
     const project = this.projectAt(root)
     if (!project) return null
     const tree = spaceTree(project.path)
-    return { tree, finished: this.#finished(project), holds: holdsOf(tree) }
+    /* `root.kehikko` and each node's `kehikko` are answered by the map's own change (protocol 2.134.0); null here until then. */
+    return { tree, finished: this.#finished(project), holds: holdsOf(tree), root: { kehikko: null } }
   }
 
   /** `spaces.links`: every link with whose it is, and every plan's order between spaces. */
@@ -177,7 +178,7 @@ export class SpaceMap {
     const states: SpaceStateRow[] = eachNode(map.nodes)
       .filter((node) => !node.ghost)
       .map((node) => ({ space: node.path, state: node.state, why: node.why, watched: node.watched ?? 0, parent: node.parent ?? null, finished: [...finished].some((key) => node.key === key || node.key.startsWith(`${key}/`)) }))
-    return { states, root: { parent: this.deps.rootParent?.(project) ?? null } }
+    return { states, steps: [], root: { parent: this.deps.rootParent?.(project) ?? null } }
   }
 
   /** Whether this conversation, or this project, changed too many links lately: the words, or null. The door's rule. */

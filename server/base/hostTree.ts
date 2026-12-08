@@ -1,8 +1,9 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { join, sep } from 'node:path'
 
 import { HOST_FOLDER, KEHIKOT_DIR, LIMITS, MOVES_FILE, TREE_MODULES, TREE_SPACES, kehikotMovesSchema, moduleDir, moduleFolder, readKehikotMoves, spaceDirUnder, type KehikotMove } from 'kehikot-module-protocol'
 import { spaceFoldersUnder } from 'kehikot-module-protocol/serve'
+import { makeUnderRoot } from './projectRoot.ts'
 
 import type { Held, HeldNode } from '../../src/shared/spaceHeld.ts'
 
@@ -288,7 +289,7 @@ export function writeTree(root: string, kept: readonly HeldNode[], options: Tree
 export function writeTreeAt(base: string, kept: readonly HeldNode[], options: TreeWrite & { rootFile?: boolean } = {}, touched: Touched = () => {}): void {
   if (longestPath(kept) > LIMITS.SPACE_PATH) throw new Error(PATH_BUDGET_SAID)
   const hostDir = join(base, TREE_MODULES, HOST_FOLDER)
-  mkdirSync(hostDir, { recursive: true })
+  makeDir(hostDir)
 
   let logged: KehikotMove | null = null
   if (options.moved) {
@@ -300,7 +301,7 @@ export function writeTreeAt(base: string, kept: readonly HeldNode[], options: Tr
     if (options.moved.to.length > 1 && !isDir(parent)) throw new Error(`The space ${options.moved.to.slice(0, -1).join('/')} has no folder, so nothing was moved.`)
     logged = { at: new Date().toISOString(), from: [...options.moved.from], to: [...options.moved.to], done: false }
     writeMovesLog(hostDir, [...readMovesLog(hostDir), logged])
-    mkdirSync(join(parent, TREE_SPACES), { recursive: true })
+    makeDir(join(parent, TREE_SPACES))
     renameSync(from, to)
     touched(to)
   }
@@ -314,11 +315,11 @@ export function writeTreeAt(base: string, kept: readonly HeldNode[], options: Tr
         /* New: made beside, then renamed in, so no reader finds a space folder without its record. */
         const beside = join(spaceFolderIn(base, above), TREE_SPACES, `.${node.id}.new-${process.pid}`)
         rmSync(beside, { recursive: true, force: true })
-        mkdirSync(hostIn(beside), { recursive: true })
+        makeDir(hostIn(beside))
         writeFileSync(join(hostIn(beside), SPACE_FILE), recordText(join(hostIn(beside), SPACE_FILE), said, ['held', 'deleted']), 'utf8')
         renameSync(beside, folder)
       } else {
-        mkdirSync(hostIn(folder), { recursive: true })
+        makeDir(hostIn(folder))
         writeRecord(join(hostIn(folder), SPACE_FILE), said, ['held', 'deleted'])
       }
       touched(join(hostIn(folder), SPACE_FILE))
@@ -389,7 +390,7 @@ export function placeTreeEpic(root: string, slug: string, title: string): string
   if (existsSync(folder)) throw new Error(`The top level already has a space ${slug} that holds something else.`)
   const beside = join(base, TREE_SPACES, `.${slug}.new-${process.pid}`)
   rmSync(beside, { recursive: true, force: true })
-  mkdirSync(hostIn(beside), { recursive: true })
+  makeDir(hostIn(beside))
   writeFileSync(join(hostIn(beside), SPACE_FILE), `${JSON.stringify({ version: 1, name: title, order: [] }, null, 2)}\n`, 'utf8')
   renameSync(beside, folder)
   const rootFile = join(treeHostDir(root), SPACE_FILE)
@@ -429,6 +430,16 @@ export function filedUnder(root: string, path: readonly string[]): Map<string, n
     }
   }
   return out
+}
+
+/**
+ * Make a folder under a project's `.kehikot` (or a staging copy of it) the one way the host makes folders in a
+ * project (`makeUnderRoot`): never the project's own folder, never in a ghost. Throws when it cannot.
+ */
+export function makeDir(dir: string): void {
+  const at = dir.indexOf(`${sep}${KEHIKOT_DIR}`)
+  const root = at > 0 ? dir.slice(0, at) : null
+  if (!root || !makeUnderRoot(root, dir)) throw new Error(`${dir} could not be made: its project folder is not there to write in.`)
 }
 
 /**

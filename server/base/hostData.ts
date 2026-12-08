@@ -178,6 +178,11 @@ export function migrateHostData(root: string, log: (line: string) => void = (lin
 
   const legacyRoot = join(root, 'data') // kehikot-storage: allow the legacy location, read only to move it into .kehikot/
   if (!isDir(legacyRoot)) return said
+  /* A project already on the tree (protocol 2.136.0) has no flat epics folder to move it into: it is left as it is. */
+  if (treeSwitched(root)) {
+    log(`kehikko: left ${legacyRoot} as it is: the project's data is already in the tree of spaces`)
+    return said
+  }
 
   for (const name of ['epics', 'state'] as const) {
     const legacy = join(legacyRoot, name)

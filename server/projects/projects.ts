@@ -686,6 +686,8 @@ export function addProject(
   /* Its id: adopted from the folder, or minted and written there. A copy of
      a project still in place is given a fresh one here — see `identify`. */
   identify(db, row.id)
+  /* Its `.kehikot` now there (the id file), a new project is born on the tree (protocol 2.136.0). */
+  if (chosen) migrateTree(real)
   keepBookmark(db, row.id)
   if (alsoAKehikko) createCanvas(db, 'kehikko', row.id)
   const project = projectById(db, row.id)

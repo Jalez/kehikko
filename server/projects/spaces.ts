@@ -728,6 +728,37 @@ interface MoveTools {
 }
 
 /**
+ * How to put a move back when its read-back fails, taken before the move: the file's text, or on the tree the
+ * folders' tree as it was (moved back with one rename). Never throws: what could not be put back is in MOVES_BACKUP.
+ */
+function undoOfMove(root: string, onTree: boolean): (now: string[], was: string[]) => void {
+  if (onTree) {
+    const previousTree = JSON.parse(JSON.stringify(readSpacesFile(root)?.spaces ?? [])) as HeldNode[]
+    return (now, was) => {
+      try {
+        writeTree(root, previousTree, { moved: { from: now, to: was } })
+      } catch {
+        /* Not put back; the copy in MOVES_BACKUP has it. */
+      }
+    }
+  }
+  let previous: string | null = null
+  try {
+    previous = readFileSync(hostPath(root, SPACES_FILE)!, 'utf8')
+  } catch {
+    previous = null
+  }
+  return () => {
+    try {
+      if (previous === null) unlinkSync(hostPath(root, SPACES_FILE)!)
+      else writeText(root, previous)
+    } catch {
+      /* Not put back; the copy in MOVES_BACKUP has it. */
+    }
+  }
+}
+
+/**
  * A move: among its siblings, or under any other space (`parent`, `[]` for the top), at any depth. The
  * moved space keeps what it holds (`stampFor`); what is under it keeps its own by construction. Read back
  * after the write: when a space would not hold what it held, the file is put back and the move refused.
@@ -752,17 +783,7 @@ function moveSpace(root: string, move: { path: string[]; after?: string | null; 
     const stamp = stampFor(id, held, to.length ? heldAt(tree, to) : null, ownsHeld(tree, path) !== null)
     if (stamp && !backupBeforeMoves(root)) return refused('declined', 'The copy of the spaces kept before the first such move could not be made, so nothing was moved.')
     const onTree = treeSwitched(root)
-    /* What to put back if the read-back fails: the file's text, or on the tree the folders' tree as it was. */
-    const previous = onTree
-      ? null
-      : (() => {
-          try {
-            return readFileSync(hostPath(root, SPACES_FILE)!, 'utf8')
-          } catch {
-            return null
-          }
-        })()
-    const previousTree = onTree ? JSON.parse(JSON.stringify(readSpacesFile(root)?.spaces ?? [])) as HeldNode[] : null
+    const undo = undoOfMove(root, onTree)
     const source = childrenAt(tree, from)!
     const without = setChildren(tree, from, source.filter((one) => one !== node))
     if (stamp) node.held = stamp
@@ -776,13 +797,7 @@ function moveSpace(root: string, move: { path: string[]; after?: string | null; 
     const after_ = keysUnder(back, [...to, id])
     const same = before.size === after_.size && [...before].every(([key, value]) => after_.get(key) === value)
     if (!same) {
-      try {
-        if (previousTree) writeTree(root, previousTree, { moved: { from: [...to, id], to: path } })
-        else if (previous === null) unlinkSync(hostPath(root, SPACES_FILE)!)
-        else writeText(root, previous)
-      } catch {
-        /* What was there could not be put back; the copy in MOVES_BACKUP has it. */
-      }
+      undo([...to, id], path)
       return refused('declined', `${id} could not be moved there without a space losing what is filed under it, so it was left where it was.`)
     }
     const done: SpaceEdited = { outcome: 'changed', why: '', path: [...to, id], tree: back, moved: { from: [...path], to: [...to, id] } }

@@ -1,3 +1,4 @@
+import { epicFile as epicPath } from '../server/base/hostData.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -36,8 +37,9 @@ function project(holds: boolean, files: Record<string, string> = {}): string {
   return dir
 }
 
+/** An epic's record, wherever the project keeps it (the old layout, or after it was added, the tree). */
 function epicFile(dir: string, slug: string): string {
-  return readFileSync(join(dir, '.kehikot', 'host', 'epics', `${slug}.json`), 'utf8')
+  return readFileSync(epicPath(dir, slug), 'utf8')
 }
 
 afterEach(() => {
@@ -296,13 +298,14 @@ describe('one writer, two callers', () => {
     expect(news).toEqual([{ epics: projectId }])
   })
 
-  test('a project with no .kehikot/host/epics is made one by the door as well, and the sentence says so', async () => {
+  test('a new project, born on the tree, has the door’s first epic in its own space’s folder; no epics folder is made', async () => {
     const dir = project(false)
     const { id } = kehikkoIn(dir)
     const done = await call('create_epic', { kehikko: id, title: 'First here' }, door())
     expect(done.failed).toBe(false)
-    expect(done.text).toContain('made .kehikot/host/epics there')
-    expect(existsSync(join(dir, '.kehikot', 'host', 'epics', 'first-here.json'))).toBe(true)
+    expect(done.text).not.toContain('made .kehikot/host/epics')
+    expect(existsSync(join(dir, '.kehikot', 'spaces', 'first-here', 'modules', 'host', 'epic.json'))).toBe(true)
+    expect(existsSync(join(dir, '.kehikot', 'host'))).toBe(false)
   })
 
   test('a bad slug is refused by the server and its sentence reaches the agent as a tool error', async () => {

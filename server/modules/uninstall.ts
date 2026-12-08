@@ -333,6 +333,22 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
       .map((file) => join(deps.registry, file))
   }
 
+  /** Remove one project's folders of the module, each said as removed or left; the bytes freed. */
+  function removeFolders(project: { name: string; dirs: string[] }, removed: UninstallItem[], left: UninstallLeftItem[]): number {
+    let freed = 0
+    for (const dir of project.dirs) {
+      const bytes = sizeOf(dir)
+      try {
+        rmSync(dir, { recursive: true, force: true })
+        removed.push({ what: `Its saved data in ${project.name}`, path: dir, bytes })
+        freed += bytes
+      } catch (error) {
+        left.push({ what: `Its saved data in ${project.name}`, path: dir, why: (error as Error).message })
+      }
+    }
+    return freed
+  }
+
   /** Every folder a module keeps in each project: its flat one and, on the tree, its folder in every space, Root included. */
   function projectData(id: string): { id: number; name: string; path: string; bytes: number; dirs: string[] }[] {
     const out: { id: number; name: string; path: string; bytes: number; dirs: string[] }[] = []
@@ -430,18 +446,7 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
 
       /* Project data, only when the person ticked it. */
       if (options.projects === true) {
-        for (const project of projectData(id)) {
-          for (const dir of project.dirs) {
-            const bytes = sizeOf(dir)
-            try {
-              rmSync(dir, { recursive: true, force: true })
-              removed.push({ what: `Its saved data in ${project.name}`, path: dir, bytes })
-              freed += bytes
-            } catch (error) {
-              left.push({ what: `Its saved data in ${project.name}`, path: dir, why: (error as Error).message })
-            }
-          }
-        }
+        for (const project of projectData(id)) freed += removeFolders(project, removed, left)
       }
 
       /* 5. Its records in this machine's database; the Inbox told. */

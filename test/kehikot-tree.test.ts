@@ -115,7 +115,7 @@ describe('the tree after the switch', () => {
     /* A part made through the epic's writer lands in the epic's record and gets its own folder. */
     expect(editParts(dir, 'search', { add: { name: 'Index' } }).result.outcome).toBe('changed')
     editSpaces(dir, { rename: { path: ['search'], name: 'Search' } })
-    expect(ids(spaceTree(dir)).toString()).toContain('index')
+    expect(JSON.stringify(ids(spaceTree(dir)))).toContain('index')
     expect(existsSync(join(dir, '.kehikot', 'spaces', 'search', 'spaces', 'index'))).toBe(true)
   })
 

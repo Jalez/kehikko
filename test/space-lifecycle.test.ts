@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'bun:test'
 import type { SpaceNode } from 'kehikot-module-protocol'
 
-import { epicsDir, hostPath } from '../server/base/hostData.ts'
+import { epicFile, epicsDir, hostPath } from '../server/base/hostData.ts'
 import { open as openDb } from '../server/projects/canvases.ts'
 import { CheckoutCareDesk, FinishedSpaces } from '../server/projects/checkoutCare.ts'
 import { listEpics } from '../server/projects/holdings.ts'
@@ -356,6 +356,6 @@ describe('finish_space at the door', () => {
     expect(asked.text).toContain('Ask again with confirm: true')
     const done = await editSpace.run({ door, canvas, how: '', placed: () => undefined }, { remove: { path: ['auth'], confirm: true } })
     expect(done.text).toContain('restore it with one press')
-    expect(existsSync(join(epicsDir(dir), 'auth.json'))).toBe(true)
+    expect(existsSync(epicFile(dir, 'auth'))).toBe(true)
   })
 })
