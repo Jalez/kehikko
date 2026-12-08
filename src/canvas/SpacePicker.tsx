@@ -14,6 +14,9 @@ import { Hint } from './Hint.tsx'
 import { NoOthers } from './Menu.tsx'
 import type { FinishDoor } from '@/host/finishClient.ts'
 import { FinishedFold, useFinishing } from './SpaceFinished.tsx'
+import type { SpaceLifeDoor } from '@/host/spaceLifeClient.ts'
+import { DeletedFold, useDeleting } from './SpaceDeleted.tsx'
+import { useMoving } from './SpaceMove.tsx'
 import { describedBy, LooseCheckouts, useCheckoutRows, useCheckouts, type ReadCheckouts } from './SpaceCheckouts.tsx'
 import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
 
@@ -54,6 +57,7 @@ export type SpaceEditAsked =
   | { create: { parent: string[]; name: string } }
   | { rename: { path: string[]; name: string } }
   | { remove: { path: string[]; confirm?: boolean } }
+  | { move: { path: string[]; parent: string[] } }
 
 /** What the server said to an edit: whether it changed, and its sentence when not. */
 export interface SpaceEditAnswer {
@@ -96,6 +100,11 @@ export interface SpacePickerProps {
    */
   finishing?: FinishDoor | null
   /**
+   * Deleted spaces (`spaceLifecycle.ts`): "Delete space…" only marks a space, which folds under "Deleted" at the list's
+   * foot with Restore and Delete permanently…. Absent or null: no Deleted list.
+   */
+  deleting?: SpaceLifeDoor | null
+  /**
    * The name of the kehikko in use in a space (by `keyOf` its path; the root space, the project, is ''), said quietly
    * beside its row. Null for a space with none. Absent: nothing is said.
    */
@@ -137,6 +146,7 @@ export function SpacePicker({
   regroupEvery = REGROUP_MS,
   onMap = null,
   finishing = null,
+  deleting: lifeDoor = null,
   kehikkoOf = null,
 }: SpacePickerProps) {
   const projectId = project?.id ?? null
@@ -172,6 +182,8 @@ export function SpacePicker({
   /* Finished spaces fold under "Finished" at the list's foot (`SpaceFinished.tsx`). */
   const finished = useFinishing(finishing, onEdit !== null, projectId, isOpen, tree, setTrouble)
   const folded = finished.folded
+  /* Deleted spaces fold under "Deleted" beside it (`SpaceDeleted.tsx`). */
+  const deleting = useDeleting(lifeDoor, onEdit !== null, projectId, isOpen, tree, setTrouble)
   const checkouts = useCheckouts(projectId, isOpen, readCheckouts, checkoutsEvery)
   const checkoutRows = useCheckoutRows(checkouts, tree)
   const lives = useMemo(() => spaceLives(tree, projectId, visits, activity, now), [tree, projectId, visits, activity, now])
@@ -271,6 +283,7 @@ export function SpacePicker({
     }
     if (!head) return out
     if (finished.door) out.finish = () => finished.finish(row.ids)
+    out.move = moving.action(key)
     out.remove = { armed: arming?.key === key, press: () => void remove(row.ids) }
     return out
   }
@@ -330,6 +343,12 @@ export function SpacePicker({
       setTrouble('')
     } else setTrouble(answer.why)
   }
+
+  /* "Move to…" on the space gone into (`SpaceMove.tsx`): the list stays on the moved space, where it is now. */
+  const moving = useMoving(onEdit, folded.open, setTrouble, (path) => {
+    setAt(path)
+    setFocus(0)
+  })
 
   /* Which heading each row sits under: the last one opened above it. */
   const headingIds = useMemo(() => {
@@ -410,6 +429,7 @@ export function SpacePicker({
         after={
           <>
             {armedWhy ? <p className="text-muted-foreground px-6 pb-1 text-[11px]">{armedWhy}</p> : null}
+            {moving.targets(row)}
             {adding ? <div className="py-0.5 pl-6">{nameBox(`A space in ${row.name}`, "the new space's name", true, 'h-6 text-xs')}</div> : null}
           </>
         }
@@ -433,6 +453,7 @@ export function SpacePicker({
           setFilter('')
           setNaming(null)
           setArming(null)
+          moving.close()
           setTrouble('')
         }
       }}
@@ -553,6 +574,7 @@ export function SpacePicker({
           </button>
         ) : null}
         <FinishedFold finishing={finished} pick={pick} />
+        <DeletedFold deleting={deleting} />
         <LooseCheckouts all={checkouts} nameOf={checkoutRows?.nameOf} />
         <MapFoot onMap={onMap} spaces={tree.length} here={hereIds} picked={pickedHere} close={closeList} />
         {trouble ? (

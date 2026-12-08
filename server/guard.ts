@@ -162,7 +162,9 @@ export interface Refusal {
  *    start, never through here.
  *  - `/host/spaces/finish`, `/host/spaces/reopen` — Finish and Reopen on a space (`checkoutCare.ts`): Finish
  *    asks the module that keeps worktrees to remove its folder and branch when safe. Removal is never an
- *    agent's word, so no tool reaches either.
+ *    agent's word, so no tool reaches either: the door's `finish_space` folds a space and asks nobody to remove.
+ *  - `/host/spaces/restore`, `/host/spaces/purge` — a deleted space back, and one deleted for good
+ *    (`spaceLifecycle.ts`). Deleting for good is the person's only.
  *  - `/host/kehikko-settings` — a kehikko's own settings (`kehikkoSettings.ts`):
  *    which agent module is primary, and so who is handed the kehikko's shared
  *    news. Only the person chooses; no MCP tool reads or changes it.

@@ -39,6 +39,7 @@ import { Presses } from './host/presses.ts'
 import { inProject, place, unplace, type Canvas, type Placement } from './shared/canvases.ts'
 import { fetchCheckouts } from './host/checkoutsClient.ts'
 import { finishDoor } from './host/finishClient.ts'
+import { spaceLifeDoor } from './host/spaceLifeClient.ts'
 import { fetchCanvases, answerPress, type AddressOrder, type FrameOrder, type PressOrder, type JumpOrder } from './host/canvasesClient.ts'
 import { JumpMark } from './canvas/JumpMark.tsx'
 import { ArrangeMark } from './canvas/ArrangeMark.tsx'
@@ -2762,6 +2763,8 @@ export function App() {
           onMap: spacesMap.pickerOnMap,
           /* Finish and Reopen on a space (`checkoutCare.ts`). */
           finishing: finishDoor,
+          /* Deleted spaces: Restore and Delete permanently (`spaceLifecycle.ts`). */
+          deleting: spaceLifeDoor,
           /* The kehikko in use in each space, beside its row: the per-space memory (`shared/spaceKehikot.ts`), read as the list draws. */
           kehikkoOf: kehikkoNamesIn(projectId, canvases),
         }}

@@ -5,6 +5,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 import {
   FULL_COMMIT_SHA,
   HOST_CALLER,
+  LIMITS,
   SERVICE_CALLER_HEADER,
   SERVICE_PASS_HEADER,
   checkoutRemoveResult,
@@ -24,6 +25,7 @@ import { z } from 'zod'
 
 import { CARE_COUNTS, CARE_DEFAULT, CARE_SAYS, careCountOf, quietDays, type CareFolder, type CheckoutCare } from '../../src/shared/checkoutCare.ts'
 import { keyOf } from '../../src/shared/spaces.ts'
+import { FINISHED_CHOICES, FINISHED_LINE, finishedLineId, SPACES_INBOX_MODULE } from '../../src/shared/spaceLifecycle.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import type { Project } from './projects.ts'
 import type { CheckoutRow } from './spaceCheckoutRows.ts'
@@ -40,7 +42,8 @@ import { spaceTree } from './spaces.ts'
  * 2.127.0), asked as this host's own (`vouchHost`) and only on the person's press: Finish on a space, Remove on
  * the Inbox line of quiet work, or clearing a folder Kehikot stopped using (`unusedFolders.ts`). The keeper
  * holds every guard and keeps what is not safe, saying why. With no keeper, nothing is removed, and that is said.
- * No agent reaches any of it: the routes are the page's alone and there is no tool.
+ * No agent reaches any of it: the routes are the page's alone. An agent's `finish_space` (`finishBy`) folds a space
+ * as Finish does and asks the keeper nothing, so its folder goes only by the keeper's own rule for merged work.
  *
  * ## What is kept here
  *
@@ -68,6 +71,10 @@ export function ensureCheckoutCare(db: Database): void {
       primary key (project, space, repository)
     );
   `)
+  /* Which agent's conversation finished a space (finish_space), and whether its Inbox line still stands: null for the person's own Finish. */
+  const columns = new Set(db.query<{ name: string }, []>("select name from pragma_table_info('space_finished')").all().map((one) => one.name))
+  if (!columns.has('finisher')) db.exec('alter table space_finished add column finisher text')
+  if (!columns.has('said')) db.exec('alter table space_finished add column said integer not null default 0')
 }
 
 /* ---- the person's numbers ---- */
@@ -107,8 +114,28 @@ export class FinishedSpaces {
     return this.db.query<{ n: number }, [string, string]>('select count(*) as n from space_finished where project = ? and space = ?').get(project, keyOf(space))!.n > 0
   }
 
-  finish(project: string, space: readonly string[]): void {
-    this.db.query('insert into space_finished (project, space, at) values (?, ?, ?) on conflict do nothing').run(project, keyOf(space), this.clock())
+  /** `by`: the agent's conversation that finished it (`finish_space`), whose Inbox line then stands until answered; absent for the person's press. */
+  finish(project: string, space: readonly string[], by?: string): void {
+    this.db
+      .query('insert into space_finished (project, space, at, finisher, said) values (?, ?, ?, ?, ?) on conflict do nothing')
+      .run(project, keyOf(space), this.clock(), by ?? null, by ? 1 : 0)
+  }
+
+  /** The spaces an agent finished whose line still stands: what the Inbox says, each with Reopen. */
+  said(project: string): { rid: number; space: string; who: string; at: number }[] {
+    return this.db
+      .query<{ rid: number; space: string; who: string; at: number }, [string]>('select rowid as rid, space, finisher as who, at from space_finished where project = ? and finisher is not null and said = 1 order by at')
+      .all(project)
+  }
+
+  /** One finished space by its row, or null. */
+  row(project: string, row: number): { space: string; who: string | null } | null {
+    return this.db.query<{ space: string; who: string | null }, [string, number]>('select space, finisher as who from space_finished where project = ? and rowid = ?').get(project, row) ?? null
+  }
+
+  /** Its line is answered: it leaves the Inbox, and the space stays finished. */
+  unsay(project: string, row: number): void {
+    this.db.query('update space_finished set said = 0 where project = ? and rowid = ?').run(project, row)
   }
 
   reopen(project: string, space: readonly string[]): void {
@@ -373,11 +400,79 @@ export class CheckoutCareDesk {
     return { ok: true, said }
   }
 
+  /**
+   * `finish_space`, an agent's: the same fold as the person's Finish, said in the space's Inbox with Reopen and in the log.
+   * The keeper is NOT asked: an agent's word removes nothing. Its folder goes only by the keeper's own rule (merged,
+   * nothing uncommitted, untracked or unpushed, nobody inside, not locked), as every merged worktree does.
+   */
+  finishBy(projectId: number, space: readonly string[], by: string): Said {
+    const project = this.deps.projectById(projectId)
+    if (!known(project)) return { ok: false, why: NO_PROJECT }
+    const tree = spaceTree(project.path)
+    if (!nodeAt(tree, space)) return { ok: false, why: `There is no space ${space.join('/')} in this project.` }
+    if (this.deps.finished.has(project.uid, space)) return { ok: false, why: `${namesOf(tree, space)} is already finished.` }
+    this.deps.finished.finish(project.uid, space, by)
+    this.deps.news(projectId)
+    this.deps.log?.(`kehikko: ${by} finished the space ${namesOf(tree, space)} in ${project.name}`)
+    this.sayFinished(project)
+    const folders = this.#rowsOf(project, space, true).filter((row) => isThere(row.folder))
+    const said = folders.map((row) => `${row.folder} stays until its work is merged and nothing is left in it; then the module that keeps worktrees removes it by itself.`)
+    return { ok: true, said }
+  }
+
+  /** The host's own Inbox list of the spaces an agent finished: one line each, in its space, with Reopen. */
+  sayFinished(project: Project): void {
+    if (!known(project)) return
+    const tree = spaceTree(project.path)
+    const items = this.deps.finished.said(project.uid).flatMap((one) => {
+      const ids = one.space.split('/')
+      if (!nodeAt(tree, ids)) return []
+      const name = namesOf(tree, ids)
+      const label = `${one.who} finished ${name}`.slice(0, LIMITS.ACTIVITY_LABEL)
+      return [
+        {
+          id: finishedLineId(one.rid),
+          state: 'attention',
+          priority: 'low',
+          label,
+          since: one.at,
+          place: { epic: ids[0]!, space: ids },
+          detail: 'It is folded under Finished in the space picker. Reopen puts it back.',
+          question: { text: label, choices: [FINISHED_CHOICES.reopen, FINISHED_CHOICES.keep], to: { module: SPACES_INBOX_MODULE, session: finishedLineId(one.rid) } },
+        } as ActivityItem,
+      ]
+    })
+    const out = this.deps.inbox.report(project.id, SPACES_INBOX_MODULE, QUIET_BY, items, { origin: 'host' })
+    this.deps.changed(project.id, out.rev)
+  }
+
+  /** The person's press on a finished line: Reopen, or Keep it finished. Never an agent's: the Inbox's answers are the page's. */
+  async answerFinished(projectId: number, id: string, text: string): Promise<{ ok: true; said: string } | { ok: false; why: string }> {
+    const project = this.deps.projectById(projectId)
+    const which = FINISHED_LINE.exec(id)
+    if (!known(project) || !which) return { ok: false, why: 'That line is not one Kehikot keeps.' }
+    const row = this.deps.finished.row(project.uid, Number(which[1]))
+    if (!row) {
+      this.sayFinished(project)
+      return { ok: true, said: '' }
+    }
+    if (text === FINISHED_CHOICES.keep) {
+      this.deps.finished.unsay(project.uid, Number(which[1]))
+      this.sayFinished(project)
+      return { ok: true, said: '' }
+    }
+    if (text !== FINISHED_CHOICES.reopen) return { ok: false, why: `Press “${FINISHED_CHOICES.reopen}” or “${FINISHED_CHOICES.keep}”.` }
+    const done = await this.reopen(projectId, row.space.split('/'))
+    return done.ok ? { ok: true, said: done.said.join(' ') } : done
+  }
+
   /** Reopen: back in the tree, and its folders made again from their branches (or the base). */
   async reopen(projectId: number, space: readonly string[]): Promise<Said> {
     const project = this.deps.projectById(projectId)
     if (!known(project)) return { ok: false, why: NO_PROJECT }
+    const line = this.deps.finished.said(project.uid).some((one) => one.space === keyOf(space))
     this.deps.finished.reopen(project.uid, space)
+    if (line) this.sayFinished(project)
     this.deps.news(projectId)
     const said: string[] = []
     for (const row of this.#rowsOf(project, space).filter((one) => !isThere(one.folder))) {

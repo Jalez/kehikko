@@ -317,6 +317,7 @@ describe('the host’s server, running', () => {
         'create_kehikko',
         'edit_space',
         'end_notice',
+        'finish_space',
         'fold_modules',
         'jump',
         'kehikko_skills',
