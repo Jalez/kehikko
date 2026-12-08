@@ -28,6 +28,10 @@ export const OWN_SKILLS = [
     name: 'kehikko-adopt',
     summary: 'Type /kehikko-adopt in any agent conversation: it places the tracker items no space holds, each in its space, and asks you where it is unsure.',
   },
+  {
+    name: 'kehikko-reorganize-spaces',
+    summary: 'Type /kehikko-reorganize-spaces: your agent restructures a project’s spaces at any depth, asks you before big changes, and tells each moved space once at the end.',
+  },
 ] as const
 
 /** Where to read how a module is built: the guide in the protocol's repository. */

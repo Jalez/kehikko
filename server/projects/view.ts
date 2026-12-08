@@ -200,7 +200,9 @@ export function parseView(text: string): View | null {
           epic: d.epic,
           parts: d.epic === null ? [] : partIdsIn(d.parts),
           selection: d.selection,
-          ...(d.space && d.space.ids[0] === d.epic && spaceAgrees({ path: d.space.ids.map((id) => ({ id })), picked: d.space.picked }, d.epic, d.epic === null ? [] : partIdsIn(d.parts))
+          /* A space moved across the top two levels holds the epic it held, which is not its first id: kept too, and the
+             host reads the epic and parts off the tree again when it applies it (`setSubject`). */
+          ...(d.space && d.epic !== null && (d.space.ids[0] !== d.epic || spaceAgrees({ path: d.space.ids.map((id) => ({ id })), picked: d.space.picked }, d.epic, partIdsIn(d.parts)))
             ? { space: { ids: d.space.ids, picked: d.space.picked } }
             : {}),
         }
