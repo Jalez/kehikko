@@ -154,7 +154,7 @@ describe('the settings window', () => {
   test('the Providers & Consumers tab shows the scope', async () => {
     await render(<Kanban picks={[]} />)
     /* The only tab, with no settings declared: the scope is above it, in the same window. */
-    expect(document.querySelector('[data-module-settings-dialog] [data-tab="connections"], [data-module-settings-dialog]')?.textContent).toContain(
+    expect(document.querySelector('[data-module-settings-dialog]')?.textContent).toContain(
       'Scope',
     )
     expect(document.querySelector('[data-testid="scope-control"]')?.getAttribute('data-scope')).toBe('epic')

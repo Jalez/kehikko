@@ -1,4 +1,4 @@
-import { FileJson, Lock, Plus, Settings as Gear, X } from 'lucide-react'
+import { Cable, FileJson, Lock, Plus, Settings as Gear, SlidersHorizontal, X } from 'lucide-react'
 import { ModeChoice, useDevelopment } from './Development.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
@@ -27,7 +27,8 @@ import { modeFor, type MenuMode } from './HeaderMenus.tsx'
 import { AgentsMayReload } from './Reloading.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { ConnectionsTab, type ConnectionsProps } from './Connections.tsx'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx'
+import { SettingsPages, SettingsWindow, type WindowPage } from './SettingsWindow.tsx'
+import { settingsTitle } from '@/shared/agentSettings.ts'
 import type { ModuleScope } from 'kehikot-module-protocol'
 import { scopeTooltip, type ContainerScope } from '@/shared/scope.ts'
 import { ScopeControl, ScopeIcon } from './Scope.tsx'
@@ -37,8 +38,8 @@ import { revealTarget, TARGET_ATTR } from '@/host/settingsTarget.ts'
  * A module's settings, drawn from what it declared (`declares.settings`, protocol 2.15.0) and
  * changed through the module's own door, one change at a time: the module writes, and says
  * "saved" or why not. This page holds no value of its own between reads. Reached from the gear in
- * a container's header and the Container menu's "Settings…" (the container's window, with its scope and
- * connections), and as the module's own page of Settings (Settings › Modules › <name>). Rules and
+ * a container's header and the Container menu's "Settings…" (the module's settings window, with its scope and
+ * connections), and the same window from `openModuleSettings` (its row in Kehikko modules). Rules and
  * words: `shared/moduleSettings.ts`.
  */
 
@@ -474,65 +475,67 @@ export function ModuleSettingsDialog({
   /** The setting to open at (`settings.open`, protocol 2.90.0): the Settings tab, scrolled to it. */
   target?: string | null
 }) {
-  const tabs = [...(hasSettings ? (['settings'] as const) : []), ...(connections ? (['connections'] as const) : [])]
-  const [tab, setTab] = useState<string>(tabs[0] ?? 'settings')
-  /* A module asking for one setting brings the Settings tab forward, whichever tab was showing. */
+  const pages: WindowPage[] = [
+    ...(hasSettings ? [{ key: 'settings', title: 'Settings', icon: SlidersHorizontal }] : []),
+    ...(connections ? [{ key: 'connections', title: 'Providers & Consumers', icon: Cable }] : []),
+  ]
+  const [tab, setTab] = useState<string>(pages[0]?.key ?? 'settings')
+  /* A module asking for one setting brings the Settings page forward, whichever page was showing. */
   useEffect(() => {
     if (target) setTab('settings')
   }, [target])
-  const shown = (tabs as readonly string[]).includes(tab) ? tab : (tabs[0] ?? 'settings')
+  const shown = pages.some((one) => one.key === tab) ? tab : (pages[0]?.key ?? 'settings')
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <ModalContent className="max-h-[min(720px,calc(100dvh-2rem))] sm:max-w-xl" data-module-settings-dialog={module}>
-        <ModalHeader
-          icon={<ModuleIcon id={module} name={name} className="text-muted-foreground size-4" />}
-          title={settingsHint(name)}
-          context={
-            scope ? (
-              <span data-testid="settings-scope" data-scope={scope.value.active} title={scopeTooltip(scope.value)} className="text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded border px-1 text-[10px] font-normal">
-                <ScopeIcon scope={scope.value.active} />
-                {scope.value.name}
-                <span className="sr-only"> scope ({scope.value.isDefault ? 'default' : 'changed'})</span>
-              </span>
-            ) : null
-          }
-          description={
-            shown === 'settings'
-              ? `${project ? `For ${project.name}. ` : ''}Each change is saved by ${name} as you make it.`
-              : `How ${name} and the other modules on this kehikko affect each other.`
-          }
-        />
-        {/* The scope and the tab strip stay put; only the tab's own content scrolls. */}
-        <ModalBody scroll={false} className="gap-4 px-4 py-4 sm:px-5">
-        {scope ? <ScopeControl module={module} scope={scope.value} onPick={scope.onPick} /> : null}
-        {open ? <RunsFromChoice module={module} name={name} /> : null}
-        {open ? <AgentsMayReload module={module} name={name} /> : null}
-        <Tabs value={shown} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-3">
-          {tabs.length > 1 ? (
-            <TabsList aria-label={`${name} settings sections`} className="w-full">
-              <TabsTrigger value="settings" data-tab="settings" className="text-xs">
-                Settings
-              </TabsTrigger>
-              <TabsTrigger value="connections" data-tab="connections" className="text-xs">
-                Providers &amp; Consumers
-              </TabsTrigger>
-            </TabsList>
-          ) : null}
-          {hasSettings ? (
-            <TabsContent value="settings" className="min-h-0 overflow-y-auto overscroll-contain pr-1" data-modal-scroll="">
-              {open && shown === 'settings' ? <ModuleSettingsForm module={module} name={name} target={target} project={project?.id ?? null} api={api} onOpened={() => onOpenChange(false)} /> : null}
-            </TabsContent>
-          ) : null}
-          {connections ? (
-            <TabsContent value="connections" className="min-h-0 overflow-y-auto overscroll-contain pr-1" data-modal-scroll="">
-              {open && shown === 'connections' ? <ConnectionsTab module={module} {...connections} /> : null}
-            </TabsContent>
-          ) : null}
-          {!tabs.length && !scope ? <p className="text-muted-foreground text-xs">{name} has no settings, and no kehikko is open.</p> : null}
-        </Tabs>
-        </ModalBody>
-      </ModalContent>
-    </Dialog>
+    <SettingsWindow
+      open={open}
+      onOpenChange={onOpenChange}
+      scope="module"
+      attrs={{ 'data-module-settings-dialog': module }}
+      icon={<ModuleIcon id={module} name={name} className="text-muted-foreground size-4" />}
+      title={settingsTitle('module', name)}
+      context={
+        scope ? (
+          <span data-testid="settings-scope" data-scope={scope.value.active} title={scopeTooltip(scope.value)} className="text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded border px-1 text-[10px] font-normal">
+            <ScopeIcon scope={scope.value.active} />
+            {scope.value.name}
+            <span className="sr-only"> scope ({scope.value.isDefault ? 'default' : 'changed'})</span>
+          </span>
+        ) : null
+      }
+      lead={
+        shown === 'settings'
+          ? `${project ? `For ${project.name}. ` : ''}Each change is saved by ${name} as you make it.`
+          : `How ${name} and the other modules on this kehikko affect each other.`
+      }
+      wide={pages.length > 1}
+    >
+      {/* The scope and where it runs from stay put above the pages; only the page scrolls. */}
+      <SettingsPages
+        label={`${name} settings sections`}
+        scope="module"
+        pages={pages}
+        page={shown}
+        onPage={setTab}
+        above={
+          scope || open ? (
+            <>
+              {scope ? <ScopeControl module={module} scope={scope.value} onPick={scope.onPick} /> : null}
+              {open ? <RunsFromChoice module={module} name={name} /> : null}
+              {open ? <AgentsMayReload module={module} name={name} /> : null}
+            </>
+          ) : null
+        }
+        empty={!scope ? <p className="text-muted-foreground text-xs">{name} has no settings, and no kehikko is open.</p> : null}
+      >
+        {(key) =>
+          !open || key !== shown ? null : key === 'settings' ? (
+            <ModuleSettingsForm module={module} name={name} target={target} project={project?.id ?? null} api={api} onOpened={() => onOpenChange(false)} />
+          ) : (
+            <ConnectionsTab module={module} {...connections!} />
+          )
+        }
+      </SettingsPages>
+    </SettingsWindow>
   )
 }
 

@@ -389,7 +389,7 @@ describe('a row', () => {
 describe('a module’s own settings', () => {
   if (!inChild) return
 
-  test('an open row of a module with settings has "Settings…", which opens Settings at its page; one without has none', async () => {
+  test('an open row of a module with settings has "Settings…", which opens its own settings window; one without has none', async () => {
     const field = { key: 'mode', label: 'Mode', type: 'boolean', default: false }
     setRegistry([framed('me.alpha', 'Alpha', { declares: { protocol: '>=2', uses: [], storage: false, settings: [field] } as never }), BETA])
     await render()
@@ -399,10 +399,11 @@ describe('a module’s own settings', () => {
     const press = row('me.alpha').querySelector<HTMLButtonElement>('[data-row-settings]')!
     expect(press.textContent).toBe('Settings…')
     const heard: unknown[] = []
-    const { onOpenSettings } = await import('../src/host/openSettings.ts')
-    const off = onOpenSettings((_, __, link) => void heard.push(link))
+    const { onOpenModuleSettings } = await import('../src/host/openSettings.ts')
+    const off = onOpenModuleSettings((module, target) => void heard.push({ module, target }))
     await act(async () => press.click())
     off()
-    expect(heard).toEqual([{ section: null, target: null, module: 'me.alpha' }])
+    /* The module's own settings window, the one its container's gear opens. */
+    expect(heard).toEqual([{ module: 'me.alpha', target: null }])
   })
 })

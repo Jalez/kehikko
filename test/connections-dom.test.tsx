@@ -122,7 +122,7 @@ describe('a module’s window', () => {
 
   test('with no settings of its own, it opens on Providers & Consumers: what Notes provides and consumes, by kind', async () => {
     await windowFor('kehikot.notes')
-    expect(q('[data-tab]')).toBeNull()
+    expect(q('[data-section]')).toBeNull()
     const tab = q('[data-connections-tab="kehikot.notes"]')!
     expect(tab).not.toBeNull()
     const provides = tab.querySelector('[data-side="provides"]')!
@@ -166,11 +166,11 @@ describe('a module’s window', () => {
     expect(changes.at(-1)).toEqual(C.AUTOMATIC)
   })
 
-  test('with settings of its own, two tabs: Settings first, and Providers & Consumers', async () => {
+  test('with settings of its own, two pages: Settings first, and Providers & Consumers', async () => {
     await windowFor('kehikot.paper', { settings: true })
-    expect(all('[data-tab]').map((t) => t.textContent)).toEqual(['Settings', 'Providers & Consumers'])
+    expect(all('[data-section]').map((t) => t.textContent)).toEqual(['Settings', 'Providers & Consumers'])
     expect(q('[data-connections-tab]')).toBeNull()
-    const trigger = q('[data-tab="connections"]')!
+    const trigger = q('[data-section="connections"]')!
     await act(async () => {
       trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
       trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
