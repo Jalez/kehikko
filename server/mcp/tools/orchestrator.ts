@@ -27,6 +27,10 @@ const STEP_ARG = {
 const unset = (tool: string): Answer => ({ text: `${tool} is not available on this host.`, failed: true })
 const of = (door: Door) => door.orchestration
 
+/** Said in start_in_space's description: the space delegates (the person's decision; the protocol's `delegateLine`). */
+export const DELEGATE_START =
+  'Delegate: work that fits a sub-space goes to it with this tool (or send_message to its live conversation), with a brief for just that task, rather than being done here or by your own subagents; its report comes back to you.'
+
 export const startInSpaceTool = doorTool({
   name: 'start_in_space',
   schema: {
@@ -55,10 +59,6 @@ export const startInSpaceTool = doorTool({
     return orchestration ? orchestration.startInSpace(door.here, orchestration.who(door.here), args) : unset('start_in_space')
   },
 })
-
-/** Said in start_in_space's description: the space delegates (the person's decision; the protocol's `delegateLine`). */
-export const DELEGATE_START =
-  'Delegate: work that fits a sub-space goes to it with this tool (or send_message to its live conversation), with a brief for just that task, rather than being done here or by your own subagents; its report comes back to you.'
 
 export const watchTool = doorTool({
   name: 'watch',

@@ -314,11 +314,11 @@ describe('the record is one per space, at any depth (protocol 2.138.0)', () => {
     expect((await r.add(folder, WRITER, { space: ['seam', 'a', 'b', 'c', 'd'], token: TOKEN_MINE, kind: 'note', text: 'below' })).outcome).toBe('added')
     expect(await r.add(folder, WRITER, { space: ['seam'], token: TOKEN_MINE, kind: 'note', text: 'above' })).toEqual({ outcome: 'declined', id: null, why: RECORD_SAYS.notThisSpace })
     expect(await r.add(folder, WRITER, { space: [], token: TOKEN_OTHER, kind: 'note', text: 'unknown' })).toEqual({ outcome: 'declined', id: null, why: RECORD_SAYS.tokenUnknown })
-    expect(r.read(folder, { space: ['seam', 'a', 'b', 'c', 'd'] }).rows[0]).toMatchObject({ text: 'below', session: 'c-1' })
+    expect(r.read(folder, { space: ['seam', 'a', 'b', 'c', 'd'] }).rows[0]).toMatchObject({ text: 'below', by: { session: 'c-1' } })
   })
   test('a step a start made a space of is that space’s record, its earlier rows kept', async () => {
     const made = ['seam', 'a']
-    const r = spaced({ spaceOf: (_root, one) => (one.id === 'wire' ? made : null), stepOf: (_root, space) => (space.join('/') === 'seam/a' ? step('wire') : null) })
+    const r = spaced({ spaceThere: (_root, space) => space.join('/') === 'seam/a', spaceOf: (_root, one) => (one.id === 'wire' ? made : null), stepOf: (_root, space) => (space.join('/') === 'seam/a' ? step('wire') : null) })
     const before = records()
     await before.add(folder, WRITER, { step: step('wire'), kind: 'note', text: 'before' })
     await r.add(folder, WRITER, { space: made, kind: 'note', text: 'on the space' })

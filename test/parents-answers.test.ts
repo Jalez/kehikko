@@ -272,7 +272,7 @@ describe('the watcher wakes it for a question only through the protocol’s rule
     const watcher = new OrchestratorWatcher({
       store,
       starts,
-      orchestration: { drain: async () => 0, liveIn: () => [], conversationOf: () => SELF, of: () => ({ on: true, atWork: 3, startsAnHour: 8, depth: 2, top: ['auth'] }) },
+      orchestration: { drain: async () => 0, liveIn: () => [], conversationOf: () => SELF, of: () => ({ on: true, atWork: 3, startsAnHour: 8, depth: 2, top: ['auth'], space: ['auth'] }) },
       projectById: (id) => (id === project.id ? project : null),
       tree: () => TREE,
       entries: (id) => inbox.open(id),

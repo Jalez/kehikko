@@ -140,7 +140,8 @@ export class SpaceMap {
       return said(kehikkoOfSpace(memory, project.id, key, theirs) ?? theirs[0] ?? null, false)
     }
     const tree = mapSpaces(spaceTree(project.path), (node, path, children: SpaceMapNode[]): SpaceMapNode => ({ id: node.id, name: node.name, kehikko: kehikkoOf(path.join('/')), children }))
-    return { tree, finished: this.#finished(project), root: { kehikko: kehikkoOf(NO_SPACE) } }
+    /* `holds` (protocol 2.136.0) is not served by this host yet: `[]`, as an older host says, which modules read as the protocol's own mapping. */
+    return { tree, finished: this.#finished(project), root: { kehikko: kehikkoOf(NO_SPACE) }, holds: [] }
   }
 
   /** `spaces.links`: every link with whose it is, and every plan's order between spaces. */
@@ -212,7 +213,7 @@ export class SpaceMap {
       /*
        * Protocol 2.138.0: whose turn each CHILD of the space asked about is (a step is a child space), at any depth, Root
        * included — the one rule (`spaceTurnOf`) over the child's own facts its planners keep (`own.marked`, `own.aside`),
-       * the conversations placed in it, and the blocks links into it that are not done. Its state follows from the turn.
+       * the conversations placed in it, and the blocks links into it that are not done.
        */
       if (asked === null || node.path.length !== asked.length + 1 || !sameSpace(node.path.slice(0, asked.length), asked)) return row
       const own = readSpacePlans(root, node.path).filter((one) => sameSpace(one.ids, node.path) && one.own).map((one) => one.own!)
@@ -224,8 +225,8 @@ export class SpaceMap {
         runs: live.map((state) => ({ state, at: now })),
         holds,
       })
-      const said = spaceStateOf({ sessions: live, turn: turn.turn, waitsFor: holds })
-      return { ...row, state: said.state, why: said.why, turn: turn.turn, turnWhy: turn.why }
+      /* Its state and why stay the map's (the same rule over the same facts, worked out once in `readMap`). */
+      return { ...row, turn: turn.turn, turnWhy: turn.why }
     })
     /*
      * The plans' steps of the space asked about, at any depth (protocol 2.134.0; 2.138.0 any depth), in plan order, each

@@ -140,7 +140,7 @@ export interface ServiceCallDeps {
   /** Something about a project's starts changed: every page reads again. */
   news(project: number): void
   /** A start for a step: its space and that space's worktree (`stepFolders.ts`). Absent: a call that names a step is declined. */
-  steps?: Pick<StepFolders, 'read' | 'offer' | 'make' | 'offerIn' | 'makeIn'>
+  steps?: Pick<StepFolders, 'read' | 'offer' | 'make'> & Partial<Pick<StepFolders, 'offerIn' | 'makeIn'>>
   /** The project's tree of spaces (`spaceTree`); for tests. */
   tree?(root: string): ReturnType<typeof spaceTree>
   /** How long a module's server waits while they are made (`MAKING_ANSWER_MS`); for tests. */
@@ -294,6 +294,12 @@ export type StartTarget = { step: StepAt } | { space: string[] } | null
 export class ServiceCalls {
   constructor(private readonly deps: ServiceCallDeps) {}
 
+  /** Whether where a start works is made for it here: a step's start, or a space's when this host has the one maker. */
+  #makes(at: StartTarget): boolean {
+    if (at === null) return false
+    return 'step' in at ? true : !!this.deps.steps?.makeIn
+  }
+
   #tree(root: string): ReturnType<typeof spaceTree> {
     return (this.deps.tree ?? spaceTree)(root)
   }
@@ -309,9 +315,9 @@ export class ServiceCalls {
     if (!step.ok) return step
     if (step.at) return { ok: true, at: { step: step.at } }
     const named = Array.isArray(call.body.space) ? (call.body.space as string[]) : null
-    const space = named ?? [...own]
-    if (space.length && !nodeAt(this.#tree(root), space)) return { ok: false, result: callDeclined(START_SAYS.noSpace) }
-    return { ok: true, at: { space } }
+    /* A space the call names must be there now; the asker's own is where it stands, made or refused by the maker. */
+    if (named?.length && !nodeAt(this.#tree(root), named)) return { ok: false, result: callDeclined(START_SAYS.noSpace) }
+    return { ok: true, at: { space: named ?? [...own] } }
   }
 
   /**
@@ -415,7 +421,7 @@ export class ServiceCalls {
     const had = this.deps.starts.same(ask.project, title, brief, target && 'step' in target ? target.step.step : null, preparedKey(read.call.body))
     const offered = [...(picked?.agent ? [picked.agent] : []), ...(picked?.choose ?? [])]
     const takes = this.#takes(read.root, offered)
-    const step = target === null || !this.deps.steps ? null : 'step' in target ? await this.deps.steps.offer(ask.project, target.step, takes) : await this.deps.steps.offerIn(ask.project, target.space, takes)
+    const step = target === null || !this.deps.steps ? null : 'step' in target ? await this.deps.steps.offer(ask.project, target.step, takes) : this.deps.steps.offerIn ? await this.deps.steps.offerIn(ask.project, target.space, takes) : null
     return {
       offer: {
         from: { module: ask.module, name: this.deps.nameOf(ask.module) },
@@ -456,7 +462,7 @@ export class ServiceCalls {
     if (cannot) return failed(cannot)
     const target = read.target
     const { row, made } = this.deps.starts.byPerson(
-      { project: ask.project, module: ask.module, asker: null, agent, title, brief, place, folder: runsIn(read.root).folder, step: target && 'step' in target ? target.step.step : null, making: target !== null, prepared: preparedKey(read.call.body) },
+      { project: ask.project, module: ask.module, asker: null, agent, title, brief, place, folder: runsIn(read.root).folder, step: target && 'step' in target ? target.step.step : null, making: this.#makes(target), prepared: preparedKey(read.call.body) },
       ask.again,
     )
     if (!made) return this.#state(row)
@@ -534,7 +540,7 @@ export class ServiceCalls {
     /* The person may have said Never while they were asked about. */
     if (this.deps.rule() === 'never') return callDeclined(START_SAYS.never)
     const claimed = this.deps.starts.byConversation(
-      { project: by.project.id, module, asker, agent: picked.agent, title, brief, place: placeOf(by), folder: runsIn(root).folder, step: target.at && 'step' in target.at ? target.at.step.step : null, making: target.at !== null, parent: tree, prepared: preparedKey(call.body) },
+      { project: by.project.id, module, asker, agent: picked.agent, title, brief, place: placeOf(by), folder: runsIn(root).folder, step: target.at && 'step' in target.at ? target.at.step.step : null, making: this.#makes(target.at), parent: tree, prepared: preparedKey(call.body) },
       atWork,
       limits,
     )
@@ -548,7 +554,7 @@ export class ServiceCalls {
       told()
       return result
     })
-    if (!target.at) return going
+    if (!this.#makes(target.at)) return going
     /* Its space and worktree may take a minute or two: said in the Inbox while they are made, and accepted if they are not made in time. */
     told()
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -684,7 +690,7 @@ export class ServiceCalls {
     const atWork = await this.#atWork(ask.project, root, tree, limits)
     if (this.deps.rule() === 'never') return declined(START_SAYS.never)
     const claimed = this.deps.starts.byConversation(
-      { project: ask.project, module, asker, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.success ? place.data : null, folder: runsIn(root).folder, step: target.at && 'step' in target.at ? target.at.step.step : null, making: target.at !== null, parent: tree },
+      { project: ask.project, module, asker, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.success ? place.data : null, folder: runsIn(root).folder, step: target.at && 'step' in target.at ? target.at.step.step : null, making: this.#makes(target.at), parent: tree },
       atWork,
       limits,
     )
@@ -837,7 +843,7 @@ export class ServiceCalls {
 
   /** A start, under its row: for a step, its space and worktree first, and nothing is sent when they cannot be had. */
   async #go(row: StartRow, call: Call, asker: ServiceAsker, target: StartTarget, wakeMs?: number): Promise<ServicesCallResult> {
-    if (!target) return this.#run(row, call, asker, wakeMs)
+    if (!target || !this.#makes(target)) return this.#run(row, call, asker, wakeMs)
     const had = await this.#make(row, target)
     if (!had.ok) return had.result
     return this.#run(had.row, call, asker, wakeMs, had.sent)
@@ -850,8 +856,7 @@ export class ServiceCalls {
       starts.ended(row.id, 'failed', why.slice(0, LIMITS.REASON))
       return { ok: false as const, result: callUnavailable(why.slice(0, LIMITS.REASON)) }
     }
-    /* A host given no maker (a test of something else) starts it where it stands, with nothing made. */
-    if (!this.deps.steps) return 'step' in target ? failed(SERVICE_CALL_SAYS.noStep) : { ok: true, row, sent: null }
+    if (!this.deps.steps) return failed(SERVICE_CALL_SAYS.noStep)
     const under = 'step' in target ? target.step.under : target.space
     /* A start a parent made may stand on its blocker's unmerged branch, where the link is marked so. */
     const stack = row.parent !== null ? (this.deps.stackOn?.(row.project, [under, ...(row.place?.space ? [row.place.space] : [])]) ?? null) : null
@@ -859,7 +864,7 @@ export class ServiceCalls {
     const making: Promise<StepMade | { ok: false; why: string }> =
       'step' in target
         ? this.deps.steps.make(row.project, target.step, row.module, stack?.branch, row.asker === null)
-        : this.deps.steps.makeIn(row.project, target.space, row.module, stack?.branch, row.asker === null)
+        : this.deps.steps.makeIn!(row.project, target.space, row.module, stack?.branch, row.asker === null)
     const made = await making.catch((error: unknown) => ({ ok: false as const, why: STEP_SAYS.failed(error instanceof Error ? error.message : String(error)) }))
     if (!made.ok) return failed(made.why)
     if (stack && made.checkout?.outcome === 'made') this.deps.stacked?.(row.project, row.id, stack.blocker, stack.branch)

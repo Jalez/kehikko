@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AGENT_TASKS, ORCHESTRATION, type AgentTasks, type SpaceNode } from 'kehikot-module-protocol'
+import { AGENT_TASKS, ORCHESTRATION, spaceDir, type AgentTasks, type SpaceNode } from 'kehikot-module-protocol'
 import { spendServerPass, writeSpaceOwn } from 'kehikot-module-protocol/serve'
 
 import { AgentStarts } from '../server/agents/agentStarts.ts'
@@ -71,6 +71,7 @@ function boot(): void {
   starts = new AgentStarts(db, () => now)
   const providers = (service: string) => (service === AGENT_TASKS ? [{ module: AGENT, name: 'One', placed: null, descriptor: tasks }] : [])
   calls = new ServiceCalls({
+    tree: () => TREE,
     starts,
     known: (module) => module === PLANNER,
     may: () => true,
@@ -241,13 +242,15 @@ describe('who is a parent', () => {
 })
 
 describe('a parent acts over its own subtree only', () => {
-  test('start_in_space below it, at any depth; never itself, a sibling, its own parent or another branch', async () => {
+  test('start_in_space in its own subtree, at any depth (2.138.0, the one start guard); never a sibling, its own parent or another branch', async () => {
     const login = placed('c-login', ['auth', 'login'])
     expect((await startIn(login, ['auth', 'login', 'form'], 'Form')).failed).toBe(false)
-    for (const space of [['auth', 'login'], ['auth', 'store'], ['auth'], ['ci']]) {
+    /* Its own space is in its subtree: the same guard as every start. */
+    expect((await startIn(login, ['auth', 'login'], 'Here')).failed).toBe(false)
+    for (const space of [['auth', 'store'], ['auth'], ['ci']]) {
       const said = await startIn(login, space, 'Elsewhere')
       expect(said.failed).toBe(true)
-      expect(said.text).toContain('is not under Auth › Login')
+      expect(said.text).toContain('is not in Auth › Login or under it')
     }
     /* The root reaches every space. */
     const root = placed('c-root', [])
@@ -562,7 +565,8 @@ describe('what a conversation is told of its family (my_place)', () => {
   })
 
   test('each sub-space is listed with what it is for, and a parent placed by Kehikot is told to delegate (2.138.0)', () => {
-    writeSpaceOwn(folder, 'kehikot.planner', ['auth', 'login'], { doneWhen: [{ id: 'a', text: 'People sign in with a passkey', done: false }, { id: 'b', text: 'Old done', done: true }] })
+    mkdirSync(spaceDir(project.path, ['auth', 'login'])!, { recursive: true })
+    writeSpaceOwn(project.path, 'kehikot.planner', ['auth', 'login'], { doneWhen: [{ id: 'a', text: 'People sign in with a passkey', done: false }, { id: 'b', text: 'Old done', done: true }] })
     const words = orchestration.familyWords(placed('c-auth', ['auth']))
     expect(words[2]).toContain('Login (auth/login, no conversation) — for: People sign in with a passkey; Old done')
     expect(words[2]).toContain('Session store (auth/store, no conversation),')
