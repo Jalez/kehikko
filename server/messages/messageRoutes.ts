@@ -310,6 +310,20 @@ export function messageDesk(deps: MessageDeps) {
     return sent
   }
 
+  /**
+   * The host's own note to ONE session that may come in a burst (the spaces' notes of a reorganization, `reorganize.ts`):
+   * through the same record and fold as `messages.tell` — one copy a minute per session, the rest merged and the same
+   * line said once — stamped `ORCHESTRATION_FROM`. No timer of its own: the minute's wake (`wakeWhenDue`).
+   */
+  function hostNote(project: number, to: { module: string; session: string }, body: string): { ok: true; id: number } | { ok: false; why: string } {
+    const sent = messages.tell(project, { ...ORCHESTRATION_FROM }, {}, body, { kind: 'report', session: { module: to.module, session: to.session } })
+    if (sent.ok) {
+      deps.changed(project)
+      wakeWhenDue(project, ORCHESTRATION_FROM.module)
+    }
+    return sent
+  }
+
   /** `messages.send`, `messages.read`, `messages.notify` or `messages.tell`, from a module's server whose pass and grant were held already. */
   async function serverAnswer(module: string, method: string, params: unknown, root: string | null = null): Promise<MessageAsked> {
     if (method === 'messages.notify') return notify(module, params)
@@ -549,7 +563,7 @@ export function messageDesk(deps: MessageDeps) {
     return null
   }
 
-  return { serverAnswer, outside, forNotes, route, pageAnswer, mutes, hostTell, hostSay: (project: number, to: { module: string; session: string }, body: string) => hostSay(deps, project, to, body) }
+  return { serverAnswer, outside, forNotes, route, pageAnswer, mutes, hostTell, hostNote, hostSay: (project: number, to: { module: string; session: string }, body: string) => hostSay(deps, project, to, body) }
 }
 
 /**
