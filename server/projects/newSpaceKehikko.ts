@@ -115,6 +115,6 @@ export function giveSpaceKehikko(
     keep(db, project)
     said = `It has a new empty kehikko, ${canvas.name} (key ${canvas.key}).`
   }
-  if (!new SpaceKehikot(db).remember(project, keyOf(space), canvas.key)) return { ok: false, why: 'There is no project with that id.' }
+  if (!new SpaceKehikot(db).remember(project, keyOf(space), canvas.key, { fresh: true })) return { ok: false, why: 'There is no project with that id.' }
   return { ok: true, canvas, said }
 }

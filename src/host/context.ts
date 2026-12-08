@@ -320,6 +320,14 @@ export interface WireExtras {
 }
 
 /**
+ * The space a context says the person stands in: none on "All epics", nor for a space that is not in the
+ * open epic. One rule, for the context and for the instance a page's modules are (protocol 2.133.0).
+ */
+export function spaceOnWire(subject: Pick<Subject, 'epic' | 'scope' | 'space'>): Space | null {
+  return subject.scope !== 'project' && subject.space && subject.space.path[0]?.id === subject.epic ? subject.space : null
+}
+
+/**
  * The subject, as the wire spells it.
  *
  * Built in one place and validated with the protocol's own schema before it
@@ -413,7 +421,7 @@ export function toWireContext(subject: Subject, theme: 'light' | 'dark', extras:
     tracker,
     content,
     parts: whole ? [] : divided,
-    space: !whole && subject.space && subject.space.path[0]?.id === subject.epic ? subject.space : null,
+    space: spaceOnWire(subject),
   })
   if (parsed.success) return withBaseBranch(parsed.data, told.project)
 
