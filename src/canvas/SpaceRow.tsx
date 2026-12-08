@@ -127,7 +127,8 @@ export function SpaceRow(props: SpaceRowProps) {
             onClick={props.onInto}
             data-space-into
           >
-            {props.under || null}
+            {/* In a very narrow window the count gives its room to the name; it is still in the arrow's name. */}
+            {props.under ? <span className="max-[300px]:hidden">{props.under}</span> : null}
             <ChevronRight aria-hidden className="size-3" />
             {props.holdsCurrent ? <span aria-hidden data-space-holds-current className="bg-primary absolute -top-px -right-px size-1.5 rounded-full" /> : null}
           </button>
@@ -188,11 +189,11 @@ function KehikkoInUse({ name, space }: { name: string | null; space: string }) {
   )
 }
 
-/** A row's map icon (protocol 2.121.0): that space's map alone; the root space's is every space's. */
+/** A row's map icon (protocol 2.121.0): that space's map alone; the root space's is every space's. Under 240 pixels it gives way to the name (the foot still opens the map). */
 function RowMap({ name, ids, onMap }: { name: string; ids: readonly string[]; onMap(): void }) {
   const label = ids.length ? `Map of ${name} only` : `Map of every space in ${name}`
   return (
-    <button type="button" tabIndex={-1} aria-label={label} title={label} className="text-muted-foreground hover:text-foreground shrink-0" data-space-map={ids.join('/')} onClick={onMap}>
+    <button type="button" tabIndex={-1} aria-label={label} title={label} className="text-muted-foreground hover:text-foreground shrink-0 max-[240px]:hidden" data-space-map={ids.join('/')} onClick={onMap}>
       <MapIcon aria-hidden className="size-3" />
     </button>
   )
