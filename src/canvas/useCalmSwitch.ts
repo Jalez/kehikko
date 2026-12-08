@@ -109,6 +109,8 @@ export function useCalmSwitch({
   const incoming = useRef<HTMLElement | null>(null)
   const outgoing = useRef<HTMLElement | null>(null)
   const seen = useRef<Map<string, Rect> | null>(null)
+  /** The phase last drawn: what the timers' layout effects ran for. */
+  const drawn = useRef<Phase | null>(null)
   const framingsRef = useRef(framings)
   framingsRef.current = framings
   const readyRef = useRef(ready)
@@ -163,6 +165,7 @@ export function useCalmSwitch({
        heavy one: a whole kehikko) would otherwise eat the fade, and the pages
        would be moved while they could still be seen. */
     if (phase === 'leaving' || phase === 'arriving') stateRef.current = { ...stateRef.current, since: now() }
+    drawn.current = phase
     let frame = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     const tick = () => {
@@ -191,16 +194,31 @@ export function useCalmSwitch({
   /* The hard ceiling, on a timer of its own: whatever the frames and the
      layout readings did, the pages arrive by `deadline` and the canvas takes
      input; and once arriving, it is shown when their fade is over and whatever
-     waited for it runs. A new phase is a new timer, armed when the phase is
-     drawn; one armed for a phase the switch has left does nothing, so a phase
-     is never skipped before it was drawn (a busy page: the pages released and
-     shown in one commit, at full opacity). */
+     waited for it runs. Read against where the switch is when it fires, not
+     the phase it was armed in: a busy page can make two moves before it draws
+     either, and an arriving not yet drawn is given a moment to be (`drawn`),
+     so the pages are not released and shown in one commit, at full opacity.
+     Never longer than that: a page that draws nothing is still not left inert. */
   const pressed = state.pressed
   useLayoutEffect(() => {
     if (phase === 'shown') return
-    const timer = setTimeout(() => {
-      if (stateRef.current.phase === phase) move(finish(stateRef.current, now(), timing))
-    }, Math.max(0, deadline(stateRef.current, timing) - now()) + 40)
+    let waited = false
+    let timer: ReturnType<typeof setTimeout>
+    const fire = () => {
+      const at = stateRef.current
+      if (at.phase === 'arriving' && drawn.current !== 'arriving' && !waited) {
+        waited = true
+        timer = setTimeout(fire, timing.arriveMs + 40)
+        return
+      }
+      const left = deadline(at, timing) - now()
+      if (at.phase !== 'shown' && left > 0) {
+        timer = setTimeout(fire, left + 40)
+        return
+      }
+      move(finish(at, now(), timing))
+    }
+    timer = setTimeout(fire, Math.max(0, deadline(stateRef.current, timing) - now()) + 40)
     return () => clearTimeout(timer)
   }, [phase, pressed, timing, move, stateRef])
 

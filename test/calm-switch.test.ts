@@ -180,7 +180,10 @@ describe('the switch, phase by phase', () => {
 
   test('the hook holds a timer of its own to the deadline, and the canvas wrapper never takes the pointer', () => {
     const hook = readFileSync(new URL('../src/canvas/useCalmSwitch.ts', import.meta.url), 'utf8')
-    expect(hook).toMatch(/setTimeout\(\(\) => \{\s*if \(stateRef\.current\.phase === phase\) move\(finish\(stateRef\.current, now\(\), timing\)\)\s*\}, Math\.max\(0, deadline\(/)
+    expect(hook).toMatch(/move\(finish\(at, now\(\), timing\)\)/)
+    expect(hook).toMatch(/timer = setTimeout\(fire, Math\.max\(0, deadline\(/)
+    /* An arriving not yet drawn is given a moment to be, once; then the timer finishes it whatever was drawn. */
+    expect(hook).toMatch(/at\.phase === 'arriving' && drawn\.current !== 'arriving' && !waited/)
     /* A frame or a timer armed for a phase the switch has left, before that move was drawn, does nothing: no phase is skipped undrawn. */
     expect(hook).toMatch(/const tick = \(\) => \{[^}]*if \(stateRef\.current\.phase !== phase\) return/)
     const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
