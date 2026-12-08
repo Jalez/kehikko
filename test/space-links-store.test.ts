@@ -100,12 +100,15 @@ describe('the store', () => {
     expect(read.ok && read.file.links).toEqual([])
   })
 
-  test('the spaces’ one writer tells the links: a space removed with edit_space takes its links with it', () => {
+  test('the spaces’ one writer tells the links: a space deleted permanently takes its links with it', () => {
     const dir = project()
     setSpaceChanges((path, change) => void followSpaceLinks(path, change))
     editSpaces(dir, { create: { parent: ['auth', 'login'], name: 'Form' } })
     editSpaceLinks(dir, { add: link(['auth', 'login', 'form'], ['ci']) })
     expect(editSpaces(dir, { remove: { path: ['auth', 'login', 'form'], confirm: true } }).outcome).toBe('changed')
+    /* Deleted is a mark that keeps them; deleted permanently, they go. */
+    expect(readSpaceLinks(dir).ok && (readSpaceLinks(dir) as { file: { links: unknown[] } }).file.links.length).toBe(1)
+    expect(editSpaces(dir, { purge: { path: ['auth', 'login', 'form'] } }).outcome).toBe('changed')
     const read = readSpaceLinks(dir)
     expect(read.ok && read.file.links).toEqual([])
     setSpaceChanges(null)

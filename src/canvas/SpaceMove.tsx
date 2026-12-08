@@ -3,7 +3,7 @@ import type { SpaceNode } from 'kehikot-module-protocol'
 
 import { moveTargets } from '@/shared/spaceLifecycle.ts'
 import { keyOf, ROOT_SPACE_NAME, type LevelRow } from '@/shared/spaces.ts'
-import type { SpaceEditAnswer, SpaceEditAsked } from './SpacePicker.tsx'
+import type { SpaceEditAnswer, SpaceEditAsked } from './spaceEdits.ts'
 
 /**
  * "Move to…" in the space picker, on the space gone into (beside Finish space and Delete space…): Root and every space

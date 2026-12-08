@@ -7,7 +7,6 @@ import { ownsHeld, type HeldNode } from '../../src/shared/spaceHeld.ts'
 import { deletePreviewSaid, purgePreviewSaid, type PreviewKind, type SpacePreview } from '../../src/shared/spaceLifecycle.ts'
 import { keyOf } from '../../src/shared/spaces.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
-import { refsInEpic } from '../trackers/reading.ts'
 import { epicsIn, readEpics } from './holdings.ts'
 import type { Project } from './projects.ts'
 import { deletedSpaces, keptTree, type SpaceEdited, type SpaceLifeEdit } from './spaces.ts'
@@ -41,6 +40,8 @@ export interface PreviewDeps {
   checkouts(project: Project): readonly { space: string | null; folder: string }[]
   /** The modules that keep their own files in the project, by name. */
   keepers(project: Project): string[]
+  /** Every tracker ref an epic names, its parts' and steps' too (`epicRefs` in `trackers/reading.ts`). */
+  epicRefs(root: string, slug: string): readonly string[]
 }
 
 const isThere = (folder: string): boolean => {
@@ -80,7 +81,7 @@ export function previewOf(deps: PreviewDeps, project: Project, path: readonly st
     const epic = epics.get(key.epic)
     if (!epic) continue
     if (key.part === undefined) {
-      for (const ref of refsInEpic(epic.epic)) refs.add(ref)
+      for (const ref of deps.epicRefs(project.path, key.epic)) refs.add(ref)
       steps += epic.summary.sizeParts?.steps ?? 0
       for (const part of epic.summary.parts ?? []) for (const doc of [...(part.documents ?? []), ...(part.files ?? [])]) documents.add(doc)
       continue

@@ -718,6 +718,7 @@ const previewDeps: PreviewDeps = {
       })
       .map((id) => spokenName(id))
       .sort((a, b) => a.localeCompare(b)),
+  epicRefs: (root, slug) => epicRefs(root, slug) ?? [],
 }
 
 /**

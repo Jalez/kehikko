@@ -17,6 +17,7 @@ import { FinishedFold, useFinishing } from './SpaceFinished.tsx'
 import type { SpaceLifeDoor } from '@/host/spaceLifeClient.ts'
 import { DeletedFold, useDeleting } from './SpaceDeleted.tsx'
 import { useMoving } from './SpaceMove.tsx'
+import type { SpaceEditAnswer, SpaceEditAsked } from './spaceEdits.ts'
 import { describedBy, LooseCheckouts, useCheckoutRows, useCheckouts, type ReadCheckouts } from './SpaceCheckouts.tsx'
 import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
 
@@ -53,18 +54,7 @@ import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
  * Every rule is in `src/shared/spaces.ts` and `src/host/spaceRecency.ts`; this draws.
  */
 
-export type SpaceEditAsked =
-  | { create: { parent: string[]; name: string } }
-  | { rename: { path: string[]; name: string } }
-  | { remove: { path: string[]; confirm?: boolean } }
-  | { move: { path: string[]; parent: string[] } }
-
-/** What the server said to an edit: whether it changed, and its sentence when not. */
-export interface SpaceEditAnswer {
-  outcome: string
-  why: string
-  path: string[] | null
-}
+export type { SpaceEditAnswer, SpaceEditAsked } from './spaceEdits.ts'
 
 export interface SpacePickerProps {
   tree: readonly SpaceNode[]
@@ -204,10 +194,7 @@ export function SpacePicker({
   const ordered = useMemo(() => sortedTree(folded.open, sort, lives), [folded, sort, lives])
   /* The space shown, or the deepest one above it still there when it went away (removed, finished). */
   const level = useMemo(() => deepestOf(folded.open, at), [folded, at])
-  /* That is where the list now is: a space that comes back (reopened) does not pull the list back into it. */
-  useEffect(() => {
-    if (level.length < at.length) setAt(level)
-  }, [level, at])
+  const arriving = useLevelKept(level, at, setAt)
   const filtering = filter.trim() !== ''
   const crumbsHere = crumbsTo(folded.open, level)
   const levelName = crumbsHere[crumbsHere.length - 1]!.name
@@ -346,6 +333,7 @@ export function SpacePicker({
 
   /* "Move to…" on the space gone into (`SpaceMove.tsx`): the list stays on the moved space, where it is now. */
   const moving = useMoving(onEdit, folded.open, setTrouble, (path) => {
+    arriving.current = keyOf(path)
     setAt(path)
     setFocus(0)
   })
@@ -648,3 +636,20 @@ function MapFoot({ onMap, spaces, here, picked: ids, close }: { onMap: ((only: s
   )
 }
 
+
+/**
+ * Where the list is when the space it shows went away (removed, finished): the deepest space above it still there; a
+ * space that comes back (reopened) does not pull the list back into it. A space just moved (its path put in the ref
+ * this answers) is not given up on before the tree that has it where it went arrives.
+ */
+function useLevelKept(level: readonly string[], at: readonly string[], setAt: (path: readonly string[]) => void) {
+  const arriving = useRef<string | null>(null)
+  useEffect(() => {
+    if (arriving.current === keyOf(at)) {
+      if (level.length === at.length) arriving.current = null
+      return
+    }
+    if (level.length < at.length) setAt(level)
+  }, [level, at]) // eslint-disable-line react-hooks/exhaustive-deps
+  return arriving
+}
