@@ -3,6 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Layout } from 'react-grid-layout'
 import { REFRESH_EVERY_MAX, REFRESH_EVERY_MIN, own, type ModuleScope, type Space } from 'kehikot-module-protocol'
 import { heldSpaceOf, spaceHere } from './shared/spaces.ts'
+import { rememberedIn } from './shared/spaceKehikot.ts'
+import { spaceKehikotNow } from './host/spaceKehikotStore.ts'
 import type { EpicPart, FilterGroup, ModuleContext } from 'kehikot-module-protocol'
 
 import { Bar } from './canvas/Bar.tsx'
@@ -2761,6 +2763,8 @@ export function App() {
           onMap: spacesMap.pickerOnMap,
           /* Finish and Reopen on a space (`checkoutCare.ts`). */
           finishing: finishDoor,
+          /* The kehikko in use in each space, beside its row: the per-space memory (`shared/spaceKehikot.ts`), read as the list draws. */
+          kehikkoOf: projectId === null ? null : (space) => rememberedIn(spaceKehikotNow(), projectId, space, canvases)?.name ?? null,
         }}
         map={spacesMap.bar}
         orchestrator={orchestratorBar}

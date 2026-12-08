@@ -10,7 +10,7 @@ import type { SpaceNode } from 'kehikot-module-protocol'
  */
 
 const inChild = process.env.CURRENT_PLACE_DOM === '1'
-const TESTS = 23
+const TESTS = 24
 
 if (!inChild) {
   test('the current place in each menu, rendered in a process of its own', () => {
@@ -175,7 +175,7 @@ async function drawSpaces({ epic = 'auth', parts = ['login'], tree = TREE, all =
   await act(async () => void (await new Promise((done) => setTimeout(done, 20))))
 }
 const row = (path: string) => document.querySelector<HTMLElement>(`[data-space-row="${path}"]`)!
-const chevron = (path: string) => row(path).querySelector<HTMLElement>('[data-space-chevron]')!
+const into = (path: string) => row(path).querySelector<HTMLElement>('[data-space-into]')!
 const typeIn = (el: HTMLInputElement, text: string) =>
   act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, text)
@@ -369,29 +369,32 @@ describe('the space picker', () => {
     expect(popover()).not.toBeNull()
   })
 
-  test('in the tree the current one is drawn as current and is not pressable; its chevron and its parent are', async () => {
+  test('in the list the current one is drawn as current and is not pressable; going into it and its parent are', async () => {
     await drawSpaces()
-    await press(chevron('auth'))
+    await press(into('auth'))
     const current = row('auth/login')
     expect(current.getAttribute('aria-current')).toBe('location')
     for (const part of [current, current.querySelector('span.truncate')!]) await press(part)
     expect([...current.querySelectorAll('button')].some((one) => one.textContent === 'Login')).toBe(false)
     expect(heard).toEqual([])
     expect(popover()).not.toBeNull()
-    /* Not lit under the pointer. */
+    /* Not lit under the pointer (the list came in with the focus on it: the pointer moves it off first). */
+    await act(async () => void row('auth/signup').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
+    expect(row('auth/signup').hasAttribute('data-focused')).toBe(true)
     await act(async () => void current.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
     expect(current.hasAttribute('data-focused')).toBe(false)
-    await press(chevron('auth/login'))
+    await press(into('auth/login'))
     expect(row('auth/login/errors')).not.toBeNull()
-    /* Up to the parent is one press. */
+    /* Back up the breadcrumb to the root, and the parent is one press. */
+    await press(document.querySelector<HTMLElement>('[data-space-crumbs] button[data-space-crumb=""]')!)
     await press([...row('auth').querySelectorAll('button')].find((one) => one.textContent === 'Auth')!)
     expect(heard).toEqual(['pick auth'])
     expect(popover()).toBeNull()
   })
 
-  test('Enter on the current one does nothing, in the tree and from the filter', async () => {
+  test('Enter on the current one does nothing, in the list and from the filter', async () => {
     await drawSpaces({ epic: 'billing', parts: [] })
-    await act(async () => document.querySelector<HTMLElement>('[role="tree"]')!.focus())
+    await act(async () => document.querySelector<HTMLElement>('[role="listbox"]')!.focus())
     expect(row('billing').hasAttribute('data-focused')).toBe(true)
     await key('Enter')
     const filter = document.querySelector<HTMLInputElement>('[data-space-filter]')!
@@ -407,7 +410,7 @@ describe('the space picker', () => {
 
   test('the keyboard: up from the filter to its actions, across them, and down again; F2 renames it', async () => {
     await drawSpaces()
-    await press(chevron('auth'))
+    await press(into('auth'))
     await act(async () => document.querySelector<HTMLElement>('[data-space-filter]')!.focus())
     await key('ArrowUp')
     expect(labelOf(focused())).toBe('add a space under Login')
@@ -458,6 +461,22 @@ describe('the space picker', () => {
     expect(row('auth').getAttribute('aria-current')).toBeNull()
     await press([...row('auth').querySelectorAll('button')].find((one) => one.textContent === 'Auth')!)
     expect(heard).toEqual(['pick auth'])
+  })
+
+  test('"new space…" makes a space in the space shown: the project at the root, the space gone into at any depth', async () => {
+    await drawSpaces()
+    const make = async (name: string) => {
+      await press(document.querySelector<HTMLElement>('[data-tour="new-space"]')!)
+      const box = document.querySelector<HTMLInputElement>('[data-tour="space-form"]')!
+      await typeIn(box, name)
+      await act(async () => box.focus())
+      await key('Enter')
+      return box.placeholder
+    }
+    expect(await make('Search')).toBe('A space in Thesis')
+    await press(into('auth'))
+    expect(await make('Reset')).toBe('A space in Auth')
+    expect(heard).toEqual([JSON.stringify({ create: { parent: [], name: 'Search' } }), JSON.stringify({ create: { parent: ['auth'], name: 'Reset' } })])
   })
 
   test('no others: one line says so; no actions where nothing may be edited', async () => {

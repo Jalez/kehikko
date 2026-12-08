@@ -67,7 +67,7 @@ if (!inChild) {
       await settle()
       return { calls, done: () => (act(() => root.unmount()), host.remove()) }
     }
-    const rowKeys = () => [...document.querySelectorAll('[role="treeitem"]')].map((one) => one.getAttribute('data-space-row'))
+    const rowKeys = () => [...document.querySelectorAll('[role="option"][data-space-row]')].map((one) => one.getAttribute('data-space-row'))
     const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 
     test('Finish folds the space away at once, under Finished, and Reopen puts it back', async () => {

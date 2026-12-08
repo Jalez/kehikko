@@ -254,7 +254,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
         selectors: ['[data-tour="space"]', 'button[aria-label="the space this project is on"]'],
         title: 'Where you are',
         body:
-          'The path to the space you are in: the project, then each space it sits in. Every module works in the space picked here. Open it for every space as a tree — pick one at any depth, or All spaces for the whole project.',
+          'The path to the space you are in: the project, then each space it sits in. Every module works in the space picked here. Open it to go into any space and see the spaces inside it, the latest first — pick one, or All spaces.',
         side: 'bottom',
         align: 'start',
       },
@@ -268,7 +268,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
         selectors: ['[data-tour="space-add"]', '[data-tour="space"]', 'button[aria-label="the space this project is on"]'],
         title: 'Spaces inside spaces',
         body:
-          'Any space can hold spaces of its own: in the tree, + on a row makes one inside it. Pick one or a few side by side and every module narrows to them.',
+          'Any space can hold spaces of its own: + on a row makes one inside it, and the arrow on a row goes into it. Pick one or a few side by side and every module narrows to them.',
         side: 'bottom',
         align: 'start',
       },

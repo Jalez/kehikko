@@ -4,14 +4,13 @@ import type { SpaceNode } from 'kehikot-module-protocol'
 
 import { readVisits, recordVisit, visitOf } from '../server/projects/pickerOrder.ts'
 import { NO_VISITS, epicVisitKey, spaceVisitKey, visitFor, type Visits } from '../src/shared/pickerOrder.ts'
-import { treeRows } from '../src/shared/spaces.ts'
+import { crumbsTo, foundRows, levelRows } from '../src/shared/spaces.ts'
 import {
   agoWords,
   bucketOf,
   directMarks,
   headings,
   lifeWords,
-  matchedTree,
   sortedTree,
   spaceLives,
   spacesOfPlace,
@@ -147,13 +146,18 @@ describe('the order', () => {
     expect(names(sortedTree(TREE, 'recent', later))).toEqual(['search', 'billing', 'auth'])
   })
 
-  test('while filtering: by match, a name starting with the word first', () => {
+  test('while filtering: every depth in one list, by match, a name starting with the word first', () => {
     const tree: SpaceNode[] = [
       { id: 'a', name: 'Old logs', children: [] },
       { id: 'b', name: 'Login', children: [] },
       { id: 'c', name: 'Billing', children: [{ id: 'd', name: 'Log rotation', children: [] }] },
     ]
-    expect(names(matchedTree(tree, 'log'))).toEqual(['b', 'a', 'c'])
+    expect(foundRows(tree, 'log').map((row) => [row.ids.join('/'), row.above])).toEqual([
+      /* "Log rotation" and "Login" start with it (A to Z), "Old logs" only holds it. */
+      ['c/d', ['Billing']],
+      ['b', []],
+      ['a', []],
+    ])
   })
 })
 
@@ -193,27 +197,50 @@ describe('the time headings, in local time', () => {
     expect(lifeWords(undefined, NOW)).toBe('')
   })
 
-  test('the top level headed at every change; an opened level only when its children differ; empty groups never drawn', () => {
-    const lives = spaceLives(
-      TREE,
-      1,
-      visits({ [epicVisitKey(1, 'auth')]: NOW - 10 * 60_000, [epicVisitKey(1, 'billing')]: at(12, 9) }, { [spaceVisitKey(1, ['auth', 'login'])]: NOW - 10 * 60_000 }),
-      [],
-      NOW,
-    )
-    const rows = treeRows(sortedTree(TREE, 'recent', lives), new Set(['auth', 'billing']))
-    const bucketAt = (ids: readonly string[]) => bucketOf(lives.get(ids.join('/'))?.last, NOW)
-    const said = [...headings(rows, bucketAt)].map(([index, bucket]) => [rows[index]!.ids.join('/'), bucket])
-    expect(said).toEqual([
+  /* Auth visited ten minutes ago and Login with it, Billing this morning, Errors and Sign-up and Search never. */
+  const lives = spaceLives(
+    TREE,
+    1,
+    visits({ [epicVisitKey(1, 'auth')]: NOW - 10 * 60_000, [epicVisitKey(1, 'billing')]: at(12, 9) }, { [spaceVisitKey(1, ['auth', 'login'])]: NOW - 10 * 60_000 }),
+    [],
+    NOW,
+  )
+  /* What one space's list says: each child and the heading it opens, if it opens one. */
+  const headed = (ids: readonly string[]) => {
+    const rows = levelRows(sortedTree(TREE, 'recent', lives), ids)
+    const marks = headings(rows.map((row) => bucketOf(lives.get(row.ids.join('/'))?.last, NOW)))
+    return rows.map((row, index) => [row.ids.join('/'), marks.get(index) ?? null])
+  }
+
+  test('the root space: the project, by its name, with its top-level spaces under its own headings', () => {
+    expect(crumbsTo('Thesis', TREE, []).map((one) => one.name)).toEqual(['Thesis'])
+    expect(headed([])).toEqual([
       ['auth', 'hour'],
-      /* Login was visited, Sign-up never: two groups inside Auth. */
-      ['auth/login', 'hour'],
-      ['auth/signup', 'never'],
       ['billing', 'today'],
       ['search', 'never'],
     ])
-    /* Billing's only child is in one group: no heading inside it. */
-    expect(said.some(([key]) => key === 'billing/invoices')).toBe(false)
+  })
+
+  test('any space at any depth: its children under its own headings, by the same rule as the root', () => {
+    /* Login was visited, Sign-up never: two groups inside Auth. */
+    expect(headed(['auth'])).toEqual([
+      ['auth/login', 'hour'],
+      ['auth/signup', 'never'],
+    ])
+    /* A space whose children all fall in one group is headed too: the same rule, not cut short for being deep. */
+    expect(headed(['billing'])).toEqual([['billing/invoices', 'never']])
+    expect(headed(['auth', 'login'])).toEqual([['auth/login/errors', 'never']])
+    /* A space with no children has no list and no heading. */
+    expect(headed(['search'])).toEqual([])
+  })
+
+  test('a run of one bucket is one heading; a bucket with nothing in it is never drawn', () => {
+    expect([...headings(['hour', 'hour', 'today', 'never', 'never'])]).toEqual([
+      [0, 'hour'],
+      [2, 'today'],
+      [3, 'never'],
+    ])
+    expect([...headings([])]).toEqual([])
   })
 })
 

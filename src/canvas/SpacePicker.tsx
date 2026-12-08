@@ -9,10 +9,14 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import {
   branchesTo,
   breadcrumb,
+  crumbsTo,
+  deepestOf,
+  focusIn,
+  foundRows,
   keyOf,
+  levelKey,
+  levelRows,
   spacesUnder,
-  treeKey,
-  treeRows,
   typeAhead,
 } from '@/shared/spaces.ts'
 import { SORT_WORDS, type PickerSort } from '@/shared/pickerOrder.ts'
@@ -22,7 +26,6 @@ import {
   bucketOf,
   headings,
   lifeWords,
-  matchedTree,
   sortedTree,
   spaceLives,
   worstElsewhere,
@@ -40,31 +43,34 @@ import { CurrentCheckouts, describedBy, LooseCheckouts, RowCheckouts, useCheckou
  * The space picker in the bar: one breadcrumb, "Project › Space › Sub-space", in place of the epic and
  * parts pickers it replaced.
  *
- * Its list is a TREE (`role="tree"`): the top-level spaces, each with a chevron, EVERY subtree closed each
- * time the list opens — the space the project is on and the branches above it included. What is open is
- * plain state the person alone changes, one chevron at a time (`toggle`); nothing derives it from the
- * selection. The current space stays findable closed: the bar shows its path, the row is marked, and a
- * closed branch holding it says so in its name and carries a dot. The keyboard is the tree pattern's
- * (`treeKey`): Up and Down move, Right opens, Left closes, Enter picks; typing a letter jumps to the
- * next row starting with it, and the filter at the top searches every depth and reveals the branches
- * above a match while it is typed (a revealed branch can still be closed); clearing it returns to the
- * person's own expansion.
+ * Its list shows ONE space at a time, and works the same in every one: the space's children, grouped
+ * under its own time headings. The root space is the project, named as the project, and its children
+ * are the project's top-level spaces; nothing else sets the root apart. A row that holds spaces has a
+ * "go into" control (its count and a chevron); going in shows that space's children the same way, and
+ * the breadcrumb above the list — from the project down to the space shown — goes back up to any step.
+ * The list opens on the root each time; where it shows is plain state the person alone changes
+ * (`at`), never derived from the selection. The current space stays findable: the bar shows its path,
+ * its row is marked, and a row holding it says so in its name and carries a dot. The keyboard is the
+ * same at every depth (`levelKey`): Up and Down move, Right goes in, Left goes up, Enter picks; typing
+ * a letter jumps to the next row starting with it, and the filter at the top finds spaces at every
+ * depth in one flat list, each with the spaces above it.
  *
  * Each row can add a space under it, be renamed and be removed (armed: the second press, with the
  * server's own sentence of what goes). The children of the space the project is on carry checkboxes:
  * several siblings picked at once, which is what picking several parts was.
  *
  * Each row carries the activity dot the epic and part rows had (the worst live item of the Inbox
- * record in it; a closed branch shows the worst of everything under it), and the list is ordered by a
+ * record in it, and of everything under it: a row stands for its subtree), and the list is ordered by a
  * switch at its top, Recent activity or Alphabetical — the choice the epic picker kept (`PickerSorts`,
- * its `epics` entry). Recent sorts each level's siblings by the later of the person's last visit and
- * the last activity by anyone, in the space or under it, and groups them under time headings.
+ * its `epics` entry). Recent sorts the shown space's children by the later of the person's last visit
+ * and the last activity by anyone, in the child or under it, and groups them under time headings.
  *
  * What the project is on stands apart at the top (`CurrentPlace` in `Menu.tsx`): its path, its dot and
- * its own actions, and nothing to press on it. In the tree the current space keeps its place, its chevron
+ * its own actions, and nothing to press on it. In the list the current space keeps its place, its way in
  * and its actions, and is not a choice: pressing its name or Enter on it does nothing and leaves the list
  * open. "All spaces" is only in the list when it is not what is open. With several siblings picked, what
- * is current is those; the space above them stays a choice, one press up to the whole of it.
+ * is current is those; the space above them stays a choice, one press up to the whole of it. "+ new
+ * space…" at the foot makes a space in the space shown.
  *
  * A space's own git checkout stands beside it in words, and the project's other ones at the foot
  * (`SpaceCheckouts.tsx`): read while the list is open, never waited for.
@@ -117,6 +123,11 @@ export interface SpacePickerProps {
    * conversations, and its folder is asked to go. Absent or null: nothing is finished here.
    */
   finishing?: FinishDoor | null
+  /**
+   * The name of the kehikko in use in a space (by `keyOf` its path; the root space, the project, is ''), said quietly
+   * beside its row and beside the space shown in the breadcrumb. Null for a space with none. Absent: nothing is said.
+   */
+  kehikkoOf?: ((space: string) => string | null) | null
 }
 
 /** The words of the order switch: the space picker says what Recent means here. */
@@ -125,9 +136,9 @@ const ORDERS: readonly PickerSort[] = ['recent', 'az']
 const NO_ACTIVITY: readonly SpaceActivity[] = []
 const REGROUP_MS = 15_000
 const CHECKOUTS_MS = 60_000
-const NONE: ReadonlySet<string> = new Set()
+const ROOT: readonly string[] = []
 
-/** Where an edit was begun: on a row of the tree (or the list's own foot), or in the block of the current space. */
+/** Where an edit was begun: on a row of the list (or the list's own foot), or in the block of the current space. */
 type At = 'list' | 'current'
 
 
@@ -147,15 +158,15 @@ export function SpacePicker({
   regroupEvery = REGROUP_MS,
   onMap = null,
   finishing = null,
+  kehikkoOf = null,
 }: SpacePickerProps) {
   const projectId = project?.id ?? null
   const [isOpen, setOpen] = useState(defaultOpen)
   /* The map icons close the list as they open the map. */
   const closeList = () => setOpen(false)
-  /* Expansion is plain state, the person's alone: empty each time the list opens, never derived from the
-     space the project is on. `shut` is what they closed among the branches a filter revealed. */
-  const [opened, setOpened] = useState<ReadonlySet<string>>(NONE)
-  const [shut, setShut] = useState<ReadonlySet<string>>(NONE)
+  /* The space the list shows (its path; empty for the root space, the project): plain state, the person's alone,
+     the root each time the list opens and never derived from the space the project is on. */
+  const [at, setAt] = useState<readonly string[]>(ROOT)
   const [filter, setFilter] = useState('')
   const [focus, setFocus] = useState(0)
   /** A name being typed: under which parent (a new space) or for which space (a rename), and where its box is. */
@@ -187,8 +198,8 @@ export function SpacePicker({
   const checkoutRows = useCheckoutRows(checkouts, tree)
   const lives = useMemo(() => spaceLives(tree, projectId, visits, activity, now), [tree, projectId, visits, activity, now])
 
-  /* Another project starts collapsed too. */
-  useEffect(() => setOpened(NONE), [projectId])
+  /* Another project starts at its root too. */
+  useEffect(() => setAt(ROOT), [projectId])
 
   const hereIds = useMemo(() => (here ? here.path.map((step) => step.id) : []), [here])
   const hereKey = keyOf(hereIds)
@@ -197,35 +208,38 @@ export function SpacePicker({
   const holdsHere = useMemo(() => new Set(several ? [...branchesTo(hereIds), hereKey] : branchesTo(hereIds)), [hereIds, hereKey, several])
   /* Whether a row is what is open, and so no choice. With several children picked none is: the space they are in is one press up. */
   const isCurrent = (ids: readonly string[]): boolean => here !== null && !several && keyOf(ids) === hereKey
-  /* Each level's siblings in the chosen order — by match while filtering — and the tree kept. */
-  const ordered = useMemo(() => (filter.trim() ? matchedTree(folded.open, filter) : sortedTree(folded.open, sort, lives)), [folded, filter, sort, lives])
-  const rows = useMemo(() => treeRows(ordered, opened, filter, shut), [ordered, opened, filter, shut])
-  /* The time headings: under Recent only, and never while filtering. */
+  /* Every space's children in the chosen order. */
+  const ordered = useMemo(() => sortedTree(folded.open, sort, lives), [folded, sort, lives])
+  /* The space shown, or the deepest one above it still there when it went away (removed, finished). */
+  const level = useMemo(() => deepestOf(folded.open, at), [folded, at])
+  const levelKeyed = keyOf(level)
+  const filtering = filter.trim() !== ''
+  /* The shown space's children; while filtering, what the filter finds at every depth. */
+  const rows = useMemo(() => (filtering ? foundRows(folded.open, filter) : levelRows(ordered, level)), [filtering, folded, filter, ordered, level])
+  /* The time headings: under Recent only, and never while filtering. The same rule in every space. */
   const headed = useMemo(
-    () => (sort === 'recent' && !filter.trim() ? headings(rows, (ids) => bucketOf(lives.get(keyOf(ids))?.last, now)) : new Map<number, Bucket>()),
-    [rows, sort, filter, lives, now],
+    () => (sort === 'recent' && !filtering ? headings(rows.map((row) => bucketOf(lives.get(keyOf(row.ids))?.last, now))) : new Map<number, Bucket>()),
+    [rows, sort, filtering, lives, now],
   )
+  const crumbsHere = crumbsTo(project?.name ?? '', folded.open, level)
+  const levelName = crumbsHere[crumbsHere.length - 1]!.name
   const elsewhere = all ? null : worstElsewhere(lives, tree, hereIds)
 
-  /* Opening the list puts the focus on the current space. */
+  /* Opening the list puts the focus on the row that is or holds the current space. */
   useEffect(() => {
     if (!isOpen) return
-    /* The current space, or the closed branch above it that holds it. */
-    let at = -1
-    for (let depth = hereIds.length; depth > 0 && at < 0; depth -= 1) at = rows.findIndex((row) => keyOf(row.ids) === keyOf(hereIds.slice(0, depth)))
-    setFocus(at >= 0 ? at : 0)
+    setFocus(focusIn(rows, null, hereIds))
   }, [isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Open or close exactly one branch. While a filter is typed the branches it revealed are closed
-     through `shut`, so clearing the query returns to the person's own `opened`. */
-  const toggle = (key: string, open: boolean) => {
-    const filtering = filter.trim() !== ''
-    const from = filtering ? shut : opened
-    const next = new Set(from)
-    if (open !== filtering) next.add(key)
-    else next.delete(key)
-    if (filtering) setShut(next)
-    else setOpened(next)
+  /* Show another space: going into a row, or up to a step of the breadcrumb. Only the person's own press does it.
+     The keyboard stays in the list, on the space come up out of, or the one holding the current space. */
+  const show = (ids: readonly string[]) => {
+    const from = ids.length < level.length ? level.slice(0, ids.length + 1) : null
+    setAt(ids)
+    setFilter('')
+    setNaming(null)
+    setFocus(focusIn(levelRows(ordered, ids), from, hereIds))
+    treeRef.current?.focus()
   }
 
   const pick = (ids: string[], picked?: string[]) => {
@@ -264,13 +278,13 @@ export function SpacePicker({
       }
       return
     }
-    const move = treeKey(rows, focus, event.key)
+    const move = levelKey(rows, focus, event.key, !filtering && level.length > 0)
     if (move) {
       event.preventDefault()
       if ('pick' in move) return pick(move.pick)
+      if ('into' in move) return show(move.into)
+      if ('up' in move) return show(level.slice(0, -1))
       setFocus(move.focus)
-      if ('open' in move) toggle(move.open, true)
-      if ('close' in move) toggle(move.close, false)
       return
     }
     if (event.key.length === 1 && /\S/.test(event.key) && !event.metaKey && !event.ctrlKey) {
@@ -291,7 +305,6 @@ export function SpacePicker({
     if (!said) return
     const answer = await onEdit('parent' in naming ? { create: { parent: naming.parent, name: said } } : { rename: { path: naming.path, name: said } })
     if (answer.outcome === 'changed' || answer.outcome === 'unchanged') {
-      if ('parent' in naming && naming.parent.length) toggle(keyOf(naming.parent), true)
       unname()
       setName('')
       setTrouble('')
@@ -310,15 +323,13 @@ export function SpacePicker({
     } else setTrouble(answer.why)
   }
 
-  /* Which heading each row sits under: the last one opened among its siblings. */
+  /* Which heading each row sits under: the last one opened above it. */
   const headingIds = useMemo(() => {
     const out = new Map<number, string>()
-    const current = new Map<string, string>()
-    rows.forEach((row, index) => {
-      const parent = keyOf(row.ids.slice(0, -1))
-      if (headed.has(index)) current.set(parent, `space-heading-${index}`)
-      const id = current.get(parent)
-      if (id) out.set(index, id)
+    let current: string | undefined
+    rows.forEach((_, index) => {
+      if (headed.has(index)) current = `space-heading-${index}`
+      if (current) out.set(index, current)
     })
     return out
   }, [rows, headed])
@@ -436,8 +447,7 @@ export function SpacePicker({
       open={isOpen}
       onOpenChange={(next) => {
         setOpen(next)
-        setOpened(NONE)
-        setShut(NONE)
+        setAt(ROOT)
         if (!next) {
           setFilter('')
           setNaming(null)
@@ -496,7 +506,6 @@ export function SpacePicker({
           value={filter}
           onChange={(event) => {
             setFilter(event.target.value)
-            setShut(NONE)
             setFocus(0)
           }}
           onKeyDown={(event) => {
@@ -506,7 +515,7 @@ export function SpacePicker({
             }
             if (event.key === 'ArrowDown' || event.key === 'Enter') {
               event.preventDefault()
-              if (event.key === 'Enter' && rows[0]) return pick(rows.find((row) => row.match)?.ids ?? rows[0].ids)
+              if (event.key === 'Enter' && rows[0]) return pick(rows[0].ids)
               treeRef.current?.focus()
             }
           }}
@@ -515,7 +524,7 @@ export function SpacePicker({
           data-space-filter
           className="mb-1 h-7 text-xs"
         />
-        {tree.length > 1 ? (
+        {spacesUnder({ id: '', name: '', children: [...tree] }) > 1 ? (
           <div
             role="radiogroup"
             aria-label="order of spaces"
@@ -566,29 +575,59 @@ export function SpacePicker({
             All spaces
           </button>
         )}
+        {/* The way down from the root space — the project, by its name — to the space shown: every step but the last goes back up to it. */}
+        <nav aria-label="the spaces above this list" data-space-crumbs className="flex min-w-0 items-center gap-0.5 px-2 pt-0.5 text-xs">
+          {crumbsHere.map((crumb, index) => {
+            const last = index === crumbsHere.length - 1
+            return (
+              <span key={keyOf(crumb.ids)} className={`flex min-w-0 items-center gap-0.5 ${last ? 'shrink' : 'shrink-[8]'}`}>
+                {index > 0 ? <span className="text-muted-foreground shrink-0">›</span> : null}
+                {last ? (
+                  <>
+                    <span className="min-w-0 truncate font-medium" data-space-crumb={keyOf(crumb.ids)}>
+                      {crumb.name}
+                    </span>
+                    <KehikkoInUse name={kehikkoOf?.(keyOf(crumb.ids)) ?? null} space={crumb.name} />
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="text-muted-foreground hover:text-foreground min-w-0 truncate"
+                    aria-label={`back up to ${crumb.name}`}
+                    data-space-crumb={keyOf(crumb.ids)}
+                    onClick={() => show(crumb.ids)}
+                  >
+                    {crumb.name}
+                  </button>
+                )}
+              </span>
+            )
+          })}
+        </nav>
         <div
           ref={treeRef}
-          role="tree"
-          aria-label="spaces"
+          role="listbox"
+          aria-label={filtering ? 'spaces found' : `spaces in ${levelName}`}
           tabIndex={0}
           aria-activedescendant={rows[focus] ? `space-row-${keyOf(rows[focus]!.ids)}` : undefined}
           onKeyDown={onKey}
-          /* The block above takes its height out of the tree's, so the list is no taller for it; and in a low
-             window the tree leaves room for what stands under it, the other checkouts among it, so
+          data-space-list={filtering ? undefined : levelKeyed}
+          /* The block above takes its height out of the list's, so the list is no taller for it; and in a low
+             window the list leaves room for what stands under it, the other checkouts among it, so
              that nothing has to scroll when they come. */
           className={`${currentBlock ? 'max-h-[min(calc(50vh-3.5rem),max(4rem,calc(100vh-19rem)))]' : 'max-h-[min(50vh,max(4rem,calc(100vh-15.5rem)))]'} overflow-auto outline-none`}
         >
           {rows.length === 0 ? (
-            <p className="text-muted-foreground px-2 py-1 text-xs">{filter ? 'No space matches.' : 'No spaces yet.'}</p>
+            <p className="text-muted-foreground px-2 py-1 text-xs">{filtering ? 'No space matches.' : level.length ? `No spaces in ${levelName} yet.` : 'No spaces yet.'}</p>
           ) : (
             rows.map((row, index) => {
               const key = keyOf(row.ids)
               const bucket = headed.get(index)
               const headingId = headingOf(index)
               const life = lives.get(key)
-              /* An open branch shows its own; a closed one the worst of its whole subtree. */
-              const holdsCurrent = !row.open && holdsHere.has(key)
-              const dot = row.open ? (life?.mark ?? null) : (life?.markBelow ?? null)
+              /* A row stands for its whole subtree: its dot is the worst inside it too. */
+              const holdsCurrent = holdsHere.has(key)
+              const dot = life?.markBelow ?? null
               const said = lifeWords(life, now)
               const node = nodeAt(tree, row.ids)
               const current = isCurrent(row.ids)
@@ -596,6 +635,7 @@ export function SpacePicker({
               const sibling = siblingsOf(row.ids)
               const renaming = naming?.at === 'list' && 'path' in naming && keyOf(naming.path) === key
               const armed = arming?.key === key && arming.at === 'list'
+              const where = row.above.join(' › ')
               return (
                 <div key={key}>
                   {bucket ? (
@@ -604,7 +644,6 @@ export function SpacePicker({
                       aria-hidden
                       data-space-heading={bucket}
                       className="text-muted-foreground px-2 pt-1.5 pb-0.5 text-[10px] font-medium tracking-wide uppercase"
-                      style={{ paddingLeft: `${row.depth * 12 + 8}px` }}
                     >
                       {BUCKET_WORDS[bucket]}
                     </div>
@@ -612,36 +651,18 @@ export function SpacePicker({
                   <div
                     id={`space-row-${key}`}
                     aria-describedby={describedBy(headingId, checkoutRows, row.ids)}
-                    role="treeitem"
-                    aria-level={row.depth + 1}
-                    aria-expanded={row.children ? row.open : undefined}
+                    role="option"
                     aria-selected={current || (sibling && pickedHere.includes(row.ids[row.ids.length - 1]!))}
                     aria-current={current ? 'location' : undefined}
                     data-row={index}
                     data-space-row={key}
                     data-focused={index === focus || undefined}
-                    className={`group flex items-center gap-1 rounded-sm py-0.5 pr-1 text-xs ${index !== focus ? '' : current ? 'ring-ring/60 ring-1 ring-inset' : 'bg-accent'} ${current || key === hereKey ? 'font-medium' : ''} ${row.match ? '' : 'text-muted-foreground'}`}
-                    style={{ paddingLeft: `${row.depth * 12 + 2}px` }}
+                    className={`group flex items-center gap-1 rounded-sm py-0.5 pr-1 pl-2 text-xs ${index !== focus ? '' : current ? 'ring-ring/60 ring-1 ring-inset' : 'bg-accent'} ${current || key === hereKey ? 'font-medium' : ''}`}
                     /* The current one is not a choice, so the pointer does not light it up. */
                     onMouseEnter={() => {
                       if (!current) setFocus(index)
                     }}
                   >
-                    {row.children ? (
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        aria-label={`${row.open ? 'close' : 'open'} ${row.name}${holdsCurrent ? ' (contains the current space)' : ''}`}
-                        className="text-muted-foreground hover:text-foreground relative"
-                        onClick={() => toggle(key, !row.open)}
-                        data-space-chevron
-                      >
-                        {row.open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-                        {holdsCurrent ? <span aria-hidden data-space-holds-current className="bg-primary absolute -top-px -right-px size-1.5 rounded-full" /> : null}
-                      </button>
-                    ) : (
-                      <span className="inline-block size-3" />
-                    )}
                     {sibling ? (
                       <Checkbox
                         checked={pickedHere.includes(row.ids[row.ids.length - 1]!)}
@@ -672,13 +693,14 @@ export function SpacePicker({
                         {row.name}
                       </button>
                     )}
-                    <RowCheckouts rows={checkoutRows} ids={row.ids} open={row.open} />
-                    {dot ? <ActivityDot state={dot} what={dot === life?.mark ? row.name : `inside ${row.name}`} /> : null}
-                    {under ? (
-                      <span className="text-muted-foreground shrink-0 tabular-nums" title={`${under} space${under === 1 ? '' : 's'} under it`}>
-                        {under}
+                    {where && !renaming ? (
+                      <span className="text-muted-foreground max-w-[45%] min-w-0 shrink truncate text-[11px] font-normal" data-space-where title={`in ${where}`}>
+                        in {where}
                       </span>
                     ) : null}
+                    {renaming ? null : <KehikkoInUse name={kehikkoOf?.(key) ?? null} space={row.name} />}
+                    <RowCheckouts rows={checkoutRows} ids={row.ids} open={false} />
+                    {dot ? <ActivityDot state={dot} what={dot === life?.mark ? row.name : `inside ${row.name}`} /> : null}
                     <RowMap onMap={onMap} hidden={renaming} ids={row.ids} name={row.name} close={closeList} />
                     {onEdit && !renaming ? (
                       <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex group-data-[focused]:flex">
@@ -719,10 +741,26 @@ export function SpacePicker({
                         </button>
                       </span>
                     ) : null}
+                    {under ? (
+                      /* Into the space: its children, the same way. Its count says how many spaces are under it. */
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label={`go into ${row.name}, ${under} space${under === 1 ? '' : 's'} under it${holdsCurrent ? ' (contains the current space)' : ''}`}
+                        title={`${under} space${under === 1 ? '' : 's'} under it`}
+                        className="text-muted-foreground hover:text-foreground relative flex shrink-0 items-center tabular-nums"
+                        onClick={() => show(row.ids)}
+                        data-space-into
+                      >
+                        {under}
+                        <ChevronRight aria-hidden className="size-3" />
+                        {holdsCurrent ? <span aria-hidden data-space-holds-current className="bg-primary absolute -top-px -right-px size-1.5 rounded-full" /> : null}
+                      </button>
+                    ) : null}
                   </div>
                   {armed ? <p className="text-muted-foreground px-6 pb-1 text-[11px]">{arming.why}</p> : null}
                   {naming?.at === 'list' && 'parent' in naming && keyOf(naming.parent) === key ? (
-                    <div className="py-0.5" style={{ paddingLeft: `${(row.depth + 1) * 12 + 16}px` }}>
+                    <div className="py-0.5 pl-6">
                       <Input
                         autoFocus
                         value={name}
@@ -746,7 +784,7 @@ export function SpacePicker({
         </div>
         {noOthers && !filter ? <NoOthers>No other spaces.</NoOthers> : null}
         {onEdit ? (
-          naming && 'parent' in naming && naming.parent.length === 0 ? (
+          naming?.at === 'list' && 'parent' in naming && keyOf(naming.parent) === levelKeyed ? (
             <Input
               autoFocus
               value={name}
@@ -756,7 +794,7 @@ export function SpacePicker({
                 if (event.key === 'Enter') void submit()
                 if (event.key === 'Escape') unname()
               }}
-              placeholder="The new space’s name"
+              placeholder={`A space in ${levelName}`}
               aria-label="the new space's name"
               data-tour="space-form"
               className="mt-1 h-7 text-xs"
@@ -766,7 +804,7 @@ export function SpacePicker({
               type="button"
               className="hover:bg-accent text-muted-foreground mt-1 flex w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs"
               onClick={() => {
-                setNaming({ parent: [], at: 'list' })
+                setNaming({ parent: [...level], at: 'list' })
                 setName('')
               }}
               data-tour="new-space"
@@ -785,6 +823,23 @@ export function SpacePicker({
         ) : null}
       </PopoverContent>
     </Popover>
+  )
+}
+
+/**
+ * The kehikko in use in a space, beside it: muted text, never a link, and nothing when the space has none. The space's
+ * name wins the room: this takes at most a fifth of it, truncates first, and is left out in a narrow window.
+ */
+function KehikkoInUse({ name, space }: { name: string | null; space: string }) {
+  if (!name) return null
+  return (
+    <bdi
+      data-space-kehikko
+      className="text-muted-foreground max-w-[20%] min-w-0 shrink-[10] truncate text-[11px] font-normal max-[480px]:hidden"
+      title={`The kehikko in use in ${space}: ${name}`}
+    >
+      {name}
+    </bdi>
   )
 }
 

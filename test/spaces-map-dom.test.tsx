@@ -400,7 +400,7 @@ if (!inChild) {
       host.remove()
     })
 
-    test('the picker stays open while a branch is folded and unfolded; without the map, no icon and no foot', async () => {
+    test('the picker stays open while a space is gone into and back up from; without the map, no icon and no foot', async () => {
       const host = document.createElement('div')
       document.body.appendChild(host)
       const root = createRoot(host)
@@ -411,11 +411,10 @@ if (!inChild) {
           </TooltipProvider>,
         ),
       )
-      const chevron = () => $('[data-space-row="auth"] [data-space-chevron]')!
-      click(chevron())
+      click($('[data-space-row="auth"] [data-space-into]')!)
       expect(count('[data-space-picker]')).toBeGreaterThan(0)
       expect(count('[data-space-map="auth/login"]')).toBeGreaterThan(0)
-      click(chevron())
+      click($('[data-space-crumbs] button[data-space-crumb=""]')!)
       expect(count('[data-space-picker]')).toBeGreaterThan(0)
       expect(count('[data-space-map="auth/login"]')).toBe(0)
       act(() => root.unmount())

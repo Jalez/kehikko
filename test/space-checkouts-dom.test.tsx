@@ -104,7 +104,7 @@ if (!inChild) {
     }
     const row = (key: string) => document.querySelector(`[data-space-row="${key}"]`)!
     const line = (key: string) => row(key)?.querySelector('[data-space-checkouts]')?.textContent ?? null
-    const rowKeys = () => [...document.querySelectorAll('[role="treeitem"]')].map((one) => one.getAttribute('data-space-row'))
+    const rowKeys = () => [...document.querySelectorAll('[role="option"][data-space-row]')].map((one) => one.getAttribute('data-space-row'))
     const loose = () => document.querySelector('[data-loose-checkouts]')
     const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 
@@ -117,21 +117,21 @@ if (!inChild) {
       await view.reads[0]!.answer(ALL)
       expect(['auth', 'billing', 'search'].map(row)).toEqual(before)
       /* Nothing came between two rows or above the list: each line is inside its row, the rest is the last thing. */
-      expect([...document.querySelectorAll('[data-space-checkouts]')].every((one) => one.closest('[role="treeitem"]'))).toBe(true)
+      expect([...document.querySelectorAll('[data-space-checkouts]')].every((one) => one.closest('[role="option"][data-space-row]'))).toBe(true)
       expect(document.querySelector('[data-space-picker]')!.lastElementChild).toBe(loose())
       view.done()
     })
 
-    test('a row says its own checkout; a closed branch what is inside', async () => {
+    test('a row says its own checkout, or what is inside it; gone into, each child its own', async () => {
       const view = draw()
       await view.reads[0]!.answer(ALL)
       expect(line('auth')).toBe(`${LONG} · gh#1 open`)
       expect(line('billing')).toBeNull()
       expect(line('search')).toBe('1 checkout inside')
-      click(row('search').querySelector('[data-space-chevron]')!)
-      expect(line('search')).toBeNull()
+      click(row('search').querySelector('[data-space-into]')!)
       expect(line('search/index')).toBe('index · gh#4 open')
-      click(row('auth').querySelector('[data-space-chevron]')!)
+      click(document.querySelector('[data-space-crumbs] button[data-space-crumb=""]')!)
+      click(row('auth').querySelector('[data-space-into]')!)
       expect(line('auth/login')).toBe('l1 · gh#2 open · 1 agent')
       expect(document.querySelector('[data-current-checkouts]')!.textContent).toBe(`${LONG} · gh#1 open`)
       view.done()
@@ -140,15 +140,15 @@ if (!inChild) {
     test('a screen reader hears the line in the row’s name and the whole of its own checkout in its description', async () => {
       const view = draw()
       await view.reads[0]!.answer(ALL)
-      click(row('auth').querySelector('[data-space-chevron]')!)
+      /* A row with none is described by what it was. */
+      expect(row('billing').getAttribute('aria-describedby') ?? '').not.toContain('checkouts')
+      click(row('auth').querySelector('[data-space-into]')!)
       const login = row('auth/login')
       const ids = login.getAttribute('aria-describedby')!.split(' ')
       const said = ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
       expect(said).toContain('l1 · l1 · gh#2 open · 1 agent in it')
       expect(said).not.toContain('l2')
       expect(login.querySelector('[data-space-checkouts]')!.getAttribute('title')).toBe('l1 · l1 · gh#2 open · 1 agent in it')
-      /* A row with none is described by what it was. */
-      expect(row('billing').getAttribute('aria-describedby') ?? '').not.toContain('checkouts')
       view.done()
     })
 
