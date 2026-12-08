@@ -383,8 +383,17 @@ export class AgentMessages {
    * `messages.tell`): kept once, as it came, stamped with no session and the
    * place as where it is from. Each session there is handed its own copy when
    * it reads (`handTells`), at most one from this module a minute.
+   *
+   * `session` addresses it to ONE session instead (the host's spaces' notes): the same record, the same minute's
+   * fold and the same bounds, so several notes to one conversation in a minute go as one.
    */
-  tell(project: number, from: { module: string; name: string }, place: MessagePlace, body: string, extras: { kind?: 'note' | 'report'; thread?: string } = {}): { ok: true; id: number } | { ok: false; why: string } {
+  tell(
+    project: number,
+    from: { module: string; name: string },
+    place: MessagePlace,
+    body: string,
+    extras: { kind?: 'note' | 'report'; thread?: string; session?: { module: string; session: string } } = {},
+  ): { ok: true; id: number } | { ok: false; why: string } {
     const now = this.clock()
     const recent = this.db
       .query<{ n: number }, [number, string, number]>('select count(*) as n from agent_messages where project = ? and from_module = ? and tell = 1 and copy_of is null and at > ?')
@@ -392,7 +401,7 @@ export class AgentMessages {
     if (recent >= LIMITS.MESSAGES_PER_HOUR) return { ok: false, why: MESSAGES_SAY.tellRate() }
     const text = keptBody(body)
     if (!text) return { ok: false, why: MESSAGES_SAY.empty }
-    const target = messageToSchema.parse({ place })
+    const target = messageToSchema.parse(extras.session ? { session: extras.session } : { place })
     const id = this.insert(project, now, {
       module: from.module,
       name: from.name.slice(0, 80),
@@ -421,8 +430,9 @@ export class AgentMessages {
    * then it waits, and is handed at the minute's end, merged.
    */
   private handTells(project: number, reader: Reader): void {
-    /* Another agent module on this kehikko is its primary: the news goes to that one's sessions. */
-    if (!this.takesNews(project, reader)) return
+    /* Another agent module on this kehikko is its primary: the news to a place goes to that one's sessions. News
+       addressed to this one session (`tell` with `session`) is its own whoever is primary. */
+    const takes = this.takesNews(project, reader)
     const fresh = this.clock() - LIMITS.MESSAGES_UNREAD_MS
     const rows = this.db
       .query<Row, [number, number]>('select * from agent_messages where project = ? and tell = 1 and copy_of is null and at >= ? order by id')
@@ -431,6 +441,7 @@ export class AgentMessages {
     for (const row of rows) {
       const message = toMessage(row)
       if (!message || !isFor(message.to, reader)) continue
+      if (!takes && !message.to.session) continue
       const list = byModule.get(row.from_module) ?? []
       list.push(row)
       byModule.set(row.from_module, list)
@@ -444,6 +455,14 @@ export class AgentMessages {
       const newest = due.at(-1)
       if (!newest) continue
       if (mark && now - mark.last_at < TELL_EVERY_MS) continue
+      /* The same news is handed once: what repeats within the batch is said once, and a batch that only repeats what
+         this reader was handed last is taken as handed, with no copy (#544: one note per edit of a batch). */
+      const bodies = [...new Set(due.map((row) => row.body))]
+      const last = mark ? this.db.query<{ body: string }, [number]>('select body from agent_messages where id = ?').get(mark.last_id)?.body : undefined
+      if (last !== undefined && bodies.length === 1 && bodies[0] === last) {
+        this.db.query('update agent_message_tells set last_id = ? where project = ? and from_module = ? and module = ? and session = ?').run(newest.id, project, module, reader.module, reader.session)
+        continue
+      }
       const threads = new Set(due.map((row) => row.thread))
       this.insert(project, now, {
         module,
@@ -452,7 +471,7 @@ export class AgentMessages {
         place: newest.from_place,
         to: newest.to_json,
         thread: threads.size === 1 ? newest.thread : null,
-        body: tellDigest(due.map((row) => row.body)),
+        body: tellDigest(bodies),
         kind: due.some((row) => row.kind === 'report') ? 'report' : 'note',
         choices: '[]',
         replyTo: null,
