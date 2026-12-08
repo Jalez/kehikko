@@ -69,6 +69,8 @@ export interface SpacePickerProps {
   onEdit: ((edit: SpaceEditAsked) => Promise<SpaceEditAnswer>) | null
   /** Whether the list starts open (a test, or a tour step that shows it). */
   defaultOpen?: boolean
+  /** The host's sentence when the project's tree of spaces could not be read: said in place of the list. */
+  unread?: string | null
   /** The open project's Inbox record, for the dots and for when each space last saw activity. */
   activity?: readonly SpaceActivity[]
   /** Reads the project's git checkouts by space. Absent: nothing is said of them. */
@@ -191,6 +193,12 @@ export function openingAt(here: Space | null, all: boolean): readonly string[] {
 }
 const NO_HEADINGS: ReadonlyMap<number, Bucket> = new Map()
 
+/** What an empty list says: the host's sentence when the tree could not be read, else that nothing matches or is there yet. */
+function NoRows({ unread, filtering, levelName }: { unread: string | null; filtering: boolean; levelName: string }) {
+  if (unread) return <p className="text-muted-foreground py-1 pl-7 text-xs" role="alert">{unread}</p>
+  return <p className="text-muted-foreground py-1 pl-7 text-xs">{filtering ? 'No space matches.' : `No spaces in ${levelName} yet.`}</p>
+}
+
 export function SpacePicker({
   tree,
   here,
@@ -200,6 +208,7 @@ export function SpacePicker({
   onPickAll,
   onEdit,
   defaultOpen = false,
+  unread = null,
   activity = NO_ACTIVITY,
   readCheckouts = null,
   checkoutsEvery = CHECKOUTS_MS,
@@ -633,7 +642,7 @@ export function SpacePicker({
         >
           {rows.map(drawRow)}
           {rows.length === first ? (
-            <p className="text-muted-foreground py-1 pl-7 text-xs">{filtering ? 'No space matches.' : `No spaces in ${levelName} yet.`}</p>
+            <NoRows unread={unread} filtering={filtering} levelName={levelName} />
           ) : null}
         </div>
         {noOthers && !filter ? <NoOthers>No other spaces.</NoOthers> : null}
