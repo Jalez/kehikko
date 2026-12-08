@@ -187,12 +187,13 @@ export function useCalmSwitch({
   }, [phase, timing, move, stateRef])
 
   /* The hard ceiling, on a timer of its own: whatever the frames and the
-     layout readings did, the switch is over by `deadline`, the canvas takes
-     input, and whatever waited for it runs. */
+     layout readings did, the pages arrive by `deadline` and the canvas takes
+     input; and once arriving, it is shown when their fade is over and whatever
+     waited for it runs. A new phase is a new timer. */
   const pressed = state.pressed
   useEffect(() => {
     if (phase === 'shown') return
-    const timer = setTimeout(() => move(finish(stateRef.current, now())), Math.max(0, deadline(stateRef.current, timing) - now()) + 40)
+    const timer = setTimeout(() => move(finish(stateRef.current, now(), timing)), Math.max(0, deadline(stateRef.current, timing) - now()) + 40)
     return () => clearTimeout(timer)
   }, [phase, pressed, timing, move, stateRef])
 

@@ -235,14 +235,15 @@ export function interactive(phase: Phase): boolean {
 }
 
 /**
- * The latest a switch may still be under way, from its newest press: the cap
- * and both fades. `useCalmSwitch` holds a timer to it of its own, apart from
- * the frames and from `step`, and shows the kehikko when it fires — so a
+ * When the timer `useCalmSwitch` holds of its own, apart from the frames and
+ * from `step`, moves the switch on (`finish`): from the newest press, the cap
+ * and both fades; once the pages are arriving, the end of their fade. So a
  * driver that stopped (an effect that threw, a frame never painted) cannot
- * leave the canvas inert either.
+ * leave the canvas inert, and a slow one cannot skip the fade in.
  */
 export function deadline(state: Switch, timing: Timing = TIMING): number {
-  return state.pressed + timing.capMs + timing.arriveMs
+  const ceiling = state.pressed + timing.capMs + timing.arriveMs
+  return state.phase === 'arriving' ? Math.max(ceiling, state.since + timing.arriveMs) : ceiling
 }
 
 /**
@@ -257,9 +258,17 @@ export function preparingMs(state: Pick<Switch, 'outgoing'>, timing: Timing = TI
   return timing.capMs - (state.outgoing ? timing.leaveMs : 0)
 }
 
-/** The switch ended where it stands: shown, and taking input. */
-export function finish(state: Switch, now: number): Switch {
-  return state.phase === 'shown' ? state : { ...state, phase: 'shown', since: now }
+/**
+ * The timer's move, past `deadline`: a switch not yet arriving ARRIVES — the pages are released to their new
+ * places and fade in from nothing, and the canvas takes input — and one arriving is shown. Never from preparing or
+ * leaving straight to shown: that put the pages in their new places at full opacity, in sight, wherever frames come
+ * slower than the fades (a busy machine; bee's WebKit, painting every 100–160 ms, where the drives saw it). The same
+ * on every machine.
+ */
+export function finish(state: Switch, now: number, timing: Timing = TIMING): Switch {
+  if (state.phase === 'shown') return state
+  if (state.phase !== 'arriving' && timing.arriveMs > 0) return { ...state, phase: 'arriving', since: now }
+  return { ...state, phase: 'shown', since: now }
 }
 
 /**
