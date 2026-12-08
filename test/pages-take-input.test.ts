@@ -1,6 +1,7 @@
 import { expect } from 'bun:test'
 import { join } from 'node:path'
 
+import { TIMING } from '../src/host/switching.ts'
 import { browserTest } from './browser-gate.ts'
 
 /*
@@ -23,7 +24,8 @@ browserTest('every module page takes the pointer, the keyboard and the wheel, in
   const root = join(import.meta.dir, '..')
   const run = Bun.spawnSync([process.env.NODE ?? 'node', join(root, 'dev/pages-take-input.drive.mjs')], {
     cwd: root,
-    env: { ...process.env, BUN: process.execPath },
+    /* The switch's cap the drive holds the hand-over to: `capMs` itself, spelled once (`src/host/switching.ts`). */
+    env: { ...process.env, BUN: process.execPath, SWITCH_CAP_MS: String(TIMING.capMs) },
     stdout: 'pipe',
     stderr: 'pipe',
     timeout: 240_000,

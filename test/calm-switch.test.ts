@@ -132,27 +132,73 @@ describe('the switch, phase by phase', () => {
     expect(step(state, 250 + wait, null).phase).toBe('leaving')
   })
 
-  test('the hard deadline: past it the switch is finished, whatever phase it was left in', () => {
+  test('the hard deadline: past it the pages arrive, fading in at their new places, and then it is shown', () => {
     const state = ask(shown(0), 100, true)
-    expect(deadline(state)).toBe(100 + TIMING.capMs + TIMING.arriveMs)
-    /* Everything is over by then: preparing, the fade out and the fade in. */
-    expect(preparingMs(state) + TIMING.leaveMs + TIMING.arriveMs).toBeLessThanOrEqual(deadline(state) - 100)
-    for (const phase of ['preparing', 'leaving', 'arriving'] as const) {
-      const done = finish({ ...state, phase }, 900)
+    /* The pages are released by the cap after the press, whatever the frames did (`preparingMs`'s promise). */
+    expect(deadline(state)).toBe(100 + TIMING.capMs)
+    /* Preparing and the fade out are over by then on a machine that paints. */
+    expect(preparingMs(state) + TIMING.leaveMs).toBeLessThanOrEqual(deadline(state) - 100)
+    for (const phase of ['preparing', 'leaving'] as const) {
+      /* Never straight to shown: that drew the pages moved, at full opacity. */
+      const arriving = finish({ ...state, phase }, 450)
+      expect(arriving).toMatchObject({ phase: 'arriving', since: 450 })
+      expect(interactive(arriving.phase)).toBe(true)
+      expect(pagesHeld(arriving.phase)).toBe(false)
+      expect(looks(arriving).pages).toMatchObject({ opacity: 1, fromNothing: true })
+      /* And then the end of their fade, not the press, says when it is shown. */
+      expect(deadline(arriving)).toBe(450 + TIMING.arriveMs)
+      /* Arriving early, the fade in still ends no sooner than the cap and its own time. */
+      expect(deadline({ ...arriving, since: 200 })).toBe(100 + TIMING.capMs + TIMING.arriveMs)
+      const done = finish(arriving, 450 + TIMING.arriveMs)
       expect(done.phase).toBe('shown')
-      expect(interactive(done.phase)).toBe(true)
-      expect(pagesHeld(done.phase)).toBe(false)
       expect(looks(done).incoming.opacity).toBe(1)
       expect(looks(done).pages.opacity).toBe(1)
     }
+    /* With no fade in to give (no time for one), there is nothing to arrive through. */
+    expect(finish({ ...state, phase: 'leaving' }, 450, { ...TIMING, arriveMs: 0 }).phase).toBe('shown')
     const already = shown(5)
     expect(finish(already, 900)).toBe(already)
   })
 
+  test('frames slower than the fades: the timer moves it on, and the pages still arrive, never drawn moved in full sight', () => {
+    /* The hook's two drivers, on one clock: a painted frame every 160 ms (bee's WebKit during a switch, where a busy
+       page also runs each phase's effect only after its frame), each a `step`; and the timer of its own, set again
+       at every new phase, to `deadline`, each a `finish`. */
+    const FRAME_MS = 160
+    let state = ask(shown(0), 0, true)
+    let timerAt = deadline(state)
+    let releasedAt = 0
+    const phases: string[] = [state.phase]
+    for (let now = 1; now <= 2_000 && state.phase !== 'shown'; now += 1) {
+      const was = state.phase
+      if (now === timerAt) state = finish(state, now)
+      else if (now % FRAME_MS === 0) state = step(state, now, 'one layout')
+      if (state.phase !== was) {
+        phases.push(state.phase)
+        timerAt = Math.max(now + 1, deadline(state))
+        if (state.phase === 'arriving') releasedAt = now
+      }
+    }
+    /* And the pages are released (and told what the kehikko is about) by the cap, as on a machine that paints. */
+    expect(releasedAt).toBeLessThanOrEqual(TIMING.capMs)
+    /* Before: preparing, leaving, shown — the pages put at their new places at full opacity. Now they always arrive,
+       fading in from nothing, before it is shown (at the cap, from preparing if the frames never got it to leaving). */
+    expect(phases.at(-2)).toBe('arriving')
+    expect(phases.at(-1)).toBe('shown')
+  })
+
   test('the hook holds a timer of its own to the deadline, and the canvas wrapper never takes the pointer', () => {
     const hook = readFileSync(new URL('../src/canvas/useCalmSwitch.ts', import.meta.url), 'utf8')
-    expect(hook).toMatch(/setTimeout\(\(\) => move\(finish\(stateRef\.current, now\(\)\)\), Math\.max\(0, deadline\(/)
+    expect(hook).toMatch(/return deadlineTimer\(stateRef, drawn, timing, move\)/)
+    expect(hook).toMatch(/const next = finish\(at, now\(\), timing\)\s*move\(next\)/)
+    expect(hook).toMatch(/timer = setTimeout\(fire, Math\.max\(0, deadline\(at, timing\) - now\(\)\)\)/)
+    /* An arriving not yet drawn is given a moment to be, once; then the timer finishes it whatever was drawn. */
+    expect(hook).toMatch(/at\.phase === 'arriving' && drawn\.current !== 'arriving' && !waited/)
+    /* A frame or a timer armed for a phase the switch has left, before that move was drawn, does nothing: no phase is skipped undrawn. */
+    expect(hook).toMatch(/const tick = \(\) => \{[^}]*if \(stateRef\.current\.phase !== phase\) return/)
     const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+    /* Released pages go where the containers are now, measured before the paint, not a frame later. */
+    expect(app).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(calm\.phase === 'arriving'\) measure\(\)\s*\}, \[calm\.phase, measure\]\)/)
     const wrapper = /<div\s+ref=\{calm\.incomingRef\}[^>]*>/.exec(app)?.[0] ?? ''
     expect(wrapper).toContain('inert={!calm.interactive}')
     expect(wrapper).toMatch(/className="[^"]*\bpointer-events-none\b/)
