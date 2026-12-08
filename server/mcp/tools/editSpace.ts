@@ -5,7 +5,8 @@ import { readSubject, setSubject, spaceOfSubject, type Canvas } from '../../proj
 import { createEpic, editParts } from '../../projects/holdings.ts'
 import { keep } from '../../projects/kehikot.ts'
 import { projectById } from '../../projects/projects.ts'
-import { editSpaces, spaceEditIn } from '../../projects/spaces.ts'
+import { editSpaces, spaceEditIn, spaceTree } from '../../projects/spaces.ts'
+import { sessionIdOf } from '../../messages/agentMessages.ts'
 import { giveSpaceKehikko, kehikkoChoiceIn, kehikkoPlanOf, type KehikkoPlan } from '../../projects/newSpaceKehikko.ts'
 import { MAX_TEXT, textIn } from '../bounds.ts'
 import type { Door } from '../door.ts'
@@ -28,10 +29,14 @@ export const editSpace = kehikkoTool({
       + '"errors"], which read_canvas prints (epic and part are the older names of a top-level space and its '
       + 'direct sub-spaces, with the same ids). create: { parent: [] for a top-level space or the path of the space to '
       + 'make it in, name, after?, kehikko? }. rename: { path, name }. move: { path, after?, parent? } — after: the id it '
-      + 'goes right after among its siblings, null for first; parent moves a space deeper than the second level '
-      + 'under another such space. remove: { path, confirm } — without confirm: true the answer only says what '
-      + 'would go; ask the person first. It never changes which space somebody is looking at. Pass project to edit '
-      + 'the spaces of any project this host knows, with no page open; never write .kehikot/host/spaces.json or '
+      + 'goes right after among its siblings, null for first; parent puts it under another space at any depth, [] for '
+      + 'the top level — a top-level space can go under another space and a deep one to the top, and everything filed '
+      + 'under it (refs, steps, documents, what modules keep for it, its kehikko) goes with it. A move is refused into itself or a '
+      + 'space under it, beside a sibling with the same id, or deeper than the tree allows. remove: { path, confirm } — '
+      + 'without confirm: true the answer only says what would go; ask the person first. It never changes which space '
+      + 'somebody is looking at. The live conversations of the spaces an edit changes (moved, renamed, their sub-spaces '
+      + 'changed) are told in one line each when you call reorganization_complete, or when your turn ends. Pass project '
+      + 'to edit the spaces of any project this host knows, with no page open; never write .kehikot/host/spaces.json or '
       + '.kehikot/host/epics/*.json by hand.',
     inputSchema: {
       type: 'object',
@@ -69,6 +74,51 @@ export const editSpace = kehikkoTool({
   },
   run: ({ door, canvas }, args) => editSpaceAt(canvas, args, door),
 })
+
+export const reorganizationComplete = kehikkoTool({
+  name: 'reorganization_complete',
+  schema: {
+    description:
+      'Say that a reorganization of the tree of spaces you made with edit_space is complete. The live conversations of '
+      + 'every space your edits changed — moved, renamed, a space above it moved or renamed, its sub-spaces changed, or '
+      + 'removed — are then told, ONE line each, what changed for their space and that my_place gives its parent, '
+      + 'siblings, sub-spaces and links. A reorder among siblings tells nobody, and you are not told your own edits. '
+      + 'summary: one optional line saying why, quoted in each note. Until you call this, your edits are held; if you '
+      + 'forget, they are told when your turn ends. The answer says who was told. Pass project when the edits were in '
+      + 'another project.',
+    annotations: { title: 'A reorganization of spaces is complete', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...KEHIKKO_PROPERTY,
+        summary: { type: 'string', description: 'Optional: one line on why the spaces were reorganized, at most 200 characters.' },
+      },
+      required: [],
+    },
+  },
+  run: ({ door, canvas }, args) => reorganizationCompleteAt(canvas, args, door),
+})
+
+/** The conversation an edit of the tree is the doing of (`module\nsession`), or null when Kehikot keeps no session of it: told at once. */
+export function organizerOf(door: Pick<Door, 'here'>): string | null {
+  const here = door.here
+  if (!here || here.via !== 'token' || !here.module || !here.token) return null
+  return `${here.module}\n${sessionIdOf(here.conversation, here.token)}`
+}
+
+function reorganizationCompleteAt(canvas: Canvas, args: Record<string, unknown>, door: Door): { text: string; failed: boolean } {
+  const project = canvas.project === null ? null : projectById(door.db, canvas.project)
+  if (!project) return { text: `kehikko ${canvas.id} (${canvas.name}) is in no project. Pass project (a project’s folder, name or id): the one whose spaces you reorganized.`, failed: true }
+  const summary = args.summary === undefined || args.summary === null ? null : textIn(args.summary)
+  if (summary === null && args.summary !== undefined && args.summary !== null) return { text: 'summary, when given, is one line of text.', failed: true }
+  const organizer = organizerOf(door)
+  if (!door.reorganizations || !organizer) {
+    return { text: 'Nothing was held to tell: this conversation is not one Kehikot keeps a session of, so the spaces its edits changed were told at once.', failed: false }
+  }
+  const { told } = door.reorganizations.complete(project.id, organizer, summary ?? null)
+  if (!told.length) return { text: `Done. Nobody was told: no live conversation is in a space your edits in ${project.name} changed (or nothing was held).`, failed: false }
+  return { text: `Done. Told ${told.length} conversation${told.length === 1 ? '' : 's'}: ${told.map((one) => `${one.module} ${one.session} (${one.space})`).join('; ')}.`, failed: false }
+}
 
 export const createEpicTool = kehikkoTool({
   name: 'create_epic',
@@ -192,7 +242,10 @@ function editSpaceAt(canvas: Canvas, args: Record<string, unknown>, door: Door):
   /* The new space's one kehikko, chosen by its creator and checked before anything is made (`newSpaceKehikko.ts`). */
   const plan = 'create' in edit ? planIn(door, project.id, (args.create as Record<string, unknown>).kehikko) : null
   if (plan && !plan.ok) return { text: `nothing was changed — ${plan.why}`, failed: true }
+  const before = spaceTree(project.path)
   const done = editSpaces(project.path, edit)
+  /* The spaces it changed are told when this conversation says the reorganization is complete, or its turn ends (`reorganize.ts`). */
+  if (done.outcome === 'changed') door.reorganizations?.edited(project, organizerOf(door), edit, before)
   if (done.outcome === 'confirm') return { text: done.why, failed: false }
   if (done.outcome !== 'changed') return { text: done.outcome === 'unchanged' ? 'Already so; nothing was changed.' : `nothing was changed — ${done.why}`, failed: done.outcome !== 'unchanged' }
   const said = done.path ? spaceAt(done.tree, done.path) : null

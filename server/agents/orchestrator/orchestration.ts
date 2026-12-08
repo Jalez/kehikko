@@ -198,10 +198,13 @@ export class Orchestration {
   liveIn(project: number, space: readonly string[]): { module: string; session: string }[] {
     const key = nodeKey([...space])
     const seen = new Set<string>()
+    /* Each place read where its space is now, after any move (`relocate`). */
+    const root = this.deps.projectById(project)?.path
+    const tree = root ? this.deps.tree(root) : undefined
     return [...this.deps.entries(project)]
       .filter((entry) => {
         if (!isLive(entry) || !entry.session) return false
-        const spaces = spacesOfPlace(entry.place)
+        const spaces = spacesOfPlace(entry.place, tree)
         return space.length === 0 ? spaces.length === 0 : spaces.some((ids) => nodeKey(ids) === key)
       })
       .sort((a, b) => b.opened - a.opened)
@@ -257,6 +260,10 @@ export class Orchestration {
           `Its parent space: ${parentName}. Its conversation is ${live.name} ${live.session} (module ${live.module}): report to it with send_message when you are done or blocked, and ask it about the work. It works out with the person what only they decide.`,
         )
       else lines.push(`Its parent space: ${parentName}. It has no live conversation now: work with the person directly.`)
+      /* Its siblings, so a space moved in a reorganization knows its neighbours (`reorganize.ts`). */
+      const level = parentIds.length ? (familyOf(tree, parentIds)?.children ?? []) : rootFamily(tree).children
+      const siblings = level.filter((one) => one.id !== space.at(-1))
+      lines.push(siblings.length ? `Its sibling spaces: ${siblings.map((one) => `${one.name || one.id} (${[...parentIds, one.id].join('/')})`).join(', ')}.` : 'It has no sibling spaces.')
     }
     if (!isParentSpace(tree, space)) {
       lines.push('It has no sub-spaces.')

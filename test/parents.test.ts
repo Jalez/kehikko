@@ -560,17 +560,19 @@ describe('what a conversation is told of its family (my_place)', () => {
       `Its parent space: Root, the root space. Its conversation is One c-root (module stand.one): report to it with send_message when you are done or blocked, and ask it about the work. It works out with the person what only they decide.`,
     )
     live('c-login', ['auth', 'login'])
-    expect(orchestration.familyWords(auth)[1]).toStartWith('Its sub-spaces: Login (auth/login, 1 conversation), Session store (auth/store, no conversation). As their parent, this conversation may start work in them')
+    expect(orchestration.familyWords(auth)[1]).toBe('Its sibling spaces: CI (ci).')
+    expect(orchestration.familyWords(auth)[2]).toStartWith('Its sub-spaces: Login (auth/login, 1 conversation), Session store (auth/store, no conversation). As their parent, this conversation may start work in them')
   })
 
   test('the root says it is called Root, and a leaf has no sub-spaces; set_my_place gives no powers', () => {
     expect(orchestration.familyWords(placed('c-root', []))[0]).toBe('This conversation is in the root space, called Root: it has no parent and works with the person directly.')
     expect(orchestration.familyWords(placed('c-store', ['auth', 'store']))).toEqual([
       'Its parent space: Auth (auth). It has no live conversation now: work with the person directly.',
+      'Its sibling spaces: Login (auth/login).',
       'It has no sub-spaces.',
     ])
     const named: Here = { ...hereOf(token('named'), 'c-named', ['auth']), via: 'session', token: null }
-    expect(orchestration.familyWords(named)[1]).toContain('a place named with set_my_place gives no parent powers')
+    expect(orchestration.familyWords(named)[2]).toContain('a place named with set_my_place gives no parent powers')
   })
 
   test('a switched-off parent says its sub-spaces work with the person', () => {

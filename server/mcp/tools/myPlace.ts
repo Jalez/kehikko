@@ -3,6 +3,7 @@ import { doorSpace, epicPartsOf, findSpace, spaceAt, spaceSaid } from 'kehikot-m
 import { checkoutsSaid } from '../../../src/shared/checkouts.ts'
 import { pinnedWords } from '../../../src/shared/pinnedPlaces.ts'
 import { keyOf } from '../../../src/shared/spaces.ts'
+import { positional } from '../../../src/shared/spaceHeld.ts'
 import { belongsWords, lookingWords, type Here } from '../../messages/doorPlaces.ts'
 import { readParts } from '../../projects/holdings.ts'
 import { ensurePinnedPlaces, readPinnedPlaces } from '../../projects/pinnedPlaces.ts'
@@ -209,13 +210,15 @@ function setMyPlace(args: Record<string, unknown>, door: Door): { text: string; 
   /* A space (protocol 2.89.0): a path of ids, `a/b`, or one id, resolved against the project's tree. It says the epic and the parts. */
   const askedSpace = doorSpace(args)
   if (askedSpace) {
-    const found = findSpace(spaceTree(project.path), askedSpace)
+    const tree = spaceTree(project.path)
+    const found = findSpace(tree, askedSpace)
     if (!found.ok) return { text: `${found.why} read_canvas prints the spaces. Nothing was recorded.`, failed: true }
     const ids = found.path.map((step) => step.id)
     const said = epicPartsOf(ids)
     /* One space has one kehikko: with none named, the place is on the space's own. */
     const kehikko = args.kehikko === undefined || args.kehikko === null ? (new SpaceKehikot(door.db).of(project.id, ids)?.key ?? where.canvas.key) : where.canvas.key
-    const at = door.places.bind(door.session, project, { ...said, kehikko, ...(ids.length > 2 ? { space: ids } : {}) })
+    /* The path is kept whenever epic and parts cannot say where its material is (a space moved across the top two levels), so the record follows it. */
+    const at = door.places.bind(door.session, project, { ...said, kehikko, ...(ids.length > 2 || !positional(tree, ids) ? { space: ids } : {}) })
     if (!at) return { text: NOT_KEPT, failed: true }
     return {
       text: `Recorded: space ${spaceSaid(found.path)} (${ids.join('/')}). ${belongsWords(at)}\n${lookingWords(at, looking(door))}\nEvery tool here now answers about this place unless you name another kehikko or space. Nothing on screen changed.${door.messaging ? `\n${MESSAGES_FROM_HERE}` : ''}`,

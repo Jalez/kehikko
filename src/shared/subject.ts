@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { SpaceNode } from 'kehikot-module-protocol'
 
 import { standIn, type HeldSpace } from './spaces.ts'
 
@@ -114,10 +115,10 @@ export interface SubjectEdit {
  * again keeps what was picked. The parts follow the selection exactly, and no
  * epic has no parts.
  */
-export function edited(was: ProjectSubject, edit: SubjectEdit): ProjectSubject {
+export function edited(was: ProjectSubject, edit: SubjectEdit, tree?: readonly SpaceNode[]): ProjectSubject {
   let keep: HeldSpace | undefined
   if (edit.space !== undefined) {
-    const stood = edit.space ? standIn(edit.space.ids, edit.space.picked ?? []) : { epic: null, parts: [] as string[] }
+    const stood = edit.space ? standIn(edit.space.ids, edit.space.picked ?? [], tree) : { epic: null, parts: [] as string[] }
     edit = { ...edit, scope: edit.scope ?? 'epic', epic: stood.epic, parts: stood.parts }
     keep = 'space' in stood ? stood.space : undefined
   } else if (edit.epic === undefined && edit.parts === undefined && edit.scope === undefined) {
@@ -125,11 +126,13 @@ export function edited(was: ProjectSubject, edit: SubjectEdit): ProjectSubject {
   }
   const scope = scopeAfter(was, edit)
   const epic = scope === 'project' ? null : edit.epic !== undefined ? edit.epic : was.epic
-  const moved = movesEpic(was, edit)
+  const moved = movesEpic(was, edit, tree)
   const selection = edit.selection !== undefined ? [...edit.selection] : moved ? [] : was.selection
   const parts = epic === null ? [] : edit.parts !== undefined ? [...edit.parts] : moved ? [] : was.parts
   if (scope === 'project') return { epic, scope, parts, selection }
-  return keep && keep.ids[0] === epic ? { epic, parts, selection, space: keep } : { epic, parts, selection }
+  /* A space moved across the top two levels holds an epic that is not its first id (`spaceHeld.ts`). */
+  const holds = keep && (keep.ids[0] === epic || (tree ? standIn(keep.ids, keep.picked, tree).epic === epic : keep === was.space && epic === was.epic))
+  return keep && holds ? { epic, parts, selection, space: keep } : { epic, parts, selection }
 }
 
 /**
@@ -137,9 +140,9 @@ export function edited(was: ProjectSubject, edit: SubjectEdit): ProjectSubject {
  * and "All epics": what clears the selection, and what every module redraws
  * for. Picking parts within the same epic does neither.
  */
-export function movesEpic(was: Pick<ProjectSubject, 'epic' | 'scope'>, edit: SubjectEdit): boolean {
+export function movesEpic(was: Pick<ProjectSubject, 'epic' | 'scope'>, edit: SubjectEdit, tree?: readonly SpaceNode[]): boolean {
   if (edit.space !== undefined) {
-    const epic = edit.space ? (standIn(edit.space.ids, edit.space.picked ?? []).epic) : null
+    const epic = edit.space ? (standIn(edit.space.ids, edit.space.picked ?? [], tree).epic) : null
     return epic !== was.epic || (was.scope ?? 'epic') !== (edit.scope ?? 'epic')
   }
   const scope = scopeAfter(was, edit)
@@ -159,6 +162,6 @@ export function scopeAfter(was: Pick<ProjectSubject, 'scope'>, edit: SubjectEdit
 }
 
 /** The record with one project's subject edited, and the others untouched. */
-export function withEdit(subjects: Subjects, project: number, edit: SubjectEdit): Subjects {
-  return { ...subjects, [project]: edited(subjectOf(subjects, project), edit) }
+export function withEdit(subjects: Subjects, project: number, edit: SubjectEdit, tree?: readonly SpaceNode[]): Subjects {
+  return { ...subjects, [project]: edited(subjectOf(subjects, project), edit, tree) }
 }

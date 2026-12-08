@@ -607,10 +607,24 @@
   still accepted"; `create_epic`/`set_parts` point to `edit_space` as preferred
   (`test/tools-say-spaces.test.ts` holds it). Places in notes, markers and a
   door's sentences are the protocol's `spaceWords` (`space Auth › Login`).
-- A project's spaces are one tree, to any depth. The top two levels ARE the epic
-  files and their `parts` (same ids); `.kehikot/host/spaces.json` keeps the
-  top-level order and every deeper space (`server/projects/spaces.ts`). Where the two
-  differ the epic files win; a node they lost stays in the file, unshown.
+- A project's spaces are one tree, to any depth. `.kehikot/host/spaces.json` is
+  the truth for its SHAPE at every depth (`server/projects/spaces.ts`); the epic
+  files are holdings: what is filed under an epic id or a part id, wherever that
+  space now sits. Any space moves under any other or to the top. A space's
+  holding key (`src/shared/spaceHeld.ts`) is positional (`epicPartsOf`) until it
+  is moved across the top two levels; then the moved node keeps its key as a
+  `held` stamp, and what is under it keeps its own by construction. A move never
+  rewrites an epic file. An epic file that went hides its space; a node it lost
+  stays in the file, unshown.
+- Older readers: `context.epic`/`parts` (the subject's columns) are the HELD key
+  (`heldPlace`), never `ids[0]`. A place on the wire keeps `space[0] === epic`
+  (the protocol's rule), so places stay positional and are read back with the
+  tree (`relocate`: its path, else its last id, else its key). The subject
+  follows moves (`followSubjects`), as every path-keyed store does.
+- Telling spaces of a reorganization: `server/agents/orchestrator/reorganize.ts`.
+  A conversation's `edit_space` edits are held for it until
+  `reorganization_complete` or its turn ends (Inbox `onTurnEnded`); the page's
+  edits tell at once. One line per live conversation, no tree dumps. No timer.
 - ONE writer: `editSpaces` (create, rename, move, remove with `confirm`). At the
   top two levels it writes through `createEpic`/`retitleEpic`/`deleteEpic`/
   `editParts`; `create_epic` and `set_parts` keep working. The page reaches it at
@@ -620,7 +634,10 @@
   write `.kehikot/host/*` by hand; keep that sentence.
 - `migrateSpaces` runs on start and on project add: once, when there is no
   `spaces.json`, it copies every epic file to `.kehikot/host/epics-before-spaces/`
-  (never moves or deletes one) and writes the tree. Idempotent.
+  (never moves or deletes one) and writes the tree. Idempotent. The first move
+  across the top two levels copies `spaces.json` and the epic files to
+  `.kehikot/host/spaces-before-moves/` (once); every such move is read back and
+  put back when a space would not hold what it held.
 - The project's subject keeps epic and parts as before; `space` (ids, picked) is
   stored beside them only when they cannot say it (deeper than a part). The
   rules are `src/shared/spaces.ts` (`standIn`, `heldSpaceOf`), shared by the page

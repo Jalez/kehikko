@@ -4,7 +4,8 @@ import type { Database } from 'bun:sqlite'
 import { isReservedId } from '../../src/shared/hostIds.ts'
 import { listCanvases, readSubject, spaceOfSubject, type Canvas } from '../projects/canvases.ts'
 import { spaceTree } from '../projects/spaces.ts'
-import { spaceAgrees, spaceAt, spaceFromEpicParts } from 'kehikot-module-protocol'
+import { spaceAgrees, spaceAt, spaceFromEpicParts, type SpaceNode } from 'kehikot-module-protocol'
+import { relocate } from '../../src/shared/spaceHeld.ts'
 import { projectById, type Project } from '../projects/projects.ts'
 
 /**
@@ -295,7 +296,12 @@ export interface Here {
 }
 
 /** A record's space by ids: its own when it says what its epic and parts say, else the one they make (protocol 2.89.0). */
-export function spaceOfRecord(place: { epic: string | null; parts: readonly string[]; space?: readonly string[] | null }): string[] | null {
+export function spaceOfRecord(place: { epic: string | null; parts: readonly string[]; space?: readonly string[] | null }, tree?: readonly SpaceNode[]): string[] | null {
+  /* With the project's tree, where the recorded space is NOW, after a move at any depth (`relocate`). */
+  if (tree && tree.length) {
+    const held = relocate(tree, place)
+    if (held) return held.picked.length === 1 ? [...held.ids, held.picked[0]!] : held.ids
+  }
   if (place.space && place.space.length && spaceAgrees(place.space, place.epic, place.parts)) return [...place.space]
   return spaceFromEpicParts(place.epic, place.parts)?.ids ?? null
 }
@@ -305,7 +311,7 @@ export function hereOf(db: Database, stored: Recorded, via: Here['via'], token: 
   const project = projectByUid(db, stored.projectUid)
   if (!project) return null
   const canvas = stored.kehikko === null ? null : (listCanvases(db).find((c) => c.project === project.id && c.key === stored.kehikko) ?? null)
-  return { token, via, module, conversation: stored.conversation ?? null, project, epic: stored.epic, parts: [...stored.parts], key: stored.kehikko, canvas, space: spaceOfRecord(stored), ...(via === 'session' && stored.named === true ? { named: true } : {}) }
+  return { token, via, module, conversation: stored.conversation ?? null, project, epic: stored.epic, parts: [...stored.parts], key: stored.kehikko, canvas, space: spaceOfRecord(stored, spaceTree(project.path)), ...(via === 'session' && stored.named === true ? { named: true } : {}) }
 }
 
 /** Asks the module that issued a token what its record says now. Null: no record, or the module did not answer. */

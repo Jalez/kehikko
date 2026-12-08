@@ -1,5 +1,7 @@
 import { epicPartsOf, nodeAt, spaceFromEpicParts, spaceOf, type ActivityItem, type Space, type SpaceNode } from 'kehikot-module-protocol'
 
+import { heldPlace, positional, relocate } from './spaceHeld.ts'
+
 /**
  * Spaces on the page and the server alike: the rules both halves must agree on (protocol 2.89.0).
  *
@@ -35,13 +37,15 @@ export function heldSpaceOf(subject: { epic: string | null; scope?: string; part
  * What standing in a space writes: the epic and parts it maps to, and the space itself when they
  * cannot say it. One picked child is standing in that child.
  */
-export function standIn(ids: readonly string[], picked: readonly string[] = []): { epic: string | null; parts: string[]; space?: HeldSpace } {
+export function standIn(ids: readonly string[], picked: readonly string[] = [], tree?: readonly SpaceNode[]): { epic: string | null; parts: string[]; space?: HeldSpace } {
   let path = [...ids]
   let chosen = [...picked]
   if (chosen.length === 1) {
     path = [...path, chosen[0]!]
     chosen = []
   }
+  /* With the tree, what the space HOLDS (`heldPlace`): a space moved across the top two levels keeps its epic and part, and its path is kept beside them. */
+  if (tree && tree.length && path.length && !positional(tree, path, chosen)) return { ...heldPlace(tree, path, chosen), space: { ids: path, picked: chosen } }
   const said = epicPartsOf({ path: path.map((id) => ({ id })), picked: chosen })
   return deepSpace(path, chosen) ? { ...said, space: { ids: path, picked: chosen } } : said
 }
@@ -58,10 +62,16 @@ export const keyOf = (ids: readonly string[]): string => ids.join('/')
 /**
  * The spaces (paths) an Inbox item's place names: its `space` when it says one, else what its epic and parts
  * make — one part is that child, several parts are each of those children, an epic alone is its
- * top-level space. None for a place naming no epic. (The space picker's dots and the Spaces Map read it.)
+ * top-level space. None for a place naming no epic. With the project's `tree`, the place is read where its space is
+ * now, after any move (`relocate` in `spaceHeld.ts`). (The space picker's dots and the Spaces Map read it.)
  */
-export function spacesOfPlace(place: ActivityItem['place'] | undefined): string[][] {
+export function spacesOfPlace(place: ActivityItem['place'] | undefined, tree?: readonly SpaceNode[]): string[][] {
   if (!place) return []
+  /* With the project's tree, read where that space is NOW: after a move at any depth (`relocate`). */
+  if (tree && tree.length && (place.epic || place.space?.length)) {
+    const held = relocate(tree, { epic: place.epic ?? null, parts: place.parts ?? [], space: place.space ?? null })
+    if (held) return held.picked.length ? held.picked.map((id) => [...held.ids, id]) : [held.ids]
+  }
   if (place.space?.length && place.space[0] === place.epic) return [[...place.space]]
   const held = spaceFromEpicParts(place.epic, place.parts ?? [])
   if (!held) return []

@@ -665,6 +665,7 @@ export class Inbox {
     const now = this.clock()
     const host = options.origin === 'host'
     if (!this.#mayWrite(module, host)) return { rev: this.rev(project), open: this.open(project), earlier: this.snapshot(project).earlier, news: [] }
+    const ended: { module: string; session: string }[] = []
     const run = this.db.transaction((): Reported => {
       const have = this.#entries(project, id)
       const seen = this.#pending(project, 'pending-seen')
@@ -693,6 +694,11 @@ export class Inbox {
         this.#write(project, entry)
       }
       for (const move of applied.moves) this.#move(project, move)
+      /* A conversation whose entry left `working`: its turn ended (`onTurnEnded`). */
+      for (const entry of applied.puts) {
+        const was = have.find((one) => one.id === entry.id && one.module === entry.module)
+        if (was?.state === 'working' && entry.state !== 'working' && entry.session) ended.push({ module: entry.module, session: entry.session.slice(0, LIMITS.SHOW_ID) })
+      }
       if (usedSeen) {
         const rest = { ...seen }
         for (const entry of applied.puts) if (entry.seen === rest[rowKey(entry)]) delete rest[rowKey(entry)]
@@ -704,8 +710,19 @@ export class Inbox {
       const rev = tell ? this.#bump(project) : this.rev(project)
       return { rev, open: this.open(project), earlier: this.snapshot(project).earlier, news: applied.news }
     })
-    return run()
+    const out = run()
+    for (const one of ended) {
+      try {
+        this.onTurnEnded?.(project, one.module, one.session)
+      } catch (error) {
+        console.warn(`kehikko: what waited for a turn to end could not be told: ${(error as Error).message}`)
+      }
+    }
+    return out
   }
+
+  /** Told after a module's list put one of its conversations' entries out of `working`: that conversation's turn ended. */
+  onTurnEnded: ((project: number, module: string, session: string) => void) | null = null
 
   /** Whether an id may be written under: the host's lists by the host alone, its other ids by nobody. The host's call for any other id is a fault in the host. */
   #mayWrite(module: string, host: boolean): boolean {

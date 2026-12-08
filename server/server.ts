@@ -7,6 +7,8 @@ import { setSpaceChanges } from './projects/spaceChanges.ts'
 import { repositoryOf, SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
 import { askKeeper, checkoutCareDesk, FinishedSpaces, QUIET_MODULE, readCare } from './projects/checkoutCare.ts'
 import { StepSpaces } from './projects/stepSpaces.ts'
+import { Reorganizations } from './agents/orchestrator/reorganize.ts'
+import { followPaths } from './projects/followPaths.ts'
 import { LinkMarks } from './projects/linkMarks.ts'
 import { mapDesk, type MapRouteDeps } from './projects/mapRoutes.ts'
 import { SpaceMap } from './answers/spaceMap.ts'
@@ -67,6 +69,7 @@ import { moduleIconFor } from '../src/shared/moduleIcon.ts'
 import {
   databaseFile,
   epicFromKehikot,
+  followSubjects,
   listCanvases,
   open,
   readKept,
@@ -398,6 +401,13 @@ setSpaceChanges((root, change) => {
         if (uid && (said.removed.length || said.moved.length)) linkMarks.follow(uid, said)
         /* The spaces the person finished follow too. `checkoutCare.ts`. */
         if (uid) finishedSpaces.follow(uid, change)
+        /* And a project standing in a moved space stands in it where it is now. `followSubjects` in `canvases.ts`. */
+        for (const id of followSubjects(db, root, change)) keep(db, id)
+        /* A parent space's row (its switches, log, limits) and the starts made in a space follow it too. `followPaths.ts`. */
+        for (const one of listProjects(db).filter((project) => project.path === root)) {
+          followPaths(db, 'space_parents', one.id, change, true)
+          followPaths(db, 'agent_starts', one.id, change, false)
+        }
       }
     }
   }
@@ -667,8 +677,11 @@ function partsEdited(root: string, slug: string, edit: PartsEdit): PartsEdited {
  * epic), and a project standing in a space that was removed moves up to what holds it.
  */
 function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit): SpaceEdited {
+  const before = spaceTree(project.path)
   const done = editSpaces(project.path, edit)
   if (done.outcome !== 'changed') return done
+  /* The person's own edit on the page: the spaces it changed are told at once (`reorganize.ts`). */
+  reorganizations.edited(project, null, edit, before)
   const about = 'create' in edit ? (done.path ?? edit.create.parent) : 'rename' in edit ? edit.rename.path : 'move' in edit ? edit.move.path : edit.remove.path
   if ('remove' in edit) {
     const now = readSubject(db, project.id)
@@ -2946,6 +2959,14 @@ const messageRoutes = messageDesk({
   granted: (module) => personGrants.granted(module),
   projectIdAt: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
 })
+/* Telling spaces of a reorganization of the tree: held for the conversation making it until it says it is complete or its turn ends; the page's own edits at once. `orchestrator/reorganize.ts`. */
+const reorganizations = new Reorganizations({
+  store: orchestratorStore,
+  tree: (root) => spaceTree(root),
+  liveIn: (project, space) => orchestration.liveIn(project, space),
+  say: (project, to, body) => messageRoutes.hostSay(project, to, body),
+})
+inbox.onTurnEnded = (project, module, session) => void reorganizations.turnEnded(project, module, session)
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
 watching = orchestratorWatching({
   db,
@@ -3642,6 +3663,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     mapChanged: (project) => wakes.mapChanged(project),
     /* Parent spaces: the guard on what they started and their three tools (protocol 2.128.0). `orchestratorGuard.ts`. */
     orchestration,
+    reorganizations,
     epicsChanged: (project) => wakes.epicsChanged(project),
     spaceKehikotChanged: () => wakes.spaceKehikotChanged(),
     epicWritten: (project, slug) => {

@@ -10,6 +10,7 @@ import { createCanvas, listCanvases, open, setSubject } from '../server/projects
 import { giveSpaceKehikko, kehikkoChoiceIn, kehikkoNamed, kehikkoPlanOf } from '../server/projects/newSpaceKehikko.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
 import { SpaceKehikot } from '../server/projects/spaceKehikot.ts'
+import { setSpaceChanges } from '../server/projects/spaceChanges.ts'
 import { spaceDesk } from '../server/projects/spaceRoutes.ts'
 import { editSpaces, spaceTree } from '../server/projects/spaces.ts'
 import { readMap } from '../server/projects/spacesMap.ts'
@@ -159,6 +160,22 @@ describe('the kehikko a new space starts with', () => {
     expect(bad.failed).toBe(true)
     expect(spaceTree(project.path).map((one) => one.id)).not.toContain('nowhere')
     expect(spaceKehikotTold).toBe(3)
+  })
+
+  test('a space moved to any depth takes its kehikko along, and so do the spaces under it', async () => {
+    const store = new SpaceKehikot(db)
+    setSpaceChanges((path, change) => store.follow(path, change))
+    try {
+      expect((await call('edit_space', { project: project.path, create: { parent: ['billing'], name: 'Invoices', kehikko: { use: 'Review' } } }, door())).failed).toBe(false)
+      store.remember(project.id, 'billing', named('Main').key)
+      /* A top-level space under another (move at any depth): its row and its sub-space's row follow. */
+      expect((await call('edit_space', { project: project.path, move: { path: ['billing'], parent: ['auth'] } }, door())).failed).toBe(false)
+      expect(rows()).toMatchObject({ 'auth/billing': named('Main').key, 'auth/billing/invoices': named('Review').key })
+      expect(rows().billing).toBeUndefined()
+      expect(store.of(project.id, ['auth', 'billing', 'invoices'])?.name).toBe('Review')
+    } finally {
+      setSpaceChanges(null)
+    }
   })
 
   test('the page’s new space: the kehikko it chose, said back; the pages are told to read each space’s kehikko once it has it', async () => {
