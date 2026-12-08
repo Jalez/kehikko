@@ -4,6 +4,7 @@ import { checkoutsSaid } from '../../../src/shared/checkouts.ts'
 import { pinnedWords } from '../../../src/shared/pinnedPlaces.ts'
 import { keyOf } from '../../../src/shared/spaces.ts'
 import { positional } from '../../../src/shared/spaceHeld.ts'
+import { newsWords } from '../../agents/agentNews.ts'
 import { belongsWords, lookingWords, type Here } from '../../messages/doorPlaces.ts'
 import { readParts } from '../../projects/holdings.ts'
 import { ensurePinnedPlaces, readPinnedPlaces } from '../../projects/pinnedPlaces.ts'
@@ -141,6 +142,8 @@ async function myPlace(door: Door): Promise<{ text: string; failed: boolean }> {
           : `Read from ${here.module ?? 'the module'}'s record of this conversation${here.conversation ? ` (${here.conversation})` : ''}, as it is now.`,
         'Every tool here answers about this place unless you name another project, kehikko or space.',
         messagingWords(door, here),
+        /* What an update changed for agents in the last day (#578), as it was said: the project's own. */
+        door.messages?.all ? newsWords(door.messages.all(here.project.id)) : '',
         pinnedPlacesWords(door),
       ]
         .filter(Boolean)
