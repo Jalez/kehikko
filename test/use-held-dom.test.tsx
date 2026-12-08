@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
  * process (the pattern of `space-finished-dom.test.tsx`).
  */
 const inChild = process.env.USE_HELD_DOM === '1'
-const DOM_TESTS = 4
+const DOM_TESTS = 5
 
 if (!inChild) {
   test('the one reader of what a project holds, rendered in a process of its own', () => {
@@ -69,6 +69,25 @@ if (!inChild) {
       expect(await second).toBe(true)
       expect(await first).toBe(false)
       expect(ids(view.held())).toEqual(['methods'])
+      view.done()
+    })
+
+    test('what is held says its project, from whichever read was kept: a switch overtaken by a later read still holds the project', async () => {
+      const view = await mount()
+      expect(view.held().heldFor).toBeNull()
+      let switched: Promise<boolean> = Promise.resolve(true)
+      await act(async () => {
+        /* The switch's own read, then the kehikot's read of the same project going out after it. */
+        switched = view.held().readHeld(2)
+        void view.held().readHeld(2)
+      })
+      answers[1]!.release(['b'])
+      await settle()
+      answers[0]!.release(['b'])
+      await settle()
+      expect(await switched).toBe(false)
+      expect(view.held().heldFor).toBe(2)
+      expect(ids(view.held())).toEqual(['b'])
       view.done()
     })
 

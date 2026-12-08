@@ -15,6 +15,11 @@ import type { Epics as HeldEpics } from '@/shared/projects.ts'
  */
 export interface Held {
   held: HeldEpics | null
+  /**
+   * The project the last kept read was of: what `held` is about. Whichever read is kept says it, so a project
+   * switch whose own read was overtaken by a later read of the same project still knows it holds that project.
+   */
+  heldFor: number | null
   /** Put what the page knows itself (null while reading, a row an answer carried): any read still out is dropped. */
   setHeld: Dispatch<SetStateAction<HeldEpics | null>>
   /**
@@ -27,6 +32,7 @@ export interface Held {
 
 export function useHeld(initial: HeldEpics | null = null): Held {
   const [held, put] = useState<HeldEpics | null>(initial)
+  const [heldFor, setFor] = useState<number | null>(null)
   const latest = useRef(0)
   const setHeld = useCallback<Dispatch<SetStateAction<HeldEpics | null>>>((next) => {
     latest.current += 1
@@ -38,7 +44,8 @@ export function useHeld(initial: HeldEpics | null = null): Held {
     const found = await fetchEpics(project, options.signal)
     if (asked !== latest.current || options.signal?.aborted || (options.still && !options.still())) return false
     put((was) => (was && JSON.stringify(was) === JSON.stringify(found) ? was : found))
+    setFor(project)
     return true
   }, [])
-  return { held, setHeld, readHeld }
+  return { held, heldFor, setHeld, readHeld }
 }

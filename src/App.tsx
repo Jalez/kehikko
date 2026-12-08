@@ -347,7 +347,7 @@ export function App() {
    * sentence for each — see `Epics.tsx` — because an empty box is what a
    * project with none and a read that failed both look like.
    */
-  const { held, setHeld, readHeld } = useHeld()
+  const { held, heldFor: heldProject, setHeld, readHeld } = useHeld()
   /*
    * Which project `held` was read for, and what each project held when it was
    * last read. Only the epic control's LABEL uses these: on a project switch
@@ -358,7 +358,7 @@ export function App() {
    * these it says what the project held when it was last here. See
    * `host/switching.ts`.
    */
-  const [heldProject, setHeldProject] = useState<number | null>(null)
+  /* `heldProject`: which project `held` is of, said by whichever read was kept (`useHeld`). */
   const heldBefore = useRef(new Map<number, HeldEpics>())
   if (held !== null && projectId !== null && heldProject === projectId) heldBefore.current.set(projectId, held)
   /* The open project's dispositions, tracker reading and changed material: `reading`, from
@@ -534,7 +534,7 @@ export function App() {
     setHeld(null)
     void (async () => {
       try {
-        if (await readHeld(projectId, { signal: stop.signal })) setHeldProject(projectId)
+        await readHeld(projectId, { signal: stop.signal })
       } catch {
         if (stop.signal.aborted) return
         /* The picker stays at "reading epics…", which is honest: nothing was
