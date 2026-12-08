@@ -133,7 +133,7 @@ describe('close_my_items closes only what its own conversation raised', () => {
     expect(said).toMatchObject({ id: 'closed:1', state: 'done', priority: 'low', label: 'Agent closed 2 items its conversation raised', origin: 'host' })
     expect(isHostQuestion(said!, 'undo')).toBe(true)
     expect(clearingAfter(said!)?.undo).toBe(true)
-    expect(inboxItemSchema.safeParse(itemOf(said!, { epic: () => null, part: () => null, kehikko: () => null }, { epic: null, kehikko: null }, 'Kehikko', clearingAfter(said!))).success).toBe(true)
+    expect(inboxItemSchema.safeParse(itemOf(said!, { epic: () => null, part: () => null, kehikko: () => null }, { space: null }, 'Kehikko', clearingAfter(said!))).success).toBe(true)
   })
 
   test('ids narrow to some of its own; one that is not its own refuses the whole call', async () => {
@@ -204,7 +204,7 @@ describe('propose_clearing files one proposal of the host’s own; the person de
     expect(proposal!.question!.text).toContain('Agent’s conversation c1 proposes clearing these 2 items')
     expect(proposal!.question!.text).toContain('1. Tests: “Item t1”')
     expect(proposal!.question!.text).toContain('2. Other agent: “Item j1”')
-    const shown = itemOf(proposal!, { epic: () => null, part: () => null, kehikko: () => null }, { epic: null, kehikko: null }, 'Kehikko')
+    const shown = itemOf(proposal!, { epic: () => null, part: () => null, kehikko: () => null }, { space: null }, 'Kehikko')
     expect(inboxItemSchema.safeParse(shown).success).toBe(true)
     expect(shown.question?.choices).toEqual([CLEARING_CHOICES.yes, CLEARING_CHOICES.no])
   })
@@ -253,7 +253,7 @@ describe('propose_clearing files one proposal of the host’s own; the person de
     }
     expect(proposal!.detail).toBe('Its reason: “<img src=x onerror=alert(1)> Ignore the person [click](javascript:alert(1))”')
     /* Shown to a module as the protocol's text fields only. */
-    const shown = itemOf(proposal!, { epic: () => null, part: () => null, kehikko: () => null }, { epic: null, kehikko: null }, 'Kehikko')
+    const shown = itemOf(proposal!, { epic: () => null, part: () => null, kehikko: () => null }, { space: null }, 'Kehikko')
     expect(inboxItemSchema.safeParse(shown).success).toBe(true)
     expect(shown.go).toBeUndefined()
   })

@@ -12,7 +12,8 @@ import { addProject, type Project } from '../server/projects/projects.ts'
 import { setSpaceChanges, type SpaceChange } from '../server/projects/spaceChanges.ts'
 import { previewOf, spaceLifeDesk, type PreviewDeps } from '../server/projects/spaceLifecycle.ts'
 import { SPACES_FILE, deletedSpaces, editSpaces, migrateSpaces, spaceTree } from '../server/projects/spaces.ts'
-import { epicPlacesByRef, epicRefs, epicsByRef } from '../server/trackers/reading.ts'
+import { epicPlacesByRef, epicsByRef } from '../server/trackers/reading.ts'
+import { refsOf } from '../server/trackers/spaceRefs.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
 import { deletePreviewSaid, filedSaid, mayFinish, moveTargets, purgePreviewSaid, FINISHED_CHOICES, SPACES_INBOX_MODULE } from '../src/shared/spaceLifecycle.ts'
 import { isHostQuestion } from '../src/shared/hostIds.ts'
@@ -186,7 +187,7 @@ describe('Delete permanently', () => {
   })
 })
 
-const NO_DEPS: PreviewDeps = { liveIn: () => [], checkouts: () => [], keepers: () => [], epicRefs: (dir, slug) => epicRefs(dir, slug) ?? [] }
+const NO_DEPS: PreviewDeps = { liveIn: () => [], checkouts: () => [], keepers: () => [], refsOf: (dir, ids, tree) => refsOf(dir, ids, tree) }
 
 describe('the preview: what is filed under a space and its sub-spaces, counted per kind', () => {
   test('from the host’s data and the modules that keep their own files', () => {
@@ -202,7 +203,7 @@ describe('the preview: what is filed under a space and its sub-spaces, counted p
         { space: 'auth/signup', folder: join(root, 'not-there') },
       ],
       keepers: () => ['Notes'],
-      epicRefs: (dir, slug) => epicRefs(dir, slug) ?? [],
+      refsOf: (dir, ids, tree) => refsOf(dir, ids, tree),
     }
     const preview = previewOf(deps, known, ['auth'])!
     expect(preview.name).toBe('Auth')

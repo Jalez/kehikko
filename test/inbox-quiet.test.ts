@@ -372,7 +372,7 @@ describe('the order and the page’s words', () => {
   })
   const names = { epic: () => null, part: () => null, kehikko: () => 'Wide' }
   test('an item and a row of Earlier as a page reads them', () => {
-    const at = { epic: null, kehikko: null }
+    const at = { space: null }
     expect(inboxItemSchema.parse(itemOf(entry('a', { heard: 5.7, quiet: true }), names, at, 'P'))).toMatchObject({ heard: 5, quiet: true })
     const plain = inboxItemSchema.parse(itemOf(entry('a'), names, at, 'P'))
     expect('heard' in plain || 'quiet' in plain).toBe(false)

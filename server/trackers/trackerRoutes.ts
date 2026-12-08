@@ -84,7 +84,7 @@ export function trackerDesk(deps: TrackerRouteDeps): Desk {
       const body = (await request.json().catch(() => null)) as { project?: unknown } | null
       const project = typeof body?.project === 'number' ? projectById(body.project) : null
       if (!project) return json({ error: 'There is no project with that id.' }, 404)
-      return json(await trackers.refresh(project.path, { project: true }, 'press'))
+      return json(await trackers.refresh(project.path, { space: [] }, 'press'))
     },
   })
 }

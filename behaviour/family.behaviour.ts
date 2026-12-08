@@ -31,6 +31,18 @@ feature(
         w.kept.set('place', await w.agent.must('my_place'))
       })
 
+    outline('A conversation is told its place as its space’s path, Root as Root', AT_EVERY_DEPTH, ({ path, space }) => [
+      tree,
+      placed(path),
+      then<Kehikot>('it is told it belongs to <space>, in the same words at every depth', (w) => {
+        const first = String(w.kept.get('place')).split('\n')[0]!
+        const said = path.length ? `space ${space} (${path.join('/')})` : 'Root (the whole project)'
+        expect(first).toContain(`, ${said}`)
+        expect(first).not.toContain('sub-spaces')
+        expect(first).not.toContain('no space')
+      }),
+    ])
+
     outline('A conversation in a space is told its parent space', FAMILIES, ({ path, parentSaid }) => [
       tree,
       placed(path),

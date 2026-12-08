@@ -14,7 +14,8 @@ import { addProject, forgetProject } from '../server/projects/projects.ts'
 import type { Adapter, Wanted } from '../server/trackers/common.ts'
 import { githubAdapter } from '../server/trackers/github.ts'
 import { BATCH, contributedIssues, declaredIssues, detailQuery, gitlabAdapter, refsQuery } from '../server/trackers/gitlab.ts'
-import { LOOK_CAP, LOOK_WINDOW_MS, readingFile, refsInEpic, Trackers } from '../server/trackers/reading.ts'
+import { LOOK_CAP, LOOK_WINDOW_MS, readingFile, Trackers } from '../server/trackers/reading.ts'
+import { refsInEpic } from '../server/trackers/spaceRefs.ts'
 import { readConfig, sourceFor, sourceOfRemote, sourcesOf, type Source } from '../server/trackers/sources.ts'
 import { toWireContext } from '../src/host/context.ts'
 
@@ -297,7 +298,7 @@ describe('one reading per project', () => {
     expect(first.missing).toEqual([{ ref: 'gh#41', reason: 'pending' }])
     await settle()
     expect(told).toEqual([])
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     expect(told.at(-1)).toEqual({ at: NOW.toISOString(), refreshing: false })
     const second = trackers.get(folder, { refs: ['gh#41'] })
     if ('refused' in second) throw new Error(second.refused)
@@ -327,13 +328,13 @@ describe('one reading per project', () => {
 
   test('it is kept under .kehikot/host/, with an ignore line beside it', async () => {
     const trackers = new Trackers({ run: remotes, adapters: { github: fake(() => [ghRow(1)]) }, now: () => NOW })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     expect(readingFile(folder)).toBe(join(folder, '.kehikot', 'host', 'tracker-reading.json'))
     expect(existsSync(readingFile(folder)!)).toBe(true)
     expect(readFileSync(join(folder, '.kehikot', 'host', '.gitignore'), 'utf8')).toContain('tracker-reading.json')
     /* And a second host process reads it back. */
     const again = new Trackers({ run: remotes, adapters: { github: fake(() => []) }, now: () => NOW })
-    const got = again.get(folder, { project: true })
+    const got = again.get(folder, { space: [] })
     if ('refused' in got) throw new Error(got.refused)
     expect(got.rows.map((r) => r.ref)).toEqual(['gh#1'])
   })
@@ -345,12 +346,12 @@ describe('one reading per project', () => {
       adapters: { github: fake(() => [ghRow(1)], () => (down ? 'github.com could not be reached.' : null)) },
       now: () => NOW,
     })
-    expect((await trackers.refresh(folder, { project: true }, 'press')).outcome).toBe('read')
+    expect((await trackers.refresh(folder, { space: [] }, 'press')).outcome).toBe('read')
     down = true
-    const failed = await trackers.refresh(folder, { project: true }, 'press')
+    const failed = await trackers.refresh(folder, { space: [] }, 'press')
     expect(failed.outcome).toBe('failed')
     expect(failed.why).toContain('could not be reached')
-    const got = trackers.get(folder, { project: true })
+    const got = trackers.get(folder, { space: [] })
     if ('refused' in got) throw new Error(got.refused)
     expect(got.rows.map((r) => r.ref)).toEqual(['gh#1'])
     expect(got.sources[0]!.error).toContain('could not be reached')
@@ -360,7 +361,7 @@ describe('one reading per project', () => {
   test('two presses are one read', async () => {
     const adapter = fake(() => [ghRow(1)])
     const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => NOW })
-    const [a, b] = await Promise.all([trackers.refresh(folder, { project: true }, 'press'), trackers.refresh(folder, { project: true }, 'press')])
+    const [a, b] = await Promise.all([trackers.refresh(folder, { space: [] }, 'press'), trackers.refresh(folder, { space: [] }, 'press')])
     expect(a).toEqual(b)
     expect(adapter.reads).toBe(1)
   })
@@ -369,7 +370,7 @@ describe('one reading per project', () => {
     const adapter = fake(() => [])
     const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => NOW })
     trackers.get(folder, { refs: ['gh#404'] })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     const reads = adapter.reads
     const got = trackers.get(folder, { refs: ['gh#404'] })
     if ('refused' in got) throw new Error(got.refused)
@@ -403,11 +404,11 @@ describe('one reading per project', () => {
       if (!signal.refreshing) trackers.get(root, { refs: ['gh#5000'] })
     }
     const trackers: Trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => NOW, told: (root, signal) => asking(root, signal) })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     trackers.get(folder, { refs: ['gh#5000'] })
     await new Promise((r) => setTimeout(r, 300))
     expect(adapter.byName).toBe(0)
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     await new Promise((r) => setTimeout(r, 300))
     const got = trackers.get(folder, { refs: ['gh#5000'] })
     trackers.forget(folder)
@@ -421,7 +422,7 @@ describe('one reading per project', () => {
     writeFileSync(join(folder, '.kehikot', 'host', 'trackers.json'), JSON.stringify({ version: 1, sources: [], remotes: true, every: 60 }))
     const adapter = fullReading()
     const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => NOW })
-    await trackers.refresh(folder, { project: true }, 'schedule')
+    await trackers.refresh(folder, { space: [] }, 'schedule')
     for (let i = 0; i < 6; i++) {
       const asked = trackers.get(folder, { refs: ['gh#5000'] })
       if ('refused' in asked) throw new Error(asked.refused)
@@ -443,7 +444,7 @@ describe('one reading per project', () => {
 
   test('a spelling for a tracker the project does not read is no-tracker', async () => {
     const trackers = new Trackers({ run: remotes, adapters: { github: fake(() => []) }, now: () => NOW })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     const got = trackers.get(folder, { refs: ['#12', 'nonsense'] })
     if ('refused' in got) throw new Error(got.refused)
     expect(got.missing).toEqual([{ ref: '#12', reason: 'no-tracker' }, { ref: 'nonsense', reason: 'no-tracker' }])
@@ -460,7 +461,7 @@ describe('one reading per project', () => {
     const unread = trackers.get(folder, { refs: ['gh#5', 'gh#6'] }, 'detail')
     if ('refused' in unread) throw new Error(unread.refused)
     expect(unread.rows[0]!.detail).toBeUndefined()
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     const second = trackers.get(folder, { refs: ['gh#5'] }, 'detail')
     if ('refused' in second) throw new Error(second.refused)
     expect(second.rows[0]!.detail?.body).toBe('body of gh#5')
@@ -479,8 +480,8 @@ describe('one reading per project', () => {
       adapters: { github: fake(() => [ghRow(1), ghRow(3, { kind: 'change', state: 'merged' }), ghRow(9)]) },
       now: () => NOW,
     })
-    await trackers.refresh(folder, { epic: 'one' }, 'press')
-    const got = trackers.get(folder, { epic: 'one' })
+    await trackers.refresh(folder, { space: ['one'] }, 'press')
+    const got = trackers.get(folder, { space: ['one'] })
     if ('refused' in got) throw new Error(got.refused)
     expect(got.rows.map((r) => r.ref).sort()).toEqual(['gh#1', 'gh#3', 'gh#9'])
     const live = trackers.live(folder, 'one')!
@@ -488,7 +489,7 @@ describe('one reading per project', () => {
     expect(Object.keys(live.ghIssues as object).sort()).toEqual(['gh#1', 'gh#9'])
     expect((live.ghPrs as Record<string, { state: string }>)['gh#3']!.state).toBe('merged')
     expect((live.ghIssues as Record<string, { state: string }>)['gh#1']!.state).toBe('opened')
-    expect('refused' in trackers.get(folder, { epic: 'nope' })).toBe(true)
+    expect('refused' in trackers.get(folder, { space: ['nope'] })).toBe(true)
   })
 })
 
@@ -526,7 +527,7 @@ describe('the person decides when the trackers are read (Jalez/kehikko#384)', ()
     expect(reads.started).toEqual([])
     expect(adapter.reads).toBe(before)
 
-    expect((await trackers.refresh(folder, { project: true }, 'press')).outcome).toBe('read')
+    expect((await trackers.refresh(folder, { space: [] }, 'press')).outcome).toBe('read')
     await settle()
     expect(reads.started).toHaveLength(1)
     const after = trackers.get(folder, { refs: ['gh#2'] })
@@ -542,7 +543,7 @@ describe('the person decides when the trackers are read (Jalez/kehikko#384)', ()
     setMode({ reading: 'off' })
     reads.started.length = 0
     const before = adapter.reads
-    const pressed = await trackers.refresh(folder, { project: true }, 'press')
+    const pressed = await trackers.refresh(folder, { space: [] }, 'press')
     expect(pressed.outcome).toBe('declined')
     expect(pressed.why).toContain('off')
     const checked = await trackers.check(folder, gh)
@@ -561,11 +562,11 @@ describe('the person decides when the trackers are read (Jalez/kehikko#384)', ()
     const reads = counted()
     const adapter = fake(() => [ghRow(1)])
     const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => NOW, told: reads.told })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     reads.started.length = 0
     for (let i = 0; i < 3; i++) {
       trackers.get(folder, { refs: ['gh#1', 'gh#2'] }, 'detail')
-      trackers.get(folder, { project: true })
+      trackers.get(folder, { space: [] })
       trackers.signal(folder)
       trackers.columns(folder)
       await settle()
@@ -590,7 +591,7 @@ describe('the person decides when the trackers are read (Jalez/kehikko#384)', ()
     const adapter = fake(() => [ghRow(1)])
     const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => NOW, told: reads.told })
     trackers.signal(folder)
-    trackers.get(folder, { project: true })
+    trackers.get(folder, { space: [] })
     trackers.columns(folder)
     await settle()
     expect(reads.started).toEqual([])
@@ -624,16 +625,16 @@ describe('the person decides when the trackers are read (Jalez/kehikko#384)', ()
     called.length = 0
     run.asked.length = 0
     trackers.signal(folder)
-    trackers.get(folder, { project: true })
+    trackers.get(folder, { space: [] })
     trackers.get(folder, { refs: ['gh#1', 'gh#2'] }, 'detail')
     trackers.get(folder, { refs: ['gh#2'] }, 'detail')
     trackers.get(folder, { refs: ['gh#1'] }, 'detail')
-    trackers.get(folder, { epic: 'one' }, 'detail')
+    trackers.get(folder, { space: ['one'] }, 'detail')
     trackers.columns(folder)
     trackers.live(folder, 'one')
-    for (const by of ['asked', 'schedule', 'press'] as const) await trackers.refresh(folder, { project: true }, by)
+    for (const by of ['asked', 'schedule', 'press'] as const) await trackers.refresh(folder, { space: [] }, by)
     await trackers.refresh(folder, { refs: ['gh#3'] }, 'press')
-    await trackers.refresh(folder, { epic: 'one' }, 'press')
+    await trackers.refresh(folder, { space: ['one'] }, 'press')
     await trackers.check(folder, gh)
     await trackers.image(folder, 'gh#1', 'https://github.com/user-attachments/assets/x.png')
     trackers.sourcesChanged(folder, ['https://github.com/Jalez/kehikko.git'])
@@ -693,7 +694,7 @@ describe('the item somebody has open is read then, within limits', () => {
         /* A module asks again whenever the reading moves, as Work Item and Review do. */
         told: (root, signal) => void (!signal.refreshing && trackers.get(root, { refs: ['gh#7'] }, 'detail')),
       })
-      await trackers.refresh(folder, { project: true }, 'press')
+      await trackers.refresh(folder, { space: [] }, 'press')
       adapter.asked.length = 0
       const first = trackers.get(folder, { refs: ['gh#7'] }, 'detail')
       if ('refused' in first) throw new Error(first.refused)
@@ -715,7 +716,7 @@ describe('the item somebody has open is read then, within limits', () => {
   test('off: the item somebody has open is not read', async () => {
     const adapter = byName()
     const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => NOW })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     setMode({ reading: 'off' })
     adapter.asked.length = 0
     for (let i = 0; i < 3; i++) trackers.get(folder, { refs: ['gh#7'] }, 'detail')
@@ -728,11 +729,11 @@ describe('the item somebody has open is read then, within limits', () => {
     setMode({ every: 60 })
     const adapter = byName()
     const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => NOW })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     adapter.asked.length = 0
     trackers.get(folder, { refs: ['gh#7'] })
     trackers.get(folder, { refs: ['gh#7', 'gh#8'] }, 'detail')
-    trackers.get(folder, { project: true }, 'detail')
+    trackers.get(folder, { space: [] }, 'detail')
     await landed()
     trackers.forget(folder)
     expect(adapter.asked).toEqual([])
@@ -744,7 +745,7 @@ describe('the item somebody has open is read then, within limits', () => {
     /* A change that moves on every read, and whose detail never reads: always "not current". */
     const adapter = byName(() => ({ updatedAt: new Date(clock).toISOString() }), false)
     const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => new Date(clock) })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     adapter.asked.length = 0
     trackers.get(folder, { refs: ['gh#7'] }, 'detail')
     await landed()
@@ -784,7 +785,7 @@ describe('the item somebody has open is read then, within limits', () => {
     let clock = NOW.getTime()
     const adapter = byName()
     const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => new Date(clock) })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     adapter.asked.length = 0
     for (let n = 1; n <= LOOK_CAP + 3; n++) trackers.get(folder, { refs: [`gh#${n}`] }, 'detail')
     await new Promise((r) => setTimeout(r, 500))
@@ -802,7 +803,7 @@ describe('a project removed from the list', () => {
   test('is not read or written by the schedule again', async () => {
     const adapter = fake(() => [ghRow(1)])
     const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => NOW })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     const reads = adapter.reads
     /* The person removes the folder from the list, then deletes its .kehikot/. */
     trackers.forget(folder)
@@ -823,7 +824,7 @@ describe('a project removed from the list', () => {
       return list(...args)
     }
     const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => NOW })
-    const read = trackers.refresh(folder, { project: true }, 'press')
+    const read = trackers.refresh(folder, { space: [] }, 'press')
     await settle()
     trackers.forget(folder)
     release()
@@ -885,7 +886,7 @@ describe('a project removed from the list', () => {
     /* A narrower read is running, and a whole-project read waits behind it. */
     const narrow = trackers.refresh(folder, { refs: ['gh#1'] }, 'press')
     await settle()
-    const waiting = trackers.refresh(folder, { project: true }, 'press')
+    const waiting = trackers.refresh(folder, { space: [] }, 'press')
     trackers.forget(folder)
     release()
     await narrow
@@ -960,7 +961,7 @@ describe('an issue carries every held change that declares it', () => {
       adapters: { gitlab: twoReads(() => listed, () => [glRow('issue', 12, { state: 'closed' })]) },
       now: () => NOW,
     })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     await trackers.refresh(folder, { refs: ['#12'] }, 'press')
     expect(rowOf(trackers, '#12')).toMatchObject({ closedByMerge: true, links: [{ ref: '!7', relation: 'closed-by' }] })
     expect(facetsOf(rowOf(trackers, '#12'))).toEqual(['issue:closed', 'closed:done'])
@@ -977,7 +978,7 @@ describe('an issue carries every held change that declares it', () => {
     expect(rowOf(trackers, '#12').links).toEqual([])
     /* The issue is too old for the listing; only its merge request is in it. */
     listed = [glRow('change', 7, { state: 'merged', ...closes12 })]
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     expect(rowOf(trackers, '#12')).toMatchObject({ closedByMerge: true, links: [{ ref: '!7', relation: 'closed-by' }] })
     /* And a second host process reads it back linked. */
     const again = new Trackers({ run: glRemotes, adapters: { gitlab: twoReads(() => [], () => []) }, now: () => NOW })
@@ -994,7 +995,7 @@ describe('an issue carries every held change that declares it', () => {
       adapters: { gitlab: twoReads(() => listed, () => [glRow('change', 7, { state: 'merged', ...closes12 })]) },
       now: clock(),
     })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     expect(rowOf(trackers, '#12').links).toEqual([{ ref: '!7', relation: 'closed-by', state: 'open' }])
     await trackers.refresh(folder, { refs: ['!7'] }, 'press')
     expect(rowOf(trackers, '#12')).toMatchObject({ closedByMerge: true, links: [{ ref: '!7', relation: 'closed-by', state: 'merged' }] })
@@ -1056,7 +1057,7 @@ describe('an issue carries every held change that declares it', () => {
       adapters: { github: twoReads(() => [ghRow(1, { state: 'closed' })], () => named) },
       now: () => NOW,
     })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     await trackers.refresh(folder, { refs: ['gh#2', 'gh#3'] }, 'press')
     const got = trackers.get(folder, { refs: ['gh#1', 'gh#2'] })
     if ('refused' in got) throw new Error(got.refused)
@@ -1092,7 +1093,7 @@ describe('live.get folds changes under their issues from the reading', () => {
       ghRow(8, { kind: 'change', ...closes('gh#6') }),
     ]
     const trackers = new Trackers({ run: remotes, adapters: { github: fake(() => rows) }, now: () => NOW })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     const live = trackers.live(folder, 'one')!
     expect(live.ghLinks).toEqual({ 'gh:Jalez/kehikko#2': [3], 'gh#70': [5], 'gh#6': [90, 8] })
     expect(live.links).toEqual({})
@@ -1117,7 +1118,7 @@ describe('live.get folds changes under their issues from the reading', () => {
       glRow('change', 3070),
     ]
     const trackers = new Trackers({ run: glRemotes, adapters: { gitlab: fake(() => rows) }, now: () => NOW })
-    await trackers.refresh(folder, { epic: 'one' }, 'press')
+    await trackers.refresh(folder, { space: ['one'] }, 'press')
     const live = trackers.live(folder, 'one')!
     expect(live.links).toEqual({ '2252': [3053, 3058] })
     expect(live.ghLinks).toEqual({})
@@ -1140,7 +1141,7 @@ describe('live.get folds changes under their issues from the reading', () => {
     )
     const rows = [ghRow(2), ghRow(3, { kind: 'change', ...closes('gh#2') }), ghRow(20, { kind: 'change', ...closes('gh#2') })]
     const trackers = new Trackers({ run: remotes, adapters: { github: fake(() => rows) }, now: () => NOW })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     const given = answer('example.notes', 'live.get', { epic: 'one' }, { knownModule: known, root: folder, trackers })
     if (!given.ok) throw new Error(given.error)
     const live = given.data as Record<string, unknown>
@@ -1154,7 +1155,7 @@ describe('the methods, answered', () => {
   const known = () => true
   test('tracker.get is answered from the reading, in the protocol’s shape', async () => {
     const trackers = new Trackers({ run: remotes, adapters: { github: fake(() => [ghRow(1)]) }, now: () => NOW })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     const given = answer('example.notes', 'tracker.get', { refs: ['gh#1'] }, { knownModule: known, root: folder, trackers })
     expect(given.ok).toBe(true)
     if (given.ok) expect(methodResults['tracker.get']!.parse(given.data).rows[0].ref).toBe('gh#1')
@@ -1193,7 +1194,7 @@ describe('live.get from the shared reading alone', () => {
     put(folder, { slug: 'one', title: 'One', steps: [] })
     const trackers = new Trackers({ run: remotes, adapters: { github: fake(() => []) }, now: () => NOW })
     expect(trackers.live(folder, 'one')).toBeNull()
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     const live = trackers.live(folder, 'one')!
     expect(live.generated).toBe(NOW.toISOString())
     expect(live.ghIssues).toEqual({})
@@ -1206,7 +1207,7 @@ describe('live.get from the shared reading alone', () => {
     const trackers = new Trackers({ run: remotes, adapters: { github: fake(() => []) }, now: () => NOW })
     const before = answer('example.notes', 'live.get', { epic: 'one' }, { knownModule: known, root: folder, trackers })
     expect(before.ok).toBe(false)
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     const after = answer('example.notes', 'live.get', { epic: 'one' }, { knownModule: known, root: folder, trackers })
     if (!after.ok) throw new Error(after.error)
     expect((after.data as Record<string, unknown>).generated).toBe(NOW.toISOString())

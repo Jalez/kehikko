@@ -39,7 +39,7 @@ for (const tracker of ['gitlab', 'github'] as const) {
       let clock = START
       const f = fixtureTracker({ tracker, host: tracker === 'github' ? 'github.com' : 'gitlab.example.org', repo: 'acme/widgets', size: 60, now: START })
       const trackers = new Trackers({ run: (argv, o) => f.run(argv, o), now: () => new Date(clock) })
-      const read = (root: string) => trackers.refresh(root, { project: true }, 'schedule')
+      const read = (root: string) => trackers.refresh(root, { space: [] }, 'schedule')
       const spell = tracker === 'github' ? 'gh#' : '!'
       expect((await read(a)).outcome).toBe('read')
       expect((await read(b)).outcome).toBe('read')
@@ -71,7 +71,7 @@ describe('a detail an agent read, after its item changed', () => {
       let clock = START
       const f = fixtureTracker({ tracker, host: tracker === 'github' ? 'github.com' : 'gitlab.example.org', repo: 'acme/widgets', size: 60, now: START })
       const trackers = new Trackers({ run: (argv, o) => f.run(argv, o), now: () => new Date(clock) })
-      const read = (root: string) => trackers.refresh(root, { project: true }, 'schedule')
+      const read = (root: string) => trackers.refresh(root, { space: [] }, 'schedule')
       await read(a)
       const change = [...f.items.values()].find((it) => it.kind === 'change' && it.state === 'open')!
       const ref = tracker === 'github' ? `gh#${change.number}` : `!${change.number}`

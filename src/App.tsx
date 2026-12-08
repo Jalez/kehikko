@@ -2584,6 +2584,13 @@ export function App() {
   /* While a switch holds them, the pages that were seen stay where they were
      seen and the rest wait, hidden, at their new places. */
   const drawnFramings = useMemo(() => heldPages(framings, calm.seen), [framings, calm.seen])
+  /* Released: the pages go to where the incoming containers ARE, read now, before the browser paints. The rects
+     are otherwise read on the frame after a change (`useRects`), and where frames come slower than the fade in —
+     a busy machine, bee's WebKit — the pages arrived at the old rects and were put in their new places a frame
+     later, after the switch was shown, at full opacity, in sight. */
+  useLayoutEffect(() => {
+    if (calm.phase === 'arriving') measure()
+  }, [calm.phase, measure])
   /* And what the pages being left are told, held with them: while they are on
      screen fading out, they go on showing what they showed. An epic switch is
      the case that needs it — the same pages, told a new epic, would redraw

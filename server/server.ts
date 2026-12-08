@@ -33,7 +33,8 @@ import { isReadOnlyRoot } from './base/projectRoot.ts'
 import { projectsMine } from './projects/projectsMine.ts'
 import { deliveryKnocker } from './messages/doorMessages.ts'
 import { providersOf } from './modules/services.ts'
-import { epicPlacesByRef, epicRefs, epicsByRef, Trackers } from './trackers/reading.ts'
+import { epicPlacesByRef, epicsByRef, Trackers } from './trackers/reading.ts'
+import { epicOwnRefs, refsOf } from './trackers/spaceRefs.ts'
 import { json } from './base/routes.ts'
 import { logDesk } from './page/logRoutes.ts'
 import { trackerDesk } from './trackers/trackerRoutes.ts'
@@ -724,7 +725,7 @@ const previewDeps: PreviewDeps = {
       })
       .map((id) => spokenName(id))
       .sort((a, b) => a.localeCompare(b)),
-  epicRefs: (root, slug) => epicRefs(root, slug) ?? [],
+  refsOf: (root, ids, tree) => refsOf(root, ids, tree),
 }
 
 /**
@@ -2719,7 +2720,7 @@ const adoption = new Adoption({
         epic: one.slug,
         title: one.title ?? one.slug,
         parts: (readParts(root, one.slug) ?? []).map((part) => ({ id: part.id, name: part.heading || part.id })),
-        refs: epicRefs(root, one.slug) ?? [],
+        refs: epicOwnRefs(root, one.slug),
         ...(repo ? { repo } : {}),
       }
     })
@@ -3002,6 +3003,14 @@ const messageRoutes = messageDesk({
   may: (module, capability) => declared(module, capability),
   granted: (module) => personGrants.granted(module),
   projectIdAt: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
+  /* Whether a session is in a turn now (#557): the Inbox's latest word on its conversation, the one record of what modules are doing. */
+  working: (project, session) => {
+    const entry = inbox
+      .all(project)
+      .filter((one) => one.module === session.module && one.session === session.session && one.closed === null)
+      .sort((a, b) => b.entered - a.entered)[0]
+    return entry ? entry.state === 'working' : null
+  },
 })
 /* Telling spaces of a reorganization of the tree: held for the conversation making it until it says it is complete or its turn ends; the page's own edits at once. `orchestrator/reorganize.ts`. */
 const reorganizations = new Reorganizations({
@@ -3729,9 +3738,10 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     session: session && /^[A-Za-z0-9_-]{16,64}$/.test(session) ? session : null,
     places: placeRoutes.places,
     messaging: {
-      serverAnswer: (module, method, params) => messageRoutes.serverAnswer(module, method, params),
+      serverAnswer: (module, method, params, into) => messageRoutes.serverAnswer(module, method, params, null, into ?? null),
       deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
       outside: messageRoutes.outside,
+      reach: messageRoutes.reach,
     },
     notices: { desk: noticeRoutes.door, deliverers: () => servicesHere(AGENT_DELIVERY, null, null) },
     which: () => openness.open(),

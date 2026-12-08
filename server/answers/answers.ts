@@ -19,7 +19,7 @@ import { readSpaceSteps } from '../projects/spaceSteps.ts'
 import { marksOf } from '../projects/dispositions.ts'
 import { editIn, type PartsEdit } from '../../src/shared/parts.ts'
 import { hold } from '../../src/shared/grants.ts'
-import type { Asker, Scope, ReadOne } from '../trackers/reading.ts'
+import { scopeOfParams, type Asker, type Scope, type ReadOne } from '../trackers/reading.ts'
 import type { ReadBy } from '../trackers/readPlan.ts'
 import type { Edit, Edited } from '../trackers/edit.ts'
 import type { Source } from '../trackers/sources.ts'
@@ -551,10 +551,9 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
   'tracker.get': ({ params, root, trackers, asker }) => {
     if (!trackers) return notMineToSay('This host was not given a tracker reading to answer from.')
     if (!root) return notMineToSay('This call is standing in no project, so there is no tracker reading to answer from.')
-    const { detail, parts, ...scope } = params as { detail: 'summary' | 'detail'; parts?: boolean } & Partial<Record<'refs' | 'epic' | 'project', unknown>>
-    const asked = scopeOf(scope)
-    /* `parts: true` (protocol 2.19.0): the refs the epic's parts hold beside the epic's own, in one answer. */
-    const reading = trackers.get(root, parts === true && 'epic' in asked ? { epic: asked.epic, also: partRefsOf(root, asked.epic) } : asked, detail, asker ?? undefined)
+    /* Protocol 2.137.0: a scope is a space's whole subtree (`epic` is that space; `parts` is no longer read). */
+    const { detail, parts: _parts, ...scope } = params as { detail: 'summary' | 'detail'; parts?: boolean } & Parameters<typeof scopeOfParams>[0]
+    const reading = trackers.get(root, scopeOfParams(scope), detail, asker ?? undefined)
     if ('refused' in reading) return notMineToSay(reading.refused)
     return nothingToShow('tracker.get', reading)
   },
@@ -857,18 +856,6 @@ function clip(sentence: string): string {
   return sentence.length > room ? `${sentence.slice(0, room)}…` : sentence
 }
 
-/** Every ref the parts of an epic hold, each once, in part order: what `context.parts[].refs` carries. */
-export function partRefsOf(root: string, epic: string): string[] {
-  return [...new Set((readParts(root, epic) ?? []).flatMap((part) => part.refs))]
-}
-
-/** The one scope a parsed tracker call named. The schema has already refused zero or two. */
-function scopeOf(scope: Partial<Record<'refs' | 'epic' | 'project', unknown>>): Scope {
-  if (Array.isArray(scope.refs)) return { refs: scope.refs as string[] }
-  if (typeof scope.epic === 'string') return { epic: scope.epic }
-  return { project: true }
-}
-
 /** The state file's bags with the reading's laid over them, newest `generated` winning, and the links of both. */
 function overlay(
   file: Record<string, unknown> | null,
@@ -1005,6 +992,6 @@ export async function answerCall(moduleId: string, method: string, rawParams: un
       why: 'This call is standing in no project, so there is nothing to read.',
     })
   }
-  const result = await trackers.refresh(root, scopeOf(parsed.data as Partial<Record<'refs' | 'epic' | 'project', unknown>>), 'asked')
+  const result = await trackers.refresh(root, scopeOfParams(parsed.data as Parameters<typeof scopeOfParams>[0]), 'asked')
   return nothingToShow('tracker.refresh', result)
 }

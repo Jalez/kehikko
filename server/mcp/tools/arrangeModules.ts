@@ -103,7 +103,7 @@ export const arrangeModules = kehikkoTool({
  *    the arrangement before exactly (`undoneTo`).
  *  - **Paced.** At most `ARRANGE_PER_MINUTE` changes a minute per conversation.
  *  - **Nothing removed.** Every container in is a container out, and the call has no way to say
- *    otherwise; `remove` is refused by name.
+ *    otherwise; `remove`, like any argument it does not list, is refused by name at the door (`unknownArguments`).
  */
 async function arrangeOn(
   canvas: Canvas,
@@ -112,9 +112,6 @@ async function arrangeOn(
   door: Door,
 ): Promise<{ text: string; failed: boolean }> {
   const refuse = (text: string) => ({ text: `${text} Nothing was changed.`, failed: true })
-  if (args.remove !== undefined) {
-    return refuse('arrange_modules does not remove containers: taking one off is the person’s, with the container’s own remove button.')
-  }
 
   /* What was asked, bounded before it is looked at. */
   const asked = arrangeAsksOf(args)

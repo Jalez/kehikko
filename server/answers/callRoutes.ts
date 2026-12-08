@@ -29,7 +29,7 @@ export interface CallRouteDeps {
   sweep(): Promise<unknown>
   /** Whether a module's last manifest declared a capability. */
   declared(module: string, capability: string): boolean
-  messageRoutes: { pageAnswer(module: string, method: 'messages.mine' | 'messages.post', params: unknown, project: number | null): unknown }
+  messageRoutes: { pageAnswer(module: string, method: 'messages.mine' | 'messages.post', params: unknown, project: number | null): Promise<unknown> }
   wakes: { dispositionsChanged(project: number): void }
   trackers: AnswerDeps['trackers']
   contentWatch: { reported(root: string, module: string): void }
@@ -125,7 +125,7 @@ export function callDesk(deps: CallRouteDeps): Desk {
         if (held.held) {
           return json(body.method === 'messages.post' ? { ok: true, data: { outcome: 'declined', id: null, why: held.why } } : { ok: false, reason: 'failed', error: held.why })
         }
-        return json(messageRoutes.pageAnswer(named, body.method, body.params, typeof body.project === 'number' ? body.project : null))
+        return json(await messageRoutes.pageAnswer(named, body.method, body.params, typeof body.project === 'number' ? body.project : null))
       }
 
       return json(

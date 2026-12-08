@@ -22,10 +22,10 @@ export interface Snapshot {
 const mutedOf = (got: { muted?: unknown } | null): { muted?: string[] } =>
   got && Array.isArray(got.muted) ? { muted: got.muted.filter((one): one is string => typeof one === 'string') } : {}
 
+/** What "here" is narrowed to: the space stood in by its ids (`[]` for Root), null when not known (protocol 2.137.0). */
 export interface Narrowing {
   scope: Scope
-  epic: string | null
-  kehikko: string | null
+  space: readonly string[] | null
 }
 
 async function ask<T>(url: string, init?: RequestInit): Promise<T | null> {
@@ -47,7 +47,7 @@ const post = (path: string, body: unknown) =>
 
 const query = (narrowing: Narrowing | null): string =>
   narrowing && narrowing.scope === 'here'
-    ? `&scope=here${narrowing.epic ? `&epic=${encodeURIComponent(narrowing.epic)}` : ''}${narrowing.kehikko ? `&kehikko=${encodeURIComponent(narrowing.kehikko)}` : ''}`
+    ? `&scope=here${narrowing.space ? `&space=${encodeURIComponent(narrowing.space.join('/'))}` : ''}`
     : '&scope=everywhere'
 
 /**
@@ -138,7 +138,7 @@ export async function postAct(body: {
 }): Promise<(Snapshot & { changed: number }) | null> {
   const { narrowing, ...rest } = body
   const scope = narrowing && narrowing.scope === 'here'
-    ? { scope: 'here', epic: narrowing.epic, kehikko: narrowing.kehikko }
+    ? { scope: 'here', space: narrowing.space }
     : {}
   const got = (await post('/host/inbox/act', { ...rest, ...scope })) as (Snapshot & { changed?: number; ok?: boolean }) | null
   return got && got.ok && Array.isArray(got.open)

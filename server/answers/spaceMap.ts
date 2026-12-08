@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 import {
   linkKey,
   linkRefusal,
+  eachSpace,
   mapSpaces,
   sameSpace,
   spaceAt,
@@ -30,6 +31,7 @@ import {
 
 import type { Entry } from '../../src/shared/inbox.ts'
 import { NO_SPACE, kehikkoOfSpace, rememberedIn } from '../../src/shared/spaceKehikot.ts'
+import { ownsHeld } from '../../src/shared/spaceHeld.ts'
 import { listCanvases, type Canvas } from '../projects/canvases.ts'
 import { SpaceKehikot } from '../projects/spaceKehikot.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
@@ -144,9 +146,14 @@ export class SpaceMap {
       if (own) return said(own, true)
       return said(kehikkoOfSpace(memory, project.id, key, theirs) ?? theirs[0] ?? null, false)
     }
-    const tree = mapSpaces(spaceTree(project.path), (node, path, children: SpaceMapNode[]): SpaceMapNode => ({ id: node.id, name: node.name, kehikko: kehikkoOf(path.join('/')), children }))
-    /* `holds` (protocol 2.136.0) is not served by this host yet: `[]`, as an older host says, which modules read as the protocol's own mapping. */
-    return { tree, finished: this.#finished(project), root: { kehikko: kehikkoOf(NO_SPACE) }, holds: [] }
+    const spaces = spaceTree(project.path)
+    const tree = mapSpaces(spaces, (node, path, children: SpaceMapNode[]): SpaceMapNode => ({ id: node.id, name: node.name, kehikko: kehikkoOf(path.join('/')), children }))
+    /* Protocol 2.136.0: where each epic and part is held now — every space that owns a holding key. */
+    const holds = eachSpace(spaces).flatMap(({ path }) => {
+      const key = ownsHeld(spaces, path)
+      return key ? [{ path: [...path], epic: key.epic, ...(key.part !== undefined ? { part: key.part } : {}) }] : []
+    })
+    return { tree, finished: this.#finished(project), root: { kehikko: kehikkoOf(NO_SPACE) }, holds }
   }
 
   /** `spaces.links`: every link with whose it is, and every plan's order between spaces. */

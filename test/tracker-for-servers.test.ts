@@ -89,26 +89,36 @@ function epicWithParts(): void {
   writeHoldings(folder, 'kehikot.journeys', 'one', { [added.result.id!]: { documents: [], refs: ['gh#2'] } })
 }
 
-describe('tracker.get { epic, parts: true }', () => {
-  test('answers the epic’s refs and its parts’ in one answer', async () => {
+describe('tracker.get is a space’s whole subtree (protocol 2.137.0)', () => {
+  test('a space answers its own refs and every space’s under it, however it is asked', async () => {
     epicWithParts()
     const trackers = new Trackers({ run: remotes, adapters: { github: fake([ghRow(1), ghRow(2), ghRow(3)]) }, now: () => NOW })
     const known = () => true
-    /* Asked once with parts, the part's ref is pending and read by the next read, like any ref asked for. */
-    const first = answer('kehikot.kanban', 'tracker.get', { epic: 'one', parts: true }, { knownModule: known, root: folder, trackers })
+    /* Asked once, the part's ref is pending and read by the next read, like any ref asked for. */
+    const first = answer('kehikot.kanban', 'tracker.get', { space: ['one'] }, { knownModule: known, root: folder, trackers })
     expect(first.ok).toBe(true)
-    await trackers.refresh(folder, { project: true }, 'press')
-    const own = answer('kehikot.kanban', 'tracker.get', { epic: 'one' }, { knownModule: known, root: folder, trackers })
-    const both = answer('kehikot.kanban', 'tracker.get', { epic: 'one', parts: true }, { knownModule: known, root: folder, trackers })
-    if (!own.ok || !both.ok) throw new Error('not answered')
-    expect(trackerReadingResult.parse(own.data).rows.map((r) => r.ref)).toEqual(['gh#1'])
-    expect(trackerReadingResult.parse(both.data).rows.map((r) => r.ref).sort()).toEqual(['gh#1', 'gh#2'])
+    await trackers.refresh(folder, { space: [] }, 'press')
+    for (const params of [{ space: ['one'] }, { epic: 'one' }, { epic: 'one', parts: true }]) {
+      const got = answer('kehikot.kanban', 'tracker.get', params, { knownModule: known, root: folder, trackers })
+      if (!got.ok) throw new Error('not answered')
+      expect(trackerReadingResult.parse(got.data).rows.map((r) => r.ref).sort()).toEqual(['gh#1', 'gh#2'])
+    }
+    /* The part's own space answers only what it holds: deeper means more specific. */
+    const part = answer('kehikot.kanban', 'tracker.get', { space: ['one', 'ui'] }, { knownModule: known, root: folder, trackers })
+    if (!part.ok) throw new Error('not answered')
+    expect(trackerReadingResult.parse(part.data).rows.map((r) => r.ref)).toEqual(['gh#2'])
   })
 
   test('parts is no longer read, so it is no longer refused without an epic', () => {
     const trackers = new Trackers({ run: remotes, adapters: { github: fake([]) }, now: () => NOW })
     const asked = answer('kehikot.kanban', 'tracker.get', { refs: ['gh#1'], parts: true }, { knownModule: () => true, root: folder, trackers })
     expect(asked.ok).toBe(true)
+  })
+
+  test('a space that is not there is refused in words', () => {
+    const trackers = new Trackers({ run: remotes, adapters: { github: fake([]) }, now: () => NOW })
+    const refused = answer('kehikot.kanban', 'tracker.get', { space: ['nope'] }, { knownModule: () => true, root: folder, trackers })
+    expect(refused.ok).toBe(false)
   })
 })
 
@@ -211,7 +221,7 @@ describe('related branches on GitLab', () => {
     if ('refused' in before) throw new Error(before.refused)
     expect('branches' in before.rows[0]!).toBe(false)
 
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     const listings = run.asked.filter((argv) => argv.join(' ').includes('repository/branches'))
     expect(listings).toHaveLength(1)
     const after = trackers.get(folder, { refs: ['#12', '#13'] })

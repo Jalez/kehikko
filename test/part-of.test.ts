@@ -230,8 +230,8 @@ describe('an epic’s issues come with the changes that are part of them', () =>
       ...GL_MERGES.map((m) => mergeRow(gl, m, NOW)!),
     ]
     const trackers = new Trackers({ run: remotes, adapters: { gitlab: fake(rows) }, now: () => new Date(NOW) })
-    await trackers.refresh(folder, { project: true }, 'press')
-    const got = trackers.get(folder, { epic: 'one' })
+    await trackers.refresh(folder, { space: [] }, 'press')
+    const got = trackers.get(folder, { space: ['one'] })
     if ('refused' in got) throw new Error(got.refused)
     const refs = got.rows.map((r) => r.ref)
     expect(refs).toEqual(['#3912', '#2638', '!3907'])
