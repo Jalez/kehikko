@@ -338,8 +338,12 @@ async function choose(page, kind, row, label) {
  * never more than the cap. Two presses, not one: the watching does work on every painted frame of
  * the host page, and a switch timed while it runs is timed with that work in its way.
  */
-/** The switch's cap (`capMs` in `src/host/switching.ts`), and what carrying a message into another page may take. */
-const CAP_MS = 300
+/**
+ * The switch's cap (`capMs` in `src/host/switching.ts`), passed in by `test/pages-take-input.test.ts` so it is spelled
+ * once, and what carrying a message into another page may take.
+ */
+const CAP_MS = Number(process.env.SWITCH_CAP_MS)
+if (!Number.isFinite(CAP_MS) || CAP_MS <= 0) throw new Error('SWITCH_CAP_MS is not set: run this drive through test/pages-take-input.test.ts, which passes the switch’s cap (`capMs` in src/host/switching.ts).')
 const MESSAGE_MS = 120
 
 async function chooseEpic(page, label, timed = false) {
