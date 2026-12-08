@@ -106,7 +106,6 @@ describe('the panel', () => {
   test('opening forgets what was done, except a host update that waits on a restart', () => {
     const was: EngineState = {
       ...start(),
-      showLevel: true,
       skipped: [{ id: 'x', name: 'x', why: 'no' }],
       outcomes: {
         host: { kind: 'updated', note: 'n', restart: 'host', installFailed: null },
@@ -117,7 +116,6 @@ describe('the panel', () => {
     const opened = play(was, { type: 'opened' })
     expect(opened.open).toBe(true)
     expect(Object.keys(opened.outcomes)).toEqual(['host'])
-    expect(opened.showLevel).toBe(false)
     expect(opened.skipped).toEqual([])
   })
 
@@ -128,14 +126,13 @@ describe('the panel', () => {
   })
 
   test('the setters take a value or what to make of the one held', () => {
-    expect(play(start(), { type: 'showLevelSet', showLevel: (was) => !was }).showLevel).toBe(true)
     expect(play(start(), { type: 'askedSet', asked: 'a' }).asked).toBe('a')
     expect(play(start(), { type: 'openSet', open: true }).open).toBe(true)
   })
 
-  test('a module asked for by name is shown even when it is up to date', () => {
-    expect(play(start(), { type: 'askedFor', module: 'a' })).toMatchObject({ asked: 'a', showLevel: true })
-    expect(play(start(), { type: 'askedFor', module: null })).toMatchObject({ asked: null, showLevel: false })
+  test('a module asked for by name is the one brought into view', () => {
+    expect(play(start(), { type: 'askedFor', module: 'a' })).toMatchObject({ asked: 'a' })
+    expect(play(start(), { type: 'askedFor', module: null })).toMatchObject({ asked: null })
   })
 })
 
