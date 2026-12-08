@@ -1,7 +1,5 @@
-import type { Epics as Held } from './projects.ts'
-
 /**
- * Making an epic: the two rules the page and the server have to agree on.
+ * Making an epic: the rule the page and the server have to agree on.
  *
  * ## Why this file is importable from both halves
  *
@@ -47,50 +45,3 @@ import type { Epics as Held } from './projects.ts'
  * this one. `test/epics-made.test.ts` holds it to the slugs it always made.
  */
 export { slugFrom } from 'kehikot-module-protocol'
-
-/**
- * What "new epic…" at the end of the epic menu does, given the state the menu is in.
- *
- * The select has three empty states — no project, no `.kehikot/host/epics`, and a
- * `.kehikot/host/epics` with nothing in it — and `Epics.tsx` says why they are three
- * and not one. Creating has to answer each of them separately, because what
- * the button will DO differs:
- *
- *   - **No project.** Nothing to create into: an epic is a file in a project's
- *     folder and there is no folder. The button is not offered at all, and
- *     that is a departure from the house rule that a control is disabled rather
- *     than hidden. The rule exists so that an absence explains nothing; here
- *     the select beside it, in the same state, already says "no project" in
- *     words, and a second flat control repeating the same sentence would be
- *     two disabled things for one fact. The button comes back with the
- *     project.
- *   - **No `.kehikot/host/epics`.** The directory has to be made, and it is made by the
- *     server on the first create — but the person is told before they press,
- *     because `.kehikot/` appearing in a thesis folder that had `main.tex` and
- *     `chapters/` is something they should have chosen rather than found.
- *   - **Empty `.kehikot/host/epics`.** The directory is there; a file goes in it.
- *   - **Still reading, or the read failed.** Offered anyway. The server is the
- *     one that decides, and a `+` that waited for a list it does not need
- *     would be dead for as long as a failed read is — which is forever.
- *
- * Returned as data rather than done in the component, so that each of the four
- * can be asserted without a DOM, which this host has none of.
- */
-export function offerOfCreate(
-  hasProject: boolean,
-  held: Held | null,
-): { offered: false } | { offered: true; makesDirectory: boolean; note: string } {
-  if (!hasProject) return { offered: false }
-  if (held && !held.holds) {
-    return {
-      offered: true,
-      makesDirectory: true,
-      note: 'this project has no .kehikot/host/epics yet — creating the first epic makes that directory in it',
-    }
-  }
-  return {
-    offered: true,
-    makesDirectory: false,
-    note: 'a file in this project’s .kehikot/host/epics, named by its short name',
-  }
-}
