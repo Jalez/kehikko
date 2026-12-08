@@ -94,6 +94,10 @@ export function ensureDoorPlaces(db: Database): void {
   if (!columns.some((one) => one.name === 'token')) db.exec('alter table door_sessions add column token text')
   /* The address a connection with no token is answered at (`addressOf`): absent from an older file. */
   if (!columns.some((one) => one.name === 'address')) db.exec('alter table door_sessions add column address text')
+  /* The session a token was last read to be, and its place then (`addresses.ts`): absent from an older file. */
+  const tokenColumns = db.query<{ name: string }, []>('pragma table_info(door_tokens)').all()
+  if (!tokenColumns.some((one) => one.name === 'session')) db.exec('alter table door_tokens add column session text')
+  if (!tokenColumns.some((one) => one.name === 'place')) db.exec('alter table door_tokens add column place text')
 }
 
 /**

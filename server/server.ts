@@ -2981,6 +2981,14 @@ const messageRoutes = messageDesk({
   may: (module, capability) => declared(module, capability),
   granted: (module) => personGrants.granted(module),
   projectIdAt: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
+  /* Whether a session is in a turn now (#557): the Inbox's latest word on its conversation, the one record of what modules are doing. */
+  working: (project, session) => {
+    const entry = inbox
+      .all(project)
+      .filter((one) => one.module === session.module && one.session === session.session && one.closed === null)
+      .sort((a, b) => b.entered - a.entered)[0]
+    return entry ? entry.state === 'working' : null
+  },
 })
 /* Telling spaces of a reorganization of the tree: held for the conversation making it until it says it is complete or its turn ends; the page's own edits at once. `orchestrator/reorganize.ts`. */
 const reorganizations = new Reorganizations({
@@ -3671,9 +3679,10 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     session: session && /^[A-Za-z0-9_-]{16,64}$/.test(session) ? session : null,
     places: placeRoutes.places,
     messaging: {
-      serverAnswer: (module, method, params) => messageRoutes.serverAnswer(module, method, params),
+      serverAnswer: (module, method, params, into) => messageRoutes.serverAnswer(module, method, params, null, into ?? null),
       deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
       outside: messageRoutes.outside,
+      reach: messageRoutes.reach,
     },
     notices: { desk: noticeRoutes.door, deliverers: () => servicesHere(AGENT_DELIVERY, null, null) },
     which: () => openness.open(),
