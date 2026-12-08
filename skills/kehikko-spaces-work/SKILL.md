@@ -1,6 +1,6 @@
 ---
 name: kehikko-spaces-work
-description: Work through a Kehikot project's tree of spaces in both directions — hand a piece of work DOWN to the sub-space it fits (pick it or create one, write a task-specific brief, start it with start_in_space, wait for its report) instead of doing it here or with your own subagents, and report UP to your parent space's conversation when you finish, are blocked or need a decision. Use when the person types /kehikko-spaces-work (in Codex, $kehikko-spaces-work), when work in front of you fits one of this space's sub-spaces, or when your part is done or stuck — at Root or at any depth.
+description: Work through a Kehikot project's tree of spaces in both directions — hand a piece of work DOWN to the sub-space it fits (pick it or create one, write a task-specific brief, start it with start_in_space, wait for its report) instead of doing it here or with your own subagents, and report UP to your parent space's conversation when you finish, are blocked or need a decision. Use when the person types /kehikko-spaces-work (or $kehikko-spaces-work, where an agent spells skills with $), when work in front of you fits one of this space's sub-spaces, or when your part is done or stuck — at Root or at any depth.
 allowed-tools: mcp__kehikko__my_place, mcp__kehikko__read_canvas, mcp__kehikko__read_orchestration, mcp__kehikko__read_messages
 ---
 

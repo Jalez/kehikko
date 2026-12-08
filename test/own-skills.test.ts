@@ -123,7 +123,7 @@ describe('Kehikot’s own skills', () => {
     expect(skill).not.toMatch(/propose_adoption|dialog|start_in_space/)
   })
 
-  test('/kehikko-spaces-work: down — pick, brief, start, wait, never duplicate; up — report to the parent, the person only with no parent; Codex spells it $; pre-approves only reads', () => {
+  test('/kehikko-spaces-work: down — pick, brief, start, wait, never duplicate; up — report to the parent, the person only with no parent; an agent that spells skills with $ is told; pre-approves only reads', () => {
     const skill = text('kehikko-spaces-work')
     const front = skill.split('---')[1]!
     expect(/^name: kehikko-spaces-work$/m.test(front)).toBe(true)

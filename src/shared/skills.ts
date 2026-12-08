@@ -30,7 +30,7 @@ export const OWN_SKILLS = [
   },
   {
     name: 'kehikko-spaces-work',
-    summary: 'Type /kehikko-spaces-work ($ in Codex): your agent hands work down to the sub-space it fits and reports up to its parent space when done, stuck or needing a decision.',
+    summary: 'Type /kehikko-spaces-work (or $kehikko-spaces-work): your agent hands work down to the sub-space it fits and reports up to its parent space when done, stuck or needing a decision.',
   },
   {
     name: 'kehikko-reorganize-spaces',

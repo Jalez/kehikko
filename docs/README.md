@@ -716,7 +716,7 @@ finishes, is blocked or needs a decision reports to its parent space's
 conversation, and only one with no parent conversation asks the person. The
 protocol's notes say it to every conversation, `my_place` lists the sub-spaces
 with what each is for, and the `/kehikko-spaces-work` skill Kehikot installs
-(`$kehikko-spaces-work` in Codex) says how.
+(`$kehikko-spaces-work` where an agent spells skills with `$`) says how.
 
 `jump` is how an agent takes the person somewhere when they ask ("take me to the
 auth space", "show me Login", "open the Wide kehikko in project X"), or step by

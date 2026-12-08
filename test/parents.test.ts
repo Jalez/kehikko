@@ -569,7 +569,7 @@ describe('what a conversation is told of its family (my_place)', () => {
     writeSpaceOwn(project.path, 'kehikot.planner', ['auth', 'login'], { doneWhen: [{ id: 'a', text: 'People sign in with a passkey', done: false }, { id: 'b', text: 'Old done', done: true }] })
     const words = orchestration.familyWords(placed('c-auth', ['auth']))
     expect(words[2]).toContain('Login (auth/login, no conversation) — for: People sign in with a passkey; Old done')
-    expect(words[2]).toContain('Session store (auth/store, no conversation),')
+    expect(words[2]).toContain('Session store (auth/store, no conversation).')
     expect(words.at(-1)).toBe(DELEGATE_SAYS)
     /* The same at Root. */
     expect(orchestration.familyWords(placed('c-root', [])).at(-1)).toBe(DELEGATE_SAYS)
