@@ -15,7 +15,7 @@ import type { ListedSource, TrackerListing } from '../src/shared/trackerSources.
  */
 
 const inChild = process.env.TRACKER_SETTINGS_DOM === '1'
-const TESTS = 11
+const TESTS = 13
 
 if (!inChild) {
   test('the trackers menu and Settings › Trackers, rendered in a process of their own', () => {
@@ -181,6 +181,51 @@ test('the menu says only what was read: the time, Refresh all, a line per source
   await act(async () => buttonIn(menu, 'Try again').click())
   await act(async () => buttonIn(menu, 'Refresh all').click())
   expect(refreshed).toBe(2)
+})
+
+/** Every source read cleanly, the whole project two hours ago. */
+function readWhole(over: Partial<TrackerState> = {}): TrackerState {
+  const l = listing({ sources: [source()] })
+  const fullAt = new Date(Date.now() - 2 * 3_600_000).toISOString()
+  return { at: fullAt, fullAt, since: [], sinceCount: 0, refreshing: false, project: 7, listing: l, sources: [{ tracker: 'github', host: 'github.com', repo: 'acme/app', default: true, listed: true, at: fullAt, error: null, refreshing: false }], ...over }
+}
+
+test('one item refreshed since the whole read: the strip keeps the whole read’s age and says "· 1 item since", which the menu names', async () => {
+  if (!inChild) return
+  const refreshed = new Date(Date.now() - 3 * 60_000).toISOString()
+  await render(<Reading.TrackerReading tracker={readWhole({ at: refreshed, since: [{ ref: '!5796', at: refreshed }], sinceCount: 1 })} onRefresh={() => {}} />)
+  const trigger = document.querySelector('button[aria-label]') as HTMLButtonElement
+  expect(trigger.getAttribute('aria-label')).toBe('trackers read 2 h ago · 1 item since')
+  expect(trigger.textContent).toBe('trackers read 2 h ago· 1 item since')
+  /* The "since" part is the first to go when the bar narrows; the age goes from sight only under 640px. */
+  const since = trigger.querySelector('[data-tracker-since]')!
+  expect(since.className).toContain('max-[900px]:hidden')
+  expect(trigger.querySelector('span.max-\\[640px\\]\\:sr-only')!.textContent).toBe('trackers read 2 h ago')
+  const menu = await openMenu()
+  const whole = new Date(Date.now() - 2 * 3_600_000)
+  /* The menu's time is the whole read's too, as `timeSaid` writes one: the time today, the date and time before. */
+  const shown = new Date().toDateString() === whole.toDateString() ? whole.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : whole.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
+  expect(menu.querySelector('[data-tracker-read]')!.textContent).toBe(`Trackers · read ${shown}`)
+  const list = menu.querySelector('[data-tracker-since-list]')!
+  expect(list.textContent).toBe('Read on their own since:!5796 · 3 min ago')
+  /* Text only: a ref is never a link. */
+  expect(list.querySelectorAll('a').length).toBe(0)
+})
+
+test('a whole read with nothing since says only its age; a failed source takes the place of "since"', async () => {
+  if (!inChild) return
+  await render(<Reading.TrackerReading tracker={readWhole()} onRefresh={() => {}} />)
+  let trigger = document.querySelector('button[aria-label]') as HTMLButtonElement
+  expect(trigger.getAttribute('aria-label')).toBe('trackers read 2 h ago')
+  expect(trigger.querySelector('[data-tracker-since]')).toBeNull()
+  act(() => unmount?.())
+  document.body.innerHTML = ''
+  const failing = readWhole({ since: [{ ref: '!5796', at: new Date().toISOString() }], sinceCount: 1 })
+  failing.sources = failing.sources.map((s) => ({ ...s, error: 'Reading acme/app timed out after 30 s. Try again.' }))
+  await render(<Reading.TrackerReading tracker={failing} onRefresh={() => {}} />)
+  trigger = document.querySelector('button[aria-label]') as HTMLButtonElement
+  expect(trigger.getAttribute('aria-label')).toBe('trackers not read')
+  expect(trigger.querySelector('[data-tracker-since]')).toBeNull()
 })
 
 test('"Tracker settings…" closes the menu and opens Settings › Trackers at the sources', async () => {

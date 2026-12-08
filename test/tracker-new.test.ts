@@ -388,18 +388,61 @@ describe('text: true of one item alone', () => {
     expect(none).toContain('gh#99999 (not-found)')
   })
 
-  test('a summary, refresh, new and several refs start no read', async () => {
+  test('a summary, new, several refs and a refresh of the project start no read', async () => {
     const t = await setUp()
     const { ref } = open(t)
     t.f.reset()
     const kehikko = t.trackers && createCanvas(db, 'k2', project.id).id
     await call('read_tracker', { kehikko, refs: [ref] }, t.door())
-    await call('read_tracker', { kehikko, refs: [ref], refresh: true }, t.door())
+    const whole = await call('read_tracker', { kehikko, whole: true, refresh: true }, t.door())
+    expect(whole.text).toContain('Refreshed: declined — Tracker reading is on a schedule for this project')
     await call('read_tracker', { kehikko, refs: [ref, open(t, 1).ref], text: true }, t.door())
     await call('read_tracker', { kehikko, new: true }, t.door())
     await call('read_tracker', { kehikko, whole: true }, t.door())
     t.trackers.get(folder, { refs: [ref] }, 'detail', { by: 'agent', own: await t.trackers.own(folder) })
     await new Promise((done) => setTimeout(done, 20))
+    expect(gh(t)).toEqual([])
+  })
+
+  test('on the schedule, refresh of the refs an agent names reads them, once a minute, out of the open item’s budget', async () => {
+    const t = await setUp()
+    const { it, ref } = open(t)
+    const kehikko = createCanvas(db, 'k3', project.id).id
+    t.f.touch(it.number, new Date(t.now() - MIN).toISOString(), { comments: 4 })
+    t.f.reset()
+    const first = (await call('read_tracker', { kehikko, refs: [ref], refresh: true }, t.door())).text
+    expect(first).toStartWith('Refreshed: read.')
+    expect(byName(t)).toBe(1)
+    expect(t.trackers.rowsHeld(folder).find((r) => r.ref === ref)?.updatedAt).toBe(t.f.items.get(it.number)!.updatedAt)
+    /* Again within the minute: answered from what was just read. */
+    t.f.reset()
+    const again = (await call('read_tracker', { kehikko, refs: [ref], refresh: true }, t.door())).text
+    expect(again).toContain('Refreshed: declined — Those were read less than a minute ago')
+    expect(gh(t)).toEqual([])
+    t.later(LOOK_REF_MS + 1)
+    expect((await call('read_tracker', { kehikko, refs: [ref], refresh: true }, t.door())).text).toStartWith('Refreshed: read.')
+  })
+
+  test('an agent’s refresh of refs is one of the ten single-item reads a minute', async () => {
+    const t = await setUp()
+    const numbers = [...t.f.items.values()].map((it) => it.number)
+    for (const n of numbers.slice(0, LOOK_CAP)) t.trackers.get(folder, { refs: [`gh#${n}`] }, 'detail')
+    await new Promise((done) => setTimeout(done, 100))
+    t.f.reset()
+    const kehikko = createCanvas(db, 'k4', project.id).id
+    const said = (await call('read_tracker', { kehikko, refs: [`gh#${numbers[LOOK_CAP]}`], refresh: true }, t.door())).text
+    expect(said).toContain('Refreshed: declined — Ten reads of single items were started in the last minute')
+    expect(gh(t)).toEqual([])
+  })
+
+  test('with the trackers read only on Refresh all, an agent’s refresh of refs is not read', async () => {
+    const t = await setUp()
+    const { ref } = open(t)
+    await t.trackers.edit(folder, { kind: 'mode', mode: 'manual' })
+    t.f.reset()
+    const kehikko = createCanvas(db, 'k5', project.id).id
+    const said = (await call('read_tracker', { kehikko, refs: [ref], refresh: true }, t.door())).text
+    expect(said).toContain('Refreshed: declined — Tracker reading is set to manual')
     expect(gh(t)).toEqual([])
   })
 

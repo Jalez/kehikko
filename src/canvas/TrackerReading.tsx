@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
 import type { TrackerState } from '@/shared/projects.ts'
 import { ago, isTimedOutSaid, sourceName, statusSaid } from '@/shared/trackerSources.ts'
+import { ageSaid, type AgeSaid } from '@/shared/trackerAge.ts'
 import { SETTINGS_TARGETS } from '@/shared/agentSettings.ts'
 import { openSettings } from '@/host/openSettings.ts'
 import { isShareNotice } from '@/shared/githubShare.ts'
@@ -62,6 +63,12 @@ export function WithLimitLink({ text, className, onRetry }: { text: string; clas
  * strip itself — never only inside the menu — because a reading that
  * quietly stopped updating looks exactly like one that is current.
  *
+ * The age is the last WHOLE read's (`fullAt`), not the last change: an agent
+ * refreshing one item, or somebody opening one, reads that item and nothing
+ * else, so "read just now" would be untrue of the rest. Items read since are
+ * said beside it — "· 1 item since" — and named, with their times, in the menu
+ * and the tooltip (`trackerAge.ts`). At narrow widths that part goes first.
+ *
  * ## The menu only says what was read
  *
  * One line per source — its name, its kind, what it last read or why it could
@@ -75,26 +82,7 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
   const [open, setOpen] = useState(false)
   const listing = tracker.listing ?? null
 
-  const failed = tracker.sources.filter((s) => s.error)
-  const age = tracker.at ? ago(Date.parse(tracker.at), now) : null
-  const empty = listing !== null && listing.sources.length === 0 && !listing.broken
-  const broken = listing?.broken ?? null
-  const label = tracker.refreshing
-    ? 'reading the trackers…'
-    : broken
-      ? 'tracker file will not read'
-      : empty
-        ? 'add a tracker'
-        : failed.length
-          ? `${failed.length === tracker.sources.length ? 'trackers' : `${failed.length} tracker${failed.length === 1 ? '' : 's'}`} not read`
-          : age
-            ? `trackers read ${age}`
-            : tracker.sources.length
-              ? 'trackers not read yet'
-              : 'no trackers'
-  const tooltip = empty
-    ? 'no trackers — this project has no GitHub or GitLab remote; press to add one in Settings'
-    : 'the GitHub and GitLab reading every module on this project shows — press for what was read and Refresh all'
+  const { failed, wholeAt, said, empty, broken, label, since, tooltip } = stripWords(tracker, now)
   const settings = empty ? SETTINGS_TARGETS.trackerAdd : SETTINGS_TARGETS.trackerSources
   const lines: Line[] = listing
     ? listing.sources.map((s) => ({ key: `${s.tracker}|${s.host}|${s.repo}`, name: sourceName(s), kind: s.tracker, error: s.off ? null : (s.error ?? null), said: statusSaid(s, now), off: s.off === true }))
@@ -114,19 +102,25 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
           <Button
             variant="ghost"
             size="sm"
-            aria-label={label}
+            aria-label={since ? `${label} · ${since}` : label}
             className={`h-6 gap-1 px-1.5 text-[11px] font-normal ${failed.length || broken ? 'text-destructive' : 'text-muted-foreground hover:text-foreground'}`}
           >
             {empty ? <Plus className="size-3" /> : <RefreshCw className={`size-3 ${tracker.refreshing ? 'animate-spin' : ''}`} />}
             {/* Words go from sight, not from the control, under 640px: the bar must not outgrow the window. */}
             <span className="max-[640px]:sr-only">{label}</span>
+            {/* "· 1 item since" is the first to go: under 900px only the age stays, under 640px nothing. */}
+            {since ? (
+              <span className="max-[900px]:hidden" data-tracker-since>
+                · {since}
+              </span>
+            ) : null}
           </Button>
         </PopoverTrigger>
       </Hint>
       <PopoverContent align="end" className="max-h-[80vh] w-80 max-w-[calc(100vw-1rem)] space-y-2 overflow-y-auto p-3 text-xs" data-tracker-menu>
         <div className="flex items-center justify-between gap-2">
           <span className="font-medium" data-tracker-read>
-            {empty ? 'Trackers' : `Trackers · ${tracker.at ? `read ${timeSaid(tracker.at)}` : 'never read'}`}
+            {empty ? 'Trackers' : `Trackers · ${wholeAt ? `read ${timeSaid(wholeAt)}` : said.since ? 'never read whole' : 'never read'}`}
           </span>
           {empty ? null : (
             <Button size="sm" className="h-6 px-2 text-xs" disabled={tracker.refreshing} onClick={onRefresh}>
@@ -135,6 +129,7 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
             </Button>
           )}
         </div>
+        <ReadSinceList said={said} whole={wholeAt !== null} />
         {broken ? <p className="text-destructive">This project&apos;s tracker file will not read, so nothing is read from it.</p> : null}
         {empty ? <p className="text-muted-foreground">No sources yet.</p> : null}
         {lines.length ? (
@@ -169,6 +164,51 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
         </div>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** What the strip says, worked out from the reading: the label, the "· N items since" beside it, and the tooltip. */
+function stripWords(tracker: TrackerState, now: number) {
+  const failed = tracker.sources.filter((s) => s.error)
+  /* The whole read's time; an older host says only `at`. */
+  const wholeAt = tracker.fullAt === undefined ? tracker.at : tracker.fullAt
+  const said = ageSaid(tracker, now)
+  const listing = tracker.listing ?? null
+  const empty = listing !== null && listing.sources.length === 0 && !listing.broken
+  const broken = listing?.broken ?? null
+  const label = stateLabel(tracker, { failed: failed.length, broken: broken !== null, empty, age: said.age, since: said.since !== null })
+  /* Only beside an age or "not read whole": the other words already say what matters more. */
+  const since = said.since && !tracker.refreshing && !broken && !empty && !failed.length ? said.since : null
+  const sinceNames = `${said.lines.map((line) => line.replace(' · ', ' read ')).join(', ')}${said.more ? `, and ${said.more} more` : ''}`
+  const tooltip = empty
+    ? 'no trackers — this project has no GitHub or GitLab remote; press to add one in Settings'
+    : `the GitHub and GitLab reading every module on this project shows${since ? `; read since the whole read: ${sinceNames}` : ''} — press for what was read and Refresh all`
+  return { failed, wholeAt, said, empty, broken, label, since, tooltip }
+}
+
+function stateLabel(tracker: TrackerState, is: { failed: number; broken: boolean; empty: boolean; age: string | null; since: boolean }): string {
+  if (tracker.refreshing) return 'reading the trackers…'
+  if (is.broken) return 'tracker file will not read'
+  if (is.empty) return 'add a tracker'
+  if (is.failed) return `${is.failed === tracker.sources.length ? 'trackers' : `${is.failed} tracker${is.failed === 1 ? '' : 's'}`} not read`
+  if (is.age) return `trackers read ${is.age}`
+  if (is.since) return 'trackers not read whole yet'
+  return tracker.sources.length ? 'trackers not read yet' : 'no trackers'
+}
+
+/** The items read on their own since the whole read, in the menu: text only, a line each, newest first. */
+function ReadSinceList({ said, whole }: { said: AgeSaid; whole: boolean }) {
+  if (!said.lines.length) return null
+  return (
+    <div className="space-y-0.5" data-tracker-since-list>
+      <div className="text-muted-foreground">{whole ? 'Read on their own since:' : 'Read on their own:'}</div>
+      <ul className="font-mono">
+        {said.lines.map((line, i) => (
+          <li key={`${i}|${line}`}>{line}</li>
+        ))}
+      </ul>
+      {said.more ? <div className="text-muted-foreground">and {said.more} more</div> : null}
+    </div>
   )
 }
 

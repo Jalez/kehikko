@@ -124,7 +124,7 @@ export interface Adapter {
    * related branch is one named `<iid>-…`). Null when they could not be read;
    * the names held before stay. (protocol 2.19.0)
    */
-  branches?(source: Source): Promise<string[] | null>
+  branches?(source: Source, reader?: string): Promise<string[] | null>
   /**
    * Who the person is on this tracker host — `gh api user`, `glab api user` —
    * or why that could not be read, in a sentence. For `myRoles`. (2.7.0)
@@ -135,8 +135,14 @@ export interface Adapter {
    * kept: a conditional request for its newest updated item, which the
    * tracker answers 304 when nothing moved — without counting it against the
    * rate limit. See `Probe`.
+   *
+   * `reader` is whose reading asks (the project's folder): what was kept is
+   * kept per reading, since "nothing changed since" is only true since THAT
+   * reading's last read. Two projects reading one repository (a repository and
+   * a worktree of it) each keep their own rows, so one project's read must not
+   * make the other's next probe answer "the same" over a change it never read.
    */
-  changed?(source: Source): Promise<Probe>
+  changed?(source: Source, reader?: string): Promise<Probe>
 }
 
 /**

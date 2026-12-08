@@ -76,12 +76,12 @@ export function trackerModeOf(config: { reading?: TrackerMode | undefined; every
 export function trackerModeSaid(mode: TrackerMode, every: number): string {
   if (mode === 'off') return 'does not read the trackers at all; modules are shown what it last read'
   if (mode === 'manual') return 'reads only when you press Refresh all, or when you open, or an agent asks the text of, an item of these sources it has not read yet'
-  return `reads every ${every} minutes while somebody is looking, when you press Refresh all, and an item you open, or an agent asks the text of among these sources, that needs it`
+  return `reads every ${every} minutes while somebody is looking, when you press Refresh all, an item you open, or an agent asks the text of among these sources, that needs it, and the few items an agent asks to refresh`
 }
 
 /** Why a read was not made, in the sentence a module, an agent or the person is told. */
 export const MODE_REFUSED: Readonly<Record<TrackerMode, string>> = {
-  schedule: 'Tracker reading is on a schedule for this project: only its next scheduled read or a press of Refresh all reads it. What was last read is shown.',
+  schedule: 'Tracker reading is on a schedule for this project: only its next scheduled read or a press of Refresh all reads it whole (an agent may refresh the refs it names). What was last read is shown.',
   manual: 'Tracker reading is set to manual for this project: only a press of Refresh all reads it. What was last read is shown.',
   off: 'Tracker reading is off for this project, so nothing is read. What was last read is shown. Turn it on in Settings › Trackers.',
 }
