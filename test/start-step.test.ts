@@ -262,6 +262,7 @@ describe('the dialog shows what Start would make, and makes nothing', () => {
     const none = await calls.offer(call({ title: 'Plain', brief: 'No step.', space: ['auth', 'nope'] }))
     expect('result' in none && none.result.why).toBe(START_SAYS.noSpace)
   })
+})
 
 describe('Start makes the space and its worktree, then starts the agent', () => {
   test('an agent that takes no folder: the space and worktree are made all the same, it is sent the project folder, and the dialog says so', async () => {
