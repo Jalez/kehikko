@@ -146,11 +146,16 @@ export interface Epics {
    * (`treeOf`).
    */
   spaces?: SpaceNode[]
+  /** The sentence for a `spaces.json` that will not read (`server/projects/spacesFile.ts`): then there is no tree to show. */
+  unread?: string
 }
 
-/** The tree the picker shows: the server's, or one built from the epics for a server before spaces. */
+/**
+ * The tree the picker shows: the server's, or one built from the epics for a server before spaces. None when the
+ * server said its file will not read: not the tree the epics alone would make.
+ */
 export function treeOf(held: Epics | null): SpaceNode[] {
-  if (!held) return []
+  if (!held || held.unread) return []
   if (held.spaces && held.spaces.length) return held.spaces
   return held.epics.map((epic) => ({
     id: epic.slug,

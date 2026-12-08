@@ -170,6 +170,17 @@ process.on('exit', stop)
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(130))
 
 /* What the last `bootHost` started, for a drive that needs more than the page's URL. */
+/**
+ * A top-level space in a scratch project as an older host or a person's hand would leave it: its epic file and nothing
+ * else (no kehikko of its own), which the host reads into the tree. The host has no route that writes an epic alone —
+ * every space is made by the one writer (`POST /host/spaces`) — and a drive's world wants exactly the epic.
+ */
+export function fixtureEpic(project, slug, title) {
+  const dir = join(project, '.kehikot', 'host', 'epics')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, `${slug}.json`), `${JSON.stringify({ slug, title, written: new Date().toISOString().slice(0, 10) }, null, 2)}\n`, { flag: 'wx' })
+}
+
 export const scratch = { api: 0, page: 0, root: '', modules: [], extra: [] }
 
 /**
@@ -315,8 +326,8 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
   for (const canvas of own) await send('PATCH', `/host/canvases/${canvas.id}`, { name: 'Wide', placements: tall })
   if (own.length === 0) await send('POST', '/host/canvases', { name: 'Wide', project: b, placements: tall })
   /* Two epics in project-a, and the project on the first. */
-  await send('POST', '/host/epics', { project: a, slug: 'methods', title: 'Methods' })
-  await send('POST', '/host/epics', { project: a, slug: 'results', title: 'Results' })
+  fixtureEpic(at('project-a'), 'methods', 'Methods')
+  fixtureEpic(at('project-a'), 'results', 'Results')
   await send('PATCH', '/host/subject', { project: a, epic: 'methods' })
   return `http://127.0.0.1:${page}/`
 }
