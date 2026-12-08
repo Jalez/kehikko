@@ -69,6 +69,7 @@ import { standingAt } from './host/adoptClient.ts'
 import { Starting } from './app/Starting.tsx'
 import { useServiceCalls } from './app/useServiceCalls.ts'
 import { kehikkoOnWire, toWireContext, type Subject } from './host/context.ts'
+import { useInstanceViews } from './app/useInstanceViews.ts'
 import { receiverContext, type ContextFacts } from './host/connectionContext.ts'
 import { connectionsOf, delivered, sidesOf, type ConnectionModule } from './shared/connections.ts'
 import { partsOnWire, type Part } from './shared/parts.ts'
@@ -808,49 +809,6 @@ export function App() {
     firstVisit.current = false
   }, [registry, writer])
 
-  /* How far a fold goes is Settings › Appearance's, not the placement's: stamped here, two rows only
-     where the host draws the module's footer, so every height worked out on this page agrees with what
-     is drawn. Never stored (`server/projects/canvases.ts` drops it). */
-  const open = useMemo(() => {
-    const canvas = canvases.find((one) => one.id === openId) ?? null
-    if (!canvas) return null
-    return { ...canvas, placements: canvas.placements.map((p) => ({ ...p, foldRows: drawn.foldRows === 2 && footed.has(p.i) ? (2 as const) : (1 as const) })) }
-  }, [canvases, openId, drawn.foldRows, footed])
-
-  /* A mark stands only while its container is as it was left: checked against every arrangement
-     drawn, here, where it always was among the page's effects. See `app/useAgentMarks.ts`. */
-  const agentMarks = useAgentMarks(open)
-  const { signed, arrangeMark } = agentMarks
-
-  /** Change the open canvas, on screen now and in the database shortly. */
-  const change = useCallback(
-    (edit: {
-      name?: string
-      project?: number | null
-      placements?: Placement[]
-    }) => {
-      const id = openId
-      if (id === null) return
-      setCanvases((was) => was.map((canvas) => (canvas.id === id ? { ...canvas, ...edit } : canvas)))
-      writer.write(id, edit)
-    },
-    [openId, writer],
-  )
-
-  /* A hand on the arrangement — a drag by the grip, a corner pulled, what the grid reports back —
-     and a module asking to grow. See `app/useDragResize.ts`. */
-  const { moving, pulling, gliding, glide, onLayoutChange, onHeight, gestures } = useDragResize({
-    open,
-    openId,
-    change,
-    twoRowsFor,
-    rowHeight,
-    rowGap: MARGIN[1],
-    remeasure,
-    settle,
-    writer,
-  })
-
   /**
    * What the open project is about: its epic, and the refs picked out of it.
    *
@@ -882,6 +840,57 @@ export function App() {
     }),
     [about.epic, about.scope, project, spaceText],
   )
+
+  /* How far a fold goes is Settings › Appearance's, not the placement's: stamped here, two rows only
+     where the host draws the module's footer, so every height worked out on this page agrees with what
+     is drawn. Never stored (`server/projects/canvases.ts` drops it). */
+  /* Protocol 2.133.0: a kehikko holds the arrangement, the space each container's view (`app/useInstanceViews.ts`). */
+  const instances = useInstanceViews(projectId, subject, registry)
+  const open = useMemo(() => {
+    const canvas = canvases.find((one) => one.id === openId) ?? null
+    if (!canvas) return null
+    return { ...canvas, placements: instances.shown(canvas.placements).map((p) => ({ ...p, foldRows: drawn.foldRows === 2 && footed.has(p.i) ? (2 as const) : (1 as const) })) }
+  }, [canvases, openId, drawn.foldRows, footed, instances.shown])
+  const arrangedRef = useRef(open)
+  arrangedRef.current = open
+  const instancesChanged = instances.changed
+
+  /* A mark stands only while its container is as it was left: checked against every arrangement
+     drawn, here, where it always was among the page's effects. See `app/useAgentMarks.ts`. */
+  const agentMarks = useAgentMarks(open)
+  const { signed, arrangeMark } = agentMarks
+
+  /** Change the open canvas, on screen now and in the database shortly. */
+  const change = useCallback(
+    (edit: {
+      name?: string
+      project?: number | null
+      placements?: Placement[]
+    }) => {
+      const id = openId
+      if (id === null) return
+      /* Protocol 2.133.0: a container's view changed is the space's instance's, kept for it too. */
+      if (edit.placements && arrangedRef.current?.id === id) instancesChanged(arrangedRef.current.placements, edit.placements)
+      setCanvases((was) => was.map((canvas) => (canvas.id === id ? { ...canvas, ...edit } : canvas)))
+      writer.write(id, edit)
+    },
+    [openId, writer, instancesChanged],
+  )
+
+  /* A hand on the arrangement — a drag by the grip, a corner pulled, what the grid reports back —
+     and a module asking to grow. See `app/useDragResize.ts`. */
+  const { moving, pulling, gliding, glide, onLayoutChange, onHeight, gestures } = useDragResize({
+    open,
+    openId,
+    change,
+    twoRowsFor,
+    rowHeight,
+    rowGap: MARGIN[1],
+    remeasure,
+    settle,
+    writer,
+  })
+
 
   /**
    * The parts the open epic is divided into, read off the project's own list
@@ -2570,6 +2579,7 @@ export function App() {
     drawn,
     keptHere,
     guidance,
+    instanceSlot: instances.slot,
   })
   framingsRef.current = framings
   /* A module's page calling another module's service: the person's press, and the host's own dialog. See `app/useServiceCalls.ts`. */

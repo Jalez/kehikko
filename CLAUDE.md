@@ -645,6 +645,12 @@
   (`epicPartsOf`).
 - Kehikkos are per project, and ONE SPACE HAS ONE KEHIKKO (see "One space, one kehikko").
 - Person-facing text says "space", never "epic" or "part"; wire names stay.
+- A module's INSTANCE belongs to the space, not the kehikko (protocol 2.133.0): (project, space, module). A kehikko
+  holds only the arrangement (position, size, folded, picked out, pinned, prompt); what a module kept (`state.set`)
+  and its container's view (filters, scope, version, refresh) are the instance's, in `instance_state`
+  (`server/projects/instanceState.ts`, `frame.sqlite`, never the project). Rules: `src/shared/instances.ts`.
+  Seeded lazily: no row → what the shown kehikko kept; `SpaceKehikot.remember` settles the rows before a swap
+  (`settleSwap`); never delete `container_state` or a placement's fields. Each frame is told `context.instance`.
 - A space IS its worktree: at most ONE for each repository, made by this host when work starts in the space and
   never before (a second piece of work is a sub-space). `SpaceCheckouts.spaceCheckout` (`server/projects/spaceCheckout.ts`)
   is the ONE place that makes one; nothing in this host removes one. `POST /host/spaces/checkout` is `pageOnly` and

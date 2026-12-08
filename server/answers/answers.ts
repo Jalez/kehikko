@@ -229,7 +229,7 @@ export interface AnswerDeps {
    * calling it; a `Database` in the signature would mean a temp file per test
    * for the sake of one branch.
    */
-  keep?: (module: string, state: string, kehikko: number | null) => boolean | void
+  keep?: (module: string, state: string, kehikko: number | null, instance?: string | null) => boolean | void
   /**
    * Which project folder this call is about, or null.
    *
@@ -510,10 +510,15 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
    * names (`kehikko`) — the one the module was last told it is on. `keep`
    * answers `false` when the module is not on that kehikko: a module names its
    * own containers and nobody else's.
+   *
+   * Protocol 2.133.0: for the module's INSTANCE in a space — the one the call
+   * names (`instance`), else the one its frame stands in (from the page). A
+   * kehikko keeps only its arrangement; see `server/projects/instanceState.ts`.
    */
   'state.set': ({ module, params, keep }) => {
-    const { state, kehikko } = params as { state: string; kehikko?: number }
-    const kept = keep(module, state, kehikko ?? null)
+    /* Protocol 2.133.0: for the INSTANCE it names — this module in a space — when it names one. */
+    const { state, kehikko, instance } = params as { state: string; kehikko?: number; instance?: string }
+    const kept = keep(module, state, kehikko ?? null, instance ?? null)
     return nothingToShow('state.set', { kept: kept !== false })
   },
 
