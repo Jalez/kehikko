@@ -197,9 +197,12 @@ function editSpaceAt(canvas: Canvas, args: Record<string, unknown>, door: Door):
   if (done.outcome === 'confirm') return { text: done.why, failed: false }
   if (done.outcome !== 'changed') return { text: done.outcome === 'unchanged' ? 'Already so; nothing was changed.' : `nothing was changed — ${done.why}`, failed: done.outcome !== 'unchanged' }
   const said = done.path ? spaceAt(done.tree, done.path) : null
-  /* Before the spaces are said to the pages, which read each space's kehikko again with them. */
+  /* Before the spaces are said to the pages, so a page that goes into the new space opens its kehikko. */
   const given = plan?.ok && done.path ? giveSpaceKehikko(door.db, project.id, done.path, said?.[said.length - 1]?.name ?? ('create' in edit ? edit.create.name : ''), plan.plan) : null
-  if (given?.ok) door.wake(given.canvas.id)
+  if (given?.ok) {
+    door.wake(given.canvas.id)
+    door.spaceKehikotChanged?.()
+  }
   if ('remove' in edit) {
     const now = readSubject(door.db, project.id)
     const here = now ? spaceOfSubject(now) : null

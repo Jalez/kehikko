@@ -3622,6 +3622,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* Parent spaces: the guard on what they started and their three tools (protocol 2.128.0). `orchestratorGuard.ts`. */
     orchestration,
     epicsChanged: (project) => wakes.epicsChanged(project),
+    spaceKehikotChanged: () => wakes.spaceKehikotChanged(),
     epicWritten: (project, slug) => {
       const root = projectById(db, project)?.path
       if (root) epicWritten(root, slug)

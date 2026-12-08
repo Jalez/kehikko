@@ -461,16 +461,15 @@ function heardSignals(wake: Wake, { looked, relisted }: CanvasWatchers): void {
   if (wake?.restart === true) announceRestartChanged()
   /* An install or update began, changed step or ended (`server/base/jobSteps.ts`): the steps are read again. */
   if (wake?.steps === true) announceStepsChanged()
+  /* The host gave a space its kehikko (a space made with one): each space's kehikko is read again. Only then,
+     never on every change of a project's spaces, where a read could land over the person's swap. */
+  if (wake?.spaceKehikot === true) void loadSpaceKehikot()
 }
 
 /** The news that names a project: its epics, its inbox (with its revision), its messages, its dispositions. */
 function heardCounts(wake: Wake, { wrote, inboxed, marked }: CanvasWatchers): void {
   const project = wake?.epics
-  if (whole(project)) {
-    wrote?.(project)
-    /* A space made with its own kehikko (`newSpaceKehikko.ts`) is said with the spaces: its kehikko is read too. */
-    void loadSpaceKehikot()
-  }
+  if (whole(project)) wrote?.(project)
   const inbox = wake?.inbox
   if (whole(inbox)) {
     const rev = wake!.rev

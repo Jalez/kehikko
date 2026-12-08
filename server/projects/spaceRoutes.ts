@@ -32,7 +32,7 @@ export const SPACE_ROUTES = {
 
 export interface SpaceRouteDeps {
   db: Database
-  wakes: { epicsChanged(project: number): void }
+  wakes: { epicsChanged(project: number): void; spaceKehikotChanged(): void }
   /** The epics in one epics directory (`listEpics`, the one reader's). */
   listEpics(dir: string): Parameters<typeof spaceTree>[1]
   /** The host wrote an epic itself: every container showing it is told. */
@@ -51,8 +51,8 @@ function createdWithKehikko(deps: SpaceRouteDeps, project: { id: number; path: s
   const done = deps.spacesEdited(project, edit)
   if (done.outcome !== 'changed' || !done.path) return done
   const given = giveSpaceKehikko(deps.db, project.id, done.path, edit.create.name, plan.plan)
-  /* Said again now that the space has its kehikko: the pages read each space's kehikko with the spaces. */
-  deps.wakes.epicsChanged(project.id)
+  /* Said once the space has its kehikko, so a page that goes into it opens that kehikko. */
+  deps.wakes.spaceKehikotChanged()
   if (!given.ok) return { ...done, kehikko: null, why: given.why }
   return { ...done, kehikko: { id: given.canvas.id, key: given.canvas.key, name: given.canvas.name } }
 }

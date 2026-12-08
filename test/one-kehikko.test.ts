@@ -90,6 +90,7 @@ beforeEach(() => {
   openness = new Openness()
   openness.reported('page-1', listCanvases(db)[0]!.id)
   asked = []
+  spaceKehikotTold = 0
 })
 afterEach(() => {
   db.close()
@@ -97,9 +98,11 @@ afterEach(() => {
 })
 
 const named = (name: string) => listCanvases(db).find((one) => one.name === name)!
+let spaceKehikotTold = 0
 const door = (): Door =>
   ({
     db,
+    spaceKehikotChanged: () => void spaceKehikotTold++,
     which: () => openness.open(),
     watched: () => openness.every(),
     wake: () => {},
@@ -142,6 +145,7 @@ describe('the kehikko a new space starts with', () => {
     expect(made.failed).toBe(false)
     expect(made.text).toContain('It has a new empty kehikko, Login')
     expect(rows()['auth/login']).toBe(named('Login').key)
+    expect(spaceKehikotTold).toBe(1)
 
     const used = await call('edit_space', { project: project.path, create: { parent: ['auth'], name: 'Session', kehikko: { use: 'Review' } } }, door())
     expect(used.text).toContain('It uses the kehikko Review')
@@ -154,11 +158,12 @@ describe('the kehikko a new space starts with', () => {
     const bad = await call('edit_space', { project: project.path, create: { parent: [], name: 'Nowhere', kehikko: { use: 'nope' } } }, door())
     expect(bad.failed).toBe(true)
     expect(spaceTree(project.path).map((one) => one.id)).not.toContain('nowhere')
+    expect(spaceKehikotTold).toBe(3)
   })
 
-  test('the page’s new space: the kehikko it chose, said back; the spaces are said again once it has it', async () => {
+  test('the page’s new space: the kehikko it chose, said back; the pages are told to read each space’s kehikko once it has it', async () => {
     let told = 0
-    const desk = spaceDesk({ db, wakes: { epicsChanged: () => void told++ }, listEpics: () => [], epicWritten: () => {}, partsEdited: () => ({}) as never, spacesEdited: (at, edit) => editSpaces(at.path, edit) })
+    const desk = spaceDesk({ db, wakes: { epicsChanged: () => {}, spaceKehikotChanged: () => void told++ }, listEpics: () => [], epicWritten: () => {}, partsEdited: () => ({}) as never, spacesEdited: (at, edit) => editSpaces(at.path, edit) })
     const post = (body: unknown) => desk.route(new Request('http://127.0.0.1/host/spaces', { method: 'POST', body: JSON.stringify(body) }), new URL('http://127.0.0.1/host/spaces'))
     const answer = (await (await post({ project: project.id, create: { parent: ['billing'], name: 'Invoices', kehikko: { use: named('Review').key } } }))!.json()) as { outcome: string; kehikko: { key: string } | null }
     expect(answer).toMatchObject({ outcome: 'changed', kehikko: { key: named('Review').key, name: 'Review' } })
@@ -166,6 +171,7 @@ describe('the kehikko a new space starts with', () => {
     expect(told).toBe(1)
     const refused = (await (await post({ project: project.id, create: { parent: [], name: 'X', kehikko: { use: 'nope' } } }))!.json()) as { outcome: string }
     expect(refused.outcome).toBe('declined')
+    expect(told).toBe(1)
     expect(spaceTree(project.path).map((one) => one.id)).not.toContain('x')
   })
 })
