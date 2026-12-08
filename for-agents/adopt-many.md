@@ -1,2 +1,0 @@
-- Started to adopt several tracker items at once, call propose_adoption once for each item; related items may share a space. Only the conversation Kehikot started for the adoption may propose for it.
-- If you are told the person stopped the adoption, stop: propose_adoption then refuses every later proposal for those items.

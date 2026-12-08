@@ -4,8 +4,7 @@ import { LIMITS, spaceWithin, taskDraftSchema, taskStepSchema, type Conversation
 
 import { ORCHESTRATOR_START_SAYS, START_LIMITS, START_SAYS, STEP_SAYS, type StartPhase, type StartsMost } from '../../src/shared/serviceCalls.ts'
 import { readStartsMost } from '../settings/startsRule.ts'
-import { reportSaid } from './agentSession.ts'
-import { STARTING_MOST_MS } from './adoptTasks.ts'
+import { reportSaid, STARTING_MOST_MS } from './agentSession.ts'
 
 /**
  * What this host had an agent module start for a module that asked (`services.call`, protocol 2.116.0):

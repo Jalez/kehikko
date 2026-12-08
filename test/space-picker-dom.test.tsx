@@ -95,12 +95,12 @@ if (!inChild) {
         input.dispatchEvent(new Event('input', { bubbles: true }))
       })
 
-    test('it opens on the root space, named as the project, drawn as any space, with the selection inside', () => {
+    test('it opens on the root space, called Root, drawn as any space, with the selection inside', () => {
       const view = draw()
-      expect(document.querySelector('[role="listbox"]')!.getAttribute('aria-label')).toBe('Thesis and the spaces in it')
-      /* The root space is the first row, by the project's name: no "All spaces", no breadcrumb above it. */
+      expect(document.querySelector('[role="listbox"]')!.getAttribute('aria-label')).toBe('Root and the spaces in it')
+      /* The root space is the first row, called Root: no "All spaces", no breadcrumb above it. */
       expect(head().getAttribute('data-space-row')).toBe('')
-      expect(head().textContent).toContain('Thesis')
+      expect(head().textContent).toContain('Root')
       expect(document.body.textContent).not.toContain('All spaces')
       expect(document.querySelector('[data-space-crumbs]')).toBeNull()
       expect(rowKeys()).toEqual(['auth', 'billing', 'search'])
@@ -114,13 +114,13 @@ if (!inChild) {
       click(into('auth'))
       expect(rowKeys()).toEqual(['auth/login', 'auth/signup'])
       expect(head().getAttribute('data-space-row')).toBe('auth')
-      expect(crumbs()).toEqual(['Thesis'])
+      expect(crumbs()).toEqual(['Root'])
       expect(document.querySelector('[role="listbox"]')!.getAttribute('aria-label')).toBe('Auth and the spaces in it')
       expect(head().getAttribute('aria-current')).toBe('location')
       click(into('auth/login'))
       click(into('auth/login/errors'))
       expect(rowKeys()).toEqual(['auth/login/errors/copy'])
-      expect(crumbs()).toEqual(['Thesis', 'Auth', 'Login'])
+      expect(crumbs()).toEqual(['Root', 'Auth', 'Login'])
       /* One step up, or straight to the root: the project. */
       click(crumb('auth'))
       expect(rowKeys()).toEqual(['auth/login', 'auth/signup'])
@@ -218,13 +218,13 @@ if (!inChild) {
 
     test('the root space is picked like any space, and is current, with its eye, when the whole project is open', () => {
       const view = draw()
-      click([...head().querySelectorAll('button')].find((one) => one.textContent === 'Thesis')!)
+      click([...head().querySelectorAll('button')].find((one) => one.textContent === 'Root')!)
       expect(view.picks).toEqual([[[], undefined]])
       view.done()
       const whole = draw(null)
       expect(head().getAttribute('aria-current')).toBe('location')
       expect(head().querySelector('[data-space-here]')).not.toBeNull()
-      expect(document.querySelector('nav[aria-label="space"]')!.textContent).toBe('Thesis')
+      expect(document.querySelector('nav[aria-label="space"]')!.textContent).toBe('Root')
       whole.done()
     })
 

@@ -2,6 +2,7 @@ import { LIMITS, dispositionSchema, partsSetResult, trackerRefreshResult, tracke
 import type { PartsEdit } from '../shared/parts.ts'
 import { trackerEditedSchema, trackerListingSchema, type TrackerEdit, type TrackerEdited } from '../shared/trackerSources.ts'
 import { z } from 'zod'
+import { readSinceSchema, SINCE_SHOWN } from '../shared/trackerAge.ts'
 import { baseBranchSchema, epicSchema, listingSchema, projectSchema, type BaseBranch, type BaseBranchSet, type Epic, type Epics, type Listing, type Located, type Project, type TrackerState } from '../shared/projects.ts'
 
 /** The page's requests about projects, their spaces and what their trackers hold. The shapes are `projects.ts`. */
@@ -154,6 +155,9 @@ export async function fetchTracker(project: number, signal?: AbortSignal): Promi
   const read = z
     .object({
       at: z.string().datetime({ offset: true }).nullable(),
+      fullAt: z.string().datetime({ offset: true }).nullable().optional(),
+      since: z.array(readSinceSchema).max(SINCE_SHOWN).optional(),
+      sinceCount: z.number().int().min(0).optional(),
       refreshing: z.boolean(),
       sources: z.array(trackerSourceSchema).max(LIMITS.TRACKER_SOURCES),
       listing: trackerListingSchema.optional(),

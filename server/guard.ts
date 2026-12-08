@@ -149,10 +149,10 @@ export interface Refusal {
  *    (`kehikkoSkills.ts`): instructions every agent session on it loads, so
  *    only a press in the page writes one. An agent reads them with the door's
  *    `kehikko_skills` tool.
- *  - `/host/inbox/adoption`, `/afters`, `/adopt`, `/untrack`, `/undo`, `/untracked`, `/retrack`,
- *    `/task`, and an adoption run's `/run`, `/run-start`, `/run-out`, `/run-stop`, `/run-undo`,
- *    `/run-dismiss` (and `/host/adoptions`, every run's card) — adopting tracker items no epic names (`adoptRoutes.ts`): conversation titles are read and
- *    the person's acts taken only here. An agent only proposes, at the door's `propose_adoption`.
+ *  - `/host/inbox/adoption`, `/afters`, `/adopt`, `/untrack`, `/undo`, `/untracked`, `/retrack` —
+ *    adopting tracker items no space names (`adoptRoutes.ts`): conversation titles are read and the
+ *    person's acts (an older Inbox's press, an Undo) taken only here. An agent adopts at the door's
+ *    `adopt_item`, with the `/kehikko-adopt` skill.
  *  - `/host/service-calls/offer`, `/host/service-calls/start` — a module's page calling another module's
  *    service (`services.call`, `serviceCallRoutes.ts`): what the host's dialog shows, and the person's
  *    press on Start in it, which starts an agent. A conversation's own starts go through

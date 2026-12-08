@@ -173,9 +173,8 @@ export const setParts = kehikkoTool({
   run: ({ door, canvas }, args) => setPartsAt(canvas, args, door),
 })
 
-/** What renaming the root space answers: it is the project, named as its folder. */
-export const ROOT_RENAME_SAYS = (name: string): string =>
-  `nothing was changed — the root space is the project ${name} itself, and a project is named as its folder: rename the folder (or ask the person to), and Kehikot follows it and renames the project and its root space with it.`
+/** What renaming the root space answers: it is called Root, and that is not renamed. */
+export const ROOT_RENAME_SAYS = 'nothing was changed — the root space, Root, is the project’s own space and is not renamed.'
 
 /**
  * `edit_space`: one edit of the project's tree of spaces, through the one writer (`editSpaces`), as the
@@ -185,9 +184,9 @@ function editSpaceAt(canvas: Canvas, args: Record<string, unknown>, door: Door):
   const project = canvas.project === null ? null : projectById(door.db, canvas.project)
   if (!project) return { text: `kehikko ${canvas.id} (${canvas.name}) is in no project, so it has no spaces. Pass project (a project’s folder, name or id) to edit the spaces of any project this host knows.\n\n${roster(door.db)}`, failed: true }
   if (project.missing) return { text: missingSaid(project), failed: true }
-  /* The root space is the project itself (protocol 2.129.0): its name is its folder's (`named`), so renaming it is renaming the folder, which the host follows. */
+  /* The root space is the project itself (protocol 2.129.0): it is called Root and has no name to change. */
   const asked = args.rename as { path?: unknown } | undefined
-  if (asked && typeof asked === 'object' && Array.isArray(asked.path) && asked.path.length === 0) return { text: ROOT_RENAME_SAYS(project.name), failed: true }
+  if (asked && typeof asked === 'object' && Array.isArray(asked.path) && asked.path.length === 0) return { text: ROOT_RENAME_SAYS, failed: true }
   const edit = spaceEditIn(args)
   if (!edit) return { text: 'nothing was changed — name exactly one of create: { parent, name, after?, kehikko? }, rename: { path, name }, move: { path, after?, parent? }, remove: { path, confirm }.', failed: true }
   /* The new space's one kehikko, chosen by its creator and checked before anything is made (`newSpaceKehikko.ts`). */

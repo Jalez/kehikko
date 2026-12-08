@@ -667,8 +667,9 @@ const peopleAsked = (gl: GitlabClient, host: string) => {
   return until === undefined || gl.clock() >= until
 }
 /** One conditional GET of a project's collection, newest updated first; its ETag kept per address. */
-const probe = (gl: GitlabClient, source: Source, path: string) =>
-  gl.probes.ask((argv) => gl.timed(argv, source.host), ['glab', 'api', '--hostname', source.host, path], `${source.host}|${path}`)
+/* Kept per reading (`Adapter.changed`): `reader` is the project whose reading asks. */
+const probe = (gl: GitlabClient, source: Source, path: string, reader = '') =>
+  gl.probes.ask((argv) => gl.timed(argv, source.host), ['glab', 'api', '--hostname', source.host, path], `${reader}|${source.host}|${path}`)
 
 /**
  * One REST collection, newest first, page by page until it runs out or
@@ -836,9 +837,9 @@ async function byIids(gl: GitlabClient, source: Source, issues: number[], merges
  * The project's newest updated issue and merge request, asked conditionally (two requests):
  * 304 for both when nothing was updated since the probe kept.
  */
-async function changed(gl: GitlabClient, source: Source): Promise<Probe> {
+async function changed(gl: GitlabClient, source: Source, reader?: string): Promise<Probe> {
   const got = await Promise.all(
-    (['issues', 'merge_requests'] as const).map((what) => probe(gl, source, `${project(source)}/${what}?state=all&order_by=updated_at&sort=desc&per_page=1`)),
+    (['issues', 'merge_requests'] as const).map((what) => probe(gl, source, `${project(source)}/${what}?state=all&order_by=updated_at&sort=desc&per_page=1`, reader)),
   )
   if (got.some((one) => one.changed === null)) return UNKNOWN
   return { changed: got.some((one) => one.changed), keep: () => got.forEach((one) => one.keep()) }
@@ -930,11 +931,11 @@ async function boards(gl: GitlabClient, source: Source): Promise<BoardsRead | nu
   }
 }
 
-async function branches(gl: GitlabClient, source: Source): Promise<string[] | null> {
+async function branches(gl: GitlabClient, source: Source, reader?: string): Promise<string[] | null> {
   /* The first page asked conditionally: 304 when no branch moved since it was last read, and
      then the names held stay (null) without reading any page. */
   const first = `${project(source)}/repository/branches?per_page=100&page=1`
-  const asked = await probe(gl, source, first)
+  const asked = await probe(gl, source, first, reader)
   if (asked.changed === false) return null
   const names: string[] = []
   for (let page = 1; page <= BRANCH_PAGES; page += 1) {
@@ -1053,11 +1054,11 @@ async function itemExtras(gl: GitlabClient, source: Source, one: TrackerRow): Pr
 export function gitlabAdapter(run: Runner, clock: () => number = Date.now, pace: Pace = new Pace()): Adapter {
   const gl = gitlabClient(run, clock, pace)
   return {
-    changed: (source) => changed(gl, source),
+    changed: (source, reader) => changed(gl, source, reader),
     me: (host) => me(gl, host),
     list: (source, limit, now, how) => listSource(gl, source, limit, now, how),
     boards: (source) => boards(gl, source),
-    branches: (source) => branches(gl, source),
+    branches: (source, reader) => branches(gl, source, reader),
     refs: (source, wanted, now) => refs(gl, source, wanted, now),
     detail: (source, rows, now) => detail(gl, source, rows, now),
   }

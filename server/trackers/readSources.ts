@@ -26,6 +26,8 @@ export interface ReadAt {
   /** What was held of each source's last listing, by `sourceKey`. */
   listedBefore: ReadonlyMap<string, ListedBefore>
   listLimit: number
+  /** Whose reading this is (the project's folder): what a probe keeps is kept per reading (`Adapter.changed`). */
+  reader: string
 }
 
 /** What reading one source came to. */
@@ -66,7 +68,7 @@ export async function readSource(adapter: Adapter, { source, list, wanted }: Sou
   /* Asked before anything is read, so that what it keeps predates what is read after it. On
      every whole-project read of a source with something to read, so the next one can skip. */
   const probe: Probe = at.whole && adapter.changed && (list || [...wanted.keys()].some((id) => at.held.has(id)))
-    ? await adapter.changed(source).catch(() => UNKNOWN)
+    ? await adapter.changed(source, at.reader).catch(() => UNKNOWN)
     : UNKNOWN
   if (list) {
     const listed = await listSource(adapter, source, at, probe, out)
@@ -243,14 +245,14 @@ export async function readBoards(sources: readonly Source[], adapters: Adapters,
  * a listing of them per source that read cleanly, never a request per
  * issue. A failure keeps the names held before.
  */
-export async function readBranches(sources: readonly Source[], adapters: Adapters, failedOutright: ReadonlySet<string>): Promise<Map<string, string[]>> {
+export async function readBranches(sources: readonly Source[], adapters: Adapters, failedOutright: ReadonlySet<string>, reader: string): Promise<Map<string, string[]>> {
   const branchesRead = new Map<string, string[]>()
   await Promise.all(
     sources.map(async (source) => {
       const key = sourceKey(source)
       const read = adapters[source.tracker].branches
       if (!read || failedOutright.has(key)) return
-      const got = await read(source).catch(() => null)
+      const got = await read(source, reader).catch(() => null)
       if (got) branchesRead.set(key, got)
     }),
   )

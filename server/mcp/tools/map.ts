@@ -230,7 +230,7 @@ export function mapText(map: MapRead, only: string | null, projectName: string):
   const keep = (node: MapNode) => (only === 'needs-me' ? node.state === 'you' : only === 'blocked' ? node.state === 'blocked' : only === 'not-done' ? node.state !== 'done' : true)
   const lines: string[] = [
     `The Spaces Map of ${projectName}${map.unfolded.length ? ` (worked out in full: ${map.unfolded.join(', ')})` : ''}:`,
-    `${projectName} itself is the root space: the parent of the top-level spaces. Each space’s parent is the space it is under; a conversation reports to its parent space’s conversation, or works with the person directly when that has none live. Each space has one kehikko, named beside it.`,
+    `Root, the project’s own space, is the root space: the parent of the top-level spaces. Each space’s parent is the space it is under; a conversation reports to its parent space’s conversation, or works with the person directly when that has none live. Each space has one kehikko, named beside it.`,
   ]
   if (!map.links.ok) lines.push(map.links.why)
   const walk = (nodes: readonly MapNode[], depth: number) => {

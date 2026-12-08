@@ -1070,8 +1070,33 @@
       }
     },
     {
-      "name": "propose_adoption",
-      "description": "Propose which space a tracker item no space names belongs to (by its top-level space, and optionally its direct sub-spaces — epic and parts are the older names these arguments keep), and which earlier conversations worked on it — when Kehikot started you to adopt one: find the spaces with read_canvas, the item with read_inbox or read_tracker, and the conversations in your own session history. It ONLY proposes: the person sees it in Kehikot and confirms with one press, or changes it. Nothing is written until they do, and this tool never adopts.",
+      "name": "read_unadopted",
+      "description": "The tracker items (issues, merge requests, pull requests) of a kehikko’s project that no space holds yet — what the Inbox lists under \"Not in any space\" — newest first: each one’s ref, title, repository, link, branch and author, and the space Kehikot would suggest with why (sure only when exactly one space matches). Place each with adopt_item; the tree of spaces, with each space’s path of ids, is in read_canvas. Read-only.",
+      "annotations": {
+        "title": "Items no space holds",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+          },
+          "kehikko": {
+            "type": "number",
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "adopt_item",
+      "description": "Adopt ONE tracker item no space holds (read_unadopted lists them): file it in a space of the kehikko’s project, at any depth, by the space’s path of ids from read_canvas (e.g. [\"auth\", \"login\"]). The conversations that confidently worked on it (created it, pushed its branch, worked on that branch) and are filed nowhere come along by themselves; name others in conversations (their session ids) to bring them too. One filed under another place is never moved. Or, only when the person said so, track: false: Kehikot tells nothing more about the item. Each is said on the item’s line in the person’s Inbox, with an Undo that is theirs. Ask the person before placing an item you are not sure of; a space that does not exist yet is made with edit_space first, when the person agrees. Never write .kehikot files by hand.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1085,35 +1110,29 @@
           },
           "ref": {
             "type": "string",
-            "description": "The item's ref, exactly as your prompt spells it."
+            "description": "The item’s ref, exactly as read_unadopted prints it."
           },
-          "epic": {
-            "type": "string",
-            "description": "The top-level space’s id (older name: the epic’s slug), as read_canvas prints it."
-          },
-          "parts": {
+          "space": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Ids of its direct sub-spaces (older name: parts), as read_canvas prints them. Optional."
+            "description": "The space’s path of ids from the top, as read_canvas prints it."
           },
           "conversations": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Session ids of the earlier conversations that worked on it. Optional."
+            "description": "Session ids of other conversations that worked on it, to bring along. Optional."
           },
-          "why": {
-            "type": "string",
-            "description": "One or two sentences the person reads, at most 400 characters."
+          "track": {
+            "type": "boolean",
+            "description": "false: do not adopt, and tell nothing more about this item (only when the person said so). Leave out to adopt."
           }
         },
         "required": [
-          "ref",
-          "epic",
-          "why"
+          "ref"
         ]
       },
       "annotations": {

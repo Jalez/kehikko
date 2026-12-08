@@ -52,7 +52,7 @@ import { because } from '../base/traffic.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Here } from '../messages/doorPlaces.ts'
 import { phaseOf, preparedKey, type AgentStarts, type Seen, type StartRow, type TreeLimits } from './agentStarts.ts'
-import { ANSWER_WITHIN_MS } from './adoptTasks.ts'
+import { ANSWER_WITHIN_MS } from './agentSession.ts'
 import type { AtWork } from './atWork.ts'
 import type { StepAt, StepFolders } from './stepFolders.ts'
 
