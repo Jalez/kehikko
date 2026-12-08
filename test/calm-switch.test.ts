@@ -182,6 +182,8 @@ describe('the switch, phase by phase', () => {
     const hook = readFileSync(new URL('../src/canvas/useCalmSwitch.ts', import.meta.url), 'utf8')
     expect(hook).toMatch(/setTimeout\(\(\) => move\(finish\(stateRef\.current, now\(\), timing\)\), Math\.max\(0, deadline\(/)
     const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+    /* Released pages go where the containers are now, measured before the paint, not a frame later. */
+    expect(app).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(calm\.phase === 'arriving'\) measure\(\)\s*\}, \[calm\.phase, measure\]\)/)
     const wrapper = /<div\s+ref=\{calm\.incomingRef\}[^>]*>/.exec(app)?.[0] ?? ''
     expect(wrapper).toContain('inert={!calm.interactive}')
     expect(wrapper).toMatch(/className="[^"]*\bpointer-events-none\b/)
