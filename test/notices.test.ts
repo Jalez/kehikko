@@ -224,9 +224,13 @@ const own = (module: string, method: string, params: unknown, project: Project |
   askHost(method as never, params as never, { module, ...(project ? { project: project.path } : {}), env: { KEHIKOT_ORIGINS: HOST }, fetch: net } as never) as Promise<any>
 
 describe('posting', () => {
-  test('the sender is the host’s: what a call says of itself is not read', async () => {
-    const said = await post('server/auth is being rewritten', { from: { module: B, person: true }, rev: 9, permanent: true, stale: true, until: null, project: other.path })
-    expect(said).toMatchObject({ isError: false, text: 'Posted as notice 1. It ends by itself at 2026-11-30T16:00Z at the latest; end it sooner with end_notice when it is no longer true.' })
+  test('the sender is the host’s: what a call says of itself is refused, never read', async () => {
+    const said = await post('server/auth is being rewritten', { from: { module: B, person: true }, rev: 9, permanent: true, stale: true, until: null })
+    expect(said.isError).toBe(true)
+    expect(said.text).toContain('post_notice does not take "from", "rev", "permanent", "stale", "until"')
+    expect((await board(B, TWO)).notices).toEqual([])
+    const posted = await post('server/auth is being rewritten')
+    expect(posted).toEqual({ isError: false, text: `Posted as notice 1. It ends by itself at 2026-11-30T16:00Z at the latest; end it sooner with end_notice when it is no longer true. On the notice board of ${thesis.name} (${thesis.path}).` })
     expect((await board(B, TWO)).notices).toEqual([
       {
         id: 1, rev: 1, at: '2026-11-30T08:00:00.000Z', until: '2026-11-30T16:00:00.000Z', text: 'server/auth is being rewritten', about: {}, to: { project: true }, permanent: false,
@@ -234,6 +238,17 @@ describe('posting', () => {
       },
     ])
     expect((await board(A, FAR, other)).notices).toEqual([])
+  })
+
+  test('project puts it on that project’s board, from no place of it, and the answer names the board (#556)', async () => {
+    const said = await post('the other project is frozen', { project: other.path })
+    expect(said.isError).toBe(false)
+    expect(said.text).toContain(`On the notice board of ${other.name} (${other.path}).`)
+    expect((await board(B, TWO)).notices).toEqual([])
+    const there = (await board(A, FAR, other)).notices
+    expect(there.map((one) => [one.text, one.from.session, one.from.place.epic])).toEqual([['the other project is frozen', 'conv-one', null]])
+    expect((await call('read_notices', { project: other.path }, { url: ONE })).text).toContain('the other project is frozen')
+    expect((await post('x', { project: '/nowhere/at/all' })).isError).toBe(true)
   })
 
   test('is told to every session it is for, also one that starts later, and never to its own', async () => {
@@ -317,7 +332,7 @@ describe('what a text may hold', () => {
   test('a key or a token is refused, kept nowhere, and not said again', async () => {
     const secret = `ghp_${'a1B2'.repeat(9)}`
     const said = await post(`use ${secret}`)
-    expect(said).toEqual({ text: `Not posted: ${NOTICE_SECRET_SAYS}`, isError: true })
+    expect(said).toEqual({ text: `Not posted: ${NOTICE_SECRET_SAYS} On the notice board of ${thesis.name} (${thesis.path}).`, isError: true })
     expect(JSON.stringify(db.query('select * from notices').all())).not.toContain(secret)
     const server = await own(A, 'notices.post', { text: `use ${secret}` })
     expect(JSON.stringify(server)).not.toContain(secret)

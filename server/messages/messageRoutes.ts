@@ -231,6 +231,9 @@ export function messageDesk(deps: MessageDeps) {
   function reach(project: Project, id: number, sender: SessionKey | null): Reach | null {
     const message = messages.one(project.id, id)
     if (!message) return null
+    /* A conversation outside Kehikot is held by its connection, not a token: it is its own one recipient. */
+    const outsider = message.to.session?.module === OUTSIDE.module ? message.to.session : null
+    if (outsider) return { project, sessions: [{ ...outsider, shown: messages.shown(project.id, outsider, id), working: null }] }
     const isSender = (one: KnownSession) => sender !== null && one.module === sender.module && one.session === sender.session
     const sessions = knownIn(db, project.uid)
       .filter((one) => !isSender(one) && isFor(message.to, one.reader))

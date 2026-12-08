@@ -178,28 +178,37 @@ function sessionSaid(one: Reach['sessions'][number]): string {
  * heard from lately, whether each was handed it, and when the others will be. A message for nobody heard
  * from says so: it waits, and nobody has it yet.
  */
-export function reachWords(reach: Reach): string {
-  const where = `In ${reach.project.name} (${reach.project.path}).`
+export function reachWords(reach: Reach, said = false): string {
+  /* `said`: the answer named the project already. */
+  const where = said ? '' : `In ${reach.project.name} (${reach.project.path}).`
   const { sessions } = reach
   if (!sessions.length) {
-    return `${where} No session it is for was heard from there in the last ${Math.round(LIMITS.MESSAGES_UNREAD_MS / 3_600_000)} hours, so nobody has it yet: it waits for one to read its messages.`
+    return `${where}${where ? ' ' : ''}No session it is for was heard from there in the last ${Math.round(LIMITS.MESSAGES_UNREAD_MS / 3_600_000)} hours, so nobody has it yet: it waits for one to read its messages.`
   }
   const shown = sessions.filter((one) => one.shown).length
   const head = sessions.length === 1 ? 'To 1 session' : `To ${sessions.length} sessions (${shown} shown it so far)`
   const listed = sessions.slice(0, REACH_LISTED).map(sessionSaid)
   const more = sessions.length > REACH_LISTED ? [`and ${sessions.length - REACH_LISTED} more`] : []
-  return `${where} ${head}: ${[...listed, ...more].join('; ')}. read_messages says later whether each was shown it.`
+  return `${where}${where ? ' ' : ''}${head}: ${[...listed, ...more].join('; ')}. read_messages says later whether each was shown it.`
 }
 
 /** How many sessions an answer names one by one. */
 const REACH_LISTED = 8
 
+/** Who a sent message reached, in words, or null when it was not sent or is not said. */
+function reachOf(sent: MessageAsked, project: Project, me: SessionKey, deps: DoorMessageDeps, said = false): string | null {
+  if (!sent.ok) return null
+  const result = messageSendResult.parse(sent.data)
+  if (result.outcome !== 'sent' || result.id === null || result.id === undefined) return null
+  const reach = deps.reach?.(project, result.id, me)
+  return reach ? reachWords(reach, said) : null
+}
+
 /** A send's answer with who it reached, when it was sent. */
 function reached(said: { text: string; failed: boolean }, sent: MessageAsked, project: Project, me: SessionKey, deps: DoorMessageDeps): { text: string; failed: boolean } {
-  if (said.failed || !sent.ok) return said
-  const id = messageSendResult.parse(sent.data).id
-  const reach = id !== null && id !== undefined ? deps.reach?.(project, id, me) : null
-  return reach ? { text: `${said.text} ${reachWords(reach)}`, failed: false } : said
+  if (said.failed) return said
+  const reach = reachOf(sent, project, me, deps)
+  return reach ? { text: `${said.text} ${reach}`, failed: false } : said
 }
 
 /** For each message this conversation sent among those read, who was shown it (#557). */
@@ -251,8 +260,8 @@ async function answerOutside(
     const sent = await deps.outside.send(here, session, params, into)
     const said = sentAnswer(sent, params.to)
     if (said.failed) return said
-    const reach = reached(said, sent, project, me, deps)
-    return { text: `${reach.text} Sent as a conversation outside Kehikot${into ? '' : ' at the place it named'}. An answer comes to ${JSON.stringify(me)}; nothing tells this conversation, so call read_messages${into ? ` with project: ${JSON.stringify(project.name)}` : ''} to look, on this connection${into ? '' : ` and while its place is in ${project.name}`}.`, failed: false }
+    const reach = reachOf(sent, project, me, deps, true)
+    return { text: `${said.text} In ${project.name}, as a conversation outside Kehikot${into ? '' : ' at the place it named'}. An answer comes to ${JSON.stringify(me)}; nothing tells this conversation, so call read_messages${into ? ` with project: ${JSON.stringify(project.name)}` : ''} to look, on this connection${into ? '' : ` and while its place is in ${project.name}`}.${reach ? ` ${reach}` : ''}`, failed: false }
   }
   const { asked, elsewhere } = deps.outside.read(here, session, params, into)
   if (!asked.ok) return { text: `Could not read messages: ${asked.error}`, failed: true }

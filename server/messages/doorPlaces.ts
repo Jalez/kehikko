@@ -7,6 +7,7 @@ import { spaceTree } from '../projects/spaces.ts'
 import { spaceAgrees, spaceAt, spaceFromEpicParts, type SpaceNode } from 'kehikot-module-protocol'
 import { relocate } from '../../src/shared/spaceHeld.ts'
 import { projectById, type Project } from '../projects/projects.ts'
+import { sessionIdOf } from './agentMessages.ts'
 
 /**
  * Whose place is this conversation? (protocol 2.4.0, `PLACE_PARAM`)
@@ -426,6 +427,8 @@ export function doorPlaceOf(here: Here, looking: Looking | null): Record<string,
   return {
     token: here.token,
     ...(here.conversation ? { conversation: here.conversation } : {}),
+    /* The session's address as send_message takes it (#555, queue#59): one rule, `sessionIdOf`, for every door that shows a session. */
+    ...(here.via === 'token' && here.module && here.token ? { address: { module: here.module, session: sessionIdOf(here.conversation, here.token) } } : {}),
     projectId: here.project.uid,
     project: here.project.path,
     projectName: here.project.name,

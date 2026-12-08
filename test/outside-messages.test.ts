@@ -325,7 +325,7 @@ describe('it reads only its own', () => {
     const every = await call('send_message', { body: 'hello?', to: { module: OUTSIDE.module } }, { url: TOKEN })
     expect(every).toEqual({ text: `Not sent: ${MESSAGE_ROUTE_SAYS.outsideEach}`, isError: true })
     /* A module's page and the person are told the same. */
-    expect(desk.pageAnswer(A, 'messages.post', { body: 'x', to: { module: OUTSIDE.module } }, project.id)).toMatchObject({ data: { outcome: 'declined', why: MESSAGE_ROUTE_SAYS.outsideEach } })
+    expect(await desk.pageAnswer(A, 'messages.post', { body: 'x', to: { module: OUTSIDE.module } }, project.id)).toMatchObject({ data: { outcome: 'declined', why: MESSAGE_ROUTE_SAYS.outsideEach } })
     const url = new URL(`${HOST}/host/messages/say`)
     const said = await desk.route(new Request(url, { method: 'POST', body: JSON.stringify({ module: A, project: project.id, pressed: true, params: { body: 'x', to: { session: { module: OUTSIDE.module, session: 'c-gone' } } } }) }), url)
     expect(await said!.json()).toMatchObject({ data: { outcome: 'declined', why: MESSAGE_ROUTE_SAYS.outsideGone } })
@@ -346,7 +346,7 @@ describe('its place moves', () => {
 
     const here = await call('read_messages', { unread: true }, { session })
     expect(here.text).not.toContain('an answer')
-    expect(here.text).toContain(`1 unread in ${project.name}: set_my_place there reads it.`)
+    expect(here.text).toContain(`1 unread in ${project.name}: read_messages with project: ${JSON.stringify(project.name)} reads it.`)
     await call('set_my_place', { project: project.path, space: ['results'] }, { session })
     expect((await call('read_messages', { unread: true }, { session })).text).toContain('an answer')
     await call('set_my_place', { project: second.path, epic: null }, { session })

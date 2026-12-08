@@ -16,6 +16,7 @@ import { makeAsk, SAY_SAYS, type CanvasControls } from '../src/host/ask.ts'
 import { Conversation } from '../src/host/conversation.ts'
 import { ANSWERED_BY_THE_SERVER, ANSWERED_BY_THE_VIEW } from '../src/shared/division.ts'
 import { pressFresh } from '../src/host/gesture.ts'
+import { knownSession } from './knownSession.ts'
 
 /**
  * Protocol 2.50.0 on this host: a message's kind, choices and what it answers;
@@ -49,6 +50,8 @@ beforeEach(() => {
   const added = addProject(db, folder, 'thesis')
   if (!added.ok) throw new Error(added.why)
   project = added.project
+  /* The session the person's messages are addressed to: one this project's host heard from (#555). */
+  knownSession(db, project, AGENT, 's1', { epic: 'methods', key: 'writing' })
   store = new AgentMessages(db, () => now)
   grants = new PersonGrants(db, () => now)
   declares = new Set(['agents:message', 'messages:as-person'])

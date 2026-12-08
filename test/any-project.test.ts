@@ -233,7 +233,8 @@ describe('what agents read at the door', () => {
     const about = { name: 'kehikko', version: '0' }
     const hello = await mcp({ id: 1, method: 'initialize' }, door(), about)
     const instructions = (hello.body as { result: { instructions: string } }).result.instructions
-    expect(instructions).toContain('Every tool can act on any project the host knows')
+    expect(instructions).toContain('Every tool about a project can act on any project the host knows')
+    expect(instructions).toContain('a tool given an argument it does not take refuses the call')
     expect(instructions).toContain('pass project')
     expect(instructions).toContain('Never write a project’s .kehikot/host/ files by hand')
     const listed = await mcp({ id: 2, method: 'tools/list' }, door(), about)
@@ -243,11 +244,18 @@ describe('what agents read at the door', () => {
     expect(edit.description).toContain('never write .kehikot/host/spaces.json')
     for (const tool of tools) {
       /* About this machine, not a project: the storage overview and Kehikot's own logs. */
-      /* Messages are the conversation's own project's: its key says which (protocol 2.95.0). */
       /* So is clearing the Inbox: only the project the conversation's place token names (`clearing.ts`), never one it names. */
       /* The project orchestrator's own tools act in its own project only, which its key says (protocol 2.122.0): they take none. */
-      if (['my_place', 'storage', 'read_logs', 'send_message', 'read_messages', 'post_notice', 'end_notice', 'read_notices', 'close_my_items', 'propose_clearing', 'start_in_space', 'set_space_orchestration', 'watch', 'read_orchestration', 'propose_orchestration'].includes(tool.name)) continue
+      if (['my_place', 'storage', 'read_logs', 'close_my_items', 'propose_clearing', 'start_in_space', 'set_space_orchestration', 'watch', 'read_orchestration', 'propose_orchestration'].includes(tool.name)) continue
       expect(Object.keys(tool.inputSchema.properties ?? {}), tool.name).toContain('project')
     }
+  })
+
+  test('a tool that takes no project refuses one in words, never drops it (#556)', async () => {
+    const about = { name: 'kehikko', version: '0' }
+    const said = await mcp({ id: 1, method: 'tools/call', params: { name: 'storage', arguments: { project: '/somewhere' } } }, door(), about)
+    const result = (said.body as { result: { content: { text: string }[]; isError?: boolean } }).result
+    expect(result.isError).toBe(true)
+    expect(result.content[0]!.text).toContain('storage does not take "project"')
   })
 })
