@@ -393,7 +393,7 @@ export function useCanvasControls({
       /* A module kept a string for one of its containers (protocol 2.51.0):
          held here so the next context for that container carries it before
          the registry sweep has read it back. */
-      kept: (module, kehikko, state) => setKeptHere((was) => keptWritten(was, module, kehikko, state)),
+      kept: (module, kehikko, state, slot) => setKeptHere((was) => keptWritten(was, module, kehikko, state, slot)),
       /* `from` arrives already decided, as it does for `emit`, and here it
          matters more: a module that could name its own target would be able to
          move another container's filters, and a filter is what somebody is

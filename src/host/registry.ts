@@ -1,5 +1,6 @@
 import type { Build, ModuleCondition, SettingField } from 'kehikot-module-protocol'
 
+import type { InstancesOf } from '@/shared/instances.ts'
 import { checkAddresses, onAddresses } from './addressCheck.ts'
 
 /**
@@ -229,6 +230,12 @@ export interface Presence {
    * string a frame is handed.
    */
   kept?: Record<number, string>
+  /**
+   * Its instances, by `instanceSlot` (project and space; protocol 2.133.0): what it kept for each and how
+   * its container is set up there, whatever kehikko shows it. Carried like `kept`; `host/kept.ts` and the
+   * page's arrangement read it.
+   */
+  instances?: InstancesOf
   /**
    * Whether the AGENT has been told about this module's MCP door.
    *
