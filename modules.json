@@ -28,12 +28,14 @@
     { "id": "kehikot.vibe", "name": "Vibe", "repo": "Jalez/kehikko-vibe", "port": 8140, "icon": "lucide:zap", "tags": ["agents", "code"], "summary": "A terminal holding the Vibe session that belongs to this epic, these parts and this kehikko." },
     { "id": "kehikot.worktrees", "name": "Worktrees", "repo": "Jalez/kehikko-worktrees", "port": 8150, "icon": "lucide:git-branch", "tags": ["worktrees", "git", "agents", "disk"], "summary": "Every git worktree of your projects with the disk it takes and its pull request, cleaned up once merged, and agents kept working in worktrees.", "protocol": "2.78.0" },
     { "id": "kehikot.inbox", "name": "Inbox", "repo": "Jalez/kehikko-inbox", "port": 7910, "icon": "lucide:inbox", "role": "inbox", "tags": ["agents", "planning"], "summary": "What your modules need from you, are doing and have finished, in every project: answer a question, dismiss it, or go to it.", "protocol": "2.79.0" },
-    { "id": "kehikot.workitem", "name": "Work Item", "repo": "Jalez/kehikko-workitem", "port": 8160, "icon": "lucide:git-pull-request", "tags": ["review", "planning"], "summary": "One issue, merge request or pull request in full: description, discussion, checks, branches and links.", "protocol": "2.98.0" }
+    { "id": "kehikot.workitem", "name": "Work Item", "repo": "Jalez/kehikko-workitem", "port": 8160, "icon": "lucide:git-pull-request", "tags": ["review", "planning"], "summary": "One issue, merge request or pull request in full: description, discussion, checks, branches and links.", "protocol": "2.98.0" },
+    { "id": "kehikot.map", "name": "Map", "repo": "Jalez/kehikko-map", "port": 8170, "icon": "lucide:map", "tags": ["planning", "agents"], "summary": "The sub-spaces of the space you are in, as a flow: what blocks what, what shares, and where each one stands.", "protocol": "2.135.0" }
   ],
   "retired": [
     { "id": "kehikot.notifications", "name": "Notifications", "says": "Replaced by the Inbox module.", "replacedBy": "kehikot.inbox" },
     { "id": "kehikot.atlas", "name": "Atlas", "says": "Replaced by Kehikot's own project and epic switching, and the agent jump." },
-    { "id": "kehikot.tests", "name": "Tests", "says": "Replaced by Queue, which runs heavy work such as test suites, and Checklist, which holds what a change owes." }
+    { "id": "kehikot.tests", "name": "Tests", "says": "Replaced by Queue, which runs heavy work such as test suites, and Checklist, which holds what a change owes." },
+    { "id": "kehikot.flows", "name": "Flows", "says": "Replaced by Map, which shows the sub-spaces of a space as a flow and keeps the design-flow skill for agents.", "replacedBy": "kehikot.map" }
   ],
   "layouts": [
     {
@@ -41,7 +43,7 @@
       "summary": "The thing you are shaping, live in a browser, with your notes, its issues and your agent beside it.",
       "containers": [
         { "module": "kehikot.browser", "x": 0, "y": 0, "w": 7, "h": 36 },
-        { "module": "kehikot.flows", "x": 0, "y": 36, "w": 7, "h": 20, "optional": true },
+        { "module": "kehikot.map", "x": 0, "y": 36, "w": 7, "h": 20, "optional": true },
         { "module": "kehikot.claude", "x": 7, "y": 0, "w": 5, "h": 28 },
         { "module": "kehikot.notes", "x": 7, "y": 28, "w": 5, "h": 14 },
         { "module": "kehikot.references", "x": 7, "y": 42, "w": 5, "h": 14 }
@@ -110,7 +112,7 @@
       "summary": "What has to become true, the issues behind it, and what is left to check.",
       "containers": [
         { "module": "kehikot.journeys", "x": 0, "y": 0, "w": 6, "h": 56 },
-        { "module": "kehikot.flows", "x": 6, "y": 0, "w": 6, "h": 24, "optional": true },
+        { "module": "kehikot.map", "x": 6, "y": 0, "w": 6, "h": 24, "optional": true },
         { "module": "kehikot.references", "x": 6, "y": 24, "w": 6, "h": 16 },
         { "module": "kehikot.checklist", "x": 6, "y": 40, "w": 6, "h": 16 }
       ]

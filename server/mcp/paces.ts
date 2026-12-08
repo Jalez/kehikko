@@ -2,7 +2,7 @@
  * What the door remembers between calls, to keep its paces: when each conversation last changed
  * an arrangement (`arrange_modules`, `ARRANGE_PER_MINUTE`), when an agent last jumped the view
  * (`jump`, `paceRefusal` in `src/shared/jump.ts`), and when links between spaces were changed
- * (`link_spaces`, per conversation and per project).
+ * (an agent's `spaces.link` from a module's server, `answers/spaceMap.ts`: per conversation and per project).
  *
  * A request's `Door` is built afresh for every call, so what has to outlive one call is made once,
  * where the door is set up — `server.ts` makes one of these when it starts and hands it to every

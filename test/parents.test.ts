@@ -53,7 +53,6 @@ let project: Project
 let other: Project
 let now: number
 let rule: StartsRule
-let mapOn: boolean
 let tasks: AgentTasks
 let records: Map<string, Omit<Recorded, 'projectUid'>>
 let posted: { path: string; body: Record<string, unknown> }[]
@@ -98,7 +97,6 @@ function boot(): void {
     starts,
     calls,
     projectById: (id) => (id === project.id ? project : null),
-    mapOn: () => mapOn,
     rule: () => rule,
     tree: () => TREE,
     entries: () => entries,
@@ -121,7 +119,6 @@ beforeEach(() => {
   other = make('other')
   now = Date.now()
   rule = 'limits'
-  mapOn = true
   tasks = TASKS_STOPPING
   records = new Map()
   posted = []
@@ -230,6 +227,24 @@ describe('who is a parent', () => {
     expect(await startIn(named, ['auth', 'login'], 'x')).toEqual({ text: PARENT_SAYS.named('start_in_space'), failed: true })
   })
 
+  test('one rule for the wakes and the tools, at the root and at every depth: a conversation Kehikot placed by itself is neither woken as a parent nor given parent tools (#549)', async () => {
+    for (const space of [[], ['auth'], ['auth', 'login']]) {
+      /* Kehikot set this one's place by itself (no token record: `via: 'session'`, not named): live there, all the same. */
+      const settled: Here = { ...hereOf(token(`s-${space.length}`), `c-settled-${space.length}`, space), via: 'session', token: null }
+      live(`c-settled-${space.length}`, space)
+      expect(orchestration.who(settled)).toEqual({ role: 'none' })
+      expect(await orchestration.readOrchestration(settled, orchestration.who(settled))).toEqual({ text: PARENT_SAYS.named('read_orchestration'), failed: true })
+      expect(orchestration.parentConversation(project.id, space)).toBeNull()
+      /* The one the person placed there by its token: claimed on its first door call, woken and given the tools alike. */
+      const id = `c-placed-${space.length}`
+      live(id, space)
+      const here = placed(id, space)
+      expect(orchestration.who(here)).toMatchObject({ role: 'parent', space })
+      expect(orchestration.parentConversation(project.id, space)).toEqual({ module: AGENT, session: id })
+      expect((await orchestration.readOrchestration(here, orchestration.who(here))).failed).toBe(false)
+    }
+  })
+
   test('the person’s switch makes it an ordinary conversation, and its sub-spaces work with the person', async () => {
     const auth = placed('c-auth', ['auth'])
     expect(orchestration.setOff(project, ['auth'], true)).toEqual({ ok: true })
@@ -267,12 +282,23 @@ describe('a parent acts over its own subtree only', () => {
     expect(watch({ step: { module: 'stand.plans', epic: 'ci', id: 's1' } }).text).toContain('is not under Auth')
   })
 
-  test('a link it made below it is logged with Take back; one reaching out of its subtree is not its act', () => {
+  test('a link it made below it is logged with Take back; one reaching out of its subtree, or another conversation’s, is not its act', () => {
     const auth = placed('c-auth', ['auth'])
-    const after = (from: string, to: string) => orchestration.afterCall(auth, orchestration.who(auth), 'link_spaces', { from, to, kind: 'blocks' }, { text: 'Linked: x.', failed: false })
-    after('auth/login', 'auth/store')
-    after('auth/login', 'ci')
+    const after = (from: string[], to: string[]) => orchestration.linkedBy(auth, { from, to, kind: 'blocks' })
+    after(['auth', 'login'], ['auth', 'store'])
+    after(['auth', 'login'], ['ci'])
+    orchestration.linkedBy(hereOf(conversation('c-else', ['ci']), 'c-else', ['ci']), { from: ['auth', 'login'], to: ['auth', 'store'], kind: 'shares' })
     expect(store.logged(rowAt(['auth']).id).map((one) => one.target)).toEqual(['Linked Auth › Login blocks Auth › Session store'])
+  })
+
+  test('a run of a stopped parent’s tree is refused a link between spaces; the parent’s own conversation and anyone else are not', async () => {
+    const auth = placed('c-auth', ['auth'])
+    await startIn(auth, ['auth', 'login'], 'Login')
+    const run = hereOf(conversation('c-run-1', ['auth', 'login']), 'c-run-1', ['auth', 'login'])
+    expect(orchestration.editRefusal(run)).toBeNull()
+    await orchestration.stop(project, rowAt(['auth']).id)
+    expect(orchestration.editRefusal(run)).toBe(PARENT_SAYS.heldLink)
+    expect(orchestration.editRefusal(auth)).toBeNull()
   })
 
   test('the brief says who started it, and where to report', async () => {
@@ -292,7 +318,7 @@ describe('the never-list holds for what a parent started, and adds nothing to th
     const auth = placed('c-auth', ['auth'])
     const caller = orchestration.who(auth)
     for (const name of ['pin_version', 'set_tracker_source', 'mark_disposition', 'set_parts'] as const) expect(orchestratorGuard(db, name, {}, caller)).toBeNull()
-    expect(orchestratorGuard(db, 'read_map', { project: other.path }, caller)).toBeNull()
+    expect(orchestratorGuard(db, 'read_canvas', { project: other.path }, caller)).toBeNull()
   })
 
   test('a run it started is refused each “never”, in words, and another project', async () => {
@@ -306,8 +332,8 @@ describe('the never-list holds for what a parent started, and adds nothing to th
     }
     expect(orchestratorGuard(db, 'edit_space', { remove: { path: ['auth'], confirm: true } }, caller)).toContain('never deletes anything')
     expect(orchestratorGuard(db, 'edit_space', { create: { name: 'Docs' } }, caller)).toBeNull()
-    expect(orchestratorGuard(db, 'read_map', { project: other.path }, caller)).toBe(GUARD_SAYS.elsewhere('read_map'))
-    expect(orchestratorGuard(db, 'read_map', { project: project.name }, caller)).toBeNull()
+    expect(orchestratorGuard(db, 'read_canvas', { project: other.path }, caller)).toBe(GUARD_SAYS.elsewhere('read_canvas'))
+    expect(orchestratorGuard(db, 'read_canvas', { project: project.name }, caller)).toBeNull()
     const refused = await call('pin_version', { module: AGENT, version: null }, door(run))
     expect(refused.failed).toBe(true)
     expect(refused.text).toContain('never changes a setting of the person’s')
@@ -401,9 +427,9 @@ describe('depth and limits, counted under the topmost running parent', () => {
     expect(posted.length).toBe(0)
   })
 
-  test('Map and flows off: its tools refuse', async () => {
-    mapOn = false
-    expect((await startIn(placed('c-auth', ['auth']), ['auth', 'login'], 'One')).text).toBe(PARENT_SAYS.mapOff)
+  test('with no Map anywhere, a parent works: nothing it does waits on a map setting or a drawing of the spaces', async () => {
+    expect((await startIn(placed('c-auth', ['auth']), ['auth', 'login'], 'One')).failed).toBe(false)
+    expect(orchestration.view(project)).not.toHaveProperty('mapOn')
   })
 })
 
@@ -445,7 +471,7 @@ describe('Take back, per act', () => {
     const auth = placed('c-auth', ['auth'])
     const link = { from: ['auth', 'login'], to: ['auth', 'store'], kind: 'blocks' as const, at: new Date(now).toISOString(), by: { module: AGENT, name: 'One' } }
     expect(editSpaceLinks(project.path, { add: link }).outcome).toBe('changed')
-    orchestration.afterCall(auth, orchestration.who(auth), 'link_spaces', { from: 'auth/login', to: 'auth/store', kind: 'blocks' }, { text: 'Linked: Login blocks Session store.', failed: false })
+    orchestration.linkedBy(auth, { from: ['auth', 'login'], to: ['auth', 'store'], kind: 'blocks' })
     const parent = rowAt(['auth']).id
     const line = store.logged(parent).find((one) => one.act === 'link')!
     expect(await orchestration.takeBack(project, parent, line.id)).toEqual({ ok: true, said: 'The link was removed.' })
@@ -545,6 +571,9 @@ describe('what a conversation is told of its family (my_place)', () => {
     const auth = placed('c-auth', ['auth'])
     expect(orchestration.familyWords(auth)[0]).toBe(`Its parent space: Root, the root space. It has no live conversation now: work with the person directly.`)
     live('c-root', [])
+    /* Live at the root is not enough: it is the parent once it claims the root by its token (its first door call). */
+    expect(orchestration.familyWords(auth)[0]).toBe(`Its parent space: Root, the root space. It has no live conversation now: work with the person directly.`)
+    orchestration.who(placed('c-root', []))
     expect(orchestration.familyWords(auth)[0]).toBe(
       `Its parent space: Root, the root space. Its conversation is One c-root (module stand.one): report to it with send_message when you are done or blocked, and ask it about the work. It works out with the person what only they decide.`,
     )
@@ -561,7 +590,7 @@ describe('what a conversation is told of its family (my_place)', () => {
       'It has no sub-spaces.',
     ])
     const named: Here = { ...hereOf(token('named'), 'c-named', ['auth']), via: 'session', token: null }
-    expect(orchestration.familyWords(named)[2]).toContain('a place named with set_my_place gives no parent powers')
+    expect(orchestration.familyWords(named)[2]).toContain('A place a conversation named itself with set_my_place, or one Kehikot set by itself when it had none, gives no parent powers and no parent wakes.')
   })
 
   test('each sub-space is listed with what it is for, and a parent placed by Kehikot is told to delegate (2.138.0)', () => {

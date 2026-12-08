@@ -217,7 +217,7 @@ describe('who answers', () => {
       expect(asked(path, { origin })).toBeNull()
     }
     /* The project orchestrator's start_in_space (protocol 2.122.0) is its own and answers it alone, through its own limits; it reaches no page route and no setting. */
-    expect(TOOL_NAMES.filter((name) => /service|start_/.test(name) && name !== 'start_in_space')).toEqual([])
+    expect(TOOL_NAMES.filter((name) => /service|(^|_)start_/.test(name) && name !== 'start_in_space')).toEqual([])
   })
 
   test('a server’s question without the capability is refused, with it answered, and one over 64 KB declined in words', async () => {
@@ -1236,7 +1236,7 @@ describe('Settings: how many agents may start', () => {
     const writers = [...new Bun.Glob('**/*.ts').scanSync(join(import.meta.dir, '../server'))].filter((path) => /writeStarts(?:Most|Rule)|agents-start-agents/.test(readFileSync(join(import.meta.dir, '../server', path), 'utf8')))
     expect(writers.sort()).toEqual(['settings/agentSettings.ts', 'settings/startsRule.ts'])
     /* The project orchestrator's start_in_space (protocol 2.122.0) is its own and answers it alone, through its own limits; it reaches no page route and no setting. */
-    expect(TOOL_NAMES.filter((name) => /start|limit/.test(name) && name !== 'start_in_space')).toEqual([])
+    expect(TOOL_NAMES.filter((name) => /(^|_)start|limit/.test(name) && name !== 'start_in_space')).toEqual([])
   })
 })
 

@@ -1,6 +1,6 @@
 import { activityRowsFor, earlierLines } from '../../inbox/inboxText.ts'
 import { readSubject, spaceOfSubject } from '../../projects/canvases.ts'
-import { linkWords } from './map.ts'
+import { linkWords } from './linkWords.ts'
 import { projectById } from '../../projects/projects.ts'
 import { canvasText } from '../canvasText.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'

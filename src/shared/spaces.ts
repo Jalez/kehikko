@@ -60,10 +60,21 @@ export function spaceHere(tree: readonly SpaceNode[], subject: Parameters<typeof
 export const keyOf = (ids: readonly string[]): string => ids.join('/')
 
 /**
+ * Where a space said by its path is NOW (#561), the one rule the Inbox's check on a report (`placeGone`) and its
+ * Go to it (`planGo`) share: that space after any move (`relocate`), never the space above standing in for it.
+ * Null when the tree no longer has it. Without a tree (not read yet), the path as said.
+ */
+export function spacePathNow(path: readonly string[], place: { epic?: string; parts?: readonly string[] }, tree?: readonly SpaceNode[] | null): string[] | null {
+  if (!tree || !tree.length) return [...path]
+  const held = relocate(tree, { ...place, space: path })
+  return held && held.ids.at(-1) === path.at(-1) ? held.ids : null
+}
+
+/**
  * The spaces (paths) an Inbox item's place names: its `space` when it says one, else what its epic and parts
  * make — one part is that child, several parts are each of those children, an epic alone is its
  * top-level space. None for a place naming no epic. With the project's `tree`, the place is read where its space is
- * now, after any move (`relocate` in `spaceHeld.ts`). (The space picker's dots and the Spaces Map read it.)
+ * now, after any move (`relocate` in `spaceHeld.ts`). (The space picker's dots and the spaces' states read it.)
  */
 export function spacesOfPlace(place: ActivityItem['place'] | undefined, tree?: readonly SpaceNode[]): string[][] {
   if (!place) return []

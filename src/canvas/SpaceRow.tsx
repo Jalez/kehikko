@@ -1,8 +1,9 @@
-import { Check, ChevronRight, Eye, FolderInput, Map as MapIcon, Pencil, Plus, X } from 'lucide-react'
+import { Check, ChevronRight, Eye, FolderInput, Pencil, Plus, Workflow, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { Checkbox } from '@/components/ui/checkbox.tsx'
 import { BUCKET_WORDS, lifeWords, type Bucket, type SpaceLife } from '@/host/spaceRecency.ts'
+import { PARENT_WORDS } from '@/shared/orchestrator.ts'
 import { keyOf, type LevelRow } from '@/shared/spaces.ts'
 import { ActivityDot } from './Activity.tsx'
 import { RowCheckouts, type CheckoutRows } from './SpaceCheckouts.tsx'
@@ -24,6 +25,11 @@ export interface SpaceRowActions {
   move?: { open: boolean; press(): void }
   /** "Delete space…": the remove that asks once (armed, with the server's sentence of what goes) and deletes on the second press. */
   remove?: { armed: boolean; press(): void }
+  /**
+   * "Runs its sub-spaces" (protocol 2.128.0): the switch of a space that has sub-spaces, on the space gone into — the
+   * root space by the same rule. `name` is the space as the person reads it (the root space is Root).
+   */
+  parent?: { on: boolean; name: string; press(): void }
 }
 
 export interface SpaceRowProps {
@@ -48,8 +54,6 @@ export interface SpaceRowProps {
   checkouts: CheckoutRows | null
   /** Null where nothing may be edited. */
   actions: SpaceRowActions | null
-  /** Its map; null where Map and flows are off. */
-  map: (() => void) | null
   /** A rename box in place of the name, while one is typed. */
   editor: ReactNode
   /** What stands under the row: the sentence of an armed removal, a new space's name box. */
@@ -115,7 +119,6 @@ export function SpaceRow(props: SpaceRowProps) {
         {props.editor ? null : <KehikkoInUse name={props.kehikko} space={row.name} />}
         <RowCheckouts rows={props.checkouts} ids={row.ids} open={false} />
         {dot ? <ActivityDot state={dot} what={dot === life?.mark ? row.name : `inside ${row.name}`} /> : null}
-        {props.map && !props.editor ? <RowMap name={row.name} ids={row.ids} onMap={props.map} /> : null}
         {props.actions && !props.editor ? <RowActions actions={props.actions} name={row.name} tourAdd={props.tourAdd} /> : null}
         {head ? null : (
           /* Into the space: its children, the same way, and its own Finish and Mark for deletion. Every space has one;
@@ -143,7 +146,7 @@ export function SpaceRow(props: SpaceRowProps) {
 
 /** A row's own actions, shown under the pointer or the keyboard: each only when it applies to this space. */
 function RowActions({ actions, name, tourAdd }: { actions: SpaceRowActions; name: string; tourAdd: boolean }) {
-  const { add, rename, finish, move, remove } = actions
+  const { add, rename, finish, move, remove, parent } = actions
   return (
     <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex group-data-[focused]:flex">
       {add ? (
@@ -159,6 +162,21 @@ function RowActions({ actions, name, tourAdd }: { actions: SpaceRowActions; name
       {finish ? (
         <button type="button" tabIndex={-1} aria-label={`finish ${name}`} title="Finish space: fold it away and remove its folder when nothing would be lost" data-space-finish onClick={finish}>
           <Check className="size-3" />
+        </button>
+      ) : null}
+      {parent ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          role="switch"
+          aria-checked={parent.on}
+          aria-label={`${parent.name}: ${PARENT_WORDS.switchOn.toLowerCase()}`}
+          title={parent.on ? `${PARENT_WORDS.switchOn}: on. Press to turn it off.` : PARENT_WORDS.switchOff(parent.name)}
+          className={parent.on ? 'text-emerald-600' : 'text-muted-foreground'}
+          data-space-parent={parent.on ? 'on' : 'off'}
+          onClick={parent.press}
+        >
+          <Workflow className="size-3" />
         </button>
       ) : null}
       {move ? (
@@ -193,15 +211,5 @@ function KehikkoInUse({ name, space }: { name: string | null; space: string }) {
     <bdi data-space-kehikko className="text-muted-foreground max-w-[20%] min-w-0 shrink-[10] truncate text-[11px] font-normal max-[480px]:hidden" title={`The kehikko in use in ${space}: ${name}`}>
       {name}
     </bdi>
-  )
-}
-
-/** A row's map icon (protocol 2.121.0): that space's map alone; the root space's is every space's. Under 240 pixels it gives way to the name (the foot still opens the map). */
-function RowMap({ name, ids, onMap }: { name: string; ids: readonly string[]; onMap(): void }) {
-  const label = ids.length ? `Map of ${name} only` : `Map of every space in ${name}`
-  return (
-    <button type="button" tabIndex={-1} aria-label={label} title={label} className="text-muted-foreground hover:text-foreground shrink-0 max-[240px]:hidden" data-space-map={ids.join('/')} onClick={onMap}>
-      <MapIcon aria-hidden className="size-3" />
-    </button>
   )
 }

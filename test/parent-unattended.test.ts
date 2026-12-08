@@ -156,7 +156,6 @@ function boot(): void {
     starts,
     calls,
     projectById: (id) => (id === project.id ? project : null),
-    mapOn: () => true,
     rule: () => 'limits',
     tree: () => TREE,
     entries: () => LIVE,

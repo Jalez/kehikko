@@ -98,6 +98,15 @@ export function stepStartsOf(db: Database, project: number, epic: string): StepS
   return out
 }
 
+/**
+ * Whether any step's turn in a project can hang on what an agent module says of a conversation: a start for a step
+ * that did not fail. Without one, an agent's activity in the Inbox moves no step's turn, so it is no news for
+ * `steps.status` (#548: every Inbox report re-read every epic's steps on every page that shows whose turn they are).
+ */
+export function hasStepRuns(db: Database, project: number): boolean {
+  return db.query<{ one: number }, [number]>("select 1 as one from agent_starts where project = ? and step is not null and outcome != 'failed' limit 1").get(project) !== null
+}
+
 /** A row's step, as the start wrote it; anything else is none. */
 function stepIn(text: string | null): StepStart['step'] | null {
   if (!text) return null
