@@ -10,6 +10,7 @@ import { SPACE_SAYS, SpaceConcerns } from '../server/agents/orchestrator/spaces.
 import { ParentStore, type ParentRow } from '../server/agents/orchestrator/store.ts'
 import { OrchestratorWatcher, WATCH_SAYS, type Looked, type ReportSeen, type RunLook, type ThreadNews, type WatchedLink } from '../server/agents/orchestrator/watch.ts'
 import { changeOf } from '../server/agents/orchestrator/wiring.ts'
+import { parentConversationOf } from '../server/agents/orchestrator/orchestration.ts'
 import { AgentMessages } from '../server/messages/agentMessages.ts'
 import { ensureDoorPlaces } from '../server/messages/doorPlaces.ts'
 import { messageDesk } from '../server/messages/messageRoutes.ts'
@@ -107,10 +108,8 @@ function make(): OrchestratorWatcher {
     orchestration: {
       drain: async () => drained,
       liveIn,
-      conversationOf: (row) => {
-        const live = liveIn(row.project, row.space)
-        return live.find((one) => one.module === row.module && one.session === row.session) ?? live[0] ?? null
-      },
+      /* THE rule itself, not a stand-in: the one the person or a parent placed there, last seen claiming it, while live. */
+      conversationOf: (row) => parentConversationOf(row, liveIn(row.project, row.space)),
       of: (id) => ({ on: true, atWork: 3, startsAnHour: 8, depth: 2, top: store.get(id)!.space }),
     },
     projectById: (id) => (id === project.id ? project : null),
@@ -286,6 +285,8 @@ describe('when it has no live conversation', () => {
     await look()
     expect(said).toEqual([])
     liveBy.set('auth', [{ module: AGENT, session: 'c-new' }])
+    /* Placed there by its token: its first door call claims the space (`Orchestration.who`). */
+    store.seen(parent.id, AGENT, 'c-new', 'tok-new')
     const got = await look()
     expect(got.to).toEqual({ module: AGENT, session: 'c-new' })
     expect(got.facts.map((one) => one.kind)).toEqual(['child-waits'])
@@ -324,12 +325,62 @@ describe('its direct sub-spaces report to it, never a grandchild', () => {
 
   test('the root is the parent of the top-level spaces when a conversation is placed at the project', async () => {
     liveBy.set('', [{ module: AGENT, session: 'c-root' }])
+    store.seen(store.of(project.id, []).id, AGENT, 'c-root', 'tok-root')
     await watcher.look(project.id)
     entry('s-ci', ['ci'], 'done')
     const all = await watcher.look(project.id)
     const root = all.find((one) => one.space.length === 0)!
     expect(root.to).toEqual({ module: AGENT, session: 'c-root' })
     expect(root.facts.map((one) => [one.kind, one.session])).toEqual([['child-finished', 's-ci']])
+  })
+})
+
+describe('a conversation nobody placed as a parent is never woken as one (#549)', () => {
+  test('one Kehikot placed at the root by itself, or that named its own place, hears nothing of the sub-spaces; the one placed there does', async () => {
+    /* Live at the root, but it never claimed it: its place was set for it (a side job), or by itself. */
+    liveBy.set('', [{ module: AGENT, session: 'c-adopt' }])
+    await watcher.look(project.id)
+    entry('s-ci', ['ci'], 'done')
+    entry('s-docs', ['ci'], 'attention', 'e-docs')
+    const root = (await watcher.look(project.id)).find((one) => one.space.length === 0)!
+    expect([root.to, root.woke]).toEqual([null, null])
+    expect(said.filter((one) => one.to.session === 'c-adopt')).toEqual([])
+    /* A conversation the person placed at the root comes, and claims it: it hears what still waits, and nothing else. */
+    liveBy.set('', [{ module: AGENT, session: 'c-adopt' }, { module: AGENT, session: 'c-root' }])
+    store.seen(store.of(project.id, []).id, AGENT, 'c-root', 'tok-root')
+    const next = (await watcher.look(project.id)).find((one) => one.space.length === 0)!
+    expect(next.to).toEqual({ module: AGENT, session: 'c-root' })
+    expect(next.facts.map((one) => one.kind)).toEqual(['child-waits'])
+  })
+})
+
+describe('a wait or a turn’s end is told once for as long as it lasts (#549)', () => {
+  test('a module that says a new since on every report does not re-tell the same wait', async () => {
+    await look()
+    entry('s-store', ['auth', 'store'], 'attention')
+    expect((await look()).facts.map((one) => one.kind)).toEqual(['child-waits'])
+    for (let n = 0; n < 4; n += 1) {
+      later(ORCHESTRATION.WAKE_EVERY_MS)
+      entry('s-store', ['auth', 'store'], 'attention')
+      expect((await look()).woke).toBeNull()
+    }
+    expect(said.filter((one) => one.body.includes('Session store waits for someone'))).toHaveLength(1)
+  })
+
+  test('the same finished turn is told once; a later turn, after it worked again, is told again', async () => {
+    await look()
+    entry('s-login', ['auth', 'login'], 'done')
+    expect((await look()).facts.map((one) => one.kind)).toEqual(['child-finished'])
+    later(ORCHESTRATION.WAKE_EVERY_MS)
+    entry('s-login', ['auth', 'login'], 'done')
+    expect((await look()).woke).toBeNull()
+    entry('s-login', ['auth', 'login'], 'working')
+    later(ORCHESTRATION.WAKE_EVERY_MS)
+    await look()
+    entry('s-login', ['auth', 'login'], 'done')
+    later(ORCHESTRATION.WAKE_EVERY_MS)
+    expect((await look()).facts.map((one) => one.kind)).toEqual(['child-finished'])
+    expect(said.filter((one) => one.body.includes('Auth › Login finished its turn'))).toHaveLength(2)
   })
 })
 

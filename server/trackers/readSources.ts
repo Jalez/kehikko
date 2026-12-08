@@ -1,7 +1,7 @@
 import { LIMITS, type TrackerDetailFacts, type TrackerRow } from 'kehikot-module-protocol'
 import { UNKNOWN, type Adapter, type BoardsRead, type Probe, type Read } from './common.ts'
 import { checking, identity, rowIdentity } from './identity.ts'
-import { joinBoards } from './merge.ts'
+import { joinBoards, later, type Listing } from './merge.ts'
 import { isOwnerWide } from '../../src/shared/trackerSources.ts'
 import { listHowFor, readAgain, type ListedBefore, type ReadBy, type ReadPlan, type SourcePlan } from './readPlan.ts'
 import { holds, sourceKey, type Source } from './sources.ts'
@@ -36,8 +36,8 @@ export interface SourceRead {
   error: string | null
   /** Its read failed outright, as against one that read with a sentence (part of it unread). */
   failedOutright: boolean
-  /** Set when it listed cleanly: whether it asked only for what changed. */
-  listed?: { since: boolean }
+  /** Set when it listed cleanly: whether it asked only for what changed, and the newest item it saw. */
+  listed?: Listing
   /** It listed whole, cleanly. */
   listedWhole: boolean
   boards?: BoardsRead
@@ -121,7 +121,7 @@ async function listSource(adapter: Adapter, source: Source, at: ReadAt, probe: P
   /* A listing that stopped part way did not see everything recent: the rows it did not reach
      stay. So do a listing of only what changed: the rest did not change. */
   if (!read.partial) {
-    out.listed = { since: Boolean(how.since) }
+    out.listed = { since: Boolean(how.since), newest: read.newest !== undefined ? read.newest : read.rows.reduce<string | null>((most, row) => later(most, row.updatedAt), null) }
     if (!how.since) out.listedWhole = true
     covered = Boolean(how.since) && !read.unread
     if (!read.unread) probe.keep()
@@ -177,7 +177,7 @@ export interface Fetched {
   /** Per source listed that has a limit of its own: what it could not hold, or null. */
   notes: Map<string, string | null>
   /** Per source listed cleanly: whether it asked only for what changed. */
-  listedHow: Map<string, { since: boolean }>
+  listedHow: Map<string, Listing>
   /** Sources listed whole, cleanly. */
   listedNow: Set<string>
   fresh: TrackerRow[]

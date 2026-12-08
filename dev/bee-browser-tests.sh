@@ -35,7 +35,7 @@ ref="${1:-}"
 shift
 [[ "$ref" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "not a ref: $ref" >&2; exit 2; }
 for file in "$@"; do
-  [[ "$file" =~ ^test/[A-Za-z0-9._/-]+$ ]] || { echo "not a test file: $file" >&2; exit 2; }
+  [[ "$file" =~ ^(\./behaviour/[A-Za-z0-9._-]+\.behaviour\.ts|test/[A-Za-z0-9._/-]+)$ ]] || { echo "not a test file: $file" >&2; exit 2; }
 done
 repo="${BEE_REPO:-https://github.com/Jalez/kehikko.git}"
 pass=()
@@ -108,6 +108,8 @@ node_modules/.bin/playwright-core install chromium webkit >/dev/null
 
 if [ "${#FILES[@]}" -eq 0 ] && [ "$FULL" != 1 ]; then
   mapfile -t FILES < <(grep -lE "spawn.*dev/[^'\"]*\.mjs|from ['\"]playwright|import\(['\"]playwright|from ['\"]\./browser-gate" test/*.test.ts test/*.test.tsx 2>/dev/null | grep -v '^test/browser-gate\.test\.ts$' | sort)
+  # The behaviour suite's screens tier (`tier: 'screens'`), named as bun runs a file that is not a *.test.ts.
+  mapfile -t -O "${#FILES[@]}" FILES < <(grep -l "tier: 'screens'" behaviour/*.behaviour.ts 2>/dev/null | sed 's|^|./|' | sort)
   [ "${#FILES[@]}" -gt 0 ] || { echo "bee: no browser tests in this checkout"; exit 1; }
 fi
 echo "bee: bun test ${FILES[*]:-(the whole suite)}"

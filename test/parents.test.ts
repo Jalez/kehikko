@@ -229,6 +229,24 @@ describe('who is a parent', () => {
     expect(await startIn(named, ['auth', 'login'], 'x')).toEqual({ text: PARENT_SAYS.named('start_in_space'), failed: true })
   })
 
+  test('one rule for the wakes and the tools, at the root and at every depth: a conversation Kehikot placed by itself is neither woken as a parent nor given parent tools (#549)', async () => {
+    for (const space of [[], ['auth'], ['auth', 'login']]) {
+      /* Kehikot set this one's place by itself (no token record: `via: 'session'`, not named): live there, all the same. */
+      const settled: Here = { ...hereOf(token(`s-${space.length}`), `c-settled-${space.length}`, space), via: 'session', token: null }
+      live(`c-settled-${space.length}`, space)
+      expect(orchestration.who(settled)).toEqual({ role: 'none' })
+      expect(await orchestration.readOrchestration(settled, orchestration.who(settled))).toEqual({ text: PARENT_SAYS.named('read_orchestration'), failed: true })
+      expect(orchestration.parentConversation(project.id, space)).toBeNull()
+      /* The one the person placed there by its token: claimed on its first door call, woken and given the tools alike. */
+      const id = `c-placed-${space.length}`
+      live(id, space)
+      const here = placed(id, space)
+      expect(orchestration.who(here)).toMatchObject({ role: 'parent', space })
+      expect(orchestration.parentConversation(project.id, space)).toEqual({ module: AGENT, session: id })
+      expect((await orchestration.readOrchestration(here, orchestration.who(here))).failed).toBe(false)
+    }
+  })
+
   test('the person’s switch makes it an ordinary conversation, and its sub-spaces work with the person', async () => {
     const auth = placed('c-auth', ['auth'])
     expect(orchestration.setOff(project, ['auth'], true)).toEqual({ ok: true })
@@ -542,6 +560,9 @@ describe('what a conversation is told of its family (my_place)', () => {
     const auth = placed('c-auth', ['auth'])
     expect(orchestration.familyWords(auth)[0]).toBe(`Its parent space: Root, the root space. It has no live conversation now: work with the person directly.`)
     live('c-root', [])
+    /* Live at the root is not enough: it is the parent once it claims the root by its token (its first door call). */
+    expect(orchestration.familyWords(auth)[0]).toBe(`Its parent space: Root, the root space. It has no live conversation now: work with the person directly.`)
+    orchestration.who(placed('c-root', []))
     expect(orchestration.familyWords(auth)[0]).toBe(
       `Its parent space: Root, the root space. Its conversation is One c-root (module stand.one): report to it with send_message when you are done or blocked, and ask it about the work. It works out with the person what only they decide.`,
     )
@@ -558,7 +579,7 @@ describe('what a conversation is told of its family (my_place)', () => {
       'It has no sub-spaces.',
     ])
     const named: Here = { ...hereOf(token('named'), 'c-named', ['auth']), via: 'session', token: null }
-    expect(orchestration.familyWords(named)[2]).toContain('a place named with set_my_place gives no parent powers')
+    expect(orchestration.familyWords(named)[2]).toContain('A place a conversation named itself with set_my_place, or one Kehikot set by itself when it had none, gives no parent powers and no parent wakes.')
   })
 
   test('a switched-off parent says its sub-spaces work with the person', () => {

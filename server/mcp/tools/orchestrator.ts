@@ -5,8 +5,8 @@ import { doorTool } from '../tool.ts'
 
 /**
  * A parent space's three tools on the host's door (protocol 2.128.0, `PARENT_TOOL_NAMES`), for every agent module
- * alike. Listed to every conversation; only the conversation Kehikot placed in a space with sub-spaces (or a top-level
- * space, or the project itself) is answered, over its own sub-spaces only, and anyone else is told why in words. What
+ * alike. Listed to every conversation; only a conversation the person or a parent placed in a space with sub-spaces (or
+ * a top-level space, or the project itself) is answered — the same one the space's parent wakes go to (`#claim`), over its own sub-spaces only, and anyone else is told why in words. What
  * each does is `Orchestration`'s (`server/agents/orchestrator/orchestration.ts`). No tool here, or anywhere on the door,
  * changes the person's limits or switches: those are theirs, on the page.
  */
