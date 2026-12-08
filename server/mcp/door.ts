@@ -12,6 +12,7 @@ import type { DoorMessageDeps } from '../messages/doorMessages.ts'
 import type { DoorNoticeDeps } from '../notices/doorNotices.ts'
 import type { Here, Looking, Unrecorded } from '../messages/doorPlaces.ts'
 import type { AgentReloads } from '../modules/agentReloads.ts'
+import type { AgentRestarts } from '../modules/agentRestarts.ts'
 import type { Came } from '../page/headers.ts'
 import type { Inbox } from '../inbox/inbox.ts'
 import type { ClearingDesk } from '../inbox/clearing.ts'
@@ -216,6 +217,15 @@ export interface Door {
      * program that is no module's. `undefined` when the process could not be found.
      */
     caller(): Promise<string | null | undefined>
+  }
+  /**
+   * What `restart_module` needs beyond `reloads`: the record of restarts and the person's Inbox items
+   * (`agentRestarts.ts`), and whether the module is this host's to restart and was stopped by the
+   * person. Absent: the tool says so.
+   */
+  restarts?: {
+    desk: AgentRestarts
+    module(id: string): Promise<{ notOurs: string | null; stopped: boolean }>
   }
   /**
    * When an agent last jumped the view (key 0), for the pace `jump` keeps. The server hands every

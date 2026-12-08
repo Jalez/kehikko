@@ -12,6 +12,7 @@ no module and no vendor. It gets its number when it is merged (`server/agents/fo
 ## 11
 
 - `reload_container` on the kehikko door gives one module's page a new document, when the person asks or its container is visibly stuck, with a reason the person is shown. It is refused once the person has used the page since it loaded, while the module runs something or Kehikot cannot tell, and for the module your own conversation runs in: ask the person to press Reload page in its Container menu then. The person can turn it off for a module.
+- `restart_module` restarts one module's server, from what is installed, when its person asks or the module does not answer, with a reason the person is shown. The person decides per module: never, ask me (the default: an item in their Inbox, and you are told their answer) or allowed. It is refused while the person is in or has used one of its pages, while it runs something unless the person allowed that, for the module your own conversation runs in, and more than once in five minutes. Try `reload_container` first for a stuck page.
 
 ## 10
 

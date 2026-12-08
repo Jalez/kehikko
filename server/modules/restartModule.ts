@@ -36,8 +36,9 @@ import { at, type RouteTable } from '../base/routes.ts'
  *
  * ## Who can press it
  *
- * A person at the page. The route is in `PAGE_ONLY` (`guard.ts`) and no MCP
- * tool restarts a module.
+ * A person at the page: the route is in `PAGE_ONLY` (`guard.ts`). An agent asks
+ * through `restart_module`, under the person's rule for the module
+ * (`src/shared/agentRestart.ts`), which comes to `run` here, never to the route.
  */
 
 /** How long the host waits for the module to answer again before saying it did not. */
@@ -66,6 +67,11 @@ export interface RestartModuleDeps {
   patient?(request: Request): void
 }
 
+/** What a restart answers: the route's body, and what an agent's restart reads. */
+export type RestartBody =
+  | { ok: true; presence: unknown }
+  | { ok: false; why: string; detail?: string[]; busy?: true; external?: true; kept?: true; timedOut?: true }
+
 /** `POST /host/restart-module`: `{ module }`. */
 /** What this desk answers (`routes.ts`): a press on a module's Run menu, the page's alone. */
 export const RESTART_MODULE_ROUTES = {
@@ -76,50 +82,53 @@ export function restartModuleDesk(deps: RestartModuleDeps) {
   /** The modules a restart from this door is in hand for. */
   const claimed = new Set<string>()
 
+  /**
+   * One restart, judged and made: what the route answers, as its body and status. The person's press
+   * comes here through `route`; an agent's `restart_module`, and the person's answer to its ask in the
+   * Inbox, come here directly (`agentRestarts.ts`), so there is one path whoever asks.
+   */
+  async function run(id: string, request?: Request): Promise<{ status: number; body: RestartBody }> {
+    /* Taken before the first await: two presses in one tick are one restart. */
+    if (claimed.has(id)) return { status: 409, body: { ok: false, busy: true, why: `${id} is already restarting. Nothing more was done.` } }
+    claimed.add(id)
+    try {
+      const registration = await deps.registration(id)
+      if (!registration) return { status: 409, body: { ok: false, why: 'There is no registration for that module.' } }
+      if (!registration.dir) return { status: 409, body: { ok: false, external: true, why: STARTED_OUTSIDE } }
+      const can = deps.startable(registration)
+      if (!can.ok) return { status: 409, body: { ok: false, why: can.why } }
+      if (deps.busy(id)) return { status: 409, body: { ok: false, busy: true, why: `${id} is already being started, restarted or updated. Nothing more was done.` } }
+      /* Something answers that this host did not start: it is left alone. */
+      if (!deps.held(id) && (await deps.reached(registration))) return { status: 409, body: { ok: false, external: true, why: STARTED_OUTSIDE } }
+
+      if (request) deps.patient?.(request)
+      const done = await deps.restart(id, registration, can.run, RESTART_WITHIN_MS)
+      if (!done.ok) {
+        return { status: 409, body: { ok: false, why: done.why, detail: done.detail ?? [], ...(done.kept ? { kept: true } : {}) } }
+      }
+      if (!done.answered) {
+        return {
+          status: 409,
+          body: { ok: false, timedOut: true, why: `${id} was started again and has not answered after ${RESTART_WITHIN_MS / 1000} seconds.`, detail: done.detail },
+        }
+      }
+      return { status: 200, body: { ok: true, presence: done.presence } }
+    } finally {
+      claimed.delete(id)
+    }
+  }
+
   async function route(request: Request, url: URL): Promise<Response | null> {
     if (!at(RESTART_MODULE_ROUTES.restartModule, request, url)) return null
     const body = (await request.json().catch(() => null)) as { module?: unknown } | null
     if (!body || typeof body.module !== 'string' || body.module.length === 0 || body.module.length > 64) {
       return reply({ ok: false, why: 'A restart names one module.' }, 400)
     }
-    const id = body.module
-
-    /* Taken before the first await: two presses in one tick are one restart. */
-    if (claimed.has(id)) return reply({ ok: false, busy: true, why: `${id} is already restarting. Nothing more was done.` }, 409)
-    claimed.add(id)
-    try {
-      const registration = await deps.registration(id)
-      if (!registration) return reply({ ok: false, why: 'There is no registration for that module.' }, 409)
-      if (!registration.dir) return reply({ ok: false, external: true, why: STARTED_OUTSIDE }, 409)
-      const can = deps.startable(registration)
-      if (!can.ok) return reply({ ok: false, why: can.why }, 409)
-      if (deps.busy(id)) return reply({ ok: false, busy: true, why: `${id} is already being started, restarted or updated. Nothing more was done.` }, 409)
-      /* Something answers that this host did not start: it is left alone. */
-      if (!deps.held(id) && (await deps.reached(registration))) return reply({ ok: false, external: true, why: STARTED_OUTSIDE }, 409)
-
-      deps.patient?.(request)
-      const done = await deps.restart(id, registration, can.run, RESTART_WITHIN_MS)
-      if (!done.ok) {
-        return reply({ ok: false, why: done.why, detail: done.detail ?? [], ...(done.kept ? { kept: true } : {}) }, 409)
-      }
-      if (!done.answered) {
-        return reply(
-          {
-            ok: false,
-            timedOut: true,
-            why: `${id} was started again and has not answered after ${RESTART_WITHIN_MS / 1000} seconds.`,
-            detail: done.detail,
-          },
-          409,
-        )
-      }
-      return reply({ ok: true, presence: done.presence })
-    } finally {
-      claimed.delete(id)
-    }
+    const out = await run(body.module, request)
+    return reply(out.body, out.status)
   }
 
-  return { route }
+  return { route, run }
 }
 
 function reply(body: unknown, status = 200): Response {
