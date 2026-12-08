@@ -1,5 +1,6 @@
 import { CALLER_DRAFT, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, readBuild, START_HEADER, startVerdict, toolsForCaller, WELL_KNOWN } from 'kehikot-module-protocol'
 
+import { downSaid, silenceOf, slowSaid, stillWaitingSaid } from './liveness.ts'
 import { REFUSAL_HEADER } from './quiet.ts'
 import { because, tag } from '../base/traffic.ts'
 import { ADDRESS_CHECK_PATH, frameOriginOf, isModuleHost, machineBaseFor, routeOf, type ModuleRoute } from '../../src/shared/moduleAddress.ts'
@@ -82,6 +83,23 @@ import { ADDRESS_CHECK_PATH, frameOriginOf, isModuleHost, machineBaseFor, routeO
  * the request is held as above, up to `HOLD_MS`, until it answers. A module the person stopped stays
  * stopped, and the request is refused in words saying so and how to start it. Every request at the
  * door counts as use (`used`), so a module an agent keeps using is not stopped for being idle.
+ *
+ * ## Slow is not stopped
+ *
+ * Whether a module that did not answer the manifest is slow or not running is one rule
+ * (`liveness.ts`): it took the connection and did not answer in time, or nothing took it. On a
+ * loaded machine the manifest can take longer than `IDENTIFY_TIMEOUT_MS`, and the door used to say
+ * "not running" of a module a person was typing to, and drop the call. Now:
+ *
+ *  - A module identified as itself within `CONFIRMED_MS`, at the same origin and token, is not
+ *    refused because one later look was slow: the request is forwarded, and the answer's start
+ *    token is checked as every answer's is.
+ *  - Otherwise a request at the door that found the module slow is held like one during a
+ *    restart (the same `HOLD_MS`, `HOLD_MOST` and log line), and the module is asked again with
+ *    all the time that is left. It is forwarded the moment the module answers as itself; refused
+ *    in the words of what it found when the module turns out to be down or someone else; and
+ *    answered "still waiting for" the module when `HOLD_MS` passes. Never dropped without a word,
+ *    and never woken: a slow module is running.
  */
 
 /**
@@ -103,7 +121,11 @@ export const KEEP_MS = 2_000
  */
 export const CONFIRMED_MS = 30_000
 
-/** How long the manifest gets to answer before the module is called not running. */
+/**
+ * How long the manifest gets to answer before the module is called slow (`liveness.ts`). Not
+ * running is said only of one that refused the connection. A request at the door that found the
+ * module slow waits for it (see "Slow is not stopped").
+ */
 export const IDENTIFY_TIMEOUT_MS = 1_500
 
 /** How long a module's WebSocket gets to accept before the handshake is refused. */
@@ -198,6 +220,8 @@ export interface ProxyDeps {
   /** `HOLD_MS` and `HOLD_POLL_MS`, for a test that cannot wait that long. */
   holdMs?: number
   pollMs?: number
+  /** `IDENTIFY_TIMEOUT_MS`, for a test that cannot wait that long. */
+  identifyMs?: number
 }
 
 /** A door caller's place, as far as the door's tools care: its step (2.124.0), and whether it only reads and its draft (2.126.0). */
@@ -212,8 +236,11 @@ export interface Upgrader {
   upgrade(request: Request, options: { data: SocketData; headers?: Record<string, string> }): boolean
 }
 
-/** What `identify` found at a module's origin. */
-export type Identity = { ok: true } | { ok: false; status: 502 | 503; why: string }
+/** What `identify` found at a module's origin. `slow`: it took the connection and did not answer in time (`liveness.ts`). */
+export type Identity = { ok: true } | { ok: false; status: 502 | 503; why: string; slow?: true }
+
+/** What reaching a module came to: the target, or a refusal and whether it was for being slow. */
+type Reached = { ok: true; target: ProxyTarget; real: URL } | { ok: false; response: Response; slow?: true; origin?: string }
 
 const TEXT = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }
 
@@ -316,8 +343,11 @@ export class ModuleProxy {
     else for (const key of [...this.#found.keys()]) if (key === id || key.startsWith(`${id}@`)) this.#found.delete(key)
   }
 
-  /** The target and its identity, or a refusal. Asks once more, fresh, when the target did not answer as the module. */
-  async #reach(route: ModuleRoute): Promise<{ ok: true; target: ProxyTarget; real: URL } | { ok: false; response: Response }> {
+  /**
+   * The target and its identity, or a refusal. Asks once more, fresh, when the target did not answer as the module.
+   * `patienceMs`: how long the manifest gets (`IDENTIFY_TIMEOUT_MS` when not said), `signal` to stop waiting.
+   */
+  async #reach(route: ModuleRoute, patienceMs?: number, signal?: AbortSignal): Promise<Reached> {
     const wanted: Wanted = { id: route.id, ...(route.version ? { version: route.version } : {}) }
     const name = said(route)
     let target = await this.#deps.target(wanted, false)
@@ -329,7 +359,7 @@ export class ModuleProxy {
         target = again
       }
       if (!target) break
-      identity = await this.identify(name, keyOf(wanted), target)
+      identity = await this.identify(name, keyOf(wanted), target, patienceMs, signal)
       if (identity.ok) break
     }
     if (!target) {
@@ -344,7 +374,9 @@ export class ModuleProxy {
     } catch {
       return { ok: false, response: refused(502, `${name} is registered at ${target.origin}, which is not an address.`) }
     }
-    if (!identity || !identity.ok) return { ok: false, response: refused(identity?.status ?? 503, identity?.why ?? `${name} is not running.`) }
+    if (!identity || !identity.ok) {
+      return { ok: false, response: refused(identity?.status ?? 503, identity?.why ?? `${name} is not running.`), ...(identity?.slow ? { slow: true as const, origin: target.origin } : {}) }
+    }
     return { ok: true, target, real }
   }
 
@@ -352,13 +384,16 @@ export class ModuleProxy {
    * Who answers at a module's origin: this module, or not. Kept for `KEEP_MS` per origin and token.
    * Never throws.
    */
-  async identify(name: string, key: string, target: ProxyTarget): Promise<Identity> {
+  async identify(name: string, key: string, target: ProxyTarget, patienceMs = this.#deps.identifyMs ?? IDENTIFY_TIMEOUT_MS, signal?: AbortSignal): Promise<Identity> {
     const kept = this.#found.get(key)
-    if (kept && kept.origin === target.origin && kept.token === target.token) {
+    const same = kept !== undefined && kept.origin === target.origin && kept.token === target.token
+    if (same) {
       const now = this.#now()
       if (now - kept.at < KEEP_MS || (kept.confirmed !== undefined && now - kept.confirmed < CONFIRMED_MS)) return kept.identity
     }
-    const identity = await because(IDENTIFY_REASON, () => this.#ask(name, key.split('@')[0]!, target))
+    const identity = await because(IDENTIFY_REASON, () => this.#ask(name, key.split('@')[0]!, target, patienceMs, signal))
+    /* Slow is not stopped: what answered as the module a moment ago, at this origin and token, still does. */
+    if (!identity.ok && identity.slow && same && kept.identity.ok && this.#now() - Math.max(kept.at, kept.confirmed ?? 0) < CONFIRMED_MS) return kept.identity
     this.#found.set(key, { origin: target.origin, token: target.token, at: this.#now(), identity })
     return identity
   }
@@ -369,16 +404,22 @@ export class ModuleProxy {
     if (kept && kept.identity.ok && kept.origin === target.origin && kept.token === target.token) kept.confirmed = this.#now()
   }
 
-  async #ask(name: string, id: string, target: ProxyTarget): Promise<Identity> {
+  async #ask(name: string, id: string, target: ProxyTarget, patienceMs: number, signal?: AbortSignal): Promise<Identity> {
     const control = new AbortController()
-    const timer = setTimeout(() => control.abort(), IDENTIFY_TIMEOUT_MS)
+    const timer = setTimeout(() => control.abort(), patienceMs)
+    const stop = () => control.abort()
+    signal?.addEventListener('abort', stop, { once: true })
     let response: Response
     try {
       response = await this.#fetch(`${target.origin}${WELL_KNOWN}`, { signal: control.signal, redirect: 'manual' })
-    } catch {
+    } catch (error) {
       clearTimeout(timer)
-      return { ok: false, status: 503, why: `${name} is not running: nothing answers at ${target.origin}.` }
+      signal?.removeEventListener('abort', stop)
+      /* Slow or not running, by the one rule. */
+      if (silenceOf(error) === 'slow') return { ok: false, status: 503, why: slowSaid(name, target.origin, patienceMs), slow: true }
+      return { ok: false, status: 503, why: downSaid(name, target.origin) }
     }
+    signal?.removeEventListener('abort', stop)
     try {
       const stranger = `Something else is answering at ${target.origin}, where ${name} is registered, so nothing was sent there. ${name} is not running, or moved to another port.`
       if (!response.ok) return { ok: false, status: 502, why: stranger }
@@ -449,13 +490,14 @@ export class ModuleProxy {
        module up, the door asks afresh, so a request is held rather than sent to the old one. */
     if (door && this.#deps.starting?.(route.id)) this.forget(route.id)
     let reached = await this.#reach(route)
-    if (!reached.ok && door && !this.#deps.starting?.(route.id)) {
+    if (!reached.ok && !reached.slow && door && !this.#deps.starting?.(route.id)) {
       /* Nothing answers and nothing is bringing it up: one the host stopped is started for this
-         request (and held below until it answers); one the person stopped is refused in words. */
+         request (and held below until it answers); one the person stopped is refused in words.
+         A slow one is running, and is waited for below instead. */
       const woke = this.#deps.wake?.(route.id) ?? null
       if (woke && !woke.ok) reached = { ok: false, response: refused(503, woke.why) }
     }
-    if (!reached.ok && door) reached = await this.#ride(request, route, reached.response)
+    if (!reached.ok && door) reached = await this.#ride(request, route, reached)
     if (!reached.ok) return machine ? sandbox(door ? await asRpcError(request, reached.response) : reached.response) : reached.response
     const { target, real } = reached
     const url = new URL(request.url)
@@ -545,22 +587,26 @@ export class ModuleProxy {
   }
 
   /**
-   * Hold a request at a module's MCP door while the host brings the module up, until it answers as
-   * the module (and is reached), the host stops bringing it up, `HOLD_MS` passes or the client
-   * gives up. Nothing of the request is read or sent meanwhile. See "Riding out a restart".
+   * Hold a request at a module's MCP door while the host brings the module up, or while the module
+   * is slow (see "Slow is not stopped"), until it answers as the module (and is reached), the host
+   * stops bringing it up, it turns out to be down, `HOLD_MS` passes or the client gives up. Nothing of
+   * the request is read or sent meanwhile. See "Riding out a restart".
    */
-  async #ride(request: Request, route: ModuleRoute, first: Response): Promise<{ ok: true; target: ProxyTarget; real: URL } | { ok: false; response: Response }> {
+  async #ride(request: Request, route: ModuleRoute, first: Reached & { ok: false }): Promise<Reached> {
     const id = route.id
-    const starting = this.#deps.starting
-    if (!starting || !starting(id)) return { ok: false, response: first }
+    const starting = () => this.#deps.starting?.(id) ?? false
+    const wasStarting = starting()
+    if (!wasStarting && !first.slow) return first
     const held = this.#holding.get(id) ?? 0
     if (held >= HOLD_MOST) {
-      return { ok: false, response: refused(503, `${said(route)} is restarting, and ${HOLD_MOST} requests are already waiting for it. Try again in a moment.`) }
+      const why = wasStarting ? 'is restarting' : 'is busy'
+      return { ok: false, response: refused(503, `${said(route)} ${why}, and ${HOLD_MOST} requests are already waiting for it. Try again in a moment.`) }
     }
     this.#holding.set(id, held + 1)
     const holdMs = this.#deps.holdMs ?? HOLD_MS
     const pollMs = this.#deps.pollMs ?? HOLD_POLL_MS
     const began = this.#now()
+    let origin = first.origin
     let came = 'gave up'
     try {
       for (;;) {
@@ -568,22 +614,35 @@ export class ModuleProxy {
           came = 'the client gave up'
           return { ok: false, response: refused(499, 'The request was given up before the module answered.') }
         }
-        const still = starting(id)
-        if (this.#now() - began >= holdMs) {
+        const still = starting()
+        const left = holdMs - (this.#now() - began)
+        if (left <= 0) {
           came = 'timed out'
-          return {
-            ok: false,
-            response: refused(503, `${said(route)} is restarting and did not answer within ${Math.round(holdMs / 1000)} seconds, so the request was not sent. Try again in a moment.`),
+          if (still || origin === undefined) {
+            return {
+              ok: false,
+              response: refused(503, `${said(route)} is restarting and did not answer within ${Math.round(holdMs / 1000)} seconds, so the request was not sent. Try again in a moment.`),
+            }
           }
+          return { ok: false, response: refused(503, stillWaitingSaid(said(route), origin, holdMs)) }
         }
         if (still) await pause(pollMs, request.signal)
         this.forget(id)
-        const again = await this.#reach(route)
+        /* A module being brought up is looked at every poll; a slow one is given all the time that is left. */
+        const again = await this.#reach(route, still ? undefined : left, request.signal)
         if (again.ok) {
           came = `forwarded to ${again.target.origin}`
           return again
         }
+        if (again.slow) {
+          origin = again.origin
+          continue
+        }
         if (!still) {
+          if (!wasStarting) {
+            came = 'it was not running'
+            return again
+          }
           came = 'it stopped'
           return { ok: false, response: refused(503, `${said(route)} was starting and stopped again without answering, so the request was not sent.`) }
         }
@@ -592,7 +651,8 @@ export class ModuleProxy {
       const left = (this.#holding.get(id) ?? 1) - 1
       if (left > 0) this.#holding.set(id, left)
       else this.#holding.delete(id)
-      ;(this.#deps.log ?? console.log)(`kehikko: held ${request.method.toUpperCase()} ${route.path} for ${id} ${this.#now() - began} ms while it started: ${came}`)
+      const why = wasStarting ? 'while it started' : 'while it was slow'
+      ;(this.#deps.log ?? console.log)(`kehikko: held ${request.method.toUpperCase()} ${route.path} for ${id} ${this.#now() - began} ms ${why}: ${came}`)
     }
   }
 

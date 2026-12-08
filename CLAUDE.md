@@ -2297,3 +2297,15 @@
   `stacked` list (`stackedOf`, written only by `editSpaceLinks`/
   `followSpaceLinks`). A stacked worktree starts from the blocker's branch
   (`onBranch` in `spaceCheckout.ts`); the host never rebases it.
+
+## Behaviour, and "is this done?"
+
+- `bun run verify` answers it: the storage check, `docs/behaviour.md` up to date, types, the unit tests and
+  the behaviour suite — cheapest first, stopping at the first failure, replaying a step that passed on this
+  exact tree. CI runs it on every pull request. Run it through the queue.
+- The behaviour suite (`behaviour/*.behaviour.ts`) is the app's specification: each scenario is
+  `given / when / then` sentences in the person's words over a real host in a fresh data folder
+  (`behaviour/harness/`), speaking only through its screen objects (the person, an agent, the Inbox, the bar).
+  A behaviour about spaces is an outline over Root, depth 1 and a deep space (`AT_EVERY_DEPTH`): one rule at
+  every depth. The screens tier (a real browser) runs on bee only: `bun run verify --screens`.
+- `docs/behaviour.md` is generated from the scenarios (`bun run behaviour:doc`); never edit it by hand.
