@@ -44,8 +44,8 @@ export interface PreviewDeps {
   keepers(project: Project): string[]
   /** Protocol 2.136.0: what each module filed in a space's folder and those under it, by name (`filedUnder`). Absent: none. */
   filed?(project: Project, path: readonly string[]): { name: string; files: number }[]
-  /** Every tracker ref an epic names, its parts' and steps' too (`epicRefs` in `trackers/reading.ts`). */
-  epicRefs(root: string, slug: string): readonly string[]
+  /** Every tracker ref a space and every space under it holds, in this tree (`refsOf` in `trackers/spaceRefs.ts`). */
+  refsOf(root: string, ids: readonly string[], tree: readonly HeldNode[]): readonly string[] | null
 }
 
 const isThere = (folder: string): boolean => {
@@ -66,7 +66,7 @@ export function previewOf(deps: PreviewDeps, project: Project, path: readonly st
   if (!node) return null
   const dir = epicsIn(project.path)
   const epics = new Map((dir ? readEpics(dir) : []).map((one) => [one.summary.slug, one]))
-  const refs = new Set<string>()
+  const refs = new Set<string>(deps.refsOf(project.path, path, tree) ?? [])
   const documents = new Set<string>()
   const conversations = new Set<string>()
   const owned: { epic: string; part?: string }[] = []
@@ -85,14 +85,12 @@ export function previewOf(deps: PreviewDeps, project: Project, path: readonly st
     const epic = epics.get(key.epic)
     if (!epic) continue
     if (key.part === undefined) {
-      for (const ref of deps.epicRefs(project.path, key.epic)) refs.add(ref)
       steps += epic.summary.sizeParts?.steps ?? 0
       for (const part of epic.summary.parts ?? []) for (const doc of [...(part.documents ?? []), ...(part.files ?? [])]) documents.add(doc)
       continue
     }
     const part = epic.summary.parts?.find((one) => one.id === key.part)
     if (!part) continue
-    for (const ref of part.refs) refs.add(ref)
     for (const doc of [...(part.documents ?? []), ...(part.files ?? [])]) documents.add(doc)
     /* Its epic's whole count already holds its steps when the epic's space is in what goes. */
     if (!whole.has(key.epic)) steps += part.steps

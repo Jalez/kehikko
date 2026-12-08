@@ -117,12 +117,12 @@ function setUp(remote = 'https://github.com/acme/widgets.git') {
       at.names.length = 0
       at.details.length = 0
       at.touched.length = 0
-      await trackers.refresh(folder, { project: true }, 'schedule')
+      await trackers.refresh(folder, { space: [] }, 'schedule')
       return [...at.names].sort()
     },
     /** A module's page asking. */
     page: (refs: string[], detail: 'summary' | 'detail' = 'summary') => answered(trackers.get(folder, { refs }, detail)),
-    server: async (scope: { refs: string[] } | { epic: string; also?: string[] }, detail: 'summary' | 'detail' = 'summary') => {
+    server: async (scope: { refs: string[] } | { space: string[] }, detail: 'summary' | 'detail' = 'summary') => {
       const asker: Asker = { by: 'server', own: await trackers.own(folder) }
       return answered(trackers.get(folder, scope, detail, asker))
     },
@@ -301,7 +301,7 @@ describe('what a space or a module’s page names', () => {
     t.at.updated = new Date(START + 60 * MIN).toISOString()
     t.at.names.length = 0
     t.at.details.length = 0
-    await t.trackers().refresh(folder, { project: true }, 'press')
+    await t.trackers().refresh(folder, { space: [] }, 'press')
     expect(t.at.names).toEqual(['lone/repo#9'])
     expect(t.at.details).toEqual([])
     /* And a read of one item, asked for while the source was the project's. */
@@ -318,7 +318,7 @@ describe('what a space or a module’s page names', () => {
     expect(t.page(['gh:Lone/repo#4']).rows).toHaveLength(1)
     file({})
     t.at.names.length = 0
-    await t.trackers().refresh(folder, { project: true }, 'press')
+    await t.trackers().refresh(folder, { space: [] }, 'press')
     expect(t.at.names).toEqual(['Lone/repo#4'])
   })
 })
@@ -357,7 +357,8 @@ describe('a module’s server, which cannot say who named a ref', () => {
     epic([])
     const part = editParts(folder, 'one', { add: { name: 'UI' } })
     writeHoldings(folder, 'kehikot.journeys', 'one', { [part.result.id!]: { documents: [], refs: ['gh:other/else#5'] } })
-    expect((await t.server({ epic: 'one', also: ['gh:other/else#5'] })).missing).toEqual([{ ref: 'gh:other/else#5', reason: 'pending' }])
+    /* Protocol 2.137.0: the space's scope is its subtree, so the part's ref is in it without being named. */
+    expect((await t.server({ space: ['one'] })).missing).toEqual([{ ref: 'gh:other/else#5', reason: 'pending' }])
     expect(await t.read()).toEqual(['other/else#5'])
   })
 
@@ -432,7 +433,7 @@ describe('a reading kept before agents’ refs were kept apart', () => {
   test('a module’s page naming it has it read again', async () => {
     const t = await older()
     expect(t.page(['gh:Other/else#11']).rows).toHaveLength(1)
-    await t.trackers().refresh(folder, { project: true }, 'press')
+    await t.trackers().refresh(folder, { space: [] }, 'press')
     expect(t.at.touched.map((one) => one.toLowerCase())).toContain('other/else')
   })
 })

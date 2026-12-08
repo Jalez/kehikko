@@ -1,0 +1,2 @@
+- `send_message` to one session takes its whole address, `{module, session}`, as `read_messages` prints it. A short or unknown id, or another project's session, is refused with the right address or project, never "Sent". The answer names each session it reached and whether each has been shown it.
+- The message and notice tools take `project` and name the project they acted in. A door tool given an argument it does not take refuses the call and names what it takes.

@@ -16,6 +16,7 @@ import { makeAsk, SAY_SAYS, type CanvasControls } from '../src/host/ask.ts'
 import { Conversation } from '../src/host/conversation.ts'
 import { ANSWERED_BY_THE_SERVER, ANSWERED_BY_THE_VIEW } from '../src/shared/division.ts'
 import { pressFresh } from '../src/host/gesture.ts'
+import { knownSession } from './knownSession.ts'
 
 /**
  * Protocol 2.50.0 on this host: a message's kind, choices and what it answers;
@@ -49,6 +50,8 @@ beforeEach(() => {
   const added = addProject(db, folder, 'thesis')
   if (!added.ok) throw new Error(added.why)
   project = added.project
+  /* The session the person's messages are addressed to: one this project's host heard from (#555). */
+  knownSession(db, project, AGENT, 's1', { epic: 'methods', key: 'writing' })
   store = new AgentMessages(db, () => now)
   grants = new PersonGrants(db, () => now)
   declares = new Set(['agents:message', 'messages:as-person'])
@@ -116,11 +119,11 @@ describe('messages.mine: what a module’s page reads', () => {
     const mine = store.mine(project.id, RELAY, { limit: 50 }).messages.map((one) => one.body)
     expect(mine).toEqual(['to the relay', 'from the person'])
   })
-  test('pageAnswer reads and posts in the project the page stands in', () => {
-    expect(desk.pageAnswer(RELAY, 'messages.mine', {}, null)).toMatchObject({ ok: false, error: MESSAGE_ROUTE_SAYS.noProject })
-    const posted = desk.pageAnswer(RELAY, 'messages.post', { body: 'Hello', to: { place: { kehikko: 'writing' } } }, project.id)
+  test('pageAnswer reads and posts in the project the page stands in', async () => {
+    expect(await desk.pageAnswer(RELAY, 'messages.mine', {}, null)).toMatchObject({ ok: false, error: MESSAGE_ROUTE_SAYS.noProject })
+    const posted = await desk.pageAnswer(RELAY, 'messages.post', { body: 'Hello', to: { place: { kehikko: 'writing' } } }, project.id)
     expect(posted).toMatchObject({ ok: true, data: { outcome: 'sent' } })
-    const read = desk.pageAnswer(RELAY, 'messages.mine', {}, project.id) as { ok: true; data: { messages: { from: { person: boolean; session: string | null } }[] } }
+    const read = (await desk.pageAnswer(RELAY, 'messages.mine', {}, project.id)) as { ok: true; data: { messages: { from: { person: boolean; session: string | null } }[] } }
     expect(read.data.messages[0]!.from).toMatchObject({ person: false, session: null })
   })
 })

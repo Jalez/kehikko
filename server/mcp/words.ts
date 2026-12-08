@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite'
 import type { SpaceNode } from 'kehikot-module-protocol'
 
 import { listCanvases, type Canvas } from '../projects/canvases.ts'
-import type { Here, Unrecorded } from '../messages/doorPlaces.ts'
+import { placeIds, spaceWordsAt, type Here, type Unrecorded } from '../messages/doorPlaces.ts'
 import { MISSING_SAID, projectById } from '../projects/projects.ts'
 import type { Door } from './door.ts'
 
@@ -56,7 +56,7 @@ export const PROJECT_HINT =
 /** What the call that settled a connection in a place says (`Door.settled`): where, why, and how to change it. */
 export function settledWords(here: Here): string {
   return (
-    `This conversation had no place, so Kehikot set one: ${here.project.name}, ${here.epic ? `space ${here.epic} (the project’s only top-level space)` : 'the whole project, no space'}`
+    `This conversation had no place, so Kehikot set one: ${here.project.name}, ${spaceWordsAt(here.project.path, placeIds(here))}${here.epic ? ' (the project’s only top-level space)' : ''}`
     + `${here.canvas ? ` on kehikko "${here.canvas.name}"` : ''}. Nobody was asked. If it is about one space, call set_my_place with that space `
     + '(and the kehikko); every tool here answers about this place until then.'
   )

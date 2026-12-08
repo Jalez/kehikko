@@ -62,7 +62,7 @@ async function setUp() {
     session,
     now: () => clock,
   })
-  await trackers.refresh(folder, { project: true }, 'schedule')
+  await trackers.refresh(folder, { space: [] }, 'schedule')
   const opened = (at: number, kind: 'issue' | 'change' = 'issue') =>
     f.add({ kind, state: 'open', createdAt: new Date(at).toISOString(), updatedAt: new Date(at).toISOString(), closedAt: null, checks: 'SUCCESS', comments: 0 })
   return {
@@ -72,7 +72,7 @@ async function setUp() {
     opened,
     now: () => clock,
     later: (ms: number) => (clock += ms),
-    read: () => trackers.refresh(folder, { project: true }, 'schedule'),
+    read: () => trackers.refresh(folder, { space: [] }, 'schedule'),
     ask: (args: Record<string, unknown> = {}, session: string | null = 'session-a-0000000000') => call('read_tracker', { kehikko, new: true, ...args }, door(session)),
     text: (args: Record<string, unknown>) => call('read_tracker', { kehikko, text: true, ...args }, door()),
   }
@@ -632,7 +632,7 @@ describe('text: true of one item alone', () => {
     expect(await asked).toEqual({ outcome: 'unknown' })
     /* Or while its remotes are asked: nothing is read then either. */
     t.f.run = run
-    await t.trackers.refresh(folder, { project: true }, 'schedule')
+    await t.trackers.refresh(folder, { space: [] }, 'schedule')
     t.later(2 * MIN)
     t.f.reset()
     const early = t.trackers.readOne(folder, open(t, 1).ref, 2000)

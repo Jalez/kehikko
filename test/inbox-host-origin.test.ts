@@ -76,7 +76,7 @@ const entryOf = (module: string, id: string, more: Partial<Entry> = {}): Entry =
 })
 
 const names = { epic: () => null, part: () => null, kehikko: () => null }
-const HERE = { epic: null, kehikko: null }
+const HERE = { space: null }
 
 describe('the ids', () => {
   test('every spelling of the host’s ids is kept for it, and an ordinary id is not', () => {

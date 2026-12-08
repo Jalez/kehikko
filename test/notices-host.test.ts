@@ -117,7 +117,7 @@ describe('the notice board, running', () => {
       child = await start()
       expect((await get(`/host/notices?project=${id}`)).notices).toMatchObject([{ id: 1, permanent: true, rev: 2 }, { id: 2, permanent: false }])
       expect(await call('read_notices', {}, OTHER)).toContain('kept by your person')
-      expect(await call('end_notice', { id: 2 }, OTHER)).toBe('Notice 2 ended.')
+      expect(await call('end_notice', { id: 2 }, OTHER)).toStartWith('Notice 2 ended.')
 
       /* A proposal as an older host stored it, words and all, and a module registered under one of the host's ids:
          the host says the proposal again from its own board, and the module is refused in words. */

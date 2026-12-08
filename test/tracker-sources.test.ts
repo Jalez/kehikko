@@ -282,7 +282,7 @@ describe('through the reading and the agent’s door', () => {
   test('the listing counts what each source read, and a removed source takes its rows', async () => {
     const trackers = new Trackers({ run, adapters: { github: adapter as any }, now: () => NOW })
     await trackers.edit(folder, { kind: 'add', input: 'Jalez/other', tracker: 'github' })
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     const listing = await trackers.describe(folder)
     expect(listing.sources.map((x) => [x.repo, x.origin, x.remote, x.issues, x.changes])).toEqual([
       ['Jalez/kehikko', 'remote', 'origin', 2, 1],
@@ -292,8 +292,8 @@ describe('through the reading and the agent’s door', () => {
     expect(text).toContain("from this project's git remote origin")
     expect(text).toContain('2 issues, 1 change')
     await trackers.edit(folder, { kind: 'set', ...OWN, off: true })
-    await trackers.refresh(folder, { project: true }, 'press')
-    const got = trackers.get(folder, { project: true })
+    await trackers.refresh(folder, { space: [] }, 'press')
+    const got = trackers.get(folder, { space: [] })
     if ('refused' in got) throw new Error(got.refused)
     expect(new Set(got.rows.map((r) => r.repo))).toEqual(new Set(['Jalez/other']))
   })

@@ -129,7 +129,7 @@ function reading(items: It[], options: Parameters<typeof fakeGh>[1] = {}) {
   return {
     gh,
     trackers,
-    read: (by: 'schedule' | 'press' = 'schedule') => trackers.refresh(folder, { project: true }, by),
+    read: (by: 'schedule' | 'press' = 'schedule') => trackers.refresh(folder, { space: [] }, by),
     later: (ms: number) => (clock += ms),
     now: () => clock,
     refs: () => trackers.rowsHeld(folder).map((r) => r.ref).sort(),
