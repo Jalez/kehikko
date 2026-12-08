@@ -9,7 +9,7 @@ import { openSession, PLACE_PARAM, projectByUid, sessionOf, settledPlace } from 
 import { createEpic, editParts } from '../server/projects/holdings.ts'
 import { epicsDir } from '../server/base/hostData.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
-import { UPDATED_FROM } from '../server/agents/agentNews.ts'
+import { UPDATED_FROM } from '../server/messages/updateNews.ts'
 import { AgentMessages } from '../server/messages/agentMessages.ts'
 import { call, mcp, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/page/open.ts'

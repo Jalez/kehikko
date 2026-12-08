@@ -1,5 +1,7 @@
 import type { Database } from 'bun:sqlite'
-import { LIMITS, changedSince, type AgentChange, type AgentMessage, type HostChanges, type SessionModule } from 'kehikot-module-protocol'
+import { changedSince, type AgentChange, type HostChanges, type SessionModule } from 'kehikot-module-protocol'
+
+import { UPDATED_FROM } from '../messages/updateNews.ts'
 
 /**
  * What an update changed for agents, told once to the sessions it concerns (#578).
@@ -14,7 +16,7 @@ import { LIMITS, changedSince, type AgentChange, type AgentMessage, type HostCha
  * It goes through the message record (`agentMessages.ts`), addressed to the project, so it is what any
  * message is: typed in between tools by the module that runs a session, or said in its notes, once
  * per session (its cursor), and still unread for a session that starts within a day
- * (`LIMITS.MESSAGES_UNREAD_MS`). `my_place` says it for that day too (`newsWords`). An update whose
+ * (`LIMITS.MESSAGES_UNREAD_MS`). `my_place` says it for that day too (`newsWords`, `messages/updateNews.ts`). An update whose
  * releases say nothing to agents says nothing. The place answer no longer carries these lines, so a
  * session is not told the same at its next prompt as well.
  *
@@ -24,9 +26,6 @@ import { LIMITS, changedSince, type AgentChange, type AgentMessage, type HostCha
  *
  * The host names no module itself: a module is said by its registered name, as the rule says it.
  */
-
-/** Who the news is from: the host, under an id of its own, read as `⟦Kehikot updated · report #N⟧`. */
-export const UPDATED_FROM = { module: 'kehikot.host.updates', name: 'Kehikot updated' } as const
 
 /** The key Kehikot's own version is kept under. */
 const HOST_SOURCE = 'kehikot.host'
@@ -113,19 +112,4 @@ export function lookForNews(deps: NewsDeps): number[] {
     told.push(project)
   }
   return told
-}
-
-/**
- * What `my_place` says of the updates of the last day, from the messages they were said in (newest
- * first, as `AgentMessages.all` lists them): the same words, for a session that wants them again or
- * started after. Nothing when there were none.
- */
-export function newsWords(messages: readonly AgentMessage[], now: number = Date.now()): string {
-  const fresh = now - LIMITS.MESSAGES_UNREAD_MS
-  const said = messages.filter((one) => one.from.module === UPDATED_FROM.module && one.from.session === null && Date.parse(one.at) >= fresh)
-  if (!said.length) return ''
-  return `Updated in the last day (each said once as a message under ⟦${UPDATED_FROM.name}⟧):\n${said
-    .reverse()
-    .map((one) => one.body)
-    .join('\n')}`
 }
