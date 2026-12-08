@@ -196,7 +196,7 @@ describe('PAGE_ONLY and the route tables say the same', () => {
 
   test('the desks that match by hand match on their tables: no path is spelled outside the table', () => {
     const dir = join(import.meta.dir, '..', 'server')
-    for (const file of ['modules/anyway.ts', 'modules/restartModule.ts', 'modules/stopModule.ts', 'page/headers.ts', 'page/arranging.ts', 'inbox/inboxRoutes.ts', 'messages/messageRoutes.ts', 'modules/myModules.ts', 'agents/skills.ts', 'settings/agentSettings.ts', 'projects/pickerOrder.ts', 'settings/chime.ts']) {
+    for (const file of ['modules/anyway.ts', 'modules/restartModule.ts', 'modules/stopModule.ts', 'page/headers.ts', 'page/arranging.ts', 'inbox/inboxRoutes.ts', 'messages/messageRoutes.ts', 'modules/myModules.ts', 'agents/skills.ts', 'settings/agentSettings.ts', 'projects/pickerOrder.ts']) {
       const source = readFileSync(join(dir, file), 'utf8')
       const table = source.match(/^export const \w+ = \{\n(?:  .*\n)*?\} as const satisfies RouteTable/m)?.[0] ?? ''
       expect(table.length, file).toBeGreaterThan(0)

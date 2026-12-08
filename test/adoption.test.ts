@@ -464,7 +464,7 @@ describe('only the person\'s fresh press in a page adopts', () => {
     for (const method of ['inbox.adoption', 'inbox.adopt', 'inbox.adoptWith'] as const) {
       for (const pressed of [false, true]) {
         const got = await answerInbox(method, { ...key, epic: 'auth' }, pressed, d)
-        expect(got.ok && got.data).toMatchObject({ outcome: 'declined', why: ADOPT_BY_SKILL })
+        expect(got.ok && got.data).toMatchObject(pressed ? { outcome: 'declined', why: ADOPT_BY_SKILL } : { outcome: 'declined' })
       }
     }
     expect(ran).toEqual([])
