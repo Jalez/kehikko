@@ -7,6 +7,9 @@ import { listKehikkoSkills, removeKehikkoSkill, saveKehikkoSkill, skillsRel } fr
 import { projectById } from './projects.ts'
 import type { SpaceKehikot } from './spaceKehikot.ts'
 import { spaceKehikkoOf } from '../../src/shared/spaceKehikot.ts'
+import { instanceView } from '../../src/shared/instances.ts'
+import { keepInstanceView } from './instanceState.ts'
+import { MODULE_ID, SPACE_ID } from 'kehikot-module-protocol'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 
 /**
@@ -27,6 +30,7 @@ export const KEHIKKO_ROUTES = {
   editSettings: { method: 'POST', path: '/host/kehikko-settings', pageOnly: true },
   spaceKehikot: { method: 'GET', path: '/host/space-kehikot' },
   rememberSpaceKehikko: { method: 'POST', path: '/host/space-kehikot', pageOnly: true },
+  instanceView: { method: 'POST', path: '/host/instance-view', pageOnly: true },
 } as const satisfies RouteTable
 
 export interface KehikkoRouteDeps {
@@ -120,5 +124,21 @@ export function kehikkoDesk(deps: KehikkoRouteDeps): Desk {
       if (!spaceKehikot.remember(said.project, said.space, said.kehikko)) return json({ ok: false, why: 'There is no project with that id.' }, 404)
       return json({ ok: true, remembered: spaceKehikot.all() })
     },
+
+    /* How the person set up a module's container in a space — filters, scope, version, refresh — kept for
+       the space's instance of it (`server/projects/instanceState.ts`, protocol 2.133.0), so another kehikko
+       in that space shows it the same. The page's alone (`PAGE_ONLY`); no MCP tool writes it. */
+    instanceView: async (request) => keptView(db, await request.json().catch(() => null)),
   })
+}
+
+/** `POST /host/instance-view`: one module's view in one space, kept for its instance (protocol 2.133.0). */
+function keptView(db: Database, said: unknown): Response {
+  const body = (said && typeof said === 'object' ? said : {}) as { project?: unknown; space?: unknown; module?: unknown; view?: unknown }
+  const space = Array.isArray(body.space) && body.space.every((id) => typeof id === 'string' && SPACE_ID.test(id)) ? (body.space as string[]) : null
+  if (typeof body.project !== 'number' || !Number.isInteger(body.project) || space === null || typeof body.module !== 'string' || !MODULE_ID.test(body.module)) {
+    return json({ ok: false, why: 'Say the project id, the space (its path of ids, empty for the root), the module and its view.' }, 400)
+  }
+  if (!keepInstanceView(db, body.project, space.join('/'), body.module, instanceView(body.view))) return json({ ok: false, why: 'There is no project with that id.' }, 404)
+  return json({ ok: true })
 }
