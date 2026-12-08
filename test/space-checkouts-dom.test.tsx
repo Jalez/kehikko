@@ -104,7 +104,7 @@ if (!inChild) {
     }
     const row = (key: string) => document.querySelector(`[data-space-row="${key}"]`)!
     const line = (key: string) => row(key)?.querySelector('[data-space-checkouts]')?.textContent ?? null
-    const rowKeys = () => [...document.querySelectorAll('[role="option"][data-space-row]')].map((one) => one.getAttribute('data-space-row'))
+    const rowKeys = () => [...document.querySelectorAll('[role="option"][data-space-row]:not([data-space-head])')].map((one) => one.getAttribute('data-space-row'))
     const loose = () => document.querySelector('[data-loose-checkouts]')
     const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 
@@ -133,7 +133,8 @@ if (!inChild) {
       click(document.querySelector('[data-space-crumbs] button[data-space-crumb=""]')!)
       click(row('auth').querySelector('[data-space-into]')!)
       expect(line('auth/login')).toBe('l1 · gh#2 open · 1 agent')
-      expect(document.querySelector('[data-current-checkouts]')!.textContent).toBe(`${LONG} · gh#1 open`)
+      /* The space gone into says its own on its row at the top, as it did among its siblings. */
+      expect(line('auth')).toBe(`${LONG} · gh#1 open`)
       view.done()
     })
 
@@ -182,7 +183,7 @@ if (!inChild) {
     test('a project with no repository, a host that does not answer and a picker that reads none: as before', async () => {
       const view = draw()
       await view.reads[0]!.answer(null)
-      expect(document.querySelector('[data-space-checkouts], [data-loose-checkouts], [data-current-checkouts]')).toBeNull()
+      expect(document.querySelector('[data-space-checkouts], [data-loose-checkouts]')).toBeNull()
       view.done()
       const failed = draw()
       await failed.reads[0]!.fail()

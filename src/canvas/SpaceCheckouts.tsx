@@ -2,7 +2,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { nodeAt, type SpaceNode } from 'kehikot-module-protocol'
 
-import { checkoutsUnder, onWords, rowLine, spaceDetails, spaceLine, stateWords, type Checkout, type Checkouts } from '@/shared/checkouts.ts'
+import { checkoutsUnder, onWords, rowLine, spaceDetails, stateWords, type Checkout, type Checkouts } from '@/shared/checkouts.ts'
 import { keyOf } from '@/shared/spaces.ts'
 
 /**
@@ -107,17 +107,6 @@ export function RowCheckouts({ rows, ids, open }: { rows: CheckoutRows | null; i
         </span>
       ) : null}
     </>
-  )
-}
-
-/** The current space’s line, beside its path at the top of the list: its own checkouts only. Where there is no room for both, its row says it. */
-export function CurrentCheckouts({ all, ids }: { all: Checkouts | null; ids: readonly string[] }) {
-  const line = all && ids.length ? spaceLine(all, keyOf(ids)) : null
-  if (line === null) return null
-  return (
-    <bdi data-current-checkouts className="text-muted-foreground max-w-[48%] min-w-0 shrink-0 truncate text-[11px] font-normal max-[420px]:hidden" title={line}>
-      {line}
-    </bdi>
   )
 }
 

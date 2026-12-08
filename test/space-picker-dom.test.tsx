@@ -18,7 +18,7 @@ const TREE: SpaceNode[] = [
  * The list itself, opened, in a DOM of its own process (the pattern of `onboarding-dom.test.tsx`).
  */
 const inChild = process.env.SPACE_PICKER_DOM === '1'
-const DOM_TESTS = 15
+const DOM_TESTS = 17
 
 if (!inChild) {
   test('the picker’s list, rendered in a process of its own', () => {
@@ -64,7 +64,7 @@ if (!inChild) {
       act(() =>
         root.render(
           <TooltipProvider>
-            <SpacePicker tree={TREE} here={here} all={false} project={{ id: 1, name: 'Thesis' }} onPick={(ids, picked) => picks.push([ids, picked])} onPickAll={() => {}} onEdit={null} defaultOpen activity={activity} clock={opts.clock ?? (() => NOW)} regroupEvery={opts.regroupEvery} kehikkoOf={opts.kehikkoOf} />
+            <SpacePicker tree={TREE} here={here} all={false} project={{ id: 1, name: 'Thesis' }} onPick={(ids, picked) => picks.push([ids, picked])} onPickAll={() => picks.push([[], undefined])} onEdit={null} defaultOpen activity={activity} clock={opts.clock ?? (() => NOW)} regroupEvery={opts.regroupEvery} kehikkoOf={opts.kehikkoOf} />
           </TooltipProvider>,
         ),
       )
@@ -76,7 +76,7 @@ if (!inChild) {
         },
       }
     }
-    const rowKeys = () => [...document.querySelectorAll('[role="option"][data-space-row]')].map((one) => one.getAttribute('data-space-row'))
+    const rowKeys = () => [...document.querySelectorAll('[role="option"][data-space-row]:not([data-space-head])')].map((one) => one.getAttribute('data-space-row'))
     const press = (key: string) =>
       act(() => {
         document.querySelector('[role="listbox"]')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
@@ -84,6 +84,7 @@ if (!inChild) {
 
     const row = (key: string) => document.querySelector(`[data-space-row="${key}"]`)!
     const into = (key: string) => row(key).querySelector<HTMLElement>('[data-space-into]')!
+    const head = () => document.querySelector<HTMLElement>('[data-space-head]')!
     const crumbs = () => [...document.querySelectorAll('[data-space-crumbs] [data-space-crumb]')].map((one) => one.textContent)
     const crumb = (key: string) => document.querySelector<HTMLElement>(`[data-space-crumbs] button[data-space-crumb="${key}"]`)!
     const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
@@ -94,10 +95,14 @@ if (!inChild) {
         input.dispatchEvent(new Event('input', { bubbles: true }))
       })
 
-    test('it opens on the root space, named as the project, with the selection inside', () => {
+    test('it opens on the root space, named as the project, drawn as any space, with the selection inside', () => {
       const view = draw()
-      expect(document.querySelector('[role="listbox"]')!.getAttribute('aria-label')).toBe('spaces in Thesis')
-      expect(crumbs()).toEqual(['Thesis'])
+      expect(document.querySelector('[role="listbox"]')!.getAttribute('aria-label')).toBe('Thesis and the spaces in it')
+      /* The root space is the first row, by the project's name: no "All spaces", no breadcrumb above it. */
+      expect(head().getAttribute('data-space-row')).toBe('')
+      expect(head().textContent).toContain('Thesis')
+      expect(document.body.textContent).not.toContain('All spaces')
+      expect(document.querySelector('[data-space-crumbs]')).toBeNull()
       expect(rowKeys()).toEqual(['auth', 'billing', 'search'])
       /* The selection is still said: in the bar, and on the row above it. */
       expect(document.querySelector('nav[aria-label="space"]')!.textContent).toContain('Login')
@@ -108,20 +113,20 @@ if (!inChild) {
       const view = draw()
       click(into('auth'))
       expect(rowKeys()).toEqual(['auth/login', 'auth/signup'])
-      expect(crumbs()).toEqual(['Thesis', 'Auth'])
-      expect(document.querySelector('[role="listbox"]')!.getAttribute('aria-label')).toBe('spaces in Auth')
+      expect(head().getAttribute('data-space-row')).toBe('auth')
+      expect(crumbs()).toEqual(['Thesis'])
+      expect(document.querySelector('[role="listbox"]')!.getAttribute('aria-label')).toBe('Auth and the spaces in it')
       expect(row('auth/login').getAttribute('aria-current')).toBe('location')
       click(into('auth/login'))
       click(into('auth/login/errors'))
       expect(rowKeys()).toEqual(['auth/login/errors/copy'])
-      expect(crumbs()).toEqual(['Thesis', 'Auth', 'Login', 'Errors'])
+      expect(crumbs()).toEqual(['Thesis', 'Auth', 'Login'])
       /* One step up, or straight to the root: the project. */
       click(crumb('auth'))
       expect(rowKeys()).toEqual(['auth/login', 'auth/signup'])
       click(crumb(''))
       expect(rowKeys()).toEqual(['auth', 'billing', 'search'])
-      expect(crumbs()).toEqual(['Thesis'])
-      expect(crumb('')).toBeNull()
+      expect(document.querySelector('[data-space-crumbs]')).toBeNull()
       view.done()
     })
 
@@ -133,7 +138,8 @@ if (!inChild) {
       expect(row('billing').querySelector('[data-space-holds-current]')).toBeNull()
       click(into('auth'))
       expect(row('auth/login').querySelector('[data-space-holds-current]')).not.toBeNull()
-      expect(row('auth/signup').querySelector('[data-space-into]')).toBeNull()
+      /* A space with nothing in it can be gone into too, with no count. */
+      expect(row('auth/signup').querySelector('[data-space-into]')!.getAttribute('aria-label')).toBe('go into Sign-up')
       view.done()
     })
 
@@ -175,17 +181,46 @@ if (!inChild) {
       expect(said('auth')!.getAttribute('title')).toBe('The kehikko in use in Auth: Writing <b>desk</b>')
       expect(said('billing')).toBeNull()
       expect(document.querySelector('[data-space-picker] a')).toBeNull()
-      /* The space shown says its own beside its name in the breadcrumb: the root space, the project, too. */
-      expect(document.querySelector('[data-space-crumbs] [data-space-kehikko]')!.textContent).toBe('Overview')
+      /* The space shown says its own on its row: the root space, the project, too. */
+      expect(said('')!.textContent).toBe('Overview')
       click(into('auth'))
       expect(said('auth/login')!.textContent).toBe('Review')
       expect(said('auth/signup')).toBeNull()
-      expect(document.querySelector('[data-space-crumbs] [data-space-kehikko]')!.textContent).toBe('Writing <b>desk</b>')
+      expect(said('auth')!.textContent).toBe('Writing <b>desk</b>')
       view.done()
       /* Without the memory, nothing is said anywhere. */
       const plain = draw()
       expect(document.querySelector('[data-space-kehikko]')).toBeNull()
       plain.done()
+    })
+
+    test('the space you are in carries an eye on its own row, in a slot every row keeps, and is no choice', () => {
+      const view = draw()
+      click(into('auth'))
+      const here = row('auth/login')
+      expect(here.getAttribute('aria-current')).toBe('location')
+      expect(here.querySelector('[data-space-here]')!.getAttribute('title')).toBe('You are here')
+      expect(here.querySelector('[data-space-here] svg')).not.toBeNull()
+      /* Every row has the slot; only the current one has an eye in it. */
+      expect(row('auth/signup').querySelector('[data-space-here]')).toBeNull()
+      expect(row('auth/signup').firstElementChild!.className).toBe(here.firstElementChild!.className)
+      expect([...here.querySelectorAll('button')].some((one) => one.textContent === 'Login')).toBe(false)
+      /* No "Current space" block above the list. */
+      expect(document.querySelector('[data-current-place]')).toBeNull()
+      expect(document.body.textContent).not.toContain('Current space')
+      view.done()
+    })
+
+    test('the root space is picked like any space, and is current, with its eye, when the whole project is open', () => {
+      const view = draw()
+      click([...head().querySelectorAll('button')].find((one) => one.textContent === 'Thesis')!)
+      expect(view.picks).toEqual([[[], undefined]])
+      view.done()
+      const whole = draw(null)
+      expect(head().getAttribute('aria-current')).toBe('location')
+      expect(head().querySelector('[data-space-here]')).not.toBeNull()
+      expect(document.querySelector('nav[aria-label="space"]')!.textContent).toBe('Thesis')
+      whole.done()
     })
 
     test('the list opens on the root again each time', () => {

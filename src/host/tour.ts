@@ -254,7 +254,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
         selectors: ['[data-tour="space"]', 'button[aria-label="the space this project is on"]'],
         title: 'Where you are',
         body:
-          'The path to the space you are in: the project, then each space it sits in. Every module works in the space picked here. Open it to go into any space and see the spaces inside it, the latest first — pick one, or All spaces.',
+          'The path to the space you are in. Every module works in the space picked here. Open it to go into any space — the project itself holds them all — and see the spaces inside it, the latest first.',
         side: 'bottom',
         align: 'start',
       },

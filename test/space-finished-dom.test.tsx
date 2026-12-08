@@ -67,14 +67,22 @@ if (!inChild) {
       await settle()
       return { calls, done: () => (act(() => root.unmount()), host.remove()) }
     }
-    const rowKeys = () => [...document.querySelectorAll('[role="option"][data-space-row]')].map((one) => one.getAttribute('data-space-row'))
+    const rowKeys = () => [...document.querySelectorAll('[role="option"][data-space-row]:not([data-space-head])')].map((one) => one.getAttribute('data-space-row'))
+    /* Finish space is on the space gone into: go in, and press it there. */
+    const finishIn = (key: string) => {
+      click(document.querySelector(`[data-space-row="${key}"] [data-space-into]`)!)
+      click(document.querySelector(`[data-space-head] [data-space-finish]`)!)
+    }
     const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 
     test('Finish folds the space away at once, under Finished, and Reopen puts it back', async () => {
       const view = await draw({ finished: async () => [], finish: async () => ({ ok: true, said: [] }), reopen: async () => ({ ok: true, said: [] }) })
       expect(rowKeys()).toEqual(['auth', 'billing', 'search'])
-      click(document.querySelector('[data-space-row="search"] [data-space-finish]')!)
+      /* Never on a row among its siblings. */
+      expect(document.querySelector('[data-space-finish]')).toBeNull()
+      finishIn('search')
       await settle()
+      /* Finished, it leaves the view at once and the list is back in the space above it. */
       expect(rowKeys()).toEqual(['auth', 'billing'])
       const fold = document.querySelector('[data-space-finished] button')!
       expect(fold.textContent).toContain('Finished (1)')
@@ -89,11 +97,12 @@ if (!inChild) {
 
     test('what was kept is said, and a refusal puts the space back', async () => {
       const view = await draw({ finished: async () => [], finish: async (_p, space) => (space[0] === 'search' ? { ok: true, said: ['/w/search was kept: it has 1 untracked file'] } : { ok: false, why: 'No such space.' }), reopen: async () => ({ ok: true, said: [] }) })
-      click(document.querySelector('[data-space-row="search"] [data-space-finish]')!)
+      finishIn('search')
       await settle()
       expect(document.querySelector('[role="alert"]')!.textContent).toContain('it has 1 untracked file')
-      click(document.querySelector('[data-space-row="billing"] [data-space-finish]')!)
+      finishIn('billing')
       await settle()
+      /* Back where the list now is, the space above it. */
       expect(rowKeys()).toContain('billing')
       expect(document.querySelector('[role="alert"]')!.textContent).toBe('No such space.')
       view.done()
@@ -104,7 +113,9 @@ if (!inChild) {
       expect(rowKeys()).toEqual(['auth', 'search'])
       one.done()
       const none = await draw(null)
+      click(document.querySelector('[data-space-row="search"] [data-space-into]')!)
       expect(document.querySelector('[data-space-finish]')).toBeNull()
+      click(document.querySelector('[data-space-crumbs] button')!)
       expect(rowKeys()).toEqual(['auth', 'billing', 'search'])
       none.done()
     })

@@ -79,6 +79,8 @@ export interface LevelRow {
   children: number
   /** For a row a filter found at any depth: the names of the spaces it sits in, from the top. Empty otherwise. */
   above: string[]
+  /** The space the list shows, drawn above its children: where the list already is, so not gone into. */
+  head?: true
 }
 
 /** The keys of every branch on the way to a space: the ones that get the "contains the current space" mark. */
@@ -165,8 +167,8 @@ export function crumbsTo(project: string, tree: readonly SpaceNode[], at: readon
 export type LevelMove = { focus: number } | { into: string[] } | { up: true } | { pick: string[] } | null
 
 /**
- * The list's keyboard, the same in every space: Down and Up move, Home and End jump, Right goes into a row that
- * holds spaces, Left goes up to the space above (not from the root), Enter picks. Null for any other key.
+ * The list's keyboard, the same in every space: Down and Up move, Home and End jump, Right goes into a row (any
+ * space, one with nothing in it too, but not the space shown), Left goes up to the space above (not from the root), Enter picks. Null for any other key.
  */
 export function levelKey(rows: readonly LevelRow[], at: number, key: string, deep: boolean): LevelMove {
   if (key === 'ArrowLeft') return deep ? { up: true } : null
@@ -183,7 +185,7 @@ export function levelKey(rows: readonly LevelRow[], at: number, key: string, dee
     case 'End':
       return { focus: rows.length - 1 }
     case 'ArrowRight':
-      return here.children ? { into: here.ids } : { focus: index }
+      return here.head ? { focus: index } : { into: here.ids }
     case 'Enter':
       return { pick: here.ids }
     default:
@@ -221,11 +223,3 @@ export function spacesUnder(node: SpaceNode): number {
   return node.children.reduce((sum, child) => sum + 1 + spacesUnder(child), 0)
 }
 
-/** The breadcrumb's words: `Project › Space › Sub-space`, with the picked children joined by `+`. */
-export function breadcrumb(project: string | null, space: Space | null, all = false): string[] {
-  const out = project ? [project] : []
-  if (all) return [...out, 'All spaces']
-  if (!space) return out
-  const names = space.path.map((step) => step.name || step.id)
-  return [...out, ...names]
-}

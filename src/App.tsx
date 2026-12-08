@@ -3,8 +3,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Layout } from 'react-grid-layout'
 import { REFRESH_EVERY_MAX, REFRESH_EVERY_MIN, own, type ModuleScope, type Space } from 'kehikot-module-protocol'
 import { heldSpaceOf, spaceHere } from './shared/spaces.ts'
-import { rememberedIn } from './shared/spaceKehikot.ts'
-import { spaceKehikotNow } from './host/spaceKehikotStore.ts'
 import type { EpicPart, FilterGroup, ModuleContext } from 'kehikot-module-protocol'
 
 import { Bar } from './canvas/Bar.tsx'
@@ -118,7 +116,7 @@ import { useCanvasControls } from './app/useCanvasControls.ts'
 import { useHeaderPosting, useHeaderPresses } from './app/useHeaders.ts'
 import { useProjectActions } from './app/useProjectActions.ts'
 import { arrivalPending, useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
-import { useSpaceKehikot, useSpaceMoves } from './app/useSpaceKehikot.ts'
+import { kehikkoNamesIn, useSpaceKehikot, useSpaceMoves } from './app/useSpaceKehikot.ts'
 
 /**
  * The canvas.
@@ -2764,7 +2762,7 @@ export function App() {
           /* Finish and Reopen on a space (`checkoutCare.ts`). */
           finishing: finishDoor,
           /* The kehikko in use in each space, beside its row: the per-space memory (`shared/spaceKehikot.ts`), read as the list draws. */
-          kehikkoOf: projectId === null ? null : (space) => rememberedIn(spaceKehikotNow(), projectId, space, canvases)?.name ?? null,
+          kehikkoOf: kehikkoNamesIn(projectId, canvases),
         }}
         map={spacesMap.bar}
         orchestrator={orchestratorBar}

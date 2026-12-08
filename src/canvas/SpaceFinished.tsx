@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
+import { ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { SpaceNode } from 'kehikot-module-protocol'
 
@@ -53,16 +53,6 @@ export function useFinishing(door: FinishDoor | null, editable: boolean, project
     void usable.reopen(project, ids).then((done) => say(done.ok ? done.said.filter((line) => !line.endsWith(' was made again.')).join(' ') : done.why))
   }
   return { folded, door: usable, finish, reopen }
-}
-
-/** A row's Finish: nothing where spaces cannot be finished. */
-export function RowFinish({ finishing, ids, name }: { finishing: Finishing; ids: string[]; name: string }) {
-  if (!finishing.door) return null
-  return (
-    <button type="button" tabIndex={-1} aria-label={`finish ${name}`} title="Finish: fold it away and remove its folder when nothing would be lost" data-space-finish onClick={() => finishing.finish(ids)}>
-      <Check className="size-3" />
-    </button>
-  )
 }
 
 /** "Finished (n)" at the list's foot, folded until pressed: each finished space, a press to go there, and Reopen. */
