@@ -409,6 +409,8 @@ export function SpacePicker({
   /* "Move to…" on the space gone into (`SpaceMove.tsx`): the list stays on the moved space, where it is now. */
   const moving = useMoving(onEdit, folded.open, setTrouble, (path) => {
     arriving.current = keyOf(path)
+    /* The destination pressed is about to go: focus stays in the list, so the list stays open where it is. */
+    treeRef.current?.focus()
     setAt(path)
     setFocus(0)
   })
@@ -520,8 +522,9 @@ export function SpacePicker({
     <Popover
       open={isOpen}
       onOpenChange={(next) => {
+        /* Only opening starts it where the project is: a close asked while it is open changes nothing until it opens again. */
+        if (next && !isOpen) setAt(openingAt(here, all))
         setOpen(next)
-        setAt(openingAt(here, all))
         if (!next) {
           setFilter('')
           setNaming(null)
