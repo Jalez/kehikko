@@ -269,9 +269,10 @@ export async function refsWide(tools: WideTools, source: Source, wanted: readonl
 }
 
 /** Whether anything of the owner's was updated since the probe kept: its newest items, by id and time. */
-export async function changedWide(tools: WideTools, source: Source, kept: Map<string, string>): Promise<Probe> {
+export async function changedWide(tools: WideTools, source: Source, kept: Map<string, string>, reader = ''): Promise<Probe> {
   const q = `${wholeOwner(source)} ${EVERY}`
-  const key = `${source.host}|${q}`
+  /* Per reading, for `Adapter.changed`'s reason. */
+  const key = `${reader}|${source.host}|${q}`
   const got = await tools.ask(
     source,
     `query { search(query: ${JSON.stringify(q)}, type: ISSUE, first: ${PROBE}) { nodes { ... on Issue { id updatedAt } ... on PullRequest { id updatedAt } } } }`,

@@ -22,6 +22,7 @@ import type { ReadBy } from '../trackers/readPlan.ts'
 import type { Edit, Edited } from '../trackers/edit.ts'
 import type { Source } from '../trackers/sources.ts'
 import type { TrackerListing } from '../../src/shared/trackerSources.ts'
+import type { ReadSince } from '../../src/shared/trackerAge.ts'
 import type { MadeCheckout, PickedProject, RecordAddResult, RecordReadResult, ServiceProvider, StepsStatusResult, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
 import type { TrafficDoor } from '../base/traffic.ts'
 
@@ -47,6 +48,8 @@ export interface TrackerDoor {
   describe?(root: string): Promise<TrackerListing>
   /** One edit of the project's tracker sources; see `Trackers.edit`. */
   edit?(root: string, edit: Edit): Promise<Edited & { listing: TrackerListing }>
+  /** When the project was last read whole, and what was read since; see `Trackers.freshness`. Absent in a test's stand-in. */
+  freshness?(root: string): { fullAt: string | null; since: ReadSince[]; sinceCount: number }
 }
 
 /** The same for an agent's door, which cannot ask the reading without saying it is an agent (`Asker`). */

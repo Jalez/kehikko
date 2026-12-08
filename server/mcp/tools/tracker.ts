@@ -1,6 +1,7 @@
 import { LIMITS, methodParams, type TrackerReading, type TrackerRow } from 'kehikot-module-protocol'
 
 import { READS_DEFAULT, readsOf, writtenReads } from '../../../src/shared/trackerReads.ts'
+import { rowReadSaid } from '../../../src/shared/trackerAge.ts'
 import { listingText, rolesOf, sourceName } from '../../../src/shared/trackerSources.ts'
 import type { Canvas } from '../../projects/canvases.ts'
 import { projectById } from '../../projects/projects.ts'
@@ -217,22 +218,35 @@ async function readTrackerAt(
   if (text) return readText(reading, refreshed, readNow, away)
   const listing = door.trackers.describe ? await door.trackers.describe(project.path) : null
   const first = `${ownEpic ? `This conversation's top-level space, ${ownEpic}: the refs it names. whole: true reads the whole project.\n` : ''}${refreshed}${away.length ? `${elsewhereSaid(away)}\n` : ''}`
-  return { text: `${first}${listing ? `${listingText(listing, Date.now())}\n\n` : ''}${readingText(project.name, reading)}`, failed: false }
+  const fullAt = door.trackers.freshness ? door.trackers.freshness(project.path).fullAt : undefined
+  return { text: `${first}${listing ? `${listingText(listing, Date.now())}\n\n` : ''}${readingText(project.name, reading, fullAt)}`, failed: false }
 }
 
-/** The reading as lines: its sources, its rows, and what is not in it. */
-function readingText(project: string, reading: TrackerReading): string {
+/**
+ * The reading as lines: its sources, its rows, and what is not in it. `fullAt`, when the host
+ * says it, is when the project was last read whole: the reading is dated by it, and a row read
+ * after it (one somebody refreshed) carries its own time, so a freshly read row is told from
+ * the rest (`rowReadSaid`).
+ */
+export function readingText(project: string, reading: TrackerReading, fullAt?: string | null): string {
   const sources = reading.sources
     .map((s) => `${s.tracker} ${s.host}/${s.repo}${s.default ? ' (default)' : ''}: ${s.error ? `FAILED — ${s.error}` : s.at ? `read ${s.at}` : 'never read'}`)
     .join('\n')
   const shown = reading.rows.slice(0, 300)
   return (
-    `Tracker reading for ${project}, ${reading.at ? `last changed ${reading.at}` : 'never read'}`
+    `Tracker reading for ${project}, ${dated(reading.at, fullAt, fullAt ? reading.rows.filter((row) => rowReadSaid(row.readAt, fullAt)).length : 0)}`
     + `${reading.refreshing ? ' (a read is running now)' : ''}.\n${sources || 'No sources.'}\n\n`
-    + (shown.length ? shown.map(trackerLine).join('\n') : 'No rows.')
+    + (shown.length ? shown.map((row) => `${trackerLine(row)}${fullAt === undefined ? '' : rowReadSaid(row.readAt, fullAt)}`).join('\n') : 'No rows.')
     + (reading.rows.length > shown.length ? `\n…and ${reading.rows.length - shown.length} more.` : '')
     + (reading.missing.length ? `\n\nNot in the reading: ${reading.missing.map((m) => `${m.ref} (${m.reason})`).join(', ')}.` : '')
   )
+}
+
+/** When the reading is from: the whole read, and when it changed after that; only `at` from a host that does not say. */
+function dated(at: string | null, fullAt: string | null | undefined, since: number): string {
+  if (fullAt === undefined) return at ? `last changed ${at}` : 'never read'
+  if (fullAt === null) return at ? `never read whole; single items read, last changed ${at}` : 'never read'
+  return `read whole ${fullAt}${since ? `; ${since} item${since === 1 ? '' : 's'} read since, marked read:` : ''}`
 }
 
 /**

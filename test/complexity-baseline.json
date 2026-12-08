@@ -53,7 +53,6 @@
   {"file":"src/canvas/Parts.tsx","name":"Parts","score":112},
   {"file":"src/canvas/ReleaseNotes.tsx","name":"ReleaseSections","score":67},
   {"file":"src/canvas/SpacePicker.tsx","name":"SpacePicker","score":186},
-  {"file":"src/canvas/TrackerReading.tsx","name":"TrackerReading","score":76},
   {"file":"src/canvas/Updates.tsx","name":"useUpdatesEngine","score":109},
   {"file":"src/canvas/WhatsNew.tsx","name":"Host","score":115},
   {"file":"src/canvas/useInbox.ts","name":"useInbox","score":241},

@@ -805,11 +805,11 @@ const boardsRead = (boards: boolean, items: readonly unknown[]): BoardsRead =>
  * The repository's newest updated issue or pull request (GitHub's issues list holds both), asked
  * conditionally: 304, free of the rate limit, when nothing was updated since the probe kept.
  */
-async function changed(hub: GithubClient, source: Source): Promise<Probe> {
+async function changed(hub: GithubClient, source: Source, reader = ''): Promise<Probe> {
   if (notOwnerRepo(source)) return UNKNOWN
   const path = `repos/${source.repo}/issues?state=all&sort=updated&direction=desc&per_page=1`
   const args = ['gh', 'api', path, ...(source.host !== 'github.com' ? ['--hostname', source.host] : [])]
-  return hub.probes.ask((argv) => hub.timed(argv, source.host), args, `${source.host}|${path}`)
+  return hub.probes.ask((argv) => hub.timed(argv, source.host), args, `${reader}|${source.host}|${path}`)
 }
 
 async function me(hub: GithubClient, host: string): Promise<Me> {
@@ -1033,7 +1033,7 @@ export function githubAdapter(run: Runner, clock: () => number = Date.now, pace:
     size: (host, full) => hub.pace.size(host, full),
   }
   return {
-    changed: (source) => (isOwnerWide(source.repo) ? changedWide(wide, source, hub.wide) : changed(hub, source)),
+    changed: (source, reader) => (isOwnerWide(source.repo) ? changedWide(wide, source, hub.wide, reader) : changed(hub, source, reader)),
     me: (host) => me(hub, host),
     /* A one-off Check (no `how`) reads its own few; a listing, as much as search gives. */
     list: (source, limit, now, how) => (isOwnerWide(source.repo) ? listWide(wide, source, how ? SEARCH_MOST : limit, now, how) : listSource(hub, source, limit, now, how)),
