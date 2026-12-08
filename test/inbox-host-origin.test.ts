@@ -541,7 +541,7 @@ describe('the page', () => {
     /* In the Inbox module's words, and where an offer is said. */
     expect(itemOf(entryOf('kehikot.m', 'a', { name: 'Kehikot' }), names, HERE, null).by).toBe('Kehikot (module kehikot.m)')
     const here = { project: 1, epic: null, parts: [], kehikko: null }
-    expect(planGo(entryOf('kehikot.m', 'a', { name: 'Kehikot', place: { kehikko: 'gone' } }), here, { project: 1, kehikot: [], epics: [] }).note).toBe(
+    expect(planGo(entryOf('kehikot.m', 'a', { name: 'Kehikot', place: { epic: 'e1', kehikko: 'gone' } }), here, { project: 1, kehikot: [], epics: ['e1'] }).note).toBe(
       'The kehikko Kehikot (module kehikot.m) spoke from is gone, so nothing is lit.',
     )
     expect(proposalItem({ id: 1, rev: 1, text: 't', at: new Date(0).toISOString(), from: { module: 'kehikot.m', name: 'KEHIKOT', session: 's', place: { epic: null, parts: [], kehikko: null }, person: false } } as never).detail).toContain('KEHIKOT (module kehikot.m)')
