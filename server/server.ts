@@ -108,15 +108,12 @@ import { AgentStarts } from './agents/agentStarts.ts'
 import { heldMessages } from './messages/heldMessages.ts'
 import { Orchestration } from './agents/orchestrator/orchestration.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
-import { OrchestratorStore } from './agents/orchestrator/store.ts'
+import { ParentStore } from './agents/orchestrator/store.ts'
 import { orchestratorWatching } from './agents/orchestrator/wiring.ts'
-import { ORCHESTRATING_BY, ORCHESTRATING_MODULE, SpaceOrchestrating } from './agents/orchestrator/sweep.ts'
-import { askBrief } from './agents/stepsBrief.ts'
 import { ghostKey, nodeKey } from '../src/shared/map.ts'
-import { ORCHESTRATOR_INBOX_BY, ORCHESTRATOR_INBOX_MODULE } from '../src/shared/orchestrator.ts'
+import { PARENT_INBOX_BY, PARENT_INBOX_MODULE, RETIRED_ORCHESTRATING } from '../src/shared/orchestrator.ts'
 import { mapAndFlowsOn } from './projects/mapSetting.ts'
 import { spaceTree } from './projects/spaces.ts'
-import { readMap } from './projects/spacesMap.ts'
 import { atWork } from './agents/atWork.ts'
 import { StepNews, StepStatus, askFacts } from './agents/stepStatus.ts'
 import { StepRecords, placeStepOf, startOfToken, stepPageDesk } from './agents/stepRecord.ts'
@@ -2579,12 +2576,6 @@ const inboxRoutes = inboxDesk({
         : /* A quiet worktree's line: Keep, Finish or Remove folder, the person's press. `checkoutCare.ts`. */
           isHostQuestion(entry, 'answer') && entry.module === QUIET_MODULE
           ? checkoutCare.answer(project, entry.id, text)
-          : /* An agent's proposal that a space start its own steps: Turn on / Dismiss (host E). `orchestrator/sweep.ts`. */
-            isHostQuestion(entry, 'answer') && entry.module === ORCHESTRATING_MODULE
-          ? (() => {
-              const said = orchestrating?.answer(project, entry, text) ?? null
-              return said ? Promise.resolve(said) : null
-            })()
           : null,
 })
 
@@ -2717,13 +2708,13 @@ const adoptDesk = adoptRoutes({
  * A module's call of another module's service, relayed (protocol 2.116.0): from a page on the person's
  * press and Start in the dialog, from a module's server for a conversation, within limits. `serviceCalls.ts`.
  */
-/* What conversations started, by whom: one store, the orchestrator's tree among it (protocol 2.122.0). */
+/* What conversations started, by whom: one store, what parent spaces started among it (protocol 2.128.0). */
 const agentStarts = new AgentStarts(db)
 const serviceCalls: ServiceCalls = new ServiceCalls({
   starts: agentStarts,
-  /* The project orchestrator's binding, limits and depth for its tree (protocol 2.122.0). `orchestrator/`. */
-  orchestrator: (project) => orchestration.of(project),
-  /* Stacked starts: a blocks link marked so lets its tree's next step start on the blocker's unmerged branch (host slice H2). */
+  /* A parent space's switch, stop and the person's limits for what it starts (protocol 2.128.0). `orchestrator/`. */
+  parentOf: (parent) => orchestration.of(parent),
+  /* Stacked starts: a blocks link marked so lets a parent's next step start on the blocker's unmerged branch. */
   stackOn: (project, spaces) => watching?.watcher.stackedOn(project, spaces) ?? null,
   stacked: (project, start, blocker, branch) => watching?.watcher.stacked(project, start, blocker, branch),
   known: (module) => callers.has(module),
@@ -2752,16 +2743,16 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
     /* A start's row moved, one for a step among them: whose turn that step is may have too (protocol 2.119.0). */
     const root = projectById(db, project)?.path
     if (root) stepNews.moved(root, null)
-    /* A run of the orchestrator's tree may have ended: what waits in its queue may start now. */
+    /* A run a parent started may have ended: what waits in its queue may start now. */
     drainSoon(project)
   },
   steps: new StepFolders({ projectById: (id) => projectById(db, id), checkouts: spaceCheckouts, rows: spaceCheckoutRows, spaces: stepSpaces, changed: (folder) => changedIn(runOwnGit, folder) }),
 })
 /*
- * The project orchestrator (protocol 2.122.0): its choice, binding, tools, log, Take back and Stop, kept in
- * frame.sqlite. Its writes are the page's alone. `server/agents/orchestrator/`.
+ * Parent spaces (protocol 2.128.0): a space's conversation runs its sub-spaces — the person's limits and switches,
+ * the tools, the log, Take back and Stop, kept in frame.sqlite. Its writes are the page's alone. `server/agents/orchestrator/`.
  */
-const orchestratorStore = new OrchestratorStore(db)
+const orchestratorStore = new ParentStore(db)
 const orchestration: Orchestration = new Orchestration({
   store: orchestratorStore,
   starts: agentStarts,
@@ -2774,16 +2765,12 @@ const orchestration: Orchestration = new Orchestration({
   nameOf: spokenName,
   changed: (project) => wakes.mapChanged(project),
   log: (line) => console.info(line),
-  /* An act of its after a wake: its heartbeat does not back off (host slice H2). */
-  acted: (project) => watching?.watcher.acted(project),
-  /* A space's own orchestrating (host E): made once the messages desk is, below. */
-  orchestrating: () => orchestrating,
+  /* An act of a parent's after a wake: its heartbeat does not back off. */
+  acted: (parent) => watching?.watcher.acted(parent),
 })
 const orchestratorRoutes = orchestratorDesk({ db, orchestration })
-/* What wakes the orchestrator, and every space's notes (host slice H2): made once the messages desk is, below. `orchestrator/wiring.ts`. */
+/* What wakes a parent space's conversation, and every space's notes: made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
-/* A space's own orchestrating (host E): made below, once the messages desk is. */
-let orchestrating: SpaceOrchestrating | null = null
 /** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue. */
 function drainSoon(project: number): void {
   watching?.watcher.soon(project, 'a start moved')
@@ -2951,7 +2938,7 @@ const placeRoutes = placeDesk({
  */
 const messageRoutes = messageDesk({
   db,
-  /* The person's Stop of the project orchestrator holds its tree's messages (protocol 2.122.0). `heldMessages.ts`. */
+  /* The person's Stop of a parent space holds its tree's messages (protocol 2.128.0). `heldMessages.ts`. */
   messages: heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)),
   resolve: (token) => placeRoutes.resolve(token, null),
   nameOf: (module) => {
@@ -2968,8 +2955,6 @@ const messageRoutes = messageDesk({
   may: (module, capability) => declared(module, capability),
   granted: (module) => personGrants.granted(module),
   projectIdAt: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
-  /* The project's bound orchestrator reads `you.role`, so its module resumes it within 2 minutes (protocol 2.122.0). */
-  roleOf: (project, module, session) => (orchestration.isOrchestrator(project, module, session) ? 'orchestrator' : null),
 })
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
 watching = orchestratorWatching({
@@ -2984,62 +2969,30 @@ watching = orchestratorWatching({
   nameOf: spokenName,
   say: (project, to, body) => messageRoutes.hostSay(project, to, body),
   moduleUp: answering,
-  wakeModule: async (module) => (await wakeAgent(module, 'the project orchestrator is told of its business')).ok,
+  wakeModule: async (module) => (await wakeAgent(module, 'a space’s conversation is told of its sub-spaces')).ok,
   resolve: (token) => placeRoutes.resolve(token, null),
-  inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, ORCHESTRATOR_INBOX_MODULE, ORCHESTRATOR_INBOX_BY, items, { origin: 'host' }).rev),
+  inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, PARENT_INBOX_MODULE, PARENT_INBOX_BY, items, { origin: 'host' }).rev),
   projectById: (id) => projectById(db, id),
   rule: () => readStartsRule(db),
   changed: (project) => wakes.mapChanged(project),
   log: (line) => console.info(line),
-  /* Questions meant for the person, while the person lets it answer them (host slice H3, `orchestrator/questions.ts`). */
+  /* Questions its sub-spaces meant for the person, while the person lets a parent answer them (`orchestrator/questions.ts`). */
   tokens: (project) => (project.uid ? tokensOf(db, project.uid) : []),
-  answered: (project, module, id, entered, text) => {
-    const done = inbox.answerByOrchestrator(project, module, id, entered, text)
+  answered: (project, module, id, entered, text, space) => {
+    const done = inbox.answerBySpace(project, module, id, entered, text, space)
     if (done) wakes.inboxChanged(project, done.rev)
     return done !== null
   },
-})
-/*
- * A space's own orchestrating (host E, map design §4): a top-level space turned on starts its plan's ready steps by
- * itself, through `ServiceCalls.sweep`, within the person's limits and Never; nothing at boot until the facts are
- * fresh. Proposals and failures are the host's own list. `orchestrator/sweep.ts`.
- */
-orchestrating = new SpaceOrchestrating({
-  store: orchestratorStore,
-  starts: agentStarts,
-  start: (ask) => serviceCalls.sweep(ask),
-  projectById: (id) => {
-    const at = projectById(db, id)
-    return at && !at.missing && !isReadOnlyRoot(at.path) ? at : null
-  },
-  tree: (root) => spaceTree(root),
-  map: (project, tops) => readMap({ db, project, entries: inbox.open(project.id), turns: (root, epic) => stepStatus.status(root, epic), nameOf: spokenName, orchestrating: (id) => orchestration.orchestratingOf(id) }, tops),
-  status: (root, epic) => stepStatus.status(root, epic),
-  brief: (project, epic, step) =>
-    askBrief(
-      { providers: (service, root) => servicesHere(service, root, null), originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null },
-      { root: project.path, epic, step, plan: spokenName(step.module) },
-    ),
-  orchestrator: (project) => orchestration.of(project),
-  rule: () => readStartsRule(db),
-  mapOn: (root) => mapAndFlowsOn(root),
-  nameOf: spokenName,
-  inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, ORCHESTRATING_MODULE, ORCHESTRATING_BY, items, { origin: 'host' }).rev),
-  entry: (project, id) => inbox.entry(project, ORCHESTRATING_MODULE, id),
-  say: (project, to, body) => messageRoutes.hostSay(project, to, body),
-  changed: (project) => wakes.mapChanged(project),
-  log: (line) => console.info(line),
 })
 /* Its triggers: only what may be its business, a burst looked at once (`watch.ts`). Never a stream of everything to it: the rule is `concernsOf`. */
 wakes.listen((news) => {
   const said = news as { map?: number; epics?: number; inbox?: number; messages?: number; tracker?: number; refreshing?: boolean }
   const project = said.map ?? said.epics ?? said.inbox ?? said.messages ?? (said.tracker !== undefined && said.refreshing === false ? said.tracker : undefined)
   if (typeof project === 'number') watching?.watcher.soon(project, 'news')
-  /* A link, an Inbox move, a step's turn or a tracker reading may make a step ready (host E). */
-  if (typeof project === 'number' && orchestratorStore.orchestrating(project).length) orchestrating?.soon(project)
 })
 watching.watcher.start()
-orchestrating.start()
+/* A space's own orchestrating is gone (protocol 2.128.0): an open proposal of it left in a project's Inbox is let go once. */
+for (const one of listProjects(db)) if (inbox.open(one.id).some((entry) => entry.module === RETIRED_ORCHESTRATING)) wakes.inboxChanged(one.id, inbox.report(one.id, RETIRED_ORCHESTRATING, PARENT_INBOX_BY, [], { origin: 'host' }).rev)
 
 /*
  * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true
@@ -3470,19 +3423,22 @@ const mapRoutes = mapDesk({
   nameOf: spokenName,
   views: () => agentViews([...lastPresences.values()].flatMap((presence) => (presence.condition === 'ready' && presence.module ? [presence.module] : []))),
   mapChanged: (project) => wakes.mapChanged(project),
-  /* The orchestrator's open watches: the Map's eye on what each names (host slice H2). */
+  /* Parent spaces' open watches: the Map's eye on what each names. */
   watched: (project) => {
     const uid = projectById(db, project)?.uid ?? null
     const out = new Map<string, number>()
-    for (const one of orchestratorStore.openWatches(project)) {
+    for (const one of orchestratorStore.all(project).flatMap((row) => orchestratorStore.openWatches(row.id))) {
       const about = one.about
       const key = 'space' in about ? nodeKey(about.space) : nodeKey((uid ? stepSpaces.get(uid, about.step) : null) ?? []) || ghostKey(about.step.epic, about.step.module, about.step.id)
       out.set(key, (out.get(key) ?? 0) + 1)
     }
     return out
   },
-  /* The spaces that start their own steps: the Map's mark (host E). */
-  orchestrating: (project) => orchestration.orchestratingOf(project),
+  /* The parent spaces and whether each runs its sub-spaces: the Map's switch (protocol 2.128.0). */
+  parents: (project) => {
+    const at = projectById(db, project)
+    return at ? orchestration.marks(at) : new Map()
+  },
 })
 const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })
 /* The module that keeps worktrees, asked as this host to remove one on the person's press (protocol 2.127.0). */
@@ -3663,7 +3619,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* Links between spaces (protocol 2.121.0): their caps, and the pages told. `tools/map.ts`. */
     links: paces.links,
     mapChanged: (project) => wakes.mapChanged(project),
-    /* The project orchestrator: its guard and its four tools (protocol 2.122.0). `orchestratorGuard.ts`. */
+    /* Parent spaces: the guard on what they started and their three tools (protocol 2.128.0). `orchestratorGuard.ts`. */
     orchestration,
     epicsChanged: (project) => wakes.epicsChanged(project),
     epicWritten: (project, slug) => {
@@ -3907,7 +3863,7 @@ async function answerRequest(request: Request): Promise<Response> {
     const stepPageAnswer = await stepPageRoutes.route(request, url)
     if (stepPageAnswer) return stepPageAnswer
 
-    /* The project orchestrator's settings, Stop, Resume and Take back: the page's alone. `orchestrator/routes.ts`. */
+    /* Parent spaces' limits, switches, Stop, Resume and Take back: the page's alone. `orchestrator/routes.ts`. */
     const orchestratorAnswer = await orchestratorRoutes.route(request, url)
     if (orchestratorAnswer) return orchestratorAnswer
 

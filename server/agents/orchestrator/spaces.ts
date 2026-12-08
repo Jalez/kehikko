@@ -5,7 +5,7 @@ import { STARTS_LISTED_MS } from '../../../src/shared/serviceCalls.ts'
 import type { Project } from '../../projects/projects.ts'
 import type { AgentStarts } from '../agentStarts.ts'
 import { HOST_ASKER } from '../serviceCalls.ts'
-import type { OrchestratorStore } from './store.ts'
+import type { ParentStore } from './store.ts'
 import type { SpacesLook, WatchedLink } from './watch.ts'
 
 /**
@@ -22,12 +22,12 @@ import type { SpacesLook, WatchedLink } from './watch.ts'
  *    conversations once.
  *
  * Every note is the host's word to one session (`hostSay`), from structured facts, kept once by its key in
- * `orchestrator_seen` (a restart re-tells nothing), and the first look at a project tells nothing of what was so
+ * `space_notes_seen` (a restart re-tells nothing), and the first look at a project tells nothing of what was so
  * already.
  */
 
 export interface SpaceConcernsDeps {
-  store: Pick<OrchestratorStore, 'told' | 'tell'>
+  store: Pick<ParentStore, 'noteTold' | 'noteTell'>
   starts: Pick<AgentStarts, 'startedByConversations'>
   tree(root: string): readonly SpaceNode[]
   links(project: Project): readonly WatchedLink[]
@@ -76,14 +76,14 @@ export class SpaceConcerns {
   /** One look at a project: every note due, each once. What was so at the first look is kept as told. */
   async look(project: Project): Promise<number> {
     const { store } = this.deps
-    const quiet = !store.told(project.id, 'space:seeded')
+    const quiet = !store.noteTold(project.id, 'space:seeded')
     const due: { key: string; to: { module: string; session: string }; body: string }[] = []
     const tree = this.deps.tree(project.path)
 
     /* Its own starts for a step: started or failed after the call was answered. */
     for (const row of this.deps.starts.startedByConversations(project.id, this.#now() - STARTS_LISTED_MS)) {
-      /* The host's own starts (a space's own orchestrating, host E) have no conversation to tell. */
-      if (row.tree !== null || !row.asker || row.asker.module === HOST_ASKER || !row.step || (row.outcome !== 'started' && row.outcome !== 'failed')) continue
+      /* A parent's own starts are told to it as its business (`watch.ts`); the host's own (older rows) have no conversation to tell. */
+      if (row.parent !== null || !row.asker || row.asker.module === HOST_ASKER || !row.step || (row.outcome !== 'started' && row.outcome !== 'failed')) continue
       const title = digestName(row.title, String(row.id))
       due.push({ key: `space:start:${row.id}`, to: row.asker, body: row.outcome === 'started' ? SPACE_SAYS.started(row.id, title, digestName(row.agent.name, row.agent.module)) : SPACE_SAYS.failed(row.id, title) })
     }
@@ -93,7 +93,7 @@ export class SpaceConcerns {
     /* Only links with a live conversation not told yet are looked at: the Map is not worked out for nothing. */
     const blocks = links
       .filter((one) => one.kind === 'blocks')
-      .map((link) => ({ link, to: this.deps.liveIn(project.id, link.to).filter((one) => !store.told(project.id, `space:freed:${linkKey(link)}:${one.module}:${one.session}`)) }))
+      .map((link) => ({ link, to: this.deps.liveIn(project.id, link.to).filter((one) => !store.noteTold(project.id, `space:freed:${linkKey(link)}:${one.module}:${one.session}`)) }))
       .filter((one) => one.to.length > 0)
     if (blocks.length) {
       const looked = await this.deps.spaces(project, [...new Set(blocks.map((one) => one.link.from[0]!))]).catch(() => null)
@@ -122,12 +122,12 @@ export class SpaceConcerns {
 
     let said = 0
     for (const one of due) {
-      if (store.told(project.id, one.key)) continue
-      store.tell(project.id, [one.key])
+      if (store.noteTold(project.id, one.key)) continue
+      store.noteTell(project.id, [one.key])
       if (quiet) continue
       if (this.deps.say(project.id, one.to, one.body.slice(0, 2000)).ok) said += 1
     }
-    if (quiet) store.tell(project.id, ['space:seeded'])
+    if (quiet) store.noteTell(project.id, ['space:seeded'])
     return said
   }
 }

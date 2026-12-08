@@ -127,6 +127,8 @@ async function myPlace(door: Door): Promise<{ text: string; failed: boolean }> {
       text: [
         belongsWords(here),
         spaceWords(here),
+        /* Its family (protocol 2.128.0, 2.129.0): its parent space (the project, for a top-level space) and its sub-spaces. */
+        ...(here.project.missing ? [] : (door.orchestration?.familyWords?.(here) ?? [])),
         baseBranchWords(here.project),
         await checkoutWords(door, here),
         await turnWords(door, here.project.path, here.epic),

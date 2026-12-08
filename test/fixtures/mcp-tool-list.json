@@ -1717,7 +1717,7 @@
     },
     {
       "name": "start_in_space",
-      "description": "The project orchestrator only: start work in a space of this project — a new conversation with the kehikko’s agent, filed in that space (for a step of a plan, in a space of its own with its own worktree). Your own limits hold, and everything your tree starts counts against them; when one is full the start waits in your queue (at most 10) and starts when a limit frees. Refused in a space whose own orchestrating is on, the same start twice within ten minutes, and when the person said Never or stopped you. Anyone else: ask the orchestrator with send_message.",
+      "description": "For the conversation of a space with sub-spaces (or of the project itself, the root space): start work in one of YOUR sub-spaces, at any depth below yours — a new conversation with the kehikko’s agent, filed in that space (for a step of a plan, in a space of its own with its own worktree). The person’s limits for spaces that run their sub-spaces hold; when one is full the start waits in your queue (at most 10) and starts when a limit frees. Refused outside your subtree, the same start twice within ten minutes, and when the person said Never, switched your space’s running off or stopped it. my_place says whether you are a parent.",
       "annotations": {
         "title": "Start work in a space",
         "readOnlyHint": false,
@@ -1775,41 +1775,8 @@
       }
     },
     {
-      "name": "set_space_orchestration",
-      "description": "The project orchestrator only: turn a space’s own orchestrating on or off (kept as a flag on this computer). Each change is in your log, and the person may take it back. Anyone else proposes it to the person.",
-      "annotations": {
-        "title": "Turn a space’s orchestrating on or off",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "space": {
-            "type": [
-              "array",
-              "string"
-            ],
-            "items": {
-              "type": "string"
-            },
-            "description": "A space at any depth: its path of ids from the top ([\"auth\", \"login\"] or \"auth/login\"), or one id when it names one space. read_map prints them."
-          },
-          "on": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "space",
-          "on"
-        ]
-      }
-    },
-    {
       "name": "watch",
-      "description": "The project orchestrator only: subscribe to ONE space or step of this project and ONE condition (done, unblocked, needs-someone, merged, report). It fires once, then ends; it lasts 24 hours unless until says otherwise (7 days at most); at most 20 are open. why: one line the person reads in your log, where they may remove it. remove: the id of one of your open watches, alone.",
+      "description": "For the conversation of a space with sub-spaces: subscribe to ONE of your sub-spaces (or a step of your plan) and ONE condition (done, unblocked, needs-someone, merged, report). It fires once, then ends; it lasts 24 hours unless until says otherwise (7 days at most); at most 20 are open. why: one line the person reads in your log, where they may remove it. remove: the id of one of your open watches, alone.",
       "annotations": {
         "title": "Watch a space or a step",
         "readOnlyHint": false,
@@ -1880,9 +1847,9 @@
     },
     {
       "name": "read_orchestration",
-      "description": "The project orchestrator only: your open business — the runs of your tree, your budget (at work, starts left this hour, how deep your tree may start), your queue, your open watches, the spaces whose own orchestrating is on, and your recent acts with which the person took back. Read-only.",
+      "description": "For the conversation of a space with sub-spaces: your sub-spaces and open business — the runs you started, the budget (at work, starts left this hour, how deep what you start may start), your queue, your open watches, and your recent acts with which the person took back. Read-only.",
       "annotations": {
-        "title": "Read your orchestration",
+        "title": "Read your sub-spaces’ business",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -1892,40 +1859,6 @@
         "type": "object",
         "properties": {},
         "required": []
-      }
-    },
-    {
-      "name": "propose_orchestration",
-      "description": "Propose to the person that a top-level space of this project start its own steps: each step of its plan that is ready would be started by Kehikot itself, with the kehikko’s agent, within the person’s limits. It ONLY proposes: one item in their Inbox, Turn on or Dismiss, and you are told what they chose. Refused when the space already does, has no steps, when starts by conversations are Never, and when you asked within a day and they have not answered.",
-      "annotations": {
-        "title": "Propose a space’s own orchestrating",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "space": {
-            "type": [
-              "array",
-              "string"
-            ],
-            "items": {
-              "type": "string"
-            },
-            "description": "A space at any depth: its path of ids from the top ([\"auth\", \"login\"] or \"auth/login\"), or one id when it names one space. read_map prints them."
-          },
-          "why": {
-            "type": "string",
-            "description": "One or two sentences the person reads, at most 200 characters."
-          }
-        },
-        "required": [
-          "space",
-          "why"
-        ]
       }
     }
   ]

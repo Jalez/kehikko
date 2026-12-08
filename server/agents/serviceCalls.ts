@@ -41,7 +41,6 @@ import {
   STEP_SAYS,
   runsIn,
   startDetail,
-  sweepDetail,
   startItemId,
   startLabel,
   worksSaid,
@@ -139,12 +138,13 @@ export interface ServiceCallDeps {
   /** How long a module's server waits while they are made (`MAKING_ANSWER_MS`); for tests. */
   makingAnswerMs?: number
   /**
-   * The project orchestrator of a project (protocol 2.122.0, `server/agents/orchestrator/`): who is bound, whether it
-   * is on, and the person's limits and depth for its tree. Absent, or null: there is none, and depth stays 1.
+   * A parent space by its row (protocol 2.128.0, `server/agents/orchestrator/`): whether its running is on, and the
+   * person's limits and depth for parents with the topmost running parent above it. Absent, or null: there is none,
+   * and a started conversation starts nothing further.
    */
-  orchestrator?(project: number): OrchestratorOf | null
+  parentOf?(parent: number): ParentOf | null
   /**
-   * Stacked starts (host slice H2, `watch.ts`): the unmerged branch a start of the orchestrator's tree in one of these
+   * Stacked starts (`watch.ts`): the unmerged branch a start a parent made in one of these
    * spaces may stand on — a blocks link into it marked so, whose blocker's run finished its turn with its change open —
    * and the blocker's row; null for none. Absent: every worktree starts from the base.
    */
@@ -159,23 +159,26 @@ interface Agent {
   name: string
 }
 
-/** What the starts need to know of a project's orchestrator. */
-export interface OrchestratorOf {
+/** What the starts need to know of a parent space (protocol 2.128.0). */
+export interface ParentOf {
+  /** Not switched off, and not stopped. */
   on: boolean
-  module: string | null
-  session: string | null
   atWork: number
   startsAnHour: number
   depth: number
+  /** The topmost running parent above it (itself, or one above; `[]` the root): what its starts count under. */
+  top: readonly string[]
 }
 
-/** Where a conversation's start would be in the orchestrator's tree: none (an ordinary one), or which and how deep. */
+/** Where a conversation's start would be in a parent's tree: none (an ordinary one), or which parent and how deep. */
 type TreeAt = { id: number; depth: number } | null
 
-/** A start the orchestrator asked for (`start_in_space`), as `ServiceCalls.orchestrator` takes it. */
-export interface OrchestratorStart {
+/** A start a parent's conversation asked for (`start_in_space`), as `ServiceCalls.parent` takes it. */
+export interface ParentStart {
   project: number
-  /** The orchestrator's conversation, by its token. */
+  /** The parent space's row. */
+  parent: number
+  /** The parent's conversation, by its token. */
   who: Seen
   /** The space it works in, by ids. With a step, the step's own space is made under the step's (`stepFolders.ts`). */
   space: readonly string[]
@@ -184,8 +187,8 @@ export interface OrchestratorStart {
   brief: string
 }
 
-/** What came of an orchestrator's start: started (or accepted, still making), refused for a limit (it may wait in its queue), or declined. */
-export type OrchestratorStarted =
+/** What came of a parent's start: started (or accepted, still making), refused for a limit (it may wait in its queue), or declined. */
+export type ParentStarted =
   | { outcome: 'started'; row: StartRow; why: string }
   | { outcome: 'limit'; limit: 'hour' | 'running'; why: string }
   | { outcome: 'declined'; why: string }
@@ -427,7 +430,7 @@ export class ServiceCalls {
     /* The person may have said Never while they were asked about. */
     if (this.deps.rule() === 'never') return callDeclined(START_SAYS.never)
     const claimed = this.deps.starts.byConversation(
-      { project: by.project.id, module, asker, agent: picked.agent, title, brief, place: placeOf(by), folder: runsIn(root).folder, step: step.at?.step ?? null, tree, prepared: preparedKey(call.body) },
+      { project: by.project.id, module, asker, agent: picked.agent, title, brief, place: placeOf(by), folder: runsIn(root).folder, step: step.at?.step ?? null, parent: tree, prepared: preparedKey(call.body) },
       atWork,
       limits,
     )
@@ -458,29 +461,25 @@ export class ServiceCalls {
   async #mayAsk(who: Seen, project: number): Promise<{ refused: string } | { tree: TreeAt }> {
     const { starts } = this.deps
     if (this.deps.rule() === 'never') return { refused: START_SAYS.never }
-    /* The project's orchestrator starts as the root of its own tree (protocol 2.122.0). */
-    const own = this.deps.orchestrator?.(project) ?? null
-    if (own && own.module === who.module && own.session === sessionIdOf(who.conversation, who.token)) {
-      return own.on ? { tree: { id: project, depth: 1 } } : { refused: ORCHESTRATOR_START_SAYS.stopped }
-    }
+    void project
     if (starts.wasStarted(who) === 'perhaps') await Promise.all(starts.inDoubt(who).slice(0, LOOKED_FOR).map((row) => this.#find(row)))
     const was = starts.wasStarted(who)
     if (was === 'yes') {
-      /* One of the orchestrator's tree starts further while the person's depth lets it, and only then. */
+      /* What a parent started starts further while the person's depth lets it, and only then (protocol 2.128.0). */
       const row = starts.rowOf(who)
-      const of = row?.tree != null ? (this.deps.orchestrator?.(row.tree) ?? null) : null
-      if (!row || row.tree === null || !of) return { refused: START_SAYS.depth }
+      const of = row?.parent != null ? (this.deps.parentOf?.(row.parent) ?? null) : null
+      if (!row || row.parent === null || !of) return { refused: START_SAYS.depth }
       if (!of.on || row.stopped !== null) return { refused: ORCHESTRATOR_START_SAYS.stopped }
       if (row.depth >= of.depth) return { refused: ORCHESTRATOR_START_SAYS.depth(of.depth) }
-      return { tree: { id: row.tree, depth: row.depth + 1 } }
+      return { tree: { id: row.parent, depth: row.depth + 1 } }
     }
     return was === 'perhaps' ? { refused: START_SAYS.perhapsDepth } : { tree: null }
   }
 
-  /** The orchestrator's own limits, for a start of its tree; undefined for any other. */
+  /** The person's limits for parents, for a start a parent made, counted under its topmost running parent; undefined for any other. */
   #limitsOf(tree: TreeAt): TreeLimits | undefined {
-    const of = tree ? (this.deps.orchestrator?.(tree.id) ?? null) : null
-    return of ? { running: of.atWork, hour: of.startsAnHour } : undefined
+    const of = tree ? (this.deps.parentOf?.(tree.id) ?? null) : null
+    return of ? { running: of.atWork, hour: of.startsAnHour, top: of.top } : undefined
   }
 
   /**
@@ -489,7 +488,7 @@ export class ServiceCalls {
    * room for another: the ones left count as at work, which changes nothing then.
    */
   async #atWork(project: number, root: string, tree: TreeAt = null, limits?: TreeLimits): Promise<ReadonlyMap<number, boolean>> {
-    const rows = this.deps.starts.maybeAtWork(project, tree?.id ?? null).reverse()
+    const rows = (tree && limits ? this.deps.starts.underParents(project, limits.top) : this.deps.starts.maybeAtWork(project, null)).reverse()
     const most = limits?.running ?? this.deps.starts.most().running
     const working = async (row: StartRow, token: string) => (await this.deps.atWork({ module: row.agent.module, token, project: root })) !== 'no'
     const ask = async (row: StartRow): Promise<[number, boolean]> => {
@@ -539,18 +538,25 @@ export class ServiceCalls {
     return uid ? this.deps.starts.tokensSince(uid, row, whileIt) : []
   }
 
-  /* ---- for the project orchestrator (protocol 2.122.0) ---- */
+  /* ---- for a parent space (protocol 2.128.0) ---- */
 
   /**
-   * A start the orchestrator asked for at the host's door (`start_in_space`): the asker is the orchestrator, its own
-   * limits apply and its whole tree counts against them, a step's space and worktree are made as for any start for a
-   * step, and the same ten-minute window holds. Never with Never; never by anyone but the bound orchestrator.
+   * A start a parent space's conversation asked for at the host's door (`start_in_space`): the asker is that
+   * conversation, the person's limits for parents apply under the topmost running parent above it, a step's space and
+   * worktree are made as for any start for a step, and the same ten-minute window holds. A run a parent started that
+   * is itself a parent starts one deeper, while the person's depth lets it. Never with Never.
    */
-  async orchestrator(ask: OrchestratorStart): Promise<OrchestratorStarted> {
-    const declined = (why: string): OrchestratorStarted => ({ outcome: 'declined', why })
-    const may = await this.#mayAsk(ask.who, ask.project)
-    if ('refused' in may) return declined(may.refused)
-    if (!may.tree || may.tree.id !== ask.project || may.tree.depth !== 1) return declined('Only the project’s orchestrator starts work in a space. Ask the orchestrator with send_message.')
+  async parent(ask: ParentStart): Promise<ParentStarted> {
+    const declined = (why: string): ParentStarted => ({ outcome: 'declined', why })
+    if (this.deps.rule() === 'never') return declined(START_SAYS.never)
+    const of = this.deps.parentOf?.(ask.parent) ?? null
+    if (!of) return declined('Only a space’s own conversation starts work in its sub-spaces.')
+    if (!of.on) return declined(ORCHESTRATOR_START_SAYS.stopped)
+    const was = this.deps.starts.rowOf(ask.who)
+    if (was && was.stopped !== null) return declined(ORCHESTRATOR_START_SAYS.stopped)
+    const depth = was && was.parent !== null ? was.depth + 1 : 1
+    if (depth > of.depth) return declined(ORCHESTRATOR_START_SAYS.depth(of.depth))
+    const tree: TreeAt = { id: ask.parent, depth }
     const root = this.deps.pathOf(ask.project)
     if (!root) return declined(START_SAYS.noProject)
     const call = readServiceCall(
@@ -566,11 +572,11 @@ export class ServiceCalls {
     if (!picked?.agent) return declined(picked?.choose.length ? START_SAYS.choose : START_SAYS.noAgent)
     const place = conversationPlaceSchema.safeParse({ epic: ask.space[0], parts: ask.space.length > 1 ? [ask.space[1]] : [], kehikko: at?.key ?? null, space: [...ask.space] })
     const asker = { module: ask.who.module, session: sessionIdOf(ask.who.conversation, ask.who.token) }
-    const limits = this.#limitsOf(may.tree)
-    const atWork = await this.#atWork(ask.project, root, may.tree, limits)
+    const limits = this.#limitsOf(tree)
+    const atWork = await this.#atWork(ask.project, root, tree, limits)
     if (this.deps.rule() === 'never') return declined(START_SAYS.never)
     const claimed = this.deps.starts.byConversation(
-      { project: ask.project, module, asker, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.success ? place.data : null, folder: runsIn(root).folder, step: step.at?.step ?? null, tree: may.tree },
+      { project: ask.project, module, asker, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.success ? place.data : null, folder: runsIn(root).folder, step: step.at?.step ?? null, parent: tree },
       atWork,
       limits,
     )
@@ -591,89 +597,6 @@ export class ServiceCalls {
     if (early && early.outcome !== 'answered') return declined(early.why || row.why)
     return { outcome: 'started', row, why: '' }
   }
-
-  /**
-   * A start the HOST makes on the person's press (Settings › Project › Project orchestrator, Start one): a conversation
-   * in the orchestrator's space, to be bound as it. Counted as the person's own start, as a press in the dialog is.
-   */
-  async host(ask: { project: number; space: readonly string[]; title: string; brief: string }): Promise<{ ok: true; row: StartRow } | { ok: false; why: string }> {
-    const root = this.deps.pathOf(ask.project)
-    if (!root) return { ok: false, why: START_SAYS.noProject }
-    const call = readServiceCall({ service: AGENT_TASKS, op: 'start', body: { title: ask.title, brief: ask.brief } }, { kind: 'page', pressed: true })
-    if (!call.ok) return { ok: false, why: call.result.why }
-    const at = this.deps.kehikkoAt(ask.project, null)
-    const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null)
-    if (!picked?.agent) return { ok: false, why: picked?.choose.length ? START_SAYS.choose : START_SAYS.noAgent }
-    const place = conversationPlaceSchema.safeParse({ epic: ask.space[0], parts: ask.space.length > 1 ? [ask.space[1]] : [], kehikko: at?.key ?? null, space: [...ask.space] })
-    const { row, made } = this.deps.starts.byPerson({ project: ask.project, module: HOST_ASKER, asker: null, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.success ? place.data : null, folder: runsIn(root).folder, step: null })
-    if (!made) return { ok: true, row }
-    void this.#go(row, call, { module: HOST_ASKER }, null).then(() => {
-      const now = this.deps.starts.get(row.id)
-      if (now?.outcome === 'failed') this.deps.failed(now, now.why)
-      this.deps.news(row.project)
-    })
-    return { ok: true, row }
-  }
-
-  /**
-   * A start the HOST makes for a step of a plan because the space it is in starts its own steps (host E, a space's own
-   * orchestrating, `orchestrator/sweep.ts`): the asker is the host, the person's limits for conversations hold — or,
-   * for a space the orchestrator turned on, the orchestrator's own, its tree counting against them — Never holds, the
-   * kehikko's agent is asked, the step's space and worktree are made as for any start for a step, its brief is the
-   * plan's own (`steps.brief`), and the same ten-minute window holds. `stack`: the blocker's unmerged branch its
-   * worktree starts from, for a blocks link marked stacked.
-   */
-  async sweep(ask: { project: number; step: { module: string; epic: string; id: string }; title: string; brief: string; tree: boolean; stack?: { branch: string; blocker: number } | null }): Promise<OrchestratorStarted> {
-    const declined = (why: string): OrchestratorStarted => ({ outcome: 'declined', why })
-    if (this.deps.rule() === 'never') return declined(START_SAYS.never)
-    const root = this.deps.pathOf(ask.project)
-    if (!root) return declined(START_SAYS.noProject)
-    let tree: TreeAt = null
-    if (ask.tree) {
-      const of = this.deps.orchestrator?.(ask.project) ?? null
-      if (!of?.on) return declined(ORCHESTRATOR_START_SAYS.stopped)
-      tree = { id: ask.project, depth: 1 }
-    }
-    const call = readServiceCall({ service: AGENT_TASKS, op: 'start', body: { title: ask.title, brief: ask.brief, step: { epic: ask.step.epic, id: ask.step.id } } }, { kind: 'page', pressed: true })
-    if (!call.ok) return declined(call.result.why)
-    const step = this.#step(ask.project, ask.step.module, call)
-    if (!step.ok) return declined(step.result.why)
-    const at = this.deps.kehikkoAt(ask.project, null)
-    const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null)
-    if (!picked?.agent) return declined(picked?.choose.length ? START_SAYS.choose : START_SAYS.noAgent)
-    const place = conversationPlaceSchema.safeParse({ epic: ask.step.epic, parts: [], kehikko: at?.key ?? null, space: [ask.step.epic] })
-    const limits = this.#limitsOf(tree)
-    const atWork = await this.#atWork(ask.project, root, tree, limits)
-    if (this.deps.rule() === 'never') return declined(START_SAYS.never)
-    const claimed = this.deps.starts.byConversation(
-      { project: ask.project, module: ask.step.module, asker: { module: HOST_ASKER, session: SWEEP_SESSION }, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.success ? place.data : null, folder: runsIn(root).folder, step: step.at?.step ?? null, tree },
-      atWork,
-      limits,
-    )
-    if (!claimed.ok) return 'limit' in claimed ? { outcome: 'limit', limit: claimed.limit, why: claimed.why } : declined(claimed.why)
-    if (ask.stack) this.#stackFor.set(claimed.row.id, ask.stack)
-    const told = () => {
-      this.#tell(ask.project)
-      this.deps.news(ask.project)
-    }
-    told()
-    const going = this.#go(claimed.row, call, { module: HOST_ASKER }, step.at, WAKE_FOR_CONVERSATION_MS).then((result) => {
-      this.#stackFor.delete(claimed.row.id)
-      const now = this.deps.starts.get(claimed.row.id)
-      if (now?.outcome === 'failed') this.deps.failed(now, now.why)
-      told()
-      return result
-    })
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const early = await Promise.race([going, new Promise<null>((done) => (timer = setTimeout(() => done(null), this.deps.makingAnswerMs ?? MAKING_ANSWER_MS)))])
-    clearTimeout(timer)
-    const row = this.deps.starts.get(claimed.row.id) ?? claimed.row
-    if (early && early.outcome !== 'answered') return declined(early.why || row.why)
-    return { outcome: 'started', row, why: '' }
-  }
-
-  /** The branch a sweep's start stands on, by its row, while its worktree is made. */
-  readonly #stackFor = new Map<number, { branch: string; blocker: number }>()
 
   /* ---- a draft's conversation, which only reads (protocol 2.126.0) ---- */
 
@@ -762,14 +685,14 @@ export class ServiceCalls {
   }
 
   /**
-   * The person stopped the orchestrator: every run of its tree that may be at work is held (its line says so, with
+   * The person stopped a parent space: every run of its tree that may be at work is held (its line says so, with
    * Open), and its module is asked to stop it where it offers `agent.tasks` `stop` (protocol 2.122.0). What each said,
    * by row: `stopped`, `gone`, `cannot` (with why), or `none` where the module offers no stop — the hold stands either way.
    */
-  async stopTree(project: number, tree: number, why: string, only?: number): Promise<{ id: number; outcome: 'stopped' | 'gone' | 'cannot' | 'none'; why: string }[]> {
+  async stopTree(project: number, parent: number, why: string, only?: number): Promise<{ id: number; outcome: 'stopped' | 'gone' | 'cannot' | 'none'; why: string }[]> {
     const { starts } = this.deps
     /* `only`: one run, the person's Take back of that start. */
-    const rows = starts.maybeAtWork(project, tree).filter((row) => only === undefined || row.id === only)
+    const rows = starts.maybeAtWork(project, parent).filter((row) => only === undefined || row.id === only)
     starts.stopped(rows.map((row) => row.id))
     this.#tell(project)
     this.deps.news(project)
@@ -794,9 +717,9 @@ export class ServiceCalls {
     return said
   }
 
-  /** The person resumed the orchestrator: its tree's runs are no longer held. */
-  unstopTree(project: number, tree: number): void {
-    this.deps.starts.unstopped(project, tree)
+  /** The person resumed a parent space: its tree's runs are no longer held. */
+  unstopTree(project: number, parent: number): void {
+    this.deps.starts.unstopped(project, parent)
     this.#tell(project)
     this.deps.news(project)
   }
@@ -819,9 +742,8 @@ export class ServiceCalls {
       starts.ended(row.id, 'failed', why.slice(0, LIMITS.REASON))
       return { ok: false as const, result: callUnavailable(why.slice(0, LIMITS.REASON)) }
     }
-    /* A start of the orchestrator's tree may stand on its blocker's unmerged branch, where the link is marked so (host slice H2). */
-    /* A space's own orchestrating names the branch itself (host E). */
-    const stack = this.#stackFor.get(row.id) ?? (row.tree !== null ? (this.deps.stackOn?.(row.project, [step.under, ...(row.place?.space ? [row.place.space] : [])]) ?? null) : null)
+    /* A start a parent made may stand on its blocker's unmerged branch, where the link is marked so. */
+    const stack = row.parent !== null ? (this.deps.stackOn?.(row.project, [step.under, ...(row.place?.space ? [row.place.space] : [])]) ?? null) : null
     /* Past the person's limit of folders, one more only for a start the person pressed, whose dialog said so. */
     const made = await this.deps.steps!.make(row.project, step, row.module, stack?.branch, row.asker === null).catch((error: unknown) => ({ ok: false as const, why: STEP_SAYS.failed(error instanceof Error ? error.message : String(error)) }))
     if (!made.ok) return failed(made.why)
@@ -931,10 +853,7 @@ export class ServiceCalls {
             id: startItemId(row.id),
             state: state.making ? 'working' : 'done',
             label: startLabel(state),
-            detail:
-              row.asker!.module === HOST_ASKER && row.asker!.session === SWEEP_SESSION
-                ? sweepDetail(this.deps.nameOf(row.module), state.stopSaid || state.why || state.works || '')
-                : startDetail({ by: this.deps.nameOf(row.asker!.module), session: row.asker!.session, through: this.deps.nameOf(row.module) }, state.stopSaid || state.why || state.works || ''),
+            detail: startDetail({ by: this.deps.nameOf(row.asker!.module), session: row.asker!.session, through: this.deps.nameOf(row.module) }, state.stopSaid || state.why || state.works || ''),
             ...(place ? { place: { ...(place.epic ? { epic: place.epic, ...(place.parts.length ? { parts: [...place.parts] } : {}) } : {}), ...(place.kehikko ? { kehikko: place.kehikko } : {}) } } : {}),
             since: row.at,
             priority: 'low',
@@ -958,10 +877,8 @@ export interface DraftConversation {
   session: string
 }
 
-/** Who asks when the host starts one on the person's press, or for a space's own orchestrating: the host itself. */
+/** Who asked when the host itself started one (rows from before protocol 2.128.0): the host's own id. */
 export const HOST_ASKER = 'kehikko'
-/** The asker's "session" for a start a space's own orchestrating made: no conversation's (host E). */
-export const SWEEP_SESSION = 'space-orchestration'
 
 /** How long a module is given to say it stopped a run. */
 const STOP_ANSWER_MS = 8000

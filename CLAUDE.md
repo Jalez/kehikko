@@ -2164,7 +2164,7 @@
 - Links live in `<project>/.kehikot/host/space-links.json`, committed. Its ONE
   writer is `editSpaceLinks` in `server/projects/spaceLinks.ts` (and
   `followSpaceLinks` for a space's move or removal); the door's `link_spaces`
-  the page's Take back / Keep (`POST /host/map/link`, `PAGE_ONLY`) and the orchestrator log's Take back reach
+  the page's Take back / Keep (`POST /host/map/link`, `PAGE_ONLY`) and a parent space's log Take back reach
   it. A file that will not read is never written over. A test reads the
   source to hold this.
 - A plan's order (`after`) is the plan's: the map draws it, nothing copies it,
@@ -2179,35 +2179,49 @@
   `frame.sqlite`), never in the committed file. The map is worked out on each
   read (`server/projects/spacesMap.ts`); never store a space's state.
 
-## The project orchestrator (protocol 2.122.0)
+## Parent spaces (protocol 2.128.0, 2.129.0)
 
-- One per project: a space the person chooses in Settings › Project under
-  "Map and flows" (which it needs). Its choice, binding, limits, depth and
-  answering switch are machine-level (`orchestrators` in `frame.sqlite`,
-  `server/agents/orchestrator/store.ts`), never committed: a pull never
-  starts agents. Its log, watches, queue and `space_orchestration` flags sit
-  beside it.
-- Every write of the person's (settings, binding, Stop, Resume, Take back) is a
-  page-only route (`ORCHESTRATOR_ROUTES`). No MCP tool may change its limits,
-  settings or the choice; a test reads `tools/orchestrator.ts` for it.
+- Nothing is chosen and nothing is called an orchestrator, in the UI or in what
+  a conversation is told. A space's conversation reports to its PARENT space's
+  conversation and asks it about the work; the parent works its sub-spaces
+  through with the person. The project is the ROOT space (`[]`, named as the
+  project, never a `spaces.json` entry): a conversation placed at the project
+  with no space is the parent of the top-level spaces. A parent with no live
+  conversation leaves its sub-spaces to the person; nothing is started for
+  want of one.
+- Who is a parent is `Orchestration.who` (`server/agents/orchestrator/`): placed
+  by its module's token (never by `set_my_place`) in the root, a top-level
+  space, or a space with sub-spaces, and not switched off. Its powers
+  (`start_in_space`, `watch`, `read_orchestration`) are ADDED and reach only
+  strictly below it (`spaceUnder`); nothing ordinary is taken from it.
+- The person's limits and answering switch are one set per project
+  (`parent_limits`), a space's switch, Stop and seen conversation one
+  `space_parents` row; all machine-level in `frame.sqlite`, never committed.
+  Every write is a page-only route (`ORCHESTRATOR_ROUTES`). No MCP tool may
+  change them; a test reads `tools/orchestrator.ts` for it. The per-space
+  switch is on the Map (`ParentSwitch`), the root's in Settings › Project.
 - `orchestratorGuard` (`server/mcp/orchestratorGuard.ts`) runs in door dispatch
-  (`call` in `mcp.ts`) before any tool. `ORCHESTRATOR_TOOLS` classifies EVERY
-  tool: `allowed`, `pinned` (its own project only) or `refused` (said in
-  words). A new tool in `names.ts` must be classified there, or the typecheck
-  and `test/orchestrator.test.ts` fail. Never loosen a `refused` entry.
-- Its tree is `agent_starts.tree`/`depth`: only its tree starts past depth 1,
-  up to the person's depth, and the whole tree counts against its own limits
-  and nobody else's (`#mayAsk` and `byConversation`).
-- Stop holds even where a program cannot stop: the tree's acting door calls
-  are refused, and `withheld` keeps messages from reaching or leaving it
-  (`messageRoutes.ts`). Keep both when you touch either path.
-- What wakes it is `server/agents/orchestrator/watch.ts` (host slice H2), and
-  ONLY its business: its tree's rows, its open watches, replies to it, its
-  role facts. The rule is the protocol's `concernsOf`; never feed it other
-  spaces' news, and never add a heartbeat without open business. Every event
-  has a key kept in `orchestrator_seen` once told, so a restart re-tells
-  nothing. A wake is `hostSay` (`messageRoutes.ts`) to the one bound session,
-  a digest of structured facts only (`orchestratorDigest`): never a message's,
+  (`call` in `mcp.ts`) before any tool and holds ONLY runs a parent started
+  (`role: 'tree'`, `agent_starts.parent`/`depth`). `ORCHESTRATOR_TOOLS`
+  classifies EVERY tool: `allowed`, `pinned` (its own project only) or
+  `refused` (said in words). A new tool in `names.ts` must be classified there,
+  or the typecheck and `test/parents.test.ts` fail. Never loosen a `refused`
+  entry.
+- A parent's starts count against the person's limits under the topmost
+  running parent above it (`ParentOf.top`, `underParents`), never against an
+  ordinary conversation's; deeper starts only up to the person's depth
+  (`#mayAsk`).
+- Stop is per parent and holds even where a program cannot stop: the tree's
+  acting door calls are refused, and `withheld` keeps messages from reaching or
+  leaving it (`messageRoutes.ts`). Keep both when you touch either path.
+- What wakes a parent is `server/agents/orchestrator/watch.ts`, and ONLY its
+  business: its tree's rows, its watches, replies to its conversation, its role
+  facts, and its DIRECT sub-spaces' conversations (`child-*`: finished, waits,
+  reported; never a grandchild's). The rule is the protocol's `concernsOf`;
+  never feed it other spaces' news, and never add a heartbeat without open
+  business. Every event has a key kept in `parent_seen` once told. A wake is
+  `hostSay` (`messageRoutes.ts`, from "Kehikot") to its live conversation, a
+  digest of structured facts only (`parentDigest`): never a message's,
   report's or brief's text. Its parts are built in `orchestrator/wiring.ts`;
   `server.ts` only wires triggers.
 - Every space's own notes (its starts' outcomes, reports over an EXPLICIT
