@@ -1,7 +1,6 @@
 import type { AgentSetupChoice } from 'kehikot-module-protocol'
 import type { CheckoutCare } from './checkoutCare.ts'
 
-import type { ChimeSettings } from './chime.ts'
 import { GITHUB_SHARE_TARGET } from './githubShare.ts'
 import type { PickerSorts, Visits } from './pickerOrder.ts'
 import type { NoticeSettings } from './trackerNotices.ts'
@@ -470,8 +469,6 @@ export interface SettingsAnswer {
   updates?: { auto: boolean }
   /** Kehikot's share of the GitHub limit, a whole percent (`server/git/githubShare.ts`). Absent from an older host. */
   github?: { share: number }
-  /** The Inbox chime (`server/settings/chime.ts`). Absent from an older host. */
-  chime?: ChimeSettings
   /** "Show notification colour and number" on the bar's Inbox count (`server/inbox/inboxCount.ts`). Absent from an older host. */
   inbox?: { colour: boolean }
   /** "Agents may start agents", and how many (`server/settings/startsRule.ts`). Absent from an older host, `most` too. */

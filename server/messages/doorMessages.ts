@@ -44,8 +44,6 @@ import { OUTSIDE } from '../../src/shared/outside.ts'
 export const DOOR_MESSAGE_TOOLS = ['send_message', 'read_messages'] as const
 export type DoorMessageTool = (typeof DOOR_MESSAGE_TOOLS)[number]
 
-export const isDoorMessageTool = (name: string): name is DoorMessageTool => (DOOR_MESSAGE_TOOLS as readonly string[]).includes(name)
-
 /** The tools as this door lists them: to every caller, whether or not it can use them yet. */
 export function doorMessageTools(): MessageToolDefinition[] {
   return messageTools(false)

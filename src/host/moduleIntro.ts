@@ -41,11 +41,6 @@ export function slidesOfHelp(name: string, help: Help): ShownSlide[] {
   ]
 }
 
-/** With neither, the one line it says about itself. */
-export function slidesOfSummary(name: string, summary: string | null | undefined): ShownSlide[] {
-  return [{ id: 'summary', title: name, body: summary?.trim() || 'This module says nothing more about itself.' }]
-}
-
 export function helpSlideTitle(name: string): string {
   return `How to use ${name}`
 }

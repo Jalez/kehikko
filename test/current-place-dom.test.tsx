@@ -143,8 +143,6 @@ function drawKehikot(canvases = [canvas(1, 'Wide', 3), canvas(2, 'Narrow'), canv
       onSettings={(id) => heard.push(`settings ${id}`)}
       onCreate={() => heard.push('create')}
       onDelete={(id) => heard.push(`delete ${id}`)}
-      marks={new Map([['k1', 'working' as const]])}
-      counts={new Map([['k1', 2]])}
     />,
   )
 }
@@ -315,11 +313,9 @@ describe('the kehikko menu', () => {
     expect(others().slice(0, 2).map((one) => one.textContent)).toEqual(['Alpha0', 'Narrow0'])
   })
 
-  test('its dot, its count of what needs the person and its size stay', async () => {
+  test('its size stays', async () => {
     await drawKehikot()
     await openMenu('switch kehikko')
-    expect(block().querySelector('[data-activity]')!.getAttribute('data-activity')).toBe('working')
-    expect(block().querySelector('[data-attention-count="2"]')).not.toBeNull()
     expect(block().textContent).toContain('3')
   })
 

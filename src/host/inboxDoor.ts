@@ -24,8 +24,6 @@ import {
   inboxUndoResult,
   isModuleIcon,
   methodParams,
-  type InboxAdoptionResult,
-  type InboxAdoptResult,
   type InboxItem,
   type InboxNextKey,
   type InboxLogResult,
@@ -57,6 +55,7 @@ import {
 } from '../shared/inbox.ts'
 import { mayMute, mayMuteModule } from './inboxUse.ts'
 import { isHostEntry, isHostQuestion, moduleSaid } from '../shared/hostIds.ts'
+import { ADOPT_BY_SKILL } from '../shared/adoption.ts'
 import { clearedWords, clearingAfter } from '../shared/clearing.ts'
 import { proposalOf } from '../shared/noticeBoard.ts'
 import { TRACKER_NOTICES_MODULE, notInAnEpic } from '../shared/trackerNotices.ts'
@@ -124,11 +123,6 @@ export interface InboxDoor {
   adopting?: {
     /** Each item's line after its last adopt or untrack, by `module\u0000id`, in the open project or another. */
     afters(project?: number): ReadonlyMap<string, { said: string; undo: boolean }>
-    adoption(key: { module: string; id: string }, project?: number): Promise<InboxAdoptionResult>
-    adopt(key: { module: string; id: string }, epic: string, parts: readonly string[], project?: number): Promise<InboxAdoptResult>
-    /** Open the host's dialog with the person's agent; `no-agent` when none is picked. */
-    /** Where it led; `{ why }` when Kehikot could not tell (the host's server did not answer), said to the module as `declined`. */
-    adoptWith(key: { module: string; id: string }, project?: number): Promise<'opened' | 'no-agent' | { why: string }>
     untrack(key: { module: string; id: string }, project?: number): Promise<{ outcome: 'done' | 'declined'; changed: number; why: string }>
     undo(key: { module: string; id: string }, project?: number): Promise<{ outcome: 'done' | 'declined'; changed: number; why: string }>
   }
@@ -149,7 +143,6 @@ export const DOOR_SAYS = {
   noNotices: 'This Kehikot could not read the notice board now.',
   noAdopting: 'This Kehikot does not adopt items into spaces.',
   notAdoptable: 'That names no open item about a change that no space names.',
-  noAgent: 'No agent module on this kehikko can find where it belongs. Add one to let it find the right space, or choose the space here.',
 } as const
 
 /*
@@ -557,6 +550,8 @@ async function answerUnchecked(
     case 'inbox.adoption':
     case 'inbox.adopt':
     case 'inbox.adoptWith':
+      /* Adopting is the `/kehikko-adopt` skill's, typed in any agent conversation: these three are declined and say so. */
+      return declined(method, ADOPT_BY_SKILL)
     case 'inbox.untrack':
     case 'inbox.undo': {
       /* What an agent closed or a proposal cleared (`src/shared/clearing.ts`): the host's own item, taken back by the host. */
@@ -572,18 +567,8 @@ async function answerUnchecked(
       const key = { module: String(params.module), id: String(params.id) }
       if (method === 'inbox.undo') return ok(await adopting.undo(key, project))
       const entry = find(door, key.module, key.id, project)
-      if (!entry || !adoptable(entry)) {
-        if (method === 'inbox.adoption') return ok({ outcome: 'no-such-item', why: DOOR_SAYS.notAdoptable })
-        if (method === 'inbox.adopt') return ok({ outcome: 'no-such-item', said: '', brought: [], why: DOOR_SAYS.notAdoptable })
-        if (method === 'inbox.adoptWith') return ok({ outcome: 'no-such-item', why: DOOR_SAYS.notAdoptable })
-        return declined(method, DOOR_SAYS.notAdoptable)
-      }
-      if (method === 'inbox.adoption') return ok(await adopting.adoption(key, project))
-      if (method === 'inbox.adopt') return ok(await adopting.adopt(key, String(params.epic), (params.parts as string[] | undefined) ?? [], project))
-      if (method === 'inbox.untrack') return ok(await adopting.untrack(key, project))
-      const opened = await adopting.adoptWith(key, project)
-      if (typeof opened === 'object') return ok({ outcome: 'declined', why: clip(opened.why, LIMITS.REASON) })
-      return ok(opened === 'opened' ? { outcome: 'opened', why: '' } : { outcome: 'no-agent', why: DOOR_SAYS.noAgent })
+      if (!entry || !adoptable(entry)) return declined(method, DOOR_SAYS.notAdoptable)
+      return ok(await adopting.untrack(key, project))
     }
     case 'inbox.notices': {
       const board = await door.notices?.read(project)
