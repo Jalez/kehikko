@@ -15,7 +15,7 @@ import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
  *  - `GET  /host/kehikot/elsewhere`, `POST /host/kehikot/copy` — "From another project" in the New kehikko dialog. The copy is the page's alone.
  *  - `GET  /host/kehikko-skills`, `POST /host/kehikko-skills` — its skills. The POST is the page's alone.
  *  - `GET  /host/kehikko-settings`, `POST /host/kehikko-settings` — its settings. The POST is the page's alone.
- *  - `GET  /host/space-kehikot`, `POST /host/space-kehikot` — the kehikko last looked at in each space
+ *  - `GET  /host/space-kehikot`, `POST /host/space-kehikot` — the kehikko each space uses
  *    (`spaceKehikot.ts`). The POST is the page's alone.
  */
 export const KEHIKKO_ROUTES = {
@@ -36,7 +36,7 @@ export interface KehikkoRouteDeps {
   agentModulesOfCanvas(canvas: Canvas): string[]
   /** What `GET /host/kehikko-settings` answers for one kehikko. */
   kehikkoSettingsAnswer(canvas: Canvas, project: number): unknown
-  /** The kehikko last looked at in each space (`spaceKehikot.ts`). */
+  /** The kehikko each space uses (`spaceKehikot.ts`). */
   spaceKehikot: SpaceKehikot
 }
 
@@ -110,7 +110,7 @@ export function kehikkoDesk(deps: KehikkoRouteDeps): Desk {
       return json(kehikkoSettingsAnswer(canvas, canvas.project))
     },
 
-    /* The kehikko last looked at in each space (`server/projects/spaceKehikot.ts`): what going back to a
+    /* The kehikko each space uses (`server/projects/spaceKehikot.ts`): what going back to a
        space opens. The GET is every project's; the POST — the page saying which kehikko it showed in a
        space — is in `PAGE_ONLY`, and no MCP tool writes it. */
     spaceKehikot: () => json({ ok: true, remembered: spaceKehikot.all() }),

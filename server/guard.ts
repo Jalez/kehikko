@@ -166,7 +166,7 @@ export interface Refusal {
  *  - `/host/kehikko-settings` — a kehikko's own settings (`kehikkoSettings.ts`):
  *    which agent module is primary, and so who is handed the kehikko's shared
  *    news. Only the person chooses; no MCP tool reads or changes it.
- *  - `/host/space-kehikot` — the kehikko last looked at in each space (`spaceKehikot.ts`): what going
+ *  - `/host/space-kehikot` — the kehikko each space uses (`spaceKehikot.ts`): what going
  *    back to a space opens. Only the page says what it showed; no MCP tool writes it.
  *  - `/host/module-addresses/check` — what the page's own self-check of the
  *    modules' frame addresses found (`moduleAddresses.ts`). Only the page

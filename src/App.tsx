@@ -115,7 +115,7 @@ import { useCanvasControls } from './app/useCanvasControls.ts'
 import { useHeaderPosting, useHeaderPresses } from './app/useHeaders.ts'
 import { useProjectActions } from './app/useProjectActions.ts'
 import { arrivalPending, useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
-import { kehikkoNamesIn, useSpaceKehikot, useSpaceMoves } from './app/useSpaceKehikot.ts'
+import { kehikkoChoices, kehikkoNamesIn, useSpaceKehikot, useSpaceMoves } from './app/useSpaceKehikot.ts'
 
 /**
  * The canvas.
@@ -958,7 +958,7 @@ export function App() {
      projects. */
   /**
    * The person's own move to a space — the space picker and its keyboard, "All spaces", the epic
-   * picker, a pick of parts — with the kehikko last looked at there, in the same breath: one switch
+   * picker, a pick of parts — with that space's kehikko, in the same breath: one switch
    * (`toSpace`); and the kehikko a switch into a project opens (`kehikkoFor`). See
    * `app/useSpaceKehikot.ts` and `shared/spaceKehikot.ts`.
    */
@@ -2634,8 +2634,8 @@ export function App() {
   })
   leavingRef.current = calm.leaving
   whenShownRef.current = calm.whenShown
-  /* The kehikko shown in each space, kept once the switch to it is shown: what going back opens. */
-  useSpaceKehikot({ projectId, about, open, shown: calm.phase === 'shown' })
+  /* Each space's kehikko: a swap is kept once the switch to it is shown, and going back opens it. */
+  useSpaceKehikot({ projectId, about, open, shown: calm.phase === 'shown', canvasesRef })
   /* While a switch holds them, the pages that were seen stay where they were
      seen and the rest wait, hidden, at their new places. */
   const drawnFramings = useMemo(() => heldPages(framings, calm.seen), [framings, calm.seen])
@@ -2753,7 +2753,7 @@ export function App() {
           tree: spaceTree,
           here: subject.space ?? null,
           all: about.scope === 'project',
-          /* With the kehikko last looked at there (`toSpace`). */
+          /* With the space's kehikko (`toSpace`). */
           onPick: (ids, picked) => toSpace({ space: { ids, picked: picked ?? [] } }),
           onPickAll: () => toSpace({ scope: 'project' }),
           onEdit: project && !project.missing ? onEditSpaces : null,
@@ -2762,8 +2762,10 @@ export function App() {
           onMap: spacesMap.pickerOnMap,
           /* Finish and Reopen on a space (`checkoutCare.ts`). */
           finishing: finishDoor,
-          /* The kehikko in use in each space, beside its row: the per-space memory (`shared/spaceKehikot.ts`), read as the list draws. */
+          /* The kehikko each space uses, beside its row (`shared/spaceKehikot.ts`), read as the list draws. */
           kehikkoOf: kehikkoNamesIn(projectId, canvases),
+          /* What a new space's kehikko may be chosen from: the project's kehikot. */
+          kehikot: kehikkoChoices(here),
         }}
         map={spacesMap.bar}
         orchestrator={orchestratorBar}

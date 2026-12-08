@@ -230,12 +230,12 @@ export function mapText(map: MapRead, only: string | null, projectName: string):
   const keep = (node: MapNode) => (only === 'needs-me' ? node.state === 'you' : only === 'blocked' ? node.state === 'blocked' : only === 'not-done' ? node.state !== 'done' : true)
   const lines: string[] = [
     `The Spaces Map of ${projectName}${map.unfolded.length ? ` (worked out in full: ${map.unfolded.join(', ')})` : ''}:`,
-    `Root, the project’s own space, is the root space: the parent of the top-level spaces. Each space’s parent is the space it is under; a conversation reports to its parent space’s conversation, or works with the person directly when that has none live.`,
+    `Root, the project’s own space, is the root space: the parent of the top-level spaces. Each space’s parent is the space it is under; a conversation reports to its parent space’s conversation, or works with the person directly when that has none live. Each space has one kehikko, named beside it.`,
   ]
   if (!map.links.ok) lines.push(map.links.why)
   const walk = (nodes: readonly MapNode[], depth: number) => {
     for (const node of nodes) {
-      if (keep(node)) lines.push(`${'  '.repeat(depth)}- ${node.name} (${node.ghost ? `a step of a plan, ${node.step?.id}` : node.key}): ${SPACE_STATE_WORDS[node.state]} — ${node.why}${node.parent === 'off' ? ' Its sub-spaces work with the person directly: the person switched off its running of them.' : node.parent === 'stopped' ? ' The person stopped its running of its sub-spaces.' : ''}`)
+      if (keep(node)) lines.push(`${'  '.repeat(depth)}- ${node.name} (${node.ghost ? `a step of a plan, ${node.step?.id}` : node.key}${node.kehikko ? `, kehikko ${JSON.stringify(node.kehikko)}` : ''}): ${SPACE_STATE_WORDS[node.state]} — ${node.why}${node.parent === 'off' ? ' Its sub-spaces work with the person directly: the person switched off its running of them.' : node.parent === 'stopped' ? ' The person stopped its running of its sub-spaces.' : ''}`)
       walk(node.children, depth + 1)
     }
   }
