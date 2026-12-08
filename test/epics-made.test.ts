@@ -13,7 +13,7 @@ import { call, mcp, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/page/open.ts'
 import { addProject } from '../server/projects/projects.ts'
 import { Wakes, type News } from '../server/page/wake.ts'
-import { offerOfCreate, slugFrom } from '../src/shared/epics.ts'
+import { slugFrom } from '../src/shared/epics.ts'
 
 /*
  * Making an epic — from the page, from the door, and the rule that both are
@@ -110,33 +110,6 @@ describe('the three empty states, on the server', () => {
     const said = createEpic(dir, { title: 'First' })
     if (!said.ok) throw new Error(said.why)
     expect(said.madeDirectory).toBe(false)
-  })
-})
-
-describe('the three empty states, on the page', () => {
-  /* `offerOfCreate` is what the `+` is drawn from, and it is data so that each
-     state can be asserted here — this host has no DOM harness, and a button
-     that is or is not rendered is otherwise a thing only a browser can see. */
-  test('no project: the + is not offered at all', () => {
-    expect(offerOfCreate(false, null)).toEqual({ offered: false })
-    expect(offerOfCreate(false, { holds: true, epics: [] })).toEqual({ offered: false })
-  })
-
-  test('no .kehikot/host/epics: offered, and the note says the directory will be made', () => {
-    const offer = offerOfCreate(true, { holds: false, epics: [] })
-    expect(offer.offered).toBe(true)
-    if (!offer.offered) return
-    expect(offer.makesDirectory).toBe(true)
-    expect(offer.note).toContain('makes that directory')
-  })
-
-  test('an empty .kehikot/host/epics: offered, a file goes in it', () => {
-    const offer = offerOfCreate(true, { holds: true, epics: [] })
-    expect(offer).toMatchObject({ offered: true, makesDirectory: false })
-  })
-
-  test('still reading, or the read failed: offered anyway, because the server decides', () => {
-    expect(offerOfCreate(true, null)).toMatchObject({ offered: true, makesDirectory: false })
   })
 })
 
@@ -287,15 +260,15 @@ describe('one writer, two callers', () => {
     const { id, project: projectId } = kehikkoIn(dir)
     const done = await call('create_epic', { kehikko: id, title: 'Not opened' }, door())
     expect(done.failed).toBe(false)
-    expect(done.text).toContain('Created the top-level space not-opened')
-    expect(done.text).toContain('still in the space something-else')
+    /* create_epic is edit_space create at the top (`partsAsSpaces.ts`): the same answer, and the space its own kehikko. */
+    expect(done.text).toContain('Done: Not opened (not-opened)')
     expect(readSubject(db, projectId)?.epic).toBe('something-else')
     expect(listCanvases(db).some((c) => c.id === id)).toBe(true)
-    /* The page is told its epics changed — not that the kehikko did, because
-       it did not — so the dropdown gains the row without a re-read of an
-       arrangement that is exactly what is on screen. */
-    expect(woken).toEqual([])
-    expect(news).toEqual([{ epics: projectId }])
+    /* The page is told its epics changed. The kehikko on screen is not woken: it did not change; only the new
+       space's own kehikko is. */
+    expect(woken).not.toContain(id)
+    expect(woken).toHaveLength(1)
+    expect(news).toContainEqual({ epics: projectId })
   })
 
   test('a new project, born on the tree, has the door’s first epic in its own space’s folder; no epics folder is made', async () => {
@@ -303,7 +276,7 @@ describe('one writer, two callers', () => {
     const { id } = kehikkoIn(dir)
     const done = await call('create_epic', { kehikko: id, title: 'First here' }, door())
     expect(done.failed).toBe(false)
-    expect(done.text).not.toContain('made .kehikot/host/epics')
+    expect(done.text).toContain('Done: First here (first-here)')
     expect(existsSync(join(dir, '.kehikot', 'spaces', 'first-here', 'modules', 'host', 'epic.json'))).toBe(true)
     expect(existsSync(join(dir, '.kehikot', 'host'))).toBe(false)
   })

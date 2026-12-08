@@ -731,31 +731,34 @@ describe('`set_parts`, at the host’s door', () => {
     expect(read.text).toContain('no longer a sub-space of thesis (narrows nothing): long-gone.')
   })
 
-  test('add, rename, move and remove: one edit a call, the same writer, the list answered', async () => {
+  test('add, rename, move and remove: one edit a call, made by edit_space’s writer, the tree answered', async () => {
     const dir = thesis()
     const { door, kehikko, written } = standing(dir)
     const added = await call('set_parts', { kehikko, add: { name: 'Acknowledgements', after: null } }, door)
     expect(added.failed).toBe(false)
-    expect(added.text).toStartWith('Added acknowledgements. The direct sub-spaces of thesis (id — name), in order: acknowledgements — "Acknowledgements"; introduction — "Introduction";')
+    expect(added.text).toContain('(thesis/acknowledgements)')
     /* The id an agent gets is the id the picker or a module would have got. */
     expect(listedIn(JSON.parse(file(dir)))![0]).toEqual({ id: 'acknowledgements', name: 'Acknowledgements' })
 
     const renamed = await call('set_parts', { kehikko, epic: 'thesis', rename: { id: 'acknowledgements', name: 'Thanks' } }, door)
-    expect(renamed.text).toStartWith('Renamed acknowledgements; its id did not change.')
-    expect(renamed.text).toContain('acknowledgements — "Thanks"')
+    expect(renamed.failed).toBe(false)
+    expect(listedIn(JSON.parse(file(dir)))![0]).toEqual({ id: 'acknowledgements', name: 'Thanks' })
 
     const moved = await call('set_parts', { kehikko, move: { id: 'acknowledgements' } }, door)
-    expect(moved.text).toStartWith('Moved acknowledgements.')
-    expect(moved.text).toEndWith('appendices — "Appendices"; acknowledgements — "Thanks".')
+    expect(moved.failed).toBe(false)
+    expect(listedIn(JSON.parse(file(dir)))!.at(-1)).toEqual({ id: 'acknowledgements', name: 'Thanks' })
 
     const again = await call('set_parts', { kehikko, move: { id: 'acknowledgements' } }, door)
     expect(again.failed).toBe(false)
-    expect(again.text).toStartWith('It already was as asked, so nothing was written.')
+    expect(again.text).toStartWith('Already so; nothing was changed.')
 
-    const removed = await call('set_parts', { kehikko, remove: { id: 'acknowledgements' } }, door)
-    expect(removed.text).toStartWith('Removed acknowledgements from the list; what modules hold under that id was not touched.')
-    expect(partsIn(dir).map((part) => part.id)).toEqual(IDS)
-    /* Every container showing the epic is told once per write, and not for the one that wrote nothing. */
+    /* A remove is the restorable mark, asked for with confirm as edit_space asks. */
+    const asked = await call('set_parts', { kehikko, remove: { id: 'acknowledgements' } }, door)
+    expect(asked.text).toContain('Ask again with confirm')
+    const removed = await call('set_parts', { kehikko, remove: { id: 'acknowledgements', confirm: true } }, door)
+    expect(removed.text).toStartWith('Deleted thesis/acknowledgements: it is under Deleted')
+    expect(listEpics(dir).find((epic) => epic.slug === 'thesis')!.parts!.map((part) => part.id)).toEqual(IDS)
+    /* Every container showing the epic is told once per write, and not for the ones that wrote nothing. */
     expect(written).toEqual(['thesis', 'thesis', 'thesis', 'thesis'])
   })
 
@@ -775,7 +778,7 @@ describe('`set_parts`, at the host’s door', () => {
     }
     const missing = await call('set_parts', { kehikko, remove: { id: 'nope' } }, door)
     expect(missing).toMatchObject({ failed: true })
-    expect(missing.text).toContain('names no sub-space of thesis')
+    expect(missing.text).toContain('names no part of thesis')
     const elsewhere = await call('set_parts', { kehikko, epic: 'another', add: { name: 'A' } }, door)
     expect(elsewhere.text).toContain('no such epic')
     expect(file(dir)).toBe(OWN)

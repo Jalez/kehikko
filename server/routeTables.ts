@@ -7,7 +7,6 @@ import { CALL_ROUTES } from './answers/callRoutes.ts'
 import { CANVAS_ROUTES } from './projects/canvasRoutes.ts'
 import { CHECKOUT_ROUTES } from './trackers/checkouts.ts'
 import { CARE_ROUTES } from './projects/checkoutCare.ts'
-import { SOUND_ROUTES } from './settings/chime.ts'
 import { DEVELOPMENT_ROUTES } from './modules/developmentRoutes.ts'
 import { HEADER_ROUTES } from './page/headers.ts'
 import { HOST_ROUTES } from './page/hostRoutes.ts'
@@ -79,7 +78,6 @@ export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   SERVICE_CALL_ROUTES,
   SETTINGS_ROUTES,
   SKILL_ROUTES,
-  SOUND_ROUTES,
   SPACE_CHECKOUT_ROUTES,
   SPACE_ROUTES,
   SPACE_LIFE_ROUTES,

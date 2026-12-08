@@ -27,10 +27,6 @@ function bar(presences: Presence[]): string {
       subject={{ epic: 'one', project } as never}
       projects={[project]}
       project={project}
-      held={{ epics: [{ slug: 'one', title: 'One' }], holds: true } as never}
-      onRetitleEpic={async () => true}
-      onCreateEpic={async () => true}
-      onDeleteEpic={nothing}
       onProject={nothing}
       onAddProject={nothing}
       onShareProject={nothing}
@@ -38,16 +34,13 @@ function bar(presences: Presence[]): string {
       onOpen={nothing}
       onCreate={nothing}
       onDelete={nothing}
-      onSubject={nothing}
-      parts={[]}
-      pickedParts={[]}
-      onParts={nothing}
       onPlace={nothing}
       onUnplace={nothing}
       onTools={nothing}
       trouble={null}
       onLookAgain={nothing}
       looking={false}
+      spaces={{ tree: [], here: null, all: false, onPick: nothing, onPickAll: nothing, onEdit: null }}
     />,
   )
 }

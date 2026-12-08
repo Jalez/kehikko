@@ -277,7 +277,8 @@ describe('two conversations on two epics, and the person switching', () => {
     await issue(TOKEN_A, canvas.key)
     const done = await text('set_parts', await doorFor(TOKEN_A), { add: { name: 'Analysis' } })
     expect(done.isError).toBeUndefined()
-    expect(done.content[0]!.text).toContain('The direct sub-spaces of methods')
+    /* Made as edit_space makes it: under the conversation's own top-level space. */
+    expect(done.content[0]!.text).toContain('(methods/analysis)')
   })
 
   test('the record is read as it is NOW: a conversation moved to another place is answered there', async () => {

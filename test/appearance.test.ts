@@ -155,6 +155,15 @@ describe('kept on this machine, changed only by the page', () => {
     expect(readAppearance(db)).toEqual({ ...APPEARANCE_DEFAULT, theme: 'light', border: 'dotted', background: false, stored: true })
   })
 
+  test('an older page’s Inbox chime is ignored, not refused, and the answer carries none', async () => {
+    const db = new Database(':memory:')
+    db.exec('create table settings (key text primary key, value text not null)')
+    const got = await call(route(db), 'POST', { chime: { mute: true } })
+    expect(got.status).toBe(200)
+    expect(got.body).not.toHaveProperty('chime')
+    expect(db.query('select count(*) as n from settings').get()).toEqual({ n: 0 })
+  })
+
   test('a change it does not take is refused with a sentence, and nothing is written', async () => {
     const db = new Database(':memory:')
     db.exec('create table settings (key text primary key, value text not null)')

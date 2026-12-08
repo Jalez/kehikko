@@ -803,9 +803,10 @@ export interface PartsEdited {
  * ## The one writer
  *
  * The list is `parts: [{ id, name }]` in `.kehikot/host/epics/<slug>.json`
- * and this is the only function that writes it. The picker in the bar
- * (`POST /host/parts`), a module's `parts.set` (`answers.ts`) and `set_parts`
- * at the host's door (`mcp.ts`) all come here, and what an edit DOES is
+ * and this is the only function that writes it, called only by the one
+ * writer of the spaces (`editSpaces` in `spaces.ts`): the space picker, a
+ * module's `parts.set` and the door's `set_parts` and `edit_space` all reach
+ * it through there (`partsAsSpaces.ts`), and what an edit DOES is
  * decided in one pure function they therefore share: `edited` in
  * `src/shared/parts.ts`. Three ways to add a part that could give it three ids
  * is the disagreement that file describes having deleted once already.

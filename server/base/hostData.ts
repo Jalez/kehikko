@@ -41,14 +41,8 @@ export { HOST_FOLDER, LEGACY_HOST_FOLDER }
  * split between the two. Nothing ever creates `.kehikot/kehikko/`.
  */
 
-/** `.kehikot/host`, relative to a project. */
-export const HOST_DATA_DIR = join(KEHIKOT_DIR, HOST_FOLDER)
-
 /** `.kehikot/host/epics`, relative — for sentences a person reads. */
 export const EPICS_REL = `${KEHIKOT_DIR}/${HOST_FOLDER}/epics`
-
-/** `.kehikot/host/state`, relative — for sentences a person reads. */
-export const STATE_REL = `${KEHIKOT_DIR}/${HOST_FOLDER}/state`
 
 /**
  * The host's folder in this project as it stands: `.kehikot/host`, or — only
