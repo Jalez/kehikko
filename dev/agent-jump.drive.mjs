@@ -13,7 +13,7 @@
  * project-a on Methods again, on the kehikko they had, and the mark goes.
  */
 import { SAMPLER, movesAfterShown, movesSaid, shownAtIn, stopSampling } from './calm-samples.mjs'
-import { bootHost, scratch } from './scratch-host.mjs'
+import { bootHost, fixtureEpic, scratch } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 const pw = await import('playwright-core')
@@ -43,7 +43,7 @@ const send = async (method, path, body) => {
 }
 const listed = await (await fetch(`${api}/host/canvases`)).json()
 const b = listed.projects.find((one) => one.path === projectB)
-await send('POST', '/host/epics', { project: b.id, slug: 'plan', title: 'Plan' })
+fixtureEpic(b.path, 'plan', 'Plan')
 
 /* The host's own door, as an agent calls it. */
 let rpc = 1

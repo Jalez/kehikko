@@ -13,7 +13,7 @@
  * where they are leaves none, and their own pickers leave none and take one away.
  */
 import { untilPressable } from './module-page.mjs'
-import { bootHost, scratch } from './scratch-host.mjs'
+import { bootHost, fixtureEpic, scratch } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 const pw = await import('playwright-core')
@@ -44,7 +44,7 @@ const send = async (method, path, body) => {
 const listed = await (await fetch(`${api}/host/canvases`)).json()
 const b = listed.projects.find((one) => one.path === projectB)
 const a = listed.projects.find((one) => one.path.endsWith('project-a'))
-await send('POST', '/host/epics', { project: b.id, slug: 'plan', title: 'Plan' })
+fixtureEpic(b.path, 'plan', 'Plan')
 /* The host's own door, as an agent calls it. */
 const tool = (name, args) =>
   fetch(`${api}/mcp`, {
