@@ -1,0 +1,2 @@
+- Adopting tracker items is yours when the person asks (the `/kehikko-adopt` skill): `read_unadopted` lists the items no space holds, `adopt_item { ref, space }` files one in a space at any depth (or `track: false` when the person says so). Ask them where you are unsure; they undo each from the Inbox.
+- `propose_adoption` is gone: Kehikot starts no conversation to adopt and shows no adoption dialog.

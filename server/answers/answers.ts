@@ -23,7 +23,7 @@ import type { Edit, Edited } from '../trackers/edit.ts'
 import type { Source } from '../trackers/sources.ts'
 import type { TrackerListing } from '../../src/shared/trackerSources.ts'
 import type { ReadSince } from '../../src/shared/trackerAge.ts'
-import type { MadeCheckout, PickedProject, RecordAddResult, RecordReadResult, ServiceProvider, StepsStatusResult, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
+import type { MadeCheckout, SpacesLinksResult, SpacesStatesResult, SpacesTreeResult, PickedProject, RecordAddResult, RecordReadResult, ServiceProvider, StepsStatusResult, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
 import type { TrafficDoor } from '../base/traffic.ts'
 
 /**
@@ -301,6 +301,16 @@ export interface AnswerDeps {
    * `server/projects/checkoutCare.ts`). Absent, it is refused with a sentence.
    */
   checkouts?: { list(root: string): Promise<MadeCheckout[]> } | null
+  /**
+   * The spaces' map (`spaces.tree`, `spaces.links`, `spaces.states`, protocol 2.132.0; `server/answers/spaceMap.ts`),
+   * read from the project's files and what the server holds live. Null for a folder it holds no project at. Absent,
+   * each is refused with a sentence.
+   */
+  spaces?: {
+    tree(root: string): SpacesTreeResult | null
+    links(root: string): SpacesLinksResult | null
+    states(root: string, space?: readonly string[]): Promise<SpacesStatesResult | null>
+  } | null
 }
 
 /** A disposition kept nowhere: what `mark` says when the caller gave none. */
@@ -411,6 +421,11 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
 
   /* The worktrees this host made (protocol 2.127.0): answered by `answerCall`, which reads git. */
   'checkouts.list': () => notMineToSay('checkouts.list is answered in answerCall.'),
+
+  /* The spaces' map (protocol 2.132.0): answered by `answerCall`, which waits on the step turns. */
+  'spaces.tree': () => notMineToSay('spaces.tree is answered in answerCall.'),
+  'spaces.links': () => notMineToSay('spaces.links is answered in answerCall.'),
+  'spaces.states': () => notMineToSay('spaces.states is answered in answerCall.'),
 
   /**
    * An epic's parts, each with what the modules hold for it (protocol 2.21.0):
@@ -816,6 +831,7 @@ export function answer(moduleId: string, method: string, rawParams: unknown, dep
     steps: deps.steps ?? null,
     records: deps.records ?? null,
     checkouts: deps.checkouts ?? null,
+    spaces: deps.spaces ?? null,
   })
 }
 
@@ -890,6 +906,24 @@ async function answerCheckouts(moduleId: string, rawParams: unknown, deps: Answe
   return nothingToShow('checkouts.list', { checkouts: await deps.checkouts.list(deps.root) })
 }
 
+/** The spaces' map, read (protocol 2.132.0): held to the manifest and the params as every call is. */
+async function answerSpaces(moduleId: string, method: 'spaces.tree' | 'spaces.links' | 'spaces.states', rawParams: unknown, deps: AnswerDeps): Promise<Answer> {
+  const why = kept(moduleId, method, deps.grants ?? null)
+  if (why) return notMineToSay(why)
+  const asked = params.get(method)!.safeParse(rawParams ?? {})
+  if (!asked.success) return answer(moduleId, method, rawParams, deps)
+  if (!deps.spaces) return notMineToSay('This host was not given the spaces’ map to read.')
+  const said = deps.root
+    ? method === 'spaces.tree'
+      ? deps.spaces.tree(deps.root)
+      : method === 'spaces.links'
+        ? deps.spaces.links(deps.root)
+        : await deps.spaces.states(deps.root, (asked.data as { space?: string[] }).space)
+    : null
+  if (said === null) return notMineToSay('This call is standing in no project, so it has no spaces.')
+  return nothingToShow(method, said)
+}
+
 /**
  * Answer one call, waiting where the answer waits on something.
  *
@@ -943,6 +977,7 @@ export async function answerCall(moduleId: string, method: string, rawParams: un
     }
   }
   if (method === 'checkouts.list' && knownModule(moduleId)) return answerCheckouts(moduleId, rawParams, deps)
+  if ((method === 'spaces.tree' || method === 'spaces.links' || method === 'spaces.states') && knownModule(moduleId)) return answerSpaces(moduleId, method, rawParams, deps)
   if (method !== 'tracker.refresh' || !knownModule(moduleId)) {
     return answer(moduleId, method, rawParams, deps)
   }

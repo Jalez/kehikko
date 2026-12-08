@@ -6,8 +6,7 @@ import { useInbox } from '@/canvas/useInbox.ts'
 import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
 import { fetchAdoption, fetchAfters, forgetAdoptions, onAdoptionsForgotten, postAdopt, postUntrack, undoLast } from '@/host/adoptClient.ts'
-import { adoptWithStep } from '@/shared/adoption.ts'
-import { adoptingAll, type Adopting_ } from './Adopting.tsx'
+import { ADOPT_BY_SKILL } from '@/shared/adoption.ts'
 import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
 import { PARENT_INBOX_MODULE } from '@/shared/orchestrator.ts'
 
@@ -25,7 +24,6 @@ import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/in
 import { fetchNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { clearingDoor } from '@/host/clearingClient.ts'
 import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClient.ts'
-import { openModuleList } from '@/host/moduleList.ts'
 import { onNextEvent } from '@/host/nextEvent.ts'
 import { fetchOfficial, installOfficial } from '@/host/official.ts'
 import type { Presses } from '@/host/presses.ts'
@@ -38,7 +36,6 @@ import { NOTICES_MODULE } from '@/shared/noticeBoard.ts'
 import { TRACKER_NOTICES_MODULE, type NoticeLink } from '@/shared/trackerNotices.ts'
 import { STARTS_MODULE, startOfItem } from '@/shared/serviceCalls.ts'
 import { fetchStart } from '@/host/serviceCallsClient.ts'
-import { openUpdates } from '@/host/updates.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { MENTIONS_MODULE, parseMentionId } from '@/shared/whatsNewMentions.ts'
 
@@ -690,9 +687,7 @@ export function useInboxWiring({
   const afters = useAfters(projectId, inbox.rev, () => {
     for (const id of inboxModulesRef.current) presses.inbox(id, { kind: 'changed', rev: inboxRevRef.current })
   })
-  /* The adoption dialog with the person's agent for Kehikot's own tasks, when one is open. */
-  const [adopting, setAdopting] = useState<Adopting_ | null>(null)
-  /** Moves when any project's record does: what the dialog of an adoption reads again on. */
+  /** Moves when any project's record does: what a start's dialog reads again on. */
   const adoptionNews = `${inbox.rev}|${othersRev}`
   /** The open kehikko's key, for the open project alone: another project's item is adopted on a kehikko of its own. */
   const keyHere = (project: number | null): string | null => (project === projectId ? (open?.key ?? null) : null)
@@ -732,20 +727,8 @@ export function useInboxWiring({
       adoption: (key, inProject) => fetchAdoption(inProject ?? projectId ?? 0, key, keyHere(inProject ?? projectId)),
       /* In another project, a kehikko of that project: never the key of the one open here. */
       adopt: (key, epic, parts, inProject) => postAdopt(inProject ?? projectId ?? 0, key, epic, parts, keyHere(inProject ?? projectId)),
-      adoptWith: async (key, inProject) => {
-        const at = inProject ?? projectId
-        if (at === null) return 'no-agent'
-        /* Never a dead end (`adoptWithStep`): the agent's dialog, the choice of agent in it, the update
-           the agent module needs, or the module list to add one. */
-        const got = await fetchAdoption(at, key, keyHere(at), { fresh: true })
-        /* The host's server did not answer: say so in its words, not as "no agent". */
-        if (got.outcome === 'declined' && got.why) return { why: got.why }
-        const step = adoptWithStep(got)
-        if (step.kind === 'dialog') setAdopting(adoptingAll(entriesIn(inbox, at, projectId), at, key))
-        else if (step.kind === 'update') openUpdates(step.module)
-        else if (step.kind === 'add') openModuleList()
-        return step.kind === 'none' ? 'no-agent' : 'opened'
-      },
+      /* Adopting is the `/kehikko-adopt` skill's, in any agent conversation: nothing is opened or started here. */
+      adoptWith: async () => ({ why: ADOPT_BY_SKILL }),
       untrack: (key, inProject) => postUntrack(inProject ?? projectId ?? 0, key),
       /* The last dismissal first: it is what the item is gone for. Else its last adopt or untrack. */
       undo: (key, inProject) => undoLast(() => inbox.undismiss(key, inProject), inProject ?? projectId ?? 0, key),
@@ -758,5 +741,5 @@ export function useInboxWiring({
     return answerInbox(method, params, pressed, door, told)
   }
 
-  return { spaceActivity, inboxCount, messagesMuted, muteMessages, adopting, setAdopting, adoptionNews }
+  return { spaceActivity, inboxCount, messagesMuted, muteMessages, adoptionNews }
 }

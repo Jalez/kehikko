@@ -2082,7 +2082,7 @@
   credential: any module a conversation called holds it, which is why no limit is per conversation or module.
 - `agent_starts` (`frame.sqlite`) keeps what was started, by whom, with which agent and what became of the START.
   Whether one works now is asked of its module each time (`atWork.ts`), never stored; not known counts as at work.
-- Which agent is `Adoption.taskAgent`, asked with `AgentPick` — Adopt's own. Never a second choice of agent.
+- Which agent is `Adoption.taskAgent`, asked with `AgentPick`. Never a second choice of agent.
 - A start for NO step works in the project folder (`runsIn`, `src/shared/serviceCalls.ts`), said in the dialog.
 - A start for a STEP (protocol 2.117.0 `step`, held to the CALLING module's published plan by `stepOfCall`; a step it
   has not is declined) works in a space of its own under the step's space (its part, else its epic), made once per
@@ -2105,46 +2105,21 @@
 
 ## Adopting a tracker item
 
-- `server/agents/adoption.ts`. No call of the page waits on a module longer than a few
-  seconds: opening the dialog asks no finder; `adopt` asks them in parallel, each
-  held to `findMs`, once per item for `freshMs` (`ADOPTION_LIMITS`). A module's page gives
-  up after 12 s and the server closes an unanswered GET after 30 s, and the page
-  then said only "Kehikot did not answer".
-- `POST /host/inbox/task` (`startTask`, `server/agents/adoptTasks.ts`) starts the agent's
-  session once per item and answers within `ANSWER_WITHIN_MS` with how far it got; no
-  finder is asked. What becomes of it (the module brought up, `tasks.report`) is told as
-  news: `inbox.touched` moves the revision, so every page reads again. News told with a
-  revision that did not move is ignored by every page. Every failure names the agent and
-  says why, in words. Never add another module round trip to the path of a page's call.
-- A session started for the person is filed at THEIR place (`startAgentSession`'s `place`),
-  never at none: one at no kehikko is in no container's list.
-- The dialog (`AdoptDialog.tsx`) closes on the person's close and on an adoption, nothing
-  else, and starting moves, lights and focuses nothing. `dev/adopt.drive.mjs` presses it
-  all on a scratch host.
-- Every start is an ADOPTION RUN: ONE agent conversation for one or more items, kept in
-  `frame.sqlite` (`adopt_runs`, `server/agents/adoptRuns.ts`; rules and words in
-  `src/shared/adoptRuns.ts`). `inbox.adoptWith` on any item opens every item waiting in that
-  project, newest first (`batchOf`): one is `AdoptDialog.tsx`, several `AdoptManyDialog.tsx`
-  (confirm per item or all as proposed, take one out, a space of the person's own). An item a
-  live run holds opens that run; never a second conversation for it. The Inbox module draws the
-  items waiting as one row with one Adopt… (`adoptable`, generic: no tracker named there).
-- The dialog and the cards (`AdoptCard.tsx`, bottom-right, stacked) are drawn from the run record
-  alone (`GET /host/adoptions`, re-read on news): closing, a reload or a restart loses nothing.
-  What a card says and offers is `cardOf`, one table-tested function. "Needs you" is derived when
-  read (`adoptionAsks`: the agent module's open `attention` item for that conversation), never
-  stored; its sound is the Inbox's own for that item, never a second one. The conversation is filed
-  where the person pressed Adopt, so `inView` (`useInbox.ts`) does not hold its question back for
-  the place being open (`aboutAdoption`, from the host's runs). A card's Open opens its run's dialog,
-  whose framed conversation lands on that question (`landingFor`, by the run's conversation id).
-- Close only closes. Cancel adoption (dialog) and Stop (card) end the run at once: nothing more of
-  it is adopted, the conversation is told in a message as the host (`AdoptionDeps.tell`, the
-  messages store), and since `agent.tasks` offers no stop it is left and that is said
-  (`STOPPED_SAID`). `propose` IGNORES a proposal for an item whose last run was stopped or took it out,
-  and takes one for a live run only from THAT run's conversation: the caller as the host resolved its
-  place token (`callerOf`: module and conversation), never a name it sends; any other is refused in words.
-- `run-start`, `run-out`, `run-stop`, `run-undo` and `adopt` need `pressed: true` (the page's word
-  that the person's press made it); every run route is in `ADOPT_ROUTES`, so `PAGE_ONLY`. No MCP
-  tool adopts, stops or takes out.
+- Adopting is ONE agent conversation with the host's `/kehikko-adopt` skill (`skills/kehikko-adopt/SKILL.md`,
+  one of `OWN_SKILLS`, so it reaches every agent module the way `/kehikko-jump` does), typed by the person
+  in any conversation, the root space's included. The host starts NO conversation to adopt and draws no
+  dialog or card for it: never add an adopt button, a dialog or a host-made start back.
+- At the door: `read_unadopted` (the items no space holds, newest first, with `suggestEpic`'s suggestion)
+  and `adopt_item { ref, space | track: false, conversations? }` (`server/mcp/tools/adoptItem.ts`), through
+  `Adoption.adopt` / `untrack` (`server/agents/adoption.ts`) — the same writers as the page's acts, so the
+  item's Inbox line says it and its Undo (`inbox.undo`, page only) takes it back. No tool undoes.
+- `inbox.adoptWith` answers `declined` with `ADOPT_BY_SKILL` (`src/shared/adoption.ts`): the Inbox module
+  shows that sentence under "Not in any space" and offers no adopt button. `inbox.adoption` names no agent;
+  `inbox.adopt`, `untrack`, `undo` stay for older Inbox pages and need `pressed: true`; every route is in
+  `ADOPT_ROUTES`, so `PAGE_ONLY`.
+- `adopt` asks the finders in parallel, each held to `findMs`, once per item for `freshMs`
+  (`ADOPTION_LIMITS`), and brings along the confident, unplaced conversations; one filed elsewhere is
+  never moved.
 
 ## A kehikko from another project
 
@@ -2164,9 +2139,16 @@
 - Links live in `<project>/.kehikot/host/space-links.json`, committed. Its ONE
   writer is `editSpaceLinks` in `server/projects/spaceLinks.ts` (and
   `followSpaceLinks` for a space's move or removal); the door's `link_spaces`
-  the page's Take back / Keep (`POST /host/map/link`, `PAGE_ONLY`) and a parent space's log Take back reach
-  it. A file that will not read is never written over. A test reads the
-  source to hold this.
+  the page's Take back / Keep (`POST /host/map/link`, `PAGE_ONLY`), a parent space's log Take back and a
+  module's `spaces.link` (`server/answers/spaceMap.ts`) reach it. A file that will not read is never
+  written over. A test reads the source to hold this.
+- A module reads and edits the map through the protocol (2.132.0): `spaces.tree`, `spaces.links`,
+  `spaces.states` (`spaces:read`), `spaces.link` and `spaces.parent` (`spaces:links`), all in
+  `SpaceMap`. Whose an edit is comes from where it came, never from a param: from a page it is the
+  person's, only on their fresh press, relayed on `POST /host/spaces/edit` (`PAGE_ONLY`); from a
+  module's server it is an agent's, for the conversation its token names — signed with that
+  conversation's module, marked in `link_marks`, paced on the door's own counts (`paces.links`) and
+  never removing, keeping or taking back the person's link. The host announces `CONTENT_SPACES`.
 - A plan's order (`after`) is the plan's: the map draws it, nothing copies it,
   and `link_spaces` refuses a link between two steps of one plan.
 - What `shares` means is `SHARES_MEANS` in the protocol, said once; quote it,
