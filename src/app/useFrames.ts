@@ -114,12 +114,14 @@ export interface FramingInputs {
   drawn: Pick<ReturnType<typeof useAppearance>, 'rows'>
   keptHere: ReadonlyMap<string, string>
   guidance: ReadonlyMap<string, string>
+  /** Where the page's modules' instances are (protocol 2.133.0): the project and the space shown (`instanceSlot`). */
+  instanceSlot?: string | null
 }
 
 /** Every module page that has a document, and where each goes. */
 export function useFramings({
   byId, canvases, open, openId, placements, live, drawing, loadingCovers, staleOf, askedFor, restarts, generations,
-  rects, pinViews, readyVersions, expanded, about, footed, drawn, keptHere, guidance,
+  rects, pinViews, readyVersions, expanded, about, footed, drawn, keptHere, guidance, instanceSlot = null,
 }: FramingInputs): Framing[] {
   /**
    * Every module page that currently has a document, and where each one goes.
@@ -228,8 +230,8 @@ export function useFramings({
             !coveredForScope(about.scope, module, placements.find((p) => p.i === id)?.pinned ?? false, placements.find((p) => p.i === id)?.scope ?? null),
           /* Under its loading cover after a context change (2.84.0): hidden from sight, still told it is shown. */
           veiled: !drawing.has(id) && loadingCovers.has(id),
-          /* This container's kept string (protocol 2.51.0): see `host/kept.ts`. */
-          state: keptFor(byId.get(id), id, openId, keptHere),
+          /* This container's kept string (protocol 2.51.0), its instance's since 2.133.0: see `host/kept.ts`. */
+          state: keptFor(byId.get(id), id, openId, keptHere, instanceSlot),
           /* The container's scope (protocol 2.29.0): the person's pick among its
              module's, or its default, and `project` on "All epics" for one at
              Epic or Part. A pinned container is not moved by "All epics". */
@@ -263,7 +265,7 @@ export function useFramings({
         }
       })
       .filter((framing): framing is Framing => framing !== null)
-  }, [byId, canvases, live, placements, rects, open, pinViews, readyVersions, askedFor, openId, generations, staleOf, about.scope, footed, drawn.rows, keptHere, expanded, drawing, loadingCovers])
+  }, [byId, canvases, live, placements, rects, open, pinViews, readyVersions, askedFor, openId, generations, staleOf, about.scope, footed, drawn.rows, keptHere, expanded, drawing, loadingCovers, instanceSlot])
   return framings
 }
 

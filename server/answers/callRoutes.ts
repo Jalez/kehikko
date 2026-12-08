@@ -5,6 +5,8 @@ import { hold, undeclaredLine } from '../../src/shared/grants.ts'
 import type { PartsEdit } from '../../src/shared/parts.ts'
 import { answerCall, type AnswerDeps } from './answers.ts'
 import { keepFor, keepState } from '../projects/canvases.ts'
+import { keepInstance } from '../projects/instanceState.ts'
+import { instanceSpaceForWrite } from '../../src/shared/instances.ts'
 import { setDisposition } from '../projects/dispositions.ts'
 import type { PartsEdited } from '../projects/holdings.ts'
 import { known } from '../projects/known.ts'
@@ -89,6 +91,10 @@ export function callDesk(deps: CallRouteDeps): Desk {
            container (protocol 2.51.0). Supplied by the page for the reason
            `project` is; checked against the placements before anything is kept. */
         kehikko?: unknown
+        /* Which instance the frame stands in (protocol 2.133.0): this module in the
+           space the page shows, for a write that names none. Supplied by the page
+           for `project`'s reason; a key of another module's is not taken. */
+        instance?: unknown
       } | null
 
       if (!body || typeof body.module !== 'string' || typeof body.method !== 'string') {
@@ -128,8 +134,15 @@ export function callDesk(deps: CallRouteDeps): Desk {
           knownModule: (id) => callers.has(id),
           /* Protocol 2.51.0: for the container — the module on the kehikko the
              module names, else the one its frame stands on (`kehikko`, from the
-             page). Module-wide only when nothing says which. */
-          keep: (module, state, kehikko) => {
+             page). Module-wide only when nothing says which. Since 2.133.0 the
+             instance comes first. */
+          keep: (module, state, kehikko, instance) => {
+            /* Protocol 2.133.0: for the instance — this module in a space — when the
+               call or the page names one: what a kehikko swap keeps. */
+            const space = instanceSpaceForWrite(module, instance, body.instance)
+            if (space !== null && typeof body.project === 'number' && Number.isInteger(body.project)) {
+              return keepInstance(db, body.project, space, module, state)
+            }
             const at = kehikko ?? (typeof body.kehikko === 'number' && Number.isInteger(body.kehikko) ? body.kehikko : null)
             if (at === null) {
               keepState(db, module, state)
