@@ -2987,7 +2987,8 @@ const reorganizations = new Reorganizations({
   store: orchestratorStore,
   tree: (root) => spaceTree(root),
   liveIn: (project, space) => orchestration.liveIn(project, space),
-  say: (project, to, body) => messageRoutes.hostSay(project, to, body),
+  /* Folded per conversation in the minute's window, whoever made the edits (#544). */
+  say: (project, to, body) => messageRoutes.hostNote(project, to, body),
 })
 inbox.onTurnEnded = (project, module, session) => void reorganizations.turnEnded(project, module, session)
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
