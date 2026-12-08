@@ -100,7 +100,7 @@ export const ALLOW: ReadonlyArray<{ id: string; match: RegExp; reason: string; f
   {
     id: 'machine-dir',
     match: /Application Support['"`]?\s*,\s*['"`]Kehikot|Application Support\/Kehikot|['"`]\.local['"`]\s*,\s*['"`]share|XDG_DATA_HOME/,
-    reason: '~/Library/Application Support/Kehikot (XDG data dir elsewhere) is this machine\'s Kehikot state: the module registry, the canvases cache, the materialised module versions, the official modules installed from the app, keys/, factory/ and layouts/ (host server/base/machineDirs.ts)',
+    reason: '~/Library/Application Support/Kehikot (XDG data dir elsewhere) is this machine\'s Kehikot state: the module registry, the canvases cache, the materialised module versions, the official modules installed from the app, keys/, factory/ and layouts/ (host server/base/machineDirs.ts), and lid-closed.json, the desktop app\'s keep-working-with-the-lid-closed setting and its undo record (kehikko-desktop src-tauri/src/lid.rs)',
   },
   {
     id: 'browser-profile',
