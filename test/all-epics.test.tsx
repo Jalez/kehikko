@@ -238,7 +238,7 @@ describe('the door reports the scope', () => {
     ]
     const done = await call('read_canvas', {}, door(store, openness, seen))
     expect(done.failed).toBe(false)
-    expect(done.text).toContain('space: the root space — the person picked the project itself')
+    expect(done.text).toContain('space: Root, the root space — the person picked the project itself')
     expect(done.text).toContain('scope: project')
     expect(done.text).toMatch(/a\.one \(One\) — works in one space at a time/)
     expect(done.text).not.toMatch(/a\.all \(All\) — works in one space at a time/)
