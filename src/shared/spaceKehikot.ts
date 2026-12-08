@@ -3,38 +3,34 @@ import { SPACE_ID } from 'kehikot-module-protocol'
 import { heldSpaceOf, keyOf, type HeldSpace } from './spaces.ts'
 
 /**
- * Which kehikko the person last looked at in each space, per project: what going back to a space
- * opens.
+ * Which kehikko each space uses, per project: one space has one kehikko (the person, 8 Dec 2026: "one space
+ * has one kehikko. You can change that kehikko to some other kehikko, but by default its only using one
+ * kehikko at a time").
  *
  * ## What it was before
  *
- * The space and the kehikko were two facts with nothing between them (`host/context.ts`, "The epic
- * belongs to the project, not to the kehikko"): picking a space never changed the kehikko, so going
- * back to a space showed whatever kehikko the person had last been on anywhere in the project. And
- * the open kehikko was ONE id per browser (`writeOpen`), so a switch into another project found the
- * id of the project just left, not among its own, and opened that project's first kehikko: another
- * project and back always landed on the first.
+ * The space and the kehikko were two facts with nothing between them, and then the kehikko last LOOKED AT
+ * in a space: the header listed every kehikko of the project to pick between, in any space. Now that row is
+ * the space's kehikko: going into a space shows it, and the header names it and offers to swap it.
  *
  * ## What it is
  *
- * The kehikko shown in a space, once the switch to it has been shown, is that space's memory — at
- * any depth, and "no space" (none, or "All spaces") is one more key, `NO_SPACE`. Going to a space
- * without naming a kehikko opens its memory: the space picker and its keyboard, a jump or a pinned
- * place that names none, an agent's jump or offer that names none, a switch into another project,
- * and the first kehikko of a load. Whatever names a kehikko wins and, once shown, is the memory: a
- * jump or Go back naming one, an Inbox item (its kehikko is where its module is), the person's own
- * pick of a kehikko. A module's `view.goto` naming no kehikko keeps the one it was pressed on, so
- * the module that asked stays in sight.
+ * One row per project and space, at any depth; the root space (the project: none, or "All spaces") is one
+ * more key, `NO_SPACE`. A space's kehikko is set by:
+ *  - whoever creates the space (`edit_space` create, the space picker's new space): an existing kehikko,
+ *    one made from another, or a new empty one when none is chosen (`server/projects/newSpaceKehikko.ts`);
+ *  - the person's swap in the header (`Canvases.tsx`), and a jump, pinned place or Inbox item the person
+ *    takes that names another kehikko: once shown, it is the space's kehikko. Only the person swaps one; an
+ *    agent offers a jump (`offer_jump`) and never swaps.
  *
- * A memory names a kehikko by its key; one that is gone, or is no longer in the project, is passed
- * over and today's rule stands, said nowhere. A space with no memory of its own does NOT take its
- * parent's: today's rule (stay where you are; into another project, the browser's last or the first)
- * is what a place never looked at gets, because a parent's kehikko is a guess about another place and
- * a wrong guess is a switch the person did not cause. The first look in it is its own memory.
+ * A space with no row of its own (one made before this, or by the older `create_epic`/`set_parts`, or by a
+ * module) uses the nearest space above it that has one, up to the root (`kehikkoOfSpace`), until the person
+ * swaps it. A row naming a kehikko that is gone is passed over the same way. With nothing at all, the page
+ * stays where it is and the server takes the project's first. The first look in such a space is not written:
+ * only a kehikko other than the one it would use becomes its own (`useSpaceKehikot`).
  *
- * Kept in `frame.sqlite` (`server/projects/spaceKehikot.ts`), this machine's, never in the project:
- * the same in every window, the last choice made in any of them, and through a restart. Written only
- * by the page; no MCP tool writes it. Pure: the page and the server both read this.
+ * Kept in `frame.sqlite` (`server/projects/spaceKehikot.ts`), this machine's, never in the project: a
+ * teammate's pull never moves the person's canvas. Pure: the page and the server both read this.
  */
 
 /** Project id → space key → the kehikko's key. */
@@ -84,14 +80,14 @@ export function spaceKehikkoOf(body: unknown): { project: number; space: string;
   return { project, space, kehikko }
 }
 
-/** The kehikko remembered for a space, by key; null when there is none. */
+/** The kehikko row of a space itself, by key; null when there is none. */
 export function rememberedKey(memory: SpaceKehikot, project: number, space: string): string | null {
   return memory[String(project)]?.[space] ?? null
 }
 
 /**
- * The kehikko to open for a space: its memory, when that kehikko is still one of the project's.
- * Null when there is no memory, or the kehikko it names is gone or elsewhere: then today's rule.
+ * The kehikko of a space's own row, when that kehikko is still one of the project's. Null when the space has
+ * no row, or the kehikko it names is gone or elsewhere.
  */
 export function rememberedIn<C extends { id: number; key?: string; project: number | null }>(
   memory: SpaceKehikot,
@@ -102,6 +98,25 @@ export function rememberedIn<C extends { id: number; key?: string; project: numb
   const key = rememberedKey(memory, project, space)
   if (key === null) return null
   return canvases.find((one) => one.project === project && one.key === key) ?? null
+}
+
+/**
+ * THE RULE: the kehikko a space uses. Its own row, else the nearest space above it with one, up to the root
+ * (`NO_SPACE`), each passed over when the kehikko it names is gone. Null when none has one: the caller's
+ * fallback (the page stays where it is, the server takes the project's first).
+ */
+export function kehikkoOfSpace<C extends { id: number; key?: string; project: number | null }>(
+  memory: SpaceKehikot,
+  project: number,
+  space: string,
+  canvases: readonly C[],
+): C | null {
+  const ids = space === NO_SPACE ? [] : space.split('/')
+  for (let depth = ids.length; depth >= 0; depth--) {
+    const found = rememberedIn(memory, project, ids.slice(0, depth).join('/'), canvases)
+    if (found) return found
+  }
+  return null
 }
 
 /** The memory with one space's kehikko set. The same object when nothing changes. */

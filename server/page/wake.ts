@@ -146,6 +146,9 @@ export type News =
   /* An install or an update began, moved to another step, or ended (`jobSteps.ts`). Carries
      nothing; the page re-reads `/host/steps`, and keeps reading while one runs. */
   | { steps: true }
+  /* A space was given its kehikko by the host (a space made with one, `newSpaceKehikko.ts`). Carries nothing;
+     the page re-reads `/host/space-kehikot`. Not sent for the person's own swap, which the page holds already. */
+  | { spaceKehikot: true }
 
 /**
  * One item of a module's header to press, handed to the page that has the
@@ -408,6 +411,11 @@ export class Wakes {
   /** Say that an install or update began, changed step or ended. Sent by `JobSteps` only. */
   stepsChanged(): void {
     this.#tell({ steps: true })
+  }
+
+  /** Say that the host gave a space its kehikko (`newSpaceKehikko.ts`): the pages read each space's kehikko again. */
+  spaceKehikotChanged(): void {
+    this.#tell({ spaceKehikot: true })
   }
 
   /**

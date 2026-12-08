@@ -338,8 +338,8 @@ export async function appearance(patch) {
 }
 
 /**
- * The kehikko the host keeps as last looked at in each of project-a's spaces (`src/shared/spaceKehikot.ts`),
- * by its name: what a load and a switch of space open. A drive that runs several browsers on one host
+ * The kehikko each of project-a's spaces uses (`src/shared/spaceKehikot.ts`), by its name: what a load and a
+ * switch of space open. A drive that runs several browsers on one host
  * says it before each, so every browser starts where the first did. Nothing for a page this did not boot.
  */
 export async function lookedAt(name, spaces = ['', 'methods', 'results']) {

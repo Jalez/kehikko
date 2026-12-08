@@ -34,6 +34,8 @@ export interface MapNode {
    * it runs them (`on`), the person switched that off (`off`), or stopped it (`stopped`). Absent: not a parent.
    */
   parent?: ParentMark
+  /** The name of the one kehikko the space uses (`shared/spaceKehikot.ts`). Absent: a ghost, or none known. */
+  kehikko?: string
   children: MapNode[]
 }
 

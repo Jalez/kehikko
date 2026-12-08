@@ -9,6 +9,7 @@ import { readParts } from '../../projects/holdings.ts'
 import { ensurePinnedPlaces, readPinnedPlaces } from '../../projects/pinnedPlaces.ts'
 import { listProjects, projectById, type Project } from '../../projects/projects.ts'
 import { spaceTree } from '../../projects/spaces.ts'
+import { SpaceKehikot } from '../../projects/spaceKehikot.ts'
 import type { Door } from '../door.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { doorTool } from '../tool.ts'
@@ -214,8 +215,10 @@ function setMyPlace(args: Record<string, unknown>, door: Door): { text: string; 
     if (!found.ok) return { text: `${found.why} read_canvas prints the spaces. Nothing was recorded.`, failed: true }
     const ids = found.path.map((step) => step.id)
     const said = epicPartsOf(ids)
+    /* One space has one kehikko: with none named, the place is on the space's own. */
+    const kehikko = args.kehikko === undefined || args.kehikko === null ? (new SpaceKehikot(door.db).of(project.id, ids)?.key ?? where.canvas.key) : where.canvas.key
     /* The path is kept whenever epic and parts cannot say where its material is (a space moved across the top two levels), so the record follows it. */
-    const at = door.places.bind(door.session, project, { ...said, kehikko: where.canvas.key, ...(ids.length > 2 || !positional(tree, ids) ? { space: ids } : {}) })
+    const at = door.places.bind(door.session, project, { ...said, kehikko, ...(ids.length > 2 || !positional(tree, ids) ? { space: ids } : {}) })
     if (!at) return { text: NOT_KEPT, failed: true }
     return {
       text: `Recorded: space ${spaceSaid(found.path)} (${ids.join('/')}). ${belongsWords(at)}\n${lookingWords(at, looking(door))}\nEvery tool here now answers about this place unless you name another kehikko or space. Nothing on screen changed.${door.messaging ? `\n${MESSAGES_FROM_HERE}` : ''}`,
@@ -242,7 +245,9 @@ function setMyPlace(args: Record<string, unknown>, door: Door): { text: string; 
       return { text: `${strangers.map((one) => one.slice(0, 80)).join(', ')} ${strangers.length === 1 ? 'is not a direct sub-space' : 'are not direct sub-spaces'} of ${epic ?? 'no space'}. Nothing was recorded.`, failed: true }
     }
   }
-  const here = door.places.bind(door.session, project, { epic: epic as string | null, parts, kehikko: where.canvas.key })
+  const placedIds = epic === null ? [] : parts.length === 1 ? [epic as string, parts[0]!] : [epic as string]
+  const kehikko = args.kehikko === undefined || args.kehikko === null ? (new SpaceKehikot(door.db).of(project.id, placedIds)?.key ?? where.canvas.key) : where.canvas.key
+  const here = door.places.bind(door.session, project, { epic: epic as string | null, parts, kehikko })
   if (!here) return { text: NOT_KEPT, failed: true }
   return {
     text: `Recorded. ${belongsWords(here)}\n${lookingWords(here, looking(door))}\nEvery tool here now answers about this place unless you name another kehikko or space. Nothing on screen changed.${door.messaging ? `\n${MESSAGES_FROM_HERE}` : ''}`,
