@@ -61,8 +61,6 @@ export interface EngineState {
   armed: (Armed & { id: string }) | null
   /** A first press the server has not answered yet, so a second one does not ask twice. */
   armingId: string | null
-  /** The level checkouts are listed, not just counted. */
-  showLevel: boolean
   /** The module a press elsewhere asked to see ("Update <Module>"): its row is shown and brought into view. */
   asked: string | null
   now: Date
@@ -88,7 +86,6 @@ export function initialState(now: Date): EngineState {
     retryingIds: [],
     armed: null,
     armingId: null,
-    showLevel: false,
     asked: null,
     now,
     skipped: [],
@@ -122,7 +119,6 @@ export type EngineAction =
   /** A press elsewhere whose remedy is an update (`openUpdates`), for one module or none. */
   | { type: 'askedFor'; module: string | null }
   | { type: 'askedSet'; asked: Next<string | null> }
-  | { type: 'showLevelSet'; showLevel: Next<boolean> }
   /** "Update all" (or one Update) began; `fetching` when it first fetches checkouts only a press fetches. */
   | { type: 'updateAllStarted'; fetching: boolean }
   | { type: 'fetchedForUpdate'; check: Check }
@@ -188,7 +184,6 @@ export function updatesReducer(state: EngineState, action: EngineAction): Engine
            on a restart: that is not history, it is the thing the header is asking
            for, and forgetting it here took the restart button away with it. */
         outcomes: Object.fromEntries(Object.entries(state.outcomes).filter(([, outcome]) => awaitsRestart(outcome))),
-        showLevel: false,
         skipped: [],
       }
     case 'closed':
@@ -196,12 +191,9 @@ export function updatesReducer(state: EngineState, action: EngineAction): Engine
     case 'openSet':
       return { ...state, open: settle(action.open, state.open) }
     case 'askedFor':
-      /* A module asked for by name is shown even when it is up to date. */
-      return { ...state, asked: action.module, showLevel: action.module !== null }
+      return { ...state, asked: action.module }
     case 'askedSet':
       return { ...state, asked: settle(action.asked, state.asked) }
-    case 'showLevelSet':
-      return { ...state, showLevel: settle(action.showLevel, state.showLevel) }
     case 'updateAllStarted':
       return { ...state, notice: null, skipped: [], ...(action.fetching ? { phase: { kind: 'checking' } as const } : {}) }
     case 'fetchedForUpdate':

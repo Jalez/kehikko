@@ -18,6 +18,9 @@ import {
 import { isLive, type Entry } from '../../src/shared/inbox.ts'
 import { ghostKey, nodeKey, unfoldedOf, type MapEdge, type MapNode, type MapRead, type ParentMark } from '../../src/shared/map.ts'
 import { spacesOfPlace } from '../../src/shared/spaces.ts'
+import { kehikkoOfSpace } from '../../src/shared/spaceKehikot.ts'
+import { listCanvases } from './canvases.ts'
+import { SpaceKehikot } from './spaceKehikot.ts'
 import { mapAndFlowsOn } from '../git/baseBranch.ts'
 import { epicsIn, readStepsAnswer } from './holdings.ts'
 import { LinkMarks } from './linkMarks.ts'
@@ -177,6 +180,7 @@ export async function readMap(deps: MapDeps, unfold: readonly string[]): Promise
   if (watched) for (const node of all) if (watched.get(node.key)) node.watched = watched.get(node.key)
   const parents = deps.parents?.(project.id)
   if (parents) for (const node of all) if (!node.ghost && parents.get(node.key)) node.parent = parents.get(node.key)
+  nameKehikot(db, project.id, all)
   const name = new Map(all.map((node) => [node.key, node.name]))
   const base = new Map<string, SpaceState>()
   for (const node of all) base.set(node.key, spaceStateOf({ sessions: sessions.get(node.key) ?? [], turn: turns.get(node.key) ?? null, waitsFor: [] }).state)
@@ -191,6 +195,16 @@ export async function readMap(deps: MapDeps, unfold: readonly string[]): Promise
   /* The spaces the person finished fold away on the Map as in the picker (`checkoutCare.ts`). */
   const finished = project.uid ? [...new FinishedSpaces(db).of(project.uid)] : []
   return { project: project.id, on: mapAndFlowsOn(project.path), links: read.ok ? { ok: true } : { ok: false, why: read.why }, nodes, edges, unfolded, finished }
+}
+
+/** Each space's one kehikko, by name: the Spaces Map is the only map, and says which kehikko each space uses. */
+function nameKehikot(db: Database, project: number, nodes: readonly MapNode[]): void {
+  const memory = new SpaceKehikot(db).all()
+  const theirs = listCanvases(db).filter((one) => one.project === project)
+  for (const node of nodes) {
+    const kehikko = node.ghost ? null : kehikkoOfSpace(memory, project, node.key, theirs)
+    if (kehikko) node.kehikko = kehikko.name
+  }
 }
 
 function build(tree: readonly SpaceNode[], above: readonly string[], ghosts: ReadonlyMap<string, MapNode[]>): MapNode[] {

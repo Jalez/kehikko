@@ -22,8 +22,10 @@ import { SortSwitch } from './SortSwitch.tsx'
 import { AddItem, armedSelect, CurrentAction, CurrentPlace, CurrentRemove, NoOthers, Remove, renameKey, RowButton } from './Menu.tsx'
 
 /**
- * The kehikko: which one this is, which others there are, and what you can do
- * to them — the same menu the project and the epic are.
+ * This space's kehikko: one space has one kehikko (`shared/spaceKehikot.ts`), and
+ * this menu names it and swaps it — "use another kehikko here" lists the
+ * project's other kehikot, and picking one makes it this space's. It is not a
+ * list of several kehikot a space has: each space uses one at a time.
  *
  * The owner's words: "The kehikko-menu I'd also want to use the same menu as
  * the other two, all from how a kehikko is renamed etc." It used to be four
@@ -114,7 +116,7 @@ export function Canvases({
 
   return (
     <DropdownMenu open={shown} onOpenChange={setShown}>
-      <Hint label={`kehikko — ${canvases.length} in all`} align="start">
+      <Hint label="this space’s kehikko — change it here" align="start">
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
@@ -146,7 +148,7 @@ export function Canvases({
       >
         {open ? (
           <CurrentPlace
-            label="Current kehikko"
+            label="This space’s kehikko"
             name={open.name}
             said={open.name}
             marks={
@@ -166,11 +168,11 @@ export function Canvases({
           />
         ) : null}
         {open && others.length === 0 ? (
-          <NoOthers>No other kehikot.</NoOthers>
+          <NoOthers>No other kehikko to use here.</NoOthers>
         ) : (
           /* One line, which is the height the block above took. */
           <div className="flex items-center">
-            <DropdownMenuLabel className="shrink-0">{open ? 'Other kehikot' : 'kehikot'}</DropdownMenuLabel>
+            <DropdownMenuLabel className="shrink-0">{open ? 'Use another kehikko here' : 'kehikot'}</DropdownMenuLabel>
             <div className="min-w-0 flex-1 pt-1">
               <SortSwitch picker="kehikot" label="kehikot" />
             </div>

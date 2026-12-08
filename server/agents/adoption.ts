@@ -34,6 +34,7 @@ import {
 import { spaceTree } from '../projects/spaces.ts'
 import { isHostQuestion } from '../../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE, type Seen } from '../../src/shared/trackerNotices.ts'
+import { kehikkoOfSpace, NO_SPACES, type SpaceKehikot } from '../../src/shared/spaceKehikot.ts'
 
 /**
  * Adopting a tracker item no space names, and the conversations that worked on it (protocol 2.88.0).
@@ -95,8 +96,11 @@ export interface AdoptionDeps {
   agentsOn(project: number, kehikko: string): { agents: string[]; primary: string | null; names?: Readonly<Record<string, string>> }
   /** The modules known to provide `agent.tasks` that are not answering now: they can, once brought up. */
   resting?(): readonly { module: string; name: string }[]
-  /** The kehikko a key names, or with none the project's own first one: what an item of another project is adopted on. */
-  kehikkoAt?(project: number, key: string | null): { id: number; key: string; name: string } | null
+  /**
+   * The kehikko a key names; with none, the kehikko of `space` (by its path of ids; none: the root space, the project),
+   * else the project's own first one (`kehikkoOf`).
+   */
+  kehikkoAt?(project: number, key: string | null, space?: readonly string[]): { id: number; key: string; name: string } | null
   /** An epic named one of the project's refs, or stopped: notices again, pages told. */
   changed(project: number): void
   fetch?: typeof fetch
@@ -343,9 +347,9 @@ export class Adoption {
     return scan
   }
 
-  /** The kehikko an item is adopted on: the one named, or in a project the person is not in its own. */
-  #at(project: number, kehikko: string | null): { id: number; key: string; name: string } | null {
-    return this.deps.kehikkoAt?.(project, kehikko) ?? null
+  /** The kehikko an item is adopted on: the one named, else the space's (none: the root space's), else the project's first. */
+  #at(project: number, kehikko: string | null, space?: readonly string[]): { id: number; key: string; name: string } | null {
+    return this.deps.kehikkoAt?.(project, kehikko, space) ?? null
   }
 
   /**
@@ -454,7 +458,9 @@ export class Adoption {
     const written = this.deps.editRef(root, epic, seen.ref, parts, true)
     if (written.outcome === 'declined') return declined(written.why)
 
-    const to: ConversationPlace = { epic, parts: [...parts], kehikko: kehikko ?? this.#at(project, null)?.key ?? null, ...(into && into.length > 2 ? { space: into } : {}) }
+    /* One space has one kehikko: the conversations brought are placed on the kehikko of the space they go to. */
+    const placedIn = into ?? (parts.length === 1 ? [epic, parts[0]!] : [epic])
+    const to: ConversationPlace = { epic, parts: [...parts], kehikko: this.#at(project, null, placedIn)?.key ?? kehikko, ...(into && into.length > 2 ? { space: into } : {}) }
     const { found } = await this.#candidates(root, seen, this.#limit('findMs') + 500)
     const brought: Brought[] = []
     const bring = async (one: { module: string; session: string; title: string; program: string }) => {
@@ -541,17 +547,21 @@ export class Adoption {
 }
 
 /**
- * The kehikko an item of `project` is adopted on: the one named, when it is that project's; with none
- * named (the person is in another project) the project's own first one, in the person's order. Never a
+ * The kehikko work in `project` is done on: the one named, when it is that project's; with none named, the
+ * kehikko of `space` (one space has one kehikko: `kehikkoOfSpace` in `src/shared/spaceKehikot.ts`, by its key;
+ * '' is the root space, the project), else the project's own first one, in the person's order. Never a
  * kehikko of another project: its key means nothing there.
  */
 export function kehikkoOf(
   canvases: readonly { id: number; key: string | null; name: string; project: number | null }[],
   project: number,
   key: string | null,
+  space = '',
+  memory: SpaceKehikot = NO_SPACES,
 ): { id: number; key: string; name: string } | null {
   const own = canvases.filter((one) => one.project === project)
-  const found = key === null ? own[0] : own.find((one) => one.key === key)
+  const keyed = own.map((one) => ({ ...one, key: one.key ?? undefined }))
+  const found = key === null ? (kehikkoOfSpace(memory, project, space, keyed) ?? keyed[0]) : keyed.find((one) => one.key === key)
   return found?.key ? { id: found.id, key: found.key, name: found.name } : null
 }
 

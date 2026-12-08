@@ -287,6 +287,17 @@ function FilterButtons({ filters, onFilters }: { filters: MapFilters; onFilters(
   )
 }
 
+/** The one kehikko a space uses, by name, quietly beside it: the Spaces Map is the only map. Nothing when none is known. */
+function KehikkoName({ node }: { node: Pick<MapNode, 'kehikko' | 'name'> }) {
+  if (!node.kehikko) return null
+  return (
+    <span className="text-muted-foreground max-w-[45%] min-w-0 shrink truncate text-[10px]" title={`${node.name} uses the kehikko ${node.kehikko}`} data-map-kehikko={node.kehikko}>
+      <span className="sr-only">kehikko </span>
+      {node.kehikko}
+    </span>
+  )
+}
+
 /** The one "Finished (n)" line: folded until pressed, then each finished space by name. Nothing when none is finished. */
 function FinishedLine({ nodes, open, onOpen }: { nodes: readonly MapNode[]; open: boolean; onOpen(open: boolean): void }) {
   if (!nodes.length) return null
@@ -384,6 +395,7 @@ function TopSpace({
         </button>
         <StateBadge state={state} />
         <h3 className="text-sm font-medium">{node.name}</h3>
+        <KehikkoName node={node} />
         <ParentSwitch node={node} onSwitch={onSwitch} />
         <WatchedEye n={node.watched} />
         <span className="text-muted-foreground text-xs" data-map-counts>
@@ -555,6 +567,7 @@ function SpaceBox({
     >
       <div className="flex items-center gap-1.5">
         <span className="min-w-0 flex-1 truncate text-xs font-medium">{node.name}</span>
+        <KehikkoName node={node} />
         <ParentSwitch node={node} onSwitch={onSwitch} quiet />
         <WatchedEye n={node.watched} />
         <StateBadge state={node.state} />

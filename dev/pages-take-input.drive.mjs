@@ -503,8 +503,11 @@ async function drive(kind, browserType) {
     /* The theme is the host's (Settings › Appearance); the cookie is what is painted before it answers. */
     await appearance({ theme: scheme })
     /* The page opens on Wide, as on a fresh host, so the kehikko switch below is one; the epic switch
-       stays one of the epic alone (Results keeps the kehikko it was last looked at on, Tall). */
+       stays one of the epic alone: Results' own kehikko is Tall, the one Methods is swapped to. One space
+       has one kehikko, so a Results with none of its own would use the root's, Wide, and the epic switch
+       would be a kehikko switch too. */
     await lookedAt('Wide', ['', 'methods'])
+    await lookedAt('Tall', ['results'])
     await context.addCookies([{ name: 'kehikko.theme', value: scheme, url: pageUrl }])
     const page = await context.newPage()
     page.on('pageerror', (error) => {

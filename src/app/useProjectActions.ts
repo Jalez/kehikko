@@ -3,6 +3,7 @@ import type { SpaceEditAnswer, SpaceEditAsked } from '@/canvas/SpacePicker.tsx'
 import { chooseOpen, editCanvas, fetchCanvases, readOpen, removeCanvas, saveConnections } from '@/host/canvasesClient.ts'
 import { addProject, createEpic, deleteEpic, editParts, editSpaces, fetchEpics, fetchProjects, forgetProject, retitleEpic, shareProject } from '@/host/projectsClient.ts'
 import type { Writer } from '@/host/writer.ts'
+import { loadSpaceKehikot } from '@/host/spaceKehikotStore.ts'
 import type { Canvas } from '@/shared/canvases.ts'
 import { tidy, type ConnectionsSetting } from '@/shared/connections.ts'
 import { unpicked, type PartsEdit } from '@/shared/parts.ts'
@@ -30,8 +31,8 @@ export interface ProjectActionInputs {
   setLocating: (project: number | null) => void
   setTrouble: (said: string | null) => void
   /**
-   * The kehikko last looked at in the space a project stands in, or null for none or one that is gone
-   * (`app/useSpaceKehikot.ts`). Read when it is called.
+   * The kehikko of the space a project stands in, or null for none (`app/useSpaceKehikot.ts`). Read when
+   * it is called.
    */
   kehikkoFor?: (project: number) => number | null
 }
@@ -39,6 +40,23 @@ export interface ProjectActionInputs {
 /** The kehikko a switch into a project opens: the space's (`kehikkoFor`), else the browser's when it is there, else the first. */
 function openedIn(id: number, canvases: readonly Canvas[], kehikkoFor?: (project: number) => number | null): number | null {
   return kehikkoFor?.(id) ?? chooseOpen(canvases, readOpen(window.localStorage), id)
+}
+
+/**
+ * Into a space the person just made, on its own kehikko: the kehikot and each space's kehikko read again, the
+ * kehikko set before the space (one switch).
+ */
+async function intoNewSpace(
+  path: string[],
+  kehikko: { id: number } | null | undefined,
+  to: { setCanvases: Dispatch<SetStateAction<Canvas[]>>; setOpenId: (next: number | null) => void; changeSubject: (edit: SubjectEdit) => void },
+): Promise<void> {
+  if (kehikko) {
+    const [read] = await Promise.all([fetchCanvases(), loadSpaceKehikot()])
+    to.setCanvases(read.canvases)
+    to.setOpenId(kehikko.id)
+  }
+  to.changeSubject({ space: { ids: path } })
 }
 
 /**
@@ -85,8 +103,8 @@ export function useProjectActions({
    * a module re-reads. A module that ignores the new context is no worse off
    * than it was before this existed, which is the bar an addition has to clear.
    *
-   * The kehikko is chosen from the new project's own: the one last looked at
-   * in the space that project stands in (`shared/spaceKehikot.ts`), else what
+   * The kehikko is chosen from the new project's own: the kehikko of the space
+   * that project stands in (`shared/spaceKehikot.ts`), else what
    * this browser remembers when it belongs there, else its first. The browser's
    * one id alone was always the project just left's, so another project and
    * back used to land on the first.
@@ -168,7 +186,8 @@ export function useProjectActions({
   /**
    * One edit of the project's spaces from the space picker (`POST /host/spaces`). The tree is read
    * again on success; the answer, refusal sentence included, goes back to the picker, which shows it.
-   * A space the person created is where they go.
+   * A space the person created is where they go, on its own kehikko (the one they chose with it, or a
+   * new empty one): one switch, the kehikko set before the space.
    */
   const onEditSpaces = useCallback(
     async (edit: SpaceEditAsked): Promise<SpaceEditAnswer> => {
@@ -177,7 +196,7 @@ export function useProjectActions({
         const done = await editSpaces(projectId, edit)
         if (done.outcome === 'changed') {
           setHeld(await fetchEpics(projectId))
-          if ('create' in edit && done.path) changeSubjectRef.current({ space: { ids: done.path } })
+          if ('create' in edit && done.path) await intoNewSpace(done.path, done.kehikko, { setCanvases, setOpenId, changeSubject: changeSubjectRef.current })
         }
         return done
       } catch (error) {

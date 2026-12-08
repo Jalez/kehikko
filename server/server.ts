@@ -377,7 +377,7 @@ ensureKehikkoSettings(db)
 const agentMessages = new AgentMessages(db, undefined, (project, reader) => takesNewsAt(db, project, reader.kehikko, reader.module, agentModulesOn))
 /* The worktree each space has, made when work starts in it. What is kept of it follows the space. `spaceCheckout.ts`. */
 const spaceCheckoutRows = new SpaceCheckoutRows(db)
-/* The kehikko last looked at in each space follows the space too. `spaceKehikot.ts`. */
+/* The kehikko each space uses follows the space too. `spaceKehikot.ts`. */
 const spaceKehikot = new SpaceKehikot(db)
 /* The space made for each step a start was for follows the space too. `stepSpaces.ts`. */
 const stepSpaces = new StepSpaces(db)
@@ -2694,7 +2694,7 @@ const adoption = new Adoption({
     return { agents, primary: readKehikkoSettings(db, project, key).primary, names }
   },
   resting: restingAgents,
-  kehikkoAt: (project, key) => kehikkoOf(listCanvases(db), project, key),
+  kehikkoAt: (project, key, space) => kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), spaceKehikot.all()),
   changed: (project) => {
     const root = projectById(db, project)?.path
     const out = trackerNotices.restateOne(project, root ? epicsByRef(root) : undefined)
@@ -2727,7 +2727,7 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
     const at = projectById(db, project)
     return at && !at.missing && !isReadOnlyRoot(at.path) ? at.path : null
   },
-  kehikkoAt: (project, key) => kehikkoOf(listCanvases(db), project, key),
+  kehikkoAt: (project, key, space) => kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), spaceKehikot.all()),
   taskAgent: (project, root, kehikko) => adoption.taskAgent(project, root, kehikko),
   providers: (service, root) => servicesHere(service, root, null),
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
@@ -3665,6 +3665,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     orchestration,
     reorganizations,
     epicsChanged: (project) => wakes.epicsChanged(project),
+    spaceKehikotChanged: () => wakes.spaceKehikotChanged(),
     epicWritten: (project, slug) => {
       const root = projectById(db, project)?.path
       if (root) epicWritten(root, slug)

@@ -1,7 +1,6 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ModuleListAsk } from '@/host/moduleList.ts'
-import { cn } from '@/lib/utils'
-import { ModuleUpdates, useUpdates, type UpdatesEngine } from './Updates.tsx'
+import { ModuleUpdateDetail, ModuleUpdatesBar, ModuleVersionLine, changeSaid, updateKindOf, useUpdates, type UpdatesEngine } from './Updates.tsx'
 import { ScopeChip } from './Scope.tsx'
 import { ChevronRight, LoaderCircle } from 'lucide-react'
 
@@ -93,7 +92,7 @@ export interface IntroAbout {
   summary?: string | null
 }
 
-/** What a press elsewhere opened the list on (`openModuleList`): every module, or the Updates filter at one. */
+/** What a press elsewhere opened the list on (`openModuleList`): the list, at one module when it names one. */
 export const ModuleListAsked = createContext<ModuleListAsk>({})
 
 /**
@@ -141,12 +140,10 @@ export function ModuleList({
   openAtFirst?: readonly string[] | 'all'
 }) {
   const [query, setQuery] = useState('')
-  /* One list of modules, as an editor's extensions view: every module, or only the ones with an update
-     to see (the Updates filter), each update drawn in its module's row by the one engine (`Updates.tsx`). */
+  /* One list of modules, as an editor's extensions view: every module, each update drawn in its module's
+     row by the one engine (`Updates.tsx`), with Check now and Update all at the top of the list. */
   const asked = useContext(ModuleListAsked)
   const updates = useUpdates()
-  const [filter, setFilter] = useState<'all' | 'updates'>(asked.filter ?? 'all')
-  useEffect(() => setFilter(asked.filter ?? 'all'), [asked])
   const official = useOfficial(onLookAgain)
   /* Where each official module runs from (Kehikko development): said on its row when it matters. */
   const development = useDevelopment()
@@ -167,6 +164,10 @@ export function ModuleList({
     })
 
   const { list, place } = useFollowedRow(onCanvas, onPlace)
+  /* A press elsewhere named a module ("Update <Module>"): its row is open when the list is. */
+  useEffect(() => {
+    if (asked.module) setOpened((was) => (was === 'all' ? was : new Set(was).add(asked.module!)))
+  }, [asked])
 
   if (!registry) return <p className="text-muted-foreground p-4 text-sm">Reading the modules…</p>
 
@@ -228,9 +229,7 @@ export function ModuleList({
     <div ref={list} className="flex max-h-[70vh] min-w-0 flex-col" data-module-list="">
       <div className="space-y-2 border-b p-3">
         <h2 className="text-sm font-medium">Kehikko modules</h2>
-        {updates ? <FilterChips filter={filter} onFilter={setFilter} updates={updates.attention.filter((one) => one.id !== 'host').length} /> : null}
-{filter === 'all' ? (
-                <Input
+        <Input
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -245,11 +244,10 @@ export function ModuleList({
             first.focus()
           }}
         />
-        ) : null}
       </div>
       <div className="min-h-0 flex-1 overflow-auto" onKeyDown={onKeys}>
         {/* Where the official list would begin: said once, in a sentence, so a short list is not a mystery. */}
-        {stale && filter === 'all' ? <p className="text-muted-foreground border-b px-3 py-2 text-[11px] leading-relaxed">{stale}</p> : null}
+        {stale ? <p className="text-muted-foreground border-b px-3 py-2 text-[11px] leading-relaxed">{stale}</p> : null}
         {/* What the last Uninstall removed, the space it freed, and what it left and why: said until read. */}
         {official.uninstalled ? (
           <div role="status" className="bg-muted/30 border-b px-3 py-2 text-[11px] leading-relaxed" data-uninstalled="">
@@ -259,11 +257,8 @@ export function ModuleList({
             </button>
           </div>
         ) : null}
-        {filter === 'updates' && updates ? (
-          <div className="p-3">
-            <ModuleUpdates engine={updates} />
-          </div>
-        ) : sections.length ? (
+        {updates ? <ModuleUpdatesBar engine={updates} /> : null}
+        {sections.length ? (
           sections.map((section) => (
             <section key={section.heading} aria-label={section.heading}>
               <h3 className="bg-muted/40 text-muted-foreground px-3 py-1 text-[11px] font-medium tracking-wide uppercase">
@@ -283,8 +278,8 @@ export function ModuleList({
                       onIntro={onIntro ? () => onIntro(row.id, { name: row.name, icon: row.entry.icon ?? null, summary: row.summary }) : undefined}
                     />
                   ) : (
+                    <Fragment key={row.id}>
                     <ModuleRow
-                      key={row.id}
                       row={row}
                       open={isOpen(row.id)}
                       onToggle={() => toggle(row.id)}
@@ -294,21 +289,23 @@ export function ModuleList({
                       onUninstall={(projects) => official.uninstall(row.id, projects)}
                       refused={official.refused.get(row.id) ?? null}
                       onIntro={onIntro ? () => onIntro(row.id, { name: row.name, summary: row.summary }) : undefined}
-                      update={updates ? <InlineUpdate engine={updates} id={row.id} onSee={() => {
-                        updates.setAsked(row.id)
-                        setFilter('updates')
-                      }} /> : null}
+                      update={updates ? <InlineUpdate engine={updates} id={row.id} /> : null}
                       runs={
-                        development.state ? (
-                          <RunsFrom
-                            one={development.state.modules.find((one) => one.id === row.id)}
-                            on={development.state.on}
-                            home={development.state.home}
-                            change={development.change}
-                          />
-                        ) : null
+                        <>
+                          {updates ? <ModuleVersionLine engine={updates} id={row.id} /> : null}
+                          {development.state ? (
+                            <RunsFrom
+                              one={development.state.modules.find((one) => one.id === row.id)}
+                              on={development.state.on}
+                              home={development.state.home}
+                              change={development.change}
+                            />
+                          ) : null}
+                        </>
                       }
                     />
+                    {updates ? <UpdateUnderRow engine={updates} id={row.id} /> : null}
+                    </Fragment>
                   ),
                 )}
               </ul>
@@ -317,8 +314,7 @@ export function ModuleList({
         ) : (
           <p className="text-muted-foreground p-4 text-sm">No module matches &ldquo;{query.trim()}&rdquo;.</p>
         )}
-        {/* The Updates filter is the updates alone; what is installed, from where, is under All. */}
-        {official.mine && filter === 'all' ? (
+        {official.mine ? (
           <MyModules
             mine={official.mine}
             onAdded={official.again}
@@ -326,12 +322,10 @@ export function ModuleList({
             refused={official.refused}
           />
         ) : null}
-        {filter === 'all' ? (
-          <div className="space-y-2 border-t p-3">
-            <p className="text-muted-foreground font-mono text-[11px] break-all">{sweep.dir}</p>
-            <Rejected rejected={sweep.rejected} />
-          </div>
-        ) : null}
+        <div className="space-y-2 border-t p-3">
+          <p className="text-muted-foreground font-mono text-[11px] break-all">{sweep.dir}</p>
+          <Rejected rejected={sweep.rejected} />
+        </div>
       </div>
     </div>
   )
@@ -656,7 +650,7 @@ function ModuleRow({
   row: Registered
   /** Where it runs from (Kehikko development), when that is said. */
   runs?: ReactNode
-  /** Its update, when it has one: Update, Updating…, or See update (`InlineUpdate`). */
+  /** Its update, when it has one: Update or Updating… (`InlineUpdate`), the version change and the whole update row under it. */
   update?: ReactNode
   open: boolean
   onToggle(): void
@@ -1411,47 +1405,37 @@ function Rejected({ rejected }: { rejected: { file: string; why: string }[] }) {
   )
 }
 
-/** The two views of the one list: every module, and the ones with an update to see (with how many). */
-function FilterChips({ filter, onFilter, updates }: { filter: 'all' | 'updates'; onFilter(to: 'all' | 'updates'): void; updates: number }) {
-  const chip = (to: 'all' | 'updates', label: string) => (
-    <button
-      type="button"
-      aria-pressed={filter === to}
-      data-module-filter={to}
-      onClick={() => onFilter(to)}
-      className={cn('rounded-full border px-2 py-0.5 text-[11px]', filter === to ? 'bg-foreground text-background border-foreground' : 'text-muted-foreground hover:text-foreground')}
-    >
-      {label}
-    </button>
-  )
+/**
+ * A module's update on its row: Update when it is only that (one press, the same as on the full update
+ * row), Updating… while it runs. What more there is to read or decide — a failure, a kept module, a pin,
+ * a release that needs a newer Kehikot — is the whole update row under it (`UpdateUnderRow`).
+ */
+function InlineUpdate({ engine, id }: { engine: UpdatesEngine; id: string }) {
+  if (!engine.attention.some((it) => it.id === id)) return null
+  if (engine.updating && engine.mine(id)) return <span className="text-muted-foreground text-[11px]" data-inline-update="running">Updating…</span>
+  if (updateKindOf(engine, id) !== 'plain') return null
   return (
-    <div className="flex items-center gap-1.5" role="group" aria-label="which modules">
-      {chip('all', 'All')}
-      {chip('updates', updates ? `Updates (${updates})` : 'Updates')}
-    </div>
+    <Button size="sm" className="h-5 px-1.5 text-[11px]" data-inline-update="ready" data-updates-id={id} disabled={engine.updating !== null} onClick={() => void engine.updateAll([id])}>
+      Update
+    </Button>
   )
 }
 
-/**
- * A module's update on its row in "All": Update when it is only that (one press, as in the Updates
- * filter), Updating… while it runs, and See update when there is more to read or decide — a failure,
- * a kept module, a pin — which opens the Updates filter at it, where every button is.
- */
-function InlineUpdate({ engine, id, onSee }: { engine: UpdatesEngine; id: string; onSee(): void }) {
-  const one = engine.attention.find((it) => it.id === id)
-  if (!one) return null
-  if (engine.updating && engine.mine(id)) return <span className="text-muted-foreground text-[11px]" data-inline-update="running">Updating…</span>
-  const plain = engine.ready.some((it) => it.id === id) && !engine.outcomes[id]
-  if (plain) {
+/** Under a module's row: the version change of a plain update, or the whole update row when there is more to say. */
+function UpdateUnderRow({ engine, id }: { engine: UpdatesEngine; id: string }) {
+  const kind = updateKindOf(engine, id)
+  if (!kind) return null
+  if (kind === 'detail') {
     return (
-      <Button size="sm" className="h-5 px-1.5 text-[11px]" data-inline-update="ready" disabled={engine.updating !== null} onClick={() => void engine.updateAll([id])}>
-        Update
-      </Button>
+      <li className="px-3 pb-2 !border-t-0" data-inline-update-detail="">
+        <ModuleUpdateDetail engine={engine} id={id} />
+      </li>
     )
   }
-  return (
-    <button type="button" className="text-[11px] text-amber-700 underline-offset-2 hover:underline dark:text-amber-400" data-inline-update="see" onClick={onSee}>
-      See update
-    </button>
-  )
+  const said = changeSaid(engine, id)
+  return said ? (
+    <li className="text-muted-foreground px-3 pb-1.5 text-[11px] !border-t-0" data-inline-update-change="">
+      {said}
+    </li>
+  ) : null
 }

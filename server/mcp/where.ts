@@ -4,6 +4,7 @@ import { isAbsolute } from 'node:path'
 import { LIMITS } from 'kehikot-module-protocol'
 
 import { ensureCanvases, listCanvases, type Canvas } from '../projects/canvases.ts'
+import { SpaceKehikot } from '../projects/spaceKehikot.ts'
 import { lookingAt, type Looking } from '../messages/doorPlaces.ts'
 import { addProject, listProjects, projectAt, type Project } from '../projects/projects.ts'
 import { kehikkoIn } from './bounds.ts'
@@ -121,6 +122,10 @@ export function decide(
     const watched = door.watched?.() ?? (open.ok ? [open.id] : [])
     const shown = theirs.find((c) => open.ok && c.id === open.id) ?? theirs.find((c) => watched.includes(c.id))
     if (shown) return { ok: true, canvas: shown, how: `${addedSaid}the kehikko a page of this host shows in ${project.name}` }
+    /* One space has one kehikko: the root space's (the project's), else its first. */
+    const root = new SpaceKehikot(door.db).of(project.id, [])
+    const rooted = root ? theirs.find((c) => c.id === root.id) : undefined
+    if (rooted) return { ok: true, canvas: rooted, how: `${addedSaid}the kehikko of ${project.name}’s root space — no page has it open` }
     const first = theirs[0]
     if (!first) return { ok: false, why: `${project.name} has no kehikko and none could be made. Nothing was read or changed.` }
     return { ok: true, canvas: first, how: `${addedSaid}${project.name}’s first kehikko${madeSaid} — no page has it open` }

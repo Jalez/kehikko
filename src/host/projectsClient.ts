@@ -107,7 +107,7 @@ export async function fetchFolders(path: string | null, signal?: AbortSignal): P
 export async function editSpaces(
   project: number,
   edit: object,
-): Promise<{ outcome: string; why: string; path: string[] | null }> {
+): Promise<{ outcome: string; why: string; path: string[] | null; kehikko?: { id: number; key: string; name: string } | null }> {
   const response = await fetch('/host/spaces', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -115,7 +115,13 @@ export async function editSpaces(
   })
   if (!response.ok) throw new Error(await reason(response))
   return z
-    .object({ outcome: z.string(), why: z.string().default(''), path: z.array(z.string()).nullable().default(null) })
+    .object({
+      outcome: z.string(),
+      why: z.string().default(''),
+      path: z.array(z.string()).nullable().default(null),
+      /* A new space's own kehikko (`server/projects/newSpaceKehikko.ts`). */
+      kehikko: z.object({ id: z.number(), key: z.string(), name: z.string() }).nullable().optional().catch(null),
+    })
     .parse(await response.json())
 }
 
