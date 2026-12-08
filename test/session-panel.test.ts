@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 
-import { landingFor } from '../src/app/Adopting.tsx'
 import {
   LAST_MOST,
   NO_PANEL,
@@ -197,22 +196,6 @@ describe('a module older than the contract', () => {
       { module: 'kehikot.none', name: 'None', view: '/app?session={session}', current: false },
       { module: 'kehikot.old', name: 'Old', view: '/app?session={session}', current: false },
     ])
-  })
-})
-
-describe('what one framed view lands on', () => {
-  test('the newest question of that module’s session, and only its conversation’s open entries captured', () => {
-    const mine = ask({ session: 'c-1', entered: 5 })
-    const newer = ask({ session: 'c-1', entered: 9 })
-    const sibling = entry({ session: 'c-1', entered: 7 })
-    const other = ask({ session: 'c-2' })
-    const elsewhere = ask({ module: 'kehikot.b', session: 'c-1' })
-    const cleared: unknown[] = []
-    const land = landingFor([mine, newer, sibling, other, elsewhere], 'kehikot.a', 'c-1', (keys) => void cleared.push(keys))!
-    expect(land.item).toBe(newer.id)
-    expect(land.keys.map((one) => one.id).sort()).toEqual([mine.id, newer.id, sibling.id].sort())
-    expect(land.keys.every((one) => one.module === 'kehikot.a')).toBe(true)
-    expect(landingFor([sibling, other], 'kehikot.a', 'c-1', () => undefined)).toBeNull()
   })
 })
 

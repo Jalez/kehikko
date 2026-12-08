@@ -1,8 +1,9 @@
 import { confidentMatch, sameConversationPlace, type ConversationCandidate, type ConversationPlace } from 'kehikot-module-protocol'
 
 /**
- * Adopting a tracker item no epic names (protocol 2.88.0): the rules, pure, shared by the server
- * (`server/agents/adoption.ts`, which reads and writes) and the page (the dialog's words).
+ * Adopting a tracker item no space names (protocol 2.88.0): the rules, pure, for the server
+ * (`server/agents/adoption.ts`, which reads and writes). Adopting itself is the `/kehikko-adopt` skill's,
+ * in any agent conversation.
  *
  * ## Suggested, never adopted
  *
@@ -13,11 +14,18 @@ import { confidentMatch, sameConversationPlace, type ConversationCandidate, type
  *
  * ## Brought along by itself, only when sure
  *
- * After the person adopts, every conversation that confidently worked on the item (`confidentMatch`:
+ * After an item is adopted, every conversation that confidently worked on the item (`confidentMatch`:
  * created it, pushed its branch, worked on that branch) and is filed under NO place is brought to the
  * epic by the agent module that runs it (`toBring`). A weak match is never brought; one filed under
  * another place is never moved and is said instead.
  */
+
+/**
+ * What the Inbox says under its items no space holds, and what `inbox.adoptWith` answers: adopting is the
+ * skill's, typed in any agent conversation. The skill's name is the one every agent module offers it by.
+ */
+export const ADOPT_SKILL = 'kehikko-adopt'
+export const ADOPT_BY_SKILL = `To adopt these, type /${ADOPT_SKILL} in any agent conversation: it goes through them and asks you where it is unsure.`
 
 /** What is known of the item being adopted. */
 export interface AdoptingItem {
@@ -132,148 +140,11 @@ export function placeSaid(place: ConversationPlace | null, epicTitle: (slug: str
   return place.parts.length ? `${epic} › ${place.parts.join(', ')}` : epic
 }
 
-/**
- * The prompt an agent is started with to place a tracker item (`startAgentSession` in
- * `server/agents/agentSession.ts`): what the person would type in a new session. Short on purpose — the
- * item, what adopting means, and the Kehikot tools the agent finds the rest with: the spaces
- * (`my_place`, `read_canvas`), the item (`read_inbox`, `read_tracker`), the conversations that worked
- * on it (its own session history), and the one tool that proposes (`propose_adoption`). Every tool
- * takes `project`, so the agent can act on this project from any conversation.
- */
-export function adoptPrompt(input: { project: string; kehikko: string | null; item: { ref: string; title: string; url: string; repo: string; host: string } }): string {
-  const item = input.item
-  const where = item.host && item.repo ? ` in ${item.host}/${item.repo}` : ''
-  return [
-    `Please adopt ${item.ref}${where} into a space of the Kehikot project at ${input.project}.`,
-    `It is “${item.title}”${item.url ? `: ${item.url}` : ''}.`,
-    '',
-    'Adopting means choosing the space (at any depth) this item belongs to, and the earlier conversations that worked on it, so they are filed together. No space names it yet.',
-    '',
-    `Use Kehikot’s tools, passing project: "${input.project}"${input.kehikko ? ` (this kehikko is "${input.kehikko}")` : ''}:`,
-    '- my_place and read_canvas for the project’s spaces;',
-    `- read_inbox and read_tracker (refs: ["${item.ref}"]) for the item and its activity;`,
-    '- your own session history for conversations that worked on it (its ref, URL or branch);',
-    `- then propose_adoption with ref "${item.ref}", the space (epic and parts), the conversations’ session ids and a one-sentence why.`,
-    '',
-    'propose_adoption only proposes: the person confirms in Kehikot with one press. Do not edit Kehikot’s files yourself.',
-  ].join('\n')
-}
-
-/** What the adoption dialog offers, from what the host read and whether an agent is working on it. */
-export interface DialogPlan {
-  /** `agent`: the person's agent is shown working and proposes; `picker`: the person chooses. */
-  mode: 'agent' | 'picker'
-  /** The one press, when there is something to confirm: the agent's proposal, else nothing (agent) or the suggestion (picker). */
-  confirm: { epic: string; parts: string[]; label: string; conversations: string[] } | null
-}
-
-/**
- * The dialog's plan. With an agent picked, or a proposal made, the proposal is the one press — never
- * before there is one; without either, the picker, with the host's suggestion chosen. A proposal naming an epic the
- * project does not have is not offered.
- */
-export function dialogPlan(read: {
-  epics: readonly { epic: string; title: string; parts: readonly { id: string; name: string }[] }[]
-  suggested: { epic: string; parts: readonly string[] } | null
-  agent: { module: string; name: string } | null
-  proposal: { epic: string; parts: readonly string[]; conversations: readonly string[] } | null
-  conversations: readonly { session: string; title: string; program: string }[]
-}): DialogPlan {
-  const words = (epic: string, parts: readonly string[], sessions: readonly string[]) => {
-    const target = read.epics.find((one) => one.epic === epic)
-    if (!target) return null
-    const names = parts.map((part) => target.parts.find((one) => one.id === part)?.name ?? part)
-    const brought = sessions.flatMap((session) => read.conversations.filter((one) => one.session === session))
-    const where = names.length ? `${target.title} › ${names.join(', ')}` : target.title
-    if (!brought.length) return `Adopt into ${where}`
-    const one = brought[0]!
-    return `Adopt into ${where} · bring ${one.title || 'its conversation'} (${one.program})${brought.length > 1 ? ` and ${brought.length - 1} more` : ''}`
-  }
-  if (read.agent || read.proposal) {
-    const p = read.proposal
-    const label = p ? words(p.epic, p.parts, p.conversations) : null
-    return { mode: 'agent', confirm: p && label ? { epic: p.epic, parts: [...p.parts], label, conversations: [...p.conversations] } : null }
-  }
-  const s = read.suggested
-  const label = s ? words(s.epic, s.parts, []) : null
-  return { mode: 'picker', confirm: s && label ? { epic: s.epic, parts: [...s.parts], label, conversations: [] } : null }
-}
-
-/**
- * Which conversations the dialog lists, and which it folds. Only confident matches (`created`,
- * `pushed`, `branch`) and the ones an agent's proposal names are listed, at most `most`; every other
- * one — a conversation that only mentioned the item or worked in the same repository — is folded under
- * one line the person can open. A busy repository otherwise filled the dialog with twenty of them.
- */
-export function conversationRows<T extends { session: string; match: string }>(
-  conversations: readonly T[],
-  proposed: readonly string[] = [],
-  most = 3,
-): { shown: T[]; folded: T[]; foldedSaid: string | null } {
-  const strong = conversations.filter((one) => CONFIDENT.has(one.match) || proposed.includes(one.session))
-  const shown = strong.slice(0, most)
-  const folded = conversations.filter((one) => !shown.includes(one))
-  const n = folded.length
-  return { shown, folded, foldedSaid: n === 0 ? null : n === 1 ? 'One other conversation worked in this repository' : `${n} other conversations worked in this repository` }
-}
-
-const CONFIDENT = new Set(['created', 'pushed', 'branch'])
-
-/* ---- the agent's conversation, as the dialog follows it ---- */
-
-/**
- * The agent's conversation about one item, from the person's press until they adopt it: the host keeps
- * it (`server/agents/adoptTasks.ts`), so the dialog shows the same one however often it is opened.
- *
- * - `starting`: the module is being brought up, was asked, or accepted the task and has not said yet
- *   what became of it (protocol 2.99.0).
- * - `started`: its conversation runs. `view` is the module's own page for it (`agent.tasks`, `/app?…`).
- * - `failed`: `why`, in words for the person.
- *
- * `where`: the kehikko it is kept on, by name, so the person can find it without the dialog.
- */
-export interface AdoptTask {
-  module: string
-  name: string
-  phase: 'starting' | 'started' | 'failed'
-  view: string | null
-  why: string
-  where: string | null
-  /** The conversation's own id, once it runs (protocol 2.121.0): what its framed view lands on when it waits for the person. */
-  session?: string
-}
-
-/** What the page reads of an item's adoption beyond what a module is told (`inboxAdoptionResult`, which strips these). */
-export interface AdoptionExtras {
-  task?: AdoptTask | null
-  /** The live adoption run that holds the item (`src/shared/adoptRuns.ts`), by id; null when none does. */
-  run?: number | null
-  /** The kehikko whose agent would do it: the one the person is on, or in another project its own. */
-  at?: { id: number; key: string; name: string } | null
-  /** False when the agents offered are on no container of that kehikko: none of them can be its primary. */
-  placed?: boolean
-}
-
-/** The agent's line in the dialog. */
-export function taskSaid(task: Pick<AdoptTask, 'name' | 'phase' | 'why' | 'where'>): string {
-  if (task.phase === 'failed') return task.why
-  if (task.phase === 'starting') return `Starting ${task.name}…`
-  return `${task.name} started in a new conversation${task.where ? `, kept on ${task.where}` : ''}. It proposes a space here, and nothing is adopted until you confirm it.`
-}
-
-/** The item's own line while an agent has it, for the Inbox (`inbox.read`'s `after`); null when there is nothing to say. */
-export function taskAfter(task: AdoptTask | null, proposed: string | null): string | null {
-  if (proposed) return `${task?.name ?? 'An agent'} proposes ${proposed}. Press Adopt to confirm it or choose another.`
-  if (!task) return null
-  if (task.phase === 'failed') return task.why || null
-  return task.phase === 'starting' ? `Starting ${task.name} on it.` : `${task.name} is working out which space it belongs in.`
-}
-
 /* ---- which agent does the task ---- */
 
 /**
- * Which agent starts the conversation for an adoption (protocol 2.88.0, `agent.tasks`), on the
- * kehikko the person is on: its PRIMARY agent (Kehikko settings; the only agent module there is
+ * Which agent starts a conversation the host is asked to start (`agent.tasks`; a module's service
+ * call, `server/agents/serviceCalls.ts`), on the kehikko the person is on: its PRIMARY agent (Kehikko settings; the only agent module there is
  * implicitly primary), when it provides `agent.tasks`. Otherwise the one agent module there that
  * does, when only one does. With two or more and none primary, the person is asked (`choose`, with the
  * cubes of the primary dialog), and their choice becomes the kehikko's primary agent. None: the picker
@@ -296,46 +167,12 @@ export function taskAgentFor(onKehikko: readonly string[], providers: readonly s
   return { agent: null, choose: [] }
 }
 
-/** What the person is told above the cubes when an adoption has to ask which agent. */
+/** What the person is told above the cubes when a start has to ask which agent (`AgentPick.tsx`). */
 export const TASK_AGENT_SAID = {
-  title: 'Which agent should find its space?',
   lede: 'More than one agent on this kehikko can, and none of them is its primary agent.',
   becomes:
     'Making it the primary agent means you are not asked again here, and that it also gets the kehikko’s shared news, such as tracker news about the space. You can change it in Kehikko settings.',
   primary: 'Make it this kehikko’s primary agent',
   /** None of them is on the kehikko: it has no primary to choose. */
   elsewhere: 'No agent is on this kehikko. These are installed, and can still do it.',
-  confirm: 'Start',
 } as const
-
-/** The dialog's own presses. */
-export const ADOPT_SAID = {
-  self: 'Choose a space myself',
-  show: 'Show its container',
-  again: 'Try again',
-  /** Stops the adoption: nothing of it is adopted, and its conversation is told to stop. Close only closes. */
-  cancel: 'Cancel adoption',
-  all: 'Adopt all as proposed',
-  out: 'Take out',
-} as const
-
-/**
- * Where "Adopt with…" (`inbox.adoptWith`) leads, from what the adoption read says — never a dead end:
- * the dialog with the agent (or the choice of agent in it), the update an agent module there needs
- * before it can help, or the module list to add an agent module. `none` only where nothing is known:
- * no kehikko, or an older host's answer.
- */
-export type AdoptWithStep = { kind: 'dialog' } | { kind: 'update'; module: string } | { kind: 'add' } | { kind: 'none' }
-
-export function adoptWithStep(read: {
-  outcome: string
-  agent: { module: string } | null
-  taskAgents?: readonly { module: string }[]
-  agentsToUpdate?: readonly { module: string }[]
-}): AdoptWithStep {
-  if (read.outcome !== 'ok') return { kind: 'none' }
-  if (read.agent || (read.taskAgents?.length ?? 0) > 1) return { kind: 'dialog' }
-  if (read.agentsToUpdate?.length) return { kind: 'update', module: read.agentsToUpdate[0]!.module }
-  if (read.taskAgents) return { kind: 'add' }
-  return { kind: 'none' }
-}

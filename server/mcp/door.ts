@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import type { FooterItem, HeaderItem, SharedAddress, SharedLocation, StepsStatusResult } from 'kehikot-module-protocol'
+import type { FooterItem, HeaderItem, InboxAdoptResult, SharedAddress, SharedLocation, StepsStatusResult } from 'kehikot-module-protocol'
 
 import type { Checkouts } from '../../src/shared/checkouts.ts'
 import type { ConnectionModule } from '../../src/shared/connections.ts'
@@ -15,6 +15,7 @@ import type { AgentReloads } from '../modules/agentReloads.ts'
 import type { Came } from '../page/headers.ts'
 import type { Inbox } from '../inbox/inbox.ts'
 import type { ClearingDesk } from '../inbox/clearing.ts'
+import type { Unadopted } from '../agents/adoption.ts'
 import type { WhichKehikko } from '../page/open.ts'
 import type { Pinned, VersionListing } from '../modules/pins.ts'
 import type { Project } from '../projects/projects.ts'
@@ -248,18 +249,25 @@ export interface Door {
    */
   clearing?: Pick<ClearingDesk, 'close' | 'propose'>
   /**
-   * An agent's proposal for adopting a tracker item no epic names (`propose_adoption`, protocol 2.88.0):
-   * it fills the person's dialog and adopts nothing (`adoption.ts`). Absent: the tool says so.
-   * `from`: the calling conversation as the host resolved it from its place token (`Placed.here`: the module
-   * that keeps its record, and its conversation id) — never a name the caller sends. Null when it cannot tell.
+   * Adopting the tracker items no space names (`read_unadopted`, `adopt_item`; the `/kehikko-adopt` skill):
+   * the list, and each one placed in a space or not tracked, through the same writers as the person's own
+   * acts (`adoption.ts`), so the item's line in the Inbox says it and its Undo takes it back. Absent: the
+   * tools say so.
    */
   adoption?: {
-    propose(
+    unadopted(project: number): Unadopted[]
+    /** The item a ref names in a project's notices, or null. */
+    idOf(project: number, ref: string): string | null
+    adopt(
       project: number,
-      ref: string,
-      proposal: { epic: string; parts: string[]; conversations: string[]; why: string },
-      from: { module: string; conversation: string } | null,
-    ): { ok: true; said: string } | { ok: false; why: string }
+      id: string,
+      epic: string,
+      parts: readonly string[],
+      kehikko: string | null,
+      also: readonly string[],
+      space: readonly string[] | null,
+    ): Promise<InboxAdoptResult>
+    untrack(project: number, id: string): { outcome: 'done' | 'declined'; changed: number; why: string }
   }
   /**
    * Messages between agent sessions (protocol 2.41.0): only how many a project
