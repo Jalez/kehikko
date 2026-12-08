@@ -12,6 +12,7 @@ import {
   type ServerAskRefusal,
   type RestartReleaseParams, type RestartReleaseResult, type TasksReportParams,
   type ServicesCallResult,
+  type SpacesLinkResult,
   type TasksReportResult,
   type ServerAskResult,
 } from 'kehikot-module-protocol'
@@ -103,6 +104,12 @@ export interface ServerAskDeps {
    */
   calls?(module: string, params: unknown, asked: { named: boolean; project: string | null }): Promise<ServicesCallResult>
   /**
+   * `spaces.link` (protocol 2.132.0): an agent's edit of the links between spaces, for the conversation the call's token
+   * names (`SpaceMap.fromServer`): the project is that conversation's. `named`: the question names a project, which is
+   * then the conversation's or it is declined. Absent: refused.
+   */
+  spaceLink?(params: unknown, asked: { named: boolean; project: string | null }): Promise<SpacesLinkResult>
+  /**
    * Read this module's manifest again now, when a question would be refused for a capability the last
    * sweep's reading does not hold: a module that has just started (or was just updated) asks at once,
    * before the next sweep has read what it declares. True when the reading changed. At most once every
@@ -159,6 +166,11 @@ async function ofTheHost(deps: ServerAskDeps, module: string, method: string, pa
   if (method === 'services.call') {
     if (!deps.calls) return reply({ ok: false, reason: 'failed', error: 'This host relays no calls.' })
     return reply({ ok: true, data: await deps.calls(module, params, { named: project !== undefined, project: project === undefined ? null : deps.projectAt(project) }) })
+  }
+  /* Protocol 2.132.0: an agent's edit of the links, for the conversation a token names: the project is that conversation's. */
+  if (method === 'spaces.link') {
+    if (!deps.spaceLink) return reply({ ok: false, reason: 'failed', error: 'This host edits no links for a module’s server.' })
+    return reply({ ok: true, data: await deps.spaceLink(params, { named: project !== undefined, project: project === undefined ? null : deps.projectAt(project) }) })
   }
   /* Protocol 2.110.0: a restart this host asked a work queue to hold. Names no project. */
   if (method === 'restart.release') {

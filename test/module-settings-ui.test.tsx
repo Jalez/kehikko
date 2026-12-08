@@ -249,58 +249,28 @@ describe('the modal and a module’s page in Settings', () => {
     expect(dialog.querySelectorAll('[data-setting]').length).toBe(5)
   })
 
-  const MODULES = [
-    { id: 'kehikot.factory', name: 'Factory', icon: 'lucide:factory', settings: true },
-    { id: 'kehikot.notes', name: 'Notes' },
-  ]
-  const body = (section: string, api: import('../src/canvas/ModuleSettings.tsx').SettingsApi) => (
-    <Settings.SettingsBody answer={null} busy={false} section={section as never} onSection={() => {}} onChange={() => {}} modules={MODULES} modulesApi={api} project={{ id: 7, name: 'thesis', git: true, home: false, missing: false }} />
-  )
-
-  test('a module’s settings are its own page under Modules, said to be its own, and nowhere in the app’s pages', async () => {
-    const { api } = fakeApi()
-    await render(body('modules', api))
-    /* Every app page is drawn (forceMount); none of them holds a module's form. */
-    expect(document.querySelector('[data-setting]')).toBeNull()
-    expect(document.querySelector('[data-module-settings]')).toBeNull()
-    const modules = document.querySelector('[data-settings-scope="module"]')!
-    expect(modules.querySelector('h3')!.textContent).toBe('Modules')
-    /* Only a module that declared settings has a page. */
-    expect([...modules.querySelectorAll('[role="tab"]')].map((one) => one.textContent?.trim())).toEqual(['Factory'])
-    expect(document.querySelector('[data-modules-own]')!.textContent).toContain('1 module has settings')
-    act(() => unmount?.())
-    await render(body('module:kehikot.factory', api))
+  test('the module’s window is the one settings window: titled with whose settings, one page and no nav, saved as made', async () => {
+    const { api, sent } = fakeApi()
+    await render(<UI.ModuleSettingsDialog open onOpenChange={() => {}} module="kehikot.factory" name="Factory" project={{ id: 7, name: 'thesis' }} api={api} />)
     await act(async () => {})
-    expect(document.querySelector('[data-scope-lead]')!.getAttribute('data-scope-lead')).toBe('module')
-    expect(document.querySelector('[data-scope-lead]')!.textContent).toContain('These are Factory’s own settings.')
-    const page = document.querySelector('[data-settings-module="kehikot.factory"]')!
-    expect(page.querySelector('[data-module-icon]')).not.toBeNull()
-    expect(page.querySelectorAll('[data-setting]').length).toBe(5)
+    const dialog = document.querySelector('[data-module-settings-dialog="kehikot.factory"]')!
+    expect(dialog.getAttribute('data-settings')).toBe('module')
+    expect(dialog.querySelector('[data-modal-header] h2')!.textContent).toMatch(/Factory settings$/)
+    expect(dialog.querySelector('[data-settings-nav]')).toBeNull()
+    expect(dialog.querySelector('[data-settings-pages="module"]')).not.toBeNull()
+    await act(async () => field('judgeMerges')!.querySelector<HTMLElement>('[role="switch"]')!.click())
+    await act(async () => {})
+    expect(note('judgeMerges')).toBe('Saved')
+    expect(sent).toEqual([{ module: 'kehikot.factory', project: 7, key: 'judgeMerges', value: true }])
+    /* No Save button anywhere: each change applies as it is made. */
+    expect([...dialog.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Save')).toBe(false)
   })
 
-  test('the container’s window and the Settings page show the same fields and save the same way', async () => {
-    const one = fakeApi()
-    await render(<UI.ModuleSettingsDialog open onOpenChange={() => {}} module="kehikot.factory" name="Factory" project={{ id: 7, name: 'thesis' }} api={one.api} />)
-    await act(async () => {})
-    const fromContainer = [...document.querySelectorAll('[data-setting]')].map((el) => [el.getAttribute('data-setting'), el.getAttribute('data-control')])
-    await act(async () => field('judgeMerges')!.querySelector<HTMLElement>('[role="switch"]')!.click())
-    await act(async () => {})
-    expect(note('judgeMerges')).toBe('Saved')
-    act(() => unmount?.())
-    document.body.innerHTML = ''
-
-    const two = fakeApi()
-    await render(body('module:kehikot.factory', two.api))
-    await act(async () => {})
-    const fromSettings = [...document.querySelectorAll('[data-setting]')].map((el) => [el.getAttribute('data-setting'), el.getAttribute('data-control')])
-    expect(fromSettings).toEqual(fromContainer)
-    await act(async () => field('judgeMerges')!.querySelector<HTMLElement>('[role="switch"]')!.click())
-    await act(async () => {})
-    expect(note('judgeMerges')).toBe('Saved')
-    expect(two.sent).toEqual(one.sent)
-    expect(two.sent).toEqual([{ module: 'kehikot.factory', project: 7, key: 'judgeMerges', value: true }])
-    /* No Save button anywhere: each change applies as it is made. */
-    expect([...document.querySelectorAll('[data-settings-module] button')].some((b) => b.textContent?.trim() === 'Save')).toBe(false)
+  test('no module’s settings are in the app’s window: it says where they are', async () => {
+    await render(<Settings.SettingsBody answer={null} busy={false} section="modules" onSection={() => {}} onChange={() => {}} modules={[{ id: 'kehikot.factory', name: 'Factory' }]} />)
+    expect(document.querySelector('[data-setting]')).toBeNull()
+    expect(document.querySelector('[data-section^="module:"]')).toBeNull()
+    expect(document.querySelector('[data-modules-own]')!.textContent).toContain('its own settings window')
   })
 })
 

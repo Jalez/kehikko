@@ -34,6 +34,7 @@ import { SETTINGS_ROUTES } from './settings/settingsRoutes.ts'
 import { SKILL_ROUTES } from './agents/skills.ts'
 import { SPACE_CHECKOUT_ROUTES } from './projects/spaceCheckout.ts'
 import { SPACE_ROUTES } from './projects/spaceRoutes.ts'
+import { SPACE_MAP_ROUTES } from './answers/spaceMapRoutes.ts'
 import { STEP_RECORD_ROUTES } from './agents/stepRecord.ts'
 import { STOP_MODULE_ROUTES } from './modules/stopModule.ts'
 import { TRACKER_ROUTES } from './trackers/trackerRoutes.ts'
@@ -80,6 +81,7 @@ export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   SOUND_ROUTES,
   SPACE_CHECKOUT_ROUTES,
   SPACE_ROUTES,
+  SPACE_MAP_ROUTES,
   STEP_RECORD_ROUTES,
   STOP_MODULE_ROUTES,
   TRACKER_ROUTES,

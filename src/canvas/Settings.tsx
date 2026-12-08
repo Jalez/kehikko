@@ -2,7 +2,6 @@ import {
   AlertTriangle,
   Bell,
   Blocks,
-  Check,
   CircleDot,
   ClipboardCopy,
   ExternalLink,
@@ -14,26 +13,22 @@ import {
   Palette,
   Plug,
   Search,
+  LayoutGrid,
   Sparkles,
-  type LucideIcon,
 } from 'lucide-react'
 import { ORCHESTRATOR_SETTINGS, PACKAGE_VERSION } from 'kehikot-module-protocol'
-import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
 
 import { Badge } from '@/components/ui/badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Card } from '@/components/ui/card.tsx'
-import { Dialog } from '@/components/ui/dialog.tsx'
-import { ModalBody, ModalContent, ModalHeader } from '@/components/ui/modal.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Label } from '@/components/ui/label.tsx'
-import { ScrollArea } from '@/components/ui/scroll-area.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx'
 import { cn } from '@/lib/utils'
-import { active, chordSaid, heldSays, moduleOfPage, modulePage, scopeHeading, scopeLead, scopeOfPage, SKILL_STATE_SAYS, skillsSaid, START_HOOK_WHERE, toolSays, toolsSaid, type SettingsAnswer, type SetupHolder, type SettingsPage, type SettingsScope, type SettingsSection, SETTINGS_TARGETS, type SkillState, type ToolState } from '@/shared/agentSettings.ts'
-import { isSettingsChord, onMac, onOpenSettings, openModuleSettings } from '@/host/openSettings.ts'
+import { active, chordSaid, heldSays, type HostScope, scopeLead, SECTION_SCOPE, settingsTitle, SKILL_STATE_SAYS, skillsSaid, START_HOOK_WHERE, toolSays, toolsSaid, type SettingsAnswer, type SetupHolder, type SettingsSection, SETTINGS_TARGETS, type SkillState, type ToolState } from '@/shared/agentSettings.ts'
+import { isSettingsChord, onMac, onOpenModuleSettings, onOpenSettings, openModuleSettings } from '@/host/openSettings.ts'
 import { AUTO_UPDATES } from '@/shared/autoUpdates.ts'
 import { DevelopmentSetting } from './Development.tsx'
 import { isGitReason } from '@/host/gitSaid.ts'
@@ -61,7 +56,7 @@ import { KehikkoMark } from './Mark.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { GITHUB_SHARE, GITHUB_SHARE_TARGET, SHARE_PERCENT, shareFromInput } from '@/shared/githubShare.ts'
 import { revealTarget, TARGET_ATTR } from '@/host/settingsTarget.ts'
-import { ModuleSettingsForm, type SettingsApi } from './ModuleSettings.tsx'
+import { SettingsPages, SettingsWindow, type IconLike, type WindowPage } from './SettingsWindow.tsx'
 import { KEHIKKO_SECTION_SAID, KehikkoPage, kehikkoSectionsOf, type KehikkoRef, type RenameResult } from './KehikkoSettings.tsx'
 import type { KehikkoSection } from '@/shared/kehikkoSettings.ts'
 import { onOpenKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
@@ -74,10 +69,12 @@ import { announceShow, fetchShowSetting, onShowChanged, openWhatsNew, postWhatsN
 export { fetchSettings, postSettings } from '@/host/settingsClient.ts'
 
 /**
- * Settings: every setting, grouped by where its effect applies (`SettingsScope` in
- * `shared/agentSettings.ts`): this computer, the project on screen, one kehikko, and
- * one module's own settings. A setting sits under the scope it is stored at, and
- * each page begins with one sentence of what it affects (`scopeLead`).
+ * The host's settings windows: the app's, a project's and one kehikko's, each drawn on the one
+ * settings window (`SettingsWindow.tsx`) and holding only its own scope's settings
+ * (`SettingsScope` in `shared/agentSettings.ts`). The person's words: settings live with what they
+ * are about. A setting sits in the window of the scope it is stored at; the window's title says
+ * whose settings these are and its one sentence what they affect (`scopeLead`). A module's own
+ * settings are the module's own window (`ModuleSettingsDialog`, from its container's menu).
  * (`shared/agentSettings.ts` has the shape and the words of the agent setup,
  * `server/agents/agentSync.ts` what is done with it.) Whether the person's agent uses every module's tools and skills
  * outside Kehikot is the agent module's own setting (protocol 2.91.0,
@@ -86,16 +83,15 @@ export { fetchSettings, postSettings } from '@/host/settingsClient.ts'
  *
  * Three pieces, here and beside it so the words stay together:
  *
- *  - `AgentSettingsHost`, mounted once by the page: opens the dialog when anything
- *    calls `openSettings()` — the gear in the strip, ⌘, (Ctrl+, off a Mac), the
- *    projects menu, a module's Tools or Skills window, the sync's line in the
- *    Inbox, and the desktop shell's own event — at a module's page for
- *    `openModuleSettings` (its row in the modules menu), and at a kehikko's pages
- *    for `openKehikkoSettings` (the gear on a row of the kehikko menu).
- *  - `SettingsDialog` and its body: the nav on the left, one tab list per scope
- *    under that scope's heading, and one page at a time on the right — a summary
- *    card, then each setting as a row with its switch. A change is sent as it is
- *    made and said "Saved"; there is no Save button for a switch.
+ *  - `AgentSettingsHost`, mounted once by the page: opens the window a link asks for —
+ *    the app's for the gear in the strip, ⌘, (Ctrl+, off a Mac), a module's Tools or
+ *    Skills window, the sync's line in the Inbox and the desktop shell's own event;
+ *    the project's for "project settings…" in the projects menu; and a kehikko's for
+ *    `openKehikkoSettings` (the gear on a row of the kehikko menu). `openSettings(section,
+ *    target)` opens the window of the section's scope.
+ *  - `SettingsDialog` and its body: one scope's pages, a nav when it has more than one,
+ *    and one page at a time — a summary card, then each setting as a row with its switch.
+ *    A change is sent as it is made and said "Saved"; there is no Save button for a switch.
  *  - `KeptBySettings` (`./KeptBySettings.tsx`): the line a module's Tools or Skills window shows.
  *
  * Every state is a word, never a colour alone; every switch has its label, the
@@ -124,7 +120,10 @@ export interface BaseBranchDoor {
 
 const BASE_BRANCH_DOOR: BaseBranchDoor = { load: fetchBaseBranch, save: setBaseBranch }
 
-/** Mounted once by the page: ⌘, and the dialog wherever it is asked for. */
+/** The page each window opens at until a link or the person picks another. */
+const FIRST_PAGE: Record<HostScope, SettingsSection> = { app: 'tools', project: 'project', kehikko: 'kehikko-general' }
+
+/** Mounted once by the page: ⌘, and the window wherever one is asked for. */
 export function AgentSettingsHost({
   load = fetchSettings,
   save = postSettings,
@@ -141,52 +140,53 @@ export function AgentSettingsHost({
   save?: typeof postSettings
   project?: SettingsProject | null
   modules?: readonly ModuleRef[]
-  /** The open project's tracker reading, for Settings › Trackers; null with no project open. */
+  /** The open project's tracker reading, for its Trackers page; null with no project open. */
   trackers?: TrackersDoor | null
   /** Every kehikko the page knows, for a link that names one (the gear on a kehikko menu row). */
   kehikot?: readonly KehikkoRef[]
-  /** The kehikko on screen: the Kehikko pages are its own unless a link named another. */
+  /** The kehikko on screen: a kehikko's window is its own unless a link named another. */
   kehikko?: KehikkoRef | null
   onRename?(id: number, name: string): Promise<RenameResult>
 } = {}) {
   const [open, setOpen] = useState(false)
-  const [page, setPage] = useState<SettingsPage>('tools')
+  /* Which window is open: the app's, the project's or a kehikko's. */
+  const [scope, setScope] = useState<HostScope>('app')
+  /* The page each window shows, kept while the page is open. */
+  const [pages, setPages] = useState<Record<HostScope, SettingsSection>>(FIRST_PAGE)
   /* Which kehikko a link named; null is the one on screen. */
   const [named, setNamed] = useState<number | null>(null)
   /* The control a link named, until it has been shown. */
   const [target, setTarget] = useState<string | null>(null)
 
   useEffect(() => {
+    const show = (at: SettingsSection | null, fallback: HostScope, kehikkoId: number | null, to: string | null) => {
+      const into = at ? SECTION_SCOPE[at] : fallback
+      setScope(into)
+      if (at) setPages((was) => ({ ...was, [into]: at }))
+      setNamed(kehikkoId)
+      setTarget(to)
+      setOpen(true)
+    }
     const off = [
-      onOpenSettings((at, to, link) => {
-        if (link.module) setPage(modulePage(link.module))
-        else if (at) setPage(at)
-        setNamed(null)
-        setTarget(to)
-        setOpen(true)
-      }),
-      onOpenKehikkoSettings((link) => {
-        setNamed(link.kehikko)
-        setPage(`kehikko-${link.section ?? 'general'}`)
-        setTarget(link.target)
-        setOpen(true)
-      }),
-      onOpenKehikkoSkills(() => {
-        setNamed(null)
-        setPage('kehikko-skills')
+      onOpenSettings((at, to) => show(at, 'app', null, to)),
+      onOpenKehikkoSettings((link) => show(`kehikko-${link.section ?? 'general'}`, 'kehikko', link.kehikko, link.target)),
+      onOpenKehikkoSkills(() => show('kehikko-skills', 'kehikko', null, null)),
+      /* A module's own window opens instead of this one, never over it ("Open <name>'s settings"). */
+      onOpenModuleSettings(() => {
+        setOpen(false)
         setTarget(null)
-        setOpen(true)
       }),
     ]
     return () => off.forEach((one) => one())
   }, [])
 
-  /* ⌘, on a Mac, Ctrl+, elsewhere — in a text field too, where it types nothing. */
+  /* ⌘, on a Mac, Ctrl+, elsewhere — in a text field too, where it types nothing. The app's window. */
   useEffect(() => {
     const mac = onMac()
     const onKey = (event: KeyboardEvent) => {
       if (!isSettingsChord(event, mac)) return
       event.preventDefault()
+      setScope('app')
       setNamed(null)
       setOpen(true)
     }
@@ -197,47 +197,39 @@ export function AgentSettingsHost({
   const shownKehikko = (named !== null ? kehikot.find((one) => one.id === named) : null) ?? kehikko
 
   return (
-    <>
-      <SettingsDialog
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next)
-          if (!next) setTarget(null)
-        }}
-        load={load}
-        save={save}
-        section={page}
-        onSection={setPage}
-        project={project}
-        modules={modules}
-        trackers={trackers}
-        kehikko={shownKehikko}
-        onRename={onRename}
-        kehikkoApi={kehikkoApi}
-        target={target}
-        onTargetShown={() => setTarget(null)}
-      />
-    </>
+    <SettingsDialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setTarget(null)
+      }}
+      load={load}
+      save={save}
+      scope={scope}
+      section={pages[scope]}
+      onSection={(page) => setPages((was) => ({ ...was, [SECTION_SCOPE[page]]: page }))}
+      project={project}
+      modules={modules}
+      trackers={trackers}
+      kehikko={shownKehikko}
+      onRename={onRename}
+      kehikkoApi={kehikkoApi}
+      target={target}
+      onTargetShown={() => setTarget(null)}
+    />
   )
 }
-
-/** An icon slot: a Lucide icon, or Kehikot's own mark where Kehikot itself is meant. */
-type IconLike = LucideIcon | ComponentType<{ className?: string }>
 
 /** Kehikot's own mark, as an icon slot takes one: the same frame as the bar's, still. */
 function KehikotMark({ className }: { className?: string }) {
   return <KehikkoMark working={false} className={className} />
 }
 
-/**
- * A registered module as Settings lists it. `settings`: it declared settings of its own, so it has
- * a page under Modules.
- */
+/** A registered module, as the app's Appearance page lists its sounds. */
 export type ModuleRef = {
   id: string
   name: string
   icon?: string | null
-  settings?: boolean
   events?: readonly { id: string; says: string; state: 'working' | 'attention' | 'done'; sound?: string }[]
 }
 
@@ -255,54 +247,49 @@ const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { titl
 }
 
 /** A page's title and icon in the nav. */
-function pageSaid(page: SettingsPage, modules: readonly ModuleRef[]): { title: string; icon: IconLike; module?: ModuleRef } {
-  const module = moduleOfPage(page)
-  if (module !== null) {
-    const ref = modules.find((one) => one.id === module) ?? { id: module, name: module }
-    const icon: ComponentType<{ className?: string }> = ({ className }) => <ModuleIcon id={ref.id} icon={ref.icon ?? undefined} name={ref.name} className={className} />
-    return { title: ref.name, icon, module: ref }
-  }
-  if (page.startsWith('kehikko-')) {
-    const { title, icon } = KEHIKKO_SECTION_SAID[page.slice('kehikko-'.length) as KehikkoSection]
-    return { title, icon }
-  }
+function pageSaid(page: SettingsSection): { title: string; icon: IconLike } {
+  if (page.startsWith('kehikko-')) return KEHIKKO_SECTION_SAID[page.slice('kehikko-'.length) as KehikkoSection]
   return SECTION_SAID[page as keyof typeof SECTION_SAID]
 }
 
-/** The pages under each scope, as the nav lists them: a scope with none is not shown. */
-export function pagesOf({
-  answer,
-  project,
-  trackers,
-  kehikko,
-  modules,
-}: {
-  answer: SettingsAnswer | null
-  project: SettingsProject | null
-  trackers: TrackersDoor | null
-  kehikko: KehikkoRef | null
-  modules: readonly ModuleRef[]
-}): { scope: SettingsScope; name: string | null; pages: SettingsPage[] }[] {
-  const app: SettingsPage[] = ['tools', 'skills', 'hook', ...(answer?.notices || answer?.github ? (['notices'] as const) : []), 'modules', 'development', 'appearance', 'about']
-  const inProject: SettingsPage[] = [...(project ? (['project'] as const) : []), ...(trackers ? (['trackers'] as const) : [])]
-  const inKehikko: SettingsPage[] = kehikko ? kehikkoSectionsOf(kehikko).map((one) => `kehikko-${one}` as const) : []
-  const ofModules: SettingsPage[] = modules
-    .filter((one) => one.settings)
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((one) => modulePage(one.id))
-  return [
-    { scope: 'app' as const, name: null, pages: app },
-    { scope: 'project' as const, name: project?.name ?? null, pages: inProject },
-    { scope: 'kehikko' as const, name: kehikko?.name ?? null, pages: inKehikko },
-    { scope: 'module' as const, name: null, pages: ofModules },
-  ].filter((group) => group.pages.length > 0)
+/** The pages of one scope's window, as its nav lists them. */
+export function pagesOf(
+  scope: HostScope,
+  {
+    answer,
+    project,
+    trackers,
+    kehikko,
+  }: {
+    answer: SettingsAnswer | null
+    project: SettingsProject | null
+    trackers: TrackersDoor | null
+    kehikko: KehikkoRef | null
+  },
+): SettingsSection[] {
+  switch (scope) {
+    case 'app':
+      return ['tools', 'skills', 'hook', ...(answer?.notices || answer?.github ? (['notices'] as const) : []), 'modules', 'development', 'appearance', 'about']
+    case 'project':
+      return [...(project ? (['project'] as const) : []), ...(trackers ? (['trackers'] as const) : [])]
+    case 'kehikko':
+      return kehikko ? kehikkoSectionsOf(kehikko).map((one) => `kehikko-${one}` as const) : []
+  }
 }
+
+/** The name a window's title says: the project's or the kehikko's; the app's window has none. */
+function scopeName(scope: HostScope, project: SettingsProject | null, kehikko: KehikkoRef | null): string | null {
+  return scope === 'project' ? (project?.name ?? null) : scope === 'kehikko' ? (kehikko?.name ?? null) : null
+}
+
+const SCOPE_ICON: Record<HostScope, IconLike> = { app: KehikotMark, project: FolderGit2, kehikko: LayoutGrid }
 
 export function SettingsDialog({
   open,
   onOpenChange,
   load = fetchSettings,
   save = postSettings,
+  scope: givenScope,
   section: given,
   onSection: setGiven,
   project = null,
@@ -313,11 +300,10 @@ export function SettingsDialog({
   trackers = null,
   kehikko = null,
   onRename,
-  modulesApi,
   kehikkoApi,
 }: {
   kehikkoApi?: KehikkoApi
-  /** The open project's tracker reading, for Settings › Trackers. */
+  /** The open project's tracker reading, for its Trackers page. */
   trackers?: TrackersDoor | null
   open: boolean
   onOpenChange(open: boolean): void
@@ -326,27 +312,29 @@ export function SettingsDialog({
   onTargetShown?(): void
   load?: typeof fetchSettings
   save?: typeof postSettings
+  /** Whose window this is; the scope of `section` when not given. */
+  scope?: HostScope
   /** Which page is shown; the dialog keeps its own when not given. */
-  section?: SettingsPage
-  onSection?(section: SettingsPage): void
-  /** The open project; the Project scope is shown only with one. */
+  section?: SettingsSection
+  onSection?(section: SettingsSection): void
+  /** The open project, whose window this is when the scope is the project's. */
   project?: SettingsProject | null
   baseBranch?: BaseBranchDoor
   modules?: readonly ModuleRef[]
-  /** The kehikko the Kehikko scope is for; none, no Kehikko scope. */
+  /** The kehikko whose window this is when the scope is a kehikko's. */
   kehikko?: KehikkoRef | null
   onRename?(id: number, name: string): Promise<RenameResult>
-  /** How a module's page asks the host; for tests. */
-  modulesApi?: SettingsApi
 }) {
-  const { answer, trouble, busy, saved, read, change } = useAgentSettings(open, load, save)
-  const [own, setOwn] = useState<SettingsPage>('tools')
+  const scope = givenScope ?? (given ? SECTION_SCOPE[given] : 'app')
+  /* The agent setup's answer is read for the windows that show it: the app's and the project's. */
+  const { answer, trouble, busy, saved, read, change } = useAgentSettings(open && scope !== 'kehikko', load, save)
+  const [own, setOwn] = useState<SettingsSection>(FIRST_PAGE[scope])
   const section = given ?? own
   const setSection = setGiven ?? setOwn
 
   /*
    * A link named a control: show it as soon as it is on the page. What draws it may still be reading
-   * (the answer, a module's form, a kehikko's agents), so it is looked for again for a while.
+   * (the answer, a kehikko's agents), so it is looked for again for a while.
    */
   useEffect(() => {
     if (!open || !target) return
@@ -370,58 +358,58 @@ export function SettingsDialog({
 
   /* What the sync finds lands a moment after a change; read again while the window is open. */
   useEffect(() => {
-    if (!open) return
+    if (!open || scope === 'kehikko') return
     const every = setInterval(() => void read(), 4000)
     return () => clearInterval(every)
-  }, [open, read])
+  }, [open, read, scope])
+
+  const name = scopeName(scope, project, kehikko)
+  const Icon = SCOPE_ICON[scope]
+  const wide = pagesOf(scope, { answer, project, trackers, kehikko }).length > 1
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <ModalContent
-        className="h-[min(720px,calc(100dvh-2rem))] sm:max-w-4xl"
-        data-settings=""
-        onOpenAutoFocus={(event) => {
-          /* Focus starts on the page's own tab, so a link's page is where the keyboard is. */
-          const tab = (event.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')
-          if (!tab) return
-          event.preventDefault()
-          tab.focus()
-        }}
-      >
-        <ModalHeader
-          icon={<KehikkoMark working={false} className="text-muted-foreground size-4" />}
-          title="Settings"
-          description="Grouped by what they apply to: this computer, the open project, this kehikko, and each module’s own."
-          descriptionClassName="max-sm:sr-only"
-        />
-        <ModalBody scroll={false}>
-        <SettingsBody
-          answer={answer}
-          trouble={trouble}
-          busy={busy}
-          saved={saved}
-          section={section}
-          onSection={setSection}
-          onChange={(what) => void change(what)}
-          onClose={() => onOpenChange(false)}
-          project={project}
-          baseBranch={baseBranch}
-          modules={modules}
-          trackers={trackers}
-          kehikko={kehikko}
-          onRename={onRename}
-          modulesApi={modulesApi}
-          kehikkoApi={kehikkoApi}
-          open={open}
-        />
-        </ModalBody>
-      </ModalContent>
-    </Dialog>
+    <SettingsWindow
+      open={open}
+      onOpenChange={onOpenChange}
+      scope={scope}
+      icon={<Icon className="text-muted-foreground size-4" />}
+      title={settingsTitle(scope, name)}
+      lead={scopeLead(scope, name)}
+      wide={wide}
+    >
+      <SettingsBody
+        scope={scope}
+        answer={answer}
+        trouble={trouble}
+        busy={busy}
+        saved={saved}
+        section={section}
+        onSection={setSection}
+        onChange={(what) => void change(what)}
+        onClose={() => onOpenChange(false)}
+        project={project}
+        baseBranch={baseBranch}
+        modules={modules}
+        trackers={trackers}
+        kehikko={kehikko}
+        onRename={onRename}
+        kehikkoApi={kehikkoApi}
+        open={open}
+      />
+    </SettingsWindow>
   )
 }
 
-/** The dialog's inside: the nav, one tab list per scope, and the pages, drawn from one answer. Exported for tests. */
+/** What a window with no page says: the project or kehikko it is for is not open. */
+const NOTHING_IN: Record<HostScope, string> = {
+  app: '',
+  project: 'No project is open, so there are no project settings to show.',
+  kehikko: 'No kehikko is open, so there are no kehikko settings to show.',
+}
+
+/** A window's inside: one scope's pages, drawn from one answer. Exported for tests. */
 export function SettingsBody({
+  scope: givenScope,
   answer,
   trouble = null,
   busy,
@@ -432,7 +420,6 @@ export function SettingsBody({
   onClose = () => {},
   project = null,
   baseBranch = BASE_BRANCH_DOOR,
-  modulesApi,
   modules = [],
   trackers = null,
   kehikko = null,
@@ -440,133 +427,84 @@ export function SettingsBody({
   open = true,
   kehikkoApi,
 }: {
+  /** Whose window this is; the scope of `section` when not given. */
+  scope?: HostScope
   kehikkoApi?: KehikkoApi
-  /** The open project's tracker reading, for Settings › Trackers; null with no project open. */
+  /** The open project's tracker reading, for its Trackers page; null with no project open. */
   trackers?: TrackersDoor | null
   answer: SettingsAnswer | null
   trouble?: string | null
   busy: boolean
   /** How many changes were taken; each new one says "Saved" for a moment. */
   saved?: number
-  section: SettingsPage
-  onSection(section: SettingsPage): void
+  section: SettingsSection
+  onSection(section: SettingsSection): void
   onChange(what: Change): void
   onClose?(): void
   project?: SettingsProject | null
   baseBranch?: BaseBranchDoor
-  /** How a module's page asks the host; for tests. */
-  modulesApi?: SettingsApi
-  /** The modules the host knows: a page for each that declared settings, and a sound of one module's own. */
+  /** The modules the host knows, for a sound of one module's own on Appearance. */
   modules?: readonly ModuleRef[]
   kehikko?: KehikkoRef | null
   onRename?(id: number, name: string): Promise<RenameResult>
-  /** Whether the dialog is open: a module's form and a kehikko's skills read only then. */
+  /** Whether the window is open: a kehikko's skills read only then. */
   open?: boolean
 }) {
-  const groups = pagesOf({ answer, project, trackers, kehikko, modules })
-  const every = groups.flatMap((group) => group.pages)
-  const shown: SettingsPage = every.includes(section) ? section : moduleOfPage(section) !== null ? 'modules' : 'tools'
-  const scope = scopeOfPage(shown)
-  const said = pageSaid(shown, modules)
-  const scopeName = scope === 'project' ? (project?.name ?? null) : scope === 'kehikko' ? (kehikko?.name ?? null) : scope === 'module' ? said.title : null
+  const scope = givenScope ?? SECTION_SCOPE[section]
+  const every = pagesOf(scope, { answer, project, trackers, kehikko })
+  const shown: SettingsSection = every.includes(section) ? section : (every[0] ?? section)
   const problems = answer?.status.problems.length ?? 0
-  const page: Omit<PageProps, 'page'> = { shown, said, answer, trouble, onChange, onClose, project, baseBranch, modulesApi, modules, trackers, kehikko, onRename, open, kehikkoApi }
+  const page: Omit<PageProps, 'page'> = { shown, answer, trouble, onChange, onClose, project, baseBranch, modules, trackers, kehikko, onRename, open, kehikkoApi }
+  const pages: WindowPage[] = every.map((key) => ({
+    key,
+    ...pageSaid(key),
+    ...(key === 'tools' && problems > 0
+      ? {
+          note: (
+            <span className="ml-auto rounded-full bg-amber-500/15 px-1.5 text-[10px] text-amber-700 tabular-nums dark:text-amber-300">
+              {problems}
+              <span className="sr-only"> left alone</span>
+            </span>
+          ),
+        }
+      : {}),
+  }))
 
   return (
-    <Tabs
-      value={shown}
-      onValueChange={(value) => onSection(value as SettingsPage)}
-      /* One tab list per scope: Tab walks from list to list without changing the page; the arrows move
-         within one, and Enter, Space or a click opens the page. */
-      activationMode="manual"
-      orientation="vertical"
-      className="flex min-h-0 flex-1 flex-col gap-0 sm:flex-row"
+    <SettingsPages
+      label={settingsTitle(scope, scopeName(scope, project, kehikko))}
+      scope={scope}
+      pages={pages}
+      page={shown}
+      onPage={(value) => onSection(value as SettingsSection)}
+      busy={busy}
+      saved={saved}
+      above={trouble && scope !== 'kehikko' ? <Trouble>{trouble}</Trouble> : null}
+      empty={<p className="text-muted-foreground text-sm" data-settings-empty={scope}>{NOTHING_IN[scope]}</p>}
+      foot={
+        scope === 'app' ? (
+          <p className="text-muted-foreground mt-auto hidden px-4 pt-3 pb-4 text-[11px] sm:block">
+            Open Settings with <kbd className="bg-background rounded border px-1 font-sans">{chordSaid(onMac())}</kbd>
+          </p>
+        ) : null
+      }
     >
-      <SettingsNav groups={groups} modules={modules} problems={problems} />
-
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" aria-busy={busy}>
-        <SavedNote saved={saved} />
-        <ScrollArea className="min-h-0 flex-1" data-modal-scroll="">
-          <div className="flex min-w-0 flex-col gap-4 px-5 py-5 sm:px-6">
-            {/* What the page shown applies to, in one sentence, above everything on it. */}
-            <p className="text-muted-foreground -mb-1 pr-16 text-xs" data-scope-lead={scope}>
-              <span className="text-foreground font-medium">{scopeHeading(scope, scope === 'module' ? null : scopeName)}</span>
-              {' · '}
-              {scopeLead(scope, scopeName)}
-            </p>
-            {trouble && scope === 'app' ? <Trouble>{trouble}</Trouble> : null}
-            {every.map((key) => (
-              <TabsContent key={key} value={key} forceMount className="flex min-w-0 flex-col gap-5 data-[state=inactive]:hidden">
-                <PageView page={key} {...page} />
-              </TabsContent>
-            ))}
-          </div>
-        </ScrollArea>
-      </div>
-    </Tabs>
-  )
-}
-
-/** The dialog's nav: one tab list per scope, under the scope's heading, and the chord that opens Settings. */
-function SettingsNav({ groups, modules, problems }: { groups: ReturnType<typeof pagesOf>; modules: readonly ModuleRef[]; problems: number }) {
-  return (
-    <aside className="bg-muted/40 flex max-h-40 shrink-0 flex-col overflow-y-auto border-b sm:max-h-none sm:min-h-0 sm:w-56 sm:border-r sm:border-b-0" data-settings-nav>
-      {groups.map((group) => {
-        const heading = `settings-scope-${group.scope}`
-        return (
-          <div key={group.scope} className="px-2 pt-2 last:pb-2" data-settings-scope={group.scope}>
-            <h3 id={heading} className="text-muted-foreground truncate px-2.5 pt-1 pb-1 text-[11px] font-medium tracking-wide uppercase" title={scopeHeading(group.scope, group.name)}>
-              {scopeHeading(group.scope, group.name)}
-            </h3>
-            <TabsList aria-labelledby={heading} className="h-auto w-full flex-wrap justify-start gap-0.5 rounded-none bg-transparent p-0 sm:flex-col sm:flex-nowrap sm:items-stretch">
-              {group.pages.map((key) => (
-                <NavTab key={key} page={key} modules={modules} problems={problems} />
-              ))}
-            </TabsList>
-          </div>
-        )
-      })}
-      <p className="text-muted-foreground mt-auto hidden px-4 pt-3 pb-4 text-[11px] sm:block">
-        Open Settings with <kbd className="bg-background rounded border px-1 font-sans">{chordSaid(onMac())}</kbd>
-      </p>
-    </aside>
-  )
-}
-
-/** One page's tab in the nav: its icon and title, and on Tools how many were left alone. */
-function NavTab({ page, modules, problems }: { page: SettingsPage; modules: readonly ModuleRef[]; problems: number }) {
-  const { title, icon: Icon } = pageSaid(page, modules)
-  return (
-    <TabsTrigger
-      value={page}
-      data-section={page}
-      className="text-muted-foreground hover:text-foreground data-[state=active]:text-foreground h-8 min-w-0 flex-none justify-start gap-2 px-2.5 text-[13px] font-normal data-[state=active]:font-medium"
-    >
-      <Icon className="size-4 shrink-0" aria-hidden />
-      <span className="truncate">{title}</span>
-      {page === 'tools' && problems > 0 ? (
-        <span className="ml-auto rounded-full bg-amber-500/15 px-1.5 text-[10px] text-amber-700 tabular-nums dark:text-amber-300">
-          {problems}
-          <span className="sr-only"> left alone</span>
-        </span>
-      ) : null}
-    </TabsTrigger>
+      {(key) => <PageView page={key as SettingsSection} {...page} />}
+    </SettingsPages>
   )
 }
 
 interface PageProps {
   /** The page this is. */
-  page: SettingsPage
+  page: SettingsSection
   /** The page shown now: some pages draw only while they are. */
-  shown: SettingsPage
-  said: ReturnType<typeof pageSaid>
+  shown: SettingsSection
   answer: SettingsAnswer | null
   trouble: string | null
   onChange(what: Change): void
   onClose(): void
   project: SettingsProject | null
   baseBranch: BaseBranchDoor
-  modulesApi: SettingsApi | undefined
   modules: readonly ModuleRef[]
   trackers: TrackersDoor | null
   kehikko: KehikkoRef | null
@@ -575,15 +513,8 @@ interface PageProps {
   kehikkoApi: KehikkoApi | undefined
 }
 
-/** What one page of the dialog holds. */
-function PageView({ page, shown, said, answer, trouble, onChange, onClose, project, baseBranch, modulesApi, modules, trackers, kehikko, onRename, open, kehikkoApi }: PageProps) {
-  const module = moduleOfPage(page)
-  if (module !== null) {
-    /* Only while it is shown: its form asks the module. */
-    const shownModule = moduleOfPage(shown)
-    if (shownModule !== module) return null
-    return <ModulePage module={said.module ?? { id: shownModule!, name: shownModule! }} project={project} api={modulesApi} open={open} onOpened={onClose} />
-  }
+/** What one page of a window holds. */
+function PageView({ page, shown, answer, trouble, onChange, onClose, project, baseBranch, modules, trackers, kehikko, onRename, open, kehikkoApi }: PageProps) {
   if (page.startsWith('kehikko-')) {
     if (shown !== page || !kehikko) return null
     return <KehikkoPage kehikko={kehikko} section={page.slice('kehikko-'.length) as KehikkoSection} active={open} onRename={onRename} {...kehikkoApi} />
@@ -592,7 +523,7 @@ function PageView({ page, shown, said, answer, trouble, onChange, onClose, proje
     case 'about':
       return <About onClose={onClose} />
     case 'appearance':
-      /* Only while it is shown, like Modules: its controls are nobody else's to find. */
+      /* Only while it is shown: its controls are nobody else's to find. */
       return shown === 'appearance' ? <AppearanceSettings onChange={onChange} modules={modules} /> : null
     case 'trackers':
       return <ProjectTrackers door={trackers} projectName={project?.name ?? null} projectId={project?.id ?? null} />
@@ -606,7 +537,7 @@ function PageView({ page, shown, said, answer, trouble, onChange, onClose, proje
         </>
       ) : null
     case 'modules':
-      return <ModulesPage answer={answer} onChange={onChange} modules={modules} />
+      return <ModulesPage answer={answer} onChange={onChange} />
     case 'development':
       /* Where the official modules run from: Kehikot's releases, or your own folders. Machine-wide. */
       return shown === 'development' ? <DevelopmentPage /> : null
@@ -621,11 +552,10 @@ type SectionKey = 'tools' | 'skills' | 'hook' | 'notices'
 export type KehikkoApi = Pick<ComponentProps<typeof KehikkoPage>, 'load' | 'save' | 'skills'>
 
 /**
- * App › Modules: how modules are kept on this computer — updated by themselves, and kept running —
- * and where each module's own settings are.
+ * App › Modules: how modules are kept on this computer — updated by themselves — and where each
+ * module's own settings are.
  */
-function ModulesPage({ answer, onChange, modules }: { answer: SettingsAnswer | null; onChange(what: Change): void; modules: readonly ModuleRef[] }) {
-  const own = modules.filter((one) => one.settings).length
+function ModulesPage({ answer, onChange }: { answer: SettingsAnswer | null; onChange(what: Change): void }) {
   return (
     <>
       <Heading id="modules" lead="How Kehikot keeps your modules on this computer. Install, update, stop or uninstall one from Kehikko modules in the bar.">
@@ -633,20 +563,16 @@ function ModulesPage({ answer, onChange, modules }: { answer: SettingsAnswer | n
       </Heading>
       {answer?.updates ? (
         <Rows>
-          {answer.updates ? (
-            /* Machine-wide, like the rest of this scope; mirrored at the top of the Updates menu. */
-            <div data-auto-updates-setting>
-              <SettingRow label={AUTO_UPDATES.label} description={AUTO_UPDATES.description} checked={answer.updates.auto} onChange={(auto) => onChange({ updates: { auto } })} />
-            </div>
-          ) : null}
+          {/* Machine-wide, like the rest of this window; mirrored at the top of the Updates menu. */}
+          <div data-auto-updates-setting>
+            <SettingRow label={AUTO_UPDATES.label} description={AUTO_UPDATES.description} checked={answer.updates.auto} onChange={(auto) => onChange({ updates: { auto } })} />
+          </div>
         </Rows>
       ) : !answer ? (
         <Loading className="text-sm" label="Reading the settings…" />
       ) : null}
       <p className="text-muted-foreground text-xs leading-relaxed" data-modules-own>
-        {own
-          ? `A module’s own settings are on its page under Modules (${own} module${own === 1 ? ' has' : 's have'} settings), behind the gear on its container, and behind “Settings…” on its row in Kehikko modules.`
-          : 'No module here has settings of its own. A module that has them gets a page under Modules, a gear on its container and “Settings…” on its row in Kehikko modules.'}
+        A module’s own settings are in its own settings window: open it from the menu in its container’s header, or from “Settings…” on its row in Kehikko modules.
       </p>
     </>
   )
@@ -661,54 +587,6 @@ function DevelopmentPage() {
       </Heading>
       <DevelopmentSetting />
     </>
-  )
-}
-
-/** Modules › <name>: one module's own settings, for the open project, saved by the module. */
-function ModulePage({ module, project, api, open, onOpened }: { module: ModuleRef; project: SettingsProject | null; api?: SettingsApi; open: boolean; onOpened(): void }) {
-  return (
-    <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`settings-module-${module.id}`} data-settings-module={module.id}>
-      <header className="min-w-0 space-y-1 pr-16">
-        <h3 id={`settings-module-${module.id}`} className="flex items-center gap-2 text-base font-semibold">
-          <ModuleIcon id={module.id} icon={module.icon ?? undefined} name={module.name} className="text-muted-foreground size-4" />
-          {module.name}
-        </h3>
-        <p className="text-muted-foreground text-xs leading-relaxed">
-          {project ? `For ${project.name}, where a setting is the project’s; a setting marked “for this computer” is the same everywhere. ` : ''}
-          Each change is saved by {module.name} as you make it.
-        </p>
-      </header>
-      {open ? <ModuleSettingsForm module={module.id} name={module.name} project={project?.id ?? null} api={api} onOpened={onOpened} /> : null}
-    </section>
-  )
-}
-
-/** "Saved", for a moment after each change the host took. Said politely to a reader. */
-function SavedNote({ saved }: { saved: number }) {
-  const [showing, setShowing] = useState(false)
-  useEffect(() => {
-    if (saved === 0) return
-    setShowing(true)
-    const hide = setTimeout(() => setShowing(false), 1800)
-    return () => clearTimeout(hide)
-  }, [saved])
-  return (
-    <p
-      role="status"
-      aria-live="polite"
-      data-saved={showing ? 'shown' : 'hidden'}
-      className={cn(
-        'text-muted-foreground pointer-events-none absolute top-4 right-12 z-10 flex items-center gap-1 text-xs transition-opacity duration-300',
-        showing ? 'opacity-100' : 'opacity-0',
-      )}
-    >
-      {showing ? (
-        <>
-          <Check className="size-3.5" aria-hidden />
-          Saved
-        </>
-      ) : null}
-    </p>
   )
 }
 
@@ -931,7 +809,7 @@ function StartsCountField({ which, value, onChange }: { which: StartsCount; valu
 
 /**
  * Where the agent setup is chosen: the agent module that holds it (protocol 2.91.0, `agent.setup`),
- * with a press that opens its page under Settings › Modules. Its name and program are data from it.
+ * with a press that opens that module's own settings window. Its name and program are data from it.
  */
 function HeldBy({ holder, on, what }: { holder: SetupHolder | null | undefined; on: boolean; what: string }) {
   return (

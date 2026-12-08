@@ -39,6 +39,11 @@ export const ANSWERED_BY_THE_SERVER = [
   /* The worktrees this host made for a project's spaces (protocol 2.127.0): its rows in `frame.sqlite` and git. A
      module's SERVER asks it (the one that keeps worktrees). See `server/projects/checkoutCare.ts`. */
   'checkouts.list',
+  /* The spaces' map read by a module (protocol 2.132.0): the tree, the links and every space's state, from the
+     project's files and what the server holds live (the Inbox, the parent spaces). See `server/answers/spaceMap.ts`. */
+  'spaces.tree',
+  'spaces.links',
+  'spaces.states',
   'live.get',
   'stage.report',
   /* A module's own kept state. Storage, so the half that has a database. */
@@ -255,6 +260,11 @@ export const ANSWERED_BY_THE_VIEW = [
   'inbox.noticeWrite',
   'inbox.noticeReply',
   'inbox.noticeUse',
+  /* Protocol 2.132.0: the person's edit of the spaces' map, from a page on their press in the frame, which only this
+     page sees; relayed on `/host/spaces/edit` (`PAGE_ONLY`). A module's SERVER edits a link for an agent's conversation
+     through `/host/server-ask` (`SpaceMap.fromServer`). See `host/spaceEdits.ts`. */
+  'spaces.link',
+  'spaces.parent',
 ] as const
 
 /** Methods the protocol names that neither half has claimed. Should be empty. */
