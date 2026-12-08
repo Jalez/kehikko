@@ -16,7 +16,15 @@ import { inScope, READS_DEFAULT } from '../../src/shared/trackerReads.ts'
  */
 
 /** Per source listed cleanly: whether it asked only for what changed. */
-export type ListedHow = ReadonlyMap<string, { since: boolean }>
+/** How each source listed cleanly: only what changed or whole, and the newest `updatedAt` the listing saw (`listedNewest`). */
+export type ListedHow = ReadonlyMap<string, Listing>
+export interface Listing {
+  since: boolean
+  newest?: string | null
+}
+
+/** The later of two instants, either missing. */
+export const later = (a: string | null | undefined, b: string | null | undefined): string | null => (!a ? (b ?? null) : !b ? a : Date.parse(b) > Date.parse(a) ? b : a)
 
 /**
  * Every identity somebody names: what this read asked by name (`plan`), and every ref an epic or a
@@ -215,11 +223,13 @@ export function sourcesAfter(
     if (!how || !source) {
       return {
         ...(was?.listedAt !== undefined ? { listedAt: was.listedAt } : {}),
+        ...(was?.listedNewest !== undefined ? { listedNewest: was.listedNewest } : {}),
         ...(was?.wholeAt !== undefined ? { wholeAt: was.wholeAt } : {}),
         ...(was?.readsKey !== undefined ? { readsKey: was.readsKey } : {}),
       }
     }
-    return { listedAt: now, wholeAt: how.since ? (was?.wholeAt ?? null) : now, readsKey: listKey(source) }
+    const newest = later(was?.listedNewest, how.newest)
+    return { listedAt: now, ...(newest ? { listedNewest: newest } : {}), wholeAt: how.since ? (was?.wholeAt ?? null) : now, readsKey: listKey(source) }
   }
   /** What its listing could not hold: a whole one says it afresh, one of what changed only adds to it. */
   const noteSaid = (key: string, was: StoredSource | undefined) => {
