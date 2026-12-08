@@ -215,8 +215,6 @@ export function SpacePicker({
 }: SpacePickerProps) {
   const projectId = project?.id ?? null
   const [isOpen, setOpen] = useState(defaultOpen)
-  /* The parent spaces and each one's switch, read again when the host says the spaces changed. */
-  const [parentsView, setParentsView] = useParents(parentsDoor ? projectId : null, parentsDoor ?? undefined)
   /* The space the list shows (its path; empty for the root space, the project): where it opens (`openingAt`), then
      plain state, the person's alone. */
   const [at, setAt] = useState<readonly string[]>(() => openingAt(here, all))
@@ -229,6 +227,8 @@ export function SpacePicker({
   const [kehikkoChoice, setKehikkoChoice] = useState('')
   const [arming, setArming] = useState<{ key: string; why: string } | null>(null)
   const [trouble, setTrouble] = useState('')
+  /* Each parent space's switch, read again when the host says the spaces changed. */
+  const parentOf = useParentSwitch(parentsDoor, projectId, setTrouble)
   const typed = useRef({ text: '', at: 0 })
   const treeRef = useRef<HTMLDivElement | null>(null)
   const filterRef = useRef<HTMLInputElement | null>(null)
@@ -329,26 +329,11 @@ export function SpacePicker({
     treeRef.current?.focus()
   }
 
-  /* A space's switch of its running of its sub-spaces: on the space gone into, for any space with sub-spaces — the
-     root space by the same rule as every other. */
-  const parentOf = (row: LevelRow, head: boolean): SpaceRowActions['parent'] => {
-    const line = head && parentsDoor && projectId !== null ? parentsView?.parents.find((one) => keyOf(one.ids) === keyOf(row.ids)) : undefined
-    if (!line || !parentsDoor || projectId === null) return undefined
-    return {
-      on: !line.off,
-      name: line.names.at(-1) ?? row.name,
-      press: () => {
-        setTrouble('')
-        void parentsDoor.switch(projectId, line.ids, !line.off).then((got) => (got.ok ? setParentsView(got.view) : setTrouble(got.why)))
-      },
-    }
-  }
-
   /* What may be done to a space from its row. The root space is the project: it is not renamed, finished or
      marked for deletion here. Finish and Delete space… are on the space gone into only. */
   const actionsOf = (row: LevelRow, head: boolean): SpaceRowActions | null => {
-    const parent = parentOf(row, head)
-    if (!onEdit) return parent ? { parent } : null
+    const parent = head ? parentOf(row) : {}
+    if (!onEdit) return parent.parent ? parent : null
     const key = keyOf(row.ids)
     const out: SpaceRowActions = {
       add: () => {
@@ -356,7 +341,7 @@ export function SpacePicker({
         setName('')
         setKehikkoChoice('')
       },
-      ...(parent ? { parent } : {}),
+      ...parent,
     }
     if (!row.ids.length) return out
     out.rename = () => {
@@ -673,6 +658,24 @@ export function SpacePicker({
       </PopoverContent>
     </Popover>
   )
+}
+
+/**
+ * A space's switch of its running of its sub-spaces (protocol 2.128.0), for its own menu: any space with sub-spaces —
+ * the root space by the same rule as every other — as the parents' view says it, read again when the host says the
+ * spaces changed. No door: no switch.
+ */
+function useParentSwitch(door: Pick<ParentsDoor, 'load' | 'switch'> | null, project: number | null, say: (why: string) => void): (row: LevelRow) => Pick<SpaceRowActions, 'parent'> {
+  const [view, setView] = useParents(door ? project : null, door ?? undefined)
+  return (row) => {
+    const line = view?.parents.find((one) => keyOf(one.ids) === keyOf(row.ids))
+    if (!line || !door || project === null) return {}
+    const press = () => {
+      say('')
+      void door.switch(project, line.ids, !line.off).then((got) => (got.ok ? setView(got.view) : say(got.why)))
+    }
+    return { parent: { on: !line.off, name: line.names.at(-1) ?? row.name, press } }
+  }
 }
 
 /** The order switch at the list's top: Recent activity or Alphabetical, remembered (`PickerSorts`, its `epics` entry). */

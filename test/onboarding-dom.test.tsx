@@ -999,7 +999,7 @@ describe('the layout picker', () => {
     for (const id of ['design', 'research', 'development', 'review', 'learning']) {
       expect(card(`builtin:${id}`)?.querySelector('[data-layout-preview]')).not.toBeNull()
     }
-    expect(card('builtin:design')?.textContent).toContain('Flows if installed')
+    expect(card('builtin:design')?.textContent).toContain('Map if installed')
     expect(card('builtin:blank')?.getAttribute('aria-pressed')).toBe('true')
     expect(card('builtin:start-simple')?.querySelector('[data-layout-availability]')?.textContent).toBe('will install References')
     expect(card('project:team')?.querySelector('[data-layout-availability]')?.textContent).toBe('not available: acme.secret')

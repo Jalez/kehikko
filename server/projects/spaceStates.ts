@@ -241,16 +241,7 @@ export async function readSpaceStates(deps: StateDeps, unfold: readonly string[]
     })
   }
 
-  /* The protocol's one walk of a tree of spaces; a top-level space's ghosts stand with its sub-spaces. */
-  const nodes = mapSpaces(tree, (space, path, children: StateNode[]): StateNode => ({
-    id: space.id,
-    key: keyOf(path),
-    path,
-    name: space.name || space.id,
-    state: 'idle',
-    why: '',
-    children: path.length === 1 ? [...children, ...(ghosts.get(space.id) ?? [])] : children,
-  }))
+  const nodes = stateTree(tree, ghosts)
   const all = eachStateNode(nodes)
   const watched = deps.watched?.(project.id)
   if (watched) for (const node of all) if (watched.get(node.key)) node.watched = watched.get(node.key)
@@ -271,4 +262,17 @@ export async function readSpaceStates(deps: StateDeps, unfold: readonly string[]
   /* The spaces the person finished (`checkoutCare.ts`). */
   const finished = project.uid ? [...new FinishedSpaces(db).of(project.uid)] : []
   return { project: project.id, links: read.ok ? { ok: true } : { ok: false, why: read.why }, nodes, edges, unfolded, finished }
+}
+
+/** The tree of spaces as nodes not yet worked out, by the protocol's one walk; a top-level space's ghosts stand with its sub-spaces. */
+function stateTree(tree: readonly SpaceNode[], ghosts: ReadonlyMap<string, StateNode[]>): StateNode[] {
+  return mapSpaces(tree, (space, path, children: StateNode[]): StateNode => ({
+    id: space.id,
+    key: keyOf(path),
+    path,
+    name: space.name || space.id,
+    state: 'idle',
+    why: '',
+    children: path.length === 1 ? [...children, ...(ghosts.get(space.id) ?? [])] : children,
+  }))
 }
