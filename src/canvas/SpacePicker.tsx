@@ -193,6 +193,12 @@ export function openingAt(here: Space | null, all: boolean): readonly string[] {
 }
 const NO_HEADINGS: ReadonlyMap<number, Bucket> = new Map()
 
+/** What an empty list says: the host's sentence when the tree could not be read, else that nothing matches or is there yet. */
+function NoRows({ unread, filtering, levelName }: { unread: string | null; filtering: boolean; levelName: string }) {
+  if (unread) return <p className="text-muted-foreground py-1 pl-7 text-xs" role="alert">{unread}</p>
+  return <p className="text-muted-foreground py-1 pl-7 text-xs">{filtering ? 'No space matches.' : `No spaces in ${levelName} yet.`}</p>
+}
+
 export function SpacePicker({
   tree,
   here,
@@ -636,7 +642,7 @@ export function SpacePicker({
         >
           {rows.map(drawRow)}
           {rows.length === first ? (
-            <p className="text-muted-foreground py-1 pl-7 text-xs" role={unread ? 'alert' : undefined}>{unread ?? (filtering ? 'No space matches.' : `No spaces in ${levelName} yet.`)}</p>
+            <NoRows unread={unread} filtering={filtering} levelName={levelName} />
           ) : null}
         </div>
         {noOthers && !filter ? <NoOthers>No other spaces.</NoOthers> : null}

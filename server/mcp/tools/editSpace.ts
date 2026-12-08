@@ -164,9 +164,9 @@ export const setParts = kehikkoTool({
     description:
       'Make ONE edit to the direct sub-spaces of a top-level space (older name: the parts of an epic) in the '
       + 'project a kehikko is standing in: add one, rename one, move one, or remove one. The same edit as edit_space, '
-      + 'which is preferred: it does the same at any depth, by path. A sub-space is named here by its top-level space '
-      + '(epic) and its id, wherever it now sits, and the edit is made by edit_space’s writer and answered as edit_space '
-      + 'answers: the whole tree as it then stands. Name exactly one of add, rename, move, remove. The id of a new '
+      + 'which is preferred: it does the same at any depth, by path. A sub-space is named here by the id of its top-level '
+      + 'space (older name: epic) and its own id, wherever it now sits, and the edit is made by edit_space’s writer and '
+      + 'answered as edit_space answers: the whole tree as it then stands. Name exactly one of add, rename, move, remove. The id of a new '
       + 'sub-space is made from its name and never changes: rename changes the name only, move the order among its '
       + 'siblings only. remove marks it deleted, as edit_space does: it leaves the tree and goes under Deleted, everything '
       + 'filed under it kept, restored with one press; without confirm: true the answer only says what is filed under it, '

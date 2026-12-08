@@ -13,7 +13,7 @@ import { partsSetBy } from '../server/projects/partsAsSpaces.ts'
 import { addProject } from '../server/projects/projects.ts'
 import { deletedHeldIn } from '../server/projects/spaceDeleted.ts'
 import { SPACE_ROUTES } from '../server/projects/spaceRoutes.ts'
-import { deletedSpaces, editSpaces, keptTree, spaceTree, type SpaceEdit } from '../server/projects/spaces.ts'
+import { deletedSpaces, editSpaces, keptTree, spaceTree, type SpaceEdit, type SpaceLifeEdit } from '../server/projects/spaces.ts'
 import { SPACES_FILE, readSpaces, spacesUnreadSaid } from '../server/projects/spacesFile.ts'
 
 /**
@@ -60,7 +60,7 @@ describe('a spaces.json that will not read', () => {
       editSpaces(dir, { create: { parent: ['thesis', 'methods'], name: 'Deep' } })
       writeFileSync(spacesPath(dir), text)
       expect(readSpaces(dir)).toMatchObject({ state: 'unreadable' })
-      for (const edit of [
+      const edits: (SpaceEdit | SpaceLifeEdit)[] = [
         { create: { parent: [], name: 'Another' } },
         { create: { parent: ['thesis'], name: 'Results' } },
         { rename: { path: ['thesis'], name: 'Renamed' } },
@@ -68,7 +68,8 @@ describe('a spaces.json that will not read', () => {
         { remove: { path: ['thesis', 'intro'], confirm: true } },
         { restore: { path: ['thesis', 'intro'] } },
         { purge: { path: ['thesis', 'intro'] } },
-      ] as const) {
+      ]
+      for (const edit of edits) {
         const done = editSpaces(dir, edit)
         expect(done.outcome, JSON.stringify(edit)).toBe('declined')
         expect(done.why).toContain('The tree of spaces could not be read')

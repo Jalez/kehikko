@@ -963,13 +963,6 @@ export function App() {
    */
   const { toSpace, kehikkoFor } = useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })
 
-  const setSubject = useCallback(
-    /* "All epics" is a scope and not an epic: it clears the epic. Any epic, or
-       none, is one epic's scope again — see `scopeAfter` in `shared/subject.ts`. */
-    (next: Subject) => toSpace(next.scope === 'project' ? { scope: 'project' } : { epic: next.epic }),
-    [toSpace],
-  )
-
   /* What every module on the canvas is told. One object, memoised, so that a
      re-render caused by anything else does not look like a context change and
      re-point every frame. */
