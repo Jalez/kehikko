@@ -16,8 +16,16 @@ import { inScope, READS_DEFAULT } from '../../src/shared/trackerReads.ts'
  * rows are trimmed back to what a whole listing holds (Jalez/kehikko#318).
  */
 export const WHOLE_EVERY_MS = 24 * 60 * 60_000
-/** A read of only what changed asks from this long before the last one started, so nothing between falls through. */
-const SINCE_OVERLAP_MS = 2 * 60_000
+/**
+ * A read of only what changed asks from this long before the earlier of when the last listing started (this
+ * computer's clock) and the newest item it saw (the tracker's clock), so nothing between falls through (#407).
+ */
+export const SINCE_OVERLAP_MS = 2 * 60_000
+/**
+ * How far behind this computer's clock the tracker's may be taken to be (#407): the newest item a listing saw moves
+ * the next listing back by at most this, so a quiet source whose newest item is days old is not listed from then.
+ */
+export const CLOCK_SKEW_MOST_MS = 15 * 60_000
 
 /** A named ref as one source is asked it: the number, its kind, and every spelling that named it. */
 export type WantedRef = Wanted & { refs: string[] }
@@ -63,6 +71,8 @@ export type ReadBy = 'press' | 'schedule' | 'asked' | 'looking'
 /** What the reading held of a source's last listing: when it listed cleanly, whole or not, and what it read. */
 export interface ListedBefore {
   listedAt?: string | null
+  /** The newest `updatedAt` its clean listings saw, in the tracker's clock. */
+  listedNewest?: string | null
   wholeAt?: string | null
   readsKey?: string
 }
@@ -76,8 +86,13 @@ export function listHowFor(source: Source, was: ListedBefore | undefined, nowMs:
   const reads = source.reads ?? READS_DEFAULT
   const same = was?.readsKey === listKey(source)
   const wholeRecently = was?.wholeAt ? nowMs - Date.parse(was.wholeAt) < WHOLE_EVERY_MS : false
-  const since = by !== 'press' && reads.since && same && was?.listedAt && wholeRecently
-    ? new Date(Date.parse(was.listedAt) - SINCE_OVERLAP_MS).toISOString()
+  /* From the earlier of this computer's start of the last listing and the newest item the tracker said then: an
+     item made while that read ran is newer than the newest it saw, whichever clock is ahead. */
+  const started = was?.listedAt ? Date.parse(was.listedAt) : NaN
+  const newest = was?.listedNewest ? Date.parse(was.listedNewest) : NaN
+  const from = Number.isFinite(newest) ? Math.min(started, Math.max(newest, started - CLOCK_SKEW_MOST_MS)) : started
+  const since = by !== 'press' && reads.since && same && Number.isFinite(from) && wholeRecently
+    ? new Date(from - SINCE_OVERLAP_MS).toISOString()
     : null
   return { reads, since }
 }
