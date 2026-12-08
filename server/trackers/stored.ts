@@ -10,6 +10,12 @@ export const VERSION = 1
 const storedSource = trackerSourceSchema.omit({ refreshing: true }).extend({
   /** When its last listing that read cleanly started: what a read of only what changed asks from (#318). */
   listedAt: z.string().nullable().optional(),
+  /**
+   * The newest `updatedAt` any clean listing of it saw, in the TRACKER's clock (#407): a read of only what changed
+   * asks from no later than this, so an item made while a read ran is never skipped however far this computer's
+   * clock is from the tracker's.
+   */
+  listedNewest: z.string().nullable().optional(),
   /** When its last WHOLE listing that read cleanly started. */
   wholeAt: z.string().nullable().optional(),
   /** `readsKey` of what that listing read: a change of it makes the next listing whole. */
