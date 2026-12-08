@@ -353,7 +353,13 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
   function projectData(id: string): { id: number; name: string; path: string; bytes: number; dirs: string[] }[] {
     const out: { id: number; name: string; path: string; bytes: number; dirs: string[] }[] = []
     for (const project of deps.projects()) {
-      const dirs = moduleFolders(project.path, id)
+      let dirs: string[]
+      try {
+        dirs = moduleFolders(project.path, id)
+      } catch {
+        /* An id that names no folder keeps none. */
+        continue
+      }
       if (!dirs.length) continue
       out.push({ ...project, dirs, bytes: dirs.reduce((sum, dir) => sum + sizeOf(dir), 0) })
     }
