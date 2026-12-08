@@ -5,6 +5,8 @@ import {
   PLACE_TOKEN_LINE,
   adoptWays,
   agentDeliverResult,
+  LIMITS,
+  type MessageReadResult,
   messageReadResult,
   messageSendResult,
   messageTools,
@@ -16,8 +18,11 @@ import {
 } from 'kehikot-module-protocol'
 
 import type { Here } from './doorPlaces.ts'
-import type { messageDesk, MessageAsked } from './messageRoutes.ts'
+import type { messageDesk, MessageAsked, Reach } from './messageRoutes.ts'
+import { sessionIdOf, type SessionKey } from './agentMessages.ts'
+import { addressWords } from './addresses.ts'
 import { OUTSIDE } from '../../src/shared/outside.ts'
+import type { Project } from '../projects/projects.ts'
 
 /**
  * Messages between agent sessions on the host's own door (protocol 2.95.0): `send_message` and
@@ -44,18 +49,37 @@ import { OUTSIDE } from '../../src/shared/outside.ts'
 export const DOOR_MESSAGE_TOOLS = ['send_message', 'read_messages'] as const
 export type DoorMessageTool = (typeof DOOR_MESSAGE_TOOLS)[number]
 
+/**
+ * `project` on the door's message and notice tools (#556), as every other tool of the door takes it: read
+ * by the one reader (`projectArg` in `server/mcp/where.ts`), honoured, and said in every answer.
+ */
+export const DOOR_PROJECT_PROPERTY = {
+  type: 'string',
+  description:
+    'Which project this is in: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. '
+    + 'Left out: this conversation’s own project. Every answer names the project it acted in.',
+} as const
+
+/** A tool's listing with `project` beside its own arguments. */
+export function withProject<T extends { inputSchema: Record<string, unknown> }>(tool: T): T {
+  const schema = tool.inputSchema as { properties?: Record<string, unknown> }
+  return { ...tool, inputSchema: { ...tool.inputSchema, properties: { ...(schema.properties ?? {}), project: DOOR_PROJECT_PROPERTY } } }
+}
+
 /** The tools as this door lists them: to every caller, whether or not it can use them yet. */
 export function doorMessageTools(): MessageToolDefinition[] {
-  return messageTools(false)
+  return messageTools(false).map(withProject)
 }
 
 export interface DoorMessageDeps {
   /** The desk, as a module's server question reaches it (`messageRoutes.serverAnswer`). */
-  serverAnswer(module: string, method: 'messages.send' | 'messages.read', params: Record<string, unknown>): Promise<MessageAsked>
+  serverAnswer(module: string, method: 'messages.send' | 'messages.read', params: Record<string, unknown>, into?: Project | null): Promise<MessageAsked>
   /** The modules providing `agent.delivery` that are in use here. */
   deliverers(): readonly ServiceProvider[]
   /** A conversation with no token that named its place (`messageDesk`'s). */
   outside: ReturnType<typeof messageDesk>['outside']
+  /** Who a kept message is for and whether each was handed it (`messageDesk`'s). Absent: not said. */
+  reach?: ReturnType<typeof messageDesk>['reach']
 }
 
 export const DOOR_MESSAGE_SAYS = {
@@ -115,6 +139,8 @@ export async function answerDoorMessage(
   deps: DoorMessageDeps,
   /** The connection the call came on (`Mcp-Session-Id`), for a conversation with no token. */
   session: string | null = null,
+  /** The project `project` named (#556); null: the conversation's own. */
+  into: Project | null = null,
 ): Promise<{ text: string; failed: boolean }> {
   const params: Record<string, unknown> = {}
   if (name === 'send_message') {
@@ -122,14 +148,82 @@ export async function answerDoorMessage(
     if (args.to !== undefined) params.to = withEpicFromSpace(args.to)
   }
   for (const key of PASSED[name]) if (args[key] !== undefined) params[key] = args[key]
-  if (!here || here.via !== 'token' || !here.token || !here.module) return answerOutside(name, args, params, here, deps, session)
+  if (!here || here.via !== 'token' || !here.token || !here.module) return answerOutside(name, args, params, here, deps, session, into)
+  const project = into ?? here.project
+  const me = { module: here.module, session: sessionIdOf(here.conversation, here.token) }
   if (name === 'send_message') {
-    const sent = await deps.serverAnswer(here.module, 'messages.send', { ...params, token: here.token })
-    return sentAnswer(sent, params.to)
+    const sent = await deps.serverAnswer(here.module, 'messages.send', { ...params, token: here.token }, into)
+    return reached(sentAnswer(sent, params.to), sent, project, me, deps)
   }
-  const read = await deps.serverAnswer(here.module, 'messages.read', { ...params, token: here.token })
+  const read = await deps.serverAnswer(here.module, 'messages.read', { ...params, token: here.token }, into)
   if (!read.ok) return { text: `Could not read messages: ${read.error}`, failed: true }
-  return { text: readMessagesText(messageReadResult.parse(read.data)), failed: false }
+  const result = messageReadResult.parse(read.data)
+  return { text: [readMessagesText(result), `In ${project.name}.`, ...deliveryLines(result, project, me, deps)].join('\n'), failed: false }
+}
+
+/** The words for one session a message is for: its address, and whether it was handed it or when it will be. */
+function sessionSaid(one: Reach['sessions'][number]): string {
+  const state = one.shown
+    ? 'shown it'
+    : one.working === true
+      ? 'not shown it yet: it is in a turn now and is shown it at its next tool call'
+      : one.working === false
+        ? 'not shown it yet: it is not in a turn now, so it is shown it when its next turn starts (or when its module wakes it for this)'
+        : 'not shown it yet: it is shown it at its next tool call or turn'
+  return `${addressWords(one)} — ${state}`
+}
+
+/**
+ * Who a kept message reached (#557): the project it is in, each session of it the message is for that was
+ * heard from lately, whether each was handed it, and when the others will be. A message for nobody heard
+ * from says so: it waits, and nobody has it yet.
+ */
+export function reachWords(reach: Reach, said = false): string {
+  /* `said`: the answer named the project already. */
+  const where = said ? '' : `In ${reach.project.name} (${reach.project.path}).`
+  const { sessions } = reach
+  if (!sessions.length) {
+    return `${where}${where ? ' ' : ''}No session it is for was heard from there in the last ${Math.round(LIMITS.MESSAGES_UNREAD_MS / 3_600_000)} hours, so nobody has it yet: it waits for one to read its messages.`
+  }
+  const shown = sessions.filter((one) => one.shown).length
+  const head = sessions.length === 1 ? 'To 1 session' : `To ${sessions.length} sessions (${shown} shown it so far)`
+  const listed = sessions.slice(0, REACH_LISTED).map(sessionSaid)
+  const more = sessions.length > REACH_LISTED ? [`and ${sessions.length - REACH_LISTED} more`] : []
+  return `${where}${where ? ' ' : ''}${head}: ${[...listed, ...more].join('; ')}. read_messages says later whether each was shown it.`
+}
+
+/** How many sessions an answer names one by one. */
+const REACH_LISTED = 8
+
+/** Who a sent message reached, in words, or null when it was not sent or is not said. */
+function reachOf(sent: MessageAsked, project: Project, me: SessionKey, deps: DoorMessageDeps, said = false): string | null {
+  if (!sent.ok) return null
+  const result = messageSendResult.parse(sent.data)
+  if (result.outcome !== 'sent' || result.id === null || result.id === undefined) return null
+  const reach = deps.reach?.(project, result.id, me)
+  return reach ? reachWords(reach, said) : null
+}
+
+/** A send's answer with who it reached, when it was sent. */
+function reached(said: { text: string; failed: boolean }, sent: MessageAsked, project: Project, me: SessionKey, deps: DoorMessageDeps): { text: string; failed: boolean } {
+  if (said.failed) return said
+  const reach = reachOf(sent, project, me, deps)
+  return reach ? { text: `${said.text} ${reach}`, failed: false } : said
+}
+
+/** For each message this conversation sent among those read, who was shown it (#557). */
+function deliveryLines(read: MessageReadResult, project: Project, me: SessionKey, deps: DoorMessageDeps): string[] {
+  if (!deps.reach) return []
+  const own = read.messages.filter((one) => one.from.module === me.module && one.from.session === me.session)
+  if (!own.length) return []
+  const lines = own.flatMap((one) => {
+    const reach = deps.reach!(project, one.id, me)
+    if (!reach) return []
+    if (!reach.sessions.length) return [`- #${one.id}: nobody it is for was heard from lately; nobody has it yet.`]
+    const shown = reach.sessions.filter((s) => s.shown).length
+    return [`- #${one.id}: shown to ${shown} of ${reach.sessions.length}. ${reach.sessions.slice(0, REACH_LISTED).map(sessionSaid).join('; ')}`]
+  })
+  return lines.length ? ['What this conversation sent, and who was shown it:', ...lines] : []
 }
 
 /** The arguments passed on as they came; every other one (a sender, a session, a person) is dropped. */
@@ -146,29 +240,34 @@ function sentAnswer(sent: MessageAsked, to: unknown): { text: string; failed: bo
 }
 
 /** A conversation with no token: as one outside Kehikot when it named its place, else refused in words. */
-function answerOutside(
+async function answerOutside(
   name: DoorMessageTool,
   args: Record<string, unknown>,
   params: Record<string, unknown>,
   here: Here | null | undefined,
   deps: DoorMessageDeps,
   session: string | null,
-): { text: string; failed: boolean } {
+  into: Project | null = null,
+): Promise<{ text: string; failed: boolean }> {
   const refused = () => notPlacedAnswer(args, deps.deliverers(), { tool: 'messages', connected: session !== null })
   const address = deps.outside.address(here, session)
   /* A key that is none says it is somebody: never sent on as nobody in particular. */
   if (typeof args[PLACE_TOKEN_ARG] === 'string') return address ? { text: `${DOOR_MESSAGE_SAYS.badKey} ${DOOR_MESSAGE_SAYS.leaveOut}`, failed: true } : refused()
   if (!here || !session || !address) return refused()
+  const project = into ?? here.project
+  const me = { module: OUTSIDE.module, session: address }
   if (name === 'send_message') {
-    const sent = deps.outside.send(here, session, params)
+    const sent = await deps.outside.send(here, session, params, into)
     const said = sentAnswer(sent, params.to)
     if (said.failed) return said
-    return { text: `${said.text} In ${here.project.name}, as a conversation outside Kehikot at the place it named. An answer comes to ${JSON.stringify({ module: OUTSIDE.module, session: address })}; nothing tells this conversation, so call read_messages to look, on this connection and while its place is in ${here.project.name}.`, failed: false }
+    const reach = reachOf(sent, project, me, deps, true)
+    return { text: `${said.text} In ${project.name}, as a conversation outside Kehikot${into ? '' : ' at the place it named'}. An answer comes to ${JSON.stringify(me)}; nothing tells this conversation, so call read_messages${into ? ` with project: ${JSON.stringify(project.name)}` : ''} to look, on this connection${into ? '' : ` and while its place is in ${project.name}`}.${reach ? ` ${reach}` : ''}`, failed: false }
   }
-  const { asked, elsewhere } = deps.outside.read(here, session, params)
+  const { asked, elsewhere } = deps.outside.read(here, session, params, into)
   if (!asked.ok) return { text: `Could not read messages: ${asked.error}`, failed: true }
-  const waits = elsewhere.map((one) => `${one.unread} unread in ${one.project}: set_my_place there reads ${one.unread === 1 ? 'it' : 'them'}.`)
-  return { text: [readMessagesText(messageReadResult.parse(asked.data)), `In ${here.project.name}, only what was sent to this conversation’s own address and what it sent.`, ...waits].join('\n'), failed: false }
+  const result = messageReadResult.parse(asked.data)
+  const waits = elsewhere.map((one) => `${one.unread} unread in ${one.project}: read_messages with project: ${JSON.stringify(one.project)} reads ${one.unread === 1 ? 'it' : 'them'}.`)
+  return { text: [readMessagesText(result), `In ${project.name}, only what was sent to this conversation’s own address and what it sent.`, ...deliveryLines(result, project, me, deps), ...waits].join('\n'), failed: false }
 }
 
 export interface KnockerDeps {
@@ -206,11 +305,11 @@ export function deliveryKnocker(deps: KnockerDeps) {
   const last = new Map<number, number>()
   const held = new Set<number>()
   /* What the next knock is about: messages, the notice board, or both. */
-  const about = new Map<number, { messages: boolean; notices: boolean }>()
+  const about = new Map<number, { messages: boolean; notices: boolean; modules: Set<string> | null }>()
 
   async function send(project: number): Promise<number> {
     last.set(project, now())
-    const news = about.get(project) ?? { messages: true, notices: false }
+    const news = about.get(project) ?? { messages: true, notices: false, modules: null }
     about.delete(project)
     const path = deps.pathOf(project)
     if (!path) return 0
@@ -219,7 +318,9 @@ export function deliveryKnocker(deps: KnockerDeps) {
     for (const provider of deps.deliverers()) {
       if (!issuers.has(provider.module)) continue
       const notices = news.notices && (deps.saysNotices?.(provider.module) ?? false)
-      if (!news.messages && !notices) continue
+      /* Messages for some modules' sessions only: the others have nothing new to read. */
+      const messages = news.messages && (news.modules === null || news.modules.has(provider.module))
+      if (!messages && !notices) continue
       const descriptor = serviceDescriptor(AGENT_DELIVERY, provider.descriptor)
       const origin = descriptor ? await deps.originOf(provider.module).catch(() => null) : null
       if (!descriptor || !origin) continue
@@ -239,9 +340,19 @@ export function deliveryKnocker(deps: KnockerDeps) {
   }
 
   return {
-    /** Messages (or, with `notices`, the notice board) changed in this project: knock now, or once when the second is up. */
-    knock(project: number, what: 'messages' | 'notices' = 'messages'): void {
-      about.set(project, { messages: false, notices: false, ...about.get(project), [what]: true })
+    /**
+     * Messages (or, with `notices`, the notice board) changed in this project: knock now, or once when the second is
+     * up. `modules`: the only modules messages are for (their sessions'); absent, every one; `[]`, none.
+     */
+    knock(project: number, what: 'messages' | 'notices' = 'messages', modules?: readonly string[]): void {
+      const was = about.get(project) ?? { messages: false, notices: false, modules: new Set<string>() }
+      if (what === 'messages' && modules?.length === 0) {
+        if (!was.messages && !was.notices) return
+      } else if (what === 'messages') {
+        was.messages = true
+        was.modules = was.modules === null || modules === undefined ? null : new Set([...was.modules, ...modules])
+      } else was.notices = true
+      about.set(project, was)
       const since = now() - (last.get(project) ?? -Infinity)
       if (since >= KNOCK_EVERY_MS) {
         void send(project)

@@ -773,10 +773,6 @@ describe('the tour in the app', () => {
           subject={{ epic: 'one', project } as never}
           projects={[project]}
           project={project}
-          held={{ epics: [{ slug: 'one', title: 'One' }], holds: true } as never}
-          onRetitleEpic={async () => true}
-          onCreateEpic={async () => true}
-          onDeleteEpic={nothing}
           onProject={nothing}
           onAddProject={nothing}
           onShareProject={nothing}
@@ -784,10 +780,6 @@ describe('the tour in the app', () => {
           onOpen={nothing}
           onCreate={nothing}
           onDelete={nothing}
-          onSubject={nothing}
-          parts={[{ id: 'a', heading: 'A', refs: [], steps: 0 }]}
-          pickedParts={[]}
-          onParts={nothing}
           spaces={SPACES}
           onPlace={nothing}
           onUnplace={nothing}
@@ -885,10 +877,6 @@ describe('the tour in the app', () => {
         subject={{ epic: 'one', project } as never}
         projects={[project]}
         project={project}
-        held={{ epics: [{ slug: 'one', title: 'One' }], holds: true } as never}
-        onRetitleEpic={async () => true}
-        onCreateEpic={async () => true}
-        onDeleteEpic={nothing}
         onProject={nothing}
         onAddProject={nothing}
         onShareProject={nothing}
@@ -896,10 +884,6 @@ describe('the tour in the app', () => {
         onOpen={nothing}
         onCreate={nothing}
         onDelete={nothing}
-        onSubject={nothing}
-        parts={[{ id: 'a', heading: 'A', refs: [], steps: 0 }]}
-        pickedParts={[]}
-        onParts={nothing}
         spaces={SPACES}
         onPlace={nothing}
         onUnplace={nothing}
@@ -999,7 +983,7 @@ describe('the layout picker', () => {
     for (const id of ['design', 'research', 'development', 'review', 'learning']) {
       expect(card(`builtin:${id}`)?.querySelector('[data-layout-preview]')).not.toBeNull()
     }
-    expect(card('builtin:design')?.textContent).toContain('Flows if installed')
+    expect(card('builtin:design')?.textContent).toContain('Map if installed')
     expect(card('builtin:blank')?.getAttribute('aria-pressed')).toBe('true')
     expect(card('builtin:start-simple')?.querySelector('[data-layout-availability]')?.textContent).toBe('will install References')
     expect(card('project:team')?.querySelector('[data-layout-availability]')?.textContent).toBe('not available: acme.secret')

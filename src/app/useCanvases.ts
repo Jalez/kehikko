@@ -350,8 +350,8 @@ export function useCanvases({
          dropdown of a page standing in the thesis folder has nothing to learn
          from an epic made in another project's. Through `projectRef`, for the
          reason `lookRef` is a ref: the stream must not be reopened because the
-         open project changed. `held` is not cleared first, as `onRetitleEpic`
-         explains — the list stays until the new one lands. */
+         open project changed. `held` is not cleared first: the list stays
+         until the new one lands. */
       wrote: (project) => {
         /* Another project's names are drawn too, on its items in the Inbox. */
         spacesChanged(project)

@@ -10,7 +10,7 @@
  * list stays on Results where it now is, while the project still stands on Methods. Then Results is deleted again,
  * and "Delete permanently…" asks once and deletes it for good.
  */
-import { bootHost, scratch } from './scratch-host.mjs'
+import { bootHost, fixtureEpic, scratch } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 const CEILING = 15000
@@ -143,7 +143,7 @@ async function drive(kind, first) {
   expect(gone.deleted.length === 0, `${kind}: the host holds no deleted space (${JSON.stringify(gone.deleted)})`)
 
   /* For the next browser: Results again, beside Methods. */
-  await send('POST', '/host/epics', { project: a.id, slug: 'results', title: 'Results' })
+  fixtureEpic(a.path, 'results', 'Results')
   await context.close()
   await browser.close()
 }

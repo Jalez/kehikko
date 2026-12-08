@@ -109,6 +109,8 @@ export function useCalmSwitch({
   const incoming = useRef<HTMLElement | null>(null)
   const outgoing = useRef<HTMLElement | null>(null)
   const seen = useRef<Map<string, Rect> | null>(null)
+  /** The phase last drawn: what the timers' layout effects ran for. */
+  const drawn = useRef<Phase | null>(null)
   const framingsRef = useRef(framings)
   framingsRef.current = framings
   const readyRef = useRef(ready)
@@ -163,9 +165,12 @@ export function useCalmSwitch({
        heavy one: a whole kehikko) would otherwise eat the fade, and the pages
        would be moved while they could still be seen. */
     if (phase === 'leaving' || phase === 'arriving') stateRef.current = { ...stateRef.current, since: now() }
+    drawn.current = phase
     let frame = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     const tick = () => {
+      /* Armed for this phase: a frame or a timer left over after a move it did not draw yet is not its to take. */
+      if (stateRef.current.phase !== phase) return
       const layout = readyRef.current && !waitsRef.current?.() ? (layoutOf(incoming.current) ?? '') : null
       const next = step(stateRef.current, now(), layout, timing)
       move(next)
@@ -187,13 +192,17 @@ export function useCalmSwitch({
   }, [phase, timing, move, stateRef])
 
   /* The hard ceiling, on a timer of its own: whatever the frames and the
-     layout readings did, the switch is over by `deadline`, the canvas takes
-     input, and whatever waited for it runs. */
+     layout readings did, the pages arrive by `deadline` and the canvas takes
+     input; and once arriving, it is shown when their fade is over and whatever
+     waited for it runs. Read against where the switch is when it fires, not
+     the phase it was armed in: a busy page can make two moves before it draws
+     either, and an arriving not yet drawn is given a moment to be (`drawn`),
+     so the pages are not released and shown in one commit, at full opacity.
+     Never longer than that: a page that draws nothing is still not left inert. */
   const pressed = state.pressed
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (phase === 'shown') return
-    const timer = setTimeout(() => move(finish(stateRef.current, now())), Math.max(0, deadline(stateRef.current, timing) - now()) + 40)
-    return () => clearTimeout(timer)
+    return deadlineTimer(stateRef, drawn, timing, move)
   }, [phase, pressed, timing, move, stateRef])
 
   /* The quiet word, only for a switch slower than `slowMs`. */
@@ -240,6 +249,40 @@ export function useCalmSwitch({
     leaving,
     whenShown,
   }
+}
+
+/**
+ * The switch's own timer (`deadline`, `finish`), read against where the switch is whenever it fires: it releases
+ * the pages by the cap, gives an arriving not yet drawn one moment to be drawn, and sees it through to shown.
+ * Answers what stops it.
+ */
+function deadlineTimer(
+  stateRef: { current: Switch },
+  drawn: { readonly current: Phase | null },
+  timing: ReturnType<typeof timingFor>,
+  move: (next: Switch) => void,
+): () => void {
+  let waited = false
+  let timer: ReturnType<typeof setTimeout>
+  const arm = (at: Switch) => {
+    timer = setTimeout(fire, Math.max(0, deadline(at, timing) - now()))
+  }
+  const fire = () => {
+    const at = stateRef.current
+    if (at.phase === 'shown') return
+    if (at.phase === 'arriving' && drawn.current !== 'arriving' && !waited) {
+      waited = true
+      timer = setTimeout(fire, timing.arriveMs + 40)
+      return
+    }
+    if (deadline(at, timing) > now()) return arm(at)
+    const next = finish(at, now(), timing)
+    move(next)
+    /* Arriving now: this timer sees it through too, in case the page never draws it. */
+    if (next.phase !== 'shown') arm(next)
+  }
+  arm(stateRef.current)
+  return () => clearTimeout(timer)
 }
 
 function now(): number {

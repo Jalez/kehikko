@@ -5,8 +5,8 @@ import { doorTool } from '../tool.ts'
 
 /**
  * A parent space's three tools on the host's door (protocol 2.128.0, `PARENT_TOOL_NAMES`), for every agent module
- * alike. Listed to every conversation; only the conversation Kehikot placed in a space with sub-spaces (or a top-level
- * space, or the project itself) is answered, over its own sub-spaces only, and anyone else is told why in words. What
+ * alike. Listed to every conversation; only a conversation the person or a parent placed in a space with sub-spaces (or
+ * a top-level space, or the project itself) is answered — the same one the space's parent wakes go to (`#claim`), over its own sub-spaces only, and anyone else is told why in words. What
  * each does is `Orchestration`'s (`server/agents/orchestrator/orchestration.ts`). No tool here, or anywhere on the door,
  * changes the person's limits or switches: those are theirs, on the page.
  */
@@ -14,14 +14,14 @@ import { doorTool } from '../tool.ts'
 const SPACE_ARG = {
   type: ['array', 'string'],
   items: { type: 'string' },
-  description: 'A space at any depth: its path of ids from the top (["auth", "login"] or "auth/login"), or one id when it names one space. read_map prints them.',
+  description: 'A space at any depth: its path of ids from the top (["auth", "login"] or "auth/login"), or one id when it names one space. read_canvas prints them.',
 }
 
 const STEP_ARG = {
   type: 'object',
   properties: { module: { type: 'string' }, epic: { type: 'string' }, id: { type: 'string' } },
   required: ['module', 'epic', 'id'],
-  description: 'A step of a plan, as read_map lists it: the module that keeps the plan, the top-level space it is for (epic, that space’s older name), and the step’s id.',
+  description: 'A step of a plan, as its plan’s module lists it: the module that keeps the plan, the top-level space it is for (epic, that space’s older name), and the step’s id.',
 }
 
 const unset = (tool: string): Answer => ({ text: `${tool} is not available on this host.`, failed: true })

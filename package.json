@@ -11,7 +11,10 @@
     "serve": "bun run server/server.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "check:storage": "bun dev/storage-boundary.ts"
+    "check:storage": "bun dev/storage-boundary.ts",
+    "behaviour": "bun dev/behaviour.ts test",
+    "behaviour:doc": "bun dev/behaviour.ts doc",
+    "verify": "bun dev/verify.ts"
   },
   "dependencies": {
     "@radix-ui/react-checkbox": "^1.3.11",
@@ -30,7 +33,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "driver.js": "1.9.0",
-    "kehikot-module-protocol": "git+ssh://git@github.com/Jalez/kehikko-protocol.git#v2.133.0",
+    "kehikot-module-protocol": "git+ssh://git@github.com/Jalez/kehikko-protocol.git#v2.137.0",
     "lucide-react": "^0.544.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

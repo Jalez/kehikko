@@ -116,7 +116,7 @@ function door(more: Partial<InboxDoor> = {}): InboxDoor & { did: string[] } {
     rev: () => 7,
     next: () => ({ project: 1, entry: entries[0]! }),
     projectId: () => 1,
-    at: () => ({ epic: null, kehikko: null }),
+    at: () => ({ space: null }),
     names: () => ({ epic: () => null, part: () => null, kehikko: () => null }),
     projectName: () => 'Thesis',
     log: async () => ({ rows: [], more: false, total: 0 }),
@@ -365,7 +365,7 @@ describe('the notice board in the Inbox (protocol 2.114.0)', () => {
   })
   const boardDoor = (did: unknown[], more: Partial<InboxDoor> = {}) =>
     door({
-      at: () => ({ epic: 'auth', kehikko: 'wide' }),
+      at: () => ({ space: ['auth'], kehikko: 'wide' }),
       names: () => ({ epic: () => null, part: () => null, kehikko: (key) => (key === 'wide' ? 'Wide' : null), space: (ids) => ids.map((id) => ({ id, name: id.toUpperCase() })) }),
       moduleOf: (id) => (id === 'kehikot.asker' ? { name: 'Asker', icon: 'lucide:inbox' } : null),
       hasProject: (id) => id === 1 || id === 2,

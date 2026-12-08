@@ -2,8 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { ActivityDot } from '../src/canvas/Activity.tsx'
-import { EpicSize } from '../src/canvas/Epics.tsx'
-import { HIT_AREA, Remove, RowPencil } from '../src/canvas/Menu.tsx'
+import { HIT_AREA, Remove, RowPencil, removeWords } from '../src/canvas/Menu.tsx'
 import { sizeWords } from '../src/shared/projects.ts'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -21,15 +20,6 @@ describe('the number on an epic row', () => {
     expect(sizeWords({ parts: 0, steps: 9, exists: 3, open: 0 })).toBe('no parts yet · 9 steps · 3 already in place')
   })
 
-  test('the number carries the same words as its label', () => {
-    const html = renderToStaticMarkup(<EpicSize size={12} parts={{ parts: 12, steps: 1, exists: 7, open: 4 }} />)
-    expect(html).toContain('aria-label="12 parts · 1 step · 7 already in place · 4 open questions"')
-    expect(html).toContain('>12<')
-  })
-
-  test('an older server, with no breakdown, still gets a label', () => {
-    expect(renderToStaticMarkup(<EpicSize size={5} />)).toContain('aria-label="5: ')
-  })
 })
 
 describe('the breakdown the server sends', () => {

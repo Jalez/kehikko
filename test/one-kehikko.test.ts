@@ -5,7 +5,6 @@ import { join } from 'node:path'
 
 import { kehikkoOf } from '../server/agents/adoption.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
-import { mapText } from '../server/mcp/tools/map.ts'
 import { createCanvas, listCanvases, open, setSubject } from '../server/projects/canvases.ts'
 import { giveSpaceKehikko, kehikkoChoiceIn, kehikkoNamed, kehikkoPlanOf } from '../server/projects/newSpaceKehikko.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
@@ -13,7 +12,6 @@ import { SpaceKehikot } from '../server/projects/spaceKehikot.ts'
 import { setSpaceChanges } from '../server/projects/spaceChanges.ts'
 import { spaceDesk } from '../server/projects/spaceRoutes.ts'
 import { editSpaces, spaceTree } from '../server/projects/spaces.ts'
-import { readMap } from '../server/projects/spacesMap.ts'
 import { Openness } from '../server/page/open.ts'
 import { swapsSpace } from '../src/app/useSpaceKehikot.ts'
 import { resetSpaceKehikot } from '../src/host/spaceKehikotStore.ts'
@@ -180,7 +178,7 @@ describe('the kehikko a new space starts with', () => {
 
   test('the page’s new space: the kehikko it chose, said back; the pages are told to read each space’s kehikko once it has it', async () => {
     let told = 0
-    const desk = spaceDesk({ db, wakes: { epicsChanged: () => {}, spaceKehikotChanged: () => void told++ }, listEpics: () => [], epicWritten: () => {}, partsEdited: () => ({}) as never, spacesEdited: (at, edit) => editSpaces(at.path, edit) })
+    const desk = spaceDesk({ db, wakes: { epicsChanged: () => {}, spaceKehikotChanged: () => void told++ }, listEpics: () => [], spacesEdited: (at, edit) => editSpaces(at.path, edit) })
     const post = (body: unknown) => desk.route(new Request('http://127.0.0.1/host/spaces', { method: 'POST', body: JSON.stringify(body) }), new URL('http://127.0.0.1/host/spaces'))
     const answer = (await (await post({ project: project.id, create: { parent: ['billing'], name: 'Invoices', kehikko: { use: named('Review').key } } }))!.json()) as { outcome: string; kehikko: { key: string } | null }
     expect(answer).toMatchObject({ outcome: 'changed', kehikko: { key: named('Review').key, name: 'Review' } })
@@ -209,16 +207,5 @@ describe('an agent’s jump never swaps a space’s kehikko', () => {
     setSubject(db, project.id, { epic: 'billing' })
     /* No space named: the one open there, billing, uses Review. */
     expect((await call('jump', { kehikko: 'Main' }, door())).text).toContain('only the person swaps it')
-  })
-})
-
-describe('the Spaces Map', () => {
-  test('says each space’s one kehikko, its own or the nearest above it', async () => {
-    const store = new SpaceKehikot(db)
-    store.remember(project.id, NO_SPACE, named('Main').key)
-    store.remember(project.id, 'billing', named('Review').key)
-    const map = await readMap({ db, project: { id: project.id, path: project.path, uid: project.uid ?? null }, entries: [], nameOf: (id) => id }, [])
-    expect(Object.fromEntries(map.nodes.map((node) => [node.key, node.kehikko]))).toEqual({ auth: 'Main', billing: 'Review' })
-    expect(mapText(map, null, 'p')).toContain('Billing (billing, kehikko "Review")')
   })
 })

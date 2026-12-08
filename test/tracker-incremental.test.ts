@@ -41,7 +41,7 @@ function setUp(tracker: 'github' | 'gitlab', size = 600) {
       clock += ms
       return new Date(clock - MIN).toISOString()
     },
-    read: (by: 'schedule' | 'press' = 'schedule') => trackers.refresh(folder, { project: true }, by),
+    read: (by: 'schedule' | 'press' = 'schedule') => trackers.refresh(folder, { space: [] }, by),
     row: (ref: string) => trackers.rowsHeld(folder).find((r) => r.ref === ref),
   }
 }
@@ -229,6 +229,55 @@ describe('a merge request made while a read is running (#407)', () => {
   })
 })
 
+describe('nothing made during a read is skipped, whichever clock is ahead (#407)', () => {
+  /* The listing of what changed, as each tracker is asked it. */
+  const listsChanges = (tracker: 'github' | 'gitlab', line: string) =>
+    tracker === 'gitlab' ? line.includes('merge_requests') && line.includes('updated_after=') && !line.includes(' -i ') : line.includes('pullRequests(') && line.includes('UPDATED_AT')
+
+  test.each(['github', 'gitlab'] as const)('%s: this computer’s clock five minutes ahead of the tracker’s, a change made just after the listing answered is listed by the next scheduled read', async (tracker) => {
+    const setup = setUp(tracker)
+    const { f, read, later, row } = setup
+    const SKEW = 5 * MIN
+    /* The tracker's clock, SKEW behind this computer's. */
+    const trackerNow = () => new Date(Date.parse(later(0)) + MIN - SKEW).toISOString()
+    await read()
+    later(15 * MIN)
+    const issue = [...f.items.values()].find((it) => it.kind === 'issue' && it.state === 'open')!
+    f.touch(issue.number, trackerNow(), { comments: 6 })
+    let made: ReturnType<Fixture['add']> | null = null
+    const run = f.run.bind(f)
+    f.run = async (argv, o) => {
+      const answer = await run(argv, o)
+      if (!made && listsChanges(tracker, argv.join(' '))) {
+        const when = new Date(Date.parse(trackerNow()) + 5_000).toISOString()
+        made = f.add({ kind: 'change', state: 'open', createdAt: when, updatedAt: when, closedAt: null, checks: 'SUCCESS', comments: 0 })
+      }
+      return answer
+    }
+    await read()
+    const ref = `${tracker === 'gitlab' ? '!' : 'gh#'}${made!.number}`
+    expect(row(ref)).toBeUndefined()
+    later(5 * MIN)
+    await read()
+    expect(row(ref)?.state).toBe('open')
+  })
+
+  test('Refresh all pressed while the schedule’s read runs is read whole after it, not answered by it', async () => {
+    const { f, trackers, read, later } = setUp('gitlab')
+    await read()
+    later(15 * MIN)
+    const issue = [...f.items.values()].find((it) => it.kind === 'issue' && it.state === 'open')!
+    f.touch(issue.number, later(0), { comments: 6 })
+    f.reset()
+    const scheduled = read('schedule')
+    const pressed = trackers.refresh(folder, { space: [] }, 'press')
+    await Promise.all([scheduled, pressed])
+    /* The press's read lists whole: a listing with no updated_after. */
+    const whole = said(f).filter((line) => /\/(issues|merge_requests)\?/.test(line) && !line.includes('updated_after=') && !line.includes(' -i '))
+    expect(whole.length).toBeGreaterThan(0)
+  })
+})
+
 describe('conditional requests', () => {
   test('a 304 says "the same" only against an ETag this store kept; a 200 is kept only when told', async () => {
     const store = etags()
@@ -304,7 +353,7 @@ describe('an idle canvas', () => {
 
   test('nothing changing for 25 minutes on a 5-minute schedule starts five probes and nothing else', async () => {
     const { f, trackers, base, setClock } = project(5)
-    await trackers.refresh(folder, { project: true }, 'schedule')
+    await trackers.refresh(folder, { space: [] }, 'schedule')
     f.reset()
     await idle(trackers, 25, base, setClock)
     expect(said(f)).toHaveLength(5)
@@ -313,7 +362,7 @@ describe('an idle canvas', () => {
 
   test('with the trackers read only on Refresh all, an idle canvas starts nothing at all', async () => {
     const { f, trackers, base, setClock } = project(0)
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     f.reset()
     await idle(trackers, 25, base, setClock)
     expect(said(f)).toEqual([])

@@ -9,6 +9,8 @@ import { openSession, PLACE_PARAM, projectByUid, sessionOf, settledPlace } from 
 import { createEpic, editParts } from '../server/projects/holdings.ts'
 import { epicsDir } from '../server/base/hostData.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
+import { UPDATED_FROM } from '../server/messages/updateNews.ts'
+import { AgentMessages } from '../server/messages/agentMessages.ts'
 import { call, mcp, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/page/open.ts'
 import { ASK_PREFIX, absentFrom, doorsFor, guardsOn, modulesOn, nameFor, placeDesk, withToken, type ModuleAbout } from '../server/agents/placeRoutes.ts'
@@ -253,10 +255,10 @@ describe('two conversations on two epics, and the person switching', () => {
     await issue(TOKEN_A, canvas.key)
     await issue(TOKEN_B, other.key)
     const a = await text('my_place', await doorFor(TOKEN_A))
-    expect(a.content[0]!.text).toContain(`This conversation belongs to ${project.name} (${folder}), space methods (sub-spaces data) on kehikko "writing" — as kehikot.claude records it.`)
-    expect(a.content[0]!.text).toContain('The person is looking at something else now (space results on kehikko "review")')
+    expect(a.content[0]!.text).toContain(`This conversation belongs to ${project.name} (${folder}), space Methods › Data (methods/data) on kehikko "writing" — as kehikot.claude records it.`)
+    expect(a.content[0]!.text).toContain('The person is looking at something else now (space Results (results) on kehikko "review")')
     const b = await text('my_place', await doorFor(TOKEN_B))
-    expect(b.content[0]!.text).toContain('space results on kehikko "review"')
+    expect(b.content[0]!.text).toContain('space Results (results) on kehikko "review"')
     expect(b.content[0]!.text).toContain('The person is looking at this place now.')
 
     const canvasA = (await text('read_canvas', await doorFor(TOKEN_A))).content[0]!.text
@@ -270,21 +272,22 @@ describe('two conversations on two epics, and the person switching', () => {
     expect((await text('my_place', await doorFor(TOKEN_A))).content[0]!.text).toContain('The person is looking at this place now.')
     const later = (await text('read_canvas', await doorFor(TOKEN_B))).content[0]!.text
     expect(later).toContain('[results] — this conversation\'s space.')
-    expect(later).toContain('The person is looking at something else now (space methods (sub-spaces data) on kehikko "writing")')
+    expect(later).toContain('The person is looking at something else now (space Methods › Data (methods/data) on kehikko "writing")')
   })
 
   test('set_parts and read_tracker default to the conversation’s epic, not the one on screen', async () => {
     await issue(TOKEN_A, canvas.key)
     const done = await text('set_parts', await doorFor(TOKEN_A), { add: { name: 'Analysis' } })
     expect(done.isError).toBeUndefined()
-    expect(done.content[0]!.text).toContain('The direct sub-spaces of methods')
+    /* Made as edit_space makes it: under the conversation's own top-level space. */
+    expect(done.content[0]!.text).toContain('(methods/analysis)')
   })
 
   test('the record is read as it is NOW: a conversation moved to another place is answered there', async () => {
     await issue(TOKEN_A, canvas.key)
     records[TOKEN_A] = { ...records[TOKEN_A]!, epic: 'results', parts: [] }
     await new Promise((done) => setTimeout(done, 2100))
-    expect((await text('my_place', await doorFor(TOKEN_A))).content[0]!.text).toContain('space results')
+    expect((await text('my_place', await doorFor(TOKEN_A))).content[0]!.text).toContain('space Results (results)')
   })
 
   test('a token whose module has no record is said, never guessed past', async () => {
@@ -331,7 +334,7 @@ describe('a conversation nobody started from a place', () => {
     expect(session).toMatch(/^[A-Za-z0-9_-]{16,64}$/)
     const first = await mcp({ id: 1, method: 'tools/call', params: { name: 'read_inbox', arguments: {} } as never }, await doorFor(null, session!, true), { name: 'kehikko', version: 't' })
     const said = (first.body as { result: { content: { text: string }[] } }).result.content[0]!.text
-    expect(said).toContain(`This conversation had no place, so Kehikot set one: ${project.name}, the whole project, no space on kehikko "review". Nobody was asked.`)
+    expect(said).toContain(`This conversation had no place, so Kehikot set one: ${project.name}, Root (the whole project) on kehikko "review". Nobody was asked.`)
     expect(said).toContain('call set_my_place')
     /* Two epics: no guess at one. The kehikko is the one open, which is in that project. */
     expect(sessionOf(db, session!)?.place).toMatchObject({ projectUid: project.uid, epic: null, parts: [], kehikko: other.key })
@@ -484,5 +487,17 @@ describe('to a module that installs skills for its own agent, the skills kept fo
     const said = (await (await issueAs(one, 'kehikot.someagent'))!.json()) as { everywhere?: unknown }
     expect(said.everywhere).toEqual(kept)
     expect(asking).toEqual(['kehikot.someagent'])
+  })
+})
+
+describe('what an update changed for agents (#578)', () => {
+  test('my_place says the last day’s, as the host said it to the project', async () => {
+    await issue(TOKEN_A, canvas.key)
+    const store = new AgentMessages(db)
+    store.send(project.id, { ...UPDATED_FROM, session: '', epic: null, parts: [], kehikko: null }, 'Kehikot: what changed — "twelve"', { project: true }, null, { kind: 'report' })
+    const said = (await text('my_place', { ...(await doorFor(TOKEN_A)), messages: store })).content[0]!.text
+    expect(said).toContain(`Updated in the last day (each said once as a message under ⟦${UPDATED_FROM.name}⟧):`)
+    expect(said).toContain('"twelve"')
+    expect((await text('my_place', { ...(await doorFor(TOKEN_A)), messages: new AgentMessages(new Database(':memory:')) })).content[0]!.text).not.toContain('Updated in the last day')
   })
 })

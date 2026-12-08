@@ -1,0 +1,1 @@
+- `edit_space` moves a space under any other at any depth (`parent`, [] for the top). The conversations whose spaces you changed are told once when you call `reorganization_complete` (an optional one-line summary), or when your turn ends.

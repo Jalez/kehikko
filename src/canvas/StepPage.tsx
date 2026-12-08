@@ -11,8 +11,8 @@ import { IconButton } from './IconButton.tsx'
 
 /**
  * A step's own page in the canvas (protocol 2.124.0): its record, read top to bottom, and the sections the modules
- * contribute beside it. Opened from the Spaces Map (a step's node) and when the view is taken to a step (a jump, a
- * taken offer). Over the canvas it starts folded, one row; in the Map's side panel, open.
+ * contribute beside it. Opened when the view is taken to a step (a jump, a taken offer). Over the canvas it starts
+ * folded, one row.
  *
  * - A row is plain text: who, when, its one line, and `more` a press away. A link row adds what the tracker reading
  *   says of its ref. A Take back is shown as what it is, data; nothing here presses it.

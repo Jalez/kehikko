@@ -53,6 +53,28 @@ describe('the manifest cache', () => {
     expect(asked.length).toBe(3)
   })
 
+  test('a module that is not running is asked ever less often, at most once a minute, and at once after a press or a forget (#548)', async () => {
+    const { cache, asked, later } = counted(false)
+    /* A sweep every 16 s for ten minutes, as Monitor saw for modules that were not running. */
+    for (let t = 0; t < 10 * 60_000; t += 16_000) {
+      await cache.read(registration('kehikot.off'))
+      later(16_000)
+    }
+    /* Before: 38 asks (every sweep). Now: 14 — a few while it backs off, then one every fourth sweep. */
+    expect(asked.length).toBeLessThanOrEqual(14)
+    expect(asked.length).toBeGreaterThanOrEqual(9)
+    const before = asked.length
+    await cache.read(registration('kehikot.off'), { fresh: true })
+    expect(asked.length).toBe(before + 1)
+    cache.forget('kehikot.off')
+    await cache.read(registration('kehikot.off'))
+    expect(asked.length).toBe(before + 2)
+    /* After a forget it starts short again: the next read within UNANSWERED_MS is kept. */
+    later(UNANSWERED_MS - 1)
+    await cache.read(registration('kehikot.off'))
+    expect(asked.length).toBe(before + 2)
+  })
+
   test('`kept` reads what is kept however old, and asks only for what is not', async () => {
     const { cache, asked, later } = counted(true)
     await cache.read(registration('kehikot.a'))

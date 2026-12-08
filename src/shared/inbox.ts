@@ -2,16 +2,21 @@ import {
   LIMITS,
   activityQuestionSchema,
   declaredEvent,
+  inSubtree,
+  placeSpaceIds,
   reportedSession,
   type ActivityItem,
   type ActivityState,
   type InboxEvent,
+  type SpaceNode,
+  nodeAt,
 } from 'kehikot-module-protocol'
 
 import { DAY, HOUR, MINUTE } from './relativeTime.ts'
-import { placeOpened, placeSplit, type Namer, type Where } from './activity.ts'
+import { placeOpened, placeSplit, type Namer } from './activity.ts'
 import { isHostEntry, isHostList, isReservedId, isUnverified, moduleSaid, unverifiedName } from './hostIds.ts'
 import { NOTICES_MODULE } from './noticeBoard.ts'
+import { spacePathNow, spacesOfPlace } from './spaces.ts'
 import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
 
 /**
@@ -43,8 +48,12 @@ import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
  *    not carried over as if it had (`unreportedAfter`).
  *  - `gone`: its module is no longer installed, or was taken off the project's
  *    last kehikko that had it, or its place — the kehikko or the epic it names —
- *    is no longer in the project (`retire`, `Present`). A list naming a gone
- *    place is not held at all.
+ *    is no longer in the project (`retire`, `Present`).
+ *
+ * An item whose place does not resolve in its project when it is reported (a kehikko, an epic or a space
+ * the project does not have) is held WITHOUT its place: its place is unknown, it says so, and Go to it
+ * takes the person nowhere it would have to guess (`placeGone`, `goToPlace.ts`). The server logs the
+ * report as missing its place.
  *
  * A module that is not running, or not answering, has taken nothing back: its
  * work can outlive its server. Its entries stay open and are marked `quiet`
@@ -362,7 +371,10 @@ export interface ListOptions {
   now: number
   /** How an entry that is no longer listed closes. `unreported` is a module whose new page did not say it again; `gone` one taken off the project. */
   how?: 'listed' | 'unreported' | 'gone'
-  /** Whether a place is no longer in the project: an item naming one is not held, and an open entry naming one closes as `gone`. */
+  /**
+   * Whether a place is no longer in the project: an item naming one is held without its place (its place is
+   * unknown, `unplaced`), and an open entry naming one closes as `gone`.
+   */
   gone?(place: Place | undefined): boolean
   /** When this page loaded: the first sight of a module is told only what is newer than that. */
   loadedAt?: number
@@ -386,6 +398,8 @@ export interface Applied {
   moves: Move[]
   /** Entries that entered attention or done and are news — what a notice line is made of. */
   news: Entry[]
+  /** The ids of the items whose place did not resolve, held without it (`gone`). */
+  unplaced: string[]
 }
 
 const sameList = (a: readonly string[], b: readonly string[]): boolean =>
@@ -410,6 +424,18 @@ function keptAnswer(was: Entry | undefined, question: EntryQuestion | undefined)
 const writtenBy = (was: Entry | undefined, host = false): Origin => (host ? 'host' : was && was.origin !== 'host' ? was.origin : 'activity')
 
 /**
+ * What a module's item that names no space says of its place (#561): it did not say one, or said one its
+ * project does not have. Go to it takes the person nowhere for it (`planGo`).
+ */
+export const PLACE_UNKNOWN = 'place unknown'
+
+/** An item with its place taken off: what is held of one whose place does not resolve. */
+function withoutPlace(item: ActivityItem): ActivityItem {
+  const { place: _place, ...rest } = item
+  return rest
+}
+
+/**
  * One module's whole list, applied to what the store holds for that module.
  *
  * `have` is every entry of the module in the project, closed ones too (an id
@@ -431,13 +457,16 @@ export function applyList(
   const byId = new Map(have.map((one) => [one.id, one]))
   const baseline = have.length === 0
   const loadedAt = options.loadedAt ?? 0
-  const out: Applied = { puts: [], moves: [], news: [] }
+  const out: Applied = { puts: [], moves: [], news: [], unplaced: [] }
   const listed = new Set<string>()
 
   const gone = options.gone
-  for (const item of items) {
-    if (gone?.(item.place)) continue
-    if (offers.has(item.id)) continue
+  for (const listedItem of items) {
+    if (offers.has(listedItem.id)) continue
+    /* A place the project does not have is no place to go: the item is held, its place unknown. */
+    const lost = listedItem.place !== undefined && gone?.(listedItem.place) === true
+    if (lost) out.unplaced.push(listedItem.id)
+    const item: ActivityItem = lost ? withoutPlace(listedItem) : listedItem
     listed.add(item.id)
     const was = byId.get(item.id)
     const entered = item.since ?? (was && was.state === item.state ? was.entered : now)
@@ -522,13 +551,27 @@ export interface Present {
   epics: ReadonlySet<string> | null
   /** The ids of the modules with a container on one of the project's kehikot. */
   placed?: ReadonlySet<string> | null
+  /** The project's tree of spaces; absent or empty is not known, and checks no space. */
+  tree?: readonly SpaceNode[] | null
 }
 
-/** Whether a place names a kehikko or an epic the project no longer has. A place naming neither is never gone. */
-export function placeGone(place: Place | undefined, present: Pick<Present, 'kehikot' | 'epics'>): boolean {
+/**
+ * Whether a place names a kehikko or a space the project does not have: its kehikko, its epic, or — with the
+ * project's tree — any space it names at any depth (`spacesOfPlace`, read where the space is now). A place
+ * naming neither is never gone.
+ */
+export function placeGone(place: Place | undefined, present: Pick<Present, 'kehikot' | 'epics' | 'tree'>): boolean {
   if (!place) return false
   if (place.kehikko !== undefined && present.kehikot !== null && present.kehikot.size > 0 && !present.kehikot.has(place.kehikko)) return true
   if (place.epic !== undefined && place.epic !== '' && present.epics !== null && !present.epics.has(place.epic)) return true
+  const tree = present.tree
+  if (!tree || !tree.length) return false
+  /* A space said by its path is that space, where it is now (`spacePathNow`, as Go to it reads it). */
+  if (place.space?.length) return spacePathNow(place.space, place, tree) === null
+  if (place.epic) {
+    const paths = spacesOfPlace(place, tree)
+    if (paths.length === 0 || paths.some((path) => nodeAt(tree, path) === null)) return true
+  }
   return false
 }
 
@@ -688,24 +731,28 @@ export function offerEntry(
 export type Here = 'here' | 'elsewhere' | 'unknown'
 
 /**
- * Whether an entry is on the kehikko the person is on.
- *
- *  - It names a kehikko: that kehikko or not.
- *  - It names only an epic: the person's epic is the project's, so it is here
- *    when that is the open epic, elsewhere when it is another.
- *  - It names neither (a project-wide thing), or the host does not know which
- *    kehikko is open: `unknown`. A scope never says an unknown is not here.
+ * Where the person (or a conversation) stands, for "here": a space by its ids, `[]` for Root (the whole project),
+ * null when the host does not know.
  */
-export function hereness(place: Place | undefined, at: Pick<Where, 'epic' | 'kehikko'>): Here {
-  if (place?.kehikko !== undefined) {
-    if (at.kehikko === null) return 'unknown'
-    return place.kehikko === at.kehikko ? 'here' : 'elsewhere'
-  }
-  if (place?.epic !== undefined) {
-    if (at.epic === null) return 'unknown'
-    return place.epic === at.epic ? 'here' : 'elsewhere'
-  }
-  return 'unknown'
+export interface HereAt {
+  space: readonly string[] | null
+  /** The kehikko open, for the notice board only (a notice may be said to one kehikko); the Inbox's here never reads it. */
+  kehikko?: string | null
+}
+
+/**
+ * Whether an entry is here: in the space stood in or any space under it, at any depth (protocol 2.137.0,
+ * `inSubtree`). Root holds everything. An entry's space is its `space`, else the one its epic and parts make
+ * (`placeSpaceIds`). A kehikko is an arrangement, not a place, so it decides nothing.
+ *
+ *  - It names a space (or an epic): here when that is in the subtree, elsewhere when not.
+ *  - It names none (a project-wide thing, or only a kehikko), or the host does not know where the person
+ *    stands: `unknown`. A scope never says an unknown is not here.
+ */
+export function hereness(place: Place | undefined, at: HereAt): Here {
+  const ids = place && (place.space?.length || place.epic !== undefined) ? placeSpaceIds(place) : null
+  if (ids === null || ids.length === 0 || at.space === null) return 'unknown'
+  return inSubtree(at.space, ids) ? 'here' : 'elsewhere'
 }
 
 export type Scope = 'here' | 'everywhere'
@@ -721,7 +768,7 @@ export function scopeFrom(stored: string | null | undefined): Scope {
 }
 
 /** Whether a scope shows an entry. `here` shows what is here and what cannot be told apart. */
-export function inScope(place: Place | undefined, scope: Scope, at: Pick<Where, 'epic' | 'kehikko'>): boolean {
+export function inScope(place: Place | undefined, scope: Scope, at: HereAt): boolean {
   return scope === 'everywhere' || hereness(place, at) !== 'elsewhere'
 }
 
@@ -868,7 +915,7 @@ export interface Tally {
   unknown: number
 }
 
-export function tally(entries: readonly Entry[], at: Pick<Where, 'epic' | 'kehikko'>): Tally {
+export function tally(entries: readonly Entry[], at: HereAt): Tally {
   const out: Tally = { needHere: 0, needElsewhere: 0, working: 0, finished: 0, unknown: 0 }
   /* One conversation's questions count once (protocol 2.120.0); one answered from the Inbox before it, not at all. */
   const counted = new Set<string>()

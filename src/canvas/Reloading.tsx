@@ -4,17 +4,19 @@ import { useEffect, useId, useState } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu.tsx'
 import { Label } from '@/components/ui/label.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
-import { fetchMayReload, setMayReload } from '@/host/agentReloads.ts'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select.tsx'
+import { fetchMayReload, fetchRestartRule, setMayReload, setRestartRule, type RestartRule } from '@/host/agentReloads.ts'
 import type { Restartable } from '@/host/restartModule.ts'
-import { markSaid, MAY_RELOAD, mayReloadSaid, RELOAD_LABEL, reloadArmed, type ReloadMark } from '@/shared/frameReload.ts'
+import { MAY_RESTART, mayRestartSaid, OVER_WORK, overWorkSaid, RESTART_RULES } from '@/shared/agentRestart.ts'
+import { markSaid, MAY_RELOAD, mayReloadSaid, RELOAD_LABEL, reloadArmed, type AgentRule, type ReloadMark } from '@/shared/frameReload.ts'
 import { useArm } from './HeaderControls.tsx'
 import { IconButton } from './IconButton.tsx'
 
 const ROW = 'cursor-default text-xs'
 
 /**
- * "Reload page" as the person presses it, the mark of an agent's reload, and whether agents may
- * (`shared/frameReload.ts`).
+ * "Reload page" as the person presses it, the mark of an agent's reload or restart, and whether agents
+ * may (`shared/frameReload.ts`, `shared/agentRestart.ts`).
  */
 
 /**
@@ -58,8 +60,8 @@ export function ReloadRow({ name, reload }: { name: string; reload: { can: Resta
 }
 
 /**
- * An agent reloaded this container's page: who and why, in the tooltip and to a screen reader, until
- * it is pressed. The reason is the agent's own words, drawn as text.
+ * An agent reloaded this container's page, or restarted its module: who and why, in the tooltip and
+ * to a screen reader, until it is pressed. The reason is the agent's own words, drawn as text.
  */
 export function ReloadedMark({ mark, onSeen }: { mark: ReloadMark; onSeen?(): void }) {
   const said = markSaid(mark)
@@ -116,6 +118,79 @@ export function AgentsMayReload({ module, name }: { module: string; name: string
         ) : null}
       </div>
       <Switch id={id} checked={may} aria-describedby={`${id}-about`} onCheckedChange={(next) => void change(next === true)} />
+    </div>
+  )
+}
+
+/**
+ * How far agents may go in restarting a module: never, ask me (the default) or allowed, and whether
+ * also while it runs something. The person's rule, for this computer, in the module's settings window.
+ */
+export function AgentsMayRestart({ module, name }: { module: string; name: string }) {
+  const id = useId()
+  const [rule, setRule] = useState<RestartRule | null>(null)
+  const [why, setWhy] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    void fetchRestartRule(module).then((read) => {
+      if (live) setRule(read)
+    })
+    return () => {
+      live = false
+    }
+  }, [module])
+  /* Not read (an older host, or one that is not answering): nothing is claimed. */
+  if (rule === null) return null
+  const change = async (next: Partial<RestartRule>) => {
+    const kept = await setRestartRule(module, next)
+    setWhy(kept === null ? 'Kehikot did not keep the change.' : null)
+    if (kept !== null) setRule(kept)
+  }
+  return (
+    <div className="flex flex-col gap-2 text-xs" data-agents-may-restart={module}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <Label htmlFor={id} className="text-xs font-medium">
+            {MAY_RESTART}
+          </Label>
+          <p id={`${id}-about`} className="text-muted-foreground leading-relaxed">
+            {mayRestartSaid(name)}
+          </p>
+        </div>
+        <div className="w-28 shrink-0">
+          <NativeSelect
+            id={id}
+            className="h-7 text-xs"
+            value={rule.restart}
+            aria-describedby={`${id}-about`}
+            onChange={(event) => void change({ restart: event.target.value as AgentRule })}
+          >
+            {RESTART_RULES.map((one) => (
+              <NativeSelectOption key={one.rule} value={one.rule}>
+                {one.label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
+      </div>
+      {rule.restart !== 'never' ? (
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            <Label htmlFor={`${id}-work`} className="text-xs font-medium">
+              {OVER_WORK}
+            </Label>
+            <p id={`${id}-work-about`} className="text-muted-foreground leading-relaxed">
+              {overWorkSaid(name)}
+            </p>
+          </div>
+          <Switch id={`${id}-work`} checked={rule.overWork} aria-describedby={`${id}-work-about`} onCheckedChange={(next) => void change({ overWork: next === true })} />
+        </div>
+      ) : null}
+      {why ? (
+        <span role="status" className="text-destructive">
+          {why}
+        </span>
+      ) : null}
     </div>
   )
 }

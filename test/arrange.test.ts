@@ -302,7 +302,7 @@ describe('removing stays the person’s', () => {
     const id = aCanvas(three())
     const done = await call('arrange_modules', { remove: ['a.one'] }, door(id))
     expect(done.failed).toBe(true)
-    expect(done.text).toContain('does not remove containers')
+    expect(done.text).toContain('arrange_modules does not take "remove"')
     expect(placementsNow(id)).toHaveLength(3)
     const names: readonly string[] = TOOL_NAMES
     expect(names.some((name) => /remove|unplace|delete/.test(name))).toBe(false)

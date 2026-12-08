@@ -246,6 +246,35 @@ export function isProjectAnswer(db: Database, asked: unknown): IsProjectAnswer {
   return { ok: true, project: false }
 }
 
+/** What `GET /host/project-named` answers (protocol 2.134.0, `projectNamedResult`). */
+export type ProjectNamedAnswer =
+  | { ok: true; project: true; path: string; id?: string; name: string }
+  | { ok: true; project: false; why: string }
+
+/**
+ * One project by its id, its folder or its exact name, case aside — never a prefix or a guess — for a module's
+ * door that takes a project the way the host's own door does (protocol 2.134.0). A name two projects share is
+ * refused with how to name it instead; a project whose folder is gone is said so. One project at most is named,
+ * never the list: unlike the host's own door, a module is not handed the roster.
+ */
+export function projectNamedAnswer(db: Database, asked: unknown): ProjectNamedAnswer {
+  if (typeof asked !== 'string' || !asked.trim() || asked.length > LIMITS.PATH) return { ok: true, project: false, why: 'Name the project: its folder, its name or its id.' }
+  const named = asked.trim()
+  const projects = listProjects(db)
+  const trimmed = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path)
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+  const byName = projects.filter((one) => same(one.name, named))
+  const found =
+    projects.find((one) => one.uid === named)
+    ?? projects.find((one) => isAbsolute(named) && trimmed(one.path) === trimmed(named))
+    ?? (byName.length === 1 ? byName[0] : undefined)
+  if (!found) {
+    return { ok: true, project: false, why: byName.length > 1 ? `More than one project is called ${named}; name it by its folder.` : `${named} is not a project open in Kehikot.` }
+  }
+  if (found.missing) return { ok: true, project: false, why: `${found.name}: ${MISSING_SAID}` }
+  return { ok: true, project: true, path: found.path, ...(found.uid ? { id: found.uid } : {}), name: found.name }
+}
+
 /**
  * Whether a path is a project a person added whose folder is now gone.
  *

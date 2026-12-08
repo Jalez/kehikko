@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  */
 
 const inChild = process.env.PICKER_SORT_DOM === '1'
-const TESTS = 7
+const TESTS = 5
 
 if (!inChild) {
   test('the pickers’ sort switch, rendered in a process of their own', () => {
@@ -29,7 +29,6 @@ let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Projects: typeof import('../src/canvas/Projects.tsx').Projects
-let Epics: typeof import('../src/canvas/Epics.tsx').Epics
 let Canvases: typeof import('../src/canvas/Canvases.tsx').Canvases
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
 let store: typeof import('../src/host/pickerStore.ts')
@@ -43,7 +42,6 @@ beforeAll(async () => {
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
   ;({ Projects } = await import('../src/canvas/Projects.tsx'))
-  ;({ Epics } = await import('../src/canvas/Epics.tsx'))
   ;({ Canvases } = await import('../src/canvas/Canvases.tsx'))
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
   store = await import('../src/host/pickerStore.ts')
@@ -100,7 +98,6 @@ const press = async (element: HTMLElement) => {
 }
 
 const project = (id: number, name: string) => ({ id, name, path: `/p/${name}`, epics: true, git: true, shared: true })
-const epic = (slug: string, title: string) => ({ slug, title, parts: [] })
 const projects = [project(1, 'zebra'), project(2, 'mango'), project(3, 'apple'), project(4, 'quince')]
 const noop = () => undefined
 
@@ -151,34 +148,6 @@ describe('the sort switch in each dropdown', () => {
     await openMenu('switch project')
     await press(choice('A–Z'))
     expect(choice('Recent').getAttribute('aria-checked')).toBe('true')
-  })
-
-  test('epics: start on Recent until changed; "All epics" and "no epic" stay in place under either order', async () => {
-    hostSays()
-    const held = { holds: true, epics: [epic('c', 'Cherry'), epic('a', 'Apricot'), epic('b', 'Banana')] }
-    store.noteVisit({ project: 1, epic: 'c' }, 100)
-    await mount(
-      <Epics epic="b" held={held} hasProject project={1} onPick={noop} onPickAll={noop} onRetitle={async () => true} onCreate={async () => true} onDelete={noop} />,
-    )
-    await openMenu('the epic this project is on')
-    expect(rows()[0]).toContain('All spaces')
-    expect(firstWords(rows().slice(1, 4))).toEqual(['Cherry', 'Apricot', 'Banana'])
-    expect(rows().some((text) => text.includes('no epic'))).toBe(true)
-    await press(choice('A–Z'))
-    expect(rows()[0]).toContain('All spaces')
-    expect(firstWords(rows().slice(1, 4))).toEqual(['Apricot', 'Banana', 'Cherry'])
-    expect(rows().some((text) => text.includes('no epic'))).toBe(true)
-    expect(rows().findIndex((text) => text.includes('no epic'))).toBeGreaterThan(3)
-  })
-
-  test('epics: a visit to the same slug in another project does not count', async () => {
-    hostSays()
-    const held = { holds: true, epics: [epic('a', 'Apricot'), epic('b', 'Banana')] }
-    store.noteVisit({ project: 2, epic: 'b' }, 100)
-    await mount(<Epics epic={null} held={held} hasProject project={1} onPick={noop} onRetitle={async () => true} onCreate={async () => true} onDelete={noop} />)
-    await openMenu('the epic this project is on')
-    await press(choice('Recent'))
-    expect(firstWords(rows().slice(0, 2))).toEqual(['Apricot', 'Banana'])
   })
 
   test('kehikot: ordered by their own visits within the project, never-visited A–Z last', async () => {

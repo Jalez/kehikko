@@ -225,6 +225,13 @@ export async function listWide(tools: WideTools, source: Source, limit: number, 
     notFound: [],
     boards: tools.boardsRead(boards, items),
     ...(partial ? { partial } : {}),
+    /* Over every item the search answered, the ones of other repositories too: the tracker's newest — but only from a
+       search of the whole owner; a prefix's whole listing searches its repositories by name, and says nothing of the
+       rest, which the next listing of what changed searches (null: not known). */
+    newest: repos ? null : items.reduce<string | null>((most, one) => {
+      const at = str(obj(one).updatedAt)
+      return at && (!most || Date.parse(at) > Date.parse(most)) ? at : most
+    }, null),
     note: note ? clip(note, LIMITS.REASON) : null,
   }
 }
