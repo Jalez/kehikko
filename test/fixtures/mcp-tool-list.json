@@ -88,6 +88,27 @@
       }
     },
     {
+      "name": "move_to_tree",
+      "description": "Move a project’s .kehikot data into the tree of spaces, where every module keeps its data per space at any depth. Kehikot does this by itself when it starts and when a project is added; use this when a module says a project is still in the layout from before (for example one journey per epic, so a sub-space has none). A project whose .kehikot git tracks is never moved for the person: its Inbox line “Move this project’s data into the tree of spaces” is shown to them again, and it moves when they press Move it. The answer says what happened, and why when nothing moved. Nothing is deleted: the old folders are kept as they were.",
+      "annotations": {
+        "title": "Move a project to the tree of spaces",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+          }
+        },
+        "required": []
+      }
+    },
+    {
       "name": "read_logs",
       "description": "Read Kehikot’s own logs on this machine, to find out afterwards why something happened. which \"host\" is the host’s log: what it printed, its errors, and a line at every start with its versions, pid and port. \"page\" is the canvas page’s: its console warnings and errors, and the decisions it made — whether frames got their stable /m/<id>/ addresses and how long that check took, which address each module’s frame was given and why, a module reported silent or followed to a new address, a project or kehikko switch, a module start or restart pressed. \"module\" is one module’s own output (with module). since is an ISO time or a span back from now (30s, 15m, 2h, 1d); grep is plain text, matched without regard to case; lines is how many of the last matching lines (1 to 400, default 100). Secrets are scrubbed. Read-only: nothing here writes, clears or deletes a log.",
       "annotations": {
