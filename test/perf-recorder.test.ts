@@ -31,9 +31,10 @@ function burnTheLoopForTheTest(ms: number): number {
   return x
 }
 
-function walkSyncForTheTest(dir: string, times: number): number {
+function walkSyncForTheTest(dir: string, ms: number): number {
+  const until = performance.now() + ms
   let n = 0
-  for (let k = 0; k < times; k++) n += readdirSync(dir).length
+  while (performance.now() < until) n += readdirSync(dir).length
   return n
 }
 
@@ -42,15 +43,18 @@ describe('the host profiles itself in process', () => {
     const started = await startSelfProfile()
     expect(started.ok).toBe(true)
     if (!started.ok) return
+    /* Each held for a stretch of wall time, not a count of work: the sampler's rate differs by machine (about 1 ms here,
+       about 6 ms on a CI runner), so what is asserted is what the profile names, never how many samples it took. */
     burnTheLoopForTheTest(300)
-    walkSyncForTheTest(APP, 3000)
+    walkSyncForTheTest(APP, 300)
     const profile = await started.profiler.stop()
     const reading = readProfile(profile, APP)
-    expect(reading.samples).toBeGreaterThan(50)
+    expect(reading.samples).toBeGreaterThan(0)
     const burner = reading.bySelf.find((one) => one.fn === 'burnTheLoopForTheTest')
     expect(burner).toBeDefined()
     expect(burner!.where).toMatch(/^test\/perf-recorder\.test\.ts:\d+$/)
-    expect(burner!.selfMs).toBeGreaterThan(100)
+    /* The function that burned the time is the code that used the most of it itself. */
+    expect(reading.bySelf.find((one) => one.where !== '(native)')!.fn).toBe('burnTheLoopForTheTest')
     expect(reading.byTotal.find((one) => one.fn === 'walkSyncForTheTest')).toBeDefined()
     expect(reading.syncFs.find((one) => one.op === 'readdirSync' && one.caller.startsWith('walkSyncForTheTest ('))).toBeDefined()
     /* Stopping twice is one profile, not an error. */
