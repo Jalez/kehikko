@@ -126,7 +126,7 @@ async function myPlace(door: Door): Promise<{ text: string; failed: boolean }> {
         ...(here.project.missing ? [] : (door.orchestration?.familyWords?.(here) ?? [])),
         baseBranchWords(here.project),
         await checkoutWords(door, here),
-        await turnWords(door, here.project.path, here.epic),
+        await turnWords(door, here.project.path, here.space ?? (here.epic ? [here.epic] : [])),
         here.project.missing ? '' : linkWords(here.project, here.space ?? null),
         lookingWords(here, now),
         here.via === 'session'

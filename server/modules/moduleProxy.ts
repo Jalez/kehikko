@@ -1,4 +1,4 @@
-import { CALLER_DRAFT, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, readBuild, START_HEADER, startVerdict, toolsForCaller, WELL_KNOWN } from 'kehikot-module-protocol'
+import { CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, readBuild, START_HEADER, startVerdict, toolsForCaller, WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { downSaid, silenceOf, slowSaid, stillWaitingSaid } from './liveness.ts'
 import { REFUSAL_HEADER } from './quiet.ts'
@@ -227,6 +227,8 @@ export interface ProxyDeps {
 /** A door caller's place, as far as the door's tools care: its step (2.124.0), and whether it only reads and its draft (2.126.0). */
 export interface CallerPlace {
   step: unknown
+  /** Protocol 2.138.0: the space this host started the caller in (`DoorPlace.startedIn`), which lists caller-space tools. */
+  startedIn?: string[] | null
   prepare?: boolean
   draft?: { module: string; id: string; epic: string | null } | null
 }
@@ -774,8 +776,8 @@ function filteredMessage(message: unknown, place: CallerPlace | null, how: ForCa
 export async function forCaller(answer: Response, placeOf: () => Promise<CallerPlace | null>, how: ForCaller = {}): Promise<string | null> {
   if (answer.headers.get('content-encoding')) return null
   const text = await answer.text()
-  /* 2.126.0: a caller-draft tool, or a caller that may only read (`how.ask`), is asked about too; the listing is kept either way. */
-  const asks = text.includes(CALLER_STEP) || text.includes(CALLER_DRAFT) || how.ask === true
+  /* 2.126.0: a caller-draft tool (2.138.0: or caller-space), or a caller that may only read (`how.ask`), is asked about too; the listing is kept either way. */
+  const asks = text.includes(CALLER_STEP) || text.includes(CALLER_DRAFT) || text.includes(CALLER_SPACE) || how.ask === true
   if (!asks) {
     /* Nothing to filter: the listing is only kept, and passes as it came. */
     if (how.listed) for (const raw of (answer.headers.get('content-type') ?? '').includes('text/event-stream') ? text.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()) : [text]) {

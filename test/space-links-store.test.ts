@@ -126,7 +126,7 @@ describe('the store', () => {
 describe('the spaces’ states, worked out', () => {
   test('steps with no space are ghosts, a step started is its space, the plan’s order is drawn from it, and what waits is blocked', async () => {
     const { readSpaceStates } = await import('../server/projects/spaceStates.ts')
-    const { StepSpaces } = await import('../server/projects/stepSpaces.ts')
+    const { SpacePlanKeys } = await import('../server/projects/spacePlanKeys.ts')
     const db = openDb(':memory:')
     const { writePlan } = await import('kehikot-module-protocol/serve')
     const dir = project()
@@ -134,7 +134,7 @@ describe('the spaces’ states, worked out', () => {
     const added = addProject(db, dir, 'Thesis', true)
     if (!added.ok) throw new Error(added.why)
     const uid = added.project.uid!
-    new StepSpaces(db).set(uid, { module: 'kehikot.plans', epic: 'auth', id: 'design' }, ['auth', 'login'])
+    new SpacePlanKeys(db).set(uid, { module: 'kehikot.plans', epic: 'auth', id: 'design' }, ['auth', 'login'])
     editSpaceLinks(dir, { add: link(['ci', 'release'], ['auth', 'docs']) })
     const entry = { module: 'kehikot.claude', name: 'Claude', id: 'q', state: 'attention', label: 'asks', priority: 'normal', refs: [], entered: 1, opened: 1, closed: null, how: null, seen: null, dismissed: null, origin: 'module', place: { epic: 'auth', parts: ['login'] } } as never
     const map = await readSpaceStates({ db, project: { id: added.project.id, path: dir, uid }, entries: [entry], nameOf: (id) => (id === 'kehikko' ? 'Kehikot' : id) }, ['auth'])

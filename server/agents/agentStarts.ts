@@ -88,6 +88,8 @@ export interface StartRow {
 export type StartAsk = Pick<StartRow, 'project' | 'module' | 'asker' | 'agent' | 'title' | 'place' | 'folder'> & {
   brief: string
   step?: TaskStep | null
+  /** Where it works is made after the row that counts it (one start path, protocol 2.138.0): every start but one that only reads. Absent: for a step only. */
+  making?: boolean
   /** The parent space it is started for, and how deep (protocol 2.128.0). */
   parent?: { id: number; depth: number } | null
   /** Protocol 2.126.0: what makes a start that only reads another start than one that writes with the same words (`preparedKey`). */
@@ -292,7 +294,7 @@ const read = (row: Row): StartRow => ({
   step: stepOf(row.step),
   prepare: row.prepare === 1,
   draft: draftOf(row.draft),
-  space: row.space ? row.space.split('/') : null,
+  space: row.space === null ? null : row.space === '' ? [] : row.space.split('/'),
   checkout: row.checkout,
   works: row.works ?? '',
   parent: row.parent ?? null,
@@ -378,11 +380,11 @@ export class AgentStarts {
         sameKey(ask.title, ask.brief, ask.step, ask.prepared),
         ask.place ? JSON.stringify(ask.place) : null,
         ask.folder,
-        /* A start for a step is made under the row that counts it, and its space and worktree after. */
-        ask.step ? 'making' : 'starting',
+        /* A start is made under the row that counts it, and where it works after: its space's worktree (a step's own space first). */
+        (ask.making ?? !!ask.step) ? 'making' : 'starting',
         now,
         ask.step ? JSON.stringify(ask.step) : null,
-        ask.step ? process.pid : null,
+        (ask.making ?? !!ask.step) ? process.pid : null,
         ask.parent?.id ?? null,
         ask.parent?.depth ?? null,
       )

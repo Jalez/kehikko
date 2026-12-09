@@ -110,7 +110,7 @@ function make(): OrchestratorWatcher {
       liveIn,
       /* THE rule itself, not a stand-in: the one the person or a parent placed there, last seen claiming it, while live. */
       conversationOf: (row) => parentConversationOf(row, liveIn(row.project, row.space)),
-      of: (id) => ({ on: true, atWork: 3, startsAnHour: 8, depth: 2, top: store.get(id)!.space }),
+      of: (id) => ({ on: true, atWork: 3, startsAnHour: 8, depth: 2, top: store.get(id)!.space, space: store.get(id)!.space }),
     },
     projectById: (id) => (id === project.id ? project : null),
     tree: () => TREE,

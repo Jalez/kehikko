@@ -1,0 +1,38 @@
+import { nodeAt, plansUnion, sameSpace, type StatusStep } from 'kehikot-module-protocol'
+import { readSpacePlans } from 'kehikot-module-protocol/serve'
+
+import { epicsIn, readStepsAnswer } from './holdings.ts'
+import { spaceTree } from './spaces.ts'
+
+/**
+ * `steps.list`'s answer for ONE space, at any depth (protocol 2.138.0, `steps.list { space }`): the loose steps of
+ * every plan its planners keep for it — the plan in the space's own `modules/<m>/steps.json` (`readSpacePlans`), and,
+ * for a top-level space, the older epic-keyed plans too (`readStepsAnswer`), which come first. Root (`[]`) is a space
+ * like any other. Null when the project has no such space.
+ */
+export function readSpaceSteps(root: string, space: readonly string[]): Record<string, unknown> | null {
+  const dir = epicsIn(root)
+  const older = space.length === 1 && dir ? readStepsAnswer(dir, space[0]!) : null
+  const own = readSpacePlans(root, [...space]).filter((one) => sameSpace(one.ids, space) && one.module !== null)
+  if (!own.length) {
+    if (older) return older
+    return space.length === 0 || nodeAt(spaceTree(root), [...space]) ? { steps: [], phases: [], providers: [] } : null
+  }
+  const union = plansUnion(own.map((one) => ({ module: one.module!, plan: one.plan })))
+  if (!older || !Array.isArray(older.steps)) return union
+  const had = new Set((Array.isArray(older.providers) ? older.providers : []).map((one) => (one as { module?: unknown }).module))
+  const more = (list: readonly { module: string }[]) => list.filter((one) => !had.has(one.module))
+  return {
+    ...older,
+    steps: [...(older.steps as unknown[]), ...more(union.steps)],
+    phases: [...(Array.isArray(older.phases) ? older.phases : []), ...more(union.phases)],
+    providers: [...(Array.isArray(older.providers) ? older.providers : []), ...more(union.providers)],
+  }
+}
+
+/** The loose steps of one space's plans, as `steps.status` reads them; null when the project has no such space. */
+export function spaceStepsOf(root: string, space: readonly string[]): StatusStep[] | null {
+  const said = readSpaceSteps(root, space)
+  if (said === null) return null
+  return Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
+}

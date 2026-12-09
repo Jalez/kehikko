@@ -2129,7 +2129,7 @@
 - A start for NO step works in the project folder (`runsIn`, `src/shared/serviceCalls.ts`), said in the dialog.
 - A start for a STEP (protocol 2.117.0 `step`, held to the CALLING module's published plan by `stepOfCall`; a step it
   has not is declined) works in a space of its own under the step's space (its part, else its epic), made once per
-  step and kept in `step_spaces` (`server/projects/stepSpaces.ts`, follows `spaceChanged`), and in that space's worktree
+  step and kept in `space_plan_keys` (`server/projects/spacePlanKeys.ts`, follows `spaceChanged`), and in that space's worktree
   through `SpaceCheckouts.spaceCheckout` — never a second worktree in one space. `server/agents/stepFolders.ts`.
   - The dialog shows the space, folder, branch, base and its age from `SpaceCheckouts.find` (`toBe` for a space not
     made yet), which makes NOTHING. Making is after Start (or after a conversation's limits let it), under the

@@ -26,7 +26,7 @@ import { epicsIn, readStepsAnswer } from './holdings.ts'
 import { LinkMarks } from './linkMarks.ts'
 import { readSpaceLinks, stackedOf } from './spaceLinks.ts'
 import { spaceTree } from './spaces.ts'
-import { StepSpaces } from './stepSpaces.ts'
+import { SpacePlanKeys } from './spacePlanKeys.ts'
 
 /** How many top-level spaces one read works out in full (their steps' turns). */
 export const UNFOLD_MOST = 8
@@ -103,7 +103,7 @@ export function unfoldedOf(asked: readonly string[], tops: readonly string[]): s
  *
  * Read from what the host already holds: the Inbox record in memory (which conversations wait or work, by space),
  * the step turns `steps.status` answers from its own cache, only for the unfolded epics (at most
- * `UNFOLD_MOST`), the links file and the steps' spaces (`step_spaces`). It starts nothing and asks no module.
+ * `UNFOLD_MOST`), the links file and the steps' spaces (the spaces' plan keys, `space_plan_keys`). It starts nothing and asks no module.
  */
 
 /** A step of a plan as the steps answer gives it, enough of one for its state. */
@@ -135,7 +135,7 @@ interface Placed {
 }
 
 export function placeSteps(db: Database, uid: string | null, tree: readonly SpaceNode[], epic: string, steps: readonly PlanStepRead[]): Placed[] {
-  const spaces = uid ? new StepSpaces(db) : null
+  const spaces = uid ? new SpacePlanKeys(db) : null
   return steps.map((step) => {
     const made = spaces?.get(uid!, { module: step.module, epic, id: step.id }) ?? null
     const space = made && spaceAt(tree, made) ? made : null

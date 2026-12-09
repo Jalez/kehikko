@@ -98,17 +98,20 @@ describe('reads', () => {
     expect(spacesTreeResult.parse(map.tree(dir)).root.kehikko?.own).toBe(true)
   })
 
-  test('spaces.states (2.134.0): the plans’ steps of the space asked about, a started one with its space, the rest ghosts', async () => {
+  test('spaces.states (2.134.0, 2.138.0): the plans’ steps of the space asked about, a started one with its space, the rest loose', async () => {
     const { writePlan } = await import('kehikot-module-protocol/serve')
-    const { StepSpaces } = await import('../server/projects/stepSpaces.ts')
+    const { SpacePlanKeys: StepSpaces } = await import('../server/projects/spacePlanKeys.ts')
     const { map, dir, db, project } = standing()
     writePlan(dir, 'kehikot.plans', 'auth', { steps: [{ id: 'design', title: 'Design' }, { id: 'build', title: 'Build', after: ['design'] }] })
     new StepSpaces(db).set(project.uid!, { module: 'kehikot.plans', epic: 'auth', id: 'design' }, ['auth', 'login'])
-    const read = spacesStatesResult.parse(await map.states(dir, ['auth', 'login']))
-    expect(read.steps.map((one) => [one.id, one.space, one.after, one.top])).toEqual([
-      ['design', ['auth', 'login'], [], 'auth'],
-      ['build', null, ['design'], 'auth'],
+    /* 2.138.0: the steps of the space asked about itself (Auth's plan), each naming it as its parent. */
+    const read = spacesStatesResult.parse(await map.states(dir, ['auth']))
+    expect(read.steps.map((one) => [one.id, one.space, one.after, one.top, one.parent])).toEqual([
+      ['design', ['auth', 'login'], [], 'auth', ['auth']],
+      ['build', null, ['design'], 'auth', ['auth']],
     ])
+    /* A space with no plan of its own has no steps rows. */
+    expect(spacesStatesResult.parse(await map.states(dir, ['auth', 'login'])).steps).toEqual([])
     expect(read.steps[1]!.state).toBe('blocked')
     /* Ghosts stay out of the spaces' rows; no space asked, no steps. */
     expect(read.states.some((one) => one.space.some((id) => id.startsWith('~')))).toBe(false)

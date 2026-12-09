@@ -24,9 +24,9 @@ const post = (path: string, body: unknown) =>
 
 const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
-export async function fetchOffer(call: CallFrom): Promise<{ offer: StartOffer } | { result: ServicesCallResult }> {
+export async function fetchOffer(call: CallFrom, from?: StandingAt): Promise<{ offer: StartOffer } | { result: ServicesCallResult }> {
   try {
-    const response = await post('/host/service-calls/offer', call)
+    const response = await post('/host/service-calls/offer', from ? { ...call, from } : call)
     const body = (await response.json()) as { ok?: boolean; error?: string; offer?: StartOffer; result?: ServicesCallResult }
     if (body.offer) return { offer: body.offer }
     if (body.result) return { result: body.result }
