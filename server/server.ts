@@ -86,7 +86,7 @@ import { adopt, followProjects, knowFolders, listProjects, projectAt, projectByI
 import { HOST_ID, keep, syncEvery, syncProject } from './projects/kehikot.ts'
 import { editEpicRef, epicSlugs, epicsIn, listEpics, readParts, readStepsAnswer } from './projects/holdings.ts'
 import { partsSetBy } from './projects/partsAsSpaces.ts'
-import type { PartsSetResult, StatusStep } from 'kehikot-module-protocol'
+import type { PartsSetResult, SpacesCreateResult, StatusStep } from 'kehikot-module-protocol'
 import { agentKnows, awarenessOf, type AgentAwareness } from './agents/agents.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
 import { AcceptedTasks, callModule, reportSaid } from './agents/agentSession.ts'
@@ -680,6 +680,13 @@ function epicWritten(root: string, slug: string): void {
 /** One edit of an epic's parts from a module's `parts.set`, made by the one writer and told like every other (`partsAsSpaces.ts`). */
 function partsSet(project: { id: number; path: string }, epic: string, edit: PartsEdit): PartsSetResult {
   return partsSetBy(project, epic, edit, spacesEdited)
+}
+
+/** A new space from a module's `spaces.create` (protocol 2.144.0): the same create `edit_space` makes, by the one writer, told like every edit. */
+function spacesCreate(project: { id: number; path: string }, asked: { space: string[]; name: string; after?: string | null }): SpacesCreateResult {
+  const done = spacesEdited(project, { create: { parent: [...asked.space], name: asked.name, ...(asked.after !== undefined ? { after: asked.after } : {}) } })
+  if (done.outcome === 'changed' && done.path) return { outcome: 'changed', space: [...done.path], why: '' }
+  return { outcome: 'declined', space: null, why: done.outcome === 'changed' ? 'The space was made, but its path was not said.' : done.why || 'Nothing was made.' }
 }
 
 /**
@@ -3665,6 +3672,7 @@ const callRoutes = callDesk({
   contentWatch,
   contents,
   partsSet,
+  spacesCreate,
   trafficReading,
   servicesHere,
   steps: stepStatus,

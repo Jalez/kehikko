@@ -41,6 +41,7 @@ const PARAMS: Record<string, unknown> = {
   'tracker.image': { ref: 'gh#1', url: 'https://github.com/o/r/assets/1.png' },
   'content.changed': {},
   'parts.set': { epic: 'one', add: { name: 'A part' } },
+  'spaces.create': { space: [], name: 'A space' },
   'view.goto': { epic: 'one' },
   'view.fold': { fold: [ME] },
   'view.expand': { expand: false },
