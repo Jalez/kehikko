@@ -159,10 +159,10 @@ export function PerfRecording() {
             /* Its words under the label and switch, the row's whole width: beside the switch they wrapped a word a line at 200 pixels. */
             <div className="space-y-1 border-t pt-2.5" data-perf-auto>
               <div className="flex min-w-0 items-start justify-between gap-3">
-                <Label htmlFor="perf-auto" className="text-xs leading-snug font-normal">
+                <Label htmlFor="perf-auto" className="min-w-0 flex-1 text-xs leading-snug font-normal">
                   {PERF_AUTO.label}
                 </Label>
-                <Switch id="perf-auto" checked={auto} onCheckedChange={(on) => void turn(on)} aria-describedby="perf-auto-about" />
+                <Switch id="perf-auto" checked={auto} onCheckedChange={(on) => void turn(on)} aria-describedby="perf-auto-about" className="shrink-0" />
               </div>
               <p id="perf-auto-about" className="text-muted-foreground text-xs leading-relaxed">
                 {PERF_AUTO.description}
