@@ -1867,9 +1867,9 @@
     },
     {
       "name": "watch",
-      "description": "For the conversation of a space with sub-spaces: subscribe to ONE of your sub-spaces (or a step of your plan) and ONE condition (done, unblocked, needs-someone, merged, report). It fires once, then ends; it lasts 24 hours unless until says otherwise (7 days at most); at most 20 are open. why: one line the person reads in their Inbox, where they may take it back. remove: the id of one of your open watches, alone.",
+      "description": "Wait for something without polling: it wakes you once, with one message, whether your turn still runs, you are at your prompt or put away. Any conversation: about { ref } (a merge request or pull request, as read_tracker spells it) with when checks — when its CI pipeline or checks finish (passed, failed, canceled), or it is merged or closed first; it lasts 3 hours; at most 5 open. Use it after a push instead of a shell loop that reads the pipeline, and end your turn. The conversation of a space with sub-spaces: about ONE of your sub-spaces (or a step of your plan) and ONE condition (done, unblocked, needs-someone, merged, report). It fires once, then ends; it lasts 24 hours unless until says otherwise (7 days at most); at most 20 are open. why: one line the person reads in their Inbox, where they may take it back. remove: the id of one of your open watches, alone.",
       "annotations": {
-        "title": "Watch a space or a step",
+        "title": "Watch a change’s CI, a space or a step",
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": false,
@@ -1880,8 +1880,11 @@
         "properties": {
           "about": {
             "type": "object",
-            "description": "{ space: [ids…] } or { step: { module, epic, id } } (epic: the older name of the top-level space), never both.",
+            "description": "{ ref: \"!12\" }, { space: [ids…] } or { step: { module, epic, id } } (epic: the older name of the top-level space), only one.",
             "properties": {
+              "ref": {
+                "type": "string"
+              },
               "space": {
                 "type": "array",
                 "items": {
@@ -1913,6 +1916,7 @@
           "when": {
             "type": "string",
             "enum": [
+              "checks",
               "done",
               "unblocked",
               "needs-someone",

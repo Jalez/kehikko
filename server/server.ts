@@ -200,6 +200,7 @@ import { Openness } from './page/open.ts'
 import { Wakes } from './page/wake.ts'
 import { moved, watchRegistry } from './modules/registryWatch.ts'
 import { TrackerNotices } from './inbox/trackerNotices.ts'
+import { REF_WATCH, RefWatches } from './trackers/refWatches.ts'
 import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { Contents, ContentWatch, folderSource } from './projects/content.ts'
@@ -3412,6 +3413,9 @@ const agentRestarts = new AgentRestarts({
 })
 /* What outlived a restart of the host is said again. */
 agentRestarts.restate()
+/* A conversation waiting for a change's CI (`watch` with about.ref, Jalez/kehikko#567): judged each minute, woken by the host's word. */
+const refWatches = new RefWatches({ db, trackers: () => trackers, projectById: (id) => projectById(db, id), say: (project, to, body) => messageRoutes.hostSay(project, to, body) })
+setInterval(() => because('ref watches: on their minute', () => refWatches.tick().catch(() => {})), REF_WATCH.EVERY_MS).unref?.()
 /** Whether a module is this host's to restart (`restartModuleDesk().refusal`, the press's own judgment), and whether the person stopped it. */
 async function restartOurs(id: string): Promise<{ notOurs: string | null; stopped: boolean }> {
   return { notOurs: (await restartModuleDoor.refusal(id))?.replace(/\.$/, '') ?? null, stopped: stoppedByPerson.has(id) }
@@ -3844,6 +3848,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     jumps: paces.jumps,
     /* Parent spaces: the guard on what they started and their three tools (protocol 2.128.0). `orchestratorGuard.ts`. */
     orchestration,
+    refWatches,
     reorganizations,
     /* What a delete would take, and an agent's Finish (`spaceLifecycle.ts`, `checkoutCare.ts`). */
     spacePreview: (project, path) => previewOf(previewDeps, project, path),
