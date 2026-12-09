@@ -95,6 +95,8 @@ describe('the store reads what the protocol reads', () => {
     expect(spaceStore.found(dir).map((one) => one.ids)).toEqual(spaceFoldersUnder(base, []).map((one) => one.ids))
     expect(spaceStore.holdings(dir)).toEqual(readSpaceHoldings(dir))
     expect(spaceStore.plans(dir)).toEqual(readSpacePlans(dir))
+    /* A subtree's plans (#611): what the protocol's walk of that subtree reads, without the walk. */
+    for (const from of [[], ['e0'], ['e0', 'p0'], ['e2'], ['nope']]) expect(spaceStore.plansUnder(dir, from)).toEqual(readSpacePlans(dir, from))
     expect(spaceStore.folders(dir)).toEqual(treeOfRecords(spaceFoldersUnder(base, []).map((one) => ({ ids: one.ids, raw: JSON.parse(readFileSync(join(one.dir, 'modules', 'host', 'space.json'), 'utf8')) }))))
     /* And a project read for one computation reads the same. */
     spaceStore.clear()

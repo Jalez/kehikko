@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto'
-import { readSpacePlans } from 'kehikot-module-protocol/serve'
 import {
   AGENT_TASK_CALL_BRIEF_MAX,
   LIMITS,
@@ -467,7 +466,8 @@ export class Orchestration {
    */
   #forWhat(root: string, ids: readonly string[]): string {
     try {
-      const outcomes = readSpacePlans(root, [...ids])
+      const outcomes = spaceStore
+        .plansUnder(root, ids)
         .filter((one) => sameSpace(one.ids, ids))
         .flatMap((one) => one.own?.doneWhen ?? [])
       const open = [...outcomes.filter((one) => !one.done), ...outcomes.filter((one) => one.done)]

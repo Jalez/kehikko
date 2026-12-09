@@ -462,6 +462,17 @@ export class SpaceStore {
   }
 
   /**
+   * The plans of the space at `from` and every space under it, in walk order: `readSpacePlans(root, from)` without the
+   * disk. That reader walks the subtree synchronously on every call, and the spaces' states asked it per child and per
+   * read: at Root, every space of the project, several times per read (#611). Shared: never change what it returns.
+   */
+  plansUnder(root: string, from: readonly string[]): SpacePlan[] {
+    const all = this.plans(root)
+    if (!from.length) return all
+    return all.filter((one) => one.ids.length >= from.length && from.every((id, at) => one.ids[at] === id))
+  }
+
+  /**
    * What a kept file under a project's `.kehikot/` holds, when the store keeps it: `{ text }` (null: no such file).
    * Undefined when the store does not keep it, and the caller reads the disk.
    */
