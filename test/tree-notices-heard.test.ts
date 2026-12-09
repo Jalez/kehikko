@@ -32,8 +32,10 @@ test('a committed .kehikot met before anybody listened is offered once the serve
   expect(migrateTree(dir, () => {})).toMatchObject({ outcome: 'skipped', tracked: true })
   const waited: string[] = []
   hearTreeNotices({ tell: () => {}, waits: (root) => waited.push(root) })
-  expect(waited).toEqual([dir])
+  /* Other test files in this process may have left projects of their own to hear; this one is heard once. */
+  const mine = () => waited.filter((root) => root === dir)
+  expect(mine()).toEqual([dir])
   /* Listening now: said as it happens. */
   migrateTree(dir, () => {})
-  expect(waited).toEqual([dir, dir])
+  expect(mine()).toEqual([dir, dir])
 })
