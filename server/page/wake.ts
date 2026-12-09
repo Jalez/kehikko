@@ -112,6 +112,9 @@ export type News =
      the record's revision, so a page that already holds it need not ask; the
      page re-reads `/host/inbox`. */
   | { inbox: number; rev: number }
+  /* What the page reads alongside a project's inbox (each item's line after an adopt, the conversations
+     preparing a draft) answers differently now: carries a print of it, which the page reads again on (#548). */
+  | { reads: number; print: string }
   /* A project's messages between agent sessions changed (protocol 2.41.0):
      only that there is something to re-read at `/host/messages`. */
   | { messages: number }
@@ -479,6 +482,15 @@ export class Wakes {
    */
   inboxChanged(project: number, rev: number): void {
     this.#tell({ inbox: project, rev })
+  }
+
+  /**
+   * Say that what the page reads alongside a project's inbox answers differently now (#548). Sent on news of
+   * the inbox, and only when the print of those reads (`AskedReads`, `server/base/settled.ts`) is not the one
+   * told last: an inbox revision that moved neither read wakes no page to read them again.
+   */
+  readsChanged(project: number, print: string): void {
+    this.#tell({ reads: project, print })
   }
 
   /**

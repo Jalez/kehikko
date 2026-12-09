@@ -3,6 +3,7 @@ import { KEHIKKO_KEY, LIMITS, MODULE_ID, conversationPlaceSchema } from 'kehikot
 
 import { json, routes, type RouteTable } from '../base/routes.ts'
 import type { ServiceCalls } from './serviceCalls.ts'
+import type { AskedReads } from '../base/settled.ts'
 
 /**
  * The routes of a module's page calling another module's service (`services.call`, protocol 2.116.0;
@@ -56,7 +57,8 @@ async function bodyOf(request: Request): Promise<unknown> {
   }
 }
 
-export function serviceCallDesk({ calls, hasProject }: { calls: ServiceCalls; hasProject(project: number): boolean }) {
+/** `asked`: the page's reads, remembered by project so the host can tell when what they answer moved (#548, `server/base/settled.ts`). */
+export function serviceCallDesk({ calls, hasProject, asked }: { calls: ServiceCalls; hasProject(project: number): boolean; asked: Pick<AskedReads, 'read'> }) {
   const malformed = () => json({ ok: false, error: 'That is not a call this host takes.' }, 400)
   return routes(SERVICE_CALL_ROUTES, {
     offer: async (request) => {
@@ -78,7 +80,7 @@ export function serviceCallDesk({ calls, hasProject }: { calls: ServiceCalls; ha
     drafts: (_request, url) => {
       const project = Number(url.searchParams.get('project'))
       if (!Number.isInteger(project) || !hasProject(project)) return json({ ok: false, error: 'That is not a project here.' }, 404)
-      return json({ ok: true, drafts: calls.drafts(project) })
+      return json({ ok: true, drafts: asked.read(String(project), 'drafts', () => calls.drafts(project)) })
     },
   })
 }

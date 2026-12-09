@@ -129,7 +129,7 @@ import { atWork } from './agents/atWork.ts'
 import { StepNews, StepStatus, askFacts, hasStepRuns } from './agents/stepStatus.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
-import { CONTENT_SPACES, CONTENT_STEP_RECORD, nodeAt, type ParentMark } from 'kehikot-module-protocol'
+import { CONTENT_SPACES, CONTENT_STEP_RECORD, CONTENT_STEP_STATUS, nodeAt, type ParentMark } from 'kehikot-module-protocol'
 import { ServiceCalls, taskAgentOn, type TaskAgentDeps } from './agents/serviceCalls.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { readStartsRule } from './settings/startsRule.ts'
@@ -222,6 +222,8 @@ import { githubGateway } from './git/github.ts'
 import { anonymousBudget, budgetRows, githubAccount, pressed, pressedRequest } from './git/githubAccount.ts'
 import { PageLog } from './base/pageLog.ts'
 import { logsDir } from './base/machineDirs.ts'
+import { AskedReads, Told } from './base/settled.ts'
+import { answerOf, heardRead, questionOf, RepeatWatch, repeatLine } from './base/repeats.ts'
 import { because, fromThePage, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, trafficDoor, TrafficRecord, type ReceivedFrom } from './base/traffic.ts'
 import { readLogs } from './base/readLogs.ts'
 import { HOST_LINES, type DiagnosticFacts } from './git/feedbackDiagnostics.ts'
@@ -294,6 +296,8 @@ const BUNDLED = PAGE !== null
  */
 const traffic = new TrafficRecord()
 recordThisProcess(traffic)
+/* A read answered the same again and again, by whoever asked it: one line in the log a minute (#384, #548). `repeats.ts`. */
+const repeats = new RepeatWatch((repeat) => console.warn(`[host] ${repeatLine(repeat)}`))
 
 /* Every call to GitHub as the person goes through their signed-in `gh`, and
    through this: Kehikot keeps to a share of their account's limit, leaves a
@@ -550,11 +554,20 @@ const contents = new Contents({
  * tracker reading; kept nowhere. `stepNews` tells every page standing in the project when an input moved, at most
  * once a second. `server/agents/stepStatus.ts`.
  */
-const stepNews = new StepNews((root, source, epic) => {
-  void contents.announce(root, source, epic)
-  /* What moved may be a start, an `aside` or a `marked`: the host's own rows of the step's record (protocol 2.124.0). */
-  stepRecords.sync(root, epic)
-})
+const stepNews = new StepNews(
+  (root, source, epic) => void contents.announce(root, source, epic),
+  Date.now,
+  CONTENT_STEP_STATUS,
+  /* Told only when what the readers read changed (#548, `server/base/settled.ts`). */
+  async (root, epic) => {
+    /* What moved may be a start, an `aside` or a `marked`: the host's own rows of the step's record (protocol 2.124.0). */
+    stepRecords.sync(root, epic)
+    return stepReads.print(root)
+  },
+)
+/* The steps' turns every reader asked (`steps.status`, from a page or a module's server), read again by the host before it tells `stepNews`. */
+const stepReads = new AskedReads()
+const stepsAsked = { status: (root: string, space: readonly string[]) => stepReads.read(root, JSON.stringify(space), () => stepStatus.status(root, space)) }
 /**
  * A step's record (protocol 2.124.0, `record.add` / `record.read`): kept in `frame.sqlite`, per project; a row with a
  * token only for the step this host's own record of that conversation's start names. Told at most once a second per
@@ -2800,10 +2813,25 @@ const taskAgentDeps: TaskAgentDeps = {
   },
   resting: restingAgents,
 }
+/*
+ * What the page reads alongside a project's inbox: each item's line after an adopt (`/host/inbox/afters`) and the
+ * conversations preparing a draft (`/host/service-calls/drafts`). Read again by the host on news of the inbox, and
+ * told to the pages (`reads`) only when what they answer changed (#548, `server/base/settled.ts`). By project id.
+ */
+const pageReads = new AskedReads()
+const pageReadsTold = new Told()
+wakes.listen((news) => {
+  const project = (news as { inbox?: unknown }).inbox
+  if (typeof project !== 'number') return
+  void pageReads.print(String(project)).then((print) => {
+    if (pageReadsTold.changed(String(project), print)) wakes.readsChanged(project, print)
+  })
+})
 const adoptDesk = adoptRoutes({
   adoption,
   untracked: (project) => trackerNotices.untracked(project),
   hasProject: (project) => projectById(db, project) !== null,
+  asked: pageReads,
 })
 
 /*
@@ -2882,7 +2910,7 @@ let watching: ReturnType<typeof orchestratorWatching> | null = null
 function drainSoon(project: number): void {
   watching?.watcher.soon(project, 'a start moved')
 }
-const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
+const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null, asked: pageReads })
 
 /* Uninstall, for any module, on a person's press (`/host/uninstall`): everything Kehikot put on this
    computer for it, its own clean-up run, and a summary in words. See `uninstall.ts`. */
@@ -3325,7 +3353,7 @@ const serverAsk = serverAskDesk({
       /* Who provides a service here (protocol 2.81.0). */
       services: servicesHere,
       /* Whose turn each step is (protocol 2.119.0), worked out on the ask. `stepStatus.ts`. */
-      steps: stepStatus,
+      steps: stepsAsked,
       /* A step's record (protocol 2.124.0). `stepRecord.ts`. */
       records: stepRecords,
       /* The worktrees this host made for a project's spaces (protocol 2.127.0). `checkoutCare.ts`. */
@@ -3653,10 +3681,16 @@ const spaceMap = new SpaceMap({
   parentRefusal: (here) => orchestration.editRefusal(here),
   linkedBy: (here, link) => orchestration.linkedBy(here, link),
 })
-const spaceMapReads = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) }
+/* The map every reader asked, read again by the host before it tells `spacesNews` (#548, `server/base/settled.ts`). */
+const spaceReads = new AskedReads()
+const spaceMapReads = {
+  tree: (root: string) => spaceReads.read(root, 'tree', () => spaceMap.tree(root)),
+  links: (root: string) => spaceReads.read(root, 'links', () => spaceMap.links(root)),
+  states: (root: string, space?: readonly string[]) => spaceReads.read(root, `states ${JSON.stringify(space ?? null)}`, () => spaceMap.states(root, space)),
+}
 const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
 /* What a module reading the spaces' map follows (`CONTENT_SPACES`): any news of the map, the epics or the Inbox, told at most once a second per project. */
-const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES)
+const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES, (root) => spaceReads.print(root))
 wakes.listen((news) => {
   const said = news as { map?: number; epics?: number; inbox?: number }
   const project = said.map ?? said.epics ?? said.inbox
@@ -3738,7 +3772,7 @@ const callRoutes = callDesk({
   spacesCreate,
   trafficReading,
   servicesHere,
-  steps: stepStatus,
+  steps: stepsAsked,
   records: stepRecords,
   spaces: spaceMapReads,
 })
@@ -3982,8 +4016,11 @@ const serving = {
     if (client) clientPorts.set(request, client.port)
     const fresh = client !== null && !peers.known(client.port)
     const finding: Promise<Found | null> | null = needsLookup(request, receivedFrom, client) ? peers.find(client!.port).catch(() => null) : null
+    /* A read, printed as it arrives, for the watch on reads answered the same again and again (`repeats.ts`). */
+    const question = questionOf(request)
     const heard = async (response: Response) => {
       const ms = performance.now() - began
+      const answer = question ? answerOf(response) : null
       /*
        * The one wait: the first request on a connection nothing else names — not the page, not a
        * module's page, not a route, not a place token — is answered once its process is found (a
@@ -3998,6 +4035,7 @@ const serving = {
         const found = finding ? await Promise.race([finding, new Promise<undefined>((done) => setTimeout(() => done(undefined), named ? NAMED_MS : FIND_MS))]) : client ? undefined : null
         const row = receivedRow(request, response, at, ms, receivedFrom, client, found)
         if (row) traffic.add(row)
+        if (row && question && answer) heardRead(repeats, request, question, answer, row)
       })()
       return response
     }

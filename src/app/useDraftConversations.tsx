@@ -6,16 +6,19 @@ import type { CanvasControls } from '@/host/ask.ts'
 import type { RegistryView } from '@/host/registry.ts'
 
 import { fetchAgentViews } from '@/host/agentView.ts'
+import { useReadsPrints } from '@/app/useReadsPrints.ts'
 import { fetchDrafts, type DraftConversation } from '@/host/serviceCallsClient.ts'
 import type { AgentView } from '@/shared/agentViews.ts'
 
 /**
  * The conversations that only read for a module's draft (protocol 2.126.0), by the module whose draft it is: each is
  * shown beneath that module's container while the draft is open (`DraftConversation.tsx`). Read when the project
- * changes and again on news (a start moved: one began, one was closed); never on a clock. The agents' views are read
- * once.
+ * changes and again when the host says what is read alongside its Inbox moved (a start began or was closed: the
+ * print `useReadsPrints` holds, #548); never on a clock, never on an Inbox revision that moved nothing here. The
+ * agents' views are read once.
  */
-export function useDraftConversations(project: number | null, news: unknown): { drafts: ReadonlyMap<string, DraftConversation>; views: ReadonlyMap<string, AgentView> } {
+export function useDraftConversations(project: number | null): { drafts: ReadonlyMap<string, DraftConversation>; views: ReadonlyMap<string, AgentView> } {
+  const news = useReadsPrints().get(project ?? 0) ?? ''
   const [drafts, setDrafts] = useState<ReadonlyMap<string, DraftConversation>>(() => new Map())
   const [views, setViews] = useState<ReadonlyMap<string, AgentView>>(() => new Map())
   useEffect(() => {
@@ -43,8 +46,8 @@ export function useDraftConversations(project: number | null, news: unknown): { 
 }
 
 /** What is drawn beneath a module's container: its open draft's conversation, framed; null for none. */
-export function useDraftBeneath(the: { project: number | null; news: unknown; registry: RegistryView | null; theme: 'light' | 'dark'; context: ModuleContext; canvas: CanvasControls | null }): (module: string) => ReactNode | null {
-  const { drafts, views } = useDraftConversations(the.project, the.news)
+export function useDraftBeneath(the: { project: number | null; registry: RegistryView | null; theme: 'light' | 'dark'; context: ModuleContext; canvas: CanvasControls | null }): (module: string) => ReactNode | null {
+  const { drafts, views } = useDraftConversations(the.project)
   return (module) => {
     const draft = drafts.get(module)
     return draft ? <DraftView draft={draft} views={views} registry={the.registry} theme={the.theme} context={the.context} canvas={the.canvas} /> : null

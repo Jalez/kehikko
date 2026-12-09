@@ -5,7 +5,7 @@
  */
 import { applyTheme, connect, keepInView } from 'kehikot-module-protocol/client'
 
-const { id, origins, jump, activity, footer, over, inbox, starts } = (window as unknown as { __standin: { id: string; origins: string[]; jump: Record<string, unknown> | null; activity: unknown[] | null; footer: unknown[] | null; over?: boolean; inbox?: boolean; starts?: Record<string, unknown> | null } }).__standin
+const { id, origins, jump, activity, footer, over, inbox, starts, reads } = (window as unknown as { __standin: { id: string; origins: string[]; jump: Record<string, unknown> | null; activity: unknown[] | null; footer: unknown[] | null; over?: boolean; inbox?: boolean; starts?: Record<string, unknown> | null; reads?: boolean } }).__standin
 
 /* A terminal-like page (`reveal: 'over'`): what a pty would be told is every size this page sees, so
    it counts them — a `ResizeObserver` on its screen and the window's `resize` — for a driver to read
@@ -63,10 +63,20 @@ const connection = connect(
       told(context)
       connection.header(header())
       if (inbox) void rows()
+      if (reads) {
+        readAll(context)
+        /* An agent at work: what it is doing, said again every second, a little different each time. From 16 s on,
+           past the page's load (`LOAD_MS` in the drive), so what a load asks is counted without it. */
+        let n = 0
+        setTimeout(() => setInterval(() => void connection.request('activity.set', { items: [{ id: 'work', state: 'working', label: `working ${(n += 1)}`, since: Date.now() }] }).catch(() => {}), 1000), 16_000)
+      }
       /* Its footer (protocol 2.38.0), only where the host says it draws one. */
       if (footer && facts?.footer === true) connection.footer(footer as Parameters<typeof connection.footer>[0])
     },
-    onContext: (context) => told(context),
+    onContext: (context) => {
+      told(context)
+      if (reads) readAll(context)
+    },
     onCovered: (covered) => keepLast(covered),
     /* The Inbox (`STANDIN_INBOX`): read again when it changed, and the host's Next opened at once. */
     onInbox: ({ kind, next }) => {
@@ -160,3 +170,21 @@ document.getElementById('report')?.addEventListener('click', () => {
   document.body.dataset.reportPressed = 'pressed'
   if (activity) void connection.request('activity.set', { items: (activity as object[]).map((item) => ({ ...item, since: Date.now() })) }).then((got) => void (document.body.dataset.reported = JSON.stringify(got)), (error: unknown) => void (document.body.dataset.reported = String(error)))
 })
+
+/*
+ * `STANDIN_READS`: read what a module showing steps and spaces reads, again only when what the host says it
+ * keeps moved (`context.content`), never on a timer, as the protocol asks. A host that tells news when nothing
+ * changed has this read again and answered the same, which the scratch run counts (#548).
+ */
+let lastContent = ''
+function readAll(context: { content?: unknown }) {
+  const content = JSON.stringify(context.content ?? null)
+  if (content === lastContent) return
+  lastContent = content
+  void (async () => {
+    const epics = ((await connection.request('epics.list', {}).catch(() => ({ epics: [] }))) as { epics: { slug: string }[] }).epics
+    for (const one of epics) await connection.request('steps.status', { epic: one.slug }).catch(() => null)
+    await connection.request('spaces.tree', {}).catch(() => null)
+    await connection.request('spaces.states', {}).catch(() => null)
+  })()
+}

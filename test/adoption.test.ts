@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { HOST_CALLER, SERVICE_CALLER_HEADER, SERVICE_PASS_HEADER, type ServiceProvider, type TrackerRow } from 'kehikot-module-protocol'
 import { mintServerPass } from 'kehikot-module-protocol/serve'
 
+import { AskedReads } from '../server/base/settled.ts'
 import { Adoption, type AdoptionDeps } from '../server/agents/adoption.ts'
 import { adoptAt, unadoptedText } from '../server/mcp/tools/adoptItem.ts'
 import type { Door } from '../server/mcp/door.ts'
@@ -221,7 +222,7 @@ describe('adopting, bringing along, Undo and untrack', () => {
     const adoption = make(f)
     await adoption.adopt(project, TRACKER_NOTICES_MODULE, id, 'auth', [], null)
     const did = edits.length
-    const route = adoptRoutes({ adoption, hasProject: () => true, untracked: () => [], propose: () => ({ ok: true, why: '' }) } as never)
+    const route = adoptRoutes({ adoption, hasProject: () => true, untracked: () => [], propose: () => ({ ok: true, why: '' }), asked: new AskedReads() } as never)
     const post = async (path: string, more: object = {}) => {
       const url = new URL(`http://127.0.0.1${path}`)
       return ((await (await route(new Request(url, { method: 'POST', body: JSON.stringify({ project, module: TRACKER_NOTICES_MODULE, id, origin: 'host', epic: 'auth', parts: [], pressed: true, ...more }) }), url))!.json()) as { result: { outcome?: string; phase?: string } }).result
@@ -471,7 +472,7 @@ describe('only the person\'s fresh press in a page adopts', () => {
   })
 
   test('the routes of the older adopt are gone: the adopt desk answers neither', async () => {
-    const route = adoptRoutes({ adoption: {} as Adoption, untracked: () => [], hasProject: () => true })
+    const route = adoptRoutes({ adoption: {} as Adoption, untracked: () => [], hasProject: () => true, asked: new AskedReads() })
     for (const [method, path] of [['GET', '/host/inbox/adoption?project=1&module=m&id=i'], ['POST', '/host/inbox/adopt']] as const) {
       const url = new URL(`http://127.0.0.1${path}`)
       expect(await route(new Request(url, { method, ...(method === 'POST' ? { body: '{}' } : {}) }), url)).toBeNull()
@@ -503,7 +504,7 @@ describe('only the person\'s fresh press in a page adopts', () => {
   })
 
   test('the host vouches for its own pass once, at /host/server-pass', async () => {
-    const route = adoptRoutes({ adoption: {} as Adoption, untracked: () => [], hasProject: () => true })
+    const route = adoptRoutes({ adoption: {} as Adoption, untracked: () => [], hasProject: () => true, asked: new AskedReads() })
     const pass = mintServerPass()
     const ask = async (p: string) => (await (await route(new Request(`http://127.0.0.1/host/server-pass?pass=${p}`), new URL(`http://127.0.0.1/host/server-pass?pass=${p}`)))!.json()) as { minted: boolean }
     expect((await ask(pass)).minted).toBe(true)

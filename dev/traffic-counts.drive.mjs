@@ -23,9 +23,15 @@
  * fetched and the page's `/host/modules` reads. Opening a menu is not a press: it reads what the host
  * keeps, so with CHECK=1 a menu that makes the host fetch any manifest fails. Monitor once saw a
  * burst of 29 fetches of every manifest in 5.5 s on the real app, "the page reads the modules".
+ *
+ * One stand-in (Beta, `STANDIN_READS`) reads as a module showing steps and spaces does — again on every
+ * change of what the host says it keeps, never on a timer — and says an agent's activity every second. With
+ * CHECK=1 the run fails on any read the host answered the same more than `REPEATS_MOST` times within a
+ * minute (`server/base/repeats.ts`, the "repeated read:" lines of the host's log): news told when nothing
+ * changed, or anybody polling, cannot come back without this failing (#384, #548).
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { bootHost, HOST, scratch, stop } from './scratch-host.mjs'
@@ -142,6 +148,7 @@ try {
   /* Nothing over https leaves this computer: it goes to a proxy that is not there. */
   const page = await bootHost('traffic-counts', {
     traffic: true,
+    standin: (id) => (id === 'kehikot.beta' ? { STANDIN_READS: '1' } : {}),
     env: { HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' },
   })
   const dirs = scratchGit(scratch.root, scratch.modules.map((one) => one.name))
@@ -222,6 +229,14 @@ try {
     count(hostOut.filter((row) => row.path !== MANIFEST), (row) => `${row.kind} ${row.host}${row.path.split('?')[0]}\u0000${row.reason ?? 'no reason given'}`).map(([key, n]) => [...key.split('\u0000'), n]),
   )
   table('Every row, by reason', ['reason', 'rows'], count(counted, (row) => `${row.side} · ${row.reason ?? 'no reason given'}`))
+  table(
+    "The reading stand-in's calls (Beta: reads again on news, says an agent's activity every second)",
+    ['call', 'n'],
+    count(counted.filter((row) => row.side === 'in' && row.by === 'kehikot.beta'), (row) => `${row.kind} ${row.path.split('?')[0]} ${row.reason ?? ''}`),
+  )
+  /* What the host's watch said: reads answered the same too often, whoever asked (`server/base/repeats.ts`). */
+  const repeated = readFileSync(join(scratch.root, 'api.log'), 'utf8').split('\n').filter((line) => line.includes('repeated read:'))
+  table('Reads answered the same too often (the host log)', ['line'], repeated.map((line) => [line.trim()]))
   const repeats = count(loads, route).filter(([, n]) => n > PAGES)
   table(`Repeats within the loads (more than once per page)`, ['request', 'in loads', 'per page'], repeats.map(([key, n]) => [key, n, (n / PAGES).toFixed(1)]))
 
@@ -235,6 +250,8 @@ try {
     const forReports = manifests.filter((row) => row.reason === 'the page says what it has open' || row.reason === 'the page waits for news')
     if (forReports.length > 0) failures.push(`${forReports.length} manifest fetches were made for the page's own reports (/host/open, /host/watch); they read the cache`)
     else say('  ok   no manifest fetched for /host/open or /host/watch')
+    if (repeated.length > 0) failures.push(`${repeated.length} read(s) were answered the same again and again:\n    ${repeated.map((line) => line.trim()).join('\n    ')}`)
+    else say('  ok   no read answered the same too often')
     const fetched = hostOut.filter((row) => row.kind === 'git fetch')
     if (fetched.length > 0) failures.push(`the automatic update check ran git fetch ${fetched.length} time(s); it compares with ls-remote`)
     else say('  ok   no git fetch on the automatic update check')

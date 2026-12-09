@@ -2441,7 +2441,7 @@ export function App() {
     inboxAskRef,
   })
   /* The conversations that only read for a module's draft (protocol 2.126.0), each beneath its module's container. */
-  const draftBeneath = useDraftBeneath({ project: projectId, news: adoptionNews, registry, theme, context, canvas: controls })
+  const draftBeneath = useDraftBeneath({ project: projectId, registry, theme, context, canvas: controls })
 
   /* "Tracker news to agents" (`shared/trackerNews.ts`): the "Messages to agents" mute under the host's own id. */
   const trackerNews = useMemo(
