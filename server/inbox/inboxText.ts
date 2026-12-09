@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite'
 import type { ActivityRow, Namer } from '../../src/shared/activity.ts'
 import { placeWords } from '../../src/shared/activity.ts'
 import { clearedWords, keyText } from '../../src/shared/clearing.ts'
-import { isHostEntry, isMuted, moduleSaid } from '../../src/shared/hostIds.ts'
+import { isMuted, moduleSaid } from '../../src/shared/hostIds.ts'
 import {
   STATE_WORDS,
   ageWords,
@@ -32,6 +32,7 @@ import { listCanvases, readSubject, type Canvas } from '../projects/canvases.ts'
 import { listEpics } from '../projects/holdings.ts'
 import type { Inbox } from './inbox.ts'
 import { projectById } from '../projects/projects.ts'
+import { ownsItem, type Owner } from './owner.ts'
 
 /**
  * The Inbox in words, for an agent. Read-only on purpose: there is no tool
@@ -131,21 +132,17 @@ export function earlierLines(inbox: Inbox, db: Database, project: number, take: 
   return lines
 }
 
-/** The conversation reading, as the host resolved its place token: whose items `close_my_items` closes. */
-export type Reader = { module: string; session: string } | null
+/** The conversation reading, as the host resolved its place token (`ownerOf`): whose items `close_my_items` closes. */
+export type Reader = Owner | null
 
-/** Whether an entry was raised by the reading conversation itself (never one of the host's). */
-export const raisedBy = (entry: Entry, reader: Reader): boolean =>
-  reader !== null && !isHostEntry(entry) && entry.module === reader.module && entry.session === reader.session
-
-function entryLine(entry: Entry, names: Namer, now: number, here: string | null, muted: ReadonlySet<string>, reader: Reader = null): string {
+function entryLine(entry: Entry, names: Namer, now: number, here: string | null, muted: ReadonlySet<string>, mine: (entry: Entry) => boolean): string {
   const where = placeWords(entry.place, names)
   const flags = [
     entry.priority === 'urgent' ? 'URGENT' : entry.priority === 'low' ? 'low priority' : null,
     entry.state === 'done' ? (isSeen(entry) ? 'seen' : 'not seen yet') : null,
     here,
     isMuted(entry, muted) ? MUTED_WORDS : null,
-    raisedBy(entry, reader) ? 'raised by this conversation' : null,
+    mine(entry) ? 'raised by this conversation' : null,
   ].filter(Boolean)
   return (
     `${saidBy(entry)} says ${quoted(entry.label)} — ${STATE_WORDS[entry.state]}`
@@ -181,6 +178,8 @@ export function readInboxText(
     return `kehikko ${canvas.id}: ${canvas.name} — ${how}. It is in no project, and an inbox is a project's.`
   }
   const project = canvas.project
+  /* THE rule `close_my_items` closes by (`ownsItem`): a line marked here is one it takes. */
+  const mine = (entry: Entry) => ownsItem(reader, project, entry)
   const subject = readSubject(db, project)
   /* Protocol 2.137.0: "here" is a space and every space under it — the conversation's own when it has one, else the
      space the person stands in (Root on "All spaces"). A kehikko is an arrangement and decides nothing. */
@@ -222,10 +221,10 @@ export function readInboxText(
     lines.push(`${heading} (${list.length}):`)
     for (const row of fold(list)) {
       if (row.members.length === 1) {
-        lines.push(`  ${entryLine(row.head, names, now, label(row.head), muted, reader)}`)
+        lines.push(`  ${entryLine(row.head, names, now, label(row.head), muted, mine)}`)
       } else {
         lines.push(`  ${row.members.length} from ${saidBy(row.head)} in one group:`)
-        for (const member of row.members) lines.push(`    ${entryLine(member, names, now, label(member), muted, reader)}`)
+        for (const member of row.members) lines.push(`    ${entryLine(member, names, now, label(member), muted, mine)}`)
       }
     }
   }

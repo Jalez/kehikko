@@ -12,6 +12,7 @@ import {
   hereOf,
   issue,
   issuerOf,
+  keepSaid,
   lookingAt,
   openSession,
   PLACE_PARAM,
@@ -19,6 +20,7 @@ import {
   record,
   RECORDED_PLACE_PATH,
   resolveHere,
+  saidLast,
   sessionOf,
   settledPlace,
   tokensOf,
@@ -340,19 +342,19 @@ export function placeDesk(deps: PlaceDeps) {
   const { db } = deps
   ensureDoorPlaces(db)
   const kept = new Map<string, { at: number; said: Omit<Recorded, 'projectUid'> | null }>()
-  /**
-   * The last place each module said for a token. A module that did not answer (restarting, busy
-   * past `RECORD_ASK_MS`) is answered for by what it said last, so a conversation it started keeps
-   * its place instead of losing it for one call. One that answers "no record" is believed.
+  /*
+   * The last place each module said for a token is kept with the token in `frame.sqlite` (`keepSaid`, #566). A
+   * module that did not answer (restarting, busy past `RECORD_ASK_MS`) is answered for by what it said last, so a
+   * conversation it started keeps its place — across a restart of this host too — instead of losing it for one
+   * call. One that answers "no record" is believed.
    */
-  const lastSaid = new Map<string, Omit<Recorded, 'projectUid'>>()
 
   /** What the module that issued a token records for it now (`RECORDED_PLACE_PATH`). */
   const ask: AskRecord = async (module, token, project) => {
     const had = kept.get(token)
     if (had && Date.now() - had.at < RECORD_KEEP_MS) return had.said
     const origin = await deps.originOf(module)
-    if (!origin) return lastSaid.get(token) ?? null
+    if (!origin) return saidLast(db, token)
     const control = new AbortController()
     const timer = setTimeout(() => control.abort(), RECORD_ASK_MS)
     let said: Omit<Recorded, 'projectUid'> | null = null
@@ -380,10 +382,8 @@ export function placeDesk(deps: PlaceDeps) {
     } finally {
       clearTimeout(timer)
     }
-    if (said) lastSaid.set(token, said)
-    else if (answered) lastSaid.delete(token)
-    else said = lastSaid.get(token) ?? null
-    if (lastSaid.size > 500) lastSaid.delete(lastSaid.keys().next().value!)
+    if (said || answered) keepSaid(db, token, said)
+    else said = saidLast(db, token)
     kept.set(token, { at: Date.now(), said })
     if (kept.size > 500) kept.delete(kept.keys().next().value!)
     return said

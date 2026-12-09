@@ -1,6 +1,5 @@
-import { LIMITS } from 'kehikot-module-protocol'
-
 import { readInboxText } from '../../inbox/inboxText.ts'
+import { ownerOf } from '../../inbox/owner.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
 
@@ -49,12 +48,10 @@ export const readInbox = kehikkoTool({
     if (typeof asked !== 'number' || !Number.isInteger(asked) || asked < 0 || asked > 100) {
       return { text: 'read_inbox takes earlier: a whole number from 0 to 100 — how many earlier lines to list.', failed: true }
     }
-    /* Whose items are this conversation's own: only as its place token resolves, and only in its own project. */
+    /* Whose items are this conversation's own: THE rule `close_my_items` closes by (`ownerOf`, `ownsItem`). */
     const here = door.here
-    const reader =
-      here && here.via === 'token' && here.module && here.conversation && here.project.id === canvas.project
-        ? { module: here.module, session: here.conversation.slice(0, LIMITS.SHOW_ID) }
-        : null
+    const owner = ownerOf(here)
+    const reader = 'why' in owner ? null : owner
     /* A conversation's "here" is its own space and below; Root when its place names none; the person's otherwise. */
     const space = here && here.project.id === canvas.project ? (here.space ?? []) : undefined
     return { text: readInboxText(door.inbox, door.db, canvas, how, { scope, earlier: asked, reader, ...(space !== undefined ? { space } : {}) }), failed: false }
