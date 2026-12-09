@@ -4,7 +4,6 @@ import { readSpaceHoldings, type SpaceHoldings } from 'kehikot-module-protocol/s
 import type { Here } from '../../messages/doorPlaces.ts'
 import type { Project } from '../../projects/projects.ts'
 import { spaceTree } from '../../projects/spaces.ts'
-import { refsOf } from '../../trackers/spaceRefs.ts'
 import { spaceOfHere } from './orchestration.ts'
 
 /**
@@ -14,7 +13,7 @@ import { spaceOfHere } from './orchestration.ts'
  *
  * The same at Root (`[]`) and at every depth. "Holds" is the protocol's: what each module publishes for a space
  * (`readSpaceHoldings` over the space's subtree, read once) and the space's tracker refs (`refsOf`, `unionOf` over its
- * subtree). A holding deeper down belongs to the direct sub-space above it. No second walk, no list of its own.
+ * subtree, handed in). A holding deeper down belongs to the direct sub-space above it. No second walk, no list of its own.
  */
 
 /** What a conversation's turn touched that one direct sub-space holds. */
@@ -82,6 +81,8 @@ export interface SteerDeps {
   /** The conversation's place and live facts (`conversationAsker`); null when it cannot be found. */
   find(project: Project, module: string, session: string): Promise<{ here: Here; facts: SessionFacts | null } | null>
   say(project: number, to: { module: string; session: string }, body: string): void
+  /** A space's tracker refs over its subtree (`refsOf` in `server/trackers/spaceRefs.ts`, `unionOf`). */
+  refsOf(root: string, ids: readonly string[], tree: readonly SpaceNode[]): readonly string[] | null
   /** Injected by tests. */
   tree?(root: string): SpaceNode[]
   holdings?(root: string, from: readonly string[]): SpaceHoldings[]
@@ -103,7 +104,7 @@ export class Steer {
       const space = spaceOfHere(found.here)
       const tree = (this.deps.tree ?? spaceTree)(project.path)
       const held = (this.deps.holdings ?? ((root, from) => readSpaceHoldings(root, [...from])))(project.path, space)
-      const touched = touchedChildren(tree, space, held, (ids) => refsOf(project.path, ids, tree) ?? [], found.facts)
+      const touched = touchedChildren(tree, space, held, (ids) => this.deps.refsOf(project.path, ids, tree) ?? [], found.facts)
       const key = `${projectId}\n${module}\n${session}`
       const told = this.#told.get(key) ?? new Set<string>()
       const fresh = touched

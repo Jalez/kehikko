@@ -1,6 +1,6 @@
 import { PLACE_TOKEN_ARG, PREPARE_SAYS, SPACE_ALIASES, onlyReads, spaceArgument } from 'kehikot-module-protocol'
 
-import { SUB_SPACE_DRIVEN } from '../agents/orchestrator/subSpaceRule.ts'
+import { SUB_SPACE_DRIVEN } from '../../src/shared/subSpaceRule.ts'
 import type { Door } from './door.ts'
 import { TOOL_NAMES, type ToolName } from './names.ts'
 import { ORCHESTRATOR_TOOLS, orchestratorGuard } from './orchestratorGuard.ts'

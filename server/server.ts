@@ -3058,6 +3058,7 @@ const steer = new Steer({
   projectById: (id) => projectById(db, id),
   find: (project, module, session) => askConversation(project, module, session),
   say: (project, to, body) => void messageRoutes.hostNote(project, to, body),
+  refsOf: (root, ids, tree) => refsOf(root, ids, tree),
 })
 inbox.onTurnEnded = (project, module, session) => {
   void reorganizations.turnEnded(project, module, session)

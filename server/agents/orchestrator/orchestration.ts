@@ -42,7 +42,7 @@ import type { Project } from '../../projects/projects.ts'
 import { editSpaceLinks, readSpaceLinks } from '../../projects/spaceLinks.ts'
 import type { AgentStarts, Seen } from '../agentStarts.ts'
 import type { ParentOf, ServiceCalls } from '../serviceCalls.ts'
-import { SUB_SPACE_DRIVEN } from './subSpaceRule.ts'
+import { SUB_SPACE_DRIVEN } from '../../../src/shared/subSpaceRule.ts'
 import type { LogRow, ParentRow, ParentStore, QueuedStart } from './store.ts'
 
 /**

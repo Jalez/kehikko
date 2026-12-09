@@ -248,6 +248,7 @@ describe('the steer: a turn that touched what a sub-space holds is told so, once
         projectById: (id) => ({ id, path: dir, name: 'p', uid: 'u', missing: false }) as never,
         find: async () => ({ here: { space: at, epic: null, parts: [] } as never, facts }),
         say: (_project, to, body) => said.push({ to, body }),
+        refsOf: () => [],
         holdings: (_root, from) => held.filter((one) => from.every((id, i) => one.ids[i] === id)),
       })
       const first = await steer.turnEnded(1, 'kehikot.claude', 's1')

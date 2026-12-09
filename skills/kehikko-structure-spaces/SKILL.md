@@ -30,14 +30,14 @@ Kehikot's way of working is sub-space-driven, the same at Root and at every dept
 ## Create and link
 
 - Create each with `edit_space` `create: { parent: <this space's path>, name, follows: <sibling id> }` on the kehikko door. `follows` puts it after that sibling in the chain (a blocks link, the person can take it back) and right after it in the tree; leave it out only for the first. `precedes: <sibling id>` puts it before one.
-- Link sub-spaces that exist already with `edit_space` `move: { path, follows }` (or `precedes`), which only adds the link and places it beside that sibling; or with `link_spaces` on the Map's door where you have it. The order of one plan's steps is that plan's; change it in the plan's module.
+- Link sub-spaces that exist already with `edit_space` `move: { path, follows }` (or `precedes`), which only adds the link and places it beside that sibling; or with `link_spaces` where a module's door offers it. The order of one plan's steps is that plan's; change it in the plan's module.
 - Show the person the chain as a short numbered list before creating more than a couple; they can say no.
 
 ## Hand out along the chain
 
 - Start the **next up** sub-space with `start_in_space { space: [path], title, brief }`: a brief for just that task — the goal, what done looks like, what you know, where to start, what to report back. Or `send_message` to its live conversation.
 - Start the next when one finishes; run two at once only for parallel pieces. The person's limits, depth and never-list hold.
-- While a sub-space works, do not do its work here. Review what comes back and integrate it.
+- While a sub-space works, do not do its work here. Read what comes back, check it and integrate it.
 - When you change files or tracker items that a sub-space holds, Kehikot tells you once: "this belongs to <path>; hand it out with start_in_space". A small fix can stay; anything more goes to that sub-space.
 
 See also `/kehikko-spaces-work` for delegating down and reporting up, and `/kehikko-reorganize-spaces` for moving existing spaces.

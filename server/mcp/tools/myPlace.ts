@@ -18,7 +18,7 @@ import { decide, looking } from '../where.ts'
 import { missingSaid } from '../words.ts'
 import { turnWords } from '../turnWords.ts'
 import { chainWords } from '../chainWords.ts'
-import { SUB_SPACE_DRIVEN } from '../../agents/orchestrator/subSpaceRule.ts'
+import { SUB_SPACE_DRIVEN } from '../../../src/shared/subSpaceRule.ts'
 import { linkWords } from './linkWords.ts'
 
 export const myPlaceTool = doorTool({
