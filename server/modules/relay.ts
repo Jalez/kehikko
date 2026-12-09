@@ -88,6 +88,8 @@ export async function startRelay(deps: RelayDeps): Promise<{ ok: true; relay: Mo
   } catch (error) {
     return { ok: false, why: `the relay's thread could not be started: ${(error as Error)?.message ?? String(error)}` }
   }
+  /* The main thread's own listener keeps the process; the relay's thread never keeps it alone. */
+  ;(worker as Worker & { unref(): void }).unref()
   const secret = crypto.randomUUID()
   const relay = new ModuleRelay(worker, secret, deps.table)
   let ready: ((outcome: { ok: true } | { ok: false; why: string }) => void) | null = null

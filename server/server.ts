@@ -4211,7 +4211,8 @@ const serving = {
   },
 }
 
-/* The module relay's thread starts while this one starts listening; awaited where `::1` is held, below. */
+const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: PORT, ...serving })
+/* The module relay's thread, once this one holds its port (a host that cannot listen never leaves it holding `::1`); awaited where `::1` is held, below. */
 const relayStarting = ADDRESSES
   ? startRelay({
       port: PORT,
@@ -4228,7 +4229,6 @@ const relayStarting = ADDRESSES
       },
     })
   : null
-const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: PORT, ...serving })
 startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
    was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline.
