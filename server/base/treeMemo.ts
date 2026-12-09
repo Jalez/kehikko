@@ -1,3 +1,5 @@
+import { timedDisk } from './slowDisk.ts'
+
 /**
  * One walk of a project's tree of spaces shared by every read of one moment (#548).
  *
@@ -16,6 +18,12 @@
 /** The longest a walk is kept, in ms, even when nothing says it changed. */
 export const TREE_MEMO_MS = 500
 
+/** What a key names, for a slow read in the stall line: `<what>\n<path>`. */
+function timedRead<T>(key: string, read: () => T): T {
+  const cut = key.indexOf('\n')
+  return timedDisk(cut < 0 ? key : `a read of ${key.slice(0, cut)}`, cut < 0 ? '' : key.slice(cut + 1), read)
+}
+
 /** Whether a project's tree may be kept: one the content watcher watches. Set by the server; none by default. */
 export const treeMemoFor: { watched: (root: string) => boolean } = { watched: () => false }
 
@@ -26,6 +34,7 @@ const kept = new Map<string, { generation: number; at: number; value: unknown }>
 export function treeWritten(): void {
   generation += 1
   kept.clear()
+  reading?.clear()
 }
 
 /**
@@ -37,8 +46,49 @@ export function memoTree<T>(root: string, key: string, read: () => T, now: () =>
   const had = kept.get(key)
   const at = now()
   if (had && had.generation === generation && at - had.at < TREE_MEMO_MS) return had.value as T
-  const value = read()
+  const value = timedRead(key, read)
   kept.set(key, { generation, at, value })
   if (kept.size > 200) kept.delete(kept.keys().next().value!)
   return value
+}
+
+/*
+ * One read per reading (#611). Even a single walk of the tree read every epic and, for each, walked every space again
+ * (which spaces hold what, where each epic's folder is): epics × spaces reads. And the orchestrator's view asked for
+ * the tree once per sub-space line. On a project with a few hundred spaces that held the loop 15 s at a time, every
+ * time it was asked. So a synchronous reading — a listing, a walk of the tree, the orchestrator's view and its look —
+ * runs inside `oneReading`, and inside it each read below is made once. Nothing can write in between but this host,
+ * whose writes say `treeWritten`, which drops what was read. Outside a reading, every read goes to the disk as before.
+ */
+let reading: Map<string, unknown> | null = null
+/** How many times each key was read from disk (a miss), for the tests that hold a reading to one read per key. */
+const reads = new Map<string, number>()
+
+/** Reads from disk per key since the last call, and starts counting again. For tests. */
+export function turnReads(): Map<string, number> {
+  const out = new Map(reads)
+  reads.clear()
+  return out
+}
+
+/** Run `work` (synchronous) as one reading: the reads made through `readOnce` inside it are made once each. Nests. */
+export function oneReading<T>(work: () => T): T {
+  if (reading) return work()
+  reading = new Map()
+  try {
+    return work()
+  } finally {
+    reading = null
+  }
+}
+
+/** `read()` for `key`: once per reading (`oneReading`), else every time. Callers get their own copy. */
+export function readOnce<T>(key: string, read: () => T): T {
+  if (reading?.has(key)) return structuredClone(reading.get(key) as T)
+  const value = timedRead(key, read)
+  reads.set(key, (reads.get(key) ?? 0) + 1)
+  if (reads.size > 1000) reads.clear()
+  if (!reading) return value
+  reading.set(key, value)
+  return structuredClone(value)
 }

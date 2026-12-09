@@ -116,8 +116,15 @@ export class LoopStalls {
  * flight with how long each has been (`cpuAccounting.ts`): the last reason alone named whatever ran last, often not
  * what held the loop.
  */
-export function doingSaid(reason: string | null, step: string | null, inFlight: readonly { reason: string; ms: number }[] = []): string {
+export function doingSaid(
+  reason: string | null,
+  step: string | null,
+  inFlight: readonly { reason: string; ms: number }[] = [],
+  slowDisk: readonly { what: string; path: string; ms: number }[] = [],
+): string {
   const flying = inFlight.length ? `in flight: ${inFlight.map((one) => `“${one.reason}” ${Math.round(one.ms)} ms`).join(', ')}` : null
-  const parts = [reason ? `“${reason}”` : null, step ? `after the start step “${step}”` : null, flying].filter(Boolean)
+  /* Synchronous disk work over a second (`slowDisk.ts`): what and where, which the reasons above cannot say. */
+  const disk = slowDisk.length ? `slow disk work: ${slowDisk.map((one) => `${one.what}${one.path ? ` of ${one.path}` : ''} ${one.ms} ms`).join(', ')}` : null
+  const parts = [reason ? `“${reason}”` : null, step ? `after the start step “${step}”` : null, flying, disk].filter(Boolean)
   return parts.length ? parts.join(', ') : 'nothing named'
 }
