@@ -27,6 +27,7 @@ const MACHINE_LEVEL: Record<string, string> = {
   'base/moduleLog.ts: mkdirSync(dirname(file), { recursive: true })': 'the logs directory',
   'base/hostLog.ts: mkdirSync(dirname(this.file), { recursive: true })': 'the logs directory (host.log, page.log)',
   'page/logRoutes.ts: mkdirSync(dir, { recursive: true })': 'the logs directory, made before it is opened for the person (/host/logs/open)',
+  'base/perfRecorder.ts: await mkdir(dir, { recursive: true })': 'a performance recording’s folder, under the logs directory',
   'modules/installs.ts: mkdirSync(deps.root, { recursive: true })': 'the installed-modules directory',
   'modules/installs.ts: mkdirSync(deps.registry, { recursive: true })': 'the module registry',
   'modules/installs.ts: mkdirSync(join(deps.root, INCOMING), { recursive: true })': 'a release being cloned beside an installed module, under the installed-modules directory',

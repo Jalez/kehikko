@@ -201,15 +201,7 @@ export function readProfile(profile: CpuProfile, appRoot: string | null = null):
       total.set(frame.key, (total.get(frame.key) ?? 0) + weight)
     }
     if (leaf.native && SYNC_CALL.test(leaf.fn)) {
-      /* The nearest frame that is code, not another native call: whoever asked for the disk. */
-      let caller = '(top level)'
-      for (let n = stack.length - 2; n >= 0; n--) {
-        const frame = sayNode(stack[n]!)
-        if (!frame.native) {
-          caller = `${frame.fn} (${frame.where})`
-          break
-        }
-      }
+      const caller = codeCaller(stack.map(sayNode))
       const key = `${leaf.fn}\u0000${caller}`
       const kept = fs.get(key) ?? { op: leaf.fn, caller, ms: 0 }
       kept.ms += weight / 1000
@@ -218,22 +210,7 @@ export function readProfile(profile: CpuProfile, appRoot: string | null = null):
   }
 
   const busyMs = busy / 1000
-  const rows = (from: Map<string, number>): FnTime[] =>
-    [...from.keys()]
-      .map((key) => {
-        const name = names.get(key)!
-        const selfUs = self.get(key) ?? 0
-        const totalUs = total.get(key) ?? 0
-        return {
-          fn: name.fn,
-          where: name.where,
-          selfMs: round(selfUs / 1000),
-          totalMs: round(totalUs / 1000),
-          selfShare: busy ? round(selfUs / busy, 4) : 0,
-          totalShare: busy ? round(totalUs / busy, 4) : 0,
-        }
-      })
-      .sort((a, b) => (from === self ? b.selfMs - a.selfMs : b.totalMs - a.totalMs))
+  const rows = (from: Map<string, number>): FnTime[] => fnRows(from === self ? 'self' : 'total', { names, self, total, busy })
 
   return {
     busyMs: round(busyMs),
@@ -263,6 +240,38 @@ export function readProfile(profile: CpuProfile, appRoot: string | null = null):
       return { stack, share: round(hits / all, 3), samples: all }
     },
   }
+}
+
+/** The nearest frame below the leaf that is code, not another native call: whoever asked for the disk. Stack outermost first. */
+function codeCaller(stack: readonly { fn: string; where: string; native: boolean }[]): string {
+  for (let n = stack.length - 2; n >= 0; n--) {
+    const frame = stack[n]!
+    if (!frame.native) return `${frame.fn} (${frame.where})`
+  }
+  return '(top level)'
+}
+
+/** The functions' rows, by self or total time, with their shares of the busy time. */
+function fnRows(
+  by: 'self' | 'total',
+  books: { names: Map<string, { fn: string; where: string }>; self: Map<string, number>; total: Map<string, number>; busy: number },
+): FnTime[] {
+  const { names, self, total, busy } = books
+  return [...(by === 'self' ? self : total).keys()]
+    .map((key) => {
+      const name = names.get(key)!
+      const selfUs = self.get(key) ?? 0
+      const totalUs = total.get(key) ?? 0
+      return {
+        fn: name.fn,
+        where: name.where,
+        selfMs: round(selfUs / 1000),
+        totalMs: round(totalUs / 1000),
+        selfShare: busy ? round(selfUs / busy, 4) : 0,
+        totalShare: busy ? round(totalUs / busy, 4) : 0,
+      }
+    })
+    .sort((a, b) => (by === 'self' ? b.selfMs - a.selfMs : b.totalMs - a.totalMs))
 }
 
 function round(value: number, places = 1): number {
