@@ -17,6 +17,7 @@ import { slugFrom } from '../../src/shared/epics.ts'
 import { edited, listedIn, partsHeld, type Part, type PartsEdit } from '../../src/shared/parts.ts'
 import { EPICS_REL, epicFile, epicFileSlugs, epicsDir, keepsEpics, newEpicFile, stateFile } from '../base/hostData.ts'
 import { syncTree } from '../base/hostTree.ts'
+import { treeWritten } from '../base/treeMemo.ts'
 import { epicPlans, stepsAnswer } from './plans.ts'
 import { spaceChanged } from './spaceChanges.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../base/projectRoot.ts'
@@ -564,6 +565,7 @@ export function retitleEpic(root: string, slug: string, title: string): Retitled
 
   try {
     writeFileSync(path, next, 'utf8')
+    treeWritten()
   } catch (error) {
     return { ok: false, why: `${slug}.json could not be written: ${(error as Error).message}`, status: 500 }
   }
@@ -726,6 +728,7 @@ export function createEpic(
        write. Two windows pressing `+` with the same slug at the same moment is
        unlikely and the cost of guarding it is one flag. */
     writeFileSync(path, `${JSON.stringify(epic, null, 2)}\n`, { encoding: 'utf8', flag: 'wx' })
+    treeWritten()
   } catch (error) {
     return { ok: false, why: `${slug}.json could not be written: ${(error as Error).message}`, status: 500 }
   }
@@ -770,6 +773,7 @@ export function deleteEpic(root: string, slug: string): Deleted {
   }
   try {
     unlinkSync(path)
+    treeWritten()
   } catch (error) {
     return { ok: false, why: `${slug}.json could not be deleted: ${(error as Error).message}`, status: 500 }
   }
@@ -885,6 +889,7 @@ export function editParts(root: string | null | undefined, slug: unknown, edit: 
   try {
     writeFileSync(beside, next, 'utf8')
     renameSync(beside, path)
+    treeWritten()
   } catch (error) {
     try {
       unlinkSync(beside)
@@ -958,6 +963,7 @@ export function editEpicRef(root: string | null | undefined, slug: unknown, ref:
   try {
     writeFileSync(beside, next, 'utf8')
     renameSync(beside, path)
+    treeWritten()
   } catch (error) {
     try {
       unlinkSync(beside)

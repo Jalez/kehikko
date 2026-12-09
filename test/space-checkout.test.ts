@@ -479,14 +479,16 @@ describe('stopped part way', () => {
       return { code: null, out: '', bytes: new Uint8Array(), err: '' }
     })
     const entry = entryOf(folder)
-    /* What a kill can leave, whichever file it fell on. */
+    /* What a kill can leave, whichever file it fell on: the index's lock, and HEAD's when it fell on moving HEAD. */
     writeFileSync(join(entry, 'index.lock'), '')
+    if (!existsSync(join(entry, 'HEAD.lock'))) writeFileSync(join(entry, 'HEAD.lock'), '')
     if (existsSync(join(folder, 'a.md'))) truncateSync(join(folder, 'a.md'), 1)
     else writeFileSync(join(folder, 'a.md'), '')
     writeFileSync(join(folder, 'notes of mine.txt'), 'mine')
     expect(made(await one.make('auth')).outcome).toBe('made')
     expect(statusOf(folder)).toBe('?? "notes of mine.txt"\n')
     expect(existsSync(join(entry, 'index.lock'))).toBe(false)
+    expect(existsSync(join(entry, 'HEAD.lock'))).toBe(false)
     expect(readFileSync(join(folder, 'a.md'), 'utf8')).toBe('a\n')
   })
 
