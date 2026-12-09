@@ -273,7 +273,6 @@ import { cpuBooks, cpuSaid } from './base/cpuAccounting.ts'
 import { askGit } from './base/projectIdentity.ts'
 import { askOriginDefaults } from './git/baseBranch.ts'
 import { LoopStalls, doingSaid } from './base/loopStalls.ts'
-import { takeSlowDisk } from './base/slowDisk.ts'
 import { perfRecorder } from './base/perfRecorder.ts'
 import { heardRoots } from './base/kehikotEvents.ts'
 import { perfDesk } from './page/perfRoutes.ts'
@@ -4230,7 +4229,7 @@ startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
    was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline.
    It listens only while work runs: each piece of work given a reason wakes it, and it sleeps when none has for a while. */
-const stalls = new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3), takeSlowDisk()) }).start()
+const stalls = new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3)) }).start()
 whenWorkStarts(() => stalls.wake())
 /* Which reasons use the CPU, in memory; a line every 10 min when over a fifth of a core (`cpuAccounting.ts`). */
 cpuBooks.start()

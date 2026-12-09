@@ -1,14 +1,15 @@
 import * as fs from 'node:fs'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, sep } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { EPIC_FILE, epicFolders, SPACE_FILE, treeSwitched } from '../server/base/hostTree.ts'
-import { doingSaid } from '../server/base/loopStalls.ts'
-import { SLOW_DISK_MS, takeSlowDisk, timedDisk } from '../server/base/slowDisk.ts'
 import { spaceStore, storeReads } from '../server/base/spaceStore.ts'
 import { listEpics } from '../server/projects/holdings.ts'
+import { readSpaceLinksView } from '../server/projects/spaceLinks.ts'
+import { planStepsOf } from '../server/projects/spaceStates.ts'
+import { allHoldings, allHoldingsSpoken, allPlans } from '../server/projects/treeReaders.ts'
 import { editSpaces, migrateSpaces, spaceTree } from '../server/projects/spaces.ts'
 import { migrateTree } from '../server/projects/treeMigration.ts'
 
@@ -45,9 +46,8 @@ function bigProject(): string {
   return dir
 }
 
-/** Every synchronous look at a file or folder under a project's space folders while `work` runs. */
-function spaceFileReads(dir: string, work: () => void): string[] {
-  const under = join(dir, '.kehikot', 'spaces') + sep
+/** Every synchronous look at a file or folder under a project's space folders (or all of `under`) while `work` runs. */
+function spaceFileReads(dir: string, work: () => void, under = join(dir, '.kehikot', 'spaces') + sep): string[] {
   const seen: string[] = []
   const spies = (['readFileSync', 'readdirSync', 'statSync', 'lstatSync', 'existsSync', 'realpathSync'] as const).map((name) => {
     const real = fs[name] as (...args: unknown[]) => unknown
@@ -83,8 +83,6 @@ describe('a big tree of spaces', () => {
   test('a kept project is listed and walked with no look at any space file at all', async () => {
     const dir = bigProject()
     await spaceStore.load(dir)
-    /* The first computation of a version reads the old flat module files (`.kehikot/<m>/parts.json`, not the tree);
-       every read after it is the hot path. */
     listEpics(dir)
     spaceTree(dir)
     const reads = spaceFileReads(dir, () => {
@@ -133,17 +131,61 @@ describe('a big tree of spaces', () => {
   })
 })
 
-describe('slow disk work in the stall line', () => {
-  test('a synchronous read over a second is named with its path; a quick one is not', () => {
-    takeSlowDisk()
-    let clock = 0
-    const now = () => clock
-    timedDisk('a listing of the epics', '/p/quick', () => (clock += 20), now)
-    timedDisk('a read of tree', '/p/slow', () => (clock += SLOW_DISK_MS + 500), now)
-    const slow = takeSlowDisk()
-    expect(slow).toEqual([{ what: 'a read of tree', path: '/p/slow', ms: SLOW_DISK_MS + 500 }])
-    expect(doingSaid('a reason', null, [], slow)).toBe(`“a reason”, slow disk work: a read of tree of /p/slow ${SLOW_DISK_MS + 500} ms`)
-    /* Taken once: the next line does not say it again. */
-    expect(takeSlowDisk()).toEqual([])
+describe('every derived view is made from what the store keeps (step 5)', () => {
+  /** A big project whose modules also publish in the old flat folders, with Journeys' record and the links file. */
+  function flatProject(): string {
+    const dir = bigProject()
+    const at = (...rel: string[]) => join(dir, '.kehikot', ...rel)
+    mkdirSync(at('board'), { recursive: true })
+    writeFileSync(at('board', 'parts.json'), JSON.stringify({ version: 1, epics: { e1: { p0: { documents: ['a.md'], refs: ['#1'] } } } }))
+    writeFileSync(at('board', 'steps.json'), JSON.stringify({ version: 1, module: 'kehikot.board', epics: { e1: { phases: [], steps: [{ id: 'one', title: 'One' }] } } }))
+    writeFileSync(at('journeys', 'journeys.json'), JSON.stringify({ e2: { title: 'Epic 2', steps: [] } }))
+    writeFileSync(at('modules', 'host', 'space-links.json'), JSON.stringify({ version: 1, links: [] }))
+    return dir
+  }
+
+  /** Every view a request asks of a project: the listing, the tree, what modules hold and plan, the links, the steps. */
+  const everyView = (dir: string) => {
+    expect(listEpics(dir)).toHaveLength(EPICS)
+    expect(spaceTree(dir)).toHaveLength(EPICS)
+    expect(allHoldings(dir).e1?.p0?.refs).toContain('#1')
+    expect(allHoldingsSpoken(dir, 'e1').refs).toBe(true)
+    expect(allPlans(dir).find((one) => one.folder === 'board')?.epics.e1?.steps).toHaveLength(1)
+    expect(readSpaceLinksView(dir).ok).toBe(true)
+    planStepsOf(dir, 'e1')
+  }
+
+  test('a kept project reads nothing, synchronously, for a fresh version or a loop of reads of an unchanged one', async () => {
+    const dir = flatProject()
+    await spaceStore.load(dir)
+    const everything = dirname(dir) + sep
+    /* The first computation of the version: before, it read every flat `parts.json` and `steps.json`, Journeys' record
+       and the links file off the disk. */
+    expect(spaceFileReads(dir, () => everyView(dir), everything)).toEqual([])
+    expect(spaceFileReads(dir, () => {
+      for (let n = 0; n < 50; n++) everyView(dir)
+    }, everything)).toEqual([])
+  })
+
+  test('a module rewriting its flat file is heard and read asynchronously; the next view reads nothing and sees it', async () => {
+    const dir = flatProject()
+    await spaceStore.load(dir)
+    everyView(dir)
+    const version = spaceStore.version(dir)
+    writeFileSync(join(dir, '.kehikot', 'board', 'parts.json'), JSON.stringify({ version: 1, epics: { e1: { p0: { documents: [], refs: ['#2'] } } } }))
+    await waitFor(() => spaceStore.version(dir) !== version)
+    await spaceStore.settled(dir)
+    expect(spaceFileReads(dir, () => expect(allHoldings(dir).e1?.p0?.refs).toEqual(['#2']), dirname(dir) + sep)).toEqual([])
+    /* A module folder removed is heard as well: what it published goes with it. */
+    rmSync(join(dir, '.kehikot', 'board'), { recursive: true })
+    await waitFor(() => allHoldings(dir).e1 === undefined)
   })
 })
+
+async function waitFor(done: () => boolean, ms = 5_000): Promise<void> {
+  const until = Date.now() + ms
+  while (!done()) {
+    if (Date.now() > until) throw new Error('not heard in time')
+    await new Promise((settle) => setTimeout(settle, 20))
+  }
+}
