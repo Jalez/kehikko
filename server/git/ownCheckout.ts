@@ -247,6 +247,17 @@ async function isPart(git: OwnGit, folder: string, path: string, link: boolean, 
   return ran.code === 0 && held.length <= ran.bytes.length && held.equals(Buffer.from(ran.bytes.buffer, ran.bytes.byteOffset, held.length))
 }
 
+/**
+ * The locks a killed git leaves in a worktree's entry, kept out of the way (renamed, never deleted). A kill during
+ * `reset` can fall on writing the index or on moving HEAD (`update_ref`), so either may be there; the next git
+ * refuses while one is.
+ */
+function setAsideLocks(entry: string): void {
+  for (const lock of ['index.lock', 'HEAD.lock']) {
+    if (existsSync(join(entry, lock))) renameSync(join(entry, lock), join(entry, `${lock}.left-${Date.now()}`))
+  }
+}
+
 /** The second step, the first time and again after a stop. `entry`: where the repository keeps it. */
 export async function fill(git: OwnGit, main: string, folder: string, entry: string, again: boolean): Promise<Said<object>> {
   if (again) {
@@ -255,7 +266,7 @@ export async function fill(git: OwnGit, main: string, folder: string, entry: str
     if (odd === null) return { ok: false, why: `Making ${folder} was stopped part way, and git cannot say what should be in it.` }
     if (odd.length) return { ok: false, why: `Making ${folder} was stopped part way, and there are files in it that are not the branch’s (${odd.slice(0, 3).join(', ')}${odd.length > 3 ? ', …' : ''}). Nothing was changed: move them out of it and try again.` }
     /* What a git that was killed leaves: nothing is using it (above), and it is kept, out of the way. */
-    if (existsSync(join(entry, 'index.lock'))) renameSync(join(entry, 'index.lock'), join(entry, `index.lock.left-${Date.now()}`))
+    setAsideLocks(entry)
   }
   const named = await withNoPrograms(git, folder)
   if (named === null) return { ok: false, why: 'git could not say which programs this repository names.' }

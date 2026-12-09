@@ -3,6 +3,9 @@ import { existsSync, readFileSync, readdirSync, statSync, watch, type FSWatcher 
 import { dirname, join, sep } from 'node:path'
 import {
   CONTENT_HOST,
+  CONTENT_MESSAGES,
+  CONTENT_STEP_RECORD,
+  CONTENT_STEP_STATUS,
   CONTENT_STEPS,
   EPIC_SLUG,
   JOURNEYS_MODULE,
@@ -16,6 +19,7 @@ import {
 } from 'kehikot-module-protocol'
 import { HOST_FOLDER, LEGACY_HOST_FOLDER, epicsDir, stateDir } from '../base/hostData.ts'
 import { EPIC_FILE, STATE_FILE, epicFolders, treeSwitched } from '../base/hostTree.ts'
+import { treeWritten } from '../base/treeMemo.ts'
 
 /**
  * Telling every container that the material it shows for an epic has changed.
@@ -120,6 +124,9 @@ export class Contents {
    * would be a change nobody heard.
    */
   announce(root: string, source: string, epic: string | null = null, said: { steps?: boolean } = {}): ContentChange[] {
+    /* A module's write or a file the watcher saw may be what a kept walk of the tree read (`treeMemo.ts`); the host's
+       own news of turns, records and messages is not. */
+    if (source !== CONTENT_STEP_STATUS && source !== CONTENT_STEP_RECORD && source !== CONTENT_MESSAGES) treeWritten()
     /* The steps this host answers with are every provider's: see the head of
        this file. One telling for all three, so a container is woken once.
        `said.steps`: the watcher saw the module's `steps.json` move. */
@@ -262,6 +269,11 @@ export class ContentWatch {
     return [...this.#watched.keys()]
   }
 
+  /** Whether this project's `.kehikot/` is watched now: only then is a walk of its tree kept (`treeMemo.ts`). */
+  watches(root: string): boolean {
+    return this.#watched.has(root)
+  }
+
   /**
    * Watch exactly these projects: start on the ones that are new, stop on the
    * ones that are gone. A project with no `.kehikot/` yet is tried again the
@@ -309,6 +321,8 @@ export class ContentWatch {
     }
     try {
       const watcher = watch(dir, { recursive: true }, (_event, name) => {
+        /* Whatever moved may be what a kept walk of the tree read: dropped at once, before the quiet (`treeMemo.ts`). */
+        treeWritten()
         if (typeof name === 'string') this.#heard(root, dir, name)
       })
       watcher.on('error', () => this.#stop(root))

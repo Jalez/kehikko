@@ -4,6 +4,7 @@ import { join, sep } from 'node:path'
 import { HOST_FOLDER, KEHIKOT_DIR, LIMITS, MOVES_FILE, TREE_MODULES, TREE_SPACES, eachSpace, kehikotMovesSchema, moduleDir, moduleFolder, readKehikotMoves, spaceDirUnder, type KehikotMove } from 'kehikot-module-protocol'
 import { spaceFoldersUnder } from 'kehikot-module-protocol/serve'
 import { makeUnderRoot } from './projectRoot.ts'
+import { treeWritten } from './treeMemo.ts'
 
 import { ownsHeld, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
 
@@ -186,6 +187,7 @@ export function writeAtomic(path: string, text: string): void {
   try {
     writeFileSync(beside, text, 'utf8')
     renameSync(beside, path)
+    treeWritten()
   } catch (error) {
     try {
       unlinkSync(beside)
@@ -321,6 +323,7 @@ export function writeTreeAt(base: string, kept: readonly HeldNode[], options: Tr
     const there = isDir(spaceFolderIn(base, logged.to)) && !existsSync(spaceFolderIn(base, logged.from))
     if (there) writeMovesLog(hostDir, readMovesLog(hostDir).map((one) => (one.at === logged!.at && one.from.join('/') === logged!.from.join('/') ? { ...one, done: true } : one)))
   }
+  treeWritten()
 }
 
 /**
@@ -373,6 +376,7 @@ export function placeTreeEpic(root: string, slug: string, title: string): string
   const rootFile = join(treeHostDir(root), SPACE_FILE)
   const record = rootRecord(base)
   writeRecord(rootFile, { migrated: record.migrated, order: [...record.order.filter((one) => one !== slug), slug] })
+  treeWritten()
   return join(hostIn(folder), EPIC_FILE)
 }
 

@@ -204,6 +204,7 @@ import { REF_WATCH, RefWatches } from './answers/refWatches.ts'
 import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { Contents, ContentWatch, folderSource } from './projects/content.ts'
+import { treeMemoFor } from './base/treeMemo.ts'
 import { epicFile } from './base/hostData.ts'
 import { filedUnder, treeSwitched } from './base/hostTree.ts'
 import { treeWrites } from './projects/spaces.ts'
@@ -669,6 +670,8 @@ const contentWatch = new ContentWatch({
   },
   log: (line) => console.warn(line),
 })
+/* A walk of a project's tree is kept only where the watcher would hear a hand edit (`treeMemo.ts`). */
+treeMemoFor.watched = (root) => contentWatch.watches(root)
 
 /** Watch the projects that have a screen, and stop watching the ones that lost theirs. */
 function watchOpenProjects(): void {
