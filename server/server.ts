@@ -268,8 +268,7 @@ import { readDataVersions, recordedFor } from './base/dataVersions.ts'
 import pkg from '../package.json' with { type: 'json' }
 import { JobSteps, SLOTS, type Job } from './base/jobSteps.ts'
 import { StartupTimeline } from './base/startupTimeline.ts'
-import { lastReason, whenWorkStarts } from './base/trafficContext.ts'
-import { cpuBooks, cpuSaid } from './base/cpuAccounting.ts'
+import { inFlight, lastReason, whenWorkStarts } from './base/trafficContext.ts'
 import { askGit } from './base/projectIdentity.ts'
 import { askOriginDefaults } from './git/baseBranch.ts'
 import { LoopStalls, doingSaid } from './base/loopStalls.ts'
@@ -316,8 +315,10 @@ const BUNDLED = PAGE !== null
  */
 const traffic = new TrafficRecord()
 recordThisProcess(traffic)
-/* A read answered the same again and again, by whoever asked it: one line in the log a minute (#384, #548). `repeats.ts`. */
+/* A read answered the same again and again, by whoever asked it: one line in the log a minute (#384, #548). `repeats.ts`.
+   Hashing every answer is a guard, not a product: on only under the scratch drive (`KEHIKOT_WATCH_REPEATS=1`) or while recording. */
 const repeats = new RepeatWatch((repeat) => console.warn(`[host] ${repeatLine(repeat)}`))
+const WATCH_REPEATS = process.env.KEHIKOT_WATCH_REPEATS === '1'
 
 /* Every call to GitHub as the person goes through their signed-in `gh`, and
    through this: Kehikot keeps to a share of their account's limit, leaves a
@@ -364,8 +365,6 @@ function diagnosticFacts(): Record<string, string | number | boolean | null> {
     port: PORT,
     bundled: BUNDLED,
     logs: logsDir(),
-    /* Which of the host's reasons used its CPU over the last window (`cpuAccounting.ts`). */
-    cpu: cpuSaid(cpuBooks.reading()),
   }
 }
 
@@ -3744,7 +3743,6 @@ const logRoutes = desks(
     pageLog,
     origins: OWN.origins,
     diagnosticFacts,
-    cpu: () => cpuBooks.reading(),
   }),
   perfRoutes,
 )
@@ -4180,8 +4178,8 @@ const serving = {
     if (client) clientPorts.set(request, client.port)
     const fresh = client !== null && !peers.known(client.port)
     const finding: Promise<Found | null> | null = needsLookup(request, receivedFrom, client) ? peers.find(client!.port).catch(() => null) : null
-    /* A read, printed as it arrives, for the watch on reads answered the same again and again (`repeats.ts`). */
-    const question = questionOf(request)
+    /* A read, printed as it arrives, for the watch on reads answered the same again and again (`repeats.ts`): only under the scratch drive or a recording. */
+    const question = WATCH_REPEATS || perfRecorder.state().state === 'recording' ? questionOf(request) : null
     const heard = async (response: Response) => {
       const ms = performance.now() - began
       const answer = question ? answerOf(response) : null
@@ -4230,10 +4228,8 @@ startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
    was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline.
    It listens only while work runs: each piece of work given a reason wakes it, and it sleeps when none has for a while. */
-const stalls = new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3), takeSlowDisk()) }).start()
+const stalls = new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), inFlight(3), takeSlowDisk()) }).start()
 whenWorkStarts(() => stalls.wake())
-/* Which reasons use the CPU, in memory; a line every 10 min when over a fifth of a core (`cpuAccounting.ts`). */
-cpuBooks.start()
 /* What a performance recording reads while it runs, and nothing while none does (`perfRecorder.ts`). */
 perfRecorder.configure({
   dir: () => logsDir(),
