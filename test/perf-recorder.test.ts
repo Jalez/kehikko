@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,6 +9,7 @@ import type { TrafficCall } from 'kehikot-module-protocol'
 import { readProfile, tidyUrl, type CpuProfile } from '../server/base/cpuProfile.ts'
 import { tapping } from '../server/base/kehikotEvents.ts'
 import type { Stall } from '../server/base/loopStalls.ts'
+import { readPerfAuto, writePerfAuto } from '../server/base/perfAuto.ts'
 import { cpuOver, parsePsTimes, PerfRecorder, psSeconds, stamp, type PerfDeps } from '../server/base/perfRecorder.ts'
 import { compactStack, summaryText, timing, trafficTables, watchedFolder } from '../server/base/perfSummary.ts'
 import { projectSize } from '../server/base/projectSize.ts'
@@ -293,19 +295,42 @@ describe('a recording', () => {
 
 describe('the routes', () => {
   const PAGE = 'http://127.0.0.1:4170'
-  const desk = (recorder: PerfRecorder) => perfDesk({ recorder, origins: [PAGE], patient: () => {}, reveal: () => true })
+  const kept = () => {
+    let on = false
+    return { read: () => on, write: (next: boolean) => void (on = next) }
+  }
+  const desk = (recorder: PerfRecorder, auto = kept()) => perfDesk({ recorder, origins: [PAGE], patient: () => {}, reveal: () => true, auto })
 
   test('the state is read by this host’s page only', async () => {
     const answer = await desk(new PerfRecorder()).route(new Request(`${PAGE}/host/perf`), new URL(`${PAGE}/host/perf`))
     expect(answer!.status).toBe(403)
     const page = await desk(new PerfRecorder()).route(new Request(`${PAGE}/host/perf`, { headers: { origin: PAGE } }), new URL(`${PAGE}/host/perf`))
-    expect(await page!.json()).toEqual({ ok: true, state: 'idle' })
+    expect(await page!.json()).toEqual({ ok: true, auto: false, state: 'idle' })
+  })
+
+  test('"Record automatically when slow" is off until set, takes only a boolean, and every answer says it', async () => {
+    const auto = kept()
+    const d = desk(new PerfRecorder(), auto)
+    const post = (body: unknown) => d.route(new Request(`${PAGE}/host/perf/auto`, { method: 'POST', body: JSON.stringify(body) }), new URL(`${PAGE}/host/perf/auto`))
+    expect((await post({ on: 'yes' }))!.status).toBe(400)
+    expect(auto.read()).toBe(false)
+    expect(await (await post({ on: true }))!.json()).toEqual({ ok: true, auto: true, state: 'idle' })
+    expect(auto.read()).toBe(true)
+  })
+
+  test('the setting is machine state, off by default', () => {
+    const db = new Database(':memory:')
+    expect(readPerfAuto(db)).toBe(false)
+    writePerfAuto(db, true)
+    expect(readPerfAuto(db)).toBe(true)
+    writePerfAuto(db, false)
+    expect(readPerfAuto(db)).toBe(false)
   })
 
   test('reveal names only the folder the recorder saved, never one from the request', async () => {
     const shown: string[] = []
     const recorder = new PerfRecorder()
-    const d = perfDesk({ recorder, origins: [PAGE], patient: () => {}, reveal: (dir) => (shown.push(dir), true) })
+    const d = perfDesk({ recorder, origins: [PAGE], patient: () => {}, reveal: (dir) => (shown.push(dir), true), auto: kept() })
     const asked = await d.route(new Request(`${PAGE}/host/perf/reveal`, { method: 'POST', body: JSON.stringify({ dir: '/etc' }) }), new URL(`${PAGE}/host/perf/reveal`))
     expect(asked!.status).toBe(404)
     expect(shown).toEqual([])

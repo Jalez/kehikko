@@ -25,8 +25,32 @@ const post = (path: string, body: unknown = {}) =>
 
 /** The recorder's state now; null when the host did not answer. */
 export async function fetchPerf(signal?: AbortSignal): Promise<PerfState | null> {
+  return (await fetchPerfWithAuto(signal)).state
+}
+
+/** The recorder's state and "Record automatically when slow", in one read. */
+export async function fetchPerfWithAuto(signal?: AbortSignal): Promise<{ state: PerfState | null; auto: boolean | null }> {
   const response = await fetch('/host/perf', { cache: 'no-store', signal }).catch(() => null)
-  return read(await response?.json().catch(() => null))
+  const body = await response?.json().catch(() => null)
+  return { state: read(body), auto: autoOf(body) }
+}
+
+/** "Record automatically when slow", as the host keeps it (every answer of `/host/perf` carries it). */
+export const autoOf = (body: unknown): boolean | null => {
+  const auto = (body as { auto?: unknown } | null)?.auto
+  return typeof auto === 'boolean' ? auto : null
+}
+
+export const PERF_AUTO = {
+  label: 'Record automatically when slow',
+  description:
+    'When Kehikot has been slow for a few minutes, it records two minutes by itself, at most once a day, and says so in the Inbox. Off, the Inbox only offers a recording.',
+} as const
+
+/** Turn "Record automatically when slow" on or off; what it is now, or null when the host did not take it. */
+export async function setPerfAuto(on: boolean): Promise<boolean | null> {
+  const response = await post('/host/perf/auto', { on }).catch(() => null)
+  return autoOf(await response?.json().catch(() => null))
 }
 
 /** The state once the recording is saved, or after about 20 s, whichever is first. */

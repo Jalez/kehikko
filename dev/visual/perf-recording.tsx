@@ -25,7 +25,7 @@ const state = states[asked] ?? states.idle!
 window.fetch = (async (input: RequestInfo | URL) => {
   const url = String(input instanceof Request ? input.url : input)
   if (url.includes('wait=')) return new Promise<Response>(() => {})
-  return new Response(JSON.stringify({ ok: true, ...state }), { headers: { 'content-type': 'application/json' } })
+  return new Response(JSON.stringify({ ok: true, auto: asked === 'saved', ...state }), { headers: { 'content-type': 'application/json' } })
 }) as typeof fetch
 
 createRoot(document.getElementById('root')!).render(

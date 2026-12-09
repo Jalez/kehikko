@@ -5,7 +5,9 @@ import { Button } from '@/components/ui/button.tsx'
 import { Loading } from '@/components/ui/loading.tsx'
 import { Progress } from '@/components/ui/progress.tsx'
 import { onMac } from '@/host/openSettings.ts'
-import { doneShare, fetchPerf, leftSaid, PERF_PRIVACY, revealPerf, revealWords, startPerf, stopPerf, waitPerf, type PerfState } from '@/host/perfClient.ts'
+import { doneShare, fetchPerfWithAuto, leftSaid, PERF_AUTO, PERF_PRIVACY, revealPerf, revealWords, setPerfAuto, startPerf, stopPerf, waitPerf, type PerfState } from '@/host/perfClient.ts'
+
+import { SwitchRow } from './settingsKit.tsx'
 
 /**
  * "Record performance (2 min)" in Settings › About › Diagnostics (`server/base/perfRecorder.ts`): what it records,
@@ -22,12 +24,17 @@ export function PerfRecording() {
   const [state, setState] = useState<PerfState | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  const [auto, setAuto] = useState<boolean | null>(null)
   const live = useRef(true)
 
   useEffect(() => {
     live.current = true
     const abort = new AbortController()
-    void fetchPerf(abort.signal).then((got) => live.current && got && setState(got))
+    void fetchPerfWithAuto(abort.signal).then((got) => {
+      if (!live.current) return
+      if (got.state) setState(got.state)
+      setAuto(got.auto)
+    })
     return () => {
       live.current = false
       abort.abort()
@@ -81,6 +88,13 @@ export function PerfRecording() {
       setSaid('The summary could not be copied. It is summary.md in the folder.')
     }
   }, [state])
+
+  const turn = useCallback(async (on: boolean) => {
+    setAuto(on)
+    const got = await setPerfAuto(on)
+    setAuto(got)
+    if (got !== on) setSaid('Kehikot did not take that setting. Try again.')
+  }, [])
 
   const reveal = useCallback(async () => {
     const why = await revealPerf()
@@ -140,6 +154,11 @@ export function PerfRecording() {
             <p className="text-muted-foreground text-xs" role="status" data-perf-said>
               {said}
             </p>
+          ) : null}
+          {auto !== null ? (
+            <div className="-mb-3 border-t" data-perf-auto>
+              <SwitchRow compact label={PERF_AUTO.label} description={PERF_AUTO.description} checked={auto} onChange={(on) => void turn(on)} />
+            </div>
           ) : null}
         </div>
       </div>
