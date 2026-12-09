@@ -220,8 +220,8 @@ export function subSpacesControl(
 
 const nameOf = (line: Pick<ParentLine, 'names'>): string => line.names.at(-1) || ROOT_SPACE_NAME
 
-/** What Plan sub-spaces and Organize ask of a space's conversation. */
-export type SubSpacesAsk = 'plan' | 'organize'
+/** What Plan sub-spaces and Organize ask of a space's conversation; spelled with what is in hand, `planning.ts`. */
+export type SubSpacesAsk = import('./planning.ts').SubSpacesAsk
 
 /** The skill Plan sub-spaces and Organize ask a space's conversation to run (`skills/kehikko-spaces`). */
 export const SUB_SPACES_SKILL = 'kehikko-spaces'

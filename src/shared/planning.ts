@@ -1,4 +1,5 @@
-import type { SubSpacesAsk } from './orchestrator.ts'
+/** What Plan sub-spaces and Organize ask of a space's conversation (`orchestrator.ts` says it under the same name). */
+export type SubSpacesAsk = 'plan' | 'organize'
 
 /**
  * A request in hand to a space's conversation: the person pressed Plan sub-spaces or Organize in the space's header
