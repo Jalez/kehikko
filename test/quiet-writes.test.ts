@@ -241,7 +241,7 @@ describe('module state', () => {
 })
 
 describe('the GitHub answers file', () => {
-  test('gh answering the same again writes nothing; a new answer is written, and the times on the way out', async () => {
+  test('gh answering the same again writes nothing; a new answer is written', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'kehikko-quiet-gh-'))
     try {
       const file = join(dir, 'github-cache.json')
@@ -249,20 +249,20 @@ describe('the GitHub answers file', () => {
       let value: unknown = [1]
       const gateway = githubGateway({ file, now: () => clock, gh: async () => ({ ok: true, value }) })
       await gateway.api('/repos/a/b', 0)
+      await gateway.written()
       const first = statSync(file).mtimeMs
       const text = readFileSync(file, 'utf8')
       for (let i = 0; i < 5; i += 1) {
         clock += 1000
         await gateway.api('/repos/a/b', 0)
+        await gateway.written()
       }
       expect(readFileSync(file, 'utf8')).toBe(text)
       expect(statSync(file).mtimeMs).toBe(first)
       value = [2]
       clock += 1000
       await gateway.api('/repos/a/b', 0)
-      /* Within the wait: held, then written on the way out. */
-      expect(readFileSync(file, 'utf8')).toBe(text)
-      flushWrites()
+      await gateway.written()
       const kept = JSON.parse(readFileSync(file, 'utf8')) as { answers: Record<string, { value: unknown; at: number }> }
       expect(kept.answers['/repos/a/b']).toMatchObject({ value: [2], at: clock })
     } finally {

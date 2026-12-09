@@ -122,13 +122,18 @@ describe('the classifier', () => {
   })
 
   beforeEach(() => forgetIdentities())
-  test('the key is read from ssh -G once per host, and a stranger’s host name is never handed to ssh', () => {
+  test('the key is read from ssh -G once per host, and a stranger’s host name is never handed to ssh', async () => {
     let reads = 0
     const read = () => (reads++, '/k')
-    expect(identityFor('github.com', read)).toBe('/k')
-    expect(identityFor('github.com', read)).toBe('/k')
+    expect(await identityFor('github.com', read)).toBe('/k')
+    expect(await identityFor('github.com', read)).toBe('/k')
     expect(reads).toBe(1)
-    expect(identityFor('-oProxyCommand=x')).toBeNull()
+    expect(await identityFor('-oProxyCommand=x')).toBeNull()
+  })
+
+  test('a key found once is named by the plain explainer, which asks nothing itself', async () => {
+    await identityFor('github.com', () => '/Users/me/.ssh/id_work')
+    expect(explainGitFailure(LOCKED, 'git@github.com:a/b.git')!.command).toBe('ssh-add --apple-use-keychain /Users/me/.ssh/id_work')
   })
 })
 
@@ -160,9 +165,9 @@ describe('the callers', () => {
     expect(got.ok && got.note).toBe('origin could not be reached, so this was checked against its last fetch, which has development.')
   })
 
-  test('the version runner (installs, release checks, the app’s protocols) says it too', () => {
-    expect(whyOfFailure(LOCKED, ['git', 'ls-remote', '--tags', 'git@github.com:a/b.git'], 'x')).toContain('ssh-add --apple-use-keychain')
-    expect(whyOfFailure('fatal: odd', ['git', 'ls-remote', 'git@github.com:a/b.git'], 'plain')).toBe('plain')
+  test('the version runner (installs, release checks, the app’s protocols) says it too', async () => {
+    expect(await whyOfFailure(LOCKED, ['git', 'ls-remote', '--tags', 'git@github.com:a/b.git'], 'x')).toContain('ssh-add --apple-use-keychain')
+    expect(await whyOfFailure('fatal: odd', ['git', 'ls-remote', 'git@github.com:a/b.git'], 'plain')).toBe('plain')
   })
 
   test('the real runner, against a port nothing listens on, explains rather than echoing git', async () => {
