@@ -103,7 +103,7 @@ export function Canvases({
       </Hint>
       <DropdownMenuContent
         align="start"
-        className="max-h-[60vh] w-64 overflow-auto"
+        className="max-h-[60vh] w-64 max-w-(--radix-dropdown-menu-content-available-width) overflow-auto"
         onCloseAutoFocus={() => {
           setArming(null)
         }}
