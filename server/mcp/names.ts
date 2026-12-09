@@ -12,6 +12,7 @@ export const TOOL_NAMES = [
   'edit_space',
   'reorganization_complete',
   'finish_space',
+  'tidy_worktrees',
   'mark_disposition',
   'read_tracker',
   'set_tracker_source',
