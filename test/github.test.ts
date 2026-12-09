@@ -43,6 +43,7 @@ describe('conditional requests', () => {
       const file = join(dir, 'github-cache.json')
       const first = world(() => json([1], 200, { etag: '"e"' }), { file })
       await first.gateway.api('/repos/a/b/releases', PRIORITY.app)
+      await first.gateway.written()
       const second = world((_u, h) => (h['if-none-match'] === '"e"' ? new Response(null, { status: 304 }) : json([9])), { file })
       expect(second.gateway.stats().spent).toBe(1)
       expect(await second.gateway.api('/repos/a/b/releases', PRIORITY.app)).toMatchObject({ value: [1], via: 'unchanged' })

@@ -250,7 +250,7 @@ async function isPart(git: OwnGit, folder: string, path: string, link: boolean, 
 /** The second step, the first time and again after a stop. `entry`: where the repository keeps it. */
 export async function fill(git: OwnGit, main: string, folder: string, entry: string, again: boolean): Promise<Said<object>> {
   if (again) {
-    if (gitRunningIn(folder)) return { ok: false, why: CHECKOUT_SAYS.stillMaking }
+    if (await gitRunningIn(folder)) return { ok: false, why: CHECKOUT_SAYS.stillMaking }
     const odd = await strangers(git, folder)
     if (odd === null) return { ok: false, why: `Making ${folder} was stopped part way, and git cannot say what should be in it.` }
     if (odd.length) return { ok: false, why: `Making ${folder} was stopped part way, and there are files in it that are not the branch’s (${odd.slice(0, 3).join(', ')}${odd.length > 3 ? ', …' : ''}). Nothing was changed: move them out of it and try again.` }

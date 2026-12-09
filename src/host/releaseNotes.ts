@@ -138,7 +138,18 @@ export class NotesTrouble extends Error {
 }
 
 export async function fetchNotes(repo: string, tag: string, signal?: AbortSignal): Promise<Release> {
-  const query = new URLSearchParams({ repo, tag })
+  return notesAt(new URLSearchParams({ repo, tag }), repo, tag, signal)
+}
+
+/**
+ * A release's notes for the lines under an update's row: the host answers from an installed copy
+ * that has them, and asks GitHub only for one no copy has. The dialog reads `fetchNotes`, GitHub's page whole.
+ */
+export async function fetchSummaryNotes(repo: string, tag: string, signal?: AbortSignal): Promise<Release> {
+  return notesAt(new URLSearchParams({ repo, tag, summary: '1' }), repo, tag, signal)
+}
+
+async function notesAt(query: URLSearchParams, repo: string, tag: string, signal?: AbortSignal): Promise<Release> {
   const response = await fetch(`/host/release-notes?${query}`, { signal })
   const body = (await response.json().catch(() => null)) as (Release & { error?: string; url?: string }) | null
   if (!response.ok || !body || typeof body.body !== 'string') {
