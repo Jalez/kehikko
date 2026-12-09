@@ -16,7 +16,7 @@ export const moveToTree = doorTool({
     description:
       'Move a project’s .kehikot data into the tree of spaces, where every module keeps its data per space at any '
       + 'depth. Kehikot does this by itself when it starts and when a project is added; use this when a module says a '
-      + 'project is still in the layout from before (for example one journey per epic, so a sub-space has none). A '
+      + 'project is still in the layout from before (for example, a sub-space can have no journey of its own there). A '
       + 'project whose .kehikot git tracks is never moved for the person: its Inbox line “Move this project’s data '
       + 'into the tree of spaces” is shown to them again, and it moves when they press Move it. The answer says what '
       + 'happened, and why when nothing moved. Nothing is deleted: the old folders are kept as they were.',
