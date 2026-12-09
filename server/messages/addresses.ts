@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite'
 import { LIMITS, type MessageTo } from 'kehikot-module-protocol'
 
 import { OUTSIDE } from '../../src/shared/outside.ts'
-import { ensureDoorPlaces, type Here } from './doorPlaces.ts'
+import { ensureDoorPlaces, newestFirst, touchToken, type Here } from './doorPlaces.ts'
 import type { Reader, SessionKey } from './agentMessages.ts'
 
 /**
@@ -42,7 +42,14 @@ function ensure(db: Database): void {
 export function heard(db: Database, token: string, session: string, here: Pick<Here, 'epic' | 'parts' | 'key' | 'space'>, now = Date.now()): void {
   ensure(db)
   const place = JSON.stringify({ epic: here.epic, parts: here.parts, kehikko: here.key, space: here.space ?? null })
-  db.query('update door_tokens set session = ?, place = ?, used = max(used, ?) where token = ?').run(session, place, now, token)
+  /* Heard at every prompt: the session and place are written when they changed, the time is held in memory (`touchToken`). */
+  db.query('update door_tokens set session = ?, place = ? where token = ? and (session is not ? or place is not ?)').run(session, place, token, session, place)
+  touchToken(db, token, now)
+}
+
+/** The rows used since `since`, by `used` as it is now (`newestFirst`). */
+function usedSince<T extends { token: string; used: number }>(db: Database, rows: readonly T[], since: number): T[] {
+  return newestFirst(db, rows).filter((row) => row.used >= since)
 }
 
 interface Row {
@@ -95,9 +102,11 @@ export function knownIn(db: Database, projectUid: string | null, now = Date.now(
   if (!projectUid) return []
   ensure(db)
   return latest(
-    db
-      .query<Row, [string, number]>('select token, module, project_uid, session, place, used from door_tokens where project_uid = ? and session is not null and used >= ?')
-      .all(projectUid, now - KNOWN_MS),
+    usedSince(
+      db,
+      db.query<Row, [string]>('select token, module, project_uid, session, place, used from door_tokens where project_uid = ? and session is not null').all(projectUid),
+      now - KNOWN_MS,
+    ),
   )
 }
 
@@ -105,9 +114,11 @@ export function knownIn(db: Database, projectUid: string | null, now = Date.now(
 export function knownElsewhere(db: Database, session: string, projectUid: string | null, now = Date.now()): KnownSession[] {
   ensure(db)
   return latest(
-    db
-      .query<Row, [string, string, number]>('select token, module, project_uid, session, place, used from door_tokens where session = ? and project_uid != ? and used >= ?')
-      .all(session, projectUid ?? '', now - KNOWN_MS),
+    usedSince(
+      db,
+      db.query<Row, [string, string]>('select token, module, project_uid, session, place, used from door_tokens where session = ? and project_uid != ?').all(session, projectUid ?? ''),
+      now - KNOWN_MS,
+    ),
   )
 }
 
@@ -115,11 +126,13 @@ export function knownElsewhere(db: Database, session: string, projectUid: string
 export function unreadTokens(db: Database, projectUid: string | null, now = Date.now(), most = 64): { token: string; module: string }[] {
   if (!projectUid) return []
   ensure(db)
-  return db
-    .query<{ token: string; module: string }, [string, number, number]>(
-      'select token, module from door_tokens where project_uid = ? and (session is null or used < ?) order by used desc limit ?',
-    )
-    .all(projectUid, now - KNOWN_MS, most)
+  const rows = db
+    .query<{ token: string; module: string; session: string | null; used: number }, [string]>('select token, module, session, used from door_tokens where project_uid = ?')
+    .all(projectUid)
+  return newestFirst(db, rows)
+    .filter((row) => row.session === null || row.used < now - KNOWN_MS)
+    .slice(0, most)
+    .map(({ token, module }) => ({ token, module }))
 }
 
 /** An address as it is written to be passed back: the JSON `send_message` takes. */

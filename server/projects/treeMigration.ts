@@ -52,6 +52,19 @@ export const treeNotices: {
   waits?: (root: string) => void
 } = {}
 
+/* What a start met before anybody listened (the projects are settled before the Inbox exists), by project and kind:
+   said once the server listens (`hearTreeNotices`), instead of moving every project a second time to say it. */
+const unheard = new Map<string, () => void>()
+
+/** Listen to what the moves say, and hear now what the start's moves met before anybody listened. */
+export function hearTreeNotices(listen: { tell: NonNullable<typeof treeNotices.tell>; waits: NonNullable<typeof treeNotices.waits> }): void {
+  treeNotices.tell = listen.tell
+  treeNotices.waits = listen.waits
+  const held = [...unheard.values()]
+  unheard.clear()
+  for (const replay of held) replay()
+}
+
 export interface TreeMigrated {
   outcome: 'moved' | 'already' | 'skipped' | 'refused'
   why?: string
@@ -139,7 +152,11 @@ export function olderChangedSaid(files: readonly string[]): string {
 
 /** Say an older Kehikot's changes once per set of changes (`told` in `migrated.json`). */
 function tellOlderChanges(root: string, files: readonly string[]): void {
-  if (!files.length || !treeNotices.tell) return
+  if (!files.length) return
+  if (!treeNotices.tell) {
+    unheard.set(`tell ${root}`, () => tellOlderChanges(root, files))
+    return
+  }
   const path = join(treeHostDir(root), MIGRATED_FILE)
   const record = readJson(path)
   if (!record) return
@@ -179,7 +196,8 @@ export function migrateTree(
         committedSaid.add(root)
         log(`kehikko: the data of ${root} stays in the layout from before the tree of spaces, because git tracks its ${KEHIKOT_DIR}`)
       }
-      treeNotices.waits?.(root)
+      if (treeNotices.waits) treeNotices.waits(root)
+      else unheard.set(`waits ${root}`, () => treeNotices.waits?.(root))
       return { outcome: 'skipped', why: `git tracks its ${KEHIKOT_DIR}`, tracked: true }
     }
     if (old !== join(base, HOST_FOLDER) && existsSync(old)) return { outcome: 'skipped', why: 'the host folder from before protocol 2.2.0 is still there' }

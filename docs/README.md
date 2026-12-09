@@ -159,7 +159,9 @@ the file from a newer Kehikot?"), and so never writes over it.
 project — is allowed only where `dev/storage-boundary.ts` lists it, each with a
 reason: the module registry and canvases cache under
 `~/Library/Application Support/Kehikot/`, Claude's own `~/.claude*` config,
-`~/Library/Logs/Kehikot`, and temp dirs. Anything else needs a
+`~/Library/Logs/Kehikot`, `~/Library/Caches/Kehikot/` (what a module can make
+again, such as builds and an HTTP cache; the XDG cache dir or
+`%LOCALAPPDATA%\Kehikot\Cache` elsewhere), and temp dirs. Anything else needs a
 `// kehikot-storage: allow <reason>` comment on the line, and a reviewer who
 agrees.
 

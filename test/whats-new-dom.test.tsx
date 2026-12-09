@@ -40,6 +40,7 @@ let createRoot: typeof import('react-dom/client').createRoot
 let WhatsNew: typeof import('../src/canvas/WhatsNew.tsx')
 let Rules: typeof import('../src/shared/whatsNew.ts')
 let WhatsNewClient: typeof import('../src/host/whatsNewClient.ts')
+let JobSteps: typeof import('../src/host/jobSteps.ts')
 let Settings: typeof import('../src/canvas/Settings.tsx')
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
 
@@ -58,6 +59,7 @@ beforeAll(async () => {
   WhatsNew = await import('../src/canvas/WhatsNew.tsx')
   Rules = await import('../src/shared/whatsNew.ts')
   WhatsNewClient = await import('../src/host/whatsNewClient.ts')
+  JobSteps = await import('../src/host/jobSteps.ts')
   Settings = await import('../src/canvas/Settings.tsx')
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
 })
@@ -78,6 +80,21 @@ afterEach(() => {
   offline = false
 })
 
+/** One job as `/host/steps` says it, ended. */
+const stepsJob = (id: string, step: 'done' | 'failed') => ({
+  id,
+  name: id,
+  kind: 'update',
+  step,
+  detail: null,
+  fraction: null,
+  stepMs: 0,
+  totalMs: 1234,
+  steps: [],
+  stalled: false,
+  cancellable: false,
+})
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
 /* ---- the fake host ---- */
@@ -89,14 +106,23 @@ interface Copy {
   local: string[]
 }
 
-let host: { record: WhatsNewRecord | null; copies: Copy[]; updating: string[]; posts: WhatsNewEdit[] }
+let host: {
+  record: WhatsNewRecord | null
+  copies: Copy[]
+  updating: string[]
+  posts: WhatsNewEdit[]
+  /** Each `GET /host/whats-new`: the module it named, or null for every copy. */
+  reads: (string | null)[]
+  /** What `/host/steps` answers. */
+  jobs: Record<string, unknown>
+}
 let offline = false
 
 const at = (release: string | null, commit: string | null = null): Position => ({ release, commit })
 const copy = (id: string, name: string, release: string, local: string[] = [release]): Copy => ({ id, name, position: at(release), local })
 
 function start(record: WhatsNewRecord | null, copies: Copy[]) {
-  host = { record, copies, updating: [], posts: [] }
+  host = { record, copies, updating: [], posts: [], reads: [], jobs: {} }
 }
 
 function installed(): InstalledModule[] {
@@ -143,8 +169,11 @@ function answer(url: string, init?: RequestInit): Response {
       return json({ record: edit(change) })
     }
     if (url.includes('only=record')) return json({ record: host.record })
-    return json({ record: host.record, modules: installed(), updating: host.updating })
+    const module = new URL(url, 'http://x').searchParams.get('module')
+    host.reads.push(module)
+    return json({ record: host.record, modules: installed().filter((one) => module === null || one.id === module), updating: host.updating })
   }
+  if (url.startsWith('/host/steps')) return json({ jobs: host.jobs, active: false })
   if (url.startsWith('/host/releases')) {
     if (offline) return json({ error: 'GitHub could not be reached — this computer may be offline.' }, 502)
     return json({ releases: ['v0.1.44', 'v0.1.43', 'v0.1.42', 'v0.1.41'].map((tag) => ({ ...notesOf('Jalez/kehikko-desktop', tag), body: undefined })) })
@@ -200,7 +229,7 @@ function Host(props: Partial<import('../src/canvas/WhatsNew.tsx').WhatsNewDeps> 
   return (
     <>
       <WhatsNew.WhatsNewNotice />
-      <WhatsNew.WhatsNewHost app="0.1.43" pollMs={40} {...props} />
+      <WhatsNew.WhatsNewHost app="0.1.43" {...props} />
     </>
   )
 }
@@ -496,17 +525,31 @@ describe.skipIf(!inChild)('updates from the Updates menu', () => {
     await until(() => host.posts.some((one) => 'acknowledge' in one))
     expect(host.record!.modules['kehikot.a']).toEqual(at('v1.1.0'))
     expect(host.record!.modules['kehikot.c']).toEqual(at('v1.0.0'))
-    /* C finishes and the Updates menu says so: its row fills in, no second dialog. */
+    /* C finishes and the Updates menu says so: its row fills in from C's copy alone, no second dialog. */
     host.copies[2]!.position = at('v1.1.0')
     host.updating = ['kehikot.d']
+    host.reads = []
     WhatsNewClient.pokeWhatsNew({ updated: 'kehikot.c' })
     await until(() => document.querySelector('[data-item="kehikot.c"] [data-preparing]') === null)
     expect(document.querySelector('[data-item="kehikot.c"]')!.textContent).toContain('1.0.0 → 1.1.0')
-    /* D finishes with nobody saying so: asked again while it was preparing, it fills in too. */
+    expect(host.reads).toEqual(['kehikot.c'])
+    /* D finishes, and while nothing says so no copy is read again: no timer asks. */
     host.copies[3]!.position = at('v1.1.0')
     host.updating = []
+    host.reads = []
+    await tick(300)
+    expect(host.reads).toEqual([])
+    expect(document.querySelector('[data-item="kehikot.d"] [data-preparing]')).not.toBeNull()
+    /* The host's news that D's update ended: D's copy alone is read, and its row fills in. */
+    host.jobs = { 'kehikot.d': stepsJob('kehikot.d', 'done') }
+    await act(async () => JobSteps.announceStepsChanged())
     await until(() => document.querySelector('[data-item="kehikot.d"] [data-preparing]') === null)
     expect(document.querySelector('[data-item="kehikot.d"]')!.textContent).toContain('1.0.0 → 1.1.0')
+    expect(host.reads).toEqual(['kehikot.d'])
+    /* The same ended job, read again by the steps store, is not a second read. */
+    await act(async () => JobSteps.announceStepsChanged())
+    await tick(100)
+    expect(host.reads).toEqual(['kehikot.d'])
     expect(items()).toEqual(['kehikot.a', 'kehikot.c', 'kehikot.d'])
     expect(document.querySelector('[data-testid="whats-new-range"]')!.textContent).toBe('3 modules updated')
     expect(openings).toBe(1)
