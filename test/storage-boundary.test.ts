@@ -1,8 +1,9 @@
-import { describe, expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 
-import { format, scanRepo, scanText, workspace } from '../dev/storage-boundary.ts'
+import { builtForModules, format, scanRepo, scanText, workspace } from '../dev/storage-boundary.ts'
 
 /**
  * The storage boundary: project data lives only under `<project>/.kehikot/`.
@@ -112,5 +113,38 @@ describe('the boundary holds', () => {
 
   test('the workspace scan reads only what exists', () => {
     for (const repo of repos) expect(existsSync(repo.dir)).toBe(true)
+  })
+})
+
+describe('the packages built for modules that a module runs', () => {
+  /* Two registered modules carrying the same package built for modules (it names the protocol as a peer), one
+     that is not, and the protocol itself: the shared code is scanned once, as the module's own. */
+  const root = mkdtempSync(join(tmpdir(), 'kehikot-storage-follows-'))
+  afterAll(() => rmSync(root, { recursive: true, force: true }))
+  const put = (path: string, text: string) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), text)
+  }
+  for (const one of ['a', 'b']) {
+    put(`registry/kehikot.${one}.json`, JSON.stringify({ dir: join(root, one) }))
+    put(`${one}/package.json`, JSON.stringify({ dependencies: { shared: 'git+x', other: '1', 'kehikot-module-protocol': 'git+y' } }))
+    put(`${one}/node_modules/shared/package.json`, JSON.stringify({ name: 'shared', version: '1.0.0', peerDependencies: { 'kehikot-module-protocol': '>=2 <3' } }))
+    put(`${one}/node_modules/shared/src/keep.ts`, "export const keep = () => writeFileSync(join(homedir(), 'kept.json'), '')\n")
+    put(`${one}/node_modules/other/package.json`, JSON.stringify({ name: 'other', version: '1.0.0' }))
+    put(`${one}/node_modules/other/src/x.ts`, "export const x = join(homedir(), 'x')\n")
+  }
+  const env = { HOME: root, KEHIKOT_MODULES_DIR: join(root, 'registry'), KEHIKOT_SCAN_PROJECTS: root }
+
+  test('are found by the package, not by a list: only one that names the protocol as a peer, never the protocol', () => {
+    expect(builtForModules(join(root, 'a'))).toEqual([{ name: 'shared@1.0.0', dir: join(root, 'a', 'node_modules', 'shared', 'src') }])
+    expect(builtForModules(join(root, 'nowhere'))).toEqual([])
+  })
+
+  test('are scanned once per package and version, and held to the same rule', () => {
+    const { repos } = workspace(env)
+    const shared = repos.filter((repo) => repo.name.startsWith('shared@'))
+    expect(shared.map((repo) => repo.name)).toEqual(['shared@1.0.0'])
+    expect(repos.some((repo) => repo.name.startsWith('other@'))).toBe(false)
+    expect(shared.flatMap(scanRepo).map((one) => `${one.repo}/${one.file} [${one.rule}]`)).toEqual(['shared@1.0.0/keep.ts [home-path]'])
   })
 })

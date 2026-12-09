@@ -467,8 +467,39 @@ export function scanRepo(repo: Repo): Violation[] {
   })
 }
 
+/** The protocol's package name: a dependency that names it as a peer is built for modules. */
+const PROTOCOL_PACKAGE = 'kehikot-module-protocol'
+
 /**
- * The workspace: this host, the protocol, and every registered module.
+ * The source of the packages a module depends on that are built for modules (protocol 2.154.0's
+ * `builtForModules`, the same rule): installed under its `node_modules`, naming the protocol in
+ * `peerDependencies`, with a `src/`. Named `<package>@<version>`; nothing for a module with no
+ * `package.json` or nothing installed. Read-only.
+ */
+export function builtForModules(dir: string): Repo[] {
+  let names: string[] = []
+  try {
+    const own = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { dependencies?: Record<string, unknown>; devDependencies?: Record<string, unknown> }
+    names = [...new Set([...Object.keys(own.dependencies ?? {}), ...Object.keys(own.devDependencies ?? {})])].sort()
+  } catch {
+    return []
+  }
+  return names.flatMap((name) => {
+    if (name === PROTOCOL_PACKAGE) return []
+    const at = join(dir, 'node_modules', name)
+    try {
+      const pkg = JSON.parse(readFileSync(join(at, 'package.json'), 'utf8')) as { version?: unknown; peerDependencies?: Record<string, unknown> }
+      if (pkg.peerDependencies?.[PROTOCOL_PACKAGE] === undefined || !existsSync(join(at, 'src'))) return []
+      return [{ name: `${name}@${typeof pkg.version === 'string' ? pkg.version : '?'}`, dir: join(at, 'src') }]
+    } catch {
+      return []
+    }
+  })
+}
+
+/**
+ * The workspace: this host, the protocol, every registered module, and the packages built for modules
+ * that those run (`builtForModules`).
  * Read-only. Missing repos are reported in `missing`, not scanned.
  */
 export function workspace(env: Record<string, string | undefined> = process.env): { repos: Repo[]; missing: string[] } {
@@ -497,6 +528,16 @@ export function workspace(env: Record<string, string | undefined> = process.env)
       if (typeof dir === 'string' && dir) candidates.push({ name: basename(file, '.json'), dir })
     } catch {
       /* An unreadable registration is not this check's business. */
+    }
+  }
+  /* The packages built for modules that a registered module runs (the agent kit): their code is the module's own,
+     so it is held to the same rule. Once per package and version, however many modules carry a copy. */
+  const followed = new Set<string>()
+  for (const repo of candidates.slice(2)) {
+    for (const one of builtForModules(repo.dir)) {
+      if (followed.has(one.name)) continue
+      followed.add(one.name)
+      candidates.push(one)
     }
   }
 
