@@ -128,9 +128,9 @@ export function checkoutDesk(deps: CheckoutDeps): CheckoutDesk {
     if (!listed.length) return null
     const checked = listed.flatMap(({ worktrees }) => worktrees ?? [])
     const branches = new Set(checked.flatMap(({ branch }) => (branch === null ? [] : [branch])))
-    const [sessions, repositories] = await Promise.all([
-      /* Nobody is asked where nothing is checked out but the project's own folder. */
-      checked.some(({ main }) => !main) ? soon<readonly CheckoutSession[]>(deps.sessions(project.id), [], sessionsMs) : [],
+    const [heard, repositories] = await Promise.all([
+      /* Nobody is asked where nothing is checked out but the project's own folder. Null: the modules did not say in time. */
+      checked.some(({ main }) => !main) ? soon<readonly CheckoutSession[] | null>(deps.sessions(project.id), null, sessionsMs) : [],
       Promise.all(
         listed.map(async ({ repository, worktrees }): Promise<CheckoutRepository> => {
           const remotes = worktrees === null ? [] : await remotesOf(repository.folder, deps.run).catch(() => [])
@@ -144,7 +144,8 @@ export function checkoutDesk(deps: CheckoutDeps): CheckoutDesk {
       repositories,
       owned: deps.owned(project),
       changes: changesOn(project.path, branches, deps.trackers),
-      sessions,
+      sessions: heard ?? [],
+      ...(heard === null ? { sessionsUnread: true } : {}),
     }
   }
 

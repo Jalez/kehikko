@@ -273,6 +273,8 @@ export const TIDY_CHOICES = { remove: 'Remove the merged ones', later: 'Not now'
 
 /** How long a finish waits for the modules to say which conversations work where (`worktreesOf`): one another space's conversation works in is kept. */
 export const FINISH_SESSIONS_MS = 5_000
+/** Why every worktree is kept when the modules did not say which conversations work where. */
+export const SESSIONS_UNREAD = 'couldn’t tell whether a conversation is working in it (the modules did not answer); try again in a moment'
 
 const count = (n: number, one: string): string => `${n} ${n === 1 ? one : `${one}s`}`
 
@@ -412,7 +414,10 @@ export class CheckoutCareDesk {
     const unread = facts.repositories.filter((one) => one.worktrees === null).map((one) => one.name)
     const seen = new Map<string, SpaceWorktree>()
     for (const space of spaces) for (const one of spaceWorktrees(facts, space)) seen.set(one.folder, one)
-    const cleared = await clearWorktrees([...seen.values()], this.deps.clearing(project.path))
+    /* Fails closed: with no word on who works where, a clean, merged worktree may still have a session in it. Nothing goes. */
+    const cleared = facts.sessionsUnread
+      ? [...seen.values()].map((one) => ({ folder: one.folder, branch: one.branch, outcome: 'kept' as const, why: 'busy' as const, said: SESSIONS_UNREAD }))
+      : await clearWorktrees([...seen.values()], this.deps.clearing(project.path))
     for (const one of cleared) this.deps.log?.(`kehikko: worktree ${one.folder} ${one.outcome === 'removed' ? 'removed' : `kept: ${one.said}`}`)
     return { cleared, unread }
   }
@@ -484,7 +489,7 @@ export class CheckoutCareDesk {
     const left = keptLines(cleared)
     const said = [
       `${count(removed, 'worktree')} of finished spaces ${removed === 1 ? 'was' : 'were'} removed.`,
-      ...(left.length ? [`${count(left.length, 'worktree')} ${left.length === 1 ? 'was' : 'were'} kept, each with work in it: ${left.join('; ')}.`] : []),
+      ...(left.length ? [`${count(left.length, 'worktree')} ${left.length === 1 ? 'was' : 'were'} kept: ${left.join('; ')}.`] : []),
       ...(unread.length ? [`git did not list the worktrees of ${unread.join(', ')}; ask again later.`] : []),
     ]
     this.#tidyItems.set(project.id, [

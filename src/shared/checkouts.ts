@@ -115,6 +115,8 @@ export interface CheckoutFacts {
   owned: readonly CheckoutOwned[]
   changes: readonly CheckoutChange[]
   sessions: readonly CheckoutSession[]
+  /** The modules did not say (in time, or at all) which conversations work where: `sessions` is not "none". */
+  sessionsUnread?: true
 }
 
 /* What can forge a line, turn the writing round, or not be seen. */

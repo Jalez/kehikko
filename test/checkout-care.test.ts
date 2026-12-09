@@ -17,7 +17,7 @@ import { Worktrees } from '../server/git/worktrees.ts'
 import { checkoutDesk } from '../server/trackers/checkouts.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
 import { open } from '../server/projects/canvases.ts'
-import { askKeeper, checkoutCareDesk, FinishedSpaces, madeOf, QUIET_MODULE, readCare, TIDY_CHOICES, TIDY_OFFER, TIDY_RESULT, writeCare, type CareDeps } from '../server/projects/checkoutCare.ts'
+import { askKeeper, checkoutCareDesk, FinishedSpaces, madeOf, QUIET_MODULE, readCare, SESSIONS_UNREAD, TIDY_CHOICES, TIDY_OFFER, TIDY_RESULT, writeCare, type CareDeps } from '../server/projects/checkoutCare.ts'
 import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { createEpic, editParts } from '../server/projects/holdings.ts'
 import { addProject, listProjects, projectById } from '../server/projects/projects.ts'
@@ -88,8 +88,8 @@ function world() {
   }) as unknown as typeof fetch
   const provider: ServiceProvider = { module: 'kehikot.keeper', name: 'Keeper', descriptor: { name: 'Keeper', remove: '/api/keeper/remove', sizes: '/api/keeper/sizes' }, placed: null }
   let checkouts!: SpaceCheckouts
-  const listing = checkoutDesk({ db, worktrees: new Worktrees(), owned: (project) => checkouts.ownedIn(project), trackers: { rowsHeld: () => held, spelled: (_root, ref) => ref }, run: spawnRunner, sessions: async () => sessions })
-  let sessions: CheckoutSession[] = []
+  const listing = checkoutDesk({ db, worktrees: new Worktrees(), owned: (project) => checkouts.ownedIn(project), trackers: { rowsHeld: () => held, spelled: (_root, ref) => ref }, run: spawnRunner, sessionsMs: 200, sessions: () => (sessions === 'fails' ? Promise.reject(new Error('no answer')) : sessions === 'hangs' ? new Promise<never>(() => {}) : Promise.resolve(sessions)) })
+  let sessions: CheckoutSession[] | 'fails' | 'hangs' = []
   let pull: PullState | null = null
   /* Every git a finish runs, by its arguments: the removals are counted from here. */
   const gits: string[][] = []
@@ -139,7 +139,7 @@ function world() {
     setKeeper: (answer: typeof keeperAnswer) => (keeperAnswer = answer),
     make: (space: string, beyond = false) => checkouts.spaceCheckout(id, space.split('/'), { by: 'person', ...(beyond ? { beyond } : {}) }),
     uid: projectById(db, id)!.uid!,
-    setSessions: (now: CheckoutSession[]) => (sessions = now),
+    setSessions: (now: CheckoutSession[] | 'fails' | 'hangs') => (sessions = now),
     setPull: (now: PullState | null) => (pull = now),
     gits,
   }
@@ -357,6 +357,29 @@ describe('a space is finished only with none of its worktrees left (issue #611)'
     /* Once: answered, never offered again. */
     await one.care.offerTidy(project)
     expect(one.items.at(-1)!.some((item) => item.id === TIDY_OFFER)).toBe(false)
+  })
+
+  test('fails closed: when the modules do not say who works where, nothing is removed, the finish and the tidy are refused with why', async () => {
+    const one = world()
+    const made = await one.make('billing')
+    if (made.outcome === 'declined') throw new Error(made.why)
+    for (const silent of ['fails', 'hangs'] as const) {
+      one.setSessions(silent)
+      const done = await one.care.finish(one.id, ['billing'])
+      expect(!done.ok && done.why).toContain(`${made.checkout.folder} (branch ${made.checkout.branch}): ${SESSIONS_UNREAD}`)
+      expect(existsSync(made.checkout.folder)).toBe(true)
+      expect(one.finished.has(one.uid, ['billing'])).toBe(false)
+    }
+    /* Spaces finished before: the same. */
+    one.finished.finish(one.uid, ['billing'])
+    const tidied = await one.care.tidy(one.id, [])
+    expect(tidied.ok && tidied.said.join(' ')).toContain(SESSIONS_UNREAD)
+    expect(existsSync(made.checkout.folder)).toBe(true)
+    expect(one.gits.some((args) => args.includes('remove'))).toBe(false)
+    /* Heard again: it goes. */
+    one.setSessions([])
+    expect(await one.care.tidy(one.id, [])).toEqual({ ok: true, said: ['1 worktree of finished spaces was removed.'] })
+    expect(existsSync(made.checkout.folder)).toBe(false)
   })
 
   test('tidy_worktrees reaches only the finished spaces in the caller’s own subtree', async () => {
