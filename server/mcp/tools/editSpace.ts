@@ -16,6 +16,10 @@ import { projectIn } from '../where.ts'
 import { missingSaid, roster, spacesText } from '../words.ts'
 import { deletePreviewSaid } from '../../../src/shared/spaceLifecycle.ts'
 
+/** Said in edit_space's description: create a sub-space for substantial work no sub-space fits, and start it there (the protocol's `delegateLine`). */
+export const DELEGATE_CREATE =
+  'Delegate: when substantial work fits none of your space’s sub-spaces, create one for it here (a short name for what it is for, under your space) and start the work there with start_in_space, rather than doing it yourself.'
+
 export const editSpace = kehikkoTool({
   name: 'edit_space',
   schema: {
@@ -41,7 +45,8 @@ export const editSpace = kehikkoTool({
       + 'somebody is looking at. The live conversations of the spaces an edit changes (moved, renamed, their sub-spaces '
       + 'changed) are told in one line each when you call reorganization_complete, or when your turn ends. Pass project '
       + 'to edit the spaces of any project this host knows, with no page open; never write .kehikot/host/spaces.json or '
-      + '.kehikot/host/epics/*.json by hand.',
+      + '.kehikot/host/epics/*.json by hand. '
+      + DELEGATE_CREATE,
     inputSchema: {
       type: 'object',
       properties: {

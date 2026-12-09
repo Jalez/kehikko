@@ -1,7 +1,6 @@
 import { CircleHelp, MessageSquare, Newspaper, Play, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 
-import { Button } from '@/components/ui/button.tsx'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,8 +17,8 @@ import { fetchOnboarding, openIntro, openTour } from '@/host/onboardingClient.ts
 import { TOUR_STEPS } from '@/host/tour.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { FeedbackDialog, FeedbackRows, useFeedback } from './Feedback.tsx'
-import { Hint } from './Hint.tsx'
 import { KehikkoMark } from './Mark.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The "?" in the bar: help with Kehikot itself, whenever it is wanted. Every container has the same
@@ -52,19 +51,16 @@ export function HelpMenu({
   return (
     <>
       <DropdownMenu onOpenChange={(open) => (open ? void read(undefined, true).then(setState) : undefined)}>
-        <Hint label={APP_HELP_HINT}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={HELP_TITLE}
-              data-tour="help"
-              className="text-muted-foreground hover:text-foreground size-6"
-            >
-              <CircleHelp className="size-3" />
-            </Button>
-          </DropdownMenuTrigger>
-        </Hint>
+        <DropdownMenuTrigger asChild>
+          <IconButton
+            label={HELP_TITLE}
+            about={APP_HELP_HINT}
+            data-tour="help"
+            className="text-muted-foreground hover:text-foreground size-6"
+          >
+            <CircleHelp className="size-3" />
+          </IconButton>
+        </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56" data-help-menu="">
           <DropdownMenuLabel>{HELP_TITLE}</DropdownMenuLabel>
           <DropdownMenuItem onSelect={() => openIntro()} data-help="intro">

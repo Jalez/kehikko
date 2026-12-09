@@ -7,6 +7,7 @@ import { keyOf } from '@/shared/spaces.ts'
 import type { FinishDoor } from '@/host/finishClient.ts'
 import type { DeletedSpace, SpaceLifeDoor } from '@/host/spaceLifeClient.ts'
 import { MenuRow } from './MenuRow.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * What was set aside in the space picker: the spaces finished and the spaces deleted, in ONE fold at the list's foot,
@@ -59,7 +60,7 @@ const deletedRow = (one: DeletedSpace): SetAsideSpace => ({
   path: one.path,
   name: one.name,
   title: one.under ? `${one.name}, with ${one.under} space${one.under === 1 ? '' : 's'} under it` : one.name,
-  back: one.parentGone ? 'Restore: back under Root, as the space it was in is gone' : 'Restore: back where it was',
+  back: one.parentGone ? 'Back under Root, as the space it was in is gone.' : 'Back where it was.',
 })
 
 /**
@@ -184,24 +185,24 @@ export function SetAsideFold({ setAside, level, pick }: { setAside: SetAside; le
                   marks={<span className="text-muted-foreground shrink-0 text-[11px] font-normal">{one.how}</span>}
                   actions={
                     one.how === 'finished' ? (
-                      <button type="button" aria-label={`reopen ${one.name}`} title="Reopen: back in the list, its folder made again" data-space-reopen onClick={() => setAside.reopen(one.path)}>
+                      <IconButton look="bare" label={`reopen ${one.name}`} about="Back in the list, its folder made again." data-space-reopen onClick={() => setAside.reopen(one.path)}>
                         <RotateCcw className="size-3" />
-                      </button>
+                      </IconButton>
                     ) : (
                       <>
-                        <button type="button" aria-label={`restore ${one.name}`} title={one.back} data-space-restore onClick={() => setAside.restore(one.path)}>
+                        <IconButton look="bare" label={`restore ${one.name}`} about={one.back} data-space-restore onClick={() => setAside.restore(one.path)}>
                           <RotateCcw className="size-3" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={armed ? `really delete ${one.name} permanently` : `delete ${one.name} permanently`}
-                          title={armed ? 'Press again to delete it permanently' : 'Delete permanently…'}
+                        </IconButton>
+                        <IconButton
+                          look="bare"
+                          label={armed ? `really delete ${one.name} permanently` : `delete ${one.name} permanently`}
+                          about={armed ? 'Press again to delete it permanently.' : undefined}
                           className={armed ? 'text-destructive' : ''}
                           data-space-purge
                           onClick={() => setAside.purge(one.path)}
                         >
                           <Trash2 className="size-3" />
-                        </button>
+                        </IconButton>
                       </>
                     )
                   }

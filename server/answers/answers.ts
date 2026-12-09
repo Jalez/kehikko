@@ -3,6 +3,7 @@ import {
   METHOD_NAMES,
   METHODS,
   methodParams,
+  spaceOfAsk,
   type PartsSetResult,
   type ResponseFailureReason,
 } from 'kehikot-module-protocol'
@@ -13,7 +14,8 @@ import {
 } from '../../src/shared/division.ts'
 import { shaped } from '../../src/shared/shape.ts'
 import type { Marked, Marking } from '../projects/dispositions.ts'
-import { epicsIn, listEpics, readEpic, readLive, readParts, readStepsAnswer } from '../projects/holdings.ts'
+import { epicsIn, listEpics, readEpic, readLive, readParts } from '../projects/holdings.ts'
+import { readSpaceSteps } from '../projects/spaceSteps.ts'
 import { marksOf } from '../projects/dispositions.ts'
 import { editIn, type PartsEdit } from '../../src/shared/parts.ts'
 import { hold } from '../../src/shared/grants.ts'
@@ -290,7 +292,8 @@ export interface AnswerDeps {
    * Whose turn each step of an epic is (`steps.status`, protocol 2.119.0; `server/agents/stepStatus.ts`),
    * worked out on the ask: null when the project has no such epic. Absent, it is refused with a sentence.
    */
-  steps?: { status(root: string, epic: string): Promise<StepsStatusResult | null> } | null
+  /** Protocol 2.138.0: whose turn each loose step of a space's plans is, at any depth. */
+  steps?: { status(root: string, space: readonly string[]): Promise<StepsStatusResult | null> } | null
   /**
    * A step's record (`record.add` / `record.read`, protocol 2.124.0; `server/agents/stepRecord.ts`), kept in
    * `frame.sqlite`. Absent, both are refused with a sentence.
@@ -401,13 +404,14 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
    * module provides any, that answer has **no `steps` at all**: `{ stepsFrom:
    * { projector, where, why } }`, the record's own field under its own name.
    */
-  'steps.list': ({ dir, params }) => {
-    if (!dir) {
+  'steps.list': ({ dir, params, root }) => {
+    if (!dir || !root) {
       return notMineToSay('This host holds no epics of its own, so there are no steps here to read.')
     }
-    const { epic } = params as { epic: string }
-    const said = readStepsAnswer(dir, epic)
-    if (said === null) return notMineToSay('There is no epic here under that name.')
+    /* Protocol 2.138.0: the loose steps of a space's plans at any depth; `epic` is the older spelling of `space: [epic]`. */
+    const space = spaceOfAsk(params as { space?: string[]; epic?: string })
+    const said = space ? readSpaceSteps(root, space) : null
+    if (said === null) return notMineToSay('There is no space here under that name.')
     return nothingToShow('steps.list', said)
   },
 
@@ -948,8 +952,9 @@ export async function answerCall(moduleId: string, method: string, rawParams: un
     if (!asked.success) return answer(moduleId, method, rawParams, deps)
     if (!deps.steps) return notMineToSay('This host was not given a way to work out whose turn a step is.')
     if (!epicsIn(root)) return notMineToSay('This host holds no epics of its own, so there are no steps here to read.')
-    const said = await deps.steps.status(root!, (asked.data as { epic: string }).epic)
-    if (said === null) return notMineToSay('There is no epic here under that name.')
+    const space = spaceOfAsk(asked.data as { space?: string[]; epic?: string })
+    const said = space ? await deps.steps.status(root!, space) : null
+    if (said === null) return notMineToSay('There is no space here under that name.')
     return nothingToShow('steps.status', said)
   }
   if ((method === 'record.add' || method === 'record.read') && knownModule(moduleId)) {

@@ -9,7 +9,7 @@ import { deletePreviewSaid, SPACES_INBOX_MODULE } from '../src/shared/spaceLifec
 import { setSpaceChanges } from './projects/spaceChanges.ts'
 import { repositoryOf, SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
 import { askKeeper, checkoutCareDesk, FinishedSpaces, QUIET_MODULE, readCare } from './projects/checkoutCare.ts'
-import { StepSpaces } from './projects/stepSpaces.ts'
+import { SpacePlanKeys } from './projects/spacePlanKeys.ts'
 import { Reorganizations } from './agents/orchestrator/reorganize.ts'
 import { followPaths } from './projects/followPaths.ts'
 import { LinkMarks } from './projects/linkMarks.ts'
@@ -123,11 +123,12 @@ import { ghostKey } from './projects/spaceStates.ts'
 import { keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../src/shared/orchestrator.ts'
 import { spaceTree } from './projects/spaces.ts'
+import { spaceStepsOf } from './projects/spaceSteps.ts'
 import { atWork } from './agents/atWork.ts'
 import { StepNews, StepStatus, askFacts, hasStepRuns } from './agents/stepStatus.ts'
-import { StepRecords, placeStepOf, startOfToken, stepPageDesk } from './agents/stepRecord.ts'
+import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
-import { CONTENT_SPACES, CONTENT_STEP_RECORD, type ParentMark } from 'kehikot-module-protocol'
+import { CONTENT_SPACES, CONTENT_STEP_RECORD, nodeAt, type ParentMark } from 'kehikot-module-protocol'
 import { ServiceCalls, taskAgentOn, type TaskAgentDeps } from './agents/serviceCalls.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { readStartsRule } from './settings/startsRule.ts'
@@ -390,8 +391,8 @@ const agentMessages = new AgentMessages(db, undefined, (project, reader) => take
 const spaceCheckoutRows = new SpaceCheckoutRows(db)
 /* The kehikko each space uses follows the space too. `spaceKehikot.ts`. */
 const spaceKehikot = new SpaceKehikot(db)
-/* The space made for each step a start was for follows the space too. `stepSpaces.ts`. */
-const stepSpaces = new StepSpaces(db)
+/* The space made for each step a start was for follows the space too. `spacePlanKeys.ts`. */
+const stepSpaces = new SpacePlanKeys(db)
 /* Which agent conversation made each link between spaces (protocol 2.121.0). `linkMarks.ts`. */
 const linkMarks = new LinkMarks(db)
 /* The spaces the person finished, folded away until reopened, follow the space too. `checkoutCare.ts`. */
@@ -579,16 +580,29 @@ const stepRecords = new StepRecords({
     return here?.via === 'token' ? startOfToken(db, token, { module: here.module, conversation: here.conversation }) : null
   },
   moved: (root, epic) => recordNews.moved(root, epic),
+  /* Protocol 2.138.0: the record is one per space; a step a start made a space of is that space's (its plan key). */
+  spaceOf: (root, step) => {
+    const uid = listProjects(db).find((one) => one.path === root)?.uid
+    const space = uid ? stepSpaces.get(uid, step) : null
+    return space && nodeAt(spaceTree(root), space) ? space : null
+  },
+  stepOf: (root, space) => {
+    const uid = listProjects(db).find((one) => one.path === root)?.uid
+    return uid ? stepSpaces.stepOf(uid, space) : null
+  },
+  spaceThere: (root, space) => space.length === 0 || nodeAt(spaceTree(root), [...space]) !== null,
+  callerSpaceOf: async (token) => {
+    const here = (await placeRoutes.resolve(token, null).catch(() => ({ here: null }))).here
+    if (here?.via !== 'token') return null
+    const space = startedInOf(db, here)
+    return space ? { space, session: here.conversation ?? null, project: here.project.id } : null
+  },
 })
 const stepStatus = new StepStatus({
   db,
   projectOf: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
-  stepsOf: (root, epic) => {
-    const dir = epicsIn(root)
-    const said = dir ? readStepsAnswer(dir, epic) : null
-    if (said === null) return null
-    return Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
-  },
+  /* Protocol 2.138.0: the loose steps of a space's plans, at any depth. */
+  stepsOf: (root, space) => spaceStepsOf(root, space),
   refStates: (root, refs) => trackers.statesAmong(root, refs),
   facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
   /* A start whose row has no token yet: looked for and bound as the relay of a call does. `serviceCalls` is made below; asked only later. */
@@ -3071,7 +3085,7 @@ watching = orchestratorWatching({
   store: orchestratorStore,
   starts: agentStarts,
   orchestration,
-  status: (root, epic) => stepStatus.status(root, epic),
+  status: (root, epic) => stepStatus.status(root, [epic]),
   facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
   messages: (project) => agentMessages.all(project),
   entries: (project) => inbox.open(project),
@@ -3475,7 +3489,7 @@ const moduleProxy = new ModuleProxy({
     if (here?.via !== 'token') return null
     /* Protocol 2.126.0: a caller that only reads, and its draft, from the same record. */
     const prepared = prepareOfToken(db, here)
-    return { step: placeStepOf(db, here)?.step ?? null, ...(prepared ? { prepare: true, draft: prepared.draft } : {}) }
+    return { step: placeStepOf(db, here)?.step ?? null, startedIn: startedInOf(db, here), ...(prepared ? { prepare: true, draft: prepared.draft } : {}) }
   },
   preparing: () => anyPreparing(db),
 })
@@ -3567,7 +3581,7 @@ const agentViewRoutes = agentViewsDesk(() => agentViews([...lastPresences.values
 const spaceSources = {
   db,
   entries: (project: number) => inbox.open(project),
-  turns: (root: string, epic: string) => stepStatus.status(root, epic),
+  turns: (root: string, epic: string) => stepStatus.status(root, [epic]),
   nameOf: spokenName,
   mapChanged: (project: number) => wakes.mapChanged(project),
   /* Parent spaces' open watches, by the space each names. */
@@ -3601,6 +3615,8 @@ const spaceMap = new SpaceMap({
   setOff: (project, space, off) => orchestration.setOff(project, space, off),
   paces: paces.links,
   resolve: (token) => placeRoutes.resolve(token, null),
+  /* Protocol 2.138.0: the loose steps' turns of the space `spaces.states` is asked about, at any depth. */
+  spaceTurns: (root, space) => stepStatus.status(root, space),
   /* A run of a stopped parent's tree acts on nothing; a parent's own link below it is logged, with Take back. */
   parentRefusal: (here) => orchestration.editRefusal(here),
   linkedBy: (here, link) => orchestration.linkedBy(here, link),
@@ -3840,6 +3856,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     checkouts: (project) => checkoutRoutes.of(project),
     /* Whose turn each step is (protocol 2.119.0), for read_canvas and my_place. `stepStatus.ts`. */
     stepTurns: stepStatus,
+    spaceStates: { states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) },
     versions: {
       list: (module, kehikko) => pins.list(module, kehikko, true),
       pin: (kehikko, module, version) => pins.pin(kehikko, module, version),

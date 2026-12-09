@@ -18,6 +18,7 @@ import {
   slugOf,
   type KeptSkill,
 } from '@/host/kehikkoSkills.ts'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * "Skills for this kehikko…": the person's own skills for every agent session on the open kehikko
@@ -244,12 +245,9 @@ export function KehikkoSkillsPanel({
                       </span>
                     ) : (
                       <span className="flex shrink-0 gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
+                        <IconButton
+                          label={`edit ${skill.name}`}
                           className="size-6"
-                          aria-label={`edit ${skill.name}`}
                           onClick={() => {
                             setSaid(null)
                             setError(null)
@@ -257,10 +255,10 @@ export function KehikkoSkillsPanel({
                           }}
                         >
                           <Pencil className="size-3" />
-                        </Button>
-                        <Button type="button" variant="ghost" size="icon" className="size-6" aria-label={`remove ${skill.name}`} onClick={() => setArming(skill.name)}>
+                        </IconButton>
+                        <IconButton label={`remove ${skill.name}`} className="size-6" onClick={() => setArming(skill.name)}>
                           <Trash2 className="size-3" />
-                        </Button>
+                        </IconButton>
                       </span>
                     )}
                   </li>

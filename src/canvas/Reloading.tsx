@@ -10,7 +10,7 @@ import type { Restartable } from '@/host/restartModule.ts'
 import { MAY_RESTART, mayRestartSaid, OVER_WORK, overWorkSaid, RESTART_RULES } from '@/shared/agentRestart.ts'
 import { markSaid, MAY_RELOAD, mayReloadSaid, RELOAD_LABEL, reloadArmed, type AgentRule, type ReloadMark } from '@/shared/frameReload.ts'
 import { useArm } from './HeaderControls.tsx'
-import { Hint } from './Hint.tsx'
+import { IconButton } from './IconButton.tsx'
 
 const ROW = 'cursor-default text-xs'
 
@@ -66,18 +66,18 @@ export function ReloadRow({ name, reload }: { name: string; reload: { can: Resta
 export function ReloadedMark({ mark, onSeen }: { mark: ReloadMark; onSeen?(): void }) {
   const said = markSaid(mark)
   return (
-    <Hint label={`${said} — press to take this mark away`} side="bottom" align="start">
-      <button
-        type="button"
-        aria-label={`${said} — take this mark away`}
+    <IconButton
+        look="bare"
+        label={`${said} — take this mark away`}
+        side="bottom"
+        align="start"
         data-reloaded-by={mark.by}
         className="text-primary pointer-events-auto flex size-4 shrink-0 cursor-default items-center justify-center rounded"
         onMouseDown={(event) => event.stopPropagation()}
         onClick={onSeen}
       >
         <RefreshCw className="size-3" aria-hidden />
-      </button>
-    </Hint>
+    </IconButton>
   )
 }
 

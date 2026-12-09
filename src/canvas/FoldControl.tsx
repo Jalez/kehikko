@@ -1,10 +1,9 @@
 import { ChevronDown, ChevronUp, Maximize2 } from 'lucide-react'
 
-import { Button } from '@/components/ui/button.tsx'
 import type { Collapse } from '@/shared/appearance.ts'
 import { foldHint, tileHint } from '@/host/folds.ts'
 import type { FoldRows } from '@/shared/rows.ts'
-import { Hint } from './Hint.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * Fold a container, make it a tile, or open it again: the collapse button (^).
@@ -49,23 +48,21 @@ export function FoldControl({
   /* The same ^ on an open container whichever it does (the tooltip says which); a tile's restore is its own mark. */
   const icon = tiled ? <Maximize2 className="size-3" /> : collapsed ? <ChevronDown className="size-3" /> : <ChevronUp className="size-3" />
   return (
-    <Hint label={tile ? tileHint(tiled, foldedBy) : foldHint(collapsed, foldedBy, rows)} side="left">
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={label}
-        aria-expanded={!shut}
-        data-tour="fold"
-        data-fold-rows={collapsed ? rows : undefined}
-        data-collapse-makes={tile ? 'tile' : 'fold'}
-        data-tiled={tiled ? 'true' : undefined}
-        data-folded-by={foldedBy ?? undefined}
-        className={className}
-        onMouseDown={(event) => event.stopPropagation()}
-        onClick={() => (tiled ? onTile(false) : collapsed ? onCollapse(false) : makes === 'tile' ? onTile(true) : onCollapse(true))}
-      >
-        {icon}
-      </Button>
-    </Hint>
+    <IconButton
+      label={label}
+      about={tile ? tileHint(tiled, foldedBy) : foldHint(collapsed, foldedBy, rows)}
+      side="left"
+      aria-expanded={!shut}
+      data-tour="fold"
+      data-fold-rows={collapsed ? rows : undefined}
+      data-collapse-makes={tile ? 'tile' : 'fold'}
+      data-tiled={tiled ? 'true' : undefined}
+      data-folded-by={foldedBy ?? undefined}
+      className={className}
+      onMouseDown={(event) => event.stopPropagation()}
+      onClick={() => (tiled ? onTile(false) : collapsed ? onCollapse(false) : makes === 'tile' ? onTile(true) : onCollapse(true))}
+    >
+      {icon}
+    </IconButton>
   )
 }

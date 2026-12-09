@@ -206,7 +206,8 @@ export function stepRunsSaid(step: StepOffer, agent: { module: string; name: str
 }
 
 /** Where a start for a step works, once its space and worktree were had: kept with the start. */
-export function worksSaid(had: { folder: string; branch: string } | null, agent: string, taken: boolean): string {
+export function worksSaid(had: { folder: string; branch: string } | null, agent: string, taken: boolean, space?: readonly string[]): string {
+  if (!had && space && space.length === 0) return 'It works in the project folder: Root is the project itself.'
   if (!had) return 'It works in the project folder: the project has no git repository of its own, so its space has no worktree.'
   if (taken) return `It works in ${had.folder}, on the branch ${had.branch}.`
   return `${agent} works in the project folder: it cannot be given a folder of its own yet. The space’s worktree is ${had.folder}, on the branch ${had.branch}.`
@@ -229,6 +230,9 @@ export const START_SAYS = {
   unnamed: 'Nothing was done: the module that runs that conversation does not say which one it is.',
   notPut: 'Kehikot could not put that call together.',
   noModule: 'This host has no module registered under that id.',
+  /** One start path (protocol 2.138.0): a conversation starts work only in its own space's subtree. */
+  outside: (target: string, own: string) => `Nothing was started: ${target} is not in ${own} or under it. A conversation starts work only in its own space or below it; ask that space’s conversation, or the person.`,
+  noSpace: 'Nothing was started: there is no such space in this project. Name it by its path of ids, as the tree has it now.',
 } as const
 
 /** What a start a parent space made is told (protocol 2.128.0): the person's limits for parents, its depth, its Stop. */
@@ -242,9 +246,9 @@ export const ORCHESTRATOR_START_SAYS = {
 } as const
 
 /**
- * Where a start for NO step works, and what that means: the project's folder, always, and the dialog says so.
- * A start for a step works in a space of its own and that space's worktree (`server/agents/stepFolders.ts`),
- * sent only to an agent that takes a folder (`stepRunsSaid`, `worksSaid`).
+ * Where a start that only reads works (protocol 2.126.0), and where any start is said to work before its space is
+ * had: the project's folder. Every other start works in its space's worktree (`server/agents/stepFolders.ts`,
+ * `makeIn`), sent only to an agent that takes a folder (`stepRunsSaid`, `worksSaid`).
  */
 export function runsIn(root: string): { folder: string; said: string } {
   return { folder: root, said: 'It works in the project folder, on the files as they are there now. Nothing is copied or checked out for it.' }

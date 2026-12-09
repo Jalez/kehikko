@@ -34,7 +34,7 @@ import type { Inbox } from '../inbox/inbox.ts'
 import { HOST_ID } from '../projects/kehikot.ts'
 import { projectAt, type Project } from '../projects/projects.ts'
 import { doorName } from './register.ts'
-import { placeStepOf } from './stepRecord.ts'
+import { placeStepOf, startedInOf } from './stepRecord.ts'
 import { prepareOfToken } from './prepareStarts.ts'
 
 /**
@@ -323,7 +323,9 @@ function placeWithStep(db: Database, here: Here, open: number | null): Record<st
   const step = here.via === 'token' ? (placeStepOf(db, here)?.step ?? null) : null
   /* Protocol 2.126.0: a conversation that only reads, and the draft it prepares — from the same record, never a module's. */
   const prepared = here.via === 'token' ? prepareOfToken(db, here) : null
-  return { ...doorPlaceOf(here, lookingAt(db, open)), step, ...(prepared ? { prepare: true, draft: prepared.draft } : {}) }
+  /* Protocol 2.138.0: the space this host started it in, from the same record. */
+  const startedIn = here.via === 'token' ? startedInOf(db, here) : null
+  return { ...doorPlaceOf(here, lookingAt(db, open)), step, startedIn, ...(prepared ? { prepare: true, draft: prepared.draft } : {}) }
 }
 
 export function placeDesk(deps: PlaceDeps) {

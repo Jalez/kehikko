@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 
 import { Button } from '@/components/ui/button.tsx'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu.tsx'
 import { Input } from '@/components/ui/input.tsx'
-import { Hint } from './Hint.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * What the project and kehikko menus do to a row, beside the row itself (`MenuRow`, the one row every list of
@@ -65,11 +65,12 @@ export function Remove({
       </button>
     )
   }
-  const words = removeWords({ label, why })
-  const button = (
-    <button
-      type="button"
-      aria-label={disabled && why ? why : label}
+  /* Flat, it says why after its name (`IconButton`, which keeps a disabled button's tooltip). */
+  return (
+    <IconButton
+      look="bare"
+      label={label}
+      about={why}
       disabled={disabled}
       className={`text-muted-foreground hover:text-destructive disabled:hover:text-muted-foreground ${HIT} shrink-0 disabled:opacity-40`}
       onClick={(event) => {
@@ -78,16 +79,7 @@ export function Remove({
       }}
     >
       <X className="size-3" />
-    </button>
-  )
-  /* A disabled button gets no pointer events, so its tooltip would never
-     open: the tooltip goes on a wrapper then. */
-  return disabled ? (
-    <Hint label={words}>
-      <span className="inline-flex shrink-0">{button}</span>
-    </Hint>
-  ) : (
-    <Hint label={words}>{button}</Hint>
+    </IconButton>
   )
 }
 
@@ -100,11 +92,6 @@ export const HIT_AREA = 'after:absolute after:-inset-1.5 after:content-[\'\']'
 const HIT = `relative ${HIT_AREA}`
 /** The armed question is text, 10px tall: reach 6px above and below, 4px to the sides. */
 const ARMED_HIT = "relative after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-['']"
-
-/** What a remove's tooltip says: the reason it is flat, what it does, or else its name. */
-export function removeWords({ label, why }: { label: string; why?: string }): string {
-  return why ?? label
-}
 
 /**
  * A row's `onSelect` that does nothing while the row's remove is armed, and
@@ -173,13 +160,12 @@ export function renameKey(start: () => void) {
  * row was picked and the menu closed. Letting pointerdown through is what lets
  * the real click land here, where stopping it keeps it off the item.
  */
-export function RowPencil({ label, title, onStart }: { label: string; title: string; onStart(): void }) {
+export function RowPencil({ label, onStart }: { label: string; onStart(): void }) {
   return (
-    <Hint label={title}>
+    <IconButton asChild label={label} shortcut="F2">
       <span
         role="button"
         tabIndex={-1}
-        aria-label={label}
         className={`text-muted-foreground hover:text-foreground pointer-events-auto ${HIT} shrink-0 opacity-0 group-hover/row:opacity-100 group-focus/row:opacity-100`}
         onClick={(event) => {
           event.preventDefault()
@@ -189,7 +175,7 @@ export function RowPencil({ label, title, onStart }: { label: string; title: str
       >
         <Pencil className="size-3" />
       </span>
-    </Hint>
+    </IconButton>
   )
 }
 
@@ -199,22 +185,23 @@ export function RowPencil({ label, title, onStart }: { label: string; title: str
  */
 export function RowButton({
   label,
-  title,
+  about,
+  shortcut,
   icon: Icon,
   onPress,
   ...data
 }: {
   label: string
-  title: string
+  about?: string
+  shortcut?: string
   icon: ComponentType<{ className?: string }>
   onPress(): void
 } & { [key: `data-${string}`]: string | number | undefined }) {
   return (
-    <Hint label={title}>
+    <IconButton asChild label={label} about={about} shortcut={shortcut}>
       <span
         role="button"
         tabIndex={-1}
-        aria-label={label}
         className={`text-muted-foreground hover:text-foreground pointer-events-auto ${HIT} shrink-0 opacity-0 group-hover/row:opacity-100 group-focus/row:opacity-100`}
         onClick={(event) => {
           event.preventDefault()
@@ -225,7 +212,7 @@ export function RowButton({
       >
         <Icon className="size-3" />
       </span>
-    </Hint>
+    </IconButton>
   )
 }
 

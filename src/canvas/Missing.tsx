@@ -2,8 +2,8 @@ import { X } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
-import { Hint } from './Hint.tsx'
 import { reinstallModule } from '@/host/official.ts'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * A container for a module this computer has no registration for.
@@ -43,18 +43,15 @@ export function Missing({ id, onRemove }: { id: string; onRemove(): void }) {
           {id}
         </span>
         <span className="text-muted-foreground shrink-0 text-[11px] @max-[300px]/container:hidden">missing</span>
-        <Hint label="take it off this kehikko" side="left">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`take ${id} off this kehikko`}
-            className="text-muted-foreground hover:text-foreground -mr-1 size-6 cursor-default"
-            onMouseDown={(event) => event.stopPropagation()}
-            onClick={onRemove}
-          >
-            <X className="size-3" />
-          </Button>
-        </Hint>
+        <IconButton
+          label={`take ${id} off this kehikko`}
+          side="left"
+          className="text-muted-foreground hover:text-foreground -mr-1 size-6 cursor-default"
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={onRemove}
+        >
+          <X className="size-3" />
+        </IconButton>
       </header>
       <div className="bg-card/80 pointer-events-auto flex min-h-0 flex-1 items-center justify-center p-3">
         <p className="text-muted-foreground max-w-prose text-center text-xs leading-snug">

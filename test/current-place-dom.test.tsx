@@ -375,7 +375,7 @@ describe('the kehikko menu', () => {
   test('the only one: its remove is flat with the reason, and one line says there are no others', async () => {
     await drawKehikot([canvas(1, 'Wide')])
     await openMenu('switch kehikko')
-    const flat = current().querySelector<HTMLElement>('[aria-label="the only kehikko cannot be removed"]')!
+    const flat = current().querySelector<HTMLElement>('[aria-description="the only kehikko cannot be removed"]')!
     expect(flat.hasAttribute('disabled')).toBe(true)
     await press(flat)
     await press(flat)

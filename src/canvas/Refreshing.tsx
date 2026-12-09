@@ -3,7 +3,6 @@ import { Loading } from '@/components/ui/loading.tsx'
 import { RefreshCw } from 'lucide-react'
 import { REFRESH_EVERY_MAX, REFRESH_EVERY_MIN } from 'kehikot-module-protocol'
 
-import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import {
   DropdownMenu,
@@ -13,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
-import { Hint } from './Hint.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The third control a module can put in its own container's header, and the
@@ -92,29 +91,27 @@ export function RefreshButton({
 
   return (
     <DropdownMenu>
-      <Hint label={`refresh: ${name} reads its material again`} side="left">
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`refresh what ${name} shows${every === null ? '' : ` — every ${every} minutes`}`}
-            data-control="refresh"
-            /* Foreground in every state, for the reason `Filters.tsx` argues at
+      <DropdownMenuTrigger asChild>
+        <IconButton
+          label={`refresh what ${name} shows${every === null ? '' : ` — every ${every} minutes`}`}
+          about={`refresh: ${name} reads its material again`}
+          side="left"
+          data-control="refresh"
+          /* Foreground in every state, for the reason `Filters.tsx` argues at
                length: this button is on almost no containers, so its presence
                is itself the message, and a fifth grey icon in a row of grey
                icons does not deliver one. */
-            className="text-foreground pointer-events-auto size-6 cursor-default"
-            /* Stops the grid reading the press as the start of a drag, which
+          className="text-foreground pointer-events-auto size-6 cursor-default"
+          /* Stops the grid reading the press as the start of a drag, which
                would make this button unpressable — see `ContainerHeader.tsx`. */
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            {/* Turning while the module says it is reading. The module is the
-                only side that knows: this host posted a message into a frame
-                and has no idea whether anything is happening. */}
-            <RefreshCw className={state.busy ? 'size-3 motion-safe:animate-spin' : 'size-3'} />
-          </Button>
-        </DropdownMenuTrigger>
-      </Hint>
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          {/* Turning while the module says it is reading. The module is the
+              only side that knows: this host posted a message into a frame
+              and has no idea whether anything is happening. */}
+          <RefreshCw className={state.busy ? 'size-3 motion-safe:animate-spin' : 'size-3'} />
+        </IconButton>
+      </DropdownMenuTrigger>
 
       {/* Bounded in width like the filter menu, and for the same reason: it
           floats over the canvas, so it cannot push a container about, and it
