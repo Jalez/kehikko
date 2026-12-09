@@ -40,7 +40,7 @@ const MACHINE_LEVEL: Record<string, string> = {
   'modules/updateFeed.ts: mkdirSync(dirname(deps.cache), { recursive: true })': 'the signed update feed cache (update-feed.json), in the machine directory',
   'git/github.ts: await mkdir(dirname(file), { recursive: true })': 'the GitHub answers cache, in the machine directory (githubCacheFile)',
   'git/ownCheckout.ts: mkdirSync(container)': "<repository>-worktrees beside a repository that is there (`space-worktrees` in dev/storage-boundary.ts): one level, never recursive, so it makes no root that is gone",
-  'git/githubAccount.ts: mkdirSync(dirname(deps.file), { recursive: true })': "what Kehikot spent of its share of the person's GitHub limit, in the machine directory (githubAccountFile)",
+  'git/githubAccount.ts: await mkdir(dirname(file), { recursive: true })': "what Kehikot spent of its share of the person's GitHub limit, in the machine directory (githubAccountFile)",
   'modules/myModules.ts: mkdirSync(dirname(file), { recursive: true })': 'the My modules list, in the machine directory',
   'projects/layouts.ts: mkdirSync(dir, { recursive: true })': "the person's own layouts, in the machine directory (layoutsDir)",
   'server.ts: mkdirSync(registry, { recursive: true })': 'the module registry',

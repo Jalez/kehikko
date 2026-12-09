@@ -193,7 +193,7 @@ describe('setting it', () => {
 })
 
 describe('a project carries it', () => {
-  test('on the list, read off its settings', () => {
+  test('on the list, read off its settings', async () => {
     const db: Database = open(':memory:')
     try {
       const added = addProject(db, folder)
@@ -201,7 +201,10 @@ describe('a project carries it', () => {
       expect(listProjects(db).find((one) => one.path === folder)?.baseBranch).toBeNull()
       mkdirSync(join(folder, '.kehikot', 'host'), { recursive: true })
       writeFileSync(settingsFile(folder)!, JSON.stringify({ version: 1, baseBranch: 'development' }))
-      expect(listProjects(db).find((one) => one.path === folder)?.baseBranch).toBe('development')
+      /* A hand edit is heard by the project's watches, which drop what the list kept (`described`, #625). */
+      const branch = () => listProjects(db).find((one) => one.path === folder)?.baseBranch
+      for (let n = 0; n < 200 && branch() !== 'development'; n += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(branch()).toBe('development')
     } finally {
       db.close()
     }

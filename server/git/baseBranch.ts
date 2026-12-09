@@ -6,7 +6,14 @@ import { spawnRunner, type Runner } from './feedback.ts'
 import { hostPath } from '../base/hostData.ts'
 import { makeUnderRoot, projectRootExists, projectWritable, refusedSaid } from '../base/projectRoot.ts'
 import { QUIET_ENV } from '../base/quietEnv.ts'
-import { forgetDescribed } from '../projects/projects.ts'
+
+/* Who is told a project's settings were written: the projects' kept descriptions (`projects.ts`, #625). */
+const written = new Set<(root: string) => void>()
+
+/** Be told whenever this module writes a project's settings (the base branch), with the project's folder. */
+export function onSettingsWritten(listener: (root: string) => void): void {
+  written.add(listener)
+}
 
 /**
  * A project's base branch: the branch agents start their work from and
@@ -257,8 +264,8 @@ export async function setBaseBranch(
       writeFileSync(beside, `${JSON.stringify(Object.assign({ version: VERSION }, next, { version: kept }), null, 2)}\n`, 'utf8')
       renameSync(beside, file)
     }
-    /* A project described earlier in this turn said the old branch (`described`, #611). */
-    forgetDescribed()
+    /* A project described before said the old branch (`described`, #625). */
+    for (const listener of written) listener(root)
   } catch (error) {
     try {
       unlinkSync(beside)

@@ -57,7 +57,7 @@ const { forgetFormerName } = await import('../server/projects/formerName.ts')
 const { migrateHostData } = await import('../server/base/hostData.ts')
 const { isGhost, makeUnderRoot, MISSING_SAID, projectRootExists, resetMissingSaid, setMissingLog, setRecordedFolders } = await import('../server/base/projectRoot.ts')
 const { readProjectId, setIdentityLog } = await import('../server/base/projectIdentity.ts')
-const { addProject, adopt, followProjects, identifyAll, isProjectAnswer, knowFolders, listProjects, locateProject, projectById, shareKehikot } = await import('../server/projects/projects.ts')
+const { addProject, adopt, followProjects, forgetDescribed, identifyAll, isProjectAnswer, knowFolders, listProjects, locateProject, projectById, shareKehikot } = await import('../server/projects/projects.ts')
 const { coreFoundation, setBookmarks } = await import('../server/base/bookmarks.ts')
 const { editTrackers } = await import('../server/trackers/edit.ts')
 const { Trackers } = await import('../server/trackers/reading.ts')
@@ -220,6 +220,8 @@ function story(db: ReturnType<typeof open>, { carryId }: { carryId: boolean }): 
   real.renameSync(root, held)
   ghostAt(root)
   real.rmSync(held, { recursive: true, force: true })
+  /* What the folders' watches tell the projects a moment later (`described`), told at once. */
+  forgetDescribed()
   return { id: added.project.id, uid, kollekti }
 }
 
@@ -254,6 +256,7 @@ describe('a ghost at a project\'s path', () => {
     knowFolders(db)
     const { id } = story(db, { carryId: false })
     db.query('update projects set folder = null').run()
+    forgetDescribed()
     expect(projectById(db, id)?.missing).toBe(true)
     /* A folder of the person's own, made well before its .kehikot, holding only that, is the project. */
     const own = join(scratch, 'own')

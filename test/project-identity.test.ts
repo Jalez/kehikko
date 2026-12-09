@@ -13,6 +13,7 @@ import { readProjectId, setIdentityLog } from '../server/base/projectIdentity.ts
 import {
   addProject,
   adopt,
+  forgetDescribed,
   formerPaths,
   identifyAll,
   listProjects,
@@ -213,6 +214,8 @@ describe('a moved folder is the same project', () => {
 
     const after = join(root, 'thesis-final')
     renameSync(before, after)
+    /* What the folder's watch tells the projects a moment later (`described`), told at once. */
+    forgetDescribed()
     expect(listProjects(db)[0]?.missing).toBe(true)
     /* No ghost: nothing made the old folder again. */
     expect(existsSync(before)).toBe(false)
@@ -265,6 +268,8 @@ describe('Locate…', () => {
     const before = folder('paper')
     const { project } = added(before)
     renameSync(before, join(root, 'paper-gone'))
+    /* What the folder's watch tells the projects a moment later (`described`), told at once. */
+    forgetDescribed()
 
     const empty = folder('empty')
     const none = locateProject(db, project.id, empty)
