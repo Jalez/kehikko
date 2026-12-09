@@ -7,7 +7,7 @@ fresh host with its own data folder and project, and fails on what went wrong be
 host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three
 deep, with the same steps — one rule at every depth.
 
-26 behaviours, 55 tests. `bun run verify` runs them (with the type check, the unit tests and the
+29 behaviours, 64 tests. `bun run verify` runs them (with the type check, the unit tests and the
 storage check) and keeps this file up to date.
 
 ## Agents and modules
@@ -37,6 +37,50 @@ Feature: Agents and modules
     When Alpha is stopped and I uninstall it
     And the app restarts
     Then Alpha is not in the module list
+```
+
+## A space’s sub-spaces are an ordered chain to done
+
+`behaviour/chain.behaviour.ts` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+Feature: A space’s sub-spaces are an ordered chain to done
+  A space hands work to its sub-spaces whenever it belongs to one; its own conversation plans, splits, hands out, reviews and integrates. The sub-spaces are best an ordered chain: each follows the one before, and the chain is done when its last link is.
+  An agent places a new sub-space in the chain as it makes it (follows), and I keep or take back that link. Its conversation is told which sub-space is next up, and which are linked to no sibling — a suggestion, never forced.
+
+  Scenario Outline: An agent places a new sub-space after the one it follows
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    When a conversation for <space> splits its work into Design, then Build following it
+    Then Build comes after Design, as an agent’s link I can take back
+
+    Examples:
+      | space                 |
+      | Root                  |
+      | Auth                  |
+      | Auth › Login › Errors |
+
+  Scenario Outline: Its conversation is told which sub-space is next up
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    When a conversation for <space> splits its work into Design, then Build following it
+    Then my_place says which sub-space of <space> is next up — never Build, which waits for Design — and where to read how to structure them
+
+    Examples:
+      | space                 |
+      | Root                  |
+      | Auth                  |
+      | Auth › Login › Errors |
+
+  Scenario Outline: A sub-space linked to no sibling is said, with where it would fit
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    When a conversation for <space> splits its work into Design, then Build following it
+    When the conversation makes Docs without placing it in the chain
+    Then it is told Docs is linked to no sibling, with the sibling it would follow
+
+    Examples:
+      | space                 |
+      | Root                  |
+      | Auth                  |
+      | Auth › Login › Errors |
 ```
 
 ## Deleting a space can be undone

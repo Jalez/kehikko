@@ -5,6 +5,7 @@ import {
   familyOf,
   heartbeatAfterMs,
   linkKey,
+  nextUpLine,
   parentDigest,
   rootFamily,
   spaceWithin,
@@ -16,6 +17,7 @@ import {
   type OrchestratorBusiness,
   type OrchestratorWatch,
   type RunWaits,
+  type SpaceChain,
   type SpaceNode,
   type SpaceState,
   type StepRunState,
@@ -24,11 +26,12 @@ import {
 
 import { isLive, type Entry } from '../../../src/shared/inbox.ts'
 export { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../../../src/shared/orchestrator.ts'
+import { nextUpItem } from '../../../src/shared/orchestrator.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { keyOf as nodeKey, spacesOfPlace } from '../../../src/shared/spaces.ts'
 import type { Project } from '../../projects/projects.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
-import { isParentSpace, type Orchestration } from './orchestration.ts'
+import { isParentSpace, NEXT_UP_TOLD, type Orchestration } from './orchestration.ts'
 import type { OrchestratorQuestions } from './questions.ts'
 import type { ParentRow, ParentStore, WatchRow } from './store.ts'
 
@@ -80,6 +83,14 @@ import type { ParentRow, ParentStore, WatchRow } from './store.ts'
  * A blocks link marked "start on an unmerged branch" lets the next step's worktree start from the blocker's branch once
  * the blocker's run finished its turn and its change is open (`stackedOn`). Never rebased; when the blocker's change is
  * closed unmerged, the stacked run is told once.
+ *
+ * ## Next up
+ *
+ * Each parent's chain of sub-spaces (protocol 2.145.0's `chainOf`, read by `chain`, the same at Root and at every
+ * depth): its next up is an item of the parents' Inbox list, one per parent by its path (`nextUpItem`), replaced as the
+ * chain moves and gone once it is done or nothing can start. Its conversation is told `nextUpLine` once for each place
+ * the chain reaches (a child done moves it), and again after the person's Start sub-spaces (`Orchestration.start`
+ * lets the told value go). The first look at a parent only notes where it stands. It starts nothing.
  */
 
 /** What one run of its tree is doing now, as the host can say it. */
@@ -157,8 +168,10 @@ export interface WatchDeps {
   /** Whether a module answers now; and bring one up that does not. */
   moduleUp(module: string): boolean
   wakeModule(module: string): Promise<boolean>
-  /** The parents' own lines in the Inbox (the hour's cap), the whole list each time. */
+  /** The parents' own lines in the Inbox (the hour's cap, each parent's next up), the whole list each time. */
   inbox(project: number, items: ActivityItem[]): void
+  /** A space's chain of sub-spaces now, with the tree it was read from (`chainAt`); absent, no next up is said. */
+  chain?(project: Project, space: readonly string[]): Promise<{ tree: readonly SpaceNode[]; chain: SpaceChain | null }>
   rule(): StartsRule
   /** Something of a project's parents changed: pages read it again. */
   changed(project: number): void
@@ -201,6 +214,9 @@ export const WATCH_SAYS = {
 
 /** The marker of a note to one run of a parent's tree. */
 export const SUB_SPACES_NOTE = '⟦Sub-spaces · note⟧'
+
+/** Kept once the first look at a parent noted where its chain stands: from then on a move is told. */
+const NEXT_UP_SEEDED = 'next-up-seeded'
 
 const terminalOutcome = (row: StartRow): boolean => row.outcome === 'failed'
 /** A row whose business is over: failed, its step done, or its change merged or closed. */
@@ -261,6 +277,10 @@ export class OrchestratorWatcher {
   readonly #runs = new Map<number, Map<number, { rows: StartRow[]; looks: ReadonlyMap<number, RunLook> }>>()
   /** Each parent's line in the Inbox, while it is held at the hour's cap, by project. */
   readonly #lines = new Map<number, Map<number, ActivityItem>>()
+  /** Each parent's next up in the Inbox, by project, from the latest look. */
+  readonly #next = new Map<number, Map<number, ActivityItem>>()
+  /** The list last said for each project: said again only when it changed, so an Inbox report never loops back into a look. */
+  readonly #said = new Map<number, string>()
   #closed = false
 
   constructor(private readonly deps: WatchDeps) {}
@@ -393,17 +413,23 @@ export class OrchestratorWatcher {
     if (project) await this.deps.also?.(project).catch((error: unknown) => this.deps.log?.(`kehikko: the spaces’ notes of ${project.name} failed: ${error instanceof Error ? error.message : String(error)}`))
     if (!project || this.deps.rule() === 'never') {
       this.#clear(`poll:${projectId}`)
+      this.#next.delete(projectId)
+      this.#report(projectId)
       return []
     }
     const tree = this.deps.tree(project.path)
     const out: Looked[] = []
+    const next = new Map<number, ActivityItem>()
     for (const row of this.#parents(project, tree)) {
       if (row.stoppedAt !== null) {
         for (const kind of ['pace', 'heart']) this.#clear(`${kind}:${row.id}`)
         continue
       }
       out.push(await this.#lookParent(project, row, tree))
+      await this.#nextUp(project, row, next)
     }
+    this.#next.set(projectId, next)
+    this.#report(projectId)
     /* The poll: only while some parent's business is open. */
     if (out.some((one) => one.open)) this.#set(`poll:${projectId}`, () => this.poke(projectId, 'poll'), ORCHESTRATION.LOOK_EVERY_MS)
     else this.#clear(`poll:${projectId}`)
@@ -748,7 +774,49 @@ export class OrchestratorWatcher {
     for (const [id, line] of lines) if (now - (line.since ?? 0) > HOUR) lines.delete(id)
     lines.set(row.id, { id: `parent:${row.id}:capped`, state: 'attention', label: said.label.slice(0, LIMITS.ACTIVITY_LABEL), detail: said.detail, since: now, priority: 'normal' })
     this.#lines.set(project.id, lines)
-    this.deps.inbox(project.id, [...lines.values()])
+    this.#report(project.id)
+  }
+
+  /** The project's list said whole — the lines held at the hour's cap, then each parent's next up — when it changed. */
+  #report(projectId: number): void {
+    const items = [...(this.#lines.get(projectId)?.values() ?? []), ...(this.#next.get(projectId)?.values() ?? [])]
+    const said = JSON.stringify(items)
+    /* Nothing said yet is an empty list: a look with no line and no next up says nothing. */
+    if ((this.#said.get(projectId) ?? '[]') === said) return
+    this.#said.set(projectId, said)
+    this.deps.inbox(projectId, items)
+  }
+
+  /* ---- next up ---- */
+
+  /**
+   * One parent's chain (`chain`): its next up as an Inbox item into `next`, and its conversation told `nextUpLine` when
+   * the chain moved since it was last told — a child done, or the person's Start sub-spaces letting the told value go.
+   * The first look only notes it; with no live conversation it is noted and nobody is told. Starts nothing.
+   */
+  async #nextUp(project: Project, row: ParentRow, next: Map<number, ActivityItem>): Promise<void> {
+    if (!this.deps.chain) return
+    const read = await this.deps.chain(project, row.space).catch(() => null)
+    if (!read?.chain) return
+    const { tree, chain } = read
+    const names = (ids: readonly string[]): string[] => namedPath(tree, ids).map((one) => one.name)
+    const at = chain.next ? nodeKey(chain.next) : null
+    const before = this.#next.get(project.id)?.get(row.id)
+    const since = before && before.place?.space && nodeKey(before.place.space) === at ? (before.since ?? this.#now()) : this.#now()
+    const item = chain.done ? null : nextUpItem(row.space, names(row.space), chain.next, chain.next ? names(chain.next) : [], since)
+    if (item) next.set(row.id, item)
+
+    const { store } = this.deps
+    const key = `${NEXT_UP_TOLD}${chain.done ? '#done' : (at ?? '#none')}`
+    if (store.told(row.id, key)) return
+    const seeded = store.told(row.id, NEXT_UP_SEEDED)
+    store.untell(row.id, store.toldKeys(row.id, NEXT_UP_TOLD))
+    store.tell(row.id, [key, NEXT_UP_SEEDED])
+    const self = this.deps.orchestration.conversationOf(row)
+    const line = nextUpLine(tree, chain)
+    if (!seeded || !self || !line) return
+    const sent = this.deps.say(project.id, self, `${SUB_SPACES_NOTE} ${line}`)
+    if (!sent.ok) this.deps.log?.(`kehikko: a parent space’s next up was not told: ${sent.why}`)
   }
 
   /* ---- stacked runs told when their blocker closed unmerged ---- */

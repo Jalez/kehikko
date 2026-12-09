@@ -1,4 +1,4 @@
-import { LIMITS, linkKey, runStateOf, type ActivityItem, type AgentMessage, type StepRef, type StepsStatusResult } from 'kehikot-module-protocol'
+import { LIMITS, linkKey, runStateOf, type ActivityItem, type AgentMessage, type SpaceChain, type SpaceNode, type StepRef, type StepsStatusResult } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
@@ -43,6 +43,8 @@ export interface WatchWiring {
   wakeModule(module: string): Promise<boolean>
   resolve(token: string): Promise<{ here: Here | null }>
   inbox(project: number, items: ActivityItem[]): void
+  /** A space's chain of sub-spaces now (`chainAt`, the same read my_place says it from): each parent's next up. */
+  chain?(project: Project, space: readonly string[]): Promise<{ tree: readonly SpaceNode[]; chain: SpaceChain | null }>
   projectById(id: number): Project | null
   rule(): StartsRule
   changed(project: number): void
@@ -60,24 +62,40 @@ export interface WatchWiring {
  * question over (`questionForParent`).
  */
 export function waitsAsker(w: Pick<WatchWiring, 'tokens' | 'resolve' | 'facts'>): (project: Project, module: string, session: string) => Promise<QuestionWaits> {
+  const asked = conversationAsker(w)
+  return async (project, module, session) => {
+    const waits = (await asked(project, module, session))?.facts?.waits
+    return waits === 'permission' || waits === 'answer' || waits === 'decision' ? waits : null
+  }
+}
+
+/**
+ * A conversation's place and live facts, by its module and session: its place token is found among the project's by
+ * resolving each of its module's until one names it (kept once found), then its facts are asked of its own module.
+ * Null when it cannot be found; `facts` null when its module does not say.
+ */
+export function conversationAsker(w: Pick<WatchWiring, 'tokens' | 'resolve' | 'facts'>): (project: Project, module: string, session: string) => Promise<{ here: Here; facts: FactsSaid } | null> {
   const known = new Map<string, string>()
   return async (project, module, session) => {
     const at = `${project.id}\n${module}\n${session}`
     let token = known.get(at) ?? null
-    if (!token) {
+    let found: Here | null = null
+    if (token) found = (await w.resolve(token).catch(() => ({ here: null }))).here
+    if (!token || !found) {
+      token = null
       for (const one of (w.tokens?.(project) ?? []).filter((t) => t.module === module).slice(0, 16)) {
         const { here } = await w.resolve(one.token).catch(() => ({ here: null }))
         if (here?.module === module && here.conversation && sessionIdOf(here.conversation, one.token) === session) {
           token = one.token
+          found = here
           known.set(at, token)
           break
         }
       }
     }
-    if (!token) return null
+    if (!token || !found) return null
     const facts = await w.facts({ module, token, project: project.path }, 1500).catch(() => null)
-    const waits = facts?.waits
-    return waits === 'permission' || waits === 'answer' || waits === 'decision' ? waits : null
+    return { here: found, facts }
   }
 }
 
@@ -233,6 +251,7 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     moduleUp: w.moduleUp,
     wakeModule: w.wakeModule,
     inbox: w.inbox,
+    ...(w.chain ? { chain: w.chain } : {}),
     rule: w.rule,
     changed: w.changed,
     also: (project) => spaces.look(project),

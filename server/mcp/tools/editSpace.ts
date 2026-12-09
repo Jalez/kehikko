@@ -14,6 +14,7 @@ import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
 import { projectIn } from '../where.ts'
 import { missingSaid, roster, spacesText } from '../words.ts'
+import { chainAskIn, chainAskRefusal, placeInChain } from '../chainWords.ts'
 import { deletePreviewSaid } from '../../../src/shared/spaceLifecycle.ts'
 
 /** Said in edit_space's description: create a sub-space for substantial work no sub-space fits, and start it there (the protocol's `delegateLine`). */
@@ -45,7 +46,9 @@ export const editSpace = kehikkoTool({
       + 'somebody is looking at. The live conversations of the spaces an edit changes (moved, renamed, their sub-spaces '
       + 'changed) are told in one line each when you call reorganization_complete, or when your turn ends. Pass project '
       + 'to edit the spaces of any project this host knows, with no page open; never write .kehikot/host/spaces.json or '
-      + '.kehikot/host/epics/*.json by hand. '
+      + '.kehikot/host/epics/*.json by hand. Sub-spaces work best as an ordered chain to done: create and move take '
+      + 'follows (the id of the sibling it comes after) and precedes (the one it comes before), each a blocks link the '
+      + 'person keeps or takes back; a sub-space linked to no sibling is said so, with where it would fit (never forced). '
       + DELEGATE_CREATE,
     inputSchema: {
       type: 'object',
@@ -57,6 +60,8 @@ export const editSpace = kehikkoTool({
             parent: { type: 'array', items: { type: 'string' } },
             name: { type: 'string' },
             after: { type: ['string', 'null'] },
+            follows: { type: 'string', description: 'Its place in the parent’s chain to done: the id of the sibling it comes after (a blocks link, the person keeps or takes it back). Also puts it right after that sibling unless after says where.' },
+            precedes: { type: 'string', description: 'The id of the sibling it comes before in the parent’s chain (a blocks link).' },
             kehikko: {
               type: 'object',
               description: 'The new space’s one kehikko. { use }: a kehikko of this project. { from: { project?, kehikko }, take?, name? }: a new one made from another. { name? }: a new empty one. Left out: a new empty kehikko named as the space.',
@@ -73,7 +78,13 @@ export const editSpace = kehikkoTool({
         rename: { type: 'object', properties: { path: { type: 'array', items: { type: 'string' } }, name: { type: 'string' } }, required: ['path', 'name'] },
         move: {
           type: 'object',
-          properties: { path: { type: 'array', items: { type: 'string' } }, after: { type: ['string', 'null'] }, parent: { type: 'array', items: { type: 'string' } } },
+          properties: {
+            path: { type: 'array', items: { type: 'string' } },
+            after: { type: ['string', 'null'] },
+            parent: { type: 'array', items: { type: 'string' } },
+            follows: { type: 'string', description: 'Link it after this sibling in the parent’s chain (and put it beside it unless after says where).' },
+            precedes: { type: 'string', description: 'Link it before this sibling in the parent’s chain.' },
+          },
           required: ['path'],
         },
         remove: { type: 'object', properties: { path: { type: 'array', items: { type: 'string' } }, confirm: { type: 'boolean' } }, required: ['path'] },
@@ -81,7 +92,7 @@ export const editSpace = kehikkoTool({
       required: [],
     },
   },
-  run: ({ door, canvas }, args) => editSpaceAt(canvas, args, door),
+  run: ({ door, canvas }, args) => editSpaceInChain(canvas, args, door),
 })
 
 export const reorganizationComplete = kehikkoTool({
@@ -235,10 +246,43 @@ export const setParts = kehikkoTool({
 export const ROOT_RENAME_SAYS = 'nothing was changed — the root space, Root, is the project’s own space and is not renamed.'
 
 /**
+ * `edit_space` with a space's place in its parent's chain (Jalez/kehikko#579): `follows` / `precedes` on a create or a
+ * move are checked against the siblings BEFORE anything changes, put the space right after the sibling it follows in the
+ * tree (unless `after` says where), and, once the edit is made, are linked through the links' one writer
+ * (`placeInChain`). Whatever was asked, a created or moved space still linked to no sibling is said so, with where it
+ * would fit. The same at Root and at every depth.
+ */
+async function editSpaceInChain(canvas: Canvas, args: Record<string, unknown>, door: Door): Promise<{ text: string; failed: boolean }> {
+  const kind = args.create !== undefined && args.create !== null ? 'create' : args.move !== undefined && args.move !== null ? 'move' : null
+  const body = kind ? (args[kind] as Record<string, unknown> | null) : null
+  const ask = kind ? chainAskIn(body) : null
+  if (typeof ask === 'string') return { text: `nothing was changed — ${ask}`, failed: true }
+  const project = canvas.project === null ? null : projectById(door.db, canvas.project)
+  let asked = args
+  if (ask && kind && body && project && !project.missing) {
+    const tree = spaceTree(project.path)
+    const ids = (value: unknown): string[] | null => (Array.isArray(value) && value.every((one) => typeof one === 'string') ? (value as string[]) : null)
+    const moved = kind === 'move' ? ids(body.path) : null
+    const parent = kind === 'create' ? (ids(body.parent) ?? []) : (ids(body.parent) ?? moved?.slice(0, -1) ?? [])
+    const refused = chainAskRefusal(tree, parent, ask)
+    if (refused) return { text: `nothing was changed — ${refused}`, failed: true }
+    /* Beside the sibling it comes after, unless the call says where. */
+    if (ask.follows !== undefined && body.after === undefined) asked = { ...args, [kind]: { ...body, after: ask.follows } }
+  }
+  const done = editSpaceAt(canvas, asked, door)
+  if (done.failed || !kind || !project) return done
+  const unmoved = kind === 'move' && body && Array.isArray(body.path) && body.parent === undefined ? (body.path as string[]) : null
+  const path = done.path ?? unmoved
+  if (!path) return done
+  const placed = await placeInChain(door, project, path, ask, `door:${canvas.id}`)
+  return placed ? { ...done, text: `${done.text}\n\n${placed}` } : done
+}
+
+/**
  * `edit_space`: one edit of the project's tree of spaces, through the one writer (`editSpaces`), as the
  * person's space picker makes it. A project standing in a space that is removed moves up to what holds it.
  */
-function editSpaceAt(canvas: Canvas, args: Record<string, unknown>, door: Door): { text: string; failed: boolean } {
+function editSpaceAt(canvas: Canvas, args: Record<string, unknown>, door: Door): { text: string; failed: boolean; path?: string[] } {
   const project = canvas.project === null ? null : projectById(door.db, canvas.project)
   if (!project) return { text: `kehikko ${canvas.id} (${canvas.name}) is in no project, so it has no spaces. Pass project (a project’s folder, name or id) to edit the spaces of any project this host knows.\n\n${roster(door.db)}`, failed: true }
   if (project.missing) return { text: missingSaid(project), failed: true }
@@ -282,6 +326,7 @@ function editSpaceAt(canvas: Canvas, args: Record<string, unknown>, door: Door):
   if (top) door.epicWritten?.(project.id, top)
   const kehikkoSaid = given ? ` ${given.ok ? given.said : `Its kehikko could not be made (${given.why}); it uses the kehikko of the space above it until the person chooses one.`}` : ''
   return {
+    ...(done.path && !('remove' in edit) ? { path: [...done.path] } : {}),
     text: `${'remove' in edit ? `Deleted ${edit.remove.path.join('/')}: it is under Deleted in the space picker, everything filed under it kept, and the person can restore it with one press` : `Done: ${said ? `${spaceSaid(said)} (${done.path!.join('/')})` : done.path?.join('/')}`}.${kehikkoSaid} The spaces of ${project.name} now:\n${spacesText(done.tree)}`,
     failed: false,
   }

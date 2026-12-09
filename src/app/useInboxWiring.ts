@@ -8,7 +8,7 @@ import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
 import { fetchAfters, forgetAdoptions, onAdoptionsForgotten, postUntrack, undoLast } from '@/host/adoptClient.ts'
 import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
-import { PARENT_INBOX_MODULE, parentActOf } from '@/shared/orchestrator.ts'
+import { PARENT_INBOX_MODULE, parentItemInSpace } from '@/shared/orchestrator.ts'
 
 /** The host's lists whose lines are about Settings, not a place: pressed, they open Settings. */
 const ABOUT_SETTINGS: ReadonlySet<string> = new Set([SETTINGS_INBOX_MODULE, PARENT_INBOX_MODULE])
@@ -119,8 +119,8 @@ export interface InboxRecordInputs {
 
 /** An entry about no place on a canvas, opened where it belongs: true when it was one. */
 function openedNoPlace(entry: Entry): boolean {
-  /* The agent sync's lines, and a parent space's held wakes, have no place on a canvas: they are about Settings. A parent's act is in its space. */
-  if (ABOUT_SETTINGS.has(entry.module) && parentActOf(entry.id) === null) {
+  /* The agent sync's lines, and a parent space's held wakes, have no place on a canvas: they are about Settings. A parent's act and its next up are in a space. */
+  if (ABOUT_SETTINGS.has(entry.module) && !parentItemInSpace(entry.id)) {
     openSettings()
     return true
   }
