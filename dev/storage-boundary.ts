@@ -109,6 +109,11 @@ export const ALLOW: ReadonlyArray<{ id: string; match: RegExp; reason: string; f
     reason: 'Application Support/Kehikot/browser-profile (XDG data dir elsewhere) is the Browser module\'s Chromium profile, so logins survive restarts: machine-level, the person\'s browser rather than a project\'s data, never their own Chrome profile (kehikko-browser browser/engine.ts `profileDir`)',
   },
   {
+    id: 'user-cache',
+    match: /Caches['"`]?\s*,\s*['"`]Kehikot|Caches\/Kehikot|XDG_CACHE_HOME.*['"`]kehikot['"`]|['"`]\.cache['"`]\s*\)?\s*,\s*['"`]kehikot|LOCALAPPDATA.*['"`]Kehikot['"`]\s*,\s*['"`]Cache/,
+    reason: '~/Library/Caches/Kehikot (XDG cache dir, or %LOCALAPPDATA%\\Kehikot\\Cache, elsewhere) holds what a module can make again and nothing else: Paper\'s builds and its engines\' caches, Browser\'s Chromium HTTP cache. The system\'s place for regenerable files, which survives a weekend where $TMPDIR does not, and one folder a work machine\'s IT can leave out of an antivirus scan (kehikko-paper compile/cache.ts `cacheRoot`, kehikko-browser browser/engine.ts `diskCacheDir`)',
+  },
+  {
     id: 'official-list-cache',
     match: /official-modules\.json/,
     reason: 'official-modules.json (Application Support/Kehikot) is the last official module list the host read from GitHub, kept so an offline start still knows the modules it saw (host server/base/machineDirs.ts `officialListFile`)',
