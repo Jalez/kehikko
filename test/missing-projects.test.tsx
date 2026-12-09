@@ -1,3 +1,4 @@
+import { hostRoot } from '../server/base/hostData.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
@@ -54,7 +55,7 @@ function goneProject(): { id: number; canvas: number } {
   if (!added.ok) throw new Error(added.why)
   const canvas = createCanvas(db, 'second', added.project.id).id
   keep(db, added.project.id)
-  expect(existsSync(join(root, '.kehikot', 'host', 'kehikot.json'))).toBe(true)
+  expect(existsSync(join(hostRoot(root), 'kehikot.json'))).toBe(true)
   rmSync(root, { recursive: true, force: true })
   return { id: added.project.id, canvas }
 }
@@ -123,10 +124,10 @@ describe('a project whose folder is gone', () => {
   })
 
   test('the helper makes folders inside a root that is there, and never the root', () => {
-    expect(makeUnderRoot(root, join(root, '.kehikot', 'host'))).toBe(true)
-    expect(existsSync(join(root, '.kehikot', 'host'))).toBe(true)
+    expect(makeUnderRoot(root, hostRoot(root))).toBe(true)
+    expect(existsSync(hostRoot(root))).toBe(true)
     rmSync(root, { recursive: true, force: true })
-    expect(makeUnderRoot(root, join(root, '.kehikot', 'host'))).toBe(false)
+    expect(makeUnderRoot(root, hostRoot(root))).toBe(false)
     nothingMade()
   })
 

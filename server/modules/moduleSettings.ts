@@ -244,18 +244,20 @@ export function relativeFile(file: string | undefined): string | null {
   return clean.startsWith('../') || clean === '..' ? null : clean
 }
 
-/** The absolute path of `file` when it is inside `<project>/.kehikot/<module>/` (symlinks resolved); null otherwise. */
+/** The absolute path of `file` when it is inside `<project>/.kehikot/<module>/` or Root's `.kehikot/modules/<module>/` (symlinks resolved); null otherwise. */
 export function inside(project: string, module: string, file: string): string | null {
   const relative = relativeFile(file)
-  let own: string | null
+  let folders: (string | null)[]
   try {
-    own = moduleDir(project, module)
+    /* Its flat folder, or (protocol 2.136.0) Root's folder of it on the tree: the whole project's settings are Root's. */
+    folders = [moduleDir(project, module), moduleDir(project, module, [])]
   } catch {
     return null
   }
-  if (!relative || !own) return null
+  if (!relative) return null
   const path = join(project, relative)
-  if (!path.startsWith(own + sep)) return null
+  const own = folders.find((one): one is string => !!one && path.startsWith(one + sep))
+  if (!own) return null
   if (existsSync(path)) {
     try {
       const real = realpathSync(path)

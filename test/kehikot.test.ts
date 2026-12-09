@@ -311,6 +311,8 @@ describe('a module this computer does not have', () => {
     expect(syncProject(store, p).outcome).toBe('read')
     const [canvas] = listCanvases(store)
     expect(canvas!.placements.map((x) => x.i)).toEqual(['kehikot.notes', 'kehikot.paper'])
+    /* Added, the project moved to the tree (protocol 2.136.0) and its file with it. */
+    const kept = kehikotFile(dir)!
 
     /* A person moves the container they CAN see, and the page writes the
        arrangement back — with every container in it, because the page no
@@ -319,7 +321,7 @@ describe('a module this computer does not have', () => {
       placements: canvas!.placements.map((x) => (x.i === 'kehikot.notes' ? { ...x, x: 3 } : x)),
     })
     keep(store, p.id)
-    const written = parse(readFileSync(file, 'utf8'))
+    const written = parse(readFileSync(kept, 'utf8'))
     expect(written.ok && written.kehikot[0]!.containers.map((c) => c.module)).toEqual([
       'kehikot.notes',
       'kehikot.paper',

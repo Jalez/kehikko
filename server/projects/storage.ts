@@ -1,7 +1,12 @@
+import { existsSync, lstatSync, readdirSync, rmSync } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { HOST_FOLDER, KEHIKOT_DIR, LEGACY_HOST_FOLDER, moduleFolder, PROJECT_FILE } from 'kehikot-module-protocol'
+import { HOST_FOLDER, KEHIKOT_DIR, LEGACY_HOST_FOLDER, MOVED_FILE, moduleFolder, PROJECT_FILE, TREE_MODULES, TREE_SPACES } from 'kehikot-module-protocol'
+import { spaceFoldersUnder } from 'kehikot-module-protocol/serve'
+
+import { treeSwitched } from '../base/hostTree.ts'
+import { olderHostChanges } from './treeMigration.ts'
 
 import {
   HOST_NAME,
@@ -35,7 +40,7 @@ import {
  *
  * ## Read-only, and bounded
  *
- * Nothing here writes, moves or deletes. The walk:
+ * Nothing here writes, moves or deletes, except `removeLeftFromBefore`, the person's press. The walk:
  *
  *  - never follows a symbolic link (counted, not entered), and only descends
  *    into a directory it found by name under the root it was given, so it
@@ -216,31 +221,101 @@ export function locations(): Locations {
   }
 }
 
+/**
+ * The folders of a project on the tree that are left from before its move (protocol 2.136.0), as names under
+ * `.kehikot/`: the old host folder, and each module's flat folder once that module moved its own data
+ * (`moved.json` in Root's folder of it). Never a folder that is still read. `[]` for a project not on the tree.
+ */
+export function leftFromBefore(projectPath: string): string[] {
+  if (!treeSwitched(projectPath)) return []
+  const root = join(projectPath, KEHIKOT_DIR)
+  let names: string[] = []
+  try {
+    names = readdirSync(root)
+  } catch {
+    return []
+  }
+  return names
+    /* The old host folder only while it is as it was moved: an older Kehikot's later changes there are in no tree. */
+    .filter((name) => (name === HOST_FOLDER && olderHostChanges(projectPath).length === 0) || name === LEGACY_HOST_FOLDER || (name !== TREE_MODULES && name !== TREE_SPACES && existsSync(join(root, TREE_MODULES, name, `${MOVED_FILE}.json`))))
+    .filter((name) => {
+      try {
+        return lstatSync(join(root, name)).isDirectory()
+      } catch {
+        return false
+      }
+    })
+    .sort()
+}
+
+/**
+ * The person's Remove of what is left from before the move: exactly `leftFromBefore`, worked out here and never taken
+ * from a request. Page only (`PAGE_ONLY`), never a tool. What could not be removed is said.
+ */
+export function removeLeftFromBefore(projectPath: string): { removed: string[]; left: { folder: string; why: string }[] } {
+  const removed: string[] = []
+  const left: { folder: string; why: string }[] = []
+  for (const name of leftFromBefore(projectPath)) {
+    try {
+      rmSync(join(projectPath, KEHIKOT_DIR, name), { recursive: true, force: true })
+      removed.push(name)
+    } catch (error) {
+      left.push({ folder: name, why: (error as Error).message })
+    }
+  }
+  return { removed, left }
+}
+
 async function measureProject(project: Measured, modules: readonly Named[], walk: Walk): Promise<ProjectStorage> {
   const root = join(project.path, KEHIKOT_DIR)
   const top = await readdir(root, { withFileTypes: true }).catch(() => [])
-  const byOwner = new Map<string, { folder: string; owner: Owner; tallies: Tally[] }>()
+  const byOwner = new Map<string, { folder: string; owner: Owner; tallies: Tally[]; spaces?: number; before?: true }>()
+  const tree = treeSwitched(project.path)
+  const before = new Set(leftFromBefore(project.path))
   let links = 0
+  /* On the tree: each module's folders in every space, Root included, through the protocol's one walk. */
+  if (tree) {
+    for (const space of spaceFoldersUnder(root, [])) {
+      const inside = await readdir(join(space.dir, TREE_MODULES), { withFileTypes: true }).catch(() => [])
+      for (const entry of inside) {
+        if (entry.isSymbolicLink()) {
+          links += 1
+          continue
+        }
+        const owner = ownerOf(entry.name, modules)
+        const key = `tree:${owner.id ?? entry.name}`
+        const at = join(space.dir, TREE_MODULES, entry.name)
+        const measured = await tally(at, walk, `${at.slice(root.length + 1)}/`)
+        if (!measured) continue
+        const group = byOwner.get(key) ?? { folder: `${TREE_MODULES}/${entry.name}`, owner, tallies: [], spaces: 0 }
+        group.tallies.push(measured)
+        group.spaces = (group.spaces ?? 0) + 1
+        byOwner.set(key, group)
+      }
+    }
+  }
   for (const entry of top) {
     if (entry.isSymbolicLink()) {
       links += 1
       continue
     }
+    if (tree && (entry.name === TREE_MODULES || entry.name === TREE_SPACES)) continue
     const owner = ownerOf(entry.name, modules)
     const folder = owner.id === HOST_ID ? HOST_FOLDER : entry.name
-    const key = owner.id ?? `folder:${entry.name}`
+    const old = before.has(entry.name)
+    const key = `${old ? 'before:' : ''}${owner.id ?? `folder:${entry.name}`}`
     const measured = await tally(join(root, entry.name), walk, entry.isDirectory() ? `${entry.name}/` : entry.name)
     if (!measured) continue
-    const group = byOwner.get(key) ?? { folder, owner, tallies: [] }
+    const group = byOwner.get(key) ?? { folder: old ? entry.name : folder, owner, tallies: [], ...(old ? { before: true as const } : {}) }
     group.tallies.push(measured)
     byOwner.set(key, group)
   }
   const shares: Share[] = [...byOwner.values()]
-    .map((group) => ({ folder: group.folder, owner: group.owner, tally: merged(group.tallies) }))
+    .map((group) => ({ folder: group.folder, owner: group.owner, tally: merged(group.tallies), ...(group.spaces ? { spaces: group.spaces } : {}), ...(group.before ? { before: group.before } : {}) }))
     .sort((a, b) => b.tally.bytes - a.tally.bytes || a.owner.name.localeCompare(b.owner.name))
   const total = merged(shares.map((share) => share.tally))
   total.links += links
-  return { id: project.id, name: project.name, path: project.path, total, shares }
+  return { id: project.id, name: project.name, path: project.path, total, shares, ...(tree ? { tree: true as const } : {}) }
 }
 
 async function perModule(dir: string, modules: readonly Named[], walk: Walk): Promise<MachinePart['modules']> {

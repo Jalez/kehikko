@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFi
 import { homedir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 
-import { PROJECT_FILE, ignoresProjectFile, projectFile, readProjectFile, withProjectFileIgnored } from 'kehikot-module-protocol'
+import { KEHIKOT_DIR, PROJECT_FILE, ignoresProjectFile, projectFile, readProjectFile, withProjectFileIgnored } from 'kehikot-module-protocol'
 import { checkoutRootOf } from 'kehikot-module-protocol/serve'
 
 import { makeUnderRoot, projectRootExists } from './projectRoot.ts'
@@ -136,6 +136,26 @@ export function projectFileInGit(root: string): InGit {
     return run.exitCode === 1 ? 'untracked' : 'unknown'
   } catch {
     return 'unknown'
+  }
+}
+
+/**
+ * Whether git tracks anything under the folder's `.kehikot/` (a committed `.kehikot`), or cannot say. Only the index
+ * is read. Moving such a folder to the tree would change what git tracks in every worktree and clone at once.
+ */
+export function kehikotInGit(root: string): boolean {
+  try {
+    const run = Bun.spawnSync(
+      ['git', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-C', root, 'ls-files', '--', KEHIKOT_DIR],
+      { env: QUIET_ENV, stdout: 'pipe', stderr: 'ignore', timeout: ASKED_MS },
+    )
+    /* Not a repository (128) tracks nothing; anything else git cannot say is treated as tracked inside a checkout. */
+    if (run.exitCode === 0) return run.stdout.toString().trim() !== ''
+    if (run.exitCode === 128) return false
+    return checkoutRootOf(real(root)) !== null
+  } catch {
+    /* No git to ask: inside a checkout, it might track it. */
+    return checkoutRootOf(real(root)) !== null
   }
 }
 

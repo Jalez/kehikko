@@ -1,6 +1,4 @@
-import { existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import {
   EPIC_SLUG,
   journeyIn,
@@ -11,12 +9,14 @@ import {
   type ProjectHoldings,
   type StepsFrom,
 } from 'kehikot-module-protocol'
-import { holdingsSpoken, readHoldings, readJourneys, readPlans, type PublishedPlans } from 'kehikot-module-protocol/serve'
+import { readJourneys, type PublishedPlans } from 'kehikot-module-protocol/serve'
+import { allHoldings as readHoldings, allHoldingsSpoken as holdingsSpoken, allPlans as readPlans } from './treeReaders.ts'
 
 import { slugFrom } from '../../src/shared/epics.ts'
 
 import { edited, listedIn, partsHeld, type Part, type PartsEdit } from '../../src/shared/parts.ts'
-import { EPICS_REL, epicsDir, stateDir } from '../base/hostData.ts'
+import { EPICS_REL, epicFile, epicFileSlugs, epicsDir, keepsEpics, newEpicFile, stateFile } from '../base/hostData.ts'
+import { syncTree } from '../base/hostTree.ts'
 import { epicPlans, stepsAnswer } from './plans.ts'
 import { spaceChanged } from './spaceChanges.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../base/projectRoot.ts'
@@ -93,7 +93,7 @@ import { deletedHeldIn, partDeleted, type DeletedHeld } from './spaceDeleted.ts'
  */
 export function epicsIn(root: string | null | undefined): string | null {
   if (!root) return null
-  return existsSync(epicsDir(root)) ? root : null
+  return keepsEpics(root) ? root : null
 }
 
 /**
@@ -167,16 +167,8 @@ export interface EpicSummary {
  */
 export function epicSlugs(root: string | null | undefined): Set<string> | null {
   if (!epicsIn(root)) return null
-  try {
-    return new Set(
-      readdirSync(epicsDir(root!))
-        .filter((file) => file.endsWith('.json'))
-        .map((file) => file.slice(0, -'.json'.length))
-        .filter((slug) => SLUG.test(slug)),
-    )
-  } catch {
-    return null
-  }
+  const slugs = epicFileSlugs(root!)
+  return slugs === null ? null : new Set(slugs.filter((slug) => SLUG.test(slug)))
 }
 
 export function listEpics(dir: string): EpicSummary[] {
@@ -199,12 +191,8 @@ function withoutDeletedParts(summary: EpicSummary, deleted: DeletedHeld): EpicSu
 /** Every epic of a project with its row, in one reading: for a caller that needs what they all hold, and not each in a reading of its own (`readEpic`). */
 export function readEpics(dir: string): { summary: EpicSummary; epic: Record<string, unknown> }[] {
   const epics: { summary: EpicSummary; epic: Record<string, unknown> }[] = []
-  let files: string[]
-  try {
-    files = readdirSync(epicsDir(dir))
-  } catch {
-    return []
-  }
+  const slugs = epicFileSlugs(dir)
+  if (slugs === null) return []
 
   /* Once, for the whole listing. One listing is one reading of the Journeys
      module's file and not a different one per row: a step saved between two
@@ -215,11 +203,9 @@ export function readEpics(dir: string): { summary: EpicSummary; epic: Record<str
   const holdings = readHoldings(dir)
   const plans = readPlans(dir)
 
-  for (const file of files) {
-    if (!file.endsWith('.json')) continue
-    const slug = file.slice(0, -'.json'.length)
+  for (const slug of slugs) {
     if (!SLUG.test(slug)) continue
-    const own = read(join(epicsDir(dir), file))
+    const own = read(epicFile(dir, slug))
     if (!own) continue
     const epic = epicOf(dir, slug, own, journeys, plans)
     epics.push({ summary: summarise(slug, epic, own, holdings, dir), epic })
@@ -307,7 +293,7 @@ function summarise(
  */
 export function readEpic(dir: string, slug: string): Record<string, unknown> | null {
   if (!SLUG.test(slug)) return null
-  const own = read(join(epicsDir(dir), `${slug}.json`))
+  const own = read(epicFile(dir, slug))
   return own ? epicOf(dir, slug, own) : null
 }
 
@@ -410,7 +396,7 @@ function epicOf(
  */
 export function readStepsAnswer(dir: string, slug: string): Record<string, unknown> | null {
   if (!SLUG.test(slug)) return null
-  const own = read(join(epicsDir(dir), `${slug}.json`))
+  const own = read(epicFile(dir, slug))
   return own ? stepsAnswer(epicPlans(dir, slug, own)) : null
 }
 
@@ -539,7 +525,7 @@ export function retitleEpic(root: string, slug: string, title: string): Retitled
     return { ok: false, why: `${READ_ONLY_SAID} The epic was not retitled.`, status: 409 }
   }
 
-  const path = join(epicsDir(root), `${slug}.json`)
+  const path = epicFile(root, slug)
   let raw: string
   try {
     raw = readFileSync(path, 'utf8')
@@ -583,6 +569,7 @@ export function retitleEpic(root: string, slug: string, title: string): Retitled
   }
 
   const now = { ...epic, title: wanted }
+  syncTree(root)
   return { ok: true, epic: summarise(slug, epicOf(root, slug, now), now, readHoldings(root), root) }
 }
 
@@ -699,8 +686,16 @@ export function createEpic(
     }
   }
 
+  if (existsSync(epicFile(root, slug))) {
+    return {
+      ok: false,
+      why: `There is already an epic called ${slug} in this project. Pick another slug, or open that one.`,
+      status: 409,
+    }
+  }
+
   const dir = epicsDir(root)
-  const madeDirectory = !existsSync(dir)
+  const madeDirectory = !keepsEpics(root) && !existsSync(dir)
   if (madeDirectory) {
     /* Inside the project, never the project: a folder that was renamed away is not made again. */
     try {
@@ -710,7 +705,13 @@ export function createEpic(
     }
   }
 
-  const path = join(dir, `${slug}.json`)
+  let path: string
+  try {
+    /* On the tree (protocol 2.136.0) this makes the space's folder the record goes in (`placeTreeEpic`). */
+    path = newEpicFile(root, slug, title)
+  } catch (error) {
+    return { ok: false, why: (error as Error).message, status: 409 }
+  }
   if (existsSync(path)) {
     return {
       ok: false,
@@ -729,6 +730,7 @@ export function createEpic(
     return { ok: false, why: `${slug}.json could not be written: ${(error as Error).message}`, status: 500 }
   }
 
+  syncTree(root)
   return { ok: true, epic: summarise(slug, epicOf(root, slug, epic), epic, readHoldings(root), root), file: path, madeDirectory }
 }
 
@@ -762,7 +764,7 @@ export function deleteEpic(root: string, slug: string): Deleted {
   if (!epicsIn(root)) {
     return { ok: false, why: `This project has no ${EPICS_REL}, so there is no epic in it to delete.`, status: 409 }
   }
-  const path = join(epicsDir(root), `${slug}.json`)
+  const path = epicFile(root, slug)
   if (!existsSync(path)) {
     return { ok: false, why: `There is no epic called ${slug} in this project.`, status: 404 }
   }
@@ -782,7 +784,7 @@ export function deleteEpic(root: string, slug: string): Deleted {
  */
 export function readParts(root: string, slug: string): Part[] | null {
   if (!SLUG.test(slug)) return null
-  const own = read(join(epicsDir(root), `${slug}.json`))
+  const own = read(epicFile(root, slug))
   return own ? (summarise(slug, epicOf(root, slug, own), own, readHoldings(root), root).parts ?? []) : null
 }
 
@@ -858,7 +860,7 @@ export function editParts(root: string | null | undefined, slug: unknown, edit: 
     sayReadOnly(root)
     return declined(`${READ_ONLY_SAID} The parts were not changed.`)
   }
-  const path = join(epicsDir(root), `${slug}.json`)
+  const path = epicFile(root, slug)
   let raw: string
   try {
     raw = readFileSync(path, 'utf8')
@@ -892,6 +894,7 @@ export function editParts(root: string | null | undefined, slug: unknown, edit: 
     return declined(`${slug}.json could not be written: ${(error as Error).message}`, list)
   }
   if ('remove' in edit) spaceChanged(root, { removed: [slug, edit.remove.id] })
+  syncTree(root)
   const now = { ...own, parts: result.parts }
   return { result, epic: summarise(slug, epicOf(root, slug, now), now, holdings, root), written: true }
 }
@@ -917,7 +920,7 @@ export function editEpicRef(root: string | null | undefined, slug: unknown, ref:
   if (!ref.trim() || ref.length > 400) return declined('That is not a ref.')
   if (!projectRootExists(root)) return declined(`${MISSING_SAID} The epic was not changed.`)
   if (isReadOnlyRoot(root)) return declined(`${READ_ONLY_SAID} The epic was not changed.`)
-  const path = join(epicsDir(root), `${slug}.json`)
+  const path = epicFile(root, slug)
   let raw: string
   try {
     raw = readFileSync(path, 'utf8')
@@ -1192,7 +1195,7 @@ function endOfValue(raw: string, from: number): number {
  */
 export function readLive(dir: string, slug: string): Record<string, unknown> | null {
   if (!SLUG.test(slug)) return null
-  return read(join(stateDir(dir), `${slug}.json`))
+  return read(stateFile(dir, slug))
 }
 
 /**

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { createCanvas, deleteCanvas, listCanvases, open } from '../server/projects/canvases.ts'
-import { epicsDir } from '../server/base/hostData.ts'
+import { epicFile, epicsDir } from '../server/base/hostData.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
 import { editPinnedPlaces, ensurePinnedPlaces, readPinnedPlaces } from '../server/projects/pinnedPlaces.ts'
 import { addProject, forgetProject, type Project } from '../server/projects/projects.ts'
@@ -265,13 +265,13 @@ describe('the store', () => {
 
     test('an epic deleted', () => {
       pin(thesis())
-      unlinkSync(join(epicsDir(a.path), 'thesis.json'))
+      unlinkSync(epicFile(a.path, 'thesis'))
       expect(readPinnedPlaces(db)[0]!.stale).toBe('The space thesis is gone.')
     })
 
     test('one part removed keeps the other', () => {
       pin(thesis(['methods', 'results']))
-      writeFileSync(join(epicsDir(a.path), 'thesis.json'), JSON.stringify({ slug: 'thesis', title: 'thesis', steps: [], parts: [{ id: 'results', name: 'results' }] }))
+      writeFileSync(epicFile(a.path, 'thesis'), JSON.stringify({ slug: 'thesis', title: 'thesis', steps: [], parts: [{ id: 'results', name: 'results' }] }))
       const [now] = readPinnedPlaces(db)
       expect(now!.stale).toBeNull()
       expect(now!.target.parts).toEqual(['results'])
