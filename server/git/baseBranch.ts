@@ -6,6 +6,7 @@ import { spawnRunner, type Runner } from './feedback.ts'
 import { hostPath } from '../base/hostData.ts'
 import { makeUnderRoot, projectRootExists, projectWritable, refusedSaid } from '../base/projectRoot.ts'
 import { QUIET_ENV } from '../base/quietEnv.ts'
+import { forgetDescribed } from '../projects/projects.ts'
 
 /**
  * A project's base branch: the branch agents start their work from and
@@ -256,6 +257,8 @@ export async function setBaseBranch(
       writeFileSync(beside, `${JSON.stringify(Object.assign({ version: VERSION }, next, { version: kept }), null, 2)}\n`, 'utf8')
       renameSync(beside, file)
     }
+    /* A project described earlier in this turn said the old branch (`described`, #611). */
+    forgetDescribed()
   } catch (error) {
     try {
       unlinkSync(beside)

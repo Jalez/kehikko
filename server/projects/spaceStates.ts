@@ -24,8 +24,8 @@ import { isLive, type Entry } from '../../src/shared/inbox.ts'
 import { keyOf, spacesOfPlace } from '../../src/shared/spaces.ts'
 import { epicsIn, readStepsAnswer } from './holdings.ts'
 import { LinkMarks } from './linkMarks.ts'
-import { readSpaceLinks, stackedOf } from './spaceLinks.ts'
-import { spaceTree } from './spaces.ts'
+import { readSpaceLinksView, stackedOf } from './spaceLinks.ts'
+import { spaceTreeView } from './spaces.ts'
 import { SpacePlanKeys } from './spacePlanKeys.ts'
 import { spaceStore } from '../base/spaceStore.ts'
 
@@ -203,9 +203,10 @@ export interface StateDeps {
 /** The states of one project's spaces, with the top-level spaces `unfold` asks worked out in full. */
 export async function readSpaceStates(deps: StateDeps, unfold: readonly string[]): Promise<SpaceStates> {
   const { db, project } = deps
-  const tree = spaceTree(project.path)
-  const read = readSpaceLinks(project.path)
-  const links: SpaceLink[] = read.ok ? read.file.links : []
+  const tree = spaceTreeView(project.path)
+  /* The shared tree and links (`spaceTreeView`, `readSpaceLinksView`): looked at here, never changed (#611). */
+  const read = readSpaceLinksView(project.path)
+  const links: readonly SpaceLink[] = read.ok ? read.file.links : []
   const stacked = read.ok ? stackedOf(read.file) : new Set<string>()
   const unfolded = unfoldedOf(unfold, tree.map((one) => one.id))
   const sessions = sessionsBySpace(deps.entries)
@@ -241,7 +242,7 @@ export async function readSpaceStates(deps: StateDeps, unfold: readonly string[]
       to: keyOf(link.to),
       kind: link.kind,
       source: 'link',
-      ...(link.by ? { by: link.by } : {}),
+      ...(link.by ? { by: { ...link.by } } : {}),
       ...(link.by && mark ? { mark: { session: mark.session, why: mark.why ?? null } } : {}),
       ...(stacked.has(key) ? { stacked: true as const } : {}),
     })

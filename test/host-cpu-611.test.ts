@@ -1,6 +1,16 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
+import * as fs from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { chainOf, familyOf, type SpaceNode, type TrackerRow } from 'kehikot-module-protocol'
+import { readSpaceHoldings, readSpacePlans } from 'kehikot-module-protocol/serve'
+
+import { spaceStore } from '../server/base/spaceStore.ts'
+import { open } from '../server/projects/canvases.ts'
+import { addProject, forgetDescribed, listProjects, projectById, shareKehikot } from '../server/projects/projects.ts'
 
 import { isParentSpace } from '../server/agents/orchestrator/orchestration.ts'
 import { familyOnce, subSpacesShapeOf } from '../src/shared/orchestrator.ts'
@@ -127,5 +137,121 @@ describe('the tree of ~400 spaces asked about once per space', () => {
     }
     /* Rooting the tree on every ask, as before, was ~4,400 copies of 440 spaces here: seconds. */
     expect(performance.now() - started).toBeLessThan(250)
+  })
+})
+
+describe('a project described again and again (#625)', () => {
+  let scratch: string
+  let db: Database
+  beforeEach(() => {
+    scratch = mkdtempSync(join(tmpdir(), 'kehikko-611-described-'))
+    db = open(':memory:')
+  })
+  afterEach(() => {
+    db.close()
+    rmSync(scratch, { recursive: true, force: true })
+  })
+
+  /** Every synchronous disk and process call the host could make while describing, counted. */
+  const counting = () => {
+    const spies = [
+      spyOn(fs, 'readdirSync'),
+      spyOn(fs, 'realpathSync'),
+      spyOn(fs, 'readFileSync'),
+      spyOn(fs, 'statSync'),
+      spyOn(fs, 'existsSync'),
+      spyOn(fs, 'lstatSync'),
+      spyOn(Bun, 'spawnSync'),
+      spyOn(Bun, 'spawn'),
+    ]
+    return {
+      calls: () => spies.reduce((sum, one) => sum + one.mock.calls.length, 0),
+      done: () => spies.forEach((one) => one.mockRestore()),
+    }
+  }
+  const turn = () => new Promise((resolve) => setTimeout(resolve, 5))
+  const until = async (ok: () => boolean) => {
+    for (let n = 0; n < 200 && !ok(); n += 1) await turn()
+    return ok()
+  }
+
+  test('is read off the disk once, then not at all while the folder is unchanged: a copy each time', async () => {
+    const root = join(scratch, 'p')
+    mkdirSync(join(root, '.git'), { recursive: true })
+    const added = addProject(db, root)
+    if (!added.ok) throw new Error(added.why)
+    const id = added.project.id
+    forgetDescribed()
+    const count = counting()
+    try {
+      const one = projectById(db, id)!
+      /* The first description reads the folder: the spies see the calls the module makes. */
+      expect(count.calls()).toBeGreaterThan(0)
+      const before = count.calls()
+      /* A ten-second loop's worth of asking, across turns of the loop: no disk, no process. */
+      for (let n = 0; n < 5; n += 1) {
+        for (let m = 0; m < 50; m += 1) projectById(db, id)
+        listProjects(db)
+        await turn()
+      }
+      expect(count.calls()).toBe(before)
+      const two = projectById(db, id)!
+      expect(two).toEqual(one)
+      expect(two).not.toBe(one)
+      two.name = 'changed by a caller'
+      expect(projectById(db, id)!.name).toBe(one.name)
+    } finally {
+      count.done()
+    }
+  })
+
+  test('a change at the top of the folder is heard and read again', async () => {
+    const root = join(scratch, 'p')
+    mkdirSync(root)
+    const added = addProject(db, root)
+    if (!added.ok) throw new Error(added.why)
+    const id = added.project.id
+    expect(projectById(db, id)!.git).toBe(false)
+    mkdirSync(join(root, '.git'))
+    expect(await until(() => projectById(db, id)!.git)).toBe(true)
+    rmSync(root, { recursive: true, force: true })
+    expect(await until(() => projectById(db, id)!.missing)).toBe(true)
+  })
+
+  test('a writer here that changes what it read is seen in the same turn', () => {
+    const root = join(scratch, 'q')
+    mkdirSync(join(root, '.git'), { recursive: true })
+    writeFileSync(join(root, '.gitignore'), 'node_modules\n')
+    const added = addProject(db, root)
+    if (!added.ok) throw new Error(added.why)
+    const id = added.project.id
+    const was = projectById(db, id)!.shared
+    expect(shareKehikot(db, id, !was).ok).toBe(true)
+    expect(projectById(db, id)!.shared).toBe(!was)
+    expect(shareKehikot(db, id, was).ok).toBe(true)
+    expect(projectById(db, id)!.shared).toBe(was)
+  })
+})
+
+describe('the plans and holdings under a space', () => {
+  let root: string
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'kehikko-611-under-'))
+    for (const ids of [['a'], ['a', 'b'], ['a', 'b', 'c'], ['d']]) {
+      const dir = join(root, '.kehikot', ...ids.flatMap((id) => ['spaces', id]))
+      mkdirSync(join(dir, 'modules', 'board'), { recursive: true })
+      writeFileSync(join(dir, 'modules', 'board', 'steps.json'), JSON.stringify({ version: 1, plan: { phases: [], steps: [] }, own: { done: `When ${ids.join('/')} ships` } }))
+      writeFileSync(join(dir, 'modules', 'board', 'parts.json'), JSON.stringify({ documents: [`${ids.join('-')}.md`], refs: [`#${ids.length}`] }))
+    }
+  })
+  afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+  test('say what the protocol’s walk of the disk says, from the store', () => {
+    expect(readSpacePlans(root, ['a']).length).toBe(3)
+    expect(readSpaceHoldings(root, ['a']).length).toBe(3)
+    for (const from of [[], ['a'], ['a', 'b'], ['d'], ['nope']]) {
+      expect(spaceStore.plansUnder(root, from)).toEqual(readSpacePlans(root, from))
+      expect(spaceStore.holdingsUnder(root, from)).toEqual(readSpaceHoldings(root, from))
+    }
   })
 })

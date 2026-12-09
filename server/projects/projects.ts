@@ -1,17 +1,18 @@
 import type { Database } from 'bun:sqlite'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 
 import { LIMITS, ignoresKehikot, withKehikotIgnored, withoutKehikotIgnored } from 'kehikot-module-protocol'
 
 import { createCanvas, listCanvases } from './canvases.ts'
-import { baseBranchOf, readBaseBranch } from '../git/baseBranch.ts'
+import { baseBranchOf, readBaseBranch, settingsFile } from '../git/baseBranch.ts'
 import { showsSpaces, migrateHostData } from '../base/hostData.ts'
 import { treeSwitched } from '../base/hostTree.ts'
 import { migrateSpaces } from './spaces.ts'
 import { migrateTree } from './treeMigration.ts'
 import { scratchHost } from '../base/machineDirs.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 import { bookmarks, type Bookmarks } from '../base/bookmarks.ts'
 import { idFileIsOurs, isHome, mainFolderOf, projectFileTracked, readProjectId, sayIdentity, writeProjectId } from '../base/projectIdentity.ts'
 import { folderIdentity, looksMadeByAHost, MISSING_SAID, projectRootExists, READ_ONLY_SAID, setReadOnlyRoots, setRecordedFolders } from '../base/projectRoot.ts'
@@ -338,8 +339,100 @@ type Row = { id: number; name: string; path: string; uid: string | null }
 type Placed = Row & { folder: string | null; carries: string | null }
 const PLACED = 'id, name, path, uid, folder, carries'
 
-/** A row as the page and the agents see it, read off the disk now. */
-function described({ followed_from, picked, ...row }: Row & { followed_from?: string | null; picked?: number | null }): Project {
+/*
+ * What `described` read of the disk, kept until the folder says it changed (#611, #625). Every project lookup describes
+ * the project — its path, its place, its notices, each Inbox entry, every parent the orchestrator watch looks at — and
+ * each description read the folder synchronously: a stat, a listing (the ghost check), a walk up for `.git`, the
+ * `.gitignore`, a realpath, the settings. On the person's machine that was a third of the time frozen, in stalls of one
+ * to two seconds every ten.
+ *
+ * So a description is kept per project folder and dropped when a watch of that folder (not recursive: a file or
+ * folder at its top made, removed or renamed — `.git`, `.kehikot`, `.gitignore`, the folder itself gone) or of its
+ * settings folder hears anything, when the store's version of the project moves (a space made or removed: `epics`),
+ * and when a writer here changes what it read (`forgetDescribed`: the `.gitignore`, the base branch). A folder that
+ * cannot be watched (missing, unreadable) is kept for this turn of the loop only, as before.
+ */
+const kept = new Map<string, { key: string; project: Project }>()
+const watching = new Map<string, FSWatcher[]>()
+const turnOnly = new Set<string>()
+let clearing = false
+
+function forgetPath(path: string): void {
+  kept.delete(path)
+  for (const one of watching.get(path) ?? []) {
+    try {
+      one.close()
+    } catch {
+      /* Closed already. */
+    }
+  }
+  watching.delete(path)
+}
+
+/** What `described` kept, forgotten: for a writer that changes what it reads (the `.gitignore`, the settings). One folder, or every one. */
+export function forgetDescribed(path?: string): void {
+  if (path !== undefined) return forgetPath(path)
+  for (const one of [...new Set([...kept.keys(), ...watching.keys()])]) forgetPath(one)
+}
+
+/** Watch a project folder (and its settings folder) for what drops its description; false when the folder cannot be watched. */
+function watchFor(path: string): boolean {
+  if (watching.has(path)) return true
+  const watchers: FSWatcher[] = []
+  const settings = settingsFile(path)
+  /* And where git keeps origin's default branch, when it is there (`originDefault`). */
+  for (const dir of [path, settings ? dirname(settings) : null, join(path, '.git', 'refs', 'remotes', 'origin')]) {
+    if (!dir) continue
+    try {
+      const watcher = watch(dir, { persistent: false }, () => forgetPath(path))
+      watcher.on('error', () => forgetPath(path))
+      watchers.push(watcher)
+    } catch {
+      /* The settings folder may not be there yet: a base branch set later is a write here (`forgetDescribed`). */
+      if (dir === path) {
+        for (const one of watchers) one.close()
+        return false
+      }
+    }
+  }
+  /* A watch of a folder says nothing when the folder itself is removed or renamed: its parent's watch does. */
+  try {
+    const name = basename(path)
+    const parent = watch(dirname(path), { persistent: false }, (_event, changed) => {
+      if (changed === null || changed === undefined || String(changed) === name) forgetPath(path)
+    })
+    parent.on('error', () => forgetPath(path))
+    watchers.push(parent)
+  } catch {
+    /* No parent to watch (the filesystem's root): the folder's own watch is what there is. */
+  }
+  watching.set(path, watchers)
+  return true
+}
+
+/** A row as the page and the agents see it: read off the disk once, then kept until the folder changes. A copy each time. */
+function described(row: Row & { followed_from?: string | null; picked?: number | null }): Project {
+  /* The store's version of the project too: a space made or removed moves it (`holdsEpics`). */
+  const key = JSON.stringify([row.id, row.name, row.uid, row.followed_from ?? null, row.picked ?? null, spaceStore.version(row.path), process.env.HOME ?? null])
+  const held = kept.get(row.path)
+  if (held && held.key === key) return { ...held.project }
+  const project = describedNow(row)
+  kept.set(row.path, { key, project })
+  if (!watchFor(row.path)) {
+    turnOnly.add(row.path)
+    if (!clearing) {
+      clearing = true
+      setImmediate(() => {
+        for (const one of turnOnly) if (!watching.has(one)) kept.delete(one)
+        turnOnly.clear()
+        clearing = false
+      })
+    }
+  }
+  return { ...project }
+}
+
+function describedNow({ followed_from, picked, ...row }: Row & { followed_from?: string | null; picked?: number | null }): Project {
   const missing = !projectRootExists(row.path)
   /* A folder that is gone has no history of its own; walking up from it would
      answer for whatever folder it used to sit in. */
@@ -581,6 +674,7 @@ export function shareKehikot(db: Database, id: number, shared: boolean): Shared 
   if (after !== before) {
     try {
       writeFileSync(file, after, 'utf8')
+      forgetDescribed()
     } catch (error) {
       return { ok: false, why: `That .gitignore could not be written: ${(error as Error).message}`, status: 500 }
     }
@@ -1007,7 +1101,7 @@ export function identifyAll(db: Database): void {
 export function vouch(db: Database, id: number, path: string): void {
   const identity = folderIdentity(path)
   if (identity === null) return
-  db.query('update projects set folder = ? where id = ? and (folder is null or folder <> ?)').run(identity, id, identity)
+  if (db.query('update projects set folder = ? where id = ? and (folder is null or folder <> ?)').run(identity, id, identity).changes) forgetDescribed(path)
 }
 
 /**

@@ -29,7 +29,7 @@ import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { keyOf as nodeKey, spacesOfPlace } from '../../../src/shared/spaces.ts'
 import type { Project } from '../../projects/projects.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
-import { isParentSpace, NEXT_UP_TOLD, type Orchestration } from './orchestration.ts'
+import { NEXT_UP_TOLD, type Orchestration } from './orchestration.ts'
 import type { OrchestratorQuestions } from './questions.ts'
 import type { ParentRow, ParentStore, WatchRow } from './store.ts'
 import { spaceStore } from '../../base/spaceStore.ts'
@@ -405,12 +405,14 @@ export class OrchestratorWatcher {
     const walk = (nodes: readonly SpaceNode[], ids: string[]) => {
       for (const node of nodes) {
         const here = [...ids, node.id]
-        if (isParentSpace(tree, here)) spaces.push(here)
+        if (node.children.length) spaces.push(here)
         walk(node.children, here)
       }
     }
     walk(tree, [])
-    for (const space of spaces) if (!store.find(project.id, space) && this.deps.orchestration.liveIn(project.id, space).length) store.of(project.id, space)
+    /* The rows read once, not a query per parent space on every look (#611). */
+    const had = new Set(store.all(project.id).map((row) => row.space.join('/')))
+    for (const space of spaces) if (!had.has(space.join('/')) && this.deps.orchestration.liveIn(project.id, space).length) store.of(project.id, space)
     return store.all(project.id).filter((row) => !row.off && (row.space.length === 0 ? tree.length > 0 : familyOnce(tree, row.space) !== null))
   }
 

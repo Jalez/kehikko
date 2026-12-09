@@ -209,6 +209,11 @@ function fileChange(place: Extract<Place, { kind: 'file' }>, said: Answer): Chan
   }
 }
 
+/** What of a walk-ordered list is of the space at `from` or a space under it, in the same order. */
+function under<T extends { ids: readonly string[] }>(all: readonly T[], from: readonly string[]): T[] {
+  return all.filter((one) => one.ids.length >= from.length && from.every((id, at) => one.ids[at] === id))
+}
+
 function underKey(k: string, ids: readonly string[]): boolean {
   const top = key(ids)
   return top === '' ? true : k === top || k.startsWith(`${top}/`)
@@ -467,9 +472,14 @@ export class SpaceStore {
    * read: at Root, every space of the project, several times per read (#611). Shared: never change what it returns.
    */
   plansUnder(root: string, from: readonly string[]): SpacePlan[] {
-    const all = this.plans(root)
-    if (!from.length) return all
-    return all.filter((one) => one.ids.length >= from.length && from.every((id, at) => one.ids[at] === id))
+    if (!from.length) return this.plans(root)
+    return this.derive(root, `plans under ${from.join('/')}`, () => under(this.plans(root), from))
+  }
+
+  /** The holdings of the space at `from` and every space under it: `readSpaceHoldings(root, from)` without the disk. Shared. */
+  holdingsUnder(root: string, from: readonly string[]): SpaceHoldings[] {
+    if (!from.length) return this.holdings(root)
+    return this.derive(root, `holdings under ${from.join('/')}`, () => under(this.holdings(root), from))
   }
 
   /**

@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite'
 
 import { isReservedId } from '../../src/shared/hostIds.ts'
 import { listCanvases, readSubject, spaceOfSubject, type Canvas } from '../projects/canvases.ts'
-import { spaceTree } from '../projects/spaces.ts'
+import { spaceTreeView } from '../projects/spaces.ts'
 import { placeSpaceIds, spaceAgrees, spaceAt, spaceFromEpicParts, spaceSaid, type SpaceNode } from 'kehikot-module-protocol'
 import { relocate } from '../../src/shared/spaceHeld.ts'
 import { projectById, type Project } from '../projects/projects.ts'
@@ -394,7 +394,7 @@ export function hereOf(db: Database, stored: Recorded, via: Here['via'], token: 
   const project = projectByUid(db, stored.projectUid)
   if (!project) return null
   const canvas = stored.kehikko === null ? null : (listCanvases(db).find((c) => c.project === project.id && c.key === stored.kehikko) ?? null)
-  return { token, via, module, conversation: stored.conversation ?? null, project, epic: stored.epic, parts: [...stored.parts], key: stored.kehikko, canvas, space: spaceOfRecord(stored, spaceTree(project.path)), ...(via === 'session' && stored.named === true ? { named: true } : {}) }
+  return { token, via, module, conversation: stored.conversation ?? null, project, epic: stored.epic, parts: [...stored.parts], key: stored.kehikko, canvas, space: spaceOfRecord(stored, spaceTreeView(project.path)), ...(via === 'session' && stored.named === true ? { named: true } : {}) }
 }
 
 /** Asks the module that issued a token what its record says now. Null: no record, or the module did not answer. */
@@ -484,7 +484,7 @@ export function sameAsLooking(here: Here, looking: Looking | null): boolean {
  */
 export function spaceWordsAt(projectPath: string, ids: readonly string[]): string {
   if (!ids.length) return 'Root (the whole project)'
-  const path = spaceAt(spaceTree(projectPath), ids)
+  const path = spaceAt(spaceTreeView(projectPath), ids)
   return `space ${path ? spaceSaid(path) : ids.join(' › ')} (${ids.join('/')})`
 }
 
@@ -523,7 +523,7 @@ export function doorPlaceOf(here: Here, looking: Looking | null): Record<string,
     kehikko: kehikko(here.canvas, here.key),
     /* The space with names, read off the project's tree (protocol 2.89.0); absent when the tree does not have it. */
     ...(() => {
-      const path = here.space ? spaceAt(spaceTree(here.project.path), here.space) : null
+      const path = here.space ? spaceAt(spaceTreeView(here.project.path), here.space) : null
       return path ? { space: path } : {}
     })(),
     looking: looking
@@ -533,7 +533,7 @@ export function doorPlaceOf(here: Here, looking: Looking | null): Record<string,
           epic: looking.epic,
           parts: looking.parts,
           ...(() => {
-            const path = looking.space && looking.project ? spaceAt(spaceTree(looking.project.path), looking.space) : null
+            const path = looking.space && looking.project ? spaceAt(spaceTreeView(looking.project.path), looking.space) : null
             return path ? { space: path } : {}
           })(),
           kehikko: kehikko(looking.canvas, looking.canvas.key ?? null),

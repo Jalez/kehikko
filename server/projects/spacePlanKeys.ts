@@ -20,7 +20,11 @@ import type { SpaceChange } from './spaceChanges.ts'
  * from it, and nothing writes it any more; a host from before reads it as it was.
  */
 
+/* The databases the table was made in by this process: every `SpacePlanKeys` made per read asked again (#611). */
+const ensured = new WeakSet<Database>()
+
 export function ensureSpacePlanKeys(db: Database): void {
+  if (ensured.has(db)) return
   db.exec(`
     -- A space's plan key: which step of whose plan it is (spacePlanKeys.ts).
     create table if not exists space_plan_keys (
@@ -34,6 +38,7 @@ export function ensureSpacePlanKeys(db: Database): void {
     );
     create unique index if not exists space_plan_keys_step on space_plan_keys (project, module, epic, step);
   `)
+  ensured.add(db)
 }
 
 export class SpacePlanKeys {

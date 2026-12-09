@@ -293,11 +293,14 @@ export class Inbox {
         .all(project)
         .map((row) => [row.module, this.#heardAt.at(`${project}\u0000${row.module}`, row.at)]),
     )
+    /* When the project's trackers were last read whole, asked once for the list, not once per entry (#625). */
+    let trackersRead: { at: number | null } | null = null
+    const readAt = (): number | null => (trackersRead ??= { at: this.#freshness.trackersRead(project) }).at
     return list.map((one) => {
       if (isOffer(one)) return one
       if (isUnverified(one)) return { ...one, quiet: true as const }
       if (isHostEntry(one)) {
-        const read = one.module === TRACKER_NOTICES_MODULE ? this.#freshness.trackersRead(project) : null
+        const read = one.module === TRACKER_NOTICES_MODULE ? readAt() : null
         return read === null ? one : { ...one, heard: read }
       }
       const at = heard.get(one.module)
