@@ -38,6 +38,8 @@ export interface TrackerDoor {
   get(root: string, scope: Scope, detail: 'summary' | 'detail', asker?: Asker): TrackerReading | { refused: string }
   /** The project's own sources, which are all an agent's question may name; see `Trackers.own`. */
   own(root: string): Promise<readonly Source[]>
+  /** The project's reading has been loaded from disk (`Trackers.ready`): an async question waits for it. Absent in a test's stand-in. */
+  ready?(root: string): Promise<void>
   refresh(root: string, scope: Scope, by: ReadBy): Promise<TrackerRefreshResult>
   /** The one item whose text an agent asked, read now if it is not held; see `Trackers.readOne`. Absent in a test's stand-in. */
   readOne?(root: string, ref: string): Promise<ReadOne>

@@ -44,7 +44,7 @@ export interface WatchWiring {
   resolve(token: string): Promise<{ here: Here | null }>
   inbox(project: number, items: ActivityItem[]): void
   /** A space's chain of sub-spaces now (`chainAt`, the same read my_place says it from): each parent's next up. */
-  chain?(project: Project, space: readonly string[]): Promise<{ tree: readonly SpaceNode[]; chain: SpaceChain | null }>
+  chain?(project: Project, space: readonly string[], reads?: Map<string, Promise<unknown>>): Promise<{ tree: readonly SpaceNode[]; chain: SpaceChain | null }>
   projectById(id: number): Project | null
   rule(): StartsRule
   changed(project: number): void

@@ -1,6 +1,6 @@
 import { nodeAt, plansUnion, sameSpace, type StatusStep } from 'kehikot-module-protocol'
-import { readSpacePlans } from 'kehikot-module-protocol/serve'
 
+import { spaceStore } from '../base/spaceStore.ts'
 import { epicsIn, readStepsAnswer } from './holdings.ts'
 import { spaceTree } from './spaces.ts'
 
@@ -13,7 +13,8 @@ import { spaceTree } from './spaces.ts'
 export function readSpaceSteps(root: string, space: readonly string[]): Record<string, unknown> | null {
   const dir = epicsIn(root)
   const older = space.length === 1 && dir ? readStepsAnswer(dir, space[0]!) : null
-  const own = readSpacePlans(root, [...space]).filter((one) => sameSpace(one.ids, space) && one.module !== null)
+  /* From the store of the tree (`plansUnder`), never a walk of the disk per ask (#611). */
+  const own = spaceStore.plansUnder(root, space).filter((one) => sameSpace(one.ids, space) && one.module !== null)
   if (!own.length) {
     if (older) return older
     return space.length === 0 || nodeAt(spaceTree(root), [...space]) ? { steps: [], phases: [], providers: [] } : null

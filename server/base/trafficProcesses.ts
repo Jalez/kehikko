@@ -5,7 +5,13 @@ import { LIMITS, type TrafficConnection, type TrafficProcesses } from 'kehikot-m
 import { owners, type Root } from './callers.ts'
 import { parseListeners, parsePs, runQuiet } from './processTable.ts'
 import type { TrafficRecord } from './traffic.ts'
-import { spawnedFor } from './trafficContext.ts'
+import { because, spawnedFor } from './trafficContext.ts'
+
+/**
+ * What the sampler's looks are filed under in the CPU books (#611). Its timer is first set inside a reader's
+ * `traffic.read`, so without a reason of its own every later look was booked to "a module asks traffic.read".
+ */
+export const SAMPLE_REASON = 'the host looks at its processes’ connections'
 
 /**
  * Connections nobody reported (protocol 2.20.0): what is open on this host's own processes and on each
@@ -224,7 +230,7 @@ export class ProcessSampler {
         this.#seen.clear()
         return
       }
-      void this.look().finally(() => {
+      void because(SAMPLE_REASON, () => this.look()).finally(() => {
         if (this.#wantedUntil > this.#now()) this.#schedule(EVERY_MS)
       })
     }, ms)

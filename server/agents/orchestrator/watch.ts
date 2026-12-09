@@ -2,12 +2,10 @@ import {
   LIMITS,
   ORCHESTRATION,
   concernsOf,
-  familyOf,
   heartbeatAfterMs,
   linkKey,
   nextUpLine,
   parentDigest,
-  rootFamily,
   spaceWithin,
   wakePace,
   type ActivityItem,
@@ -26,7 +24,7 @@ import {
 
 import { isLive, type Entry } from '../../../src/shared/inbox.ts'
 export { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../../../src/shared/orchestrator.ts'
-import { nextUpItem } from '../../../src/shared/orchestrator.ts'
+import { familyOnce, nextUpItem } from '../../../src/shared/orchestrator.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { keyOf as nodeKey, spacesOfPlace } from '../../../src/shared/spaces.ts'
 import type { Project } from '../../projects/projects.ts'
@@ -172,7 +170,7 @@ export interface WatchDeps {
   /** The parents' own lines in the Inbox (the hour's cap, each parent's next up), the whole list each time. */
   inbox(project: number, items: ActivityItem[]): void
   /** A space's chain of sub-spaces now, with the tree it was read from (`chainAt`); absent, no next up is said. */
-  chain?(project: Project, space: readonly string[]): Promise<{ tree: readonly SpaceNode[]; chain: SpaceChain | null }>
+  chain?(project: Project, space: readonly string[], reads?: Map<string, Promise<unknown>>): Promise<{ tree: readonly SpaceNode[]; chain: SpaceChain | null }>
   rule(): StartsRule
   /** Something of a project's parents changed: pages read it again. */
   changed(project: number): void
@@ -413,7 +411,7 @@ export class OrchestratorWatcher {
     }
     walk(tree, [])
     for (const space of spaces) if (!store.find(project.id, space) && this.deps.orchestration.liveIn(project.id, space).length) store.of(project.id, space)
-    return store.all(project.id).filter((row) => !row.off && (row.space.length === 0 ? tree.length > 0 : familyOf(tree, row.space) !== null))
+    return store.all(project.id).filter((row) => !row.off && (row.space.length === 0 ? tree.length > 0 : familyOnce(tree, row.space) !== null))
   }
 
   async #lookNow(projectId: number): Promise<Looked[]> {
@@ -429,13 +427,15 @@ export class OrchestratorWatcher {
     const tree = this.deps.tree(project.path)
     const out: Looked[] = []
     const next = new Map<number, ActivityItem>()
+    /* What every parent's chain reads, shared by the parents of one look (`chain`): the spaces' states, once per top-level space. */
+    const reads = new Map<string, Promise<unknown>>()
     for (const row of this.#parents(project, tree)) {
       if (row.stoppedAt !== null) {
         for (const kind of ['pace', 'heart']) this.#clear(`${kind}:${row.id}`)
         continue
       }
       out.push(await this.#lookParent(project, row, tree))
-      await this.#nextUp(project, row, next)
+      await this.#nextUp(project, row, next, reads)
     }
     this.#next.set(projectId, next)
     this.#report(projectId)
@@ -474,7 +474,7 @@ export class OrchestratorWatcher {
     for (const one of rows) this.#rowEvents(one, looks.get(one.id), tree, now, add, untell)
     if (untell.length) store.untell(row.id, untell.filter((key) => store.told(row.id, key)))
 
-    const children = (row.space.length ? familyOf(tree, row.space)?.children : rootFamily(tree).children)?.map((child) => [...row.space, child.id]) ?? []
+    const children = (familyOnce(tree, row.space)?.children)?.map((child) => [...row.space, child.id]) ?? []
     this.#childEvents(project, row, children, rows, tree, now, add)
 
     const watches = store.openWatches(row.id)
@@ -803,9 +803,9 @@ export class OrchestratorWatcher {
    * the chain moved since it was last told — a child done, or the person's Start sub-spaces letting the told value go.
    * The first look only notes it; with no live conversation it is noted and nobody is told. Starts nothing.
    */
-  async #nextUp(project: Project, row: ParentRow, next: Map<number, ActivityItem>): Promise<void> {
+  async #nextUp(project: Project, row: ParentRow, next: Map<number, ActivityItem>, reads?: Map<string, Promise<unknown>>): Promise<void> {
     if (!this.deps.chain) return
-    const read = await this.deps.chain(project, row.space).catch(() => null)
+    const read = await this.deps.chain(project, row.space, reads).catch(() => null)
     if (!read?.chain) return
     const { tree, chain } = read
     const names = (ids: readonly string[]): string[] => namedPath(tree, ids).map((one) => one.name)
