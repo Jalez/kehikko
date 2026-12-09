@@ -396,7 +396,8 @@ describe('where the keyboard is after a menu closes, and the tooltip that does n
   test('tabbing to a trigger says what it is', async () => {
     await mount(paper())
     await act(async () => trigger('view')!.focus())
-    expect(tip()!.textContent).toBe('view: what Paper shows')
+    /* `IconButton`: the tooltip is its name, then what it shows (`about`) on a line of its own. */
+    expect(tip()!.textContent).toBe('view of Paperview: what Paper shows')
   })
 
   test('Escape leaves focus on the trigger, and no tooltip comes up over the module', async () => {
@@ -760,7 +761,9 @@ describe('pinned runs are icon buttons in the header row', () => {
       pin('accept').dispatchEvent(new FocusEvent('focus'))
       pin('accept').focus()
     })
-    expect(document.body.textContent).toContain('Accept edit — No edit is open')
+    /* `IconButton`: its name, then the reason on a line of its own. */
+    const words = document.querySelector('[role="tooltip"]')!.textContent
+    expect(words).toBe('Accept editNo edit is open')
   })
 
   test('busy is a spinner that takes no press, failed is the menu’s mark', async () => {

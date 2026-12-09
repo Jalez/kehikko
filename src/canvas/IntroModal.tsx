@@ -84,11 +84,14 @@ export function IntroModal({
         data-motion={still ? 'still' : 'moving'}
         aria-label={label}
         onOpenAutoFocus={(event) => {
-          /* The close, first in the row and in tab order. */
+          /* The close, first in the row and in tab order. Focus put there by the opening does not raise its label
+             (`data-quiet-focus`, which `Hint` reads): a tooltip up would take the first Escape from the dialog. */
           const close = (event.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[data-intro-close]')
           if (!close) return
           event.preventDefault()
+          close.dataset.quietFocus = '1'
           close.focus()
+          delete close.dataset.quietFocus
         }}
         onKeyDown={(event) => {
           if (event.key === 'ArrowRight' && !isLast) setAt(now + 1)
