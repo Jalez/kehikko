@@ -65,9 +65,10 @@ const connection = connect(
       if (inbox) void rows()
       if (reads) {
         readAll(context)
-        /* An agent at work: what it is doing, said again every second, a little different each time. */
+        /* An agent at work: what it is doing, said again every second, a little different each time. From 16 s on,
+           past the page's load (`LOAD_MS` in the drive), so what a load asks is counted without it. */
         let n = 0
-        setInterval(() => void connection.request('activity.set', { items: [{ id: 'work', state: 'working', label: `working ${(n += 1)}`, since: Date.now() }] }).catch(() => {}), 1000)
+        setTimeout(() => setInterval(() => void connection.request('activity.set', { items: [{ id: 'work', state: 'working', label: `working ${(n += 1)}`, since: Date.now() }] }).catch(() => {}), 1000), 16_000)
       }
       /* Its footer (protocol 2.38.0), only where the host says it draws one. */
       if (footer && facts?.footer === true) connection.footer(footer as Parameters<typeof connection.footer>[0])
