@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 
 import { parentChange, stopSaid } from '../../../src/shared/orchestrator.ts'
 import { json, routes, type Desk, type RouteTable } from '../../base/routes.ts'
+import type { AskedReads } from '../../base/settled.ts'
 import { projectById } from '../../projects/projects.ts'
 import type { Orchestration } from './orchestration.ts'
 
@@ -16,6 +17,8 @@ import type { Orchestration } from './orchestration.ts'
  *  - `POST /host/orchestrator/switch { project, space, off }` — one space's running of its sub-spaces (`[]`: the project)
  *  - `POST /host/orchestrator/start { project, space }` — Start sub-spaces in a space's header: on, resumed, told
  *  - `POST /host/orchestrator/stop { project, parent }` — Stop in a space's header
+ *  - `POST /host/orchestrator/ask { project, space, kind, kehikko }` — Plan sub-spaces (`kind: 'plan'`) or Organize in a
+ *    space's header: its conversation asked to propose a shape, or one started with the kehikko's agent to do so
  *  - `POST /host/orchestrator/take-back { project, id }` — Take back on an act's Inbox item (`act:<id>`)
  */
 export const ORCHESTRATOR_ROUTES = {
@@ -24,18 +27,25 @@ export const ORCHESTRATOR_ROUTES = {
   switch: { method: 'POST', path: '/host/orchestrator/switch', pageOnly: true },
   stop: { method: 'POST', path: '/host/orchestrator/stop', pageOnly: true },
   start: { method: 'POST', path: '/host/orchestrator/start', pageOnly: true },
+  ask: { method: 'POST', path: '/host/orchestrator/ask', pageOnly: true },
   takeBack: { method: 'POST', path: '/host/orchestrator/take-back', pageOnly: true },
 } as const satisfies RouteTable
 
 export interface OrchestratorRouteDeps {
   db: Database
   orchestration: Orchestration
+  /**
+   * The page's reads, remembered by project so the host reads the view again on news of the inbox and the spaces and
+   * tells the page only when it answers differently (#548, `server/base/settled.ts`): a conversation going live or
+   * ending in a space moves the view without anything here being written.
+   */
+  asked?: Pick<AskedReads, 'read'>
 }
 
 const NO_PROJECT = 'There is no project with that id here.'
 
 export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
-  const { db, orchestration } = deps
+  const { db, orchestration, asked } = deps
   const projectIn = (raw: unknown) => {
     const id = typeof raw === 'number' ? raw : Number(raw ?? '')
     const project = Number.isInteger(id) ? projectById(db, id) : null
@@ -49,7 +59,8 @@ export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
     read: (_request, url) => {
       const project = projectIn(url.searchParams.get('project'))
       if (!project) return json({ error: NO_PROJECT }, 404)
-      return json({ ok: true, parents: orchestration.view(project) })
+      const view = () => orchestration.view(project)
+      return json({ ok: true, parents: asked ? asked.read(String(project.id), 'parents', view) : view() })
     },
     settings: async (request) => {
       const said = await body(request)
@@ -82,6 +93,14 @@ export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
       const project = projectIn(said?.project)
       if (!project) return json({ error: NO_PROJECT }, 404)
       const done = orchestration.start(project, said?.space)
+      return json(done.ok ? { ok: true, said: done.said, parents: orchestration.view(project) } : done)
+    },
+    /* The person's Plan sub-spaces or Organize: their press alone. It asks for a proposal and changes nothing itself. */
+    ask: async (request) => {
+      const said = await body(request)
+      const project = projectIn(said?.project)
+      if (!project) return json({ error: NO_PROJECT }, 404)
+      const done = await orchestration.ask(project, said?.space, said?.kind, said?.kehikko)
       return json(done.ok ? { ok: true, said: done.said, parents: orchestration.view(project) } : done)
     },
     takeBack: async (request) => {
