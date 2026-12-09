@@ -34,6 +34,7 @@ import { detailCurrent, detailVersion } from './itemDetail.ts'
 import { EVERY_DEFAULT, listSources, readConfig, remotesNamed, refAt, remotesOf, rowKeys, sourceKey, sourcesOf, type Source, type TrackerConfig } from './sources.ts'
 import { readSince, type ReadSince } from '../../src/shared/trackerAge.ts'
 import { MODE_REFUSED, trackerModeOf, type TrackerListing, type TrackerMode } from '../../src/shared/trackerSources.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 import { writtenReads } from '../../src/shared/trackerReads.ts'
 import { basename } from 'node:path'
 import { because } from '../base/traffic.ts'
@@ -222,6 +223,31 @@ function keptApart(file: FileStored): Pick<Stored, 'asked' | 'detailed' | 'agent
 export { rowIdentity }
 
 /**
+ * A reading's rows by identity, made once per set of rows (#611). Every question about a ref (a notice's refs on each
+ * read of the board, whose turn a step is, `get`) built this map of every row again: for 2,000 rows and thirty
+ * notices, sixty thousand entries per read of the board. A read that lands replaces `rows` with a new array, so the
+ * map is made again then and never goes stale. Callers only read it.
+ */
+const indexed = new WeakMap<readonly TrackerRow[], ReadonlyMap<string, TrackerRow>>()
+export function rowsById(rows: readonly TrackerRow[]): ReadonlyMap<string, TrackerRow> {
+  let byId = indexed.get(rows)
+  if (!byId) indexed.set(rows, (byId = new Map(rows.map((row) => [rowIdentity(row), row]))))
+  return byId
+}
+
+/** A reading's rows without their detail, made once per set of rows, as `rowsById` is. Callers only read it. */
+const summarized = new WeakMap<readonly TrackerRow[], TrackerRow[]>()
+function summaries(rows: readonly TrackerRow[]): TrackerRow[] {
+  let out = summarized.get(rows)
+  if (!out) {
+    /* In identity order, as the whole project was answered before (`rowsById`'s values). */
+    out = [...rowsById(rows).values()].map(({ detail: _, ...row }) => row)
+    summarized.set(rows, out)
+  }
+  return [...out]
+}
+
+/**
  * Give each issue the changes in the reading that declare it, and say it was
  * closed by a merge when one of them merged (Jalez/kehikko#38).
  *
@@ -366,13 +392,18 @@ function withBranches(rows: TrackerRow[], branches: readonly StoredBranches[]): 
 
 /** Which epic names each ref spelling, the first by slug: where a tracker notice belongs. */
 export function epicsByRef(root: string): Map<string, string> {
-  const out = new Map<string, string>()
-  const dir = epicsIn(root)
-  if (!dir) return out
-  for (const one of listEpics(dir)) {
-    for (const ref of epicOwnRefs(root, one.slug)) if (!out.has(ref)) out.set(ref, one.slug)
-  }
-  return out
+  /* Once per version of the tree (`spaceStore.derive`, #611): every read that lands asks it. A copy: the kept one is shared. */
+  return new Map(
+    spaceStore.derive(root, 'the epic of each ref', () => {
+      const out = new Map<string, string>()
+      const dir = epicsIn(root)
+      if (!dir) return out
+      for (const one of listEpics(dir)) {
+        for (const ref of epicOwnRefs(root, one.slug)) if (!out.has(ref)) out.set(ref, one.slug)
+      }
+      return out
+    }),
+  )
 }
 
 /**
@@ -382,6 +413,11 @@ export function epicsByRef(root: string): Map<string, string> {
  * told to nobody.
  */
 export function epicPlacesByRef(root: string): Map<string, EpicPlace[]> {
+  /* Once per version of the tree, as `epicsByRef`. */
+  return new Map(spaceStore.derive(root, 'the places of each ref', () => placesByRef(root)))
+}
+
+function placesByRef(root: string): Map<string, EpicPlace[]> {
   const out = new Map<string, EpicPlace[]>()
   const dir = epicsIn(root)
   if (!dir) return out
@@ -917,7 +953,7 @@ export class Trackers {
   statesAmong(root: string, refs: readonly string[]): Map<string, TrackerRow['state']> {
     const held = this.#of(root)
     const sources = this.#sourcesFor(held)
-    const byId = new Map(held.stored.rows.map((row) => [rowIdentity(row), row]))
+    const byId = rowsById(held.stored.rows)
     const out = new Map<string, TrackerRow['state']>()
     for (const ref of refs) {
       const name = readTrackerRef(ref)
@@ -991,7 +1027,7 @@ export class Trackers {
     const held = this.#of(root)
     const name = readTrackerRef(ref)
     const at = refAt(this.#sourcesFor(held), ref)?.at
-    return name && at ? this.#find(new Map(held.stored.rows.map((row) => [rowIdentity(row), row])), at, name.kind, name.number) : undefined
+    return name && at ? this.#find(rowsById(held.stored.rows), at, name.kind, name.number) : undefined
   }
 
   /** Why the one item a reading was asked for has no text in it, when nothing more is being read for it. */
@@ -1016,7 +1052,7 @@ export class Trackers {
     held.lookedAt = Date.now()
     const sources = this.#sourcesFor(held)
     const known = sources.length > 0 || held.stored.at !== null
-    const byId = new Map(held.stored.rows.map((row) => [rowIdentity(row), row]))
+    const byId = rowsById(held.stored.rows)
     const notFound = new Set(held.stored.notFound)
     const keeping = this.#keeping(root, scope, asker)
 
@@ -1028,7 +1064,9 @@ export class Trackers {
     let rows: TrackerRow[] = []
     const missing: TrackerMissing[] = []
     if (wholeProject(scope)) {
-      rows = [...byId.values()]
+      /* A summary is a summary at every scope: the whole project's rows without their detail, as a ref's are (#611 —
+         a reading's detail is most of its megabytes, and every reader of the whole project was handed all of it). */
+      rows = detail === 'summary' ? summaries(held.stored.rows) : [...byId.values()]
       if (held.stored.at === null) this.#firstLook(root)
     } else {
       const refs = 'refs' in scope ? scope.refs : refsOf(root, scope.space)
@@ -1109,7 +1147,7 @@ export class Trackers {
       held: Held
       sources: readonly Source[]
       known: boolean
-      byId: Map<string, TrackerRow>
+      byId: ReadonlyMap<string, TrackerRow>
       notFound: ReadonlySet<string>
       detail: 'summary' | 'detail'
       keeping: Keeping
@@ -1244,7 +1282,7 @@ export class Trackers {
     return { generated: got.at, ...bags, links, ghLinks }
   }
 
-  #find(byId: Map<string, TrackerRow>, source: Pick<Source, 'tracker' | 'host' | 'repo'>, kind: 'issue' | 'change' | null, number: number) {
+  #find(byId: ReadonlyMap<string, TrackerRow>, source: Pick<Source, 'tracker' | 'host' | 'repo'>, kind: 'issue' | 'change' | null, number: number) {
     return byId.get(identity(source, kind, number))
   }
 

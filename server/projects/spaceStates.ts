@@ -27,6 +27,7 @@ import { LinkMarks } from './linkMarks.ts'
 import { readSpaceLinks, stackedOf } from './spaceLinks.ts'
 import { spaceTree } from './spaces.ts'
 import { SpacePlanKeys } from './spacePlanKeys.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 
 /** How many top-level spaces one read works out in full (their steps' turns). */
 export const UNFOLD_MOST = 8
@@ -116,6 +117,11 @@ interface PlanStepRead {
 
 /** The steps of one epic's plans, by `readStepsAnswer`; `[]` when it has none or they are kept elsewhere. */
 export function planStepsOf(root: string, epic: string): PlanStepRead[] {
+  /* Once per version of the tree (`spaceStore.derive`, #611): every view of the parents asks it of every top-level space. */
+  return structuredClone(spaceStore.derive(root, `the plan steps of ${epic}`, () => readPlanSteps(root, epic)))
+}
+
+function readPlanSteps(root: string, epic: string): PlanStepRead[] {
   const dir = epicsIn(root)
   const said = dir ? readStepsAnswer(dir, epic) : null
   const steps = Array.isArray(said?.steps) ? (said.steps as Record<string, unknown>[]) : []

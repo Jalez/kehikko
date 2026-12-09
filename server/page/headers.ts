@@ -132,9 +132,32 @@ export interface Declared {
   address: SharedAddress | null
 }
 
+/** One page's lists as last parsed, by `h:<module>` / `f:<module>`, beside the text each was parsed from. */
+type Parsed = Map<string, { text: string; items: unknown[] | null }>
+
+/**
+ * `items` parsed with `schema` — or, when its text is what the page posted for `key` last time, what was parsed then
+ * (null: it did not parse). Kept in `now` either way, so a module the page no longer posts is dropped (#611).
+ */
+function parsedOnce<T>(before: Parsed | undefined, now: Parsed, key: string, items: unknown, schema: { safeParse(raw: unknown): { success: true; data: T[] } | { success: false } }): T[] | null {
+  const text = JSON.stringify(items) ?? ''
+  const had = before?.get(key)
+  const out = had && had.text === text ? (had.items as T[] | null) : (() => {
+    const parsed = schema.safeParse(items)
+    return parsed.success ? parsed.data : null
+  })()
+  now.set(key, { text, items: out })
+  return out
+}
+
 export class Headers {
   #pages = new Map<string, Posting>()
   #waiting = new Map<string, Waiting>()
+  /**
+   * Each page's lists as last parsed (#611). A page posts its whole kehikko every time one module's header moves, so
+   * most lists are what they were: compared as text, they are not parsed again. In memory, one per page kept.
+   */
+  #parsed = new Map<string, Parsed>()
 
   /**
    * One page saying what the modules on its open kehikko have declared.
@@ -146,13 +169,15 @@ export class Headers {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return 'headers is an object of module id to its items.'
     const entries = Object.entries(raw as Record<string, unknown>)
     if (entries.length > MODULES_MAX) return `No kehikko holds more than ${MODULES_MAX} containers.`
+    const before = this.#parsed.get(page)
+    const now: Parsed = new Map()
     const headers = new Map<string, HeaderItem[]>()
     for (const [id, items] of entries) {
       if (!id || id.length > 64) continue
       /* A list that does not parse is a module the page should not have
          forwarded; dropped, and the rest of the posting stands. */
-      const parsed = headerItemsSchema.safeParse(items)
-      if (parsed.success) headers.set(id, parsed.data)
+      const parsed = parsedOnce(before, now, `h:${id}`, items, headerItemsSchema)
+      if (parsed) headers.set(id, parsed)
     }
     /* Footers (protocol 2.38.0), held as the headers are: a list that does not parse is dropped, and an
        older page that posts none has declared none. */
@@ -160,8 +185,8 @@ export class Headers {
     if (typeof rawFooters === 'object' && rawFooters !== null && !Array.isArray(rawFooters)) {
       for (const [id, items] of Object.entries(rawFooters as Record<string, unknown>).slice(0, MODULES_MAX)) {
         if (!id || id.length > 64) continue
-        const parsed = footerItemsSchema.safeParse(items)
-        if (parsed.success) footers.set(id, parsed.data)
+        const parsed = parsedOnce(before, now, `f:${id}`, items, footerItemsSchema)
+        if (parsed) footers.set(id, parsed)
       }
     }
     /* A location that does not parse is none: the headers still stand. */
@@ -174,15 +199,17 @@ export class Headers {
     if (held && held.at > at) return null
     if (!held && this.#pages.size >= PAGES_MAX) {
       const oldest = [...this.#pages.entries()].sort((a, b) => a[1].at - b[1].at)[0]
-      if (oldest) this.#pages.delete(oldest[0])
+      if (oldest) this.forget(oldest[0])
     }
     this.#pages.set(page, { kehikko, at, headers, footers, location, address })
+    this.#parsed.set(page, now)
     return null
   }
 
   /** A page that has said it has nothing open any more. */
   forget(page: string): void {
     this.#pages.delete(page)
+    this.#parsed.delete(page)
   }
 
   /**
