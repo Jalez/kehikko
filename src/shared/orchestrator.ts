@@ -127,6 +127,8 @@ export interface ParentsView {
   never: boolean
   /** The root, then every space with sub-spaces, in the tree's order. */
   parents: ParentLine[]
+  /** Plan sub-spaces and Organize requests in hand, by space (`src/shared/planning.ts`). Absent from an older host. */
+  planning?: import('./planning.ts').PlanningLine[]
 }
 
 /** Whether a parent has business: runs at work, a queue, or open watches. */

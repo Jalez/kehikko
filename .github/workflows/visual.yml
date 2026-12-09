@@ -1,7 +1,9 @@
 # Screenshots of the space header's controls, to be looked at: the sub-spaces
-# control in its four states at 380, 280 and 200 pixels, light and dark, with
-# its tooltip and its small menu (`dev/visual/sub-spaces.shots.mjs`). The job
-# fails when the control does not fit its one row; the pictures are kept as the
+# control in its states at 380, 280 and 200 pixels, light and dark, with its
+# tooltip and its small menu, and "Planning sub-spaces…" with its Cancel and
+# after Cancel (`dev/visual/sub-spaces.shots.mjs`). The job fails when the
+# control does not fit its one row, or Cancel is unnamed, has no tooltip or does
+# not end the request; the pictures are kept as the
 # `header-shots` artifact either way.
 #
 # Read-only, no secrets, and not pull_request_target: a fork's pull request runs

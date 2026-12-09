@@ -657,9 +657,9 @@ export class Orchestration {
    * a space with sub-spaces or none. Its conversation — the one that claimed it, else the newest live there — is told in
    * one host line to run the spaces skill, spelled as its program spells skills, and to propose the shape and wait for
    * the person's yes (`SUB_SPACES_WORDS.asked`). With no conversation there, one is started with the kehikko's agent
-   * (`startIn`, the person's own start), that line its brief. It changes nothing itself. What came of it, in words.
+   * (`startIn`, the person's own start), that line its brief. It changes nothing itself. What came of it, in words, and whom it went to (`Plannings`).
    */
-  async ask(project: Project, raw: unknown, kind: unknown, kehikko: unknown): Promise<{ ok: true; said: string } | { ok: false; why: string }> {
+  async ask(project: Project, raw: unknown, kind: unknown, kehikko: unknown): Promise<import('./planning.ts').AskDone> {
     if (kind !== 'plan' && kind !== 'organize') return { ok: false, why: 'kind is plan or organize.' }
     let ids: string[] = []
     if (!(Array.isArray(raw) && raw.length === 0)) {
@@ -673,11 +673,11 @@ export class Orchestration {
     if (to) {
       if (!this.deps.say) return { ok: false, why: SUB_SPACES_WORDS.noTeller }
       const told = this.deps.say(project.id, to, line(to.module))
-      return told.ok ? { ok: true, said: SUB_SPACES_WORDS.askedSaid(this.deps.nameOf(to.module)) } : { ok: false, why: SUB_SPACES_WORDS.notTold(name, told.why) }
+      return told.ok ? { ok: true, said: SUB_SPACES_WORDS.askedSaid(this.deps.nameOf(to.module)), ids, name, to: { module: to.module, session: to.session }, message: told.id } : { ok: false, why: SUB_SPACES_WORDS.notTold(name, told.why) }
     }
     if (!this.deps.startIn) return { ok: false, why: SUB_SPACES_WORDS.noStarter }
     const got = await this.deps.startIn({ project: project.id, kehikko: typeof kehikko === 'string' && kehikko ? kehikko : null, space: ids, title: clip(SUB_SPACES_WORDS.askTitle(kind, name), LIMITS.TITLE), brief: (agent) => line(agent.module) })
-    return got.ok ? { ok: true, said: SUB_SPACES_WORDS.startedSaid(got.agent.name) } : got
+    return got.ok ? { ok: true, said: SUB_SPACES_WORDS.startedSaid(got.agent.name), ids, name, started: got.agent.module } : got
   }
 
   /** Running resumed: what its conversation was told of its chain is let go, so the watcher's next look tells its next up again (`watch.ts`). */
