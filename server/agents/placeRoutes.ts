@@ -328,6 +328,14 @@ function placeWithStep(db: Database, here: Here, open: number | null): Record<st
   return { ...doorPlaceOf(here, lookingAt(db, open)), step, startedIn, ...(prepared ? { prepare: true, draft: prepared.draft } : {}) }
 }
 
+/** `sessions.placeOf`'s place: epic and parts for an older reader, and the whole space path (`[]` for Root) when the record keeps it. */
+export interface SessionPlace {
+  epic: string | null
+  parts: string[]
+  kehikko: string | null
+  space?: string[]
+}
+
 export function placeDesk(deps: PlaceDeps) {
   const { db } = deps
   ensureDoorPlaces(db)
@@ -478,7 +486,7 @@ export function placeDesk(deps: PlaceDeps) {
    * the most recently used first. The record whose conversation is that session wins; none: null.
    * Reads nothing in the project and names no module.
    */
-  async function placeOfSession(root: string, session: string): Promise<{ epic: string | null; parts: string[]; kehikko: string | null } | null> {
+  async function placeOfSession(root: string, session: string): Promise<SessionPlace | null> {
     const at = projectAt(db, root)
     if (!at?.uid || !session) return null
     const project = projectByUid(db, at.uid)
@@ -488,7 +496,8 @@ export function placeDesk(deps: PlaceDeps) {
       const batch = tokens.slice(i, i + 8)
       const said = await Promise.all(batch.map((one) => ask(one.module, one.token, project).catch(() => null)))
       const found = said.find((one) => one?.conversation === session)
-      if (found) return { epic: found.epic, parts: found.parts, kehikko: found.kehikko }
+      /* The space by its path of ids when the record keeps one (protocol 2.89.0), `[]` being Root (2.142.0). */
+      if (found) return { epic: found.epic, parts: found.parts, kehikko: found.kehikko, ...(found.space ? { space: [...found.space] } : {}) }
     }
     return null
   }

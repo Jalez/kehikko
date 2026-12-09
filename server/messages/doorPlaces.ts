@@ -166,6 +166,8 @@ export function wellFormed(place: { epic: unknown; parts: unknown; kehikko: unkn
   if (place.kehikko !== null && (typeof place.kehikko !== 'string' || !KEY.test(place.kehikko))) return false
   const space = (place as { space?: unknown }).space
   if (space === undefined || space === null) return true
+  /* Root, the whole project (protocol 2.142.0): `[]`, with no epic and no parts. */
+  if (Array.isArray(space) && space.length === 0) return place.epic === null && place.parts.length === 0
   return Array.isArray(space) && space.length > 0 && space.length <= 32 && space.every((one) => typeof one === 'string' && SLUG.test(one)) && space[0] === place.epic
 }
 

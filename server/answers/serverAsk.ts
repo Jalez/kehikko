@@ -86,7 +86,7 @@ export interface ServerAskDeps {
    * project at `root`, from the records the door reads (`placeOfSession` in `placeRoutes.ts`). Absent:
    * answered with no place.
    */
-  placeOf?(root: string, session: string): Promise<{ epic: string | null; parts: string[]; kehikko: string | null } | null>
+  placeOf?(root: string, session: string): Promise<{ epic: string | null; parts: string[]; kehikko: string | null; space?: string[] } | null>
   /**
    * `tasks.report` (protocol 2.99.0): what became of a task this module accepted from this host's
    * `agent.tasks` start. Absent: answered `unknown`.
