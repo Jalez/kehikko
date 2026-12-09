@@ -3,9 +3,6 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
 import {
   CONTENT_HOST,
-  CONTENT_MESSAGES,
-  CONTENT_STEP_RECORD,
-  CONTENT_STEP_STATUS,
   CONTENT_STEPS,
   EPIC_SLUG,
   JOURNEYS_MODULE,

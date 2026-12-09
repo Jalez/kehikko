@@ -199,7 +199,7 @@ function ownerOf(tree: HeldNode[], key: Held): HeldNode | null {
 export function spaceTree(root: string | null | undefined, epics?: readonly EpicSummary[]): HeldNode[] {
   if (!root) return []
   /* Made once per version of the project's tree, out of the store (`spaceStore.ts`); each caller gets its own copy to change. */
-  if (!epics) return structuredClone(spaceTreeView(root))
+  if (!epics) return structuredClone(spaceTreeView(root)) as HeldNode[]
   return spaceStore.reading(root, () => walkTree(root, epics))
 }
 
