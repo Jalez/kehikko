@@ -1,3 +1,6 @@
+/* First, before any module of the page can call `fetch`: every write to the host carries the page's nonce. */
+import './host/launchSession.ts'
+
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 

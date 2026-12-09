@@ -17,6 +17,10 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { LAUNCH_PARAM, launchCode } from 'kehikot-module-protocol/serve'
+
+import { carryLaunch, cookieFor } from './launched.mjs'
+
 export const HOST = join(dirname(fileURLToPath(import.meta.url)), '..')
 const KEEP = process.env.KEEP === '1'
 const BUN = process.env.BUN ?? 'bun'
@@ -181,7 +185,7 @@ export function fixtureEpic(project, slug, title) {
   writeFileSync(join(dir, `${slug}.json`), `${JSON.stringify({ slug, title, written: new Date().toISOString().slice(0, 10) }, null, 2)}\n`, { flag: 'wx' })
 }
 
-export const scratch = { api: 0, page: 0, root: '', modules: [], extra: [] }
+export const scratch = { api: 0, page: 0, root: '', modules: [], extra: [], launch: '', cookie: null }
 
 /**
  * The introduction counts as seen (`KEHIKOT_ONBOARDING=off`): it opens over the page a moment after it
@@ -233,6 +237,8 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
     KEHIKOT_INSTALLS_DIR: at('installed'),
     KEHIKOT_OFFICIAL_CACHE: at('official-modules.json'),
     KEHIKOT_LOGS_DIR: at('logs'),
+    /* The host's launch secret, `launch/<port>` (protocol 2.148.0): read below to carry the launch. */
+    KEHIKOT_LAUNCH_DIR: at('launch'),
     KEHIKOT_OFFICIAL_LIST: 'off',
     KEHIKOT_SEED_PROJECT: at('project-a'),
     KEHIKKO_RESTART_FILE: at('restart'),
@@ -290,6 +296,13 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
     throw new Error(`nothing answered at ${url} in 90 s; logs in ${ROOT} (KEEP=1 keeps them)`)
   }
   await answers(`http://127.0.0.1:${api}/host/health`)
+  /* The launch (protocol 2.148.0): this drive's own calls carry it as Kehikot's programs and page do
+     (`launched.mjs`), and a browser opens `scratch.launch` (or is given `scratch.cookie`) for its session. */
+  const secret = readFileSync(at(`launch/${api}`), 'utf8').trim()
+  carryLaunch((port) => (port === api ? secret : null))
+  scratch.launch = `http://127.0.0.1:${api}/?${LAUNCH_PARAM}=${launchCode(secret)}`
+  const [cookieName, cookieValue] = cookieFor(secret).split('=')
+  scratch.cookie = { name: cookieName, value: cookieValue, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }
   for (const { port } of [...modules, ...extra]) await answers(`http://127.0.0.1:${port}/healthz`)
   await answers(`http://127.0.0.1:${page}/`)
 

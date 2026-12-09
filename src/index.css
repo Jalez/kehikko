@@ -1111,3 +1111,14 @@ html[data-tour-corners] [data-tour-example] > .react-resizable-handle-se::after 
     animation: none !important;
   }
 }
+
+/* The page opened without Kehikot's session (`src/host/launchSession.ts`): one sentence, above everything, in the colour for something wrong. */
+.kehikot-unopened {
+  position: relative;
+  z-index: 1000;
+  padding: 0.75rem 1rem;
+  background: var(--destructive);
+  color: var(--destructive-foreground);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}

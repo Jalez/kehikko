@@ -122,7 +122,8 @@ export class Screens implements World {
 
   /** The page opens, as the app opens it. */
   async openPage(): Promise<void> {
-    await this.pilot.order('goto', { url: this.host.pageUrl })
+    /* With the launch code, as the desktop shell opens it: the host gives the page its session and sends it on. */
+    await this.pilot.order('goto', { url: this.host.launchUrl })
     await this.pilot.order('settled')
   }
 

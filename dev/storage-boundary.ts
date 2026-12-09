@@ -144,6 +144,11 @@ export const ALLOW: ReadonlyArray<{ id: string; match: RegExp; reason: string; f
     reason: 'Application Support/Kehikot/keys holds per-install secrets one module presents to another — Review\'s Factory key, readable only by the user (host server/base/machineDirs.ts `keysDir`)',
   },
   {
+    id: 'launch-secret',
+    match: /KEHIKOT_LAUNCH_DIR/,
+    reason: 'Application Support/Kehikot/launch/<port> holds each running host\'s launch secret, minted per start, readable only by the user, read by whoever started that host (host server/base/machineDirs.ts `launchSecretFile`)',
+  },
+  {
     id: 'factory-rules',
     match: /KEHIKOT_FACTORY_DIR|author-rules\.json/,
     reason: 'Application Support/Kehikot/factory holds Factory\'s per-author re-review rules, shared across projects (host server/base/machineDirs.ts `factoryDir`)',

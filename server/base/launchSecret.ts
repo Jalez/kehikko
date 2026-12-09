@@ -1,0 +1,171 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { readFileSync, rmSync } from 'node:fs'
+import { chmod, mkdir, open } from 'node:fs/promises'
+import { dirname } from 'node:path'
+
+import { LAUNCH_PARAM, launchCode, launchHeaders, sameLaunchCode, sessionCookie } from 'kehikot-module-protocol/serve'
+
+/**
+ * This host's launch secret (protocol 2.148.0, `secret.ts` in the protocol's `/serve`): what tells
+ * the person's own Kehikot apart from any other process on this machine that can reach 127.0.0.1.
+ *
+ * ## One per start, in a file only this account reads
+ *
+ * `server.ts` mints it once (`mintLaunchSecret`) and keeps it here, in memory, and in
+ * `launchSecretFile(port)` (`machineDirs.ts`), created 0600 in a 0700 folder before the host listens:
+ * whoever started the host — the desktop shell, a person at a terminal, `claim.ts` — reads that file
+ * once `/host/health` answers. Nothing else of this process holds it: it is NOT put in this
+ * process's own environment, so `git`, `gh` and `bun` runs never inherit it; only the modules this
+ * host starts are handed it (`KEHIKOT_LAUNCH_SECRET`, `launch.ts`).
+ *
+ * ## Who carries what
+ *
+ *  - a program (an agent at `/mcp`, a module's server, a script) sends `Authorization: Bearer <secret>`;
+ *  - the person's page is given an HttpOnly, SameSite=Strict cookie derived from the secret once it was
+ *    opened at `/?kehikot-launch=<code>` (`launchLanding`), plus a nonce for its writes (`PageNonces`);
+ *  - this host, calling a module or its own door, adds the bearer itself (`launchingFetch`) — except
+ *    when it relays somebody else's request (`relayed`), which carries only what that somebody sent.
+ *
+ * Never logged: neither the secret, nor the cookie, nor the launch code is printed through `console`
+ * (which `hostLog.ts` copies into `host.log`). A development host prints the address to open on its
+ * terminal alone (`launchAddress`), the way Jupyter prints its token.
+ */
+
+/** The header the page sends its nonce in, on every write (`PageNonces`). */
+export const NONCE_HEADER = 'x-kehikot-session'
+
+/** The `refused` mark on a page write whose nonce is missing or not this start's: the page asks for a new one. */
+export const NONCE_REFUSED = 'nonce'
+
+/** What a page write without this start's nonce is told. The page renews it and tries again, once. */
+export const NONCE_REFUSAL =
+  'This page’s session with Kehikot has to be renewed (Kehikot restarted, or the page has not asked yet). Nothing was done.'
+
+/** The path the page asks for its nonce at: a POST, with the session cookie, from the page's own origin. */
+export const SESSION_PATH = '/host/session'
+
+/**
+ * Write `secret` to `file`, readable only by this account: the folder 0700, the file created 0600
+ * and set 0600 again (a file left by an earlier start keeps the mode it was made with, and an
+ * umask can only take bits away). Awaited before the host listens, so whoever waits for
+ * `/host/health` then finds this start's secret.
+ */
+export async function keepLaunchSecret(file: string, secret: string): Promise<void> {
+  const dir = dirname(file)
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  await chmod(dir, 0o700)
+  const handle = await open(file, 'w', 0o600)
+  try {
+    await handle.chmod(0o600)
+    await handle.writeFile(secret)
+  } finally {
+    await handle.close()
+  }
+}
+
+/**
+ * Remove this start's secret file as the process exits — only while it still holds this start's
+ * secret, since the next start on the port may already have written its own. A file that is gone,
+ * or cannot be removed, is fine (the next start overwrites it). Synchronous: an `exit` handler cannot wait.
+ */
+export function dropLaunchSecret(file: string, secret: string): void {
+  try {
+    if (readFileSync(file, 'utf8') === secret) rmSync(file, { force: true })
+  } catch {
+    /* Left for the next start to overwrite. */
+  }
+}
+
+/**
+ * The address a person opens to reach this host's page with a session: the page's origin, at `/`,
+ * with the launch code (never the secret itself). In development the page is on Vite's port, but the
+ * code is taken by this host, so the address is this host's own and the landing sends the browser on.
+ */
+export function launchAddress(hostOrigin: string, secret: string): string {
+  return `${hostOrigin}/?${LAUNCH_PARAM}=${encodeURIComponent(launchCode(secret))}`
+}
+
+/**
+ * A GET of any page address carrying `?kehikot-launch=`: the session cookie when the code is this
+ * start's, and in every case a 303 to the same address without it, so the code never stays in the
+ * address bar, the history or a log. `page` is the origin the page is served from (Vite's in
+ * development). Null when the request carries no code.
+ */
+export function launchLanding(url: URL, method: string, secret: string, page: string): Response | null {
+  if (method !== 'GET' && method !== 'HEAD') return null
+  if (!url.searchParams.has(LAUNCH_PARAM)) return null
+  const carried = url.searchParams.get(LAUNCH_PARAM)
+  const rest = new URLSearchParams(url.searchParams)
+  rest.delete(LAUNCH_PARAM)
+  const query = rest.toString()
+  const headers = new Headers({ location: `${page}${url.pathname}${query ? `?${query}` : ''}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' })
+  if (sameLaunchCode(carried, secret)) headers.set('set-cookie', sessionCookie(secret))
+  return new Response(null, { status: 303, headers })
+}
+
+/**
+ * The page's nonces: one minted per page load at `POST /host/session`, held here in memory and in
+ * the page's memory only (no storage), and asked of every write the page makes. What it adds to the
+ * cookie: a cookie goes with every request a browser makes to 127.0.0.1, whoever's page started it;
+ * the nonce goes only with the requests this host's own page's script makes. Bounded: the oldest is
+ * forgotten past `max`, and a page holding a forgotten one renews it.
+ */
+export class PageNonces {
+  readonly #held = new Set<string>()
+  readonly #max: number
+
+  constructor(max = 64) {
+    this.#max = max
+  }
+
+  mint(): string {
+    const nonce = crypto.randomUUID()
+    this.#held.add(nonce)
+    while (this.#held.size > this.#max) this.#held.delete(this.#held.values().next().value as string)
+    return nonce
+  }
+
+  has(nonce: string | null | undefined): boolean {
+    return typeof nonce === 'string' && this.#held.has(nonce)
+  }
+}
+
+const LOOPBACK_NAMES = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
+/** An origin with any loopback name spelled `127.0.0.1`, so a module registered at `localhost` is the same one; null when it does not parse. */
+export function loopbackOrigin(origin: string): string | null {
+  try {
+    const url = new URL(origin)
+    if (LOOPBACK_NAMES.has(url.hostname)) url.hostname = '127.0.0.1'
+    return url.origin
+  } catch {
+    return null
+  }
+}
+
+/** Set while this host relays a request that is not its own (`moduleProxy.ts`): no bearer is added to it. */
+const relaying = new AsyncLocalStorage<true>()
+
+/** Run `work` as a relay: every call it makes carries only what the relayed request carried. */
+export function relayed<T>(work: () => T): T {
+  return relaying.run(true, work)
+}
+
+/**
+ * `fetch` that carries this host's launch secret on every call to an origin `carries` names — a
+ * module's, or this host's own door — unless the call says its own `authorization`, or is made while
+ * relaying (`relayed`). The one choke point, so a host→module call added later carries the secret
+ * without anybody remembering to; the traffic record (`traffic.ts`) never reads a header.
+ */
+export function launchingFetch(inner: typeof fetch, secret: string, carries: (origin: string) => boolean): typeof fetch {
+  const carrying = (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    if (relaying.getStore()) return inner(input, init)
+    const origin = loopbackOrigin(input instanceof Request ? input.url : String(input))
+    if (origin === null || !carries(origin)) return inner(input, init)
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+    if (headers.has('authorization')) return inner(input, init)
+    for (const [name, value] of Object.entries(launchHeaders(secret))) headers.set(name, value)
+    return inner(input, { ...init, headers })
+  }
+  return Object.assign(carrying, inner) as typeof fetch
+}

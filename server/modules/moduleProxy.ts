@@ -2,6 +2,7 @@ import { CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onl
 
 import { downSaid, silenceOf, slowSaid, stillWaitingSaid } from './liveness.ts'
 import { REFUSAL_HEADER } from './quiet.ts'
+import { relayed } from '../base/launchSecret.ts'
 import { because, tag } from '../base/traffic.ts'
 import { ADDRESS_CHECK_PATH, frameOriginOf, isModuleHost, machineBaseFor, routeOf, type ModuleRoute } from '../../src/shared/moduleAddress.ts'
 
@@ -531,7 +532,8 @@ export class ModuleProxy {
     }
     let answer: Response
     try {
-      answer = await this.#fetch(`${real.origin}${route.path}${url.search}`, init)
+      /* Relayed: the module is sent what the caller carried, never this host's launch secret (`launchSecret.ts`). */
+      answer = await relayed(() => this.#fetch(`${real.origin}${route.path}${url.search}`, init))
     } catch (error) {
       this.forget(route.id)
       if ((error as Error)?.name === 'AbortError') return refused(499, 'The request was given up before the module answered.', machine)

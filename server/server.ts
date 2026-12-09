@@ -96,8 +96,11 @@ import { holderLook } from './modules/restartHolder.ts'
 import { keptScope } from '../src/shared/scope.ts'
 import { keyOf } from '../src/shared/spaces.ts'
 import { ManifestCache } from './modules/manifests.ts'
-import { answered, gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv, start, startable as startableAsIs, type Startable } from './modules/launch.ts'
-import { own as ownAddress, refusal } from './guard.ts'
+import { answered, gone, hostEnv, Nursery, originEnv, setHostOrigin, setLaunchSecret, setPageOrigins, setRestartEnv, start, startable as startableAsIs, type Startable } from './modules/launch.ts'
+import { own as ownAddress, refusal, type Launch } from './guard.ts'
+import { LAUNCH_SECRET_ENV, launchHeaders, mintLaunchSecret } from 'kehikot-module-protocol/serve'
+import { dropLaunchSecret, keepLaunchSecret, launchAddress, launchingFetch, launchLanding, loopbackOrigin, PageNonces, SESSION_PATH } from './base/launchSecret.ts'
+import { launchSecretFile } from './base/machineDirs.ts'
 import { takesAnyPort } from './base/anyPort.ts'
 import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type Upgrader } from './modules/moduleProxy.ts'
 import { frameOriginFor, idOfHost, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
@@ -326,6 +329,29 @@ setHostOrigin(`http://127.0.0.1:${PORT}`)
 /* What a request must say about where it came from before any route below is
    chosen: the page's own origins and this host's own addresses. See `guard.ts`. */
 const OWN = ownAddress(process.env, PORT, PAGE_ORIGINS)
+
+/*
+ * The launch secret (protocol 2.148.0, `base/launchSecret.ts`): minted for this start, written 0600
+ * to `launch/<port>` before this host listens, handed to the modules it starts, and asked of every
+ * program and page by the guard (`guard.ts`, rules 6–9). One inherited from whoever started this
+ * process is another host's, and is dropped so nothing this host runs passes it on.
+ */
+delete process.env[LAUNCH_SECRET_ENV]
+const LAUNCH_SECRET = mintLaunchSecret()
+const LAUNCH_FILE = launchSecretFile(PORT)
+await keepLaunchSecret(LAUNCH_FILE, LAUNCH_SECRET)
+setLaunchSecret(LAUNCH_SECRET)
+const pageNonces = new PageNonces()
+const LAUNCH: Launch = { secret: LAUNCH_SECRET, nonces: pageNonces }
+process.on('exit', () => dropLaunchSecret(LAUNCH_FILE, LAUNCH_SECRET))
+/* Where a module answers, set once the registry and the versions are known below; this host's own door from the start. */
+let moduleOrigins: () => Iterable<string> = () => []
+/* Every call this host makes to a module or to its own door carries the secret; a relayed one never does. */
+globalThis.fetch = launchingFetch(globalThis.fetch, LAUNCH_SECRET, (origin) => {
+  if (origin === `http://127.0.0.1:${PORT}`) return true
+  for (const address of moduleOrigins()) if (loopbackOrigin(address) === origin) return true
+  return false
+})
 
 /* `HOST_ID` — what this host calls itself at its own MCP door, and what its
    folder under a project's `.kehikot/` is named for — comes from `kehikot.ts`,
@@ -1736,6 +1762,12 @@ const versionRuns = new VersionRuns({
   log: (line) => console.log(line),
 })
 
+/* The origins the launch secret is carried to (`launchingFetch` above): every registered module's, and every running version's. */
+moduleOrigins = function* () {
+  for (const registration of registered.values()) yield registration.url
+  for (const instance of versionRuns.all()) if (instance.origin) yield instance.origin
+}
+
 /* Release notes from GitHub, for the app's own version and a module's tags —
    only for repositories this host knows: the app's, the official list's, and
    each registered module's own remote. See `releaseNotes.ts`. */
@@ -3037,6 +3069,8 @@ const placeRoutes = placeDesk({
   db,
   inbox,
   hostUrl: () => own.url,
+  /* Every door a session is handed carries this start's launch secret (protocol 2.148.0). */
+  doorHeaders: () => launchHeaders(LAUNCH_SECRET),
   doors: async () =>
     (await sweep()).presences.flatMap((presence) =>
       presence.module?.mcp
@@ -4103,8 +4137,18 @@ async function answerRequest(request: Request): Promise<Response> {
 
     /* Before anything is routed: where this request came from. One check for
        every route, so none can be added without it. See `guard.ts`. */
-    const refused = refusal({ method: request.method, pathname: url.pathname, headers: request.headers }, OWN)
-    if (refused) return json({ ok: false, error: refused.why, why: refused.why }, refused.status)
+    const refused = refusal({ method: request.method, pathname: url.pathname, headers: request.headers }, OWN, LAUNCH)
+    if (refused) {
+      const said = json({ ok: false, error: refused.why, why: refused.why, ...(refused.refused ? { refused: refused.refused } : {}) }, refused.status)
+      if (refused.status === 401) said.headers.set('www-authenticate', 'Bearer realm="kehikot"')
+      return said
+    }
+
+    /* The page opened with the launch code: its session cookie, and on to the page without the code. `launchSecret.ts`. */
+    const landing = launchLanding(url, request.method, LAUNCH_SECRET, BUNDLED ? '' : `http://${url.hostname}:${PORT + 1}`)
+    if (landing) return landing
+    /* The page's nonce for its writes, minted for a page holding the session cookie (the guard asked it). */
+    if (url.pathname === SESSION_PATH && request.method === 'POST') return json({ ok: true, nonce: pageNonces.mint() })
 
     /* The host's logs and self-checks: module addresses, the page's log, diagnostics. `logRoutes.ts`. */
     const logsAnswer = await logRoutes.route(request, url)
@@ -4306,6 +4350,9 @@ console.log(`registrations are read from ${registryDir()}`)
 console.log(`canvases are kept in ${databaseFile()}`)
 console.log(`this host speaks protocol ${PROTOCOL}`)
 console.log(`this host's own MCP door is at http://127.0.0.1:${server.port}/mcp`)
+/* A development host's page is opened by a person, not the desktop shell: the address that gives it its session,
+   on the terminal alone (never `console`, which `hostLog.ts` copies to host.log), the way Jupyter prints its token. */
+if (!BUNDLED) process.stdout.write(`open the canvas at ${launchAddress(`http://127.0.0.1:${server.port}`, LAUNCH_SECRET)}\n`)
 /* Said out loud at start, in the terminal somebody is looking at, for the same
    reason `run.sh` says where the epics come from: a host that migrated three
    kehikot into a project silently would be a host whose one irreversible-
