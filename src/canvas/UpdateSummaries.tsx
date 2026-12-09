@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx'
-import { APP_REPO, fetchNotes, fetchReleases, tagFor } from '@/host/releaseNotes.ts'
+import { APP_REPO, fetchNotes, fetchReleases, fetchSummaryNotes, tagFor } from '@/host/releaseNotes.ts'
 import { appRange } from '@/shared/whatsNew.ts'
 import { capped, moreSaid, noteSummaries, summaryLines, type CompatBadge, type SummaryLine } from '@/host/updateSummaries.ts'
 import { cn } from '@/lib/utils'
@@ -10,15 +10,17 @@ import { cn } from '@/lib/utils'
  * What an update brings, under its row in the Updates menu: the bold
  * summaries of the notes of every release it moves through, newest first, a
  * few lines and then "+N more". Read once the row is drawn — never before the
- * menu opens — through the same request as the notes dialog, whose answers
- * the server keeps; a page-wide memo spares asking again on the next open.
- * Every line is a string child: nothing in the notes becomes markup or a link.
+ * menu opens — from the installed copy's own notes when it has them (the host
+ * asks GitHub only for a release no copy has); a page-wide memo spares asking
+ * again on the next open. Each release's lines are shown as soon as they are
+ * read, not when the slowest of them is. Every line is a string child: nothing
+ * in the notes becomes markup or a link.
  */
 
 const memo = new Map<string, Promise<string[]>>()
 
 /** One release's summary lines, asked once per page. A failure is forgotten, so the next open asks again. */
-export function summariesOf(repo: string, tag: string, load: typeof fetchNotes = fetchNotes): Promise<string[]> {
+export function summariesOf(repo: string, tag: string, load: typeof fetchNotes = fetchSummaryNotes): Promise<string[]> {
   const key = `${repo}@${tag}`
   const kept = memo.get(key)
   if (kept) return kept
@@ -33,19 +35,36 @@ export function forgetSummaries(): void {
   memo.clear()
 }
 
-type Reading = { kind: 'reading' } | { kind: 'read'; lines: SummaryLine[] } | { kind: 'failed' }
+type Reading = { kind: 'reading' } | { kind: 'read'; lines: SummaryLine[]; pending: number } | { kind: 'failed' }
 
-export function useSummaries(repo: string | null, tags: readonly string[], load: typeof fetchNotes = fetchNotes): Reading {
+/** What is in hand, release by release (`undefined` still being read, `null` could not be). */
+function readingOf(read: readonly (string[] | null | undefined)[], tags: readonly string[]): Reading {
+  const done = read.flatMap((lines, i) => (lines ? [{ tag: tags[i]!, lines }] : []))
+  const pending = read.filter((lines) => lines === undefined).length
+  if (done.length) return { kind: 'read', lines: summaryLines(done), pending }
+  return pending ? { kind: 'reading' } : { kind: 'failed' }
+}
+
+export function useSummaries(repo: string | null, tags: readonly string[], load: typeof fetchNotes = fetchSummaryNotes): Reading {
   const key = repo && tags.length ? `${repo}|${tags.join(',')}` : null
   const [reading, setReading] = useState<{ key: string | null; at: Reading }>({ key, at: { kind: 'reading' } })
   useEffect(() => {
     if (!key || !repo) return
     let live = true
     const list = key.split('|')[1]!.split(',')
-    Promise.allSettled(list.map((tag) => summariesOf(repo, tag, load))).then((settled) => {
-      if (!live) return
-      const read = settled.flatMap((one, i) => (one.status === 'fulfilled' ? [{ tag: list[i]!, lines: one.value }] : []))
-      setReading({ key, at: read.length ? { kind: 'read', lines: summaryLines(read) } : { kind: 'failed' } })
+    /* Each release told as it lands, in the order of the releases, never held for the slowest. */
+    const read: (string[] | null | undefined)[] = list.map(() => undefined)
+    list.forEach((tag, i) => {
+      summariesOf(repo, tag, load).then(
+        (lines) => {
+          read[i] = lines
+        },
+        () => {
+          read[i] = null
+        },
+      ).then(() => {
+        if (live) setReading({ key, at: readingOf(read, list) })
+      })
     })
     return () => {
       live = false
@@ -85,8 +104,10 @@ export function UpdateSummaries({
       </ul>
     )
   }
-  if (reading.lines.length === 0) return null
+  if (reading.lines.length === 0 && reading.pending === 0) return null
   const { shown, more } = capped(reading.lines)
+  /* Releases still being read keep their quiet line, so the row hardly moves when they land. */
+  const waiting = more > 0 ? 0 : Math.max(0, Math.min(reading.pending, 3 - shown.length))
   return (
     <ul className="text-foreground space-y-0.5 pt-1" data-testid="updates-summaries">
       {shown.map((line, i) => (
@@ -97,6 +118,11 @@ export function UpdateSummaries({
           <span className="min-w-0 flex-1 truncate" title={line.text}>
             {line.text}
           </span>
+        </li>
+      ))}
+      {Array.from({ length: waiting }, (_, i) => (
+        <li key={`waiting-${i}`} aria-hidden className="flex h-4 items-center" data-testid="updates-summary-reading">
+          <span className="bg-muted h-2 w-3/4 animate-pulse rounded-sm" />
         </li>
       ))}
       {more > 0 ? (

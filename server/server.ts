@@ -209,13 +209,15 @@ import { filedUnder, treeSwitched } from './base/hostTree.ts'
 import { treeWrites } from './projects/spaces.ts'
 import { hearTreeNotices } from './projects/treeMigration.ts'
 import { TREE_INBOX_MODULE, treeOfferDesk } from './inbox/treeOffer.ts'
-import { headOf, hostNeedsRestart, readCheckout, update } from './modules/updates.ts'
+import { headOf, hostNeedsRestart, LOCAL_AT_ONCE, readCheckout, update } from './modules/updates.ts'
+import { mapAtOnce } from './base/atOnce.ts'
 import type { Place } from './modules/updatePlaces.ts'
 import { releaseFollower } from './modules/moduleReleases.ts'
 import { bundleDesk, isBundle } from './modules/moduleBundles.ts'
 import { describeFolder, readMine } from './modules/myModules.ts'
 import { feedbackDesk, githubRepo, spawnRunner } from './git/feedback.ts'
 import { APP_REPO, listedIn, releaseNotesDesk } from './git/releaseNotes.ts'
+import { notesInCopy } from './git/copyNotes.ts'
 import { ForgeLogins } from './trackers/forgeLogins.ts'
 import { mentionsDesk } from './inbox/whatsNewMentions.ts'
 import { APP_ITEM } from '../src/shared/whatsNew.ts'
@@ -874,15 +876,15 @@ function placeOf(id: string, dir: string): Place {
 
 /** Every installed module's copy as it is now: no fetch, and none that could not be read. */
 async function installedCopies(signal?: AbortSignal): Promise<{ place: Place; release: ModuleRelease | undefined; commit: string }[]> {
-  const out: { place: Place; release: ModuleRelease | undefined; commit: string }[] = []
-  for (const registration of registered.values()) {
-    if (!registration.dir || !isInstalled(registration.dir)) continue
-    const place = placeOf(registration.id, registration.dir)
+  const places = [...registered.values()].flatMap((registration) =>
+    registration.dir && isInstalled(registration.dir) ? [placeOf(registration.id, registration.dir)] : [],
+  )
+  /* A few at once, not one after another: What's new reads them all again after every module an update lands. */
+  const read = await mapAtOnce(places, LOCAL_AT_ONCE, async (place) => {
     const reading = await readCheckout(place, false, signal).catch(() => null)
-    if (!reading || 'error' in reading) continue
-    out.push({ place, release: reading.release, commit: reading.commit })
-  }
-  return out
+    return reading && !('error' in reading) ? [{ place, release: reading.release, commit: reading.commit }] : []
+  })
+  return read.flat()
 }
 
 /* Every read of GitHub's API goes through this one door: the person's `gh`
@@ -1754,6 +1756,18 @@ const versionRuns = new VersionRuns({
    only for repositories this host knows: the app's, the official list's, and
    each registered module's own remote. See `releaseNotes.ts`. */
 const remotesByDir = new Map<string, { at: number; repo: string | null }>()
+/** Whether a registered module's folder is `repo` (lower case): its list entry, else its remote. */
+async function inRepo(registration: Registration & { dir: string }, asked: string): Promise<boolean> {
+  /* A copy installed from the person's own list is that entry's repository: a bundle has no remote to read. */
+  if (listedIn(asked, entryOf(registration.id))) return true
+  let kept = remotesByDir.get(registration.dir)
+  if (!kept || Date.now() - kept.at > 60_000) {
+    const remote = await remoteOf(registration.dir, runQuietly)
+    kept = { at: Date.now(), repo: remote ? githubRepo(remote) : null }
+    remotesByDir.set(registration.dir, kept)
+  }
+  return kept.repo?.toLowerCase() === asked
+}
 const releaseNotes = releaseNotesDesk({
   gateway: github,
   /* What a module's release says to agents is theirs (protocol 2.61.0): people read the notes without it. */
@@ -1762,18 +1776,19 @@ const releaseNotes = releaseNotesDesk({
     const asked = repo.toLowerCase()
     if (official.current().some((one) => one.repo.toLowerCase() === asked)) return true
     for (const registration of registered.values()) {
-      if (!registration.dir) continue
-      /* A copy installed from the person's own list is that entry's repository: a bundle has no remote to read. */
-      if (listedIn(asked, entryOf(registration.id))) return true
-      let kept = remotesByDir.get(registration.dir)
-      if (!kept || Date.now() - kept.at > 60_000) {
-        const remote = await remoteOf(registration.dir, runQuietly)
-        kept = { at: Date.now(), repo: remote ? githubRepo(remote) : null }
-        remotesByDir.set(registration.dir, kept)
-      }
-      if (kept.repo?.toLowerCase() === asked) return true
+      if (registration.dir && (await inRepo({ ...registration, dir: registration.dir }, asked))) return true
     }
     return false
+  },
+  /* The lines under an update's row, from an installed copy of the repository that has them (`copyNotes.ts`). */
+  local: async (repo, tag) => {
+    const asked = repo.toLowerCase()
+    for (const registration of registered.values()) {
+      if (!registration.dir || !isInstalled(registration.dir) || !(await inRepo({ ...registration, dir: registration.dir }, asked))) continue
+      const body = await notesInCopy(registration.dir, tag)
+      if (body !== null) return body
+    }
+    return null
   },
 })
 
