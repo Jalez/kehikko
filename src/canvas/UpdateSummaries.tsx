@@ -3,37 +3,24 @@ import { useEffect, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx'
 import { APP_REPO, fetchNotes, fetchReleases, fetchSummaryNotes, tagFor } from '@/host/releaseNotes.ts'
 import { appRange } from '@/shared/whatsNew.ts'
-import { capped, moreSaid, noteSummaries, summaryLines, type CompatBadge, type SummaryLine } from '@/host/updateSummaries.ts'
+import { capped, moreSaid, summaryLines, type CompatBadge, type SummaryLine } from '@/host/updateSummaries.ts'
+import { linesKnown, summariesOf } from '@/host/summaryMemo.ts'
 import { cn } from '@/lib/utils'
+
+export { forgetSummaries, summariesOf } from '@/host/summaryMemo.ts'
 
 /**
  * What an update brings, under its row in the Updates menu: the bold
  * summaries of the notes of every release it moves through, newest first, a
- * few lines and then "+N more". Read once the row is drawn — never before the
- * menu opens — from the installed copy's own notes when it has them (the host
- * asks GitHub only for a release no copy has); a page-wide memo spares asking
- * again on the next open. Each release's lines are shown as soon as they are
- * read, not when the slowest of them is. Every line is a string child: nothing
- * in the notes becomes markup or a link.
+ * few lines and then "+N more". Usually already in hand: the check's answer
+ * carried the update feed's lines (`summaryMemo.ts`), and the row draws them at
+ * once with nothing asked. Otherwise read once the row is drawn — never before
+ * the menu opens — from the installed copy's own notes when it has them (the
+ * host asks GitHub only for a release no copy has); the page-wide memo spares
+ * asking again on the next open. Each release's lines are shown as soon as they
+ * are read, not when the slowest of them is. Every line is a string child:
+ * nothing in the notes becomes markup or a link.
  */
-
-const memo = new Map<string, Promise<string[]>>()
-
-/** One release's summary lines, asked once per page. A failure is forgotten, so the next open asks again. */
-export function summariesOf(repo: string, tag: string, load: typeof fetchNotes = fetchSummaryNotes): Promise<string[]> {
-  const key = `${repo}@${tag}`
-  const kept = memo.get(key)
-  if (kept) return kept
-  const asked = load(repo, tag).then((release) => noteSummaries(release.body))
-  memo.set(key, asked)
-  asked.catch(() => memo.delete(key))
-  return asked
-}
-
-/** For tests: forget what was read. */
-export function forgetSummaries(): void {
-  memo.clear()
-}
 
 type Reading = { kind: 'reading' } | { kind: 'read'; lines: SummaryLine[]; pending: number } | { kind: 'failed' }
 
@@ -48,8 +35,11 @@ function readingOf(read: readonly (string[] | null | undefined)[], tags: readonl
 export function useSummaries(repo: string | null, tags: readonly string[], load: typeof fetchNotes = fetchSummaryNotes): Reading {
   const key = repo && tags.length ? `${repo}|${tags.join(',')}` : null
   const [reading, setReading] = useState<{ key: string | null; at: Reading }>({ key, at: { kind: 'reading' } })
+  /* Every release's lines already in hand (the check carried them): drawn at once, nothing asked. */
+  const known = repo ? tags.map((tag) => linesKnown(repo, tag)) : []
+  const inHand = key !== null && known.every((lines) => lines !== undefined)
   useEffect(() => {
-    if (!key || !repo) return
+    if (!key || !repo || inHand) return
     let live = true
     const list = key.split('|')[1]!.split(',')
     /* Each release told as it lands, in the order of the releases, never held for the slowest. */
@@ -69,7 +59,8 @@ export function useSummaries(repo: string | null, tags: readonly string[], load:
     return () => {
       live = false
     }
-  }, [key, repo, load])
+  }, [key, repo, load, inHand])
+  if (inHand) return readingOf(known, tags)
   return reading.key === key ? reading.at : { kind: 'reading' }
 }
 

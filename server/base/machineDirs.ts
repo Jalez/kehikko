@@ -152,6 +152,15 @@ export function officialListFile(env: Env = process.env): string {
 }
 
 /**
+ * The last signed update feed this host read, with its ETag — see
+ * `server/modules/updateFeed.ts`. Written only when the feed changed.
+ * `KEHIKOT_UPDATE_FEED_CACHE` overrides it (tests, scratch hosts).
+ */
+export function updateFeedFile(env: Env = process.env): string {
+  return env.KEHIKOT_UPDATE_FEED_CACHE || join(machineDir(env), 'update-feed.json')
+}
+
+/**
  * Which protocol package each Kehikot app release shipped, as last read from
  * the app tags of the host's repository — see `server/modules/appProtocols.ts`. One
  * small file beside the official list's cache, so a host started offline can

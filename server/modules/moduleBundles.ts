@@ -9,6 +9,7 @@ import { meetsProtocol } from './official.ts'
 import { notesBetween, pickNewest, protocolPin, worksOf } from './moduleReleases.ts'
 import type { Checkout, Place, Source, Staged, Swapped } from './updatePlaces.ts'
 import type { Tags } from '../git/versions.ts'
+import type { FeedRelease } from './updateFeed.ts'
 import { compareReleases, isRelease, releasesNewestFirst, type ModuleRelease } from '../../src/shared/moduleReleases.ts'
 import type { AppProtocol } from '../../src/shared/worksWith.ts'
 
@@ -72,6 +73,12 @@ export interface BundleDeps {
   repoOf(id: string): string | null
   /** The tags of a remote, cached (`TagLister`). */
   tags?: { tags(url: string, fresh?: boolean): Promise<Tags> }
+  /**
+   * The signed update feed (`updateFeed.ts`): for a repository it lists, its releases and each
+   * one's protocol pin come from it — no `git ls-remote`, no `package.json` per tag. A repository
+   * it does not list, or no feed, is read from the remote as before.
+   */
+  feed?: { releasesOf(repo: string): readonly FeedRelease[] | null }
   /** The protocol package this host has. */
   have?: string
   /** The `protocol` of the module's list entry, when it names one. */
@@ -120,13 +127,64 @@ export function sizeSaid(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} kB`
 }
 
+/**
+ * Where a module's releases and each one's protocol need are read from: the update feed for a
+ * repository it lists, otherwise the remote's tags (`TagLister`) and each tag's `package.json`.
+ * Both kept, so an answer is not asked for twice.
+ */
+function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable<BundleDeps['fetch']>, now: () => number) {
+  const needs = new Map<string, { need: string | null; at: number; ok: boolean }>()
+  const releasesOf = new Map<string, string[]>()
+
+  /** A tag's protocol need: the feed's when it has the release, else its package.json's pin, read once from GitHub's raw files (HTTPS) and kept. */
+  async function needOf(source: Source, tag: string): Promise<string | null> {
+    const fed = deps.feed?.releasesOf(source.repo)?.find((one) => one.tag === tag)
+    if (fed) return fed.protocol
+    const key = `${source.repo}\u0000${tag}`
+    const known = needs.get(key)
+    if (known && (known.ok || now() - known.at < NEED_RETRY_MS)) return known.need
+    try {
+      const response = await getHttps(get, `https://raw.githubusercontent.com/${source.repo}/${tag}/package.json`, SMALL_TIMEOUT_MS)
+      if (!response.ok) {
+        await response.body?.cancel()
+        needs.set(key, { need: null, at: now(), ok: response.status === 404 })
+        return null
+      }
+      const need = protocolPin((await response.text()).slice(0, 256 * 1024))
+      needs.set(key, { need, at: now(), ok: true })
+      return need
+    } catch {
+      needs.set(key, { need: null, at: now(), ok: false })
+      return null
+    }
+  }
+
+  /** The releases on the module's repository, newest first; the last list known when `fetch` is false. */
+  async function releases(source: Source, fetch: boolean, fresh = true): Promise<{ releases: string[]; error: string | null }> {
+    const url = `https://github.com/${source.repo}.git`
+    const fed = fetch ? deps.feed?.releasesOf(source.repo) : null
+    if (fed) {
+      const list = releasesNewestFirst(fed.map((one) => one.tag))
+      releasesOf.set(url, list)
+      return { releases: list, error: null }
+    }
+    if (!fetch || !deps.tags) return { releases: releasesOf.get(url) ?? [], error: null }
+    const got = await deps.tags.tags(url, fresh)
+    if (!got.ok) return { releases: releasesOf.get(url) ?? [], error: got.why }
+    const list = releasesNewestFirst(got.tags)
+    releasesOf.set(url, list)
+    return { releases: list, error: null }
+  }
+
+  return { needOf, releases }
+}
+
 export function bundleDesk(deps: BundleDeps) {
   const get = deps.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init))
   const have = deps.have ?? PACKAGE_VERSION
   const log = deps.log ?? (() => {})
   const now = deps.now ?? Date.now
-  const needs = new Map<string, { need: string | null; at: number; ok: boolean }>()
-  const releasesOf = new Map<string, string[]>()
+  const { needOf, releases } = releaseReader(deps, get, now)
   const carries = new Map<string, { has: boolean; at: number }>()
 
   const incoming = join(deps.root, INCOMING)
@@ -294,27 +352,6 @@ export function bundleDesk(deps: BundleDeps) {
     for (const name of names) if (name.startsWith(`${id}-`)) rmSync(join(incoming, name), { recursive: true, force: true })
   }
 
-  /** A tag's protocol need: its package.json's pin, read once from GitHub's raw files (HTTPS) and kept. */
-  async function needOf(source: Source, tag: string): Promise<string | null> {
-    const key = `${source.repo}\u0000${tag}`
-    const known = needs.get(key)
-    if (known && (known.ok || now() - known.at < NEED_RETRY_MS)) return known.need
-    try {
-      const response = await getHttps(get, `https://raw.githubusercontent.com/${source.repo}/${tag}/package.json`, SMALL_TIMEOUT_MS)
-      if (!response.ok) {
-        await response.body?.cancel()
-        needs.set(key, { need: null, at: now(), ok: response.status === 404 })
-        return null
-      }
-      const need = protocolPin((await response.text()).slice(0, 256 * 1024))
-      needs.set(key, { need, at: now(), ok: true })
-      return need
-    } catch {
-      needs.set(key, { need: null, at: now(), ok: false })
-      return null
-    }
-  }
-
   /**
    * The newest release this host can run, with the newest it cannot, from
    * `releases` (newest first) down to `floor`: each need read only as far as
@@ -333,17 +370,6 @@ export function bundleDesk(deps: BundleDeps) {
     }
     const needOfRead = (tag: string) => read.get(tag) ?? null
     return { ...pickNewest(releases, needOfRead, { have, entry, floor }), needOf: needOfRead, entry }
-  }
-
-  /** The releases on the module's repository, newest first; the last list known when `fetch` is false. */
-  async function releases(source: Source, fetch: boolean, fresh = true): Promise<{ releases: string[]; error: string | null }> {
-    const url = `https://github.com/${source.repo}.git`
-    if (!fetch || !deps.tags) return { releases: releasesOf.get(url) ?? [], error: null }
-    const got = await deps.tags.tags(url, fresh)
-    if (!got.ok) return { releases: releasesOf.get(url) ?? [], error: got.why }
-    const list = releasesNewestFirst(got.tags)
-    releasesOf.set(url, list)
-    return { releases: list, error: null }
   }
 
   /**
