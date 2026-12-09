@@ -37,8 +37,11 @@ const callBody = z.object({
   kehikko: z.string().regex(KEHIKKO_KEY).nullable().catch(null).default(null),
   params: z.unknown(),
 })
+/** Where the person stands: where a start that names no space works (protocol 2.138.0). */
+const fromBody = conversationPlaceSchema.pick({ epic: true, parts: true, space: true }).catch({ epic: null, parts: [] }).default({ epic: null, parts: [] })
+const offerBody = callBody.extend({ from: fromBody })
 const startBody = callBody.extend({
-  from: conversationPlaceSchema.pick({ epic: true, parts: true, space: true }).catch({ epic: null, parts: [] }).default({ epic: null, parts: [] }),
+  from: fromBody,
   agent: z.string().regex(MODULE_ID).nullable().catch(null).default(null),
   again: z.boolean().catch(false).default(false),
 })
@@ -57,7 +60,7 @@ export function serviceCallDesk({ calls, hasProject }: { calls: ServiceCalls; ha
   const malformed = () => json({ ok: false, error: 'That is not a call this host takes.' }, 400)
   return routes(SERVICE_CALL_ROUTES, {
     offer: async (request) => {
-      const got = callBody.safeParse(await bodyOf(request))
+      const got = offerBody.safeParse(await bodyOf(request))
       if (!got.success || !hasProject(got.data.project)) return malformed()
       return json({ ok: true, ...(await calls.offer({ ...got.data, params: got.data.params ?? null })) })
     },

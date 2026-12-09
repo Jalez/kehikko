@@ -246,7 +246,8 @@ describe('a module’s label cannot widen anything', () => {
 
   test('the slice this is asserted against is really the button', () => {
     expect(inTheButton(source).length).toBeGreaterThan(0)
-    expect(inTheButton(source)).toContain('aria-label')
+    /* Its name: `aria-label`, or `label` on an `IconButton`, which is the same attribute. */
+    expect(inTheButton(source)).toMatch(/\blabel=/)
   })
 
   test('the header control renders no module string at all', () => {

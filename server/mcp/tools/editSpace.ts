@@ -16,6 +16,10 @@ import { projectIn } from '../where.ts'
 import { missingSaid, roster, spacesText } from '../words.ts'
 import { deletePreviewSaid } from '../../../src/shared/spaceLifecycle.ts'
 
+/** Said in edit_space's description: create a sub-space for substantial work no sub-space fits, and start it there (the protocol's `delegateLine`). */
+export const DELEGATE_CREATE =
+  'Delegate: when substantial work fits none of your space’s sub-spaces, create one for it here (a short name for what it is for, under your space) and start the work there with start_in_space, rather than doing it yourself.'
+
 export const editSpace = kehikkoTool({
   name: 'edit_space',
   schema: {
@@ -41,7 +45,8 @@ export const editSpace = kehikkoTool({
       + 'somebody is looking at. The live conversations of the spaces an edit changes (moved, renamed, their sub-spaces '
       + 'changed) are told in one line each when you call reorganization_complete, or when your turn ends. Pass project '
       + 'to edit the spaces of any project this host knows, with no page open; never write .kehikot/host/spaces.json or '
-      + '.kehikot/host/epics/*.json by hand.',
+      + '.kehikot/host/epics/*.json by hand. '
+      + DELEGATE_CREATE,
     inputSchema: {
       type: 'object',
       properties: {
@@ -117,7 +122,7 @@ function reorganizationCompleteAt(canvas: Canvas, args: Record<string, unknown>,
   if (summary === null && args.summary !== undefined && args.summary !== null) return { text: 'summary, when given, is one line of text.', failed: true }
   const organizer = organizerOf(door)
   if (!door.reorganizations || !organizer) {
-    return { text: 'Nothing was held to tell: this conversation is not one Kehikot keeps a session of, so the spaces its edits changed were told at once.', failed: false }
+    return { text: 'Nothing was held to tell: this call did not say which conversation it is (no place token on the door’s URL, or passed as placeToken), so the spaces its edits changed were told at once, folded into one note per conversation a minute. Pass placeToken with edit_space to have them held for you, and never told to you, until reorganization_complete.', failed: false }
   }
   const { told } = door.reorganizations.complete(project.id, organizer, summary ?? null)
   if (!told.length) return { text: `Done. Nobody was told: no live conversation is in a space your edits in ${project.name} changed (or nothing was held).`, failed: false }

@@ -1,6 +1,7 @@
 import { expect } from 'bun:test'
 
 import { and, feature, given, then, when } from './dsl.ts'
+import { Agent } from './harness/screens.ts'
 import { AT_EVERY_DEPTH, STARTING_TREE, kehikot, type Kehikot } from './harness/world.ts'
 
 /*
@@ -20,11 +21,15 @@ feature(
     outline('Start sub-spaces becomes Stop, and Stop becomes Start sub-spaces', AT_EVERY_DEPTH, ({ path }) => [
       given<Kehikot>(`the project’s spaces are ${STARTING_TREE}`, (w) => w.startingTree()),
       and<Kehikot>('<space> has a sub-space Next', (w) => w.agent.must('edit_space', { project: w.host.project, create: { parent: [...path], name: 'Next' } })),
-      and<Kehikot>('a conversation of Alpha is live in <space>', async (w) => {
+      and<Kehikot>('a conversation of Alpha placed in <space> is live there and acts as its parent', async (w) => {
         await w.host.addModule('kehikot.alpha', 'Alpha')
+        const token = `alpha-token-${'x'.repeat(24)}`
+        await w.host.placeConversation('kehikot.alpha', token, 'alpha-1', path)
         await w.person.inbox().moduleSays('kehikot.alpha', 'Alpha', [
           { id: 'conversation', state: 'working', label: 'Working', session: 'alpha-1', ...(path.length ? { place: { epic: path[0]!, ...(path.length > 1 ? { parts: [path[1]!] } : {}), space: [...path] } } : {}) },
         ])
+        /* Its first parent tool claims the space for it (the one rule of a space's parent conversation). */
+        await new Agent(w.host, token).must('read_orchestration')
       }),
       and<Kehikot>('I switched off <space>’s running of its sub-spaces', (w) => w.person.subSpaces(path).switchOff()),
       then<Kehikot>('the header of <space> offers Start sub-spaces', async (w) => {

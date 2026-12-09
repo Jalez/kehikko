@@ -84,9 +84,9 @@ describe('the reason', () => {
   })
 
   test('a tracker read says whose project and how much', () => {
-    expect(trackerReason('/work/portal', { project: true })).toBe('tracker read: portal (whole project)')
+    expect(trackerReason('/work/portal', { space: [] })).toBe('tracker read: portal (whole project)')
     expect(trackerReason('/work/portal', { refs: ['gh#1'] })).toBe('tracker read: portal (1 ref)')
-    expect(trackerReason('/work/portal', { epic: 'launch' })).toBe('tracker read: portal (epic launch)')
+    expect(trackerReason('/work/portal', { space: ['launch', 'beta'] })).toBe('tracker read: portal (space launch/beta)')
   })
 })
 

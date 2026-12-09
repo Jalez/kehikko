@@ -74,6 +74,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   arrange_modules: { kind: 'pinned', acts: true },
   press_item: { kind: 'pinned', acts: true },
   reload_container: { kind: 'pinned', acts: true },
+  /* Its ask goes to its own project's Inbox; the person's rule for the module holds for every conversation. */
+  restart_module: { kind: 'pinned', acts: true },
   jump: { kind: 'pinned', acts: true },
   offer_jump: { kind: 'pinned', acts: true },
   read_unadopted: { kind: 'pinned', acts: false },
@@ -93,9 +95,6 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   post_notice: { kind: 'pinned', acts: true },
   end_notice: { kind: 'pinned', acts: true },
   read_notices: { kind: 'pinned', acts: false },
-  read_map: { kind: 'pinned', acts: false },
-  /* Removing a link that is not an agent's is refused by the tool itself, for everyone. */
-  link_spaces: { kind: 'pinned', acts: true },
   /* The Inbox: only its own items closed, or a clearing proposed for the person to press; nobody's else dismissed. */
   close_my_items: { kind: 'allowed', acts: true },
   propose_clearing: { kind: 'allowed', acts: true },

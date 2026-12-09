@@ -23,10 +23,9 @@ import {
 } from 'kehikot-module-protocol'
 
 import { isLive, type Entry } from '../../../src/shared/inbox.ts'
-import { nodeKey } from '../../../src/shared/map.ts'
 export { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../../../src/shared/orchestrator.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
-import { spacesOfPlace } from '../../../src/shared/spaces.ts'
+import { keyOf as nodeKey, spacesOfPlace } from '../../../src/shared/spaces.ts'
 import type { Project } from '../../projects/projects.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
 import { isParentSpace, type Orchestration } from './orchestration.ts'
@@ -61,7 +60,9 @@ import type { ParentRow, ParentStore, WatchRow } from './store.ts'
  * ## The wake, and no wake
  *
  * `say` sends the digest — structured facts only (`parentDigest`), never a message's, report's or brief's text — to
- * the parent's conversation (the one last seen acting for it while live, else the newest live one placed there), under
+ * the parent's conversation by THE rule (`parentConversationOf` in `orchestration.ts`: the one the person or a parent
+ * placed there, last seen claiming it, while live; never one that named its own place or that Kehikot placed by
+ * itself, and never merely the newest one there), under
  * `⟦Sub-spaces · wake #N⟧`, then its module is knocked on. At most one a minute, at most `WAKES_AN_HOUR` an hour. With
  * no live conversation there is no wake and nothing is started: the events are kept as told, and its sub-spaces work
  * with the person directly. When a conversation comes to it, what its sub-spaces still wait for is told to it again.
@@ -102,7 +103,7 @@ export interface WatchedLink {
   stacked: boolean
 }
 
-/** The Map's state of the spaces a look needs: each space's state by its key, and what blocks each. */
+/** The state of the spaces a look needs (`spaceStates.ts`): each space's state by its key, and what blocks each. */
 export interface SpacesLook {
   state: ReadonlyMap<string, SpaceState>
   /** The keys of the spaces that block a space, by its key (links and the plans' order). */
@@ -141,7 +142,7 @@ export interface WatchDeps {
   nameOf(module: string): string
   /** What each run is doing now, by its row's id (`steps.status`'s cache, its module's facts). One that cannot be said is left out. */
   runs(project: Project, rows: readonly StartRow[]): Promise<ReadonlyMap<number, RunLook>>
-  /** The Map's state of these top-level spaces' spaces. */
+  /** The state of these top-level spaces' spaces. */
   spaces(project: Project, tops: readonly string[]): Promise<SpacesLook>
   /** A step as a watch on it needs it; null when the plan has no such step. */
   step(project: Project, step: OrchestrationStep): Promise<StepLook | null>
@@ -517,6 +518,10 @@ export class OrchestratorWatcher {
     /* The first look at a parent tells nothing of what finished or was reported before; what waits is told. */
     const first = !store.told(row.id, 'children:seeded')
     const quiet: string[] = []
+    /* A turn's end or a wait is told once for as long as it lasts: keyed by the entry and its state, never by the
+       time its module says it began (a module that says a new `since` on each report would make each look a new
+       fact). The key is let go once the entry is seen in another state or is gone, so the next end or wait is told. */
+    const standing = new Set<string>()
     for (const entry of this.deps.entries(project.id)) {
       if (!isLive(entry) || !entry.session || (entry.state !== 'done' && entry.state !== 'attention')) continue
       const session = entry.session.slice(0, LIMITS.SHOW_ID)
@@ -526,11 +531,18 @@ export class OrchestratorWatcher {
       const space = namedPath(tree, child)
       const from = this.deps.nameOf(entry.module)
       if (entry.state === 'done') {
-        const key = `child-finished:${entry.module}:${entry.id}:${entry.entered}`
+        const key = `child-finished:${entry.module}:${entry.id}`
+        standing.add(key)
         if (first) quiet.push(key)
         else add({ kind: 'child-finished', key, space: child, session }, { space, from, session })
-      } else add({ kind: 'child-waits', key: `child-waits:${entry.module}:${entry.id}:${entry.entered}`, space: child, session }, { space })
+      } else {
+        const key = `child-waits:${entry.module}:${entry.id}`
+        standing.add(key)
+        add({ kind: 'child-waits', key, space: child, session }, { space })
+      }
     }
+    const over = [...store.toldKeys(row.id, 'child-finished:'), ...store.toldKeys(row.id, 'child-waits:')].filter((key) => !standing.has(key))
+    if (over.length) store.untell(row.id, over)
     for (const child of children) {
       for (const report of this.deps.reports(project.id, child, now - DAY, true)) {
         const key = `child-report:${report.id}`
@@ -553,7 +565,7 @@ export class OrchestratorWatcher {
     for (const line of acts) {
       if (line.act !== 'link' || line.takenBack !== null || typeof line.undo?.key !== 'string') continue
       if (links.some((one) => linkKey(one) === line.undo!.key)) continue
-      /* The person removed a link it made, on the Map: kept as taken back, and told once. */
+      /* The person removed a link it made: kept as taken back, and told once. */
       store.takenBack(line.id)
       store.addEvent(row.id, 'taken-back', { act: String(line.id), kind: 'link' })
     }
@@ -608,7 +620,7 @@ export class OrchestratorWatcher {
     if (look.change === 'closed') add({ ...base, kind: 'change-closed', key: `change-closed:${row.id}` }, fact)
   }
 
-  /** The events of its open watches: what each names, as the Map, the step's status or the reports say it now. */
+  /** The events of its open watches: what each names, as the spaces' states, the step's status or the reports say it now. */
   async #watchEvents(
     project: Project,
     _row: ParentRow,

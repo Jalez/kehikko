@@ -47,7 +47,8 @@ export interface Asking {
 
 export interface ServiceCallDoorDeps {
   here(module: string): AskedFrom
-  offer(call: CallFrom): Promise<{ offer: StartOffer } | { result: ServicesCallResult }>
+  /** `from`: where the person stands, which is where a start that names no space works (protocol 2.138.0). */
+  offer(call: CallFrom, from: StandingAt): Promise<{ offer: StartOffer } | { result: ServicesCallResult }>
   /** Open the dialog, or close it (null). */
   show(asking: Asking | null): void
   /** Whether this page saw a press into the module's frame just now. */
@@ -93,7 +94,7 @@ export class ServiceCallDoor {
     /* Taken before anything is awaited: a second call in the same moment finds it taken. */
     this.#waiting = true
     const call: CallFrom = { module, project: here.project, kehikko: here.kehikko, params }
-    const got = await this.deps.offer(call).catch(() => ({ result: callUnavailable('Kehikot could not be asked. Nothing was started.') }))
+    const got = await this.deps.offer(call, here.from).catch(() => ({ result: callUnavailable('Kehikot could not be asked. Nothing was started.') }))
     if ('result' in got) {
       this.#waiting = false
       return got.result

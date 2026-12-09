@@ -172,25 +172,25 @@ describe('a muted module’s own messages', () => {
   test('its page’s post is declined the same way; unmuted, it is kept', async () => {
     await mute(true)
     changed = []
-    expect(desk.pageAnswer(RUNNER, 'messages.post', { body: 'Hello', to: { module: SESSIONS } }, project.id)).toEqual({ ok: true, data: { outcome: 'declined', id: null, why: MUTED_SAYS } })
+    expect(await desk.pageAnswer(RUNNER, 'messages.post', { body: 'Hello', to: { module: SESSIONS } }, project.id)).toEqual({ ok: true, data: { outcome: 'declined', id: null, why: MUTED_SAYS } })
     expect(store.count(project.id)).toBe(0)
     expect(changed).toEqual([])
     await mute(false)
-    expect(desk.pageAnswer(RUNNER, 'messages.post', { body: 'Hello', to: { module: SESSIONS } }, project.id)).toMatchObject({ data: { outcome: 'sent' } })
+    expect(await desk.pageAnswer(RUNNER, 'messages.post', { body: 'Hello', to: { module: SESSIONS } }, project.id)).toMatchObject({ data: { outcome: 'sent' } })
     expect(store.count(project.id)).toBe(1)
   })
 
   test('muted in one project, it still sends in another', async () => {
     await mute(true)
-    expect(desk.pageAnswer(RUNNER, 'messages.post', { body: 'Here', to: { module: SESSIONS } }, other.id)).toMatchObject({ data: { outcome: 'sent' } })
-    expect(desk.pageAnswer(RUNNER, 'messages.post', { body: 'There', to: { module: SESSIONS } }, project.id)).toMatchObject({ data: { outcome: 'declined', why: MUTED_SAYS } })
+    expect(await desk.pageAnswer(RUNNER, 'messages.post', { body: 'Here', to: { module: SESSIONS } }, other.id)).toMatchObject({ data: { outcome: 'sent' } })
+    expect(await desk.pageAnswer(RUNNER, 'messages.post', { body: 'There', to: { module: SESSIONS } }, project.id)).toMatchObject({ data: { outcome: 'declined', why: MUTED_SAYS } })
     expect(store.count(other.id)).toBe(1)
     expect(store.count(project.id)).toBe(0)
   })
 
   test('another module, not muted, is not touched', async () => {
     await mute(true)
-    expect(desk.pageAnswer(SESSIONS, 'messages.post', { body: 'Mine', to: { module: RUNNER } }, project.id)).toMatchObject({ data: { outcome: 'sent' } })
+    expect(await desk.pageAnswer(SESSIONS, 'messages.post', { body: 'Mine', to: { module: RUNNER } }, project.id)).toMatchObject({ data: { outcome: 'sent' } })
   })
 })
 

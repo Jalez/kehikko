@@ -9,14 +9,13 @@ import { deletePreviewSaid, SPACES_INBOX_MODULE } from '../src/shared/spaceLifec
 import { setSpaceChanges } from './projects/spaceChanges.ts'
 import { repositoryOf, SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
 import { askKeeper, checkoutCareDesk, FinishedSpaces, QUIET_MODULE, readCare } from './projects/checkoutCare.ts'
-import { StepSpaces } from './projects/stepSpaces.ts'
+import { SpacePlanKeys } from './projects/spacePlanKeys.ts'
 import { Reorganizations } from './agents/orchestrator/reorganize.ts'
 import { followPaths } from './projects/followPaths.ts'
 import { LinkMarks } from './projects/linkMarks.ts'
-import { mapDesk, type MapRouteDeps } from './projects/mapRoutes.ts'
 import { SpaceMap } from './answers/spaceMap.ts'
 import { spaceMapDesk } from './answers/spaceMapRoutes.ts'
-import { agentViews } from './agents/agentViews.ts'
+import { agentViews, agentViewsDesk } from './agents/agentViews.ts'
 import { followSpaceLinks } from './projects/spaceLinks.ts'
 import { StepFolders } from './agents/stepFolders.ts'
 import { changedIn } from './git/ownCheckout.ts'
@@ -34,7 +33,8 @@ import { isReadOnlyRoot } from './base/projectRoot.ts'
 import { projectsMine } from './projects/projectsMine.ts'
 import { deliveryKnocker } from './messages/doorMessages.ts'
 import { providersOf } from './modules/services.ts'
-import { epicPlacesByRef, epicRefs, epicsByRef, Trackers } from './trackers/reading.ts'
+import { epicPlacesByRef, epicsByRef, Trackers } from './trackers/reading.ts'
+import { epicOwnRefs, refsOf } from './trackers/spaceRefs.ts'
 import { json } from './base/routes.ts'
 import { logDesk } from './page/logRoutes.ts'
 import { trackerDesk } from './trackers/trackerRoutes.ts'
@@ -119,15 +119,16 @@ import { Orchestration } from './agents/orchestrator/orchestration.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
 import { ParentStore } from './agents/orchestrator/store.ts'
 import { orchestratorWatching } from './agents/orchestrator/wiring.ts'
-import { ghostKey, nodeKey } from '../src/shared/map.ts'
+import { ghostKey } from './projects/spaceStates.ts'
+import { keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../src/shared/orchestrator.ts'
-import { mapAndFlowsOn } from './projects/mapSetting.ts'
 import { spaceTree } from './projects/spaces.ts'
+import { spaceStepsOf } from './projects/spaceSteps.ts'
 import { atWork } from './agents/atWork.ts'
-import { StepNews, StepStatus, askFacts } from './agents/stepStatus.ts'
-import { StepRecords, placeStepOf, startOfToken, stepPageDesk } from './agents/stepRecord.ts'
+import { StepNews, StepStatus, askFacts, hasStepRuns } from './agents/stepStatus.ts'
+import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
-import { CONTENT_SPACES, CONTENT_STEP_RECORD, type ParentMark } from 'kehikot-module-protocol'
+import { CONTENT_SPACES, CONTENT_STEP_RECORD, nodeAt, type ParentMark } from 'kehikot-module-protocol'
 import { ServiceCalls, taskAgentOn, type TaskAgentDeps } from './agents/serviceCalls.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { readStartsRule } from './settings/startsRule.ts'
@@ -138,6 +139,8 @@ import { BY as HOST_BY, noteOf, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer
 import { isOwnCheckout, runCleanUp, uninstallDesk, uninstalledModules } from './modules/uninstall.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
 import { changesOfCopy, hostChanges } from './agents/agentChanges.ts'
+import { lookForNews } from './agents/agentNews.ts'
+import { UPDATED_FROM } from './messages/updateNews.ts'
 import { moduleDir, withoutForAgents } from 'kehikot-module-protocol'
 import { free, modulePort } from 'kehikot-module-protocol/serve'
 import { AgentMessages } from './messages/agentMessages.ts'
@@ -147,7 +150,9 @@ import { Notices } from './notices/notices.ts'
 import { branchesThere } from './git/branches.ts'
 import { NOTICES_BY, NOTICES_FROM, NOTICES_MODULE, proposalItem } from '../src/shared/noticeBoard.ts'
 import { PersonGrants } from './settings/personGrants.ts'
-import { AgentReloads, agentReloadDesk } from './modules/agentReloads.ts'
+import { AgentReloads, agentReloadDesk, agentRestartDesk } from './modules/agentReloads.ts'
+import { AgentRestarts, type Built, type RestartOutcome } from './modules/agentRestarts.ts'
+import { RESTARTS_MODULE } from '../src/shared/agentRestart.ts'
 import { PLACE_PARAM, doorToken, tokensOf } from './messages/doorPlaces.ts'
 import { restartModuleDesk } from './modules/restartModule.ts'
 import { stopModuleDesk } from './modules/stopModule.ts'
@@ -382,8 +387,8 @@ const agentMessages = new AgentMessages(db, undefined, (project, reader) => take
 const spaceCheckoutRows = new SpaceCheckoutRows(db)
 /* The kehikko each space uses follows the space too. `spaceKehikot.ts`. */
 const spaceKehikot = new SpaceKehikot(db)
-/* The space made for each step a start was for follows the space too. `stepSpaces.ts`. */
-const stepSpaces = new StepSpaces(db)
+/* The space made for each step a start was for follows the space too. `spacePlanKeys.ts`. */
+const stepSpaces = new SpacePlanKeys(db)
 /* Which agent conversation made each link between spaces (protocol 2.121.0). `linkMarks.ts`. */
 const linkMarks = new LinkMarks(db)
 /* The spaces the person finished, folded away until reopened, follow the space too. `checkoutCare.ts`. */
@@ -571,16 +576,29 @@ const stepRecords = new StepRecords({
     return here?.via === 'token' ? startOfToken(db, token, { module: here.module, conversation: here.conversation }) : null
   },
   moved: (root, epic) => recordNews.moved(root, epic),
+  /* Protocol 2.138.0: the record is one per space; a step a start made a space of is that space's (its plan key). */
+  spaceOf: (root, step) => {
+    const uid = listProjects(db).find((one) => one.path === root)?.uid
+    const space = uid ? stepSpaces.get(uid, step) : null
+    return space && nodeAt(spaceTree(root), space) ? space : null
+  },
+  stepOf: (root, space) => {
+    const uid = listProjects(db).find((one) => one.path === root)?.uid
+    return uid ? stepSpaces.stepOf(uid, space) : null
+  },
+  spaceThere: (root, space) => space.length === 0 || nodeAt(spaceTree(root), [...space]) !== null,
+  callerSpaceOf: async (token) => {
+    const here = (await placeRoutes.resolve(token, null).catch(() => ({ here: null }))).here
+    if (here?.via !== 'token') return null
+    const space = startedInOf(db, here)
+    return space ? { space, session: here.conversation ?? null, project: here.project.id } : null
+  },
 })
 const stepStatus = new StepStatus({
   db,
   projectOf: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
-  stepsOf: (root, epic) => {
-    const dir = epicsIn(root)
-    const said = dir ? readStepsAnswer(dir, epic) : null
-    if (said === null) return null
-    return Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
-  },
+  /* Protocol 2.138.0: the loose steps of a space's plans, at any depth. */
+  stepsOf: (root, space) => spaceStepsOf(root, space),
   refStates: (root, refs) => trackers.statesAmong(root, refs),
   facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
   /* A start whose row has no token yet: looked for and bound as the relay of a call does. `serviceCalls` is made below; asked only later. */
@@ -709,7 +727,7 @@ const previewDeps: PreviewDeps = {
       })
       .map((id) => spokenName(id))
       .sort((a, b) => a.localeCompare(b)),
-  epicRefs: (root, slug) => epicRefs(root, slug) ?? [],
+  refsOf: (root, ids, tree) => refsOf(root, ids, tree),
 }
 
 /**
@@ -735,6 +753,8 @@ const callers = new Map<string, string>()
 const registered = new Map<string, import('./modules/registrations.ts').Registration>()
 /** Look again at the retired modules still installed (`retired.ts`); set once the offer exists. */
 let offerRetired: () => void = () => {}
+/** Say what an update changed for agents, after a sweep (`agentNews.ts`); set once the messages can be sent. */
+let tellUpdates: (presences: readonly { id: string; name?: string | null; module?: { name?: string } | null }[]) => void = () => {}
 
 /** Where the desktop shell watches for a restart request, when it started this host. */
 const RESTART_FILE = process.env.KEHIKKO_RESTART_FILE?.trim() || null
@@ -1234,6 +1254,8 @@ async function survey(kept = false): Promise<{
   for (const presence of presences) lastPresences.set(presence.id, presence)
   /* The retired modules still installed: one Inbox item, put up or taken down. `retired.ts`. */
   offerRetired()
+  /* What an update of Kehikot or of a module changed for agents, said once. `agentNews.ts`. */
+  tellUpdates(presences)
   /* Whether anything the agent sync cares about moved. It runs only when so. `agentSync.ts`. */
   agentSync.saw(seenOf(presences))
   /* What each module's manifest asks for, kept from the last sweep that READ
@@ -2572,14 +2594,17 @@ const inboxRoutes = inboxDesk({
   inbox,
   pathOf: (project) => projectById(db, project)?.path,
   /* What an entry's module and place are checked against: what is installed (as of the last
-     sweep; nothing before one), the project's kehikot and its epics. */
+     sweep; nothing before one), the project's kehikot, its epics and its tree of spaces. */
   present: (project) => {
     const kehikot = listCanvases(db).filter((one) => one.project === project)
+    const root = projectById(db, project)?.path
     return {
       modules: lastRegistry,
       kehikot: new Set(kehikot.map((one) => one.key)),
-      epics: epicSlugs(projectById(db, project)?.path),
+      epics: epicSlugs(root),
       placed: new Set(kehikot.flatMap((one) => one.placements.map((p) => p.i))),
+      /* The spaces at every depth: a place naming one the project does not have is unknown (#561). */
+      tree: spaceTree(root),
     }
   },
   /* What a module's items may name as an event: its manifest's, as last seen. */
@@ -2591,9 +2616,10 @@ const inboxRoutes = inboxDesk({
   messagesChanged: (project) => wakes.messagesChanged(project),
   changed: (project, rev) => {
     wakes.inboxChanged(project, rev)
-    /* A module's report (an agent's activity among them) moved the Inbox: whose turn a step is may have too (protocol 2.119.0). */
+    /* A module's report (an agent's activity among them) moved the Inbox: whose turn a step is may have too
+       (protocol 2.119.0) — only where a conversation was started for a step, whose facts the turn is read from. */
     const root = projectById(db, project)?.path
-    if (root) stepNews.moved(root, null)
+    if (root && hasStepRuns(db, project)) stepNews.moved(root, null)
   },
   /* A tracker notice's ref and page: what pressing it picks on a kehikko, or opens. */
   linkOf: (project, module, id) => (module === TRACKER_NOTICES_MODULE ? trackerNotices.link(project, id) : null),
@@ -2610,7 +2636,10 @@ const inboxRoutes = inboxDesk({
           : /* A space an agent finished: Reopen or Keep it finished. `checkoutCare.ts`. */
             isHostQuestion(entry, 'answer') && entry.module === SPACES_INBOX_MODULE
             ? checkoutCare.answerFinished(project, entry.id, text)
-            : null,
+            : /* An agent's ask to restart a module, or one agents' restarts did not bring back. `agentRestarts.ts`. */
+              isHostQuestion(entry, 'answer') && entry.module === RESTARTS_MODULE
+              ? agentRestarts.answer(project, entry, text)
+              : null,
 })
 
 /*
@@ -2697,7 +2726,7 @@ const adoption = new Adoption({
         epic: one.slug,
         title: one.title ?? one.slug,
         parts: (readParts(root, one.slug) ?? []).map((part) => ({ id: part.id, name: part.heading || part.id })),
-        refs: epicRefs(root, one.slug) ?? [],
+        refs: epicOwnRefs(root, one.slug),
         ...(repo ? { repo } : {}),
       }
     })
@@ -2784,7 +2813,6 @@ const orchestration: Orchestration = new Orchestration({
   starts: agentStarts,
   calls: serviceCalls,
   projectById: (id) => projectById(db, id),
-  mapOn: (root) => mapAndFlowsOn(root),
   rule: () => readStartsRule(db),
   tree: (root) => spaceTree(root),
   entries: (project) => inbox.open(project),
@@ -2889,12 +2917,30 @@ offerRetired()
  * A conversation's place (protocol 2.4.0): the token a session carries on every
  * Kehikot door's URL, and the asks in the Inbox. See `placeRoutes.ts`.
  */
-/** A copy's version and lines for agents, as a module's fields in the place answer; nothing for a copy with no version. */
-const copyChanges = (dir: string | null | undefined) => {
-  const read = changesOfCopy(dir)
-  return read.version ? { version: read.version, changes: read.changes } : {}
-}
+/*
+ * What an update changed for agents (#578): Kehikot's own from FOR_AGENTS.md, a module's from the copy it
+ * runs, said once as the host's message to every session of the projects it concerns. `agentNews.ts`.
+ */
 const HOST_CHANGES = hostChanges()
+tellUpdates = (presences) => {
+  try {
+    lookForNews({
+      db,
+      host: () => HOST_CHANGES,
+      modules: () =>
+        presences.map((presence) => ({ id: presence.id, name: presence.module?.name ?? presence.name ?? knownName(presence.id) ?? presence.id, ...changesOfCopy(registered.get(presence.id)?.dir) })),
+      projects: () => listProjects(db).map((one) => one.id),
+      canvases: () => listCanvases(db),
+      send: (project, body) => {
+        const sent = agentMessages.send(project, { ...UPDATED_FROM, session: '', epic: null, parts: [], kehikko: null }, body, { project: true }, null, { kind: 'report' })
+        if (sent.ok) wakes.messagesChanged(project)
+        return sent
+      },
+    })
+  } catch (error) {
+    console.error(`[kehikko] what an update changed for agents was not said: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
 
 const placeRoutes = placeDesk({
   db,
@@ -2921,8 +2967,6 @@ const placeRoutes = placeDesk({
       skills: presence.module?.declares.skills ?? [],
       /* What a skill's needs are matched against (protocol 2.21.0). */
       ...(presence.module ? { manifest: presence.module } : {}),
-      /* The version its copy runs and what its releases say to agents (protocol 2.61.0), read from the copy. */
-      ...copyChanges(registered.get(presence.id)?.dir),
     })),
   /* What the Settings sync keeps installed for every conversation, told to a module that installs skills for its own agent (2.23.0). */
   everywhere: async (asker) => {
@@ -2959,8 +3003,6 @@ const placeRoutes = placeDesk({
     noticeBoard.says(module)
     return noticeRoutes.boardFor(here, token)
   },
-  /* Kehikot's own changes for agents (protocol 2.61.0), from FOR_AGENTS.md. */
-  host: () => HOST_CHANGES,
 })
 
 /*
@@ -2977,23 +3019,32 @@ const messageRoutes = messageDesk({
     const presence = lastPresences.get(module)
     return presence?.module?.name ?? presence?.name ?? null
   },
-  changed: (project) => {
+  changed: (project, modules) => {
     wakes.messagesChanged(project)
-    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`). */
-    knocker.knock(project)
+    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only those a message is for. */
+    knocker.knock(project, 'messages', modules)
   },
   hasProject: (project) => projectById(db, project) !== null,
   known: (module) => callers.has(module),
   may: (module, capability) => declared(module, capability),
   granted: (module) => personGrants.granted(module),
   projectIdAt: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
+  /* Whether a session is in a turn now (#557): the Inbox's latest word on its conversation, the one record of what modules are doing. */
+  working: (project, session) => {
+    const entry = inbox
+      .all(project)
+      .filter((one) => one.module === session.module && one.session === session.session && one.closed === null)
+      .sort((a, b) => b.entered - a.entered)[0]
+    return entry ? entry.state === 'working' : null
+  },
 })
 /* Telling spaces of a reorganization of the tree: held for the conversation making it until it says it is complete or its turn ends; the page's own edits at once. `orchestrator/reorganize.ts`. */
 const reorganizations = new Reorganizations({
   store: orchestratorStore,
   tree: (root) => spaceTree(root),
   liveIn: (project, space) => orchestration.liveIn(project, space),
-  say: (project, to, body) => messageRoutes.hostSay(project, to, body),
+  /* Folded per conversation in the minute's window, whoever made the edits (#544). */
+  say: (project, to, body) => messageRoutes.hostNote(project, to, body),
 })
 inbox.onTurnEnded = (project, module, session) => void reorganizations.turnEnded(project, module, session)
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
@@ -3002,7 +3053,7 @@ watching = orchestratorWatching({
   store: orchestratorStore,
   starts: agentStarts,
   orchestration,
-  status: (root, epic) => stepStatus.status(root, epic),
+  status: (root, epic) => stepStatus.status(root, [epic]),
   facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
   messages: (project) => agentMessages.all(project),
   entries: (project) => inbox.open(project),
@@ -3271,6 +3322,37 @@ const restartModuleDoor = restartModuleDesk({
   patient: (request) => patient(request),
 })
 
+/* An agent's restart of a module (`restart_module`): made through the same `run`, or asked of the person in the
+   Inbox, and marked on its containers. `agentRestarts.ts`; the rules are `src/shared/agentRestart.ts`. */
+async function builtOf(id: string): Promise<Built> {
+  const dir = registered.get(id)?.dir
+  const commit = dir ? await runQuiet(['git', '-C', dir, 'rev-parse', '--short', 'HEAD']) : null
+  return { version: lastPresences.get(id)?.module?.version ?? null, commit: commit?.trim() || null }
+}
+const agentRestarts = new AgentRestarts({
+  record: agentReloads,
+  inbox,
+  nameOf: (module) => spokenName(module),
+  restart: async (module): Promise<RestartOutcome> => {
+    const before = await builtOf(module)
+    const began = performance.now()
+    const out = await restartModuleDoor.run(module)
+    const ms = Math.round(performance.now() - began)
+    if (!out.body.ok) return { ok: false, why: out.body.why, detail: out.body.detail ?? [], ms, before }
+    return { ok: true, ms, before, after: await builtOf(module) }
+  },
+  containers: (module) => listCanvases(db).filter((one) => one.placements.some((p) => p.i === module && !p.version)).map((one) => `kehikko ${one.id} (${one.name})`),
+  say: (project, to, body) => messageRoutes.hostSay(project, to, body),
+  changed: (project, rev) => wakes.inboxChanged(project, rev),
+  marksChanged: () => wakes.agentRestartsChanged(),
+})
+/* What outlived a restart of the host is said again. */
+agentRestarts.restate()
+/** Whether a module is this host's to restart (`restartModuleDesk().refusal`, the press's own judgment), and whether the person stopped it. */
+async function restartOurs(id: string): Promise<{ notOurs: string | null; stopped: boolean }> {
+  return { notOurs: (await restartModuleDoor.refusal(id))?.replace(/\.$/, '') ?? null, stopped: stoppedByPerson.has(id) }
+}
+
 /* "Stop", in the modules menu: the held child, by its handle, as Restart stops it; remembered until a press on Start. `stopModule.ts`. */
 const stopModuleDoor = stopModuleDesk({
   registration: async (id) => (await readRegistrations()).registrations.find((r) => r.id === id) ?? null,
@@ -3375,7 +3457,7 @@ const moduleProxy = new ModuleProxy({
     if (here?.via !== 'token') return null
     /* Protocol 2.126.0: a caller that only reads, and its draft, from the same record. */
     const prepared = prepareOfToken(db, here)
-    return { step: placeStepOf(db, here)?.step ?? null, ...(prepared ? { prepare: true, draft: prepared.draft } : {}) }
+    return { step: placeStepOf(db, here)?.step ?? null, startedIn: startedInOf(db, here), ...(prepared ? { prepare: true, draft: prepared.draft } : {}) }
   },
   preparing: () => anyPreparing(db),
 })
@@ -3461,16 +3543,17 @@ const spaceRoutes = spaceDesk({ db, wakes, listEpics, spacesEdited })
 const spaceLifeRoutes = spaceLifeDesk({ ...previewDeps, projectById: (id) => projectById(db, id), edited: (project, edit) => spacesEdited(project, edit) })
 /* Finish and Reopen (`checkoutCare.ts`), then deleted spaces: the routes of a space's lifecycle, asked in that order. */
 const lifecycleRoutes = { route: async (request: Request, url: URL) => (await checkoutCare.route(request, url)) ?? spaceLifeRoutes.route(request, url) }
-/* The Spaces Map for the page (protocol 2.121.0): worked out on each read, from what the host holds. `mapRoutes.ts`. */
-const mapSources: MapRouteDeps = {
+/* Which agent modules' conversation view the page can frame (a draft's conversation, `DraftConversation.tsx`). */
+const agentViewRoutes = agentViewsDesk(() => agentViews([...lastPresences.values()].flatMap((presence) => (presence.condition === 'ready' && presence.module ? [presence.module] : []))))
+/* What the spaces' states are worked out from (protocol 2.121.0): on each read, from what the host holds. `spaceStates.ts`. */
+const spaceSources = {
   db,
-  entries: (project) => inbox.open(project),
-  turns: (root, epic) => stepStatus.status(root, epic),
+  entries: (project: number) => inbox.open(project),
+  turns: (root: string, epic: string) => stepStatus.status(root, [epic]),
   nameOf: spokenName,
-  views: () => agentViews([...lastPresences.values()].flatMap((presence) => (presence.condition === 'ready' && presence.module ? [presence.module] : []))),
-  mapChanged: (project) => wakes.mapChanged(project),
-  /* Parent spaces' open watches: the Map's eye on what each names. */
-  watched: (project) => {
+  mapChanged: (project: number) => wakes.mapChanged(project),
+  /* Parent spaces' open watches, by the space each names. */
+  watched: (project: number) => {
     const uid = projectById(db, project)?.uid ?? null
     const out = new Map<string, number>()
     for (const one of orchestratorStore.all(project).flatMap((row) => orchestratorStore.openWatches(row.id))) {
@@ -3480,20 +3563,19 @@ const mapSources: MapRouteDeps = {
     }
     return out
   },
-  /* The parent spaces and whether each runs its sub-spaces: the Map's switch (protocol 2.128.0). */
-  parents: (project) => {
+  /* The parent spaces and whether each runs its sub-spaces: the person's switch (protocol 2.128.0). */
+  parents: (project: number) => {
     const at = projectById(db, project)
     return at ? orchestration.marks(at) : new Map<string, ParentMark>()
   },
 }
-const mapRoutes = mapDesk(mapSources)
 /*
  * The spaces' map for a module (protocol 2.132.0): the same sources, the links file's one writer, the door's link pace
  * (`paces.links`), and the parent spaces' switch. Read through `/host/call` and `/host/server-ask`; the person's edits on
  * `/host/spaces/edit` (page only), an agent's through a module's server for its conversation. `spaceMap.ts`.
  */
 const spaceMap = new SpaceMap({
-  ...mapSources,
+  ...spaceSources,
   rootParent: (project) => {
     const row = orchestratorStore.find(project.id, [])
     return row?.off ? 'off' : row?.stoppedAt != null ? 'stopped' : spaceTree(project.path).length ? 'on' : null
@@ -3501,6 +3583,11 @@ const spaceMap = new SpaceMap({
   setOff: (project, space, off) => orchestration.setOff(project, space, off),
   paces: paces.links,
   resolve: (token) => placeRoutes.resolve(token, null),
+  /* Protocol 2.138.0: the loose steps' turns of the space `spaces.states` is asked about, at any depth. */
+  spaceTurns: (root, space) => stepStatus.status(root, space),
+  /* A run of a stopped parent's tree acts on nothing; a parent's own link below it is logged, with Take back. */
+  parentRefusal: (here) => orchestration.editRefusal(here),
+  linkedBy: (here, link) => orchestration.linkedBy(here, link),
 })
 const spaceMapReads = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) }
 const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
@@ -3677,9 +3764,10 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     session: session && /^[A-Za-z0-9_-]{16,64}$/.test(session) ? session : null,
     places: placeRoutes.places,
     messaging: {
-      serverAnswer: (module, method, params) => messageRoutes.serverAnswer(module, method, params),
+      serverAnswer: (module, method, params, into) => messageRoutes.serverAnswer(module, method, params, null, into ?? null),
       deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
       outside: messageRoutes.outside,
+      reach: messageRoutes.reach,
     },
     notices: { desk: noticeRoutes.door, deliverers: () => servicesHere(AGENT_DELIVERY, null, null) },
     which: () => openness.open(),
@@ -3689,9 +3777,6 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     arranging: (kehikko) => arranging.busy(kehikko),
     arranges: paces.arranges,
     jumps: paces.jumps,
-    /* Links between spaces (protocol 2.121.0): their caps, and the pages told. `tools/map.ts`. */
-    links: paces.links,
-    mapChanged: (project) => wakes.mapChanged(project),
     /* Parent spaces: the guard on what they started and their three tools (protocol 2.128.0). `orchestratorGuard.ts`. */
     orchestration,
     reorganizations,
@@ -3711,6 +3796,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       read: (module, project) => moduleSettings.read(module, project),
     },
     headers: headerDesk.door,
+    restarts: { desk: agentRestarts, module: restartOurs },
     reloads: {
       record: agentReloads,
       module: reloadSeen,
@@ -3738,6 +3824,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     checkouts: (project) => checkoutRoutes.of(project),
     /* Whose turn each step is (protocol 2.119.0), for read_canvas and my_place. `stepStatus.ts`. */
     stepTurns: stepStatus,
+    spaceStates: { states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) },
     versions: {
       list: (module, kehikko) => pins.list(module, kehikko, true),
       pin: (kehikko, module, version) => pins.pin(kehikko, module, version),
@@ -3768,6 +3855,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
 }
 const agentRoutes = agentDesk({ db, doorOf, lastPresences })
 const agentReloadRoutes = agentReloadDesk(agentReloads)
+const agentRestartRoutes = agentRestartDesk(agentReloads, () => wakes.agentRestartsChanged())
 const hostRoutes = hostDesk({
   hostVersion: HOST_VERSION,
   port: PORT,
@@ -3926,9 +4014,9 @@ async function answerRequest(request: Request): Promise<Response> {
     const spaceAnswer = await spaceRoutes.route(request, url)
     if (spaceAnswer) return spaceAnswer
 
-    /* The Spaces Map, its setting, and the person's press on an agent's link. `mapRoutes.ts`. */
-    const mapAnswer = await mapRoutes.route(request, url)
-    if (mapAnswer) return mapAnswer
+    /* Which agent modules' conversation view the page can frame. `agentViews.ts`. */
+    const agentViewAnswer = await agentViewRoutes.route(request, url)
+    if (agentViewAnswer) return agentViewAnswer
     /* The person's edits of the spaces' map from a module's page (protocol 2.132.0). `spaceMapRoutes.ts`. */
     const spaceMapAnswer = await spaceMapRoutes.route(request, url)
     if (spaceMapAnswer) return spaceMapAnswer
@@ -4055,6 +4143,9 @@ async function answerRequest(request: Request): Promise<Response> {
     /* Whether agents may reload a module's page: the person's rule. `agentReloads.ts`; the POST is PAGE_ONLY. */
     const agentReloadAnswer = await agentReloadRoutes.route(request, url)
     if (agentReloadAnswer) return agentReloadAnswer
+    /* Whether agents may restart a module, and the marks of their restarts. `agentReloads.ts`; the POSTs are PAGE_ONLY. */
+    const agentRestartAnswer = await agentRestartRoutes.route(request, url)
+    if (agentRestartAnswer) return agentRestartAnswer
 
     /* What a module's door offers, and the press that tells the agent about it. `agentRoutes.ts`. */
     const agentAnswer = await agentRoutes.route(request, url)

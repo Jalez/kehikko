@@ -5,7 +5,9 @@ import {
   nextRecordAt,
   recordAddParams,
   recordAfter,
+  inSubtree,
   recordKey,
+  recordKeyOf,
   recordKept,
   recordReadParams,
   recordRowOf,
@@ -115,6 +117,39 @@ export function placeStepOf(db: Database, here: { token: string | null; module: 
   return found && found.project === here.project.id ? found : null
 }
 
+/**
+ * The space this host started a place token's conversation in (protocol 2.138.0, `DoorPlace.startedIn`): the space of
+ * the start the token was bound to or seen with, or whose conversation its module says it is — at any depth, `[]`
+ * being Root — from this host's own record of the start, never a module's word. What a caller-space tool acts on.
+ * Null when this host started it in no space (a start that only reads, one still making, or none at all).
+ */
+export function startedInOf(db: Database, here: { token: string | null; module: string | null; conversation: string | null; project: { id: number } }): string[] | null {
+  if (!here.token) return null
+  type Row = { space: string; project: number }
+  try {
+    const row =
+      db
+        .query<Row, { $token: string }>(
+          `select space, project from agent_starts where space is not null and outcome not in ('failed', 'making')
+           and (token = $token or id in (select start from agent_start_names where name = $token)) order by id desc limit 1`,
+        )
+        .get({ $token: here.token }) ??
+      (here.module && here.conversation
+        ? db
+            .query<Row, { $agent: string; $conversation: string }>(
+              `select space, project from agent_starts where space is not null and outcome not in ('failed', 'making')
+               and agent = $agent and (conversation = $conversation or handle = $conversation) order by id desc limit 1`,
+            )
+            .get({ $agent: here.module, $conversation: here.conversation })
+        : null)
+    if (!row || row.project !== here.project.id) return null
+    return row.space === '' ? [] : row.space.split('/')
+  } catch {
+    /* A database that has never had a start names no space. */
+    return null
+  }
+}
+
 function stepIn(text: string): TaskStep | null {
   try {
     const said = JSON.parse(text) as Record<string, unknown>
@@ -131,7 +166,17 @@ export const RECORD_SAYS = {
   noProject: 'This host holds no project there, so there is no record to add to.',
   tokenUnknown: 'Kehikot started no conversation for a step under that token, so nothing was added. Leave the token out, or add the row from the conversation the step was started for.',
   notThisStep: (step: TaskStep) => `That token is the conversation of another step than ${step.id} in ${step.epic}, so nothing was added.`,
+  /** Protocol 2.138.0: the record is one per space. */
+  noSpace: 'There is no such space in this project, so nothing was added.',
+  notThisSpace: 'That token is the conversation of a space that is not this one or above it, so nothing was added.',
 } as const
+
+/** Where one record is kept (protocol 2.138.0): the key it is written under, the keys it is read from, and the epic its news is said for. */
+interface RecordKeys {
+  write: string
+  read: string[]
+  epic: string
+}
 
 export interface StepRecordDeps {
   db: Database
@@ -145,6 +190,14 @@ export interface StepRecordDeps {
   callerOf(token: string): Promise<CallerStart | null> | CallerStart | null
   /** A record of this epic has new rows. */
   moved?(root: string, epic: string): void
+  /** Protocol 2.138.0. The space a step is, by its plan key (`SpacePlanKeys`), while it is in the tree; null for none. */
+  spaceOf?(root: string, step: TaskStep): string[] | null
+  /** The step a space is, by its plan key; null for none. */
+  stepOf?(root: string, space: readonly string[]): TaskStep | null
+  /** Whether the project has this space now (Root always). */
+  spaceThere?(root: string, space: readonly string[]): boolean
+  /** The space this host started a place token's conversation in, with its conversation and project (`startedInOf`). */
+  callerSpaceOf?(token: string): Promise<{ space: string[]; session: string | null; project: number } | null> | { space: string[]; session: string | null; project: number } | null
   /** How many rows a step keeps; `LIMITS.RECORD_KEPT` unless a test says. */
   kept?: number
   now?(): Date
@@ -159,11 +212,32 @@ export class StepRecords {
     return this.deps.now?.() ?? new Date()
   }
 
-  /** A step's rows, oldest first. */
-  rows(project: number, step: TaskStep): RecordRow[] {
+  /** A step's rows, oldest first: its own, and its space's when a start made it one (`root`). */
+  rows(project: number, step: TaskStep, root?: string): RecordRow[] {
+    return this.#rowsOf(project, root ? this.#keys(root, { step }).read : [recordKey(step)])
+  }
+
+  /**
+   * Where a record is (protocol 2.138.0): a space's is `recordKeyOf({ space })`, read together with the rows its step had
+   * before it was a space (its plan key's), so nothing kept under the step is lost; a step a start made a space of is
+   * that space's; a step not started yet keeps its own.
+   */
+  #keys(root: string, target: { space: readonly string[] } | { step: TaskStep }): RecordKeys {
+    const space = 'space' in target ? [...target.space] : (this.deps.spaceOf?.(root, target.step) ?? null)
+    if (space === null) {
+      const step = (target as { step: TaskStep }).step
+      return { write: recordKey(step), read: [recordKey(step)], epic: step.epic }
+    }
+    const write = recordKeyOf({ space })
+    const step = 'step' in target ? target.step : (this.deps.stepOf?.(root, space) ?? null)
+    return { write, read: step ? [write, recordKey(step)] : [write], epic: space[0] ?? '' }
+  }
+
+  #rowsOf(project: number, keys: readonly string[]): RecordRow[] {
+    const marks = keys.map(() => '?').join(', ')
     return this.deps.db
-      .query<{ row: string }, [number, string]>('select row from step_records where project = ? and step = ? order by n')
-      .all(project, recordKey(step))
+      .query<{ row: string }, (string | number)[]>(`select row from step_records where project = ? and step in (${marks}) order by n`)
+      .all(project, ...keys)
       .flatMap((one) => {
         try {
           const read = recordRowSchema.safeParse(JSON.parse(one.row))
@@ -174,19 +248,20 @@ export class StepRecords {
       })
   }
 
-  #lastAt(project: number, step: TaskStep): string | null {
-    return this.deps.db.query<{ at: string }, [number, string]>('select at from step_records where project = ? and step = ? order by n desc limit 1').get(project, recordKey(step))?.at ?? null
+  #lastAt(project: number, keys: readonly string[]): string | null {
+    const marks = keys.map(() => '?').join(', ')
+    return this.deps.db.query<{ at: string }, (string | number)[]>(`select at from step_records where project = ? and step in (${marks}) order by n desc limit 1`).get(project, ...keys)?.at ?? null
   }
 
   /** Write one row: stamped, kept to `kept`. */
-  #write(project: number, step: TaskStep, entry: RecordEntry, stamp: { module: string; session?: string | null; basis?: Date; mark?: string }): RecordRow {
+  #write(project: number, keys: RecordKeys, entry: RecordEntry, stamp: { module: string; session?: string | null; basis?: Date; mark?: string }): RecordRow {
     const now = this.#now()
     const basis = stamp.basis && stamp.basis.getTime() < now.getTime() ? stamp.basis : now
-    const at = nextRecordAt(this.#lastAt(project, step), basis)
+    const at = nextRecordAt(this.#lastAt(project, keys.read), basis)
     const row = recordRowOf(entry, { id: randomUUID(), at, module: stamp.module, session: stamp.session ?? null })
-    const key = recordKey(step)
+    const key = keys.write
     const { db } = this.deps
-    db.query('insert into step_records (project, step, epic, at, row, mark) values (?, ?, ?, ?, ?, ?)').run(project, key, step.epic, at, JSON.stringify(row), stamp.mark ?? null)
+    db.query('insert into step_records (project, step, epic, at, row, mark) values (?, ?, ?, ?, ?, ?)').run(project, key, keys.epic, at, JSON.stringify(row), stamp.mark ?? null)
     const kept = Math.max(1, this.deps.kept ?? LIMITS.RECORD_KEPT)
     db.query(
       `delete from step_records where project = ?1 and step = ?2 and n < (select n from step_records where project = ?1 and step = ?2 order by n desc limit 1 offset ?3)`,
@@ -202,30 +277,49 @@ export class StepRecords {
   async add(root: string, module: string, params: unknown): Promise<RecordAddResult> {
     const read = recordAddParams.safeParse(params)
     if (!read.success) throw new Error(`That is not a row: ${read.error.issues[0]?.message ?? 'malformed'}.`)
-    const { step, token, ...entry } = read.data
+    const { step, space, token, ...entry } = read.data
     const project = this.deps.projectOf(root)
     if (project === null) return { outcome: 'declined', id: null, why: RECORD_SAYS.noProject }
     let session: string | null = null
+    if (space !== undefined) {
+      /* Protocol 2.138.0: one record per space, at any depth. A token's conversation adds only to the space it was started in or one below it. */
+      if (token !== undefined) {
+        const start = this.deps.callerSpaceOf ? await this.deps.callerSpaceOf(token) : null
+        if (!start || start.project !== project) return { outcome: 'declined', id: null, why: RECORD_SAYS.tokenUnknown }
+        if (!inSubtree(start.space, space)) return { outcome: 'declined', id: null, why: RECORD_SAYS.notThisSpace }
+        session = start.session
+      }
+      if (space.length && !(this.deps.spaceThere?.(root, space) ?? false)) return { outcome: 'unknown', id: null, why: RECORD_SAYS.noSpace }
+      const keys = this.#keys(root, { space })
+      const row = this.#write(project, keys, entry as RecordEntry, { module, session })
+      this.deps.moved?.(root, keys.epic)
+      return { outcome: 'added', id: row.id, why: '' }
+    }
+    const asked = step!
     if (token !== undefined) {
       const start = await this.deps.callerOf(token)
       if (!start || start.project !== project) return { outcome: 'declined', id: null, why: RECORD_SAYS.tokenUnknown }
-      if (!sameStep(start.step, step)) return { outcome: 'declined', id: null, why: RECORD_SAYS.notThisStep(step) }
+      if (!sameStep(start.step, asked)) return { outcome: 'declined', id: null, why: RECORD_SAYS.notThisStep(asked) }
       session = start.session
     }
-    if (!this.#published(root, step)) return { outcome: 'unknown', id: null, why: RECORD_SAYS.unknown }
-    const row = this.#write(project, step, entry as RecordEntry, { module, session })
-    this.deps.moved?.(root, step.epic)
+    if (!this.#published(root, asked)) return { outcome: 'unknown', id: null, why: RECORD_SAYS.unknown }
+    const keys = this.#keys(root, { step: asked })
+    const row = this.#write(project, keys, entry as RecordEntry, { module, session })
+    this.deps.moved?.(root, asked.epic)
     return { outcome: 'added', id: row.id, why: '' }
   }
 
   /** `record.read`: the rows after `since`, oldest first, at most `LIMITS.RECORD_READ`. The host's own rows are brought up to date first. */
   read(root: string, params: unknown): RecordReadResult {
     const read = recordReadParams.safeParse(params)
-    if (!read.success) throw new Error('Name the step: { step: { module, epic, id }, since? }.')
+    if (!read.success) throw new Error('Name the space: { space: [ids], since? } (or, older, the step: { step: { module, epic, id } }).')
     const project = this.deps.projectOf(root)
     if (project === null) return { rows: [], more: false }
-    this.sync(root, read.data.step.epic)
-    return recordAfter(this.rows(project, read.data.step), read.data.since)
+    const target = read.data.space !== undefined ? { space: read.data.space } : { step: read.data.step! }
+    const keys = this.#keys(root, target)
+    const step = 'step' in target ? target.step : (this.deps.stepOf?.(root, target.space) ?? null)
+    if (step) this.sync(root, step.epic)
+    return recordAfter(this.#rowsOf(project, keys.read), read.data.since)
   }
 
   /**
@@ -244,7 +338,7 @@ export class StepRecords {
       let moved = false
       for (const step of steps) {
         const at: TaskStep = { module: step.module, epic: one, id: step.id }
-        const n = this.#syncStep(project, at, step, starts.filter((start) => start.step.module === step.module && start.step.id === step.id))
+        const n = this.#syncStep(project, this.#keys(root, { step: at }), step, starts.filter((start) => start.step.module === step.module && start.step.id === step.id))
         if (n) moved = true
         added += n
       }
@@ -253,10 +347,10 @@ export class StepRecords {
     return added
   }
 
-  #syncStep(project: number, step: TaskStep, plan: StatusStep, starts: ReturnType<typeof stepStartsOf>): number {
+  #syncStep(project: number, keys: RecordKeys, plan: StatusStep, starts: ReturnType<typeof stepStartsOf>): number {
     const marks = this.deps.db
-      .query<{ mark: string }, [number, string]>('select mark from step_records where project = ? and step = ? and mark is not null order by n')
-      .all(project, recordKey(step))
+      .query<{ mark: string }, (string | number)[]>(`select mark from step_records where project = ? and step in (${keys.read.map(() => '?').join(', ')}) and mark is not null order by n`)
+      .all(project, ...keys.read)
       .map((one) => one.mark)
     const had = new Set(marks)
     const last = (...kinds: string[]) => [...marks].reverse().find((mark) => kinds.some((kind) => mark.startsWith(`${kind}:`)))?.split(':')[0] ?? null
@@ -265,7 +359,7 @@ export class StepRecords {
       if (had.has(mark)) return
       had.add(mark)
       marks.push(mark)
-      this.#write(project, step, { kind: 'state', text }, { module: HOST, mark, ...extra })
+      this.#write(project, keys, { kind: 'state', text }, { module: HOST, mark, ...extra })
       added += 1
     }
     for (const start of starts) {
@@ -337,7 +431,7 @@ export function stepPageDesk(deps: StepPageDeps): Desk {
       const step: TaskStep = { module: found.module, epic, id: found.id }
       const project = asked
       deps.records.sync(root, epic)
-      const all = deps.records.rows(project, step)
+      const all = deps.records.rows(project, step, root)
       const since = url.searchParams.get('since')
       const rows = since ? recordAfter(all, since, LIMITS.RECORD_READ).rows : recordKept(all, PAGE_ROWS)
       const refs = [...new Set(rows.flatMap((row) => (row.kind === 'link' && row.ref ? [row.ref] : [])))]

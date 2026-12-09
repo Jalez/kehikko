@@ -210,6 +210,6 @@ describe('a tooltip does not outlive the header it was on', () => {
    */
   test('the tooltip closes when the pointer leaves, owing nothing to a later event', () => {
     expect(code(readFileSync(new URL('../src/canvas/Hint.tsx', import.meta.url), 'utf8')))
-      .toContain('<Tooltip disableHoverableContent>')
+      .toMatch(/<Tooltip disableHoverableContent[\s>]/)
   })
 })

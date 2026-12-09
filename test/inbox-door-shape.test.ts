@@ -45,7 +45,7 @@ function door(more: Partial<InboxDoor> = {}): InboxDoor & { ran: string[] } {
     earlier: () => 0,
     rev: () => 1,
     next: () => null,
-    at: () => ({ epic: null, kehikko: null }),
+    at: () => ({ space: null }),
     names: () => ({ epic: () => null, part: () => null, kehikko: () => null }),
     projectName: () => 'Thesis',
     log: async () => ({ rows: [], more: false, total: 0 }),
@@ -80,6 +80,14 @@ describe('inbox.read fits the protocol', () => {
     expect(item.where).toBe('Not in any space · gitlab.example.org')
     const inEpic = read(door({ entries: () => [{ ...notice, place: { epic: 'auth' } }], names: () => ({ epic: () => 'Auth', part: () => null, kehikko: () => null }) })).items[0]!
     expect(inEpic.where).toBe('Auth')
+  })
+
+  test('a module’s item that names no space says its place is unknown; the host’s own lists and a placed one do not (#561)', () => {
+    const names = () => ({ epic: () => 'Kollekti', part: () => null, kehikko: () => null })
+    expect(read(door({ entries: () => [entry('s1')] })).items[0]!.where).toBe('Thesis · place unknown')
+    expect(read(door({ entries: () => [entry('s1', { place: { kehikko: 'k1' } })], names })).items[0]!.where).toEndWith('· place unknown')
+    expect(read(door({ entries: () => [entry('s1', { place: { epic: 'kollekti' } })], names })).items[0]!.where).toBe('Kollekti')
+    expect(read(door({ entries: () => [entry(HOST_ASKS.id, { module: HOST_ASKS.module, origin: 'host' })] })).items[0]!.where).not.toContain('place unknown')
   })
 
   test('a question with more choices than the protocol carries: at most six, the last one kept', () => {

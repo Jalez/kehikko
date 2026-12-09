@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { readSpacePlans } from 'kehikot-module-protocol/serve'
 import {
   AGENT_TASK_CALL_BRIEF_MAX,
   LIMITS,
@@ -9,6 +10,7 @@ import {
   linkKey,
   orchestrationStepSchema,
   rootFamily,
+  sameSpace,
   spaceUnder,
   spaceWithin,
   watchRefusal,
@@ -19,10 +21,10 @@ import {
   type ActivityItem,
   type SpaceNode,
   type SpaceStep,
+  type ParentMark,
 } from 'kehikot-module-protocol'
 
 import { isLive, type Entry } from '../../../src/shared/inbox.ts'
-import { nodeKey, type ParentMark } from '../../../src/shared/map.ts'
 import {
   PARENT_ACT_LISTED_MS,
   PARENT_INBOX_MODULE,
@@ -35,7 +37,7 @@ import {
   type ParentsView,
   type StopRun,
 } from '../../../src/shared/orchestrator.ts'
-import { ROOT_SPACE_NAME, spacesOfPlace } from '../../../src/shared/spaces.ts'
+import { keyOf as nodeKey, ROOT_SPACE_NAME, spacesOfPlace } from '../../../src/shared/spaces.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import { spaceOfRecord, type Here } from '../../messages/doorPlaces.ts'
@@ -54,17 +56,24 @@ import type { ParentRow, ParentStore, QueuedStart } from './store.ts'
  *
  * ## Who is a parent
  *
- * `who` places a door call. A conversation placed by the token its module was given (`via: 'token'`, the module's own
- * record, which only the person moves) in a space that has sub-spaces — or a top-level space, whose plan's steps
- * become its sub-spaces, or the root while the project has spaces — is that space's parent, unless the person
- * switched that space's running off. A place named with `set_my_place` never makes one. Several live conversations in
- * one space are all its parent. A run a parent started is of that parent's tree (`tree`), however deep, and the guard
- * holds it to the "never" list (`server/mcp/orchestratorGuard.ts`).
+ * ONE rule, the same at the root and at every depth, decides both who is woken as a space's parent and who may use
+ * the parent tools: `#claim` takes a door call's conversation as its space's parent, and `parentConversation` says
+ * which live conversation that is. A conversation is a space's parent when the person or a parent space placed it
+ * there — by the token its module was given (`via: 'token'`, the module's own record, which only the person and a
+ * parent's start move) — in a space that has sub-spaces (or a top-level space, whose plan's steps become its
+ * sub-spaces, or the root while the project has spaces), unless the person switched that space's running off. A place
+ * the conversation named itself with `set_my_place`, or one Kehikot set by itself for a conversation that had none
+ * (`settle` in `server/agents/placeRoutes.ts`, for a side job such as adoption), never makes one: such a conversation
+ * gets no parent tools AND no parent wakes. The conversation a parent's news goes to is the one last seen claiming the
+ * space so, while it is live there; never merely the newest conversation placed there. A run a parent started is of
+ * that parent's tree (`tree`), however deep, and the guard holds it to the "never" list
+ * (`server/mcp/orchestratorGuard.ts`); placed by its token in a space with sub-spaces, it is that space's parent too.
  *
  * ## What a parent may do, over its own subtree only
  *
- * `start_in_space`, `watch`, `read_orchestration`: each target strictly below its own space (`spaceUnder`), never a
- * sibling, its own parent or another branch; refusals are words. Parent powers are ADDED to a conversation the person
+ * `watch`, `read_orchestration`: each target strictly below its own space (`spaceUnder`), never a sibling, its own
+ * parent or another branch; refusals are words. `start_in_space` is held to the ONE start guard every start meets
+ * (`ServiceCalls.parent`): its own space or one in its subtree, in that space's worktree. Parent powers are ADDED to a conversation the person
  * talks to: nothing ordinary is taken from it.
  *
  * ## Stop
@@ -88,8 +97,6 @@ export interface OrchestrationDeps {
   starts: AgentStarts
   calls: Pick<ServiceCalls, 'parent' | 'stopTree' | 'unstopTree'>
   projectById(id: number): Project | null
-  /** Map and flows is on in a project (`mapSetting.ts`): a parent's tools need it. */
-  mapOn(root: string): boolean
   /** The person's rule for agents starting agents (Settings › Conversations): Never stops everything. */
   rule(): StartsRule
   /** A project's spaces, as the tree every module reads. */
@@ -118,16 +125,19 @@ export interface Answer {
   failed: boolean
 }
 
+/** Why a conversation that placed itself, or that Kehikot placed by itself, is no parent: one sentence, said by the tools and by my_place. */
+const NOT_PLACED = 'A place a conversation named itself with set_my_place, or one Kehikot set by itself when it had none, gives no parent powers and no parent wakes.'
+
 export const PARENT_SAYS = {
   noSubSpaces: (tool: string, name: string) => `${tool} is for a conversation in a space with sub-spaces, over its own sub-spaces. ${name} has none. Ask its parent space’s conversation with send_message, or the person.`,
-  named: (tool: string) => `${tool} is for the conversation Kehikot placed in a space; a place named with set_my_place gives no parent powers. Ask that space’s conversation with send_message, or the person.`,
+  named: (tool: string) => `${tool} is for a conversation the person or a parent space placed in a space. ${NOT_PLACED} Ask that space’s conversation with send_message, or the person.`,
   off: (name: string) => `The person switched off ${name}’s running of its sub-spaces: this conversation is an ordinary one, and its sub-spaces work with the person directly. Nothing was done.`,
   stopped: (name: string) => `The person stopped ${name}’s running of its sub-spaces. Nothing it or what it started asks is done until they resume it.`,
-  mapOff: 'Map and flows is off in this project, and running sub-spaces needs it. Nothing was done.',
   never: 'The person said agents may not start agents (Settings › Conversations). Nothing was started.',
   notUnder: (target: string, own: string) => `${target} is not under ${own}: a space’s conversation starts, links and watches only below it. Ask ${target}’s parent space’s conversation, or the person.`,
   queueFull: `Nothing was started, and the queue is full: at most ${ORCHESTRATION.QUEUED} starts wait for a limit. Wait for one to start, or the person.`,
   noAnswerBack: 'An answer cannot be taken back.',
+  heldLink: 'The person stopped the space that started this work, and a link between spaces is a change: nothing it started asks is done until they resume it. Nothing was linked.',
 } as const
 
 const clip = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
@@ -152,8 +162,23 @@ export function isParentSpace(tree: readonly SpaceNode[], ids: readonly string[]
   return ids.length === 1 || family.children.length > 0
 }
 
+/**
+ * The live conversation a parent's news goes to, by THE rule (see the essay): the one last seen claiming the space
+ * (`#claim`, recorded on its row), while it is live there and the person did not switch the space off; else none.
+ * Never the newest conversation that merely happens to be placed there. Pure, so the watcher's tests use it as is.
+ */
+export function parentConversationOf(row: Pick<ParentRow, 'off' | 'module' | 'session'>, live: readonly { module: string; session: string }[]): { module: string; session: string } | null {
+  if (row.off || !row.module || !row.session) return null
+  const session = row.session.slice(0, LIMITS.SHOW_ID)
+  return live.find((one) => one.module === row.module && one.session.slice(0, LIMITS.SHOW_ID) === session) ?? null
+}
+
 /** The space a door call's conversation is in: its record's, or the root (`[]`) for one placed at the project with no space. */
 export const spaceOfHere = (here: Pick<Here, 'space' | 'epic' | 'parts'>): string[] => (here.space && here.space.length ? [...here.space] : (spaceOfRecord({ epic: here.epic, parts: here.parts }) ?? []))
+
+/** What my_place says under a space's sub-spaces: it delegates (the person's decision; the protocol's `delegateLine`). */
+export const DELEGATE_SAYS =
+  'Delegate: work that fits one of these sub-spaces goes to its conversation (start_in_space, or send_message to a live one) with a brief for just that task, rather than being done here or by your own subagents; when none fits and the work is substantial, create one with edit_space and start it there; do small glue yourself. Each reports back to you.'
 
 export class Orchestration {
   readonly #draining = new Set<number>()
@@ -200,7 +225,7 @@ export class Orchestration {
     const row = this.deps.store.get(parent)
     if (!row) return null
     const settings = this.deps.store.settings(row.project)
-    return { on: !row.off && row.stoppedAt === null, atWork: settings.atWork, startsAnHour: settings.startsAnHour, depth: settings.depth, top: this.#top(row.project, row.space) }
+    return { on: !row.off && row.stoppedAt === null, atWork: settings.atWork, startsAnHour: settings.startsAnHour, depth: settings.depth, top: this.#top(row.project, row.space), space: [...row.space] }
   }
 
   /** The topmost parent above a space, itself included, whose running is not switched off: what a start counts under. */
@@ -212,23 +237,36 @@ export class Orchestration {
     return [...space]
   }
 
+  /**
+   * THE rule's door half (see the essay): whether a door call's conversation is its space's parent — placed by its
+   * token (by the person, or by a parent's start), in a parent space, not switched off. One that is becomes the
+   * conversation the space's news goes to (`parentConversation`). `who` and every parent tool ask this, and nothing
+   * else, so the one woken as a parent is the one that may act as one.
+   */
+  #claim(here: Here | null | undefined): { ok: true; project: Project; row: ParentRow; space: string[]; seen: Seen } | { ok: false; why: 'placed' | 'leaf' | 'off'; space?: string[] } {
+    if (!here || here.via !== 'token' || !here.module || !here.conversation || !here.token) return { ok: false, why: 'placed' }
+    const project = here.project.id
+    const space = spaceOfHere(here)
+    if (!isParentSpace(this.deps.tree(here.project.path), space)) return { ok: false, why: 'leaf', space }
+    const had = this.deps.store.find(project, space)
+    if (had?.off) return { ok: false, why: 'off', space }
+    const row = had ?? this.deps.store.of(project, space)
+    this.deps.store.seen(row.id, here.module, sessionIdOf(here.conversation, here.token), here.token)
+    return { ok: true, project: here.project, row, space, seen: { module: here.module, conversation: here.conversation, token: here.token } }
+  }
+
   /** Where a door call stands: the conversation of a parent space, a run of a parent's tree, or neither. */
   who(here: Here | null | undefined): Caller {
+    const claimed = this.#claim(here)
     if (!here || here.via !== 'token' || !here.module || !here.conversation || !here.token) return { role: 'none' }
     const project = here.project.id
-    const seen: Seen = { module: here.module, conversation: here.conversation, token: here.token }
-    const started = this.deps.starts.rowOf(seen)
+    const started = this.deps.starts.rowOf({ module: here.module, conversation: here.conversation, token: here.token })
     if (started?.parent != null) {
       const parent = this.deps.store.get(started.parent)
       return { role: 'tree', project, parent: started.parent, depth: started.depth, held: !parent || parent.stoppedAt !== null || started.stopped !== null }
     }
-    const space = spaceOfHere(here)
-    if (!isParentSpace(this.deps.tree(here.project.path), space)) return { role: 'none' }
-    const had = this.deps.store.find(project, space)
-    if (had?.off) return { role: 'none' }
-    const row = had ?? this.deps.store.of(project, space)
-    this.deps.store.seen(row.id, here.module, sessionIdOf(here.conversation, here.token), here.token)
-    return { role: 'parent', project, parent: row.id, space, on: row.stoppedAt === null }
+    if (!claimed.ok) return { role: 'none' }
+    return { role: 'parent', project, parent: claimed.row.id, space: claimed.space, on: claimed.row.stoppedAt === null }
   }
 
   /** An acting door call of a parent's came (`call` in `mcp.ts`): the watcher's backoff is reset. */
@@ -266,10 +304,15 @@ export class Orchestration {
       })
   }
 
-  /** The conversation a parent's news goes to: the one last seen acting for it, while live; else the newest live one there; null for none. */
+  /** The conversation a parent's news goes to, by THE rule (`parentConversationOf`); null for none. */
   conversationOf(row: ParentRow): { module: string; session: string } | null {
-    const live = this.liveIn(row.project, row.space)
-    return live.find((one) => one.module === row.module && one.session === row.session) ?? live[0] ?? null
+    return parentConversationOf(row, this.liveIn(row.project, row.space))
+  }
+
+  /** A space's parent conversation by its path (`conversationOf`); null when it has none, or no row yet. */
+  parentConversation(project: number, space: readonly string[]): { module: string; session: string } | null {
+    const row = this.deps.store.find(project, space)
+    return row ? this.conversationOf(row) : null
   }
 
   /* ---- words ---- */
@@ -302,7 +345,8 @@ export class Orchestration {
     else {
       const parentIds = space.slice(0, -1)
       const parentName = parentIds.length ? `${this.#said(project, parentIds)} (${parentIds.join('/')})` : `${ROOT_SPACE_NAME}, the root space`
-      const live = this.#live(project.id, parentIds)[0]
+      const conversation = this.parentConversation(project.id, parentIds)
+      const live = conversation ? { ...conversation, name: this.deps.nameOf(conversation.module) } : undefined
       if (this.deps.store.find(project.id, parentIds)?.off) lines.push(`Its parent space: ${parentName}. The person switched off its running of its sub-spaces: work with the person directly.`)
       else if (live)
         lines.push(
@@ -321,7 +365,8 @@ export class Orchestration {
     const kids = family.children.map((child) => {
       const ids = [...space, child.id]
       const count = this.liveIn(project.id, ids).length
-      return `${child.name || child.id} (${ids.join('/')}, ${count === 0 ? 'no conversation' : count === 1 ? '1 conversation' : `${count} conversations`})`
+      const forWhat = this.#forWhat(project.path, ids)
+      return `${child.name || child.id} (${ids.join('/')}, ${count === 0 ? 'no conversation' : count === 1 ? '1 conversation' : `${count} conversations`})${forWhat ? ` — for: ${forWhat}` : ''}`
     })
     const listed = kids.length ? `Its sub-spaces: ${kids.join(', ')}.` : 'Its plan’s steps are its sub-spaces once they have spaces of their own.'
     if (this.deps.store.find(project.id, space)?.off) {
@@ -331,9 +376,28 @@ export class Orchestration {
     const powers =
       here.via === 'token'
         ? 'As their parent, this conversation may start work in them (start_in_space), watch them (watch) and read what is open below it (read_orchestration), and is told what they report; it works out with the person what only they decide.'
-        : 'Their parent is the conversation Kehikot placed here; a place named with set_my_place gives no parent powers.'
+        : `Their parent is a conversation the person or a parent space placed here. ${NOT_PLACED}`
     lines.push(`${listed} ${powers}`)
+    /* The person's decision (2.138.0, the protocol's `delegateLine`): a space delegates; said where its sub-spaces are listed, at every depth. */
+    if (here.via === 'token') lines.push(DELEGATE_SAYS)
     return lines
+  }
+
+  /**
+   * What a sub-space is for, in one line: the outcomes its planners keep as its own (`own.doneWhen`, protocol 2.138.0),
+   * the open ones first, at most three. Empty when none says.
+   */
+  #forWhat(root: string, ids: readonly string[]): string {
+    try {
+      const outcomes = readSpacePlans(root, [...ids])
+        .filter((one) => sameSpace(one.ids, ids))
+        .flatMap((one) => one.own?.doneWhen ?? [])
+      const open = [...outcomes.filter((one) => !one.done), ...outcomes.filter((one) => one.done)]
+      const said = open.slice(0, 3).map((one) => one.text.replace(/\s+/g, ' ').trim()).filter(Boolean)
+      return said.length ? `${said.join('; ')}${open.length > 3 ? '; …' : ''}` : ''
+    } catch {
+      return ''
+    }
   }
 
   /* ---- the page ---- */
@@ -364,22 +428,29 @@ export class Orchestration {
       off: row?.off ?? false,
       stoppedAt: row?.stoppedAt ?? null,
       live: this.#live(project.id, ids),
+      conversation: this.#parentOf(project.id, row),
       atWork: row ? this.#atWork(project.id, row.id) : 0,
       queued: row ? this.deps.store.queued(row.id).length : 0,
       watches: row ? this.deps.store.openWatches(row.id).map((one) => ({ id: one.id, about: this.#aboutSaid(project, one.about), when: one.when, why: one.why, until: one.until, log: one.log })) : [],
     }
   }
 
-  /** What Settings › Project, the bar's line and the Map show: the root, then every space with sub-spaces. */
+  /** A space's parent conversation for the page, by THE rule, whatever its switch says (Start switches it on). */
+  #parentOf(project: number, row: ParentRow | null): LiveConversation | null {
+    const one = row ? parentConversationOf({ ...row, off: false }, this.liveIn(project, row.space)) : null
+    return one ? { ...one, name: this.deps.nameOf(one.module) } : null
+  }
+
+  /** What Settings › Project, a space's header and the space picker show: the root, then every space with sub-spaces. */
   view(project: Project): ParentsView {
     const tree = this.deps.tree(project.path)
     const parents: ParentLine[] = []
     if (tree.length) parents.push(this.#line(project, [], [ROOT_SPACE_NAME]))
     for (const one of this.#flat(tree)) if (one.children > 0) parents.push(this.#line(project, one.ids, one.names))
-    return { mapOn: this.deps.mapOn(project.path), settings: this.deps.store.settings(project.id), never: this.deps.rule() === 'never', parents }
+    return { settings: this.deps.store.settings(project.id), never: this.deps.rule() === 'never', parents }
   }
 
-  /** Every parent space of a project by its Map key, and whether it runs its sub-spaces (the Map's switch). The root is not on the Map. */
+  /** Every parent space of a project by its key, and whether it runs its sub-spaces (the person's switch). The root, which is no key, is apart. */
   marks(project: Project): Map<string, ParentMark> {
     const tree = this.deps.tree(project.path)
     const out = new Map<string, ParentMark>()
@@ -398,7 +469,7 @@ export class Orchestration {
     return { ok: true }
   }
 
-  /** The person's switch of one space's running of its sub-spaces (the Map, the space menu, Settings › Project). */
+  /** The person's switch of one space's running of its sub-spaces (the space's own menu in the picker, or `spaces.parent`). */
   setOff(project: Project, raw: unknown, off: unknown): { ok: true } | { ok: false; why: string } {
     if (typeof off !== 'boolean') return { ok: false, why: 'off is true or false.' }
     const at = this.#parentAt(project, raw)
@@ -453,23 +524,23 @@ export class Orchestration {
   }
 
   /**
-   * The person's Start sub-spaces in a space's header (`[]`: Root): its running switched on and resumed, and its
-   * conversation told it may start work again. It starts nothing itself: the starts are the conversation's, through
-   * `start_in_space`. Refused, in words, where no conversation is live there or the person said Never.
+   * The person's Start sub-spaces (`[]`: Root), from a space's header or its own menu in the space picker: ONE path.
+   * Its running switched on and resumed, and its live conversation told it may start work again. It starts nothing
+   * itself: the starts are the conversation's, through `start_in_space`, under the person's limits and the never-list.
+   * With no live conversation, or Never, it is switched on and nobody is told; it says so.
    */
   start(project: Project, raw: unknown): { ok: true; said: string } | { ok: false; why: string } {
     const at = this.#parentAt(project, raw)
     if (!at.ok) return at
     const { ids } = at
     const name = this.#names(project, ids).at(-1)!
-    if (this.deps.rule() === 'never') return { ok: false, why: PARENT_SAYS.never }
-    const live = this.liveIn(project.id, ids)
-    if (!live.length) return { ok: false, why: SUB_SPACES_WORDS.noConversation(name) }
     const row = this.deps.store.setOff(project.id, ids, false)
     if (row.stoppedAt !== null) this.resume(project, row.id)
-    const to = this.conversationOf(this.deps.store.get(row.id)!) ?? live[0]!
-    const told = this.deps.say?.(project.id, to, SUB_SPACES_WORDS.told(this.#said(project, ids)))
     this.deps.changed(project.id)
+    if (this.deps.rule() === 'never') return { ok: true, said: `Switched on. ${PARENT_SAYS.never}` }
+    const to = this.conversationOf(this.deps.store.get(row.id)!)
+    if (!to) return { ok: true, said: `Switched on. ${SUB_SPACES_WORDS.noConversation(name)}` }
+    const told = this.deps.say?.(project.id, to, SUB_SPACES_WORDS.told(this.#said(project, ids)))
     return { ok: true, said: told && !told.ok ? `Started. Its conversation was not told: ${told.why}` : 'Started. Its conversation was told it may start work in its sub-spaces.' }
   }
 
@@ -495,7 +566,7 @@ export class Orchestration {
       if (!key || !read.ok) return { ok: false, why: read.ok ? 'That link cannot be named any more.' : read.why }
       const link = read.file.links.find((one) => linkKey(one) === key)
       if (!link) said = 'That link is not there any more.'
-      else if (!link.by) return { ok: false, why: 'That link is yours now (you kept it); remove it on the Map.' }
+      else if (!link.by) return { ok: false, why: 'That link is yours now (you kept it); remove it where the links between spaces are shown.' }
       else {
         const done = editSpaceLinks(project.path, { remove: key })
         if (done.outcome === 'declined') return { ok: false, why: done.why }
@@ -525,22 +596,18 @@ export class Orchestration {
 
   /**
    * The calling conversation as a parent, for one of its tools, or why not, in words: placed by its token, in a space
-   * that is a parent, not switched off, (unless only reading) not stopped, with the Map on.
+   * that is a parent, not switched off, (unless only reading) not stopped.
    */
   #asParent(here: Here | null | undefined, tool: string, reading = false): { ok: true; project: Project; row: ParentRow; space: string[]; name: string; seen: Seen } | { ok: false; why: string } {
-    if (!here) return { ok: false, why: PARENT_SAYS.named(tool) }
-    if (here.via !== 'token' || !here.module || !here.conversation || !here.token) return { ok: false, why: PARENT_SAYS.named(tool) }
-    const project = here.project
-    const space = spaceOfHere(here)
+    const claimed = this.#claim(here)
+    if (!claimed.ok) {
+      if (!here || claimed.why === 'placed') return { ok: false, why: PARENT_SAYS.named(tool) }
+      const name = this.#said(here.project, claimed.space ?? [])
+      return { ok: false, why: claimed.why === 'off' ? PARENT_SAYS.off(name) : PARENT_SAYS.noSubSpaces(tool, name) }
+    }
+    const { project, row, space, seen } = claimed
     const name = this.#said(project, space)
-    if (!isParentSpace(this.deps.tree(project.path), space)) return { ok: false, why: PARENT_SAYS.noSubSpaces(tool, name) }
-    const had = this.deps.store.find(project.id, space)
-    if (had?.off) return { ok: false, why: PARENT_SAYS.off(name) }
-    const row = had ?? this.deps.store.of(project.id, space)
     if (!reading && row.stoppedAt !== null) return { ok: false, why: PARENT_SAYS.stopped(name) }
-    if (!reading && !this.deps.mapOn(project.path)) return { ok: false, why: PARENT_SAYS.mapOff }
-    const seen = { module: here.module, conversation: here.conversation, token: here.token }
-    this.deps.store.seen(row.id, here.module, sessionIdOf(here.conversation, here.token), here.token)
     return { ok: true, project, row, space, name, seen }
   }
 
@@ -558,13 +625,11 @@ export class Orchestration {
     let step: QueuedStart['step']
     if (args.step !== undefined) {
       const read = orchestrationStepSchema.safeParse(args.step)
-      if (!read.success) return { text: 'step is { module, epic, id }: a step of a plan, as read_map lists it. Nothing was started.', failed: true }
+      if (!read.success) return { text: 'step is { module, epic, id }: a step of a plan, as its plan’s module lists it. Nothing was started.', failed: true }
       step = read.data
     }
-    /* A top-level space's plan step is started in that space: the step's own space is made under it. */
-    const ownStep = step !== undefined && me.space.length === 1 && step.epic === me.space[0] && space.ids.join('/') === me.space.join('/')
-    if (!ownStep && !spaceUnder(me.space, space.ids)) return { text: `${PARENT_SAYS.notUnder(space.names.join(' › '), me.name)} Nothing was started.`, failed: true }
-    if (step && step.epic !== space.ids[0]) return { text: `step ${step.id} is a step of ${step.epic}’s plan, not of ${space.names[0]}’s. Nothing was started.`, failed: true }
+    /* Where it works and whether it may — a step's own space made under the step's, or the space named, in this space's
+       subtree — is the one start path's (`ServiceCalls.parent`, the same guard every start is held to). */
     const ask: QueuedStart = { space: space.ids, ...(step ? { step } : {}), title, brief }
     return this.#start(project, me.row, me.seen, ask, space.names)
   }
@@ -700,16 +765,26 @@ export class Orchestration {
     return { text: lines.join('\n'), failed: false }
   }
 
-  /** After a door call of a parent's: a link it made between spaces below it is logged, with Take back. */
-  afterCall(here: Here | null | undefined, caller: Caller, name: string, args: Record<string, unknown>, answer: Answer): void {
-    if (caller.role !== 'parent' || answer.failed || name !== 'link_spaces' || args.remove === true || !here || !answer.text.startsWith('Linked:')) return
+  /**
+   * A link an agent's conversation added between spaces (`spaces.link` from a module's server, `answers/spaceMap.ts`):
+   * when that conversation is a parent's and both ends are below it, it is logged with Take back.
+   */
+  linkedBy(here: Here, link: { from: readonly string[]; to: readonly string[]; kind: 'blocks' | 'shares' }): void {
+    const caller = this.who(here)
+    if (caller.role !== 'parent') return
+    if (!spaceUnder(caller.space, link.from) || !spaceUnder(caller.space, link.to)) return
     const project = here.project
-    const from = this.#space(project, args.from)
-    const to = this.#space(project, args.to)
-    if (!from.ok || !to.ok || (args.kind !== 'blocks' && args.kind !== 'shares')) return
-    if (!spaceUnder(caller.space, from.ids) || !spaceUnder(caller.space, to.ids)) return
-    const key = linkKey({ from: from.ids, to: to.ids, kind: args.kind })
-    this.deps.store.log(caller.parent, 'link', `Linked ${from.names.join(' › ')} ${args.kind === 'blocks' ? 'blocks' : 'shares with'} ${to.names.join(' › ')}`, { key })
+    const from = this.#space(project, [...link.from])
+    const to = this.#space(project, [...link.to])
+    if (!from.ok || !to.ok) return
+    const key = linkKey({ from: from.ids, to: to.ids, kind: link.kind })
+    this.deps.store.log(caller.parent, 'link', `Linked ${from.names.join(' › ')} ${link.kind === 'blocks' ? 'blocks' : 'shares with'} ${to.names.join(' › ')}`, { key })
     this.deps.changed(project.id)
+  }
+
+  /** Why an agent's edit of the spaces is refused for this conversation: a run of a stopped parent's tree acts on nothing. */
+  editRefusal(here: Here): string | null {
+    const caller = this.who(here)
+    return caller.role === 'tree' && caller.held ? PARENT_SAYS.heldLink : null
   }
 }

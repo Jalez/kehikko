@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 
 import { followedSaid, type Project } from '@/shared/projects.ts'
 import { sayFollowed } from '@/host/projectsClient.ts'
+import { IconButton } from './IconButton.tsx'
 
 /** How long the line stays before it goes by itself. */
 const SHOWN_MS = 12_000
@@ -51,14 +52,9 @@ export function Followed({ projects }: { projects: readonly Project[] }) {
           </p>
         ))}
       </div>
-      <button
-        type="button"
-        aria-label="Close"
-        onClick={() => setLines([])}
-        className="text-muted-foreground hover:text-foreground shrink-0"
-      >
+      <IconButton look="bare" label="Close" onClick={() => setLines([])} className="text-muted-foreground hover:text-foreground shrink-0">
         <X className="size-3.5" aria-hidden />
-      </button>
+      </IconButton>
     </div>
   )
 }

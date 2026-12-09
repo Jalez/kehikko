@@ -89,13 +89,14 @@ describe('Kehikot’s own skills', () => {
       { name: 'kehikot-module', state: 'installed' },
       { name: 'kehikko-jump', state: 'installed' },
       { name: 'kehikko-adopt', state: 'installed' },
+      { name: 'kehikko-spaces-work', state: 'installed' },
       { name: 'kehikko-reorganize-spaces', state: 'installed' },
     ])
     expect(readFileSync(join(root, 'kehikot-module', 'SKILL.md'), 'utf8')).toBe(text('kehikot-module'))
     expect(readFileSync(join(root, 'kehikko-jump', 'SKILL.md'), 'utf8')).toBe(text('kehikko-jump'))
     expect(readFileSync(join(root, 'kehikko-adopt', 'SKILL.md'), 'utf8')).toBe(text('kehikko-adopt'))
     expect(readFileSync(join(root, 'kehikko-reorganize-spaces', 'SKILL.md'), 'utf8')).toBe(text('kehikko-reorganize-spaces'))
-    expect(told).toEqual(['Installed the /kehikot-module skill for your agent', 'Installed the /kehikko-jump skill for your agent', 'Installed the /kehikko-adopt skill for your agent', 'Installed the /kehikko-reorganize-spaces skill for your agent'])
+    expect(told).toEqual(['Installed the /kehikot-module skill for your agent', 'Installed the /kehikko-jump skill for your agent', 'Installed the /kehikko-adopt skill for your agent', 'Installed the /kehikko-spaces-work skill for your agent', 'Installed the /kehikko-reorganize-spaces skill for your agent'])
   })
 
   test('/kehikko-reorganize-spaces: read the tree, ask before big changes, edit_space at any depth, remove only when asked, finish with reorganization_complete; pre-approves only reads', () => {
@@ -104,7 +105,7 @@ describe('Kehikot’s own skills', () => {
     expect(/^name: kehikko-reorganize-spaces$/m.test(front)).toBe(true)
     const allowed = /allowed-tools: (.*)/.exec(front)![1]!.split(/,\s*/)
     /* Every edit is the person's to allow: only reading is pre-approved. */
-    expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__read_canvas', 'mcp__kehikko__read_map'])
+    expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__read_canvas'])
     const body = skill.split('---').slice(2).join('---')
     for (const said of ['`read_canvas`', '`my_place`', '`edit_space`', '`[]` is the top level', 'Never remove unless the person asked', 'Ask before a big change', '## Names and shape', '1–2 words', 'about 3–9', 'Move rather than recreate', 'short indented list', '`reorganization_complete`', 'when your turn ends', 'restorable by the person', '`finish_space { path }`']) expect(body).toContain(said)
   })
@@ -120,6 +121,19 @@ describe('Kehikot’s own skills', () => {
     for (const said of ['You are the adopter', '`read_unadopted`', '`adopt_item { ref, space: [path of ids] }`', 'Ask the person in ONE question', '`edit_space`', 'track: false', 'Undo']) expect(body).toContain(said)
     /* Nothing the host no longer has: no proposal, no dialog, no start. */
     expect(skill).not.toMatch(/propose_adoption|dialog|start_in_space/)
+  })
+
+  test('/kehikko-spaces-work: down — pick, brief, start, wait, never duplicate; up — report to the parent, the person only with no parent; an agent that spells skills with $ is told; pre-approves only reads', () => {
+    const skill = text('kehikko-spaces-work')
+    const front = skill.split('---')[1]!
+    expect(/^name: kehikko-spaces-work$/m.test(front)).toBe(true)
+    expect(front).toContain('$kehikko-spaces-work')
+    const allowed = /allowed-tools: (.*)/.exec(front)![1]!.split(/,\s*/)
+    /* Starting, creating and sending are the person's to allow: only reading is pre-approved. */
+    expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__read_canvas', 'mcp__kehikko__read_messages', 'mcp__kehikko__read_orchestration'])
+    const body = skill.split('---').slice(2).join('---')
+    for (const said of ['## Down — delegate', '**Pick the sub-space.**', '`edit_space`', 'small glue', '`send_message`', '**Write a task-specific brief.**', '`start_in_space { space: [path of ids], title, brief }`', '**Wait for the report.**', 'never the same work', 'own subagents',
+      '## Up — report', 'Your parent space\'s conversation', 'what was done', 'what is left', 'what is needed', 'you work with the person directly', 'do not go around your parent', 'at Root']) expect(body).toContain(said)
   })
 
   test('/kehikko-jump names the jump tool, pre-approves it and the read tools only, and says when to jump', () => {

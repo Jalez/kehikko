@@ -11,6 +11,7 @@ import {
 
 import { moduleSaid } from '../shared/hostIds.ts'
 import { placePieces, type Namer } from '../shared/activity.ts'
+import type { HereAt } from '../shared/inbox.ts'
 import type { Acted, BoardRead } from './noticesClient.ts'
 
 /**
@@ -27,7 +28,7 @@ export interface NoticesDoor {
 
 export interface NoticeWords {
   /** Where the frame stands; null: another project's board, where nothing is here. */
-  at: { epic: string | null; kehikko: string | null } | null
+  at: HereAt | null
   names: Namer
   moduleOf?(module: string): { name?: string | null; icon?: string | null } | null
 }
@@ -41,7 +42,7 @@ export function noticesSaid(board: BoardRead, words: NoticeWords): InboxNoticesR
     const icon = one.from.person ? null : words.moduleOf?.(one.from.module)?.icon
     const read = inboxNoticeSchema.safeParse({
       ...one,
-      here: words.at !== null && noticeIsFor({ to: one.to, from: { ...one.from, session: null } }, { module: '', session: null, place: { ...words.at, parts: [] } }),
+      here: words.at !== null && noticeIsFor({ to: one.to, from: { ...one.from, session: null } }, { module: '', session: null, place: { epic: words.at.space?.[0] ?? null, parts: [], kehikko: words.at.kehikko ?? null, ...(words.at.space?.length ? { space: [...words.at.space] } : {}) } }),
       ...(place ? { place } : {}),
       ...(isModuleIcon(icon) ? { icon } : {}),
       replies: one.replies === true,

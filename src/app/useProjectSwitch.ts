@@ -406,13 +406,13 @@ export function useProjectSwitch({
     const now = about.epic
     const row = held?.epics.find((one) => one.slug === epic)
     if (held === null) {
-      return { outcome: 'declined', epic: now, why: "This project's epics are still being read. Ask again in a moment." }
+      return { outcome: 'declined', epic: now, why: "This project's spaces are still being read. Ask again in a moment." }
     }
-    if (!row) return { outcome: 'no-such-target', epic: now, why: `This project has no epic ${epic}.` }
+    if (!row) return { outcome: 'no-such-target', epic: now, why: `This project has no space ${epic}.` }
     const known = new Set((row.parts ?? []).map((part) => part.id))
     const missing = (parts ?? []).filter((id) => !known.has(id))
     if (missing.length) {
-      return { outcome: 'no-such-target', epic: now, why: `${epic} has no part ${missing.join(', ')}.` }
+      return { outcome: 'no-such-target', epic: now, why: `${epic} holds no space ${missing.join(', ')}.` }
     }
     const canvas = key === undefined ? null : (later.here().find((one) => one.key === key) ?? null)
     if (key !== undefined && canvas === null) {

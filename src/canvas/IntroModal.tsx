@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog, DialogClose, DialogDescription, DialogTitle } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalFooter } from '@/components/ui/modal.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The introduction dialog: the one modal both the app's own introduction (`Intro.tsx`) and a
@@ -83,11 +84,14 @@ export function IntroModal({
         data-motion={still ? 'still' : 'moving'}
         aria-label={label}
         onOpenAutoFocus={(event) => {
-          /* The close, first in the row and in tab order. */
+          /* The close, first in the row and in tab order. Focus put there by the opening does not raise its label
+             (`data-quiet-focus`, which `Hint` reads): a tooltip up would take the first Escape from the dialog. */
           const close = (event.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[data-intro-close]')
           if (!close) return
           event.preventDefault()
+          close.dataset.quietFocus = '1'
           close.focus()
+          delete close.dataset.quietFocus
         }}
         onKeyDown={(event) => {
           if (event.key === 'ArrowRight' && !isLast) setAt(now + 1)
@@ -107,16 +111,14 @@ export function IntroModal({
             {now + 1} / {count}
           </span>
           <DialogClose asChild>
-            <Button
-              variant="ghost"
-              size="icon"
+            <IconButton
+              label={closeLabel}
               className="text-muted-foreground hover:text-foreground size-7"
-              aria-label={closeLabel}
               data-intro-close=""
               data-modal-close=""
             >
               <XIcon className="size-4" />
-            </Button>
+            </IconButton>
           </DialogClose>
         </div>
 

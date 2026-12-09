@@ -11,6 +11,7 @@ import { CoverIcon, ModuleCover } from './Conditions.tsx'
 import { Hint } from './Hint.tsx'
 import { ContainerNotice } from './Notice.tsx'
 import { useStart } from './Start.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The cover or notice, drawn for the room the container has (`host/coverFit.ts`).
@@ -198,18 +199,15 @@ function Compact({
           {busy ?? standing.word}
         </span>
         {action && ActionIcon ? (
-          <Button
-            variant="ghost"
-            size="icon"
+          <IconButton
+            label={action.label}
             className="text-muted-foreground hover:text-foreground size-6 shrink-0"
-            aria-label={action.label}
-            title={action.label}
             data-standing-action={action.kind}
             disabled={running}
             onClick={press!}
           >
             <ActionIcon className="size-3.5" aria-hidden />
-          </Button>
+          </IconButton>
         ) : null}
       </div>
     )

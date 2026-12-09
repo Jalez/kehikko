@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CONTENT_HOST, CONTENT_STEP_STATUS, LIMITS, moduleFile, splitAnswers, stepsStatusResult, type SessionFacts, type StatusStep } from 'kehikot-module-protocol'
@@ -8,7 +8,7 @@ import { writePlan } from 'kehikot-module-protocol/serve'
 import { expectStepsStatusConformance } from 'kehikot-module-protocol/testing'
 
 import { AgentStarts } from '../server/agents/agentStarts.ts'
-import { FACTS_AT_ONCE, FACTS_KEEP_MS, FACTS_MS, NEWS_EVERY_MS, STATUS_RUNS, StepNews, StepStatus, askFacts, type FactsSaid } from '../server/agents/stepStatus.ts'
+import { FACTS_AT_ONCE, FACTS_KEEP_MS, FACTS_MS, NEWS_EVERY_MS, STATUS_RUNS, StepNews, StepStatus, askFacts, hasStepRuns, type FactsSaid } from '../server/agents/stepStatus.ts'
 import { answerCall } from '../server/answers/answers.ts'
 import { turnWords, YOURS_MOST } from '../server/mcp/turnWords.ts'
 import { open } from '../server/projects/canvases.ts'
@@ -89,9 +89,9 @@ function reader(over: Partial<ConstructorParameters<typeof StepStatus>[0]> = {})
   return new StepStatus({
     db,
     projectOf: (root) => (root === folder ? project : null),
-    stepsOf: (root, epic) => {
+    stepsOf: (root, space) => {
       const dir = epicsIn(root)
-      const said = dir ? readStepsAnswer(dir, epic) : null
+      const said = dir ? readStepsAnswer(dir, space[0]!) : null
       return said === null ? null : Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
     },
     refStates: (_root, asked) => new Map(asked.flatMap((ref) => (refs.has(ref) ? [[ref, refs.get(ref)!] as const] : []))),
@@ -109,7 +109,7 @@ function reader(over: Partial<ConstructorParameters<typeof StepStatus>[0]> = {})
 }
 
 const plan = (steps: unknown[]) => writePlan(folder, PLANNER, 'seam', { steps } as never)
-const turns = async (r = reader()) => (await r.status(folder, 'seam'))!.steps.map((one) => `${one.id} ${one.turn}`)
+const turns = async (r = reader()) => (await r.status(folder, ['seam']))!.steps.map((one) => `${one.id} ${one.turn}`)
 
 describe('a table: each turn, from the facts the host reads', () => {
   test('every turn, one step each', async () => {
@@ -152,7 +152,7 @@ describe('a table: each turn, from the facts the host reads', () => {
   test('the person’s mark wins over what the tracker says: the tracker informs, never gates', async () => {
     plan([{ id: 'a', title: 'A', refs: ['o/r#1'], marked: { at: '2026-12-01T00:00:00.000Z' } }])
     refs.set('o/r#1', 'open')
-    const [one] = (await reader().status(folder, 'seam'))!.steps
+    const [one] = (await reader().status(folder, ['seam']))!.steps
     expect(one!.turn).toBe('done')
     expect(one!.refs).toEqual([{ ref: 'o/r#1', state: 'open' }])
   })
@@ -163,7 +163,7 @@ describe('a table: each turn, from the facts the host reads', () => {
   test('a run says its agent, its conversation, where and on which branch', async () => {
     plan([{ id: 'a', title: 'A' }])
     facts.set(tokenOf(started('a')), { running: true, working: true, work: [{ folder, checkout: 'linked', branch: 'step/a' }] })
-    const [one] = (await reader().status(folder, 'seam'))!.steps
+    const [one] = (await reader().status(folder, ['seam']))!.steps
     expect(one!.runs).toEqual([{ agent: { module: AGENT, name: 'Agent' }, session: 'c-a', state: 'working', at: new Date(T0).toISOString(), folder, branch: 'step/a' }])
     expect(stepsStatusResult.safeParse({ steps: [one] }).success).toBe(true)
   })
@@ -171,7 +171,7 @@ describe('a table: each turn, from the facts the host reads', () => {
     plan([{ id: 'a', title: 'A' }])
     started('a', { epic: 'other' })
     started('a', { module: 'kehikot.someone-else' })
-    expect((await reader().status(folder, 'seam'))!.steps[0]!.runs).toEqual([])
+    expect((await reader().status(folder, ['seam']))!.steps[0]!.runs).toEqual([])
   })
 })
 
@@ -180,18 +180,18 @@ describe('worked out, never stored', () => {
     plan([{ id: 'a', title: 'A' }, { id: 'b', title: 'B', after: ['a'] }])
     facts.set(tokenOf(started('a')), { running: true, working: false })
     const r = reader()
-    const first = await r.status(folder, 'seam')
+    const first = await r.status(folder, ['seam'])
     now += FACTS_KEEP_MS + 1
-    expect(await r.status(folder, 'seam')).toEqual(first)
+    expect(await r.status(folder, ['seam'])).toEqual(first)
   })
   test('a restarted host knows the same from the same facts, and remembers nothing it worked out', async () => {
     plan([{ id: 'a', title: 'A' }])
     facts.set(tokenOf(started('a')), { running: true, working: true, waits: 'decision' })
-    const before = await reader().status(folder, 'seam')
+    const before = await reader().status(folder, ['seam'])
     db.close()
     db = open(dbFile)
     const after = reader()
-    expect(await after.status(folder, 'seam')).toEqual(before)
+    expect(await after.status(folder, ['seam'])).toEqual(before)
     expect(after.asked).toBe(1)
   })
   test('nothing is written: no table, no row, no file', async () => {
@@ -201,7 +201,7 @@ describe('worked out, never stored', () => {
     const rows = () => JSON.stringify(db.query('select * from agent_starts order by id').all())
     const files = () => walk(join(folder, '.kehikot'))
     const was = [shape(), rows(), files()]
-    await reader().status(folder, 'seam')
+    await reader().status(folder, ['seam'])
     expect([shape(), rows(), files()]).toEqual(was)
   })
   test('facts missing never make a step done, nor anybody’s turn', async () => {
@@ -209,7 +209,7 @@ describe('worked out, never stored', () => {
     facts.set(tokenOf(started('a')), null)
     facts.set(tokenOf(started('b')), 'throw')
     started('c', { token: null })
-    const said = (await reader().status(folder, 'seam'))!.steps
+    const said = (await reader().status(folder, ['seam']))!.steps
     expect(said.map((one) => one.turn)).toEqual(['idle', 'idle', 'idle'])
     expect(said.map((one) => one.runs[0]!.state)).toEqual(['unknown', 'unknown', 'unknown'])
     expect(said[0]!.refs).toEqual([{ ref: 'o/r#1', state: 'unknown' }])
@@ -218,13 +218,13 @@ describe('worked out, never stored', () => {
     plan([{ id: 'a', title: 'A' }])
     facts.set(tokenOf(started('a')), 'hang')
     const began = performance.now()
-    const said = await reader().status(folder, 'seam')
+    const said = await reader().status(folder, ['seam'])
     expect(performance.now() - began).toBeLessThan(FACTS_MS + 1000)
     expect(said!.steps[0]!.runs[0]!.state).toBe('unknown')
     expect(said!.steps[0]!.turn).toBe('idle')
   })
   test('an epic the project does not have is null', async () => {
-    expect(await reader().status(folder, 'nope')).toBeNull()
+    expect(await reader().status(folder, ['nope'])).toBeNull()
   })
 })
 
@@ -240,7 +240,7 @@ describe('a start whose row has no token yet', () => {
         db.query('update agent_starts set token = ? where id = ?').run('found-token', start)
         return 'found-token'
       },
-    }).status(folder, 'seam')
+    }).status(folder, ['seam'])
     expect(bound).toEqual([id])
     expect(factsAsked.map((one) => one.token)).toEqual(['found-token'])
     expect(said!.steps[0]!.runs[0]!.state).toBe('working')
@@ -258,7 +258,7 @@ describe('a start whose row has no token yet', () => {
       },
     })
     facts.set('found-token', { running: true, working: false })
-    await r.status(folder, 'seam')
+    await r.status(folder, ['seam'])
     now += FACTS_KEEP_MS + 1
     expect(await turns(r)).toEqual(['a you'])
     expect(looked).toBe(1)
@@ -268,14 +268,14 @@ describe('a start whose row has no token yet', () => {
     started('a', { token: null, handle: 'h-1' })
     let looked = 0
     const r = reader({ bind: async () => ((looked += 1), null) })
-    const [one] = (await Promise.all([r.status(folder, 'seam'), r.status(folder, 'seam')]))[0]!.steps
+    const [one] = (await Promise.all([r.status(folder, ['seam']), r.status(folder, ['seam'])]))[0]!.steps
     expect(one!.runs[0]!.state).toBe('unknown')
     expect(one!.turn).toBe('idle')
     expect(looked).toBe(1)
-    await r.status(folder, 'seam')
+    await r.status(folder, ['seam'])
     expect(looked).toBe(1)
     now += FACTS_KEEP_MS + 1
-    await r.status(folder, 'seam')
+    await r.status(folder, ['seam'])
     expect(looked).toBe(2)
     expect(factsAsked).toEqual([])
   })
@@ -284,7 +284,7 @@ describe('a start whose row has no token yet', () => {
     started('a', { outcome: 'failed', token: null, handle: 'h-1' })
     started('b', { token: null, conversation: null, handle: null })
     let looked = 0
-    const said = await reader({ bind: async () => ((looked += 1), 'x') }).status(folder, 'seam')
+    const said = await reader({ bind: async () => ((looked += 1), 'x') }).status(folder, ['seam'])
     expect(looked).toBe(0)
     expect(said!.steps.map((one) => one.turn)).toEqual(['you', 'idle'])
   })
@@ -306,9 +306,9 @@ describe('what one ask costs', () => {
       },
     })
     const r = reader({ db: counted as Database })
-    await r.status(folder, 'seam')
+    await r.status(folder, ['seam'])
     queries = 0
-    await r.status(folder, 'seam')
+    await r.status(folder, ['seam'])
     expect(queries).toBe(1)
   })
   test(`at most ${STATUS_RUNS} conversations, the newest first, ${FACTS_AT_ONCE} at a time, ${FACTS_MS} ms each`, async () => {
@@ -328,7 +328,7 @@ describe('what one ask costs', () => {
         open -= 1
         return { running: false }
       },
-    }).status(folder, 'seam')
+    }).status(folder, ['seam'])
     expect(asked).toHaveLength(STATUS_RUNS)
     expect(asked).not.toContain('tok-failed')
     expect(asked).toContain('tok-29')
@@ -340,21 +340,21 @@ describe('what one ask costs', () => {
     plan([{ id: 'a', title: 'A' }])
     facts.set(tokenOf(started('a')), { running: true, working: true })
     const r = reader()
-    await Promise.all([r.status(folder, 'seam'), r.status(folder, 'seam'), r.status(folder, 'seam')])
+    await Promise.all([r.status(folder, ['seam']), r.status(folder, ['seam']), r.status(folder, ['seam'])])
     expect(factsAsked).toHaveLength(1)
     now += FACTS_KEEP_MS - 1
-    await r.status(folder, 'seam')
+    await r.status(folder, ['seam'])
     expect(factsAsked).toHaveLength(1)
     now += 2
-    await r.status(folder, 'seam')
+    await r.status(folder, ['seam'])
     expect(factsAsked).toHaveLength(2)
   })
   test('no answer is not reused: the next ask asks again', async () => {
     plan([{ id: 'a', title: 'A' }])
     started('a')
     const r = reader()
-    await r.status(folder, 'seam')
-    await r.status(folder, 'seam')
+    await r.status(folder, ['seam'])
+    await r.status(folder, ['seam'])
     expect(factsAsked).toHaveLength(2)
   })
   test('askFacts: one request, with facts asked, its own time limit; no place is not running; a bad answer is none', async () => {
@@ -387,12 +387,12 @@ describe('the news that it may have moved', () => {
     const token = tokenOf(started('a'))
     facts.set(token, { running: true, working: true })
     const r = reader()
-    await r.status(folder, 'seam')
-    await r.status(folder, 'seam')
+    await r.status(folder, ['seam'])
+    await r.status(folder, ['seam'])
     expect(moved).toEqual([])
     facts.set(token, { running: true, working: false })
     now += FACTS_KEEP_MS + 1
-    await r.status(folder, 'seam')
+    await r.status(folder, ['seam'])
     expect(moved).toEqual(['here seam'])
   })
   test(`at most once in ${NEWS_EVERY_MS} ms per project; several epics in one second are told as any`, async () => {
@@ -450,7 +450,7 @@ describe('hostile plan files', () => {
       }),
     )
     writeFileSync(join(folder, '.kehikot', 'host', 'epics', 'seam.json'), JSON.stringify({ slug: 'seam', title: 'The seam' }))
-    const said = await reader().status(folder, 'seam')
+    const said = await reader().status(folder, ['seam'])
     expect(stepsStatusResult.safeParse(said).success).toBe(true)
     const steps = said!.steps.filter((one) => one.module === 'kehikot.hostile')
     expect(steps.map((one) => `${one.id} ${one.turn}`)).toEqual(['a idle', 'b blocked', 'd idle'])
@@ -474,7 +474,7 @@ describe('steps.status, as a module asks it', () => {
     expect((await call({ grants: { may: () => false } })).ok).toBe(false)
     expect(await call({ steps: null })).toMatchObject({ ok: false })
     plan([{ id: 'a', title: 'A' }])
-    expect(await answerCall(ME, 'steps.status', { epic: 'nope' }, { knownModule: (id) => id === ME, root: folder, steps: reader() })).toMatchObject({ ok: false, error: 'There is no epic here under that name.' })
+    expect(await answerCall(ME, 'steps.status', { epic: 'nope' }, { knownModule: (id) => id === ME, root: folder, steps: reader() })).toMatchObject({ ok: false, error: 'There is no space here under that name.' })
     expect(await answerCall(ME, 'steps.status', { epic: '../x' }, { knownModule: (id) => id === ME, root: folder, steps: reader() })).toMatchObject({ ok: false })
   })
   test('it is in the greeting for a module that declared steps:read, in answersMore', () => {
@@ -486,20 +486,30 @@ describe('steps.status, as a module asks it', () => {
   })
 })
 
-describe('read_canvas and my_place: the steps whose turn is the person’s', () => {
+describe('read_canvas and my_place: the sub-spaces and loose steps whose turn is the person’s (2.138.0)', () => {
+  const stepRow = (i: number, state = 'you') => ({ top: 'seam', parent: ['seam'], module: PLANNER, id: `s${i}`, title: `Step ${i}`, after: [], space: null, plan: 'Planner', state, why: 'Agent finished its turn.' })
+  const childRow = (path: string[], turn: string | null, why = 'A conversation finished its turn.') => ({ space: path, state: turn === 'you' ? 'you' : 'idle', why: '', watched: 0, parent: null, finished: false, turn, turnWhy: why })
+  const door = (said: unknown) => ({ spaceStates: { states: async () => said as never } })
   test(`at most ${YOURS_MOST}, with title and why, and how many more`, async () => {
-    plan(Array.from({ length: 11 }, (_, i) => ({ id: `s${i}`, title: `Step ${i}` })))
-    for (let i = 0; i < 11; i += 1) facts.set(tokenOf(started(`s${i}`)), { running: true, working: false })
-    const words = await turnWords({ stepTurns: reader() }, folder, 'seam')
+    const words = await turnWords(door({ states: [], root: { parent: null }, steps: Array.from({ length: 11 }, (_, i) => stepRow(i)) }), folder, ['seam'])
     expect(words).toContain('“Step 0” (s0): Agent finished its turn.')
     expect(words.match(/“Step/g)).toHaveLength(YOURS_MOST)
     expect(words).toContain('And 3 more.')
   })
-  test('nothing when no step is the person’s, or there is no epic or no way to ask', async () => {
-    plan([{ id: 'a', title: 'A' }])
-    expect(await turnWords({ stepTurns: reader() }, folder, 'seam')).toBe('')
-    expect(await turnWords({ stepTurns: reader() }, folder, null)).toBe('')
-    expect(await turnWords({}, folder, 'seam')).toBe('')
+  test('a child space at any depth, Root included, is named by its path with its turn’s why; only children of the space asked', async () => {
+    for (const space of [[], ['seam'], ['seam', 'a', 'b', 'c']]) {
+      const rows = [childRow([...space, 'kid'], 'you'), childRow([...space, 'kid', 'grandkid'], 'you', 'deeper'), childRow([...space, 'other'], 'agent')]
+      const words = await turnWords(door({ states: rows, root: { parent: null } }), folder, space)
+      expect(words).toContain(`(${[...space, 'kid'].join('/')}): A conversation finished its turn.`)
+      expect(words).not.toContain('deeper')
+      expect(words).not.toContain('other')
+    }
+  })
+  test('nothing when nothing is the person’s, or there is no space or no way to ask', async () => {
+    const said = { states: [childRow(['seam', 'x'], 'agent')], root: { parent: null }, steps: [stepRow(1, 'working')] }
+    expect(await turnWords(door(said), folder, ['seam'])).toBe('')
+    expect(await turnWords(door(said), folder, null)).toBe('')
+    expect(await turnWords({}, folder, ['seam'])).toBe('')
   })
 })
 
@@ -517,6 +527,21 @@ function walk(dir: string): string {
   go(dir)
   return out.join('\n')
 }
+
+describe('an agent’s activity is news for whose turn a step is only where a conversation was started for a step (#548)', () => {
+  test('no start for a step, or only failed ones: no news; one that did not fail: news', () => {
+    expect(hasStepRuns(db, project)).toBe(false)
+    started('a', { outcome: 'failed' })
+    expect(hasStepRuns(db, project)).toBe(false)
+    started('b')
+    expect(hasStepRuns(db, project)).toBe(true)
+  })
+
+  test('the Inbox’s change tells step-status only then, as the server wires it', () => {
+    const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
+    expect(source).toContain('if (root && hasStepRuns(db, project)) stepNews.moved(root, null)')
+  })
+})
 
 /* `SessionFacts` is what a module says; kept here so a change to its shape shows in this file. */
 export type _Facts = SessionFacts

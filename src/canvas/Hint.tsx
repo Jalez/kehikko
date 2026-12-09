@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react'
+import { useState, type MutableRefObject, type ReactElement, type ReactNode } from 'react'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx'
 
@@ -83,17 +83,43 @@ export function Hint({
   side = 'bottom',
   align = 'center',
   label,
+  quiet,
+  said,
+  className,
 }: {
   children: ReactElement
   side?: 'top' | 'right' | 'bottom' | 'left'
   align?: 'start' | 'center' | 'end'
   label: ReactNode
+  /**
+   * The one focus it does not open for: a menu handing focus back to its trigger as it closes (`returning` in
+   * `HeaderMenus.tsx`). Nobody asked what the trigger is — they have just used it. Marking the focus event as handled
+   * is how a Radix handler is told to stand down. A trigger can say the same of itself, with `data-quiet-focus`.
+   */
+  quiet?: MutableRefObject<boolean>
+  /**
+   * A sentence nobody hovered for: a press that was not taken says why here, the tooltip standing open while it is
+   * set (the header's transient word, rather than a row under the header or a toast over the canvas). Absent: an
+   * ordinary tooltip; null: none being said now.
+   */
+  said?: { text: ReactNode; tone?: string } | null
+  className?: string
 }) {
+  const [hovered, setHovered] = useState(false)
+  const controlled = said !== undefined
   return (
-    <Tooltip disableHoverableContent>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side={side} align={align}>
-        {label}
+    <Tooltip disableHoverableContent {...(controlled ? { open: said !== null || hovered, onOpenChange: setHovered } : {})}>
+      <TooltipTrigger
+        asChild
+        onFocus={(event) => {
+          /* Also a trigger that marks itself (`data-quiet-focus`): focus handed back as a dialog closes. */
+          if (quiet?.current || (event.currentTarget as HTMLElement).dataset.quietFocus) event.preventDefault()
+        }}
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side={side} align={align} className={className} data-word={said?.tone}>
+        {said ? said.text : label}
       </TooltipContent>
     </Tooltip>
   )

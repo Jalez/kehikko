@@ -274,10 +274,14 @@ export interface Answer {
 export class Agent {
   private session: string | null = null
 
-  constructor(private readonly host: Host) {}
+  /** `token`: the place token its module was given, on its door's address — a conversation its module placed. */
+  constructor(
+    private readonly host: Host,
+    private readonly token: string | null = null,
+  ) {}
 
   private async post(payload: unknown): Promise<Response> {
-    return this.host.fetch('/mcp', {
+    return this.host.fetch(this.token ? `/mcp?kehikot-place=${encodeURIComponent(this.token)}` : '/mcp', {
       method: 'POST',
       headers: { ...JSON_HEADERS, accept: 'application/json, text/event-stream', ...(this.session ? { 'mcp-session-id': this.session } : {}) },
       body: JSON.stringify(payload),
@@ -285,15 +289,19 @@ export class Agent {
   }
 
   /** The conversation connects, as every agent module's does. */
+  private connected = false
+
   async connect(): Promise<void> {
+    this.connected = true
     const response = await this.post({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'behaviour', version: '1' } } })
     this.session = response.headers.get('mcp-session-id')
-    if (!this.session) throw new Error('the door gave the conversation no session')
+    /* One with a token is placed by it on every call: the door binds it no session. */
+    if (!this.session && !this.token) throw new Error('the door gave the conversation no session')
   }
 
   /** One tool call, and its answer. */
   async call(name: string, args: Record<string, unknown> = {}): Promise<Answer> {
-    if (!this.session) await this.connect()
+    if (!this.session && !this.connected) await this.connect()
     const answered = await body(await this.post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }))
     if (!answered?.result) throw new Error(`${name} was not answered: ${JSON.stringify(answered).slice(0, 300)}`)
     return { text: (answered.result.content as { text: string }[]).map((one) => one.text).join('\n'), failed: answered.result.isError === true }

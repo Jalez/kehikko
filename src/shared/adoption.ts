@@ -136,7 +136,7 @@ export const untrackedSaid = (ref: string): string => `Not tracked: ${ref}. Kehi
 /** A candidate's place in words, for the page. */
 export function placeSaid(place: ConversationPlace | null, epicTitle: (slug: string) => string | null): string | null {
   if (!place) return null
-  const epic = place.epic ? (epicTitle(place.epic) ?? place.epic) : 'no epic'
+  const epic = place.epic ? (epicTitle(place.epic) ?? place.epic) : 'Root'
   return place.parts.length ? `${epic} › ${place.parts.join(', ')}` : epic
 }
 

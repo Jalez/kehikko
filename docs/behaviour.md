@@ -7,7 +7,7 @@ fresh host with its own data folder and project, and fails on what went wrong be
 host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three
 deep, with the same steps — one rule at every depth.
 
-25 behaviours, 52 tests. `bun run verify` runs them (with the type check, the unit tests and the
+26 behaviours, 55 tests. `bun run verify` runs them (with the type check, the unit tests and the
 storage check) and keeps this file up to date.
 
 ## Agents and modules
@@ -106,6 +106,17 @@ Feature: Deleting a space can be undone
 ```gherkin
 Feature: A space knows its parent and its sub-spaces
   A child space reports to its parent space and works through it with me. So every space’s conversation is told its parent, if it has one, and its sub-spaces, if it has any — at every depth.
+
+  Scenario Outline: A conversation is told its place as its space’s path, Root as Root
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    When a conversation is for <space> and asks where it is
+    Then it is told it belongs to <space>, in the same words at every depth
+
+    Examples:
+      | space                 |
+      | Root                  |
+      | Auth                  |
+      | Auth › Login › Errors |
 
   Scenario Outline: A conversation in a space is told its parent space
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
@@ -336,7 +347,7 @@ Feature: I start and stop a space running its sub-spaces from its header
   Scenario Outline: Start sub-spaces becomes Stop, and Stop becomes Start sub-spaces
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And <space> has a sub-space Next
-    And a conversation of Alpha is live in <space>
+    And a conversation of Alpha placed in <space> is live there and acts as its parent
     And I switched off <space>’s running of its sub-spaces
     Then the header of <space> offers Start sub-spaces
     When I press Start sub-spaces

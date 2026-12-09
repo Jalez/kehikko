@@ -1,4 +1,4 @@
-import { LIMITS, methodParams, type TrackerReading, type TrackerRow } from 'kehikot-module-protocol'
+import { LIMITS, doorSpaceOf, methodParams, spaceArgument, type TrackerReading, type TrackerRow } from 'kehikot-module-protocol'
 
 import { READS_DEFAULT, readsOf, writtenReads } from '../../../src/shared/trackerReads.ts'
 import { rowReadSaid } from '../../../src/shared/trackerAge.ts'
@@ -6,7 +6,8 @@ import { listingText, rolesOf, sourceName } from '../../../src/shared/trackerSou
 import type { Canvas } from '../../projects/canvases.ts'
 import { projectById } from '../../projects/projects.ts'
 import type { Edit } from '../../trackers/edit.ts'
-import { elsewhere } from '../../trackers/reading.ts'
+import { elsewhere, type Scope } from '../../trackers/reading.ts'
+import { spaceTree } from '../../projects/spaces.ts'
 import type { Source } from '../../trackers/sources.ts'
 import type { Door } from '../door.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
@@ -21,8 +22,8 @@ export const readTracker = kehikkoTool({
     description:
       'What GitHub and GitLab last said about issues, merge requests and pull requests in the project a kehikko '
       + 'is standing in — the one reading every module on the canvas shows, read with the person’s own logged-in '
-      + 'gh and glab. Name refs (e.g. "gh#41", "#2274", "!1848", "gh:owner/repo#12"), or a top-level space (epic, its older name), or neither for '
-      + 'the whole project. Says when the reading is from and which sources failed. refresh: true reads the '
+      + 'gh and glab. Name refs (e.g. "gh#41", "#2274", "!1848", "gh:owner/repo#12"), or a space — which includes every space under it, at any '
+      + 'depth; [] or "/" is Root, the whole project — or neither for this conversation’s own space (the whole project when it has none). Says when the reading is from and which sources failed. refresh: true reads the '
       + 'trackers again first and waits for it, which every module on the canvas then sees; leave it off to '
       + 'answer from what was last read. new: true lists only what is new since you last asked, one line each — the '
       + 'cheap way to find what needs doing; text: true with refs reads what is written on the few you need.',
@@ -31,13 +32,13 @@ export const readTracker = kehikkoTool({
       properties: {
         ...KEHIKKO_PROPERTY,
         refs: { type: 'array', items: { type: 'string' }, description: `Up to ${LIMITS.TRACKER_ASK} refs, of the project’s own sources (its git remotes and the sources added to it); one of any other repository is answered only if it is held already.` },
-        epic: { type: 'string', description: 'Older name, still accepted: a top-level space’s id (an epic’s slug) — every ref it names.' },
+        ...spaceArgument,
         refresh: { type: 'boolean', description: 'Read the trackers again before answering.' },
         whole: {
           type: 'boolean',
           description:
-            'For a conversation that belongs to a space, where leaving out refs reads its top-level space: true '
-            + 'reads the whole project instead.',
+            'For a conversation that belongs to a space, where leaving out refs reads that space and everything under it: true '
+            + 'reads the whole project instead (the same as space: []).',
         },
         ...NEW_PROPERTIES,
         ...TEXT_PROPERTY,
@@ -172,25 +173,24 @@ async function readTrackerAt(
   const now = door.now?.() ?? Date.now()
   const asksNew = args.new === true ? askedNew(args, now) : null
   if (asksNew && !asksNew.ok) return { text: asksNew.why, failed: true }
-  /* A conversation that belongs to an epic of this project reads that epic unless it asks for more. */
-  const here = door.here && door.here.project.id === project.id && door.here.epic ? door.here : null
-  const ownEpic = !asksNew && args.refs === undefined && args.epic === undefined && args.whole !== true && here ? here.epic : null
-  const asked = methodParams['tracker.get'].safeParse(
-    args.refs !== undefined ? { refs: args.refs } : args.epic !== undefined ? { epic: args.epic } : ownEpic ? { epic: ownEpic } : { project: true },
-  )
+  const text = args.text === true
+  if (text && !(Array.isArray(args.refs) && args.refs.length <= TEXT_REFS)) {
+    return { text: `text reads what is written on the items named: pass refs, at most ${TEXT_REFS}. Nothing was read.`, failed: true }
+  }
+  /* Protocol 2.137.0: which space, read once (`doorSpaceOf`: space, the older epic, this conversation's own space, Root).
+     A conversation reads its own space and everything under it unless it asks for more; `new` and `whole` read Root. */
+  const here = door.here && door.here.project.id === project.id ? door.here : null
+  const named = args.space !== undefined || args.epic !== undefined
+  const place = !asksNew && args.whole !== true && here ? { epic: here.epic, parts: here.parts, space: (here.space ?? []).map((id) => ({ id, name: '' })) } : null
+  const space = args.refs !== undefined ? null : doorSpaceOf(named ? args : {}, spaceTree(project.path), named ? null : place)
+  if (space && !space.ok) return { text: `nothing was read — ${space.why}`, failed: true }
+  const asked = methodParams['tracker.get'].safeParse(args.refs !== undefined ? { refs: args.refs } : { space: space && space.ok ? space.ids : [] })
   if (!asked.success) {
     const issue = asked.error.issues[0]
     return { text: `nothing was read — ${issue?.path.join('.') || 'the call'}: ${issue?.message ?? 'malformed'}.`, failed: true }
   }
-  const scope = Array.isArray(asked.data.refs)
-    ? { refs: asked.data.refs, agent: true as const }
-    : asked.data.epic
-      ? { epic: asked.data.epic }
-      : { project: true as const }
-  const text = args.text === true
-  if (text && !(Array.isArray(asked.data.refs) && asked.data.refs.length <= TEXT_REFS)) {
-    return { text: `text reads what is written on the items named: pass refs, at most ${TEXT_REFS}. Nothing was read.`, failed: true }
-  }
+  const scope: Scope = Array.isArray(asked.data.refs) ? { refs: asked.data.refs, agent: true as const } : { space: asked.data.space ?? [] }
+  const ownSpace = space && space.ok && space.from === 'session' && space.ids.length ? space : null
   let refreshed = ''
   if (args.refresh === true) {
     const result = await door.trackers.refresh(project.path, scope, 'asked')
@@ -217,7 +217,7 @@ async function readTrackerAt(
   if (asksNew) return readNew(asksNew, door, project, reading, refreshed, now)
   if (text) return readText(reading, refreshed, readNow, away)
   const listing = door.trackers.describe ? await door.trackers.describe(project.path) : null
-  const first = `${ownEpic ? `This conversation's top-level space, ${ownEpic}: the refs it names. whole: true reads the whole project.\n` : ''}${refreshed}${away.length ? `${elsewhereSaid(away)}\n` : ''}`
+  const first = `${ownSpace ? `This conversation's space, ${ownSpace.said} (${ownSpace.ids.join('/')}): the refs it and every space under it hold. whole: true reads the whole project.\n` : ''}${refreshed}${away.length ? `${elsewhereSaid(away)}\n` : ''}`
   const fullAt = door.trackers.freshness ? door.trackers.freshness(project.path).fullAt : undefined
   return { text: `${first}${listing ? `${listingText(listing, Date.now())}\n\n` : ''}${readingText(project.name, reading, fullAt)}`, failed: false }
 }

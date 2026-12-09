@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import { schemaFor } from 'kehikot-module-protocol'
 import { useInboxColour, type InboxCountView } from '@/canvas/InboxCount.tsx'
 import { useGoToPlace } from '@/canvas/useGoToPlace.ts'
+import type { Target } from '@/host/goToPlace.ts'
 import { useInbox } from '@/canvas/useInbox.ts'
 import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
@@ -14,7 +15,8 @@ const ABOUT_SETTINGS: ReadonlySet<string> = new Set([SETTINGS_INBOX_MODULE, PARE
 import { onMac, openSettings } from '@/host/openSettings.ts'
 import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
-import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type LastNext, type NoticeLine } from '@/shared/inbox.ts'
+import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type HereAt, type LastNext, type NoticeLine } from '@/shared/inbox.ts'
+import { heldSpaceOf } from '@/shared/spaces.ts'
 import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
 import { fetchLink, fetchLog, postWent } from '@/host/inboxClient.ts'
@@ -27,7 +29,7 @@ import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClien
 import { onNextEvent } from '@/host/nextEvent.ts'
 import { fetchOfficial, installOfficial } from '@/host/official.ts'
 import type { Presses } from '@/host/presses.ts'
-import type { Epics as HeldEpics, Project } from '@/shared/projects.ts'
+import { treeOf, type Epics as HeldEpics, type Project } from '@/shared/projects.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import type { Origin } from '@/shared/jump.ts'
 import type { SpaceActivity } from '@/host/spaceRecency.ts'
@@ -107,11 +109,6 @@ export interface InboxRecordInputs {
   takeOfferRef: { readonly current: (entry: Entry, project: number, from?: Origin | null) => void }
   /** Where the person is as a go begins, and the Go back mark it leaves (`useProjectSwitch`). */
   origin: () => Origin | null
-  /**
-   * Go to it on a module's question into the Spaces Map (protocol 2.121.0, `useSpacesMap.goTo`): true when the map
-   * opened on its node with the panel framing that session, and nothing else is done; false, the place is gone to.
-   */
-  mapGoRef?: { readonly current: ((entry: Entry, project: number) => boolean) | null }
   leaveMark: (from: Origin, note: string | null, taken: () => void) => void
   kehikkoRef: { readonly current: { key?: string } | null }
   /* Assigned here: what reaches the record from a module, the stream, and a legacy notice. */
@@ -136,18 +133,27 @@ function openedNoPlace(entry: Entry): boolean {
   return false
 }
 
-/** Whether Go to it on an entry opened the Spaces Map on it instead (`mapGoRef`); never when the place itself was asked for. */
-function intoTheMap(entry: Entry, project: number, how: { place?: boolean }, mapGoRef: InboxRecordInputs['mapGoRef']): boolean {
-  if (how.place || !goesToConversation(entry)) return false
-  return mapGoRef?.current?.(entry, project) === true
-}
-
 /** Going to what a conversation had started: its agent's container at its place, told which conversation. */
 function goToStart(entry: Entry, project: number, go: (entry: Entry, project: number) => void, trouble: (said: string) => void): void {
   void fetchStart(project, startOfItem(entry.id) ?? 0).then((got) => {
     if (!got) return trouble('What was started there could not be read. Try again in a moment.')
     go({ ...entry, module: got.agent.module, name: got.agent.name, id: got.session ?? entry.id }, project)
   })
+}
+
+/**
+ * What a go knows of the project an item belongs to: its kehikot by key, and — for the open project, whose
+ * spaces are read — its epics and its tree, so a moved space is gone to where it is now.
+ */
+function goTarget(project: number, canvases: readonly Canvas[], held: HeldEpics | null): Target {
+  return {
+    project,
+    kehikot: inProject(canvases, project).flatMap((one) =>
+      one.key === undefined ? [] : [{ key: one.key, name: one.name, modules: one.placements.map((p) => p.i) }],
+    ),
+    epics: held ? held.epics.map((one) => one.slug) : null,
+    tree: held ? treeOf(held) : null,
+  }
 }
 
 /** The record, and going to an item of it. */
@@ -178,7 +184,6 @@ export function useInboxRecord({
   activityRef,
   inboxWokeRef,
   legacyNoticeRef,
-  mapGoRef,
 }: InboxRecordInputs) {
   /*
    * What the modules say they are doing (`activity.set`) and the lines they
@@ -267,17 +272,12 @@ export function useInboxRecord({
    * Pressing an item goes to where it happened (`host/goToPlace.ts`): its
    * project, its kehikko by key, its epic and parts, and then its module's
    * container is lit THERE — with the pickers' own functions. Where that stops
-   * short, or the item named no place, a line says so (`WentTo`).
+   * short, or the item named no place (its place is unknown, and nothing is
+   * opened), a line says so (`WentTo`).
    */
   const placeGo = useGoToPlace({
-    here: { project: projectId, epic: about.epic, parts: about.parts, kehikko: open?.key ?? null },
-    targetOf: (project) => ({
-      project,
-      kehikot: inProject(canvases, project).flatMap((one) =>
-        one.key === undefined ? [] : [{ key: one.key, name: one.name, modules: one.placements.map((p) => p.i) }],
-      ),
-      epics: project === projectId && held ? held.epics.map((one) => one.slug) : null,
-    }),
+    here: { project: projectId, epic: about.epic, parts: about.parts, kehikko: open?.key ?? null, ...(about.space ? { space: about.space.ids } : {}) },
+    targetOf: (project) => goTarget(project, canvases, projectId === project ? held : null),
     switchProject: (project, entry) => {
       goElsewhere.current = { project, entry, cleared: false }
       onProject(project)
@@ -317,7 +317,7 @@ export function useInboxRecord({
     },
   })
   const goToEntry = useCallback(
-    (entry: Entry, project: number | null = projectId, how: { place?: boolean } = {}) => {
+    (entry: Entry, project: number | null = projectId, _how: { place?: boolean } = {}) => {
       if (project === null) return
       /* A go pressed while another is on its way to its project takes its place: the person is back
          from both where the first began, which is the last place they stood. */
@@ -341,9 +341,6 @@ export function useInboxRecord({
       }
       /* A notice proposed to be kept is about no place: Keep and Decline are where it is drawn. */
       if (entry.module === NOTICES_MODULE) return
-      /* A module's question whose module has a view: the Map, on its node, framing that conversation (unless the
-         person asked for the place itself — the panel's Open kehikko). */
-      if (intoTheMap(entry, project, how, mapGoRef)) return
       goFrom.current = from
       placeGo.go(entry, project)
     },
@@ -682,6 +679,10 @@ export function useInboxWiring({
    * The person's Inbox, answered to a module's page that declares `inbox:person` (protocol
    * 2.79.0): from what this page holds, through the page's own routes. See `host/inboxDoor.ts`.
    */
+  /* Protocol 2.137.0: "here" in the Inbox is the space stood in and every space under it; "All spaces" is Root. */
+  const hereSpace = about.scope === 'project' ? '' : (heldSpaceOf(about)?.ids.join('/') ?? '')
+  const hereKehikko = open?.key ?? null
+  const hereAt = useMemo<HereAt>(() => ({ space: hereSpace ? hereSpace.split('/') : [], kehikko: hereKehikko }), [hereSpace, hereKehikko])
   const inboxDoorRef = useRef<InboxDoor | null>(null)
   const afters = useAfters(projectId, inbox.rev, () => {
     for (const id of inboxModulesRef.current) presses.inbox(id, { kind: 'changed', rev: inboxRevRef.current })
@@ -696,7 +697,7 @@ export function useInboxWiring({
     earlier: () => inbox.earlier,
     rev: () => inbox.rev,
     next: () => nextFound,
-    at: () => ({ epic: about.epic, kehikko: open?.key ?? null }),
+    at: () => hereAt,
     names: () => activityNames,
     namesOf,
     moduleOf: (id) => registry?.presences.find((one) => one.id === id) ?? null,
@@ -704,8 +705,8 @@ export function useInboxWiring({
     now: () => Date.now(),
     projectName: () => project?.name ?? null,
     log: (scope, offset, limit) =>
-      projectId === null ? Promise.resolve(null) : fetchLog(projectId, { scope, epic: about.epic, kehikko: open?.key ?? null }, offset, limit),
-    act: (what, keys, scope, inProject) => inbox.act(what, keys, { scope, epic: about.epic, kehikko: open?.key ?? null }, inProject),
+      projectId === null ? Promise.resolve(null) : fetchLog(projectId, { scope, space: hereAt.space }, offset, limit),
+    act: (what, keys, scope, inProject) => inbox.act(what, keys, { scope, space: hereAt.space }, inProject),
     answer: (entry, said, inProject) => inbox.answer(entry, said, true, inProject),
     open: (entry, inProject) => goToEntry(entry, inProject ?? projectId),
     use: (module, on) => inbox.use(module, on),

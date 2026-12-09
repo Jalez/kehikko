@@ -1,10 +1,10 @@
-import { LayoutGrid, Map as MapIcon, Settings as Gear } from 'lucide-react'
+import { LayoutGrid, Settings as Gear } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 
-import { Button } from '@/components/ui/button.tsx'
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
 import { TooltipProvider } from '@/components/ui/tooltip.tsx'
+import { spaceIdsOf } from 'kehikot-module-protocol'
 import { chordSaid } from '@/shared/agentSettings.ts'
 import { onMac, openSettings } from '@/host/openSettings.ts'
 import type { Canvas } from '@/shared/canvases.ts'
@@ -16,7 +16,6 @@ import type { RegistryView } from '@/host/registry.ts'
 import { ATTENTION, InboxCount, type InboxCountView } from './InboxCount.tsx'
 import { Canvases } from './Canvases.tsx'
 import { SpacePicker, type SpacePickerProps } from './SpacePicker.tsx'
-import { Hint } from './Hint.tsx'
 import { ModuleList, ModuleListAsked, type IntroAbout } from './Modules.tsx'
 import { Updates, UpdatesProvider, useUpdates } from './Updates.tsx'
 import { WhatsNewNotice } from './WhatsNew.tsx'
@@ -30,6 +29,7 @@ import { TrackerReading } from './TrackerReading.tsx'
 import type { StorageViews } from './Storage.tsx'
 import { PinButton, PinnedMenu } from './PinnedPlaces.tsx'
 import type { PinnedView } from './usePinnedPlaces.ts'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The whole of the host's own interface.
@@ -94,7 +94,6 @@ export function Bar({
   inbox = null,
   pinned = null,
   spaces,
-  map = null,
   orchestrator = null,
 }: {
   registry: RegistryView | null
@@ -141,8 +140,6 @@ export function Bar({
   inbox?: InboxCountView | null
   /** The person's pinned places and the Pin button, or null to draw neither. See `PinnedPlaces.tsx`. */
   pinned?: PinnedView | null
-  /** The Spaces Map's button (protocol 2.121.0), or null where Map and flows are off. See `SpacesMap.tsx`. */
-  map?: { open(): void } | null
   /** The space's Start sub-spaces / Stop (protocol 2.128.0), or null where there is none. See `SubSpaces.tsx`. */
   orchestrator?: ReactNode
 }) {
@@ -232,17 +229,6 @@ export function Bar({
           </>
         ) : null}
 
-        {/* The Spaces Map (protocol 2.121.0): the project's spaces and how they relate, over the canvas. M opens it
-            too. Its icon alone under 640 pixels; the tooltip says the word and the key. Gone where Map and flows are off. */}
-        {map ? (
-          <Hint label="Spaces map (M)">
-            <Button variant="ghost" size="sm" aria-haspopup="dialog" aria-label="Spaces map" aria-keyshortcuts="M" data-map-button className="h-6 shrink-0 gap-1 px-1.5 text-xs" onClick={map.open}>
-              <MapIcon aria-hidden className="size-3.5" />
-              <span className="max-[640px]:hidden">Map</span>
-            </Button>
-          </Hint>
-        ) : null}
-
         {orchestrator}
 
         <span className="flex-1" />
@@ -307,7 +293,7 @@ export function Bar({
         {/* Help: the introduction, the tour, What's new and feedback on Kehikot
             itself — the same menu every container header has for its module.
             Its own control, beside the gear and apart from it. See `Help.tsx`. */}
-        <HelpMenu kehikko={open?.name ?? null} epic={subject.epic} />
+        <HelpMenu kehikko={open?.name ?? null} space={spaceIdsOf(subject.space).join('/') || null} />
 
         <ToolsMark agent={registry?.host?.agent} name="Kehikot" about="host" onOpen={onTools} />
 
@@ -343,32 +329,29 @@ export function Bar({
          * that number was most of the list most of the time and said nothing.
          */}
         <ModuleListPopover>
-          <Hint label={modules.label} align="end">
-            <PopoverTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={modules.label}
-                data-tour="modules"
-                data-needing={modules.needing > 0 ? modules.needing : undefined}
-                className={cn(
+          <PopoverTrigger asChild>
+            <IconButton
+              label={modules.label}
+              align="end"
+              data-tour="modules"
+              data-needing={modules.needing > 0 ? modules.needing : undefined}
+              className={cn(
                   'hover:text-foreground relative size-6',
                   modules.needing > 0 ? ATTENTION : 'text-muted-foreground',
                 )}
-              >
-                <LayoutGrid className="size-3" />
-                {modules.needing > 0 ? (
-                  <span
-                    aria-hidden="true"
-                    data-modules-mark=""
-                    className="absolute -top-0.5 -right-0.5 flex size-3 items-center justify-center rounded-full bg-amber-500 text-[9px] leading-none font-bold text-white dark:bg-amber-400 dark:text-black"
-                  >
-                    !
-                  </span>
-                ) : null}
-              </Button>
-            </PopoverTrigger>
-          </Hint>
+            >
+              <LayoutGrid className="size-3" />
+              {modules.needing > 0 ? (
+                <span
+                  aria-hidden="true"
+                  data-modules-mark=""
+                  className="absolute -top-0.5 -right-0.5 flex size-3 items-center justify-center rounded-full bg-amber-500 text-[9px] leading-none font-bold text-white dark:bg-amber-400 dark:text-black"
+                >
+                  !
+                </span>
+              ) : null}
+            </IconButton>
+          </PopoverTrigger>
           <PopoverContent align="end" className="w-96 max-w-[calc(100vw-1rem)] min-w-[17.5rem] p-0">
             <ModuleList
               registry={registry}
@@ -390,20 +373,17 @@ export function Bar({
 export function SettingsGear() {
   const mac = onMac()
   return (
-    <Hint label={`Settings (${chordSaid(mac)})`}>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label="Settings"
-        aria-keyshortcuts={mac ? 'Meta+,' : 'Control+,'}
-        data-testid="settings-gear"
-        data-tour="settings"
-        className="text-muted-foreground hover:text-foreground size-6"
-        onClick={() => openSettings()}
-      >
-        <Gear className="size-3" />
-      </Button>
-    </Hint>
+    <IconButton
+      label="Settings"
+      shortcut={chordSaid(mac)}
+      aria-keyshortcuts={mac ? 'Meta+,' : 'Control+,'}
+      data-testid="settings-gear"
+      data-tour="settings"
+      className="text-muted-foreground hover:text-foreground size-6"
+      onClick={() => openSettings()}
+    >
+      <Gear className="size-3" />
+    </IconButton>
   )
 }
 

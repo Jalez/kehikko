@@ -11,7 +11,7 @@ import type { Orchestration } from './orchestration.ts'
  * person's presses, and no MCP tool reaches any of them. A parent is named by its row id (`parent`), as the view lists
  * it, or by its space (`[]`: Root).
  *
- *  - `GET  /host/orchestrator?project=<id>` — what Settings, a space's header and the Map show (`ParentsView`).
+ *  - `GET  /host/orchestrator?project=<id>` — what Settings, a space's header and the space picker show (`ParentsView`).
  *  - `POST /host/orchestrator/settings { project, atWork?, startsAnHour?, depth?, answersForMe? }`
  *  - `POST /host/orchestrator/switch { project, space, off }` — one space's running of its sub-spaces (`[]`: the project)
  *  - `POST /host/orchestrator/start { project, space }` — Start sub-spaces in a space's header: on, resumed, told

@@ -11,11 +11,12 @@ import { editEpicRef, editParts, listEpics, readEpic, readParts } from '../serve
 import { addProject } from '../server/projects/projects.ts'
 import { MOVES_BACKUP, SPACES_FILE, editSpaces, migrateSpaces, spaceTree } from '../server/projects/spaces.ts'
 import { readSpaces } from '../server/projects/spacesFile.ts'
-import { spaceOfRecord } from '../server/messages/doorPlaces.ts'
+import { doorToken, ensureDoorPlaces, issue, openSession, resolveHere, spaceOfRecord } from '../server/messages/doorPlaces.ts'
+import { organizerOf } from '../server/mcp/tools/editSpace.ts'
 import { heldAt, heldPlace, placeOfHeld, relocate, type HeldNode } from '../src/shared/spaceHeld.ts'
 import { spacesOfPlace, standIn } from '../src/shared/spaces.ts'
 import { setSpaceChanges, type SpaceChange } from '../server/projects/spaceChanges.ts'
-import { StepSpaces } from '../server/projects/stepSpaces.ts'
+import { SpacePlanKeys } from '../server/projects/spacePlanKeys.ts'
 import { SpaceKehikot } from '../server/projects/spaceKehikot.ts'
 import { FinishedSpaces } from '../server/projects/checkoutCare.ts'
 import { editSpaceLinks, followSpaceLinks, readSpaceLinks } from '../server/projects/spaceLinks.ts'
@@ -270,6 +271,32 @@ describe('telling the spaces of a reorganization', () => {
     expect(reorg.edited(project_, null, { move: { path: ['billing', 'login'], parent: ['auth'] } }, tree1)).toBeGreaterThan(0)
   })
 
+  test('over the HTTP door from a fresh MCP session, the conversation is told apart by its place token, not the connection: its own edits are held and never told to it (#544)', async () => {
+    const db = openDb(':memory:')
+    ensureDoorPlaces(db)
+    const dir = project({ auth: AUTH })
+    const added = addProject(db, dir, 'p')
+    if (!added.ok) throw new Error(added.why)
+    const token = 'tok-544-aaaaaaaaaaaaaaaaaaaaaa'
+    expect(issue(db, token, 'agent', added.project.uid!)).toBe(true)
+    /* A connection made just now, with no token on its URL: the call passes placeToken. */
+    const session = openSession(db, 'curl')
+    const passed = doorToken(db, null, session, { placeToken: token, path: ['auth', 'login'] })
+    expect(passed).toBe(token)
+    const { here } = await resolveHere(db, passed, session, async () => ({ epic: 'auth', parts: [], kehikko: null, conversation: 'c-org' }))
+    const organizer = organizerOf({ here } as Parameters<typeof organizerOf>[0])
+    expect(organizer).toBe('agent\nc-org')
+    /* Its edits are held for it; told, it is not among those told, while the others in the spaces are. */
+    const { reorg, said, set } = harness({ 'billing/login': ['c-org', 'c-login'], auth: ['c-auth'] })
+    set(tree1)
+    expect(reorg.edited(project_, organizer, { move: { path: ['auth', 'login'], parent: ['billing'] } }, tree0)).toBe(0)
+    expect(reorg.complete(1, organizer!, null).told.map((one) => one.session).sort()).toEqual(['c-auth', 'c-login'])
+    expect(said.map((one) => one.to)).not.toContain('c-org')
+    /* The same connection's next call needs no token: it was bound. */
+    expect(doorToken(db, null, session, {})).toBe(token)
+    db.close()
+  })
+
   test('the words: moved, moved within a moved space, renamed, removed, moved and back', () => {
     expect(reorganizedSays({ was: ['auth'], wasNames: ['Auth'], ids: ['billing', 'auth'], names: ['Billing', 'Auth'], children: false, removed: false })).toBe('Your space Auth moved: now under Billing (was under Root).')
     expect(reorganizedSays({ was: ['auth', 'login'], wasNames: ['Auth', 'Login'], ids: ['billing', 'auth', 'login'], names: ['Billing', 'Auth', 'Login'], children: false, removed: false })).toBe(
@@ -282,13 +309,13 @@ describe('telling the spaces of a reorganization', () => {
 })
 
 describe('every host store keyed by a space follows a move across the top two levels', () => {
-  test('step_spaces, space_kehikot, links, finished spaces, parent rows, starts and the subject, as the server wires them', () => {
+  test('space plan keys, space_kehikot, links, finished spaces, parent rows, starts and the subject, as the server wires them', () => {
     const db = openDb(':memory:')
     const dir = project({ auth: AUTH, billing: BILLING })
     const added = addProject(db, dir, undefined, true)
     if (!added.ok) throw new Error(added.why)
     const { id, uid } = added.project
-    const steps = new StepSpaces(db)
+    const steps = new SpacePlanKeys(db)
     const kehikot = new SpaceKehikot(db)
     const finished = new FinishedSpaces(db)
     const parents = new ParentStore(db)

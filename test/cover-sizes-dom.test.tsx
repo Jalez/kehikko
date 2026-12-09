@@ -139,7 +139,7 @@ async function draw(showing: Showing, size: Size, onRestart: () => void = nothin
           restart={showing.kind === 'notice' ? { kind: 'failed', why: showing.line, detail: ['error: port in use'] } : undefined}
           onRemove={nothing}
           kehikko="thesis"
-          epic={null}
+          space={null}
         />
       </TooltipProvider>,
     )
