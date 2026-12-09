@@ -858,12 +858,12 @@ function placeOf(id: string, dir: string): Place {
   return { id, name, dir, ...(isInstalled(dir) ? { releases: follower, build: buildPlace, bundles, gitCopy: gitCopyOf } : {}) }
 }
 
-/** Every installed module's copy as it is now: no fetch, and none that could not be read. */
-async function installedCopies(signal?: AbortSignal): Promise<{ place: Place; release: ModuleRelease | undefined; commit: string }[]> {
+/** Every installed module's copy as it is now (with `only`, that module's alone): no fetch, and none that could not be read. */
+async function installedCopies(signal?: AbortSignal, only?: string): Promise<{ place: Place; release: ModuleRelease | undefined; commit: string }[]> {
   const places = [...registered.values()].flatMap((registration) =>
-    registration.dir && isInstalled(registration.dir) ? [placeOf(registration.id, registration.dir)] : [],
+    registration.dir && isInstalled(registration.dir) && (only === undefined || registration.id === only) ? [placeOf(registration.id, registration.dir)] : [],
   )
-  /* A few at once, not one after another: What's new reads them all again after every module an update lands. */
+  /* A few at once. What's new reads one module again when the host says it moved (`only`), and every copy only when it opens. */
   const read = await mapAtOnce(places, LOCAL_AT_ONCE, async (place) => {
     const reading = await readCheckout(place, false, signal).catch(() => null)
     return reading && !('error' in reading) ? [{ place, release: reading.release, commit: reading.commit }] : []
