@@ -270,6 +270,7 @@ import { cpuBooks, cpuSaid } from './base/cpuAccounting.ts'
 import { askGit } from './base/projectIdentity.ts'
 import { askOriginDefaults } from './git/baseBranch.ts'
 import { LoopStalls, doingSaid } from './base/loopStalls.ts'
+import { takeSlowDisk } from './base/slowDisk.ts'
 
 /* When each step of this start happened, from the process's own start: `startupTimeline.ts`. */
 const startup = new StartupTimeline()
@@ -4130,7 +4131,7 @@ const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: PORT, ...ser
 startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
    was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline. */
-new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3)) }).start()
+new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3), takeSlowDisk()) }).start()
 /* Which reasons use the CPU, in memory; a line every 10 min when over a fifth of a core (`cpuAccounting.ts`). */
 cpuBooks.start()
 hostLog.started({ app: process.env.KEHIKKO_APP_VERSION ?? null, host: HOST_VERSION, protocol: PACKAGE_VERSION, pid: process.pid, port: PORT, bundled: BUNDLED, runtime: `bun ${Bun.version}, ${process.platform}` })

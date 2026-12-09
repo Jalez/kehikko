@@ -7,7 +7,7 @@ import { heldAt, ownsHeld, positionalHeld, stampFor, type Held, type HeldNode } 
 import { createEpic, deleteEpic, editParts, listEpics, readParts, retitleEpic, type EpicSummary } from './holdings.ts'
 import { epicsDir, hostPath } from '../base/hostData.ts'
 import { treeSwitched, treeSync, writeTree, type TreeWrite } from '../base/hostTree.ts'
-import { memoTree, treeWritten } from '../base/treeMemo.ts'
+import { memoTree, oneReading, readOnce, treeWritten } from '../base/treeMemo.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID } from '../base/projectRoot.ts'
 import { spaceChanged, type SpaceChange } from './spaceChanges.ts'
 import { readSpaces, SPACES_FILE, unreadSaid, type SpacesFile } from './spacesFile.ts'
@@ -199,8 +199,8 @@ function ownerOf(tree: HeldNode[], key: Held): HeldNode | null {
 export function spaceTree(root: string | null | undefined, epics?: readonly EpicSummary[]): HeldNode[] {
   if (!root) return []
   /* Read from disk once for every read of one moment (`treeMemo.ts`); each caller gets its own copy to change. */
-  if (!epics) return structuredClone(memoTree(root, `tree\n${root}`, () => walkTree(root)))
-  return walkTree(root, epics)
+  if (!epics) return structuredClone(memoTree(root, `tree\n${root}`, () => readOnce(`tree\n${root}`, () => oneReading(() => walkTree(root)))))
+  return oneReading(() => walkTree(root, epics))
 }
 
 /** The tree read from disk. Never throws. */
