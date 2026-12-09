@@ -1,0 +1,1 @@
+- A conversation is the parent of its one space. When it is placed in another space, the space it left stops waking it. When it names its own place with `set_my_place`, no space wakes it as a parent any more.
