@@ -88,6 +88,7 @@ async function drive(kind) {
   await send('POST', '/host/settings', { starts: { rule: 'limits' } })
   const browser = await pw[kind].launch()
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: 'dark' })
+  await context.addCookies([scratch.cookie])
   const page = await context.newPage()
   page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message} ${error.stack ?? ''}`))
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })

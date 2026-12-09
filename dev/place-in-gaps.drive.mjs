@@ -76,6 +76,7 @@ async function drive(kind, browserType, PAGE) {
         viewport: scene.size,
         reducedMotion: reduced ? 'reduce' : 'no-preference',
       })
+      await context.addCookies([scratch.cookie])
       const page = await context.newPage()
       page.on('pageerror', (error) => failures.push(`${run}: the page threw: ${error.message}`))
       await page.goto(PAGE, { waitUntil: 'domcontentloaded' })

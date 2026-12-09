@@ -9,6 +9,7 @@
  *     CHECK=1 node dev/cold-start-page.drive.mjs
  */
 import { coldStart } from './cold-start.drive.mjs'
+import { scratch } from './scratch-host.mjs'
 
 const pw = await import('playwright-core')
 
@@ -19,6 +20,7 @@ const { failures } = await coldStart({
   page: async ({ url }) => {
     browser = await pw.chromium.launch()
     const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
+    await context.addCookies([scratch.cookie])
     /* Nothing is asked of GitHub's release list for the What's new notice: it would go nowhere anyway. */
     await context.route((address) => address.pathname === '/host/releases', (route) => route.fulfill({ status: 503, body: '{}' }))
     const page = await context.newPage()

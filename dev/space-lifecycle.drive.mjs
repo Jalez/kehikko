@@ -53,6 +53,7 @@ async function drive(kind, first) {
   }
   await send('PATCH', '/host/subject', { project: a.id, epic: 'methods' })
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
+  await context.addCookies([scratch.cookie])
   const page = await context.newPage()
   page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })

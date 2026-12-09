@@ -59,6 +59,7 @@ async function drive(kind, browserType) {
   for (const scheme of ['light', 'dark']) {
     for (const [label, width, height] of SIZES) {
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme })
+      await context.addCookies([scratch.cookie])
       await appearance({ theme: scheme })
       const page = await context.newPage()
       const run = `${kind} ${scheme} ${label} (${width}px)`

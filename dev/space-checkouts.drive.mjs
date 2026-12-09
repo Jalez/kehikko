@@ -101,6 +101,7 @@ const before = stamp()
 async function drive(kind) {
   const browser = await pw[kind].launch()
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: 'dark' })
+  await context.addCookies([scratch.cookie])
   const page = await context.newPage()
   page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
   /* Git's answer, held until it is let go: what a slow git is to the page. */

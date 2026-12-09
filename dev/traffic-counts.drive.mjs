@@ -160,6 +160,7 @@ try {
 
   browser = await pw.chromium.launch()
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
+  await context.addCookies([scratch.cookie])
   /* Nothing is asked of GitHub's release list for the What's new notice: it would go nowhere anyway. */
   await context.route((url) => url.pathname === '/host/releases', (r) => r.fulfill({ status: 503, body: '{}' }))
   context.on('page', (one) => one.on('pageerror', (error) => failures.push(`the page threw: ${error.message}`)))
