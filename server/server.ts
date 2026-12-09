@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+/* Before any interval is made: the list of timers a performance recording reads (`timerBooks.ts`). */
+import './base/timerBooksStart.ts'
 /* First: the host's own log captures everything after it (`hostLogStart.ts`). */
 import { readInstances } from './projects/instanceState.ts'
 import { cpus, homedir, release as osRelease, totalmem } from 'node:os'

@@ -1,7 +1,9 @@
 import type { TrafficCall } from 'kehikot-module-protocol'
 
 import type { FnTime, SyncFs } from './cpuProfile.ts'
+import { heapSaid } from './loopStalls.ts'
 import type { ProjectSize } from './projectSize.ts'
+import type { TimerRow } from './timerBooks.ts'
 
 /**
  * What a performance recording found, as numbers (`summary.json`) and as text a person pastes into an issue
@@ -30,6 +32,13 @@ export interface StallSeen {
   doing: string
   /** What ran most while it was held, outermost frame first; null when the profile had no sample in it. */
   stack: string[] | null
+  /** How many profile samples fell in it, and the share of them the top stack ended in. */
+  samples?: number
+  share?: number
+  /** The JS heap used, MB, at the stall watcher's tick before and after: a drop says garbage collection. */
+  heapMb?: { before: number; after: number }
+  /** Objects on the heap just after it. */
+  objects?: number
 }
 
 export interface ProcessCpu {
@@ -71,7 +80,51 @@ export interface PerfSummary {
     outside: Record<string, Timing & { bytesIn: number; bytesOut: number }>
   }
   memory: { rssMb: { start: number; max: number; end: number }; heapUsedMb: { start: number; max: number; end: number }; heapTypes: { type: string; count: number }[] }
+  /** The timers that ran and their callbacks' synchronous time (`timerBooks.ts`); `installed` false when intervals were not listed. */
+  timers?: { installed: boolean; rows: TimerRow[] }
+  /** Heap growth between one answered request and the next, filed under the later one's route: approximate. */
+  allocation?: Record<string, { mb: number; count: number }>
   projects: (ProjectSize & { name: string })[]
+}
+
+/** Each stall: how long, when, what the log said, the heap across it, and what the profile sampled in it. */
+function stallLines(stalls: readonly StallSeen[], profiled: boolean): string[] {
+  const lines: string[] = []
+  const gc = stalls.filter((one) => heapSaid(one.heapMb).includes('garbage')).length
+  if (stalls.length && stalls.some((one) => one.heapMb)) lines.push(`${gc} of ${stalls.length} with the heap shrinking across them (likely garbage collection).`, '')
+  for (const one of stalls.slice(0, 40)) {
+    const objects = one.objects !== undefined ? `, ${one.objects} objects after` : ''
+    lines.push(`- **${one.ms} ms** at +${(one.atMs / 1000).toFixed(1)} s — ${one.doing}${heapSaid(one.heapMb)}${objects}`)
+    if (one.stack) {
+      const sampled = one.samples ? ` (${one.samples} samples, ${Math.round((one.share ?? 0) * 100)}% in this stack)` : ''
+      lines.push(`  - most sampled${sampled}: ${compactStack(one.stack).join(' → ')}`)
+    } else if (profiled) lines.push('  - no profile sample fell in it (often garbage collection or a native wait; see the heap above)')
+  }
+  return lines
+}
+
+/** The timers that ran, the costliest first. */
+function timerLines(timers: PerfSummary['timers']): string[] {
+  if (!timers) return []
+  const lines = ['## Timers', '']
+  if (!timers.installed) lines.push('Intervals made before the recording are not listed in this host.', '')
+  if (!timers.rows.length) return [...lines, 'None ran.', '']
+  lines.push('Each callback’s synchronous time; what it started after an `await` is in the profile.', '')
+  lines.push('| made by | kind | every ms | live | fires | total ms | max ms |', '|---|---|---:|---:|---:|---:|---:|')
+  for (const one of timers.rows.slice(0, 30)) lines.push(`| ${cell(one.site)} | ${one.kind} | ${one.everyMs} | ${one.live} | ${one.fires} | ${one.totalMs} | ${one.maxMs} |`)
+  lines.push('')
+  return lines
+}
+
+/** Heap growth by route, the most first. */
+function allocationLines(allocation: PerfSummary['allocation']): string[] {
+  const rows = Object.entries(allocation ?? {}).filter(([, one]) => one.mb >= 0.1)
+  if (!rows.length) return []
+  const lines = ['## Heap growth by route (approximate)', '', 'Growth of the JS heap between one answered request and the next, filed under the later one.', '']
+  lines.push('| what | count | MB |', '|---|---:|---:|')
+  for (const [key, one] of rows.slice(0, 20)) lines.push(`| ${cell(key)} | ${one.count} | ${one.mb} |`)
+  lines.push('')
+  return lines
 }
 
 export function timing(values: readonly number[]): Timing {
@@ -228,11 +281,9 @@ export function summaryText(summary: PerfSummary): string {
   lines.push(`## Stalls over 100 ms (${summary.stalls.length})`)
   lines.push('')
   if (!summary.stalls.length) lines.push('None.')
-  for (const one of summary.stalls.slice(0, 40)) {
-    lines.push(`- **${one.ms} ms** at +${(one.atMs / 1000).toFixed(1)} s — ${one.doing}`)
-    if (one.stack) lines.push(`  - most sampled: ${compactStack(one.stack).join(' → ')}`)
-  }
+  lines.push(...stallLines(summary.stalls, summary.host.profile !== null))
   lines.push('')
+  lines.push(...timerLines(summary.timers))
   lines.push('## Requests the host answered')
   lines.push('')
   lines.push(...timingTable('By route', summary.routes))
@@ -266,6 +317,7 @@ export function summaryText(summary: PerfSummary): string {
   lines.push(`RSS ${m.rssMb.start} → max ${m.rssMb.max} → ${m.rssMb.end} MB; JS heap used ${m.heapUsedMb.start} → max ${m.heapUsedMb.max} → ${m.heapUsedMb.end} MB.`)
   if (m.heapTypes.length) lines.push(`Most objects on the heap: ${m.heapTypes.slice(0, 12).map((one) => `${one.type} ${one.count}`).join(', ')}.`)
   lines.push('')
+  lines.push(...allocationLines(summary.allocation))
   lines.push('## Projects')
   lines.push('')
   for (const one of summary.projects) {
