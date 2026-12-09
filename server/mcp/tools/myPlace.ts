@@ -188,6 +188,15 @@ const NOT_KEPT = 'The place could not be kept: this door does not hold this conn
 /** What a place a conversation named is also enough for (`answerOutside` in `doorMessages.ts`). */
 const MESSAGES_FROM_HERE = 'send_message and read_messages work from here too, as a conversation outside Kehikot, when this conversation has no Kehikot key.'
 
+/**
+ * A place a conversation names makes it no space's parent (`NOT_PLACED`): a parent record that still names it lets it
+ * go, Root's and every depth's alike, so it is not woken as a parent it may not act as (#566). It is known only by the
+ * token its call carried, when its module's record could not be read (`unrecorded`); a call with none names nobody.
+ */
+function letGo(door: Door): void {
+  if (door.unrecorded?.token) door.orchestration?.released?.(door.unrecorded.token)
+}
+
 /** `set_my_place`: record this MCP session's place — an existing epic of the project, or none. */
 function setMyPlace(args: Record<string, unknown>, door: Door): { text: string; failed: boolean } {
   if (!door.places || !door.session) {
@@ -221,6 +230,7 @@ function setMyPlace(args: Record<string, unknown>, door: Door): { text: string; 
     /* The path is kept whenever epic and parts cannot say where its material is (a space moved across the top two levels), so the record follows it. */
     const at = door.places.bind(door.session, project, { ...said, kehikko, ...(ids.length > 2 || !positional(tree, ids) ? { space: ids } : {}) })
     if (!at) return { text: NOT_KEPT, failed: true }
+    letGo(door)
     return {
       text: `Recorded: space ${spaceSaid(found.path)} (${ids.join('/')}). ${belongsWords(at)}\n${lookingWords(at, looking(door))}\nEvery tool here now answers about this place unless you name another kehikko or space. Nothing on screen changed.${door.messaging ? `\n${MESSAGES_FROM_HERE}` : ''}`,
       failed: false,
@@ -250,6 +260,7 @@ function setMyPlace(args: Record<string, unknown>, door: Door): { text: string; 
   const kehikko = args.kehikko === undefined || args.kehikko === null ? (new SpaceKehikot(door.db).of(project.id, placedIds)?.key ?? where.canvas.key) : where.canvas.key
   const here = door.places.bind(door.session, project, { epic: epic as string | null, parts, kehikko })
   if (!here) return { text: NOT_KEPT, failed: true }
+  letGo(door)
   return {
     text: `Recorded. ${belongsWords(here)}\n${lookingWords(here, looking(door))}\nEvery tool here now answers about this place unless you name another kehikko or space. Nothing on screen changed.${door.messaging ? `\n${MESSAGES_FROM_HERE}` : ''}`,
     failed: false,
