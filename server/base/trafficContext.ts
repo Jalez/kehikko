@@ -36,12 +36,15 @@ export function because<T>(reason: string, work: () => T): T {
 const flying = new Map<number, { reason: string; since: number }>()
 let nextFlight = 0
 
-/** The work in flight now, oldest first, with how long each has been, in ms. */
+/**
+ * The work in flight now, newest first, with how long each has been, in ms. Newest: what a stall line needs is the
+ * work that just ran, not a long wait (a module being started) that has held the first places for minutes.
+ */
 export const inFlight = (most = 5): { reason: string; ms: number }[] => {
   const now = Date.now()
   return [...flying.values()]
-    .sort((a, b) => a.since - b.since)
-    .slice(0, most)
+    .slice(-most)
+    .reverse()
     .map((one) => ({ reason: one.reason, ms: now - one.since }))
 }
 

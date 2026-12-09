@@ -166,9 +166,8 @@ describe('how it is wired', () => {
   })
   test('under the scratch drive or a recording, every answer of a read is seen by the watch, which says it in the log; otherwise none is hashed', () => {
     expect(source).toContain("const question = WATCH_REPEATS || perfRecorder.state().state === 'recording' ? questionOf(request) : null")
+    /* The scratch drive turns it on (`traffic-counts.test.ts` holds the drive to it). */
     expect(source).toContain("const WATCH_REPEATS = process.env.KEHIKOT_WATCH_REPEATS === '1'")
-    const drive = readFileSync(join(import.meta.dir, '..', 'dev', 'traffic-counts.drive.mjs'), 'utf8')
-    expect(drive).toContain("KEHIKOT_WATCH_REPEATS: '1'")
     expect(source).toContain('if (row && question && answer) heardRead(repeats, request, question, answer, row)')
     expect(source).toContain('console.warn(`[host] ${repeatLine(repeat)}`)')
   })
