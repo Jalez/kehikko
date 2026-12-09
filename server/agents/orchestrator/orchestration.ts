@@ -44,7 +44,7 @@ import {
 import { keyOf as nodeKey, ROOT_SPACE_NAME, spacesOfPlace } from '../../../src/shared/spaces.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
-import { oneReading } from '../../base/treeMemo.ts'
+import { spaceStore } from '../../base/spaceStore.ts'
 import { spaceOfRecord, type Here } from '../../messages/doorPlaces.ts'
 import { LinkMarks } from '../../projects/linkMarks.ts'
 import type { Project } from '../../projects/projects.ts'
@@ -312,25 +312,51 @@ export class Orchestration {
 
   /** The live conversations placed in a space (`[]`: at the project with no space), newest first, by the Inbox's open entries of their own. */
   liveIn(project: number, space: readonly string[]): { module: string; session: string }[] {
-    const key = nodeKey([...space])
-    const seen = new Set<string>()
+    const index = this.#batched?.project === project ? this.#batched.index : this.#liveIndex(project)
+    return (index.get(nodeKey([...space])) ?? []).map((one) => ({ ...one }))
+  }
+
+  /*
+   * A view asks `liveIn` once or twice per parent line, and each ask placed every live entry in the tree again
+   * (`relocate`): lines × entries walks of a tree of hundreds of spaces, 7–20 % of a core on a 400-space project (#611).
+   * Inside `batch` the entries are placed once, into an index by space, and every line reads it.
+   */
+  #batched: { project: number; index: Map<string, { module: string; session: string }[]> } | null = null
+
+  /** `work` with the project's live conversations placed once for every `liveIn` it makes (a view, a look). Nests. */
+  batch<T>(project: number, work: () => T): T {
+    if (this.#batched?.project === project) return work()
+    const was = this.#batched
+    this.#batched = { project, index: this.#liveIndex(project) }
+    try {
+      return work()
+    } finally {
+      this.#batched = was
+    }
+  }
+
+  /** Every live conversation by the key of each space it is placed in (Root's key: placed in no space), newest first, once each. */
+  #liveIndex(project: number): Map<string, { module: string; session: string }[]> {
     /* Each place read where its space is now, after any move (`relocate`). */
     const root = this.deps.projectById(project)?.path
     const tree = root ? this.deps.tree(root) : undefined
-    return [...this.deps.entries(project)]
-      .filter((entry) => {
-        if (!isLive(entry) || !entry.session) return false
-        const spaces = spacesOfPlace(entry.place, tree)
-        return space.length === 0 ? spaces.length === 0 : spaces.some((ids) => nodeKey(ids) === key)
-      })
-      .sort((a, b) => b.opened - a.opened)
-      .flatMap((entry) => {
-        const one = { module: entry.module, session: entry.session!.slice(0, LIMITS.SHOW_ID) }
-        const at = `${one.module}\n${one.session}`
-        if (seen.has(at)) return []
+    const out = new Map<string, { module: string; session: string }[]>()
+    const seen = new Set<string>()
+    const live = [...this.deps.entries(project)].filter((entry) => isLive(entry) && entry.session).sort((a, b) => b.opened - a.opened)
+    for (const entry of live) {
+      const spaces = spacesOfPlace(entry.place, tree)
+      const keys = new Set(spaces.length ? spaces.map((ids) => nodeKey(ids)) : [nodeKey([])])
+      const one = { module: entry.module, session: entry.session!.slice(0, LIMITS.SHOW_ID) }
+      for (const key of keys) {
+        const at = `${key}\n${one.module}\n${one.session}`
+        if (seen.has(at)) continue
         seen.add(at)
-        return [one]
-      })
+        const list = out.get(key)
+        if (list) list.push(one)
+        else out.set(key, [one])
+      }
+    }
+    return out
   }
 
   /** The conversation a parent's news goes to, by THE rule (`parentConversationOf`); null for none. */
@@ -476,8 +502,9 @@ export class Orchestration {
    * each with how its sub-spaces stand (`subSpacesShapeOf`). A space it does not list has none: its header plans them.
    */
   view(project: Project): ParentsView {
-    /* One reading of the project's tree for every line (`oneReading`): each line asks for it again (`liveIn`). */
-    return oneReading(() => this.#view(project))
+    /* One snapshot of the project's tree (`spaceStore.reading`) and one placing of its live conversations (`batch`) for
+       every line: each line asks for both again (`liveIn`). */
+    return spaceStore.reading(project.path, () => this.batch(project.id, () => this.#view(project)))
   }
 
   #view(project: Project): ParentsView {

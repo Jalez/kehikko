@@ -204,10 +204,10 @@ import { REF_WATCH, RefWatches } from './answers/refWatches.ts'
 import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { Contents, ContentWatch, folderSource } from './projects/content.ts'
-import { treeMemoFor } from './base/treeMemo.ts'
+import { spaceStore } from './base/spaceStore.ts'
 import { epicFile } from './base/hostData.ts'
 import { filedUnder, treeSwitched } from './base/hostTree.ts'
-import { treeWrites } from './projects/spaces.ts'
+import { spaceTreeView, treeWrites } from './projects/spaces.ts'
 import { hearTreeNotices } from './projects/treeMigration.ts'
 import { TREE_INBOX_MODULE, treeOfferDesk } from './inbox/treeOffer.ts'
 import { headOf, hostNeedsRestart, LOCAL_AT_ONCE, readCheckout, update } from './modules/updates.ts'
@@ -672,8 +672,6 @@ const contentWatch = new ContentWatch({
   },
   log: (line) => console.warn(line),
 })
-/* A walk of a project's tree is kept only where the watcher would hear a hand edit (`treeMemo.ts`). */
-treeMemoFor.watched = (root) => contentWatch.watches(root)
 
 /** Watch the projects that have a screen, and stop watching the ones that lost theirs. */
 function watchOpenProjects(): void {
@@ -731,6 +729,16 @@ hearTreeNotices({
   },
 })
 startup.mark('projects moved to the tree')
+
+/*
+ * Every known project's tree of spaces, read once, asynchronously, into memory (`spaceStore.ts`): from here every
+ * reader reads it from there, this host's writes patch it and the watch of `.kehikot/` keeps it true. A project
+ * asked about later (added, or not known yet) is loaded on its first ask.
+ */
+spaceStore.log = (line) => console.warn(line)
+spaceStore.autoLoad = true
+await because('reading the trees of spaces', () => spaceStore.loadAll(listProjects(db).filter((one) => !one.missing).map((one) => one.path)))
+startup.mark('trees of spaces read')
 
 /**
  * The host wrote an epic itself: every container showing it is told, and the
@@ -2949,7 +2957,8 @@ const orchestration: Orchestration = new Orchestration({
   calls: serviceCalls,
   projectById: (id) => projectById(db, id),
   rule: () => readStartsRule(db),
-  tree: (root) => spaceTree(root),
+  /* Asked once per line of a view: the shared tree of this version, never a copy each time (`spaceTreeView`). */
+  tree: (root) => spaceTreeView(root),
   entries: (project) => inbox.open(project),
   nameOf: spokenName,
   changed: (project) => wakes.mapChanged(project),
@@ -4118,6 +4127,9 @@ const serving = {
       return response
     }
     try {
+      /* A project's tree of spaces being read into memory (`spaceStore.ts`) is waited for, so no answer reads it off the disk. */
+      const reading = spaceStore.loading()
+      if (reading) await reading
       const proxied = await forModule(request, srv)
       if (proxied === 'upgraded') return undefined
       if (proxied) return heard(proxied)

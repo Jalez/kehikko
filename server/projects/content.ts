@@ -1,11 +1,8 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync, statSync, watch, type FSWatcher } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
 import {
   CONTENT_HOST,
-  CONTENT_MESSAGES,
-  CONTENT_STEP_RECORD,
-  CONTENT_STEP_STATUS,
   CONTENT_STEPS,
   EPIC_SLUG,
   JOURNEYS_MODULE,
@@ -19,7 +16,7 @@ import {
 } from 'kehikot-module-protocol'
 import { HOST_FOLDER, LEGACY_HOST_FOLDER, epicsDir, stateDir } from '../base/hostData.ts'
 import { EPIC_FILE, STATE_FILE, epicFolders, treeSwitched } from '../base/hostTree.ts'
-import { treeWritten } from '../base/treeMemo.ts'
+import { hearKehikot } from '../base/kehikotEvents.ts'
 
 /**
  * Telling every container that the material it shows for an epic has changed.
@@ -124,9 +121,6 @@ export class Contents {
    * would be a change nobody heard.
    */
   announce(root: string, source: string, epic: string | null = null, said: { steps?: boolean } = {}): ContentChange[] {
-    /* A module's write or a file the watcher saw may be what a kept walk of the tree read (`treeMemo.ts`); the host's
-       own news of turns, records and messages is not. */
-    if (source !== CONTENT_STEP_STATUS && source !== CONTENT_STEP_RECORD && source !== CONTENT_MESSAGES) treeWritten()
     /* The steps this host answers with are every provider's: see the head of
        this file. One telling for all three, so a container is woken once.
        `said.steps`: the watcher saw the module's `steps.json` move. */
@@ -207,7 +201,8 @@ export interface ContentWatchOptions {
 }
 
 interface Watched {
-  watcher: FSWatcher
+  /** Stop hearing the folder (`kehikotEvents.ts`). */
+  stop: () => void
   /** What each of the host's own files held when it was last looked at. */
   seen: Map<string, string>
   pending: Map<string, ReturnType<typeof setTimeout>>
@@ -269,7 +264,7 @@ export class ContentWatch {
     return [...this.#watched.keys()]
   }
 
-  /** Whether this project's `.kehikot/` is watched now: only then is a walk of its tree kept (`treeMemo.ts`). */
+  /** Whether this project's `.kehikot/` is watched now. */
   watches(root: string): boolean {
     return this.#watched.has(root)
   }
@@ -319,17 +314,18 @@ export class ContentWatch {
     if (treeSwitched(root)) {
       for (const folder of epicFolders(root).values()) for (const file of [join(folder, EPIC_FILE), join(folder, STATE_FILE)]) seen.set(file, signature(file))
     }
-    try {
-      const watcher = watch(dir, { recursive: true }, (_event, name) => {
-        /* Whatever moved may be what a kept walk of the tree read: dropped at once, before the quiet (`treeMemo.ts`). */
-        treeWritten()
+    /* The one watch of the folder, shared with the store of the tree (`kehikotEvents.ts`), which patches what it keeps. */
+    const stop = hearKehikot(root, {
+      heard: (name) => {
         if (typeof name === 'string') this.#heard(root, dir, name)
-      })
-      watcher.on('error', () => this.#stop(root))
-      this.#watched.set(root, { watcher, seen, pending: new Map(), reported: new Map(), steps: new Set() })
-    } catch (error) {
-      this.#options.log?.(`kehikko: could not watch ${dir}: ${(error as Error).message}`)
+      },
+      lost: () => this.#stop(root),
+    })
+    if (!stop) {
+      this.#options.log?.(`kehikko: could not watch ${dir}`)
+      return
     }
+    this.#watched.set(root, { stop, seen, pending: new Map(), reported: new Map(), steps: new Set() })
   }
 
   #stop(root: string): void {
@@ -337,11 +333,7 @@ export class ContentWatch {
     if (!held) return
     this.#watched.delete(root)
     for (const timer of held.pending.values()) clearTimeout(timer)
-    try {
-      held.watcher.close()
-    } catch {
-      /* Already closed. */
-    }
+    held.stop()
   }
 
   #heard(root: string, dir: string, name: string): void {

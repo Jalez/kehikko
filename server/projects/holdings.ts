@@ -18,7 +18,7 @@ import { edited, listedIn, partsHeld, type Part, type PartsEdit } from '../../sr
 import { EPICS_REL, epicFile, epicFileSlugs, epicsDir, keepsEpics, newEpicFile, stateFile } from '../base/hostData.ts'
 import { syncTree } from '../base/hostTree.ts'
 import { timedDisk } from '../base/slowDisk.ts'
-import { oneReading, treeWritten } from '../base/treeMemo.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 import { epicPlans, stepsAnswer } from './plans.ts'
 import { spaceChanged } from './spaceChanges.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../base/projectRoot.ts'
@@ -174,8 +174,9 @@ export function epicSlugs(root: string | null | undefined): Set<string> | null {
 }
 
 export function listEpics(dir: string): EpicSummary[] {
-  /* Read synchronously, every epic and what is held for it: named in the stall line when it holds the loop (`slowDisk.ts`). */
-  return timedDisk('a listing of the epics', dir, () => oneReading(() => readListing(dir)))
+  /* Made once per version of the project's tree (`spaceStore.ts`), out of what the store keeps; named in the stall line
+     when making it holds the loop (`slowDisk.ts`). The caller's own copy. */
+  return structuredClone(spaceStore.derive(dir, 'epics', () => timedDisk('a listing of the epics', dir, () => readListing(dir))))
 }
 
 function readListing(dir: string): EpicSummary[] {
@@ -205,7 +206,7 @@ export function readEpics(dir: string): { summary: EpicSummary; epic: Record<str
      module's file and not a different one per row: a step saved between two
      rows would otherwise put an epic list on screen that was never true at
      any single moment. */
-  const journeys = readJourneys(dir)
+  const journeys = structuredClone(spaceStore.derive(dir, 'flatJourneys', () => readJourneys(dir)))
   /* And once for what the modules hold for the parts, and for every module's plan, for the same reason. */
   const holdings = readHoldings(dir)
   const plans = readPlans(dir)
@@ -571,7 +572,7 @@ export function retitleEpic(root: string, slug: string, title: string): Retitled
 
   try {
     writeFileSync(path, next, 'utf8')
-    treeWritten()
+    spaceStore.wrote(path, next)
   } catch (error) {
     return { ok: false, why: `${slug}.json could not be written: ${(error as Error).message}`, status: 500 }
   }
@@ -733,8 +734,9 @@ export function createEpic(
     /* `wx`: create, and fail if it appeared between the check above and this
        write. Two windows pressing `+` with the same slug at the same moment is
        unlikely and the cost of guarding it is one flag. */
-    writeFileSync(path, `${JSON.stringify(epic, null, 2)}\n`, { encoding: 'utf8', flag: 'wx' })
-    treeWritten()
+    const text = `${JSON.stringify(epic, null, 2)}\n`
+    writeFileSync(path, text, { encoding: 'utf8', flag: 'wx' })
+    spaceStore.wrote(path, text)
   } catch (error) {
     return { ok: false, why: `${slug}.json could not be written: ${(error as Error).message}`, status: 500 }
   }
@@ -779,7 +781,7 @@ export function deleteEpic(root: string, slug: string): Deleted {
   }
   try {
     unlinkSync(path)
-    treeWritten()
+    spaceStore.wrote(path, null)
   } catch (error) {
     return { ok: false, why: `${slug}.json could not be deleted: ${(error as Error).message}`, status: 500 }
   }
@@ -895,7 +897,7 @@ export function editParts(root: string | null | undefined, slug: unknown, edit: 
   try {
     writeFileSync(beside, next, 'utf8')
     renameSync(beside, path)
-    treeWritten()
+    spaceStore.wrote(path, next)
   } catch (error) {
     try {
       unlinkSync(beside)
@@ -969,7 +971,7 @@ export function editEpicRef(root: string | null | undefined, slug: unknown, ref:
   try {
     writeFileSync(beside, next, 'utf8')
     renameSync(beside, path)
-    treeWritten()
+    spaceStore.wrote(path, next)
   } catch (error) {
     try {
       unlinkSync(beside)
@@ -1239,6 +1241,9 @@ export function readSteps(dir: string, slug: string): unknown[] | null {
 
 function read(path: string): Record<string, unknown> | null {
   try {
+    /* An epic's record in a space is kept by the store of the tree (`spaceStore.ts`): read from there, never the disk. */
+    const kept = spaceStore.textAt(path)
+    if (kept) return kept.text === null ? null : parse(kept.text)
     return parse(readFileSync(path, 'utf8'))
   } catch {
     /* Absent, unreadable, or not JSON. All three mean the same thing to a
