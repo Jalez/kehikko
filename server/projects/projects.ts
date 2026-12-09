@@ -323,6 +323,14 @@ export function projectById(db: Database, id: number): Project | null {
   return row ? described(row) : null
 }
 
+/**
+ * Only the folder of a project, from its row: nothing read off the disk. For a caller that wants the path and
+ * not the project as the page sees it — `projectById` reads several files (and walks up for `.git`) to say that.
+ */
+export function projectPathById(db: Database, id: number): string | null {
+  return db.query<{ path: string }, [number]>('select path from projects where id = ?').get(id)?.path ?? null
+}
+
 /** A project's row, as stored. */
 type Row = { id: number; name: string; path: string; uid: string | null }
 
