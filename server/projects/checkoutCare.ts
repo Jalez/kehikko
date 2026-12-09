@@ -397,8 +397,8 @@ export class CheckoutCareDesk {
     return out
   }
 
-  /** Ask the keeper to remove one row's folder: `finish` takes its branch too, `remove` the folder only. */
-  async #removeRow(project: Project, row: Row, why: 'finish' | 'remove'): Promise<string> {
+  /** Ask the keeper to remove one row's folder, the folder only: Remove on a quiet line. A finish goes through `clearWorktrees`. */
+  async #removeRow(project: Project, row: Row, why: 'remove'): Promise<string> {
     if (!isThere(row.folder)) return `${row.folder} is not there.`
     const main = await this.deps.mainOf(project.path, row.repository)
     if (!main) return `The repository of ${row.folder} is not there, so it was left as it is.`
