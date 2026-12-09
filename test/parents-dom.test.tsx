@@ -12,7 +12,7 @@ import type { ParentLine, ParentsView } from '../src/shared/orchestrator.ts'
  * and at every depth. Its acts are Inbox items, not drawn here. None of it needs a map. Nothing says "orchestrator".
  */
 const inChild = process.env.PARENTS_DOM === '1'
-const DOM_TESTS = 6
+const DOM_TESTS = 7
 
 const TREE: SpaceNode[] = [
   { id: 'auth', name: 'Auth', children: [{ id: 'login', name: 'Login', children: [] }, { id: 'store', name: 'Session store', children: [] }] },
@@ -179,6 +179,48 @@ if (!inChild) {
         expect(document.body.textContent).not.toContain('running its sub-spaces')
       })
     }
+
+    test('Stop is never silent: "Stopping…" while in hand, one press sent, and what it came to stands open without a hover', async () => {
+      const pressed: number[] = []
+      let answer: (got: { ok: true; view: ParentsView; said: string } | { ok: false; why: string }) => void = () => {}
+      const running = lineOf({ id: 7, atWork: 1, watches: [] })
+      let shown = viewOf({}, [running])
+      const door = {
+        start: async () => ({ ok: false as const, why: '' }),
+        stop: (_p: number, parent: number) => (pressed.push(parent), new Promise<Parameters<typeof answer>[0]>((done) => void (answer = done))),
+      }
+      const draw = () => (
+        <TooltipProvider>
+          <SubSpaces project={1} space={['auth']} view={shown} onView={(next) => void (shown = next)} door={door} />
+        </TooltipProvider>
+      )
+      const screen = mount(draw())
+      const button = () => $('[data-sub-spaces]') as HTMLButtonElement
+      expect(button().textContent).toBe('Stop')
+      click(button())
+      await settle()
+      /* In hand: it says so, it is busy, and a second press sends nothing on top. */
+      expect(button().textContent).toBe('Stopping…')
+      expect(button().getAttribute('aria-busy')).toBe('true')
+      click(button())
+      await settle()
+      expect(pressed).toEqual([7])
+      /* Refused: the reason stands open in the tooltip, no hover needed, and is an alert. */
+      await act(async () => answer({ ok: false, why: 'Only this host’s page may press that.' }))
+      await settle()
+      expect(button().textContent).toBe('Stop')
+      expect($('[data-word="refused"]')?.textContent).toContain('Only this host’s page may press that.')
+      expect($('[data-sub-spaces-said]')?.getAttribute('role')).toBe('alert')
+      /* Taken: what it came to stands open, then the true state. */
+      click(button())
+      await settle()
+      expect(pressed).toEqual([7, 7])
+      await act(async () => answer({ ok: true, view: viewOf({}, [{ ...running, stoppedAt: Date.now(), atWork: 0 }]), said: 'Stopped. Nothing it started was at work.' }))
+      await settle()
+      expect($('[data-word="noted"]')?.textContent).toContain('Stopped. Nothing it started was at work.')
+      screen.rerender(draw())
+      expect(button().textContent).toBe('Start sub-spaces')
+    })
 
     test('Start says why it cannot: no conversation there, or Never; nothing for a space with no sub-spaces', async () => {
       const door = { start: async () => ({ ok: false as const, why: '' }), stop: async () => ({ ok: false as const, why: '' }) }

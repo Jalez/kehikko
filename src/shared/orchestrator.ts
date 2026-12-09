@@ -158,6 +158,9 @@ const nameOf = (line: Pick<ParentLine, 'names'>): string => line.names.at(-1) ||
 export const SUB_SPACES_WORDS = {
   start: 'Start sub-spaces',
   stop: 'Stop',
+  /** While a press is in hand: the control says so, and a second press sends nothing. */
+  starting: 'Starting…',
+  stopping: 'Stopping…',
   startAbout: (name: string) => `Let ${name}’s conversation start work in its sub-spaces again. What it starts stays inside your limits.`,
   stopAbout: (name: string) => `Stop ${name}’s running of its sub-spaces and everything it started.`,
   noConversation: (name: string) => `No conversation in ${name} can run its sub-spaces. Start one there first.`,

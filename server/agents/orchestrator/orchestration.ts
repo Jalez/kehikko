@@ -524,6 +524,9 @@ export class Orchestration {
     store.stop(row.id)
     store.emptyQueue(row.id)
     store.endWatches(row.id)
+    /* Stopped is true from here: every open view is told now, not after each run's module has answered (up to eight
+       seconds each, `askStop`), and again below with what they said. */
+    this.deps.changed(project.id)
     const name = this.#said(project, row.space)
     const runs = await this.deps.calls.stopTree(project.id, row.id, `The person stopped ${name}’s running of its sub-spaces.`)
     this.deps.log?.(`kehikko: ${project.name} › ${name} was stopped running its sub-spaces; ${runs.length} run(s) held (${runs.map((one) => one.outcome).join(', ') || 'none'}).`)
