@@ -882,7 +882,7 @@
     },
     {
       "name": "finish_space",
-      "description": "Finish a space whose work is done: it folds under Finished in the person’s space picker with its conversations, and the person can reopen it with one press (its Inbox says you finished it, with Reopen). path: the space’s path of ids (read_canvas prints them). Only your own space or a space under it — a parent’s conversation over its own sub-spaces, at any depth — never a sibling, your parent or another branch; the root space is not finished. Nothing is removed on your word: its worktree stays until its work is merged and nothing is left in it, and then the module that keeps worktrees removes it by itself. Pass project for a space of another project you belong to.",
+      "description": "Finish a space whose work is done: it folds under Finished in the person’s space picker with its conversations, and the person can reopen it with one press (its Inbox says you finished it, with Reopen). path: the space’s path of ids (read_canvas prints them). Only your own space or a space under it — a parent’s conversation over its own sub-spaces, at any depth — never a sibling, your parent or another branch; the root space is not finished. A space is finished only with none of its worktrees left, its sub-spaces’ included: each one with nothing uncommitted and every commit merged is removed with its local branch, and while any holds uncommitted or unmerged work, or has an open pull request, nothing is finished and the answer lists each (folder, branch, why). Deal with those, then call it again. Pass project for a space of another project you belong to.",
       "annotations": {
         "title": "Finish a space",
         "readOnlyHint": false,
@@ -912,6 +912,30 @@
         "required": [
           "path"
         ]
+      }
+    },
+    {
+      "name": "tidy_worktrees",
+      "description": "Remove the worktrees left by spaces that were finished already: those of the finished spaces at or under your own space (all of them at Root), at any depth. Each one with nothing uncommitted and every commit merged (on the default branch, or its pull request merged at that commit) is removed with its local branch; every other one is kept, and the answer lists each (folder, branch, why). The person’s Inbox gets the same report. Nothing else is touched. Pass project for another project you belong to.",
+      "annotations": {
+        "title": "Tidy finished spaces’ worktrees",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+          },
+          "kehikko": {
+            "type": "number",
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+          }
+        }
       }
     },
     {

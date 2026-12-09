@@ -696,8 +696,19 @@
   (`settleSwap`); never delete `container_state` or a placement's fields. Each frame is told `context.instance`.
 - A space IS its worktree: at most ONE for each repository, made by this host when work starts in the space and
   never before (a second piece of work is a sub-space). `SpaceCheckouts.spaceCheckout` (`server/projects/spaceCheckout.ts`)
-  is the ONE place that makes one; nothing in this host removes one. `POST /host/spaces/checkout` is `pageOnly` and
-  takes no folder, branch or commit; keep its body strict.
+  is the ONE place that makes one. `POST /host/spaces/checkout` is `pageOnly` and takes no folder, branch or commit;
+  keep its body strict.
+- A space is finished only with NONE of its worktrees left (issue #611: 246 worktrees froze a host). Its worktrees are
+  `spaceWorktrees` (`src/shared/checkouts.ts`, by `inSubtree`, so every space under it too): the one this host made,
+  one on the branch of a change the space holds, and one a live conversation filed in it works in. `clearWorktrees`
+  (`server/projects/finishWorktrees.ts`) is the ONE place this host removes a worktree: only one that is clean, not
+  locked, no other space's conversation inside, every commit on the remote's default branch (no fetch) or its pull
+  request merged at that very commit; `git worktree remove` (never `--force`), `update-ref -d` of its branch at the
+  commit judged, `prune`. Every finish goes through it (`finish`, `finishBy`, a quiet line's Finish in
+  `checkoutCare.ts`) and is refused, each worktree left said with folder, branch and why, while any holds work.
+  Spaces finished before the rule are swept only on a press: `tidy_worktrees`, or the one-time Inbox offer
+  (`offerTidy`). Never on a timer. A worktree with no live conversation and no change a space holds is not known
+  to be any space's, and is left alone.
   - Where: `<folder above>/<repository>-worktrees/<space ids joined by -->`, outside every enclosing working tree
     (`server/git/checkoutPlace.ts`), every step of the way `lstat`ed. Only for the project's own folder and the
     repositories directly in it, which is what an agent module runs in (protocol `taskFolder`).

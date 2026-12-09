@@ -10,6 +10,7 @@ import {
   SERVICE_PASS_HEADER,
   checkoutRemoveResult,
   checkoutsKeeperSchema,
+  inSubtree,
   nodeAt,
   spaceIdsSchema,
   type ActivityItem,
@@ -24,6 +25,8 @@ import { mintServerPass } from 'kehikot-module-protocol/serve'
 import { z } from 'zod'
 
 import { CARE_COUNTS, CARE_DEFAULT, CARE_SAYS, careCountOf, quietDays, type CareFolder, type CheckoutCare } from '../../src/shared/checkoutCare.ts'
+import { spaceWorktrees, type CheckoutFacts, type SpaceWorktree } from '../../src/shared/checkouts.ts'
+import { changeOn, clearWorktrees, keptLines, removedCount, type ClearDeps } from './finishWorktrees.ts'
 import { keyOf } from '../../src/shared/spaces.ts'
 import { FINISHED_CHOICES, FINISHED_LINE, finishedLineId, SPACES_INBOX_MODULE } from '../../src/shared/spaceLifecycle.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
@@ -39,12 +42,15 @@ import { spaceTree } from './spaces.ts'
  *
  * ## Who removes
  *
- * Never this host. A folder goes only through the ONE module that provides `checkouts.keeper` (protocol
- * 2.127.0), asked as this host's own (`vouchHost`) and only on the person's press: Finish on a space, Remove on
- * the Inbox line of quiet work, or clearing a folder Kehikot stopped using (`unusedFolders.ts`). The keeper
- * holds every guard and keeps what is not safe, saying why. With no keeper, nothing is removed, and that is said.
- * No agent reaches any of it: the routes are the page's alone. An agent's `finish_space` (`finishBy`) folds a space
- * as Finish does and asks the keeper nothing, so its folder goes only by the keeper's own rule for merged work.
+ * Finishing a space needs none of its worktrees left, at any depth under it (issue #611). Every finish — the
+ * person's Finish, an agent's `finish_space` (`finishBy`), Finish on a quiet line — first removes the ones that are
+ * safe through `clearWorktrees` (`finishWorktrees.ts`, the one place this host removes a worktree) and is refused,
+ * with each one left said, while any holds work. Spaces finished before that rule are swept the same way only on a
+ * press: `tidy_worktrees`, or the Inbox offer the person accepts (`offerTidy`); never on a timer.
+ *
+ * Any other folder goes only through the ONE module that provides `checkouts.keeper` (protocol 2.127.0), asked as
+ * this host's own (`vouchHost`) and only on the person's press: Remove on the Inbox line of quiet work, or clearing
+ * a folder Kehikot stopped using (`unusedFolders.ts`). With no keeper, nothing is removed, and that is said.
  *
  * ## What is kept here
  *
@@ -191,14 +197,9 @@ const isThere = (folder: string): boolean => {
   }
 }
 
-/* ---- the change on a branch, as the tracker reading holds it ---- */
+/* ---- the change on a branch, as the tracker reading holds it (`finishWorktrees.ts`, which judges by it too) ---- */
 
-/** The change whose head is a branch: an open one first, then the newest merged, then the newest closed. */
-export function changeOn(rows: readonly TrackerRow[], branch: string): TrackerRow | null {
-  const on = rows.filter((row) => row.kind === 'change' && row.headBranch === branch)
-  const by = (state: string) => on.filter((row) => row.state === state).sort((a, b) => (b.number ?? 0) - (a.number ?? 0))[0]
-  return by('open') ?? by('merged') ?? by('closed') ?? null
-}
+export { changeOn }
 
 /** One row as `checkouts.list` says it (protocol 2.127.0). */
 export function madeOf(row: CheckoutRow & { space: string }, tree: readonly SpaceNode[], main: string, held: readonly TrackerRow[], finished: boolean): MadeCheckout {
@@ -265,6 +266,17 @@ export async function askKeeper(deps: KeeperDeps, root: string | null, params: C
 export const QUIET_MODULE: (typeof HOST_LISTS)[number] = 'kehikko.worktrees'
 export const QUIET_BY = 'Kehikot'
 const QUIET_ID = /^quiet:(\d+)$/
+/** The one-time offer to sweep finished spaces' worktrees, and what the sweep did (`tidy`). */
+export const TIDY_OFFER = 'tidy:offer'
+export const TIDY_RESULT = 'tidy:result'
+export const TIDY_CHOICES = { remove: 'Remove the merged ones', later: 'Not now' } as const
+
+/** How long a finish waits for the modules to say which conversations work where (`worktreesOf`): one another space's conversation works in is kept. */
+export const FINISH_SESSIONS_MS = 5_000
+/** Why every worktree is kept when the modules did not say which conversations work where. */
+export const SESSIONS_UNREAD = 'couldn’t tell whether a conversation is working in it (the modules did not answer); try again in a moment'
+
+const count = (n: number, one: string): string => `${n} ${n === 1 ? one : `${one}s`}`
 
 export interface CareDeps {
   db: Database
@@ -275,6 +287,10 @@ export interface CareDeps {
   /** The repository's main checkout for a row, by its key. */
   mainOf(root: string, repository: string): Promise<string | null>
   trackers: { rowsHeld(root: string): readonly TrackerRow[] }
+  /** A project's checkouts now (`checkoutDesk.factsOf`), what finishing reads a space's worktrees from; null where it has no repository. */
+  worktreesOf(project: Project): Promise<CheckoutFacts | null>
+  /** The git a finish removes worktrees with, for a project's folder (`finishWorktrees.ts`). */
+  clearing(root: string): ClearDeps
   keeper: KeeperDeps
   /** Make a space's worktree again (`SpaceCheckouts.spaceCheckout`): what Reopen does. */
   remake(project: number, space: readonly string[], repository: string): Promise<{ ok: true; folder: string } | { ok: false; why: string }>
@@ -378,8 +394,8 @@ export class CheckoutCareDesk {
     return out
   }
 
-  /** Ask the keeper to remove one row's folder: `finish` takes its branch too, `remove` the folder only. */
-  async #removeRow(project: Project, row: Row, why: 'finish' | 'remove'): Promise<string> {
+  /** Ask the keeper to remove one row's folder, the folder only: Remove on a quiet line. A finish goes through `clearWorktrees`. */
+  async #removeRow(project: Project, row: Row, why: 'remove'): Promise<string> {
     if (!isThere(row.folder)) return `${row.folder} is not there.`
     const main = await this.deps.mainOf(project.path, row.repository)
     if (!main) return `The repository of ${row.folder} is not there, so it was left as it is.`
@@ -388,37 +404,150 @@ export class CheckoutCareDesk {
     return removalSaid(row, done)
   }
 
-  /** Finish on a space: folded away, and its folders (and those under it) asked to go. */
+  /**
+   * The worktrees of the spaces named and every space under them (`spaceWorktrees`), each removed when safe
+   * (`clearWorktrees`). `unread`: git did not list a repository's worktrees, so what is left is not known.
+   */
+  async #clear(project: Known, spaces: readonly (readonly string[])[]): Promise<{ cleared: Awaited<ReturnType<typeof clearWorktrees>>; unread: string[] }> {
+    const facts = await this.deps.worktreesOf(project)
+    if (!facts) return { cleared: [], unread: [] }
+    const unread = facts.repositories.filter((one) => one.worktrees === null).map((one) => one.name)
+    const seen = new Map<string, SpaceWorktree>()
+    for (const space of spaces) for (const one of spaceWorktrees(facts, space)) seen.set(one.folder, one)
+    /* Fails closed: with no word on who works where, a clean, merged worktree may still have a session in it. Nothing goes. */
+    const cleared = facts.sessionsUnread
+      ? [...seen.values()].map((one) => ({ folder: one.folder, branch: one.branch, outcome: 'kept' as const, why: 'busy' as const, said: SESSIONS_UNREAD }))
+      : await clearWorktrees([...seen.values()], this.deps.clearing(project.path))
+    for (const one of cleared) this.deps.log?.(`kehikko: worktree ${one.folder} ${one.outcome === 'removed' ? 'removed' : `kept: ${one.said}`}`)
+    return { cleared, unread }
+  }
+
+  /** Clear a space's worktrees before it is finished: said removed, or the refusal with each one left. */
+  async #clearToFinish(project: Known, space: readonly string[]): Promise<Said> {
+    const name = namesOf(spaceTree(project.path), space)
+    const { cleared, unread } = await this.#clear(project, [space])
+    const removed = removedCount(cleared)
+    const removedSaid = removed ? [`${count(removed, 'worktree')} whose work was merged ${removed === 1 ? 'was' : 'were'} removed.`] : []
+    const left = keptLines(cleared)
+    if (unread.length) return { ok: false, why: `git did not list the worktrees of ${unread.join(', ')}, so whether ${name} has any left is not known. Try again in a moment.${removedSaid.length ? ` ${removedSaid[0]}` : ''}` }
+    if (!left.length) return { ok: true, said: removedSaid }
+    return {
+      ok: false,
+      why:
+        `${name} still has ${count(left.length, 'worktree')} holding work, and a space is finished only with none left: ${left.join('; ')}. `
+        + `Commit and merge that work (or remove a worktree that is not wanted), then finish again.${removedSaid.length ? ` ${removedSaid[0]}` : ''}`,
+    }
+  }
+
+  /** Finish on a space, the person's: its worktrees (and those under it) cleared, then folded away. */
   async finish(projectId: number, space: readonly string[]): Promise<Said> {
     const project = this.deps.projectById(projectId)
     if (!known(project)) return { ok: false, why: NO_PROJECT }
     if (!nodeAt(spaceTree(project.path), space)) return { ok: false, why: 'There is no such space in this project.' }
+    const cleared = await this.#clearToFinish(project, space)
+    if (!cleared.ok) return cleared
     this.deps.finished.finish(project.uid, space)
     this.deps.news(projectId)
-    const said: string[] = []
-    for (const row of this.#rowsOf(project, space, true)) said.push(await this.#removeRow(project, row, 'finish'))
     this.sweepProject(project)
-    return { ok: true, said }
+    return cleared
   }
 
   /**
-   * `finish_space`, an agent's: the same fold as the person's Finish, said in the space's Inbox with Reopen and in the log.
-   * The keeper is NOT asked: an agent's word removes nothing. Its folder goes only by the keeper's own rule (merged,
-   * nothing uncommitted, untracked or unpushed, nobody inside, not locked), as every merged worktree does.
+   * `finish_space`, an agent's: the same rule as the person's Finish — its worktrees cleared or the finish refused —
+   * then the same fold, said in the space's Inbox with Reopen and in the log.
    */
-  finishBy(projectId: number, space: readonly string[], by: string): Said {
+  async finishBy(projectId: number, space: readonly string[], by: string): Promise<Said> {
     const project = this.deps.projectById(projectId)
     if (!known(project)) return { ok: false, why: NO_PROJECT }
     const tree = spaceTree(project.path)
     if (!nodeAt(tree, space)) return { ok: false, why: `There is no space ${space.join('/')} in this project.` }
     if (this.deps.finished.has(project.uid, space)) return { ok: false, why: `${namesOf(tree, space)} is already finished.` }
+    const cleared = await this.#clearToFinish(project, space)
+    if (!cleared.ok) return cleared
     this.deps.finished.finish(project.uid, space, by)
     this.deps.news(projectId)
     this.deps.log?.(`kehikko: ${by} finished the space ${namesOf(tree, space)} in ${project.name}`)
     this.sayFinished(project)
-    const folders = this.#rowsOf(project, space, true).filter((row) => isThere(row.folder))
-    const said = folders.map((row) => `${row.folder} stays until its work is merged and nothing is left in it; then the module that keeps worktrees removes it by itself.`)
+    return cleared
+  }
+
+  /* ---- spaces finished before the rule: swept only on a press ---- */
+
+  readonly #tidyItems = new Map<number, ActivityItem[]>()
+
+  /**
+   * `tidy_worktrees`, and the person's Remove on the offer: the worktrees of the finished spaces in `within` (and under
+   * them), each removed when safe, the rest kept and said. The result is a line in the Inbox and the words returned.
+   */
+  async tidy(projectId: number, within: readonly string[]): Promise<Said> {
+    const project = this.deps.projectById(projectId)
+    if (!known(project)) return { ok: false, why: NO_PROJECT }
+    const tree = spaceTree(project.path)
+    const finished = [...this.deps.finished.of(project.uid)].map((key) => key.split('/')).filter((ids) => nodeAt(tree, ids) && inSubtree(within, ids))
+    const { cleared, unread } = finished.length ? await this.#clear(project, finished) : { cleared: [], unread: [] }
+    const removed = removedCount(cleared)
+    const left = keptLines(cleared)
+    const said = [
+      `${count(removed, 'worktree')} of finished spaces ${removed === 1 ? 'was' : 'were'} removed.`,
+      ...(left.length ? [`${count(left.length, 'worktree')} ${left.length === 1 ? 'was' : 'were'} kept: ${left.join('; ')}.`] : []),
+      ...(unread.length ? [`git did not list the worktrees of ${unread.join(', ')}; ask again later.`] : []),
+    ]
+    this.#tidyItems.set(project.id, [
+      {
+        id: TIDY_RESULT,
+        state: 'done',
+        priority: 'low',
+        label: `Finished spaces’ worktrees: ${removed} removed, ${left.length} kept`.slice(0, LIMITS.ACTIVITY_LABEL),
+        detail: said.join(' ').slice(0, 2_000),
+      } as ActivityItem,
+    ])
+    this.sweepProject(project)
     return { ok: true, said }
+  }
+
+  /** Answered once: the offer is not made again in that project (`settings`). */
+  #offerKey = (uid: string): string => `tidy-offer:${uid}`
+
+  /**
+   * The one-time offer, on start: where finished spaces still have worktrees, one Inbox line asks the person whether to
+   * remove the merged ones. Counting reads git's list only; nothing is removed until they press.
+   */
+  async offerTidy(project: Project): Promise<void> {
+    if (!known(project)) return
+    if (this.deps.db.query<{ n: number }, [string]>('select count(*) as n from settings where key = ?').get(this.#offerKey(project.uid))!.n) return
+    const tree = spaceTree(project.path)
+    const finished = [...this.deps.finished.of(project.uid)].map((key) => key.split('/')).filter((ids) => nodeAt(tree, ids))
+    if (!finished.length) return
+    const facts = await this.deps.worktreesOf(project).catch(() => null)
+    if (!facts) return
+    const folders = new Set(finished.flatMap((space) => spaceWorktrees(facts, space).map((one) => one.folder)))
+    if (!folders.size) return
+    const label = `${count(folders.size, 'worktree')} of finished spaces ${folders.size === 1 ? 'is' : 'are'} still on the disk`
+    this.#tidyItems.set(project.id, [
+      {
+        id: TIDY_OFFER,
+        state: 'attention',
+        priority: 'normal',
+        label,
+        detail: 'Kehikot removes those with nothing uncommitted and every commit merged, with their local branches; any holding work stays, each said with why.',
+        question: { text: label, choices: [TIDY_CHOICES.remove, TIDY_CHOICES.later], to: { module: QUIET_MODULE, session: TIDY_OFFER } },
+      } as ActivityItem,
+    ])
+    this.sweepProject(project)
+  }
+
+  /** Offer on start, for every project, a few seconds apart from nothing else: reads only. */
+  async offerTidyAll(): Promise<void> {
+    for (const project of this.deps.projects()) await this.offerTidy(project).catch(() => {})
+  }
+
+  async #answeredTidy(project: Known, text: string): Promise<string | null> {
+    if (text !== TIDY_CHOICES.remove && text !== TIDY_CHOICES.later) return null
+    this.deps.db.query('insert into settings (key, value) values (?, ?) on conflict (key) do nothing').run(this.#offerKey(project.uid), String(this.#clock()))
+    this.#tidyItems.delete(project.id)
+    if (text === TIDY_CHOICES.later) return ''
+    const done = await this.tidy(project.id, [])
+    return done.ok ? done.said.join(' ') : done.why
   }
 
   /** The host's own Inbox list of the spaces an agent finished: one line each, in its space, with Reopen. */
@@ -508,6 +637,7 @@ export class CheckoutCareDesk {
       const days = this.#quietDays(project, row, finished, held, limit)
       return days === null ? [] : [quietItem(row, days, namesOf(tree, row.space.split('/')))]
     })
+    items.push(...(this.#tidyItems.get(project.id) ?? []))
     const out = this.deps.inbox.report(project.id, QUIET_MODULE, QUIET_BY, items, { origin: 'host' })
     this.deps.changed(project.id, out.rev)
   }
@@ -526,6 +656,12 @@ export class CheckoutCareDesk {
   /** The person's press on a quiet line: Keep, Finish or Remove folder. Never an agent's: the Inbox's answers are the page's. */
   async answer(projectId: number, id: string, text: string): Promise<{ ok: true; said: string } | { ok: false; why: string }> {
     const project = this.deps.projectById(projectId)
+    if (known(project) && id === TIDY_OFFER) {
+      const said = await this.#answeredTidy(project, text)
+      if (said === null) return { ok: false, why: `Press “${TIDY_CHOICES.remove}” or “${TIDY_CHOICES.later}”.` }
+      this.sweepProject(project)
+      return { ok: true, said }
+    }
     const which = QUIET_ID.exec(id)
     if (!known(project) || !which) return { ok: false, why: 'That line is not one Kehikot keeps.' }
     const row = this.deps.rows.of(project.uid).find((one) => one.id === Number(which[1]))

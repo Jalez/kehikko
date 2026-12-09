@@ -8,7 +8,8 @@ import { previewOf, spaceLifeDesk, type PreviewDeps } from './projects/spaceLife
 import { deletePreviewSaid, SPACES_INBOX_MODULE } from '../src/shared/spaceLifecycle.ts'
 import { setSpaceChanges } from './projects/spaceChanges.ts'
 import { repositoryOf, SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
-import { askKeeper, checkoutCareDesk, FinishedSpaces, QUIET_MODULE, readCare } from './projects/checkoutCare.ts'
+import { askKeeper, checkoutCareDesk, FINISH_SESSIONS_MS, FinishedSpaces, QUIET_MODULE, readCare } from './projects/checkoutCare.ts'
+import { pullOf } from './projects/finishWorktrees.ts'
 import { SpacePlanKeys } from './projects/spacePlanKeys.ts'
 import { Reorganizations } from './agents/orchestrator/reorganize.ts'
 import { Steer } from './agents/orchestrator/steer.ts'
@@ -3800,6 +3801,9 @@ const checkoutCare = checkoutCareDesk({
     return found?.ok ? found.repository.main : null
   },
   trackers,
+  /* What finishing reads a space's worktrees from, and removes the safe ones with (issue #611). `finishWorktrees.ts`. */
+  worktreesOf: (project) => checkoutRoutes.factsOf(project, FINISH_SESSIONS_MS),
+  clearing: (root) => ({ git: runOwnGit, pull: pullOf(runQuietly, () => trackers.rowsHeld(root)) }),
   keeper: keeperDeps,
   remake: async (project, space, repository) => {
     const made = await spaceCheckouts.spaceCheckout(project, space, { repository, by: 'person', beyond: true })
@@ -3813,6 +3817,8 @@ const checkoutCare = checkoutCareDesk({
 /* The quiet folders, looked at on start and every six hours. */
 setTimeout(() => checkoutCare.sweep(), 60_000).unref?.()
 setInterval(() => checkoutCare.sweep(), 6 * 60 * 60_000).unref?.()
+/* Once on start: where finished spaces still have worktrees, the Inbox offers to remove the merged ones. Removes nothing itself. */
+setTimeout(() => void checkoutCare.offerTidyAll(), 90_000).unref?.()
 /* Each space's own checkout and the project's other ones: read each time, kept nowhere. `trackers/checkouts.ts`. */
 const workingIn = workOf({
   db,
@@ -3968,6 +3974,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* What a delete would take, and an agent's Finish (`spaceLifecycle.ts`, `checkoutCare.ts`). */
     spacePreview: (project, path) => previewOf(previewDeps, project, path),
     finishSpace: (project, path, module) => checkoutCare.finishBy(project, path, module ? spokenName(module) : 'A conversation'),
+    tidyWorktrees: (project, within) => checkoutCare.tidy(project, within),
     epicsChanged: (project) => wakes.epicsChanged(project),
     spaceKehikotChanged: () => wakes.spaceKehikotChanged(),
     epicWritten: (project, slug) => {
