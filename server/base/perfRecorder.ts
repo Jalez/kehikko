@@ -1,3 +1,4 @@
+import { heapStats } from 'bun:jsc'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -12,6 +13,7 @@ import { summaryText, trafficTables, watchedFolder, type PerfSummary, type Proce
 import { runQuiet } from './processTable.ts'
 import { projectSize } from './projectSize.ts'
 import { startSelfProfile, type SelfProfiler } from './selfProfiler.ts'
+import { startTimerBooks, stopTimerBooks } from './timerBooks.ts'
 import { because } from './trafficContext.ts'
 import { storeReads } from './treeReading.ts'
 
@@ -84,12 +86,16 @@ interface Window {
   /** When the profiler started, in `performance.now()`: the middle of the call that started it. */
   profileMid: number
   rows: TrafficCall[]
-  stalls: Stall[]
+  stalls: (Stall & { objects?: number })[]
+  /** Heap growth between answered requests, by route; and the heap at the last one. */
+  alloc: Map<string, { bytes: number; count: number }>
+  lastHeap: number
   events: number
   byFolder: Map<string, number>
   rss: number[]
   heap: number[]
   untap: (() => void)[]
+  timers?: ReturnType<typeof stopTimerBooks>
   timer: ReturnType<typeof setTimeout>
   ticker: ReturnType<typeof setInterval>
   early: boolean
@@ -140,6 +146,8 @@ export class PerfRecorder {
       profileMid: (before + after) / 2,
       rows: [],
       stalls: [],
+      alloc: new Map(),
+      lastHeap: process.memoryUsage().heapUsed,
       events: 0,
       byFolder: new Map(),
       rss: [],
@@ -151,12 +159,16 @@ export class PerfRecorder {
       done,
       settle,
     }
-    window.untap.push(deps.stalls.listen((stall) => window.stalls.push(stall)))
+    /* Each stall with the objects on the heap after it: a count of some milliseconds, taken only while recording. */
+    window.untap.push(deps.stalls.listen((stall) => window.stalls.push({ ...stall, objects: objectCount() })))
     window.untap.push(
       deps.traffic.listen((row) => {
         if (window.rows.length < MOST_ROWS) window.rows.push(row)
+        if (row.side === 'in') allocated(window, `${row.kind} ${row.reason ?? '(no reason given)'}`)
       }),
     )
+    startTimerBooks()
+    window.untap.push(() => void (window.timers = stopTimerBooks()))
     tapKehikot((name) => {
       window.events++
       const folder = watchedFolder(name)
@@ -241,7 +253,15 @@ export class PerfRecorder {
         const stalls: StallSeen[] = window.stalls.map((one) => {
           const at = one.at
           const seen = reading ? reading.stackBetween((at - one.ms) * 1000 + offsetUs, at * 1000 + offsetUs) : null
-          return { atMs: Math.round(at - window.startPerf), ms: one.ms, doing: one.doing, stack: seen?.stack ?? null }
+          return {
+            atMs: Math.round(at - window.startPerf),
+            ms: one.ms,
+            doing: one.doing,
+            stack: seen?.stack ?? null,
+            ...(seen ? { samples: seen.samples, share: seen.share } : {}),
+            ...(one.heapMb ? { heapMb: one.heapMb } : {}),
+            ...(one.objects !== undefined ? { objects: one.objects } : {}),
+          }
         })
         const tables = trafficTables(window.rows, deps.hostBy, deps.moduleOf)
         const storeNow: Record<string, number> = {}
@@ -280,6 +300,10 @@ export class PerfRecorder {
           watcher: { events: window.events, byFolder: Object.fromEntries(window.byFolder), storeReads: storeNow },
           calls: { hostToModule: tables.hostToModule, moduleToHost: tables.moduleToHost, outside: tables.outside },
           memory: { rssMb: span(window.rss), heapUsedMb: span(window.heap), heapTypes: await heapTypes() },
+          ...(window.timers ? { timers: window.timers } : {}),
+          allocation: Object.fromEntries(
+            [...window.alloc].sort((a, b) => b[1].bytes - a[1].bytes).map(([key, one]) => [key, { mb: round(one.bytes / 1024 / 1024), count: one.count }] as const),
+          ),
           projects,
         }
         const text = summaryText(summary)
@@ -345,6 +369,26 @@ export function cpuOver(start: Map<number, PsRow> | null, end: Map<number, PsRow
   let sum = 0
   for (const one of pids) sum += (end.get(one)?.cpuS ?? 0) - (start.get(one)?.cpuS ?? 0)
   return round(Math.max(0, sum))
+}
+
+/** Objects on the JS heap now; undefined where it cannot be read. Some milliseconds on a large heap: only while recording. */
+function objectCount(): number | undefined {
+  try {
+    return heapStats().objectCount
+  } catch {
+    return undefined
+  }
+}
+
+/** The heap's growth since the last answered request, filed under this one's route. */
+function allocated(window: Window, key: string): void {
+  const heap = process.memoryUsage().heapUsed
+  const grew = heap - window.lastHeap
+  window.lastHeap = heap
+  const kept = window.alloc.get(key) ?? { bytes: 0, count: 0 }
+  kept.count++
+  if (grew > 0) kept.bytes += grew
+  window.alloc.set(key, kept)
 }
 
 async function heapTypes(): Promise<{ type: string; count: number }[]> {

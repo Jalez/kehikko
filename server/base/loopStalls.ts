@@ -21,7 +21,16 @@
  * whole of 0.7.67's idle regression, from about 1.2 to 3 CPU s per 10 minutes on a loaded machine
  * (Jalez/kehikko#548), and a laptop kept out of its deeper idle states. Work that was given no reason is not watched while
  * nothing else runs; `cpuAccounting.ts` names that share as `UNNAMED`.
+ *
+ * The JS heap at the tick before a stall and at the tick that heard it is in the line (`heap 250 → 180 MB`), read with
+ * `process.memoryUsage()` (about 25 µs a tick while armed). A heap that shrank across the stall says the pause was
+ * likely garbage collection, which no route or reason would name (Jalez/kehikko#611).
  */
+
+/** A heap that lost at least this share across a stall: said as likely garbage collection. */
+export const GC_DROP = 0.05
+
+const heapUsed = (): number => process.memoryUsage().heapUsed
 
 export interface Stall {
   /** When the loop was free again, in the process's `performance.now()`. */
@@ -30,6 +39,15 @@ export interface Stall {
   ms: number
   /** What the host was last doing, as `doing` said it at that moment. */
   doing: string
+  /** The JS heap used, in MB, at the tick before and the tick that heard it; absent when no heap is read. */
+  heapMb?: { before: number; after: number }
+}
+
+/** `heap 250 → 180 MB`, and whether that looks like garbage collection. */
+export function heapSaid(heap: { before: number; after: number } | undefined): string {
+  if (!heap) return ''
+  const gc = heap.before > 0 && heap.after <= heap.before * (1 - GC_DROP)
+  return ` — heap ${heap.before} → ${heap.after} MB${gc ? ', shrank: likely garbage collection' : ''}`
 }
 
 export interface StallOptions {
@@ -47,7 +65,11 @@ export interface StallOptions {
   keep?: number
   /** How long the timer keeps running after the last work began (`wake`). */
   armedMs?: number
+  /** The JS heap used, in bytes; null reads none. */
+  heap?: (() => number) | null
 }
+
+const mb = (bytes: number) => Math.round(bytes / 1024 / 1024)
 
 export const STALL_OVER_MS = 100
 /** How long the timer runs on after work began: past the slowest continuation of a piece of work that matters. */
@@ -62,6 +84,9 @@ export class LoopStalls {
   readonly #now: () => number
   readonly #keep: number
   readonly #armed: number
+  readonly #heap: (() => number) | null
+  /** The heap at the last tick, in bytes. */
+  #lastHeap = 0
   readonly #kept: Stall[] = []
   readonly #listeners = new Set<(stall: Stall) => void>()
   #timer: ReturnType<typeof setInterval> | null = null
@@ -82,6 +107,7 @@ export class LoopStalls {
     this.#now = options.now ?? (() => performance.now())
     this.#keep = options.keep ?? 50
     this.#armed = options.armedMs ?? STALL_ARMED_MS
+    this.#heap = options.heap === undefined ? heapUsed : options.heap
   }
 
   /** Start listening, for `armedMs` and again whenever work wakes it. Never keeps the process alive by itself. */
@@ -98,6 +124,7 @@ export class LoopStalls {
     this.#until = now + this.#armed
     if (this.#timer) return
     this.#last = now
+    if (this.#heap) this.#lastHeap = this.#heap()
     this.#timer = setInterval(() => this.tick(), this.#every)
     this.#timer.unref?.()
   }
@@ -128,8 +155,12 @@ export class LoopStalls {
   #heard(now: number): void {
     const late = now - this.#last - this.#every
     this.#last = now
+    const before = this.#lastHeap
+    const heap = this.#heap?.() ?? 0
+    this.#lastHeap = heap
     if (late <= this.#over) return
     const stall: Stall = { at: Math.round(now), ms: Math.round(late), doing: this.#doing() }
+    if (this.#heap) stall.heapMb = { before: mb(before), after: mb(heap) }
     this.#kept.push(stall)
     if (this.#kept.length > this.#keep) this.#kept.shift()
     for (const heard of this.#listeners) heard(stall)
@@ -141,7 +172,7 @@ export class LoopStalls {
     this.#lineAt = now
     const also = this.#held ? ` (and ${this.#held} more since the last line)` : ''
     this.#held = 0
-    this.#log(`kehikko: the event loop was held for ${stall.ms} ms at ${stall.at} ms — last doing: ${stall.doing}${also}`)
+    this.#log(`kehikko: the event loop was held for ${stall.ms} ms at ${stall.at} ms — last doing: ${stall.doing}${heapSaid(stall.heapMb)}${also}`)
   }
 
   /** Told of every stall as it is heard, past the log's rate limit (a performance recording). Returns the way to stop. */
