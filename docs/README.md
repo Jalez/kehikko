@@ -641,7 +641,7 @@ these tools:
 | `create_kehikko` | make a new kehikko in a project — `{ project?, name?, from?: { project?, kehikko }, take?: { general?, skills?, agents? } }` — empty, or copied from another project's kehikko: its arrangement (modules, places, sizes, folds and tiles) and, each unless `take` says false, its connection choices, its skills and its primary agent; never the other project's picked-out or pinned containers, filters, version pins, module state, epic, spaces or selection. A module not installed here keeps its container, drawn with the install card. The view does not move |
 | `edit_space` | one edit of the project's tree of spaces — create, rename, move or remove a space at any depth, by its path of ids; a move puts any space under any other (or at the top) and what is filed under it goes with it; a remove marks the space deleted (out of the tree, under Deleted in the picker, everything filed under it kept, restorable; only the person deletes permanently), and without `confirm` lists what is filed under it, per kind |
 | `finish_space` | finish a space whose work is done — the conversation's own space or one under it, never beyond: it folds under Finished, its Inbox says so with Reopen, and nothing is removed on its word (its worktree goes only when merged and nothing is left in it) |
-| `reorganization_complete` | a reorganization made with `edit_space` is done: the live conversations of the spaces it changed are told, one line each (if forgotten, when the conversation's turn ends); the `/kehikko-reorganize-spaces` skill says how |
+| `reorganization_complete` | a reorganization made with `edit_space` is done: the live conversations of the spaces it changed are told, one line each (if forgotten, when the conversation's turn ends); the `/kehikko-spaces` skill says how |
 | `create_epic`, `set_parts` | older names, kept: create a top-level space (one file, `.kehikot/host/epics/<id>.json`, without opening it) / edit a top-level space's direct sub-spaces; `edit_space` is preferred |
 | `mark_disposition` | say why a closed ref closed — `done`, `wont-do`, `duplicate`, `superseded`, or `null` to take it back — in the project's `.kehikot/host/dispositions.json`, signed `agent (MCP)` |
 | `read_tracker` | the project's shared tracker reading; `new: true` lists only what is new since the conversation last asked, one line each, and `refs` with `text: true` what is written on those items, quoted as data |
@@ -702,7 +702,7 @@ by it. `server/page/headers.ts` and `server/mcp/mcp.ts` have the argument.
 
 `read_unadopted` and `adopt_item` are how an agent adopts the tracker items no
 space holds yet — what the Inbox lists under "Not in any space" — when the person
-asks: the `/kehikko-adopt` skill Kehikot installs makes the conversation the
+asks: the `/kehikko-spaces` skill Kehikot installs makes the conversation the
 adopter. It reads the list, places each item in a space at any depth
 (`adopt_item { ref, space }`, the conversations that worked on it coming along)
 or, when the person says so, stops tracking it (`track: false`), and asks the
@@ -724,7 +724,7 @@ with what each is for, and the `/kehikko-spaces-work` skill Kehikot installs
 Sub-space-driven work (#579): a space's own conversation plans, splits, hands
 out, reviews and integrates; the work goes to its sub-spaces. `my_place` and the
 door's instructions say that rule in one sentence (`SUB_SPACE_DRIVEN`) and point
-to the `/kehikko-structure-spaces` skill for how to split work into sub-spaces.
+to the `/kehikko-spaces` skill for how to split work into sub-spaces.
 The skill covers when to split and when not to, one deliverable per space, and
 an ordered chain to done that runs in parallel only for a stated reason. The
 chain uses the one "after" relation that already exists: the blocks links plus
