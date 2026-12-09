@@ -70,30 +70,30 @@ describe('leftover git locks', () => {
     expect(run(dir, 'show', '-s', '--format=%s', 'HEAD')).toBe('second')
   })
 
-  test('other locks (HEAD, a ref) are cleared too, and the removal is logged', () => {
+  test('other locks (HEAD, a ref) are cleared too, and the removal is logged', async () => {
     const dir = copy(installs)
     lock(dir, 'HEAD.lock')
     mkdirSync(join(dir, '.git/refs/heads'), { recursive: true })
     lock(dir, 'refs/heads/main.lock')
     const lines: string[] = []
-    const left = clearStaleLocks(dir, { env, log: (line) => lines.push(line), busy: () => false })
+    const left = await clearStaleLocks(dir, { env, log: (line) => lines.push(line), busy: () => false })
     expect(left.map((one) => one.removed)).toEqual([true, true])
     expect(lines).toHaveLength(2)
     expect(lines.join('\n')).toContain('HEAD.lock')
   })
 
-  test('a fresh lock is kept', () => {
+  test('a fresh lock is kept', async () => {
     const dir = copy(installs)
     const path = lock(dir, 'index.lock', STALE_LOCK_MS - 30_000)
-    const left = clearStaleLocks(dir, { ...quiet, busy: () => false })
+    const left = await clearStaleLocks(dir, { ...quiet, busy: () => false })
     expect(left).toEqual([{ path, removed: false, why: 'fresh' }])
     expect(existsSync(path)).toBe(true)
   })
 
-  test('a lock with a git process using the repository is kept', () => {
+  test('a lock with a git process using the repository is kept', async () => {
     const dir = copy(installs)
     const path = lock(dir)
-    const left = clearStaleLocks(dir, { ...quiet, busy: () => true })
+    const left = await clearStaleLocks(dir, { ...quiet, busy: () => true })
     expect(left).toEqual([{ path, removed: false, why: 'busy' }])
     expect(existsSync(path)).toBe(true)
   })
@@ -103,21 +103,21 @@ describe('leftover git locks', () => {
     const child = Bun.spawn(['git', '-C', dir, 'hash-object', '--stdin'], { stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' })
     try {
       await Bun.sleep(150)
-      expect(gitRunningIn(dir)).toBe(true)
+      expect(await gitRunningIn(dir)).toBe(true)
       const path = lock(dir)
-      expect(clearStaleLocks(dir, quiet)[0]?.why).toBe('busy')
+      expect((await clearStaleLocks(dir, quiet))[0]?.why).toBe('busy')
       expect(existsSync(path)).toBe(true)
     } finally {
       child.kill()
     }
     await child.exited
-    expect(gitRunningIn(dir)).toBe(false)
+    expect(await gitRunningIn(dir)).toBe(false)
   })
 
   test('a lock outside the installed-copies folder is never touched', async () => {
     const dir = copy(join(root, 'somebodys-checkouts'))
     const path = lock(dir)
-    expect(clearStaleLocks(dir, { ...quiet, busy: () => false })).toEqual([{ path, removed: false, why: 'outside' }])
+    expect(await clearStaleLocks(dir, { ...quiet, busy: () => false })).toEqual([{ path, removed: false, why: 'outside' }])
     expect(existsSync(path)).toBe(true)
     const done = await update({ id: 'm', name: 'Mine', dir })
     expect(done.ok).toBe(false)

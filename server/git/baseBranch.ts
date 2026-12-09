@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
-import { explainGitFailure } from './gitAuth.ts'
+import { explained } from './gitAuth.ts'
 import { spawnRunner, type Runner } from './feedback.ts'
 import { hostPath } from '../base/hostData.ts'
 import { makeUnderRoot, projectRootExists, projectWritable, refusedSaid } from '../base/projectRoot.ts'
@@ -146,7 +146,7 @@ export async function checkOnOrigin(root: string, branch: string, run: Runner = 
 
   /* Why it failed, plainly: a locked key or a missing sign-in is not "could not be reached". */
   const url = remote.out.trim()
-  const reason = explainGitFailure(asked.err, url)
+  const reason = await explained(asked.err, url)
   const cause = reason ? reason.said : 'origin could not be reached.'
 
   const fetched = await run(['git', '-C', root, 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`], { timeout: 5_000 })

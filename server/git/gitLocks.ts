@@ -1,4 +1,5 @@
-import { existsSync, lstatSync, readdirSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
+import { lstat, readdir, rm } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 
 import { installsDir } from '../base/machineDirs.ts'
@@ -18,34 +19,44 @@ export const STALE_LOCK_MS = 2 * 60 * 1000
 export interface LockDeps {
   now?: () => number
   /** Whether a git process is using this repository. */
-  busy?: (dir: string) => boolean
+  busy?: (dir: string) => boolean | Promise<boolean>
   log?: (line: string) => void
   env?: Record<string, string | undefined>
 }
 
+/** What a program printed, run without waiting on it in-line: an update must not hold the host still while `ps` lists every process. */
+async function printed(argv: string[]): Promise<{ code: number; out: string }> {
+  try {
+    const child = Bun.spawn(argv, { stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' })
+    const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
+    return { code, out }
+  } catch {
+    return { code: -1, out: '' }
+  }
+}
+
 /** Whether a running git has `dir` as its cwd or names it on its command line. */
-export function gitRunningIn(dir: string): boolean {
-  const ps = Bun.spawnSync(['ps', '-axo', 'command='], { stdout: 'pipe', stderr: 'ignore' })
-  if (ps.exitCode === 0) {
-    for (const line of ps.stdout.toString().split('\n')) {
+export async function gitRunningIn(dir: string): Promise<boolean> {
+  const [ps, lsof] = await Promise.all([printed(['ps', '-axo', 'command=']), printed(['lsof', '-a', '-c', 'git', '-d', 'cwd', '-Fn'])])
+  if (ps.code === 0) {
+    for (const line of ps.out.split('\n')) {
       const program = line.trim().split(/\s+/)[0] ?? ''
       if ((program === 'git' || program.endsWith('/git')) && line.includes(dir)) return true
     }
   }
-  const lsof = Bun.spawnSync(['lsof', '-a', '-c', 'git', '-d', 'cwd', '-Fn'], { stdout: 'pipe', stderr: 'ignore' })
-  if (lsof.exitCode === 0 || lsof.stdout.length > 0) {
-    for (const line of lsof.stdout.toString().split('\n')) if (line === `n${dir}`) return true
+  if (lsof.code === 0 || lsof.out.length > 0) {
+    for (const line of lsof.out.split('\n')) if (line === `n${dir}`) return true
   }
   return false
 }
 
 /** Every `*.lock` file under a repository's `.git`, down through `refs`. */
-function locksIn(gitDir: string): string[] {
+async function locksIn(gitDir: string): Promise<string[]> {
   const found: string[] = []
-  const walk = (dir: string, depth: number) => {
+  const walk = async (dir: string, depth: number): Promise<void> => {
     let names: string[]
     try {
-      names = readdirSync(dir)
+      names = await readdir(dir)
     } catch {
       return
     }
@@ -54,12 +65,12 @@ function locksIn(gitDir: string): string[] {
       if (name.endsWith('.lock')) found.push(path)
       else if (depth < 6 && (dir === gitDir ? name === 'refs' : true)) {
         try {
-          if (lstatSync(path).isDirectory()) walk(path, depth + 1)
+          if ((await lstat(path)).isDirectory()) await walk(path, depth + 1)
         } catch {}
       }
     }
   }
-  walk(gitDir, 0)
+  await walk(gitDir, 0)
   return found
 }
 
@@ -82,10 +93,10 @@ export function isInstalledCopy(dir: string, env: Record<string, string | undefi
 export type Leftover = { path: string; removed: boolean; why?: 'outside' | 'fresh' | 'busy' }
 
 /** Remove the leftover locks of an installed copy when it is safe to; say what became of each. */
-export function clearStaleLocks(dir: string, deps: LockDeps = {}): Leftover[] {
+export async function clearStaleLocks(dir: string, deps: LockDeps = {}): Promise<Leftover[]> {
   const gitDir = join(dir, '.git')
   if (!existsSync(gitDir)) return []
-  const locks = locksIn(gitDir)
+  const locks = await locksIn(gitDir)
   if (!locks.length) return []
   const env = deps.env ?? process.env
   const now = (deps.now ?? Date.now)()
@@ -100,7 +111,7 @@ export function clearStaleLocks(dir: string, deps: LockDeps = {}): Leftover[] {
     }
     let age: number
     try {
-      age = now - lstatSync(path).mtimeMs
+      age = now - (await lstat(path)).mtimeMs
     } catch {
       continue
     }
@@ -108,13 +119,13 @@ export function clearStaleLocks(dir: string, deps: LockDeps = {}): Leftover[] {
       results.push({ path, removed: false, why: 'fresh' })
       continue
     }
-    busy ??= (deps.busy ?? gitRunningIn)(dir)
+    busy ??= await (deps.busy ?? gitRunningIn)(dir)
     if (busy) {
       results.push({ path, removed: false, why: 'busy' })
       continue
     }
     try {
-      rmSync(path, { force: true })
+      await rm(path, { force: true })
       log(`[updates] removed a leftover git lock, ${Math.round(age / 60000)} minutes old, with no git running: ${path}`)
       results.push({ path, removed: true })
     } catch {
