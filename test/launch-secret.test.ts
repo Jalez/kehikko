@@ -7,8 +7,8 @@ import { launchCode, LAUNCH_SECRET_ENV, mintLaunchSecret, SECRET_REFUSAL, SESSIO
 
 import { own, refusal, type Launch, type Own } from '../server/guard.ts'
 import {
-  dropLaunchSecret,
   keepLaunchSecret,
+  launchSecretFor,
   launchAddress,
   launchingFetch,
   launchLanding,
@@ -212,15 +212,38 @@ describe('where the secret is kept, and who is handed it', () => {
     expect(statSync(join(dir, 'launch')).mode & 0o777).toBe(0o700)
   })
 
-  test('removed on exit only while it is still this start’s', async () => {
-    const file = join(dir, '4180')
-    await keepLaunchSecret(file, 'the next start')
-    dropLaunchSecret(file, SECRET)
-    expect(readFileSync(file, 'utf8')).toBe('the next start')
-    dropLaunchSecret(file, 'the next start')
-    expect(() => statSync(file)).toThrow()
-    /* Gone already: nothing to do, nothing thrown. */
-    dropLaunchSecret(file, 'the next start')
+  test('stable per port: reused while the file is this account’s alone, minted when missing, rotated by deleting it', async () => {
+    const file = join(dir, 'launch', '4180')
+    const minted: string[] = []
+    const mint = () => {
+      const one = mintLaunchSecret()
+      minted.push(one)
+      return one
+    }
+    const first = await launchSecretFor(file, mint)
+    expect(await launchSecretFor(file, mint)).toBe(first)
+    expect(minted).toEqual([first])
+    rmSync(file)
+    const rotated = await launchSecretFor(file, mint)
+    expect(rotated).not.toBe(first)
+    expect(readFileSync(file, 'utf8')).toBe(rotated)
+  })
+
+  test('never reused from a file or folder anybody else could read, or one that holds no secret', async () => {
+    const { chmodSync } = await import('node:fs')
+    const file = join(dir, 'launch', '4180')
+    const kept = await launchSecretFor(file, mintLaunchSecret)
+    chmodSync(file, 0o644)
+    const afterWideFile = await launchSecretFor(file, mintLaunchSecret)
+    expect(afterWideFile).not.toBe(kept)
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    chmodSync(join(dir, 'launch'), 0o755)
+    const afterWideFolder = await launchSecretFor(file, mintLaunchSecret)
+    expect(afterWideFolder).not.toBe(afterWideFile)
+    expect(statSync(join(dir, 'launch')).mode & 0o777).toBe(0o700)
+    writeFileSync(file, 'not a secret')
+    chmodSync(file, 0o600)
+    expect(await launchSecretFor(file, mintLaunchSecret)).not.toBe('not a secret')
   })
 
   test('a module is handed this start’s secret, over anything inherited; never another host’s', () => {

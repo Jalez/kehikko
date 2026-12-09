@@ -146,7 +146,7 @@ export const ALLOW: ReadonlyArray<{ id: string; match: RegExp; reason: string; f
   {
     id: 'launch-secret',
     match: /KEHIKOT_LAUNCH_DIR/,
-    reason: 'Application Support/Kehikot/launch/<port> holds each running host\'s launch secret, minted per start, readable only by the user, read by whoever started that host (host server/base/machineDirs.ts `launchSecretFile`)',
+    reason: 'Application Support/Kehikot/launch/<port> holds each host\'s launch secret, stable per port (deleting it rotates it), readable only by the user, read by whoever started that host (host server/base/machineDirs.ts `launchSecretFile`)',
   },
   {
     id: 'factory-rules',

@@ -1,18 +1,18 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { readFileSync, rmSync } from 'node:fs'
-import { chmod, mkdir, open } from 'node:fs/promises'
+import { chmod, mkdir, open, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
-import { LAUNCH_PARAM, launchCode, launchHeaders, sameLaunchCode, sessionCookie } from 'kehikot-module-protocol/serve'
+import { LAUNCH_PARAM, LAUNCH_SECRET_ENV, launchCode, launchHeaders, launchSecret, sameLaunchCode, sessionCookie } from 'kehikot-module-protocol/serve'
 
 /**
  * This host's launch secret (protocol 2.148.0, `secret.ts` in the protocol's `/serve`): what tells
  * the person's own Kehikot apart from any other process on this machine that can reach 127.0.0.1.
  *
- * ## One per start, in a file only this account reads
+ * ## One per port, in a file only this account reads
  *
- * `server.ts` mints it once (`mintLaunchSecret`) and keeps it here, in memory, and in
- * `launchSecretFile(port)` (`machineDirs.ts`), created 0600 in a 0700 folder before the host listens:
+ * `server.ts` reads it at start (`launchSecretFor`) from `launchSecretFile(port)` (`machineDirs.ts`),
+ * 0600 in a 0700 folder — reused while that file is trustworthy, minted (`mintLaunchSecret`) when it is
+ * missing or not; deleting the file rotates the secret — and holds it in memory. It is there before the host listens:
  * whoever started the host — the desktop shell, a person at a terminal, `claim.ts` — reads that file
  * once `/host/health` answers. Nothing else of this process holds it: it is NOT put in this
  * process's own environment, so `git`, `gh` and `bun` runs never inherit it; only the modules this
@@ -64,15 +64,32 @@ export async function keepLaunchSecret(file: string, secret: string): Promise<vo
 }
 
 /**
- * Remove this start's secret file as the process exits — only while it still holds this start's
- * secret, since the next start on the port may already have written its own. A file that is gone,
- * or cannot be removed, is fine (the next start overwrites it). Synchronous: an `exit` handler cannot wait.
+ * The secret the host on this port keeps, stable across its restarts: the one in `file` when that
+ * file is a secret, 0600, owned by this account, in a 0700 folder owned by this account — else a new
+ * one, minted and kept (`keepLaunchSecret`). Stable so that what outlives a host start — a module
+ * marked `keep`, every module of a host run from a terminal, an agent's doors — still holds the key the
+ * next start asks for. Deleting the file rotates it: the next start mints another. A file anybody else
+ * could have read or written is never trusted, and is replaced.
  */
-export function dropLaunchSecret(file: string, secret: string): void {
+export async function launchSecretFor(file: string, mint: () => string): Promise<string> {
+  const kept = await trustedSecret(file)
+  if (kept) return kept
+  const secret = mint()
+  await keepLaunchSecret(file, secret)
+  return secret
+}
+
+/** The secret in `file` when it and its folder are this account's alone and it holds one; else null. */
+async function trustedSecret(file: string): Promise<string | null> {
   try {
-    if (readFileSync(file, 'utf8') === secret) rmSync(file, { force: true })
+    const uid = process.getuid?.()
+    const [own, folder] = await Promise.all([stat(file), stat(dirname(file))])
+    const mine = (one: { uid: number }) => uid === undefined || one.uid === uid
+    if (!own.isFile() || (own.mode & 0o777) !== 0o600 || !mine(own)) return null
+    if ((folder.mode & 0o777) !== 0o700 || !mine(folder)) return null
+    return launchSecret({ [LAUNCH_SECRET_ENV]: await readFile(file, 'utf8') })
   } catch {
-    /* Left for the next start to overwrite. */
+    return null
   }
 }
 

@@ -62,16 +62,23 @@ export function carryLaunch(secretOf) {
     const secret = secretOf(Number(url.port || 80))
     if (!secret) return inner(input, init)
     const page = headers.get('origin')
-    if (page === null) headers.set('authorization', `Bearer ${secret}`)
-    else {
-      headers.set('cookie', cookieFor(secret))
-      const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
-      if (!READS.has(method) && !headers.has('x-kehikot-session')) {
-        const nonce = await nonceOf(url.origin, page, secret)
-        if (nonce) headers.set('x-kehikot-session', nonce)
-      }
+    if (page === null) {
+      headers.set('authorization', `Bearer ${secret}`)
+      return inner(input, { ...init, headers })
     }
-    return inner(input, { ...init, headers })
+    headers.set('cookie', cookieFor(secret))
+    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
+    if (READS.has(method) || headers.has('x-kehikot-session')) return inner(input, { ...init, headers })
+    const send = async () => {
+      const nonce = await nonceOf(url.origin, page, secret)
+      if (nonce) headers.set('x-kehikot-session', nonce)
+      return inner(input instanceof Request ? input.clone() : input, { ...init, headers })
+    }
+    const first = await send()
+    if (first.status !== 401 || (await first.clone().json().catch(() => ({}))).refused !== 'nonce') return first
+    /* The host restarted (the secret is stable per port, its nonces are not): renew, as the page does, once. */
+    nonces.delete(`${url.origin} ${page} ${secret}`)
+    return send()
   }
   globalThis.fetch = Object.assign(carrying, inner)
 }

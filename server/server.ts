@@ -99,7 +99,7 @@ import { ManifestCache } from './modules/manifests.ts'
 import { answered, gone, hostEnv, Nursery, originEnv, setHostOrigin, setLaunchSecret, setPageOrigins, setRestartEnv, start, startable as startableAsIs, type Startable } from './modules/launch.ts'
 import { own as ownAddress, refusal, type Launch } from './guard.ts'
 import { LAUNCH_SECRET_ENV, launchHeaders, mintLaunchSecret } from 'kehikot-module-protocol/serve'
-import { dropLaunchSecret, keepLaunchSecret, launchAddress, launchingFetch, launchLanding, loopbackOrigin, PageNonces, SESSION_PATH } from './base/launchSecret.ts'
+import { launchSecretFor, launchAddress, launchingFetch, launchLanding, loopbackOrigin, PageNonces, SESSION_PATH } from './base/launchSecret.ts'
 import { launchSecretFile } from './base/machineDirs.ts'
 import { takesAnyPort } from './base/anyPort.ts'
 import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type Upgrader } from './modules/moduleProxy.ts'
@@ -331,19 +331,17 @@ setHostOrigin(`http://127.0.0.1:${PORT}`)
 const OWN = ownAddress(process.env, PORT, PAGE_ORIGINS)
 
 /*
- * The launch secret (protocol 2.148.0, `base/launchSecret.ts`): minted for this start, written 0600
- * to `launch/<port>` before this host listens, handed to the modules it starts, and asked of every
+ * The launch secret (protocol 2.148.0, `base/launchSecret.ts`): this port's, kept 0600 in
+ * `launch/<port>` and reused across restarts (minted when missing or untrustworthy; deleting the file
+ * rotates it), there before this host listens, handed to the modules it starts, and asked of every
  * program and page by the guard (`guard.ts`, rules 6–9). One inherited from whoever started this
  * process is another host's, and is dropped so nothing this host runs passes it on.
  */
 delete process.env[LAUNCH_SECRET_ENV]
-const LAUNCH_SECRET = mintLaunchSecret()
-const LAUNCH_FILE = launchSecretFile(PORT)
-await keepLaunchSecret(LAUNCH_FILE, LAUNCH_SECRET)
+const LAUNCH_SECRET = await launchSecretFor(launchSecretFile(PORT), mintLaunchSecret)
 setLaunchSecret(LAUNCH_SECRET)
 const pageNonces = new PageNonces()
 const LAUNCH: Launch = { secret: LAUNCH_SECRET, nonces: pageNonces }
-process.on('exit', () => dropLaunchSecret(LAUNCH_FILE, LAUNCH_SECRET))
 /* Where a module answers, set once the registry and the versions are known below; this host's own door from the start. */
 let moduleOrigins: () => Iterable<string> = () => []
 /* Every call this host makes to a module or to its own door carries the secret; a relayed one never does. */
