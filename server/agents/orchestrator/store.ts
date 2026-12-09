@@ -258,9 +258,27 @@ export class ParentStore {
     return this.get(row.id)!
   }
 
-  /** The conversation acting here, as its door calls came. */
+  /**
+   * The conversation acting here, as its door calls came. A conversation is the parent of its ONE space: any other
+   * space's row of the project that still names it (by its address or its token) lets it go, Root's and every
+   * depth's alike, so it is never woken as the parent of a space it has left.
+   */
   seen(id: number, module: string, session: string, token: string): void {
-    this.db.query('update space_parents set module = ?, session = ?, token = ? where id = ? and (module is not ? or session is not ? or token is not ?)').run(module, session, token, id, module, session, token)
+    const run = this.db.transaction(() => {
+      this.db
+        .query('update space_parents set module = null, session = null, token = null where id <> ? and project = (select project from space_parents where id = ?) and ((module = ? and session = ?) or token = ?)')
+        .run(id, id, module, session, token)
+      this.db.query('update space_parents set module = ?, session = ?, token = ? where id = ? and (module is not ? or session is not ? or token is not ?)').run(module, session, token, id, module, session, token)
+    })
+    run()
+  }
+
+  /**
+   * The conversation behind a token named a place of its own (`set_my_place`): a place it names makes it no space's
+   * parent, so every row that still names that token lets it go, in every project. How many did.
+   */
+  release(token: string): number {
+    return this.db.query('update space_parents set module = null, session = null, token = null where token = ?').run(token).changes
   }
 
   stop(id: number): void {

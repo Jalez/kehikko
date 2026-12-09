@@ -52,6 +52,8 @@ export interface OrchestrationDoor {
   readOrchestration(here: Here | null | undefined, caller: ParentCaller): Promise<Answer>
   /** An acting call of a parent's answered: its watcher's heartbeat does not back off. */
   acted?(parent: number): void
+  /** A conversation named a place of its own (`set_my_place`): parent records naming its token let it go. */
+  released?(token: string): void
   /** The family paragraph of `my_place`: its parent space and its conversation, its sub-spaces, and its powers over them. */
   familyWords?(here: Here): string[]
 }

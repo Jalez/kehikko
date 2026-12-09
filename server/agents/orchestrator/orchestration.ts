@@ -276,6 +276,16 @@ export class Orchestration {
     return { role: 'parent', project, parent: claimed.row.id, space: claimed.space, on: claimed.row.stoppedAt === null }
   }
 
+  /**
+   * A conversation named a place of its own with `set_my_place` (`NOT_PLACED`: no parent powers, no parent wakes): any
+   * parent record that still names it by the token its call carried lets it go, Root's and every depth's alike.
+   */
+  released(token: string): void {
+    const rows = this.deps.store.all().filter((row) => row.token === token)
+    if (!this.deps.store.release(token)) return
+    for (const project of new Set(rows.map((row) => row.project))) this.deps.changed(project)
+  }
+
   /** An acting door call of a parent's came (`call` in `mcp.ts`): the watcher's backoff is reset. */
   acted(parent: number): void {
     this.deps.acted?.(parent)
