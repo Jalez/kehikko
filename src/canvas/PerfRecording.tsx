@@ -2,12 +2,12 @@ import { ClipboardCopy, FolderSearch, Gauge } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
+import { Label } from '@/components/ui/label.tsx'
 import { Loading } from '@/components/ui/loading.tsx'
 import { Progress } from '@/components/ui/progress.tsx'
+import { Switch } from '@/components/ui/switch.tsx'
 import { onMac } from '@/host/openSettings.ts'
 import { doneShare, fetchPerfWithAuto, leftSaid, PERF_AUTO, PERF_PRIVACY, revealPerf, revealWords, setPerfAuto, startPerf, stopPerf, waitPerf, type PerfState } from '@/host/perfClient.ts'
-
-import { SwitchRow } from './settingsKit.tsx'
 
 /**
  * "Record performance (2 min)" in Settings › About › Diagnostics (`server/base/perfRecorder.ts`): what it records,
@@ -156,8 +156,17 @@ export function PerfRecording() {
             </p>
           ) : null}
           {auto !== null ? (
-            <div className="-mb-3 border-t" data-perf-auto>
-              <SwitchRow compact label={PERF_AUTO.label} description={PERF_AUTO.description} checked={auto} onChange={(on) => void turn(on)} />
+            /* Its words under the label and switch, the row's whole width: beside the switch they wrapped a word a line at 200 pixels. */
+            <div className="space-y-1 border-t pt-2.5" data-perf-auto>
+              <div className="flex min-w-0 items-start justify-between gap-3">
+                <Label htmlFor="perf-auto" className="text-xs leading-snug font-normal">
+                  {PERF_AUTO.label}
+                </Label>
+                <Switch id="perf-auto" checked={auto} onCheckedChange={(on) => void turn(on)} aria-describedby="perf-auto-about" />
+              </div>
+              <p id="perf-auto-about" className="text-muted-foreground text-xs leading-relaxed">
+                {PERF_AUTO.description}
+              </p>
             </div>
           ) : null}
         </div>
