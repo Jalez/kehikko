@@ -765,6 +765,19 @@ in the host log. The conversation's own place (`my_place`) does not follow: it i
 what the conversation is about, and `set_my_place` moves it. `src/shared/jump.ts`
 has the rules.
 
+An agent that has to wait for a change's CI asks `watch` with `about: { ref }`
+(`when: checks`), whatever space it is in, Root included, and whichever agent
+program runs it. It gets one message when the change's pipeline or checks
+finish (passed, failed, canceled), when the change is merged or closed first,
+or after three hours with nothing finished. The host reads that one ref each
+minute, from the same budget as `read_tracker`'s refresh, and its word goes
+through the same delivery as every message: typed in at the prompt, handed
+over between tool calls, or used to resume a conversation that was put away.
+A pipeline that had already finished when the watch was opened belongs to the
+previous push, so it does not fire the watch. Watches are kept in
+`frame.sqlite` and outlive a restart. `server/answers/refWatches.ts` has the
+rules.
+
 A tool call is visible immediately on the page, without a refresh — the server
 says a kehikko changed, or a project's epics did, over `/host/watch` and the
 page re-reads.

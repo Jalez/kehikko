@@ -2,6 +2,7 @@ import { LIMITS, ORCHESTRATION, WATCH_WHEN_NAMES } from 'kehikot-module-protocol
 
 import type { Answer, Door } from '../door.ts'
 import { doorTool } from '../tool.ts'
+import { REF_WATCH, REF_WATCH_WHEN, RefWatches } from '../../answers/refWatches.ts'
 
 /**
  * A parent space's three tools on the host's door (protocol 2.128.0, `PARENT_TOOL_NAMES`), for every agent module
@@ -64,20 +65,25 @@ export const watchTool = doorTool({
   name: 'watch',
   schema: {
     description:
-      'For the conversation of a space with sub-spaces: subscribe to ONE of your sub-spaces (or a step of your plan) and ONE condition '
+      'Wait for something without polling: it wakes you once, with one message, whether your turn still runs, you are at your prompt '
+      + 'or put away. '
+      + `Any conversation: about { ref } (a merge request or pull request, as read_tracker spells it) with when ${REF_WATCH_WHEN} — when its CI `
+      + `pipeline or checks finish (passed, failed, canceled), or it is merged or closed first; it lasts ${REF_WATCH.LASTS_MS / 3_600_000} hours; at most ${REF_WATCH.MOST} `
+      + 'open. Use it after a push instead of a shell loop that reads the pipeline, and end your turn. '
+      + 'The conversation of a space with sub-spaces: about ONE of your sub-spaces (or a step of your plan) and ONE condition '
       + `(${WATCH_WHEN_NAMES.join(', ')}). It fires once, then ends; it lasts 24 hours unless until says otherwise (7 days at most); `
       + `at most ${ORCHESTRATION.WATCHES} are open. why: one line the person reads in their Inbox, where they may take it back. `
       + 'remove: the id of one of your open watches, alone.',
-    annotations: { title: 'Watch a space or a step', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    annotations: { title: 'Watch a change’s CI, a space or a step', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: 'object',
       properties: {
         about: {
           type: 'object',
-          description: '{ space: [ids…] } or { step: { module, epic, id } } (epic: the older name of the top-level space), never both.',
-          properties: { space: { type: 'array', items: { type: 'string' } }, step: STEP_ARG },
+          description: '{ ref: "!12" }, { space: [ids…] } or { step: { module, epic, id } } (epic: the older name of the top-level space), only one.',
+          properties: { ref: { type: 'string' }, space: { type: 'array', items: { type: 'string' } }, step: STEP_ARG },
         },
-        when: { type: 'string', enum: [...WATCH_WHEN_NAMES] },
+        when: { type: 'string', enum: [REF_WATCH_WHEN, ...WATCH_WHEN_NAMES] },
         until: { type: 'string', description: 'When it ends, as an ISO date and time with its offset.' },
         why: { type: 'string', description: `One line, at most ${ORCHESTRATION.WATCH_WHY} characters.` },
         remove: { type: 'string', description: 'The id of one of your open watches: removes it.' },
@@ -85,7 +91,13 @@ export const watchTool = doorTool({
       required: [],
     },
   },
-  run: ({ door }, args) => {
+  run: async ({ door }, args) => {
+    /* A ref is any conversation's to watch, at Root or any depth (`server/answers/refWatches.ts`); a space or step is a parent's. */
+    if (RefWatches.asks(args)) return door.refWatches ? door.refWatches.watch(door.here, args) : unset('watch')
+    if (typeof args.remove === 'string') {
+      const removed = door.refWatches?.remove(door.here, args.remove)
+      if (removed) return removed
+    }
     const orchestration = of(door)
     return orchestration ? orchestration.watch(door.here, orchestration.who(door.here), args) : unset('watch')
   },
