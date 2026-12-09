@@ -78,7 +78,7 @@ describe('the CPU books (#548)', () => {
     const context = readFileSync(join(import.meta.dir, '..', 'server', 'base', 'trafficContext.ts'), 'utf8')
     expect(context).toContain('cpuBooks.run(said, run)')
     const call = readFileSync(join(import.meta.dir, '..', 'server', 'answers', 'callRoutes.ts'), 'utf8')
-    expect(call).toContain('because(`a module asks ${body.method}`')
+    expect(call).toContain('because(`a module asks ${method}`')
     const logs = readFileSync(join(import.meta.dir, '..', 'server', 'page', 'logRoutes.ts'), 'utf8')
     const route = logs.slice(logs.indexOf('    cpu: (request) => {'))
     expect(route.slice(0, 300)).toContain('fromThePage(request, deps.origins)')
