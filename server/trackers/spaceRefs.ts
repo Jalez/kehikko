@@ -60,7 +60,16 @@ function partsOnce(root: string): (epic: string) => ReturnType<typeof readParts>
 }
 
 /** The refs of the space at `ids` and every space under it, in tree order, each once. Null when there is no such space. */
-export function refsOf(root: string, ids: readonly string[], tree: readonly HeldNode[] = spaceTree(root)): string[] | null {
+export function refsOf(root: string, ids: readonly string[], tree?: readonly HeldNode[]): string[] | null {
+  if (tree) return subtreeRefs(root, ids, tree)
+  /* Once per version of the tree and space (`spaceStore.derive`, #611): every tracker read of the space on screen asked
+     it, and each asking read every epic record and parts list of the subtree again, Journeys' record and the published
+     plans with each — the bigger the subtree on screen, the longer. A copy: the kept one is shared. */
+  const held = spaceStore.derive(root, `the refs under ${ids.join('/')}`, () => subtreeRefs(root, ids, spaceTree(root)))
+  return held && [...held]
+}
+
+function subtreeRefs(root: string, ids: readonly string[], tree: readonly HeldNode[]): string[] | null {
   const node = nodeOf(rooted(tree), ids)
   if (!node) return null
   const parts = partsOnce(root)
@@ -69,6 +78,5 @@ export function refsOf(root: string, ids: readonly string[], tree: readonly Held
 
 /** Every ref any space of the project holds: Root's subtree. */
 export function projectRefs(root: string): string[] {
-  /* Once per version of the tree (`spaceStore.derive`, #611): every tracker read, question and notice asks it. */
-  return [...spaceStore.derive(root, 'every ref the spaces hold', () => refsOf(root, []) ?? [])]
+  return refsOf(root, []) ?? []
 }
