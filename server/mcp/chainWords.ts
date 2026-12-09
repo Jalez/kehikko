@@ -14,14 +14,16 @@ import type { Door } from './door.ts'
  */
 
 type ChainDoor = Pick<Door, 'spaceLinks' | 'spaceStates'>
+/** What reading a chain needs: `spaces.links` and `spaces.states` as the host answers them. The watcher's next up reads through the same (`watch.ts`). */
+export type ChainReads = { spaceLinks?: Pick<NonNullable<Door['spaceLinks']>, 'links'>; spaceStates?: Door['spaceStates'] }
 
 /** The "after" edges of a project, as `spaces.links` says them (links and plans' order). */
-function edgesOf(door: ChainDoor, root: string): { from: string[]; to: string[] }[] {
+function edgesOf(door: ChainReads, root: string): { from: string[]; to: string[] }[] {
   return (door.spaceLinks?.links(root)?.edges ?? []).filter((edge) => edge.kind === 'blocks').map((edge) => ({ from: [...edge.from], to: [...edge.to] }))
 }
 
 /** A space's chain now: its sub-spaces' order, the unconnected ones, what is next and whether it is done (a sub-space is done when its state is). */
-export async function chainAt(door: ChainDoor, root: string, space: readonly string[]): Promise<{ tree: SpaceNode[]; chain: SpaceChain | null }> {
+export async function chainAt(door: ChainReads, root: string, space: readonly string[]): Promise<{ tree: SpaceNode[]; chain: SpaceChain | null }> {
   const tree = spaceTree(root)
   const states = (await door.spaceStates?.states(root, space).catch(() => null)) ?? null
   const done = new Set((states?.states ?? []).filter((row) => row.state === 'done').map((row) => row.space.join('/')))

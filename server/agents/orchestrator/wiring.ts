@@ -1,4 +1,4 @@
-import { LIMITS, linkKey, runStateOf, type ActivityItem, type AgentMessage, type StepRef, type StepsStatusResult } from 'kehikot-module-protocol'
+import { LIMITS, linkKey, runStateOf, type ActivityItem, type AgentMessage, type SpaceChain, type SpaceNode, type StepRef, type StepsStatusResult } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
@@ -43,6 +43,8 @@ export interface WatchWiring {
   wakeModule(module: string): Promise<boolean>
   resolve(token: string): Promise<{ here: Here | null }>
   inbox(project: number, items: ActivityItem[]): void
+  /** A space's chain of sub-spaces now (`chainAt`, the same read my_place says it from): each parent's next up. */
+  chain?(project: Project, space: readonly string[]): Promise<{ tree: readonly SpaceNode[]; chain: SpaceChain | null }>
   projectById(id: number): Project | null
   rule(): StartsRule
   changed(project: number): void
@@ -249,6 +251,7 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     moduleUp: w.moduleUp,
     wakeModule: w.wakeModule,
     inbox: w.inbox,
+    ...(w.chain ? { chain: w.chain } : {}),
     rule: w.rule,
     changed: w.changed,
     also: (project) => spaces.look(project),

@@ -184,6 +184,9 @@ export const DELEGATE_SAYS =
   SUB_SPACE_DRIVEN
   + ' Delegate: work that fits one of these sub-spaces goes to its conversation (start_in_space, or send_message to a live one) with a brief for just that task, rather than being done here or by your own subagents; when none fits and the work is substantial, create one with edit_space and start it there; do small glue yourself. Each reports back to you.'
 
+/** What a parent's conversation was last told of its chain is kept under this prefix (`next-up:<next path>`, `#done`, `#none`; `watch.ts`). */
+export const NEXT_UP_TOLD = 'next-up:'
+
 export class Orchestration {
   readonly #draining = new Set<number>()
   /** The watcher's own lines of each project's list (the hour's cap), said with the acts. */
@@ -522,6 +525,7 @@ export class Orchestration {
     const row = this.#rowIn(project, parent)
     if (!row) return { ok: false, why: 'That space has nothing to resume.' }
     this.deps.store.resume(row.id)
+    this.#tellNextUpAgain(row.id)
     this.deps.calls.unstopTree(project.id, row.id)
     this.deps.changed(project.id)
     return { ok: true }
@@ -540,12 +544,18 @@ export class Orchestration {
     const name = this.#names(project, ids).at(-1)!
     const row = this.deps.store.setOff(project.id, ids, false)
     if (row.stoppedAt !== null) this.resume(project, row.id)
+    else this.#tellNextUpAgain(row.id)
     this.deps.changed(project.id)
     if (this.deps.rule() === 'never') return { ok: true, said: `Switched on. ${PARENT_SAYS.never}` }
     const to = this.conversationOf(this.deps.store.get(row.id)!)
     if (!to) return { ok: true, said: `Switched on. ${SUB_SPACES_WORDS.noConversation(name)}` }
     const told = this.deps.say?.(project.id, to, SUB_SPACES_WORDS.told(this.#said(project, ids)))
     return { ok: true, said: told && !told.ok ? `Started. Its conversation was not told: ${told.why}` : 'Started. Its conversation was told it may start work in its sub-spaces.' }
+  }
+
+  /** Running resumed: what its conversation was told of its chain is let go, so the watcher's next look tells its next up again (`watch.ts`). */
+  #tellNextUpAgain(parent: number): void {
+    this.deps.store.untell(parent, this.deps.store.toldKeys(parent, NEXT_UP_TOLD))
   }
 
   /** The person's Take back of one act, by its id (an Inbox item's `act:<n>`): a start stops its run, a link is removed, a watch ends. */

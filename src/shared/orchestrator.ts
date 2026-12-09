@@ -194,7 +194,47 @@ export function parentActItem(act: { id: number; act: ParentLogAct; target: stri
     since: act.at,
     priority: 'low',
     group: clipped(names.join(' › ') || ROOT_SPACE_NAME, LIMITS.ACTIVITY_GROUP),
-    ...(space.length ? { place: { epic: space[0], ...(space.length > 1 ? { parts: [space[1]!] } : {}), space: [...space] } } : {}),
+    ...placeOfSpace(space),
+  }
+}
+
+/** An item's place for a space (absent at Root: the project), the shape every item of this list carries. */
+const placeOfSpace = (space: readonly string[]): Pick<ActivityItem, 'place'> =>
+  space.length ? { place: { epic: space[0], ...(space.length > 1 ? { parts: [space[1]!] } : {}), space: [...space] } } : {}
+
+/* ---- a parent's next up, as an item of the Inbox ---- */
+
+/** The Inbox item id of a parent's next up: one per parent, by its path (`next:` at Root), so the list said whole replaces it as its chain moves. */
+export const nextUpId = (parent: readonly string[]): string => `next:${parent.join('/')}`
+
+/** The parent a next-up item id names (`[]`: Root), or null. */
+export function nextUpOf(id: string): string[] | null {
+  if (!id.startsWith('next:')) return null
+  const path = id.slice('next:'.length)
+  return path ? path.split('/') : []
+}
+
+/** Whether an item of this list is about a space (an act, a next up) and goes there when pressed; the others (the hour's cap) are about Settings. */
+export const parentItemInSpace = (id: string): boolean => parentActOf(id) !== null || nextUpOf(id) !== null
+
+/**
+ * A parent's next up (Jalez/kehikko#579), as an item of the host's own list: the first sub-space of its chain not done
+ * whose predecessors are done (protocol `chainOf`'s `next`), in that sub-space's place, grouped under the parent's name
+ * like its acts. The same at Root and at every depth. Null when there is none to say (no chain, its chain done, or
+ * nothing can start), so the list said whole drops it. `since` is when this sub-space became next.
+ */
+export function nextUpItem(parent: readonly string[], parentNames: readonly string[], next: readonly string[] | null, nextNames: readonly string[], since: number): ActivityItem | null {
+  if (!next || nextUpId(parent).length > LIMITS.ACTIVITY_ID) return null
+  const owner = parentNames.join(' › ') || ROOT_SPACE_NAME
+  return {
+    id: nextUpId(parent),
+    state: 'working',
+    label: clipped(`Next up: ${nextNames.join(' › ')}`, LIMITS.ACTIVITY_LABEL),
+    detail: clipped(`${owner}’s chain of sub-spaces: the first not done whose predecessors are done. Its conversation hands it out.`, LIMITS.ACTIVITY_DETAIL),
+    since,
+    priority: 'low',
+    group: clipped(owner, LIMITS.ACTIVITY_GROUP),
+    ...placeOfSpace(next),
   }
 }
 

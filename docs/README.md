@@ -731,7 +731,12 @@ the plans' order. `edit_space` create and move take `follows` and `precedes`
 that the person keeps or takes back. `my_place` says which sub-space is next up
 (the protocol's `chainOf` and `nextUpLine`: the first one not done whose
 predecessors are done) and which are linked to no sibling, with where each
-would fit. That is a suggestion and is never forced. When a turn changes files
+would fit. That is a suggestion and is never forced. The same next up is one
+item per parent space in the Inbox (`kehikko.orchestrator`, id `next:<path>`,
+`nextUpItem`), in the next sub-space's place: replaced as the chain moves, gone
+once the chain is done or nothing can start. The parent's conversation is told
+`nextUpLine` when a child is done and after the person's Start sub-spaces,
+never on the first look, and nothing is started by it (`watch.ts`). When a turn changes files
 or works on tracker items that a sub-space holds (`readSpaceHoldings` and
 `refsOf` over its subtree), the conversation is told once, at the end of the
 turn, which sub-space holds them and to hand that work out with

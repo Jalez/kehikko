@@ -195,6 +195,7 @@ import { automatic } from '../src/shared/agentSettings.ts'
 import { AgentSync, settingsInbox, type ModuleSeen, type SyncDeps } from './agents/agentSync.ts'
 import { mcp } from './mcp/mcp.ts'
 import { doorPaces } from './mcp/paces.ts'
+import { chainAt } from './mcp/chainWords.ts'
 import { Openness } from './page/open.ts'
 import { Wakes } from './page/wake.ts'
 import { moved, watchRegistry } from './modules/registryWatch.ts'
@@ -3124,6 +3125,8 @@ watching = orchestratorWatching({
   wakeModule: async (module) => (await wakeAgent(module, 'a space’s conversation is told of its sub-spaces')).ok,
   resolve: (token) => placeRoutes.resolve(token, null),
   inbox: (project, items) => orchestration.lines(project, items),
+  /* Each parent's next up, read as my_place reads it (`chainAt`); async, so a read before the map is made only fails. */
+  chain: async (project, space) => chainAt({ spaceLinks: spaceMapReads, spaceStates: spaceMapReads }, project.path, space),
   projectById: (id) => projectById(db, id),
   rule: () => readStartsRule(db),
   changed: (project) => wakes.mapChanged(project),
