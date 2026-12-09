@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import { LIMITS, type PartsSetResult } from 'kehikot-module-protocol'
+import { LIMITS, type PartsSetResult, type SpacesCreateResult } from 'kehikot-module-protocol'
 
 import { hold, undeclaredLine } from '../../src/shared/grants.ts'
 import type { PartsEdit } from '../../src/shared/parts.ts'
@@ -36,6 +36,8 @@ export interface CallRouteDeps {
   contents: { announce(root: string, module: string, epic: string | null): void }
   /** One edit of an epic's parts, made by the one writer of the spaces and told. */
   partsSet(project: { id: number; path: string }, epic: string, edit: PartsEdit): PartsSetResult
+  /** Protocol 2.144.0: a new space at any depth, made by the same writer and told the same way. */
+  spacesCreate(project: { id: number; path: string }, asked: { space: string[]; name: string; after?: string | null }): SpacesCreateResult
   trafficReading: TrafficDoor
   /** Who provides a service here. */
   servicesHere: NonNullable<AnswerDeps['services']>
@@ -48,7 +50,7 @@ export interface CallRouteDeps {
 }
 
 export function callDesk(deps: CallRouteDeps): Desk {
-  const { db, callers, sweep, declared, messageRoutes, wakes, trackers, contentWatch, contents, partsSet, trafficReading, servicesHere } = deps
+  const { db, callers, sweep, declared, messageRoutes, wakes, trackers, contentWatch, contents, partsSet, spacesCreate, trafficReading, servicesHere } = deps
 
   /** The open project's folder, when the call named a project this host has. */
   function rootOf(project: unknown): string | null {
@@ -175,6 +177,7 @@ export function callDesk(deps: CallRouteDeps): Desk {
           divide: {
             may: declared,
             edit: (root, epic, edit) => partsSet({ id: body.project as number, path: root }, epic, edit),
+            create: (root, asked) => spacesCreate({ id: body.project as number, path: root }, asked),
           },
           /* Every other method, held to the same list the same way. */
           grants: {

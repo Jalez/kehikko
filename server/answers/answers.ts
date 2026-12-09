@@ -5,6 +5,7 @@ import {
   methodParams,
   spaceOfAsk,
   type PartsSetResult,
+  type SpacesCreateResult,
   type ResponseFailureReason,
 } from 'kehikot-module-protocol'
 import {
@@ -180,6 +181,8 @@ export interface PartsDoor {
   may(module: string, capability: string): boolean
   /** Make the edit in this project, and say what came of it. Told to every page by the server. */
   edit(root: string, epic: string, edit: PartsEdit, module: string): PartsSetResult
+  /** Protocol 2.144.0, `spaces.create`: a new space at any depth (`[]` makes a top-level one), by the same writer and told the same way. Absent: declined. */
+  create?(root: string, asked: { space: string[]; name: string; after?: string | null }, module: string): SpacesCreateResult
 }
 
 /**
@@ -611,6 +614,22 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
     const edit = editIn(params)
     if (!edit) return declined('parts.set makes one edit: add, rename, move or remove.')
     return nothingToShow('parts.set', divide.edit(root, asked.epic, edit, module))
+  },
+
+  /**
+   * Protocol 2.144.0: a new space in `space` (`[]`: a top-level one), at any depth, from a page on the person's press —
+   * the same edit of the tree `edit_space`'s create makes, by the same writer (`editSpaces`), told the same way. Held to
+   * `parts:set` (`METHODS['spaces.create']`); every refusal is a `declined` answer with why.
+   */
+  'spaces.create': ({ module, params, root, divide }) => {
+    const asked = params as { space: string[]; name: string; after?: string | null }
+    const declined = (why: string) => nothingToShow('spaces.create', { outcome: 'declined', space: null, why })
+    if (!divide?.create) return declined('This host was not given the tree of spaces to edit. Nothing was made.')
+    if (!divide.may(module, METHODS['spaces.create'])) {
+      return declined(`This module’s manifest does not ask for ${METHODS['spaces.create']} (declares.uses), so this host makes no space for it.`)
+    }
+    if (!root) return declined('This call is standing in no project, so there is no tree to make a space in.')
+    return nothingToShow('spaces.create', divide.create(root, asked, module))
   },
 
   /**

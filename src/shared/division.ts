@@ -71,6 +71,9 @@ export const ANSWERED_BY_THE_SERVER = [
      to an epic: `context.content` moves and the epics are read again. See
      `editParts` in `server/projects/holdings.ts`. */
   'parts.set',
+  /* Protocol 2.144.0: a new space at any depth, from a page on the person's press — the same write into the
+     project's tree, which only the server makes (`spacesCreate` in server.ts, by `editSpaces`). */
+  'spaces.create',
   /* The record of traffic (protocol 2.20.0) is this process's: it is what
      made and received the calls. See `server/base/traffic.ts`. */
   'traffic.read',
