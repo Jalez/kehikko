@@ -25,7 +25,7 @@ import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
 import { SpaceKehikot } from './projects/spaceKehikot.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
 import { existsSync, writeFileSync } from 'node:fs'
-import { AGENT_DELIVERY, AGENT_SETUP, AGENT_TASKS, WORK_QUEUE, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
+import { AGENT_DELIVERY, AGENT_SETUP, AGENT_TASKS, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
 import type { PartsEdit } from '../src/shared/parts.ts'
 import { undeclaredLine } from '../src/shared/grants.ts'
 import { answerCall } from './answers/answers.ts'
@@ -39,7 +39,7 @@ import { epicOwnRefs, refsOf } from './trackers/spaceRefs.ts'
 import { desks, json } from './base/routes.ts'
 import { logDesk } from './page/logRoutes.ts'
 import { trackerDesk } from './trackers/trackerRoutes.ts'
-import { updateDesk, type Phase, type UpdateStep } from './modules/updateRoutes.ts'
+import { updateDesk, type Phase } from './modules/updateRoutes.ts'
 import { restartDesk } from './modules/restartRoutes.ts'
 import { canvasDesk } from './projects/canvasRoutes.ts'
 import { kehikkoDesk } from './projects/kehikkoRoutes.ts'
@@ -48,13 +48,9 @@ import { spaceDesk } from './projects/spaceRoutes.ts'
 import { checkoutDesk } from './trackers/checkouts.ts'
 import { Worktrees } from './git/worktrees.ts'
 import { workOf } from './notices/workFacts.ts'
-import { ModuleStates } from './supervisor/state.ts'
-import { Processes } from './supervisor/processes.ts'
-import { moduleUpdates } from './supervisor/moduleUpdate.ts'
-import { ANSWERS_WITHIN_UPDATE_MS, Restarts } from './supervisor/restarts.ts'
-import { Supervisor } from './supervisor/supervisor.ts'
+import { ANSWERS_WITHIN_UPDATE_MS } from './supervisor/restarts.ts'
 import { Sweeper } from './supervisor/sweep.ts'
-import { BootWindow } from './supervisor/boot.ts'
+import { isInstalled, supervisorWiring } from './supervisorWiring.ts'
 import { moduleDesk } from './modules/moduleRoutes.ts'
 import { callDesk } from './answers/callRoutes.ts'
 import { personDesk } from './settings/personRoutes.ts'
@@ -88,13 +84,11 @@ import type { PartsSetResult, SpacesCreateResult, StatusStep } from 'kehikot-mod
 import { agentKnows } from './agents/agents.ts'
 import { surveyor, type Survey } from './agents/survey.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
-import { AcceptedTasks, callModule, reportSaid } from './agents/agentSession.ts'
-import { HOLD_CHECK_MS, HOLD_LOOK_MS, overSaid, RestartEnv, RestartHold, takeRestartReason, writeRestartReason, type RestartWhy } from './modules/restartHold.ts'
-import { holderLook } from './modules/restartHolder.ts'
-import { keptScope } from '../src/shared/scope.ts'
+import { AcceptedTasks, reportSaid } from './agents/agentSession.ts'
+import { HOLD_CHECK_MS, overSaid, RestartEnv, takeRestartReason, writeRestartReason, type RestartHold, type RestartWhy } from './modules/restartHold.ts'
 import { keyOf } from '../src/shared/spaces.ts'
 import { ManifestCache } from './modules/manifests.ts'
-import { gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv, startable as startableAsIs, type Startable } from './modules/launch.ts'
+import { gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv } from './modules/launch.ts'
 import { ModuleBook, portOfUrl } from './modules/moduleBook.ts'
 import { versionRunsFor } from './modules/versionHosting.ts'
 import { own as ownAddress, refusal } from './guard.ts'
@@ -136,7 +130,7 @@ import { STARTS_BY, STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
 import { holderOf, refreshChoice, type SetupDeps } from './settings/agentSetup.ts'
 import { BY as HOST_BY, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
-import { runCleanUp, uninstallDesk, uninstalledModules } from './modules/uninstall.ts'
+import { runCleanUp, uninstallDesk } from './modules/uninstall.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
 import { changesOfCopy, hostChanges } from './agents/agentChanges.ts'
 import { lookForNews } from './agents/agentNews.ts'
@@ -161,20 +155,12 @@ import {
   doorWake,
   personStoppedDoorLine,
   Idleness,
-  wanted,
-  type Wanted,
-  type Standing,
 } from './modules/lifecycle.ts'
-import { logFile, readyLog } from './base/moduleLog.ts'
-import { ensureKeepRunning, keepingOf } from './modules/keepRunning.ts'
-import { foundIn, ReleaseWaits } from './modules/releaseWait.ts'
+import { ensureKeepRunning } from './modules/keepRunning.ts'
 import { ensurePickerOrder, visitsRoute } from './projects/pickerOrder.ts'
 import { readGithubShare } from './git/githubShare.ts'
-import { AutoUpdates, readAutoUpdates } from './modules/autoUpdates.ts'
 import { holdsShells } from '../src/shared/autoUpdates.ts'
-import { buildPass } from './modules/buildPass.ts'
-import { builtAt, adoptedReadyBuilt, isUnder, ModuleBuilds, buildBun, runBuild, whyNoBuilds, withOwnBun } from './modules/moduleBuilds.ts'
-import { Staleness } from './modules/stale.ts'
+import { buildBun } from './modules/moduleBuilds.ts'
 import { readRegistrations, registryDir, type Registration } from './modules/registrations.ts'
 import {
   doorFor,
@@ -207,7 +193,7 @@ import { filedUnder, treeSwitched } from './base/hostTree.ts'
 import { spaceTreeView, treeWrites } from './projects/spaces.ts'
 import { hearTreeNotices } from './projects/treeMigration.ts'
 import { TREE_INBOX_MODULE, treeOfferDesk } from './inbox/treeOffer.ts'
-import { headOf, hostNeedsRestart, readCheckout, update } from './modules/updates.ts'
+import { hostNeedsRestart, readCheckout, update } from './modules/updates.ts'
 import type { Place } from './modules/updatePlaces.ts'
 import { isBundle } from './modules/moduleBundles.ts'
 import { describeFolder, readMine } from './modules/myModules.ts'
@@ -235,7 +221,7 @@ import { readFileSync } from 'node:fs'
 import { githubAccountFile, githubCacheFile, installsDir, myModulesFile, versionsDir } from './base/machineDirs.ts'
 import { run as runQuietly, remoteOf, TagLister } from './git/versions.ts'
 import { BundleMaterialiser, FactsStore, SourceMaterialiser } from './modules/versionRuns.ts'
-import { pinSummary, pinsNeeded, pinUses, Pins } from './modules/pins.ts'
+import { pinSummary, Pins } from './modules/pins.ts'
 import { resolve } from 'node:path'
 import { embeddedPage, servePage } from './page/page.ts'
 import { moduleSettingsDesk, Passes, type SettingsModule } from './modules/moduleSettings.ts'
@@ -247,7 +233,7 @@ import { ensurePinnedPlaces } from './projects/pinnedPlaces.ts'
 import { ensureWhatsNew } from './settings/whatsNew.ts'
 import { appVersionsIn } from '../src/shared/worksWith.ts'
 import pkg from '../package.json' with { type: 'json' }
-import { JobSteps, SLOTS } from './base/jobSteps.ts'
+import { JobSteps } from './base/jobSteps.ts'
 import { StartupTimeline } from './base/startupTimeline.ts'
 import { lastReason, whenWorkStarts } from './base/trafficContext.ts'
 import { cpuBooks, cpuSaid } from './base/cpuAccounting.ts'
@@ -817,7 +803,7 @@ const previewDeps: PreviewDeps = {
  * registrations, the presences, what each declared (`moduleBook.ts`). The sweep writes it.
  */
 const book = new ModuleBook()
-const { callers, registered, lastPresences, declared, namedPorts, registrationOf } = book
+const { callers, registered, lastPresences, declared, registrationOf } = book
 /** Look again at the retired modules still installed (`retired.ts`); set once the offer exists. */
 let offerRetired: () => void = () => {}
 /** Say what an update changed for agents, after a sweep (`agentNews.ts`); set once the messages can be sent. */
@@ -1317,430 +1303,75 @@ const moduleSettings = moduleSettingsDesk({
   moduleOf: async (id) => settingsModuleOf(lastPresences.get(id)) ?? settingsModuleOf((await sweep()).presences.find((one) => one.id === id)),
 })
 
-/**
- * What the supervisor believes about each module between one look and the next (`supervisor/state.ts`):
- * starting, asleep, the run whose end is news, its exit, stopped by the person, failed, in an update's
- * hand, somebody else's that went, each one's scope, its ends and the wait after one, and whose process
- * last answered. Named here as before; the operations that change several at once are on `states`.
- */
-const states = new ModuleStates()
-const { starting, sleeping, stoppedByPerson, failures, working, inHand, theirs, scopeRead, answeredBy } = states
-
-/** What an update has reached, per checkout, for a page that was not there when it began. */
-const progress = new Map<string, UpdateStep>()
-/** The one way to stop a press's update before it merges: its own signal, never the request's (a closed page or panel is not a cancel). */
-const updateCancels = new Map<string, AbortController>()
-
-/** Which modules are running older code than their checkout. See `stale.ts`. */
-const staleness = new Staleness()
-
 /** The app is stopping this host, and the host is stopping what it started. Nothing is started from here on. */
 let going = false
 
-/**
- * The module processes this host runs (`supervisor/processes.ts`): the only place a module's script
- * is run, and the only writer of the nursery's children. An end that is news goes to `Supervisor.ended`.
- */
-const processes = new Processes({
-  states,
-  nursery,
-  addresses: () => ADDRESSES,
-  namedPorts,
-  startup,
-  manifests,
-  staleness,
-  onEnded: (id, at, code) => void supervisor.ended(id, at, code),
-})
-
 /*
- * An app restart held behind queued work (protocol 2.110.0, `restartHold.ts`): "Restart to update"
- * asks the work queue that holds restarts, and the queue's server says when it may go. Looked over
- * below (`restartHoldOver`), so one whose queue is gone goes all the same.
+ * The module supervisor and everything around it (`supervisorWiring.ts`): what it believes about each
+ * module, the processes, the held app restart, the press path, a module's update, releases, automatic
+ * updates, the first moments, the builds and the pass over the installed copies. What is made further
+ * down (`ADDRESSES`, `anywayWorld`, `servicesHere`) is reached through functions.
  */
-const restartHold = new RestartHold({
-  providers: () => servicesHere(WORK_QUEUE, null, null).map((one) => ({ module: one.module, name: one.name, descriptor: one.descriptor })),
-  call: (module, path, body, ms) => callModule({ originOf: async (id) => (await readRegistrations()).registrations.find((r) => r.id === id)?.url ?? null }, module, path, body, ms),
-  look: holderLook({
-    inHand: (id) => moduleInFlight(id) || working.has(id) || jobSteps.get(id)?.ended === false,
-    stopped: (id) => stoppedByPerson.has(id) || failures.has(id),
-    uninstalled: (id) => /* None said to be registered: what is, is the sweep's to forget. */ uninstalledModules(db, new Set()).some((one) => one.id === id),
-    registration: async (id) => (await readRegistrations()).registrations.find((r) => r.id === id) ?? null,
-    look: (registration) => look(registration, fetch, HOLD_LOOK_MS),
-  }),
-  bootAt: restartEnv.bootAt,
-})
-
-/** The host is starting, updating or restarting a module, or is about to. */
-const moduleInFlight = (id: string): boolean =>
-  supervisor.isStarting(id, Date.now()) || inHand.has(id) || restarts.pressedStarts.has(id) || theirs.has(id) || states.heldAfterEnd(id, Date.now())
-
-/**
- * Which modules are on a kehikko that a live page says it has open.
- *
- * The whole activation rule, and it is one sentence: a module is needed when
- * somebody is looking at a canvas that has it — or when a container's scope,
- * which the person picked, keeps it (This computer always, Project while in
- * its project; see `wanted`). Two windows on two kehikot need
- * the union — `open.ts` refuses to collapse those into one answer for an agent
- * and hands them over uncollapsed here, because two screens is not an ambiguity
- * when the question is "is anybody looking at this".
- *
- * Local: a sqlite read and a map in memory, no network at all. That is what
- * lets the reaper run on a timer without the timer costing anything.
- */
-function neededNow(now = Date.now()): Set<string> {
-  return wantedNow(now).needed
-}
-
-/**
- * What is needed, and what is warm: every module on another kehikko of a
- * project a live page has open, in the order to start them — the project's
- * kehikot in their order, then each one's containers — unless the person
- * turned "Keep this project's modules running" off (`keepRunning.ts`). A
- * module on both is needed, not warm. Local, like `neededNow`.
- *
- * The module holding an app restart is needed too (`restartHold.ts`): stopped for being idle, it could
- * never let the restart go.
- */
-function wantedNow(now = Date.now()): Wanted {
-  const holder = restartHold.holder()
-  const out = wanted(listCanvases(db), new Set(openness.every(now)), keepingOf(db), (placement) =>
-    keptScope(scopeRead.get(placement.i), placement.scope),
-  )
-  if (holder !== null && registered.has(holder)) {
-    out.needed.add(holder)
-    out.warm.delete(holder)
-  }
-  return out
-}
-
-/**
- * The press path (`supervisor/restarts.ts`): a person's Start or Restart, an update's restart, the
- * start a module set to keep running moves at, and settling or rolling back a swapped-in version.
- * `releases`, `builds` and `anywayWorld` are made further down, so they are handed over as getters.
- */
-const restarts: Restarts<Swept> = new Restarts<Swept>({
+const {
   states,
-  processes,
-  nursery,
-  registered,
-  manifests,
-  development,
-  get releases() {
-    return releases
-  },
-  get builds() {
-    return builds
-  },
-  bundles,
-  restartEnv,
-  wakes,
-  get anyway() {
-    return anywayWorld
-  },
-  addresses: () => ADDRESSES,
-  startable,
-  installedPlace,
-  spokenName,
-  knownName,
-  firstPort: (id) => official.current().find((one) => one.id === id)?.port ?? null,
-  tellRolledBack: tellInboxes,
-  sweepSince,
-  told: (view: Swept): Swept => supervisor.told(view),
-})
-
-/**
- * A module's update (`supervisor/moduleUpdate.ts`): a press's, an automatic one's, and the release put
- * in place while a module is down. `auto`, `releases` and `builds` are made further down, so they are
- * handed over as getters.
- */
-const moduleUpdate = moduleUpdates({
-  states,
-  nursery,
-  registered,
-  manifests,
-  staleness,
-  restarts,
-  restartEnv,
-  jobSteps,
+  starting,
+  sleeping,
+  stoppedByPerson,
+  failures,
+  working,
+  inHand,
+  theirs,
   progress,
-  sweeper,
-  wakes,
-  get auto() {
-    return auto
-  },
-  get releases() {
-    return releases
-  },
-  get builds() {
-    return builds
-  },
-  sweep,
-  govern,
-  neededNow,
-  registrationOf,
-  startable,
-  installedPlace,
-  readyBuilt,
-})
-
-/**
- * The module supervisor (`supervisor/supervisor.ts`): which module to start and stop, and when; what
- * a run that ended means; the tethers, the watch and the reaper. What it reads of the rest of the
- * host is handed over here. `releases`, `auto`, `builds`, `boot` and `copiesPass` are made further
- * down, so they are handed over as getters and functions, read when they are used.
- */
-const supervisor: Supervisor<Swept> = new Supervisor<Swept>({
-  states,
+  updateCancels,
+  staleness,
   processes,
+  restartHold,
+  moduleInFlight,
+  restarts,
+  moduleUpdate,
+  supervisor,
+  standings,
+  begin,
+  govern,
+  startable,
+  auto,
+  boot,
+  builds,
+  buildPlace,
+  copiesPass,
+  halt,
+} = supervisorWiring({
+  db,
+  book,
   nursery,
-  registered,
-  lastPresences,
+  addresses: () => ADDRESSES,
+  startup,
   manifests,
   idleness,
-  staleness,
-  holds: {
-    get releases() {
-      return releases
-    },
-    get builds() {
-      return builds
-    },
-    get auto() {
-      return auto
-    },
-  },
-  boot: {
-    holds: (id) => boot.holds(id),
-    pump: () => boot.pump(),
-    checkWhenUp: (place) => boot.checkWhenUp(place),
-    runHeldChecks: () => boot.runHeldChecks(),
-    backfilled: () => copiesPass.backfilled(),
-    backfill: () => copiesPass.backfill(),
-  },
-  development,
-  restarts,
-  startup,
+  restartEnv,
   wakes,
+  jobSteps,
+  openness,
+  sweeper,
   sweep,
-  seen: () => sweeper.seen,
-  sweeping: () => sweeper.sweeping,
-  pageView: (view) => pageView(view),
+  sweepSince,
+  pageView,
   going: () => going,
-  wanted: wantedNow,
-  startable,
-  installedPlace,
-  /* A module that is not registered (uninstalled; its containers say so) runs no pinned version. */
-  reconcileVersions: (now, mayStart) => {
-    const canvases = listCanvases(db).map((canvas) => ({ ...canvas, placements: canvas.placements.filter((p) => registered.has(p.i)) }))
-    versionRuns.reconcile(pinUses(canvases), pinsNeeded(canvases, new Set(openness.every(now))), mayStart)
-  },
-  whileStopped: moduleUpdate.whileStopped,
-  spokenName,
-})
-
-/** Every fact the policy is allowed to consider, gathered in one place (`Supervisor.standings`). */
-function standings(presences: readonly Presence[], now: number): Standing[] {
-  return supervisor.standings(presences, now)
-}
-
-/** Run one module's script because a kehikko somebody has open needs it (`Supervisor.begin`). */
-function begin(id: string, why?: string): void {
-  supervisor.begin(id, why)
-}
-
-/** Decide and act, from a sweep already in hand (`Supervisor.govern`). */
-function govern(presences: readonly Presence[], mayStart = true): void {
-  supervisor.govern(presences, mayStart)
-}
-
-/**
- * A module the app installed runs its repository's releases.
- *
- * Installed modules (`installs.ts`) live in a folder this host owns and nobody
- * works in. It runs the newest release this host can run — its tags fetched,
- * and the newer release's tag checked out — so what the app runs is what was
- * released (`moduleReleases.ts`). A repository with no release yet is brought
- * level with `main` instead, fast-forward only, as before releases.
- *
- * A start never waits for that. The copy starts as it is; the check runs beside
- * it (`releaseWait.ts`), and a newer release it finds is put in place when the
- * module next stops (`whileStopped`) or is restarted (`restart`), or when the
- * person presses Update. A module that is running is never changed under the
- * person using it. `update` refuses a copy with changes of its own, and then
- * the copy stays as it is and the log says why.
- */
-const releases = new ReleaseWaits({
-  check: async (place) => {
-    startup.mark('first release check begins')
-    const before = auto.mark()
-    const reading = await readCheckout(place, true)
-    startup.mark('first release check done')
-    /* The same reading decides "Keep modules up to date automatically": no check of its own. */
-    void auto.found([reading], before)
-    return foundIn(reading)
-  },
-  apply: moduleUpdate.level,
-  log: (line) => console.log(line),
-})
-
-/** `startable`, with an installed copy given the host's own Bun first on its PATH; a checkout is left as it is. */
-function startable(registration: Registration | null): Startable {
-  return withOwnBun(startableAsIs(registration), !!registration?.dir && isInstalled(registration.dir))
-}
-
-/** An installed copy, under `installsDir`: the only kind that runs releases and is built here. Never a checkout somebody edits. */
-function isInstalled(dir: string): boolean {
-  return isUnder(dir, installsDir())
-}
-
-/** An installed module's place, with the follower that reads its releases; null for anything else. */
-function installedPlace(id: string): Place | null {
-  const dir = registered.get(id)?.dir
-  return dir && isInstalled(dir) ? { id, name: knownName(id) ?? id, dir, releases: follower, build: buildPlace, bundles, gitCopy: gitCopyOf } : null
-}
-
-/** Whether a registered module is an installed copy. */
-function isInstalledId(id: string): boolean {
-  const dir = registered.get(id)?.dir
-  return !!dir && isInstalled(dir)
-}
-
-/**
- * "Keep modules up to date automatically" (`autoUpdates.ts`). Handed what the
- * checks that already run read; puts an update in place through the same
- * `updateModule` a press runs, so the restart rules are a press's. What it
- * waits for — off screen, stopped — is decided again whenever `act` runs.
- */
-/** How many automatic updates go at once (`AutoUpdates`): as many as installs and updates have slots (`jobSteps.ts`). */
-const AUTO_UPDATES_AT_ONCE = SLOTS
-const auto = new AutoUpdates({
-  on: () => readAutoUpdates(db),
-  facts(id) {
-    const registration = registered.get(id)
-    if (!registration) return null
-    return {
-      name: knownName(id) ?? id,
-      installed: isInstalledId(id),
-      pinned: pinSummary(listCanvases(db))[id]?.versions ?? [],
-      running: nursery.holds(id) || answeredBy.has(id),
-      onScreen: neededNow().has(id),
-      holdsShells: holdsShells({ id, holds: sweeper.holdsSaid.get(id) }),
-      kept: registration.keep === true,
-      busy: progress.has(id) || inHand.has(id) || releases.applying(id) || builds.busy(id),
-    }
-  },
-  apply: (id) => because('auto-update puts a release in place', () => moduleUpdate.applyAutomatically(id)),
-  changed: () => wakes.updatesChanged(),
-  steppedBack: (_id, name, to) => tellSteppedBack(name, to),
-  log: (line) => console.log(line),
-  /* A restart that brings several modules along puts them on their releases side by side. */
-  atOnce: AUTO_UPDATES_AT_ONCE,
-})
-
-/**
- * The host's first moments (`supervisor/boot.ts`): at host start, with "Keep modules up to date
- * automatically" on, an installed copy is held back until its own copy was read, those on screen
- * first; and a release check waits until the open kehikko is up, or `DEFER_FOR_MS` after this host
- * began.
- */
-const boot = new BootWindow<Swept>({
-  autoUpdates: readAutoUpdates(db),
-  isInstalled: isInstalledId,
-  registered: () => registered.keys(),
-  installedPlace,
-  readCheckout: (place) => readCheckout(place, false),
-  /* Queued synchronously: from here `auto.pending` holds it back. */
-  found: (reading) => void auto.found([reading]),
-  wanted: () => wantedNow(),
-  seen: () => sweeper.seen,
-  notice: (presences, now) => supervisor.notice(presences, now),
-  govern: (presences) => govern(presences),
-  told: async (view) => wakes.registryChanged(await pageView(view)),
-  check: (place) => void releases.started(place),
-  startup,
-})
-boot.start()
-
-/**
- * Installed modules are built once, here, at install and at update — never at
- * a start — and one at a time. See `moduleBuilds.ts`. A module somebody
- * registered from their own checkout is never built: it keeps Vite.
- */
-const builds = new ModuleBuilds({
-  build: (copy, options) => runBuild(copy, { ...options, log: buildLog(copy.id) }),
-  head: (dir) => headOf(dir),
-  stamp: (dir, commit) => builtAt(dir, commit),
-  hasScript: (dir) => adoptedReadyBuilt(dir),
-  async running(id) {
-    if (nursery.holds(id)) return true
-    const registration = registered.get(id)
-    /* Through the kept manifests: the backfill asks this of every installed copy. */
-    return registration ? (await manifests.read(registration)).reached : false
-  },
-  unable: () =>
-    whyNoBuilds(async () => {
-      const ran = await runQuietly(['bun', '--version'])
-      return ran.ok ? ran.out : null
-    }),
-  logOf: (id) => logFile(id),
-  log: (line) => console.log(line),
-  changed: () => wakes.registryChanged(),
-  /* A start put off while its module was being built happens now. */
-  finished: (id) => {
-    if (!registered.has(id)) return
-    void sweep()
-      .then((view) => govern(view.presences))
-      .catch(() => null)
-  },
-})
-
-/** The module's log, made ready to be appended to; null when it cannot be. */
-function buildLog(id: string): string | null {
-  const file = logFile(id)
-  try {
-    readyLog(file)
-    return file
-  } catch {
-    return null
-  }
-}
-
-/** An installed copy, built for the commit it is on now: the `build` of its `Place`. */
-function buildPlace(place: Place) {
-  return builds.build({ id: place.id, name: place.name, dir: place.dir })
-}
-
-/** Whether a module's page is served ready-built once it is updated: an installed copy with a `build` script. */
-function readyBuilt(dir: string): boolean {
-  return isInstalled(dir) && adoptedReadyBuilt(dir)
-}
-
-/**
- * The pass over the installed copies, once per start, and how a copy runs, for its details. See
- * `buildPass.ts`.
- */
-const copiesPass = buildPass({
-  registered,
-  knownName,
-  isInstalled,
-  builds,
-  nursery,
-  starting,
-  wantedNow,
+  tellInboxes,
+  anyway: () => anywayWorld,
+  servicesHere: (service, root, kehikko) => servicesHere(service, root, kehikko),
   versionRuns,
   materialiser,
-  pinned: () => new Set(pinUses(listCanvases(db)).keys()),
   versions: VERSIONS,
-  installs: installsDir,
-  run: runQuietly,
-  startup,
+  development,
+  bundles,
+  follower,
+  gitCopyOf,
+  spokenName,
+  knownName,
+  official,
+  tellSteppedBack,
 })
-
-/** Stop a module this host holds, on purpose: its exit is not news (`Processes.halt`). */
-function halt(id: string): ReturnType<Nursery['stop']> {
-  return processes.halt(id)
-}
 
 /*
  * The app going away takes the modules this host started with it.
