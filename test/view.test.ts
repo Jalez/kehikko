@@ -1,3 +1,4 @@
+import { hostPath } from '../server/base/hostData.ts'
 import { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -168,13 +169,15 @@ describe('view.json is kept out of git', () => {
     const p = project(store, dir)
     createCanvas(store, 'writing', p.id, 'writing')
     keep(store, p.id)
-    const text = readFileSync(ignore, 'utf8')
+    /* The host folder as it is now: Root's on the tree, which carried the file over (protocol 2.136.0). */
+    const kept = hostPath(dir, '.gitignore')!
+    const text = readFileSync(kept, 'utf8')
     expect(text.startsWith('# tracker\ntracker-reading.json\n')).toBe(true)
     expect(text.split('\n')).toContain('view.json')
     /* Once. */
     setSubject(store, p.id, { epic: 'x' })
     keep(store, p.id)
-    expect(readFileSync(ignore, 'utf8')).toBe(text)
+    expect(readFileSync(kept, 'utf8')).toBe(text)
   })
 })
 

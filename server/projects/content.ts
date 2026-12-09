@@ -9,10 +9,13 @@ import {
   LIMITS,
   MODULE_ID,
   PLAN_FILE,
+  TREE_MODULES,
+  TREE_SPACES,
   kehikotDir,
   type ContentChange,
 } from 'kehikot-module-protocol'
 import { HOST_FOLDER, LEGACY_HOST_FOLDER, epicsDir, stateDir } from '../base/hostData.ts'
+import { EPIC_FILE, STATE_FILE, epicFolders, treeSwitched } from '../base/hostTree.ts'
 
 /**
  * Telling every container that the material it shows for an epic has changed.
@@ -300,6 +303,10 @@ export class ContentWatch {
     for (const own of [epicsDir(root), stateDir(root)]) {
       for (const file of jsonIn(own)) seen.set(file, signature(file))
     }
+    /* On the tree (protocol 2.136.0): each epic's record and state, in the folder of the space holding it. */
+    if (treeSwitched(root)) {
+      for (const folder of epicFolders(root).values()) for (const file of [join(folder, EPIC_FILE), join(folder, STATE_FILE)]) seen.set(file, signature(file))
+    }
     try {
       const watcher = watch(dir, { recursive: true }, (_event, name) => {
         if (typeof name === 'string') this.#heard(root, dir, name)
@@ -331,9 +338,27 @@ export class ContentWatch {
     const leaf = parts[parts.length - 1] ?? ''
     if (!folder || parts.length < 2 || leaf.startsWith('.') || leaf.endsWith('~') || /\.tmp(-|$)|\.swp$/.test(leaf)) return
 
+    const full = join(dir, name)
+    /* Protocol 2.136.0, the tree: `modules/<m>/…` at Root or `spaces/…/modules/<m>/…` in a space. */
+    if (folder === TREE_MODULES || folder === TREE_SPACES) {
+      const place = treePlace(parts)
+      if (!place) return
+      if (place.module === HOST_FOLDER) {
+        /* The host's own: an epic's record or its state, in the space holding it; the rest is bookkeeping with its own news. */
+        if (place.rest.length !== 1 || (leaf !== EPIC_FILE && leaf !== STATE_FILE)) return
+        const at = dirname(full)
+        const slug = [...epicFolders(root)].find(([, one]) => one === at)?.[0]
+        if (!slug) return
+        if (leaf === EPIC_FILE) this.#soon(root, `epic ${slug}`, () => this.#own(root, full, () => this.#options.changed(root, CONTENT_HOST, slug)))
+        else this.#soon(root, `state ${slug}`, () => this.#own(root, full, () => this.#options.stateChanged?.(root)))
+        return
+      }
+      this.#module(root, place.module, place.rest.length === 1 && leaf === `${PLAN_FILE}.json`)
+      return
+    }
+
     /* The host's own folder, or — in a project it could not be moved in — the
        one it had before protocol 2.2.0. Never a module's either way. */
-    const full = join(dir, name)
     if (folder === HOST_FOLDER || folder === LEGACY_HOST_FOLDER) {
       if (!leaf.endsWith('.json')) return
       const slug = leaf.slice(0, -'.json'.length)
@@ -347,12 +372,17 @@ export class ContentWatch {
       return
     }
 
+    this.#module(root, folder, parts.length === 2 && leaf === `${PLAN_FILE}.json`)
+  }
+
+  /** A module's folder changed (flat, or one of its folders in the tree); `plan` when it was its plan. */
+  #module(root: string, folder: string, plan: boolean): void {
     const source = (this.#options.sourceOf ?? folderSource)(folder)
     if (!source) return
     /* A module's plan (protocol 2.21.0), directly in its folder: its steps moved. Kept across the
        burst, so a quiet write of another file in the same moment does not lose it. */
     const held = this.#watched.get(root)
-    if (held && parts.length === 2 && leaf === `${PLAN_FILE}.json`) held.steps.add(source)
+    if (held && plan) held.steps.add(source)
     this.#soon(root, `module ${source}`, () => {
       const now = this.#watched.get(root)
       const steps = now?.steps.delete(source) === true
@@ -389,6 +419,18 @@ export class ContentWatch {
     timer.unref?.()
     held.pending.set(key, timer)
   }
+}
+
+/**
+ * Where a path under `.kehikot/` is in the tree (protocol 2.136.0): the module folder it is in and the rest
+ * of the path below it, at Root (`modules/<m>/…`) or in a space at any depth (`spaces/<id>/…/modules/<m>/…`);
+ * null for anything else (a space's folder itself, a sub-space list).
+ */
+export function treePlace(parts: readonly string[]): { module: string; rest: string[] } | null {
+  let at = 0
+  while (parts[at] === TREE_SPACES && parts[at + 1] !== undefined) at += 2
+  if (parts[at] !== TREE_MODULES || parts[at + 1] === undefined || parts.length < at + 3) return null
+  return { module: parts[at + 1]!, rest: parts.slice(at + 2) }
 }
 
 /** `kehikot.<folder>`, where that is a module id at all. The registry knows better; see `sourceOf`. */

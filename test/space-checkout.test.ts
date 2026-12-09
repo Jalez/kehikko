@@ -1,3 +1,4 @@
+import { epicFile, hostPath } from '../server/base/hostData.ts'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
 import { execFileSync } from 'node:child_process'
@@ -201,14 +202,14 @@ describe('what it starts from', () => {
       git(dir, 'branch', 'development')
       withOrigin(dir)
     })
-    const settings = join(one.dir, '.kehikot/host/settings.json')
+    const settings = hostPath(one.dir, 'settings.json')!
     writeFileSync(settings, JSON.stringify({ version: 1, baseBranch: 'development' }))
     expect(made(await one.make('auth')).base).toMatchObject({ branch: 'development', of: 'origin' })
     writeFileSync(settings, JSON.stringify({ version: 1, baseBranch: 'nowhere' }))
     /* Origin's own default is there, and is what the project would otherwise start from. */
     expect(made(await one.make('billing')).base).toMatchObject({ branch: 'main', of: 'origin' })
     const alone = world(() => undefined)
-    writeFileSync(join(alone.dir, '.kehikot/host/settings.json'), JSON.stringify({ version: 1, baseBranch: 'nowhere' }))
+    writeFileSync(hostPath(alone.dir, 'settings.json')!, JSON.stringify({ version: 1, baseBranch: 'nowhere' }))
     expect(why(await alone.make('auth'))).toContain('The base branch nowhere is not in this repository')
     expect(existsSync(join(alone.at, 'site-worktrees'))).toBe(false)
   })
@@ -1024,7 +1025,7 @@ describe('what is kept', () => {
     const one = world()
     setSpaceChanges((path, change) => one.rows.follow(path, change))
     const { checkout } = made(await one.make('billing'))
-    const file = join(one.dir, '.kehikot/host/epics/billing.json')
+    const file = epicFile(one.dir, 'billing')
     const text = readFileSync(file)
     rmSync(file)
     expect(one.checkouts.ownedIn(one.project)).toEqual([])

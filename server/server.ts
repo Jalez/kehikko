@@ -11,6 +11,7 @@ import { repositoryOf, SpaceCheckouts, spaceCheckoutDesk } from './projects/spac
 import { askKeeper, checkoutCareDesk, FinishedSpaces, QUIET_MODULE, readCare } from './projects/checkoutCare.ts'
 import { SpacePlanKeys } from './projects/spacePlanKeys.ts'
 import { Reorganizations } from './agents/orchestrator/reorganize.ts'
+import { Steer } from './agents/orchestrator/steer.ts'
 import { followPaths } from './projects/followPaths.ts'
 import { LinkMarks } from './projects/linkMarks.ts'
 import { SpaceMap } from './answers/spaceMap.ts'
@@ -118,7 +119,7 @@ import { heldMessages } from './messages/heldMessages.ts'
 import { Orchestration } from './agents/orchestrator/orchestration.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
 import { ParentStore } from './agents/orchestrator/store.ts'
-import { orchestratorWatching } from './agents/orchestrator/wiring.ts'
+import { conversationAsker, orchestratorWatching } from './agents/orchestrator/wiring.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../src/shared/orchestrator.ts'
@@ -142,7 +143,7 @@ import { changesOfCopy, hostChanges } from './agents/agentChanges.ts'
 import { lookForNews } from './agents/agentNews.ts'
 import { UPDATED_FROM } from './messages/updateNews.ts'
 import { moduleDir, withoutForAgents } from 'kehikot-module-protocol'
-import { free, modulePort } from 'kehikot-module-protocol/serve'
+import { free, modulePort, movedIntoTree } from 'kehikot-module-protocol/serve'
 import { AgentMessages } from './messages/agentMessages.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
 import { noticeDesk } from './notices/noticeRoutes.ts'
@@ -201,7 +202,11 @@ import { TrackerNotices } from './inbox/trackerNotices.ts'
 import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { Contents, ContentWatch, folderSource } from './projects/content.ts'
-import { epicsDir } from './base/hostData.ts'
+import { epicFile } from './base/hostData.ts'
+import { filedUnder, treeSwitched } from './base/hostTree.ts'
+import { treeWrites } from './projects/spaces.ts'
+import { migrateTree, treeNotices } from './projects/treeMigration.ts'
+import { TREE_INBOX_MODULE, treeOfferDesk } from './inbox/treeOffer.ts'
 import { headOf, hostNeedsRestart, readCheckout, update } from './modules/updates.ts'
 import type { Place } from './modules/updatePlaces.ts'
 import { releaseFollower } from './modules/moduleReleases.ts'
@@ -667,13 +672,32 @@ function followMoved(): void {
 }
 setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()
 
+/* Protocol 2.136.0, the tree: the host's own writes of space folders are noted, so the watcher does not hear itself. */
+treeWrites.noted = (root, path) => contentWatch.noted(root, path)
+
+/* An older Kehikot that changed the old files after a project moved to the tree: said once in that project's Inbox, by the host. */
+treeNotices.tell = (root, sentence) => {
+  const project = listProjects(db).find((one) => one.path === root)
+  if (!project) return
+  const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message: sentence, level: 'attention', refs: [] }, undefined, 'normal', 'host')
+  wakes.inboxChanged(project.id, out.rev)
+}
+/* A project whose `.kehikot` git tracks is not moved by itself: its Inbox offers the move, the person's press (`treeOffer.ts`). */
+const treeOffer = treeOfferDesk({ inbox, projectById: (id) => projectById(db, id), changed: (project, rev) => wakes.inboxChanged(project, rev), by: HOST_BY.name })
+treeNotices.waits = (root) => {
+  const project = listProjects(db).find((one) => one.path === root)
+  if (project) treeOffer.say(project)
+}
+/* The projects met at start were moved before anybody could be told: they are looked at again now. */
+for (const one of listProjects(db)) if (!one.missing) migrateTree(one.path)
+
 /**
  * The host wrote an epic itself: every container showing it is told, and the
  * watcher is told too, so it does not announce the same write a second time
  * when the file event arrives.
  */
 function epicWritten(root: string, slug: string): void {
-  contentWatch.noted(root, join(epicsDir(root), `${slug}.json`))
+  contentWatch.noted(root, epicFile(root, slug))
   contents.announce(root, CONTENT_HOST, slug)
 }
 
@@ -730,10 +754,22 @@ const previewDeps: PreviewDeps = {
     [...(lastRegistry ?? [])]
       .filter((id) => {
         const dir = moduleDir(project.path, id)
-        return dir !== null && existsSync(dir)
+        /* A module that moved its data into the tree keeps nothing outside it (protocol 2.136.0). */
+        return dir !== null && existsSync(dir) && !movedIntoTree(project.path, id)
       })
       .map((id) => spokenName(id))
       .sort((a, b) => a.localeCompare(b)),
+  filed: (project, path) => {
+    if (!treeSwitched(project.path)) return []
+    const named = new Map([...(lastRegistry ?? [])].flatMap((id) => {
+      try {
+        return [[moduleFolder(id), spokenName(id)] as const]
+      } catch {
+        return []
+      }
+    }))
+    return [...filedUnder(project.path, path)].map(([folder, files]) => ({ name: named.get(folder) ?? folder, files })).sort((a, b) => a.name.localeCompare(b.name))
+  },
   refsOf: (root, ids, tree) => refsOf(root, ids, tree),
 }
 
@@ -2643,6 +2679,9 @@ const inboxRoutes = inboxDesk({
           : /* A space an agent finished: Reopen or Keep it finished. `checkoutCare.ts`. */
             isHostQuestion(entry, 'answer') && entry.module === SPACES_INBOX_MODULE
             ? checkoutCare.answerFinished(project, entry.id, text)
+            : /* The move to the tree for a project whose `.kehikot` git tracks: Move it or Not now. `treeOffer.ts`. */
+              isHostQuestion(entry, 'answer') && entry.module === TREE_INBOX_MODULE
+              ? treeOffer.answer(project, entry.id, text)
             : /* An agent's ask to restart a module, or one agents' restarts did not bring back. `agentRestarts.ts`. */
               isHostQuestion(entry, 'answer') && entry.module === RESTARTS_MODULE
               ? agentRestarts.answer(project, entry, text)
@@ -2724,7 +2763,7 @@ const adoption = new Adoption({
     return listEpics(dir).map((one) => {
       let repo: string | undefined
       try {
-        const own = JSON.parse(readFileSync(join(epicsDir(root), `${one.slug}.json`), 'utf8')) as { repo?: unknown }
+        const own = JSON.parse(readFileSync(epicFile(root, one.slug), 'utf8')) as { repo?: unknown }
         if (typeof own.repo === 'string') repo = own.repo
       } catch {
         /* No repository named. */
@@ -2812,7 +2851,7 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
 })
 /*
  * Parent spaces (protocol 2.128.0): a space's conversation runs its sub-spaces — the person's limits and switches,
- * the tools, the log, Take back and Stop, kept in frame.sqlite. Its writes are the page's alone. `server/agents/orchestrator/`.
+ * the tools, its acts in the Inbox with Take back, Start and Stop, kept in frame.sqlite. Its writes are the page's alone. `server/agents/orchestrator/`.
  */
 const orchestratorStore = new ParentStore(db)
 const orchestration: Orchestration = new Orchestration({
@@ -2828,7 +2867,13 @@ const orchestration: Orchestration = new Orchestration({
   log: (line) => console.info(line),
   /* An act of a parent's after a wake: its heartbeat does not back off. */
   acted: (parent) => watching?.watcher.acted(parent),
+  /* Its acts, with Take back, and the watcher's lines: ONE host list of the Inbox (`parentActItem`). */
+  inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, PARENT_INBOX_MODULE, PARENT_INBOX_BY, items, { origin: 'host' }).rev),
+  /* Start sub-spaces tells the space's conversation; the messages desk is made below, and this is called only after. */
+  say: (project, to, body) => messageRoutes.hostSay(project, to, body),
 })
+/* Each project's parents' acts said once on start: what was said before this host ran is said as it stands now. */
+for (const one of listProjects(db)) orchestration.sayInbox(one.id)
 const orchestratorRoutes = orchestratorDesk({ db, orchestration })
 /* What wakes a parent space's conversation, and every space's notes: made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
@@ -3047,7 +3092,22 @@ const reorganizations = new Reorganizations({
   /* Folded per conversation in the minute's window, whoever made the edits (#544). */
   say: (project, to, body) => messageRoutes.hostNote(project, to, body),
 })
-inbox.onTurnEnded = (project, module, session) => void reorganizations.turnEnded(project, module, session)
+/* Sub-space-driven work (#579): a turn that touched what a sub-space holds is told so, once, in words. `orchestrator/steer.ts`. */
+const askConversation = conversationAsker({
+  tokens: (project) => (project.uid ? tokensOf(db, project.uid) : []),
+  resolve: (token) => placeRoutes.resolve(token, null),
+  facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
+})
+const steer = new Steer({
+  projectById: (id) => projectById(db, id),
+  find: (project, module, session) => askConversation(project, module, session),
+  say: (project, to, body) => void messageRoutes.hostNote(project, to, body),
+  refsOf: (root, ids, tree) => refsOf(root, ids, tree),
+})
+inbox.onTurnEnded = (project, module, session) => {
+  void reorganizations.turnEnded(project, module, session)
+  void steer.turnEnded(project, module, session)
+}
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
 watching = orchestratorWatching({
   db,
@@ -3063,7 +3123,7 @@ watching = orchestratorWatching({
   moduleUp: answering,
   wakeModule: async (module) => (await wakeAgent(module, 'a space’s conversation is told of its sub-spaces')).ok,
   resolve: (token) => placeRoutes.resolve(token, null),
-  inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, PARENT_INBOX_MODULE, PARENT_INBOX_BY, items, { origin: 'host' }).rev),
+  inbox: (project, items) => orchestration.lines(project, items),
   projectById: (id) => projectById(db, id),
   rule: () => readStartsRule(db),
   changed: (project) => wakes.mapChanged(project),
@@ -3827,6 +3887,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* Whose turn each step is (protocol 2.119.0), for read_canvas and my_place. `stepStatus.ts`. */
     stepTurns: stepStatus,
     spaceStates: { states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) },
+    spaceLinks: { links: (root) => spaceMap.links(root), edit: (project, raw, who) => spaceMap.edit(project, raw, who) },
     versions: {
       list: (module, kehikko) => pins.list(module, kehikko, true),
       pin: (kehikko, module, version) => pins.pin(kehikko, module, version),

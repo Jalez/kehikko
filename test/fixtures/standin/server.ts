@@ -97,6 +97,12 @@ ${revealOver
 <script>window.__standin = { id: ${json(id)}, origins: ${json(origins.split(' '))}, jump: ${json(jump)}, activity: ${json(activity)}, footer: ${json(footer)}, over: ${json(revealOver)}, inbox: ${json(inbox)}, starts: ${json(starts)} }</script>
 <script type="module">${script}</script></body></html>`
 
+/*
+ * The records this stand-in keeps for the place tokens it issued, as an agent module keeps its conversations' records
+ * (`RECORDED_PLACE_PATH`, protocol 2.4.0): set by the behaviour harness (`POST /standin/record`), read by the host.
+ */
+const records = new Map<string, { conversation: string; epic: string | null; parts: string[]; kehikko: string | null; space?: string[] | null }>()
+
 Bun.serve({
   port,
   hostname: '127.0.0.1',
@@ -117,6 +123,12 @@ Bun.serve({
       const body = { ...starts, title: url.searchParams.get('title') ?? 'Asked by a conversation' }
       return callService('agent.tasks', 'start', body, { module: id, token: url.searchParams.get('token') ?? '', env: { KEHIKOT_HOST: process.env.KEHIKOT_HOST, KEHIKOT_ORIGINS: origins } }).then((said) => Response.json(said))
     }
+    if (pathname === '/api/kehikot/place') return Response.json({ ok: true, place: records.get(url.searchParams.get('kehikot-place') ?? '') ?? null })
+    if (pathname === '/standin/record' && request.method === 'POST')
+      return request.json().then((said: { token: string; place: typeof records extends Map<string, infer P> ? P : never }) => {
+        records.set(said.token, said.place)
+        return Response.json({ ok: true })
+      })
     if (pathname === '/healthz') return new Response('ok')
     if (pathname === '/app') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8' } })
     return new Response('not here', { status: 404 })

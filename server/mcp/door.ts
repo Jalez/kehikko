@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import type { FooterItem, HeaderItem, InboxAdoptResult, SharedAddress, SharedLocation, SpaceNode, SpacesStatesResult, StepsStatusResult } from 'kehikot-module-protocol'
+import type { FooterItem, HeaderItem, InboxAdoptResult, SharedAddress, SharedLocation, SpaceNode, SpacesLinkResult, SpacesLinksResult, SpacesStatesResult, StepsStatusResult } from 'kehikot-module-protocol'
 
 import type { Checkouts } from '../../src/shared/checkouts.ts'
 import type { ConnectionModule } from '../../src/shared/connections.ts'
@@ -19,6 +19,7 @@ import type { ClearingDesk } from '../inbox/clearing.ts'
 import type { Unadopted } from '../../src/shared/adoption.ts'
 import type { WhichKehikko } from '../page/open.ts'
 import type { Pinned, VersionListing } from '../modules/pins.ts'
+import type { EditWho } from '../answers/spaceMap.ts'
 import type { Project } from '../projects/projects.ts'
 import type { SpaceEdit } from '../projects/spaces.ts'
 import type { ArrangeNote, FoldNote, FrameOrder } from '../page/wake.ts'
@@ -242,6 +243,12 @@ export interface Door {
   stepTurns?: { status(root: string, space: readonly string[]): Promise<StepsStatusResult | null> }
   /** Protocol 2.138.0: every space's state and each child's turn (`spaces.states`), for the turn words. */
   spaceStates?: { states(root: string, space?: readonly string[]): Promise<SpacesStatesResult | null> }
+  /**
+   * The links between spaces (`spaces.links`, plans' order included) and their one edit (`SpaceMap.edit`, held to
+   * `linkRefusal` and marked with whose it is): what a sub-space's place in its parent's chain is read from and written
+   * through (`edit_space`'s follows/precedes, my_place's next up). Absent: neither is said nor made.
+   */
+  spaceLinks?: { links(root: string): SpacesLinksResult | null; edit(project: Project, raw: unknown, who: EditWho): SpacesLinkResult }
   /** The clock `jump`'s pace reads. Absent: `Date.now`. */
   now?(): number
   /**

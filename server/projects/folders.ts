@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { LIMITS } from 'kehikot-module-protocol'
 
 import { within } from './projects.ts'
-import { epicsDir } from '../base/hostData.ts'
+import { showsSpaces } from '../base/hostData.ts'
 
 /**
  * Walking the disk to pick a project, and why the server has to be the one
@@ -229,7 +229,7 @@ function marksOf(path: string): { git: boolean; worktree: boolean; epics: boolea
   }
   let epics = false
   try {
-    epics = statSync(epicsDir(path)).isDirectory()
+    epics = showsSpaces(path)
   } catch {
     /* No epics here. Not an error — see `addProject`. */
   }

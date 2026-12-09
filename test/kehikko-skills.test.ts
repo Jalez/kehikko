@@ -1,3 +1,4 @@
+import { hostRoot } from '../server/base/hostData.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -56,7 +57,7 @@ describe('the store', () => {
   test('a skill saved is read back whole, from the project’s .kehikot/host/skills/<key>/<name>/SKILL.md', () => {
     const saved = saveKehikkoSkill(folder, writing.key, good)
     expect(saved.ok).toBe(true)
-    const file = join(folder, '.kehikot', 'host', 'skills', writing.key, 'review-checklist', 'SKILL.md')
+    const file = join(hostRoot(folder), 'skills', writing.key, 'review-checklist', 'SKILL.md')
     expect(existsSync(file)).toBe(true)
     const text = readFileSync(file, 'utf8')
     expect(skillTextIssue(text, 'review-checklist')).toBeNull()
@@ -99,7 +100,7 @@ describe('the store', () => {
   })
 
   test('a hand-edited file is read as written, and one that does not read is left out', () => {
-    const dir = join(folder, '.kehikot', 'host', 'skills', writing.key)
+    const dir = join(hostRoot(folder), 'skills', writing.key)
     mkdirSync(join(dir, 'by-hand'), { recursive: true })
     writeFileSync(join(dir, 'by-hand', 'SKILL.md'), '---\nname: by-hand\ndescription: Bare words: fine\n---\nDo it.\n')
     mkdirSync(join(dir, 'broken'), { recursive: true })

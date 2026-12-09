@@ -12,7 +12,8 @@ import { PARENT_DEFAULTS, type ParentLogAct, type ParentSettings } from '../../.
  *  - `space_parents`: one row per parent space — the person's switch (`off`), their Stop (`stopped_at`), and the
  *    conversation last seen acting there with its place token (what a queued start is started as after a restart).
  *  - `parent_limits`: the person's limits, ONE set per project, applying to every parent's subtree.
- *  - `parent_log`: every act of a parent's the person may want to see, with what puts it back (`undo_json`).
+ *  - `parent_log`: every act of a parent's, with what puts it back (`undo_json`): the record behind its items in the
+ *    Inbox (`parentActItem`), where the person sees each act and takes it back. Every write tells `onLog`.
  *  - `parent_watches`: what a parent subscribed to by an explicit act (`watch`): fired once, then ended.
  *  - `parent_seen`: the keys of events a parent has been told of, so a restart re-tells nothing.
  *  - `parent_events`: a parent's queue (starts that wait for a limit) and the facts kept for the watcher.
@@ -195,10 +196,25 @@ const readRow = (row: Raw): ParentRow => ({
   at: row.at,
 })
 
+interface LogRaw {
+  id: number
+  parent: number
+  act: string
+  target: string
+  undo_json: string | null
+  at: number
+  taken_back: number | null
+}
+
+const readLog = (row: LogRaw): LogRow => ({ id: row.id, parent: row.parent, act: row.act as ParentLogAct, target: row.target, undo: json<Record<string, unknown>>(row.undo_json), at: row.at, takenBack: row.taken_back })
+
 /** How many log lines a parent keeps; the oldest go first. */
 const LOG_KEPT = 500
 
 export class ParentStore {
+  /** A parent's acts changed (logged, reworded, taken back): its items in the Inbox are said again (`Orchestration`). */
+  onLog: ((parent: number) => void) | null = null
+
   constructor(
     readonly db: Database,
     private readonly clock: () => number = Date.now,
@@ -276,27 +292,38 @@ export class ParentStore {
   log(parent: number, act: ParentLogAct, target: string, undo: Record<string, unknown> | null): number {
     const { lastInsertRowid } = this.db.query('insert into parent_log (parent, act, target, undo_json, at) values (?, ?, ?, ?, ?)').run(parent, act, target, undo ? JSON.stringify(undo) : null, this.clock())
     this.db.query('delete from parent_log where parent = ? and id <= (select max(id) from parent_log where parent = ?) - ?').run(parent, parent, LOG_KEPT)
+    this.onLog?.(parent)
     return Number(lastInsertRowid)
   }
 
   /** A log line's words and what puts it back, once a queued start came to something. */
   relog(id: number, target: string, undo: Record<string, unknown> | null): void {
     this.db.query('update parent_log set target = ?, undo_json = ? where id = ?').run(target, undo ? JSON.stringify(undo) : null, id)
+    this.#told(id)
   }
 
   logged(parent: number, limit = 50): LogRow[] {
-    return this.db
-      .query<{ id: number; parent: number; act: string; target: string; undo_json: string | null; at: number; taken_back: number | null }, [number, number]>('select * from parent_log where parent = ? order by id desc limit ?')
-      .all(parent, limit)
-      .map((row) => ({ id: row.id, parent: row.parent, act: row.act as ParentLogAct, target: row.target, undo: json<Record<string, unknown>>(row.undo_json), at: row.at, takenBack: row.taken_back }))
+    return this.db.query<LogRaw, [number, number]>('select * from parent_log where parent = ? order by id desc limit ?').all(parent, limit).map(readLog)
   }
 
   logLine(parent: number, id: number): LogRow | null {
-    return this.logged(parent, LOG_KEPT).find((one) => one.id === id) ?? null
+    const row = this.logById(id)
+    return row && row.parent === parent ? row : null
+  }
+
+  /** One act by its id, whichever parent's. */
+  logById(id: number): LogRow | null {
+    const row = this.db.query<LogRaw, [number]>('select * from parent_log where id = ?').get(id)
+    return row ? readLog(row) : null
   }
 
   takenBack(id: number): void {
-    this.db.query('update parent_log set taken_back = ? where id = ? and taken_back is null').run(this.clock(), id)
+    if (this.db.query('update parent_log set taken_back = ? where id = ? and taken_back is null').run(this.clock(), id).changes > 0) this.#told(id)
+  }
+
+  #told(id: number): void {
+    const parent = this.db.query<{ parent: number }, [number]>('select parent from parent_log where id = ?').get(id)?.parent
+    if (parent !== undefined) this.onLog?.(parent)
   }
 
   /* ---- watches ---- */

@@ -40,11 +40,23 @@ export interface Owner {
 
 /** One folder (or the host's files) under a project's `.kehikot/`. */
 export interface Share {
-  /** The folder's name under `.kehikot/` (`host` for the host's own, which also counts `project.json`). */
+  /** The folder's name under `.kehikot/` (`host` for the host's own, which also counts `project.json`); on the tree, `modules/<m>` for a module's folders in every space. */
   folder: string
   owner: Owner
   tally: Tally
+  /** On the tree: in how many spaces (Root included) this module has a folder. */
+  spaces?: number
+  /**
+   * Protocol 2.136.0: a folder from before the project's data moved to the tree, kept as it was and no longer read
+   * (`.kehikot/host`, or a module's flat folder once the module moved its data). The person removes it.
+   */
+  before?: true
 }
+
+/** The words for what is left from before the move to the tree, and for removing it. */
+export const BEFORE_SAID = 'Left from before the move to the tree of spaces; no longer read.'
+export const REMOVE_BEFORE_SAID = 'Remove what is left from before'
+export const REMOVE_BEFORE_CONFIRM = 'Remove these old folders for good? They are no longer read; what they held is in the tree.'
 
 export interface ProjectStorage {
   id: number
@@ -52,6 +64,8 @@ export interface ProjectStorage {
   path: string
   /** All of `.kehikot/`. */
   total: Tally
+  /** Protocol 2.136.0: the project's `.kehikot/` mirrors the tree of spaces. */
+  tree?: true
   /** Largest first. */
   shares: Share[]
 }

@@ -7,9 +7,9 @@ import type { ParentLine, ParentsView } from '../src/shared/orchestrator.ts'
 /*
  * Parent spaces on the page (protocol 2.128.0), drawn in a DOM of its own process: Settings › Project, always there
  * (the limits, the depth, the answering switch, off by default; no space is chosen), each space's own switch in its
- * menu in the space picker — Root's by the same rule as any space's — and the bar's line with a Log per busy parent,
- * Take back per act (none for an answer), Stop and Resume per parent. None of it needs a map. Nothing says
- * "orchestrator".
+ * menu in the space picker — Root's by the same rule as any space's, switched on through the header's Start — and the
+ * ONE control in a space's header: Start sub-spaces while it does not run them, Stop while it does, the same at Root
+ * and at every depth. Its acts are Inbox items, not drawn here. None of it needs a map. Nothing says "orchestrator".
  */
 const inChild = process.env.PARENTS_DOM === '1'
 const DOM_TESTS = 6
@@ -27,20 +27,15 @@ function lineOf(over: Partial<ParentLine> = {}): ParentLine {
     off: false,
     stoppedAt: null,
     live: [{ module: 'stand.one', name: 'One', session: 'c-auth' }],
+    conversation: { module: 'stand.one', name: 'One', session: 'c-auth' },
     atWork: 2,
     queued: 0,
     watches: [{ id: 'wabc', about: 'Auth › Login', when: 'done', why: 'release after login', until: '2026-12-05T10:00:00.000Z', log: 3 }],
-    log: [
-      { id: 4, act: 'answer', said: 'Answered a question meant for the person', at: Date.now(), takenBack: null, canTakeBack: false },
-      { id: 3, act: 'watch', said: 'Watching Auth › Login: done', at: Date.now(), takenBack: null, canTakeBack: true },
-      { id: 2, act: 'link', said: 'Linked Login blocks Store', at: Date.now(), takenBack: null, canTakeBack: true },
-      { id: 1, act: 'start', said: 'Started “Login” in Auth › Login with One', at: Date.now(), takenBack: null, canTakeBack: true },
-    ],
     ...over,
   }
 }
 
-function viewOf(over: Partial<ParentsView> = {}, parents: ParentLine[] = [lineOf({ id: 1, ids: [], names: ['Root'], atWork: 0, watches: [], log: [], live: [] }), lineOf()]): ParentsView {
+function viewOf(over: Partial<ParentsView> = {}, parents: ParentLine[] = [lineOf({ id: 1, ids: [], names: ['Root'], atWork: 0, watches: [], live: [], conversation: null }), lineOf()]): ParentsView {
   return { settings: { atWork: 3, startsAnHour: 8, depth: 2, answersForMe: false }, never: false, parents, ...over }
 }
 
@@ -61,7 +56,7 @@ if (!inChild) {
     const { createRoot } = await import('react-dom/client')
     const act = React.act
     const { ProjectParents } = await import('../src/canvas/Settings.tsx')
-    const { ParentsLine } = await import('../src/canvas/ParentsLine.tsx')
+    const { SubSpaces } = await import('../src/canvas/SubSpaces.tsx')
     const { SpacePicker } = await import('../src/canvas/SpacePicker.tsx')
     const { TooltipProvider } = await import('../src/components/ui/tooltip.tsx')
 
@@ -100,9 +95,8 @@ if (!inChild) {
           load: async () => view,
           save: async (_p: number, change: unknown) => (sent.push(change), { ok: true as const, view }),
           switch: async (_p: number, space: readonly string[], off: boolean) => (sent.push({ switch: space.join('/'), off }), { ok: true as const, view }),
+          start: async (_p: number, space: readonly string[]) => (sent.push({ start: space.join('/') }), { ok: true as const, view }),
           stop: async () => ({ ok: true as const, view }),
-          resume: async () => ({ ok: true as const, view }),
-          takeBack: async () => ({ ok: true as const, view }),
         },
       }
     }
@@ -127,7 +121,7 @@ if (!inChild) {
     test('the space picker: a space with sub-spaces has its switch in its own menu, Root the same as any, and a press switches it', async () => {
       globalThis.fetch = (async () => Response.json({ ok: false })) as never
       const off = lineOf({ id: 7, ids: ['auth'], names: ['Auth'], off: true })
-      const { door, sent } = settingsDoor(viewOf({}, [lineOf({ id: 1, ids: [], names: ['Root'], atWork: 0, watches: [], log: [], live: [] }), off]))
+      const { door, sent } = settingsDoor(viewOf({}, [lineOf({ id: 1, ids: [], names: ['Root'], atWork: 0, watches: [], live: [], conversation: null }), off]))
       mount(
         <TooltipProvider>
           <SpacePicker tree={TREE} here={null} all project={{ id: 1, name: 'Thesis' }} onPick={() => {}} onPickAll={() => {}} onEdit={null} defaultOpen parents={door} />
@@ -147,81 +141,58 @@ if (!inChild) {
       expect(auth.getAttribute('aria-description')).toBe('Auth does not run its sub-spaces: its conversation is an ordinary one, and its sub-spaces work with you directly.')
       click(auth)
       await settle()
-      expect(sent).toEqual([{ switch: '', off: true }, { switch: 'auth', off: false }])
+      /* Off is the switch; on is the header's Start, the one path. */
+      expect(sent).toEqual([{ switch: '', off: true }, { start: 'auth' }])
     })
 
-    test('the line: a space running its sub-spaces, its counts, its Log with Take back per act but an answer, and Stop', async () => {
-      const pressed: string[] = []
-      const view = viewOf()
-      const door = {
-        stop: async (_p: number, parent: number) => (pressed.push(`stop ${parent}`), { ok: true as const, view: viewOf({}, [lineOf({ stoppedAt: Date.now() })]) }),
-        resume: async (_p: number, parent: number) => (pressed.push(`resume ${parent}`), { ok: true as const, view }),
-        takeBack: async (_p: number, parent: number, id: number) => (pressed.push(`take-back ${parent} ${id}`), { ok: true as const, view, said: 'The link was removed.' }),
-      }
-      let shown = view
-      const screen = mount(<ParentsLine project={1} view={shown} onView={(next) => void (shown = next)} door={door} />)
-      expect($('[data-parents-said]')?.textContent).toBe('Auth is running its sub-spaces · 2 at work · 1 watch')
-      click($('[data-parents-log-button]')!)
-      await settle()
-      expect(count('[data-parent-act]')).toBe(4)
-      expect(count('[data-take-back]')).toBe(3)
-      expect($('[data-parent-act="4"] [data-take-back]')).toBeNull()
-      expect($('[data-parent-act="4"]')?.textContent).toContain('an answer cannot be taken back')
-      expect($('[data-parent-log="auth"]')?.textContent).toContain('One c-auth')
-      click($('[data-take-back="2"]')!)
-      await settle()
-      expect(pressed).toEqual(['take-back 7 2'])
-      click($('[data-parents-line] > [data-parents-stop="auth"]')!)
-      await settle()
-      expect(pressed.at(-1)).toBe('stop 7')
-      screen.rerender(<ParentsLine project={1} view={shown} onView={(next) => void (shown = next)} door={door} />)
-      expect($('[data-parents-said]')?.textContent).toBe('Auth’s sub-spaces are stopped · 2 at work · 1 watch')
-      click($('[data-parents-line] > [data-parents-resume="auth"]')!)
-      await settle()
-      expect(pressed.at(-1)).toBe('resume 7')
-    })
+    for (const at of [
+      { ids: [] as string[], name: 'Root', id: 1 },
+      { ids: ['auth'], name: 'Auth', id: 7 },
+      { ids: ['auth', 'login', 'errors'], name: 'Errors', id: 11 },
+    ]) {
+      test(`${at.name}: Start sub-spaces while it does not run them, Stop while it does — one control`, async () => {
+        const pressed: string[] = []
+        const running = lineOf({ id: at.id, ids: at.ids, names: at.ids.length ? ['Auth', at.name].slice(-at.ids.length) : ['Root'], atWork: 1, watches: [] })
+        const idle = { ...running, off: true, atWork: 0 }
+        let shown = viewOf({}, [idle])
+        const door = {
+          start: async (_p: number, space: readonly string[]) => (pressed.push(`start ${space.join('/')}`), { ok: true as const, view: viewOf({}, [running]), said: 'Started.' }),
+          stop: async (_p: number, parent: number) => (pressed.push(`stop ${parent}`), { ok: true as const, view: viewOf({}, [{ ...running, stoppedAt: Date.now() }]) }),
+        }
+        const draw = () => <SubSpaces project={1} space={at.ids} view={shown} onView={(next) => void (shown = next)} door={door} />
+        const screen = mount(draw())
+        expect(count('[data-sub-spaces]')).toBe(1)
+        expect($('[data-sub-spaces]')?.textContent).toBe('Start sub-spaces')
+        expect($('[data-sub-spaces]')?.getAttribute('aria-label')).toBe(`Start sub-spaces of ${at.name}`)
+        click($('[data-sub-spaces="start"]')!)
+        await settle()
+        expect(pressed).toEqual([`start ${at.ids.join('/')}`])
+        screen.rerender(draw())
+        expect($('[data-sub-spaces]')?.textContent).toBe('Stop')
+        expect($('[data-sub-spaces-said]')?.textContent).toBe('Started.')
+        click($('[data-sub-spaces="stop"]')!)
+        await settle()
+        expect(pressed.at(-1)).toBe(`stop ${at.id}`)
+        screen.rerender(draw())
+        expect($('[data-sub-spaces]')?.textContent).toBe('Start sub-spaces')
+        /* No "is running its sub-spaces" line, and no log beside it. */
+        expect(document.body.textContent).not.toContain('running its sub-spaces')
+      })
+    }
 
-    test('the line: several busy spaces fold into a count, each with its own Log and Stop', async () => {
-      const pressed: string[] = []
-      const view = viewOf({}, [lineOf(), lineOf({ id: 9, ids: ['ci'], names: ['CI'], watches: [], log: [] })])
-      const door = {
-        stop: async (_p: number, parent: number) => (pressed.push(`stop ${parent}`), { ok: true as const, view }),
-        resume: async () => ({ ok: true as const, view }),
-        takeBack: async () => ({ ok: true as const, view }),
-      }
-      mount(<ParentsLine project={1} view={view} onView={() => {}} door={door} />)
-      expect($('[data-parents-said]')?.textContent).toBe('2 spaces are running their sub-spaces')
-      expect(count('[data-parents-line] > [data-parents-stop]')).toBe(0)
-      click($('[data-parents-log-button]')!)
-      await settle()
-      expect(count('[data-parent-log]')).toBe(2)
-      click($('[data-parent-log="ci"] [data-parents-stop="ci"]')!)
-      await settle()
-      expect(pressed).toEqual(['stop 9'])
-    })
-
-    test('after Stop the line says, in words, what could not be stopped and that it is held', async () => {
-      const words = 'Stopped. One run could not be stopped by its module; Kehikot holds it apart: nothing reaches it or comes from it, and its acting calls are refused. Start 4: One can’t stop a run yet.'
-      const door = {
-        stop: async () => ({ ok: true as const, view: viewOf({}, [lineOf({ stoppedAt: Date.now() })]), said: words }),
-        resume: async () => ({ ok: true as const, view: viewOf() }),
-        takeBack: async () => ({ ok: false as const, why: '' }),
-      }
-      let shown = viewOf()
-      const screen = mount(<ParentsLine project={1} view={shown} onView={(next) => void (shown = next)} door={door} />)
-      click($('[data-parents-line] > [data-parents-stop="auth"]')!)
-      await settle()
-      screen.rerender(<ParentsLine project={1} view={shown} onView={(next) => void (shown = next)} door={door} />)
-      expect($('[data-parents-stop-said]')?.textContent).toBe(words)
-      expect($('[data-parents-stop-said]')?.getAttribute('title')).toBe(words)
-    })
-
-    test('the line: nothing is drawn with no space at work', () => {
-      const door = { stop: async () => ({ ok: false as const, why: '' }), resume: async () => ({ ok: false as const, why: '' }), takeBack: async () => ({ ok: false as const, why: '' }) }
-      mount(<ParentsLine project={1} view={viewOf({}, [lineOf({ atWork: 0, watches: [] })])} onView={() => {}} door={door} />)
-      mount(<ParentsLine project={1} view={viewOf({}, [lineOf({ id: null })])} onView={() => {}} door={door} />)
-      mount(<ParentsLine project={1} view={null} onView={() => {}} door={door} />)
-      expect(count('[data-parents-line]')).toBe(0)
+    test('Start says why it cannot: no conversation there, or Never; nothing for a space with no sub-spaces', async () => {
+      const door = { start: async () => ({ ok: false as const, why: '' }), stop: async () => ({ ok: false as const, why: '' }) }
+      mount(<SubSpaces project={1} space={['auth']} view={viewOf({}, [lineOf({ live: [], conversation: null, atWork: 0, watches: [] })])} onView={() => {}} door={door} />)
+      const start = $('[data-sub-spaces="start"]') as HTMLButtonElement
+      expect(start.disabled).toBe(true)
+      expect(start.getAttribute('aria-description')).toBe('No conversation in Auth can run its sub-spaces. Start one there first.')
+      mounted.forEach((done) => done())
+      mount(<SubSpaces project={1} space={['auth']} view={viewOf({ never: true }, [lineOf({ atWork: 0, watches: [], off: true })])} onView={() => {}} door={door} />)
+      expect(($('[data-sub-spaces="start"]') as HTMLButtonElement).disabled).toBe(true)
+      mounted.forEach((done) => done())
+      mount(<SubSpaces project={1} space={['ci']} view={viewOf()} onView={() => {}} door={door} />)
+      mount(<SubSpaces project={1} space={['auth']} view={null} onView={() => {}} door={door} />)
+      expect(count('[data-sub-spaces]')).toBe(0)
     })
   })
 }

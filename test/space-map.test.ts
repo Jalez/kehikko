@@ -1,3 +1,4 @@
+import { hostPath } from '../server/base/hostData.ts'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -128,7 +129,7 @@ describe('reads', () => {
     const agents = read.edges.find((one) => one.kind === 'blocks')!
     expect(agents).toMatchObject({ source: 'link', by: { module: 'kehikot.claude', name: 'Claude' }, session: 'c1', why: 'the store first', stacked: true })
     expect(read.edges.find((one) => one.kind === 'shares')).toMatchObject({ by: null, session: null, stacked: false })
-    writeFileSync(join(dir, '.kehikot', 'host', SPACE_LINKS_FILE), '{ not json')
+    writeFileSync(hostPath(dir, SPACE_LINKS_FILE)!, '{ not json')
     const off = spacesLinksResult.parse(map.links(dir))
     expect(off.off).toContain('does not read')
     expect(off.edges.filter((one) => one.source === 'link')).toEqual([])
@@ -275,7 +276,7 @@ describe('spaces.link, an agent’s through a module’s server', () => {
     const ask = { from: ['auth', 'store'], to: ['auth', 'login'], kind: 'blocks' as const, token: TOKEN }
     expect((await map.fromServer({ ...ask, act: 'add' }, { named: false, project: null })).outcome).toBe('changed')
     expect((await map.fromServer({ ...ask, act: 'stack' }, { named: false, project: null })).outcome).toBe('changed')
-    expect(JSON.parse(readFileSync(join(dir, '.kehikot', 'host', SPACE_LINKS_FILE), 'utf8')).stacked).toEqual(['blocks:auth/store>auth/login'])
+    expect(JSON.parse(readFileSync(hostPath(dir, SPACE_LINKS_FILE)!, 'utf8')).stacked).toEqual(['blocks:auth/store>auth/login'])
     expect((await map.fromServer({ ...ask, act: 'remove' }, { named: false, project: null })).outcome).toBe('changed')
     expect(paces.get('session:c1')?.length).toBe(3)
     paces.set('session:c1', Array.from({ length: LINKS_PER_SESSION_HOUR }, () => Date.now()))
