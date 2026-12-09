@@ -1,6 +1,7 @@
 import { githubGateway, PRIORITY, type GitHubGateway, type Priority } from './github.ts'
 import { isVersionTag } from './versions.ts'
 import { because, noteHit } from '../base/traffic.ts'
+import { oncePerKey } from '../base/atOnce.ts'
 
 /**
  * Release notes, read from GitHub for the repositories this host knows.
@@ -31,6 +32,15 @@ import { because, noteHit } from '../base/traffic.ts'
  *
  * The notes are returned as GitHub has them — markdown, untrusted. The page
  * renders them as text through `src/shared/markdown.ts` and never as markup.
+ *
+ * ## The lines under an update's row
+ *
+ * `summary=1` asks for those alone, which an installed copy usually has
+ * already (`local`, `copyNotes.ts`): read from it, nothing is asked of GitHub,
+ * and nine modules' lines arrive as fast as nine files are read. A release no
+ * copy has is read from the repository's list — one call for every release an
+ * update moves through — and only one not in it is asked for by its tag. One
+ * release, or one list, asked again while it is being read is read once.
  */
 
 /** The desktop app: where Kehikot's own releases are published. */
@@ -74,6 +84,8 @@ export interface Deps {
   allowed(repo: string): boolean | Promise<boolean>
   /** A display transform for a module's notes as they are served (never stored, never the app's own): protocol numbers said as app versions. */
   shown?(body: string): string
+  /** A release's notes as an installed copy of `repo` has them (`copyNotes.ts`), or null; for the lines under an update's row. */
+  local?(repo: string, tag: string): Promise<string | null>
   /** Where every GitHub request goes (`github.ts`). Made from `fetch` and `gh` when not given. */
   gateway?: GitHubGateway
   /** For a test or a caller with no gateway: `gh api <path>`'s JSON, or null when gh is not there, not logged in, or says no. */
@@ -121,9 +133,11 @@ export function releaseNotesDesk(deps: Deps) {
     })
   const notes = new Map<string, Kept<Release>>()
   const lists = new Map<string, Kept<ReleaseSummary[]>>()
+  /* What is being read now, by key: a second ask waits for the same answer. */
+  const reading = oncePerKey<Got<Release>>()
+  const listing = oncePerKey<Got<ReleaseSummary[]>>()
 
   const key = (repo: string, tag = '') => `${repo.toLowerCase()}@${tag}`
-  const isApp = (repo: string) => repo.toLowerCase() === APP_REPO.toLowerCase()
   const priorityOf = (repo: string): Priority => (isApp(repo) ? PRIORITY.app : PRIORITY.notes)
 
   async function known(repo: string): Promise<boolean> {
@@ -152,24 +166,6 @@ export function releaseNotesDesk(deps: Deps) {
     return { ok: false, why: got.why, status: got.status, url: page, until: at + hold, waiting: got.waiting }
   }
 
-  function readRelease(repo: string, raw: unknown): Release | null {
-    if (!raw || typeof raw !== 'object') return null
-    const one = raw as Record<string, unknown>
-    if (one.draft === true || typeof one.tag_name !== 'string') return null
-    const tag = one.tag_name
-    const url = typeof one.html_url === 'string' && one.html_url.startsWith('https://github.com/') ? one.html_url : releasePage(repo, tag)
-    const body = typeof one.body === 'string' ? one.body : ''
-    return {
-      repo,
-      tag,
-      name: typeof one.name === 'string' && one.name.trim() ? one.name.slice(0, 200) : null,
-      body: body.length > BODY_MAX ? `${body.slice(0, BODY_MAX)}\n\n…` : body,
-      url,
-      publishedAt: typeof one.published_at === 'string' ? one.published_at : null,
-      prerelease: one.prerelease === true,
-    }
-  }
-
   function fresh<T>(cache: Map<string, Kept<T>>, at: string): Got<T> | null {
     const kept = cache.get(at)
     if (kept && now() < kept.until) return kept.got
@@ -186,6 +182,10 @@ export function releaseNotesDesk(deps: Deps) {
       because(`GitHub releases: ${repo}`, () => noteHit(`https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`))
       return kept
     }
+    return reading(key(repo, tag), () => fromGitHub(repo, tag, page))
+  }
+
+  async function fromGitHub(repo: string, tag: string, page: string): Promise<Got<Release>> {
     const asked = await ask(`/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`, page, priorityOf(repo), isRecord)
     const missing = `No release notes were published for ${tag}.`
     let got: Got<Release>
@@ -217,6 +217,10 @@ export function releaseNotesDesk(deps: Deps) {
       because(`GitHub releases: ${repo}`, () => noteHit(`https://api.github.com/repos/${repo}/releases`))
       return kept
     }
+    return listing(key(repo), () => listFromGitHub(repo, priority, page))
+  }
+
+  async function listFromGitHub(repo: string, priority: Priority, page: string): Promise<Got<ReleaseSummary[]>> {
     const path = `/repos/${repo}/releases?per_page=${LIST_SIZE}`
     const asked = await ask(path, page, priority, Array.isArray)
     const summaries = (list: unknown[], until: number | null) => {
@@ -255,14 +259,14 @@ export function releaseNotesDesk(deps: Deps) {
   const reply = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
-  /** `GET /host/release-notes?repo=&tag=` and `GET /host/releases?repo=`; null for any other request. */
+  /** `GET /host/release-notes?repo=&tag=[&summary=1]` and `GET /host/releases?repo=`; null for any other request. */
   async function route(request: Request, url: URL): Promise<Response | null> {
     if (request.method !== 'GET') return null
     if (url.pathname === '/host/release-notes') {
       const repo = url.searchParams.get('repo') ?? ''
       const tag = url.searchParams.get('tag') ?? ''
       if (!isRepo(repo)) return reply({ error: 'Name a repository as owner/name.' }, 400)
-      const got = await release(repo, tag)
+      const got = await (url.searchParams.get('summary') === '1' ? forSummary({ release, releases, known, isApp }, deps.local, repo, tag) : release(repo, tag))
       return got.ok ? reply(deps.shown && !isApp(repo) ? { ...got.value, body: deps.shown(got.value.body) } : got.value) : reply({ error: got.why, url: got.url, ...(got.waiting ? { waiting: true } : {}) }, got.status)
     }
     if (url.pathname === '/host/releases') {
@@ -280,3 +284,44 @@ export function releaseNotesDesk(deps: Deps) {
 }
 
 export type ReleaseNotesDesk = ReturnType<typeof releaseNotesDesk>
+
+/** Whether `repo` is the desktop app's own. */
+const isApp = (repo: string) => repo.toLowerCase() === APP_REPO.toLowerCase()
+
+/** One release as GitHub answers it, read into what is passed on; null for a draft or anything else. */
+function readRelease(repo: string, raw: unknown): Release | null {
+  if (!raw || typeof raw !== 'object') return null
+  const one = raw as Record<string, unknown>
+  if (one.draft === true || typeof one.tag_name !== 'string') return null
+  const tag = one.tag_name
+  const url = typeof one.html_url === 'string' && one.html_url.startsWith('https://github.com/') ? one.html_url : releasePage(repo, tag)
+  const body = typeof one.body === 'string' ? one.body : ''
+  return {
+    repo,
+    tag,
+    name: typeof one.name === 'string' && one.name.trim() ? one.name.slice(0, 200) : null,
+    body: body.length > BODY_MAX ? `${body.slice(0, BODY_MAX)}\n\n…` : body,
+    url,
+    publishedAt: typeof one.published_at === 'string' ? one.published_at : null,
+    prerelease: one.prerelease === true,
+  }
+}
+
+/**
+ * One release's notes when only its lines are wanted (`summary=1`): a copy's own notes file is as
+ * good as GitHub's page for them. With none, the repository's list, once, holds every recent
+ * release's notes — one call for all the releases an update moves through, where asking each was
+ * one call apiece — and `release` then answers from it.
+ */
+async function forSummary(
+  desk: Pick<ReleaseNotesDesk, 'release' | 'releases'> & { known(repo: string): Promise<boolean>; isApp(repo: string): boolean },
+  local: Deps['local'],
+  repo: string,
+  tag: string,
+): Promise<Got<Release>> {
+  if (desk.isApp(repo) || !isVersionTag(tag) || !(await desk.known(repo))) return desk.release(repo, tag)
+  const body = local ? await local(repo, tag).catch(() => null) : null
+  if (body !== null) return { ok: true, value: { repo, tag, name: null, body, url: releasePage(repo, tag), publishedAt: null, prerelease: false } }
+  await desk.releases(repo)
+  return desk.release(repo, tag)
+}
