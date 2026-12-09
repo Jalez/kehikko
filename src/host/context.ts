@@ -19,6 +19,7 @@ import {
   type SharedLocation,
   type TrackerSignal,
   type Space,
+  type ContextAgent,
 } from 'kehikot-module-protocol'
 
 import { sameChoice } from '../shared/filters.ts'
@@ -317,6 +318,13 @@ export interface WireExtras {
    * reason. It survives the fallback below: it is about the kehikko, not the epic.
    */
   address?: SharedAddress | null
+  /**
+   * The kehikko's agent (protocol 2.148.0, `agentOnWire` in `shared/kehikkoSettings.ts`), or null for
+   * none. Left out when not given. Part of the kehikko, not of the subject: the same at Root and at every
+   * depth, and it survives a bad epic slug like the kehikko does. Its schema catches what does not
+   * parse, so it can never cost the context anything else.
+   */
+  agent?: ContextAgent | null
 }
 
 /**
@@ -350,6 +358,7 @@ export function toWireContext(subject: Subject, theme: 'light' | 'dark', extras:
     location = null,
     address = null,
   } = extras
+  const agent = extras.agent === undefined ? {} : { agent: extras.agent }
   /**
    * The passage, checked on its own before anything else is composed.
    *
@@ -422,6 +431,7 @@ export function toWireContext(subject: Subject, theme: 'light' | 'dark', extras:
     content,
     parts: whole ? [] : divided,
     space: spaceOnWire(subject),
+    ...agent,
   })
   if (parsed.success) return withBaseBranch(parsed.data, told.project)
 
@@ -487,6 +497,8 @@ export function toWireContext(subject: Subject, theme: 'light' | 'dark', extras:
     dispositions,
     tracker,
     content,
+    /* The agent survives with the kehikko it is the agent of. */
+    ...agent,
   })
   /* The parts go with the epic they are parts of, for the selection's reason:
      this context names no epic, so there is nothing for them to divide. The

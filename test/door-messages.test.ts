@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -225,5 +225,38 @@ describe('the delivery knock', () => {
     knocker.knock(project.id)
     await settle()
     expect(knocked.slice(30).sort()).toEqual([A, B])
+  })
+})
+
+describe('the place a token names (#548)', () => {
+  test('reads of one burst ask the module once, not once each', async () => {
+    await issue(LAUNCHED)
+    /* Past what one answer is reused for. */
+    setSystemTime(new Date(Date.now() + 5_000))
+    try {
+      let asked = 0
+      const counting = net
+      const before = places
+      places = placeDesk({
+        db,
+        inbox: new Inbox(db),
+        hostUrl: () => `${HOST}/mcp`,
+        doors: async () => [],
+        known: () => new Map(),
+        open: () => null,
+        changed: () => {},
+        originOf: async () => 'http://127.0.0.1:4701',
+        fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+          if (String(input instanceof Request ? input.url : input).includes('/api/kehikot/place')) asked += 1
+          return counting(input, init)
+        }) as unknown as typeof fetch,
+      })
+      const found = await Promise.all(Array.from({ length: 8 }, () => places.resolve(LAUNCHED, null)))
+      expect(found.every((one) => one.here?.conversation === 'conv-launched')).toBe(true)
+      expect(asked).toBe(1)
+      places = before
+    } finally {
+      setSystemTime()
+    }
   })
 })
