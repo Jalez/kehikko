@@ -79,6 +79,32 @@ export interface SlowOfferDeps {
   log?: (line: string) => void
 }
 
+/** A project's line as the Inbox shows it, or null once it is closed. */
+function itemOf({ id, name, at }: { id: string; name: string; at: Phase }): ActivityItem | null {
+  const base = { id, priority: 'low' as const }
+  const to = { module: SLOW_INBOX_MODULE, session: id }
+  const C = SLOW_SAYS.choices
+  switch (at.phase) {
+    case 'offered':
+      return { ...base, state: 'attention', label: SLOW_SAYS.offer(at.minutes, name), detail: `${SLOW_SAYS.why[at.why]} ${SLOW_SAYS.detail}`, question: { text: SLOW_SAYS.question, choices: [C.record, C.later], to } } as ActivityItem
+    case 'recording':
+      return { ...base, state: 'working', label: at.auto ? SLOW_SAYS.recordingAuto(at.minutes, name) : SLOW_SAYS.recording, detail: SLOW_SAYS.detail } as ActivityItem
+    case 'saved':
+      return { ...base, state: 'attention', label: SLOW_SAYS.saved(at.dir), detail: SLOW_SAYS.savedDetail, question: { text: SLOW_SAYS.saved(at.dir), choices: [C.copy, C.show, C.done], to } } as ActivityItem
+    case 'failed':
+      return { ...base, state: 'attention', label: SLOW_SAYS.failed(at.why) } as ActivityItem
+    default:
+      return null
+  }
+}
+
+/** Copy summary and Show folder, on a saved line. */
+function onSaved(deps: Pick<SlowOfferDeps, 'copy' | 'reveal'>, at: Extract<Phase, { phase: 'saved' }>, text: string): { ok: true; said: string } | { ok: false; why: string } {
+  if (text === SLOW_SAYS.choices.copy) return deps.copy(at.summary) ? { ok: true, said: SLOW_SAYS.copied } : { ok: false, why: SLOW_SAYS.notCopied }
+  if (text === SLOW_SAYS.choices.show) return deps.reveal(at.dir) ? { ok: true, said: SLOW_SAYS.shown } : { ok: false, why: SLOW_SAYS.notShown(at.dir) }
+  return { ok: false, why: 'That press is not one this line has now.' }
+}
+
 export function slowOfferDesk(deps: SlowOfferDeps) {
   const watch = deps.watch ?? new SlowWatch()
   const now = deps.now ?? (() => new Date())
@@ -89,20 +115,7 @@ export function slowOfferDesk(deps: SlowOfferDeps) {
   function say(project: number): void {
     const line = lines.get(project)
     if (!line) return
-    const { id, name, at } = line
-    const base = { id, priority: 'low' as const }
-    const to = { module: SLOW_INBOX_MODULE, session: id }
-    const C = SLOW_SAYS.choices
-    const item: ActivityItem | null =
-      at.phase === 'offered'
-        ? ({ ...base, state: 'attention', label: SLOW_SAYS.offer(at.minutes, name), detail: `${SLOW_SAYS.why[at.why]} ${SLOW_SAYS.detail}`, question: { text: SLOW_SAYS.question, choices: [C.record, C.later], to } } as ActivityItem)
-        : at.phase === 'recording'
-          ? ({ ...base, state: 'working', label: at.auto ? SLOW_SAYS.recordingAuto(at.minutes, name) : SLOW_SAYS.recording, detail: SLOW_SAYS.detail } as ActivityItem)
-          : at.phase === 'saved'
-            ? ({ ...base, state: 'attention', label: SLOW_SAYS.saved(at.dir), detail: SLOW_SAYS.savedDetail, question: { text: SLOW_SAYS.saved(at.dir), choices: [C.copy, C.show, C.done], to } } as ActivityItem)
-            : at.phase === 'failed'
-              ? ({ ...base, state: 'attention', label: SLOW_SAYS.failed(at.why) } as ActivityItem)
-              : null
+    const item = itemOf(line)
     const out = deps.inbox.report(project, SLOW_INBOX_MODULE, deps.by, item ? [item] : [], { origin: 'host' })
     deps.changed(project, out.rev)
   }
@@ -168,8 +181,7 @@ export function slowOfferDesk(deps: SlowOfferDeps) {
       }
       return { ok: true, said: '' }
     }
-    if (line.at.phase === 'saved' && text === C.copy) return deps.copy(line.at.summary) ? { ok: true, said: SLOW_SAYS.copied } : { ok: false, why: SLOW_SAYS.notCopied }
-    if (line.at.phase === 'saved' && text === C.show) return deps.reveal(line.at.dir) ? { ok: true, said: SLOW_SAYS.shown } : { ok: false, why: SLOW_SAYS.notShown(line.at.dir) }
+    if (line.at.phase === 'saved') return onSaved(deps, line.at, text)
     return { ok: false, why: 'That press is not one this line has now.' }
   }
 
