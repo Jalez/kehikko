@@ -140,7 +140,8 @@ describe('a table: each turn, from the facts the host reads', () => {
       'starting agent',
       'failed you',
       'finished you',
-      'gated blocked',
+      /* An open decision gate is the person's turn (protocol 2.140.0's turnOf), no longer blocked. */
+      'gated you',
       'after blocked',
       'marked done',
       'merged done',
