@@ -43,7 +43,7 @@ const MACHINE_LEVEL: Record<string, string> = {
   'git/githubAccount.ts: await mkdir(dirname(file), { recursive: true })': "what Kehikot spent of its share of the person's GitHub limit, in the machine directory (githubAccountFile)",
   'modules/myModules.ts: mkdirSync(dirname(file), { recursive: true })': 'the My modules list, in the machine directory',
   'projects/layouts.ts: mkdirSync(dir, { recursive: true })': "the person's own layouts, in the machine directory (layoutsDir)",
-  'server.ts: mkdirSync(registry, { recursive: true })': 'the module registry',
+  'modules/versionHosting.ts: mkdirSync(registry, { recursive: true })': 'the module registry',
   'agents/skills.ts: mkdirSync(root, { recursive: true })': "Claude Code's skills directory (~/.claude/skills)",
   'agents/skills.ts: mkdirSync(tmp)': "a temporary folder inside Claude Code's skills directory",
 }
