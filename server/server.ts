@@ -2392,6 +2392,15 @@ if (RESTART_FILE) {
   process.on('SIGHUP', () => leave('SIGHUP'))
 }
 
+/*
+ * Writes held back (`server/base/quietWrites.ts`: when a token was last used, a tracker reading, the GitHub
+ * answers) are made on `exit`. A stopping signal nothing above handles would end the process without one,
+ * so it exits instead: the same end, with what was held written.
+ */
+for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]] as const) {
+  if (process.listenerCount(signal) === 0) process.on(signal, () => process.exit(code))
+}
+
 /**
  * A registration rewritten on disk — a module that moved itself off a taken
  * port — is followed at once: the pages are pointed at the new address without

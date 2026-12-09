@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fetchTrackerImage, shownAddress, type CliBytes, type ImageFetch } from './images.ts'
 import { spawnBytes } from '../git/feedback.ts'
@@ -24,6 +24,7 @@ import { epicsIn, listEpics, readParts } from '../projects/holdings.ts'
 import { epicOwnRefs, projectRefs, refsOf } from './spaceRefs.ts'
 import type { EpicPlace } from '../../src/shared/trackerNews.ts'
 import { makeUnderRoot } from '../base/projectRoot.ts'
+import { LastWritten, Later, writeIfChanged } from '../base/quietWrites.ts'
 import { closerLink, withContributors, type Adapter, type Me } from './common.ts'
 import { githubAdapter } from './github.ts'
 import { branchesOn, columnsOn, gitlabAdapter } from './gitlab.ts'
@@ -178,6 +179,11 @@ const ME_KNOWN_MS = 12 * 60 * 60_000
 /** How long a failure to say who they are is believed before asking again. */
 const ME_UNKNOWN_MS = 30 * 60_000
 export { WHOLE_EVERY_MS }
+/**
+ * The most often a project's reading is written (it weighs up to a megabyte): a change is written at once
+ * when none was this long ago, else at the end of it, and on the way out (`quietWrites.ts`).
+ */
+export const READING_SAVE_MS = 3 * 60_000
 
 const empty = (): Stored => ({ version: VERSION, at: null, fullAt: null, sources: [], rows: [], asked: [], detailed: [], agentAsked: [], agentDetailed: [], notFound: [], boards: [], branches: [] })
 
@@ -230,8 +236,31 @@ function saveReading(projectPath: string, stored: Stored): void {
   } catch {
     /* An ignore line is a courtesy; a read-only folder is not a reason to lose the reading. */
   }
-  writeFileSync(`${file}.tmp`, `${JSON.stringify(stored)}\n`)
-  renameSync(`${file}.tmp`, file)
+  writeIfChanged(file, `${JSON.stringify(stored)}\n`)
+}
+
+/**
+ * A reading without the times a read moves however little it found — when it landed, when each source was
+ * read and listed, when each row was read — : what tells a refresh that changed something from one that
+ * only read the same again. Those times are kept in memory and written with the next real change, or on
+ * the way out; a reading a little older than memory only asks a little more of the next read.
+ */
+const timeless = (stored: Stored): string =>
+  sortedJson({
+    ...stored,
+    at: null,
+    fullAt: null,
+    sources: stored.sources.map(({ at: _at, listedAt: _listed, wholeAt: _whole, ...source }) => source),
+    rows: stored.rows.map(({ readAt: _read, ...row }) => row),
+  })
+
+/** JSON with every object's keys in order: a reading read back from the file and one built by a read say the same in the same words. */
+function sortedJson(value: unknown): string {
+  return JSON.stringify(value, (_key, one: unknown) =>
+    one && typeof one === 'object' && !Array.isArray(one)
+      ? Object.fromEntries(Object.entries(one as Record<string, unknown>).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : one,
+  )
 }
 
 export { rowIdentity }
@@ -548,6 +577,9 @@ export class Trackers {
   #looksAt: number[] = []
   /** Who the person is per tracker host (`tracker|host`), and until when that is believed. */
   #me = new Map<string, { me: Me; until: number }>()
+  /** Each project's reading as last kept, without its times (`timeless`), and its write held back (`#save`). */
+  #kept = new LastWritten()
+  #saves = new Map<string, Later>()
 
   constructor(options: TrackersOptions) {
     this.#run = options.run
@@ -648,6 +680,8 @@ export class Trackers {
         lookTried: new Set(),
         peopleNotes: new Map(),
       }
+      /* What the file holds is what is kept: a refresh that reads the same again writes nothing. */
+      if (held.stored.at !== null) this.#kept.changed(root, timeless(held.stored))
       this.#held.set(root, held)
     }
     return held
@@ -1493,13 +1527,35 @@ export class Trackers {
     const held = this.#of(root)
     if (held.stored.at === null) return
     held.stored.at = this.#now().toISOString()
-    saveReading(root, held.stored)
+    this.#save(root, held)
     this.#told(root, { at: held.stored.at, refreshing: held.running !== null })
   }
 
-  /** A read that lands after its project was forgotten writes nothing. */
+  /**
+   * Keep a project's reading. A read that lands after its project was forgotten writes nothing. One whose
+   * rows, sources and the rest are what is kept already moved only its times: those wait in memory for the
+   * next real write, or the way out. A real change is written at most once per `READING_SAVE_MS`.
+   */
   #save(root: string, held: Held): void {
-    if (this.#held.get(root) === held) saveReading(root, held.stored)
+    if (this.#held.get(root) !== held) return
+    let save = this.#saves.get(root)
+    if (!save) {
+      save = new Later(
+        () => {
+          const now = this.#held.get(root)
+          if (now) saveReading(root, now.stored)
+        },
+        { everyMs: READING_SAVE_MS, log: this.#log },
+      )
+      this.#saves.set(root, save)
+    }
+    if (this.#kept.changed(root, timeless(held.stored))) save.due()
+    else save.pend()
+  }
+
+  /** Write every reading held back now: what a restart would otherwise find older. */
+  flush(): void {
+    for (const save of this.#saves.values()) save.flush()
   }
 
   /**
@@ -1511,6 +1567,10 @@ export class Trackers {
     const held = this.#held.get(root)
     if (!held) return
     if (held.soon) clearTimeout(held.soon)
+    /* What was read before it was taken off is kept, as it would have been at once. */
+    this.#saves.get(root)?.flush()
+    this.#saves.delete(root)
+    this.#kept.forget(root)
     this.#held.delete(root)
   }
 

@@ -1,4 +1,6 @@
 import type { Database } from 'bun:sqlite'
+
+import { Stamps } from '../base/quietWrites.ts'
 import {
   LIMITS,
   activityItemsSchema,
@@ -254,6 +256,24 @@ export class Inbox {
 
   #freshness: Freshness = { quiet: () => false, trackersRead: () => null }
 
+  /**
+   * When each module's list was last heard, by project and module, when that is all that moved (`#heard`).
+   * A module re-posts the same list every minute or so; writing `inbox_heard.at` each time was a write per
+   * post for nothing anybody keeps. Read from here (`#fresh`), written only on the way out (`quietWrites.ts`).
+   */
+  #heardAt = new Stamps<string>(
+    (held) => {
+      const update = this.db.query('update inbox_heard set at = ? where project = ? and module = ? and at < ?')
+      this.db.transaction(() => {
+        for (const [key, at] of held) {
+          const [project, module] = key.split('\u0000')
+          update.run(at, Number(project), module!, at)
+        }
+      })()
+    },
+    { everyMs: Number.POSITIVE_INFINITY },
+  )
+
   /** Where what is said beside the record comes from. Until told, no module is quiet. */
   freshBy(freshness: Freshness): void {
     this.#freshness = freshness
@@ -268,7 +288,10 @@ export class Inbox {
   #fresh(project: number, list: Entry[]): Entry[] {
     if (!list.length) return list
     const heard = new Map(
-      this.db.query<{ module: string; at: number }, [number]>('select module, at from inbox_heard where project = ?').all(project).map((row) => [row.module, row.at]),
+      this.db
+        .query<{ module: string; at: number }, [number]>('select module, at from inbox_heard where project = ?')
+        .all(project)
+        .map((row) => [row.module, this.#heardAt.at(`${project}\u0000${row.module}`, row.at)]),
     )
     return list.map((one) => {
       if (isOffer(one)) return one
@@ -736,6 +759,13 @@ export class Inbox {
   #heard(project: number, module: string, now: number, changed: boolean, open: boolean): boolean {
     const was = this.db.query<{ told: number }, [number, string]>('select told from inbox_heard where project = ? and module = ?').get(project, module)
     const tell = changed || (open && now - (was?.told ?? 0) >= HEARD_SAID_MS)
+    const key = `${project}\u0000${module}`
+    /* Only the time moved: held in memory (`#heardAt`). A first hearing, and a revision, are written. */
+    if (was && !tell) {
+      this.#heardAt.touch(key, now)
+      return tell
+    }
+    this.#heardAt.forget(key)
     this.db
       .query(
         `insert into inbox_heard (project, module, at, told) values (?, ?, ?, ?)

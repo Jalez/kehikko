@@ -1,5 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+
+import { LastWritten, Later, writeIfChanged } from '../base/quietWrites.ts'
 
 /**
  * The one door this host reads GitHub's API through.
@@ -46,6 +48,8 @@ export const LIMITED_MAX_MS = 60 * 60_000
 /** The most answers kept, and the most one may weigh (the app's list is ~430 KB). */
 export const KEEP_MAX = 32
 export const KEEP_BYTES = 1_000_000
+/** The most often the kept answers are written: a change is written at once when none was this long ago, else at the end of it. */
+export const PERSIST_MS = 60_000
 
 /** Lower is more important. */
 export const PRIORITY = { app: 0, notes: 1, worksWith: 2, other: 3 } as const
@@ -124,17 +128,24 @@ export function githubGateway(deps: GatewayDeps = {}) {
     }
   }
 
-  function persist(): void {
-    if (!deps.file) return
-    try {
-      mkdirSync(dirname(deps.file), { recursive: true })
-      const tmp = `${deps.file}.writing-${process.pid}`
-      writeFileSync(tmp, JSON.stringify({ spent, answers: Object.fromEntries(kept) }))
-      renameSync(tmp, deps.file)
-    } catch (error) {
-      deps.log?.(`github: could not keep its answers: ${(error as Error).message}`)
-    }
-  }
+  /*
+   * The answers are kept on disk when they change, at most once per `PERSIST_MS` (`quietWrites.ts`): `gh`
+   * answers the same thing again and again, and only its time moved. That rides along with the next real
+   * write, or goes on the way out.
+   */
+  const written = new LastWritten()
+  const later = new Later(
+    () => {
+      if (!deps.file) return
+      try {
+        mkdirSync(dirname(deps.file), { recursive: true })
+        writeIfChanged(deps.file, JSON.stringify({ spent, answers: Object.fromEntries(kept) }), { tmp: `${deps.file}.writing-${process.pid}`, last: written })
+      } catch (error) {
+        deps.log?.(`github: could not keep its answers: ${(error as Error).message}`)
+      }
+    },
+    { everyMs: PERSIST_MS, now },
+  )
 
   function remember(path: string, value: unknown, etag: string | null): void {
     let size = 0
@@ -144,10 +155,14 @@ export function githubGateway(deps: GatewayDeps = {}) {
       return
     }
     if (size > KEEP_BYTES) return
+    const before = kept.get(path)
+    const same = before !== undefined && before.etag === etag && JSON.stringify(before.value) === JSON.stringify(value)
     kept.delete(path)
     kept.set(path, { etag, value, at: now() })
     while (kept.size > KEEP_MAX) kept.delete(kept.keys().next().value as string)
-    persist()
+    if (!deps.file) return
+    if (same) later.pend()
+    else later.due()
   }
 
   const prune = () => {
