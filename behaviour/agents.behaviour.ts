@@ -37,11 +37,11 @@ feature(
 
     scenario('Adopting is a skill any agent conversation can use', [
       when<Kehikot>('an agent module installs Kehikot’s adopt skill', async (w) => {
-        w.kept.set('skill', await w.agent.skill('kehikko-adopt'))
+        w.kept.set('skill', await w.agent.skill('kehikko-spaces'))
       }),
       then<Kehikot>('the skill says how to read what no space holds and how to place each item', (w) => {
         const skill = w.kept.get('skill') as string
-        expect(skill).toContain('name: kehikko-adopt')
+        expect(skill).toContain('name: kehikko-spaces')
         expect(skill).toContain('read_unadopted')
         expect(skill).toContain('adopt_item')
       }),

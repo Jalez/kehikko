@@ -563,7 +563,7 @@ async function answerUnchecked(
     case 'inbox.adoption':
     case 'inbox.adopt':
     case 'inbox.adoptWith':
-      /* Adopting is the `/kehikko-adopt` skill's, typed in any agent conversation: these three are declined and say so. */
+      /* Adopting is the `/kehikko-spaces` skill's, typed in any agent conversation: these three are declined and say so. */
       return declined(method, ADOPT_BY_SKILL)
     case 'inbox.untrack':
     case 'inbox.undo': {

@@ -13,6 +13,7 @@ import { listProjects, projectById } from '../projects/projects.ts'
 import { projectsMine } from '../projects/projectsMine.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { tag, type TrafficDoor } from '../base/traffic.ts'
+import { because } from '../base/trafficContext.ts'
 
 /**
  * `POST /host/call` — one question from one framed module, relayed by the page.
@@ -130,73 +131,74 @@ export function callDesk(deps: CallRouteDeps): Desk {
         return json(await messageRoutes.pageAnswer(named, body.method, body.params, typeof body.project === 'number' ? body.project : null))
       }
 
-      return json(
-        await answerCall(named, body.method, body.params, {
-          knownModule: (id) => callers.has(id),
-          /* Protocol 2.51.0: for the container — the module on the kehikko the
-             module names, else the one its frame stands on (`kehikko`, from the
-             page). Module-wide only when nothing says which. Since 2.133.0 the
-             instance comes first. */
-          keep: (module, state, kehikko, instance) => {
-            /* Protocol 2.133.0: for the instance — this module in a space — when the
-               call or the page names one: what a kehikko swap keeps. */
-            const space = instanceSpaceForWrite(module, instance, body.instance)
-            if (space !== null && typeof body.project === 'number' && Number.isInteger(body.project)) {
-              return keepInstance(db, body.project, space, module, state)
-            }
-            const at = kehikko ?? (typeof body.kehikko === 'number' && Number.isInteger(body.kehikko) ? body.kehikko : null)
-            if (at === null) {
-              keepState(db, module, state)
-              return true
-            }
-            return keepFor(db, at, module, state)
-          },
-          root: rootOf(body.project),
-          /* A mark from a frame is a person's press inside a module, so it is
-             signed with the module's name — the one the registry last heard it
-             give, or its id. Every page in the project is woken only when the
-             file actually changed. */
-          mark: (module, root, marking) => {
-            const done = setDisposition(root, marking, known(db).get(module)?.name ?? module)
-            if (done.ok && done.changed && typeof body.project === 'number') {
-              wakes.dispositionsChanged(body.project)
-            }
-            return done
-          },
-          trackers,
-          /* A module's report of its own write. Signed with the module that
-             asked, and the watcher is told so the file event for the same
-             write says nothing more. */
-          report: (module, root, epic) => {
-            contentWatch.reported(root, module)
-            contents.announce(root, module, epic)
-          },
-          /* An edit of an epic's parts, for a module whose manifest asked for
-             it. Read off the last sweep's manifest, which no module can write.
-             `root` is only ever this project's (`rootOf`), so its id goes with it. */
-          divide: {
-            may: declared,
-            edit: (root, epic, edit) => partsSet({ id: body.project as number, path: root }, epic, edit),
-            create: (root, asked) => spacesCreate({ id: body.project as number, path: root }, asked),
-          },
-          /* Every other method, held to the same list the same way. */
-          grants: {
-            may: declared,
-            undeclared: (module, method, capability) => console.warn(`[host] ${undeclaredLine(module, method, capability)}`),
-          },
-          traffic: { door: trafficReading, via: 'page' },
-          /* The projects the module keeps its own folder in (protocol 2.76.0). */
-          mine: (module) => projectsMine(listProjects(db), module),
-          /* Who provides a service here (protocol 2.81.0). */
-          services: servicesHere,
-          /* Whose turn each step is (protocol 2.119.0). */
-          steps: deps.steps ?? null,
-          /* A step's record (protocol 2.124.0). */
-          records: deps.records ?? null,
-          /* The spaces' map, read (protocol 2.132.0). */
-          spaces: deps.spaces ?? null,
-        }),
-      )
+      const method = body.method
+      const answering: AnswerDeps = {
+        knownModule: (id) => callers.has(id),
+        /* Protocol 2.51.0: for the container — the module on the kehikko the
+           module names, else the one its frame stands on (`kehikko`, from the
+           page). Module-wide only when nothing says which. Since 2.133.0 the
+           instance comes first. */
+        keep: (module, state, kehikko, instance) => {
+          /* Protocol 2.133.0: for the instance — this module in a space — when the
+             call or the page names one: what a kehikko swap keeps. */
+          const space = instanceSpaceForWrite(module, instance, body.instance)
+          if (space !== null && typeof body.project === 'number' && Number.isInteger(body.project)) {
+            return keepInstance(db, body.project, space, module, state)
+          }
+          const at = kehikko ?? (typeof body.kehikko === 'number' && Number.isInteger(body.kehikko) ? body.kehikko : null)
+          if (at === null) {
+            keepState(db, module, state)
+            return true
+          }
+          return keepFor(db, at, module, state)
+        },
+        root: rootOf(body.project),
+        /* A mark from a frame is a person's press inside a module, so it is
+           signed with the module's name — the one the registry last heard it
+           give, or its id. Every page in the project is woken only when the
+           file actually changed. */
+        mark: (module, root, marking) => {
+          const done = setDisposition(root, marking, known(db).get(module)?.name ?? module)
+          if (done.ok && done.changed && typeof body.project === 'number') {
+            wakes.dispositionsChanged(body.project)
+          }
+          return done
+        },
+        trackers,
+        /* A module's report of its own write. Signed with the module that
+           asked, and the watcher is told so the file event for the same
+           write says nothing more. */
+        report: (module, root, epic) => {
+          contentWatch.reported(root, module)
+          contents.announce(root, module, epic)
+        },
+        /* An edit of an epic's parts, for a module whose manifest asked for
+           it. Read off the last sweep's manifest, which no module can write.
+           `root` is only ever this project's (`rootOf`), so its id goes with it. */
+        divide: {
+          may: declared,
+          edit: (root, epic, edit) => partsSet({ id: body.project as number, path: root }, epic, edit),
+          create: (root, asked) => spacesCreate({ id: body.project as number, path: root }, asked),
+        },
+        /* Every other method, held to the same list the same way. */
+        grants: {
+          may: declared,
+          undeclared: (module, method, capability) => console.warn(`[host] ${undeclaredLine(module, method, capability)}`),
+        },
+        traffic: { door: trafficReading, via: 'page' },
+        /* The projects the module keeps its own folder in (protocol 2.76.0). */
+        mine: (module) => projectsMine(listProjects(db), module),
+        /* Who provides a service here (protocol 2.81.0). */
+        services: servicesHere,
+        /* Whose turn each step is (protocol 2.119.0). */
+        steps: deps.steps ?? null,
+        /* A step's record (protocol 2.124.0). */
+        records: deps.records ?? null,
+        /* The spaces' map, read (protocol 2.132.0). */
+        spaces: deps.spaces ?? null,
+      }
+      /* Under the method it asks, not "a module asks": what a stall line and the CPU books name (#548). */
+      return json(await because(`a module asks ${method}`, () => answerCall(named, method, body.params, answering)))
     },
   })
 }

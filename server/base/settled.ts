@@ -37,8 +37,37 @@ export class AskedReads {
     return read()
   }
 
+  /* Prints of a project made one at a time (#548): a print asked while one is being made is made once after it, for
+     everyone who asked meanwhile — never answered by the one already under way, which may have read before the news. */
+  readonly #running = new Map<string, Promise<string>>()
+  readonly #queued = new Map<string, Promise<string>>()
+
   /** What every remembered read of a project answers now, printed: one after another, a read that throws printed as such. */
-  async print(root: string): Promise<string> {
+  print(root: string): Promise<string> {
+    const running = this.#running.get(root)
+    if (!running) return this.#start(root)
+    let queued = this.#queued.get(root)
+    if (!queued) {
+      queued = running
+        .catch(() => '')
+        .then(() => {
+          this.#queued.delete(root)
+          return this.#start(root)
+        })
+      this.#queued.set(root, queued)
+    }
+    return queued
+  }
+
+  #start(root: string): Promise<string> {
+    const made: Promise<string> = this.#print(root).finally(() => {
+      if (this.#running.get(root) === made) this.#running.delete(root)
+    })
+    this.#running.set(root, made)
+    return made
+  }
+
+  async #print(root: string): Promise<string> {
     const held = this.#asked.get(root)
     if (!held) return ''
     const now = this.#now()

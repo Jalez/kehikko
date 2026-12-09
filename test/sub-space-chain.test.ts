@@ -85,7 +85,7 @@ const blocks = (from: string[], to: string[]): SpaceEdge => ({ key: `${from.join
 describe('the rule is said once, and links to the skill', () => {
   test('my_place under the sub-spaces and the door’s instructions say the same words, the same at Root and every depth', async () => {
     expect(DELEGATE_SAYS.startsWith(SUB_SPACE_DRIVEN)).toBe(true)
-    for (const said of ['Root and at every depth', 'plans, splits, hands out, reviews and integrates', 'ordered chain', 'kehikko-structure-spaces']) expect(SUB_SPACE_DRIVEN).toContain(said)
+    for (const said of ['Root and at every depth', 'plans, splits, hands out, reviews and integrates', 'ordered chain', 'kehikko-spaces skill']) expect(SUB_SPACE_DRIVEN).toContain(said)
     const db = open(':memory:')
     const openness = new Openness()
     const bare: Door = { db, which: () => openness.open(), wake: () => {}, epicsChanged: () => {}, dispositionsChanged: () => {}, seen: async () => [] }

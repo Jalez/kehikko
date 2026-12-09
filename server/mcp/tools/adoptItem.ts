@@ -8,8 +8,8 @@ import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
 
 /**
- * Adopting the tracker items no space names, at the door: what the host's `/kehikko-adopt` skill
- * (`skills/kehikko-adopt/SKILL.md`) reads and does, in any agent conversation of any agent module.
+ * Adopting the tracker items no space names, at the door: what the host's `/kehikko-spaces` skill
+ * (`skills/kehikko-spaces/SKILL.md`) reads and does, in any agent conversation of any agent module.
  *
  *  - `read_unadopted`: the list, newest first, each with the space the host would suggest and why.
  *  - `adopt_item`: one item into a space at any depth (the ref filed through `editEpicRef`, the conversations
