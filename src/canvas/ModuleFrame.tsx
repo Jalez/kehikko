@@ -53,6 +53,42 @@ import { coveredBy, useRevealed, type Covers, type Reveals } from '@/host/reveal
  */
 export type DocumentEvent = 'mounted' | 'loaded' | 'unmounted' | 'replaced'
 
+/**
+ * A frame's address with a fresh frame code (protocol 2.151.0): asked for as the frame is made
+ * (`freshFrameCode`), since a code is good once, for a minute, and so is never taken from a reading
+ * of the modules. Null until it comes: the frame has no `src` until then, and is loaded once.
+ */
+function useCodedAddress(address: string, id: string): string | null {
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    void freshFrameCode(id).then((code) => {
+      if (live) setSrc(codedFrame(address, code))
+    })
+    return () => {
+      live = false
+    }
+  }, [address, id])
+  return src
+}
+
+/** The page log's line for this frame's address and why (`addressCheck.ts`): origin and path, never the query. */
+function useFramedLine(src: string | null, framed: FramedModule): void {
+  const framedHow = useRef(framed)
+  framedHow.current = framed
+  useEffect(() => {
+    if (src) decide('frames', `${framedHow.current.id}: framed at ${addressOnly(src)} — ${whyFramed(framedHow.current)}`)
+  }, [src])
+}
+
+/** The frame's page loaded again from its address, with a fresh code, while `still()` holds. */
+function reloadCoded(frame: HTMLIFrameElement, id: string, still: () => boolean): void {
+  void freshFrameCode(id).then((code) => {
+    const src = frame.getAttribute('src')
+    if (src && still()) frame.setAttribute('src', codedFrame(src, code))
+  })
+}
+
 export function ModuleFrame({
   module: framed,
   context,
@@ -319,10 +355,7 @@ export function ModuleFrame({
            With a fresh frame code: the one it was opened with is used. */
         retry: () => {
           decide('quiet', `${framed.id}: its page did not answer; loading it again once before it is called silent`)
-          void freshFrameCode(framed.id).then((code) => {
-            const src = frame.getAttribute('src')
-            if (src && conversationRef.current === conversation) frame.setAttribute('src', codedFrame(src, code))
-          })
+          reloadCoded(frame, framed.id, () => conversationRef.current === conversation)
         },
         /* The page is from an address the module left (`moved`): the canvas reads the modules
            again, and a new entry is a new frame (`Frames.tsx` keys on it). */
@@ -584,22 +617,8 @@ export function ModuleFrame({
   const plumbedRef = useRef(!!framed.build)
   plumbedRef.current = !!framed.build
   const address = useMemo(() => framedAddress(framed.entry, themeRef.current, plumbedRef.current), [framed.entry])
-  const [src, setSrc] = useState<string | null>(null)
-  useEffect(() => {
-    let live = true
-    void freshFrameCode(framed.id).then((code) => {
-      if (live) setSrc(codedFrame(address, code))
-    })
-    return () => {
-      live = false
-    }
-  }, [address, framed.id])
-  /* The page log's line for this frame's address and why (`addressCheck.ts`): origin and path, never the query. */
-  const framedHow = useRef(framed)
-  framedHow.current = framed
-  useEffect(() => {
-    if (src) decide('frames', `${framedHow.current.id}: framed at ${addressOnly(src)} — ${whyFramed(framedHow.current)}`)
-  }, [src])
+  const src = useCodedAddress(address, framed.id)
+  useFramedLine(src, framed)
 
   return (
     <iframe

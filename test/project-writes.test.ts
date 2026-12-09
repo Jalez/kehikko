@@ -36,6 +36,7 @@ const MACHINE_LEVEL: Record<string, string> = {
   "projects/canvases.ts: if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })": 'frame.sqlite',
   'modules/officialSource.ts: mkdirSync(dirname(deps.cache), { recursive: true })': 'the official list cache',
   'modules/appProtocols.ts: mkdirSync(dirname(deps.cache), { recursive: true })': 'the app version → protocol cache',
+  'base/launchSecret.ts: await mkdir(dir, { recursive: true, mode: 0o700 })': 'the launch secret folder, in the machine directory (launchDir; KEHIKOT_LAUNCH_DIR moves it)',
   'git/github.ts: await mkdir(dirname(file), { recursive: true })': 'the GitHub answers cache, in the machine directory (githubCacheFile)',
   'git/ownCheckout.ts: mkdirSync(container)': "<repository>-worktrees beside a repository that is there (`space-worktrees` in dev/storage-boundary.ts): one level, never recursive, so it makes no root that is gone",
   'git/githubAccount.ts: mkdirSync(dirname(deps.file), { recursive: true })': "what Kehikot spent of its share of the person's GitHub limit, in the machine directory (githubAccountFile)",

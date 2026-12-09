@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { LAUNCH_PARAM, launchCode } from 'kehikot-module-protocol/serve'
+import { LAUNCH_PARAM, launchCode, mintLaunchSecret } from 'kehikot-module-protocol/serve'
 
 import { carryLaunch, cookieFor } from './launched.mjs'
 
@@ -252,6 +252,13 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
     children.push(child)
     return child
   }
+  /* The launch secret made before anything starts, as a host that ran on this port before left it: the
+     host keeps a sound `launch/<port>` (`launchSecretFor`), and the stand-ins and modules started here,
+     before the host, carry it as the host's own children would (`personEnv` keeps the variable). */
+  mkdirSync(at('launch'), { recursive: true, mode: 0o700 })
+  const launchKey = mintLaunchSecret()
+  writeFileSync(at(`launch/${api}`), `${launchKey}\n`, { mode: 0o600 })
+  const started = { KEHIKOT_LAUNCH_SECRET: launchKey }
   const modules = []
   for (const [id, name] of [
     ['kehikot.alpha', 'Alpha'],
@@ -264,11 +271,12 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
     const reads = traffic && id === 'kehikot.gamma'
     /* `standin(id, at)`: more environment for one stand-in (`STANDIN_JUMP`, `STANDIN_SHOWS`; see its server). */
     run(BUN, [join(HOST, 'test/fixtures/standin/server.ts'), id, name, String(port), origins.join(' ')], `${name}.log`, {
+      ...started,
       ...(reads ? { STANDIN_TRAFFIC: `http://127.0.0.1:${api}` } : {}),
       ...(standin?.(id, at) ?? {}),
     })
   }
-  const extra = others ? await others({ root: ROOT, origins, env: { ...env }, start: (cmd, args, log, { cwd = HOST, env: own = {} } = {}) => run(cmd, args, log, own, cwd) }) : []
+  const extra = others ? await others({ root: ROOT, origins, env: { ...env, ...started }, start: (cmd, args, log, { cwd = HOST, env: own = {} } = {}) => run(cmd, args, log, { ...started, ...own }, cwd) }) : []
   for (const { id, port } of extra) writeFileSync(at(`modules/${id}.json`), JSON.stringify({ url: `http://127.0.0.1:${port}`, keep: true }))
   if (before) await before({ root: ROOT, origins, env: { ...env } })
   Object.assign(scratch, { api, page, root: ROOT, modules, extra })
@@ -299,7 +307,9 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
   /* The launch (protocol 2.148.0): this drive's own calls carry it as Kehikot's programs and page do
      (`launched.mjs`), and a browser opens `scratch.launch` (or is given `scratch.cookie`) for its session. */
   const secret = readFileSync(at(`launch/${api}`), 'utf8').trim()
-  carryLaunch((port) => (port === api ? secret : null))
+  /* The modules started above hold the same secret, so a call of this drive to one carries it too. */
+  const launchedPorts = new Set([api, ...[...modules, ...extra].map((one) => one.port)])
+  carryLaunch((port) => (launchedPorts.has(port) ? secret : null))
   scratch.launch = `http://127.0.0.1:${api}/?${LAUNCH_PARAM}=${launchCode(secret)}`
   const [cookieName, cookieValue] = cookieFor(secret).split('=')
   scratch.cookie = { name: cookieName, value: cookieValue, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }

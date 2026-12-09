@@ -4168,23 +4168,31 @@ if (ADDRESSES) {
   }
 }
 
+/**
+ * Before anything is routed: where this request came from, and whether it carries the launch secret
+ * or the page's session. One check for every route, so none can be added without it (`guard.ts`).
+ * Then the page's landing with the launch code and its nonce (`launchSecret.ts`). Null: route it.
+ */
+function gate(request: Request, url: URL): Response | null {
+  const refused = refusal({ method: request.method, pathname: url.pathname, headers: request.headers }, OWN, LAUNCH)
+  if (refused) {
+    const said = json({ ok: false, error: refused.why, why: refused.why, ...(refused.refused ? { refused: refused.refused } : {}) }, refused.status)
+    if (refused.status === 401) said.headers.set('www-authenticate', 'Bearer realm="kehikot"')
+    return said
+  }
+  /* The page opened with the launch code: its session cookie, and on to the page without the code. */
+  const landing = launchLanding(url, request.method, LAUNCH_SECRET, BUNDLED ? '' : `http://${url.hostname}:${PORT + 1}`)
+  if (landing) return landing
+  /* The page's nonce for its writes, minted for a page holding the session cookie (the guard asked it). */
+  if (url.pathname === SESSION_PATH && request.method === 'POST') return json({ ok: true, nonce: pageNonces.mint() })
+  return null
+}
+
 async function answerRequest(request: Request): Promise<Response> {
     const url = new URL(request.url)
 
-    /* Before anything is routed: where this request came from. One check for
-       every route, so none can be added without it. See `guard.ts`. */
-    const refused = refusal({ method: request.method, pathname: url.pathname, headers: request.headers }, OWN, LAUNCH)
-    if (refused) {
-      const said = json({ ok: false, error: refused.why, why: refused.why, ...(refused.refused ? { refused: refused.refused } : {}) }, refused.status)
-      if (refused.status === 401) said.headers.set('www-authenticate', 'Bearer realm="kehikot"')
-      return said
-    }
-
-    /* The page opened with the launch code: its session cookie, and on to the page without the code. `launchSecret.ts`. */
-    const landing = launchLanding(url, request.method, LAUNCH_SECRET, BUNDLED ? '' : `http://${url.hostname}:${PORT + 1}`)
-    if (landing) return landing
-    /* The page's nonce for its writes, minted for a page holding the session cookie (the guard asked it). */
-    if (url.pathname === SESSION_PATH && request.method === 'POST') return json({ ok: true, nonce: pageNonces.mint() })
+    const gated = gate(request, url)
+    if (gated) return gated
 
     /* The host's logs and self-checks: module addresses, the page's log, diagnostics. `logRoutes.ts`. */
     const logsAnswer = await logRoutes.route(request, url)
