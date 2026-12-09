@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'bun:test'
@@ -27,7 +27,7 @@ import { Openness } from '../server/page/open.ts'
 import { addProject } from '../server/projects/projects.ts'
 import { Wakes } from '../server/page/wake.ts'
 import { editParts, listEpics, readEpic, readParts, retitleEpic, withMember } from '../server/projects/holdings.ts'
-import { epicsDir } from '../server/base/hostData.ts'
+import { epicFile, epicFileSlugs, epicsDir } from '../server/base/hostData.ts'
 import { ANSWERED_BY_THE_SERVER, unanswered } from '../src/shared/division.ts'
 import { readableBy, toWireContext } from '../src/host/context.ts'
 import { edited, listedIn, partsHeld, partsOnWire, pickedIn, stepTo, type Part, type PartsEdit } from '../src/shared/parts.ts'
@@ -92,7 +92,7 @@ function thesis(own = OWN, withRecord = true): string {
   return dir
 }
 
-const file = (dir: string) => readFileSync(join(epicsDir(dir), 'thesis.json'), 'utf8')
+const file = (dir: string) => readFileSync(epicFile(dir, 'thesis'), 'utf8')
 const partsIn = (dir: string): Part[] => listEpics(dir).find((epic) => epic.slug === 'thesis')?.parts ?? []
 /** What a module on the canvas is sent for the parts, with `methods` picked. */
 const sent = (dir: string, stored: string[] = ['methods']) => partsOnWire(partsIn(dir), stored)
@@ -260,7 +260,7 @@ describe('the writer changes one field, and leaves every other byte', () => {
   test('nothing is left beside the file', () => {
     const dir = thesis()
     editParts(dir, 'thesis', { add: { name: 'A' } })
-    expect(readdirSync(epicsDir(dir))).toEqual(['thesis.json'])
+    expect(epicFileSlugs(dir)).toEqual(['thesis'])
   })
 
   test('hand-written entries that are not parts cost only themselves', () => {
@@ -661,7 +661,7 @@ describe('`parts.set`, from a module', () => {
     const said = ask(ME, dir, { epic: 'another-epic', add: { name: 'A' } }) as PartsSetResult
     expect(said).toMatchObject({ outcome: 'declined', parts: [], id: null })
     expect(said.why).toContain('no such epic')
-    expect(readdirSync(epicsDir(dir))).toEqual(['thesis.json'])
+    expect(epicFileSlugs(dir)).toEqual(['thesis'])
     expect((ask(ME, null, { epic: 'thesis', add: { name: 'A' } }) as PartsSetResult).outcome).toBe('declined')
   })
 

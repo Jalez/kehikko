@@ -140,7 +140,7 @@ export function Bar({
   inbox?: InboxCountView | null
   /** The person's pinned places and the Pin button, or null to draw neither. See `PinnedPlaces.tsx`. */
   pinned?: PinnedView | null
-  /** Parent spaces' line, Log and Stop (protocol 2.128.0), or null where there is none. See `ParentsLine.tsx`. */
+  /** The space's Start sub-spaces / Stop (protocol 2.128.0), or null where there is none. See `SubSpaces.tsx`. */
   orchestrator?: ReactNode
 }) {
   const presences = registry?.presences ?? []

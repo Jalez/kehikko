@@ -483,11 +483,9 @@ describe('only one file opens an epic', () => {
   const NAMES_THE_DIRECTORY: Record<string, string> = {
     'server/base/hostData.ts': 'spells the path, and moves a legacy directory into place',
     'server/projects/holdings.ts': 'the one reader; and creates, retitles and deletes the file',
-    'server/projects/projects.ts': 'asks whether the directory exists',
-    'server/projects/folders.ts': 'asks whether the directory exists',
     'server/projects/content.ts': 'watches the directory for changes; reads no epic',
-    'server/server.ts': 'names one file to the content watch after writing it; reads no epic',
     'server/projects/spaces.ts': 'lists the epic files to copy them aside once, before the first spaces.json; reads no epic',
+    'server/projects/treeMigration.ts': 'copies each epic file byte for byte into its space\'s folder once, when the project moves to the tree; reads no epic',
   }
 
   function sources(dir: string): string[] {

@@ -10,6 +10,9 @@ import {
   modifiedSaid,
   moduleTotalSaid,
   READ_ONLY_SAID,
+  BEFORE_SAID,
+  REMOVE_BEFORE_CONFIRM,
+  REMOVE_BEFORE_SAID,
   savedSaid,
   tallySaid,
   type MachinePart,
@@ -46,6 +49,16 @@ export async function fetchStorage(fresh = false, signal?: AbortSignal): Promise
   return (await response.json()) as StorageReport
 }
 
+/** The person's Remove of what one project keeps from before its move to the tree. Page-only (`PAGE_ONLY`). */
+export async function removeBefore(project: number): Promise<{ ok: boolean; why?: string; report?: StorageReport; left?: { folder: string; why: string }[] }> {
+  const response = await fetch('/host/storage/before', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ project }),
+  })
+  return (await response.json().catch(() => ({ ok: false, why: `Kehikot answered with error ${response.status}` }))) as never
+}
+
 /**
  * The storage overview: how much room every module's data takes, in every
  * project this host knows, and how much Kehikot's own machine data takes.
@@ -64,12 +77,15 @@ export function Storage({
   onOpenChange,
   views,
   load = fetchStorage,
+  remove = removeBefore,
 }: {
   open: boolean
   onOpenChange(open: boolean): void
   views?: StorageViews
   /** How the report is read; the server's route unless a test says otherwise. */
   load?: (fresh: boolean) => Promise<StorageReport>
+  /** How what is left from before the move is removed; the server's route unless a test says otherwise. */
+  remove?: typeof removeBefore
 }) {
   const [report, setReport] = useState<StorageReport | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
@@ -94,6 +110,12 @@ export function Storage({
   useEffect(() => {
     if (open) void read(false)
   }, [open, read])
+
+  const removeOld = async (project: number) => {
+    const done = await remove(project)
+    if (done.report) setReport(done.report)
+    setSaid(done.ok ? 'The old folders were removed.' : (done.why ?? `Not everything was removed: ${(done.left ?? []).map((one) => `${one.folder} (${one.why})`).join(', ')}.`))
+  }
 
   const openView = async (module: string) => {
     if (!views) return
@@ -142,7 +164,7 @@ export function Storage({
           </p>
         ) : null}
 
-        {report ? <StorageBody report={report} views={views} onOpenView={(module) => void openView(module)} /> : null}
+        {report ? <StorageBody report={report} views={views} onOpenView={(module) => void openView(module)} onRemoveBefore={removeOld} /> : null}
         </ModalBody>
       </ModalContent>
     </Dialog>
@@ -154,10 +176,13 @@ export function StorageBody({
   report,
   views,
   onOpenView,
+  onRemoveBefore,
 }: {
   report: StorageReport
   views?: StorageViews
   onOpenView(module: string): void
+  /** The person's Remove of a project's folders from before the move to the tree. */
+  onRemoveBefore?(project: number): Promise<void>
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-4 text-sm">
@@ -200,7 +225,7 @@ export function StorageBody({
         ) : (
           <div className="flex flex-col gap-1">
             {report.projects.map((project) => (
-              <ProjectRow key={project.id} project={project} />
+              <ProjectRow key={project.id} project={project} onRemoveBefore={onRemoveBefore} />
             ))}
           </div>
         )}
@@ -246,7 +271,9 @@ function ShareRow({ share }: { share: Share }) {
       {share.owner.id ? <ModuleIcon id={share.owner.id} name={share.owner.name} className="text-muted-foreground mr-1.5 inline size-3.5 align-[-2px]" /> : null}
       <span className="font-medium">{share.owner.name}</span>{' '}
       <span className="text-muted-foreground font-mono text-[11px]">.kehikot/{share.folder}/</span>
-      {share.owner.id === null ? <span className="text-muted-foreground text-xs"> (no installed module claims it)</span> : null}
+      {share.spaces ? <span className="text-muted-foreground text-xs"> in {share.spaces === 1 ? 'one space' : `${share.spaces} spaces`}</span> : null}
+      {share.before ? <span className="text-muted-foreground text-xs"> ({BEFORE_SAID})</span> : null}
+      {share.owner.id === null && !share.before ? <span className="text-muted-foreground text-xs"> (no installed module claims it)</span> : null}
       <span>: {tallySaid(share.tally)}</span>
       {share.tally.modified ? <span className="text-muted-foreground text-xs">, {modifiedSaid(share.tally.modified)}</span> : null}
       <Largest tally={share.tally} />
@@ -255,7 +282,10 @@ function ShareRow({ share }: { share: Share }) {
 }
 
 /** One project, folded to its total; opened, its folders. A native disclosure, so the keyboard and a reader know it. */
-function ProjectRow({ project }: { project: ProjectStorage }) {
+function ProjectRow({ project, onRemoveBefore }: { project: ProjectStorage; onRemoveBefore?(project: number): Promise<void> }) {
+  const [asking, setAsking] = useState(false)
+  const [removing, setRemoving] = useState(false)
+  const old = project.shares.some((share) => share.before)
   return (
     <details className="rounded border px-2 py-1">
       <summary className="cursor-pointer">
@@ -272,6 +302,36 @@ function ProjectRow({ project }: { project: ProjectStorage }) {
           ))}
         </ul>
       )}
+      {old && onRemoveBefore ? (
+        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+          {asking ? (
+            <>
+              <span>{REMOVE_BEFORE_CONFIRM}</span>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={removing}
+                onClick={() => {
+                  setRemoving(true)
+                  void onRemoveBefore(project.id).finally(() => {
+                    setRemoving(false)
+                    setAsking(false)
+                  })
+                }}
+              >
+                Remove
+              </Button>
+              <Button variant="outline" size="sm" disabled={removing} onClick={() => setAsking(false)}>
+                Keep them
+              </Button>
+            </>
+          ) : (
+            <Button variant="outline" size="sm" onClick={() => setAsking(true)}>
+              {REMOVE_BEFORE_SAID}…
+            </Button>
+          )}
+        </div>
+      ) : null}
     </details>
   )
 }

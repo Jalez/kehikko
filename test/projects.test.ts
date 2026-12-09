@@ -1,3 +1,4 @@
+import { hostRoot } from '../server/base/hostData.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -33,9 +34,9 @@ afterEach(() => {
 /** A folder with `.kehikot/host/epics` under it, holding the named epics. */
 function withEpics(name: string, epics: Record<string, unknown>[] = []): string {
   const root = join(scratch, name)
-  mkdirSync(join(root, '.kehikot', 'host', 'epics'), { recursive: true })
+  mkdirSync(join(hostRoot(root), 'epics'), { recursive: true })
   for (const epic of epics) {
-    writeFileSync(join(root, '.kehikot', 'host', 'epics', `${String(epic.slug)}.json`), JSON.stringify(epic))
+    writeFileSync(join(hostRoot(root), 'epics', `${String(epic.slug)}.json`), JSON.stringify(epic))
   }
   return root
 }
@@ -51,7 +52,8 @@ function withoutEpics(name: string): string {
 
 describe('a project is a name and a folder', () => {
   test('adding one keeps the folder, names it after the folder, and gives it a kehikko', () => {
-    const root = withEpics('thesis')
+    /* A project shows spaces once it has one (on the tree, protocol 2.136.0, an empty epics folder is no space). */
+    const root = withEpics('thesis', [{ slug: 'intro', title: 'Intro' }])
     const added = addProject(db, root)
     expect(added.ok).toBe(true)
     if (!added.ok) return
@@ -215,7 +217,7 @@ describe('the kehikot that were written before projects existed', () => {
     /* The migration proper: they belong to the seed, which is where the epics
        they show come from, so filing them there loses nothing and writes down
        something that was already true. */
-    const seed = withEpics('seed')
+    const seed = withEpics('seed', [{ slug: 'intro', title: 'Intro' }])
     const settled = adopt(now, { KEHIKOT_SEED_PROJECT: seed })
     expect(settled.adopted).toBe(3)
     expect(settled.seeded?.name).toBe('seed')
@@ -237,7 +239,7 @@ describe('the kehikot that were written before projects existed', () => {
   })
 
   test('KEHIKOT_SEED_PROJECT seeds the first project', () => {
-    const seed = withEpics('seed')
+    const seed = withEpics('seed', [{ slug: 'intro', title: 'Intro' }])
     const settled = adopt(db, { KEHIKOT_SEED_PROJECT: seed })
     expect(settled.seeded?.path).toBe(require('node:fs').realpathSync(seed))
     expect(settled.seeded?.epics).toBe(true)

@@ -45,7 +45,7 @@ import { JumpMark } from './canvas/JumpMark.tsx'
 import { ArrangeMark } from './canvas/ArrangeMark.tsx'
 import { usePinnedPlaces } from './canvas/usePinnedPlaces.ts'
 import { StepDock } from './canvas/StepPage.tsx'
-import { useParentsBar } from './canvas/ParentsLine.tsx'
+import { useSubSpaces } from './canvas/SubSpaces.tsx'
 import { PARENTS_DOOR } from './host/parentsClient.ts'
 import { useDraftBeneath } from './app/useDraftConversations.tsx'
 import { targetOf } from './shared/pinnedPlaces.ts'
@@ -2181,8 +2181,9 @@ export function App() {
    * is gone to by `goPlace`, the one path the person's pickers, an agent's
    * jump and Go back share — into another project with the calm switch.
    */
-  /* Parent spaces' line in the bar, their logs and Stop (protocol 2.128.0). `ParentsLine.tsx`. */
-  const orchestratorBar = useParentsBar(project)
+  /* The space on screen's Start sub-spaces / Stop, in the bar (protocol 2.128.0); its acts are Inbox items. `SubSpaces.tsx`. */
+  const spaceIds = useMemo(() => spaceNow?.path.map((one) => one.id) ?? [], [spaceNow])
+  const orchestratorBar = useSubSpaces(project, spaceIds)
   const pinned = usePinnedPlaces({
     here: targetOf(placeNow),
     go: (place) => {

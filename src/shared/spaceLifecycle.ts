@@ -25,6 +25,11 @@ export interface SpacePreview {
   kinds: PreviewKind[]
   /** The modules that keep their own files in the project and cannot be asked to drop a space's: they keep them. */
   keeping: string[]
+  /**
+   * Protocol 2.136.0, a project on the tree: what each module filed in the space's folder and the folders under it
+   * (files), which a permanent delete removes with the folder. Absent or empty: nothing there.
+   */
+  inFolder?: { name: string; files: number }[]
 }
 
 const one = (kind: PreviewKind['kind'], count: number): string => {
@@ -57,14 +62,21 @@ export function filedSaid(kinds: readonly PreviewKind[]): string {
 const keepingSaid = (keeping: readonly string[]): string =>
   keeping.length ? ` ${keeping.join(', ')} ${keeping.length === 1 ? 'keeps its' : 'keep their'} own files for it, which Kehikot cannot ask ${keeping.length === 1 ? 'it' : 'them'} to drop.` : ''
 
+const folderSaid = (preview: SpacePreview, goes: boolean): string => {
+  const list = (preview.inFolder ?? []).filter((one) => one.files > 0)
+  if (!list.length) return ''
+  const said = list.map((one) => `${one.name} ${one.files} file${one.files === 1 ? '' : 's'}`).join(', ')
+  return goes ? ` Its folder goes with it: ${said}.` : ` In its folder: ${said}.`
+}
+
 /** The first press of "Delete space…" (and `edit_space remove` without confirm): what is filed under it, and that it is restorable. */
 export function deletePreviewSaid(preview: SpacePreview): string {
-  return `Filed under ${preview.name}: ${filedSaid(preview.kinds)}.${keepingSaid(preview.keeping)} Deleting it moves it under Deleted with all of that kept; one press restores it.`
+  return `Filed under ${preview.name}: ${filedSaid(preview.kinds)}.${folderSaid(preview, false)}${keepingSaid(preview.keeping)} Deleting it moves it under Deleted with all of that kept; one press restores it.`
 }
 
 /** The first press of "Delete permanently…": what goes for good, and what modules keep. */
 export function purgePreviewSaid(preview: SpacePreview): string {
-  return `Deleting ${preview.name} permanently takes it out for good with ${filedSaid(preview.kinds)} filed under it.${keepingSaid(preview.keeping)} Press again to delete it permanently.`
+  return `Deleting ${preview.name} permanently takes it out for good with ${filedSaid(preview.kinds)} filed under it.${folderSaid(preview, true)}${keepingSaid(preview.keeping)} Press again to delete it permanently.`
 }
 
 /**

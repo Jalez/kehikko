@@ -31,9 +31,9 @@ import {
 
 import type { Entry } from '../../src/shared/inbox.ts'
 import { NO_SPACE, kehikkoOfSpace, rememberedIn } from '../../src/shared/spaceKehikot.ts'
-import { ownsHeld } from '../../src/shared/spaceHeld.ts'
 import { listCanvases, type Canvas } from '../projects/canvases.ts'
 import { SpaceKehikot } from '../projects/spaceKehikot.ts'
+import { ownsHeld, type HeldNode } from '../../src/shared/spaceHeld.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Here } from '../messages/doorPlaces.ts'
 import { FinishedSpaces } from '../projects/checkoutCare.ts'
@@ -146,14 +146,9 @@ export class SpaceMap {
       if (own) return said(own, true)
       return said(kehikkoOfSpace(memory, project.id, key, theirs) ?? theirs[0] ?? null, false)
     }
-    const spaces = spaceTree(project.path)
-    const tree = mapSpaces(spaces, (node, path, children: SpaceMapNode[]): SpaceMapNode => ({ id: node.id, name: node.name, kehikko: kehikkoOf(path.join('/')), children }))
-    /* Protocol 2.136.0: where each epic and part is held now — every space that owns a holding key. */
-    const holds = eachSpace(spaces).flatMap(({ path }) => {
-      const key = ownsHeld(spaces, path)
-      return key ? [{ path: [...path], epic: key.epic, ...(key.part !== undefined ? { part: key.part } : {}) }] : []
-    })
-    return { tree, finished: this.#finished(project), root: { kehikko: kehikkoOf(NO_SPACE) }, holds }
+    const held = spaceTree(project.path)
+    const tree = mapSpaces(held, (node, path, children: SpaceMapNode[]): SpaceMapNode => ({ id: node.id, name: node.name, kehikko: kehikkoOf(path.join('/')), children }))
+    return { tree, finished: this.#finished(project), holds: holdsOf(held), root: { kehikko: kehikkoOf(NO_SPACE) } }
   }
 
   /** `spaces.links`: every link with whose it is, and every plan's order between spaces. */
@@ -380,4 +375,15 @@ export class SpaceMap {
     if (!space.length) return this.deps.rootParent?.(project) ?? null
     return this.deps.parents?.(project.id).get(space.join('/')) ?? null
   }
+}
+
+/**
+ * Protocol 2.136.0, `spaces.tree`'s `holds`: every space that holds an epic or a part as its own, and which, so a
+ * module moving its epic-keyed data into the tree files each where it is now (`spaceOfHeld`), moved spaces included.
+ */
+export function holdsOf(tree: readonly HeldNode[]): { path: string[]; epic: string; part?: string }[] {
+  return eachSpace(tree).flatMap(({ path }) => {
+    const held = ownsHeld(tree, path)
+    return held ? [{ path, epic: held.epic, ...(held.part !== undefined ? { part: held.part } : {}) }] : []
+  })
 }
