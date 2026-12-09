@@ -170,7 +170,7 @@ export function SubSpaces({
                 quiet={returning}
                 variant={look.destructive ? 'destructive' : 'ghost'}
                 size="sm"
-                className="h-6 w-4 shrink-0 rounded-l-none px-0"
+                className="size-6 shrink-0 rounded-l-none px-0"
                 data-sub-spaces-menu=""
                 disabled={inHand !== null}
               >
