@@ -142,7 +142,7 @@ import { placeDesk } from './agents/placeRoutes.ts'
 import { changesOfCopy, hostChanges } from './agents/agentChanges.ts'
 import { lookForNews } from './agents/agentNews.ts'
 import { UPDATED_FROM } from './messages/updateNews.ts'
-import { moduleDir, withoutForAgents } from 'kehikot-module-protocol'
+import { moduleDir, skillPrefixOf, withoutForAgents } from 'kehikot-module-protocol'
 import { free, modulePort, movedIntoTree } from 'kehikot-module-protocol/serve'
 import { AgentMessages } from './messages/agentMessages.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
@@ -2868,7 +2868,9 @@ const taskAgentDeps: TaskAgentDeps = {
 const pageReads = new AskedReads()
 const pageReadsTold = new Told()
 wakes.listen((news) => {
-  const project = (news as { inbox?: unknown }).inbox
+  /* The inbox moves whose conversations are live where; the epics, the tree of spaces: both move the parents' view. */
+  const said = news as { inbox?: unknown; epics?: unknown }
+  const project = typeof said.inbox === 'number' ? said.inbox : said.epics
   if (typeof project !== 'number') return
   void pageReads.print(String(project)).then((print) => {
     if (pageReadsTold.changed(String(project), print)) wakes.readsChanged(project, print)
@@ -2947,10 +2949,16 @@ const orchestration: Orchestration = new Orchestration({
   inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, PARENT_INBOX_MODULE, PARENT_INBOX_BY, items, { origin: 'host' }).rev),
   /* Start sub-spaces tells the space's conversation; the messages desk is made below, and this is called only after. */
   say: (project, to, body) => messageRoutes.hostSay(project, to, body),
+  /* How each space's sub-spaces are chained, from the one reading of `spaces.links` (made below; called only after). */
+  edges: (project) => (spaceMapReads.links(project.path)?.edges ?? []).filter((edge) => edge.kind === 'blocks'),
+  /* Plan sub-spaces and Organize name the spaces skill as the conversation's program spells skills. */
+  skillPrefixOf: (module) => skillPrefixOf(lastPresences.get(module)?.module),
+  /* With no conversation in the space, they start one with the kehikko's agent: the person's own start. */
+  startIn: (ask) => serviceCalls.byHost(ask),
 })
 /* Each project's parents' acts said once on start: what was said before this host ran is said as it stands now. */
 for (const one of listProjects(db)) orchestration.sayInbox(one.id)
-const orchestratorRoutes = orchestratorDesk({ db, orchestration })
+const orchestratorRoutes = orchestratorDesk({ db, orchestration, asked: pageReads })
 /* What wakes a parent space's conversation, and every space's notes: made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
 /** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue. */

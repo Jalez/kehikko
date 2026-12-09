@@ -19,6 +19,8 @@ import {
   watchUntil,
   type OrchestratorWatch,
   type ActivityItem,
+  type PlanSpaceEdge,
+  type SkillPrefix,
   type SpaceNode,
   type SpaceStep,
   type ParentMark,
@@ -30,6 +32,8 @@ import {
   PARENT_INBOX_MODULE,
   SUB_SPACES_WORDS,
   parentActItem,
+  subSpacesShapeOf,
+  type SubSpacesAsk,
   type LiveConversation,
   type ParentCaller,
   type ParentChange,
@@ -116,6 +120,12 @@ export interface OrchestrationDeps {
   inbox?(project: number, items: ActivityItem[]): void
   /** `hostSay`: the host's word to one session (Start sub-spaces tells the space's conversation). */
   say?(project: number, to: { module: string; session: string }, body: string): { ok: true; id: number } | { ok: false; why: string }
+  /** A project's "after" edges between spaces (blocks links and plans' order, `spaces.links`): how a space's sub-spaces are chained. None when absent. */
+  edges?(project: Project): readonly PlanSpaceEdge[]
+  /** How an agent module's program spells a skill (`skillPrefixOf` of its manifest), or null when it does not say. */
+  skillPrefixOf?(module: string): SkillPrefix | null
+  /** A start the person pressed on the host's page (`ServiceCalls.byHost`): a conversation with the kehikko's agent in a space. */
+  startIn?(ask: { project: number; kehikko: string | null; space: readonly string[]; title: string; brief: (agent: { module: string; name: string }) => string }): Promise<{ ok: true; agent: { module: string; name: string } } | { ok: false; why: string }>
 }
 
 /** Where a door call stands with parent spaces (`ParentCaller`). */
@@ -437,12 +447,13 @@ export class Orchestration {
     return this.deps.starts.maybeAtWork(project, parent).filter((row) => row.outcome !== 'failed').length
   }
 
-  #line(project: Project, ids: string[], names: string[]): ParentLine {
+  #line(project: Project, ids: string[], names: string[], shape: ParentLine['shape']): ParentLine {
     const row = this.deps.store.find(project.id, ids)
     return {
       id: row?.id ?? null,
       ids,
       names,
+      shape,
       off: row?.off ?? false,
       stoppedAt: row?.stoppedAt ?? null,
       live: this.#live(project.id, ids),
@@ -459,12 +470,17 @@ export class Orchestration {
     return one ? { ...one, name: this.deps.nameOf(one.module) } : null
   }
 
-  /** What Settings › Project, a space's header and the space picker show: the root, then every space with sub-spaces. */
+  /**
+   * What Settings › Project, a space's header and the space picker show: the root, then every space with sub-spaces,
+   * each with how its sub-spaces stand (`subSpacesShapeOf`). A space it does not list has none: its header plans them.
+   */
   view(project: Project): ParentsView {
     const tree = this.deps.tree(project.path)
+    const edges = this.deps.edges?.(project) ?? []
     const parents: ParentLine[] = []
-    if (tree.length) parents.push(this.#line(project, [], [ROOT_SPACE_NAME]))
-    for (const one of this.#flat(tree)) if (one.children > 0) parents.push(this.#line(project, one.ids, one.names))
+    const lineAt = (ids: string[], names: string[]) => this.#line(project, ids, names, subSpacesShapeOf(tree, edges, ids))
+    if (tree.length) parents.push(lineAt([], [ROOT_SPACE_NAME]))
+    for (const one of this.#flat(tree)) if (one.children > 0) parents.push(lineAt(one.ids, one.names))
     return { settings: this.deps.store.settings(project.id), never: this.deps.rule() === 'never', parents }
   }
 
@@ -569,6 +585,34 @@ export class Orchestration {
     if (!to) return { ok: true, said: `Switched on. ${SUB_SPACES_WORDS.noConversation(name)}` }
     const told = this.deps.say?.(project.id, to, SUB_SPACES_WORDS.told(this.#said(project, ids)))
     return { ok: true, said: told && !told.ok ? `Started. Its conversation was not told: ${told.why}` : 'Started. Its conversation was told it may start work in its sub-spaces.' }
+  }
+
+  /**
+   * The person's Plan sub-spaces or Organize (`kind`), from a space's header (`[]`: Root): ONE path at every depth, for
+   * a space with sub-spaces or none. Its conversation — the one that claimed it, else the newest live there — is told in
+   * one host line to run the spaces skill, spelled as its program spells skills, and to propose the shape and wait for
+   * the person's yes (`SUB_SPACES_WORDS.asked`). With no conversation there, one is started with the kehikko's agent
+   * (`startIn`, the person's own start), that line its brief. It changes nothing itself. What came of it, in words.
+   */
+  async ask(project: Project, raw: unknown, kind: unknown, kehikko: unknown): Promise<{ ok: true; said: string } | { ok: false; why: string }> {
+    if (kind !== 'plan' && kind !== 'organize') return { ok: false, why: 'kind is plan or organize.' }
+    let ids: string[] = []
+    if (!(Array.isArray(raw) && raw.length === 0)) {
+      const space = this.#space(project, raw)
+      if (!space.ok) return space
+      ids = space.ids
+    }
+    const name = this.#said(project, ids)
+    const line = (module: string) => SUB_SPACES_WORDS.asked(kind as SubSpacesAsk, name, this.deps.skillPrefixOf?.(module) ?? null)
+    const to = this.parentConversation(project.id, ids) ?? this.liveIn(project.id, ids)[0] ?? null
+    if (to) {
+      if (!this.deps.say) return { ok: false, why: SUB_SPACES_WORDS.noTeller }
+      const told = this.deps.say(project.id, to, line(to.module))
+      return told.ok ? { ok: true, said: SUB_SPACES_WORDS.askedSaid(this.deps.nameOf(to.module)) } : { ok: false, why: SUB_SPACES_WORDS.notTold(name, told.why) }
+    }
+    if (!this.deps.startIn) return { ok: false, why: SUB_SPACES_WORDS.noStarter }
+    const got = await this.deps.startIn({ project: project.id, kehikko: typeof kehikko === 'string' && kehikko ? kehikko : null, space: ids, title: clip(SUB_SPACES_WORDS.askTitle(kind, name), LIMITS.TITLE), brief: (agent) => line(agent.module) })
+    return got.ok ? { ok: true, said: SUB_SPACES_WORDS.startedSaid(got.agent.name) } : got
   }
 
   /** Running resumed: what its conversation was told of its chain is let go, so the watcher's next look tells its next up again (`watch.ts`). */

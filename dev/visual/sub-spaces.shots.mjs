@@ -1,0 +1,76 @@
+/*
+ * Screenshots of the space header's sub-spaces control (`src/canvas/SubSpaces.tsx`) in its four states — Plan
+ * sub-spaces, Organize, Start sub-spaces, Stop — at 380, 280 and 200 pixels, light and dark; with its tooltip (the
+ * words, since the control is its icon alone under 640 pixels), and with the small menu beside Start and Stop open.
+ * Drawn by Vite from `dev/visual/sub-spaces.html`, with the real theme and components; run in GitHub Actions
+ * (`.github/workflows/visual.yml`), which keeps the pictures as an artifact to be looked at.
+ *
+ * At every width it also fails when the row scrolls sideways or the control is cut off: the header is one row.
+ *
+ *     node dev/visual/sub-spaces.shots.mjs     # SHOTS_DIR=<dir>, else a temporary directory
+ */
+import { mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const HOST = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const OUT = process.env.SHOTS_DIR ?? join(tmpdir(), 'kehikko-sub-spaces-shots')
+const WIDTHS = [380, 280, 200]
+const THEMES = ['light', 'dark']
+const STATES = ['plan', 'organize', 'start', 'stop']
+
+mkdirSync(OUT, { recursive: true })
+const { createServer } = await import('vite')
+const server = await createServer({ root: HOST, configFile: join(HOST, 'vite.config.ts'), logLevel: 'error', server: { host: '127.0.0.1', port: 0, strictPort: false } })
+await server.listen()
+const address = server.httpServer?.address()
+const origin = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`
+const { chromium } = await import('playwright-core')
+const browser = await chromium.launch()
+const failures = []
+let shots = 0
+try {
+  for (const theme of THEMES) {
+    for (const width of WIDTHS) {
+      const page = await browser.newPage({ viewport: { width, height: 240 }, deviceScaleFactor: 2, reducedMotion: 'reduce' })
+      for (const state of STATES) {
+        await page.goto(`${origin}/dev/visual/sub-spaces.html?state=${state}&theme=${theme}`)
+        const control = page.locator(`[data-sub-spaces="${state}"]`)
+        await control.waitFor({ state: 'visible', timeout: 30_000 })
+        const name = `${state}-${width}-${theme}`
+        /* One row: nothing scrolls sideways, and the control is drawn whole inside the window. */
+        const fit = await page.evaluate(() => {
+          const bar = document.querySelector('[data-shot-bar]')
+          const box = document.querySelector('[data-sub-spaces-control]')?.getBoundingClientRect()
+          return { scrolls: bar.scrollWidth > bar.clientWidth, right: box?.right ?? Infinity, height: bar.getBoundingClientRect().height }
+        })
+        if (fit.scrolls || fit.right > width || fit.height > 40) failures.push(`${name}: ${JSON.stringify(fit)}`)
+        await page.screenshot({ path: join(OUT, `${name}.png`), clip: { x: 0, y: 0, width, height: 40 } })
+        shots += 1
+        /* Its words, in the tooltip a hover or focus opens. */
+        await control.hover()
+        await page.locator('[role="tooltip"]').first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: no tooltip`))
+        await page.screenshot({ path: join(OUT, `${name}-tooltip.png`) })
+        shots += 1
+        if (state === 'start' || state === 'stop') {
+          await page.mouse.move(0, 200)
+          await page.locator('[data-sub-spaces-menu]').click()
+          await page.locator('[data-sub-spaces-item="organize"]').waitFor({ state: 'visible', timeout: 5000 })
+          await page.screenshot({ path: join(OUT, `${name}-menu.png`) })
+          shots += 1
+          await page.keyboard.press('Escape')
+        }
+      }
+      await page.close()
+    }
+  }
+} finally {
+  await browser.close()
+  await server.close()
+}
+console.log(`${shots} screenshots in ${OUT}`)
+if (failures.length) {
+  console.error(`The control does not fit:\n${failures.join('\n')}`)
+  process.exit(1)
+}
