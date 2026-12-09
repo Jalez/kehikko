@@ -3,7 +3,7 @@ import { nodeOf, readTrackerRef, rooted, unionOf, type SubtreeNode } from 'kehik
 import { ownsHeld, type HeldNode } from '../../src/shared/spaceHeld.ts'
 import { readEpic, readParts } from '../projects/holdings.ts'
 import { spaceTree } from '../projects/spaces.ts'
-import { oneReading } from '../base/treeMemo.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 
 /**
  * The tracker refs of a space: what it holds itself AND what every space under it holds, at any depth (protocol
@@ -60,18 +60,15 @@ function partsOnce(root: string): (epic: string) => ReturnType<typeof readParts>
 }
 
 /** The refs of the space at `ids` and every space under it, in tree order, each once. Null when there is no such space. */
-export function refsOf(root: string, ids: readonly string[], tree?: readonly HeldNode[]): string[] | null {
-  /* One reading (#611): every space's own refs read its epic's record, and each such read listed the tree again. */
-  return oneReading(() => {
-    const held = tree ?? spaceTree(root)
-    const node = nodeOf(rooted(held), ids)
-    if (!node) return null
-    const parts = partsOnce(root)
-    return unionOf(node, (one) => ownRefs(root, held, one, parts))
-  })
+export function refsOf(root: string, ids: readonly string[], tree: readonly HeldNode[] = spaceTree(root)): string[] | null {
+  const node = nodeOf(rooted(tree), ids)
+  if (!node) return null
+  const parts = partsOnce(root)
+  return unionOf(node, (one) => ownRefs(root, tree, one, parts))
 }
 
 /** Every ref any space of the project holds: Root's subtree. */
 export function projectRefs(root: string): string[] {
-  return refsOf(root, []) ?? []
+  /* Once per version of the tree (`spaceStore.derive`, #611): every tracker read, question and notice asks it. */
+  return [...spaceStore.derive(root, 'every ref the spaces hold', () => refsOf(root, []) ?? [])]
 }

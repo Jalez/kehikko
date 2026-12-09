@@ -204,10 +204,10 @@ import { REF_WATCH, RefWatches } from './answers/refWatches.ts'
 import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { Contents, ContentWatch, folderSource } from './projects/content.ts'
-import { oneReading, treeMemoFor } from './base/treeMemo.ts'
+import { spaceStore } from './base/spaceStore.ts'
 import { epicFile } from './base/hostData.ts'
 import { filedUnder, treeSwitched } from './base/hostTree.ts'
-import { treeWrites } from './projects/spaces.ts'
+import { spaceTreeView, treeWrites } from './projects/spaces.ts'
 import { hearTreeNotices } from './projects/treeMigration.ts'
 import { TREE_INBOX_MODULE, treeOfferDesk } from './inbox/treeOffer.ts'
 import { headOf, hostNeedsRestart, LOCAL_AT_ONCE, readCheckout, update } from './modules/updates.ts'
@@ -265,7 +265,7 @@ import { readDataVersions, recordedFor } from './base/dataVersions.ts'
 import pkg from '../package.json' with { type: 'json' }
 import { JobSteps, SLOTS, type Job } from './base/jobSteps.ts'
 import { StartupTimeline } from './base/startupTimeline.ts'
-import { lastReason } from './base/trafficContext.ts'
+import { lastReason, whenWorkStarts } from './base/trafficContext.ts'
 import { cpuBooks, cpuSaid } from './base/cpuAccounting.ts'
 import { askGit } from './base/projectIdentity.ts'
 import { askOriginDefaults } from './git/baseBranch.ts'
@@ -672,8 +672,6 @@ const contentWatch = new ContentWatch({
   },
   log: (line) => console.warn(line),
 })
-/* A walk of a project's tree is kept only where the watcher would hear a hand edit (`treeMemo.ts`). */
-treeMemoFor.watched = (root) => contentWatch.watches(root)
 
 /** Watch the projects that have a screen, and stop watching the ones that lost theirs. */
 function watchOpenProjects(): void {
@@ -731,6 +729,16 @@ hearTreeNotices({
   },
 })
 startup.mark('projects moved to the tree')
+
+/*
+ * Every known project's tree of spaces, read once, asynchronously, into memory (`spaceStore.ts`): from here every
+ * reader reads it from there, this host's writes patch it and the watch of `.kehikot/` keeps it true. A project
+ * asked about later (added, or not known yet) is loaded on its first ask.
+ */
+spaceStore.log = (line) => console.warn(line)
+spaceStore.autoLoad = true
+await because('reading the trees of spaces', () => spaceStore.loadAll(listProjects(db).filter((one) => !one.missing).map((one) => one.path)))
+startup.mark('trees of spaces read')
 
 /**
  * The host wrote an epic itself: every container showing it is told, and the
@@ -2710,8 +2718,7 @@ const inboxRoutes = inboxDesk({
   pathOf: (project) => projectById(db, project)?.path,
   /* What an entry's module and place are checked against: what is installed (as of the last
      sweep; nothing before one), the project's kehikot, its epics and its tree of spaces. */
-  /* One reading of the tree for both (#611). */
-  present: (project) => oneReading(() => {
+  present: (project) => {
     const kehikot = listCanvases(db).filter((one) => one.project === project)
     const root = projectById(db, project)?.path
     return {
@@ -2722,7 +2729,7 @@ const inboxRoutes = inboxDesk({
       /* The spaces at every depth: a place naming one the project does not have is unknown (#561). */
       tree: spaceTree(root),
     }
-  }),
+  },
   /* What a module's items may name as an event: its manifest's, as last seen. */
   eventsOf: (module) => lastPresences.get(module)?.module?.events,
   /* A module that relays other sessions' questions may name their sessions in an item's question. */
@@ -2950,7 +2957,8 @@ const orchestration: Orchestration = new Orchestration({
   calls: serviceCalls,
   projectById: (id) => projectById(db, id),
   rule: () => readStartsRule(db),
-  tree: (root) => spaceTree(root),
+  /* Asked once per line of a view: the shared tree of this version, never a copy each time (`spaceTreeView`). */
+  tree: (root) => spaceTreeView(root),
   entries: (project) => inbox.open(project),
   nameOf: spokenName,
   changed: (project) => wakes.mapChanged(project),
@@ -3968,6 +3976,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     },
     dispositionsChanged: (project) => wakes.dispositionsChanged(project),
     storage: (fresh) => storage.read(fresh),
+    moveToTree: (project) => treeOffer.ask(project),
     moduleSettings: {
       list: settingsListed,
       read: (module, project) => moduleSettings.read(module, project),
@@ -4118,6 +4127,9 @@ const serving = {
       return response
     }
     try {
+      /* A project's tree of spaces being read into memory (`spaceStore.ts`) is waited for, so no answer reads it off the disk. */
+      const reading = spaceStore.loading()
+      if (reading) await reading
       const proxied = await forModule(request, srv)
       if (proxied === 'upgraded') return undefined
       if (proxied) return heard(proxied)
@@ -4139,8 +4151,10 @@ const serving = {
 const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: PORT, ...serving })
 startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
-   was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline. */
-new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3), takeSlowDisk()) }).start()
+   was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline.
+   It listens only while work runs: each piece of work given a reason wakes it, and it sleeps when none has for a while. */
+const stalls = new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3), takeSlowDisk()) }).start()
+whenWorkStarts(() => stalls.wake())
 /* Which reasons use the CPU, in memory; a line every 10 min when over a fifth of a core (`cpuAccounting.ts`). */
 cpuBooks.start()
 hostLog.started({ app: process.env.KEHIKKO_APP_VERSION ?? null, host: HOST_VERSION, protocol: PACKAGE_VERSION, pid: process.pid, port: PORT, bundled: BUNDLED, runtime: `bun ${Bun.version}, ${process.platform}` })

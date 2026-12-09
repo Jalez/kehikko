@@ -37,7 +37,7 @@ import { EVERY_DEFAULT, listSources, readConfig, remotesNamed, refAt, remotesOf,
 import { readSince, type ReadSince } from '../../src/shared/trackerAge.ts'
 import { MODE_REFUSED, trackerModeOf, type TrackerListing, type TrackerMode } from '../../src/shared/trackerSources.ts'
 import { hostPath } from '../base/hostData.ts'
-import { oneReading } from '../base/treeMemo.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 import { writtenReads } from '../../src/shared/trackerReads.ts'
 import { basename } from 'node:path'
 import { because } from '../base/traffic.ts'
@@ -436,16 +436,18 @@ function withBranches(rows: TrackerRow[], branches: readonly StoredBranches[]): 
 
 /** Which epic names each ref spelling, the first by slug: where a tracker notice belongs. */
 export function epicsByRef(root: string): Map<string, string> {
-  /* One reading (#611): each epic's record read listed the tree again. */
-  return oneReading(() => {
-    const out = new Map<string, string>()
-    const dir = epicsIn(root)
-    if (!dir) return out
-    for (const one of listEpics(dir)) {
-      for (const ref of epicOwnRefs(root, one.slug)) if (!out.has(ref)) out.set(ref, one.slug)
-    }
-    return out
-  })
+  /* Once per version of the tree (`spaceStore.derive`, #611): every read that lands asks it. A copy: the kept one is shared. */
+  return new Map(
+    spaceStore.derive(root, 'the epic of each ref', () => {
+      const out = new Map<string, string>()
+      const dir = epicsIn(root)
+      if (!dir) return out
+      for (const one of listEpics(dir)) {
+        for (const ref of epicOwnRefs(root, one.slug)) if (!out.has(ref)) out.set(ref, one.slug)
+      }
+      return out
+    }),
+  )
 }
 
 /**
@@ -455,8 +457,8 @@ export function epicsByRef(root: string): Map<string, string> {
  * told to nobody.
  */
 export function epicPlacesByRef(root: string): Map<string, EpicPlace[]> {
-  /* One reading (#611), as `epicsByRef`. */
-  return oneReading(() => placesByRef(root))
+  /* Once per version of the tree, as `epicsByRef`. */
+  return new Map(spaceStore.derive(root, 'the places of each ref', () => placesByRef(root)))
 }
 
 function placesByRef(root: string): Map<string, EpicPlace[]> {

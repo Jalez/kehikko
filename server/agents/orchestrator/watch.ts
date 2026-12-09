@@ -34,7 +34,7 @@ import type { AgentStarts, StartRow } from '../agentStarts.ts'
 import { isParentSpace, NEXT_UP_TOLD, type Orchestration } from './orchestration.ts'
 import type { OrchestratorQuestions } from './questions.ts'
 import type { ParentRow, ParentStore, WatchRow } from './store.ts'
-import { oneReading } from '../../base/treeMemo.ts'
+import { spaceStore } from '../../base/spaceStore.ts'
 
 /**
  * What wakes a parent space's conversation (protocol 2.128.0): ONLY its own business, never a stream of everything.
@@ -146,7 +146,7 @@ export interface ThreadNews {
 export interface WatchDeps {
   store: ParentStore
   starts: Pick<AgentStarts, 'treeRows' | 'maybeAtWork' | 'underParents' | 'since' | 'get'>
-  orchestration: Pick<Orchestration, 'drain' | 'liveIn' | 'conversationOf' | 'of'>
+  orchestration: Pick<Orchestration, 'drain' | 'liveIn' | 'conversationOf' | 'of'> & Partial<Pick<Orchestration, 'batch'>>
   projectById(id: number): Project | null
   tree(root: string): readonly SpaceNode[]
   /** The Inbox's open entries of a project: its sub-spaces' conversations, finished or waiting. */
@@ -394,8 +394,11 @@ export class OrchestratorWatcher {
 
   /** The parents looked at: every row not switched off, and a row for each parent space that has a live conversation. */
   #parents(project: Project, tree: readonly SpaceNode[]): ParentRow[] {
-    /* One reading of the tree for every parent asked about (`oneReading`): `liveIn` asks for it each time. */
-    return oneReading(() => this.#parentsIn(project, tree))
+    /* One snapshot of the tree (`spaceStore.reading`), and the live conversations placed once (`batch`), for every parent
+       asked about: `liveIn` asks for both each time. */
+    const { orchestration } = this.deps
+    const look = () => this.#parentsIn(project, tree)
+    return spaceStore.reading(project.path, () => (orchestration.batch ? orchestration.batch(project.id, look) : look()))
   }
 
   #parentsIn(project: Project, tree: readonly SpaceNode[]): ParentRow[] {

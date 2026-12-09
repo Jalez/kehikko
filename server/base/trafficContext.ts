@@ -23,9 +23,18 @@ const context = new AsyncLocalStorage<Context>()
 export function because<T>(reason: string, work: () => T): T {
   const said = reason.trim().slice(0, LIMITS.TRAFFIC_REASON) || null
   if (said) lastGiven = said
+  workStarted?.()
   const run = () => context.run({ reason: said, quiet: context.getStore()?.quiet ?? false }, work)
   /* Its CPU is booked under it (`cpuAccounting.ts`): the synchronous part exactly, the rest while it is in flight. */
   return said ? cpuBooks.run(said, run) : run()
+}
+
+/* Told each time work is given a reason, so a watcher that matters only while work runs sleeps otherwise (`loopStalls.ts`). */
+let workStarted: (() => void) | null = null
+
+/** Have `listen` told each time work begins (`because`); null: nobody. One listener: the host's stall watcher. */
+export const whenWorkStarts = (listen: (() => void) | null): void => {
+  workStarted = listen
 }
 
 /* The reason most recently given to any work, for a line about a stall (`loopStalls.ts`): the timer that hears it runs outside that work. */

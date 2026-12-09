@@ -33,6 +33,7 @@ export const TOOL_NAMES = [
   'my_place',
   'set_my_place',
   'storage',
+  'move_to_tree',
   'read_logs',
   'module_settings',
   'kehikko_skills',

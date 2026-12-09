@@ -22,6 +22,7 @@ import { readInbox } from './tools/readInbox.ts'
 import { readLogsTool } from './tools/readLogs.ts'
 import { selectModules } from './tools/selectModules.ts'
 import { storage } from './tools/storage.ts'
+import { moveToTree } from './tools/moveToTree.ts'
 import { reloadContainer } from './tools/reloadContainer.ts'
 import { restartModule } from './tools/restartModule.ts'
 import { readTracker, setTrackerSource } from './tools/tracker.ts'
@@ -38,6 +39,8 @@ const REGISTERED: readonly Tool[] = [
   myPlaceTool,
   setMyPlaceTool,
   storage,
+  /* A project still in the layout from before the tree of spaces: moved now, or offered to the person. `moveToTree.ts`. */
+  moveToTree,
   readLogsTool,
   moduleSettings,
   kehikkoSkills,
