@@ -1,0 +1,109 @@
+# The update feed (server/modules/updateFeed.ts): every official module's recent
+# releases, protocol pins and notes lines in one minisign-signed updates.json,
+# published on this repository's GitHub Pages site (GitHub's CDN) at
+# https://jalez.github.io/kehikko/updates.json. A host's check for updates reads
+# it with one conditional request instead of asking every module's remote.
+#
+# When: every 15 minutes, by hand, when modules.json changes on main, and when a
+# module is released (a `repository_dispatch` of type `module-released` — sent
+# by a module's release workflow if it is ever given a token for it; the
+# schedule covers it without one). Nothing is published when nothing changed.
+#
+# Secrets (set by the person, never in a file):
+#   UPDATE_FEED_MINISIGN_KEY  the minisign SECRET key file's whole text, made
+#                             with `minisign -G -W` (no password). Until it is
+#                             set this workflow builds nothing and says so.
+# The matching public key is UPDATE_FEED_PUBLIC_KEY in server/modules/updateFeed.ts;
+# a signature it does not verify fails the run instead of publishing.
+#
+# Settings → Pages → Source must be "GitHub Actions".
+name: update feed
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+  repository_dispatch:
+    types: [module-released]
+  push:
+    branches: [main]
+    paths: [modules.json]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-feed
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.build.outputs.changed }}
+    steps:
+      - name: Is the signing key set?
+        id: key
+        env:
+          KEY: ${{ secrets.UPDATE_FEED_MINISIGN_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::notice::UPDATE_FEED_MINISIGN_KEY is not set: no update feed is built."
+            echo "set=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.key.outputs.set == 'true'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - if: steps.key.outputs.set == 'true'
+        uses: oven-sh/setup-bun@v2
+
+      - if: steps.key.outputs.set == 'true'
+        run: bun install --frozen-lockfile
+
+      - name: Read every official module's releases
+        if: steps.key.outputs.set == 'true'
+        id: build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p _site
+          bun dev/update-feed.ts build _site/payload.json
+
+      - name: Sign
+        if: steps.build.outputs.changed == 'true'
+        env:
+          KEY: ${{ secrets.UPDATE_FEED_MINISIGN_KEY }}
+        run: |
+          sudo apt-get install -y --no-install-recommends minisign > /dev/null
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/update-feed.key"
+          minisign -S -s "$RUNNER_TEMP/update-feed.key" -m _site/payload.json -t "kehikot update feed" < /dev/null
+          rm -f "$RUNNER_TEMP/update-feed.key"
+          bun dev/update-feed.ts envelope _site/payload.json _site/payload.json.minisig _site/updates.json
+          rm _site/payload.json _site/payload.json.minisig
+
+      - if: steps.build.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}updates.json
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

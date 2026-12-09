@@ -28,7 +28,7 @@ if (!inChild) {
     const out = `${run.stdout.toString()}${run.stderr.toString()}`
     if (run.exitCode !== 0) console.error(out)
     expect(run.exitCode).toBe(0)
-    expect(out).toMatch(/\b32 pass/)
+    expect(out).toMatch(/\b33 pass/)
   }, 60_000)
 }
 
@@ -233,6 +233,32 @@ describe.skipIf(!inChild)('the updates panel', () => {
     expect([...new Set(notesAsked)].sort()).toEqual(['v1.5.0', 'v1.6.0'])
     /* Markdown only: the footer is small text, never markup. */
     expect(dialog.querySelector('sub')).toBeNull()
+  })
+
+  test('lines the check carried (the update feed) are drawn at once, and no notes are asked for', async () => {
+    const release = {
+      follows: 'release',
+      installed: 'v1.4.0',
+      newest: 'v1.6.0',
+      target: 'v1.6.0',
+      notes: ['v1.6.0', 'v1.5.0'],
+      needsNewer: null,
+      repo: 'Jalez/kehikko-journeys',
+      error: null,
+      lines: { 'v1.6.0': ['fed in v1.6.0'], 'v1.5.0': ['fed in v1.5.0'] },
+    }
+    const asked: string[] = []
+    answer = async (url) => {
+      if (url.startsWith('/host/updates')) return check([checkout('kehikot.journeys', 3, { name: 'Journeys', branch: null, upstream: 'v1.6.0', blocked: null, release })])
+      if (url.startsWith('/host/release-notes') || url.startsWith('/host/releases')) asked.push(url)
+      return {}
+    }
+    const host = await mount()
+    await press(host)
+    await settle()
+    expect([...document.querySelectorAll('[data-testid="updates-summary"]')].map((one) => one.textContent?.replace('•', '').trim())).toEqual(['fed in v1.6.0', 'fed in v1.5.0'])
+    expect(document.querySelector('[data-testid="updates-summaries-reading"]')).toBeNull()
+    expect(asked).toEqual([])
   })
 
   test('a release row and "What\'s new" say which Kehikot each release works with, and the skip sentence names the app', async () => {

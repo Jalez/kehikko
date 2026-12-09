@@ -168,12 +168,12 @@
   bookmark is not followed into one, and "Locate…"/Add relink past it.
 - Machine-level state only where the allowlist in `dev/storage-boundary.ts`
   says so (`~/Library/Application Support/Kehikot/` — `modules/` registry,
-  `frame.sqlite`, `versions/`, `installed/`, `official-modules.json`, `app-protocols.json`, `my-modules.json`, the Browser module's `browser-profile/`, `keys/` (Review's Factory key), `factory/` (Factory's per-author re-review rules) `layouts/` (the person's own suggested layouts) and `lid-closed.json` (the desktop app's lid-closed setting and its undo record, written only by the app) — `~/.claude*`, `~/Library/Logs/Kehikot`, temp dirs), each with a one-line reason. A one-off exception needs
+  `frame.sqlite`, `versions/`, `installed/`, `official-modules.json`, `update-feed.json`, `app-protocols.json`, `my-modules.json`, the Browser module's `browser-profile/`, `keys/` (Review's Factory key), `factory/` (Factory's per-author re-review rules) `layouts/` (the person's own suggested layouts) and `lid-closed.json` (the desktop app's lid-closed setting and its undo record, written only by the app) — `~/.claude*`, `~/Library/Logs/Kehikot`, temp dirs), each with a one-line reason. A one-off exception needs
   `// kehikot-storage: allow <reason>` on the line.
 - The machine directory is spelled once, in `server/base/machineDirs.ts`; use its
   helpers.
 - Environment: `KEHIKOT_FRAME_DB`, `KEHIKOT_MODULES_DIR`, `KEHIKOT_VERSIONS_DIR`,
-  `KEHIKOT_INSTALLS_DIR`, `KEHIKOT_OFFICIAL_CACHE`, `KEHIKOT_APP_PROTOCOLS_CACHE`,
+  `KEHIKOT_INSTALLS_DIR`, `KEHIKOT_OFFICIAL_CACHE`, `KEHIKOT_UPDATE_FEED` (a URL or `off`; the suite sets `off`), `KEHIKOT_UPDATE_FEED_CACHE`, `KEHIKOT_APP_PROTOCOLS_CACHE`,
   `KEHIKOT_APP_PROTOCOLS` (`off` reads no app tags; the suite sets it), `KEHIKOT_MY_MODULES`, `KEHIKOT_LAYOUTS_DIR`, `KEHIKOT_ONBOARDING` (`off`: the introduction counts as seen), `KEHIKOT_LOGS_DIR`, `KEHIKOT_BROWSER_PROFILE`, `KEHIKOT_KEYS_DIR`, `KEHIKOT_FACTORY_DIR`, `KEHIKOT_ORIGIN`,
   `KEHIKOT_ORIGINS` (the list passed to modules the host starts),
   `KEHIKOT_HOST` (this host's own origin, set last on every module it starts: the one host a
@@ -730,6 +730,18 @@
   needing a newer app instead of installing it.
 - `KEHIKOT_OFFICIAL_LIST` is a URL to read the list from instead, or `off`
   for the built-in list only (the test suite sets `off`).
+- The update feed (`server/modules/updateFeed.ts`): one minisign-signed
+  `updates.json` on this repository's GitHub Pages, made by
+  `.github/workflows/update-feed.yml` (`dev/update-feed.ts`), holds every
+  official module's recent releases, protocol pins and notes lines. A check
+  reads it with one conditional GET; a bundled copy's releases and pins come
+  from it, and every row's lines come in the check's answer (`release.lines`),
+  so the Updates menu opens with no notes fetches. Only a feed signed by
+  `UPDATE_FEED_PUBLIC_KEY` is used; a bad, unsigned, older or slow one is
+  ignored whole and the check reads releases as before. It speaks only for a
+  repository the official list names. `KEHIKOT_UPDATE_FEED` is a URL or `off`
+  (off whenever `KEHIKOT_OFFICIAL_LIST` is); `KEHIKOT_UPDATE_FEED_CACHE` moves
+  its cache (`update-feed.json`).
 - Installing one (`server/modules/installs.ts`) clones it under the machine
   directory's `installed/<id>/`, checks out its newest release (stays on
   `main` when it has none), runs `bun install --frozen-lockfile` and writes its
