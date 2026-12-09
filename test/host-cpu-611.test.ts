@@ -3,12 +3,13 @@ import { Database } from 'bun:sqlite'
 import * as fs from 'node:fs'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { chainOf, familyOf, type SpaceNode, type TrackerRow } from 'kehikot-module-protocol'
 import { readSpaceHoldings, readSpacePlans } from 'kehikot-module-protocol/serve'
 
 import { spaceStore } from '../server/base/spaceStore.ts'
+import { settingsFile } from '../server/git/baseBranch.ts'
 import { open } from '../server/projects/canvases.ts'
 import { addProject, followProjects, forgetDescribed, listProjects, projectById, shareKehikot } from '../server/projects/projects.ts'
 
@@ -219,6 +220,36 @@ describe('a project described again and again (#625)', () => {
     expect(await until(() => projectById(db, id)!.git)).toBe(true)
     rmSync(root, { recursive: true, force: true })
     expect(await until(() => projectById(db, id)!.missing)).toBe(true)
+  })
+
+  test('the store’s watch of .kehikot drops it for what it reads, and only that (step 6)', async () => {
+    const root = join(scratch, 'k')
+    mkdirSync(join(root, '.git'), { recursive: true })
+    mkdirSync(join(root, '.kehikot', 'host'), { recursive: true })
+    mkdirSync(join(root, '.kehikot', 'notes'), { recursive: true })
+    const added = addProject(db, root)
+    if (!added.ok) throw new Error(added.why)
+    const id = added.project.id
+    projectById(db, id)
+    /* A module's own file is no input of a description: a burst of them reads nothing. */
+    const count = counting()
+    try {
+      for (let n = 0; n < 5; n += 1) {
+        writeFileSync(join(root, '.kehikot', 'notes', 'notes.json'), `{"n":${n}}`)
+        await turn()
+        projectById(db, id)
+      }
+      await turn()
+      projectById(db, id)
+      expect(count.calls()).toBe(0)
+    } finally {
+      count.done()
+    }
+    /* The settings, written by hand, are heard on the same watch the store listens to. */
+    const settings = settingsFile(root)!
+    mkdirSync(dirname(settings), { recursive: true })
+    writeFileSync(settings, JSON.stringify({ version: 1, baseBranch: 'development' }))
+    expect(await until(() => projectById(db, id)!.baseBranch === 'development')).toBe(true)
   })
 
   test('a writer here that changes what it read is seen in the same turn', () => {
