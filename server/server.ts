@@ -2935,7 +2935,7 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
     return at && !at.missing && !isReadOnlyRoot(at.path) ? at.path : null
   },
   kehikkoAt: (project, key, space) => kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), spaceKehikot.all()),
-  taskAgent: (project, root, kehikko) => taskAgentOn(taskAgentDeps, project, root, kehikko),
+  taskAgent: (project, root, kehikko, asker) => taskAgentOn(taskAgentDeps, project, root, kehikko, asker),
   providers: (service, root) => servicesHere(service, root, null),
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   wake: (module, within) => wakeAgent(module, 'it is being started for work a module asked for', within),
