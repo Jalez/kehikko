@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { TREE_MEMO_MS, memoTree, treeWritten } from '../server/base/treeMemo.ts'
+import { TREE_MEMO_MS, memoTree, treeMemoFor, treeWritten } from '../server/base/treeMemo.ts'
 import { AskedReads } from '../server/base/settled.ts'
 
 /**
@@ -11,25 +11,44 @@ import { AskedReads } from '../server/base/settled.ts'
  */
 
 describe('one walk of the tree for every read of one moment', () => {
-  test('reads of one moment walk once; a write, or the bound, walks again', () => {
-    treeWritten()
+  test('reads of one moment of a watched project walk once; a write, or the bound, walks again', () => {
+    const before = treeMemoFor.watched
+    treeMemoFor.watched = (root) => root === '/p'
+    try {
+      treeWritten()
+      let walks = 0
+      const clock = { at: 0 }
+      const read = () => memoTree('/p', 'tree\n/p', () => ++walks, () => clock.at)
+      for (let n = 0; n < 20; n += 1) read()
+      expect(walks).toBe(1)
+      treeWritten()
+      read()
+      expect(walks).toBe(2)
+      clock.at += TREE_MEMO_MS
+      read()
+      expect(walks).toBe(3)
+    } finally {
+      treeMemoFor.watched = before
+    }
+  })
+
+  test('a project nobody watches is read from disk every time: nothing would say a hand edit there', () => {
     let walks = 0
-    const clock = { at: 0 }
-    const read = () => memoTree('tree\n/p', () => ++walks, () => clock.at)
-    for (let n = 0; n < 20; n += 1) read()
-    expect(walks).toBe(1)
-    treeWritten()
-    read()
-    expect(walks).toBe(2)
-    clock.at += TREE_MEMO_MS
-    read()
-    expect(walks).toBe(3)
+    for (let n = 0; n < 5; n += 1) memoTree('/q', 'tree\n/q', () => ++walks, () => 0)
+    expect(walks).toBe(5)
+  })
+
+  test('the watcher drops a kept walk on any event it hears, and the server keeps walks only where it watches', () => {
+    const content = readFileSync(join(import.meta.dir, '..', 'server', 'projects', 'content.ts'), 'utf8')
+    const watcher = content.slice(content.indexOf('watch(dir, { recursive: true }'))
+    expect(watcher.slice(0, 300)).toContain('treeWritten()')
+    expect(readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')).toContain('treeMemoFor.watched = (root) => contentWatch.watches(root)')
   })
 
   test('every writer of what the walk reads says so', () => {
     const at = (...path: string[]) => readFileSync(join(import.meta.dir, '..', ...path), 'utf8')
     const spaces = at('server', 'projects', 'spaces.ts')
-    expect(spaces).toContain("memoTree(`tree\\n${root}`")
+    expect(spaces).toContain("memoTree(root, `tree\\n${root}`")
     expect(spaces.slice(spaces.indexOf('function writeFile('), spaces.indexOf('function writeFile(') + 600)).toContain('treeWritten()')
     expect(spaces.slice(spaces.indexOf('function writeText('), spaces.indexOf('function writeText(') + 700)).toContain('treeWritten()')
     const holdings = at('server', 'projects', 'holdings.ts')

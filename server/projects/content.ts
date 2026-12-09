@@ -269,6 +269,11 @@ export class ContentWatch {
     return [...this.#watched.keys()]
   }
 
+  /** Whether this project's `.kehikot/` is watched now: only then is a walk of its tree kept (`treeMemo.ts`). */
+  watches(root: string): boolean {
+    return this.#watched.has(root)
+  }
+
   /**
    * Watch exactly these projects: start on the ones that are new, stop on the
    * ones that are gone. A project with no `.kehikot/` yet is tried again the
@@ -316,6 +321,8 @@ export class ContentWatch {
     }
     try {
       const watcher = watch(dir, { recursive: true }, (_event, name) => {
+        /* Whatever moved may be what a kept walk of the tree read: dropped at once, before the quiet (`treeMemo.ts`). */
+        treeWritten()
         if (typeof name === 'string') this.#heard(root, dir, name)
       })
       watcher.on('error', () => this.#stop(root))

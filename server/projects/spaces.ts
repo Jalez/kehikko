@@ -199,7 +199,7 @@ function ownerOf(tree: HeldNode[], key: Held): HeldNode | null {
 export function spaceTree(root: string | null | undefined, epics?: readonly EpicSummary[]): HeldNode[] {
   if (!root) return []
   /* Read from disk once for every read of one moment (`treeMemo.ts`); each caller gets its own copy to change. */
-  if (!epics) return structuredClone(memoTree(`tree\n${root}`, () => walkTree(root)))
+  if (!epics) return structuredClone(memoTree(root, `tree\n${root}`, () => walkTree(root)))
   return walkTree(root, epics)
 }
 
