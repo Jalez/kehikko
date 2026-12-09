@@ -21,7 +21,7 @@ import type { WhichKehikko } from '../page/open.ts'
 import type { Pinned, VersionListing } from '../modules/pins.ts'
 import type { EditWho } from '../answers/spaceMap.ts'
 import type { Project } from '../projects/projects.ts'
-import type { RefWatches } from '../trackers/refWatches.ts'
+import type { RefWatches } from '../answers/refWatches.ts'
 import type { SpaceEdit } from '../projects/spaces.ts'
 import type { ArrangeNote, FoldNote, FrameOrder } from '../page/wake.ts'
 import type { ParentCaller } from '../../src/shared/orchestrator.ts'
@@ -335,7 +335,7 @@ export interface Door {
    * a call of its. The guard in `call` (`orchestratorGuard.ts`) reads it. Absent: no call is the orchestrator's.
    */
   orchestration?: OrchestrationDoor
-  /** Watches on a change's CI, any conversation's (`server/trackers/refWatches.ts`, Jalez/kehikko#567). Absent: none. */
+  /** Watches on a change's CI, any conversation's (`server/answers/refWatches.ts`, Jalez/kehikko#567). Absent: none. */
   refWatches?: Pick<RefWatches, 'watch' | 'remove'>
   /**
    * Telling spaces of a reorganization of the tree (`server/agents/orchestrator/reorganize.ts`): an edit_space edit

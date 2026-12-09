@@ -775,7 +775,7 @@ through the same delivery as every message: typed in at the prompt, handed
 over between tool calls, or used to resume a conversation that was put away.
 A pipeline that had already finished when the watch was opened belongs to the
 previous push, so it does not fire the watch. Watches are kept in
-`frame.sqlite` and outlive a restart. `server/trackers/refWatches.ts` has the
+`frame.sqlite` and outlive a restart. `server/answers/refWatches.ts` has the
 rules.
 
 A tool call is visible immediately on the page, without a refresh — the server

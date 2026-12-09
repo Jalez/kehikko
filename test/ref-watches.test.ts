@@ -13,7 +13,7 @@ import { messageDesk } from '../server/messages/messageRoutes.ts'
 import { open } from '../server/projects/canvases.ts'
 import { addProject, projectById, type Project } from '../server/projects/projects.ts'
 import { AGENT_REFRESH_REFUSED } from '../server/trackers/reading.ts'
-import { judgeChecks, REF_WATCH, RefWatches, type RefWatchDeps } from '../server/trackers/refWatches.ts'
+import { judgeChecks, REF_WATCH, RefWatches, type RefWatchDeps } from '../server/answers/refWatches.ts'
 
 /** Jalez/kehikko#567: any conversation waits for a change's CI with one `watch`, and is woken once with the outcome. */
 

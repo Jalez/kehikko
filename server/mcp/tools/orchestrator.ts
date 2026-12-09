@@ -2,7 +2,7 @@ import { LIMITS, ORCHESTRATION, WATCH_WHEN_NAMES } from 'kehikot-module-protocol
 
 import type { Answer, Door } from '../door.ts'
 import { doorTool } from '../tool.ts'
-import { REF_WATCH, REF_WATCH_WHEN, RefWatches } from '../../trackers/refWatches.ts'
+import { REF_WATCH, REF_WATCH_WHEN, RefWatches } from '../../answers/refWatches.ts'
 
 /**
  * A parent space's three tools on the host's door (protocol 2.128.0, `PARENT_TOOL_NAMES`), for every agent module
@@ -92,7 +92,7 @@ export const watchTool = doorTool({
     },
   },
   run: async ({ door }, args) => {
-    /* A ref is any conversation's to watch, at Root or any depth (`server/trackers/refWatches.ts`); a space or step is a parent's. */
+    /* A ref is any conversation's to watch, at Root or any depth (`server/answers/refWatches.ts`); a space or step is a parent's. */
     if (RefWatches.asks(args)) return door.refWatches ? door.refWatches.watch(door.here, args) : unset('watch')
     if (typeof args.remove === 'string') {
       const removed = door.refWatches?.remove(door.here, args.remove)

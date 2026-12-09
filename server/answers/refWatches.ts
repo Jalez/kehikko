@@ -2,12 +2,11 @@ import type { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
 import { LIMITS, readTrackerRef, type PipelineState, type TrackerRow } from 'kehikot-module-protocol'
 
-import type { AgentTrackers } from '../answers/answers.ts'
-import type { Answer } from '../mcp/door.ts'
+import type { AgentTrackers } from './answers.ts'
 import type { Here } from '../messages/doorPlaces.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Project } from '../projects/projects.ts'
-import { AGENT_REFRESH_REFUSED } from './reading.ts'
+import { AGENT_REFRESH_REFUSED } from '../trackers/reading.ts'
 
 /**
  * A conversation waiting for a change's CI (Jalez/kehikko#567): `watch` with `about: { ref }` and `when: 'checks'`.
@@ -41,6 +40,12 @@ import { AGENT_REFRESH_REFUSED } from './reading.ts'
  * `frame.sqlite`, per project id: a watch outlives a restart of the host, which is when an agent most needs it.
  * Never in the project. The person sees the outcome as a message in the conversation like any other.
  */
+
+/** What the door's watch answers (the door's `Answer`). */
+export interface Answer {
+  text: string
+  failed: boolean
+}
 
 export const REF_WATCH = {
   /** How long a watch waits for a pipeline before it says it ran out. */
