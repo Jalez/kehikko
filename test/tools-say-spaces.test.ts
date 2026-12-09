@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
 import { open } from '../server/projects/canvases.ts'
-import { mcp, type Door } from '../server/mcp/mcp.ts'
+import { mcp, unknownArguments, type Door } from '../server/mcp/mcp.ts'
+import { registered } from '../server/mcp/registry.ts'
 
 /**
  * What agents read of this host's door says spaces. A project holds a tree of
@@ -92,5 +93,18 @@ describe('what agents read of the door says spaces', () => {
       expect(said, name).toContain('edit_space')
       expect(said, name).toMatch(/preferred/)
     }
+  })
+})
+
+describe('the older spellings a tool reads but never advertises', () => {
+  test('a tool on the protocol’s shared space argument takes epic, part and parts, as doorSpaceOf reads them; misspellings are still refused', () => {
+    const tracker = registered('read_tracker')!.schema
+    for (const alias of ['epic', 'part', 'parts']) expect(unknownArguments('read_tracker', tracker, { [alias]: 'one' }), alias).toBeNull()
+    expect(unknownArguments('read_tracker', tracker, { epc: 'one' })).toContain('read_tracker does not take "epc"')
+  })
+
+  test('a tool with a space of its own does not: it reads space alone', () => {
+    const start = registered('start_in_space')!.schema
+    expect(unknownArguments('start_in_space', start, { epic: 'one' })).toContain('start_in_space does not take "epic"')
   })
 })
