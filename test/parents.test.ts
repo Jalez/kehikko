@@ -537,6 +537,24 @@ describe('Stop, per parent', () => {
     expect(store.get(parent)!.stoppedAt).toBeNull()
   })
 
+  test('says it stopped at once: open views are told before any run’s module has answered', async () => {
+    const auth = placed('c-auth', ['auth'])
+    await startIn(auth, ['auth', 'login'], 'Running')
+    let release: () => void = () => {}
+    const held = new Promise<void>((done) => void (release = done))
+    stopAnswer = (() => held.then(() => Response.json({ outcome: 'stopped', why: '' }))) as unknown as () => Response
+    const parent = rowAt(['auth']).id
+    const before = changed
+    const stopping = orchestration.stop(project, parent)
+    await new Promise((done) => setTimeout(done, 50))
+    /* The module has not answered, and the views already show the truth. */
+    expect(changed).toBeGreaterThan(before)
+    expect(orchestration.view(project).parents.find((one) => one.ids.join('/') === 'auth')!.stoppedAt).not.toBeNull()
+    release()
+    const done = await stopping
+    expect(done.ok && done.runs.map((one) => one.outcome)).toEqual(['stopped'])
+  })
+
   test('holds its tree even where the program cannot stop: no message in or out, no acting call, no start', async () => {
     tasks = TASKS_NO_STOP
     boot()
@@ -682,6 +700,8 @@ describe('Start sub-spaces, the same at Root and at every depth', () => {
       expect(subSpacesControl(on, false)).toEqual({ kind: 'stop' })
       expect(runs).toBe(0)
       await orchestration.stop(project, row.id)
+      /* Stop tells its conversation the same way Start does: one line from the host, so it stops handing out work. */
+      expect(told.at(-1)).toEqual({ to: { module: AGENT, session: id }, body: SUB_SPACES_WORDS.stoppedTold(SAID[space.join('/')]!) })
       const stopped = orchestration.view(project).parents.find((one) => one.ids.join('/') === space.join('/'))!
       expect(subSpacesControl(stopped, false)).toEqual({ kind: 'start', can: true })
       expect(orchestration.start(project, space).ok).toBe(true)

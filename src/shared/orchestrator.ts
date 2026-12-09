@@ -158,12 +158,18 @@ const nameOf = (line: Pick<ParentLine, 'names'>): string => line.names.at(-1) ||
 export const SUB_SPACES_WORDS = {
   start: 'Start sub-spaces',
   stop: 'Stop',
+  /** While a press is in hand: the control says so, and a second press sends nothing. */
+  starting: 'Starting…',
+  stopping: 'Stopping…',
   startAbout: (name: string) => `Let ${name}’s conversation start work in its sub-spaces again. What it starts stays inside your limits.`,
   stopAbout: (name: string) => `Stop ${name}’s running of its sub-spaces and everything it started.`,
   noConversation: (name: string) => `No conversation in ${name} can run its sub-spaces. Start one there first.`,
   /** What the space's conversation is told when the person presses Start. */
   told: (name: string) =>
     `⟦Sub-spaces · started⟧ The person pressed Start sub-spaces for ${name}. You may start work in your sub-spaces again with start_in_space, under their limits. read_orchestration says what is open.`,
+  /** What the space's conversation is told when the person presses Stop: the same way, so it stops handing out work now. */
+  stoppedTold: (name: string) =>
+    `⟦Sub-spaces · stopped⟧ The person pressed Stop for ${name}. Hand out no more work in your sub-spaces: start_in_space is refused, and what you started is held, until they press Start sub-spaces.`,
 } as const
 
 /* ---- a parent's acts, as items of the Inbox ---- */

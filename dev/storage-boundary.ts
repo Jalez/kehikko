@@ -119,6 +119,11 @@ export const ALLOW: ReadonlyArray<{ id: string; match: RegExp; reason: string; f
     reason: 'official-modules.json (Application Support/Kehikot) is the last official module list the host read from GitHub, kept so an offline start still knows the modules it saw (host server/base/machineDirs.ts `officialListFile`)',
   },
   {
+    id: 'update-feed-cache',
+    match: /update-feed\.json|KEHIKOT_UPDATE_FEED_CACHE/,
+    reason: 'update-feed.json (Application Support/Kehikot) is the last signed update feed the host read, with its ETag, so the next check asks conditionally and an offline start still knows the releases it saw (host server/base/machineDirs.ts `updateFeedFile`)',
+  },
+  {
     id: 'app-protocols-cache',
     match: /app-protocols\.json|KEHIKOT_APP_PROTOCOLS_CACHE/,
     reason: 'app-protocols.json (Application Support/Kehikot) is the last mapping of Kehikot app versions to the protocol each shipped, read from the host repository\'s app tags, kept so an offline start can still say which Kehikot a module release works with (host server/base/machineDirs.ts `appProtocolsFile`)',

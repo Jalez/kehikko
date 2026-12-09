@@ -238,11 +238,12 @@ import { installDesk } from './modules/installs.ts'
 import { myModulesDesk } from './modules/myModules.ts'
 import { HOST_REPO, OFFICIAL, RETIRED, type Official } from './modules/official.ts'
 import { listUrl, officialSource } from './modules/officialSource.ts'
+import { feedUrl, updateFeed } from './modules/updateFeed.ts'
 import { proposalDesk } from './modules/proposals.ts'
 import { developmentDesk, pointRegistrationAt } from './modules/development.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { appProtocolsFile, githubAccountFile, githubCacheFile, installsDir, myModulesFile, officialListFile, versionsDir } from './base/machineDirs.ts'
+import { appProtocolsFile, githubAccountFile, githubCacheFile, installsDir, myModulesFile, officialListFile, updateFeedFile, versionsDir } from './base/machineDirs.ts'
 import { appProtocolSource, appProtocolsOn } from './modules/appProtocols.ts'
 import { run as runQuietly, remoteOf, TagLister } from './git/versions.ts'
 import { BundleMaterialiser, FactsStore, SourceMaterialiser, VersionRuns, type Instance, type Tree } from './modules/versionRuns.ts'
@@ -947,6 +948,10 @@ function entryOf(id: string): (Official & { host?: string; mine?: boolean }) | n
   return official.current().find((one) => one.id === id) ?? readMine(myModulesFile()).modules.find((one) => one.id === id) ?? null
 }
 
+/* The signed update feed: every official module's releases, pins and notes lines in one file,
+   asked for only when somebody checks for updates. See `updateFeed.ts`, which also says what it trusts. */
+const feed = updateFeed({ url: feedUrl(), cache: updateFeedFile(), log: (line) => console.log(line) })
+
 /**
  * Ready-built bundles (`moduleBundles.ts`): installs and updates download the
  * release's bundle when it has one, from the repository the module's list
@@ -959,6 +964,7 @@ const bundles = bundleDesk({
     return entry && (entry.host ?? 'github.com') === 'github.com' ? entry.repo : null
   },
   tags: { tags: (url, fresh) => tagLister.tags(url, fresh) },
+  feed,
   entryProtocol: (id) => entryOf(id)?.protocol,
   apps: () => appProtocols.apps(),
   log: (line) => console.log(line),
@@ -3662,6 +3668,7 @@ const updateRoutes = updateDesk({
   updatePlaces,
   placeOf,
   official,
+  feed,
   appProtocols,
   auto,
   judgeStaleness: moduleUpdate.judgeStaleness,

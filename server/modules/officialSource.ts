@@ -154,8 +154,8 @@ export interface SourceDeps {
   log?: (line: string) => void
 }
 
-/** The body as text, given up on as soon as it is longer than `max` bytes. */
-async function bounded(response: Response, max: number): Promise<string> {
+/** The body as text, given up on as soon as it is longer than `max` bytes. Also the update feed's (`updateFeed.ts`). */
+export async function bounded(response: Response, max: number): Promise<string> {
   const declared = Number(response.headers.get('content-length'))
   if (declared > max) throw new Error(`the list is ${declared} bytes, more than ${max}`)
   if (!response.body) return ''
