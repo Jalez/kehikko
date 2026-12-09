@@ -469,6 +469,12 @@ function heldWith(held: WhatsNewAnswer | null, got: WhatsNewAnswer, module: stri
   return module && held ? withModule(held, got, module) : got
 }
 
+/** Whether the record does not know yet what the answer holds: none at all, no app while one runs, or a module it never saw. */
+function recordBehind(answer: WhatsNewAnswer, app: string | null): boolean {
+  const record = answer.record
+  return !record || (!record.app && app !== null) || answer.modules.some((one) => !Object.hasOwn(record.modules, one.id))
+}
+
 /** An ended job, said so the same end is the same words: its time no longer moves once it ended. Null while it runs. */
 function endOf(job: { step: string; totalMs: number } | undefined): string | null {
   return job && (job.step === 'done' || job.step === 'failed') ? `${job.step}:${job.totalMs}` : null
@@ -516,7 +522,7 @@ function Host({
     if (!got) return null
     const answer = heldWith(held.current, got, module)
     const record = answer.record
-    if (!record || (!record.app && app) || answer.modules.some((one) => !Object.hasOwn(record.modules, one.id))) {
+    if (recordBehind(answer, app)) {
       const next = await save({ baseline: { app } })
       if (!record) return { ...answer, record: null }
       return next ? { ...answer, record: next } : answer
