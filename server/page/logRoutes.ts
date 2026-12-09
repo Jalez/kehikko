@@ -14,6 +14,7 @@ import { fromThePage } from '../base/traffic.ts'
  *  - `POST /host/module-addresses/check` — what the page's self-check found. The page's alone.
  *  - `POST /host/log` — the page's log (`pageLog.ts`). The page's alone.
  *  - `GET  /host/diagnostics` — "Copy recent diagnostics" (`readLogs.ts`).
+ *  - `GET  /host/diagnostics/cpu` — which of the host's reasons used its CPU (`cpuAccounting.ts`). Answers this host's page only.
  *  - `GET  /host/logs` — the last lines of one log.
  *  - `POST /host/logs/open` — "Open logs folder". The page's alone.
  */
@@ -22,6 +23,7 @@ export const LOG_ROUTES = {
   addressCheck: { method: 'POST', path: '/host/module-addresses/check', pageOnly: true },
   pageLog: { method: 'POST', path: '/host/log', pageOnly: true },
   diagnostics: { method: 'GET', path: '/host/diagnostics' },
+  cpu: { method: 'GET', path: '/host/diagnostics/cpu' },
   logs: { method: 'GET', path: '/host/logs' },
   openLogs: { method: 'POST', path: '/host/logs/open', pageOnly: true },
 } as const satisfies RouteTable
@@ -35,6 +37,8 @@ export interface LogDeps {
   origins: readonly string[]
   /** What "Copy recent diagnostics" says first. */
   diagnosticFacts(): Record<string, string | number | boolean | null>
+  /** Which of the host's reasons used its CPU: this window, the one before, the work in flight (`cpuAccounting.ts`). */
+  cpu?(): unknown
 }
 
 export function logDesk(deps: LogDeps): Desk {
@@ -60,6 +64,11 @@ export function logDesk(deps: LogDeps): Desk {
     diagnostics: () => {
       const text = diagnostics(deps.diagnosticFacts())
       return new Response(text, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
+    },
+    /* Which of the host's reasons used its CPU (#548), read only, for this host's own page alone: what a reading names. */
+    cpu: (request) => {
+      if (!fromThePage(request, deps.origins)) return json({ ok: false, error: 'Only this host’s own page reads this.' }, 403)
+      return json({ ok: true, ...((deps.cpu?.() as object | undefined) ?? {}) })
     },
     /* The last lines of one log, for the page (the same reading as `read_logs`). */
     logs: (_request, url) => {
