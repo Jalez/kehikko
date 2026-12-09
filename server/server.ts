@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /* First: the host's own log captures everything after it (`hostLogStart.ts`). */
 import { readInstances } from './projects/instanceState.ts'
-import { homedir, release as osRelease } from 'node:os'
+import { cpus, homedir, release as osRelease, totalmem } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit } from './projects/spaces.ts'
 import { previewOf, spaceLifeDesk, type PreviewDeps } from './projects/spaceLifecycle.ts'
@@ -272,6 +272,9 @@ import { askGit } from './base/projectIdentity.ts'
 import { askOriginDefaults } from './git/baseBranch.ts'
 import { LoopStalls, doingSaid } from './base/loopStalls.ts'
 import { takeSlowDisk } from './base/slowDisk.ts'
+import { perfRecorder } from './base/perfRecorder.ts'
+import { heardRoots } from './base/kehikotEvents.ts'
+import { perfDesk } from './page/perfRoutes.ts'
 
 /* When each step of this start happened, from the process's own start: `startupTimeline.ts`. */
 const startup = new StartupTimeline()
@@ -3678,6 +3681,20 @@ const logRoutes = logDesk({
   diagnosticFacts,
   cpu: () => cpuBooks.reading(),
 })
+/* "Record performance": a window of the host's CPU profile, stalls and traffic, saved in the logs folder (`perfRecorder.ts`). */
+const perfRoutes = perfDesk({
+  recorder: perfRecorder,
+  origins: OWN.origins,
+  patient,
+  reveal: (dir) => {
+    try {
+      Bun.spawn(process.platform === 'darwin' ? ['open', '-R', dir] : ['xdg-open', dir], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
+      return true
+    } catch {
+      return false
+    }
+  },
+})
 const trackerRoutes = trackerDesk({
   trackers,
   projectById: (id) => projectById(db, id),
@@ -4164,6 +4181,23 @@ const stalls = new LoopStalls({ doing: () => doingSaid(lastReason(), startup.las
 whenWorkStarts(() => stalls.wake())
 /* Which reasons use the CPU, in memory; a line every 10 min when over a fifth of a core (`cpuAccounting.ts`). */
 cpuBooks.start()
+/* What a performance recording reads while it runs, and nothing while none does (`perfRecorder.ts`). */
+perfRecorder.configure({
+  dir: () => logsDir(),
+  /* From a checkout, frames are absolute paths under it; a compiled binary's are already relative (its source map). */
+  appRoot: resolve(import.meta.dir, '..'),
+  stalls,
+  traffic,
+  roots: heardRoots,
+  modules: () => nursery.ids.flatMap((id) => {
+    const pid = nursery.pidOf(id)
+    return pid === null ? [] : [{ id, pid }]
+  }),
+  moduleOf: (host) => receivedFrom.moduleAt?.(`http://${host}`) ?? null,
+  facts: () => ({ app: process.env.KEHIKKO_APP_VERSION ?? null, host: HOST_VERSION, protocol: PACKAGE_VERSION, runtime: `bun ${Bun.version}`, platform: `${process.platform} ${process.arch}`, cores: cpus().length, 'memory GB': Math.round(totalmem() / 1024 ** 3), bundled: BUNDLED }),
+  hostBy: TRAFFIC_HOST_BY,
+  log: (line) => console.info(line),
+})
 hostLog.started({ app: process.env.KEHIKKO_APP_VERSION ?? null, host: HOST_VERSION, protocol: PACKAGE_VERSION, pid: process.pid, port: PORT, bundled: BUNDLED, runtime: `bun ${Bun.version}, ${process.platform}` })
 listeners.push(server)
 
@@ -4193,6 +4227,9 @@ async function answerRequest(request: Request): Promise<Response> {
     /* The host's logs and self-checks: module addresses, the page's log, diagnostics. `logRoutes.ts`. */
     const logsAnswer = await logRoutes.route(request, url)
     if (logsAnswer) return logsAnswer
+    /* "Record performance" (`perfRoutes.ts`). */
+    const perfAnswer = await perfRoutes.route(request, url)
+    if (perfAnswer) return perfAnswer
 
     /* What is registered, a module's versions, and Start. `moduleRoutes.ts`. */
     const modulesAnswer = await moduleRoutes.route(request, url)

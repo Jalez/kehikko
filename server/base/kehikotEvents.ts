@@ -38,6 +38,17 @@ interface Shared {
 
 const shared = new Map<string, Shared>()
 
+/* Told of every event of every watched project while a performance recording runs (`perfRecorder.ts`); null otherwise. */
+let tap: ((name: string | null) => void) | null = null
+
+/** Have `heard` told every event heard on any project's `.kehikot/`; null: nobody. One at a time: the recorder. */
+export function tapKehikot(heard: ((name: string | null) => void) | null): void {
+  tap = heard
+}
+
+/** Whether a recording is told the events now: false whenever none runs. */
+export const tapping = (): boolean => tap !== null
+
 /**
  * Listen to a project's `.kehikot/`: returns how to stop, or null when it has no `.kehikot/` to watch (or the watch
  * could not start). Never throws.
@@ -52,6 +63,7 @@ export function hearKehikot(root: string, listener: Hearing): (() => void) | nul
       const watcher = folderWatch.start(
         dir,
         (name) => {
+          tap?.(name)
           for (const one of [...listeners]) one.heard(name)
         },
         () => fail(root),

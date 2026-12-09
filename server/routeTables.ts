@@ -18,6 +18,7 @@ import { MCP_ROUTES } from './mcp/mcpRoutes.ts'
 import { MESSAGE_ROUTES } from './messages/messageRoutes.ts'
 import { MODULE_ROUTES } from './modules/moduleRoutes.ts'
 import { MINE_ROUTES } from './modules/myModules.ts'
+import { PERF_ROUTES } from './page/perfRoutes.ts'
 import { PERSON_ROUTES } from './settings/personRoutes.ts'
 import { NOTICE_ROUTES } from './notices/noticeRoutes.ts'
 import { ORCHESTRATOR_ROUTES } from './agents/orchestrator/routes.ts'
@@ -71,6 +72,7 @@ export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   MODULE_ROUTES,
   NOTICE_ROUTES,
   ORCHESTRATOR_ROUTES,
+  PERF_ROUTES,
   PERSON_ROUTES,
   PROJECT_ROUTES,
   RESTART_MODULE_ROUTES,
