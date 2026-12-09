@@ -100,7 +100,8 @@ export function PerfRecording() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant={recording ? 'outline' : 'default'} disabled={state?.state === 'saving'} onClick={() => void press()} aria-describedby="perf-recording-label" data-perf-press>
-              {recording ? 'Stop early' : 'Record performance'}
+              {/* Short, so it fits beside its row's icon at 200 pixels; the row's title, which describes it, says the rest. */}
+              {recording ? 'Stop early' : 'Record'}
             </Button>
             {recording ? (
               <span className="text-muted-foreground text-xs tabular-nums" data-perf-left>
