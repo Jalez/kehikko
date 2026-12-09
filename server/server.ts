@@ -142,7 +142,7 @@ import { changesOfCopy, hostChanges } from './agents/agentChanges.ts'
 import { lookForNews } from './agents/agentNews.ts'
 import { UPDATED_FROM } from './messages/updateNews.ts'
 import { moduleDir, withoutForAgents } from 'kehikot-module-protocol'
-import { free, modulePort } from 'kehikot-module-protocol/serve'
+import { free, modulePort, movedIntoTree } from 'kehikot-module-protocol/serve'
 import { AgentMessages } from './messages/agentMessages.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
 import { noticeDesk } from './notices/noticeRoutes.ts'
@@ -201,7 +201,11 @@ import { TrackerNotices } from './inbox/trackerNotices.ts'
 import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { Contents, ContentWatch, folderSource } from './projects/content.ts'
-import { epicsDir } from './base/hostData.ts'
+import { epicFile } from './base/hostData.ts'
+import { filedUnder, treeSwitched } from './base/hostTree.ts'
+import { treeWrites } from './projects/spaces.ts'
+import { migrateTree, treeNotices } from './projects/treeMigration.ts'
+import { TREE_INBOX_MODULE, treeOfferDesk } from './inbox/treeOffer.ts'
 import { headOf, hostNeedsRestart, readCheckout, update } from './modules/updates.ts'
 import type { Place } from './modules/updatePlaces.ts'
 import { releaseFollower } from './modules/moduleReleases.ts'
@@ -667,13 +671,32 @@ function followMoved(): void {
 }
 setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()
 
+/* Protocol 2.136.0, the tree: the host's own writes of space folders are noted, so the watcher does not hear itself. */
+treeWrites.noted = (root, path) => contentWatch.noted(root, path)
+
+/* An older Kehikot that changed the old files after a project moved to the tree: said once in that project's Inbox, by the host. */
+treeNotices.tell = (root, sentence) => {
+  const project = listProjects(db).find((one) => one.path === root)
+  if (!project) return
+  const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message: sentence, level: 'attention', refs: [] }, undefined, 'normal', 'host')
+  wakes.inboxChanged(project.id, out.rev)
+}
+/* A project whose `.kehikot` git tracks is not moved by itself: its Inbox offers the move, the person's press (`treeOffer.ts`). */
+const treeOffer = treeOfferDesk({ inbox, projectById: (id) => projectById(db, id), changed: (project, rev) => wakes.inboxChanged(project, rev), by: HOST_BY.name })
+treeNotices.waits = (root) => {
+  const project = listProjects(db).find((one) => one.path === root)
+  if (project) treeOffer.say(project)
+}
+/* The projects met at start were moved before anybody could be told: they are looked at again now. */
+for (const one of listProjects(db)) if (!one.missing) migrateTree(one.path)
+
 /**
  * The host wrote an epic itself: every container showing it is told, and the
  * watcher is told too, so it does not announce the same write a second time
  * when the file event arrives.
  */
 function epicWritten(root: string, slug: string): void {
-  contentWatch.noted(root, join(epicsDir(root), `${slug}.json`))
+  contentWatch.noted(root, epicFile(root, slug))
   contents.announce(root, CONTENT_HOST, slug)
 }
 
@@ -723,10 +746,22 @@ const previewDeps: PreviewDeps = {
     [...(lastRegistry ?? [])]
       .filter((id) => {
         const dir = moduleDir(project.path, id)
-        return dir !== null && existsSync(dir)
+        /* A module that moved its data into the tree keeps nothing outside it (protocol 2.136.0). */
+        return dir !== null && existsSync(dir) && !movedIntoTree(project.path, id)
       })
       .map((id) => spokenName(id))
       .sort((a, b) => a.localeCompare(b)),
+  filed: (project, path) => {
+    if (!treeSwitched(project.path)) return []
+    const named = new Map([...(lastRegistry ?? [])].flatMap((id) => {
+      try {
+        return [[moduleFolder(id), spokenName(id)] as const]
+      } catch {
+        return []
+      }
+    }))
+    return [...filedUnder(project.path, path)].map(([folder, files]) => ({ name: named.get(folder) ?? folder, files })).sort((a, b) => a.name.localeCompare(b.name))
+  },
   refsOf: (root, ids, tree) => refsOf(root, ids, tree),
 }
 
@@ -2636,6 +2671,9 @@ const inboxRoutes = inboxDesk({
           : /* A space an agent finished: Reopen or Keep it finished. `checkoutCare.ts`. */
             isHostQuestion(entry, 'answer') && entry.module === SPACES_INBOX_MODULE
             ? checkoutCare.answerFinished(project, entry.id, text)
+            : /* The move to the tree for a project whose `.kehikot` git tracks: Move it or Not now. `treeOffer.ts`. */
+              isHostQuestion(entry, 'answer') && entry.module === TREE_INBOX_MODULE
+              ? treeOffer.answer(project, entry.id, text)
             : /* An agent's ask to restart a module, or one agents' restarts did not bring back. `agentRestarts.ts`. */
               isHostQuestion(entry, 'answer') && entry.module === RESTARTS_MODULE
               ? agentRestarts.answer(project, entry, text)
@@ -2717,7 +2755,7 @@ const adoption = new Adoption({
     return listEpics(dir).map((one) => {
       let repo: string | undefined
       try {
-        const own = JSON.parse(readFileSync(join(epicsDir(root), `${one.slug}.json`), 'utf8')) as { repo?: unknown }
+        const own = JSON.parse(readFileSync(epicFile(root, one.slug), 'utf8')) as { repo?: unknown }
         if (typeof own.repo === 'string') repo = own.repo
       } catch {
         /* No repository named. */

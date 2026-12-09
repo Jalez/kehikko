@@ -1,3 +1,4 @@
+import { hostRoot } from '../server/base/hostData.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -40,9 +41,9 @@ afterEach(() => rmSync(folder, { recursive: true, force: true }))
 const NOW = new Date('2026-10-05T12:00:00.000Z')
 const DAY = 86_400_000
 const ok = (out: unknown): Ran => ({ code: 0, out: typeof out === 'string' ? out : JSON.stringify(out), err: '' })
-const fileOf = () => join(folder, '.kehikot', 'host', 'trackers.json')
+const fileOf = () => join(hostRoot(folder), 'trackers.json')
 const put = (value: unknown) => {
-  mkdirSync(join(folder, '.kehikot', 'host'), { recursive: true })
+  mkdirSync(hostRoot(folder), { recursive: true })
   writeFileSync(fileOf(), JSON.stringify(value))
 }
 const json = () => JSON.parse(readFileSync(fileOf(), 'utf8'))

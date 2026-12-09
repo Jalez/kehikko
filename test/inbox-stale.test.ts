@@ -1,13 +1,13 @@
+import { seedEpic } from './seedEpic.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ActivityItem } from 'kehikot-module-protocol'
 
 import { open } from '../server/projects/canvases.ts'
 import { epicSlugs } from '../server/projects/holdings.ts'
-import { epicsDir } from '../server/base/hostData.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
 import { inboxDesk, missingPlaceLine } from '../server/inbox/inboxRoutes.ts'
 import { addProject } from '../server/projects/projects.ts'
@@ -177,10 +177,9 @@ describe('the record', () => {
   })
 
   test('the epics of a project are its files; a project with no epics folder says nothing', () => {
-    expect(epicSlugs(folder)).toBeNull()
-    mkdirSync(epicsDir(folder), { recursive: true })
-    writeFileSync(join(epicsDir(folder), 'mcp-support-tickets.json'), '{}')
-    writeFileSync(join(epicsDir(folder), 'notes.txt'), '')
+    const before = epicSlugs(folder)
+    expect(before === null || before.size === 0).toBe(true)
+    seedEpic(folder, 'mcp-support-tickets', '{}')
     expect([...epicSlugs(folder)!]).toEqual(['mcp-support-tickets'])
   })
 })

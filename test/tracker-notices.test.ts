@@ -1,6 +1,7 @@
+import { seedEpic } from './seedEpic.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TrackerRow } from 'kehikot-module-protocol'
@@ -463,9 +464,7 @@ describe('the store and the Inbox', () => {
   })
 
   test('the epics naming each ref, read from the project', () => {
-    const dir = join(folder, '.kehikot', 'kehikko', 'epics')
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, 'thesis.json'), JSON.stringify({ title: 'Thesis', refs: ['gh#30'] }))
+    seedEpic(realpathSync(folder), 'thesis', { title: 'Thesis', refs: ['gh#30'] })
     expect(epicsByRef(realpathSync(folder)).get('gh#30')).toBe('thesis')
   })
 })

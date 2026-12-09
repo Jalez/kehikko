@@ -1,3 +1,4 @@
+import { hostRoot } from '../server/base/hostData.ts'
 import { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -150,14 +151,14 @@ describe('what is copied and what is not', () => {
     expect(made.placements).toHaveLength(3)
     expect(made.connections).toEqual({ off: [], only: [] })
     expect(listKehikkoSkills(here.path, made.key)).toEqual([])
-    expect(existsSync(join(here.path, '.kehikot', 'host', 'skills', made.key))).toBe(false)
+    expect(existsSync(join(hostRoot(here.path), 'skills', made.key))).toBe(false)
     expect(readKehikkoSettings(db, here.id, made.key).primary).toBeNull()
   })
 
   test('nothing is written into the other project, and its kehikko is left as it was', () => {
-    const before = readdirSync(join(there.path, '.kehikot', 'host'), { recursive: true }).map(String).filter((one) => !one.endsWith('kehikot.json')).sort()
+    const before = readdirSync(hostRoot(there.path), { recursive: true }).map(String).filter((one) => !one.endsWith('kehikot.json')).sort()
     copyKehikko(db, { from: source.id, into: here.id, name: 'Copy', take: TAKE_DEFAULT })
-    const after = readdirSync(join(there.path, '.kehikot', 'host'), { recursive: true }).map(String).filter((one) => !one.endsWith('kehikot.json')).sort()
+    const after = readdirSync(hostRoot(there.path), { recursive: true }).map(String).filter((one) => !one.endsWith('kehikot.json')).sort()
     expect(after).toEqual(before)
     const still = listCanvases(db).find((c) => c.id === source.id)!
     expect(still.placements.find((p) => p.i === 'a.one')?.selected).toBe(true)

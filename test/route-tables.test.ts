@@ -167,7 +167,7 @@ describe('PAGE_ONLY and the route tables say the same', () => {
         '/host/pressed', '/host/projects/followed', '/host/projects/locate', '/host/restart-anyway', '/host/restart-module',
         '/host/restart/now', '/host/restart/queue', '/host/service-calls/offer', '/host/service-calls/start', '/host/settings', '/host/skills', '/host/space-kehikot', '/host/instance-view', '/host/spaces/checkout', '/host/spaces/edit', '/host/spaces/finish', '/host/spaces/purge', '/host/spaces/reopen', '/host/spaces/restore',
         '/host/startup', '/host/steps/cancel', '/host/stop-module',
-        '/host/storage', '/host/tracker/refresh', '/host/trackers', '/host/uninstall', '/host/unused-folders',
+        '/host/storage', '/host/storage/before', '/host/tracker/refresh', '/host/trackers', '/host/uninstall', '/host/unused-folders',
         '/host/updates/cancel', '/host/updates/step-back', '/host/visits', '/host/whats-new', '/host/whats-new/mentions',
       ].sort(),
     )
