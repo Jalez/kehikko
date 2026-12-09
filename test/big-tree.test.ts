@@ -1,12 +1,13 @@
+import * as fs from 'node:fs'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterAll, describe, expect, test } from 'bun:test'
+import { join, sep } from 'node:path'
+import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { EPIC_FILE, epicFolders, SPACE_FILE, treeSwitched } from '../server/base/hostTree.ts'
 import { doingSaid } from '../server/base/loopStalls.ts'
 import { SLOW_DISK_MS, takeSlowDisk, timedDisk } from '../server/base/slowDisk.ts'
-import { oneReading, turnReads } from '../server/base/treeMemo.ts'
+import { spaceStore, storeReads } from '../server/base/spaceStore.ts'
 import { listEpics } from '../server/projects/holdings.ts'
 import { editSpaces, migrateSpaces, spaceTree } from '../server/projects/spaces.ts'
 import { migrateTree } from '../server/projects/treeMigration.ts'
@@ -14,12 +15,13 @@ import { migrateTree } from '../server/projects/treeMigration.ts'
 /**
  * #611: a project with a few hundred spaces held the host's loop 15 s at a time. Listing its epics read, for every
  * epic, every space again (which spaces hold what, where each epic's folder is): epics × spaces reads on every
- * listing, and the orchestrator's view listed once per sub-space. Each of those reads is now made once per task
- * (`oneReading` in `treeMemo.ts`). Scratch projects only.
+ * listing, and the orchestrator's view listed once per sub-space. The tree is one store in memory now
+ * (`spaceStore.ts`): a project not kept is read ONCE per listing, a kept one not at all. Scratch projects only.
  */
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'big-tree-')))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
+afterEach(() => spaceStore.clear())
 
 const EPICS = 40
 const PARTS = 5
@@ -43,26 +45,62 @@ function bigProject(): string {
   return dir
 }
 
+/** Every synchronous look at a file or folder under a project's space folders while `work` runs. */
+function spaceFileReads(dir: string, work: () => void): string[] {
+  const under = join(dir, '.kehikot', 'spaces') + sep
+  const seen: string[] = []
+  const spies = (['readFileSync', 'readdirSync', 'statSync', 'lstatSync', 'existsSync', 'realpathSync'] as const).map((name) => {
+    const real = fs[name] as (...args: unknown[]) => unknown
+    return spyOn(fs, name).mockImplementation(((...args: unknown[]) => {
+      if (typeof args[0] === 'string' && args[0].startsWith(under)) seen.push(`${name} ${args[0]}`)
+      return real(...args)
+    }) as never)
+  })
+  try {
+    work()
+  } finally {
+    for (const spy of spies) spy.mockRestore()
+  }
+  return seen
+}
+
 describe('a big tree of spaces', () => {
-  test('a listing reads the tree once, not once per epic, and stays quick', () => {
+  test('a project not kept is read once per listing, never once per epic, and stays quick', () => {
     const dir = bigProject()
-    turnReads()
+    const before = storeReads.snapshots
     const started = performance.now()
     const listed = listEpics(dir)
-    const listing = turnReads()
     const tree = spaceTree(dir)
-    const walk = turnReads()
     const took = performance.now() - started
     expect(listed).toHaveLength(EPICS)
     expect(tree).toHaveLength(EPICS)
-    /* Every whole-tree read once in a reading, however many epics asked for it. */
-    expect(listing.size).toBeGreaterThan(0)
-    for (const [key, times] of [...listing, ...walk]) expect({ key, times }).toEqual({ key, times: 1 })
-    /* Before, this listing alone made some 30 000 reads; a bound that only a quadratic walk breaks. */
+    /* One snapshot for the listing and one for the walk of the tree, however many epics asked inside each. Before #615
+       this was some 30 000 reads; #615 made it one per kind of read per reading. */
+    expect(storeReads.snapshots - before).toBe(2)
     expect(took).toBeLessThan(2_000)
   })
 
-  test('the next reading reads again: what was edited by hand in between is seen', () => {
+  test('a kept project is listed and walked with no look at any space file at all', async () => {
+    const dir = bigProject()
+    await spaceStore.load(dir)
+    const reads = spaceFileReads(dir, () => {
+      expect(listEpics(dir)).toHaveLength(EPICS)
+      expect(spaceTree(dir)).toHaveLength(EPICS)
+      expect(epicFolders(dir).size).toBe(EPICS)
+    })
+    expect(reads).toEqual([])
+  })
+
+  test('a write by this host is seen at once, with no read', async () => {
+    const dir = bigProject()
+    await spaceStore.load(dir)
+    expect(spaceTree(dir).some((node) => node.name === 'Brand new')).toBe(false)
+    editSpaces(dir, { create: { parent: [], name: 'Brand new' } })
+    const reads = spaceFileReads(dir, () => expect(spaceTree(dir).some((node) => node.name === 'Brand new')).toBe(true))
+    expect(reads).toEqual([])
+  })
+
+  test('a hand edit of a project not kept is seen by the next listing', () => {
     const dir = bigProject()
     const before = epicFolders(dir)
     /* As a person or another program would: an epic's record, and a space's, rewritten by hand outside this process. */
@@ -76,22 +114,18 @@ describe('a big tree of spaces', () => {
     expect(spaceTree(dir).some((node) => node.id === 'e1')).toBe(false)
   })
 
-  test('a write by this host inside a reading is seen at once', () => {
+  test('what a caller is given is its own copy', async () => {
     const dir = bigProject()
-    oneReading(() => {
-      expect(spaceTree(dir).some((node) => node.name === 'Brand new')).toBe(false)
-      editSpaces(dir, { create: { parent: [], name: 'Brand new' } })
-      expect(spaceTree(dir).some((node) => node.name === 'Brand new')).toBe(true)
-    })
-  })
-
-  test('what a caller is given is its own copy', () => {
-    const dir = bigProject()
-    oneReading(() => {
-      const one = epicFolders(dir)
-      one.clear()
-      expect(epicFolders(dir).size).toBe(EPICS)
-    })
+    await spaceStore.load(dir)
+    const one = epicFolders(dir)
+    one.clear()
+    expect(epicFolders(dir).size).toBe(EPICS)
+    const tree = spaceTree(dir)
+    tree.length = 0
+    expect(spaceTree(dir)).toHaveLength(EPICS)
+    const listed = listEpics(dir)
+    listed[0]!.title = 'changed by a caller'
+    expect(listEpics(dir)[0]!.title).not.toBe('changed by a caller')
   })
 })
 

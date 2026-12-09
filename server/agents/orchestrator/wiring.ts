@@ -7,7 +7,7 @@ import type { Here } from '../../messages/doorPlaces.ts'
 import type { Project } from '../../projects/projects.ts'
 import { readSpaceLinks, stackedOf } from '../../projects/spaceLinks.ts'
 import { eachStateNode, readSpaceStates } from '../../projects/spaceStates.ts'
-import { spaceTree } from '../../projects/spaces.ts'
+import { spaceTreeView } from '../../projects/spaces.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
 import type { FactsSaid } from '../stepStatus.ts'
 import type { QuestionWaits } from '../../../src/shared/orchestrator.ts'
@@ -194,7 +194,7 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
   const spaces = new SpaceConcerns({
     store: w.store,
     starts: w.starts,
-    tree: spaceTree,
+    tree: spaceTreeView,
     links,
     spaces: spacesOf,
     liveIn: (project, space) => w.orchestration.liveIn(project, space),
@@ -226,7 +226,7 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     starts: w.starts,
     orchestration: w.orchestration,
     projectById: w.projectById,
-    tree: spaceTree,
+    tree: spaceTreeView,
     entries: w.entries,
     nameOf: w.nameOf,
     runs: (project, rows) => runsOf(w, project, rows),

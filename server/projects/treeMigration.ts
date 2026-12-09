@@ -7,6 +7,7 @@ import { HOST_FOLDER, KEHIKOT_DIR, TREE_MODULES, TREE_SPACES } from 'kehikot-mod
 import type { HeldNode } from '../../src/shared/spaceHeld.ts'
 import { epicFileSlugs, epicsDir, hostRoot, stateDir } from '../base/hostData.ts'
 import { EPIC_FILE, SPACE_FILE, STATE_FILE, epicOwnerPath, hostIn, makeDir, readTreeFolders, spaceFolderIn, treeHostDir, treeSwitched, writeAtomic, writeTreeAt } from '../base/hostTree.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 import { kehikotInGit } from '../base/projectIdentity.ts'
 import { isReadOnlyRoot, projectRootExists } from '../base/projectRoot.ts'
 import { MOVES_BACKUP, SPACES_BACKUP, SPACES_FILE, keptTree } from './spaces.ts'
@@ -256,6 +257,8 @@ export function migrateTree(
     const files = existsSync(join(base, HOST_FOLDER)) ? hashes(join(base, HOST_FOLDER), (rel) => NOT_WATCHED.has(rel)) : {}
     writeFileSync(join(treeHostDir(root), MIGRATED_FILE), `${JSON.stringify({ version: 1, at: new Date().toISOString(), from: `${KEHIKOT_DIR}/${HOST_FOLDER}`, files }, null, 2)}\n`)
     writeAtomic(join(treeHostDir(root), SPACE_FILE), `${JSON.stringify({ version: 1, migrated: today, order: kept.map((node) => node.id) }, null, 2)}\n`)
+    /* Whole folders were renamed into place: the store of the tree reads the project again on its next ask. */
+    spaceStore.forget(root)
     rmSync(staging, { recursive: true, force: true })
     log(`kehikko: moved the data of ${root} to the tree of spaces (${kept.length} top-level space${kept.length === 1 ? '' : 's'}); ${KEHIKOT_DIR}/${HOST_FOLDER} is kept as it was`)
     return { outcome: 'moved' }
