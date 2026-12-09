@@ -537,7 +537,8 @@ describe('the list goes nowhere', () => {
       .filter((name) => name.endsWith('.ts'))
       .filter((name) => /myModulesFile|my-modules\.json|from '(?:\.{1,2}\/)+(?:\w+\/)*myModules\.ts'/.test(readFileSync(join(server, name), 'utf8')))
       .sort()
-    expect(readers).toEqual(['base/machineDirs.ts', 'modules/myModules.ts', 'routeTables.ts', 'server.ts'])
+    /* `modules/catalog.ts` is the wiring of the install, release and proposal desks, made by `server.ts` (moved out of it whole). */
+    expect(readers).toEqual(['base/machineDirs.ts', 'modules/catalog.ts', 'modules/myModules.ts', 'routeTables.ts', 'server.ts'])
     /* The route tables take the desk's table of routes and nothing else of it (`PAGE_ONLY` is built from it). */
     const tables = readFileSync(join(server, 'routeTables.ts'), 'utf8')
     expect(tables.match(/^import .* from '\.\/modules\/myModules\.ts'$/gm)).toEqual(["import { MINE_ROUTES } from './modules/myModules.ts'"])

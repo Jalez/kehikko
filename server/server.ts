@@ -213,11 +213,9 @@ import { filedUnder, treeSwitched } from './base/hostTree.ts'
 import { spaceTreeView, treeWrites } from './projects/spaces.ts'
 import { hearTreeNotices } from './projects/treeMigration.ts'
 import { TREE_INBOX_MODULE, treeOfferDesk } from './inbox/treeOffer.ts'
-import { headOf, hostNeedsRestart, LOCAL_AT_ONCE, readCheckout, update } from './modules/updates.ts'
-import { mapAtOnce } from './base/atOnce.ts'
+import { headOf, hostNeedsRestart, readCheckout, update } from './modules/updates.ts'
 import type { Place } from './modules/updatePlaces.ts'
-import { releaseFollower } from './modules/moduleReleases.ts'
-import { bundleDesk, isBundle } from './modules/moduleBundles.ts'
+import { isBundle } from './modules/moduleBundles.ts'
 import { describeFolder, readMine } from './modules/myModules.ts'
 import { feedbackDesk, githubRepo, spawnRunner } from './git/feedback.ts'
 import { APP_REPO, listedIn, releaseNotesDesk } from './git/releaseNotes.ts'
@@ -237,24 +235,17 @@ import { HOST_LINES, type DiagnosticFacts } from './git/feedbackDiagnostics.ts'
 import { parsePs, programsUnder, runQuiet } from './base/processTable.ts'
 import { exeName, PeerLookup, type Found, type Root } from './base/callers.ts'
 import { ListenerTable, ProcessSampler } from './base/trafficProcesses.ts'
-import { installDesk } from './modules/installs.ts'
-import { myModulesDesk } from './modules/myModules.ts'
-import { HOST_REPO, OFFICIAL, RETIRED, type Official } from './modules/official.ts'
-import { listUrl, officialSource } from './modules/officialSource.ts'
-import { feedUrl, updateFeed } from './modules/updateFeed.ts'
-import { proposalDesk } from './modules/proposals.ts'
-import { developmentDesk, pointRegistrationAt } from './modules/development.ts'
+import { HOST_REPO } from './modules/official.ts'
+import { catalogOf } from './modules/catalog.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { appProtocolsFile, githubAccountFile, githubCacheFile, installsDir, myModulesFile, officialListFile, updateFeedFile, versionsDir } from './base/machineDirs.ts'
-import { appProtocolSource, appProtocolsOn } from './modules/appProtocols.ts'
+import { githubAccountFile, githubCacheFile, installsDir, myModulesFile, versionsDir } from './base/machineDirs.ts'
 import { run as runQuietly, remoteOf, TagLister } from './git/versions.ts'
 import { BundleMaterialiser, FactsStore, SourceMaterialiser, VersionRuns, type Instance, type Tree } from './modules/versionRuns.ts'
 import { pinSummary, pinsNeeded, pinUses, Pins } from './modules/pins.ts'
 import { within } from './modules/takeover.ts'
 import { resolve } from 'node:path'
 import { embeddedPage, servePage } from './page/page.ts'
-import { storageDesk } from './projects/storage.ts'
 import { moduleSettingsDesk, Passes, type SettingsModule } from './modules/moduleSettings.ts'
 import { ensureKehikkoSettings, readKehikkoSettings, takesNewsAt } from './projects/kehikkoSettings.ts'
 import { agentOnWire, choiceDue, shownPrimary } from '../src/shared/kehikkoSettings.ts'
@@ -262,11 +253,9 @@ import { ensureOnboarding } from './settings/onboarding.ts'
 import { moduleIntros } from './modules/moduleIntros.ts'
 import { ensurePinnedPlaces } from './projects/pinnedPlaces.ts'
 import { ensureWhatsNew } from './settings/whatsNew.ts'
-import { steppedBackSaid, type ModuleRelease } from '../src/shared/moduleReleases.ts'
 import { appVersionsIn } from '../src/shared/worksWith.ts'
-import { readDataVersions, recordedFor } from './base/dataVersions.ts'
 import pkg from '../package.json' with { type: 'json' }
-import { JobSteps, SLOTS, type Job } from './base/jobSteps.ts'
+import { JobSteps, SLOTS } from './base/jobSteps.ts'
 import { StartupTimeline } from './base/startupTimeline.ts'
 import { lastReason, whenWorkStarts } from './base/trafficContext.ts'
 import { cpuBooks, cpuSaid } from './base/cpuAccounting.ts'
@@ -869,49 +858,6 @@ const RESTART_FILE = process.env.KEHIKKO_RESTART_FILE?.trim() || null
  */
 const HOST_DIR: string | null = BUNDLED ? null : resolve(import.meta.dir, '..')
 
-/**
- * The host (when it is a checkout), then every registered module that names a
- * directory. An installed module (`installed/<id>/`) runs its releases, so its
- * place carries the follower that reads them (`moduleReleases.ts`); a module
- * registered from somebody's own checkout follows its branch as before.
- */
-function updatePlaces(): Place[] {
-  const places: Place[] = HOST_DIR ? [{ id: 'host', name: 'kehikko host', dir: HOST_DIR }] : []
-  for (const registration of registered.values()) {
-    if (registration.dir) places.push(placeOf(registration.id, registration.dir))
-  }
-  return places
-}
-
-/** A module's name as a person reads it in a sentence: as it calls itself, else from its id ("Notes"), never the id. */
-function spokenName(id: string): string {
-  return knownName(id) ?? nameFromId(id)
-}
-
-/** A module's name as it calls itself, else as the official list does; null when neither knows it. */
-function knownName(id: string): string | null {
-  return lastPresences.get(id)?.name ?? lastPresences.get(id)?.module?.name ?? official.current().find((one) => one.id === id)?.name ?? null
-}
-
-/** One module's place: named as it calls itself when that is known, with its releases when it is installed. */
-function placeOf(id: string, dir: string): Place {
-  const name = knownName(id) ?? id
-  return { id, name, dir, ...(isInstalled(dir) ? { releases: follower, build: buildPlace, bundles, gitCopy: gitCopyOf } : {}) }
-}
-
-/** Every installed module's copy as it is now (with `only`, that module's alone): no fetch, and none that could not be read. */
-async function installedCopies(signal?: AbortSignal, only?: string): Promise<{ place: Place; release: ModuleRelease | undefined; commit: string }[]> {
-  const places = [...registered.values()].flatMap((registration) =>
-    registration.dir && isInstalled(registration.dir) && (only === undefined || registration.id === only) ? [placeOf(registration.id, registration.dir)] : [],
-  )
-  /* A few at once. What's new reads one module again when the host says it moved (`only`), and every copy only when it opens. */
-  const read = await mapAtOnce(places, LOCAL_AT_ONCE, async (place) => {
-    const reading = await readCheckout(place, false, signal).catch(() => null)
-    return reading && !('error' in reading) ? [{ place, release: reading.release, commit: reading.commit }] : []
-  })
-  return read.flat()
-}
-
 /* Every read of GitHub's API goes through this one door: the person's `gh`
    when it is logged in, otherwise anonymously within an hourly budget, with
    conditional requests and the last good answers kept. See `github.ts`. */
@@ -936,90 +882,51 @@ const github = githubGateway({
   },
 })
 
-/**
- * Which release each installed module runs. The tags come through the
- * person's own git (and so their credentials, for a private repository), cached
- * by `tagLister`; a list entry's `protocol` — official, or one of "My
- * modules" — still applies to every release of it.
+/*
+ * The modules this host can offer and run releases of (`modules/catalog.ts`): the official list, "My
+ * modules", installs, Kehikko development, proposals, the update feed, bundles, the release follower,
+ * the app releases' protocols, the storage overview, and the places updates are read at. What is made
+ * further down (`tagLister`, `builds`, `restarts`, `lastPresences`) is reached through functions, read
+ * when it is used.
  */
-const follower = releaseFollower({
-  run: runQuietly,
-  tags: { tags: (url, fresh) => tagLister.tags(url, fresh) },
-  entryProtocol: (id) =>
-    official.current().find((one) => one.id === id)?.protocol ?? readMine(myModulesFile()).modules.find((one) => one.id === id)?.protocol,
-  /* Which Kehikot each release works with ("Works with Kehikot 0.1.39 and later"). */
-  apps: () => appProtocols.apps(),
-  /* What a step back to an older release must respect: the data format recorded for the module
-     in any project, the versions containers pin it to, and `keep`. See `pickStepBack`. */
-  stepBack: (id) => ({
-    recorded: listProjects(db).reduce<number | null>((high, project) => {
-      const one = recordedFor(readDataVersions(project.path), id)
-      return one !== null && (high === null || one > high) ? one : high
-    }, null),
-    pinned: pinSummary(listCanvases(db))[id]?.versions ?? [],
-    kept: registered.get(id)?.keep === true,
-  }),
-})
-
-/** An installed module's list entry, official first, then the person's own: where its repository is. */
-function entryOf(id: string): (Official & { host?: string; mine?: boolean }) | null {
-  return official.current().find((one) => one.id === id) ?? readMine(myModulesFile()).modules.find((one) => one.id === id) ?? null
-}
-
-/* The signed update feed: every official module's releases, pins and notes lines in one file,
-   asked for only when somebody checks for updates. See `updateFeed.ts`, which also says what it trusts. */
-const feed = updateFeed({ url: feedUrl(), cache: updateFeedFile(), log: (line) => console.log(line) })
-
-/**
- * Ready-built bundles (`moduleBundles.ts`): installs and updates download the
- * release's bundle when it has one, from the repository the module's list
- * entry names — on GitHub only, never from a request.
- */
-const bundles = bundleDesk({
-  root: installsDir(),
-  repoOf: (id) => {
-    const entry = entryOf(id)
-    return entry && (entry.host ?? 'github.com') === 'github.com' ? entry.repo : null
-  },
-  tags: { tags: (url, fresh) => tagLister.tags(url, fresh) },
+const {
+  updatePlaces,
+  spokenName,
+  knownName,
+  placeOf,
+  installedCopies,
+  follower,
+  entryOf,
   feed,
-  entryProtocol: (id) => entryOf(id)?.protocol,
-  apps: () => appProtocols.apps(),
-  log: (line) => console.log(line),
+  bundles,
+  gitCopyOf,
+  tellSteppedBack,
+  appProtocols,
+  official,
+  storage,
+  installs,
+  mine,
+  development,
+  proposals,
+} = catalogOf({
+  db,
+  hostDir: HOST_DIR,
+  registered,
+  presenceOf: (id) => lastPresences.get(id),
+  isInstalled: (dir) => isInstalled(dir),
+  portOf: (url) => portOfUrl(url),
+  account,
+  github,
+  tags: { tags: (url, fresh) => tagLister.tags(url, fresh) },
+  buildPlace: (place) => buildPlace(place),
+  build: (copy) => builds.build(copy),
+  move: (id, dir, how) => restarts.moveModule(id, dir, how),
+  stop: (id) => halt(id),
+  inbox,
+  wakes,
+  jobSteps,
+  startup,
 })
-
-/** A git copy of a release for an installed bundle whose release has no bundle (`Place.gitCopy`). */
-function gitCopyOf(place: Place, tag: string, job: Job | null, signal?: AbortSignal) {
-  const entry = entryOf(place.id)
-  if (!entry) return Promise.resolve({ ok: false as const, why: `${place.name} is on no module list, so where its releases are is not known.` })
-  return installs.gitCopy(entry, tag, job, signal)
-}
-
-/**
- * An installed copy was moved back on its own to a release this Kehikot runs: said once in every
- * project's Inbox, by the host, as done and low priority.
- */
-function tellSteppedBack(name: string, to: string): void {
-  const message = steppedBackSaid(name, to)
-  for (const project of listProjects(db)) {
-    const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message, level: 'done', refs: [] }, undefined, 'low', 'host')
-    wakes.inboxChanged(project.id, out.rev)
-  }
-}
-
-/* Which protocol each Kehikot app release shipped: the `app-v*` tags of this
-   host's repository and each one's `package.json`, read at most daily, the last
-   good mapping kept on disk. Asked here and when somebody checks for updates —
-   never on a timer. See `appProtocols.ts`. */
-const appProtocols = appProtocolSource({
-  run: runQuietly,
-  cache: appProtocolsFile(),
-  on: appProtocolsOn(),
-  gh: (path) => github.ghValue(path),
-  fetch: (url, init) => github.raw(url, init),
-  log: (line) => console.log(line),
-})
-void appProtocols.refresh().finally(() => startup.mark('app protocols read'))
 
 
 /* Feedback on a module, filed as an issue in its repository. The repository is
@@ -1089,140 +996,6 @@ async function feedbackFacts(id: string): Promise<DiagnosticFacts | null> {
     frameLog: page.ok ? page.lines.filter((line) => /\b(WARN|ERROR)\b/.test(line)) : [],
   }
 }
-
-/* The official module list as it stands now: the one this host was built with,
-   under the one published on this repository's `main`. Asked for here, once,
-   and again when somebody opens the list or checks for updates — never on a
-   timer. Nothing waits for it and nothing fails with it. See
-   `officialSource.ts`, which also says who that trusts. */
-const official = officialSource({
-  builtIn: OFFICIAL,
-  builtInRetired: RETIRED,
-  url: listUrl(),
-  cache: officialListFile(),
-  log: (line) => console.log(line),
-})
-void official.refresh().finally(() => startup.mark('official list read'))
-
-/* The storage overview: what every module's data takes in every project, and
-   this machine's own Kehikot data. Measured only when asked (the page's Storage
-   view, the door's `storage` tool), never at startup; read-only. Modules are
-   named by their registration first, then by the official list, so a folder
-   left by a module no longer registered still has a name. See `storage.ts`. */
-const storage = storageDesk({
-  projects: () => listProjects(db).map((project) => ({ id: project.id, name: project.name, path: project.path, missing: project.missing })),
-  modules: async () => {
-    const remembered = known(db)
-    const registeredIds = (await readRegistrations()).registrations.map((r) => r.id)
-    return [
-      ...registeredIds.map((id) => ({ id, name: remembered.get(id)?.name ?? official.current().find((one) => one.id === id)?.name ?? id })),
-      ...official.current().map((one) => ({ id: one.id, name: one.name })),
-    ]
-  },
-})
-
-/* What is on that list, and installing one that is not on this machine yet.
-   What is registered is read from the disk at the press, so an install never
-   races a sweep's map. See `installs.ts`. */
-const installs = installDesk({
-  list: official.current,
-  source: official,
-  apps: () => appProtocols.apps(),
-  run: runQuietly,
-  root: installsDir(),
-  registry: registryDir(),
-  registered: async () =>
-    (await readRegistrations()).registrations.map((r) => ({ id: r.id, port: portOfUrl(r.url), dir: r.dir })),
-  installed: () => wakes.registryChanged(),
-  /* A fresh clone is put on its newest release before it is installed. */
-  releases: { settle: (place) => follower.settle(place) },
-  /* And built at that release before it is registered (`moduleBuilds.ts`). */
-  build: (copy) => builds.build(copy),
-  /* Or, when its release has one, downloaded ready-built instead (`moduleBundles.ts`). */
-  bundles,
-  log: (line) => console.log(line),
-  steps: jobSteps,
-})
-
-/* "My modules": what the person installs from a repository that is on no
-   official list — through the same install path as the official list, from a
-   list kept on this machine only. Every write is the page's alone (`PAGE_ONLY`)
-   and no MCP tool reaches it. See `myModules.ts`. */
-const mine = myModulesDesk({
-  file: myModulesFile(),
-  apps: () => appProtocols.apps(),
-  official: official.current,
-  desk: installs,
-  run: account.run,
-  git: runQuietly,
-  root: installsDir(),
-  registry: registryDir(),
-  registered: async () => (await readRegistrations()).registrations.map((r) => ({ id: r.id, url: r.url, dir: r.dir })),
-  stop: (id) => halt(id),
-  changed: () => wakes.registryChanged(),
-})
-/* A checkout somebody put under `installed/` by hand, from a repository on no
-   list, is said once at the start; the modules list offers to keep it. */
-void mine
-  .adoptable()
-  .then((found) => {
-    startup.mark('installs scanned')
-    for (const one of found) {
-      console.log(`kehikko: ${one.id} is installed from ${one.from}, which is on no list; the modules list offers to keep it as one of your modules`)
-    }
-  })
-  .catch(() => {})
-
-/* "Kehikko development": whether the official modules run from Kehikot's releases or from the
-   person's own folders, and the one path that moves a module between the two. Every write is the
-   page's alone (`PAGE_ONLY`). See `development.ts`. */
-const development = developmentDesk({
-  db,
-  official: official.current,
-  installsRoot: installsDir(),
-  registrations: async () => (await readRegistrations()).registrations.map((r) => ({ id: r.id, dir: r.dir, keep: r.keep === true })),
-  nameOf: (id) => knownName(id),
-  copy: (entry) => installs.copy(entry),
-  move: (id, dir, how) => restarts.moveModule(id, dir, how),
-  point: async (id, dir) => {
-    const found = (await readRegistrations()).registrations.find((r) => r.id === id)
-    if (!found?.file) return { ok: false, why: `${spokenName(id)} is not registered on this computer any more.` }
-    const pointed = pointRegistrationAt(found.file, dir)
-    wakes.registryChanged()
-    return pointed.ok ? { ok: true } : { ok: false, why: pointed.why }
-  },
-  tell: (message) => {
-    for (const project of listProjects(db)) {
-      const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message, level: 'done', refs: [] }, undefined, 'normal', 'host')
-      wakes.inboxChanged(project.id, out.rev)
-    }
-  },
-  changed: () => wakes.registryChanged(),
-  home: homedir(),
-  log: (line) => console.log(line),
-})
-/* Made once the official list has been read, so a module on the published list counts. */
-void official
-  .refresh()
-  .catch(() => {})
-  .then(() => development.boot())
-  .catch((error: unknown) => console.log(`kehikko: Kehikko development could not be read: ${String(error)}`))
-
-/* Proposing a registered module for that list, as an issue in this host's
-   repository. See `proposals.ts`. */
-const proposals = proposalDesk({
-  list: official.current,
-  run: account.run,
-  repo: HOST_REPO,
-  registration: async (id) => registered.get(id) ?? (await readRegistrations()).registrations.find((r) => r.id === id) ?? null,
-  manifest: async (id) => {
-    const registration = registered.get(id)
-    return registration ? ((await look(registration)).module ?? null) : null
-  },
-  remembered: (id) => known(db).get(id) ?? null,
-  mine: (id) => readMine(myModulesFile()).modules.find((one) => one.id === id) ?? null,
-  installed: (dir) => isInstalled(dir),
-})
 
 /**
  * Sweep the registry and ask every registered program what it is.
