@@ -1,6 +1,5 @@
 #!/usr/bin/env bun
 /* First: the host's own log captures everything after it (`hostLogStart.ts`). */
-import { readInstances } from './projects/instanceState.ts'
 import { cpus, homedir, release as osRelease, totalmem } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit } from './projects/spaces.ts'
@@ -25,7 +24,7 @@ import { runOwnGit } from './git/ownGit.ts'
 import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
 import { SpaceKehikot } from './projects/spaceKehikot.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { AGENT_DELIVERY, AGENT_SETUP, AGENT_TASKS, WORK_QUEUE, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
 import type { PartsEdit } from '../src/shared/parts.ts'
 import { undeclaredLine } from '../src/shared/grants.ts'
@@ -69,16 +68,13 @@ import { nameFromId } from '../src/shared/skills.ts'
 import { loadsSkillsHere, providesHere, skillLoaders } from '../src/shared/providers.ts'
 import { runsAgents, type ConnectionModule } from '../src/shared/connections.ts'
 import { forgetFormerName } from './projects/formerName.ts'
-import { doorKept, ensureKnown, forgetDoor, forgetUnregistered, known, knownDoors, remember, settle, rememberDoor, rememberedMcp } from './projects/known.ts'
-import { moduleIconFor } from '../src/shared/moduleIcon.ts'
+import { ensureKnown, known, knownDoors, rememberedMcp } from './projects/known.ts'
 import {
   databaseFile,
   epicFromKehikot,
   followSubjects,
   listCanvases,
   open,
-  readKept,
-  readState,
   readSubject,
   spaceOfSubject,
   setSubject,
@@ -89,7 +85,8 @@ import { HOST_ID, keep, syncEvery, syncProject } from './projects/kehikot.ts'
 import { editEpicRef, epicSlugs, epicsIn, listEpics, readParts, readStepsAnswer } from './projects/holdings.ts'
 import { partsSetBy } from './projects/partsAsSpaces.ts'
 import type { PartsSetResult, SpacesCreateResult, StatusStep } from 'kehikot-module-protocol'
-import { agentKnows, awarenessOf, type AgentAwareness } from './agents/agents.ts'
+import { agentKnows } from './agents/agents.ts'
+import { surveyor, type Survey } from './agents/survey.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
 import { AcceptedTasks, callModule, reportSaid } from './agents/agentSession.ts'
 import { HOLD_CHECK_MS, HOLD_LOOK_MS, overSaid, RestartEnv, RestartHold, takeRestartReason, writeRestartReason, type RestartWhy } from './modules/restartHold.ts'
@@ -97,14 +94,15 @@ import { holderLook } from './modules/restartHolder.ts'
 import { keptScope } from '../src/shared/scope.ts'
 import { keyOf } from '../src/shared/spaces.ts'
 import { ManifestCache } from './modules/manifests.ts'
-import { answered, gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv, start, startable as startableAsIs, type Startable } from './modules/launch.ts'
+import { gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv, startable as startableAsIs, type Startable } from './modules/launch.ts'
+import { ModuleBook, portOfUrl } from './modules/moduleBook.ts'
+import { versionRunsFor } from './modules/versionHosting.ts'
 import { own as ownAddress, refusal } from './guard.ts'
 import { takesAnyPort } from './base/anyPort.ts'
 import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type Upgrader } from './modules/moduleProxy.ts'
 import { frameOriginFor, idOfHost, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
 import { addressesOn, moduleAddresses } from './modules/moduleAddresses.ts'
-import { sourceOf } from './modules/source.ts'
-import { systemProcesses, takeOver } from './modules/takeover.ts'
+import { systemProcesses } from './modules/takeover.ts'
 import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
@@ -137,14 +135,14 @@ import { readStartsRule } from './settings/startsRule.ts'
 import { STARTS_BY, STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
 import { holderOf, refreshChoice, type SetupDeps } from './settings/agentSetup.ts'
-import { BY as HOST_BY, noteOf, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
-import { isOwnCheckout, runCleanUp, uninstallDesk, uninstalledModules } from './modules/uninstall.ts'
+import { BY as HOST_BY, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
+import { runCleanUp, uninstallDesk, uninstalledModules } from './modules/uninstall.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
 import { changesOfCopy, hostChanges } from './agents/agentChanges.ts'
 import { lookForNews } from './agents/agentNews.ts'
 import { UPDATED_FROM } from './messages/updateNews.ts'
 import { moduleDir, skillPrefixOf, withoutForAgents } from 'kehikot-module-protocol'
-import { free, modulePort, movedIntoTree } from 'kehikot-module-protocol/serve'
+import { movedIntoTree } from 'kehikot-module-protocol/serve'
 import { AgentMessages } from './messages/agentMessages.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
 import { noticeDesk } from './notices/noticeRoutes.ts'
@@ -163,7 +161,6 @@ import {
   doorWake,
   personStoppedDoorLine,
   Idleness,
-  namedLine,
   wanted,
   type Wanted,
   type Standing,
@@ -178,9 +175,8 @@ import { holdsShells } from '../src/shared/autoUpdates.ts'
 import { buildPass } from './modules/buildPass.ts'
 import { builtAt, adoptedReadyBuilt, isUnder, ModuleBuilds, buildBun, runBuild, whyNoBuilds, withOwnBun } from './modules/moduleBuilds.ts'
 import { Staleness } from './modules/stale.ts'
-import { idOfFile, readRegistrations, registryDir, type Registration, type RegistrationSweep } from './modules/registrations.ts'
+import { readRegistrations, registryDir, type Registration } from './modules/registrations.ts'
 import {
-  awarenessAt,
   doorFor,
   doorName,
   heldName,
@@ -243,13 +239,11 @@ import { feedUrl, updateFeed } from './modules/updateFeed.ts'
 import { proposalDesk } from './modules/proposals.ts'
 import { developmentDesk, pointRegistrationAt } from './modules/development.ts'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { appProtocolsFile, githubAccountFile, githubCacheFile, installsDir, myModulesFile, officialListFile, updateFeedFile, versionsDir } from './base/machineDirs.ts'
 import { appProtocolSource, appProtocolsOn } from './modules/appProtocols.ts'
 import { run as runQuietly, remoteOf, TagLister } from './git/versions.ts'
-import { BundleMaterialiser, FactsStore, SourceMaterialiser, VersionRuns, type Instance, type Tree } from './modules/versionRuns.ts'
+import { BundleMaterialiser, FactsStore, SourceMaterialiser } from './modules/versionRuns.ts'
 import { pinSummary, pinsNeeded, pinUses, Pins } from './modules/pins.ts'
-import { within } from './modules/takeover.ts'
 import { resolve } from 'node:path'
 import { embeddedPage, servePage } from './page/page.ts'
 import { storageDesk } from './projects/storage.ts'
@@ -804,7 +798,7 @@ const previewDeps: PreviewDeps = {
   liveIn: (project, space) => orchestration.liveIn(project, space),
   checkouts: (project) => (project.uid ? spaceCheckoutRows.of(project.uid) : []),
   keepers: (project) =>
-    [...(lastRegistry ?? [])]
+    [...(book.lastRegistry ?? [])]
       .filter((id) => {
         const dir = moduleDir(project.path, id)
         /* A module that moved its data into the tree keeps nothing outside it (protocol 2.136.0). */
@@ -814,7 +808,7 @@ const previewDeps: PreviewDeps = {
       .sort((a, b) => a.localeCompare(b)),
   filed: (project, path) => {
     if (!treeSwitched(project.path)) return []
-    const named = new Map([...(lastRegistry ?? [])].flatMap((id) => {
+    const named = new Map([...(book.lastRegistry ?? [])].flatMap((id) => {
       try {
         return [[moduleFolder(id), spokenName(id)] as const]
       } catch {
@@ -827,26 +821,11 @@ const previewDeps: PreviewDeps = {
 }
 
 /**
- * Who may currently call. A `Map`, and the reason is the protocol package's.
- *
- * A module id is a string that arrived from somebody else's program, and
- * `constructor`, `toString` and `prototype` all match `MODULE_ID` — they are
- * ordinary lowercase letters and no rule about the shape of a name can exclude
- * them. On a plain object, `callers['constructor']` answers with a function:
- * truthy, so an unregistered module would pass the check and the lie would
- * surface somewhere else entirely. A Map has no prototype to fall through.
+ * What this host holds of the registered modules as the last sweep read them: who may call, the
+ * registrations, the presences, what each declared (`moduleBook.ts`). The sweep writes it.
  */
-const callers = new Map<string, string>()
-
-/**
- * The last sweep's registrations, kept so a Start can find a module's directory.
- *
- * Rebuilt on every sweep rather than accumulated, for the same reason `callers`
- * is: a registration somebody deleted must stop being startable, and a map that
- * only ever grew would keep offering to run a program whose registration is
- * gone.
- */
-const registered = new Map<string, import('./modules/registrations.ts').Registration>()
+const book = new ModuleBook()
+const { callers, registered, lastPresences, declared, namedPorts, registrationOf } = book
 /** Look again at the retired modules still installed (`retired.ts`); set once the offer exists. */
 let offerRetired: () => void = () => {}
 /** Say what an update changed for agents, after a sweep (`agentNews.ts`); set once the messages can be sent. */
@@ -1219,226 +1198,8 @@ const proposals = proposalDesk({
   installed: (dir) => isInstalled(dir),
 })
 
-/**
- * Sweep the registry and ask every registered program what it is.
- *
- * In parallel, because the slow case is a module that is not running and the
- * host waits `MANIFEST_TIMEOUT_MS` for each of those. Serially, five stopped
- * modules would be twelve seconds of a person watching an empty canvas, and the
- * one thing this host must not do is make "not running" look like "broken".
- */
-/** Each sweep's number, so a page holding a newer reading can tell an older one that arrives after it. */
-let sweeps = 0
-
-async function survey(kept = false): Promise<{
-  /** Which sweep this was (`sweeps`): a page takes a reading only over an older one (`newerReading`). */
-  swept: number
-  presences: (Presence & { state: string | null; agent: AgentAwareness })[]
-  /** The host's own door and whether the agent has been told about it. See `hostDoor`. */
-  host: { id: string; as: string; url: string; agent: AgentAwareness }
-  sweep: RegistrationSweep
-  /**
-   * Whether this reading rests on the registry read whole: what lets the page say a module is not
-   * installed here. False when the folder was there and could not be read (`unreadable`).
-   */
-  scanned: boolean
-  removed: { id: string; name: string; at: number }[]
-  protocol: number
-}> {
-  const swept = ++sweeps
-  const found = await readRegistrations()
-  startup.mark('registry read')
-  /* From each module's kept manifest when it is fresh: see `manifests.ts`. `kept`: whatever is
-     kept, however old — the sweep after the host's wait for one module, which changed nothing else. */
-  manifests.keepOnly(found.registrations.map((registration) => registration.id))
-  /* Copies: what follows writes names and icons onto them, and the kept one is what the module said. */
-  const retiredNow = official.retired()
-  const presences = await Promise.all(
-    found.registrations.map(async (registration) => {
-      const note = noteOf(retiredNow, registration.id, (id) => official.current().find((one) => one.id === id)?.name ?? null)
-      /* Whose copy it is: the host's own under `installed/`, or a checkout somebody registered (Uninstall only unregisters that). */
-      const own = isOwnCheckout(registration.dir, join(installsDir(), registration.id))
-      return { ...(await manifests.read(registration, { kept })), ...(note ? { retired: note } : {}), ...(own ? { own: true as const } : {}) }
-    }),
-  )
-  startup.mark('first sweep')
-  const knows = agentKnows()
-
-  callers.clear()
-  registered.clear()
-  for (const registration of found.registrations) {
-    callers.set(registration.id, registration.url)
-    registered.set(registration.id, registration)
-  }
-
-  /*
-   * A name for the ones that could not give one.
-   *
-   * A module's name comes from the manifest it serves, so a module that is
-   * asleep has none, and the page falls back to the id — a canvas labelled
-   * `kehikot.checklist` and `kehikot.paper`. That was invisible until modules
-   * started sleeping; now it is most of them.
-   *
-   * What a module IS is remembered — its name, its one-line summary and its
-   * tags — and only for a presence that has none. What it currently offers —
-   * its tools, its guidance, its protocol range — is a claim about a running
-   * program, and the host does not make those on behalf of something that is
-   * not answering. See `known.ts`.
-   */
-  const remembered = known(db)
-  const listed = official.current()
-  let mineList: ReturnType<typeof readMine>['modules'] | undefined
-  for (const presence of presences) {
-    if (presence.name) {
-      remember(db, presence.id, presence.name, {
-        summary: presence.summary,
-        tags: presence.tags,
-        icon: presence.icon ?? null,
-        ...(presence.module ? { reacts: presence.module.reacts, services: providedBy(presence.module) } : {}),
-      })
-    } else {
-      const was = remembered.get(presence.id)
-      /* Not answering: the official list, then the installed copy's manifest read as text, then
-         what was remembered. A remembered row is as old as the last answer, so it comes last, and
-         the row is brought level with what won (`settle`). */
-      const entry = listed.find((one) => one.id === presence.id)
-      const mine = (mineList ??= readMine(myModulesFile()).modules).find((one) => one.id === presence.id)
-      const dir = registered.get(presence.id)?.dir
-      const installed = dir ? describeFolder(dir) : null
-      const said = settle({
-        listed: entry ?? mine ?? null,
-        installed: installed?.id === presence.id ? installed : null,
-        was: was ?? mine ?? null,
-      })
-      if (said) {
-        presence.name = said.name
-        presence.summary = said.summary
-        presence.tags = said.tags
-        presence.icon = said.icon
-        /* What is remembered of the icon is only ever the module's own (`own`), never the list's: the
-           machine directory's last-known icon is what the module itself last declared. */
-        const changed =
-          !was || was.name !== said.name || was.summary !== said.summary || was.icon !== said.own || was.tags.join('\n') !== said.tags.join('\n')
-        if (changed && (was || entry || installed)) remember(db, presence.id, said.name, { summary: said.summary, tags: said.tags, icon: said.own })
-      }
-    }
-    /* The icon the page draws: the module's own (as it answered, or as it last
-       did), else the official list's. Resolved here, after remembering, so
-       what is remembered is only ever what the module itself declared. */
-    presence.icon = moduleIconFor(presence.icon, listed.find((one) => one.id === presence.id)?.icon)
-    /* `discover.ts` knows only the registration, so its sentences about a module that is not
-       running begin with the id. A person reads the name: "Notes is registered at…". */
-    presence.line = namedLine(presence.line, presence.id, presence.name ?? nameFromId(presence.id))
-    /* What a module that is not answering reacts to: what it last said, else what the official list says. */
-    if (!presence.module) {
-      const reacts = remembered.get(presence.id)?.reacts ?? listed.find((one) => one.id === presence.id)?.reacts
-      if (reacts?.length) presence.reactsKnown = [...reacts]
-    }
-  }
-  /* Where each running module's door is, for keeping it connected while the
-     module sleeps (`knownDoors`, `agentSync.ts`). A running module that
-     declares none has none to keep. */
-  for (const presence of presences) {
-    if (!presence.module) continue
-    const kept = presence.module.mcp ? doorKept(presence.module.mcp) : null
-    if (kept) rememberDoor(db, presence.id, kept)
-    else forgetDoor(db, presence.id)
-  }
-  forgetUnregistered(db, found.registrations.map((r) => r.id))
-  /* What the registry held, files the host would not read included: a module
-     whose file is there is not uninstalled. Null when the folder could not be
-     read, which says nothing about what was removed. */
-  lastRegistry = found.unreadable
-    ? null
-    : new Set([...found.registrations.map((r) => r.id), ...found.rejected.map((one) => idOfFile(one.file))])
-  lastPresences.clear()
-  for (const presence of presences) lastPresences.set(presence.id, presence)
-  /* The retired modules still installed: one Inbox item, put up or taken down. `retired.ts`. */
-  offerRetired()
-  /* What an update of Kehikot or of a module changed for agents, said once. `agentNews.ts`. */
-  tellUpdates(presences)
-  /* Whether anything the agent sync cares about moved. It runs only when so. `agentSync.ts`. */
-  agentSync.saw(seenOf(presences))
-  /* What each module's manifest asks for, kept from the last sweep that READ
-     one: a module that was slow to answer one sweep has not stopped having
-     asked. Gone with the registration, or with a manifest this host refuses. */
-  for (const id of [...lastDeclared.keys()]) {
-    const now = lastPresences.get(id)
-    if (!now || now.refused) lastDeclared.delete(id)
-  }
-  for (const presence of presences) {
-    if (presence.module) lastDeclared.set(presence.id, presence.module.declares.uses)
-  }
-
-  /* What every door is called, so a module that ASKS for a name (`mcp.as`) can
-     be told when it is another door's. See `nameRefusal` in `register.ts`. */
-  const held = new Map<string, string | null>()
-  for (const presence of presences) held.set(presence.id, heldName(presence, presence.id))
-  const awareness = (presence: Presence): AgentAwareness => {
-    const mcp = presence.module?.mcp ?? null
-    const refusal = mcp ? nameRefusal(presence.id, mcp.as, held) : null
-    if (refusal) return { kind: 'refused', why: refusal }
-    return awarenessOf(mcp ? agentDoorUrl(presence.id, mcp.url) : null, presence.id, knows, mcp?.as)
-  }
-
-  return {
-    swept,
-    /*
-     * Each module's kept state travels with its presence, because the page is
-     * what greets a module and the greeting is where state has to be — a module
-     * that had to ask for it afterwards would draw its defaults first and
-     * correct them, which is the visible-flicker failure wearing a different
-     * hat. This is the one thing the page carries that it does not read.
-     */
-    /* Whether the AGENT has been told about each module's MCP door, read from
-       the agent's own configuration once per sweep. A module can be running
-       perfectly and offering tools that no agent has been told exist; nothing
-       errors, the tools are simply absent from the conversation. See
-       `agents.ts`. */
-    presences: await Promise.all(
-      presences.map(async (presence) => {
-        const registration = registered.get(presence.id)
-        return {
-          ...presence,
-          state: readState(db, presence.id),
-          /* Protocol 2.51.0: what it kept for each of its containers, by kehikko id. */
-          kept: readKept(db, presence.id),
-          /* Protocol 2.133.0: its instances, by project and space — what it kept and how its
-             container is set up there, whatever kehikko shows it (`instanceState.ts`). */
-          instances: readInstances(db, presence.id),
-          agent: awareness(presence),
-          /* Where the registration says the program lives, for the details under a
-             row in the module list. Absent for a module somebody starts themselves. */
-          dir: registration?.dir,
-          /* Which folder and branch it is actually running from, for the
-             container's header. See `source.ts`. */
-          source: registration
-            ? await sourceOf(presence.id, registration.url, registration.dir, presence.reached, systemProcesses)
-            : null,
-        }
-      }),
-    ),
-    /* The host's own door, read against the same `knows` in the same sweep.
-       This is the whole of what the page needs to draw the plug on the host's
-       strip with the same states a container's plug has — and it is a READ of
-       a file already read; nothing here handshakes with the door or writes
-       anything. See `hostDoor` in `register.ts` for the name and the port. */
-    host: {
-      id: own.module,
-      as: own.as,
-      url: own.url,
-      agent: awarenessAt(own, knows),
-    },
-    sweep: found,
-    scanned: found.unreadable !== true,
-    /* The modules uninstalled on this computer and not registered again: their containers say
-       "Module removed" with Reinstall (`uninstall.ts`). */
-    removed: uninstalledModules(db, new Set(found.registrations.map((r) => r.id))),
-    protocol: PROTOCOL,
-  }
-}
-
-type Swept = Awaited<ReturnType<typeof survey>>
+/** What a sweep answers (`agents/survey.ts`). */
+type Swept = Survey
 
 /**
  * The host's own door, at the port this process was told to bind.
@@ -1467,6 +1228,32 @@ async function doorOf(id: string): Promise<{ ok: true; door: Door } | NoDoor> {
   const found = await doorFor(id, lastPresences)
   return found.ok ? { ok: true, door: { ...found.door, url: agentDoorUrl(id, found.door.url) } } : found
 }
+
+/**
+ * Sweep the registry and ask every registered program what it is, into the book (`agents/survey.ts`).
+ * `manifests` is made further down, so it is handed over as a getter, read at each sweep.
+ */
+const survey = surveyor({
+  db,
+  book,
+  startup,
+  get manifests() {
+    return manifests
+  },
+  official,
+  mine: () => readMine(myModulesFile()).modules,
+  describe: (dir) => describeFolder(dir),
+  own,
+  doorUrl: (id, url) => agentDoorUrl(id, url),
+  saw: (presences) => {
+    /* The retired modules still installed: one Inbox item, put up or taken down. `retired.ts`. */
+    offerRetired()
+    /* What an update of Kehikot or of a module changed for agents, said once. `agentNews.ts`. */
+    tellUpdates(presences)
+    /* Whether anything the agent sync cares about moved. It runs only when so. `agentSync.ts`. */
+    agentSync.saw(seenOf(presences))
+  },
+})
 
 /**
  * The sweep (`supervisor/sweep.ts`): one at a time, shared by whoever asks meanwhile, and the last
@@ -1652,127 +1439,13 @@ const trafficReading = trafficDoor({
   processes: (wanted) => (wanted ? sampler.want() : sampler.last),
 })
 
-/** How long a freshly installed version gets to answer: a first Vite start optimises its dependencies. */
-const VERSION_ANSWERS_WITHIN_MS = 90_000
-
-/** Where a version last ran, so a host that restarted can find the process it left. */
-function portFile(id: string, tag: string): string {
-  return join(VERSIONS, id, `${tag}.port`)
-}
-
-/** The ports the registrations name: not handed to a module started on any port. */
-function namedPorts(): Set<number> {
-  const ports = new Set<number>()
-  for (const registration of registered.values()) {
-    const port = portOfUrl(registration.url)
-    if (port !== null) ports.add(port)
-  }
-  return ports
-}
-
-function portOfUrl(url: string): number | null {
-  try {
-    const port = new URL(url).port
-    return port ? Number(port) : null
-  } catch {
-    return null
-  }
-}
-
-async function registrationOf(id: string) {
-  return registered.get(id) ?? (await readRegistrations()).registrations.find((r) => r.id === id) ?? null
-}
-
-const versionRuns = new VersionRuns({
+/* A container pinned to a tag runs that tag beside the module's checkout, as `versionHosting.ts` runs it. */
+const versionRuns = versionRunsFor({
+  db,
+  versions: VERSIONS,
   materialiser,
-  async source(id) {
-    const registration = await registrationOf(id)
-    if (!registration) return { why: `${id} is not registered on this computer` }
-    if (!registration.dir) return { why: `${id} is registered without a directory, so there is no repository to read its versions from` }
-    /* Installed as a bundle: no checkout, so its versions are its releases' bundles. */
-    if (isBundle(registration.dir)) return { id, name: known(db).get(id)?.name ?? id, dir: registration.dir, remote: null, bundled: true }
-    const remote = await remoteOf(registration.dir)
-    if (!remote) return { why: `${registration.dir} has no remote to fetch versions from` }
-    return { id, name: known(db).get(id)?.name ?? id, dir: registration.dir, remote }
-  },
-  /* A version's process outlives a host restart, as a module's does. It is
-     taken back only when the process on its remembered port is proven, by its
-     working directory, to be running from THIS version's tree — a tree this
-     host made, under its own directory, which nothing else runs from. */
-  async adoptable(id, tag, tree: Tree) {
-    let port: number
-    try {
-      port = Number(readFileSync(portFile(id, tag), 'utf8').trim())
-    } catch {
-      return null
-    }
-    if (!Number.isInteger(port) || port <= 0) return null
-    try {
-      const pid = await systemProcesses.listenerOf(port)
-      if (pid === null) return null
-      const cwd = await systemProcesses.cwdOf(pid)
-      return cwd && within(cwd, tree.dir) ? port : null
-    } catch {
-      return null
-    }
-  },
-  /* Beside the module's own port: modules on this machine sit ten apart, so
-     the five above a module's port are its own to use. Then any free port of the band. */
-  async port(id, taken) {
-    const registration = await registrationOf(id)
-    const base = registration ? portOfUrl(registration.url) : null
-    const candidates = base === null ? [] : [5, 6, 7, 8, 9].map((n) => base + n)
-    /* `free` asks every address a port can be held on, not `127.0.0.1` alone; and the fallback is
-       the protocol's band, never port 0 (`modulePorts.ts` says why). */
-    for (const port of candidates) {
-      if (!taken.has(port) && (await free(port))) return port
-    }
-    const named = namedPorts()
-    return modulePort({ taken: (port) => taken.has(port) || named.has(port) })
-  },
-  spawn(key, tree, port, log) {
-    const at = key.lastIndexOf('@')
-    const id = key.slice(0, at)
-    const tag = key.slice(at + 1)
-    /* Its own registry: a module's dev server registers wherever it answers,
-       and a version answering on its own port must not rewrite the
-       registration that points at the module's checkout. */
-    const registry = join(VERSIONS, id, `${tag}.registry`)
-    mkdirSync(registry, { recursive: true })
-    const url = `http://127.0.0.1:${port}`
-    const ran = start({
-      dir: tree.dir,
-      script: tree.script,
-      port,
-      url,
-      command: `PORT=${port} ${tree.script}`,
-      env: { KEHIKOT_MODULES_DIR: registry },
-      log,
-    })
-    if (!ran.ok || !ran.child) return { ok: false, why: ran.why ?? 'it could not be started' }
-    versionNursery.keep(key, { child: ran.child, at: Date.now(), url, ...(ran.token ? { token: ran.token } : {}) })
-    writeFileSync(portFile(id, tag), `${port}\n`)
-    return { ok: true }
-  },
-  async answered(origin) {
-    const until = Date.now() + VERSION_ANSWERS_WITHIN_MS
-    while (Date.now() < until) {
-      if (await answered(origin, [WELL_KNOWN])) return true
-    }
-    return false
-  },
-  stop(key, instance: Instance) {
-    if (versionNursery.holds(key)) {
-      versionNursery.stop(key)
-      return
-    }
-    /* Adopted after a restart: stopped only through the same proof it was
-       adopted by — see `takeOver`, which signals nothing unless the listener
-       runs from the tree. */
-    const tree = materialiser.prepared(instance.id, instance.tag)
-    if (!tree || instance.port === null) return
-    void takeOver(key, { dir: tree.dir, script: tree.script, port: instance.port, url: instance.origin ?? '', command: '' }, systemProcesses)
-  },
+  book,
+  nursery: versionNursery,
   changed: () => wakes.registryChanged(),
   log: (line) => console.log(line),
 })
@@ -1868,9 +1541,6 @@ const pins = new Pins({
   },
 })
 
-/** Each module's presence from the last sweep, for the names and versions the picker shows. */
-const lastPresences = new Map<string, Presence>()
-
 /**
  * The modules this host has seen say they run agent sessions (`declares.agentSessions`), remembered
  * for the process's life so one that is asleep is still known as one. Never named: read off manifests.
@@ -1883,8 +1553,6 @@ function agentModulesOfCanvas(canvas: Canvas): string[] {
   for (const one of restingAgents()) agentRunners.add(one.module)
   return [...new Set(canvas.placements.map((one) => one.i))].filter((id) => agentRunners.has(id))
 }
-/** The names of the services a module's manifest provides. */
-const providedBy = (module: { services?: Record<string, unknown> }): string[] => Object.keys(module.services ?? {})
 /** What the person calls a module, running or not. */
 const personName = (id: string): string => lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)
 /** Whether a module answered as itself at the last look. */
@@ -1927,39 +1595,6 @@ const intros = moduleIntros({
   },
   run: runQuietly,
 })
-/** Every module id the registry held at the last sweep, or null when it could not be read. See `sweep`. */
-let lastRegistry: ReadonlySet<string> | null = null
-
-/** What each module's manifest asks for (`declares.uses`), as a sweep last read it. No call can write it. */
-const lastDeclared = new Map<string, readonly string[]>()
-/** Whether this module's manifest asks for the capability: what every method is held to. See `Grants`. */
-const declared = (module: string, capability: string): boolean =>
-  lastDeclared.get(module)?.includes(capability) === true
-
-/** When each module's manifest was last read again outside a sweep (`rereadDeclared`). */
-const rereadAt = new Map<string, number>()
-/** At most this often per module: a module asking undeclared in a loop costs one manifest read every few seconds, no more. */
-const REREAD_MS = 5000
-
-/**
- * Read one module's manifest now, for a question about to be refused on the last sweep's reading of it:
- * a module that has just (re)started asks at once, before the next sweep has read what it declares,
- * and was told its manifest "does not ask for" a capability it names. True when what it declares changed.
- */
-async function rereadDeclared(module: string): Promise<boolean> {
-  const now = Date.now()
-  if (now - (rereadAt.get(module) ?? 0) < REREAD_MS) return false
-  rereadAt.set(module, now)
-  const registration = (await readRegistrations()).registrations.find((r) => r.id === module)
-  if (!registration) return false
-  const presence = await look(registration).catch(() => null)
-  if (!presence?.module || presence.refused) return false
-  const was = lastDeclared.get(module)
-  const uses = presence.module.declares.uses
-  lastDeclared.set(module, uses)
-  return !was || was.length !== uses.length || was.some((one, at) => one !== uses[at])
-}
-
 /** Every answering module's manifest, as the last sweep read it. */
 const lastManifests = () => [...lastPresences.values()].flatMap((presence) => (presence.module ? [presence.module] : []))
 /**
@@ -2653,7 +2288,7 @@ const agentSync = new AgentSync({
   nameOf: knownName,
   loaders: skillLoaderNames,
   /* The host is never "no longer registered": its own skills are never tidied away. */
-  registry: () => withHost(lastRegistry),
+  registry: () => withHost(book.lastRegistry),
   ...heardBy(settingsInbox(inbox, settingsProjects, (project, rev) => wakes.inboxChanged(project, rev))),
 })
 
@@ -2726,7 +2361,7 @@ const inboxRoutes = inboxDesk({
     const kehikot = listCanvases(db).filter((one) => one.project === project)
     const root = projectById(db, project)?.path
     return {
-      modules: lastRegistry,
+      modules: book.lastRegistry,
       kehikot: new Set(kehikot.map((one) => one.key)),
       epics: epicSlugs(root),
       placed: new Set(kehikot.flatMap((one) => one.placements.map((p) => p.i))),
@@ -3055,7 +2690,7 @@ const retiredOffers = retiredOffer({
   inbox,
   where: settingsProjects,
   changed: (project, rev) => wakes.inboxChanged(project, rev),
-  still: async () => (lastRegistry ? retiredStill(official.retired(), [...lastRegistry], (id) => knownName(id)) : null),
+  still: async () => (book.lastRegistry ? retiredStill(official.retired(), [...book.lastRegistry], (id) => knownName(id)) : null),
   uninstall: (id) => uninstalling.uninstall(id),
   tell: (line) => {
     for (const project of settingsProjects()) {
@@ -3484,7 +3119,7 @@ const serverAsk = serverAskDesk({
   /* A restart this host asked a work queue to hold may go, or was cancelled (protocol 2.110.0). */
   restart: (module, params) => restartReleased(module, params),
   /* A module that asked before this host read what it declares: its manifest, read now. */
-  reread: rereadDeclared,
+  reread: book.reread,
 })
 
 /*
