@@ -83,6 +83,10 @@ describe('a big tree of spaces', () => {
   test('a kept project is listed and walked with no look at any space file at all', async () => {
     const dir = bigProject()
     await spaceStore.load(dir)
+    /* The first computation of a version reads the old flat module files (`.kehikot/<m>/parts.json`, not the tree);
+       every read after it is the hot path. */
+    listEpics(dir)
+    spaceTree(dir)
     const reads = spaceFileReads(dir, () => {
       expect(listEpics(dir)).toHaveLength(EPICS)
       expect(spaceTree(dir)).toHaveLength(EPICS)

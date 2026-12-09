@@ -231,10 +231,10 @@ describe('what is heard', () => {
     hear(dir, null)
     hear(dir, null)
     expect(spaceStore.version(dir)).toBe(version)
-    expect(spaceTree(dir).some((node) => node.id === 'e9')).toBe(false)
+    expect(spaceStore.folders(dir).some((node) => node.id === 'e9')).toBe(false)
     await settle(dir)
     expect(storeReads.reloads - reloads).toBe(1)
-    expect(spaceTree(dir).some((node) => node.name === 'After a pull')).toBe(true)
+    expect(spaceStore.folders(dir).some((node) => node.name === 'After a pull')).toBe(true)
   })
 
   test('a storm of events (a branch switch) is one reload, not a read per path', async () => {
