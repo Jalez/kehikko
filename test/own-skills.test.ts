@@ -90,6 +90,7 @@ describe('Kehikot’s own skills', () => {
       { name: 'kehikko-jump', state: 'installed' },
       { name: 'kehikko-spaces', state: 'installed' },
       { name: 'kehikko-spaces-work', state: 'installed' },
+      { name: 'kehikko-performance', state: 'installed' },
       { name: 'kehikko-structure-spaces', state: 'installed' },
       { name: 'kehikko-reorganize-spaces', state: 'installed' },
       { name: 'kehikko-adopt', state: 'installed' },
@@ -98,7 +99,7 @@ describe('Kehikot’s own skills', () => {
     expect(readFileSync(join(root, 'kehikko-jump', 'SKILL.md'), 'utf8')).toBe(text('kehikko-jump'))
     expect(readFileSync(join(root, 'kehikko-spaces', 'SKILL.md'), 'utf8')).toBe(text('kehikko-spaces'))
     expect(readFileSync(join(root, 'kehikko-adopt', 'SKILL.md'), 'utf8')).toBe(text('kehikko-adopt'))
-    expect(told).toEqual(['Installed the /kehikot-module skill for your agent', 'Installed the /kehikko-jump skill for your agent', 'Installed the /kehikko-spaces skill for your agent', 'Installed the /kehikko-spaces-work skill for your agent', 'Installed the /kehikko-structure-spaces skill for your agent', 'Installed the /kehikko-reorganize-spaces skill for your agent', 'Installed the /kehikko-adopt skill for your agent'])
+    expect(told).toEqual(['Installed the /kehikot-module skill for your agent', 'Installed the /kehikko-jump skill for your agent', 'Installed the /kehikko-spaces skill for your agent', 'Installed the /kehikko-spaces-work skill for your agent', 'Installed the /kehikko-performance skill for your agent', 'Installed the /kehikko-structure-spaces skill for your agent', 'Installed the /kehikko-reorganize-spaces skill for your agent', 'Installed the /kehikko-adopt skill for your agent'])
   })
 
   test('/kehikko-spaces: read first, then split, roadmap, reorganize or adopt; restructure and order by named practice; link in one pass with host tools; ask before structure, removal the person\'s; pre-approves only reads', () => {
@@ -157,6 +158,24 @@ describe('Kehikot’s own skills', () => {
       '## Up — report', 'Your parent space\'s conversation', 'what was done', 'what is left', 'what is needed', 'you work with the person directly', 'do not go around your parent', 'at Root',
       /* Done means no worktrees left, the agent's own subagents' too (issue #611). */
       '**Done means no worktrees left.**', 'those your own subagents made', '`git worktree list`', '`finish_space` removes the merged ones and refuses', '`tidy_worktrees`']) expect(body).toContain(said)
+  })
+
+  test('/kehikko-performance: records through the door, explains every section with its part of the app, posts to an issue only on a yes through gh; pre-approves only the recording and my_place', () => {
+    const skill = text('kehikko-performance')
+    const front = skill.split('---')[1]!
+    expect(/^name: kehikko-performance$/m.test(front)).toBe(true)
+    for (const trigger of ['/kehikko-performance', '$kehikko-performance', 'slow', 'record performance']) expect(front).toContain(trigger)
+    expect(front).not.toContain('disable-model-invocation')
+    const allowed = /allowed-tools: (.*)/.exec(front)![1]!.split(/,\s*/)
+    expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__record_performance'])
+    const body = skill.split('---').slice(2).join('---')
+    for (const said of [
+      '`record_performance { seconds: 120 }`', 'use the app as usual', 'summary.md',
+      '**CPU**', '**Top functions**', '**Freezes**', '**Routes**', '**Synchronous disk calls**', '**Watcher fan-out**', '**Memory**', '**Project size**',
+      'which part of the app', '`server/<area>/…`', '`node_modules/kehikot-module-protocol/…`', 'A module is named by its id',
+      'only after their yes', 'their own `gh`', '`gh issue comment', 'only when the person asks for them by name',
+      'nothing of the project', 'Leave settings, modules and spaces as they are',
+    ]) expect(body).toContain(said)
   })
 
   test('/kehikko-jump names the jump tool, pre-approves it and the read tools only, and says when to jump', () => {

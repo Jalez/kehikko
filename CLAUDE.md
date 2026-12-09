@@ -231,6 +231,8 @@
   (`watchedFolder`), traffic is counted by reason, never by path. A tap it adds is a
   null check while no recording runs. The sidecar keeps function names and embeds
   its source map (`dev/build-sidecar.ts`) so the profile names source files; keep it so.
+- `/kehikko-performance` (`skills/kehikko-performance/SKILL.md`, one of `OWN_SKILLS`) is the agent's way in:
+  record through `record_performance`, explain the summary, post it to an issue only on the person's yes.
 
 ## Browser tests run on bee
 

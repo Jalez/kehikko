@@ -7,6 +7,7 @@ import kehikkoSpaces from '../../skills/kehikko-spaces/SKILL.md' with { type: 't
 import kehikkoSpacesWork from '../../skills/kehikko-spaces-work/SKILL.md' with { type: 'text' }
 import kehikkoStructure from '../../skills/kehikko-structure-spaces/SKILL.md' with { type: 'text' }
 import kehikkoJump from '../../skills/kehikko-jump/SKILL.md' with { type: 'text' }
+import kehikkoPerformance from '../../skills/kehikko-performance/SKILL.md' with { type: 'text' }
 import kehikkoReorganize from '../../skills/kehikko-reorganize-spaces/SKILL.md' with { type: 'text' }
 import kehikotModule from '../../skills/kehikot-module/SKILL.md' with { type: 'text' }
 import { OWN_SKILLS, OWN_SKILLS_MODULE } from '../../src/shared/skills.ts'
@@ -27,7 +28,7 @@ import { OWN_SKILLS, OWN_SKILLS_MODULE } from '../../src/shared/skills.ts'
  * The version is the first twelve hex digits of the text's sha256.
  */
 
-const TEXTS: Readonly<Record<string, string>> = { 'kehikot-module': kehikotModule, 'kehikko-jump': kehikkoJump, 'kehikko-spaces': kehikkoSpaces, 'kehikko-adopt': kehikkoAdopt, 'kehikko-spaces-work': kehikkoSpacesWork, 'kehikko-structure-spaces': kehikkoStructure, 'kehikko-reorganize-spaces': kehikkoReorganize }
+const TEXTS: Readonly<Record<string, string>> = { 'kehikot-module': kehikotModule, 'kehikko-jump': kehikkoJump, 'kehikko-spaces': kehikkoSpaces, 'kehikko-adopt': kehikkoAdopt, 'kehikko-spaces-work': kehikkoSpacesWork, 'kehikko-performance': kehikkoPerformance,'kehikko-structure-spaces': kehikkoStructure, 'kehikko-reorganize-spaces': kehikkoReorganize }
 
 const sha12 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 12)
 
