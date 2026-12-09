@@ -2,7 +2,7 @@ import { confidentMatch, sameConversationPlace, type ConversationCandidate, type
 
 /**
  * Adopting a tracker item no space names (protocol 2.88.0): the rules, pure, for the server
- * (`server/agents/adoption.ts`, which reads and writes). Adopting itself is the `/kehikko-adopt` skill's,
+ * (`server/agents/adoption.ts`, which reads and writes). Adopting itself is the `/kehikko-spaces` skill's,
  * in any agent conversation.
  *
  * ## Suggested, never adopted
@@ -24,7 +24,7 @@ import { confidentMatch, sameConversationPlace, type ConversationCandidate, type
  * What the Inbox says under its items no space holds, and what `inbox.adoptWith` answers: adopting is the
  * skill's, typed in any agent conversation. The skill's name is the one every agent module offers it by.
  */
-export const ADOPT_SKILL = 'kehikko-adopt'
+export const ADOPT_SKILL = 'kehikko-spaces'
 export const ADOPT_BY_SKILL = `To adopt these, type /${ADOPT_SKILL} in any agent conversation: it goes through them and asks you where it is unsure.`
 
 /** What is known of the item being adopted. */

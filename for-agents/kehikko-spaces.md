@@ -1,0 +1,2 @@
+- `/kehikko-spaces` is the one skill for a project's spaces: split work, make a roadmap of a space's sub-spaces (restructure, order, link with `edit_space` `follows`), move, rename and nest, and adopt items no space holds. It needs no module.
+- `/kehikko-structure-spaces`, `/kehikko-reorganize-spaces` and `/kehikko-adopt` now only run `/kehikko-spaces`, and go away in the next minor release.
