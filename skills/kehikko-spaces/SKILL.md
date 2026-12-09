@@ -78,7 +78,7 @@ Each adopted item says on its Inbox line what was done, with Undo.
 - **Removal is the person's.** Keep every space, its contents and its links: a merge moves contents, a split moves them, nothing is dropped. Call `edit_space` `remove` only for the exact removal the person asked for; without `confirm: true` it only lists what would go.
 - `.kehikot` files have one writer each: `edit_space`, `adopt_item`, `link_spaces`. Never write them by hand.
 - **Tell the person**, in at most twelve lines: the roadmap numbered, `1. <name> — <why it is here>`; each structural change; anything side by side with its reason; any person's link you ordered around; what was adopted where and what is left.
-- **Say how to undo:** each link you made is marked as an agent's, with Take back beside it on the Map, and on its Inbox line when this conversation is those spaces' parent. Each link is taken back on its own: there is no single press that takes back the whole pass. A move or rename is undone by asking you to edit it back.
+- **Say how to undo:** each link you made is marked as an agent's, with Take back beside it wherever the link is drawn, and on its Inbox line when this conversation is those spaces' parent. Each link is taken back on its own: there is no single press that takes back the whole pass. A move or rename is undone by asking you to edit it back.
 
 ## Hand out along the roadmap
 
