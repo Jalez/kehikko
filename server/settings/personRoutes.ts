@@ -9,7 +9,7 @@ import type { moduleIntros } from '../modules/moduleIntros.ts'
 import { readOnboarding, writeOnboarding } from './onboarding.ts'
 import { editPinnedPlaces, readPinnedPlaces } from '../projects/pinnedPlaces.ts'
 import { projectById } from '../projects/projects.ts'
-import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
+import { json, moduleIn, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import type { Place, ReleaseFollower } from '../modules/updatePlaces.ts'
 import { editWhatsNew, installedModule, positionOf, readWhatsNew } from './whatsNew.ts'
 import { releasesIn, type mentionsDesk } from '../inbox/whatsNewMentions.ts'
@@ -40,8 +40,8 @@ type InstalledCopy = { place: Place; release: ModuleRelease | undefined; commit:
 export interface PersonRouteDeps {
   db: Database
   intros: Pick<ReturnType<typeof moduleIntros>, 'introFor'>
-  /** Every installed module's copy as it is now: no fetch, and none that could not be read. */
-  installedCopies(signal?: AbortSignal): Promise<InstalledCopy[]>
+  /** Every installed module's copy as it is now (with `only`, that module's alone): no fetch, and none that could not be read. */
+  installedCopies(signal?: AbortSignal, only?: string): Promise<InstalledCopy[]>
   follower: Pick<ReleaseFollower, 'local' | 'worksFor'>
   /** An update still running, by checkout. */
   progress: { keys(): IterableIterator<string> }
@@ -89,7 +89,9 @@ export function personDesk(deps: PersonRouteDeps): Desk {
       const record = readWhatsNew(db)
       /* Settings' switch needs the setting alone, not every copy read. */
       if (url.searchParams.get('only') === 'record') return json({ record })
-      const copies = await installedCopies(request.signal)
+      /* `module=<id>`: the one module the host just said moved, its copy alone read — never every copy again. */
+      const only = moduleIn(url.searchParams.get('module'))
+      const copies = await installedCopies(request.signal, only ?? undefined)
       const modules = await Promise.all(
         copies.map(({ place, release, commit }) =>
           installedModule({

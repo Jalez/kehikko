@@ -8,6 +8,7 @@ import { placeSpaceIds, spaceAgrees, spaceAt, spaceFromEpicParts, spaceSaid, typ
 import { relocate } from '../../src/shared/spaceHeld.ts'
 import { projectById, type Project } from '../projects/projects.ts'
 import { sessionIdOf } from './agentMessages.ts'
+import { changedOnly, Stamps } from '../base/quietWrites.ts'
 
 /**
  * Whose place is this conversation? (protocol 2.4.0, `PLACE_PARAM`)
@@ -73,6 +74,39 @@ const SLUG = /^[a-z0-9-]{1,80}$/
 const KEY = /^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$/
 const MODULE_ID = /^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/
 
+/**
+ * When each token and each MCP session was last used, held in memory (`Stamps`, `quietWrites.ts`): every
+ * door call and every `/host/place` uses one, and writing `used` each time was a write to `frame.sqlite`
+ * per call. Written at most every `STAMP_FLUSH_MS` and on the way out; whatever orders or filters by
+ * `used` reads it through `newestFirst`, and the least recently used go only after a flush (`trim`).
+ */
+const stamped = new WeakMap<Database, { tokens: Stamps; sessions: Stamps }>()
+function stampsOf(db: Database): { tokens: Stamps; sessions: Stamps } {
+  let held = stamped.get(db)
+  if (!held) {
+    const writer = (table: 'door_tokens' | 'door_sessions', key: string) => (stamps: ReadonlyMap<string, number>) => {
+      const update = db.query(`update ${table} set used = ? where ${key} = ? and used < ?`)
+      db.transaction(() => {
+        for (const [one, at] of stamps) update.run(at, one, at)
+      })()
+    }
+    held = { tokens: new Stamps(writer('door_tokens', 'token')), sessions: new Stamps(writer('door_sessions', 'id')) }
+    stamped.set(db, held)
+  }
+  return held
+}
+
+/** A token was used now. Held in memory; see `stampsOf`. */
+export function touchToken(db: Database, token: string, now = Date.now()): void {
+  stampsOf(db).tokens.touch(token, now)
+}
+
+/** Token rows with `used` as it is now — the stored time, or the later one held in memory — most recently used first. */
+export function newestFirst<T extends { token: string; used: number }>(db: Database, rows: readonly T[]): T[] {
+  const tokens = stampsOf(db).tokens
+  return rows.map((row) => ({ ...row, used: tokens.at(row.token, row.used) })).sort((a, b) => b.used - a.used)
+}
+
 export function ensureDoorPlaces(db: Database): void {
   db.exec(`
     create table if not exists door_tokens (
@@ -125,7 +159,10 @@ export function doorToken(db: Database, urlToken: unknown, session: unknown, arg
   if (typeof given === 'string' && PLACE_TOKEN.test(given)) {
     const issued = db.query<{ token: string }, [string]>('select token from door_tokens where token = ?').get(given)
     if (issued) {
-      if (bound) db.query('update door_sessions set token = ?, used = ? where id = ?').run(given, now, session)
+      if (bound) {
+        db.query('update door_sessions set token = ? where id = ? and token is not ?').run(given, session, given)
+        stampsOf(db).sessions.touch(session as string, now)
+      }
       return given
     }
   }
@@ -179,20 +216,24 @@ export function wellFormed(place: { epic: unknown; parts: unknown; kehikko: unkn
 export function issue(db: Database, token: string, module: string, projectUid: string, now = Date.now()): boolean {
   /* The host's own ids run no sessions: a token under one would speak as the host, or as a conversation outside Kehikot. */
   if (!PLACE_TOKEN.test(token) || !MODULE_ID.test(module) || isReservedId(module) || !projectUid) return false
+  /* Issued again as it was (every `/host/place` issues): only used, which is held in memory. */
+  const had = db.query<{ one: number }, [string]>('select 1 as one from door_tokens where token = ?').get(token) !== null
   db.query(
     `insert into door_tokens (token, module, project_uid, made, used) values (?, ?, ?, ?, ?)
-     on conflict (token) do update set module = excluded.module, project_uid = excluded.project_uid, used = excluded.used,
-       said = case when door_tokens.module = excluded.module and door_tokens.project_uid = excluded.project_uid then door_tokens.said else null end`,
+     on conflict (token) do update set module = excluded.module, project_uid = excluded.project_uid,
+       said = case when door_tokens.module = excluded.module and door_tokens.project_uid = excluded.project_uid then door_tokens.said else null end
+     ${changedOnly('door_tokens', ['module', 'project_uid'])}`,
   ).run(token, module, projectUid, now, now)
-  trim(db, 'door_tokens', 'token', TOKENS_MAX)
+  touchToken(db, token, now)
+  if (!had) trim(db, 'door_tokens', 'token', TOKENS_MAX)
   return true
 }
 
 /** The tokens issued in a project, most recently used first, at most `limit`: where `sessions.placeOf` asks (protocol 2.85.0). Touches none. */
 export function tokensOf(db: Database, projectUid: string, limit = 64): { token: string; module: string }[] {
-  return db
-    .query<{ token: string; module: string }, [string, number]>('select token, module from door_tokens where project_uid = ? order by used desc limit ?')
-    .all(projectUid, limit)
+  return newestFirst(db, db.query<{ token: string; module: string; used: number }, [string]>('select token, module, used from door_tokens where project_uid = ?').all(projectUid))
+    .slice(0, limit)
+    .map(({ token, module }) => ({ token, module }))
 }
 
 /**
@@ -203,7 +244,8 @@ export function tokensOf(db: Database, projectUid: string, limit = 64): { token:
  * that answers "no record" is believed: `keepSaid(db, token, null)`.
  */
 export function keepSaid(db: Database, token: string, said: Omit<Recorded, 'projectUid'> | null): void {
-  db.query('update door_tokens set said = ? where token = ?').run(said ? JSON.stringify(said) : null, token)
+  const text = said ? JSON.stringify(said) : null
+  db.query('update door_tokens set said = ? where token = ? and said is not ?').run(text, token, text)
 }
 
 /** What a token's module last said (`keepSaid`), when it is still spelled as a place; else null. */
@@ -225,13 +267,17 @@ export function issuerOf(db: Database, token: unknown, now = Date.now()): { toke
   if (typeof token !== 'string' || !PLACE_TOKEN.test(token)) return null
   const row = db.query<{ module: string; project_uid: string }, [string]>('select module, project_uid from door_tokens where token = ?').get(token)
   if (!row) return null
-  db.query('update door_tokens set used = ? where token = ?').run(now, token)
+  touchToken(db, token, now)
   return { token, module: row.module, projectUid: row.project_uid }
 }
 
 function trim(db: Database, table: 'door_tokens' | 'door_sessions', key: string, max: number): void {
   const n = db.query<{ n: number }, []>(`select count(*) as n from ${table}`).get()!.n
   if (n <= max) return
+  /* The least recently used as they are now: what is held in memory first. */
+  const stamps = stampsOf(db)
+  if (table === 'door_tokens') stamps.tokens.flush()
+  else stamps.sessions.flush()
   db.query(`delete from ${table} where ${key} in (select ${key} from ${table} order by used asc limit ?)`).run(n - max)
 }
 
@@ -261,7 +307,7 @@ export function sessionOf(db: Database, id: unknown, now = Date.now()): DoorSess
     )
     .get(id)
   if (!row) return null
-  db.query('update door_sessions set used = ? where id = ?').run(now, id)
+  stampsOf(db).sessions.touch(id, now)
   return { id: row.id, client: row.client, place: placeFrom(row.place), asked: row.asked, projectUid: row.project_uid }
 }
 

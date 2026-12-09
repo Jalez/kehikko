@@ -108,7 +108,11 @@ function setUp(remote = 'https://github.com/acme/widgets.git') {
   return {
     at,
     trackers: () => trackers,
-    restart: () => (trackers = make()),
+    /* A host going away writes what it held back (`quietWrites.ts`, on `exit`). */
+    restart: () => {
+      trackers.flush()
+      trackers = make()
+    },
     later: (ms: number) => (clock += ms),
     ask: (args: Record<string, unknown>) => call('read_tracker', { kehikko, ...args }, door()),
     /** The next scheduled read, and what it asked by name. */
@@ -283,9 +287,11 @@ describe('what a space or a module’s page names', () => {
     expect(two.text).toContain('> body of 11')
     expect(two.text).not.toContain('Refused')
     /* The item moves: its text as held is still answered, and the agent's asking does not have it read. */
+    /* As a host going away keeps it (`flush`, on `exit`): the other repository's ref is the page's alone; the agent's own-source ref is kept apart. */
+    t.trackers().flush()
     const kept = loadReading(folder)
     expect(kept.asked).toEqual(['gh:other/else#11'])
-    expect(kept.agentAsked).toEqual([])
+    expect(kept.agentAsked).toEqual(['gh#1'])
   })
 
   test('a space naming one item of a repository that is no source any more: only that item is read, and not its text for an agent', async () => {
@@ -339,6 +345,7 @@ describe('a module’s server, which cannot say who named a ref', () => {
     expect(t.at.details).toEqual(['acme/widgets#2'])
     expect(await t.read()).toContain('acme/widgets#1')
     expect(new Set(t.at.touched)).toEqual(new Set(['acme/widgets']))
+    t.trackers().flush()
     expect(loadReading(folder).asked).toEqual([])
   })
 
@@ -405,6 +412,7 @@ describe('a reading kept before agents’ refs were kept apart', () => {
     t.page(['gh:other/else#11', 'gh#1'], 'detail')
     await t.read()
     expect(t.at.details.sort()).toEqual(['acme/widgets#1', 'other/else#11'])
+    t.trackers().flush()
     const at = readingFile(folder)!
     const { agentAsked: _, agentDetailed: __, ...was } = JSON.parse(readFileSync(at, 'utf8')) as Record<string, unknown>
     writeFileSync(at, JSON.stringify(was))

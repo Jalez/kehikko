@@ -3,14 +3,25 @@ import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 import { afterBurst, atOnce, oncePerKey } from '../base/atOnce.ts'
+import { LastWritten } from '../base/quietWrites.ts'
 
-/** The answers file, written whole beside itself and moved into place. Never throws: a failure is said. */
+/** What the answers file was last written with: the same again is not written (`quietWrites.ts`). */
+const lastWritten = new LastWritten()
+
+/** The answers file, written whole beside itself and moved into place, only when it changed. Never throws: a failure is said. */
 async function keep(file: string, what: () => unknown, log?: (line: string) => void): Promise<void> {
   try {
+    const text = JSON.stringify(what())
+    if (!lastWritten.changed(file, text)) return
     await mkdir(dirname(file), { recursive: true })
     const tmp = `${file}.writing-${process.pid}`
-    await writeFile(tmp, JSON.stringify(what()))
-    await rename(tmp, file)
+    try {
+      await writeFile(tmp, text)
+      await rename(tmp, file)
+    } catch (error) {
+      lastWritten.forget(file)
+      throw error
+    }
   } catch (error) {
     log?.(`github: could not keep its answers: ${(error as Error).message}`)
   }
@@ -120,6 +131,19 @@ export interface Stats {
   waited: number
 }
 
+/**
+ * Keep an answer as the newest, at most `KEEP_MAX`. True when it changed what is kept; false when it is the
+ * answer kept already (the same value under the same etag) and only its time moved.
+ */
+function putAnswer(kept: Map<string, Kept>, path: string, one: Kept): boolean {
+  const before = kept.get(path)
+  const same = before !== undefined && before.etag === one.etag && JSON.stringify(before.value) === JSON.stringify(one.value)
+  kept.delete(path)
+  kept.set(path, one)
+  while (kept.size > KEEP_MAX) kept.delete(kept.keys().next().value as string)
+  return !same
+}
+
 export function githubGateway(deps: GatewayDeps = {}) {
   const now = deps.now ?? Date.now
   const get = deps.fetch ?? fetch
@@ -163,10 +187,8 @@ export function githubGateway(deps: GatewayDeps = {}) {
       return
     }
     if (size > KEEP_BYTES) return
-    kept.delete(path)
-    kept.set(path, { etag, value, at: now() })
-    while (kept.size > KEEP_MAX) kept.delete(kept.keys().next().value as string)
-    persist()
+    /* `gh` answers the same again and again with only its time moved: that rides along with the next real write. */
+    if (putAnswer(kept, path, { etag, value, at: now() })) persist()
   }
 
   const prune = () => {
