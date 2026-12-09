@@ -2149,16 +2149,6 @@
   (`src/host/addressCheck.ts`); never move a frame's `entry` anywhere else.
 - `/m/…` is this host's own origin: it refuses a browser and sandboxes every
   answer. Keep both.
-- `::1` at the host's port is held by the module relay's own thread
-  (`server/modules/relayFront.ts`, `relayWorker.ts`, started by `relay.ts`), so a
-  module's terminal never waits on the main thread. It answers frames and module
-  sockets with the same `ModuleProxy`, forwards everything else to the main
-  thread's `127.0.0.1` listener (client said in `PEER_HEADER` beside this start's
-  secret, read and removed by `peerOf`), and reads where modules are from the
-  routing table the main thread pushes after each sweep. Never put a module
-  socket's frames back on the main thread, and never make the relay wait on the
-  main thread for a frame. `test/module-relay.test.ts` blocks the main thread
-  for 2 s and holds echo p99 under 20 ms.
 - With the addresses on, a module whose installed protocol package reads
   `PORT=0` as any free port (2.63.0, `server/base/anyPort.ts`) is started with
   `PORT=0` and found where it registers, as the process started with its token.
