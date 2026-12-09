@@ -15,6 +15,9 @@ import { doneShare, fetchPerf, leftSaid, PERF_PRIVACY, revealPerf, revealWords, 
  * One button does Record and Stop early, so focus stays where the person pressed. The countdown is the page's own
  * clock; the result arrives by a wait the host answers when the folder is written (`?wait=`), never a poll.
  */
+/* A button's words wrap rather than run out of a narrow window (200 pixels). */
+const NARROW = 'h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left'
+
 export function PerfRecording() {
   const [state, setState] = useState<PerfState | null>(null)
   const [said, setSaid] = useState<string | null>(null)
@@ -117,11 +120,11 @@ export function PerfRecording() {
                 Saved: <span className="font-mono">{state.dir}</span>
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={() => void reveal()} data-perf-reveal>
+                <Button size="sm" variant="outline" className={NARROW} onClick={() => void reveal()} data-perf-reveal>
                   <FolderSearch />
                   {revealWords(onMac())}
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => void copy()} data-perf-copy>
+                <Button size="sm" variant="outline" className={NARROW} onClick={() => void copy()} data-perf-copy>
                   <ClipboardCopy />
                   Copy summary
                 </Button>
