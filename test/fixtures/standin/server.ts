@@ -30,6 +30,10 @@ const shows = process.env.STANDIN_SHOWS === '1'
 /* `STANDIN_ACTIVITY=<items as JSON>`: a "report" button says these (`activity.set`), for the Inbox toast's drive. */
 /* `STANDIN_INBOX=1`: this one shows the person's Inbox (`inbox:person`): a button per item, and the host's Next opened (`dev/go-back.drive.mjs`). */
 const inbox = process.env.STANDIN_INBOX === '1'
+/* `STANDIN_READS=1`: this one reads as a module showing steps and spaces does, again on every change of what it was
+   told and never on a timer (`epics.list`, `steps.status`, `spaces.tree`, `spaces.states`), and says an agent's
+   activity every second, as a conversation at work does (`dev/traffic-counts.drive.mjs`, #548). */
+const reads = process.env.STANDIN_READS === '1'
 const activity = process.env.STANDIN_ACTIVITY ? (JSON.parse(process.env.STANDIN_ACTIVITY) as unknown[]) : null
 /* `STANDIN_EVENTS=<events as JSON>`: the Inbox events this one declares (protocol 2.31.0), for the events drive. */
 /* `STANDIN_FOOTER=<footer items as JSON>`: the footer this one declares (protocol 2.38.0) when the host
@@ -65,7 +69,7 @@ const manifest = manifestSchema.parse({
   ...(revealOver ? { reveal: 'over' } : {}),
   declares: {
     protocol: `>=${PROTOCOL} <${PROTOCOL + 1}`,
-    uses: [...(trafficHost ? ['traffic:read'] : []), ...(activity ? ['activity:report'] : []), ...(jump ? ['view:navigate'] : []), ...(inbox ? ['inbox:person'] : []), ...(starts ? ['services:call'] : [])],
+    uses: [...(trafficHost ? ['traffic:read'] : []), ...(activity ? ['activity:report'] : []), ...(jump ? ['view:navigate'] : []), ...(inbox ? ['inbox:person'] : []), ...(starts ? ['services:call'] : []), ...(reads ? ['epics:read', 'steps:read', 'spaces:read', 'activity:report'] : [])],
     storage: true,
     prompt: false,
     ...(jump ? { navigates: ['project', 'show'] } : {}),
@@ -94,7 +98,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><title>${name}</t
 ${revealOver
   ? `<div id="screen" style="position:fixed;inset:0;overflow:hidden;font:12px ui-monospace,monospace;line-height:16px"><div id="lines" style="position:absolute;left:0;right:0;bottom:0;padding:0 6px">${Array.from({ length: 80 }, (_, i) => `<div>$ line ${i}</div>`).join('')}<div id="last">$ the prompt line_</div></div></div>`
   : `<div id="list">${Array.from({ length: 60 }, (_, i) => `<div>row ${i}</div>`).join('')}</div>`}
-<script>window.__standin = { id: ${json(id)}, origins: ${json(origins.split(' '))}, jump: ${json(jump)}, activity: ${json(activity)}, footer: ${json(footer)}, over: ${json(revealOver)}, inbox: ${json(inbox)}, starts: ${json(starts)} }</script>
+<script>window.__standin = { id: ${json(id)}, origins: ${json(origins.split(' '))}, jump: ${json(jump)}, activity: ${json(activity)}, footer: ${json(footer)}, over: ${json(revealOver)}, inbox: ${json(inbox)}, starts: ${json(starts)}, reads: ${json(reads)} }</script>
 <script type="module">${script}</script></body></html>`
 
 /*

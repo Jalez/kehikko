@@ -222,6 +222,7 @@ import { githubGateway } from './git/github.ts'
 import { anonymousBudget, budgetRows, githubAccount, pressed, pressedRequest } from './git/githubAccount.ts'
 import { PageLog } from './base/pageLog.ts'
 import { logsDir } from './base/machineDirs.ts'
+import { answerOf, heardRead, questionOf, RepeatWatch, repeatLine } from './base/repeats.ts'
 import { because, fromThePage, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, trafficDoor, TrafficRecord, type ReceivedFrom } from './base/traffic.ts'
 import { readLogs } from './base/readLogs.ts'
 import { HOST_LINES, type DiagnosticFacts } from './git/feedbackDiagnostics.ts'
@@ -294,6 +295,8 @@ const BUNDLED = PAGE !== null
  */
 const traffic = new TrafficRecord()
 recordThisProcess(traffic)
+/* A read answered the same again and again, by whoever asked it: one line in the log a minute (#384, #548). `repeats.ts`. */
+const repeats = new RepeatWatch((repeat) => console.warn(`[host] ${repeatLine(repeat)}`))
 
 /* Every call to GitHub as the person goes through their signed-in `gh`, and
    through this: Kehikot keeps to a share of their account's limit, leaves a
@@ -3982,8 +3985,11 @@ const serving = {
     if (client) clientPorts.set(request, client.port)
     const fresh = client !== null && !peers.known(client.port)
     const finding: Promise<Found | null> | null = needsLookup(request, receivedFrom, client) ? peers.find(client!.port).catch(() => null) : null
+    /* A read, printed as it arrives, for the watch on reads answered the same again and again (`repeats.ts`). */
+    const question = questionOf(request)
     const heard = async (response: Response) => {
       const ms = performance.now() - began
+      const answer = question ? answerOf(response) : null
       /*
        * The one wait: the first request on a connection nothing else names — not the page, not a
        * module's page, not a route, not a place token — is answered once its process is found (a
@@ -3998,6 +4004,7 @@ const serving = {
         const found = finding ? await Promise.race([finding, new Promise<undefined>((done) => setTimeout(() => done(undefined), named ? NAMED_MS : FIND_MS))]) : client ? undefined : null
         const row = receivedRow(request, response, at, ms, receivedFrom, client, found)
         if (row) traffic.add(row)
+        if (row && question && answer) heardRead(repeats, request, question, answer, row)
       })()
       return response
     }
