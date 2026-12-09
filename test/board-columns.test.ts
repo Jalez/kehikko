@@ -207,7 +207,9 @@ describe('GitLab boards', () => {
   test('the boards and the columns survive a second host process reading the cache', async () => {
     const trackers = new Trackers({ run: glab(), now: () => NOW })
     await trackers.refresh(folder, { space: [] }, 'press')
+    await trackers.ready(folder)
     const again = new Trackers({ run: glab(), now: () => NOW })
+    await again.ready(folder)
     const got = again.get(folder, { refs: ['#12'] })
     if ('refused' in got) throw new Error(got.refused)
     expect(got.rows[0]!.column?.name).toBe('workflow::doing')

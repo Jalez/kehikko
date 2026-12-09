@@ -8,7 +8,8 @@ import { readSpaceHoldings, readSpacePlans, spaceFoldersUnder } from 'kehikot-mo
 
 import { readTreeFolders } from '../server/base/hostTree.ts'
 import { folderWatch } from '../server/base/kehikotEvents.ts'
-import { EVENTS_STORM, placeOf, spaceStore, storeReads } from '../server/base/spaceStore.ts'
+import { EVENTS_STORM, READING_SHELF, placeOf, spaceStore, storeReads } from '../server/base/spaceStore.ts'
+import { SHELF } from '../server/trackers/shelf.ts'
 import { treeOfRecords } from '../server/base/treeRecords.ts'
 import { listEpics } from '../server/projects/holdings.ts'
 import { spaceTree, spaceTreeView } from '../server/projects/spaces.ts'
@@ -94,6 +95,8 @@ describe('the store reads what the protocol reads', () => {
     expect(spaceStore.found(dir).map((one) => one.ids)).toEqual(spaceFoldersUnder(base, []).map((one) => one.ids))
     expect(spaceStore.holdings(dir)).toEqual(readSpaceHoldings(dir))
     expect(spaceStore.plans(dir)).toEqual(readSpacePlans(dir))
+    /* A subtree's plans (#611): what the protocol's walk of that subtree reads, without the walk. */
+    for (const from of [[], ['e0'], ['e0', 'p0'], ['e2'], ['nope']]) expect(spaceStore.plansUnder(dir, from)).toEqual(readSpacePlans(dir, from))
     expect(spaceStore.folders(dir)).toEqual(treeOfRecords(spaceFoldersUnder(base, []).map((one) => ({ ids: one.ids, raw: JSON.parse(readFileSync(join(one.dir, 'modules', 'host', 'space.json'), 'utf8')) }))))
     /* And a project read for one computation reads the same. */
     spaceStore.clear()
@@ -106,7 +109,26 @@ describe('the store reads what the protocol reads', () => {
     expect(placeOf('spaces/a')).toEqual({ kind: 'space', ids: ['a'] })
     expect(placeOf('spaces/a/modules/notes')).toEqual({ kind: 'space', ids: ['a'] })
     expect(placeOf('spaces/a/modules/host/trackers.json')).toEqual({ kind: 'other' })
-    expect(placeOf('notes/notes.json')).toEqual({ kind: 'other' })
+    /* A view derived per version reads these besides what is kept: a flat module's holdings and plans, Journeys' record, the host's own files. */
+    expect(placeOf('notes/steps.json')).toEqual({ kind: 'other' })
+    expect(placeOf('notes/parts.json')).toEqual({ kind: 'other' })
+    expect(placeOf('journeys/journeys.json')).toEqual({ kind: 'other' })
+    expect(placeOf('host/epics/e1.json')).toEqual({ kind: 'other' })
+    expect(placeOf('kehikko/state/e1.json')).toEqual({ kind: 'other' })
+    expect(placeOf('modules/host/space-links.json')).toEqual({ kind: 'other' })
+    expect(placeOf('notes')).toEqual({ kind: 'other' })
+    /* No view reads these (#611): the tracker reading, and a module's own files anywhere. */
+    expect(placeOf('modules/host/tracker-reading.json')).toEqual({ kind: 'unread' })
+    expect(placeOf('host/tracker-reading.json')).toEqual({ kind: 'unread' })
+    /* The reading's shelf (#620): a folder of shards, spelled where the shelf is. */
+    expect(READING_SHELF).toBe(SHELF)
+    expect(placeOf(`modules/host/${SHELF}/index.json`)).toEqual({ kind: 'unread' })
+    expect(placeOf(`modules/host/${SHELF}/gh-jalez-kehikko-3.json`)).toEqual({ kind: 'unread' })
+    expect(placeOf('notes/notes.json')).toEqual({ kind: 'unread' })
+    expect(placeOf('paper/e1/chapter-2.md')).toEqual({ kind: 'unread' })
+    expect(placeOf('spaces/a/modules/notes/history/h-1.json')).toEqual({ kind: 'unread' })
+    expect(placeOf('spaces/a/modules/notes/notes.json')).toEqual({ kind: 'unread' })
+    expect(placeOf('modules/monitor/traffic.json')).toEqual({ kind: 'unread' })
     expect(placeOf('spaces/.a.new-12/modules/host/space.json')).toEqual({ kind: 'ignored' })
     expect(placeOf('spaces/a/modules/host/space.json.tmp-12')).toEqual({ kind: 'ignored' })
   })
@@ -174,8 +196,31 @@ describe('the hot path', () => {
     const view = () => spaceStore.derive(dir, 'counted', () => ++made)
     for (let n = 0; n < 50; n += 1) view()
     expect(made).toBe(1)
-    spaceStore.wrote(join(dir, '.kehikot', 'notes', 'notes.json'), '{}')
+    spaceStore.wrote(join(dir, '.kehikot', 'modules', 'host', 'space-links.json'), '{}')
     for (let n = 0; n < 50; n += 1) view()
+    expect(made).toBe(2)
+  })
+
+  test("the tracker reading and a module's own files move no version: no view is made again for them (#611)", async () => {
+    const dir = project(2, 2)
+    await spaceStore.load(dir)
+    let made = 0
+    const view = () => spaceStore.derive(dir, 'counted', () => ++made)
+    view()
+    const version = spaceStore.version(dir)
+    const reads = { async: storeReads.async, reloads: storeReads.reloads, patches: storeReads.patches }
+    /* What a project's modules write all the time, and the host's reading on every refresh. */
+    spaceStore.wrote(join(dir, '.kehikot', 'modules', 'host', 'tracker-reading.json'), '{}')
+    for (const name of ['modules/host/tracker-reading.json', 'notes/notes.json', 'paper/e0/chapter-1.md', 'spaces/e0/modules/notes/history/h-1.json', 'spaces/e1/spaces/p0/modules/notes/notes.json']) hear(dir, name)
+    await settle(dir)
+    view()
+    expect(made).toBe(1)
+    expect(spaceStore.version(dir)).toBe(version)
+    expect({ async: storeReads.async, reloads: storeReads.reloads, patches: storeReads.patches }).toEqual(reads)
+    /* A file a view does read still moves it. */
+    hear(dir, 'journeys/journeys.json')
+    await settle(dir)
+    view()
     expect(made).toBe(2)
   })
 

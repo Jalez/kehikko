@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto'
-import { readSpacePlans } from 'kehikot-module-protocol/serve'
 import {
   AGENT_TASK_CALL_BRIEF_MAX,
   LIMITS,
@@ -31,9 +30,12 @@ import {
   PARENT_ACT_LISTED_MS,
   PARENT_INBOX_MODULE,
   SUB_SPACES_WORDS,
+  childCountsOf,
+  familyOnce,
   parentActItem,
   subSpacesShapeOf,
   type SubSpacesAsk,
+  type SubSpacesShape,
   type LiveConversation,
   type ParentCaller,
   type ParentChange,
@@ -170,9 +172,12 @@ function namesOf(tree: readonly SpaceNode[], ids: readonly string[]): string[] {
 /** Whether a space is a parent: the root while the project has spaces, a top-level space (its plan's steps are its sub-spaces), or a space with sub-spaces. */
 export function isParentSpace(tree: readonly SpaceNode[], ids: readonly string[]): boolean {
   if (ids.length === 0) return tree.length > 0
-  const family = familyOf(tree, ids)
-  if (!family) return false
-  return ids.length === 1 || family.children.length > 0
+  /* From an index made once per tree (`childCountsOf`), never `familyOf`: that roots the whole tree again on every
+     call, and the space states, the view's marks and the watch ask it of every space — the tree copied once per space
+     on every read, which held the loop and grew the host past a gigabyte on a project of ~400 spaces (#611). */
+  const children = childCountsOf(tree).get(ids.join('/'))
+  if (children === undefined) return false
+  return ids.length === 1 || children > 0
 }
 
 /**
@@ -359,6 +364,23 @@ export class Orchestration {
     return out
   }
 
+  /**
+   * How each parent's sub-spaces stand, kept per project while the tree's version (`spaceStore.version`) and the edges
+   * are the same (#611): `chainOf` walks the tree for every parent line, a few hundred times per view, and the page reads
+   * the view every time the Inbox or the spaces move. A project the store has not loaded is compared by its tree's text.
+   */
+  #shapes = new Map<number, { said: string; shapes: Map<string, SubSpacesShape> }>()
+
+  #shapesFor(project: Project, tree: readonly SpaceNode[], edges: readonly PlanSpaceEdge[]): Map<string, SubSpacesShape> {
+    const version = spaceStore.version(project.path)
+    const said = `${version === null ? JSON.stringify(tree) : `v${version}`}\n${JSON.stringify(edges)}`
+    const kept = this.#shapes.get(project.id)
+    if (kept && kept.said === said) return kept.shapes
+    const shapes = new Map<string, SubSpacesShape>()
+    this.#shapes.set(project.id, { said, shapes })
+    return shapes
+  }
+
   /** The conversation a parent's news goes to, by THE rule (`parentConversationOf`); null for none. */
   conversationOf(row: ParentRow): { module: string; session: string } | null {
     return parentConversationOf(row, this.liveIn(row.project, row.space))
@@ -444,7 +466,8 @@ export class Orchestration {
    */
   #forWhat(root: string, ids: readonly string[]): string {
     try {
-      const outcomes = readSpacePlans(root, [...ids])
+      const outcomes = spaceStore
+        .plansUnder(root, ids)
         .filter((one) => sameSpace(one.ids, ids))
         .flatMap((one) => one.own?.doneWhen ?? [])
       const open = [...outcomes.filter((one) => !one.done), ...outcomes.filter((one) => one.done)]
@@ -511,7 +534,14 @@ export class Orchestration {
     const tree = this.deps.tree(project.path)
     const edges = this.deps.edges?.(project) ?? []
     const parents: ParentLine[] = []
-    const lineAt = (ids: string[], names: string[]) => this.#line(project, ids, names, subSpacesShapeOf(tree, edges, ids))
+    const shapes = this.#shapesFor(project, tree, edges)
+    const shapeAt = (ids: string[]) => {
+      const key = nodeKey(ids)
+      let shape = shapes.get(key)
+      if (shape === undefined) shapes.set(key, (shape = subSpacesShapeOf(tree, edges, ids)))
+      return shape
+    }
+    const lineAt = (ids: string[], names: string[]) => this.#line(project, ids, names, shapeAt(ids))
     if (tree.length) parents.push(lineAt([], [ROOT_SPACE_NAME]))
     for (const one of this.#flat(tree)) if (one.children > 0) parents.push(lineAt(one.ids, one.names))
     return { settings: this.deps.store.settings(project.id), never: this.deps.rule() === 'never', parents }
@@ -521,9 +551,11 @@ export class Orchestration {
   marks(project: Project): Map<string, ParentMark> {
     const tree = this.deps.tree(project.path)
     const out = new Map<string, ParentMark>()
+    /* The project's rows read once, not one query per space (#611): every read of the spaces' states asks for these. */
+    const rows = new Map(this.deps.store.all(project.id).map((row) => [row.space.join('/'), row]))
     for (const one of this.#flat(tree)) {
       if (!isParentSpace(tree, one.ids)) continue
-      const row = this.deps.store.find(project.id, one.ids)
+      const row = rows.get(one.ids.join('/'))
       out.set(nodeKey(one.ids), row?.off ? 'off' : row?.stoppedAt != null ? 'stopped' : 'on')
     }
     return out
@@ -850,7 +882,7 @@ export class Orchestration {
     const counted = starts.underParents(project.id, top).filter((one) => one.outcome !== 'failed').length
     const runs = starts.maybeAtWork(project.id, row.id)
     const tree = this.deps.tree(project.path)
-    const children = (row.space.length ? familyOf(tree, row.space)?.children : rootFamily(tree).children) ?? []
+    const children = familyOnce(tree, row.space)?.children ?? []
     const lines = [
       `This conversation is the parent of ${me.name}’s sub-spaces: ${children.map((one) => `${one.name || one.id} (${[...row.space, one.id].join('/')})`).join(', ') || 'none yet; its plan’s steps become them'}. ${row.stoppedAt === null ? 'Running.' : PARENT_SAYS.stopped(me.name)}`,
       `Budget, counted under ${top.length ? this.#said(project, top) : ROOT_SPACE_NAME}: at work ${counted} of ${settings.atWork}; ${Math.max(0, settings.startsAnHour - hour)} of ${settings.startsAnHour} starts left this hour; what you start may start ${settings.depth} deep.`,

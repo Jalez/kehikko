@@ -43,8 +43,8 @@ export const MIGRATED_FILE = 'migrated.json'
 /** What of `.kehikot/host/` is not carried as a project file: the epics and state go to their spaces, the tree is the folders, the backups stay. */
 const NOT_CARRIED = new Set(['epics', 'state', SPACES_FILE, SPACES_BACKUP, MOVES_BACKUP])
 
-/** Files of the old folder an older host rewrites on its own (a cache): changes there are no news. */
-const NOT_WATCHED = new Set(['tracker-reading.json'])
+/** Files of the old folder a host rewrites on its own (a cache: the tracker reading, as one file or its shelf): changes there are no news. */
+const NOT_WATCHED = { has: (rel: string) => rel === 'tracker-reading.json' || rel.startsWith('tracker-reading/') }
 
 /** Who is told of an older Kehikot's changes after a project moved. Set by the server. */
 export const treeNotices: {

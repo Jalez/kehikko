@@ -5,6 +5,7 @@ import {
   HOLDINGS_FILE,
   HOST_FOLDER,
   KEHIKOT_DIR,
+  LEGACY_HOST_FOLDER,
   LIMITS,
   MODULE_FOLDER,
   PLAN_FILE,
@@ -108,16 +109,55 @@ export type Place =
   | { kind: 'file'; ids: string[]; module: string; file: string }
   | { kind: 'space'; ids: string[] }
   | { kind: 'other' }
+  | { kind: 'unread' }
   | { kind: 'ignored' }
 
 const KEPT_MODULE_FILES = new Set([`${HOLDINGS_FILE}.json`, `${PLAN_FILE}.json`])
 const KEPT_HOST_FILES = new Set([SPACE_FILE, EPIC_FILE])
+
+/*
+ * What a view derived per version (`derive`) reads besides what the store keeps: a module folder's `parts.json` and
+ * `steps.json` at the top of `.kehikot/` (`readHoldings`, `readPlans`), the Journeys record
+ * (`.kehikot/journeys/journeys.json`, `readJourneys`), and the host's own files (`spaces.json`, `space-links.json`,
+ * epics and state, in any of the host's folders). A change to any of those moves the version, so a view reading them
+ * is made again.
+ *
+ * Everything else under `.kehikot/` is no input of any derived view and moves nothing (`unread`): the tracker reading,
+ * rewritten whole on every refresh, and a module's own files (a paper's chapters, notes, history, a module's state).
+ * Each such write used to make every view again (the epic listing, the tree, the holdings, the refs) for every reader
+ * after it: on a project of ~400 spaces whose modules write every few seconds, all of the time (#611).
+ */
+const READ_MODULE_FILES = new Set([`${HOLDINGS_FILE}.json`, `${PLAN_FILE}.json`])
+const JOURNEYS_FOLDER = 'journeys'
+const JOURNEYS_RECORD = 'journeys.json'
+/** The host's folders: today's, the one before protocol 2.2.0, and the one before the rename. Read whole. */
+const HOST_FOLDERS = new Set([HOST_FOLDER, LEGACY_HOST_FOLDER, 'roadmap'])
+/**
+ * The host's own files that are no input of a derived view: the tracker reading, its shelf folder of shards
+ * (`server/trackers/shelf.ts`) and the single file it was before. Any path naming one of them, at any depth.
+ */
+export const READING_SHELF = 'tracker-reading'
+const UNREAD_HOST_FILES = new Set([READING_SHELF, `${READING_SHELF}.json`])
+
+/** Whether a module's own folder is one a derived view reads nothing of but its kept files. */
+const modulesOwn = (folder: string): boolean => MODULE_FOLDER.test(folder) && !HOST_FOLDERS.has(folder)
+
+/** Whether a path in a module's folder at the top of `.kehikot/` (`rest`, under the folder) is read by a derived view. */
+function flatModuleRead(folder: string, rest: readonly string[]): boolean {
+  if (rest.length !== 1) return false
+  return READ_MODULE_FILES.has(rest[0]!) || (folder === JOURNEYS_FOLDER && rest[0] === JOURNEYS_RECORD)
+}
 
 /** Where a path relative to `.kehikot/` is. A dot-file, a temporary file or an editor's leaving is ignored: its rename follows. */
 export function placeOf(rel: string): Place {
   const parts = rel.split(/[\\/]+/).filter(Boolean)
   const leaf = parts.at(-1) ?? ''
   if (!parts.length || parts.some((one) => one.startsWith('.')) || leaf.endsWith('~') || /\.tmp(-|$)|\.swp$|\.\d+\.tmp$/.test(leaf)) return { kind: 'ignored' }
+  if (parts.some((one) => UNREAD_HOST_FILES.has(one))) return { kind: 'unread' }
+  /* A file in a module's folder at the top (the folder itself, made or removed, still counts). */
+  if (parts.length > 1 && parts[0] !== TREE_SPACES && parts[0] !== TREE_MODULES && modulesOwn(parts[0]!)) {
+    return flatModuleRead(parts[0]!, parts.slice(1)) ? { kind: 'other' } : { kind: 'unread' }
+  }
   const ids: string[] = []
   let at = 0
   while (parts[at] === TREE_SPACES) {
@@ -132,9 +172,11 @@ export function placeOf(rel: string): Place {
   const module = parts[at + 1]
   const file = parts[at + 2]
   if (module === undefined || file === undefined) return { kind: 'space', ids }
-  if (parts.length !== at + 3) return { kind: 'other' }
+  /* In a module's folder of a space (or Root), a module's file other than the two kept is nobody's input; the host's are. */
+  const unkept: Place = modulesOwn(module) ? { kind: 'unread' } : { kind: 'other' }
+  if (parts.length !== at + 3) return unkept
   if (module === HOST_FOLDER ? KEPT_HOST_FILES.has(file) : MODULE_FOLDER.test(module) && KEPT_MODULE_FILES.has(file)) return { kind: 'file', ids, module, file }
-  return { kind: 'other' }
+  return unkept
 }
 
 /* ---------- changes, applied to a snapshot's spaces ---------- */
@@ -420,6 +462,17 @@ export class SpaceStore {
   }
 
   /**
+   * The plans of the space at `from` and every space under it, in walk order: `readSpacePlans(root, from)` without the
+   * disk. That reader walks the subtree synchronously on every call, and the spaces' states asked it per child and per
+   * read: at Root, every space of the project, several times per read (#611). Shared: never change what it returns.
+   */
+  plansUnder(root: string, from: readonly string[]): SpacePlan[] {
+    const all = this.plans(root)
+    if (!from.length) return all
+    return all.filter((one) => one.ids.length >= from.length && from.every((id, at) => one.ids[at] === id))
+  }
+
+  /**
    * What a kept file under a project's `.kehikot/` holds, when the store keeps it: `{ text }` (null: no such file).
    * Undefined when the store does not keep it, and the caller reads the disk.
    */
@@ -569,7 +622,8 @@ export class SpaceStore {
     if (name === null) kept.whole = true
     else {
       const place = placeOf(name)
-      if (place.kind === 'ignored') return
+      /* No input of any derived view (`unread`): nothing moves, and no reader makes its view again. */
+      if (place.kind === 'ignored' || place.kind === 'unread') return
       kept.pending.add(name)
     }
     if (kept.pending.size > EVENTS_STORM) kept.whole = true
@@ -607,7 +661,7 @@ export class SpaceStore {
         const files: Extract<Place, { kind: 'file' }>[] = []
         for (const name of names) {
           const place = placeOf(name)
-          if (place.kind === 'other' || place.kind === 'ignored') continue
+          if (place.kind === 'other' || place.kind === 'ignored' || place.kind === 'unread') continue
           /* A path in a space this store does not have yet: read from the first folder it lacks. */
           const missing = place.ids.findIndex((_, n) => !snap.spaces.has(key(place.ids.slice(0, n + 1))))
           if (missing >= 0) subtrees.push(place.ids.slice(0, missing + 1))
@@ -674,6 +728,7 @@ export class SpaceStore {
     const at = this.#rootOf(path)
     if (!at) return
     const place = placeOf(at.rel)
+    if (place.kind === 'unread') return
     this.#changed(at.root, place.kind === 'file' ? fileChange(place, text) : null)
   }
 
