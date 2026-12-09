@@ -38,6 +38,7 @@ import { projectAt, type Project } from '../projects/projects.ts'
 import { doorName } from './register.ts'
 import { placeStepOf, startedInOf } from './stepRecord.ts'
 import { prepareOfToken } from './prepareStarts.ts'
+import { oncePerKey } from '../base/atOnce.ts'
 
 /**
  * The routes of a conversation's place (protocol 2.4.0), and the asks in the Inbox.
@@ -349,10 +350,16 @@ export function placeDesk(deps: PlaceDeps) {
    * call. One that answers "no record" is believed.
    */
 
+  /* One ask per token at a time (#548): the calls of one burst (a knock's reads, a tool call's several reads) wait
+     for the one answer instead of each asking the module before the first answer is kept. */
+  const asking = oncePerKey<Omit<Recorded, 'projectUid'> | null>()
   /** What the module that issued a token records for it now (`RECORDED_PLACE_PATH`). */
   const ask: AskRecord = async (module, token, project) => {
     const had = kept.get(token)
     if (had && Date.now() - had.at < RECORD_KEEP_MS) return had.said
+    return asking(`${module}\n${token}\n${project.path}`, () => askNow(module, token, project))
+  }
+  const askNow: AskRecord = async (module, token, project) => {
     const origin = await deps.originOf(module)
     if (!origin) return saidLast(db, token)
     const control = new AbortController()

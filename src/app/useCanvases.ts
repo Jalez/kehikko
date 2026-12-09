@@ -8,6 +8,7 @@ import { reread, type FoldNote } from '@/host/folds.ts'
 import { arrive } from '@/host/looks.ts'
 import { chooseProject, readOpenProject, writeOpenProject, type Project } from '@/shared/projects.ts'
 import { spacesChanged } from '@/host/inboxNames.ts'
+import { ContentMoved, movesHoldings } from '@/host/contentMoved.ts'
 import type { Held } from './useHeld.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import type { Subjects } from '@/shared/subject.ts'
@@ -100,6 +101,8 @@ export function useCanvases({
   const [settled, setSettled] = useState(false)
   /* Whether this browser has never opened this host — see the effect below. */
   const firstVisit = useRef(false)
+  /* What each project's content news moved, by the newest instant per source (`contentMoved.ts`). */
+  const contentMoved = useMemo(() => new ContentMoved(), [])
 
   const writer = useMemo(() => new Writer(editCanvas, setTrouble), [])
   /* A page being closed mid-drag still has an unsent arrangement. This is the
@@ -374,6 +377,9 @@ export function useCanvases({
          with the news and goes straight into the context. */
       rewritten: (project, changes) => {
         later.heard.rewritten(project, changes)
+        /* News that cannot change what the project holds (whose turn a step is, a step's record, messages, or an
+           entry only dropped off the list) reads nothing again (#548). */
+        if (!movesHoldings(contentMoved.heard(project, changes))) return
         spacesChanged(project)
         if (project !== later.projectNow()) return
         /* And the list of epics is read again, because the parts of an epic
