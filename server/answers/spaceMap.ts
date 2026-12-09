@@ -44,7 +44,7 @@ import { eachStateNode, plansOf, readSpaceStates, sessionsBySpace } from '../pro
 import { spaceTree } from '../projects/spaces.ts'
 import { spaceStepsOf } from '../projects/spaceSteps.ts'
 import { SpacePlanKeys } from '../projects/spacePlanKeys.ts'
-import { readSpacePlans } from 'kehikot-module-protocol/serve'
+import { spaceStore } from '../base/spaceStore.ts'
 
 /**
  * The spaces' map answered to a module (protocol 2.132.0, `space-map.ts`): `spaces.tree`, `spaces.links`,
@@ -223,7 +223,8 @@ export class SpaceMap {
        * the conversations placed in it, and the blocks links into it that are not done.
        */
       if (asked === null || node.path.length !== asked.length + 1 || !sameSpace(node.path.slice(0, asked.length), asked)) return row
-      const own = readSpacePlans(root, node.path).filter((one) => sameSpace(one.ids, node.path) && one.own).map((one) => one.own!)
+      /* From the store (`plansUnder`), not a walk of each child's subtree on the disk per read (#611). */
+      const own = spaceStore.plansUnder(root, node.path).filter((one) => sameSpace(one.ids, node.path) && one.own).map((one) => one.own!)
       const live = sessions?.get(node.key) ?? []
       const holds = map.edges.filter((edge) => edge.kind === 'blocks' && edge.to === node.key && stateOf.get(edge.from) !== 'done').map((edge) => named.get(edge.from) ?? edge.from)
       const turn = spaceTurnOf({

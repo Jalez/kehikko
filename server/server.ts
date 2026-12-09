@@ -3233,7 +3233,22 @@ watching = orchestratorWatching({
   resolve: (token) => placeRoutes.resolve(token, null),
   inbox: (project, items) => orchestration.lines(project, items),
   /* Each parent's next up, read as my_place reads it (`chainAt`); async, so a read before the map is made only fails. */
-  chain: async (project, space) => chainAt({ spaceLinks: spaceMapReads, spaceStates: spaceMapReads }, project.path, space),
+  /* The spaces' states are read once per top-level space per look (`reads`), not once per parent (#611): each read works
+     out every space of the project, and a look asked it of every parent, on every move of a live conversation. A chain
+     reads only which sub-spaces are done, which depends on nothing else of the space asked. */
+  chain: async (project, space, reads) => {
+    const states = reads
+      ? {
+          states: (root: string, asked?: readonly string[]) => {
+            const key = `states\n${root}\n${asked?.[0] ?? ''}`
+            let held = reads.get(key) as ReturnType<typeof spaceMapReads.states> | undefined
+            if (!held) reads.set(key, (held = spaceMapReads.states(root, asked)))
+            return held
+          },
+        }
+      : spaceMapReads
+    return chainAt({ spaceLinks: spaceMapReads, spaceStates: states }, project.path, space)
+  },
   projectById: (id) => projectById(db, id),
   rule: () => readStartsRule(db),
   changed: (project) => wakes.mapChanged(project),

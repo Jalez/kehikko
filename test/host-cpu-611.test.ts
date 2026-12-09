@@ -1,0 +1,131 @@
+import { describe, expect, test } from 'bun:test'
+
+import { chainOf, familyOf, type SpaceNode, type TrackerRow } from 'kehikot-module-protocol'
+
+import { isParentSpace } from '../server/agents/orchestrator/orchestration.ts'
+import { familyOnce, subSpacesShapeOf } from '../src/shared/orchestrator.ts'
+import { owners } from '../server/base/callers.ts'
+import { Headers } from '../server/page/headers.ts'
+import { rowsById, rowIdentity } from '../server/trackers/reading.ts'
+
+/**
+ * #611, the second half: on a project of ~400 spaces and a 2,000-row tracker reading, the host used half a core
+ * on ordinary requests. What each fix holds to, so the pattern cannot come back unseen. The before/after numbers are
+ * in the pull request; these are the rules.
+ */
+
+describe('a page posting its headers again', () => {
+  const items = (checked: boolean) => [
+    { kind: 'toggle', id: 'wrap', label: 'Wrap', checked },
+    { kind: 'run', id: 'go', label: 'Run' },
+  ]
+
+  test('a module whose list is the same text is not parsed again; one that moved is, and a bad one is still dropped', () => {
+    const held = new Headers()
+    const all = (flip: boolean) => Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`kehikot.m${i}`, i === 0 ? items(flip) : items(true)]))
+    expect(held.posted('page', 1, 1, all(false))).toBeNull()
+    const first = held.on(1, () => true)!
+    expect(held.posted('page', 1, 2, all(true))).toBeNull()
+    const second = held.on(1, () => true)!
+    /* The nineteen that said the same are the very lists parsed before; the one that moved is new and says so. */
+    for (let i = 1; i < 20; i++) expect(second.headers.get(`kehikot.m${i}`)).toBe(first.headers.get(`kehikot.m${i}`)!)
+    expect(second.headers.get('kehikot.m0')).not.toBe(first.headers.get('kehikot.m0')!)
+    expect(second.headers.get('kehikot.m0')![0]).toMatchObject({ kind: 'toggle', checked: true })
+    /* A list that does not parse is dropped every time it is posted, whether it was posted before or not. */
+    const bad = { 'kehikot.bad': [{ kind: 'nonsense' }], 'kehikot.m1': items(true) }
+    held.posted('page', 1, 3, bad)
+    held.posted('page', 1, 4, bad)
+    expect([...held.on(1, () => true)!.headers.keys()]).toEqual(['kehikot.m1'])
+  })
+
+  test('a page forgotten forgets what was parsed for it', () => {
+    const held = new Headers()
+    held.posted('page', 1, 1, { 'kehikot.m0': items(true) })
+    const one = held.on(1, () => true)!.headers.get('kehikot.m0')
+    held.forget('page')
+    held.posted('page', 1, 2, { 'kehikot.m0': items(true) })
+    expect(held.on(1, () => true)!.headers.get('kehikot.m0')).not.toBe(one!)
+  })
+
+  test('twenty modules posted again a thousand times stay well under a millisecond a posting', () => {
+    const held = new Headers()
+    const all = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`kehikot.m${i}`, items(true)]))
+    held.posted('page', 1, 0, all)
+    const started = performance.now()
+    for (let at = 1; at <= 1000; at++) held.posted('page', 1, at, all)
+    expect((performance.now() - started) / 1000).toBeLessThan(1)
+  })
+})
+
+describe('the tracker reading, asked about often', () => {
+  const row = (number: number, extra: Partial<TrackerRow> = {}): TrackerRow =>
+    ({ ref: `gh#${number}`, tracker: 'github', host: 'github.com', repo: 'acme/widgets', number, kind: 'issue', state: 'open', title: `Item ${number}`, url: '', labels: [], assignees: [], links: [], readAt: '2026-12-01T00:00:00.000Z', ...extra }) as TrackerRow
+
+  test('its rows by identity are worked out once per set of rows, and again for a new set', () => {
+    const rows = Array.from({ length: 2000 }, (_, i) => row(i + 1))
+    const once = rowsById(rows)
+    expect(rowsById(rows)).toBe(once)
+    expect(once.get(rowIdentity(rows[41]!))).toBe(rows[41]!)
+    const next = [...rows.slice(1), row(5000)]
+    expect(rowsById(next)).not.toBe(once)
+    expect(rowsById(next).has(rowIdentity(rows[0]!))).toBe(false)
+  })
+
+  test('two thousand rows asked about a thousand times cost what one index does', () => {
+    const rows = Array.from({ length: 2000 }, (_, i) => row(i + 1))
+    rowsById(rows)
+    const started = performance.now()
+    for (let n = 0; n < 1000; n++) rowsById(rows).get(rowIdentity(rows[n]!))
+    expect(performance.now() - started).toBeLessThan(20)
+  })
+})
+
+describe('the sampler telling processes apart', () => {
+  test('twenty thousand processes under one parent are told apart in milliseconds, not quadratically', () => {
+    const procs = Array.from({ length: 20_000 }, (_, i) => ({ pid: i + 2, ppid: 1, pgid: i + 2, name: 'proc' }))
+    const started = performance.now()
+    const owner = owners(procs, [{ module: 'kehikot.m', pid: 10, group: false }], 20)
+    expect(performance.now() - started).toBeLessThan(100)
+    expect(owner.get(10)).toBe('kehikot.m')
+  })
+})
+
+describe('the tree of ~400 spaces asked about once per space', () => {
+  /* 40 top-level spaces of 5 parts, half of the parts with 2 steps: 40 + 200 + 200 spaces. */
+  const tree: SpaceNode[] = Array.from({ length: 40 }, (_, e) => ({
+    id: `e${e}`,
+    name: `Epic ${e}`,
+    children: Array.from({ length: 5 }, (_, p) => ({
+      id: `p${p}`,
+      name: `Part ${p}`,
+      children: p % 2 ? [] : Array.from({ length: 4 }, (_, s) => ({ id: `s${s}`, name: `Step ${s}`, children: [] })),
+    })),
+  })) as SpaceNode[]
+  const every: string[][] = [[]]
+  const walk = (nodes: readonly SpaceNode[], at: string[]) => nodes.forEach((one) => (every.push([...at, one.id]), walk(one.children, [...at, one.id])))
+  walk(tree, [])
+  const edges = [{ from: ['e0', 'p0'], to: ['e0', 'p1'] }, { from: ['e0', 'p1'], to: ['e0', 'p2'] }]
+
+  test('whether each is a parent, its family and its shape say what the protocol says', () => {
+    for (const ids of [...every, ['nope'], ['e0', 'nope']]) {
+      const family = familyOf(tree, ids)
+      expect(isParentSpace(tree, ids)).toBe(ids.length === 0 ? tree.length > 0 : family !== null && (ids.length === 1 || family.children.length > 0))
+      expect(familyOnce(tree, ids)).toEqual(family)
+      const chain = chainOf(tree, edges, ids, () => false)
+      expect(subSpacesShapeOf(tree, edges, ids)).toBe(!chain || chain.order.length === 0 ? 'none' : chain.unconnected.length ? 'loose' : 'chain')
+    }
+  })
+
+  test('asking all of them is not one copy of the tree per space (#611)', () => {
+    isParentSpace(tree, ['e0'])
+    subSpacesShapeOf(tree, edges, ['e0'])
+    const started = performance.now()
+    for (let n = 0; n < 10; n += 1) for (const ids of every) {
+      isParentSpace(tree, ids)
+      familyOnce(tree, ids)
+      subSpacesShapeOf(tree, edges, ids)
+    }
+    /* Rooting the tree on every ask, as before, was ~4,400 copies of 440 spaces here: seconds. */
+    expect(performance.now() - started).toBeLessThan(250)
+  })
+})

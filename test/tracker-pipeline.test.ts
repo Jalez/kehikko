@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { trackerRowSchema, type PipelineState } from 'kehikot-module-protocol'
 
 import { checksUrl, pullRow, pipelineOf as githubPipeline } from '../server/trackers/github.ts'
 import { mergeRow, pipelineAtOf, pipelineOf as gitlabPipeline, pipelineUrlOf, refsQuery } from '../server/trackers/gitlab.ts'
-import { loadReading, readingFile } from '../server/trackers/reading.ts'
+import { loadReading } from '../server/trackers/reading.ts'
 import type { Source } from '../server/trackers/sources.ts'
 
 /**
@@ -141,17 +141,15 @@ describe('the cache', () => {
   })
   afterEach(() => rmSync(folder, { recursive: true, force: true }))
 
-  test('a stored row keeps its pipeline, link and time', () => {
+  test('a stored row keeps its pipeline, link and time', async () => {
     const row = mergeRow(
       gl,
       { iid: '8', state: 'opened', title: 'More', webUrl: 'https://gitlab.example.org/group/project/-/merge_requests/8', description: '', headPipeline: { status: 'FAILED', finishedAt: '2026-10-30T11:48:00Z' } },
       NOW,
     )!
-    const file = readingFile(folder)!
-    mkdirSync(join(file, '..'), { recursive: true })
-    const empty = loadReading(folder)
-    writeFileSync(file, JSON.stringify({ ...empty, rows: [row] }))
-    const back = loadReading(folder).rows[0]!
+    const { stored: empty, writer } = await loadReading(folder)
+    await writer.write({ ...empty, rows: [row] })
+    const back = (await loadReading(folder)).stored.rows[0]!
     expect(back).toMatchObject({ pipeline: 'failed', pipelineUrl: row.pipelineUrl, pipelineAt: '2026-10-30T11:48:00.000Z' })
   })
 })
