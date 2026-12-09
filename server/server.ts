@@ -254,7 +254,7 @@ import { embeddedPage, servePage } from './page/page.ts'
 import { storageDesk } from './projects/storage.ts'
 import { moduleSettingsDesk, Passes, type SettingsModule } from './modules/moduleSettings.ts'
 import { ensureKehikkoSettings, readKehikkoSettings, takesNewsAt } from './projects/kehikkoSettings.ts'
-import { choiceDue, shownPrimary } from '../src/shared/kehikkoSettings.ts'
+import { agentOnWire, choiceDue, shownPrimary } from '../src/shared/kehikkoSettings.ts'
 import { ensureOnboarding } from './settings/onboarding.ts'
 import { moduleIntros } from './modules/moduleIntros.ts'
 import { ensurePinnedPlaces } from './projects/pinnedPlaces.ts'
@@ -1887,14 +1887,18 @@ function agentModulesOn(project: number, key: string): string[] {
 function kehikkoSettingsAnswer(canvas: Canvas, project: number) {
   const agents = agentModulesOfCanvas(canvas)
   const settings = readKehikkoSettings(db, project, canvas.key)
+  const choices = agents.map((id) => {
+    const presence = lastPresences.get(id)
+    return { id, name: presence?.module?.name ?? presence?.name ?? knownName(id) ?? nameFromId(id), icon: presence?.icon ?? null }
+  })
+  const primary = shownPrimary(agents, settings)
   return {
     settings,
-    agents: agents.map((id) => {
-      const presence = lastPresences.get(id)
-      return { id, name: presence?.module?.name ?? presence?.name ?? knownName(id) ?? nameFromId(id), icon: presence?.icon ?? null }
-    }),
-    primary: shownPrimary(agents, settings),
+    agents: choices,
+    primary,
     due: choiceDue(agents, settings),
+    /* What the modules on this kehikko are told of its agent (`context.agent`): read off the primary's manifest. */
+    agent: agentOnWire(primary, choices, (id) => lastPresences.get(id)?.module ?? null),
   }
 }
 /* Where a module's introduction is read from when the page asks (`moduleIntros.ts`). The
