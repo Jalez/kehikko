@@ -233,8 +233,7 @@
   null check while no recording runs. The sidecar keeps function names and embeds
   its source map (`dev/build-sidecar.ts`) so the profile names source files; keep it so.
 - Every stall line carries the JS heap before and after (`heapSaid`, `loopStalls.ts`): a heap that shrank says garbage
-  collection. `server/base/timerBooks.ts` wraps `setInterval` from the host's first import (`timerBooksStart.ts`) so
-  a recording lists every interval; it times callbacks and wraps `setTimeout` only while a recording runs.
+  collection. The host never wraps the global timers: the CPU profile names a timer's callback by its stack.
 - `/kehikko-performance` (`skills/kehikko-performance/SKILL.md`, one of `OWN_SKILLS`) is the agent's way in:
   record through `record_performance`, explain the summary, post it to an issue only on the person's yes.
 - When the host is slow (`server/base/slowWatch.ts`: over half a core for 5 minutes, or 3 stalls of 1 s in 5
