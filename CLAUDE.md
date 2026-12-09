@@ -231,6 +231,9 @@
   (`watchedFolder`), traffic is counted by reason, never by path. A tap it adds is a
   null check while no recording runs. The sidecar keeps function names and embeds
   its source map (`dev/build-sidecar.ts`) so the profile names source files; keep it so.
+- Every stall line carries the JS heap before and after (`heapSaid`, `loopStalls.ts`): a heap that shrank says garbage
+  collection. `server/base/timerBooks.ts` wraps `setInterval` from the host's first import (`timerBooksStart.ts`) so
+  a recording lists every interval; it times callbacks and wraps `setTimeout` only while a recording runs.
 - `/kehikko-performance` (`skills/kehikko-performance/SKILL.md`, one of `OWN_SKILLS`) is the agent's way in:
   record through `record_performance`, explain the summary, post it to an issue only on the person's yes.
 
