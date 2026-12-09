@@ -23,9 +23,11 @@ import {
   sections,
   wasWords,
   type Entry,
+  type HereAt,
   type LogRow,
   type Scope,
 } from '../../src/shared/inbox.ts'
+import { heldSpaceOf } from '../../src/shared/spaces.ts'
 import { listCanvases, readSubject, type Canvas } from '../projects/canvases.ts'
 import { listEpics } from '../projects/holdings.ts'
 import type { Inbox } from './inbox.ts'
@@ -171,7 +173,7 @@ export function readInboxText(
   db: Database,
   canvas: Canvas,
   how: string,
-  options: { scope: Scope; earlier: number; reader?: Reader },
+  options: { scope: Scope; earlier: number; reader?: Reader; space?: readonly string[] | null },
   now = Date.now(),
 ): string {
   const reader = options.reader ?? null
@@ -180,11 +182,13 @@ export function readInboxText(
   }
   const project = canvas.project
   const subject = readSubject(db, project)
-  const at = { epic: subject?.epic ?? null, kehikko: canvas.key ?? null }
+  /* Protocol 2.137.0: "here" is a space and every space under it — the conversation's own when it has one, else the
+     space the person stands in (Root on "All spaces"). A kehikko is an arrangement and decides nothing. */
+  const at: HereAt = { space: options.space ?? (subject ? (subject.scope === 'project' ? [] : (heldSpaceOf(subject)?.ids ?? [])) : null) }
   const names = namerFor(db, project)
   const label = (entry: Entry) => {
     const h = hereness(entry.place, at)
-    return h === 'here' ? 'here' : h === 'elsewhere' ? 'on another kehikko or space' : 'kehikko not named'
+    return h === 'here' ? 'here' : h === 'elsewhere' ? 'in another space' : 'space not named'
   }
   const open = foldNameless(inbox.open(project).filter((one) => !isDismissed(one)), folderName(projectById(db, project)?.path))
   const shown = open.filter((one) => inScope(one.place, options.scope, at))
@@ -196,7 +200,7 @@ export function readInboxText(
   )
   lines.push(
     options.scope === 'here'
-      ? 'scope: this kehikko — what is here, and what is about the whole project (names no kehikko and no space). '
+      ? `scope: here — ${at.space === null ? 'no space is known, so everything shows' : at.space.length ? `the space ${at.space.join('/')} and every space under it` : 'Root, the whole project'}, and what names no space. `
         + `${open.length - shown.length} other${open.length - shown.length === 1 ? '' : 's'} are elsewhere; scope: "everywhere" lists them.`
       : 'scope: everywhere in this project.',
   )

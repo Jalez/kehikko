@@ -1,16 +1,23 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
+import type { SpaceNode } from 'kehikot-module-protocol'
+
 import type { ParentLine, ParentsView } from '../src/shared/orchestrator.ts'
 
 /*
- * Parent spaces on the page (protocol 2.128.0), drawn in a DOM of its own process (the pattern of
- * `spaces-map-dom.test.tsx`): Settings › Project under Map and flows (the project's own switch, the limits, the depth,
- * the answering switch, off by default, and nothing without the Map; no space is chosen), and the bar's line with a
- * Log per busy parent, Take back per act (none for an answer), Stop and Resume per parent. Nothing says
+ * Parent spaces on the page (protocol 2.128.0), drawn in a DOM of its own process: Settings › Project, always there
+ * (the limits, the depth, the answering switch, off by default; no space is chosen), each space's own switch in its
+ * menu in the space picker — Root's by the same rule as any space's — and the bar's line with a Log per busy parent,
+ * Take back per act (none for an answer), Stop and Resume per parent. None of it needs a map. Nothing says
  * "orchestrator".
  */
 const inChild = process.env.PARENTS_DOM === '1'
 const DOM_TESTS = 6
+
+const TREE: SpaceNode[] = [
+  { id: 'auth', name: 'Auth', children: [{ id: 'login', name: 'Login', children: [] }, { id: 'store', name: 'Session store', children: [] }] },
+  { id: 'ci', name: 'CI', children: [] },
+]
 
 function lineOf(over: Partial<ParentLine> = {}): ParentLine {
   return {
@@ -33,8 +40,8 @@ function lineOf(over: Partial<ParentLine> = {}): ParentLine {
   }
 }
 
-function viewOf(over: Partial<ParentsView> = {}, parents: ParentLine[] = [lineOf({ id: 1, ids: [], names: ['Thesis'], atWork: 0, watches: [], log: [], live: [] }), lineOf()]): ParentsView {
-  return { mapOn: true, settings: { atWork: 3, startsAnHour: 8, depth: 2, answersForMe: false }, never: false, parents, ...over }
+function viewOf(over: Partial<ParentsView> = {}, parents: ParentLine[] = [lineOf({ id: 1, ids: [], names: ['Root'], atWork: 0, watches: [], log: [], live: [] }), lineOf()]): ParentsView {
+  return { settings: { atWork: 3, startsAnHour: 8, depth: 2, answersForMe: false }, never: false, parents, ...over }
 }
 
 if (!inChild) {
@@ -55,6 +62,8 @@ if (!inChild) {
     const act = React.act
     const { ProjectParents } = await import('../src/canvas/Settings.tsx')
     const { ParentsLine } = await import('../src/canvas/ParentsLine.tsx')
+    const { SpacePicker } = await import('../src/canvas/SpacePicker.tsx')
+    const { TooltipProvider } = await import('../src/components/ui/tooltip.tsx')
 
     const settle = async () => {
       for (let n = 0; n < 5; n += 1) await act(async () => await new Promise((done) => setTimeout(done, 0)))
@@ -98,28 +107,47 @@ if (!inChild) {
       }
     }
 
-    test('Settings: the project’s own switch, the limits as numbers, the answering switch off, and what work a space started never does', async () => {
+    test('Settings: always there; the limits as numbers, the answering switch off, where each space’s switch is, and what work a space started never does', async () => {
       const { door, sent } = settingsDoor(viewOf())
-      mount(<ProjectParents project={PROJECT} mapOn door={door} />)
+      mount(<ProjectParents project={PROJECT} door={door} />)
       await settle()
       expect($('[data-parents-settings]')?.textContent).not.toMatch(/orchestrator/i)
       expect((['atWork', 'startsAnHour', 'depth'] as const).map((which) => ($(`[data-parents-count="${which}"]`) as HTMLInputElement).value)).toEqual(['3', '8', '2'])
       expect(($('[data-parents-count="depth"]') as HTMLInputElement).max).toBe('3')
       expect($('[data-parents-answers] [role="switch"]')?.getAttribute('aria-checked')).toBe('false')
       expect($('[data-parents-never]')?.textContent).toContain('which only you answer')
-      expect($('[data-parents-root] [role="switch"]')?.getAttribute('aria-checked')).toBe('true')
-      click($('[data-parents-root] [role="switch"]')!)
+      expect($('[data-parents-switch-where]')?.textContent).toContain('own menu in the space picker')
+      expect(count('[data-parents-root]')).toBe(0)
+      click($('[data-parents-answers] [role="switch"]')!)
       await settle()
-      expect(sent).toEqual([{ switch: '', off: true }])
+      expect(sent).toEqual([{ answersForMe: true }])
       expect(count('select')).toBe(0)
     })
 
-    test('Settings: nothing to set while Map and flows is off', async () => {
-      const { door } = settingsDoor(viewOf())
-      mount(<ProjectParents project={PROJECT} mapOn={false} door={door} />)
+    test('the space picker: a space with sub-spaces has its switch in its own menu, Root the same as any, and a press switches it', async () => {
+      globalThis.fetch = (async () => Response.json({ ok: false })) as never
+      const off = lineOf({ id: 7, ids: ['auth'], names: ['Auth'], off: true })
+      const { door, sent } = settingsDoor(viewOf({}, [lineOf({ id: 1, ids: [], names: ['Root'], atWork: 0, watches: [], log: [], live: [] }), off]))
+      mount(
+        <TooltipProvider>
+          <SpacePicker tree={TREE} here={null} all project={{ id: 1, name: 'Thesis' }} onPick={() => {}} onPickAll={() => {}} onEdit={null} defaultOpen parents={door} />
+        </TooltipProvider>,
+      )
       await settle()
-      expect($('[data-parents-needs-map]')?.textContent).toBe('Running sub-spaces needs Map and flows on in this project.')
-      expect(count('[data-parents-count]')).toBe(0)
+      const root = $('[data-space-row=""] [data-space-parent]')!
+      expect([root.getAttribute('aria-label'), root.getAttribute('aria-checked')]).toEqual(['Root: runs its sub-spaces', 'true'])
+      /* Only on the space gone into: a child row carries none. */
+      expect(count('[data-space-row="auth"] [data-space-parent]')).toBe(0)
+      click(root)
+      await settle()
+      click($('[data-space-row="auth"] [data-space-into]')!)
+      await settle()
+      const auth = $('[data-space-row="auth"] [data-space-parent]')!
+      expect([auth.getAttribute('aria-label'), auth.getAttribute('aria-checked')]).toEqual(['Auth: runs its sub-spaces', 'false'])
+      expect(auth.getAttribute('aria-description')).toBe('Auth does not run its sub-spaces: its conversation is an ordinary one, and its sub-spaces work with you directly.')
+      click(auth)
+      await settle()
+      expect(sent).toEqual([{ switch: '', off: true }, { switch: 'auth', off: false }])
     })
 
     test('the line: a space running its sub-spaces, its counts, its Log with Take back per act but an answer, and Stop', async () => {
@@ -188,11 +216,10 @@ if (!inChild) {
       expect($('[data-parents-stop-said]')?.getAttribute('title')).toBe(words)
     })
 
-    test('the line: nothing is drawn with no space at work, or with Map and flows off', () => {
+    test('the line: nothing is drawn with no space at work', () => {
       const door = { stop: async () => ({ ok: false as const, why: '' }), resume: async () => ({ ok: false as const, why: '' }), takeBack: async () => ({ ok: false as const, why: '' }) }
       mount(<ParentsLine project={1} view={viewOf({}, [lineOf({ atWork: 0, watches: [] })])} onView={() => {}} door={door} />)
       mount(<ParentsLine project={1} view={viewOf({}, [lineOf({ id: null })])} onView={() => {}} door={door} />)
-      mount(<ParentsLine project={1} view={viewOf({ mapOn: false })} onView={() => {}} door={door} />)
       mount(<ParentsLine project={1} view={null} onView={() => {}} door={door} />)
       expect(count('[data-parents-line]')).toBe(0)
     })

@@ -1,8 +1,7 @@
 import { Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-import { Button } from '@/components/ui/button.tsx'
-import { Hint } from './Hint.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The second control a module can put in its own container's header, and the
@@ -109,20 +108,19 @@ export function ClearButton({
   const said = saying(name, label, armed)
 
   return (
-    <Hint label={said.hint} side="left">
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={said.name}
-        /* The arm is a state a screen reader should hear without hovering
+    <IconButton
+      label={said.name}
+      about={said.hint}
+      side="left"
+      /* The arm is a state a screen reader should hear without hovering
            anything, and `aria-pressed` is how a toggle says it. The name says
            it too, in words, because `aria-pressed` is announced with the name
            by some readers and not others — and this is the one control on the
            canvas where being wrong about which state it is in destroys
            something. */
-        aria-pressed={armed}
-        data-control="clear"
-        className={
+      aria-pressed={armed}
+      data-control="clear"
+      className={
           armed
             ? 'text-destructive bg-destructive/10 hover:text-destructive size-6 cursor-default'
             : /* Foreground rather than muted whichever state it is in, for the
@@ -131,10 +129,10 @@ export function ClearButton({
                  icon in a row of grey icons does not deliver one. */
               'text-foreground size-6 cursor-default'
         }
-        /* Stops the grid reading the press as the start of a drag, which would
+      /* Stops the grid reading the press as the start of a drag, which would
            make this button unpressable — see `ContainerHeader.tsx`. */
-        onMouseDown={(event) => event.stopPropagation()}
-        onClick={() => {
+      onMouseDown={(event) => event.stopPropagation()}
+      onClick={() => {
           if (armed) {
             setArmed(false)
             onClear()
@@ -142,14 +140,13 @@ export function ClearButton({
           }
           setArmed(true)
         }}
-      >
-        {/* One glyph in both states, and the difference is said in colour, in
-            the name and in the tooltip. A second icon would be a second thing
-            to keep in step, and the icon is not where a person reads "are you
-            sure" — the words are. */}
-        <Trash2 className="size-3" />
-      </Button>
-    </Hint>
+    >
+      {/* One glyph in both states, and the difference is said in colour, in
+          the name and in the tooltip. A second icon would be a second thing
+          to keep in step, and the icon is not where a person reads "are you
+          sure" — the words are. */}
+      <Trash2 className="size-3" />
+    </IconButton>
   )
 }
 

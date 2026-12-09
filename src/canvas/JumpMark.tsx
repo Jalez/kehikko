@@ -3,6 +3,7 @@ import { Footprints, Undo2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button.tsx'
 
 import { jumpMarkText, type BackGone, type JumpMark as Mark } from '@/shared/jump.ts'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The mark an agent's `jump` leaves on the kehikko: "Jumped here by an
@@ -46,9 +47,9 @@ export function JumpMark({ mark, gone = null, onBack, onClose }: { mark: Mark | 
           Go back
         </Button>
       )}
-      <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="text-muted-foreground hover:text-foreground size-5 shrink-0 rounded">
+      <IconButton label="Close" onClick={onClose} className="text-muted-foreground hover:text-foreground size-5 shrink-0 rounded">
         <X className="size-3.5" aria-hidden />
-      </Button>
+      </IconButton>
     </div>
   )
 }

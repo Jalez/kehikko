@@ -591,6 +591,17 @@ export class AgentMessages {
     )
   }
 
+  /** Whether this session was handed message `id` already (#557): its cursor went past it, which only a delivery or a read moves. */
+  shown(project: number, reader: SessionKey, id: number): boolean {
+    return this.cursor(project, reader) >= id
+  }
+
+  /** One message of the project as the person's view lists it, or null. */
+  one(project: number, id: number): AgentMessage | null {
+    const row = this.db.query<Row, [number, number]>('select * from agent_messages where project = ? and id = ?').get(project, id)
+    return row ? toMessage(row) : null
+  }
+
   private moveCursor(project: number, reader: SessionKey, last: number): void {
     this.db
       .query(

@@ -22,6 +22,7 @@ import { listCanvases, open } from '../server/projects/canvases.ts'
 import { addProject } from '../server/projects/projects.ts'
 import { SETTINGS_INBOX_MODULE } from '../src/shared/agentSettings.ts'
 import { byLine, byName, fold, foldNameless, heldQuestion, retire, withNameless, type Entry } from '../src/shared/inbox.ts'
+import { RESTARTS_MODULE } from '../src/shared/agentRestart.ts'
 import { HOST_LISTS, isHostEntry, isHostList, isHostQuestion, isReservedId } from '../src/shared/hostIds.ts'
 import { mayMute, unmuted } from '../src/host/inboxUse.ts'
 import { adoptable, answerInbox, itemOf, type InboxDoor } from '../src/host/inboxDoor.ts'
@@ -74,7 +75,7 @@ const entryOf = (module: string, id: string, more: Partial<Entry> = {}): Entry =
 })
 
 const names = { epic: () => null, part: () => null, kehikko: () => null }
-const HERE = { epic: null, kehikko: null }
+const HERE = { space: null }
 
 describe('the ids', () => {
   test('every spelling of the host’s ids is kept for it, and an ordinary id is not', () => {
@@ -83,7 +84,7 @@ describe('the ids', () => {
   })
 
   test('the table of the host’s lists is the one its own files spell', () => {
-    expect([...HOST_LISTS].sort() as string[]).toEqual([HOST_ID, BY.module, RETIRED_INBOX_MODULE, TRACKER_NOTICES_MODULE, NOTICES_MODULE, SETTINGS_INBOX_MODULE, MENTIONS_MODULE, STARTS_MODULE, CLEARING_MODULE, PARENT_INBOX_MODULE, SPACES_INBOX_MODULE, QUIET_MODULE].filter((one, i, all) => all.indexOf(one) === i).sort())
+    expect([...HOST_LISTS].sort() as string[]).toEqual([HOST_ID, BY.module, RETIRED_INBOX_MODULE, TRACKER_NOTICES_MODULE, NOTICES_MODULE, SETTINGS_INBOX_MODULE, MENTIONS_MODULE, STARTS_MODULE, CLEARING_MODULE, PARENT_INBOX_MODULE, SPACES_INBOX_MODULE, QUIET_MODULE, RESTARTS_MODULE].filter((one, i, all) => all.indexOf(one) === i).sort())
     for (const id of HOST_LISTS) expect(isReservedId(id)).toBe(true)
   })
 

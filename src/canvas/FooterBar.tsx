@@ -18,6 +18,7 @@ import { focusAfter, type Pressed, type Pressing } from '@/shared/header.ts'
 import { focusIsInModule } from '@/host/headerFocus.ts'
 import { DISARM_AFTER_MS } from './Clearing.tsx'
 import { HEADER_ICONS, HeaderMenus, SAID_FOR_MS } from './HeaderMenus.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * A module's declared footer (protocol 2.38.0), drawn as one row at the bottom
@@ -257,20 +258,20 @@ function FooterCell({
 
   if (item.kind === 'toggle') {
     return (
-      <Button
-        variant="ghost"
-        type="button"
+      <IconButton
+        size="default"
+        label={item.label}
+        about={said ?? (item.tooltip && item.tooltip !== item.label ? item.tooltip : undefined)}
         aria-pressed={item.checked}
         data-footer-item={item.id}
         data-footer-kind="toggle"
-        title={said ?? item.tooltip ?? item.label}
         className={`h-6 min-w-0 shrink cursor-default px-1.5 text-[11px] ${item.checked ? 'text-foreground bg-accent' : 'text-muted-foreground'}`}
         onMouseDown={(event) => event.stopPropagation()}
         onClick={() => press(item, !item.checked)}
       >
         <Icon name={item.icon} />
-        {iconsOnly && iconOf(item.icon) ? <span className="sr-only">{item.label}</span> : <span className="min-w-0 truncate">{item.label}</span>}
-      </Button>
+        {iconsOnly && iconOf(item.icon) ? null : <span className="min-w-0 truncate">{item.label}</span>}
+      </IconButton>
     )
   }
 
@@ -343,20 +344,21 @@ function FooterRun({
     ?? (armed
       ? `${item.label} — press again to confirm`
       : `${item.label}${item.disabled ? ` — ${item.disabled}` : busy ? ' — running' : failed ? ` — the last run failed${item.result ? `: ${item.result}` : ''}` : item.result ? ` — ${item.result}` : ''}${item.tooltip ? ` — ${item.tooltip}` : ''}`)
+  /* Its tooltip after its name: what the hint adds to it. */
+  const about = hint.startsWith(`${item.label} — `) ? hint.slice(item.label.length + 3) : hint === item.label ? undefined : hint
   let face: ReactNode = <Icon name={item.icon} />
   if (busy) face = <LoaderCircle className="size-3 motion-safe:animate-spin" aria-hidden />
   else if (failed) face = <TriangleAlert className="size-3" aria-hidden />
   return (
-    <Button
-      variant="ghost"
-      type="button"
-      aria-label={armed ? `${item.label} — press again to confirm` : item.label}
+    <IconButton
+      size="default"
+      label={item.label}
+      about={about}
       aria-disabled={inert || undefined}
       aria-busy={busy || undefined}
       data-footer-item={item.id}
       data-footer-kind="run"
       data-armed={armed ? 'true' : undefined}
-      title={hint}
       className={`h-6 min-w-0 shrink cursor-default gap-1 text-[11px] aria-disabled:hover:bg-transparent ${bare ? 'w-6 p-0' : 'px-1.5'} ${
         armed ? 'bg-destructive/15 text-destructive ring-destructive ring-1' : failed ? 'text-destructive' : 'text-muted-foreground hover:text-foreground'
       } ${item.disabled !== null ? 'opacity-50' : ''}`}
@@ -374,7 +376,7 @@ function FooterRun({
       {face}
       {bare ? null : <span className="min-w-0 truncate">{armed ? `${item.label}?` : item.label}</span>}
       {!bare && item.result && !armed ? <span className="text-muted-foreground/80 hidden shrink-0 @min-[380px]/container:inline">{item.result}</span> : null}
-    </Button>
+    </IconButton>
   )
 }
 

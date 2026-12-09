@@ -85,7 +85,7 @@ describe('other projects in the Inbox', () => {
       earlier: () => 0,
       rev: () => 1,
       next: () => null,
-      at: () => ({ epic: 'thesis', kehikko: 'k1' }),
+      at: () => ({ space: ['thesis'], kehikko: 'k1' }),
       names: () => ({ epic: () => null, part: () => null, kehikko: () => null }),
       namesOf: (project) => ({ epic: (slug) => (project === PORTAL.id && slug === 'kiosk-info-reel' ? 'Kiosk info reel' : null), part: () => null, kehikko: () => null }),
       projectName: () => 'Thesis',

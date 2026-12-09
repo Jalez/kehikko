@@ -65,8 +65,8 @@ export interface StepStatusDeps {
   db: Database
   /** The project this host holds at a folder, by id; null for none. */
   projectOf(root: string): number | null
-  /** The steps `steps.list` answers for the epic, in its order; null when the project has no such epic. */
-  stepsOf(root: string, epic: string): StatusStep[] | null
+  /** The loose steps `steps.list` answers for the space (protocol 2.138.0, any depth), in its order; null when the project has no such space. */
+  stepsOf(root: string, space: readonly string[]): StatusStep[] | null
   /** What the tracker reading holds of these refs, starting no read; a ref it does not hold is left out. */
   refStates(root: string, refs: readonly string[]): ReadonlyMap<string, 'open' | 'merged' | 'closed'>
   /** Ask a conversation's module what it is doing, by its place token, within `ms`. */
@@ -77,7 +77,7 @@ export interface StepStatusDeps {
    */
   bind?(start: number): Promise<string | null>
   /** Told when what an ask worked out differs from the last one for that epic: an input moved. */
-  moved?(root: string, epic: string): void
+  moved?(root: string, epic: string | null): void
   now?(): number
 }
 
@@ -210,12 +210,18 @@ export class StepStatus {
     return out
   }
 
-  /** `steps.status` for one epic of the project at `root`; null when the project has no such epic. Nothing is written. */
-  async status(root: string, epic: string): Promise<StepsStatusResult | null> {
-    const steps = this.deps.stepsOf(root, epic)
+  /**
+   * `steps.status` for the loose steps of one space of the project at `root`, at any depth (protocol 2.138.0); null when
+   * the project has no such space. A start on a step names its plan's epic (`step` is the older spelling of a space),
+   * so only a top-level space's steps have runs; whose turn a started step has is its space's (`spaces.states`).
+   * Nothing is written.
+   */
+  async status(root: string, space: readonly string[]): Promise<StepsStatusResult | null> {
+    const steps = this.deps.stepsOf(root, space)
     if (steps === null) return null
     const project = this.deps.projectOf(root)
-    const starts = project === null ? [] : stepStartsOf(this.deps.db, project, epic)
+    const epic = space.length === 1 ? space[0]! : null
+    const starts = project === null || epic === null ? [] : stepStartsOf(this.deps.db, project, epic)
     const facts = await this.#gather(starts, root)
     const runs = new Map<string, StepRun[]>()
     for (const start of starts) {
@@ -242,10 +248,10 @@ export class StepStatus {
       }),
     }
     const print = JSON.stringify(result.steps.map((one) => [one.module, one.id, one.turn, one.why, one.runs.map((run) => [run.session, run.state, run.waits ?? null]), one.refs]))
-    const at = JSON.stringify([root, epic])
+    const at = JSON.stringify([root, ...space])
     const before = this.#last.get(at)
     this.#last.set(at, print)
-    if (before !== undefined && before !== print) this.deps.moved?.(root, epic)
+    if (before !== undefined && before !== print) this.deps.moved?.(root, space[0] ?? null)
     return result
   }
 }

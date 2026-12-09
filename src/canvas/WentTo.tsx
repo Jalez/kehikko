@@ -1,9 +1,9 @@
 import { MapPinOff, X } from 'lucide-react'
 import { useEffect } from 'react'
 
-import { Button } from '@/components/ui/button.tsx'
 
 import type { WentNote } from './useGoToPlace.ts'
+import { IconButton } from './IconButton.tsx'
 
 /** How long the line stays before it goes by itself. */
 const SHOWN_MS = 8_000
@@ -30,9 +30,9 @@ export function WentTo({ note, onClose }: { note: WentNote | null; onClose(): vo
     >
       <MapPinOff className="text-muted-foreground mt-px size-3.5 shrink-0" aria-hidden />
       <p className="min-w-0">{note.text}</p>
-      <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="text-muted-foreground hover:text-foreground size-5 shrink-0 rounded">
+      <IconButton label="Close" onClick={onClose} className="text-muted-foreground hover:text-foreground size-5 shrink-0 rounded">
         <X className="size-3.5" aria-hidden />
-      </Button>
+      </IconButton>
     </div>
   )
 }

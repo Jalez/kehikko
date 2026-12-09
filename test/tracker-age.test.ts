@@ -107,7 +107,7 @@ describe('a refresh of one item, against the fixture tracker', () => {
     let clock = NOW
     const f = fixtureTracker({ tracker: 'github', host: 'github.com', repo: 'acme/widgets', size: 40, now: NOW })
     const trackers = new Trackers({ run: (argv, o) => f.run(argv, o), now: () => new Date(clock), log: () => {} })
-    await trackers.refresh(folder, { project: true }, 'schedule')
+    await trackers.refresh(folder, { space: [] }, 'schedule')
     const whole = trackers.freshness(folder)
     expect(whole).toEqual({ fullAt: iso(NOW), since: [], sinceCount: 0 })
     const it = [...f.items.values()].find((one) => one.state === 'open')!
@@ -116,7 +116,7 @@ describe('a refresh of one item, against the fixture tracker', () => {
     expect(trackers.signal(folder).at).toBe(iso(clock))
     expect(trackers.freshness(folder)).toEqual({ fullAt: iso(NOW), since: [{ ref: `gh#${it.number}`, at: iso(clock) }], sinceCount: 1 })
     clock += 30 * MIN
-    await trackers.refresh(folder, { project: true }, 'press')
+    await trackers.refresh(folder, { space: [] }, 'press')
     expect(trackers.freshness(folder)).toEqual({ fullAt: iso(clock), since: [], sinceCount: 0 })
   })
 })

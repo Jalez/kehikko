@@ -14,29 +14,34 @@ import { doorTool } from '../tool.ts'
 const SPACE_ARG = {
   type: ['array', 'string'],
   items: { type: 'string' },
-  description: 'A space at any depth: its path of ids from the top (["auth", "login"] or "auth/login"), or one id when it names one space. read_map prints them.',
+  description: 'A space at any depth: its path of ids from the top (["auth", "login"] or "auth/login"), or one id when it names one space. read_canvas prints them.',
 }
 
 const STEP_ARG = {
   type: 'object',
   properties: { module: { type: 'string' }, epic: { type: 'string' }, id: { type: 'string' } },
   required: ['module', 'epic', 'id'],
-  description: 'A step of a plan, as read_map lists it: the module that keeps the plan, the top-level space it is for (epic, that space’s older name), and the step’s id.',
+  description: 'A step of a plan, as its plan’s module lists it: the module that keeps the plan, the top-level space it is for (epic, that space’s older name), and the step’s id.',
 }
 
 const unset = (tool: string): Answer => ({ text: `${tool} is not available on this host.`, failed: true })
 const of = (door: Door) => door.orchestration
 
+/** Said in start_in_space's description: the space delegates (the person's decision; the protocol's `delegateLine`). */
+export const DELEGATE_START =
+  'Delegate: work that fits a sub-space goes to it with this tool (or send_message to its live conversation), with a brief for just that task, rather than being done here or by your own subagents; its report comes back to you.'
+
 export const startInSpaceTool = doorTool({
   name: 'start_in_space',
   schema: {
     description:
-      'For the conversation of a space with sub-spaces (or of the project itself, the root space): start work in one of YOUR '
-      + 'sub-spaces, at any depth below yours — a new conversation with the kehikko’s agent, filed in that space (for a step of a '
-      + 'plan, in a space of its own with its own worktree). The person’s limits for spaces that run their sub-spaces hold; when one '
+      'For the conversation of a space with sub-spaces (or of the project itself, the root space): start work in YOUR space’s '
+      + 'subtree, at any depth — a new conversation with the kehikko’s agent, filed in that space and working in that space’s own '
+      + 'worktree (for a step of a plan, in a space of its own made for it). The person’s limits for spaces that run their sub-spaces hold; when one '
       + `is full the start waits in your queue (at most ${ORCHESTRATION.QUEUED}) and starts when a limit frees. Refused outside your `
       + 'subtree, the same start twice within ten minutes, and when the person said Never, switched your space’s running off or '
-      + 'stopped it. my_place says whether you are a parent.',
+      + 'stopped it. my_place says whether you are a parent. '
+      + DELEGATE_START,
     annotations: { title: 'Start work in a space', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: 'object',

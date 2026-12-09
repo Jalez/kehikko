@@ -152,7 +152,7 @@ describe.if(inChild)('a muted module, through the page’s Inbox', () => {
     expect(inbox.open(project).filter((e) => e.module === 'kehikot.one').map((e) => e.id).sort()).toEqual(['a', 'c'])
     expect(told).toEqual([])
     expect(hook!.open.map((e) => e.id)).toEqual(['b'])
-    expect(Rules.tally(hook!.open, { epic: null, kehikko: null }).needHere + Rules.tally(hook!.open, { epic: null, kehikko: null }).needElsewhere).toBe(1)
+    expect(Rules.tally(hook!.open, { space: null }).needHere + Rules.tally(hook!.open, { space: null }).needElsewhere).toBe(1)
     const mine = [{ project: 1, entries: hook!.open }]
     expect(Rules.nextOf(mine, null)?.entry.id).toBe('b')
     expect(Rules.nextOf(mine, Rules.foundKey(Rules.nextOf(mine, null)!))?.entry.module).not.toBe('kehikot.one')
@@ -245,7 +245,7 @@ describe.if(inChild)('the Container menu’s "Use inbox" row', () => {
             onStarted={nothing}
             onRemove={nothing}
             kehikko="thesis"
-            epic={null}
+            space={null}
             inboxUse={{ on, onChange }}
           />
         </TooltipProvider>,

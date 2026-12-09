@@ -7,6 +7,7 @@ import { movedBy, movedOnto, PIN_CHORD, PINNED_SAYS } from '@/shared/pinnedPlace
 import { Hint } from './Hint.tsx'
 import { HIT_AREA } from './Menu.tsx'
 import type { PinnedView } from './usePinnedPlaces.ts'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The pinned places, right after the breadcrumb, and the Pin button beside
@@ -112,28 +113,27 @@ export function PinnedMenu({ view }: { view: PinnedView }) {
                 </span>
                 <span className="inline-flex shrink-0 items-center gap-1.5 pt-0.5">
                   <span className="hidden items-center gap-1.5 group-hover/row:inline-flex group-focus/row:inline-flex">
-                    <Tool label={PINNED_SAYS.upRow(pin.label)} title="move up (Alt+↑)" off={!up} onPress={() => view.onOrder(movedBy(ids, pin.id, -1))}>
+                    <Tool label={PINNED_SAYS.upRow(pin.label)} shortcut="Alt+↑" off={!up} onPress={() => view.onOrder(movedBy(ids, pin.id, -1))}>
                       <ArrowUp className="size-3" />
                     </Tool>
-                    <Tool label={PINNED_SAYS.downRow(pin.label)} title="move down (Alt+↓)" off={!down} onPress={() => view.onOrder(movedBy(ids, pin.id, 1))}>
+                    <Tool label={PINNED_SAYS.downRow(pin.label)} shortcut="Alt+↓" off={!down} onPress={() => view.onOrder(movedBy(ids, pin.id, 1))}>
                       <ArrowDown className="size-3" />
                     </Tool>
                   </span>
-                  <Hint label="unpin (Delete)">
-                    <button
-                      type="button"
-                      aria-label={PINNED_SAYS.unpinRow(pin.label)}
-                      data-testid="pinned-unpin"
-                      className={`text-muted-foreground hover:text-foreground relative ${HIT_AREA} shrink-0`}
-                      onClick={(event) => {
-                        event.preventDefault()
-                        event.stopPropagation()
-                        view.onUnpin(pin.id)
-                      }}
-                    >
-                      <PinOff className="size-3" />
-                    </button>
-                  </Hint>
+                  <IconButton
+                    look="bare"
+                    label={PINNED_SAYS.unpinRow(pin.label)}
+                    shortcut="Delete"
+                    data-testid="pinned-unpin"
+                    className={`text-muted-foreground hover:text-foreground relative ${HIT_AREA} shrink-0`}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      view.onUnpin(pin.id)
+                    }}
+                  >
+                    <PinOff className="size-3" />
+                  </IconButton>
                 </span>
               </DropdownMenuItem>
             )
@@ -146,12 +146,11 @@ export function PinnedMenu({ view }: { view: PinnedView }) {
 /** Pin the place on screen, or unpin it: filled while pinned. Alt+Shift+P does the same. */
 export function PinButton({ view }: { view: PinnedView }) {
   const pinned = view.here !== null
-  const words = !view.canPin ? PINNED_SAYS.noPlace : pinned ? PINNED_SAYS.unpin : PINNED_SAYS.pin
-  const button = (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={pinned ? PINNED_SAYS.unpin : PINNED_SAYS.pin}
+  return (
+    <IconButton
+      label={pinned ? PINNED_SAYS.unpin : PINNED_SAYS.pin}
+      about={view.canPin ? undefined : PINNED_SAYS.noPlace}
+      shortcut={view.canPin ? PIN_CHORD.said : undefined}
       aria-pressed={pinned}
       aria-keyshortcuts={PIN_CHORD.aria}
       disabled={!view.canPin}
@@ -161,27 +160,17 @@ export function PinButton({ view }: { view: PinnedView }) {
       onClick={view.onToggle}
     >
       <Pin className="size-3" fill={pinned ? 'currentColor' : 'none'} />
-    </Button>
-  )
-  const label = view.canPin ? `${words} (${PIN_CHORD.said})` : words
-  /* A disabled button gets no pointer events, so its tooltip goes on a wrapper then. */
-  return view.canPin ? (
-    <Hint label={label}>{button}</Hint>
-  ) : (
-    <Hint label={label}>
-      <span className="inline-flex shrink-0">{button}</span>
-    </Hint>
+    </IconButton>
   )
 }
 
 /** One of a row's small presses: a span, the click stopped and the pointerdown not, as `RowPencil` in `Menu.tsx` says. */
-function Tool({ label, title, off, onPress, children }: { label: string; title: string; off: boolean; onPress(): void; children: ReactNode }) {
+function Tool({ label, shortcut, off, onPress, children }: { label: string; shortcut: string; off: boolean; onPress(): void; children: ReactNode }) {
   return (
-    <Hint label={title}>
+    <IconButton asChild label={label} shortcut={shortcut}>
       <span
         role="button"
         tabIndex={-1}
-        aria-label={label}
         aria-disabled={off || undefined}
         className={`${off ? 'text-muted-foreground opacity-30' : 'text-muted-foreground hover:text-foreground'} relative shrink-0 ${HIT_AREA}`}
         onClick={(event) => {
@@ -192,6 +181,6 @@ function Tool({ label, title, off, onPress, children }: { label: string; title: 
       >
         {children}
       </span>
-    </Hint>
+    </IconButton>
   )
 }

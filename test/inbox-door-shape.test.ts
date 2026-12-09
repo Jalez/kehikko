@@ -45,7 +45,7 @@ function door(more: Partial<InboxDoor> = {}): InboxDoor & { ran: string[] } {
     earlier: () => 0,
     rev: () => 1,
     next: () => null,
-    at: () => ({ epic: null, kehikko: null }),
+    at: () => ({ space: null }),
     names: () => ({ epic: () => null, part: () => null, kehikko: () => null }),
     projectName: () => 'Thesis',
     log: async () => ({ rows: [], more: false, total: 0 }),

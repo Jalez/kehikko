@@ -3,10 +3,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import type { SpaceNode } from 'kehikot-module-protocol'
 
 /*
- * The open project, space and kehikko apart at the top of their menus, rendered
- * and pressed: the block is no choice, its actions are reached by mouse and by
- * keyboard, and the list under it is the others. In a process of its own, as
- * `header-menus.test.tsx` explains: Radix decides at load whether it has a DOM.
+ * The open project, space and kehikko in their menus, rendered and pressed: each
+ * is a row of its list like the others (`MenuRow`), marked by its eye and no
+ * choice, its actions reached by mouse and by keyboard. In a process of its own,
+ * as `header-menus.test.tsx` explains: Radix decides at load whether it has a DOM.
  */
 
 const inChild = process.env.CURRENT_PLACE_DOM === '1'
@@ -81,10 +81,11 @@ async function mount(node: React.ReactNode) {
 const trigger = (label: string) => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)!
 const menu = () => document.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]')
 const popover = () => document.querySelector<HTMLElement>('[data-space-picker]')
-const block = () => document.querySelector<HTMLElement>('[data-current-place]')!
-const inBlock = (label: string) => block().querySelector<HTMLElement>(`[aria-label="${label}"]`)
-const others = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter((one) => !one.closest('[data-current-place]'))
-const named = (word: string) => others().find((one) => (one.textContent ?? '').includes(word))!
+/* The list's rows: every item drawn by `MenuRow`, which keeps the eye's slot first. */
+const rows = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter((one) => one.firstElementChild?.matches('span.size-3'))
+const names = () => rows().map((one) => one.querySelector('span.truncate')!.textContent ?? '')
+const current = () => document.querySelector<HTMLElement>('[role="menuitem"][aria-current="true"]')!
+const named = (word: string) => rows().find((one) => (one.querySelector('span.truncate')!.textContent ?? '') === word)!
 const focused = () => document.activeElement as HTMLElement
 const labelOf = (el: HTMLElement) => el.getAttribute('aria-label') ?? el.textContent ?? ''
 
@@ -183,30 +184,33 @@ const typeIn = (el: HTMLInputElement, text: string) =>
 describe('the project menu', () => {
   if (!inChild) return
 
-  test('the open one stands apart and is not a choice: no item, no pressed look, pressing it does nothing', async () => {
+  test('the open one is a row of the list, in its place, with its eye, and no choice: pressing it does nothing', async () => {
     await drawProjects()
     await openMenu('switch project')
-    expect(block().getAttribute('role')).toBe('group')
-    expect(block().getAttribute('aria-label')).toBe('Current project: mango')
-    expect(block().querySelector('[aria-current="true"]')!.textContent).toBe('mango')
-    expect(block().closest('[role="menuitem"]')).toBeNull()
-    for (const part of [block(), block().querySelector('p')!, block().querySelector('[aria-current]')!]) {
+    expect(document.querySelector('[data-current-place]')).toBeNull()
+    expect(document.body.textContent).not.toContain('Current project')
+    expect(document.body.textContent).not.toContain('Other projects')
+    expect(names()).toEqual(['apple', 'mango', 'zebra'])
+    const open = current()
+    expect(open.getAttribute('role')).toBe('menuitem')
+    expect(open.textContent).toContain('mango')
+    expect(open.querySelector('[data-here]')!.getAttribute('title')).toBe('You are here')
+    expect(open.querySelector('[data-here] svg')).not.toBeNull()
+    /* Every row keeps the eye's slot, the same look; only the open one has the eye in it. */
+    expect(named('apple').querySelector('[data-here]')).toBeNull()
+    expect(named('apple').firstElementChild!.className).toBe(open.firstElementChild!.className)
+    for (const part of [open, open.querySelector('span.truncate')!]) {
       await press(part)
       expect(menu()).not.toBeNull()
-      expect(focused().getAttribute('role')).not.toBe('menuitem')
     }
     expect(heard).toEqual([])
-    /* A separator under it. */
-    expect(block().nextElementSibling!.getAttribute('role')).toBe('separator')
   })
 
-  test('the list under it is the others, in the chosen order', async () => {
+  test('another row opens that project', async () => {
     store.noteVisit({ project: 3 }, 100)
     await drawProjects()
     await openMenu('switch project')
-    expect(menu()!.textContent).toContain('Other projects')
-    expect(others().slice(0, 2).map((one) => one.textContent)).toEqual(['zebra', 'apple'])
-    expect(others().some((one) => one.textContent === 'mango')).toBe(false)
+    expect(names()[0]).toBe('zebra')
     await press(named('zebra'))
     expect(heard).toEqual(['open 3'])
     expect(menu()).toBeNull()
@@ -215,58 +219,59 @@ describe('the project menu', () => {
   test('its remove keeps its two presses, and shutting the menu disarms it', async () => {
     await drawProjects()
     await openMenu('switch project')
-    await press(inBlock('forget mango')!)
+    await press(current().querySelector('[aria-label="forget mango"]')!)
     expect(heard).toEqual([])
     expect(menu()).not.toBeNull()
-    expect(block().textContent).toContain('forget it, and its kehikot?')
+    expect(current().textContent).toContain('forget it, and its kehikot?')
     await key('Escape')
     await openMenu('switch project')
-    expect(inBlock('forget mango')).not.toBeNull()
-    await press(inBlock('forget mango')!)
-    await press(inBlock('forget mango: forget it, and its kehikot?')!)
+    expect(current().querySelector('[aria-label="forget mango"]')).not.toBeNull()
+    await press(current().querySelector('[aria-label="forget mango"]')!)
+    await press([...current().querySelectorAll('button')].find((one) => one.textContent === 'forget it, and its kehikot?')!)
     expect(heard).toEqual(['forget 1'])
   })
 
-  test('the keyboard: opened on the order switch, up to its action, down to the others; Enter held arms and no more', async () => {
+  test('the keyboard: opened on the order switch, down through every row; Enter on the open one does nothing, Delete removes in two presses', async () => {
     await drawProjects()
     await openByKey('switch project')
     expect(focused().getAttribute('role')).toBe('menuitemradio')
-    await key('ArrowUp')
-    expect(labelOf(focused())).toBe('forget mango')
-    await key('Enter')
-    expect(heard).toEqual([])
-    await key('Enter', { repeat: true })
-    expect(heard).toEqual([])
-    await key('Enter')
-    expect(heard).toEqual(['forget 1'])
     const seen: string[] = []
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 3; i += 1) {
       await key('ArrowDown')
-      seen.push(labelOf(focused()))
+      seen.push((focused().textContent ?? '').trim())
     }
-    expect(seen.slice(2)).toEqual(['apple', 'zebra'])
+    expect(seen.slice(1)).toEqual(['apple', 'mango'])
+    expect(focused().getAttribute('aria-current')).toBe('true')
+    await key('Enter')
+    expect(heard).toEqual([])
+    expect(menu()).not.toBeNull()
+    await key('Delete')
+    await key('Delete', { repeat: true })
+    expect(heard).toEqual([])
+    await key('Delete')
+    expect(heard).toEqual(['forget 1'])
   })
 
   test('a project whose folder is gone keeps its words and its locate', async () => {
     await drawProjects([project(1, 'mango', { missing: true }), project(2, 'apple')])
     await openMenu('switch project')
-    expect(block().textContent).toContain('moved or renamed')
-    await press(inBlock('locate mango')!)
+    expect(current().textContent).toContain('moved or renamed')
+    await press(current().querySelector('[aria-label="locate mango"]')!)
     expect(heard).toEqual(['locate 1'])
   })
 
-  test('no others: one line says so, and the keyboard starts past the removal', async () => {
+  test('no others: one line says so, and the keyboard starts on adding one', async () => {
     await drawProjects([project(1, 'mango')])
     await openByKey('switch project')
     expect(document.querySelector('[data-no-others]')!.textContent).toBe('No other projects.')
     expect(focused().getAttribute('data-tour')).toBe('add-project')
   })
 
-  test('with none open there is no block, and every project is listed', async () => {
+  test('with none open no row has the eye, and every project is listed', async () => {
     await drawProjects(undefined, null)
     await openMenu('switch project')
-    expect(block()).toBeNull()
-    expect(others().slice(0, 3).map((one) => one.textContent)).toEqual(['apple', 'mango', 'zebra'])
+    expect(document.querySelector('[aria-current]')).toBeNull()
+    expect(names()).toEqual(['apple', 'mango', 'zebra'])
   })
 
   test('"project settings…" opens the open project’s settings window, the menu has no app setting, and it is not there with none open', async () => {
@@ -298,77 +303,80 @@ describe('the project menu', () => {
 describe('the kehikko menu', () => {
   if (!inChild) return
 
-  test('the open one is not a choice: pressing it does nothing and leaves the menu open', async () => {
+  test('the open one is a row of the list with its eye and no choice: pressing it does nothing and leaves the menu open', async () => {
     await drawKehikot()
     await openMenu('switch kehikko')
-    expect(block().getAttribute('aria-label')).toBe('This space’s kehikko: Wide')
-    expect(block().querySelector('[aria-current="true"]')!.textContent).toBe('Wide')
-    for (const part of [block(), block().querySelector('[aria-current]')!]) {
+    expect(document.querySelector('[data-current-place]')).toBeNull()
+    expect(document.body.textContent).not.toContain('Use another kehikko here')
+    const open = current()
+    expect(open.textContent).toContain('Wide')
+    expect(open.querySelector('[data-here] svg')).not.toBeNull()
+    for (const part of [open, open.querySelector('span.truncate')!]) {
       await press(part)
       expect(menu()).not.toBeNull()
-      expect(focused().getAttribute('role')).not.toBe('menuitem')
     }
     expect(heard).toEqual([])
-    expect(menu()!.textContent).toContain('Use another kehikko here')
-    expect(others().slice(0, 2).map((one) => one.textContent)).toEqual(['Alpha0', 'Narrow0'])
+    expect(rows().map((one) => one.querySelector('span.truncate')!.textContent)).toEqual(['Alpha', 'Narrow', 'Wide'])
   })
 
   test('its size stays', async () => {
     await drawKehikot()
     await openMenu('switch kehikko')
-    expect(block().textContent).toContain('3')
+    expect(current().textContent).toContain('3')
   })
 
   test('its gear opens its settings', async () => {
     await drawKehikot()
     await openMenu('switch kehikko')
-    await press(inBlock('settings for Wide')!)
+    await press(current().querySelector('[aria-label="settings for Wide"]')!)
     expect(heard).toEqual(['settings 1'])
     expect(menu()).toBeNull()
   })
 
-  test('the keyboard: its actions first, then the order, then the others', async () => {
+  test('the keyboard: the order, then every row; Enter on another opens it', async () => {
     await drawKehikot()
     await openByKey('switch kehikko')
     const seen = [labelOf(focused())]
-    for (let i = 0; i < 5; i += 1) {
+    for (let i = 0; i < 3; i += 1) {
       await key('ArrowDown')
-      seen.push(labelOf(focused()))
+      seen.push(focused().querySelector('span.truncate')?.textContent ?? labelOf(focused()))
     }
-    expect(seen).toEqual(['settings for Wide', 'remove Wide', 'A–Z', 'Recent', 'Alpha0', 'Narrow0'])
+    expect(seen).toEqual(['A–Z', 'Recent', 'Alpha', 'Narrow'])
+    await key('ArrowUp')
     await key('Enter')
-    expect(heard).toEqual(['open 2'])
+    expect(heard).toEqual(['open 3'])
   })
 
-  test('F2 is the current one’s settings on its actions, and another’s on its row', async () => {
+  test('F2 is the open one’s settings anywhere but on another row, and another’s on its row', async () => {
     await drawKehikot()
     await openByKey('switch kehikko')
     await key('F2')
     expect(heard).toEqual(['settings 1'])
     await openByKey('switch kehikko')
-    for (let i = 0; i < 4; i += 1) await key('ArrowDown')
-    expect(labelOf(focused())).toBe('Alpha0')
+    for (let i = 0; i < 2; i += 1) await key('ArrowDown')
+    expect(focused().querySelector('span.truncate')!.textContent).toBe('Alpha')
     await key('F2')
     expect(heard).toEqual(['settings 1', 'settings 3'])
   })
 
-  test('its remove is two presses; the repeats of a held Enter are none', async () => {
+  test('its remove is two presses, by the X or by Delete; the repeats of a held key are none', async () => {
     await drawKehikot()
     await openByKey('switch kehikko')
-    await key('ArrowDown')
-    await key('Enter')
-    await key('Enter', { repeat: true })
+    for (let i = 0; i < 4; i += 1) await key('ArrowDown')
+    expect(focused().getAttribute('aria-current')).toBe('true')
+    await key('Delete')
+    await key('Delete', { repeat: true })
     expect(heard).toEqual([])
-    expect(labelOf(focused())).toBe('remove Wide: remove it?')
-    await key('Enter')
+    expect(current().textContent).toContain('remove it?')
+    await key('Delete')
     expect(heard).toEqual(['delete 1'])
   })
 
   test('the only one: its remove is flat with the reason, and one line says there are no others', async () => {
     await drawKehikot([canvas(1, 'Wide')])
     await openMenu('switch kehikko')
-    const flat = inBlock('the only kehikko cannot be removed')!
-    expect(flat.getAttribute('aria-disabled')).toBe('true')
+    const flat = current().querySelector<HTMLElement>('[aria-description="the only kehikko cannot be removed"]')!
+    expect(flat.hasAttribute('disabled')).toBe(true)
     await press(flat)
     await press(flat)
     expect(heard).toEqual([])
@@ -386,10 +394,13 @@ describe('the space picker', () => {
     await drawSpaces()
     expect(document.querySelector('[data-current-place]')).toBeNull()
     expect(focused().hasAttribute('data-space-filter')).toBe(true)
-    /* It opens on the space above the one you are in: Auth, with Login among its children. */
+    /* It opens at the space you are in, Login, its own row on top; one step up, Login is among Auth's children. */
+    expect(head().getAttribute('data-space-row')).toBe('auth/login')
+    expect(head().getAttribute('aria-current')).toBe('location')
+    await press(document.querySelector<HTMLElement>('[data-space-crumbs] button[data-space-crumb="auth"]')!)
     const current = row('auth/login')
     expect(current.getAttribute('aria-current')).toBe('location')
-    expect(current.querySelector('[data-space-here]')).not.toBeNull()
+    expect(current.querySelector('[data-here]')).not.toBeNull()
     for (const part of [current, current.querySelector('span.truncate')!]) await press(part)
     expect([...current.querySelectorAll('button')].some((one) => one.textContent === 'Login')).toBe(false)
     expect(heard).toEqual([])
@@ -438,7 +449,7 @@ describe('the space picker', () => {
   })
 
   test('Delete space… asks once, with what goes, and deletes on the second press', async () => {
-    await drawSpaces()
+    await drawSpaces({ parts: [] })
 
     await press(head().querySelector('[data-space-remove]')!)
     expect(popover()!.textContent).toContain('Two spaces go with it.')
@@ -448,7 +459,7 @@ describe('the space picker', () => {
   })
 
   test('F2 renames the focused space, at any depth', async () => {
-    await drawSpaces()
+    await drawSpaces({ parts: [] })
 
     await act(async () => list().focus())
     await key('F2')
@@ -482,7 +493,7 @@ describe('the space picker', () => {
   })
 
   test('"new space…" makes a space in the space shown: the project at the root, the space gone into at any depth', async () => {
-    await drawSpaces({ epic: 'search', parts: [] })
+    await drawSpaces({ all: true })
     const make = async (name: string) => {
       await press(document.querySelector<HTMLElement>('[data-tour="new-space"]')!)
       const box = document.querySelector<HTMLInputElement>('[data-tour="space-form"]')!

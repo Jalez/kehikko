@@ -11,9 +11,9 @@ export const readInbox = kehikkoTool({
       'The host’s one inbox for a kehikko’s project: what the modules say needs the person (most pressing '
       + 'first: urgent, then the longest waiting), what is working, what has finished and not been seen, and '
       + 'what happened earlier. Each line says who said it before it says what — the name is the host’s, the '
-      + 'words in quotes are the module’s. scope "here" (the default) is this kehikko plus whatever does not say '
-      + 'which kehikko it belongs to; "everywhere" is the whole project, which is how to see what is going on '
-      + 'in other kehikot and spaces. earlier is how many earlier lines to list (0 to 100, default 10). '
+      + 'words in quotes are the module’s. scope "here" (the default) is this conversation’s space (else the one the '
+      + 'person stands in) and every space under it, at any depth, plus whatever names no space; "everywhere" is the '
+      + 'whole project, which is how to see what is going on in other spaces. earlier is how many earlier lines to list (0 to 100, default 10). '
       + 'A line whose module named the case says "(event <id>: \"<what the module calls it>\")", e.g. a finished '
       + 'session that was research. A line whose module the person turned "Use inbox" off for says "(muted by the '
       + 'person)": it is kept, and the person is not shown it, sounded or counted for it. "its module is not running" '
@@ -29,7 +29,7 @@ export const readInbox = kehikkoTool({
         scope: {
           type: 'string',
           enum: ['here', 'everywhere'],
-          description: '"here" is this kehikko (and what names no kehikko); "everywhere" is the whole project.',
+          description: '"here" is this space and every space under it (and what names no space); "everywhere" is the whole project.',
         },
         earlier: {
           type: 'number',
@@ -43,7 +43,7 @@ export const readInbox = kehikkoTool({
     if (!door.inbox) return { text: 'This host does not hold an inbox.', failed: true }
     const scope = args.scope === undefined ? 'here' : args.scope
     if (scope !== 'here' && scope !== 'everywhere') {
-      return { text: 'read_inbox takes scope: "here" (this kehikko) or "everywhere" (the whole project).', failed: true }
+      return { text: 'read_inbox takes scope: "here" (this space and below) or "everywhere" (the whole project).', failed: true }
     }
     const asked = args.earlier === undefined ? 10 : args.earlier
     if (typeof asked !== 'number' || !Number.isInteger(asked) || asked < 0 || asked > 100) {
@@ -55,6 +55,8 @@ export const readInbox = kehikkoTool({
       here && here.via === 'token' && here.module && here.conversation && here.project.id === canvas.project
         ? { module: here.module, session: here.conversation.slice(0, LIMITS.SHOW_ID) }
         : null
-    return { text: readInboxText(door.inbox, door.db, canvas, how, { scope, earlier: asked, reader }), failed: false }
+    /* A conversation's "here" is its own space and below; Root when its place names none; the person's otherwise. */
+    const space = here && here.project.id === canvas.project ? (here.space ?? []) : undefined
+    return { text: readInboxText(door.inbox, door.db, canvas, how, { scope, earlier: asked, reader, ...(space !== undefined ? { space } : {}) }), failed: false }
   },
 })

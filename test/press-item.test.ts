@@ -221,7 +221,11 @@ describe('press_item', () => {
   test('an item the module did not mark is never sent, whatever the caller says about it', async () => {
     const id = aCanvas()
     const page = await aPage(id, 'page-a', { 'kehikot.paper': paperItems() })
-    const refused = await press(id, { module: 'kehikot.paper', item: 'auto', value: true, agents: true })
+    /* What the caller says about the item is not an argument: refused whole, never taken for the module's mark. */
+    const claimed = await press(id, { module: 'kehikot.paper', item: 'auto', value: true, agents: true })
+    expect(claimed.failed).toBe(true)
+    expect(claimed.text).toContain('press_item does not take "agents"')
+    const refused = await press(id, { module: 'kehikot.paper', item: 'auto', value: true })
     expect(refused.failed).toBe(true)
     expect(refused.text).toBe(
       '"auto" is the person\'s: kehikot.paper has not marked it for agents. What an agent may press in kehikot.paper: pane, compile, export. Nothing was pressed.',

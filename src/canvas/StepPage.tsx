@@ -7,11 +7,12 @@ import type { RegistryView } from '@/host/registry.ts'
 import { fetchStepPage, linkSaid, onStepShown, whenSaid, whoSaid, withLater, type StepAsked, type StepPageRead } from '@/host/stepRecord.ts'
 import { framedAddress } from '@/host/theme.ts'
 import { FramedView } from './FramedView.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * A step's own page in the canvas (protocol 2.124.0): its record, read top to bottom, and the sections the modules
- * contribute beside it. Opened from the Spaces Map (a step's node) and when the view is taken to a step (a jump, a
- * taken offer). Over the canvas it starts folded, one row; in the Map's side panel, open.
+ * contribute beside it. Opened when the view is taken to a step (a jump, a taken offer). Over the canvas it starts
+ * folded, one row.
  *
  * - A row is plain text: who, when, its one line, and `more` a press away. A link row adds what the tracker reading
  *   says of its ref. A Take back is shown as what it is, data; nothing here presses it.
@@ -84,9 +85,9 @@ export function StepPage({ project, step, folded: startFolded = false, registry,
   return (
     <section className="bg-background flex min-h-0 min-w-0 flex-col text-xs" aria-label={title} data-step-page={key} data-step-folded={folded || undefined}>
       <div className="flex min-w-0 items-center gap-1.5 border-b px-2 py-1.5">
-        <button type="button" aria-expanded={!folded} aria-label={`${folded ? 'Unfold' : 'Fold'} ${title}`} className="text-muted-foreground hover:text-foreground shrink-0" data-step-fold onClick={() => setFolded((was) => !was)}>
+        <IconButton look="bare" aria-expanded={!folded} label={`${folded ? 'Unfold' : 'Fold'} ${title}`} className="text-muted-foreground hover:text-foreground shrink-0" data-step-fold onClick={() => setFolded((was) => !was)}>
           {folded ? <ChevronRight aria-hidden className="size-3.5" /> : <ChevronDown aria-hidden className="size-3.5" />}
-        </button>
+        </IconButton>
         <h3 className="min-w-0 flex-1 truncate font-medium" title={title} data-step-title>
           {title}
         </h3>
@@ -96,9 +97,9 @@ export function StepPage({ project, step, folded: startFolded = false, registry,
           </span>
         ) : null}
         {onClose ? (
-          <button type="button" aria-label={`Close ${title}`} className="text-muted-foreground hover:text-foreground shrink-0" data-step-close onClick={onClose}>
+          <IconButton look="bare" label={`Close ${title}`} className="text-muted-foreground hover:text-foreground shrink-0" data-step-close onClick={onClose}>
             <X aria-hidden className="size-3.5" />
-          </button>
+          </IconButton>
         ) : null}
       </div>
       {folded ? null : (

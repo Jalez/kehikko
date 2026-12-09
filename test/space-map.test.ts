@@ -5,7 +5,6 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { SPACE_EDIT_SAYS, spacesLinkResult, spacesLinksResult, spacesStatesResult, spacesTreeResult, type ParentMark } from 'kehikot-module-protocol'
 
 import { answerCall } from '../server/answers/answers.ts'
-import { MAP_AND_FLOWS_OFF, setMapAndFlows } from '../server/git/baseBranch.ts'
 import type { Here } from '../server/messages/doorPlaces.ts'
 import { open as openDb } from '../server/projects/canvases.ts'
 import { FinishedSpaces } from '../server/projects/checkoutCare.ts'
@@ -99,17 +98,20 @@ describe('reads', () => {
     expect(spacesTreeResult.parse(map.tree(dir)).root.kehikko?.own).toBe(true)
   })
 
-  test('spaces.states (2.134.0): the plans’ steps of the space asked about, a started one with its space, the rest ghosts', async () => {
+  test('spaces.states (2.134.0, 2.138.0): the plans’ steps of the space asked about, a started one with its space, the rest loose', async () => {
     const { writePlan } = await import('kehikot-module-protocol/serve')
-    const { StepSpaces } = await import('../server/projects/stepSpaces.ts')
+    const { SpacePlanKeys: StepSpaces } = await import('../server/projects/spacePlanKeys.ts')
     const { map, dir, db, project } = standing()
     writePlan(dir, 'kehikot.plans', 'auth', { steps: [{ id: 'design', title: 'Design' }, { id: 'build', title: 'Build', after: ['design'] }] })
     new StepSpaces(db).set(project.uid!, { module: 'kehikot.plans', epic: 'auth', id: 'design' }, ['auth', 'login'])
-    const read = spacesStatesResult.parse(await map.states(dir, ['auth', 'login']))
-    expect(read.steps.map((one) => [one.id, one.space, one.after, one.top])).toEqual([
-      ['design', ['auth', 'login'], [], 'auth'],
-      ['build', null, ['design'], 'auth'],
+    /* 2.138.0: the steps of the space asked about itself (Auth's plan), each naming it as its parent. */
+    const read = spacesStatesResult.parse(await map.states(dir, ['auth']))
+    expect(read.steps.map((one) => [one.id, one.space, one.after, one.top, one.parent])).toEqual([
+      ['design', ['auth', 'login'], [], 'auth', ['auth']],
+      ['build', null, ['design'], 'auth', ['auth']],
     ])
+    /* A space with no plan of its own has no steps rows. */
+    expect(spacesStatesResult.parse(await map.states(dir, ['auth', 'login'])).steps).toEqual([])
     expect(read.steps[1]!.state).toBe('blocked')
     /* Ghosts stay out of the spaces' rows; no space asked, no steps. */
     expect(read.states.some((one) => one.space.some((id) => id.startsWith('~')))).toBe(false)
@@ -238,7 +240,7 @@ describe('spaces.link, an agent’s through a module’s server', () => {
     expect(map.links(dir)!.edges[0]).toMatchObject({ session: 'c1', why: 'the release needs the store' })
   })
 
-  test('refused: no token, an unknown token, keep or take back, the person’s link, another project, Map and flows off', async () => {
+  test('refused: no token, an unknown token, keep or take back, the person’s link, another project; a retired map setting refuses nothing', async () => {
     const { map, dir, project } = standing()
     const ask = { act: 'add' as const, from: ['auth', 'store'], to: ['auth', 'login'], kind: 'blocks' as const }
     expect((await map.fromServer(ask, { named: false, project: null })).why).toBe(SPACE_EDIT_SAYS.noToken)
@@ -249,11 +251,25 @@ describe('spaces.link, an agent’s through a module’s server', () => {
     expect((await map.fromServer({ ...ask, act: 'remove', token: TOKEN }, { named: false, project: null })).why).toBe(SPACE_EDIT_SAYS.personsLink)
     expect(linksOf(dir).length).toBe(1)
     expect((await map.fromServer({ ...ask, from: ['ci'], to: ['auth'], token: TOKEN }, { named: true, project: '/elsewhere' })).outcome).toBe('declined')
-    setMapAndFlows(dir, false)
-    expect((await map.fromServer({ ...ask, from: ['ci'], to: ['auth'], token: TOKEN }, { named: false, project: null })).why).toBe(MAP_AND_FLOWS_OFF)
+    /* A project that turned the host's Map off before it was a module keeps the key; nothing reads it now. */
+    writeFileSync(join(dir, '.kehikot', 'host', 'settings.json'), JSON.stringify({ version: 1, mapAndFlows: false }))
+    expect((await map.fromServer({ ...ask, from: ['ci'], to: ['auth'], token: TOKEN }, { named: false, project: null })).outcome).toBe('changed')
   })
 
-  test('an agent removes and stacks its own link; paced like link_spaces, on the same counts', async () => {
+  test('parent spaces: a run of a stopped parent’s tree is refused in the parent’s words; a parent’s own link is logged', async () => {
+    const logged: { from: string[]; to: string[]; kind: string }[] = []
+    let held: string | null = 'Held: nothing was linked.'
+    const { map, dir } = standing({ parentRefusal: () => held, linkedBy: (_here, link) => void logged.push(link) })
+    const ask = { act: 'add' as const, from: ['auth', 'store'], to: ['auth', 'login'], kind: 'blocks' as const, token: TOKEN }
+    expect(await map.fromServer(ask, { named: false, project: null })).toMatchObject({ outcome: 'declined', why: 'Held: nothing was linked.' })
+    expect(linksOf(dir).length).toBe(0)
+    held = null
+    expect((await map.fromServer(ask, { named: false, project: null })).outcome).toBe('changed')
+    expect((await map.fromServer({ ...ask, act: 'stack' }, { named: false, project: null })).outcome).toBe('changed')
+    expect(logged).toEqual([{ from: ['auth', 'store'], to: ['auth', 'login'], kind: 'blocks' }])
+  })
+
+  test('an agent removes and stacks its own link; paced per conversation and per project', async () => {
     const paces = new Map<string, number[]>()
     const { map, dir } = standing({ paces })
     const ask = { from: ['auth', 'store'], to: ['auth', 'login'], kind: 'blocks' as const, token: TOKEN }

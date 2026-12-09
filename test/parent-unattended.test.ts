@@ -108,6 +108,7 @@ function boot(): void {
   messages = new AgentMessages(db, () => now)
   const providers = (service: string) => (service === AGENT_TASKS ? [{ module: AGENT, name: 'One', placed: null, descriptor: TASKS }] : [])
   calls = new ServiceCalls({
+    tree: () => TREE,
     starts,
     known: (module) => module === PLANNER,
     may: () => true,
@@ -155,7 +156,6 @@ function boot(): void {
     starts,
     calls,
     projectById: (id) => (id === project.id ? project : null),
-    mapOn: () => true,
     rule: () => 'limits',
     tree: () => TREE,
     entries: () => LIVE,

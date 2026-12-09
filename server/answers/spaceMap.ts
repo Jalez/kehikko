@@ -2,8 +2,12 @@ import type { Database } from 'bun:sqlite'
 import {
   linkKey,
   linkRefusal,
+  eachSpace,
   mapSpaces,
+  sameSpace,
   spaceAt,
+  spaceStateOf,
+  spaceTurnOf,
   spaceLinkCallRefusal,
   spaceLinkOwnerRefusal,
   spacesLinkParams,
@@ -26,24 +30,26 @@ import {
 } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../src/shared/inbox.ts'
-import { eachNode, type MapNode } from '../../src/shared/map.ts'
 import { NO_SPACE, kehikkoOfSpace, rememberedIn } from '../../src/shared/spaceKehikot.ts'
+import { ownsHeld } from '../../src/shared/spaceHeld.ts'
 import { listCanvases, type Canvas } from '../projects/canvases.ts'
 import { SpaceKehikot } from '../projects/spaceKehikot.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Here } from '../messages/doorPlaces.ts'
 import { FinishedSpaces } from '../projects/checkoutCare.ts'
 import { LinkMarks } from '../projects/linkMarks.ts'
-import { MAP_AND_FLOWS_OFF, mapAndFlowsOn } from '../projects/mapSetting.ts'
 import { listProjects, type Project } from '../projects/projects.ts'
 import { editSpaceLinks, readSpaceLinks, stackedOf, type LinkEdit } from '../projects/spaceLinks.ts'
-import { placeSteps, planStepsOf, plansOf, readMap } from '../projects/spacesMap.ts'
+import { eachStateNode, plansOf, readSpaceStates, sessionsBySpace } from '../projects/spaceStates.ts'
 import { spaceTree } from '../projects/spaces.ts'
+import { spaceStepsOf } from '../projects/spaceSteps.ts'
+import { SpacePlanKeys } from '../projects/spacePlanKeys.ts'
+import { readSpacePlans } from 'kehikot-module-protocol/serve'
 
 /**
  * The spaces' map answered to a module (protocol 2.132.0, `space-map.ts`): `spaces.tree`, `spaces.links`,
  * `spaces.states`, `spaces.link` and `spaces.parent`, from what the host already holds and through its one writers —
- * `spaceTree`, `readSpaceLinks` / `editSpaceLinks`, `readMap` for the states, `LinkMarks` for who made an agent's link,
+ * `spaceTree`, `readSpaceLinks` / `editSpaceLinks`, `readSpaceStates` for the states, `LinkMarks` for who made an agent's link,
  * and the parent spaces' own switch. No storage of its own.
  *
  * ## Whose an edit is
@@ -51,11 +57,11 @@ import { spaceTree } from '../projects/spaces.ts'
  * `edit` takes who it is for from its caller, never from the params: the person's (`/host/spaces/edit`, a page-only
  * route the page reaches only on their fresh press in the module's frame) or an agent's (`fromServer`, a module's server
  * passing the place token of the conversation it acts for). An agent's link is signed with that conversation's module,
- * marked with the conversation and why, paced on the same counts as the door's `link_spaces` (one map, `paces`), held
+ * marked with the conversation and why, paced per conversation and per project (one map, `paces`), held
  * to `linkRefusal`, and never removes, keeps or takes back the person's link. The person's is theirs: no `by`, no pace.
  */
 
-/** How many links one conversation may change in an hour, and one project in a day: the door's `link_spaces` numbers. */
+/** How many links one conversation may change in an hour, and one project in a day (an agent's links through a module's server). */
 export const LINKS_PER_SESSION_HOUR = 20
 export const LINKS_PER_PROJECT_DAY = 200
 const HOUR = 3_600_000
@@ -70,6 +76,8 @@ export interface SpaceMapDeps {
   entries(project: number): readonly Entry[]
   /** Whose turn each step of an epic is (`steps.status`'s own cache). */
   turns?(root: string, epic: string): Promise<StepsStatusResult | null>
+  /** Protocol 2.138.0: whose turn each loose step of a space's plans is, at any depth (`steps.status { space }`). */
+  spaceTurns?(root: string, space: readonly string[]): Promise<StepsStatusResult | null>
   /** A module as the person reads it. */
   nameOf(module: string): string
   /** Parent spaces' open watches, by the space key each names. */
@@ -82,10 +90,17 @@ export interface SpaceMapDeps {
   setOff?(project: Project, space: string[], off: boolean): { ok: true } | { ok: false; why: string }
   /** Every page showing the project's map reads it again. */
   mapChanged(project: number): void
-  /** The link changes counted, by `session:<id>` and `project:<id>`: shared with the door's `link_spaces`. */
+  /** The link changes counted, by `session:<id>` and `project:<id>`. */
   paces?: Map<string, number[]>
   /** The place a token names, as its module's record says now. */
   resolve?(token: string): Promise<{ here: Here | null }>
+  /**
+   * Parent spaces (protocol 2.128.0): why an agent's edit is refused for the conversation `here` names — a run of a
+   * stopped parent's tree acts on nothing — or null; and, after an agent's link was added, the parent's log of it
+   * (with Take back), when the conversation is a parent's and the link is below it.
+   */
+  parentRefusal?(here: Here): string | null
+  linkedBy?(here: Here, link: { from: string[]; to: string[]; kind: 'blocks' | 'shares' }): void
   now?(): number
 }
 
@@ -131,8 +146,14 @@ export class SpaceMap {
       if (own) return said(own, true)
       return said(kehikkoOfSpace(memory, project.id, key, theirs) ?? theirs[0] ?? null, false)
     }
-    const tree = mapSpaces(spaceTree(project.path), (node, path, children: SpaceMapNode[]): SpaceMapNode => ({ id: node.id, name: node.name, kehikko: kehikkoOf(path.join('/')), children }))
-    return { tree, finished: this.#finished(project), root: { kehikko: kehikkoOf(NO_SPACE) } }
+    const spaces = spaceTree(project.path)
+    const tree = mapSpaces(spaces, (node, path, children: SpaceMapNode[]): SpaceMapNode => ({ id: node.id, name: node.name, kehikko: kehikkoOf(path.join('/')), children }))
+    /* Protocol 2.136.0: where each epic and part is held now — every space that owns a holding key. */
+    const holds = eachSpace(spaces).flatMap(({ path }) => {
+      const key = ownsHeld(spaces, path)
+      return key ? [{ path: [...path], epic: key.epic, ...(key.part !== undefined ? { part: key.part } : {}) }] : []
+    })
+    return { tree, finished: this.#finished(project), root: { kehikko: kehikkoOf(NO_SPACE) }, holds }
   }
 
   /** `spaces.links`: every link with whose it is, and every plan's order between spaces. */
@@ -180,7 +201,7 @@ export class SpaceMap {
   async states(root: string, space?: readonly string[]): Promise<SpacesStatesResult | null> {
     const project = this.projectAt(root)
     if (!project) return null
-    const map = await readMap(
+    const map = await readSpaceStates(
       {
         db: this.deps.db,
         project,
@@ -193,25 +214,56 @@ export class SpaceMap {
       space?.length ? [space[0]!] : [],
     )
     const finished = new Set(map.finished ?? [])
-    const all = eachNode(map.nodes)
-    const states: SpaceStateRow[] = all
-      .filter((node) => !node.ghost)
-      .map((node) => ({ space: node.path, state: node.state, why: node.why, watched: node.watched ?? 0, parent: node.parent ?? null, finished: [...finished].some((key) => node.key === key || node.key.startsWith(`${key}/`)) }))
-    return { states, root: { parent: this.deps.rootParent?.(project) ?? null }, steps: space?.length ? this.#steps(project, space[0]!, all) : [] }
-  }
-
-  /**
-   * The plans' steps of one top-level space, started or not (protocol 2.134.0), in plan order: each with the space
-   * a start made for it (null: a ghost, not started) and the state the map worked out for its node.
-   */
-  #steps(project: Project, top: string, nodes: readonly MapNode[]): SpaceStepRow[] {
-    const tree = spaceTree(project.path)
-    const byKey = new Map(nodes.map((node) => [node.key, node]))
-    return placeSteps(this.deps.db, project.uid, tree, top, planStepsOf(project.path, top)).flatMap((one) => {
-      const node = byKey.get(one.key)
-      if (!node) return []
-      return [{ top, module: one.step.module, id: one.step.id, title: one.step.title, after: [...one.step.after], space: one.space, plan: this.deps.nameOf(one.step.module), state: node.state, why: node.why }]
+    const nodes = eachStateNode(map.nodes).filter((node) => !node.ghost)
+    const asked = space ? [...space] : null
+    const sessions = asked ? sessionsBySpace(this.deps.entries(project.id)) : null
+    const named = new Map(nodes.map((node) => [node.key, node.name]))
+    const stateOf = new Map(nodes.map((node) => [node.key, node.state]))
+    const now = new Date(this.deps.now?.() ?? Date.now()).toISOString()
+    const states: SpaceStateRow[] = nodes.map((node) => {
+      const row: SpaceStateRow = { space: node.path, state: node.state, why: node.why, watched: node.watched ?? 0, parent: node.parent ?? null, finished: [...finished].some((key) => node.key === key || node.key.startsWith(`${key}/`)), turn: null, turnWhy: '' }
+      /*
+       * Protocol 2.138.0: whose turn each CHILD of the space asked about is (a step is a child space), at any depth, Root
+       * included — the one rule (`spaceTurnOf`) over the child's own facts its planners keep (`own.marked`, `own.aside`),
+       * the conversations placed in it, and the blocks links into it that are not done.
+       */
+      if (asked === null || node.path.length !== asked.length + 1 || !sameSpace(node.path.slice(0, asked.length), asked)) return row
+      const own = readSpacePlans(root, node.path).filter((one) => sameSpace(one.ids, node.path) && one.own).map((one) => one.own!)
+      const live = sessions?.get(node.key) ?? []
+      const holds = map.edges.filter((edge) => edge.kind === 'blocks' && edge.to === node.key && stateOf.get(edge.from) !== 'done').map((edge) => named.get(edge.from) ?? edge.from)
+      const turn = spaceTurnOf({
+        own: { marked: own.find((one) => one.marked)?.marked, aside: own.find((one) => one.aside)?.aside },
+        refs: [],
+        runs: live.map((state) => ({ state, at: now })),
+        holds,
+      })
+      /* Its state and why stay the map's (the same rule over the same facts, worked out once in `readSpaceStates`). */
+      return { ...row, turn: turn.turn, turnWhy: turn.why }
     })
+    /*
+     * The plans' steps of the space asked about, at any depth (protocol 2.134.0; 2.138.0 any depth), in plan order, each
+     * naming that space as its parent: one a start made a space of is that child space (its row's state and why); one
+     * not started yet is loose, its state from its turn (`steps.status { space }`).
+     */
+    const steps: SpaceStepRow[] = []
+    if (asked) {
+      const status = this.deps.spaceTurns ? await this.deps.spaceTurns(root, asked).catch(() => null) : null
+      const keys = new SpacePlanKeys(this.deps.db)
+      for (const step of spaceStepsOf(root, asked) ?? []) {
+        const had = project.uid ? keys.get(project.uid, { module: step.module, epic: asked[0] ?? '', id: step.id }) : null
+        const child = had ? states.find((row) => sameSpace(row.space, had)) : undefined
+        if (child) {
+          steps.push({ top: asked[0] ?? '', parent: asked, module: step.module, id: step.id, title: step.title, after: [...step.after], space: child.space, plan: this.deps.nameOf(step.module), state: child.state, why: child.why })
+          continue
+        }
+        /* Its turn as `steps.status` works it out; asked of nothing, the one rule over what holds it: the steps it comes after that are not done. */
+        const holds = step.after.filter((id) => steps.find((one) => one.id === id && one.module === step.module)?.state !== 'done')
+        const turn = status?.steps.find((one) => one.module === step.module && one.id === step.id) ?? spaceTurnOf({ own: { marked: step.marked ?? undefined, aside: step.aside ?? undefined }, refs: [], runs: [], holds })
+        const said = spaceStateOf({ sessions: [], turn: turn.turn, waitsFor: [] })
+        steps.push({ top: asked[0] ?? '', parent: asked, module: step.module, id: step.id, title: step.title, after: [...step.after], space: null, plan: this.deps.nameOf(step.module), state: said.state, why: turn.why || said.why })
+      }
+    }
+    return { states, root: { parent: this.deps.rootParent?.(project) ?? null }, steps }
   }
 
   /** Whether this conversation, or this project, changed too many links lately: the words, or null. The door's rule. */
@@ -242,7 +294,6 @@ export class SpaceMap {
     if (!parsed.success) return declined(`That is not an edit of a link: ${parsed.error.issues[0]?.path.join('.') || 'params'} — ${parsed.error.issues[0]?.message ?? 'malformed'}.`)
     const { act, from, to, kind, stacked } = parsed.data
     const agent = who.kind === 'agent' ? who : null
-    if (agent && !mapAndFlowsOn(project.path)) return declined(MAP_AND_FLOWS_OFF)
     const read = readSpaceLinks(project.path)
     if (!read.ok) return declined(read.why)
     const key = linkKey({ from, to, kind })
@@ -303,7 +354,11 @@ export class SpaceMap {
     const by = here!
     if (asked.named && asked.project !== by.project.path) return declined(SPACE_MAP_SAYS.elsewhere)
     if (by.project.missing) return declined(SPACE_MAP_SAYS.noProject)
-    return this.edit(by.project, parsed.data, { kind: 'agent', module: by.module!, session: sessionIdOf(by.conversation, token!) })
+    const held = this.deps.parentRefusal?.(by) ?? null
+    if (held) return declined(held)
+    const done = this.edit(by.project, parsed.data, { kind: 'agent', module: by.module!, session: sessionIdOf(by.conversation, token!) })
+    if (done.outcome === 'changed' && parsed.data.act === 'add') this.deps.linkedBy?.(by, { from: [...parsed.data.from], to: [...parsed.data.to], kind: parsed.data.kind })
+    return done
   }
 
   /** `spaces.parent`: the person's switch, from the page on their press. */

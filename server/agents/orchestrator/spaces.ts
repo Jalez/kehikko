@@ -1,6 +1,6 @@
 import { digestName, linkKey, type SpaceNode } from 'kehikot-module-protocol'
 
-import { nodeKey } from '../../../src/shared/map.ts'
+import { keyOf as nodeKey } from '../../../src/shared/spaces.ts'
 import { STARTS_LISTED_MS } from '../../../src/shared/serviceCalls.ts'
 import type { Project } from '../../projects/projects.ts'
 import type { AgentStarts } from '../agentStarts.ts'
@@ -90,7 +90,7 @@ export class SpaceConcerns {
 
     const links = this.deps.links(project)
     /* What blocks a space, done: its live conversations told once. */
-    /* Only links with a live conversation not told yet are looked at: the Map is not worked out for nothing. */
+    /* Only links with a live conversation not told yet are looked at: the states are not worked out for nothing. */
     const blocks = links
       .filter((one) => one.kind === 'blocks')
       .map((link) => ({ link, to: this.deps.liveIn(project.id, link.to).filter((one) => !store.noteTold(project.id, `space:freed:${linkKey(link)}:${one.module}:${one.session}`)) }))

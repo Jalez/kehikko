@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AGENT_TASKS, ORCHESTRATION, type AgentTasks, type SpaceNode } from 'kehikot-module-protocol'
-import { spendServerPass } from 'kehikot-module-protocol/serve'
+import { AGENT_TASKS, ORCHESTRATION, spaceDir, type AgentTasks, type SpaceNode } from 'kehikot-module-protocol'
+import { spendServerPass, writeSpaceOwn } from 'kehikot-module-protocol/serve'
 
 import { AgentStarts } from '../server/agents/agentStarts.ts'
-import { PARENT_SAYS, Orchestration } from '../server/agents/orchestrator/orchestration.ts'
+import { DELEGATE_SAYS, PARENT_SAYS, Orchestration } from '../server/agents/orchestrator/orchestration.ts'
 import { ORCHESTRATOR_ROUTES } from '../server/agents/orchestrator/routes.ts'
 import { ParentStore } from '../server/agents/orchestrator/store.ts'
 import { ServiceCalls, taskAgentOn } from '../server/agents/serviceCalls.ts'
@@ -53,7 +53,6 @@ let project: Project
 let other: Project
 let now: number
 let rule: StartsRule
-let mapOn: boolean
 let tasks: AgentTasks
 let records: Map<string, Omit<Recorded, 'projectUid'>>
 let posted: { path: string; body: Record<string, unknown> }[]
@@ -71,6 +70,7 @@ function boot(): void {
   starts = new AgentStarts(db, () => now)
   const providers = (service: string) => (service === AGENT_TASKS ? [{ module: AGENT, name: 'One', placed: null, descriptor: tasks }] : [])
   calls = new ServiceCalls({
+    tree: () => TREE,
     starts,
     known: (module) => module === PLANNER,
     may: () => true,
@@ -97,7 +97,6 @@ function boot(): void {
     starts,
     calls,
     projectById: (id) => (id === project.id ? project : null),
-    mapOn: () => mapOn,
     rule: () => rule,
     tree: () => TREE,
     entries: () => entries,
@@ -120,7 +119,6 @@ beforeEach(() => {
   other = make('other')
   now = Date.now()
   rule = 'limits'
-  mapOn = true
   tasks = TASKS_STOPPING
   records = new Map()
   posted = []
@@ -259,13 +257,15 @@ describe('who is a parent', () => {
 })
 
 describe('a parent acts over its own subtree only', () => {
-  test('start_in_space below it, at any depth; never itself, a sibling, its own parent or another branch', async () => {
+  test('start_in_space in its own subtree, at any depth (2.138.0, the one start guard); never a sibling, its own parent or another branch', async () => {
     const login = placed('c-login', ['auth', 'login'])
     expect((await startIn(login, ['auth', 'login', 'form'], 'Form')).failed).toBe(false)
-    for (const space of [['auth', 'login'], ['auth', 'store'], ['auth'], ['ci']]) {
+    /* Its own space is in its subtree: the same guard as every start. */
+    expect((await startIn(login, ['auth', 'login'], 'Here')).failed).toBe(false)
+    for (const space of [['auth', 'store'], ['auth'], ['ci']]) {
       const said = await startIn(login, space, 'Elsewhere')
       expect(said.failed).toBe(true)
-      expect(said.text).toContain('is not under Auth › Login')
+      expect(said.text).toContain('is not in Auth › Login or under it')
     }
     /* The root reaches every space. */
     const root = placed('c-root', [])
@@ -282,12 +282,23 @@ describe('a parent acts over its own subtree only', () => {
     expect(watch({ step: { module: 'stand.plans', epic: 'ci', id: 's1' } }).text).toContain('is not under Auth')
   })
 
-  test('a link it made below it is logged with Take back; one reaching out of its subtree is not its act', () => {
+  test('a link it made below it is logged with Take back; one reaching out of its subtree, or another conversation’s, is not its act', () => {
     const auth = placed('c-auth', ['auth'])
-    const after = (from: string, to: string) => orchestration.afterCall(auth, orchestration.who(auth), 'link_spaces', { from, to, kind: 'blocks' }, { text: 'Linked: x.', failed: false })
-    after('auth/login', 'auth/store')
-    after('auth/login', 'ci')
+    const after = (from: string[], to: string[]) => orchestration.linkedBy(auth, { from, to, kind: 'blocks' })
+    after(['auth', 'login'], ['auth', 'store'])
+    after(['auth', 'login'], ['ci'])
+    orchestration.linkedBy(hereOf(conversation('c-else', ['ci']), 'c-else', ['ci']), { from: ['auth', 'login'], to: ['auth', 'store'], kind: 'shares' })
     expect(store.logged(rowAt(['auth']).id).map((one) => one.target)).toEqual(['Linked Auth › Login blocks Auth › Session store'])
+  })
+
+  test('a run of a stopped parent’s tree is refused a link between spaces; the parent’s own conversation and anyone else are not', async () => {
+    const auth = placed('c-auth', ['auth'])
+    await startIn(auth, ['auth', 'login'], 'Login')
+    const run = hereOf(conversation('c-run-1', ['auth', 'login']), 'c-run-1', ['auth', 'login'])
+    expect(orchestration.editRefusal(run)).toBeNull()
+    await orchestration.stop(project, rowAt(['auth']).id)
+    expect(orchestration.editRefusal(run)).toBe(PARENT_SAYS.heldLink)
+    expect(orchestration.editRefusal(auth)).toBeNull()
   })
 
   test('the brief says who started it, and where to report', async () => {
@@ -307,7 +318,7 @@ describe('the never-list holds for what a parent started, and adds nothing to th
     const auth = placed('c-auth', ['auth'])
     const caller = orchestration.who(auth)
     for (const name of ['pin_version', 'set_tracker_source', 'mark_disposition', 'set_parts'] as const) expect(orchestratorGuard(db, name, {}, caller)).toBeNull()
-    expect(orchestratorGuard(db, 'read_map', { project: other.path }, caller)).toBeNull()
+    expect(orchestratorGuard(db, 'read_canvas', { project: other.path }, caller)).toBeNull()
   })
 
   test('a run it started is refused each “never”, in words, and another project', async () => {
@@ -321,8 +332,8 @@ describe('the never-list holds for what a parent started, and adds nothing to th
     }
     expect(orchestratorGuard(db, 'edit_space', { remove: { path: ['auth'], confirm: true } }, caller)).toContain('never deletes anything')
     expect(orchestratorGuard(db, 'edit_space', { create: { name: 'Docs' } }, caller)).toBeNull()
-    expect(orchestratorGuard(db, 'read_map', { project: other.path }, caller)).toBe(GUARD_SAYS.elsewhere('read_map'))
-    expect(orchestratorGuard(db, 'read_map', { project: project.name }, caller)).toBeNull()
+    expect(orchestratorGuard(db, 'read_canvas', { project: other.path }, caller)).toBe(GUARD_SAYS.elsewhere('read_canvas'))
+    expect(orchestratorGuard(db, 'read_canvas', { project: project.name }, caller)).toBeNull()
     const refused = await call('pin_version', { module: AGENT, version: null }, door(run))
     expect(refused.failed).toBe(true)
     expect(refused.text).toContain('never changes a setting of the person’s')
@@ -416,9 +427,9 @@ describe('depth and limits, counted under the topmost running parent', () => {
     expect(posted.length).toBe(0)
   })
 
-  test('Map and flows off: its tools refuse', async () => {
-    mapOn = false
-    expect((await startIn(placed('c-auth', ['auth']), ['auth', 'login'], 'One')).text).toBe(PARENT_SAYS.mapOff)
+  test('with no Map anywhere, a parent works: nothing it does waits on a map setting or a drawing of the spaces', async () => {
+    expect((await startIn(placed('c-auth', ['auth']), ['auth', 'login'], 'One')).failed).toBe(false)
+    expect(orchestration.view(project)).not.toHaveProperty('mapOn')
   })
 })
 
@@ -460,7 +471,7 @@ describe('Take back, per act', () => {
     const auth = placed('c-auth', ['auth'])
     const link = { from: ['auth', 'login'], to: ['auth', 'store'], kind: 'blocks' as const, at: new Date(now).toISOString(), by: { module: AGENT, name: 'One' } }
     expect(editSpaceLinks(project.path, { add: link }).outcome).toBe('changed')
-    orchestration.afterCall(auth, orchestration.who(auth), 'link_spaces', { from: 'auth/login', to: 'auth/store', kind: 'blocks' }, { text: 'Linked: Login blocks Session store.', failed: false })
+    orchestration.linkedBy(auth, { from: ['auth', 'login'], to: ['auth', 'store'], kind: 'blocks' })
     const parent = rowAt(['auth']).id
     const line = store.logged(parent).find((one) => one.act === 'link')!
     expect(await orchestration.takeBack(project, parent, line.id)).toEqual({ ok: true, said: 'The link was removed.' })
@@ -580,6 +591,17 @@ describe('what a conversation is told of its family (my_place)', () => {
     ])
     const named: Here = { ...hereOf(token('named'), 'c-named', ['auth']), via: 'session', token: null }
     expect(orchestration.familyWords(named)[2]).toContain('A place a conversation named itself with set_my_place, or one Kehikot set by itself when it had none, gives no parent powers and no parent wakes.')
+  })
+
+  test('each sub-space is listed with what it is for, and a parent placed by Kehikot is told to delegate (2.138.0)', () => {
+    mkdirSync(spaceDir(project.path, ['auth', 'login'])!, { recursive: true })
+    writeSpaceOwn(project.path, 'kehikot.planner', ['auth', 'login'], { doneWhen: [{ id: 'a', text: 'People sign in with a passkey', done: false }, { id: 'b', text: 'Old done', done: true }] })
+    const words = orchestration.familyWords(placed('c-auth', ['auth']))
+    expect(words[2]).toContain('Login (auth/login, no conversation) — for: People sign in with a passkey; Old done')
+    expect(words[2]).toContain('Session store (auth/store, no conversation).')
+    expect(words.at(-1)).toBe(DELEGATE_SAYS)
+    /* The same at Root. */
+    expect(orchestration.familyWords(placed('c-root', [])).at(-1)).toBe(DELEGATE_SAYS)
   })
 
   test('a switched-off parent says its sub-spaces work with the person', () => {

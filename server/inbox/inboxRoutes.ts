@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { INBOX_ANSWERED_THERE, placeIsRoot, type ActivityItem, type InboxEvent } from 'kehikot-module-protocol'
+import { INBOX_ANSWERED_THERE, placeIsRoot, spaceRefSchema, type ActivityItem, type InboxEvent } from 'kehikot-module-protocol'
 
 import type { AgentMessages } from '../messages/agentMessages.ts'
 import type { Narrowing, Inbox } from './inbox.ts'
@@ -133,11 +133,15 @@ const lineSchema = z.object({
     .optional(),
 })
 
-/** The narrowing a request names: `scope=here` needs the key of the kehikko and the epic open. */
-function narrowingIn(scope: unknown, epic: unknown, kehikko: unknown): Narrowing | null {
+/**
+ * The narrowing a request names: `scope=here` with the space open, as its path of ids (`a/b`, `''` for Root); a
+ * space that is not a path of ids, or none, is not known. Protocol 2.137.0: here is that space and every space under it.
+ */
+function narrowingIn(scope: unknown, space: unknown): Narrowing | null {
   if (scope !== 'here') return null
-  const text = (value: unknown) => (typeof value === 'string' && value.length > 0 && value.length <= 200 ? value : null)
-  return { scope: 'here' as Scope, at: { epic: text(epic), kehikko: text(kehikko) } }
+  const ids = typeof space === 'string' && space.length <= 4096 ? space.split('/').filter(Boolean) : Array.isArray(space) ? space : null
+  const parsed = ids === null ? null : spaceRefSchema.safeParse(ids)
+  return { scope: 'here' as Scope, at: { space: parsed?.success ? parsed.data : null } }
 }
 
 /** The person's acts on named items, and what each is said to name. */
@@ -220,11 +224,7 @@ export function inboxDesk(deps: InboxDeps) {
         return reply({ ok: true, ...inbox.snapshot(project) })
       }
       if (url.pathname === INBOX_ROUTES.log.path) {
-        const narrowing = narrowingIn(
-          url.searchParams.get('scope'),
-          url.searchParams.get('epic'),
-          url.searchParams.get('kehikko'),
-        )
+        const narrowing = narrowingIn(url.searchParams.get('scope'), url.searchParams.get('space'))
         const offset = Math.max(0, Math.floor(Number(url.searchParams.get('offset')) || 0))
         const limit = Math.min(LOG_PAGE_MAX, Math.max(1, Math.floor(Number(url.searchParams.get('limit')) || 20)))
         return reply({ ok: true, ...inbox.log(project, narrowing, offset, limit) })
@@ -318,7 +318,7 @@ export function inboxDesk(deps: InboxDeps) {
         if (changed) deps.changed(project, inbox.rev(project))
         return reply({ ok: true, changed, ...inbox.snapshot(project) })
       }
-      const narrowing = narrowingIn(body.scope, body.epic, body.kehikko)
+      const narrowing = narrowingIn(body.scope, body.space)
       const keys = body.keys === undefined ? null : keysSchema.safeParse(body.keys)
       if (keys && !keys.success) return reply({ ok: false, why: 'keys is a list of { module, id }.' }, 400)
       const changed = acted(inbox, project, act, keys ? keys.data : null, narrowing)

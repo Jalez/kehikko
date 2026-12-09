@@ -39,6 +39,7 @@ let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Hook: typeof import('../src/app/useCanvases.ts')
+let Held: typeof import('../src/app/useHeld.ts')
 let CanvasesClient: typeof import('../src/host/canvasesClient.ts')
 
 const realFetch = globalThis.fetch
@@ -73,6 +74,7 @@ beforeAll(async () => {
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
   Hook = await import('../src/app/useCanvases.ts')
+  Held = await import('../src/app/useHeld.ts')
   CanvasesClient = await import('../src/host/canvasesClient.ts')
 })
 
@@ -131,7 +133,7 @@ async function mount(options: { projectNow?: () => number | null; onLook?: () =>
     const [openId, setOpenId] = React.useState<number | null>(null)
     const [trouble, setTrouble] = React.useState<string | null>(null)
     const [askedFor, setAskedFor] = React.useState<number | null>(null)
-    const [held, setHeld] = React.useState<import('../src/shared/projects.ts').Epics | null>(null)
+    const { held, readHeld } = Held.useHeld()
     const nothing = React.useRef(null)
     const { writer } = Hook.useCanvases({
       openId,
@@ -143,7 +145,7 @@ async function mount(options: { projectNow?: () => number | null; onLook?: () =>
       setOpenId,
       setTrouble,
       setAskedFor,
-      setHeld,
+      readHeld,
       orderedRef: nothing,
       addressedRef: nothing,
       jumpedRef: nothing,

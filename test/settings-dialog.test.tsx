@@ -142,7 +142,7 @@ test('Settings: a section nav, tools and skills with status in words, who holds 
   const body = document.querySelector('[data-settings]')!
   /* The nav: one tab per page under its scope, the first chosen; no Agents tab any more. */
   const tabs = [...body.querySelectorAll('[role="tab"]')]
-  expect(tabs.map((one) => one.textContent)).toEqual(['Module tools1 left alone', 'Skills', 'Conversations', 'Modules', 'Development', 'Appearance', 'About'])
+  expect(tabs.map((one) => one.textContent)).toEqual(['Module tools1 left alone', 'Skills', 'Conversations', 'Modules', 'This computer', 'Development', 'Appearance', 'About'])
   expect([...body.querySelectorAll('[data-settings-pages]')].map((one) => one.getAttribute('data-settings-pages'))).toEqual(['app'])
   expect(body.querySelector('[data-section="agents"]')).toBeNull()
   expect(body.querySelector('[role="tablist"]')!.getAttribute('aria-orientation')).toBe('vertical')
@@ -764,7 +764,7 @@ test('each window holds only its own scope’s settings: the app’s, the projec
   const mark = (selector: string) => document.querySelector(selector) !== null
 
   /* The app's: machine-wide (frame.sqlite), nothing of a project, a kehikko or a module. */
-  expect(await at('tools')).toEqual(['tools', 'skills', 'hook', 'notices', 'modules', 'development', 'appearance', 'about'])
+  expect(await at('tools')).toEqual(['tools', 'skills', 'hook', 'notices', 'modules', 'computer', 'development', 'appearance', 'about'])
   expect(document.querySelector('[data-settings-pages]')!.getAttribute('data-settings-pages')).toBe('app')
   expect(panelOf(document.querySelector('[data-auto-updates-setting]'))).toBe(panelFor('modules'))
   expect(panelOf(document.querySelector('[data-settings-target="github-share"]'))).toBe(panelFor('notices'))
@@ -859,7 +859,7 @@ test('every entry opens only its own scope’s window, the page’s tab focused;
   await act(async () => {})
   expect(shown()).toBe('app')
   expect(title()).toBe('App settings')
-  expect(tabs()).toEqual(['tools', 'skills', 'hook', 'notices', 'modules', 'development', 'appearance', 'about'])
+  expect(tabs()).toEqual(['tools', 'skills', 'hook', 'notices', 'modules', 'computer', 'development', 'appearance', 'about'])
   expect(document.activeElement).toBe(active())
   await escape()
 

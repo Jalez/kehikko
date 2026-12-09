@@ -90,14 +90,14 @@ test('statusOf maps state and reason to one word', () => {
 })
 
 describe('footer', () => {
-  test('names the module, version, commit, kehikko and epic', () => {
-    expect(footer({ module: 'notes', version: '1.2.0', commit: 'abc1234', kehikko: 'Daily', epic: 'feedback' })).toBe(
-      '— Sent from Kehikot · module notes 1.2.0 (abc1234) · kehikko “Daily” · epic feedback',
+  test('names the module, version, commit, kehikko and space', () => {
+    expect(footer({ module: 'notes', version: '1.2.0', commit: 'abc1234', kehikko: 'Daily', space: 'feedback/steps' })).toBe(
+      '— Sent from Kehikot · module notes 1.2.0 (abc1234) · kehikko “Daily” · space feedback/steps',
     )
   })
   test('says what it does not know', () => {
-    expect(footer({ module: 'notes', version: null, commit: null, kehikko: null, epic: null })).toBe(
-      '— Sent from Kehikot · module notes version unknown · no kehikko · epic none',
+    expect(footer({ module: 'notes', version: null, commit: null, kehikko: null, space: null })).toBe(
+      '— Sent from Kehikot · module notes version unknown · no kehikko · space Root',
     )
   })
   test('goes under the text, or alone', () => {
@@ -181,12 +181,12 @@ describe('create', () => {
 
   test('passes the title as one argument and the body on stdin', async () => {
     const { desk, calls } = world()
-    const made = await desk.create({ module: 'notes', title: `-x ${hostile}`, body: hostile, kehikko: 'Daily', epic: 'e1' })
+    const made = await desk.create({ module: 'notes', title: `-x ${hostile}`, body: hostile, kehikko: 'Daily', space: 'e1' })
     expect(made.ok).toBe(true)
     const call = calls.find((one) => one.argv[2] === 'create')!
     expect(call.argv).toEqual(['gh', 'issue', 'create', '--repo', 'o/r', `--title=-x ${hostile}`, '--body-file', '-'])
     expect(call.argv.some((arg) => arg.includes('whoami') && arg !== `--title=-x ${hostile}`)).toBe(false)
-    expect(call.stdin).toBe(`${hostile}\n\n— Sent from Kehikot · module notes 1.2.0 (abc1234) · kehikko “Daily” · epic e1`)
+    expect(call.stdin).toBe(`${hostile}\n\n— Sent from Kehikot · module notes 1.2.0 (abc1234) · kehikko “Daily” · space e1`)
     if (made.ok) {
       expect(made.value.item).toMatchObject({ number: 9, status: 'open', url: 'https://github.com/o/r/issues/9' })
       expect(made.value.repo).toBe('o/r')
@@ -196,7 +196,7 @@ describe('create', () => {
   test('invalidates the list cache', async () => {
     const { desk, calls } = world()
     await desk.list('notes')
-    await desk.create({ module: 'notes', title: 't', body: '', kehikko: null, epic: null })
+    await desk.create({ module: 'notes', title: 't', body: '', kehikko: null, space: null })
     await desk.list('notes')
     expect(calls.filter((call) => call.argv[2] === 'list')).toHaveLength(2)
   })
@@ -228,7 +228,7 @@ describe('create', () => {
 
     const before = desk.list('notes')
     await asked
-    const made = await desk.create({ module: 'notes', title: 't', body: '', kehikko: null, epic: null })
+    const made = await desk.create({ module: 'notes', title: 't', body: '', kehikko: null, space: null })
     expect(made.ok).toBe(true)
     listed(ok(JSON.stringify(rows)))
     /* The one who asked before gets what was read for them… */
@@ -242,7 +242,7 @@ describe('create', () => {
 
   test('a gh failure is the sentence and nothing is cached away', async () => {
     const { desk } = world({ gh: () => ({ code: 1, out: '', err: 'HTTP 410: Issues are disabled' }) })
-    const made = await desk.create({ module: 'notes', title: 't', body: 'b', kehikko: null, epic: null })
+    const made = await desk.create({ module: 'notes', title: 't', body: 'b', kehikko: null, space: null })
     expect(made).toEqual({ ok: false, why: 'HTTP 410: Issues are disabled', status: 502 })
   })
 })
@@ -258,7 +258,12 @@ describe('readSent', () => {
   test('bounds the body and folds the title to one line', () => {
     expect(readSent({ module: 'notes', title: 't', body: 'x'.repeat(20_001) }).ok).toBe(false)
     const sent = readSent({ module: 'notes', title: ' a\nb ', body: 'x'.repeat(20_000), kehikko: 'K', epic: '../bad' })
-    expect(sent).toMatchObject({ ok: true, value: { title: 'a b', kehikko: 'K', epic: null } })
+    expect(sent).toMatchObject({ ok: true, value: { title: 'a b', kehikko: 'K', space: null } })
+  })
+  test('the space is a path of ids; a page from before spaces sends its epic', () => {
+    expect(readSent({ module: 'notes', title: 't', space: 'auth/login/errors' })).toMatchObject({ ok: true, value: { space: 'auth/login/errors' } })
+    expect(readSent({ module: 'notes', title: 't', epic: 'auth' })).toMatchObject({ ok: true, value: { space: 'auth' } })
+    expect(readSent({ module: 'notes', title: 't', space: 'auth//x' })).toMatchObject({ ok: true, value: { space: null } })
   })
 })
 

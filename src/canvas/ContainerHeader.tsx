@@ -2,13 +2,11 @@ import { X } from 'lucide-react'
 import type { RefObject } from 'react'
 import type { HeaderItem } from 'kehikot-module-protocol'
 
-import { Button } from '@/components/ui/button.tsx'
 import { Checkbox } from '@/components/ui/checkbox.tsx'
 import { conditionOf, lifecycleOf, overflowParts } from '@/host/containerView.ts'
 import type { Standing } from '@/host/coverFit.ts'
 import type { HeaderFit } from '@/host/headerFit.ts'
 import type { HeaderLayout } from '@/host/headerOffer.ts'
-import { settingsHint } from '@/shared/moduleSettings.ts'
 import { releaseShown } from '@/shared/source.ts'
 import { ActivityDot } from './Activity.tsx'
 import { BranchMark } from './Branch.tsx'
@@ -26,6 +24,7 @@ import { RefreshButton } from './Refreshing.tsx'
 import { ReloadedMark } from './Reloading.tsx'
 import { StandingChip } from './Standing.tsx'
 import { VersionPicker } from './Versions.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * A container's header row (`Container.tsx`): the pick box, the dots, the name and what gives way
@@ -53,7 +52,7 @@ export type ContainerHeaderProps = Pick<
   | 'onRefreshEvery'
   | 'onSettings'
   | 'kehikko'
-  | 'epic'
+  | 'space'
   | 'collapsed'
   | 'onCollapse'
   | 'onRemove'
@@ -122,7 +121,7 @@ export function ContainerHeader({
   onRefreshEvery,
   onSettings,
   kehikko,
-  epic,
+  space,
   collapsed,
   tiled,
   collapseMakes,
@@ -283,16 +282,15 @@ export function ContainerHeader({
              two read as two things and not as one state. */
           <span className="border-border mr-0.5 flex shrink-0 items-center border-r pr-1.5">
             {activity === 'done' && onActivitySeen ? (
-              <button
-                type="button"
-                aria-label="finished — mark as seen"
-                title="finished — press to mark as seen"
+              <IconButton
+                look="bare"
+                label="finished — mark as seen"
                 className="flex shrink-0 cursor-default items-center"
                 onMouseDown={(event) => event.stopPropagation()}
                 onClick={onActivitySeen}
               >
                 <ActivityDot state="done" className="ring-border size-2 ring-1" />
-              </button>
+              </IconButton>
             ) : (
               <ActivityDot state={activity} className="ring-border size-2 ring-1" />
             )}
@@ -515,11 +513,7 @@ export function ContainerHeader({
             name={name}
             onOpen={onSettings!}
             mode={layout.mode}
-            hint={(button) => (
-              <Hint label={settingsHint(name)} side="bottom">
-                {button}
-              </Hint>
-            )}
+            side="bottom"
           />
         ) : null}
 
@@ -537,7 +531,7 @@ export function ContainerHeader({
           module={presence.id}
           name={name}
           kehikko={kehikko}
-          epic={epic}
+          space={space}
           /* This container, frame included, for the screenshot the shell may take of it. */
           frame={() => grip.current?.closest<HTMLElement>('[data-module]')?.getBoundingClientRect() ?? null}
         />
@@ -592,27 +586,25 @@ export function ContainerHeader({
 
         {/* Under 220 px it is "Remove from this kehikko", the last Container row of the "⋯" (`layoutOf`). */}
         {layout.remove ? (
-        <Hint label="take it off this kehikko — the program keeps running" side="left">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`take ${name} off this kehikko`}
-            data-remove-button=""
-            /* The container resizes from all four corners, and the top right one
+        <IconButton
+          label={`take ${name} off this kehikko`}
+          about="The program keeps running."
+          side="left"
+          data-remove-button=""
+          /* The container resizes from all four corners, and the top right one
                lies over this button: the handle is a small square at the very
                corner and the button is lifted above it, so a press on the
                button removes the container and a press in the corner beside it
                resizes. Folded, where the header is the whole container, the
                same lift is what keeps the lower half of the button pressable. */
-            className="text-muted-foreground hover:text-foreground relative z-10 -mr-1 size-6 cursor-default"
-            /* Stops the grid reading the press as the start of a drag, which would
+          className="text-muted-foreground hover:text-foreground relative z-10 -mr-1 size-6 cursor-default"
+          /* Stops the grid reading the press as the start of a drag, which would
                make this button unpressable. */
-            onMouseDown={(event) => event.stopPropagation()}
-            onClick={onRemove}
-          >
-            <X className="size-3" />
-          </Button>
-        </Hint>
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={onRemove}
+        >
+          <X className="size-3" />
+        </IconButton>
         ) : null}
       </header>
       </div>

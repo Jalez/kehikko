@@ -1,0 +1,2 @@
+- `restart_module` restarts a module's server from what is installed, with a reason the person sees, under their rule for it: never, ask me (default: an Inbox item, and you are told the answer) or allowed.
+- Refused while the person is in or has used one of its pages, over running work unless they allowed it, for your own module, and more than once in five minutes. Try `reload_container` first.

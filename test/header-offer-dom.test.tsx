@@ -166,7 +166,7 @@ async function header(width: number, fold: Fold, declared: () => ReturnType<type
           onStarted={nothing}
           onRemove={controls.onRemove ?? nothing}
           kehikko="thesis"
-          epic={null}
+          space={null}
           scope={scope()}
         />
       </TooltipProvider>,
@@ -731,7 +731,7 @@ describe('the container’s Help menu mirrors the app’s', () => {
             onStarted={nothing}
             onRemove={nothing}
             kehikko="thesis"
-            epic={null}
+            space={null}
           />
         </TooltipProvider>,
       )
@@ -790,7 +790,7 @@ describe('the container’s Help menu mirrors the app’s', () => {
               onStarted={nothing}
               onRemove={nothing}
               kehikko="thesis"
-              epic={null}
+              space={null}
             />
           </TooltipProvider>,
         )

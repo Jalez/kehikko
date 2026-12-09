@@ -140,7 +140,7 @@ describe('the container', () => {
             onStarted={nothing}
             onRemove={nothing}
             kehikko="thesis"
-            epic={null}
+            space={null}
           />
         </TooltipProvider>,
       )

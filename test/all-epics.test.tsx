@@ -255,6 +255,6 @@ describe('the door reports the scope', () => {
     const openness = new Openness()
     openness.reported('page-a', canvas.id)
     const done = await call('my_place', {}, door(store, openness, []))
-    expect(done.text).toContain('all spaces (scope: project)')
+    expect(done.text).toContain('Root (the whole project)')
   })
 })

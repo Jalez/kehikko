@@ -19,7 +19,7 @@ import { join } from 'node:path'
  */
 
 const inChild = process.env.RELOAD_DOM === '1'
-const TESTS = 16
+const TESTS = 19
 
 if (!inChild) {
   test('a module’s page reloaded, rendered in a process of its own', () => {
@@ -364,7 +364,7 @@ async function container(over: Partial<import('../src/canvas/containerProps.ts')
           presence={presence} showing={{ kind: 'page' }} fault={null} body={nothing} grow={false} onGrow={nothing} pinned={false} onPin={nothing}
           collapsed={false} onCollapse={nothing} onPress={async () => ({ ok: true, why: '' })} filters={[]} chosen={{}} onChoose={nothing} onEverything={nothing}
           clear={null} onClear={nothing} refresh={undefined} refreshEvery={null} onRefresh={nothing} onRefreshEvery={nothing} selected={false} onSelect={nothing}
-          onPrompts={nothing} onTools={nothing} onStarted={nothing} onRemove={nothing} kehikko="thesis" epic={null}
+          onPrompts={nothing} onTools={nothing} onStarted={nothing} onRemove={nothing} kehikko="thesis" space={null}
           onReload={() => void (out.reloaded += 1)} onReloadSeen={() => void (out.seen += 1)}
           {...over}
         />
@@ -480,5 +480,81 @@ describe.if(inChild)('"Agents may reload its page"', () => {
     await act(async () => control()!.click())
     expect(control()!.getAttribute('aria-checked')).toBe('true')
     expect(document.querySelector('[role="status"]')!.textContent).toContain('did not keep the change')
+  })
+})
+
+describe.if(inChild)('"Agents may restart it"', () => {
+  async function setting() {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    await act(async () => root.render(<Reloading.AgentsMayRestart module={A} name="Alpha" />))
+    unmount = () => root.unmount()
+    return {
+      select: () => host.querySelector<HTMLSelectElement>('select'),
+      overWork: () => host.querySelector<HTMLElement>('[role="switch"]'),
+    }
+  }
+
+  test('ask me by default; never hides “even while it runs something”; each change is the host’s to keep', async () => {
+    let rule: { restart: string; overWork: boolean } = { restart: 'ask', overWork: false }
+    answer = (url, body) => {
+      if (!url.startsWith('/host/agent-restart')) return {}
+      rule = { restart: typeof body.restart === 'string' ? body.restart : rule.restart, overWork: typeof body.overWork === 'boolean' ? body.overWork : rule.overWork }
+      return { module: A, ...rule }
+    }
+    const shown = await setting()
+    expect(shown.select()!.value).toBe('ask')
+    expect([...shown.select()!.options].map((one) => one.textContent)).toEqual(['Never', 'Ask me', 'Allowed'])
+    expect(shown.overWork()!.getAttribute('aria-checked')).toBe('false')
+    await act(async () => shown.overWork()!.click())
+    expect(posted.at(-1)).toEqual({ url: '/host/agent-restart', body: { module: A, overWork: true } })
+    expect(shown.overWork()!.getAttribute('aria-checked')).toBe('true')
+    await act(async () => {
+      shown.select()!.value = 'never'
+      shown.select()!.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(posted.at(-1)).toEqual({ url: '/host/agent-restart', body: { module: A, restart: 'never' } })
+    expect(shown.overWork()).toBeNull()
+  })
+
+  test('not read: nothing is claimed', async () => {
+    answer = () => null
+    expect((await setting()).select()).toBeNull()
+  })
+})
+
+describe.if(inChild)('the mark of an agent’s restart', () => {
+  test('is read from the host, says restarted by whom and why, and a press takes it off at the host', async () => {
+    answer = (url) => (url.startsWith('/host/agent-restarts') ? { marks: { [A]: { by: 'an agent', reason: 'it hung', did: 'restarted', id: 7 } } } : {})
+    let marks: Record<string, import('../src/shared/frameReload.ts').ReloadMark> = {}
+    let clear: (id: string) => void = () => {}
+    function Probe() {
+      const got = Hook.useAgentReloads({
+        uses: new Use.FrameUses(),
+        headersRef: { current: {} },
+        byIdRef: { current: new Map() },
+        openRef: { current: null },
+        expandedRef: { current: null },
+        setGenerations: () => {},
+        framedRef: { current: null },
+      })
+      marks = got.reloadMarks
+      clear = got.clearReloadMark
+      return null
+    }
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    await act(async () => root.render(<Probe />))
+    await act(async () => {
+      await Bun.sleep(5)
+    })
+    unmount = () => root.unmount()
+    expect(marks[A]).toEqual({ by: 'an agent', reason: 'it hung', did: 'restarted', id: 7 })
+    expect((await import('../src/shared/frameReload.ts')).markSaid(marks[A]!)).toBe('restarted by an agent: “it hung”')
+    await act(async () => clear(A))
+    expect(posted.at(-1)).toEqual({ url: '/host/agent-restarts/seen', body: { id: 7 } })
+    expect(marks[A]).toBeUndefined()
   })
 })
