@@ -132,8 +132,12 @@ const JOURNEYS_FOLDER = 'journeys'
 const JOURNEYS_RECORD = 'journeys.json'
 /** The host's folders: today's, the one before protocol 2.2.0, and the one before the rename. Read whole. */
 const HOST_FOLDERS = new Set([HOST_FOLDER, LEGACY_HOST_FOLDER, 'roadmap'])
-/** The host's own file that is no input of a derived view: the tracker reading (`server/trackers/reading.ts`). */
-const UNREAD_HOST_FILES = new Set(['tracker-reading.json'])
+/**
+ * The host's own files that are no input of a derived view: the tracker reading, its shelf folder of shards
+ * (`server/trackers/shelf.ts`) and the single file it was before. Any path naming one of them, at any depth.
+ */
+export const READING_SHELF = 'tracker-reading'
+const UNREAD_HOST_FILES = new Set([READING_SHELF, `${READING_SHELF}.json`])
 
 /** Whether a module's own folder is one a derived view reads nothing of but its kept files. */
 const modulesOwn = (folder: string): boolean => MODULE_FOLDER.test(folder) && !HOST_FOLDERS.has(folder)
@@ -149,7 +153,7 @@ export function placeOf(rel: string): Place {
   const parts = rel.split(/[\\/]+/).filter(Boolean)
   const leaf = parts.at(-1) ?? ''
   if (!parts.length || parts.some((one) => one.startsWith('.')) || leaf.endsWith('~') || /\.tmp(-|$)|\.swp$|\.\d+\.tmp$/.test(leaf)) return { kind: 'ignored' }
-  if (UNREAD_HOST_FILES.has(leaf)) return { kind: 'unread' }
+  if (parts.some((one) => UNREAD_HOST_FILES.has(one))) return { kind: 'unread' }
   /* A file in a module's folder at the top (the folder itself, made or removed, still counts). */
   if (parts.length > 1 && parts[0] !== TREE_SPACES && parts[0] !== TREE_MODULES && modulesOwn(parts[0]!)) {
     return flatModuleRead(parts[0]!, parts.slice(1)) ? { kind: 'other' } : { kind: 'unread' }

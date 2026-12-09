@@ -8,7 +8,8 @@ import { readSpaceHoldings, readSpacePlans, spaceFoldersUnder } from 'kehikot-mo
 
 import { readTreeFolders } from '../server/base/hostTree.ts'
 import { folderWatch } from '../server/base/kehikotEvents.ts'
-import { EVENTS_STORM, placeOf, spaceStore, storeReads } from '../server/base/spaceStore.ts'
+import { EVENTS_STORM, READING_SHELF, placeOf, spaceStore, storeReads } from '../server/base/spaceStore.ts'
+import { SHELF } from '../server/trackers/shelf.ts'
 import { treeOfRecords } from '../server/base/treeRecords.ts'
 import { listEpics } from '../server/projects/holdings.ts'
 import { spaceTree, spaceTreeView } from '../server/projects/spaces.ts'
@@ -117,6 +118,10 @@ describe('the store reads what the protocol reads', () => {
     /* No view reads these (#611): the tracker reading, and a module's own files anywhere. */
     expect(placeOf('modules/host/tracker-reading.json')).toEqual({ kind: 'unread' })
     expect(placeOf('host/tracker-reading.json')).toEqual({ kind: 'unread' })
+    /* The reading's shelf (#620): a folder of shards, spelled where the shelf is. */
+    expect(READING_SHELF).toBe(SHELF)
+    expect(placeOf(`modules/host/${SHELF}/index.json`)).toEqual({ kind: 'unread' })
+    expect(placeOf(`modules/host/${SHELF}/gh-jalez-kehikko-3.json`)).toEqual({ kind: 'unread' })
     expect(placeOf('notes/notes.json')).toEqual({ kind: 'unread' })
     expect(placeOf('paper/e1/chapter-2.md')).toEqual({ kind: 'unread' })
     expect(placeOf('spaces/a/modules/notes/history/h-1.json')).toEqual({ kind: 'unread' })

@@ -25,10 +25,24 @@ export const STAMP_FLUSH_MS = 10 * 60_000
 
 const waiting = new Set<Later>()
 let hooked = false
+let flushingAll = false
 
 /** Make every write held back now. Each is its own: one that fails (its database closed, its folder gone) does not stop the rest. */
 export function flushWrites(): void {
-  for (const one of [...waiting]) one.flush()
+  flushingAll = true
+  try {
+    for (const one of [...waiting]) one.flush()
+  } finally {
+    flushingAll = false
+  }
+}
+
+/**
+ * Whether the write being made is part of `flushWrites` — the way out, where nothing asynchronous will
+ * finish. A write otherwise made off the loop (the tracker reading's shards) is made at once then.
+ */
+export function flushingNow(): boolean {
+  return flushingAll
 }
 
 function hook(): void {

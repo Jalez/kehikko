@@ -58,7 +58,7 @@ The person's links are fixed points: order around them, and when one contradicts
 - Move: `move: { path, parent?, after? }`. `parent` is the new parent's path, `[]` the top level; `after` is the sibling id it goes right after, `null` for first. Move rather than recreate: what is filed under a space (refs, steps, documents, what modules keep for it, its links) goes with it.
 - Rename: `rename: { path, name }`. Ids never change.
 - Create: `create: { parent, name, follows?, after? }`.
-- Finish: `finish_space { path }` folds a space whose work is done under Finished; the person can reopen it.
+- Finish: `finish_space { path }` folds a space whose work is done under Finished; the person can reopen it. It needs none of the space's worktrees left: merged, clean ones are removed, and one holding work refuses it with why.
 - A refusal says why (into itself, a sibling with the same id, too deep, no such space): correct the call or ask; never guess twice.
 
 When the restructure is done, call `reorganization_complete` once with `summary`: one line on why ("Grouped billing work under Payments"). Only then are the live conversations of the changed spaces told, one line each. If you forget, they are told when your turn ends; call it anyway, so the summary goes with the note.

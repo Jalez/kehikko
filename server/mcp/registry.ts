@@ -2,7 +2,7 @@ import { listing, type Tool, type ToolSchema } from './tool.ts'
 import { arrangeModules } from './tools/arrangeModules.ts'
 import { closeMyItems, proposeClearing } from './tools/clearing.ts'
 import { createKehikko } from './tools/createKehikko.ts'
-import { finishSpace } from './tools/finishSpace.ts'
+import { finishSpace, tidyWorktrees } from './tools/finishSpace.ts'
 import { createEpicTool, editSpace, reorganizationComplete, setParts } from './tools/editSpace.ts'
 import { foldModules } from './tools/foldModules.ts'
 import { jump, offerJump } from './tools/jump.ts'
@@ -61,6 +61,7 @@ const REGISTERED: readonly Tool[] = [
   editSpace,
   reorganizationComplete,
   finishSpace,
+  tidyWorktrees,
   createEpicTool,
   setParts,
   markDisposition,

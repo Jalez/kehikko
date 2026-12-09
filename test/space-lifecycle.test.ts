@@ -262,6 +262,9 @@ describe('an agent finishes a space', () => {
       projects: () => [project],
       mainOf: async () => null,
       trackers: { rowsHeld: () => [] },
+      /* No repository: no worktrees to clear (`test/finish-worktrees.test.ts` has real git). */
+      worktreesOf: async () => null,
+      clearing: () => ({ git: async () => (asked.push('git'), { code: 1, out: '', bytes: new Uint8Array(), err: '' }), pull: async () => null }),
       keeper: { providers: () => (asked.push('providers'), []), originOf: async () => null },
       remake: async () => ({ ok: false, why: 'no' }),
       inbox: { report: (_project, module, _by, items) => (reports.push({ module, items: items as never }), { rev: 1 }) },
@@ -271,10 +274,10 @@ describe('an agent finishes a space', () => {
     return { desk, project, finished, reports, asked }
   }
 
-  test('folds it as Finish does, asks nobody to remove anything, and says it in its Inbox with Reopen', async () => {
+  test('folds it as Finish does, asks no keeper, and says it in its Inbox with Reopen', async () => {
     const dir = project({ auth: AUTH, billing: BILLING })
     const { desk, project: known, finished, reports, asked } = care(dir)
-    const done = desk.finishBy(known.id, ['auth', 'login'], 'An agent')
+    const done = await desk.finishBy(known.id, ['auth', 'login'], 'An agent')
     expect(done.ok).toBe(true)
     expect(asked).toEqual([])
     expect(finished.has(known.uid!, ['auth', 'login'])).toBe(true)
@@ -286,8 +289,8 @@ describe('an agent finishes a space', () => {
     expect(line.items[0]!.place).toEqual({ epic: 'auth', space: ['auth', 'login'] })
     expect(isHostQuestion({ module: SPACES_INBOX_MODULE, id: line.items[0]!.id, origin: 'host' }, 'answer')).toBe(true)
     /* Twice is said, not done twice. */
-    expect(desk.finishBy(known.id, ['auth', 'login'], 'An agent')).toEqual({ ok: false, why: 'Auth › Login is already finished.' })
-    expect(desk.finishBy(known.id, ['nope'], 'An agent').ok).toBe(false)
+    expect(await desk.finishBy(known.id, ['auth', 'login'], 'An agent')).toEqual({ ok: false, why: 'Auth › Login is already finished.' })
+    expect((await desk.finishBy(known.id, ['nope'], 'An agent')).ok).toBe(false)
 
     /* Reopen from the line: back, and the line leaves. */
     const reopened = await desk.answerFinished(known.id, line.items[0]!.id, FINISHED_CHOICES.reopen)
@@ -299,7 +302,7 @@ describe('an agent finishes a space', () => {
   test('Keep it finished: the line leaves and the space stays finished; the person’s own Finish says nothing', async () => {
     const dir = project({ auth: AUTH, billing: BILLING })
     const { desk, project: known, finished, reports } = care(dir)
-    desk.finishBy(known.id, ['billing'], 'An agent')
+    await desk.finishBy(known.id, ['billing'], 'An agent')
     const id = reports.at(-1)!.items[0]!.id
     expect(await desk.answerFinished(known.id, id, 'Something else')).toMatchObject({ ok: false })
     expect(await desk.answerFinished(known.id, id, FINISHED_CHOICES.keep)).toEqual({ ok: true, said: '' })
@@ -311,7 +314,7 @@ describe('an agent finishes a space', () => {
 })
 
 describe('finish_space at the door', () => {
-  test('its own space and under it, never beyond, never unplaced; nothing removed on its word', async () => {
+  test('its own space and under it, never beyond, never unplaced', async () => {
     const { finishSpaceAt } = await import('../server/mcp/tools/finishSpace.ts')
     const { ORCHESTRATOR_TOOLS } = await import('../server/mcp/orchestratorGuard.ts')
     const dir = project({ auth: AUTH, billing: BILLING })
@@ -324,19 +327,19 @@ describe('finish_space at the door', () => {
       ({
         db,
         here: space === undefined ? null : { project: known, space, module: 'm.agent', via: 'token' },
-        finishSpace: (_project: number, path: readonly string[], module: string | null) => (calls.push(`${path.join('/')} by ${module}`), { ok: true, said: [] }),
+        finishSpace: async (_project: number, path: readonly string[], module: string | null) => (calls.push(`${path.join('/')} by ${module}`), { ok: true, said: [] }),
         epicsChanged: () => {},
       }) as never
-    expect(finishSpaceAt(known.id, { path: ['auth', 'login'] }, door(['auth'])).failed).toBe(false)
-    expect(finishSpaceAt(known.id, { path: ['auth'] }, door(['auth'])).failed).toBe(false)
-    expect(finishSpaceAt(known.id, { path: ['billing'] }, door(null)).failed).toBe(false)
-    const sibling = finishSpaceAt(known.id, { path: ['billing'] }, door(['auth']))
+    expect((await finishSpaceAt(known.id, { path: ['auth', 'login'] }, door(['auth']))).failed).toBe(false)
+    expect((await finishSpaceAt(known.id, { path: ['auth'] }, door(['auth']))).failed).toBe(false)
+    expect((await finishSpaceAt(known.id, { path: ['billing'] }, door(null))).failed).toBe(false)
+    const sibling = await finishSpaceAt(known.id, { path: ['billing'] }, door(['auth']))
     expect(sibling.failed).toBe(true)
     expect(sibling.text).toContain('is not your space or under it')
-    expect(finishSpaceAt(known.id, { path: ['auth'] }, door(['auth', 'login'])).failed).toBe(true)
-    expect(finishSpaceAt(known.id, { path: [] }, door(null)).text).toContain('Root')
-    expect(finishSpaceAt(known.id, { path: ['auth'] }, door(undefined)).text).toContain('belongs to no place')
-    expect(finishSpaceAt(known.id, { path: ['nope'] }, door(null)).failed).toBe(true)
+    expect((await finishSpaceAt(known.id, { path: ['auth'] }, door(['auth', 'login']))).failed).toBe(true)
+    expect((await finishSpaceAt(known.id, { path: [] }, door(null))).text).toContain('Root')
+    expect((await finishSpaceAt(known.id, { path: ['auth'] }, door(undefined))).text).toContain('belongs to no place')
+    expect((await finishSpaceAt(known.id, { path: ['nope'] }, door(null))).failed).toBe(true)
     expect(calls).toEqual(['auth/login by m.agent', 'auth by m.agent', 'billing by m.agent'])
     /* Runs a parent started call it in their own project, held to their own subtree by the rule above. */
     expect(ORCHESTRATOR_TOOLS.finish_space).toEqual({ kind: 'pinned', acts: true })

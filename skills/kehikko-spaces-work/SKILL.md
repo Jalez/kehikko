@@ -15,15 +15,16 @@ Spaces form a tree, and a conversation works through it the same at Root and at 
 3. **Is one already on it?** `read_orchestration` says what is open in your sub-spaces. When a conversation in that sub-space is live, tell it with `send_message` instead of starting a second one.
 4. **Write a task-specific brief.** Only what this task needs: the goal, what done looks like, what you already know or ruled out, the files or refs it starts from, and what to report back. Not the history of this conversation.
 5. **Start it** with `start_in_space { space: [path of ids], title, brief }` (title: one line). It starts in that space's own worktree, within the limits the person set; a refusal says why in words — read it, never retry blindly.
-6. **Wait for the report.** It reports back to you when it is done or blocked. `watch { about: { space }, when }` that sub-space if you want to be told once; its news comes headed "Sub-spaces · wake #N". Meanwhile do other work, never the same work: do not duplicate what the sub-space is doing.
+6. **Wait for the report.** It reports back to you when it is done or blocked, with its worktrees gone (Up, step 2): a report of done that leaves one standing is not done yet. `watch { about: { space }, when }` that sub-space if you want to be told once; its news comes headed "Sub-spaces · wake #N". Meanwhile do other work, never the same work: do not duplicate what the sub-space is doing.
 7. **Work the result through** with your own parent, or, with no parent conversation, with the person: in one or two sentences, what came back and what is theirs to decide.
 
 ## Up — report
 
 1. **When.** Your part is done; you are blocked; or something needs a decision that is not yours.
-2. **To whom.** Your parent space's conversation, named in `my_place`, with `send_message`. If your parent has no live conversation, or you are at Root, or the person switched the parent's running off, you work with the person directly: say it to them.
-3. **What.** Three short parts: what was done (with the refs or branch), what is left, and what is needed from whom. No transcript.
-4. **Then.** Wait for the answer; do not take the decision yourself, and do not go around your parent to the person.
+2. **Done means no worktrees left.** Before you report done, every worktree your work made is gone: yours, and those your own subagents made (`git worktree list` in each repository you touched). A worktree whose work is merged and holds nothing uncommitted: `git worktree remove <folder>`, then delete its branch. One holding work: commit it and get it merged, or say in your report that it waits, with its folder and branch. `finish_space` removes the merged ones and refuses while any holds work, listing each with why: deal with those, then call it again. Spaces finished earlier: `tidy_worktrees`.
+3. **To whom.** Your parent space's conversation, named in `my_place`, with `send_message`. If your parent has no live conversation, or you are at Root, or the person switched the parent's running off, you work with the person directly: say it to them.
+4. **What.** Three short parts: what was done (with the refs or branch), what is left (any worktree still standing among it), and what is needed from whom. No transcript.
+5. **Then.** Wait for the answer; do not take the decision yourself, and do not go around your parent to the person.
 
 ## What it never does
 

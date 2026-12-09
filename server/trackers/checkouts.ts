@@ -1,10 +1,10 @@
 import { checkoutRootOf } from 'kehikot-module-protocol/serve'
 import { readTrackerRef, type TrackerRow } from 'kehikot-module-protocol'
 import type { Database } from 'bun:sqlite'
-import { realpathSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 
-import { joinCheckouts, type CheckoutChange, type CheckoutOwned, type CheckoutRepository, type Checkouts, type CheckoutSession } from '../../src/shared/checkouts.ts'
+import { joinCheckouts, type CheckoutChange, type CheckoutFacts, type CheckoutOwned, type CheckoutRepository, type Checkouts, type CheckoutSession } from '../../src/shared/checkouts.ts'
 import { keyOf } from '../../src/shared/spaces.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { projectById, type Project } from '../projects/projects.ts'
@@ -51,6 +51,8 @@ type Asked = Pick<Project, 'id' | 'uid' | 'path' | 'missing'>
 export interface CheckoutDesk extends Desk {
   /** A project's checkouts now; null for one with no repository, where there is nothing to say. */
   of(project: Asked): Promise<Checkouts | null>
+  /** What `of` joins, unjoined: what finishing a space reads its worktrees from. `sessionsMs`: how long the modules are waited for. */
+  factsOf(project: Asked, sessionsMs?: number): Promise<CheckoutFacts | null>
 }
 
 /** Which spaces hold each ref, by the one spelling: the sub-space that holds it, else the space that names it. */
@@ -102,28 +104,33 @@ function keyIn(root: string, common: string): string | null {
   return main === root ? '.' : dirname(main) === root ? basename(main) : null
 }
 
-const realOf = (path: string): string => {
+const realOf = async (path: string): Promise<string> => {
   try {
-    return realpathSync(path)
+    return await realpath(path)
   } catch {
     return path
   }
 }
 
 export function checkoutDesk(deps: CheckoutDeps): CheckoutDesk {
-  const soon = <T>(asked: Promise<T>, otherwise: T): Promise<T> =>
-    Promise.race([asked.catch(() => otherwise), new Promise<T>((done) => void setTimeout(() => done(otherwise), deps.sessionsMs ?? SESSIONS_MS).unref?.())])
+  const soon = <T>(asked: Promise<T>, otherwise: T, ms?: number): Promise<T> =>
+    Promise.race([asked.catch(() => otherwise), new Promise<T>((done) => void setTimeout(() => done(otherwise), ms ?? deps.sessionsMs ?? SESSIONS_MS).unref?.())])
 
   async function of(project: Asked): Promise<Checkouts | null> {
+    const facts = await factsOf(project)
+    return facts && joinCheckouts(facts)
+  }
+
+  async function factsOf(project: Asked, sessionsMs?: number): Promise<CheckoutFacts | null> {
     if (project.missing) return null
-    const root = realOf(project.path)
+    const root = await realOf(project.path)
     const listed = await deps.worktrees.of(root)
     if (!listed.length) return null
     const checked = listed.flatMap(({ worktrees }) => worktrees ?? [])
     const branches = new Set(checked.flatMap(({ branch }) => (branch === null ? [] : [branch])))
-    const [sessions, repositories] = await Promise.all([
-      /* Nobody is asked where nothing is checked out but the project's own folder. */
-      checked.some(({ main }) => !main) ? soon<readonly CheckoutSession[]>(deps.sessions(project.id), []) : [],
+    const [heard, repositories] = await Promise.all([
+      /* Nobody is asked where nothing is checked out but the project's own folder. Null: the modules did not say in time. */
+      checked.some(({ main }) => !main) ? soon<readonly CheckoutSession[] | null>(deps.sessions(project.id), null, sessionsMs) : [],
       Promise.all(
         listed.map(async ({ repository, worktrees }): Promise<CheckoutRepository> => {
           const remotes = worktrees === null ? [] : await remotesOf(repository.folder, deps.run).catch(() => [])
@@ -131,18 +138,20 @@ export function checkoutDesk(deps: CheckoutDeps): CheckoutDesk {
         }),
       ),
     ])
-    return joinCheckouts({
+    return {
       project: root,
       own: checkoutRootOf(root)?.root ?? null,
       repositories,
       owned: deps.owned(project),
       changes: changesOn(project.path, branches, deps.trackers),
-      sessions,
-    })
+      sessions: heard ?? [],
+      ...(heard === null ? { sessionsUnread: true } : {}),
+    }
   }
 
   return {
     of,
+    factsOf,
     ...routes(CHECKOUT_ROUTES, {
       checkouts: async (_request, url) => {
         const asked = Number(url.searchParams.get('project') ?? '')
