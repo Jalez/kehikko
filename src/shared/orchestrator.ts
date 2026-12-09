@@ -164,6 +164,9 @@ export const SUB_SPACES_WORDS = {
   /** What the space's conversation is told when the person presses Start. */
   told: (name: string) =>
     `⟦Sub-spaces · started⟧ The person pressed Start sub-spaces for ${name}. You may start work in your sub-spaces again with start_in_space, under their limits. read_orchestration says what is open.`,
+  /** What the space's conversation is told when the person presses Stop: the same way, so it stops handing out work now. */
+  stoppedTold: (name: string) =>
+    `⟦Sub-spaces · stopped⟧ The person pressed Stop for ${name}. Hand out no more work in your sub-spaces: start_in_space is refused, and what you started is held, until they press Start sub-spaces.`,
 } as const
 
 /* ---- a parent's acts, as items of the Inbox ---- */
