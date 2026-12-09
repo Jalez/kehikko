@@ -10,7 +10,6 @@ import { tapping } from '../server/base/kehikotEvents.ts'
 import type { Stall } from '../server/base/loopStalls.ts'
 import { cpuOver, parsePsTimes, PerfRecorder, psSeconds, stamp, type PerfDeps } from '../server/base/perfRecorder.ts'
 import { compactStack, summaryText, timing, trafficTables, watchedFolder, type PerfSummary } from '../server/base/perfSummary.ts'
-import { installTimerBooks, siteOf, startTimerBooks, stopTimerBooks } from '../server/base/timerBooks.ts'
 import { projectSize } from '../server/base/projectSize.ts'
 import { startSelfProfile } from '../server/base/selfProfiler.ts'
 import { perfDesk } from '../server/page/perfRoutes.ts'
@@ -317,39 +316,15 @@ describe('the routes', () => {
   })
 })
 
-describe('timers, the heap across a stall, and heap growth by route (#611: stalls a route does not explain)', () => {
-  test('a timer’s site is the code that made it, relative to the app, never a home path', () => {
-    const stack = ['Error', `    at bookFor (${APP}/server/base/timerBooks.ts:60:15)`, `    at wake (${APP}/server/base/loopStalls.ts:120:20)`].join('\n')
-    expect(siteOf(stack, APP)).toBe('wake (server/base/loopStalls.ts:120)')
-    expect(siteOf(['Error', '    at /Users/someone/x/y/z.ts:3:1'].join('\n'), APP)).toBe('(anonymous) (y/z.ts:3)')
+describe('the heap across a stall, and heap growth by route (#611: stalls a route does not explain)', () => {
+  test('the host never wraps the global timers: the CPU profile already names a timer callback by its stack', () => {
+    const wraps = /globalThis\.(setInterval|clearInterval|setTimeout|clearTimeout)\s*=[^=]/
+    const offenders = readdirSync(join(APP, 'server'), { recursive: true, encoding: 'utf8' })
+      .filter((one) => one.endsWith('.ts') && wraps.test(readFileSync(join(APP, 'server', one), 'utf8')))
+    expect(offenders).toEqual([])
   })
 
-  test('while recording, intervals and timeouts are timed by where they were made; setTimeout is given back after', async () => {
-    const before = globalThis.setTimeout
-    installTimerBooks(APP)
-    startTimerBooks()
-    expect(globalThis.setTimeout).not.toBe(before)
-    function burnInAnInterval() {
-      const until = performance.now() + 15
-      while (performance.now() < until) {
-        /* Holding on purpose. */
-      }
-    }
-    const handle = setInterval(burnInAnInterval, 5)
-    await new Promise<void>((resolve) => setTimeout(resolve, 60))
-    clearInterval(handle)
-    const { installed, rows } = stopTimerBooks()
-    expect(globalThis.setTimeout).toBe(before)
-    expect(installed).toBe(true)
-    const mine = rows.find((one) => one.kind === 'interval' && one.site.includes('perf-recorder.test.ts'))!
-    expect(mine.everyMs).toBe(5)
-    expect(mine.fires).toBeGreaterThan(0)
-    expect(mine.totalMs).toBeGreaterThanOrEqual(mine.fires * 14)
-    expect(mine.live).toBe(0)
-    expect(rows.some((one) => one.kind === 'timeout' && one.site.includes('perf-recorder.test.ts'))).toBe(true)
-  })
-
-  test('the summary says the heap across each stall, how many look like collection, the timers and growth by route', () => {
+  test('the summary says the heap across each stall, how many look like collection, and growth by route', () => {
     const summary = {
       version: 1, startedAt: '2026-12-09T15:00:00.000Z', windowMs: 60_000, stoppedEarly: false, facts: {},
       host: { cpuMs: 1000, core: 0.02, profile: { busyMs: 10, samples: 10, intervalUs: 1000, bySelf: [], byTotal: [], syncFs: [] } },
@@ -361,7 +336,6 @@ describe('timers, the heap across a stall, and heap growth by route (#611: stall
       watcher: { events: 0, byFolder: {}, storeReads: {} },
       calls: { hostToModule: {}, moduleToHost: {}, outside: {} },
       memory: { rssMb: { start: 1, max: 1, end: 1 }, heapUsedMb: { start: 1, max: 1, end: 1 }, heapTypes: [] },
-      timers: { installed: true, rows: [{ site: 'tick (server/a.ts:1)', kind: 'interval' as const, everyMs: 30000, live: 1, fires: 2, totalMs: 600, maxMs: 310 }] },
       allocation: { 'GET the page reads the Inbox': { mb: 120.5, count: 30 } },
       projects: [],
     } satisfies PerfSummary
@@ -370,7 +344,7 @@ describe('timers, the heap across a stall, and heap growth by route (#611: stall
     expect(text).toContain('**1800 ms** at +1.0 s — traffic.read — heap 400 → 250 MB, shrank: likely garbage collection, 900000 objects after')
     expect(text).toContain('no profile sample fell in it')
     expect(text).toContain('most sampled (280 samples, 90% in this stack): tick (server/a.ts:1)')
-    expect(text).toContain('| tick (server/a.ts:1) | interval | 30000 | 1 | 2 | 600 | 310 |')
+    expect(text).not.toContain('## Timers')
     expect(text).toContain('| GET the page reads the Inbox | 30 | 120.5 |')
   })
 })
