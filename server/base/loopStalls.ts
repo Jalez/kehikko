@@ -17,9 +17,9 @@
  * Only while work runs. A loop can only be held by work, and every piece of this host's work is given
  * a reason (`because`), which wakes this (`wake`, wired through `whenWorkStarts`). The timer runs
  * until `armedMs` after the last work began, then stops; the next work starts it again. A timer at
- * 50 ms that never stops is 12,000 wake-ups every 10 minutes of a host nobody is using — measured at
- * about 0.6 s of CPU per 10 minutes, the most of what an idle host spent (Jalez/kehikko#548), and a
- * laptop kept out of its deeper idle states. Work that was given no reason is not watched while
+ * 50 ms that never stops is 12,000 wake-ups every 10 minutes of a host nobody is using: measured as the
+ * whole of 0.7.67's idle regression, from about 1.2 to 3 CPU s per 10 minutes on a loaded machine
+ * (Jalez/kehikko#548), and a laptop kept out of its deeper idle states. Work that was given no reason is not watched while
  * nothing else runs; `cpuAccounting.ts` names that share as `UNNAMED`.
  */
 
@@ -158,8 +158,15 @@ export class LoopStalls {
  * flight with how long each has been (`cpuAccounting.ts`): the last reason alone named whatever ran last, often not
  * what held the loop.
  */
-export function doingSaid(reason: string | null, step: string | null, inFlight: readonly { reason: string; ms: number }[] = []): string {
+export function doingSaid(
+  reason: string | null,
+  step: string | null,
+  inFlight: readonly { reason: string; ms: number }[] = [],
+  slowDisk: readonly { what: string; path: string; ms: number }[] = [],
+): string {
   const flying = inFlight.length ? `in flight: ${inFlight.map((one) => `“${one.reason}” ${Math.round(one.ms)} ms`).join(', ')}` : null
-  const parts = [reason ? `“${reason}”` : null, step ? `after the start step “${step}”` : null, flying].filter(Boolean)
+  /* Synchronous disk work over a second (`slowDisk.ts`): what and where, which the reasons above cannot say. */
+  const disk = slowDisk.length ? `slow disk work: ${slowDisk.map((one) => `${one.what}${one.path ? ` of ${one.path}` : ''} ${one.ms} ms`).join(', ')}` : null
+  const parts = [reason ? `“${reason}”` : null, step ? `after the start step “${step}”` : null, flying, disk].filter(Boolean)
   return parts.length ? parts.join(', ') : 'nothing named'
 }

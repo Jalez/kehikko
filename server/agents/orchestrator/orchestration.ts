@@ -40,6 +40,7 @@ import {
 import { keyOf as nodeKey, ROOT_SPACE_NAME, spacesOfPlace } from '../../../src/shared/spaces.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
+import { oneReading } from '../../base/treeMemo.ts'
 import { spaceOfRecord, type Here } from '../../messages/doorPlaces.ts'
 import { LinkMarks } from '../../projects/linkMarks.ts'
 import type { Project } from '../../projects/projects.ts'
@@ -461,6 +462,11 @@ export class Orchestration {
 
   /** What Settings › Project, a space's header and the space picker show: the root, then every space with sub-spaces. */
   view(project: Project): ParentsView {
+    /* One reading of the project's tree for every line (`oneReading`): each line asks for it again (`liveIn`). */
+    return oneReading(() => this.#view(project))
+  }
+
+  #view(project: Project): ParentsView {
     const tree = this.deps.tree(project.path)
     const parents: ParentLine[] = []
     if (tree.length) parents.push(this.#line(project, [], [ROOT_SPACE_NAME]))

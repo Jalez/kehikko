@@ -4,7 +4,8 @@ import { holdingsSpoken, readHoldings, readPlans, readSpaceHoldings, readSpacePl
 import { KEHIKOT_DIR, LIMITS, type HoldingKind } from 'kehikot-module-protocol'
 
 import { heldAt } from '../../src/shared/spaceHeld.ts'
-import { readTreeFolders, treeSwitched } from '../base/hostTree.ts'
+import { treeFoldersNow, treeSwitched } from '../base/hostTree.ts'
+import { readOnce } from '../base/treeMemo.ts'
 
 /**
  * What modules publish for the host, read in both layouts while modules move (protocol 2.136.0): the old flat
@@ -19,18 +20,22 @@ import { readTreeFolders, treeSwitched } from '../base/hostTree.ts'
 /** Every space file of the tree, with the epic and part its space holds. */
 function heldSpaces<T extends { ids: string[] }>(root: string, found: readonly T[]): (T & { epic: string; part?: string })[] {
   if (!found.length) return []
-  const tree = readTreeFolders(join(root, KEHIKOT_DIR))
+  const tree = treeFoldersNow(join(root, KEHIKOT_DIR))
   return found.flatMap((one) => {
     const held = heldAt(tree, one.ids)
     return held ? [{ ...one, epic: held.epic, ...(held.part !== undefined ? { part: held.part } : {}) }] : []
   })
 }
 
+/* Every space's holdings and plans, read once per reading (`oneReading`): a listing asks for them once per epic. */
+const spaceHoldingsNow = (root: string) => readOnce(`holdings\n${root}`, () => readSpaceHoldings(root))
+const spacePlansNow = (root: string) => readOnce(`plans\n${root}`, () => readSpacePlans(root))
+
 /** What every module holds per epic and part, both layouts joined. */
 export function allHoldings(root: string): ProjectHoldings {
   const out = readHoldings(root)
   if (!treeSwitched(root)) return out
-  for (const one of heldSpaces(root, readSpaceHoldings(root))) {
+  for (const one of heldSpaces(root, spaceHoldingsNow(root))) {
     /* Holdings were per part: a space holding an epic itself has no part slot here. Read by space once the readers
        are recursive (the subtree core); until then an epic's own space's file is read only by its module. */
     if (one.part === undefined) continue
@@ -49,7 +54,7 @@ export function allHoldings(root: string): ProjectHoldings {
 export function allHoldingsSpoken(root: string, epic: string): Record<HoldingKind, boolean> {
   const flat = holdingsSpoken(root, epic)
   if (!treeSwitched(root)) return flat
-  const spoke = heldSpaces(root, readSpaceHoldings(root)).some((one) => one.epic === epic)
+  const spoke = heldSpaces(root, spaceHoldingsNow(root)).some((one) => one.epic === epic)
   return { documents: flat.documents || spoke, refs: flat.refs || spoke }
 }
 
@@ -57,7 +62,7 @@ export function allHoldingsSpoken(root: string, epic: string): Record<HoldingKin
 export function allPlans(root: string): PublishedPlans[] {
   const out = readPlans(root)
   if (!treeSwitched(root)) return out
-  for (const one of heldSpaces(root, readSpacePlans(root))) {
+  for (const one of heldSpaces(root, spacePlansNow(root))) {
     if (one.part !== undefined) continue
     const listed = out.find((plans) => plans.folder === one.folder)
     if (listed) listed.epics[one.epic] = one.plan

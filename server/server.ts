@@ -254,7 +254,7 @@ import { embeddedPage, servePage } from './page/page.ts'
 import { storageDesk } from './projects/storage.ts'
 import { moduleSettingsDesk, Passes, type SettingsModule } from './modules/moduleSettings.ts'
 import { ensureKehikkoSettings, readKehikkoSettings, takesNewsAt } from './projects/kehikkoSettings.ts'
-import { choiceDue, shownPrimary } from '../src/shared/kehikkoSettings.ts'
+import { agentOnWire, choiceDue, shownPrimary } from '../src/shared/kehikkoSettings.ts'
 import { ensureOnboarding } from './settings/onboarding.ts'
 import { moduleIntros } from './modules/moduleIntros.ts'
 import { ensurePinnedPlaces } from './projects/pinnedPlaces.ts'
@@ -270,6 +270,7 @@ import { cpuBooks, cpuSaid } from './base/cpuAccounting.ts'
 import { askGit } from './base/projectIdentity.ts'
 import { askOriginDefaults } from './git/baseBranch.ts'
 import { LoopStalls, doingSaid } from './base/loopStalls.ts'
+import { takeSlowDisk } from './base/slowDisk.ts'
 
 /* When each step of this start happened, from the process's own start: `startupTimeline.ts`. */
 const startup = new StartupTimeline()
@@ -1887,14 +1888,18 @@ function agentModulesOn(project: number, key: string): string[] {
 function kehikkoSettingsAnswer(canvas: Canvas, project: number) {
   const agents = agentModulesOfCanvas(canvas)
   const settings = readKehikkoSettings(db, project, canvas.key)
+  const choices = agents.map((id) => {
+    const presence = lastPresences.get(id)
+    return { id, name: presence?.module?.name ?? presence?.name ?? knownName(id) ?? nameFromId(id), icon: presence?.icon ?? null }
+  })
+  const primary = shownPrimary(agents, settings)
   return {
     settings,
-    agents: agents.map((id) => {
-      const presence = lastPresences.get(id)
-      return { id, name: presence?.module?.name ?? presence?.name ?? knownName(id) ?? nameFromId(id), icon: presence?.icon ?? null }
-    }),
-    primary: shownPrimary(agents, settings),
+    agents: choices,
+    primary,
     due: choiceDue(agents, settings),
+    /* What the modules on this kehikko are told of its agent (`context.agent`): read off the primary's manifest. */
+    agent: agentOnWire(primary, choices, (id) => lastPresences.get(id)?.module ?? null),
   }
 }
 /* Where a module's introduction is read from when the page asks (`moduleIntros.ts`). The
@@ -4127,7 +4132,7 @@ startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
    was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline.
    It listens only while work runs: each piece of work given a reason wakes it, and it sleeps when none has for a while. */
-const stalls = new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3)) }).start()
+const stalls = new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3), takeSlowDisk()) }).start()
 whenWorkStarts(() => stalls.wake())
 /* Which reasons use the CPU, in memory; a line every 10 min when over a fifth of a core (`cpuAccounting.ts`). */
 cpuBooks.start()
