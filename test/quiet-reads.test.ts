@@ -5,7 +5,9 @@ import { CONTENT_SPACES, CONTENT_STEP_STATUS } from 'kehikot-module-protocol'
 
 import { NEWS_EVERY_MS, StepNews } from '../server/agents/stepStatus.ts'
 import { REPEAT_WINDOW_MS, REPEATS_MOST, RepeatWatch, answerOf, heardRead, questionOf, repeatLine } from '../server/base/repeats.ts'
-import { ASKED_FOR_MS, AskedReads } from '../server/base/settled.ts'
+import { ASKED_FOR_MS, AskedReads, Told } from '../server/base/settled.ts'
+import { adoptRoutes } from '../server/agents/adoptRoutes.ts'
+import type { Adoption } from '../server/agents/adoption.ts'
 
 /*
  * #548 (and #384 before it): reads asked hundreds of times a minute, answered the same each time. Two
@@ -124,6 +126,29 @@ describe('news of "may have moved" is told only when what the readers read chang
   })
 })
 
+describe('the page’s reads alongside the Inbox follow what they answer', () => {
+  test('a print is news once, until it changes', () => {
+    const told = new Told()
+    expect(told.changed('1', 'a')).toBe(true)
+    expect(told.changed('1', 'a')).toBe(false)
+    expect(told.changed('2', 'a')).toBe(true)
+    expect(told.changed('1', 'b')).toBe(true)
+  })
+  test('the line after an adopt is remembered by project, so the host prints it again', async () => {
+    let said = 'Added to Auth'
+    const asked = new AskedReads()
+    const adoption = { afters: () => [{ module: 'm', id: 'i', said, undo: true }] } as unknown as Adoption
+    const route = adoptRoutes({ adoption, untracked: () => [], hasProject: () => true, asked })
+    const url = new URL('http://127.0.0.1/host/inbox/afters?project=7')
+    expect(((await (await route(new Request(url), url))!.json()) as { afters: { said: string }[] }).afters[0]!.said).toBe('Added to Auth')
+    const before = await asked.print('7')
+    expect(before).not.toBe('')
+    expect(await asked.print('7')).toBe(before)
+    said = 'Not tracked any more'
+    expect(await asked.print('7')).not.toBe(before)
+  })
+})
+
 describe('how it is wired', () => {
   const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
   test('the steps’ turns and the spaces’ map are told through what their readers asked', () => {
@@ -132,6 +157,10 @@ describe('how it is wired', () => {
     /* Both answer tables (a page's `/host/call`, a module server's `/host/server-ask`) read through it. */
     expect(source.match(/steps: stepsAsked,/g)?.length).toBe(2)
     expect(source).not.toContain('steps: stepStatus,')
+  })
+  test('the page’s reads alongside the Inbox are told by what they answer, on news of the Inbox', () => {
+    expect(source).toContain('if (pageReadsTold.changed(String(project), print)) wakes.readsChanged(project, print)')
+    expect(source.match(/asked: pageReads/g)?.length).toBe(2)
   })
   test('every answer of a read is seen by the watch, which says it in the log', () => {
     expect(source).toContain('const question = questionOf(request)')

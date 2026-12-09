@@ -57,3 +57,17 @@ export class AskedReads {
     return parts.length ? printOf(parts.join('\n\n')) : ''
   }
 }
+
+/**
+ * The print last told, per key (a project): `changed` says whether a print is news, and remembers it when it is.
+ * What `StepNews` (with `settle`) and the page's own reads (`reads` on `/host/watch`) both tell by (#548).
+ */
+export class Told {
+  readonly #last = new Map<string, string>()
+
+  changed(key: string, print: string): boolean {
+    if (this.#last.get(key) === print) return false
+    this.#last.set(key, print)
+    return true
+  }
+}

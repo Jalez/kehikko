@@ -7,6 +7,7 @@ import { AGENT_TASKS, PREPARE_SAYS, SERVER_ASK_PATH, SERVICE_CALL_SAYS, type Act
 import { mintServerPass, serverPassReply, spendServerPass } from 'kehikot-module-protocol/serve'
 import { fakeServiceProvider, type FakeServiceProvider } from 'kehikot-module-protocol/testing'
 
+import { AskedReads } from '../server/base/settled.ts'
 import { STARTING_MOST_MS } from '../server/agents/agentSession.ts'
 import { AgentStarts } from '../server/agents/agentStarts.ts'
 import { atWork, type AtWork } from '../server/agents/atWork.ts'
@@ -915,7 +916,7 @@ describe('with the protocol’s own stand-in provider, which asks the host wheth
 })
 
 describe('the routes', () => {
-  const desk = () => serviceCallDesk({ calls, hasProject: (id) => id === project.id })
+  const desk = () => serviceCallDesk({ calls, hasProject: (id) => id === project.id, asked: new AskedReads() })
   const post = async (path: string, body: unknown) => {
     const url = new URL(`http://127.0.0.1:4180${path}`)
     const response = (await desk().route(new Request(url, { method: 'POST', body: JSON.stringify(body) }), url))!
@@ -1410,7 +1411,7 @@ describe('preparing: a start that only reads, for a module’s draft', () => {
   test('the drafts route answers a project it holds', async () => {
     agents = [{ ...ONE, tasks: READER }]
     await press(DRAFTING)
-    const desk = serviceCallDesk({ calls, hasProject: (id) => id === project.id })
+    const desk = serviceCallDesk({ calls, hasProject: (id) => id === project.id, asked: new AskedReads() })
     const url = new URL(`http://127.0.0.1:4171${SERVICE_CALL_ROUTES.drafts.path}?project=${project.id}`)
     const said = (await (await desk.route(new Request(url), url))!.json()) as { drafts: unknown[] }
     expect(said.drafts).toHaveLength(1)

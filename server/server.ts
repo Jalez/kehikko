@@ -222,7 +222,7 @@ import { githubGateway } from './git/github.ts'
 import { anonymousBudget, budgetRows, githubAccount, pressed, pressedRequest } from './git/githubAccount.ts'
 import { PageLog } from './base/pageLog.ts'
 import { logsDir } from './base/machineDirs.ts'
-import { AskedReads } from './base/settled.ts'
+import { AskedReads, Told } from './base/settled.ts'
 import { answerOf, heardRead, questionOf, RepeatWatch, repeatLine } from './base/repeats.ts'
 import { because, fromThePage, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, trafficDoor, TrafficRecord, type ReceivedFrom } from './base/traffic.ts'
 import { readLogs } from './base/readLogs.ts'
@@ -2813,10 +2813,25 @@ const taskAgentDeps: TaskAgentDeps = {
   },
   resting: restingAgents,
 }
+/*
+ * What the page reads alongside a project's inbox: each item's line after an adopt (`/host/inbox/afters`) and the
+ * conversations preparing a draft (`/host/service-calls/drafts`). Read again by the host on news of the inbox, and
+ * told to the pages (`reads`) only when what they answer changed (#548, `server/base/settled.ts`). By project id.
+ */
+const pageReads = new AskedReads()
+const pageReadsTold = new Told()
+wakes.listen((news) => {
+  const project = (news as { inbox?: unknown }).inbox
+  if (typeof project !== 'number') return
+  void pageReads.print(String(project)).then((print) => {
+    if (pageReadsTold.changed(String(project), print)) wakes.readsChanged(project, print)
+  })
+})
 const adoptDesk = adoptRoutes({
   adoption,
   untracked: (project) => trackerNotices.untracked(project),
   hasProject: (project) => projectById(db, project) !== null,
+  asked: pageReads,
 })
 
 /*
@@ -2895,7 +2910,7 @@ let watching: ReturnType<typeof orchestratorWatching> | null = null
 function drainSoon(project: number): void {
   watching?.watcher.soon(project, 'a start moved')
 }
-const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
+const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null, asked: pageReads })
 
 /* Uninstall, for any module, on a person's press (`/host/uninstall`): everything Kehikot put on this
    computer for it, its own clean-up run, and a summary in words. See `uninstall.ts`. */

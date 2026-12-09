@@ -13,6 +13,7 @@ import {
 } from 'kehikot-module-protocol'
 
 import { PLACE_PARAM, RECORDED_PLACE_PATH } from '../messages/doorPlaces.ts'
+import { Told } from '../base/settled.ts'
 
 /**
  * Whose turn each step of an epic is (`steps.status`, protocol 2.119.0), worked out on EVERY ask and kept
@@ -299,7 +300,7 @@ export class StepNews {
   readonly #last = new Map<string, number>()
   readonly #waiting = new Map<string, { epic: string | null; timer: ReturnType<typeof setTimeout> }>()
   /** The print last told, per project (`settle`). */
-  readonly #told = new Map<string, string>()
+  readonly #told = new Told()
 
   constructor(
     private readonly announce: (root: string, source: string, epic: string | null) => void,
@@ -330,9 +331,7 @@ export class StepNews {
     if (!this.settle) return this.announce(root, this.source, epic)
     void this.settle(root, epic).then(
       (print) => {
-        if (this.#told.get(root) === print) return
-        this.#told.set(root, print)
-        this.announce(root, this.source, epic)
+        if (this.#told.changed(root, print)) this.announce(root, this.source, epic)
       },
       () => this.announce(root, this.source, epic),
     )

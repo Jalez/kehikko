@@ -1,6 +1,8 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
+import { announceReadsChanged } from '../src/host/readsNews.ts'
+
 /*
  * The Inbox as the page wires it (`useInboxWiring`, `app/useInboxWiring.ts`),
  * run with the page's own state around it:
@@ -343,7 +345,7 @@ describe.if(inChild)('useInboxWiring', () => {
     await unmount()
   })
 
-  test('the line after an adopt in another project is read for that project, and again when its record changes', async () => {
+  test('the line after an adopt in another project is read for that project, and again when the host says it moved', async () => {
     const asked: string[] = []
     const before = globalThis.fetch
     let said = 'Added to Auth'
@@ -365,6 +367,10 @@ describe.if(inChild)('useInboxWiring', () => {
     said = 'Not tracked any more'
     page.told.length = 0
     await change({ others: [elsewhere(2, 2, [notice])] })
+    /* A new revision of the record alone is not read again: only news that what is read alongside it moved (#548). */
+    expect(asked.filter((url) => url.endsWith('project=2'))).toHaveLength(1)
+    await act(async () => announceReadsChanged(2, 'the line moved'))
+    expect(asked.filter((url) => url.endsWith('project=2'))).toHaveLength(2)
     expect((await lines())[1]).toEqual({ said: 'Not tracked any more', undo: true })
     /* Told once for the record and once for the line. */
     expect(changedOf(page)).toBe(2)

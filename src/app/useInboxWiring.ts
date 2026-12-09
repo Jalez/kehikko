@@ -40,6 +40,7 @@ import { STARTS_MODULE, startOfItem } from '@/shared/serviceCalls.ts'
 import { fetchStart } from '@/host/serviceCallsClient.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { MENTIONS_MODULE, parseMentionId } from '@/shared/whatsNewMentions.ts'
+import { useReadsPrints } from '@/app/useReadsPrints.ts'
 
 /*
  * The Inbox, as the page wires it, in two hooks called where their parts stood
@@ -420,10 +421,11 @@ const sameLines = (a: Lines, b: Lines): boolean => a.size === b.size && [...a].e
 
 /**
  * Each tracker item's line after its last adopt or untrack (protocol 2.88.0), or while an agent has it,
- * read again with the Inbox. They are read after the record they belong to was told, so the Inbox
- * modules are told again (`tell`) when a line differs; a page showed the one before otherwise.
+ * read again when the host says what is read alongside the Inbox moved (`news`, the print `useReadsPrints`
+ * holds, #548), never on every revision. They are read after the record they belong to was told, so the
+ * Inbox modules are told again (`tell`) when a line differs; a page showed the one before otherwise.
  */
-function useAfters(projectId: number | null, rev: number, tell: () => void): Lines {
+function useAfters(projectId: number | null, news: string, tell: () => void): Lines {
   const [afters, setAfters] = useState<Lines>(NO_LINES)
   const tellRef = useRef(tell)
   tellRef.current = tell
@@ -434,7 +436,7 @@ function useAfters(projectId: number | null, rev: number, tell: () => void): Lin
     return () => {
       live = false
     }
-  }, [projectId, rev])
+  }, [projectId, news])
   useEffect(() => tellRef.current(), [afters])
   return afters
 }
@@ -504,20 +506,23 @@ export function useInboxWiring({
   }, [inboxOpen, listed.length, inboxModule])
   /* The Inbox modules on the open kehikko: who is told the record changed (`kehikot.inbox`). */
   const inboxModulesRef = useRef<readonly string[]>([])
-  /* The other projects' lines after an adopt or untrack (protocol 2.88.0): read for each revision of a
-     record that holds a tracker item, as the open project's are below. */
+  /* What is read alongside each project's Inbox, by the print the host tells when it moved (#548). */
+  const readsPrints = useReadsPrints()
+  /* The other projects' lines after an adopt or untrack (protocol 2.88.0): read for a record that holds
+     a tracker item when what is read alongside it moved, as the open project's are below. */
   const [aftersElsewhere, setAftersElsewhere] = useState<Readonly<Record<number, ReadonlyMap<string, { said: string; undo: boolean }>>>>({})
-  const aftersFor = useRef(new Map<number, number>())
+  const aftersFor = useRef(new Map<number, string>())
   useEffect(() => {
-    for (const { project: { id }, rev, entries } of inbox.others) {
-      if (aftersFor.current.get(id) === rev || !entries.some((one) => one.module === TRACKER_NOTICES_MODULE)) continue
-      aftersFor.current.set(id, rev)
+    for (const { project: { id }, entries } of inbox.others) {
+      const print = readsPrints.get(id) ?? ''
+      if (aftersFor.current.get(id) === print || !entries.some((one) => one.module === TRACKER_NOTICES_MODULE)) continue
+      aftersFor.current.set(id, print)
       void fetchAfters(id).then((got) => {
-        if (aftersFor.current.get(id) !== rev) return
+        if (aftersFor.current.get(id) !== print) return
         setAftersElsewhere((was) => (JSON.stringify([...(was[id] ?? [])]) === JSON.stringify([...got]) ? was : { ...was, [id]: got }))
       })
     }
-  }, [inbox.others])
+  }, [inbox.others, readsPrints])
   inboxModulesRef.current = (registry?.presences ?? [])
     .filter((one) => one.module?.declares?.uses?.includes(INBOX_CAPABILITY))
     .map((one) => one.id)
@@ -696,7 +701,7 @@ export function useInboxWiring({
   const hereKehikko = open?.key ?? null
   const hereAt = useMemo<HereAt>(() => ({ space: hereSpace ? hereSpace.split('/') : [], kehikko: hereKehikko }), [hereSpace, hereKehikko])
   const inboxDoorRef = useRef<InboxDoor | null>(null)
-  const afters = useAfters(projectId, inbox.rev, () => {
+  const afters = useAfters(projectId, projectId === null ? '' : (readsPrints.get(projectId) ?? ''), () => {
     for (const id of inboxModulesRef.current) presses.inbox(id, { kind: 'changed', rev: inboxRevRef.current })
   })
   /** Moves when any project's record does: what a start's dialog reads again on. */

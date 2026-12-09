@@ -10,6 +10,7 @@ import { announceRestartChanged } from './restartQueue.ts'
 import { announceStepsChanged } from './jobSteps.ts'
 import { announceMessagesChanged } from './messagesClient.ts'
 import { announceSpacesChanged } from './spacesNews.ts'
+import { announceReadsChanged } from './readsNews.ts'
 import { loadSpaceKehikot } from './spaceKehikotStore.ts'
 import { announceAgentRestartsChanged } from './agentReloads.ts'
 import { registryIn, type RegistryView } from './registry.ts'
@@ -469,7 +470,7 @@ function heardSignals(wake: Wake, { looked, relisted }: CanvasWatchers): void {
   if ((wake as { agentRestarts?: unknown } | null | undefined)?.agentRestarts === true) announceAgentRestartsChanged()
 }
 
-/** The news that names a project: its epics, its inbox (with its revision), its messages, its dispositions. */
+/** The news that names a project: its epics, its inbox (with its revision) and what is read alongside it, its messages, its dispositions. */
 function heardCounts(wake: Wake, { wrote, inboxed, marked }: CanvasWatchers): void {
   const project = wake?.epics
   if (whole(project)) wrote?.(project)
@@ -478,6 +479,9 @@ function heardCounts(wake: Wake, { wrote, inboxed, marked }: CanvasWatchers): vo
     const rev = wake!.rev
     inboxed?.(inbox, whole(rev) ? rev : null)
   }
+  /* What the page reads alongside an inbox answers differently (#548): those reads are read again (`readsNews.ts`). */
+  const reads = wake as { reads?: unknown; print?: unknown } | null | undefined
+  if (whole(reads?.reads) && typeof reads.print === 'string') announceReadsChanged(reads.reads, reads.print)
   /* Messages between agent sessions changed (protocol 2.41.0): the view reads again. */
   const messaged = wake?.messages
   if (whole(messaged)) announceMessagesChanged(messaged)
