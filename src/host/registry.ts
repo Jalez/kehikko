@@ -30,6 +30,12 @@ export interface FramedModule {
   entry: string
   /** Its stable frame address on the host, when it has one (`src/shared/moduleAddress.ts`). `addressCheck.ts` moves `entry` onto it once the page reached the host there. */
   address?: string
+  /**
+   * A frame code for this module (protocol 2.151.0, `frameCode`): good once, for at most a minute, made
+   * fresh on every reading. A frame is opened with it (`codedFrame`) so the module prints its ticket and
+   * sets its own session cookie; never logged, never kept. Absent without a launch secret or from an older host.
+   */
+  frameCode?: string
   icon: string | null
   health: string | null
   mcp: { url: string; transport: string; about: string; as?: string } | null

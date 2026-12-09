@@ -98,7 +98,7 @@ import { keyOf } from '../src/shared/spaces.ts'
 import { ManifestCache } from './modules/manifests.ts'
 import { answered, gone, hostEnv, Nursery, originEnv, setHostOrigin, setLaunchSecret, setPageOrigins, setRestartEnv, start, startable as startableAsIs, type Startable } from './modules/launch.ts'
 import { own as ownAddress, refusal, type Launch } from './guard.ts'
-import { LAUNCH_SECRET_ENV, launchHeaders, mintLaunchSecret } from 'kehikot-module-protocol/serve'
+import { LAUNCH_SECRET_ENV, frameCode, launchHeaders, mintLaunchSecret } from 'kehikot-module-protocol/serve'
 import { launchSecretFor, launchAddress, launchingFetch, launchLanding, loopbackOrigin, PageNonces, SESSION_PATH } from './base/launchSecret.ts'
 import { launchSecretFile } from './base/machineDirs.ts'
 import { takesAnyPort } from './base/anyPort.ts'
@@ -3639,11 +3639,16 @@ function agentDoorUrl(id: string, url: string): string {
   return ADDRESSES ? (stableDoorUrl(id, url, PORT) ?? url) : url
 }
 
-/** A framed module with its frame address, when it has one and the addresses are on (the page decides whether to use it). */
+/**
+ * A framed module as the page is handed it: with its frame address, when it has one and the addresses
+ * are on (the page decides whether to use it), and with a fresh frame code (protocol 2.151.0) for
+ * whichever address the page frames it on. One rule for every framed module, on its port or its
+ * address: the code is what lets the module print its ticket into the frame's page.
+ */
 function addressed<T extends { id: string; module?: FramedModule }>(presence: T, tag?: string): T {
-  if (!ADDRESSES || !presence.module) return presence
-  const address = frameOriginFor(presence.id, PORT, tag)
-  return address ? { ...presence, module: { ...presence.module, address } } : presence
+  if (!presence.module) return presence
+  const address = ADDRESSES ? frameOriginFor(presence.id, PORT, tag) : null
+  return { ...presence, module: { ...presence.module, ...(address ? { address } : {}), frameCode: frameCode(LAUNCH_SECRET, presence.id) } }
 }
 
 /** A request for a module at one of its stable addresses (`ModuleProxy.handle`), or null: not one, or the addresses are off. */

@@ -215,6 +215,12 @@ export interface FramedModule {
    * module there, on `entry`'s path, once its self-check reached the host at such an address.
    */
   address?: string
+  /**
+   * A fresh frame code for this module (protocol 2.151.0, `frameCode`): the page opens a frame with it, so
+   * the module prints its ticket and sets its own session cookie. Single-use, at most a minute, made per
+   * answer and never kept or logged. Absent without a launch secret.
+   */
+  frameCode?: string
   /** The manifest's icon when it is a key of `MODULE_ICONS` (protocol 2.14.0); null otherwise. Never a URL. */
   icon: string | null
   health: string | null
