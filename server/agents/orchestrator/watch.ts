@@ -267,8 +267,6 @@ export class OrchestratorWatcher {
   readonly #timers = new Map<string, unknown>()
   readonly #looking = new Map<number, Promise<Looked[]>>()
   readonly #again = new Set<number>()
-  /** When each project's last look ended: a poke within `SOON_MS` of it waits for `soon`. */
-  readonly #lookedAt = new Map<number, number>()
   /** Since when a run's state has been unknown: stalled after `STALLED_MS`. In memory; a restart counts afresh. */
   readonly #unknownSince = new Map<number, number>()
   /** Wakes in a row with no act after them, and when it last acted, by parent. */
@@ -344,13 +342,6 @@ export class OrchestratorWatcher {
       this.#again.add(project)
       return
     }
-    /* At most one look a second per project, the last poke of a burst looked at after it (#625): every keystroke of a
-       conversation moved its Inbox entry, and each poke was a whole look. */
-    const ended = this.#lookedAt.get(project)
-    if (ended !== undefined && this.#now() - ended < SOON_MS) {
-      this.soon(project, why)
-      return
-    }
     void this.look(project).catch((error: unknown) => this.deps.log?.(`kehikko: the sub-spaces watch of project ${project} failed: ${error instanceof Error ? error.message : String(error)}`))
   }
 
@@ -360,7 +351,6 @@ export class OrchestratorWatcher {
     if (running) return running
     const mine = this.#lookNow(project).finally(() => {
       this.#looking.delete(project)
-      this.#lookedAt.set(project, this.#now())
       if (this.#again.delete(project)) this.poke(project, 'again')
     })
     this.#looking.set(project, mine)
