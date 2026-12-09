@@ -158,9 +158,11 @@ describe('how it is wired', () => {
     expect(source.match(/steps: stepsAsked,/g)?.length).toBe(2)
     expect(source).not.toContain('steps: stepStatus,')
   })
-  test('the page’s reads alongside the Inbox are told by what they answer, on news of the Inbox', () => {
+  test('the page’s reads alongside the Inbox are told by what they answer, on news of the Inbox and of the tree', () => {
     expect(source).toContain('if (pageReadsTold.changed(String(project), print)) wakes.readsChanged(project, print)')
-    expect(source.match(/asked: pageReads/g)?.length).toBe(2)
+    expect(source).toContain("const project = typeof said.inbox === 'number' ? said.inbox : said.epics")
+    /* The adopt desk, the service calls' drafts and the parents' view (a space's sub-spaces control). */
+    expect(source.match(/asked: pageReads/g)?.length).toBe(3)
   })
   test('every answer of a read is seen by the watch, which says it in the log', () => {
     expect(source).toContain('const question = questionOf(request)')

@@ -19,6 +19,8 @@ import {
   watchUntil,
   type OrchestratorWatch,
   type ActivityItem,
+  type PlanSpaceEdge,
+  type SkillPrefix,
   type SpaceNode,
   type SpaceStep,
   type ParentMark,
@@ -30,6 +32,8 @@ import {
   PARENT_INBOX_MODULE,
   SUB_SPACES_WORDS,
   parentActItem,
+  subSpacesShapeOf,
+  type SubSpacesAsk,
   type LiveConversation,
   type ParentCaller,
   type ParentChange,
@@ -40,6 +44,7 @@ import {
 import { keyOf as nodeKey, ROOT_SPACE_NAME, spacesOfPlace } from '../../../src/shared/spaces.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
+import { spaceStore } from '../../base/spaceStore.ts'
 import { spaceOfRecord, type Here } from '../../messages/doorPlaces.ts'
 import { LinkMarks } from '../../projects/linkMarks.ts'
 import type { Project } from '../../projects/projects.ts'
@@ -116,6 +121,12 @@ export interface OrchestrationDeps {
   inbox?(project: number, items: ActivityItem[]): void
   /** `hostSay`: the host's word to one session (Start sub-spaces tells the space's conversation). */
   say?(project: number, to: { module: string; session: string }, body: string): { ok: true; id: number } | { ok: false; why: string }
+  /** A project's "after" edges between spaces (blocks links and plans' order, `spaces.links`): how a space's sub-spaces are chained. None when absent. */
+  edges?(project: Project): readonly PlanSpaceEdge[]
+  /** How an agent module's program spells a skill (`skillPrefixOf` of its manifest), or null when it does not say. */
+  skillPrefixOf?(module: string): SkillPrefix | null
+  /** A start the person pressed on the host's page (`ServiceCalls.byHost`): a conversation with the kehikko's agent in a space. */
+  startIn?(ask: { project: number; kehikko: string | null; space: readonly string[]; title: string; brief: (agent: { module: string; name: string }) => string }): Promise<{ ok: true; agent: { module: string; name: string } } | { ok: false; why: string }>
 }
 
 /** Where a door call stands with parent spaces (`ParentCaller`). */
@@ -301,25 +312,51 @@ export class Orchestration {
 
   /** The live conversations placed in a space (`[]`: at the project with no space), newest first, by the Inbox's open entries of their own. */
   liveIn(project: number, space: readonly string[]): { module: string; session: string }[] {
-    const key = nodeKey([...space])
-    const seen = new Set<string>()
+    const index = this.#batched?.project === project ? this.#batched.index : this.#liveIndex(project)
+    return (index.get(nodeKey([...space])) ?? []).map((one) => ({ ...one }))
+  }
+
+  /*
+   * A view asks `liveIn` once or twice per parent line, and each ask placed every live entry in the tree again
+   * (`relocate`): lines × entries walks of a tree of hundreds of spaces, 7–20 % of a core on a 400-space project (#611).
+   * Inside `batch` the entries are placed once, into an index by space, and every line reads it.
+   */
+  #batched: { project: number; index: Map<string, { module: string; session: string }[]> } | null = null
+
+  /** `work` with the project's live conversations placed once for every `liveIn` it makes (a view, a look). Nests. */
+  batch<T>(project: number, work: () => T): T {
+    if (this.#batched?.project === project) return work()
+    const was = this.#batched
+    this.#batched = { project, index: this.#liveIndex(project) }
+    try {
+      return work()
+    } finally {
+      this.#batched = was
+    }
+  }
+
+  /** Every live conversation by the key of each space it is placed in (Root's key: placed in no space), newest first, once each. */
+  #liveIndex(project: number): Map<string, { module: string; session: string }[]> {
     /* Each place read where its space is now, after any move (`relocate`). */
     const root = this.deps.projectById(project)?.path
     const tree = root ? this.deps.tree(root) : undefined
-    return [...this.deps.entries(project)]
-      .filter((entry) => {
-        if (!isLive(entry) || !entry.session) return false
-        const spaces = spacesOfPlace(entry.place, tree)
-        return space.length === 0 ? spaces.length === 0 : spaces.some((ids) => nodeKey(ids) === key)
-      })
-      .sort((a, b) => b.opened - a.opened)
-      .flatMap((entry) => {
-        const one = { module: entry.module, session: entry.session!.slice(0, LIMITS.SHOW_ID) }
-        const at = `${one.module}\n${one.session}`
-        if (seen.has(at)) return []
+    const out = new Map<string, { module: string; session: string }[]>()
+    const seen = new Set<string>()
+    const live = [...this.deps.entries(project)].filter((entry) => isLive(entry) && entry.session).sort((a, b) => b.opened - a.opened)
+    for (const entry of live) {
+      const spaces = spacesOfPlace(entry.place, tree)
+      const keys = new Set(spaces.length ? spaces.map((ids) => nodeKey(ids)) : [nodeKey([])])
+      const one = { module: entry.module, session: entry.session!.slice(0, LIMITS.SHOW_ID) }
+      for (const key of keys) {
+        const at = `${key}\n${one.module}\n${one.session}`
+        if (seen.has(at)) continue
         seen.add(at)
-        return [one]
-      })
+        const list = out.get(key)
+        if (list) list.push(one)
+        else out.set(key, [one])
+      }
+    }
+    return out
   }
 
   /** The conversation a parent's news goes to, by THE rule (`parentConversationOf`); null for none. */
@@ -437,12 +474,13 @@ export class Orchestration {
     return this.deps.starts.maybeAtWork(project, parent).filter((row) => row.outcome !== 'failed').length
   }
 
-  #line(project: Project, ids: string[], names: string[]): ParentLine {
+  #line(project: Project, ids: string[], names: string[], shape: ParentLine['shape']): ParentLine {
     const row = this.deps.store.find(project.id, ids)
     return {
       id: row?.id ?? null,
       ids,
       names,
+      shape,
       off: row?.off ?? false,
       stoppedAt: row?.stoppedAt ?? null,
       live: this.#live(project.id, ids),
@@ -459,12 +497,23 @@ export class Orchestration {
     return one ? { ...one, name: this.deps.nameOf(one.module) } : null
   }
 
-  /** What Settings › Project, a space's header and the space picker show: the root, then every space with sub-spaces. */
+  /**
+   * What Settings › Project, a space's header and the space picker show: the root, then every space with sub-spaces,
+   * each with how its sub-spaces stand (`subSpacesShapeOf`). A space it does not list has none: its header plans them.
+   */
   view(project: Project): ParentsView {
+    /* One snapshot of the project's tree (`spaceStore.reading`) and one placing of its live conversations (`batch`) for
+       every line: each line asks for both again (`liveIn`). */
+    return spaceStore.reading(project.path, () => this.batch(project.id, () => this.#view(project)))
+  }
+
+  #view(project: Project): ParentsView {
     const tree = this.deps.tree(project.path)
+    const edges = this.deps.edges?.(project) ?? []
     const parents: ParentLine[] = []
-    if (tree.length) parents.push(this.#line(project, [], [ROOT_SPACE_NAME]))
-    for (const one of this.#flat(tree)) if (one.children > 0) parents.push(this.#line(project, one.ids, one.names))
+    const lineAt = (ids: string[], names: string[]) => this.#line(project, ids, names, subSpacesShapeOf(tree, edges, ids))
+    if (tree.length) parents.push(lineAt([], [ROOT_SPACE_NAME]))
+    for (const one of this.#flat(tree)) if (one.children > 0) parents.push(lineAt(one.ids, one.names))
     return { settings: this.deps.store.settings(project.id), never: this.deps.rule() === 'never', parents }
   }
 
@@ -569,6 +618,34 @@ export class Orchestration {
     if (!to) return { ok: true, said: `Switched on. ${SUB_SPACES_WORDS.noConversation(name)}` }
     const told = this.deps.say?.(project.id, to, SUB_SPACES_WORDS.told(this.#said(project, ids)))
     return { ok: true, said: told && !told.ok ? `Started. Its conversation was not told: ${told.why}` : 'Started. Its conversation was told it may start work in its sub-spaces.' }
+  }
+
+  /**
+   * The person's Plan sub-spaces or Organize (`kind`), from a space's header (`[]`: Root): ONE path at every depth, for
+   * a space with sub-spaces or none. Its conversation — the one that claimed it, else the newest live there — is told in
+   * one host line to run the spaces skill, spelled as its program spells skills, and to propose the shape and wait for
+   * the person's yes (`SUB_SPACES_WORDS.asked`). With no conversation there, one is started with the kehikko's agent
+   * (`startIn`, the person's own start), that line its brief. It changes nothing itself. What came of it, in words.
+   */
+  async ask(project: Project, raw: unknown, kind: unknown, kehikko: unknown): Promise<{ ok: true; said: string } | { ok: false; why: string }> {
+    if (kind !== 'plan' && kind !== 'organize') return { ok: false, why: 'kind is plan or organize.' }
+    let ids: string[] = []
+    if (!(Array.isArray(raw) && raw.length === 0)) {
+      const space = this.#space(project, raw)
+      if (!space.ok) return space
+      ids = space.ids
+    }
+    const name = this.#said(project, ids)
+    const line = (module: string) => SUB_SPACES_WORDS.asked(kind as SubSpacesAsk, name, this.deps.skillPrefixOf?.(module) ?? null)
+    const to = this.parentConversation(project.id, ids) ?? this.liveIn(project.id, ids)[0] ?? null
+    if (to) {
+      if (!this.deps.say) return { ok: false, why: SUB_SPACES_WORDS.noTeller }
+      const told = this.deps.say(project.id, to, line(to.module))
+      return told.ok ? { ok: true, said: SUB_SPACES_WORDS.askedSaid(this.deps.nameOf(to.module)) } : { ok: false, why: SUB_SPACES_WORDS.notTold(name, told.why) }
+    }
+    if (!this.deps.startIn) return { ok: false, why: SUB_SPACES_WORDS.noStarter }
+    const got = await this.deps.startIn({ project: project.id, kehikko: typeof kehikko === 'string' && kehikko ? kehikko : null, space: ids, title: clip(SUB_SPACES_WORDS.askTitle(kind, name), LIMITS.TITLE), brief: (agent) => line(agent.module) })
+    return got.ok ? { ok: true, said: SUB_SPACES_WORDS.startedSaid(got.agent.name) } : got
   }
 
   /** Running resumed: what its conversation was told of its chain is let go, so the watcher's next look tells its next up again (`watch.ts`). */

@@ -7,7 +7,7 @@ import { heldAt, ownsHeld, positionalHeld, stampFor, type Held, type HeldNode } 
 import { createEpic, deleteEpic, editParts, listEpics, readParts, retitleEpic, type EpicSummary } from './holdings.ts'
 import { epicsDir, hostPath } from '../base/hostData.ts'
 import { treeSwitched, treeSync, writeTree, type TreeWrite } from '../base/hostTree.ts'
-import { memoTree, treeWritten } from '../base/treeMemo.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID } from '../base/projectRoot.ts'
 import { spaceChanged, type SpaceChange } from './spaceChanges.ts'
 import { readSpaces, SPACES_FILE, unreadSaid, type SpacesFile } from './spacesFile.ts'
@@ -198,9 +198,18 @@ function ownerOf(tree: HeldNode[], key: Held): HeldNode | null {
 /** A project's tree of spaces as it stands: `[]` for no project or none. Never throws. */
 export function spaceTree(root: string | null | undefined, epics?: readonly EpicSummary[]): HeldNode[] {
   if (!root) return []
-  /* Read from disk once for every read of one moment (`treeMemo.ts`); each caller gets its own copy to change. */
-  if (!epics) return structuredClone(memoTree(root, `tree\n${root}`, () => walkTree(root)))
-  return walkTree(root, epics)
+  /* Made once per version of the project's tree, out of the store (`spaceStore.ts`); each caller gets its own copy to change. */
+  if (!epics) return structuredClone(spaceTreeView(root)) as HeldNode[]
+  return spaceStore.reading(root, () => walkTree(root, epics))
+}
+
+/**
+ * A project's tree of spaces as it stands, shared by every reader of this version of it: for a reader that only looks
+ * (the orchestrator asks once per line). Never change what this returns; `spaceTree` is the caller's own copy.
+ */
+export function spaceTreeView(root: string | null | undefined): readonly HeldNode[] {
+  if (!root) return []
+  return spaceStore.derive(root, 'tree', () => walkTree(root))
 }
 
 /** The tree read from disk. Never throws. */
@@ -221,16 +230,13 @@ function walkTree(root: string, epics?: readonly EpicSummary[]): HeldNode[] {
  * folder removed.
  */
 function writeFile(root: string, file: SpacesFile, how: TreeWrite = {}): void {
-  try {
-    if (treeSwitched(root)) {
-      writeTree(root, file.spaces, { ...how, migrated: file.migrated || undefined }, (path) => treeWrites.noted?.(root, path))
-      return
-    }
-    writeText(root, `${JSON.stringify(file, null, 2)}\n`)
-  } finally {
-    /* What a kept walk read has changed (`treeMemo.ts`), even when the write failed half way. */
-    treeWritten()
+  /* Each file and folder the write makes tells the store of the tree as it is made (`spaceStore.ts`), so a write that
+     fails half way leaves the store saying what the disk says. */
+  if (treeSwitched(root)) {
+    writeTree(root, file.spaces, { ...how, migrated: file.migrated || undefined }, (path) => treeWrites.noted?.(root, path))
+    return
   }
+  writeText(root, `${JSON.stringify(file, null, 2)}\n`)
 }
 
 /* On the tree, an epic writer's change is written into the folders at once (`syncTree`), through the one writer here. */
@@ -252,7 +258,7 @@ function writeText(root: string, text: string): void {
   try {
     writeFileSync(beside, text, 'utf8')
     renameSync(beside, path)
-    treeWritten()
+    spaceStore.wrote(path, text)
   } catch (error) {
     try {
       unlinkSync(beside)
@@ -719,12 +725,13 @@ function undoOfMove(root: string, onTree: boolean): (now: string[], was: string[
   }
   return () => {
     try {
-      if (previous === null) unlinkSync(hostPath(root, SPACES_FILE)!)
-      else writeText(root, previous)
+      if (previous === null) {
+        unlinkSync(hostPath(root, SPACES_FILE)!)
+        spaceStore.wrote(hostPath(root, SPACES_FILE)!, null)
+      } else writeText(root, previous)
     } catch {
       /* Not put back; the copy in MOVES_BACKUP has it. */
     }
-    treeWritten()
   }
 }
 

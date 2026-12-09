@@ -13,6 +13,14 @@
  * In memory: the last stalls are kept for a test or a diagnostic to read, and nothing is written
  * anywhere but the log line. Lines are rate-limited — one per `quietMs`, with the count of the
  * stalls held back since — so a host stalling every second does not fill the log with itself.
+ *
+ * Only while work runs. A loop can only be held by work, and every piece of this host's work is given
+ * a reason (`because`), which wakes this (`wake`, wired through `whenWorkStarts`). The timer runs
+ * until `armedMs` after the last work began, then stops; the next work starts it again. A timer at
+ * 50 ms that never stops is 12,000 wake-ups every 10 minutes of a host nobody is using: measured as the
+ * whole of 0.7.67's idle regression, from about 1.2 to 3 CPU s per 10 minutes on a loaded machine
+ * (Jalez/kehikko#548), and a laptop kept out of its deeper idle states. Work that was given no reason is not watched while
+ * nothing else runs; `cpuAccounting.ts` names that share as `UNNAMED`.
  */
 
 export interface Stall {
@@ -37,9 +45,13 @@ export interface StallOptions {
   now?: () => number
   /** How many stalls are kept. */
   keep?: number
+  /** How long the timer keeps running after the last work began (`wake`). */
+  armedMs?: number
 }
 
 export const STALL_OVER_MS = 100
+/** How long the timer runs on after work began: past the slowest continuation of a piece of work that matters. */
+export const STALL_ARMED_MS = 5_000
 
 export class LoopStalls {
   readonly #every: number
@@ -49,8 +61,12 @@ export class LoopStalls {
   readonly #log: (line: string) => void
   readonly #now: () => number
   readonly #keep: number
+  readonly #armed: number
   readonly #kept: Stall[] = []
   #timer: ReturnType<typeof setInterval> | null = null
+  #started = false
+  /** When the timer stops unless work wakes it again, in `now()`. */
+  #until = 0
   #last = 0
   #lineAt = -Infinity
   #held = 0
@@ -64,18 +80,38 @@ export class LoopStalls {
     this.#log = options.log ?? ((line) => console.warn(line))
     this.#now = options.now ?? (() => performance.now())
     this.#keep = options.keep ?? 50
+    this.#armed = options.armedMs ?? STALL_ARMED_MS
   }
 
-  /** Start listening. Never keeps the process alive by itself. */
+  /** Start listening, for `armedMs` and again whenever work wakes it. Never keeps the process alive by itself. */
   start(): this {
-    if (this.#timer) return this
-    this.#last = this.#now()
-    this.#timer = setInterval(() => this.tick(), this.#every)
-    this.#timer.unref?.()
+    this.#started = true
+    this.wake()
     return this
   }
 
+  /** Work began: listen until `armedMs` from now. Cheap enough to call for every piece of work. */
+  wake(): void {
+    if (!this.#started) return
+    const now = this.#now()
+    this.#until = now + this.#armed
+    if (this.#timer) return
+    this.#last = now
+    this.#timer = setInterval(() => this.tick(), this.#every)
+    this.#timer.unref?.()
+  }
+
   stop(): void {
+    this.#started = false
+    this.#sleep()
+  }
+
+  /** Whether the timer is running now. */
+  get listening(): boolean {
+    return this.#timer !== null
+  }
+
+  #sleep(): void {
     if (this.#timer) clearInterval(this.#timer)
     this.#timer = null
   }
@@ -83,6 +119,12 @@ export class LoopStalls {
   /** One firing of the timer: exported for a test to drive with its own clock. */
   tick(): void {
     const now = this.#now()
+    this.#heard(now)
+    /* No work began for `armedMs`: nothing to hold the loop, so nothing to listen for until work wakes it. */
+    if (this.#timer && now >= this.#until) this.#sleep()
+  }
+
+  #heard(now: number): void {
     const late = now - this.#last - this.#every
     this.#last = now
     if (late <= this.#over) return
@@ -116,8 +158,15 @@ export class LoopStalls {
  * flight with how long each has been (`cpuAccounting.ts`): the last reason alone named whatever ran last, often not
  * what held the loop.
  */
-export function doingSaid(reason: string | null, step: string | null, inFlight: readonly { reason: string; ms: number }[] = []): string {
+export function doingSaid(
+  reason: string | null,
+  step: string | null,
+  inFlight: readonly { reason: string; ms: number }[] = [],
+  slowDisk: readonly { what: string; path: string; ms: number }[] = [],
+): string {
   const flying = inFlight.length ? `in flight: ${inFlight.map((one) => `“${one.reason}” ${Math.round(one.ms)} ms`).join(', ')}` : null
-  const parts = [reason ? `“${reason}”` : null, step ? `after the start step “${step}”` : null, flying].filter(Boolean)
+  /* Synchronous disk work over a second (`slowDisk.ts`): what and where, which the reasons above cannot say. */
+  const disk = slowDisk.length ? `slow disk work: ${slowDisk.map((one) => `${one.what}${one.path ? ` of ${one.path}` : ''} ${one.ms} ms`).join(', ')}` : null
+  const parts = [reason ? `“${reason}”` : null, step ? `after the start step “${step}”` : null, flying, disk].filter(Boolean)
   return parts.length ? parts.join(', ') : 'nothing named'
 }

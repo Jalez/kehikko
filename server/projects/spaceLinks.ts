@@ -4,6 +4,7 @@ import { dirname } from 'node:path'
 import { emptySpaceLinks, linkKey, normalLink, spaceLinksFileSchema, type SpaceLink, type SpaceLinksFile } from 'kehikot-module-protocol'
 
 import { hostPath } from '../base/hostData.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 import { makeUnderRoot, projectWritable, refusedSaid } from '../base/projectRoot.ts'
 import type { SpaceChange } from './spaceChanges.ts'
 
@@ -35,8 +36,17 @@ export type LinksRead =
 /** The words for a file that will not read. */
 export const UNREADABLE_SAID = `.kehikot/host/${SPACE_LINKS_FILE} does not read, so the links between spaces are off and it is left as it is. Fix it or remove it.`
 
-/** The project's links as the file says them; no file is no links. Never throws. */
+/**
+ * The project's links as the file says them; no file is no links. Never throws. Read once per version of the project
+ * (`spaceStore.ts`: the writer below says what it wrote, and the watch of `.kehikot/` hears a hand edit); the caller's
+ * own copy.
+ */
 export function readSpaceLinks(root: string | null | undefined): LinksRead {
+  if (!root) return readLinksFile(root)
+  return structuredClone(spaceStore.derive(root, 'links', () => readLinksFile(root)))
+}
+
+function readLinksFile(root: string | null | undefined): LinksRead {
   const path = root ? hostPath(root, SPACE_LINKS_FILE) : null
   if (!path || !existsSync(path)) return { ok: true, file: emptySpaceLinks(), exists: false }
   let raw: unknown
@@ -56,8 +66,10 @@ function writeLinks(root: string, file: SpaceLinksFile): void {
   if (!existsSync(dirname(path)) && !makeUnderRoot(root, dirname(path))) throw new Error(refusedSaid(root))
   const beside = `${path}.tmp-${process.pid}`
   try {
-    writeFileSync(beside, `${JSON.stringify(file, null, 2)}\n`, 'utf8')
+    const text = `${JSON.stringify(file, null, 2)}\n`
+    writeFileSync(beside, text, 'utf8')
     renameSync(beside, path)
+    spaceStore.wrote(path, text)
   } catch (error) {
     try {
       unlinkSync(beside)

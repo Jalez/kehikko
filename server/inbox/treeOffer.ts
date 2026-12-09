@@ -1,6 +1,7 @@
 import type { ActivityItem } from 'kehikot-module-protocol'
 
 import type { HOST_LISTS } from '../../src/shared/hostIds.ts'
+import { treeSwitched } from '../base/hostTree.ts'
 import type { Project } from '../projects/projects.ts'
 import { migrateTree, waitsForTreeMove } from '../projects/treeMigration.ts'
 import type { Inbox } from './inbox.ts'
@@ -12,6 +13,11 @@ import type { Inbox } from './inbox.ts'
  * read flat, as before, and the host's own Inbox line offers the move. The person's press on Move it does the same
  * staged move every other project had, and leaves the result as ordinary uncommitted changes for them to commit.
  * Not now dismisses the line. No tool presses it: the Inbox's answers are the page's (`PAGE_ONLY`).
+ *
+ * An agent that meets a project still in the layout from before (a module refuses a space below an epic) asks at the
+ * door (`move_to_tree`, `ask`): a project Kehikot moves by itself is moved now, the same move as at start, and the
+ * answer says why when it was not; a `.kehikot` git tracks is never moved for the person — the line is shown to them
+ * again (back from Not now too), and the answer says it waits for their press.
  */
 
 /** The host's own Inbox list for the offer. */
@@ -27,8 +33,19 @@ export const TREE_OFFER_SAYS = {
   moved: 'Moved. The changes are in the project’s .kehikot, not committed: commit them when you are ready.',
 } as const
 
+/** What `move_to_tree` answers, by what it found. */
+export const TREE_ASK_SAYS = {
+  already: (name: string) => `${name} is on the tree of spaces already: every module reads and writes it per space. Nothing was moved.`,
+  moved: (name: string) =>
+    `Moved ${name}’s data into the tree of spaces. The old folders are kept as they were; each module moves its own data the next time it reads the project.`,
+  asked: (name: string) =>
+    `Git tracks ${name}’s .kehikot, so Kehikot does not move it without the person: its Inbox shows “${TREE_OFFER_SAYS.label}” to them now, and it moves when they press ${TREE_OFFER_SAYS.choices.move}. Nothing was moved.`,
+  notMoved: (name: string, why: string | undefined) =>
+    `${name} was not moved into the tree of spaces: ${why ?? 'its folder is missing or read-only, or it has no .kehikot yet'}. Nothing was changed.`,
+} as const
+
 export interface TreeOfferDeps {
-  inbox: Pick<Inbox, 'report' | 'dismiss'>
+  inbox: Pick<Inbox, 'report' | 'dismiss' | 'undismiss'>
   projectById(id: number): Project | null
   changed(project: number, rev: number): void
   /** Who the host speaks as in the Inbox. */
@@ -75,5 +92,25 @@ export function treeOfferDesk(deps: TreeOfferDeps) {
     return Promise.resolve(done.outcome === 'moved' ? { ok: true, said: TREE_OFFER_SAYS.moved } : { ok: false, why: `The data was not moved: ${done.why ?? 'it did not read back as it was'}. Nothing changed.` })
   }
 
-  return { say, answer }
+  /**
+   * An agent's ask at the door (`move_to_tree`): the move Kehikot makes by itself at start, made now; for a
+   * `.kehikot` git tracks, the person asked again (the line shown, back from Not now too) and nothing moved. The
+   * answer says which, and why a move did not happen.
+   */
+  function ask(project: Project): { text: string; failed: boolean } {
+    if (treeSwitched(project.path)) return { text: TREE_ASK_SAYS.already(project.name), failed: false }
+    if (waitsForTreeMove(project.path)) {
+      say(project)
+      const out = deps.inbox.undismiss(project.id, [{ module: TREE_INBOX_MODULE, id: TREE_OFFER_ID }])
+      if (out.changed) deps.changed(project.id, out.rev)
+      return { text: TREE_ASK_SAYS.asked(project.name), failed: false }
+    }
+    const done = migrateTree(project.path, deps.log)
+    say(project)
+    return done.outcome === 'moved' || done.outcome === 'already'
+      ? { text: TREE_ASK_SAYS.moved(project.name), failed: false }
+      : { text: TREE_ASK_SAYS.notMoved(project.name, done.why), failed: true }
+  }
+
+  return { say, answer, ask }
 }

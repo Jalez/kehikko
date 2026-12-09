@@ -480,6 +480,42 @@ export class ServiceCalls {
     return this.#state(this.deps.starts.get(row.id) ?? row)
   }
 
+  /**
+   * A start the person pressed on the host's own page, not through a module (Plan sub-spaces and Organize in a space's
+   * header, `Orchestration.ask`): the same path as a page's Start — the kehikko's agent (`taskAgent`: its primary, or
+   * its only one), a row made by the person (`byPerson`, so the same press twice within ten minutes is made once), the
+   * space's own worktree (`#go`) — asked as this host (`HOST_CALLER`). `brief` is written for the agent picked, which
+   * spells skills its own way. Answers within `ANSWER_WITHIN_MS` with the agent, or why nothing started, in words.
+   */
+  async byHost(ask: { project: number; kehikko: string | null; space: readonly string[]; title: string; brief: (agent: Agent) => string }): Promise<{ ok: true; agent: Agent } | { ok: false; why: string }> {
+    const root = this.deps.pathOf(ask.project)
+    if (!root) return { ok: false, why: START_SAYS.noProject }
+    const at = this.deps.kehikkoAt(ask.project, ask.kehikko, ask.space)
+    const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null)
+    const agent = picked?.agent
+    if (!agent) return { ok: false, why: picked?.choose.length ? START_SAYS.choose : START_SAYS.noAgent }
+    const space = [...ask.space]
+    const brief = ask.brief(agent)
+    const call = readServiceCall({ service: AGENT_TASKS, op: 'start', body: { title: ask.title, brief, space } }, { kind: 'page', pressed: true })
+    if (!call.ok) return { ok: false, why: call.result.why || START_SAYS.notPut }
+    const target: StartTarget = { space }
+    const place: ConversationPlace | null = at ? { epic: space[0] ?? null, parts: space.slice(1, 2), kehikko: at.key, ...(space.length ? { space } : {}) } : null
+    const { row, made } = this.deps.starts.byPerson({ project: ask.project, module: HOST_CALLER, asker: null, agent, title: ask.title, brief, place, folder: runsIn(root).folder, step: null, making: this.#makes(target), prepared: null })
+    if (!made) return { ok: true, agent: row.agent }
+    let told = false
+    const run = this.#go(row, call, { module: HOST_CALLER }, target).then(() => {
+      const now = this.deps.starts.get(row.id)
+      if (told && now?.outcome === 'failed') this.deps.failed(now, now.why)
+      this.deps.news(row.project)
+    })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([run, new Promise<void>((done) => (timer = setTimeout(done, ANSWER_WITHIN_MS)))])
+    clearTimeout(timer)
+    told = true
+    const state = this.#state(this.deps.starts.get(row.id) ?? row)
+    return state.phase === 'failed' ? { ok: false, why: state.why || START_SAYS.notPut } : { ok: true, agent }
+  }
+
   /** One start as it stands. */
   state(project: number, id: number): StartState | null {
     const row = this.deps.starts.get(id)

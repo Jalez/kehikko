@@ -299,6 +299,11 @@ export interface Door {
    */
   storage?(fresh: boolean): Promise<StorageReport>
   /**
+   * A project moved into the tree of spaces now, or — when git tracks its `.kehikot` — the person asked again in
+   * its Inbox, for `move_to_tree`. See `ask` in `server/inbox/treeOffer.ts`.
+   */
+  moveToTree?(project: Project): Answer
+  /**
    * Modules' settings (protocol 2.15.0), for `module_settings`: READ only. A change is the
    * module's, at its own door; nothing here changes one. See `server/modules/moduleSettings.ts`.
    */
