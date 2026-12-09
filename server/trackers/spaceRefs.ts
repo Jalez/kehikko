@@ -1,5 +1,6 @@
-import { nodeOf, readTrackerRef, rooted, unionOf, type SubtreeNode } from 'kehikot-module-protocol'
+import { nodeOf, readTrackerRef, unionOf, type SubtreeNode } from 'kehikot-module-protocol'
 
+import { rootedOnce } from '../../src/shared/orchestrator.ts'
 import { ownsHeld, type HeldNode } from '../../src/shared/spaceHeld.ts'
 import { readEpic, readParts } from '../projects/holdings.ts'
 import { spaceTree } from '../projects/spaces.ts'
@@ -70,7 +71,7 @@ export function refsOf(root: string, ids: readonly string[], tree?: readonly Hel
 }
 
 function subtreeRefs(root: string, ids: readonly string[], tree: readonly HeldNode[]): string[] | null {
-  const node = nodeOf(rooted(tree), ids)
+  const node = nodeOf(rootedOnce(tree), ids)
   if (!node) return null
   const parts = partsOnce(root)
   return unionOf(node, (one) => ownRefs(root, tree, one, parts))

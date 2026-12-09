@@ -1,6 +1,6 @@
 import { ROOT_SPACE_NAME, nodeAt, sameSpace, type SpacesStatesResult } from 'kehikot-module-protocol'
 
-import { spaceTree } from '../projects/spaces.ts'
+import { spaceTreeView } from '../projects/spaces.ts'
 import type { Door } from './door.ts'
 
 /** How many child spaces whose turn is the person's are named, at most. */
@@ -20,7 +20,7 @@ export async function turnWords(door: Pick<Door, 'spaceStates'>, root: string | 
     const said: SpacesStatesResult | null = await door.spaceStates.states(root, space)
     const depth = space.length + 1
     const children = (said?.states ?? []).filter((row) => row.space.length === depth && sameSpace(row.space.slice(0, space.length), space))
-    const tree = spaceTree(root)
+    const tree = spaceTreeView(root)
     const yours = [
       ...children.filter((row) => row.turn === 'you').map((row) => `“${nodeAt(tree, row.space)?.name || row.space.at(-1)}” (${row.space.join('/')}): ${row.turnWhy || row.why}`),
       /* The space's loose steps, which no start made a space of yet: whose turn is read the same way, from its plan. */

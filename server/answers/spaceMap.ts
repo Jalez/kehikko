@@ -39,9 +39,9 @@ import type { Here } from '../messages/doorPlaces.ts'
 import { FinishedSpaces } from '../projects/checkoutCare.ts'
 import { LinkMarks } from '../projects/linkMarks.ts'
 import { listProjects, type Project } from '../projects/projects.ts'
-import { editSpaceLinks, readSpaceLinks, stackedOf, type LinkEdit } from '../projects/spaceLinks.ts'
+import { editSpaceLinks, readSpaceLinks, readSpaceLinksView, stackedOf, type LinkEdit } from '../projects/spaceLinks.ts'
 import { eachStateNode, plansOf, readSpaceStates, sessionsBySpace } from '../projects/spaceStates.ts'
-import { spaceTree } from '../projects/spaces.ts'
+import { spaceTreeView } from '../projects/spaces.ts'
 import { spaceStepsOf } from '../projects/spaceSteps.ts'
 import { SpacePlanKeys } from '../projects/spacePlanKeys.ts'
 import { spaceStore } from '../base/spaceStore.ts'
@@ -49,7 +49,7 @@ import { spaceStore } from '../base/spaceStore.ts'
 /**
  * The spaces' map answered to a module (protocol 2.132.0, `space-map.ts`): `spaces.tree`, `spaces.links`,
  * `spaces.states`, `spaces.link` and `spaces.parent`, from what the host already holds and through its one writers —
- * `spaceTree`, `readSpaceLinks` / `editSpaceLinks`, `readSpaceStates` for the states, `LinkMarks` for who made an agent's link,
+ * `spaceTreeView`, `readSpaceLinks` / `editSpaceLinks`, `readSpaceStates` for the states, `LinkMarks` for who made an agent's link,
  * and the parent spaces' own switch. No storage of its own.
  *
  * ## Whose an edit is
@@ -139,6 +139,24 @@ export class SpaceMap {
     if (!project) return null
     const memory = new SpaceKehikot(this.deps.db).all()
     const theirs = listCanvases(this.deps.db).filter((one) => one.project === project.id)
+    /*
+     * One answer per version of the tree and the same kehikot and finished spaces, shared by every asker (#625): a
+     * module asked twice a second, and each answer walked every space for its kehikko (p50 639 ms on the person's
+     * project). Never change what this returns. A project the store does not keep is worked out each time.
+     */
+    const version = spaceStore.version(project.path)
+    const finished = this.#finished(project)
+    const said = version === null ? null : JSON.stringify([project.id, memory, theirs.map((one) => [one.id, one.key, one.name]), finished])
+    const had = this.#trees.get(project.path)
+    if (said !== null && had && had.version === version && had.said === said) return had.answer
+    const answer = this.#treeNow(project, memory, theirs, finished)
+    if (said !== null && version !== null) this.#trees.set(project.path, { version, said, answer })
+    return answer
+  }
+
+  #trees = new Map<string, { version: number; said: string; answer: SpacesTreeResult }>()
+
+  #treeNow(project: Project, memory: ReturnType<SpaceKehikot['all']>, theirs: Canvas[], finished: string[][]): SpacesTreeResult {
     const said = (canvas: Canvas | null, own: boolean): SpaceKehikko | null =>
       canvas?.key ? { key: canvas.key, name: canvas.name, id: canvas.id, own } : null
     const kehikkoOf = (key: string): SpaceKehikko | null => {
@@ -146,16 +164,17 @@ export class SpaceMap {
       if (own) return said(own, true)
       return said(kehikkoOfSpace(memory, project.id, key, theirs) ?? theirs[0] ?? null, false)
     }
-    const held = spaceTree(project.path)
+    const held = spaceTreeView(project.path)
     const tree = mapSpaces(held, (node, path, children: SpaceMapNode[]): SpaceMapNode => ({ id: node.id, name: node.name, kehikko: kehikkoOf(path.join('/')), children }))
-    return { tree, finished: this.#finished(project), holds: holdsOf(held), root: { kehikko: kehikkoOf(NO_SPACE) } }
+    return { tree, finished, holds: holdsOf(held), root: { kehikko: kehikkoOf(NO_SPACE) } }
   }
 
   /** `spaces.links`: every link with whose it is, and every plan's order between spaces. */
   links(root: string): SpacesLinksResult | null {
     const project = this.projectAt(root)
     if (!project) return null
-    const read = readSpaceLinks(project.path)
+    /* The shared read (`readSpaceLinksView`), not a copy of the whole file per read (#611); each edge has its own arrays. */
+    const read = readSpaceLinksView(project.path)
     const edges: SpaceEdge[] = []
     if (read.ok) {
       const stacked = stackedOf(read.file)
@@ -165,12 +184,12 @@ export class SpaceMap {
         const mark = link.by ? marks.get(key) : undefined
         edges.push({
           key,
-          from: link.from,
-          to: link.to,
+          from: [...link.from],
+          to: [...link.to],
           kind: link.kind,
           source: 'link',
           at: link.at,
-          by: link.by ?? null,
+          by: link.by ? { ...link.by } : null,
           session: mark?.session ?? null,
           why: mark?.why ?? null,
           stacked: stacked.has(key),
@@ -178,7 +197,7 @@ export class SpaceMap {
         })
       }
     }
-    const tree = spaceTree(project.path)
+    const tree = spaceTreeView(project.path)
     const plans = plansOf(this.deps.db, project, tree, this.deps.nameOf)
     const seen = new Set<string>()
     for (const edge of plans.edges) {
@@ -325,7 +344,7 @@ export class SpaceMap {
     if (act === 'keep') return link ? write({ keep: key }) : done('unchanged', key, SPACE_MAP_SAYS.noLink)
 
     /* add */
-    const tree = spaceTree(project.path)
+    const tree = spaceTreeView(project.path)
     const ask = { from, to, kind }
     const refused = linkRefusal(read.file.links, plansOf(this.deps.db, project, tree, this.deps.nameOf), tree, ask)
     if (refused === 'Already linked so; nothing changed.') return done('unchanged', key, refused)
@@ -362,7 +381,7 @@ export class SpaceMap {
     const parsed = spacesParentParams.safeParse(raw ?? {})
     if (!parsed.success) return { outcome: 'declined', why: 'spaces.parent names a space ([] for the project itself) and runs: true or false.', mark: null }
     const { space, runs } = parsed.data
-    if (space.length && !spaceAt(spaceTree(project.path), space)) return { outcome: 'declined', why: `There is no space ${space.join('/')} in this project.`, mark: null }
+    if (space.length && !spaceAt(spaceTreeView(project.path), space)) return { outcome: 'declined', why: `There is no space ${space.join('/')} in this project.`, mark: null }
     const before = this.#markOf(project, space)
     if (before === (runs ? 'on' : 'off')) return { outcome: 'unchanged', why: '', mark: before }
     if (!this.deps.setOff) return { outcome: 'declined', why: 'This host was not given the parent spaces’ switch.', mark: before }

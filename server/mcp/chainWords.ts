@@ -1,8 +1,9 @@
 import { chainOf, nextUpLine, sameSpace, spaceAt, spaceSaid, unconnectedLine, type SpaceChain, type SpaceNode } from 'kehikot-module-protocol'
 
+import { rootedOnce } from '../../src/shared/orchestrator.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Project } from '../projects/projects.ts'
-import { spaceTree } from '../projects/spaces.ts'
+import { spaceTreeView } from '../projects/spaces.ts'
 import type { EditWho } from '../answers/spaceMap.ts'
 import type { Door } from './door.ts'
 
@@ -23,11 +24,12 @@ function edgesOf(door: ChainReads, root: string): { from: string[]; to: string[]
 }
 
 /** A space's chain now: its sub-spaces' order, the unconnected ones, what is next and whether it is done (a sub-space is done when its state is). */
-export async function chainAt(door: ChainReads, root: string, space: readonly string[]): Promise<{ tree: SpaceNode[]; chain: SpaceChain | null }> {
-  const tree = spaceTree(root)
+export async function chainAt(door: ChainReads, root: string, space: readonly string[]): Promise<{ tree: readonly SpaceNode[]; chain: SpaceChain | null }> {
+  const tree = spaceTreeView(root)
   const states = (await door.spaceStates?.states(root, space).catch(() => null)) ?? null
   const done = new Set((states?.states ?? []).filter((row) => row.state === 'done').map((row) => row.space.join('/')))
-  return { tree, chain: chainOf(tree, edgesOf(door, root), space, (ids) => done.has(ids.join('/'))) }
+  /* The tree rooted once (`rootedOnce`): `chainOf` would root it again for this one ask (#611). */
+  return { tree, chain: chainOf(rootedOnce(tree) as unknown as readonly SpaceNode[], edgesOf(door, root), space, (ids) => done.has(ids.join('/'))) }
 }
 
 /** What my_place says of a space's chain: "Next up: …" and the sub-spaces linked to no sibling. Empty when there is nothing to say. */
@@ -88,7 +90,7 @@ export async function placeInChain(door: ChainDoor & Pick<Door, 'here'>, project
   const who = doorWho(door, fallback)
   const said: string[] = []
   const name = (ids: readonly string[]): string => {
-    const at = spaceAt(spaceTree(project.path), ids)
+    const at = spaceAt(spaceTreeView(project.path), ids)
     return `${at ? spaceSaid(at) : ids.join(' › ')} (${ids.join('/')})`
   }
   const link = (from: readonly string[], to: readonly string[], words: string): void => {

@@ -29,7 +29,7 @@ import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { keyOf as nodeKey, spacesOfPlace } from '../../../src/shared/spaces.ts'
 import type { Project } from '../../projects/projects.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
-import { isParentSpace, NEXT_UP_TOLD, type Orchestration } from './orchestration.ts'
+import { NEXT_UP_TOLD, type Orchestration } from './orchestration.ts'
 import type { OrchestratorQuestions } from './questions.ts'
 import type { ParentRow, ParentStore, WatchRow } from './store.ts'
 import { spaceStore } from '../../base/spaceStore.ts'
@@ -267,6 +267,8 @@ export class OrchestratorWatcher {
   readonly #timers = new Map<string, unknown>()
   readonly #looking = new Map<number, Promise<Looked[]>>()
   readonly #again = new Set<number>()
+  /** When each project's last look ended: a poke within `SOON_MS` of it waits for `soon`. */
+  readonly #lookedAt = new Map<number, number>()
   /** Since when a run's state has been unknown: stalled after `STALLED_MS`. In memory; a restart counts afresh. */
   readonly #unknownSince = new Map<number, number>()
   /** Wakes in a row with no act after them, and when it last acted, by parent. */
@@ -336,10 +338,17 @@ export class OrchestratorWatcher {
   }
 
   /** Something that may be a parent's business happened: look, once at a time per project; a poke while looking looks again after. */
-  poke(project: number, _why: string): void {
+  poke(project: number, why: string): void {
     if (this.#closed) return
     if (this.#looking.has(project)) {
       this.#again.add(project)
+      return
+    }
+    /* At most one look a second per project, the last poke of a burst looked at after it (#625): every keystroke of a
+       conversation moved its Inbox entry, and each poke was a whole look. */
+    const ended = this.#lookedAt.get(project)
+    if (ended !== undefined && this.#now() - ended < SOON_MS) {
+      this.soon(project, why)
       return
     }
     void this.look(project).catch((error: unknown) => this.deps.log?.(`kehikko: the sub-spaces watch of project ${project} failed: ${error instanceof Error ? error.message : String(error)}`))
@@ -351,6 +360,7 @@ export class OrchestratorWatcher {
     if (running) return running
     const mine = this.#lookNow(project).finally(() => {
       this.#looking.delete(project)
+      this.#lookedAt.set(project, this.#now())
       if (this.#again.delete(project)) this.poke(project, 'again')
     })
     this.#looking.set(project, mine)
@@ -405,12 +415,14 @@ export class OrchestratorWatcher {
     const walk = (nodes: readonly SpaceNode[], ids: string[]) => {
       for (const node of nodes) {
         const here = [...ids, node.id]
-        if (isParentSpace(tree, here)) spaces.push(here)
+        if (node.children.length) spaces.push(here)
         walk(node.children, here)
       }
     }
     walk(tree, [])
-    for (const space of spaces) if (!store.find(project.id, space) && this.deps.orchestration.liveIn(project.id, space).length) store.of(project.id, space)
+    /* The rows read once, not a query per parent space on every look (#611). */
+    const had = new Set(store.all(project.id).map((row) => row.space.join('/')))
+    for (const space of spaces) if (!had.has(space.join('/')) && this.deps.orchestration.liveIn(project.id, space).length) store.of(project.id, space)
     return store.all(project.id).filter((row) => !row.off && (row.space.length === 0 ? tree.length > 0 : familyOnce(tree, row.space) !== null))
   }
 

@@ -1,5 +1,6 @@
 import * as fs from 'node:fs'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import * as fsp from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
@@ -305,5 +306,35 @@ describe('what is heard', () => {
     spaceStore.wrote(file, text)
     await reloading
     expect(listEpics(dir).find((one) => one.slug === 'e0')?.title).toBe('Written during a reload')
+  })
+
+  test("this host's move of a folder while that folder is read keeps the space, its name and what is under it", async () => {
+    const dir = project(2, 1)
+    await spaceStore.load(dir)
+    const base = join(dir, '.kehikot')
+    /* Heard: the space just made (its events come after the host has moved on). */
+    hear(dir, 'spaces/e0/spaces/p0')
+    /* The host moves it while that read is under way: the read listed it before, and reads its record after. */
+    const record = join(base, 'spaces', 'e0', 'spaces', 'p0', 'modules', 'host', 'space.json')
+    const realRead = fsp.readFile
+    const reads = spyOn(fsp, 'readFile').mockImplementation(((path: string, ...rest: unknown[]) => {
+      if (String(path) === record && existsSync(record)) {
+        mkdirSync(join(base, 'spaces', 'e1', 'spaces'), { recursive: true })
+        renameSync(join(base, 'spaces', 'e0', 'spaces', 'p0'), join(base, 'spaces', 'e1', 'spaces', 'moved'))
+        spaceStore.moved(base, ['e0', 'p0'], ['e1', 'moved'])
+      }
+      return (realRead as (...args: unknown[]) => Promise<unknown>)(path, ...rest)
+    }) as never)
+    try {
+      await settle(dir)
+      await settle(dir)
+    } finally {
+      reads.mockRestore()
+    }
+    expect(existsSync(join(base, 'spaces', 'e1', 'spaces', 'moved'))).toBe(true)
+    const folders = spaceStore.folders(dir)
+    expect(folders.find((node) => node.id === 'e0')?.children.map((node) => node.id)).toEqual([])
+    expect(folders.find((node) => node.id === 'e1')?.children.find((node) => node.id === 'moved')?.name).toBe('Part p0')
+    expect(spaceStore.holdings(dir).find((one) => one.ids.join('/') === 'e1/moved')?.holdings.documents).toEqual(['docs/e0-p0.md'])
   })
 })
