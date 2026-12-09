@@ -40,7 +40,9 @@ import { ADDRESS_CHECK_PATH, frameOriginOf, isModuleHost, machineBaseFor, routeO
  * keeps one module's frame from talking to another module through this host. Hop-by-hop headers go.
  * A `Location` that names the real origin is put back on the address the request came by.
  * Bodies stream both ways and nothing is buffered, so an event stream and a long MCP call pass as
- * they are. WebSockets are relayed frame by frame (`ModuleSockets`).
+ * they are. WebSockets are relayed frame by frame (`ModuleSockets`). A frame's address is answered
+ * by this same proxy on the relay's own thread (`relayFront.ts`), so a module's terminal never waits
+ * on the host's main thread.
  *
  * ## The program's address is for programs
  *
@@ -969,4 +971,17 @@ export const moduleSockets = {
       /* Already closed. */
     }
   },
+}
+
+/**
+ * Bun.serve's `websocket` for whichever listener relays module sockets: the main thread's
+ * (`server.ts`) and the relay's own thread (`relayWorker.ts`). Bounded both ways
+ * (`SOCKET_BUFFER_MOST`): a client that cannot keep up is closed, not fed.
+ */
+export const moduleSocketHandlers = {
+  backpressureLimit: SOCKET_BUFFER_MOST,
+  closeOnBackpressureLimit: true,
+  open: (socket: ClientSocket) => moduleSockets.open(socket),
+  message: (socket: ClientSocket, message: string | Buffer) => moduleSockets.message(socket, message),
+  close: (socket: ClientSocket, code: number, reason: string) => moduleSockets.close(socket, code, reason),
 }

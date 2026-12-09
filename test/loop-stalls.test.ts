@@ -11,7 +11,7 @@ describe('a held event loop', () => {
   test('a late timer is a stall, said with what the host was doing; an on-time one is not', () => {
     let now = 0
     const lines: string[] = []
-    const stalls = new LoopStalls({ everyMs: 50, overMs: 100, quietMs: 1_000, now: () => now, log: (line) => lines.push(line), doing: () => 'reading the registry' })
+    const stalls = new LoopStalls({ everyMs: 50, overMs: 100, quietMs: 1_000, now: () => now, log: (line) => lines.push(line), doing: () => 'reading the registry', heap: null })
     stalls.start()
     stalls.stop()
     now = 60
@@ -22,6 +22,26 @@ describe('a held event loop', () => {
     expect(stalls.list()).toEqual([{ at: 510, ms: 400, doing: 'reading the registry' }])
     expect(lines).toEqual(['kehikko: the event loop was held for 400 ms at 510 ms — last doing: reading the registry'])
     expect(stalls.worst).toBe(400)
+  })
+
+  test('the heap before and after a stall is in the line, and a heap that shrank is said as likely garbage collection', () => {
+    let now = 0
+    let heap = 250 * 1024 * 1024
+    const lines: string[] = []
+    const stalls = new LoopStalls({ everyMs: 50, overMs: 100, quietMs: 0, now: () => now, log: (line) => lines.push(line), doing: () => 'x', heap: () => heap })
+    stalls.start()
+    stalls.stop()
+    now = 50
+    stalls.tick()
+    heap = 180 * 1024 * 1024
+    now = 50 + 50 + 300
+    stalls.tick()
+    expect(stalls.list().at(-1)!.heapMb).toEqual({ before: 250, after: 180 })
+    expect(lines.at(-1)).toEndWith('— last doing: x — heap 250 → 180 MB, shrank: likely garbage collection')
+    heap = 200 * 1024 * 1024
+    now += 50 + 300
+    stalls.tick()
+    expect(lines.at(-1)).toEndWith('— heap 180 → 200 MB')
   })
 
   test('one line per quiet period, and the next line says how many were held back', () => {
