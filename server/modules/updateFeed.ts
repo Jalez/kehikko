@@ -15,7 +15,7 @@ import { bounded } from './officialSource.ts'
  * ## Who makes it
  *
  * `.github/workflows/update-feed.yml` in this repository, on a schedule, when a module is released
- * (a `repository_dispatch` of type `module-released`) and by hand. It runs `dev/update-feed.ts`,
+ * (kehikko-desktop's `module-release.yml` starts it with its GitHub App's token) and by hand. It runs `dev/update-feed.ts`,
  * which reads each official module's releases with the workflow's own token, signs the result with
  * minisign (the key is the repository secret `UPDATE_FEED_MINISIGN_KEY`) and publishes it on this
  * repository's GitHub Pages site, behind GitHub's CDN. Nothing is published when nothing changed.

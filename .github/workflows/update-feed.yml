@@ -4,10 +4,16 @@
 # https://jalez.github.io/kehikko/updates.json. A host's check for updates reads
 # it with one conditional request instead of asking every module's remote.
 #
-# When: every 15 minutes, by hand, when modules.json changes on main, and when a
-# module is released (a `repository_dispatch` of type `module-released` — sent
-# by a module's release workflow if it is ever given a token for it; the
-# schedule covers it without one). Nothing is published when nothing changed.
+# When: every 15 minutes, when modules.json changes on main, by hand, and when a
+# module is released (kehikko-desktop's module-release.yml starts this workflow
+# with a token of the feed's GitHub App, which has Actions: write on this
+# repository only; the schedule covers a release without it). Nothing is
+# published when nothing changed.
+#
+# A burst (several modules released at once) is coalesced by the concurrency
+# group below: one run at a time, and of the runs that ask meanwhile only the
+# newest waits (GitHub cancels an older pending one). Every run reads every
+# module, so that one run publishes all of them.
 #
 # Secrets (set by the person, never in a file):
 #   UPDATE_FEED_MINISIGN_KEY  the minisign SECRET key file's whole text, made
@@ -18,13 +24,22 @@
 #
 # Settings → Pages → Source must be "GitHub Actions".
 name: update feed
+run-name: ${{ inputs.module && format('update feed ({0} {1})', inputs.module, inputs.version) || 'update feed' }}
 
 on:
   schedule:
     - cron: '*/15 * * * *'
+  # The inputs only say which release asked; every run reads every module.
   workflow_dispatch:
-  repository_dispatch:
-    types: [module-released]
+    inputs:
+      module:
+        description: The module whose release asked for this run, if any.
+        type: string
+        default: ""
+      version:
+        description: Its version.
+        type: string
+        default: ""
   push:
     branches: [main]
     paths: [modules.json]
