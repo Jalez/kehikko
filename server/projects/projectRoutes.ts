@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite'
 
-import { baseBranchOf, setBaseBranch } from '../git/baseBranch.ts'
+import { askOriginDefaults, baseBranchOf, setBaseBranch } from '../git/baseBranch.ts'
+import { askGit } from '../base/projectIdentity.ts'
 import { setSubject } from './canvases.ts'
 import { browse, rootsFor } from './folders.ts'
 import { keep, syncProject } from './kehikot.ts'
@@ -207,6 +208,8 @@ export function projectDesk(deps: ProjectRouteDeps): Desk {
       if (!body || typeof body.path !== 'string') {
         return json({ error: 'A project is added by naming one folder.' }, 400)
       }
+      /* What git says of the folder, asked without holding the loop, so adding it spawns nothing synchronously. */
+      await Promise.all([askGit([body.path]), askOriginDefaults([body.path])])
       const added = addProject(db, body.path, typeof body.name === 'string' ? body.name : undefined)
       if (!added.ok) return json({ error: added.why }, added.status)
       /* This is the moment a kehikko arrives from another computer: the folder

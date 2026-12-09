@@ -1,5 +1,7 @@
 import { watch, type FSWatcher } from 'node:fs'
 
+import { forgetRegistrations } from './registrations.ts'
+
 /**
  * A registration that changed on disk, heard when it changes.
  *
@@ -19,6 +21,9 @@ import { watch, type FSWatcher } from 'node:fs'
  * follows only when an id was added or removed or now names another address —
  * `moved` decides. The host writing a registration itself (a move, an install)
  * therefore costs one disk read, and a sweep only when the address did change.
+ *
+ * It also forgets what `readRegistrations` keeps of the folder, at once and
+ * before the settle; the stats it takes decide the rest.
  */
 
 /** The address each registration names, by id. */
@@ -48,6 +53,7 @@ export function watchRegistry(dir: string, look: () => void, settleMs: number = 
   }
   let timer: ReturnType<typeof setTimeout> | null = null
   watcher.on('change', () => {
+    forgetRegistrations(dir)
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => {
       timer = null

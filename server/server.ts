@@ -83,7 +83,7 @@ import {
   setSubject,
   type Canvas,
 } from './projects/canvases.ts'
-import { adopt, followProjects, knowFolders, listProjects, projectAt, projectById } from './projects/projects.ts'
+import { adopt, followProjects, knowFolders, listProjects, projectAt, projectPaths, projectById } from './projects/projects.ts'
 import { HOST_ID, keep, syncEvery, syncProject } from './projects/kehikot.ts'
 import { editEpicRef, epicSlugs, epicsIn, listEpics, readParts, readStepsAnswer } from './projects/holdings.ts'
 import { partsSetBy } from './projects/partsAsSpaces.ts'
@@ -207,7 +207,7 @@ import { Contents, ContentWatch, folderSource } from './projects/content.ts'
 import { epicFile } from './base/hostData.ts'
 import { filedUnder, treeSwitched } from './base/hostTree.ts'
 import { treeWrites } from './projects/spaces.ts'
-import { migrateTree, treeNotices } from './projects/treeMigration.ts'
+import { hearTreeNotices } from './projects/treeMigration.ts'
 import { TREE_INBOX_MODULE, treeOfferDesk } from './inbox/treeOffer.ts'
 import { headOf, hostNeedsRestart, LOCAL_AT_ONCE, readCheckout, update } from './modules/updates.ts'
 import { mapAtOnce } from './base/atOnce.ts'
@@ -263,6 +263,10 @@ import { readDataVersions, recordedFor } from './base/dataVersions.ts'
 import pkg from '../package.json' with { type: 'json' }
 import { JobSteps, SLOTS, type Job } from './base/jobSteps.ts'
 import { StartupTimeline } from './base/startupTimeline.ts'
+import { lastReason } from './base/trafficContext.ts'
+import { askGit } from './base/projectIdentity.ts'
+import { askOriginDefaults } from './git/baseBranch.ts'
+import { LoopStalls, doingSaid } from './base/loopStalls.ts'
 
 /* When each step of this start happened, from the process's own start: `startupTimeline.ts`. */
 const startup = new StartupTimeline()
@@ -375,6 +379,13 @@ startup.mark('database open')
    project's path is missing rather than written into. */
 knowFolders(db)
 
+/* What git tracks in each project and origin's default branch there, asked of every project at once and without holding
+   the loop, so the migrations, ids and the list of projects below are answered from it instead of three `spawnSync`s per
+   project, one after another (`askGit`, `projectIdentity.ts`; `askOriginDefaults`, `baseBranch.ts`). */
+const opening = [...projectPaths(db), ...(process.env.KEHIKOT_SEED_PROJECT ? [process.env.KEHIKOT_SEED_PROJECT] : [])]
+await because('opening the projects', () => Promise.all([askGit(opening), askOriginDefaults(opening)]))
+startup.mark('git asked about the projects')
+
 /**
  * The projects, settled before a single request is served.
  *
@@ -385,6 +396,7 @@ knowFolders(db)
  * point of a migration is that it happens once and is then simply true.
  */
 const settled = adopt(db)
+startup.mark('projects adopted')
 /* Kehikot from before projects existed remembered epics of their own, and had
    no project to hand them to when `open()` moved epics onto projects. Now they
    have one. See `epicFromKehikot`. */
@@ -462,6 +474,7 @@ ensurePinnedPlaces(db)
    files and database rows under the old module ids — migrated once, before any
    registration is read or project file synced. `formerName.ts`; to be removed. */
 forgetFormerName(db)
+startup.mark('former names migrated')
 startup.mark('projects settled')
 
 /**
@@ -692,21 +705,24 @@ setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()
 /* Protocol 2.136.0, the tree: the host's own writes of space folders are noted, so the watcher does not hear itself. */
 treeWrites.noted = (root, path) => contentWatch.noted(root, path)
 
-/* An older Kehikot that changed the old files after a project moved to the tree: said once in that project's Inbox, by the host. */
-treeNotices.tell = (root, sentence) => {
-  const project = listProjects(db).find((one) => one.path === root)
-  if (!project) return
-  const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message: sentence, level: 'attention', refs: [] }, undefined, 'normal', 'host')
-  wakes.inboxChanged(project.id, out.rev)
-}
 /* A project whose `.kehikot` git tracks is not moved by itself: its Inbox offers the move, the person's press (`treeOffer.ts`). */
 const treeOffer = treeOfferDesk({ inbox, projectById: (id) => projectById(db, id), changed: (project, rev) => wakes.inboxChanged(project, rev), by: HOST_BY.name })
-treeNotices.waits = (root) => {
-  const project = listProjects(db).find((one) => one.path === root)
-  if (project) treeOffer.say(project)
-}
-/* The projects met at start were moved before anybody could be told: they are looked at again now. */
-for (const one of listProjects(db)) if (!one.missing) migrateTree(one.path)
+/* What the moves at start met is said now, once there is an Inbox to say it in (`hearTreeNotices`): an older Kehikot that
+   changed the old files after a project moved to the tree, said once in that project's Inbox by the host, and a project
+   whose `.kehikot` git tracks, offered the move. */
+hearTreeNotices({
+  tell: (root, sentence) => {
+    const project = listProjects(db).find((one) => one.path === root)
+    if (!project) return
+    const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message: sentence, level: 'attention', refs: [] }, undefined, 'normal', 'host')
+    wakes.inboxChanged(project.id, out.rev)
+  },
+  waits: (root) => {
+    const project = listProjects(db).find((one) => one.path === root)
+    if (project) treeOffer.say(project)
+  },
+})
+startup.mark('projects moved to the tree')
 
 /**
  * The host wrote an epic itself: every container showing it is told, and the
@@ -4094,6 +4110,9 @@ const serving = {
 
 const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: PORT, ...serving })
 startup.mark('listening')
+/* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
+   was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline. */
+new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last()) }).start()
 hostLog.started({ app: process.env.KEHIKKO_APP_VERSION ?? null, host: HOST_VERSION, protocol: PACKAGE_VERSION, pid: process.pid, port: PORT, bundled: BUNDLED, runtime: `bun ${Bun.version}, ${process.platform}` })
 listeners.push(server)
 
