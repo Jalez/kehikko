@@ -700,6 +700,8 @@ describe('Start sub-spaces, the same at Root and at every depth', () => {
       expect(subSpacesControl(on, false)).toEqual({ kind: 'stop' })
       expect(runs).toBe(0)
       await orchestration.stop(project, row.id)
+      /* Stop tells its conversation the same way Start does: one line from the host, so it stops handing out work. */
+      expect(told.at(-1)).toEqual({ to: { module: AGENT, session: id }, body: SUB_SPACES_WORDS.stoppedTold(SAID[space.join('/')]!) })
       const stopped = orchestration.view(project).parents.find((one) => one.ids.join('/') === space.join('/'))!
       expect(subSpacesControl(stopped, false)).toEqual({ kind: 'start', can: true })
       expect(orchestration.start(project, space).ok).toBe(true)
