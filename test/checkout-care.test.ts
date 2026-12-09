@@ -352,7 +352,7 @@ describe('a space is finished only with none of its worktrees left (issue #611)'
     expect(existsSync(clean.checkout.folder)).toBe(false)
     expect(existsSync(busy.checkout.folder)).toBe(true)
     const result = one.items.at(-1)!.find((item) => item.id === TIDY_RESULT)!
-    expect(result.label).toBe('Worktrees of finished spaces: 1 removed, 1 kept')
+    expect(result.label).toBe('Finished spaces’ worktrees: 1 removed, 1 kept')
     expect(result.detail).toContain(`${busy.checkout.folder} (branch ${busy.checkout.branch}): commits not on origin/main`)
     /* Once: answered, never offered again. */
     await one.care.offerTidy(project)

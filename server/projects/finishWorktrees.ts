@@ -4,7 +4,6 @@ import { plain, type SpaceWorktree } from '../../src/shared/checkouts.ts'
 import { mapAtOnce } from '../base/atOnce.ts'
 import { CHECKOUT_MS, gitSaid, withNoPrograms, type OwnGit } from '../git/ownGit.ts'
 import type { Runner } from '../git/versions.ts'
-import { changeOn } from './checkoutCare.ts'
 
 /**
  * A space is finished only with none of its worktrees left (issue #611: a project with 246 worktrees, each with its
@@ -130,6 +129,13 @@ export async function clearWorktrees(worktrees: readonly SpaceWorktree[], deps: 
     if (worktrees[ats[0]!]!.main !== null) await deps.git(main, ['worktree', 'prune'])
   })
   return out
+}
+
+/** The change whose head is a branch: an open one first, then the newest merged, then the newest closed. */
+export function changeOn(rows: readonly TrackerRow[], branch: string): TrackerRow | null {
+  const on = rows.filter((row) => row.kind === 'change' && row.headBranch === branch)
+  const by = (state: string) => on.filter((row) => row.state === state).sort((a, b) => (b.number ?? 0) - (a.number ?? 0))[0]
+  return by('open') ?? by('merged') ?? by('closed') ?? null
 }
 
 /** A branch's pull request: `gh pr view` in its folder, else the trackers' last reading of the change on that branch. */

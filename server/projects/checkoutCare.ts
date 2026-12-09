@@ -26,7 +26,7 @@ import { z } from 'zod'
 
 import { CARE_COUNTS, CARE_DEFAULT, CARE_SAYS, careCountOf, quietDays, type CareFolder, type CheckoutCare } from '../../src/shared/checkoutCare.ts'
 import { spaceWorktrees, type CheckoutFacts, type SpaceWorktree } from '../../src/shared/checkouts.ts'
-import { clearWorktrees, keptLines, removedCount, type ClearDeps } from './finishWorktrees.ts'
+import { changeOn, clearWorktrees, keptLines, removedCount, type ClearDeps } from './finishWorktrees.ts'
 import { keyOf } from '../../src/shared/spaces.ts'
 import { FINISHED_CHOICES, FINISHED_LINE, finishedLineId, SPACES_INBOX_MODULE } from '../../src/shared/spaceLifecycle.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
@@ -197,14 +197,9 @@ const isThere = (folder: string): boolean => {
   }
 }
 
-/* ---- the change on a branch, as the tracker reading holds it ---- */
+/* ---- the change on a branch, as the tracker reading holds it (`finishWorktrees.ts`, which judges by it too) ---- */
 
-/** The change whose head is a branch: an open one first, then the newest merged, then the newest closed. */
-export function changeOn(rows: readonly TrackerRow[], branch: string): TrackerRow | null {
-  const on = rows.filter((row) => row.kind === 'change' && row.headBranch === branch)
-  const by = (state: string) => on.filter((row) => row.state === state).sort((a, b) => (b.number ?? 0) - (a.number ?? 0))[0]
-  return by('open') ?? by('merged') ?? by('closed') ?? null
-}
+export { changeOn }
 
 /** One row as `checkouts.list` says it (protocol 2.127.0). */
 export function madeOf(row: CheckoutRow & { space: string }, tree: readonly SpaceNode[], main: string, held: readonly TrackerRow[], finished: boolean): MadeCheckout {
@@ -497,7 +492,7 @@ export class CheckoutCareDesk {
         id: TIDY_RESULT,
         state: 'done',
         priority: 'low',
-        label: `Worktrees of finished spaces: ${removed} removed, ${left.length} kept`.slice(0, LIMITS.ACTIVITY_LABEL),
+        label: `Finished spaces’ worktrees: ${removed} removed, ${left.length} kept`.slice(0, LIMITS.ACTIVITY_LABEL),
         detail: said.join(' ').slice(0, 2_000),
       } as ActivityItem,
     ])
