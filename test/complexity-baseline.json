@@ -33,7 +33,7 @@
   {"file":"server/settings/agentSettings.ts","name":"settingsRoute","score":68},
   {"file":"server/supervisor/moduleUpdate.ts","name":"moduleUpdates","score":146},
   {"file":"server/trackers/edit.ts","name":"editTrackers","score":176},
-  {"file":"src/App.tsx","name":"App","score":528},
+  {"file":"src/App.tsx","name":"App","score":526},
   {"file":"src/app/useCanvasControls.ts","name":"useCanvasControls","score":96},
   {"file":"src/app/useCanvases.ts","name":"useCanvases","score":79},
   {"file":"src/app/useFrames.ts","name":"useFramings","score":68},

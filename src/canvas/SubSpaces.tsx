@@ -6,6 +6,7 @@ import { PARENTS_DOOR, type ParentsDone, type ParentsDoor } from '@/host/parents
 import { onReadsChanged } from '@/host/readsNews.ts'
 import { onSpacesChanged } from '@/host/spacesNews.ts'
 import { SUB_SPACES_WORDS, subSpacesControl, type ParentLine, type ParentsView, type SubSpacesAsk } from '@/shared/orchestrator.ts'
+import { ROOT_SPACE_NAME } from '@/shared/spaces.ts'
 import { SAID_FOR_MS } from './HeaderMenus.tsx'
 import { IconButton } from './IconButton.tsx'
 
@@ -56,11 +57,22 @@ export function useParents(project: number | null, door: Pick<ParentsDoor, 'load
   return [view, setView]
 }
 
-/** The control for the bar, for the project and the space on screen (`[]`: Root) on the kehikko open: null with no project. */
-export function useSubSpaces(project: { id: number; missing?: boolean } | null, space: readonly string[], name: string, kehikko: string | null): ReactNode {
+/**
+ * The control for the bar, for the project and the space on screen (`space`, its ids; `[]`: Root, with `here` null)
+ * on the kehikko open (`open`, when it is this project's): null with no project.
+ */
+export function useSubSpaces(
+  project: { id: number; missing?: boolean } | null,
+  space: readonly string[],
+  here: { path: readonly { name: string }[] } | null,
+  open: { project?: number | null; key?: string | null } | null,
+): ReactNode {
   const id = project && !project.missing ? project.id : null
   const [view, setView] = useParents(id)
-  return id === null ? null : <SubSpaces project={id} space={space} name={name} kehikko={kehikko} view={view} onView={setView} />
+  if (id === null) return null
+  const name = here?.path.at(-1)?.name || ROOT_SPACE_NAME
+  const kehikko = open?.project === id ? (open.key ?? null) : null
+  return <SubSpaces project={id} space={space} name={name} kehikko={kehikko} view={view} onView={setView} />
 }
 
 const sameIds = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((one, at) => one === b[at])

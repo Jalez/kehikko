@@ -2,7 +2,7 @@ import { TRACKER_NEWS_FROM } from '@/shared/trackerNews.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Layout } from 'react-grid-layout'
 import { REFRESH_EVERY_MAX, REFRESH_EVERY_MIN, own, type ModuleScope, type Space } from 'kehikot-module-protocol'
-import { heldSpaceOf, ROOT_SPACE_NAME, spaceHere } from './shared/spaces.ts'
+import { heldSpaceOf, spaceHere } from './shared/spaces.ts'
 import type { EpicPart, FilterGroup, ModuleContext } from 'kehikot-module-protocol'
 
 import { Bar } from './canvas/Bar.tsx'
@@ -2183,7 +2183,7 @@ export function App() {
    */
   /* The space on screen's sub-spaces control in the bar — Plan, Organize, Start or Stop (protocol 2.128.0); its acts are Inbox items. `SubSpaces.tsx`. */
   const spaceIds = useMemo(() => spaceNow?.path.map((one) => one.id) ?? [], [spaceNow])
-  const orchestratorBar = useSubSpaces(project, spaceIds, spaceNow?.path.at(-1)?.name || ROOT_SPACE_NAME, open && open.project === projectId ? (open.key ?? null) : null)
+  const orchestratorBar = useSubSpaces(project, spaceIds, spaceNow, open)
   const pinned = usePinnedPlaces({
     here: targetOf(placeNow),
     go: (place) => {
