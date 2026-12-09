@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { LoopStalls, doingSaid } from '../server/base/loopStalls.ts'
-import { because, lastReason } from '../server/base/trafficContext.ts'
+import { because, lastReason, whenWorkStarts } from '../server/base/trafficContext.ts'
 import { StartupTimeline } from '../server/base/startupTimeline.ts'
 
 /* The event loop held past 100 ms is one line, with what was last running, rate-limited; kept in memory (`loopStalls.ts`). */
@@ -61,6 +63,65 @@ describe('a held event loop', () => {
     stalls.stop()
     expect(stalls.worst).toBeGreaterThan(100)
     expect(lines.length).toBe(1)
+  })
+
+  /* An idle host wakes for nothing: a 50 ms timer that never stopped was most of an idle host's CPU (#548). */
+  test('it listens only while work runs: it sleeps armedMs after the last work began, and work wakes it', () => {
+    let now = 0
+    const stalls = new LoopStalls({ everyMs: 50, armedMs: 1_000, now: () => now, log: () => {} }).start()
+    try {
+      expect(stalls.listening).toBe(true)
+      now = 600
+      stalls.wake()
+      now = 1_500
+      stalls.tick()
+      expect(stalls.listening).toBe(true)
+      now = 1_600
+      stalls.tick()
+      expect(stalls.listening).toBe(false)
+      const heard = stalls.list().length
+      now = 5_000
+      stalls.wake()
+      expect(stalls.listening).toBe(true)
+      /* Woken after a sleep, the time asleep is not a stall. */
+      now = 5_050
+      stalls.tick()
+      expect(stalls.list().length).toBe(heard)
+    } finally {
+      stalls.stop()
+    }
+    expect(stalls.listening).toBe(false)
+    stalls.wake()
+    expect(stalls.listening).toBe(false)
+  })
+
+  test('work given a reason wakes the watcher it is wired to, which hears a block that work makes', async () => {
+    const lines: string[] = []
+    const stalls = new LoopStalls({ everyMs: 20, overMs: 100, armedMs: 60, doing: () => lastReason() ?? 'nothing', log: (line) => lines.push(line) }).start()
+    whenWorkStarts(() => stalls.wake())
+    try {
+      await Bun.sleep(200)
+      expect(stalls.listening).toBe(false)
+      because('holding the loop on purpose', () => {
+        const until = performance.now() + 250
+        while (performance.now() < until) {
+          /* Holding the loop on purpose. */
+        }
+      })
+      expect(stalls.listening).toBe(true)
+      await Bun.sleep(40)
+      expect(stalls.worst).toBeGreaterThan(100)
+      expect(lines.length).toBe(1)
+      expect(lines[0]).toContain('holding the loop on purpose')
+    } finally {
+      whenWorkStarts(null)
+      stalls.stop()
+    }
+  })
+
+  test('the server wires the watcher to the work it is given', () => {
+    const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
+    expect(source).toContain('whenWorkStarts(() => stalls.wake())')
   })
 
   test('says the last reason given and the last step of the start', () => {
