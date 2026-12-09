@@ -3,13 +3,17 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { FRAME_PARAM } from 'kehikot-module-protocol'
-import { frameCode, frameCodes, mintLaunchSecret } from 'kehikot-module-protocol/serve'
+import { frameCode, frameCodes, mintLaunchSecret, sessionCookie } from 'kehikot-module-protocol/serve'
 
 import { codedFrame } from '../src/shared/moduleAddress.ts'
+import { FRAME_CODE_PATH, freshFrameCode } from '../src/host/frameCode.ts'
+import { own, PAGE_ONLY, refusal } from '../server/guard.ts'
+import { NONCE_HEADER, PageNonces } from '../server/base/launchSecret.ts'
+import { MODULE_ROUTES, moduleDesk, type ModuleRouteDeps } from '../server/modules/moduleRoutes.ts'
 
 /* Protocol 2.151.0: a frame on its stable address (`<label>.kehikot.localhost`) is another host name than
-   the page, so the page's session cookie never reaches it. The host hands every framed module a fresh
-   frame code with each reading; the page opens the frame with the one in hand. */
+   the page, so the page's session cookie never reaches it. The page asks the host for a fresh frame code
+   (`POST /host/frame-code`) each time it opens or reloads a frame, and opens it with that code. */
 
 const ROOT = join(import.meta.dir, '..')
 const SECRET = mintLaunchSecret()
@@ -49,17 +53,64 @@ describe('a frame opened with its code', () => {
   })
 })
 
-describe('where the codes are made and used', () => {
-  test('the host hands every framed module a fresh code, on its port or its address alike', () => {
-    const server = readFileSync(join(ROOT, 'server/server.ts'), 'utf8')
-    const addressed = server.slice(server.indexOf('function addressed<'), server.indexOf('function addressed<') + 600)
-    expect(addressed).toContain('frameCode(LAUNCH_SECRET, presence.id)')
-    expect(addressed).not.toContain('if (!ADDRESSES || !presence.module) return presence')
+describe('POST /host/frame-code: a fresh code per frame, for the page alone', () => {
+  const PORT = 4180
+  const PAGE = 'http://127.0.0.1:4181'
+  const nonces = new PageNonces()
+  const NONCE = nonces.mint()
+  const ask = (headers: Record<string, string>) =>
+    refusal(
+      { method: 'POST', pathname: FRAME_CODE_PATH, headers: new Headers({ host: `127.0.0.1:${PORT}`, 'content-type': 'application/json', ...headers }) },
+      own({}, PORT, [PAGE]),
+      { secret: SECRET, nonces },
+    )
+  const COOKIE = sessionCookie(SECRET).split(';')[0]!
+
+  test('the page’s alone, and held to its session cookie and nonce', () => {
+    expect(MODULE_ROUTES.frameCode).toEqual({ method: 'POST', path: FRAME_CODE_PATH, pageOnly: true })
+    expect(PAGE_ONLY).toContain(FRAME_CODE_PATH)
+    /* A program, even one with the bearer, is not the page. */
+    expect(ask({ authorization: `Bearer ${SECRET}` })).not.toBeNull()
+    expect(ask({ origin: PAGE })?.status).toBe(401)
+    expect(ask({ origin: PAGE, cookie: COOKIE })?.refused).toBe('nonce')
+    expect(ask({ origin: PAGE, cookie: COOKIE, [NONCE_HEADER]: NONCE })).toBeNull()
   })
 
-  test('a new code is never a new src: the frame reads it through a ref, keyed on the entry alone', () => {
+  test('answers a code for the module named; refuses a request naming none', async () => {
+    const asked: string[] = []
+    const desk = moduleDesk({
+      frameCode: (id: string) => (asked.push(id), frameCode(SECRET, id)),
+    } as unknown as ModuleRouteDeps<{ presences: [] }>)
+    const post = (body: unknown) =>
+      desk.route(new Request(`http://127.0.0.1:${PORT}${FRAME_CODE_PATH}`, { method: 'POST', body: JSON.stringify(body) }), new URL(`http://127.0.0.1:${PORT}${FRAME_CODE_PATH}`))
+    const answer = (await post({ module: 'kehikot.notes' }))!
+    const { code } = (await answer.json()) as { code: string }
+    expect(asked).toEqual(['kehikot.notes'])
+    expect(frameCodes(SECRET, 'kehikot.notes').admit(code)).toBe(true)
+    expect((await post({}))!.status).toBe(400)
+  })
+
+  test('the page’s helper sends the module and hands back the code; anything else is no code', async () => {
+    const seen: { url: string; init: RequestInit }[] = []
+    const code = frameCode(SECRET, 'kehikot.notes')
+    const answering = (response: Response) => async (url: RequestInfo | URL, init?: RequestInit) => (seen.push({ url: String(url), init: init! }), response)
+    expect(await freshFrameCode('kehikot.notes', answering(Response.json({ ok: true, code })))).toBe(code)
+    expect(seen[0]).toMatchObject({ url: FRAME_CODE_PATH, init: { method: 'POST', body: '{"module":"kehikot.notes"}' } })
+    expect(await freshFrameCode('kehikot.notes', answering(Response.json({ ok: false }, { status: 401 })))).toBeNull()
+    expect(await freshFrameCode('kehikot.notes', answering(new Response('not json')))).toBeNull()
+    expect(
+      await freshFrameCode('kehikot.notes', async () => {
+        throw new TypeError('Failed to fetch')
+      }),
+    ).toBeNull()
+  })
+
+  test('the frame asks for its code as it is made and on each retry, never from the modules reading', () => {
     const frame = readFileSync(join(ROOT, 'src/canvas/ModuleFrame.tsx'), 'utf8')
-    expect(frame).toContain('codedFrame(framedAddress(framed.entry, themeRef.current, plumbedRef.current), codeRef.current), [framed.entry])')
-    expect(frame).toContain("frame.setAttribute('src', codedFrame(src, codeRef.current))")
+    expect(frame.match(/freshFrameCode\(framed\.id\)/g)).toHaveLength(2)
+    expect(frame).not.toContain('framed.frameCode')
+    const server = readFileSync(join(ROOT, 'server/server.ts'), 'utf8')
+    const addressed = server.slice(server.indexOf('function addressed<'), server.indexOf('function addressed<') + 400)
+    expect(addressed).not.toContain('frameCode')
   })
 })

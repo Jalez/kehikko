@@ -3640,15 +3640,14 @@ function agentDoorUrl(id: string, url: string): string {
 }
 
 /**
- * A framed module as the page is handed it: with its frame address, when it has one and the addresses
- * are on (the page decides whether to use it), and with a fresh frame code (protocol 2.151.0) for
- * whichever address the page frames it on. One rule for every framed module, on its port or its
- * address: the code is what lets the module print its ticket into the frame's page.
+ * A framed module with its frame address, when it has one and the addresses are on (the page decides
+ * whether to use it). Its frame code is not in here: the page asks `POST /host/frame-code` for one as
+ * it opens or reloads the frame, so a code is never older than the frame it opens.
  */
 function addressed<T extends { id: string; module?: FramedModule }>(presence: T, tag?: string): T {
-  if (!presence.module) return presence
-  const address = ADDRESSES ? frameOriginFor(presence.id, PORT, tag) : null
-  return { ...presence, module: { ...presence.module, ...(address ? { address } : {}), frameCode: frameCode(LAUNCH_SECRET, presence.id) } }
+  if (!ADDRESSES || !presence.module) return presence
+  const address = frameOriginFor(presence.id, PORT, tag)
+  return address ? { ...presence, module: { ...presence.module, address } } : presence
 }
 
 /** A request for a module at one of its stable addresses (`ModuleProxy.handle`), or null: not one, or the addresses are off. */
@@ -3843,6 +3842,7 @@ const moduleRoutes = moduleDesk({
   stoppedByPerson,
   startOnce: (id, registration, runnable, within) => restarts.startOnce(id, registration, runnable, within),
   answersWithinPressMs: ANSWERS_WITHIN_PRESS_MS,
+  frameCode: (id) => frameCode(LAUNCH_SECRET, id),
 })
 const callRoutes = callDesk({
   db,

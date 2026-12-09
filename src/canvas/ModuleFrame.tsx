@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { instanceFor, instanceSpaceOf } from '@/shared/instances.ts'
 import type { FilterChoice, ModuleContext, ModuleScope } from 'kehikot-module-protocol'
 
@@ -17,6 +17,7 @@ import { framedAddress } from '@/host/theme.ts'
 import { whyFramed } from '@/host/addressCheck.ts'
 import { addressOnly } from '@/shared/logLine.ts'
 import { codedFrame } from '@/shared/moduleAddress.ts'
+import { freshFrameCode } from '@/host/frameCode.ts'
 import { decide } from '@/host/pageLog.ts'
 import { frameScheme, pageAppearance } from '@/shared/appearance.ts'
 import { useAppearance } from '@/host/appearanceStore.ts'
@@ -315,11 +316,13 @@ export function ModuleFrame({
         pointer: (phase, at) => watcherRef.current.pointer?.(phase, at),
         /* The page again, from the same address: setting `src` navigates even
            when it is unchanged, and the new document is greeted on its `load`.
-           With the latest frame code in hand: the one it was opened with is used. */
+           With a fresh frame code: the one it was opened with is used. */
         retry: () => {
           decide('quiet', `${framed.id}: its page did not answer; loading it again once before it is called silent`)
-          const src = frame.getAttribute('src')
-          if (src) frame.setAttribute('src', codedFrame(src, codeRef.current))
+          void freshFrameCode(framed.id).then((code) => {
+            const src = frame.getAttribute('src')
+            if (src && conversationRef.current === conversation) frame.setAttribute('src', codedFrame(src, code))
+          })
         },
         /* The page is from an address the module left (`moved`): the canvas reads the modules
            again, and a new entry is a new frame (`Frames.tsx` keys on it). */
@@ -354,6 +357,8 @@ export function ModuleFrame({
        `App.tsx`), which is what makes `contextRef` current on the next line. */
     let loads = 0
     const onLoad = () => {
+      /* A frame still waiting for its code has no address: its blank document is nobody's to greet. */
+      if (!frame.getAttribute('src')) return
       if (loads++ > 0) onDocumentRef.current?.(framed.id, 'replaced')
       /* What this host will answer for THIS module, from the manifest it last
          read. A manifest not read gives `null`: unknown, never a wrong list. */
@@ -568,29 +573,39 @@ export function ModuleFrame({
    * the canvas to lose what it was showing. The switch reaches the page in
    * `kehikot.context`, as it always has.
    *
-   * The frame code (protocol 2.151.0) is read the same way: every reading of
-   * the modules carries a fresh one, and only the one in hand when the frame
-   * is made is used. A new code is never a new `src`.
+   * The frame code (protocol 2.151.0) is asked for as the frame is made
+   * (`freshFrameCode`), and again on each retry: a code is good once, for a
+   * minute, so it is never taken from a reading of the modules. Until it comes
+   * the frame has no `src` (and `onLoad` greets nothing), so the module's page
+   * is loaded once, with its code.
    */
   const themeRef = useRef(context.theme)
   themeRef.current = context.theme
   const plumbedRef = useRef(!!framed.build)
   plumbedRef.current = !!framed.build
-  const codeRef = useRef(framed.frameCode)
-  codeRef.current = framed.frameCode
-  const src = useMemo(() => codedFrame(framedAddress(framed.entry, themeRef.current, plumbedRef.current), codeRef.current), [framed.entry])
+  const address = useMemo(() => framedAddress(framed.entry, themeRef.current, plumbedRef.current), [framed.entry])
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    void freshFrameCode(framed.id).then((code) => {
+      if (live) setSrc(codedFrame(address, code))
+    })
+    return () => {
+      live = false
+    }
+  }, [address, framed.id])
   /* The page log's line for this frame's address and why (`addressCheck.ts`): origin and path, never the query. */
   const framedHow = useRef(framed)
   framedHow.current = framed
   useEffect(() => {
-    decide('frames', `${framedHow.current.id}: framed at ${addressOnly(src)} — ${whyFramed(framedHow.current)}`)
+    if (src) decide('frames', `${framedHow.current.id}: framed at ${addressOnly(src)} — ${whyFramed(framedHow.current)}`)
   }, [src])
 
   return (
     <iframe
       ref={frameRef}
       title={framed.name}
-      src={src}
+      src={src ?? undefined}
       /*
        * The theme's own card colour behind the document, never white.
        *

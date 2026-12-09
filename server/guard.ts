@@ -204,6 +204,9 @@ export interface Launch {
  *  - `/host/module-addresses/check` — what the page's own self-check of the
  *    modules' frame addresses found (`moduleAddresses.ts`). Only the page
  *    checks how it reaches this host.
+ *  - `/host/frame-code` — a fresh frame code for a frame the page opens or
+ *    reloads (`moduleRoutes.ts`): it opens the module's page with its ticket,
+ *    so only the page, with its session, is handed one.
  */
 export const PAGE_ONLY: readonly string[] = [
   /* Declared on their routes: every desk's table says which of its writes are the page's alone (`routeTables.ts`). */

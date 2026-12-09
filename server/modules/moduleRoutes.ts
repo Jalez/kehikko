@@ -11,12 +11,16 @@ import type { StartupTimeline } from '../base/startupTimeline.ts'
  *  - `GET  /host/modules` — every registered module and what the host made of it; a sweep, and what it starts.
  *  - `GET  /host/versions`, `POST /host/versions` — a module's versions for a container, and pinning one.
  *  - `POST /host/start` — Start, a person's press.
+ *  - `POST /host/frame-code` — a fresh frame code (protocol 2.151.0) for a frame the page is opening or
+ *    reloading. The page's alone (`pageOnly`), and like every page write it carries the session cookie
+ *    and the page's nonce (`guard.ts`): the code opens the module's page with its ticket in it.
  */
 export const MODULE_ROUTES = {
   modules: { method: 'GET', path: '/host/modules' },
   versions: { method: 'GET', path: '/host/versions' },
   pin: { method: 'POST', path: '/host/versions' },
   start: { method: 'POST', path: '/host/start' },
+  frameCode: { method: 'POST', path: '/host/frame-code', pageOnly: true },
 } as const satisfies RouteTable
 
 /** What a pressed start came to (`startOnce`). */
@@ -40,12 +44,24 @@ export interface ModuleRouteDeps<View extends { presences: readonly Presence[] }
   startOnce(id: string, registration: Registration | null, runnable: Runnable, within: number): Promise<StartDone>
   /** How long a pressed start waits for an answer before saying it has not come yet. */
   answersWithinPressMs: number
+  /** A fresh frame code for a module (protocol `frameCode`). */
+  frameCode(id: string): string
 }
 
 export function moduleDesk<View extends { presences: readonly Presence[] }>(deps: ModuleRouteDeps<View>): Desk {
   const { startup, sweep, govern, pageView, pins, startable, stoppedByPerson, startOnce } = deps
   const ANSWERS_WITHIN_PRESS_MS = deps.answersWithinPressMs
   return routes(MODULE_ROUTES, {
+    /* A frame code for the frame the page is opening or reloading now: single-use, at most a minute,
+       never kept or logged. Asked per frame, so a frame mounted long after the modules were read, or
+       reloaded after its module restarted, still opens with a live code. */
+    frameCode: async (request) => {
+      const body = (await request.json().catch(() => null)) as { module?: unknown } | null
+      const module = moduleIn(body?.module)
+      if (!module) return json({ ok: false, error: 'A frame code is for one module: { "module": "<id>" }.' }, 400)
+      return json({ ok: true, code: deps.frameCode(module) })
+    },
+
     /* What is registered, and what the host made of each of them. The page asks
        for this on load and whenever the person asks it to look again; there is
        no polling, because a host that re-swept every second would be a host
