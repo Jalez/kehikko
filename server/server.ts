@@ -265,7 +265,7 @@ import { readDataVersions, recordedFor } from './base/dataVersions.ts'
 import pkg from '../package.json' with { type: 'json' }
 import { JobSteps, SLOTS, type Job } from './base/jobSteps.ts'
 import { StartupTimeline } from './base/startupTimeline.ts'
-import { lastReason } from './base/trafficContext.ts'
+import { lastReason, whenWorkStarts } from './base/trafficContext.ts'
 import { cpuBooks, cpuSaid } from './base/cpuAccounting.ts'
 import { askGit } from './base/projectIdentity.ts'
 import { askOriginDefaults } from './git/baseBranch.ts'
@@ -4138,8 +4138,10 @@ const serving = {
 const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: PORT, ...serving })
 startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
-   was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline. */
-new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3), takeSlowDisk()) }).start()
+   was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline.
+   It listens only while work runs: each piece of work given a reason wakes it, and it sleeps when none has for a while. */
+const stalls = new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3), takeSlowDisk()) }).start()
+whenWorkStarts(() => stalls.wake())
 /* Which reasons use the CPU, in memory; a line every 10 min when over a fifth of a core (`cpuAccounting.ts`). */
 cpuBooks.start()
 hostLog.started({ app: process.env.KEHIKKO_APP_VERSION ?? null, host: HOST_VERSION, protocol: PACKAGE_VERSION, pid: process.pid, port: PORT, bundled: BUNDLED, runtime: `bun ${Bun.version}, ${process.platform}` })
