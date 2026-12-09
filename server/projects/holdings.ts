@@ -206,7 +206,7 @@ export function readEpics(dir: string): { summary: EpicSummary; epic: Record<str
      module's file and not a different one per row: a step saved between two
      rows would otherwise put an epic list on screen that was never true at
      any single moment. */
-  const journeys = structuredClone(spaceStore.derive(dir, 'journeys', () => readJourneys(dir)))
+  const journeys = structuredClone(spaceStore.derive(dir, 'flatJourneys', () => readJourneys(dir)))
   /* And once for what the modules hold for the parts, and for every module's plan, for the same reason. */
   const holdings = readHoldings(dir)
   const plans = readPlans(dir)
