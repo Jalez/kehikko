@@ -2,7 +2,19 @@ import { readFileSync } from 'node:fs'
 import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
-import { atOnce } from '../base/atOnce.ts'
+import { afterBurst, atOnce, oncePerKey } from '../base/atOnce.ts'
+
+/** The answers file, written whole beside itself and moved into place. Never throws: a failure is said. */
+async function keep(file: string, what: () => unknown, log?: (line: string) => void): Promise<void> {
+  try {
+    await mkdir(dirname(file), { recursive: true })
+    const tmp = `${file}.writing-${process.pid}`
+    await writeFile(tmp, JSON.stringify(what()))
+    await rename(tmp, file)
+  } catch (error) {
+    log?.(`github: could not keep its answers: ${(error as Error).message}`)
+  }
+}
 
 /**
  * The one door this host reads GitHub's API through.
@@ -135,35 +147,13 @@ export function githubGateway(deps: GatewayDeps = {}) {
 
   /* Written once after a burst of answers, never in the middle of one: what is kept is several
      hundred kilobytes, and writing it whole after every answer held the host still each time. */
-  let writing: Promise<void> | null = null
-  let again = false
-  function persist(): void {
-    if (!deps.file) return
-    if (writing) {
-      again = true
-      return
-    }
-    const file = deps.file
-    writing = (async () => {
-      do {
-        again = false
-        /* After the answers already on their way, so one write carries them all. */
-        await new Promise((wake) => setTimeout(wake, 0))
-        try {
-          await mkdir(dirname(file), { recursive: true })
-          const tmp = `${file}.writing-${process.pid}`
-          await writeFile(tmp, JSON.stringify({ spent, answers: Object.fromEntries(kept) }))
-          await rename(tmp, file)
-        } catch (error) {
-          deps.log?.(`github: could not keep its answers: ${(error as Error).message}`)
-        }
-      } while (again)
-      writing = null
-    })()
+  const writer = afterBurst(() => keep(deps.file!, () => ({ spent, answers: Object.fromEntries(kept) }), deps.log))
+  const persist = (): void => {
+    if (deps.file) writer.soon()
   }
 
   const turn = atOnce(AT_ONCE)
-  const out = new Map<string, Promise<Fetched>>()
+  const shared = oncePerKey<Fetched>()
 
   function remember(path: string, value: unknown, etag: string | null): void {
     let size = 0
@@ -214,11 +204,7 @@ export function githubGateway(deps: GatewayDeps = {}) {
   function api(path: string, priority: Priority, accept: (value: unknown) => boolean = () => true): Promise<Fetched> {
     const clean = path.startsWith('/') ? path : `/${path}`
     /* Asked again while it is out: the same answer. (`accept` is the shape the path's callers all want.) */
-    const asked = out.get(clean)
-    if (asked) return asked
-    const asking = turn(() => ask(clean, priority, accept)).finally(() => out.delete(clean))
-    out.set(clean, asking)
-    return asking
+    return shared(clean, () => turn(() => ask(clean, priority, accept)))
   }
 
   async function ask(clean: string, priority: Priority, accept: (value: unknown) => boolean): Promise<Fetched> {
@@ -322,9 +308,7 @@ export function githubGateway(deps: GatewayDeps = {}) {
     ghValue,
     last,
     /** For tests and a host closing: the file is written. */
-    written: async (): Promise<void> => {
-      while (writing) await writing
-    },
+    written: (): Promise<void> => writer.done(),
     stats: (): Stats & { spent: number; budget: number; frees: number | null } => {
       prune()
       /* When the oldest call spent stops counting: the next slot. */
