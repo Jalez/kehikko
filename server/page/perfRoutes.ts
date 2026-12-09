@@ -12,6 +12,8 @@ import { fromThePage } from '../base/traffic.ts'
  *    `wait: true` the answer comes when the folder is written, with the summary; from a terminal that is one command.
  *  - `POST /host/perf/stop` — end the running window early; it is saved as a full one is.
  *  - `POST /host/perf/reveal` — the last saved folder, shown in the system's file browser. Never a path from the request.
+ *  - `POST /host/perf/auto` — `{ on: boolean }`, "Record automatically when slow" (`perfAuto.ts`). Every answer here
+ *    carries `auto`, what it is now.
  *
  * Every one is the page's alone: the writes by `PAGE_ONLY`, the read by `fromThePage`, as the CPU reading is. A
  * terminal sends the page's `Origin`. The answer holds the folder's path and the summary, never a file's contents.
@@ -21,6 +23,7 @@ export const PERF_ROUTES = {
   record: { method: 'POST', path: '/host/perf/record', pageOnly: true },
   stop: { method: 'POST', path: '/host/perf/stop', pageOnly: true },
   reveal: { method: 'POST', path: '/host/perf/reveal', pageOnly: true },
+  auto: { method: 'POST', path: '/host/perf/auto', pageOnly: true },
 } as const satisfies RouteTable
 
 export interface PerfRouteDeps {
@@ -31,12 +34,13 @@ export interface PerfRouteDeps {
   patient(request: Request): void
   /** Show a folder in the system's file browser. */
   reveal(dir: string): boolean
+  /** "Record automatically when slow" (`perfAuto.ts`): read and set. */
+  auto: { read(): boolean; write(on: boolean): void }
 }
-
-const said = (state: PerfState) => ({ ok: true, ...state })
 
 export function perfDesk(deps: PerfRouteDeps): Desk {
   const { recorder } = deps
+  const said = (state: PerfState) => ({ ok: true, auto: deps.auto.read(), ...state })
   const pageOnly = (request: Request) => (fromThePage(request, deps.origins) ? null : json({ ok: false, error: 'Only this host’s own page reads this.' }, 403))
   return routes(PERF_ROUTES, {
     state: async (request, url) => {
@@ -56,6 +60,12 @@ export function perfDesk(deps: PerfRouteDeps): Desk {
       return json(said(await recorder.finished()))
     },
     stop: () => json(said(recorder.stop())),
+    auto: async (request) => {
+      const body = (await request.json().catch(() => null)) as { on?: unknown } | null
+      if (typeof body?.on !== 'boolean') return json({ ok: false, error: 'Say { "on": true } or { "on": false }.' }, 400)
+      deps.auto.write(body.on)
+      return json(said(recorder.state()))
+    },
     reveal: () => {
       const state = recorder.state()
       if (state.state !== 'saved') return json({ ok: false, error: 'No recording has been saved since Kehikot started.' }, 404)
