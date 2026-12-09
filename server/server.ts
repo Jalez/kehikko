@@ -102,7 +102,9 @@ import { ManifestCache } from './modules/manifests.ts'
 import { answered, gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv, start, startable as startableAsIs, type Startable } from './modules/launch.ts'
 import { own as ownAddress, refusal } from './guard.ts'
 import { takesAnyPort } from './base/anyPort.ts'
-import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type Upgrader } from './modules/moduleProxy.ts'
+import { ModuleProxy, moduleSocketHandlers, type ProxyTarget, type SocketData, type Upgrader, type Wanted as ProxyWanted } from './modules/moduleProxy.ts'
+import { peerOf, startRelay, type ModuleRelay } from './modules/relay.ts'
+import type { RelayReceived, RoutingTable } from './modules/relayFront.ts'
 import { frameOriginFor, idOfHost, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
 import { addressesOn, moduleAddresses } from './modules/moduleAddresses.ts'
 import { sourceOf } from './modules/source.ts'
@@ -231,7 +233,7 @@ import { PageLog } from './base/pageLog.ts'
 import { logsDir } from './base/machineDirs.ts'
 import { AskedReads, Told } from './base/settled.ts'
 import { answerOf, heardRead, questionOf, RepeatWatch, repeatLine } from './base/repeats.ts'
-import { because, fromThePage, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, trafficDoor, TrafficRecord, type ReceivedFrom } from './base/traffic.ts'
+import { because, fromThePage, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, trafficDoor, TrafficRecord, type ReceivedFrom, type Unnumbered } from './base/traffic.ts'
 import { readLogs } from './base/readLogs.ts'
 import { HOST_LINES, type DiagnosticFacts } from './git/feedbackDiagnostics.ts'
 import { parsePs, programsUnder, runQuiet } from './base/processTable.ts'
@@ -852,6 +854,8 @@ const callers = new Map<string, string>()
  * gone.
  */
 const registered = new Map<string, import('./modules/registrations.ts').Registration>()
+/** The module relay's thread, once it holds `::1` (`relay.ts`); null before, with the addresses off, or after it was lost. */
+let relay: ModuleRelay | null = null
 /** Look again at the retired modules still installed (`retired.ts`); set once the offer exists. */
 let offerRetired: () => void = () => {}
 /** Say what an update changed for agents, after a sweep (`agentNews.ts`); set once the messages can be sent. */
@@ -1275,6 +1279,8 @@ async function survey(kept = false): Promise<{
     callers.set(registration.id, registration.url)
     registered.set(registration.id, registration)
   }
+  /* The relay's thread reads where each module is from this, never by asking (`relayFront.ts`). */
+  relay?.routes(routingTable())
 
   /*
    * A name for the ones that could not give one.
@@ -3614,25 +3620,44 @@ function elsewhere(): Response {
 const ADDRESSES = addressesOn(process.env)
 /** What this host answers on the self-check path under any frame name: this start's, and no other host's. */
 const ADDRESS_CHECK = crypto.randomUUID()
+/** Where a module (or a pinned version) answers and its start token: what the proxy forwards to, on this thread and the relay's. */
+async function moduleTarget(wanted: ProxyWanted, fresh: boolean): Promise<ProxyTarget | null> {
+  if (wanted.version) {
+    const tag = wanted.version
+    const instance = versionRuns.all().find((one) => one.id === wanted.id && one.state === 'running' && one.origin && sameVersion(tag, one.tag))
+    return instance?.origin ? { origin: instance.origin, token: versionNursery.tokenOf(instance.key) } : null
+  }
+  const registration = fresh ? ((await readRegistrations()).registrations.find((r) => r.id === wanted.id) ?? null) : await registrationOf(wanted.id)
+  if (!registration) return null
+  let origin: string
+  try {
+    origin = new URL(registration.url).origin
+  } catch {
+    return null
+  }
+  return { origin, token: nursery.tokenOf(wanted.id) }
+}
+
+/** `moduleTarget` for every registered module and running pinned version at once: the relay's routing table (`relayFront.ts`). */
+function routingTable(): RoutingTable {
+  const modules: RoutingTable['modules'] = {}
+  for (const [id, registration] of registered) {
+    try {
+      modules[id] = { origin: new URL(registration.url).origin, token: nursery.tokenOf(id) }
+    } catch {
+      /* Not an address: asked of `moduleTarget` when wanted, which says none. */
+    }
+  }
+  const versions = versionRuns
+    .all()
+    .flatMap((one) => (one.state === 'running' && one.origin ? [{ id: one.id, tag: one.tag, origin: one.origin, token: versionNursery.tokenOf(one.key) }] : []))
+  return { modules, versions }
+}
+
 const moduleProxy = new ModuleProxy({
   port: PORT,
   check: ADDRESS_CHECK,
-  async target(wanted, fresh) {
-    if (wanted.version) {
-      const tag = wanted.version
-      const instance = versionRuns.all().find((one) => one.id === wanted.id && one.state === 'running' && one.origin && sameVersion(tag, one.tag))
-      return instance?.origin ? { origin: instance.origin, token: versionNursery.tokenOf(instance.key) } : null
-    }
-    const registration = fresh ? ((await readRegistrations()).registrations.find((r) => r.id === wanted.id) ?? null) : await registrationOf(wanted.id)
-    if (!registration) return null
-    let origin: string
-    try {
-      origin = new URL(registration.url).origin
-    } catch {
-      return null
-    }
-    return { origin, token: nursery.tokenOf(wanted.id) }
-  },
+  target: moduleTarget,
   /* An agent's request at a module's MCP door is held while this host brings the module up: a
      start, a restart or an update it is running, or somebody else's restart it gives time to. */
   starting: (id) => supervisor.isStarting(id, Date.now()) || theirs.has(id),
@@ -4148,23 +4173,18 @@ const serving = {
      of the host's own sockets forever. */
   idleTimeout: 30,
 
-  /* A module's WebSocket, relayed frame by frame. Nothing else here is a socket. */
-  websocket: {
-    /* Bounded both ways (`SOCKET_BUFFER_MOST`): a client that cannot keep up is closed, not fed. */
-    backpressureLimit: SOCKET_BUFFER_MOST,
-    closeOnBackpressureLimit: true,
-    open: (socket: import('bun').ServerWebSocket<SocketData>) => moduleSockets.open(socket),
-    message: (socket: import('bun').ServerWebSocket<SocketData>, message: string | Buffer) => moduleSockets.message(socket, message),
-    close: (socket: import('bun').ServerWebSocket<SocketData>, code: number, reason: string) => moduleSockets.close(socket, code, reason),
-  },
+  /* A module's WebSocket, relayed frame by frame. Nothing else here is a socket. Frames' addresses
+     reach the relay's own thread on `::1` (`relayFront.ts`); this is for one that arrives here. */
+  websocket: moduleSocketHandlers,
 
   /* Every request is answered by `answerRequest`, and recorded as received
      (`traffic.ts`): who asked, which route, the status and the time. */
   async fetch(request: Request, srv: import('bun').Server<SocketData>): Promise<Response | undefined> {
     const at = Date.now()
     const began = performance.now()
-    /* Who is at the other end, looked up now, as it arrives: a short-lived program (curl) is gone soon after its answer. */
-    const client = srv.requestIP(request)
+    /* Who is at the other end, looked up now, as it arrives: a short-lived program (curl) is gone soon after its answer.
+       For a request the relay's thread forwarded, the client it accepted (`peerOf`). */
+    const client = peerOf(request, srv, relay?.secret ?? null)
     if (client) clientPorts.set(request, client.port)
     const fresh = client !== null && !peers.known(client.port)
     const finding: Promise<Found | null> | null = needsLookup(request, receivedFrom, client) ? peers.find(client!.port).catch(() => null) : null
@@ -4214,6 +4234,23 @@ const serving = {
 }
 
 const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: PORT, ...serving })
+/* The module relay's thread, once this one holds its port (a host that cannot listen never leaves it holding `::1`); awaited where `::1` is held, below. */
+const relayStarting = ADDRESSES
+  ? startRelay({
+      port: PORT,
+      check: ADDRESS_CHECK,
+      own: OWN.hosts,
+      table: routingTable(),
+      target: moduleTarget,
+      heard: heardFromRelay,
+      log: hostLog,
+      lost: (why) => {
+        relay = null
+        console.log(`kehikko: module relay: ${why}; this thread relays modules' frames itself from now`)
+        holdV6Here()
+      },
+    })
+  : null
 startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
    was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline.
@@ -4269,13 +4306,51 @@ listeners.push(server)
  * frame's address reaches whatever listens on `::1` at this port before it tries 127.0.0.1. When
  * this host holds both, nothing else can answer a frame's address. When `::1` cannot be held,
  * frames are not given those addresses (`moduleAddresses`).
+ *
+ * `::1` is held by the module relay's own thread (`relayFront.ts`), so a module's terminal never
+ * waits on this loop: every keystroke and echo goes through a thread that does nothing else. When
+ * that thread cannot start, or ends, this thread holds `::1` itself, as before.
  */
-if (ADDRESSES) {
+/** `::1` at this port on this thread, as before the relay had a thread of its own. */
+function holdV6Here(): void {
   try {
     listeners.push(Bun.serve<SocketData>({ hostname: '::1', port: PORT, ...serving }))
     moduleAddresses.held(PORT)
   } catch (error) {
     moduleAddresses.notHeld(PORT, (error as Error).message)
+  }
+}
+
+/** What the relay's thread called and answered, filed in this host's record as if this thread had (`receivedRow`, `heardRead`). */
+function heardFromRelay(calls: Unnumbered[], received: RelayReceived[]): void {
+  for (const call of calls) traffic.add(call)
+  for (const one of received) {
+    let request: Request
+    try {
+      request = new Request(one.url, { method: one.method, headers: one.headers })
+    } catch {
+      continue
+    }
+    tag(request, one.tag)
+    const response = new Response(null, { status: one.status, headers: one.length === null ? {} : { 'content-length': one.length } })
+    void (async () => {
+      const finding = needsLookup(request, receivedFrom, one.client) ? peers.find(one.client!.port).catch(() => null) : null
+      const found = finding ? await Promise.race([finding, new Promise<undefined>((done) => setTimeout(() => done(undefined), one.tag.caller !== undefined ? NAMED_MS : FIND_MS))]) : one.client ? undefined : null
+      const row = receivedRow(request, response, one.at, one.ms, receivedFrom, one.client, found)
+      if (row) traffic.add(row)
+      if (row && one.read) heardRead(repeats, request, Promise.resolve(one.read.question), Promise.resolve(one.read.answer), row)
+    })()
+  }
+}
+
+if (ADDRESSES) {
+  const started = await relayStarting
+  if (started?.ok) {
+    relay = started.relay
+    moduleAddresses.held(PORT)
+  } else {
+    if (started) console.log(`kehikko: module relay: ${started.why}; this thread relays modules' frames itself`)
+    holdV6Here()
   }
 }
 
