@@ -279,14 +279,79 @@ export function isLoopback(hostname: string): boolean {
  * on another port rewrites ITS file and the others are what it said before;
  * ties go to the file named after the id. Called with a directory, that one
  * is read instead of the registry.
+ *
+ * ## Kept, while the folder is watched
+ *
+ * Forty places ask this — every question a module relays, every start, every
+ * look — and each used to read and stat every file, one after another. While
+ * `watchRegistry` watches the folder (the server does, for its life), the last
+ * sweep is kept and answered again until the folder changes: any event the
+ * watch hears forgets it, and so does a change of the folder's own time, asked
+ * with one `stat` per call, which is what makes a registration the host itself
+ * just wrote or removed (always a rename into place, or a removal) be read at
+ * once rather than after the event arrives. Without a watch, every call reads.
  */
 export async function readRegistrations(dir?: string): Promise<RegistrationSweep> {
   const primary = dir ?? registryDir()
+  if (!watching.has(primary)) return readNow(primary)
+  const stamp = await folderTime(primary)
+  const held = kept.get(primary)
+  if (held && held.stamp === stamp) return copied(await held.sweep)
+  const sweep = readNow(primary)
+  const entry = { stamp, sweep }
+  kept.set(primary, entry)
+  sweep.catch(() => {
+    if (kept.get(primary) === entry) kept.delete(primary)
+  })
+  return copied(await sweep)
+}
+
+/* The folders a watch is on, by how many watches, and the last sweep of each with the folder's time it was read at. */
+const watching = new Map<string, number>()
+const kept = new Map<string, { stamp: number; sweep: Promise<RegistrationSweep> }>()
+
+/** Keep the sweeps of `dir` while it is watched; the returned function stops. Called by `watchRegistry`. */
+export function keepRegistrations(dir: string): () => void {
+  watching.set(dir, (watching.get(dir) ?? 0) + 1)
+  let stopped = false
+  return () => {
+    if (stopped) return
+    stopped = true
+    const left = (watching.get(dir) ?? 1) - 1
+    if (left > 0) watching.set(dir, left)
+    else {
+      watching.delete(dir)
+      kept.delete(dir)
+    }
+  }
+}
+
+/** Forget the kept sweep of `dir` (every one, without): the watch heard it change. */
+export function forgetRegistrations(dir?: string): void {
+  if (dir === undefined) kept.clear()
+  else kept.delete(dir)
+}
+
+/** A copy a caller may change without changing what is kept. */
+function copied(sweep: RegistrationSweep): RegistrationSweep {
+  return { ...sweep, registrations: sweep.registrations.map((one) => ({ ...one })), rejected: sweep.rejected.map((one) => ({ ...one })) }
+}
+
+/** The folder's own modification time, or -1 when there is none to read. */
+async function folderTime(dir: string): Promise<number> {
+  try {
+    return (await stat(dir)).mtimeMs
+  } catch {
+    return -1
+  }
+}
+
+async function readNow(primary: string): Promise<RegistrationSweep> {
   const now = await sweep(primary)
   const byId = new Map<string, { registration: Registration; rank: [number, number] }>()
-  for (const registration of now.registrations) {
+  for (const { registration, modified } of now.registrations) {
     const canonicalName = basename(registration.file).startsWith(`${registration.id}.`) ? 1 : 0
-    const rank: [number, number] = [await modified(registration.file), canonicalName]
+    const rank: [number, number] = [modified, canonicalName]
     const held = byId.get(registration.id)
     if (!held || outranks(rank, held.rank)) byId.set(registration.id, { registration, rank })
   }
@@ -310,33 +375,50 @@ async function modified(file: string): Promise<number> {
   }
 }
 
-async function sweep(dir: string): Promise<RegistrationSweep> {
+/** How many registration files are read at once. */
+const READ_AT_ONCE = 16
+
+type Swept = { registrations: { registration: Registration; modified: number }[]; rejected: RejectedRegistration[]; unreadable?: true }
+
+async function sweep(dir: string): Promise<Swept> {
   let names: string[]
   try {
     names = await readdir(dir)
   } catch (error) {
     /* No folder is nothing registered; a folder that is there and unreadable is not knowing. */
     const missing = (error as NodeJS.ErrnoException).code === 'ENOENT'
-    return { registrations: [], rejected: [], dir, ...(missing ? {} : { unreadable: true as const }) }
+    return { registrations: [], rejected: [], ...(missing ? {} : { unreadable: true as const }) }
   }
 
-  const registrations: Registration[] = []
-  const rejected: RejectedRegistration[] = []
+  /* Read a few at a time, each with its time, and kept in the order of the names. */
+  const files = names.sort().filter((name) => /\.(json|ya?ml)$/i.test(name))
+  const read: ({ name: string; file: string; body: string; modified: number } | { file: string; why: string })[] = new Array(files.length)
+  let next = 0
+  const reader = async (): Promise<void> => {
+    for (let at = next++; at < files.length; at = next++) {
+      const name = files[at]!
+      const file = join(dir, name)
+      try {
+        const [body, time] = await Promise.all([readFile(file, 'utf8'), modified(file)])
+        read[at] = { name, file, body, modified: time }
+      } catch (error) {
+        read[at] = { file, why: `could not be read: ${(error as Error).message}` }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(READ_AT_ONCE, files.length) }, reader))
 
-  for (const name of names.sort()) {
-    if (!/\.(json|ya?ml)$/i.test(name)) continue
-    const file = join(dir, name)
-    let body: string
-    try {
-      body = await readFile(file, 'utf8')
-    } catch (error) {
-      rejected.push({ file, why: `could not be read: ${(error as Error).message}` })
+  const registrations: Swept['registrations'] = []
+  const rejected: RejectedRegistration[] = []
+  for (const one of read) {
+    if ('why' in one) {
+      rejected.push(one)
       continue
     }
-    const read = readRegistration(name, body)
-    if (read.ok) registrations.push({ ...read.registration, file })
-    else rejected.push({ file, why: read.why })
+    const parsed = readRegistration(one.name, one.body)
+    if (parsed.ok) registrations.push({ registration: { ...parsed.registration, file: one.file }, modified: one.modified })
+    else rejected.push({ file: one.file, why: parsed.why })
   }
 
-  return { registrations, rejected, dir }
+  return { registrations, rejected }
 }

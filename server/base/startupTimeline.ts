@@ -41,6 +41,13 @@ export class StartupTimeline {
     return this.marks.get(step) ?? null
   }
 
+  /** The step marked most recently, or null before any. */
+  last(): string | null {
+    let latest: Mark | null = null
+    for (const [step, at] of this.marks) if (!latest || at >= latest.at) latest = { step, at }
+    return latest?.step ?? null
+  }
+
   /** Every step, in the order it happened. */
   list(): Mark[] {
     return [...this.marks].map(([step, at]) => ({ step, at })).sort((a, b) => a.at - b.at)

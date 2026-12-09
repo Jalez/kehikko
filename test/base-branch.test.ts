@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { baseBranchOf, branchNameProblem, forgetOriginDefaults, originDefault, readBaseBranch, setBaseBranch, settingsFile } from '../server/git/baseBranch.ts'
+import { askOriginDefaults, baseBranchOf, branchNameProblem, forgetOriginDefaults, originDefault, readBaseBranch, setBaseBranch, settingsFile } from '../server/git/baseBranch.ts'
 import { open } from '../server/projects/canvases.ts'
 import type { Ran, Runner } from '../server/git/feedback.ts'
 import { addProject, listProjects } from '../server/projects/projects.ts'
@@ -71,17 +71,35 @@ describe('a branch name', () => {
 })
 
 describe('origin’s default', () => {
-  test('is read once in a while, not on every ask', () => {
+  test('is read once in a while, not on every ask, and asked again without holding the loop', async () => {
     let reads = 0
+    let asks = 0
     const read = () => {
       reads += 1
       return 'main'
     }
-    expect(originDefault(folder, read, 0)).toBe('main')
-    expect(originDefault(folder, read, 10_000)).toBe('main')
+    const refresh = async () => {
+      asks += 1
+      return 'trunk'
+    }
+    expect(originDefault(folder, read, 0, refresh)).toBe('main')
+    expect(originDefault(folder, read, 10_000, refresh)).toBe('main')
     expect(reads).toBe(1)
-    expect(originDefault(folder, read, 60_000)).toBe('main')
-    expect(reads).toBe(2)
+    expect(asks).toBe(0)
+    /* Past its time: what was known is the answer while git is asked again, once, in the background. */
+    expect(originDefault(folder, read, 60_000, refresh)).toBe('main')
+    expect(originDefault(folder, read, 60_001, refresh)).toBe('main')
+    await Bun.sleep(0)
+    expect(asks).toBe(1)
+    expect(reads).toBe(1)
+    expect(originDefault(folder, read, 60_002, refresh)).toBe('trunk')
+  })
+
+  test('the start asks every folder at once, so the first list holds no synchronous ask', async () => {
+    await askOriginDefaults([folder])
+    expect(originDefault(folder, () => {
+      throw new Error('asked synchronously')
+    })).toBeNull()
   })
 
   test('is null for a folder with no git', () => {

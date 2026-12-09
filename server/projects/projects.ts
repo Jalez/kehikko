@@ -151,6 +151,11 @@ export function listProjects(db: Database): Project[] {
     .map((row) => described(row))
 }
 
+/** Every project's folder as stored, without reading any of them: what the start asks git about first (`askGit`). */
+export function projectPaths(db: Database): string[] {
+  return db.query<{ path: string }, []>('select path from projects order by rank, id').all().map((row) => row.path)
+}
+
 /**
  * Whether a folder is one of the projects a person added here: yes or no.
  *
