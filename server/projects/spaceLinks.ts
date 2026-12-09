@@ -43,7 +43,17 @@ export const UNREADABLE_SAID = `.kehikot/host/${SPACE_LINKS_FILE} does not read,
  */
 export function readSpaceLinks(root: string | null | undefined): LinksRead {
   if (!root) return readLinksFile(root)
-  return structuredClone(spaceStore.derive(root, 'links', () => readLinksFile(root)))
+  return structuredClone(readSpaceLinksView(root))
+}
+
+/**
+ * The same read, shared by every reader of this version of the project: for a reader that only looks. Never change
+ * what this returns; `readSpaceLinks` is the caller's own copy. The orchestrator's view and the spaces' states read
+ * the links on every request, and a copy each was a tenth of the host's time on a big project (#611).
+ */
+export function readSpaceLinksView(root: string | null | undefined): Readonly<LinksRead> {
+  if (!root) return readLinksFile(root)
+  return spaceStore.derive(root, 'links', () => readLinksFile(root))
 }
 
 function readLinksFile(root: string | null | undefined): LinksRead {

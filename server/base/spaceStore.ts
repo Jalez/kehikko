@@ -209,6 +209,11 @@ function fileChange(place: Extract<Place, { kind: 'file' }>, said: Answer): Chan
   }
 }
 
+/** What of a walk-ordered list is of the space at `from` or a space under it, in the same order. */
+function under<T extends { ids: readonly string[] }>(all: readonly T[], from: readonly string[]): T[] {
+  return all.filter((one) => one.ids.length >= from.length && from.every((id, at) => one.ids[at] === id))
+}
+
 function underKey(k: string, ids: readonly string[]): boolean {
   const top = key(ids)
   return top === '' ? true : k === top || k.startsWith(`${top}/`)
@@ -339,7 +344,7 @@ interface Kept {
   snap: Snapshot | null
   loading: Promise<void> | null
   /** This host's own changes made while a read was under way, replayed onto what it read. */
-  journal: { seq: number; change: Change }[]
+  journal: { seq: number; change: Change; shape?: boolean }[]
   reading: number
   queue: Promise<void>
   pending: Set<string>
@@ -467,9 +472,14 @@ export class SpaceStore {
    * read: at Root, every space of the project, several times per read (#611). Shared: never change what it returns.
    */
   plansUnder(root: string, from: readonly string[]): SpacePlan[] {
-    const all = this.plans(root)
-    if (!from.length) return all
-    return all.filter((one) => one.ids.length >= from.length && from.every((id, at) => one.ids[at] === id))
+    if (!from.length) return this.plans(root)
+    return this.derive(root, `plans under ${from.join('/')}`, () => under(this.plans(root), from))
+  }
+
+  /** The holdings of the space at `from` and every space under it: `readSpaceHoldings(root, from)` without the disk. Shared. */
+  holdingsUnder(root: string, from: readonly string[]): SpaceHoldings[] {
+    if (!from.length) return this.holdings(root)
+    return this.derive(root, `holdings under ${from.join('/')}`, () => under(this.holdings(root), from))
   }
 
   /**
@@ -686,6 +696,7 @@ export class SpaceStore {
         reread.forEach((one, n) => changes.push(fileChange(one, texts[n] ?? null)))
       }
       if (this.#kept.get(root) !== kept) return
+      if (this.#readAcrossShape(root, kept, seq, names, whole)) return
       /* What was read, then this host's own changes made while it was read (newer than what was read). */
       const next = whole ? new Map<string, StoredSpace>() : new Map(snap.spaces)
       for (const change of changes) change(next)
@@ -695,13 +706,29 @@ export class SpaceStore {
     })
   }
 
+  /**
+   * This host moved or removed a space's folder while a read was under way: the read may have listed a folder before
+   * and read its record after, and a space found with no record is named by its id. What it read is dropped, the
+   * snapshot keeps this host's own change (patched in at once), and the same paths are read again a moment later.
+   */
+  #readAcrossShape(root: string, kept: Kept, seq: number, names: readonly string[], whole: boolean): boolean {
+    if (!kept.journal.some((one) => one.seq > seq && one.shape)) return false
+    if (whole) kept.whole = true
+    for (const name of names) kept.pending.add(name)
+    if (!kept.timer) kept.timer = setTimeout(() => {
+      kept.timer = null
+      this.#flush(root, kept)
+    }, EVENTS_QUIET_MS)
+    return true
+  }
+
   /* ---- this host's own writes ---- */
 
-  /** This host changed something under a project's `.kehikot/`: every snapshot holding that project moves on at once. */
-  #changed(root: string, change: Change | null): void {
+  /** This host changed something under a project's `.kehikot/`: every snapshot holding that project moves on at once. `shape`: a folder moved or removed. */
+  #changed(root: string, change: Change | null, shape = false): void {
     const seq = ++this.#seq
     const kept = this.#kept.get(root)
-    if (kept?.reading && change) kept.journal.push({ seq, change })
+    if (kept?.reading && change) kept.journal.push({ seq, change, shape })
     /* A project kept before it had a `.kehikot/` to watch is watched once this host makes one. */
     if (kept && !kept.stop) this.#listen(root, kept)
     const snaps = new Set<Snapshot>()
@@ -735,13 +762,13 @@ export class SpaceStore {
   /** This host renamed a space's folder (`.kehikot` = `base`) from one path of ids to another. */
   moved(base: string, from: readonly string[], to: readonly string[]): void {
     const at = this.#rootOf(base)
-    if (at && at.rel === '') this.#changed(at.root, moveChange([...from], [...to]))
+    if (at && at.rel === '') this.#changed(at.root, moveChange([...from], [...to]), true)
   }
 
   /** This host removed a space's folder, and everything under it. */
   removed(base: string, ids: readonly string[]): void {
     const at = this.#rootOf(base)
-    if (at && at.rel === '') this.#changed(at.root, subtreeChange([...ids], []))
+    if (at && at.rel === '') this.#changed(at.root, subtreeChange([...ids], []), true)
   }
 
   /** This host made a space's folder (renamed into place, with its record). */

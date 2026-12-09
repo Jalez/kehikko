@@ -15,7 +15,7 @@ import { readParts } from '../projects/holdings.ts'
 import { mutedIn } from '../messages/messageMutes.ts'
 import { MISSING_SAID, projectById, type Project } from '../projects/projects.ts'
 import { spacesUnreadSaid } from '../projects/spacesFile.ts'
-import { spaceTree } from '../projects/spaces.ts'
+import { spaceTreeView } from '../projects/spaces.ts'
 import type { Placed, Sighting } from './door.ts'
 import { quoted, spacesText, UNPLACED_LINE, unreadLine } from './words.ts'
 
@@ -142,7 +142,7 @@ function spaceLines(project: Project | null, subject: Subject | null, here: Here
   /* "All spaces" is the person's view, and the project's; a conversation's place is always one space or none. */
   const openEpic = subject?.scope === 'project' ? 'all spaces' : (subject?.epic ?? 'none')
   if (!(project && (here || subject?.scope !== 'project'))) return subject?.scope === 'project' ? [ALL_EPICS_LINE] : []
-  const tree = spaceTree(project.path)
+  const tree = spaceTreeView(project.path)
   const held = here ? (here.space ?? null) : subject ? (spaceOfSubject(subject)?.ids ?? null) : null
   const lines = [heldLine(held, held ? spaceAt(tree, held) : null, here, placed, openEpic)]
   if (tree.length) lines.push(`spaces of the project (name [path of ids]):\n${spacesText(tree)}`)

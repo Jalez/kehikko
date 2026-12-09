@@ -629,13 +629,13 @@ const stepRecords = new StepRecords({
   spaceOf: (root, step) => {
     const uid = listProjects(db).find((one) => one.path === root)?.uid
     const space = uid ? stepSpaces.get(uid, step) : null
-    return space && nodeAt(spaceTree(root), space) ? space : null
+    return space && nodeAt(spaceTreeView(root), space) ? space : null
   },
   stepOf: (root, space) => {
     const uid = listProjects(db).find((one) => one.path === root)?.uid
     return uid ? stepSpaces.stepOf(uid, space) : null
   },
-  spaceThere: (root, space) => space.length === 0 || nodeAt(spaceTree(root), [...space]) !== null,
+  spaceThere: (root, space) => space.length === 0 || nodeAt(spaceTreeView(root), [...space]) !== null,
   callerSpaceOf: async (token) => {
     const here = (await placeRoutes.resolve(token, null).catch(() => ({ here: null }))).here
     if (here?.via !== 'token') return null
@@ -2739,7 +2739,7 @@ const inboxRoutes = inboxDesk({
       epics: epicSlugs(root),
       placed: new Set(kehikot.flatMap((one) => one.placements.map((p) => p.i))),
       /* The spaces at every depth: a place naming one the project does not have is unknown (#561). */
-      tree: spaceTree(root),
+      tree: spaceTreeView(root),
     }
   },
   /* What a module's items may name as an event: its manifest's, as last seen. */
@@ -3225,6 +3225,18 @@ inbox.onTurnEnded = (project, module, session) => {
   void steer.turnEnded(project, module, session)
 }
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
+/* The watch reads a project's messages for every parent of every look, each read parsing every row (#625): kept while
+   no message is newer and none was cleared. What it reads of one (its kind, who sent it, from where, when, its thread)
+   does not change after it is sent. Shared: never change what this returns. */
+const watchMessages = new Map<number, { said: string; all: ReturnType<AgentMessages['all']> }>()
+function watchedMessages(project: number): ReturnType<AgentMessages['all']> {
+  const said = `${agentMessages.newestId(project)}:${agentMessages.count(project)}`
+  const had = watchMessages.get(project)
+  if (had && had.said === said) return had.all
+  const all = agentMessages.all(project)
+  watchMessages.set(project, { said, all })
+  return all
+}
 watching = orchestratorWatching({
   db,
   store: orchestratorStore,
@@ -3232,7 +3244,7 @@ watching = orchestratorWatching({
   orchestration,
   status: (root, epic) => stepStatus.status(root, [epic]),
   facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
-  messages: (project) => agentMessages.all(project),
+  messages: (project) => watchedMessages(project),
   entries: (project) => inbox.open(project),
   nameOf: spokenName,
   say: (project, to, body) => messageRoutes.hostSay(project, to, body),
@@ -3814,7 +3826,7 @@ const spaceMap = new SpaceMap({
   ...spaceSources,
   rootParent: (project) => {
     const row = orchestratorStore.find(project.id, [])
-    return row?.off ? 'off' : row?.stoppedAt != null ? 'stopped' : spaceTree(project.path).length ? 'on' : null
+    return row?.off ? 'off' : row?.stoppedAt != null ? 'stopped' : spaceTreeView(project.path).length ? 'on' : null
   },
   setOff: (project, space, off) => orchestration.setOff(project, space, off),
   paces: paces.links,

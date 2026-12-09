@@ -2,7 +2,7 @@ import { nodeAt, plansUnion, sameSpace, type StatusStep } from 'kehikot-module-p
 
 import { spaceStore } from '../base/spaceStore.ts'
 import { epicsIn, readStepsAnswer } from './holdings.ts'
-import { spaceTree } from './spaces.ts'
+import { spaceTreeView } from './spaces.ts'
 
 /**
  * `steps.list`'s answer for ONE space, at any depth (protocol 2.138.0, `steps.list { space }`): the loose steps of
@@ -17,7 +17,7 @@ export function readSpaceSteps(root: string, space: readonly string[]): Record<s
   const own = spaceStore.plansUnder(root, space).filter((one) => sameSpace(one.ids, space) && one.module !== null)
   if (!own.length) {
     if (older) return older
-    return space.length === 0 || nodeAt(spaceTree(root), [...space]) ? { steps: [], phases: [], providers: [] } : null
+    return space.length === 0 || nodeAt(spaceTreeView(root), [...space]) ? { steps: [], phases: [], providers: [] } : null
   }
   const union = plansUnion(own.map((one) => ({ module: one.module!, plan: one.plan })))
   if (!older || !Array.isArray(older.steps)) return union
