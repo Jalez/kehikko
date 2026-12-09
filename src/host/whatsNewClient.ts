@@ -7,12 +7,13 @@ import { recordSchema, type OpenAt, type Poke, type WhatsNewAnswer, type WhatsNe
  * What is new. `fresh: false` shares the read that is out (StrictMode asks twice at load) and
  * keeps nothing; every other read is the host's answer now — a poke, the dialog opened.
  */
-export async function fetchWhatsNew(signal?: AbortSignal, fresh = true): Promise<WhatsNewAnswer | null> {
+export async function fetchWhatsNew(signal?: AbortSignal, fresh = true, module?: string): Promise<WhatsNewAnswer | null> {
   try {
     return await hostRead(
-      'whats-new',
+      module ? `whats-new:${module}` : 'whats-new',
       async () => {
-        const response = await fetch('/host/whats-new', { cache: 'no-store' })
+        /* `module`: the one the host said moved; its copy alone is read, and its row alone is replaced (`withModule`). */
+        const response = await fetch(module ? `/host/whats-new?${new URLSearchParams({ module })}` : '/host/whats-new', { cache: 'no-store' })
         /* An older host has no such route: nothing is shown by itself. */
         if (!response.ok) return null
         const body = (await response.json()) as WhatsNewAnswer

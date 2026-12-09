@@ -1,5 +1,31 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+
+import { afterBurst, atOnce, oncePerKey } from '../base/atOnce.ts'
+import { LastWritten } from '../base/quietWrites.ts'
+
+/** What the answers file was last written with: the same again is not written (`quietWrites.ts`). */
+const lastWritten = new LastWritten()
+
+/** The answers file, written whole beside itself and moved into place, only when it changed. Never throws: a failure is said. */
+async function keep(file: string, what: () => unknown, log?: (line: string) => void): Promise<void> {
+  try {
+    const text = JSON.stringify(what())
+    if (!lastWritten.changed(file, text)) return
+    await mkdir(dirname(file), { recursive: true })
+    const tmp = `${file}.writing-${process.pid}`
+    try {
+      await writeFile(tmp, text)
+      await rename(tmp, file)
+    } catch (error) {
+      lastWritten.forget(file)
+      throw error
+    }
+  } catch (error) {
+    log?.(`github: could not keep its answers: ${(error as Error).message}`)
+  }
+}
 
 /**
  * The one door this host reads GitHub's API through.
@@ -34,6 +60,10 @@ import { dirname } from 'node:path'
  *   there to be shown, marked as old.
  * - `raw.githubusercontent.com` is not part of the API's allowance; `raw` goes
  *   through here only so that it is counted and has one set of manners.
+ * - At most `AT_ONCE` calls are out at a time, and the same path asked twice
+ *   while it is out is asked once: an Updates menu with nine modules is nine
+ *   answers each arriving as it is read, not a burst of `gh` processes at once.
+ *   The file is written after the answers, once, off the request's way.
  */
 
 export const BUDGET = 30
@@ -46,6 +76,8 @@ export const LIMITED_MAX_MS = 60 * 60_000
 /** The most answers kept, and the most one may weigh (the app's list is ~430 KB). */
 export const KEEP_MAX = 32
 export const KEEP_BYTES = 1_000_000
+/** How many calls may be out at once. */
+export const AT_ONCE = 6
 
 /** Lower is more important. */
 export const PRIORITY = { app: 0, notes: 1, worksWith: 2, other: 3 } as const
@@ -99,6 +131,19 @@ export interface Stats {
   waited: number
 }
 
+/**
+ * Keep an answer as the newest, at most `KEEP_MAX`. True when it changed what is kept; false when it is the
+ * answer kept already (the same value under the same etag) and only its time moved.
+ */
+function putAnswer(kept: Map<string, Kept>, path: string, one: Kept): boolean {
+  const before = kept.get(path)
+  const same = before !== undefined && before.etag === one.etag && JSON.stringify(before.value) === JSON.stringify(one.value)
+  kept.delete(path)
+  kept.set(path, one)
+  while (kept.size > KEEP_MAX) kept.delete(kept.keys().next().value as string)
+  return !same
+}
+
 export function githubGateway(deps: GatewayDeps = {}) {
   const now = deps.now ?? Date.now
   const get = deps.fetch ?? fetch
@@ -124,17 +169,15 @@ export function githubGateway(deps: GatewayDeps = {}) {
     }
   }
 
-  function persist(): void {
-    if (!deps.file) return
-    try {
-      mkdirSync(dirname(deps.file), { recursive: true })
-      const tmp = `${deps.file}.writing-${process.pid}`
-      writeFileSync(tmp, JSON.stringify({ spent, answers: Object.fromEntries(kept) }))
-      renameSync(tmp, deps.file)
-    } catch (error) {
-      deps.log?.(`github: could not keep its answers: ${(error as Error).message}`)
-    }
+  /* Written once after a burst of answers, never in the middle of one: what is kept is several
+     hundred kilobytes, and writing it whole after every answer held the host still each time. */
+  const writer = afterBurst(() => keep(deps.file!, () => ({ spent, answers: Object.fromEntries(kept) }), deps.log))
+  const persist = (): void => {
+    if (deps.file) writer.soon()
   }
+
+  const turn = atOnce(AT_ONCE)
+  const shared = oncePerKey<Fetched>()
 
   function remember(path: string, value: unknown, etag: string | null): void {
     let size = 0
@@ -144,10 +187,8 @@ export function githubGateway(deps: GatewayDeps = {}) {
       return
     }
     if (size > KEEP_BYTES) return
-    kept.delete(path)
-    kept.set(path, { etag, value, at: now() })
-    while (kept.size > KEEP_MAX) kept.delete(kept.keys().next().value as string)
-    persist()
+    /* `gh` answers the same again and again with only its time moved: that rides along with the next real write. */
+    if (putAnswer(kept, path, { etag, value, at: now() })) persist()
   }
 
   const prune = () => {
@@ -182,8 +223,13 @@ export function githubGateway(deps: GatewayDeps = {}) {
    * wanted; one that is not is a failure from gh (and then anonymous is tried)
    * and a failure from GitHub.
    */
-  async function api(path: string, priority: Priority, accept: (value: unknown) => boolean = () => true): Promise<Fetched> {
+  function api(path: string, priority: Priority, accept: (value: unknown) => boolean = () => true): Promise<Fetched> {
     const clean = path.startsWith('/') ? path : `/${path}`
+    /* Asked again while it is out: the same answer. (`accept` is the shape the path's callers all want.) */
+    return shared(clean, () => turn(() => ask(clean, priority, accept)))
+  }
+
+  async function ask(clean: string, priority: Priority, accept: (value: unknown) => boolean): Promise<Fetched> {
     const through = await viaGh(clean.slice(1))
     if (through?.ok && accept(through.value)) {
       remember(clean, through.value, null)
@@ -283,6 +329,8 @@ export function githubGateway(deps: GatewayDeps = {}) {
     raw,
     ghValue,
     last,
+    /** For tests and a host closing: the file is written. */
+    written: (): Promise<void> => writer.done(),
     stats: (): Stats & { spent: number; budget: number; frees: number | null } => {
       prune()
       /* When the oldest call spent stops counting: the next slot. */

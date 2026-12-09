@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
-import { explainGitFailure } from './gitAuth.ts'
+import { explained } from './gitAuth.ts'
 import { spawnRunner, type Runner } from './feedback.ts'
 import { hostPath } from '../base/hostData.ts'
 import { makeUnderRoot, projectRootExists, projectWritable, refusedSaid } from '../base/projectRoot.ts'
@@ -86,7 +86,7 @@ export function branchNameProblem(name: string): string | null {
   return bad ? `${name} is not a branch name git would take.` : null
 }
 
-const defaults = new Map<string, { origin: string | null; at: number }>()
+const defaults = new Map<string, { origin: string | null; at: number; asking?: true }>()
 
 /** Forget the default branches read so far; for tests. */
 export function forgetOriginDefaults(): void {
@@ -96,27 +96,71 @@ export function forgetOriginDefaults(): void {
 /**
  * Origin's default branch, as the project's git last heard it
  * (`refs/remotes/origin/HEAD`, set by a clone or `git remote set-head`).
- * Local and quick, and remembered for a few seconds, since every list of the
- * projects asks.
+ * Local and quick, and remembered, since every list of the projects asks.
+ *
+ * Asked of git once per project, synchronously (`read`) only for a folder the start did not ask
+ * about (`askOriginDefaults`). After that, an answer older than `DEFAULT_TTL_MS` is still the
+ * answer while git is asked again without holding the loop (`refresh`): a list of forty projects
+ * used to be forty `spawnSync`s every thirty seconds, on whichever request asked first.
  */
-export function originDefault(root: string, read: (root: string) => string | null = symbolicOriginHead, now = Date.now()): string | null {
+export function originDefault(
+  root: string,
+  read: (root: string) => string | null = symbolicOriginHead,
+  now = Date.now(),
+  refresh: (root: string) => Promise<string | null> = askOriginHead,
+): string | null {
   const known = defaults.get(root)
   if (known && now - known.at < DEFAULT_TTL_MS) return known.origin
+  if (known) {
+    if (!known.asking) {
+      known.asking = true
+      void refresh(root).then(
+        (origin) => void defaults.set(root, { origin, at: now }),
+        () => void delete known.asking,
+      )
+    }
+    return known.origin
+  }
   const origin = read(root)
   defaults.set(root, { origin, at: now })
   return origin
 }
 
+/** Ask git for each folder's default branch at once, a few at a time, without holding the loop. Never rejects. */
+export async function askOriginDefaults(roots: readonly string[], at = 12, now = Date.now()): Promise<void> {
+  const queue = [...new Set(roots)].filter((root) => !defaults.has(root) && projectRootExists(root))
+  const workers = Array.from({ length: Math.min(at, queue.length) }, async () => {
+    for (let root = queue.shift(); root !== undefined; root = queue.shift()) {
+      const origin = await askOriginHead(root).catch(() => null)
+      if (!defaults.has(root)) defaults.set(root, { origin, at: now })
+    }
+  })
+  await Promise.all(workers)
+}
+
+const ORIGIN_HEAD = (root: string) => ['git', '-C', root, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']
+
+/** The branch `git symbolic-ref` said, or null. */
+function originSaid(exitCode: number | null, out: string): string | null {
+  if (exitCode !== 0) return null
+  const short = out.trim()
+  return short.startsWith('origin/') && short.length > 'origin/'.length ? short.slice('origin/'.length) : null
+}
+
 function symbolicOriginHead(root: string): string | null {
   try {
-    const run = Bun.spawnSync(['git', '-C', root, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], {
-      env: QUIET_ENV,
-      stdout: 'pipe',
-      stderr: 'ignore',
-    })
-    if (run.exitCode !== 0) return null
-    const short = run.stdout.toString().trim()
-    return short.startsWith('origin/') && short.length > 'origin/'.length ? short.slice('origin/'.length) : null
+    const run = Bun.spawnSync(ORIGIN_HEAD(root), { env: QUIET_ENV, stdout: 'pipe', stderr: 'ignore', timeout: 5_000 })
+    return originSaid(run.exitCode, run.stdout.toString())
+  } catch {
+    return null
+  }
+}
+
+async function askOriginHead(root: string): Promise<string | null> {
+  try {
+    const run = Bun.spawn(ORIGIN_HEAD(root), { env: QUIET_ENV, stdout: 'pipe', stderr: 'ignore', timeout: 5_000 })
+    const out = await new Response(run.stdout).text()
+    return originSaid(await run.exited, out)
   } catch {
     return null
   }
@@ -146,7 +190,7 @@ export async function checkOnOrigin(root: string, branch: string, run: Runner = 
 
   /* Why it failed, plainly: a locked key or a missing sign-in is not "could not be reached". */
   const url = remote.out.trim()
-  const reason = explainGitFailure(asked.err, url)
+  const reason = await explained(asked.err, url)
   const cause = reason ? reason.said : 'origin could not be reached.'
 
   const fetched = await run(['git', '-C', root, 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`], { timeout: 5_000 })

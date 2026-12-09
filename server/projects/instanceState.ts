@@ -5,6 +5,7 @@ import { LIMITS } from 'kehikot-module-protocol'
 import { instanceView, type InstanceView, type InstancesOf } from '../../src/shared/instances.ts'
 import type { SpaceChange } from './spaceChanges.ts'
 import { keyOf } from '../../src/shared/spaces.ts'
+import { changedOnly } from '../base/quietWrites.ts'
 
 /**
  * Module instances belong to the SPACE, not the kehikko (protocol 2.133.0).
@@ -81,7 +82,7 @@ export function keepInstance(db: Database, project: number, space: string, modul
   if (!known(ready(db), project)) return false
   db.query(
     `insert into instance_state (project, space, module, state, at) values (?, ?, ?, ?, ?)
-     on conflict (project, space, module) do update set state = excluded.state, at = excluded.at`,
+     on conflict (project, space, module) do update set state = excluded.state, at = excluded.at ${changedOnly('instance_state', ['state'])}`,
   ).run(project, space, module, state.slice(0, LIMITS.MODULE_STATE), clock())
   return true
 }
@@ -91,7 +92,7 @@ export function keepInstanceView(db: Database, project: number, space: string, m
   if (!known(ready(db), project)) return false
   db.query(
     `insert into instance_state (project, space, module, view, at) values (?, ?, ?, ?, ?)
-     on conflict (project, space, module) do update set view = excluded.view, at = excluded.at`,
+     on conflict (project, space, module) do update set view = excluded.view, at = excluded.at ${changedOnly('instance_state', ['view'])}`,
   ).run(project, space, module, JSON.stringify(instanceView(view)), clock())
   return true
 }

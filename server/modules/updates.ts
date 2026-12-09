@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { mapAtOnce } from '../base/atOnce.ts'
 import { whyOfFailure } from '../git/gitAuth.ts'
 import { clearStaleLocks, lockNamedIn, lockSaid } from '../git/gitLocks.ts'
 import type { Job } from '../base/jobSteps.ts'
@@ -60,6 +61,8 @@ export function hasUpdate(c: Pick<Checkout, 'behind' | 'release'>): boolean {
 }
 
 const INCOMING_MAX = 10
+/** How many checkouts are read at once: each is a few local `git`s, and a press reads every one. */
+export const LOCAL_AT_ONCE = 6
 const FETCH_TIMEOUT_MS = 20_000
 const LOCAL_TIMEOUT_MS = 10_000
 
@@ -97,12 +100,12 @@ async function git(dir: string, args: string[], timeout = LOCAL_TIMEOUT_MS, sign
   /* A leftover lock: clear it when it is safe to (an installed copy, old, no git running) and go again once. */
   const lock = lockNamedIn(err)
   if (lock) {
-    if (!retried && clearStaleLocks(dir).some((left) => left.removed)) return git(dir, args, timeout, signal, true)
+    if (!retried && (await clearStaleLocks(dir)).some((left) => left.removed)) return git(dir, args, timeout, signal, true)
     return { ok: false, why: lockSaid(lock, dir), lock: true }
   }
   if (child.signalCode) return { ok: false, why: `git ${args[0]} took longer than ${timeout / 1000}s and was stopped` }
   const plain = (err.trim() || out.trim() || `git ${args[0]} failed`).split('\n').slice(-3).join(' ')
-  return { ok: false, why: whyOfFailure(err, ['git', '-C', dir, ...args], plain) }
+  return { ok: false, why: await whyOfFailure(err, ['git', '-C', dir, ...args], plain) }
 }
 
 /** The newest release (`vX.Y.Z`) a checkout's HEAD is tagged with, or null. */
@@ -138,27 +141,30 @@ const FETCH_AT_MOST_EVERY_MS = 60_000
 
 /** The places worth reading: one per repository, the first name kept. */
 export async function topLevels(places: readonly Place[]): Promise<{ places: Place[]; unreadable: Unreadable[] }> {
+  /* Each asked at once (a git each, a few at a time), then kept in the order given. */
+  const tops = await mapAtOnce(places, LOCAL_AT_ONCE, async (place): Promise<{ place: Place; top: string } | { unreadable: Unreadable }> => {
+    if (!existsSync(place.dir)) return { unreadable: { ...said(place), error: `${place.dir} is not there` } }
+    /* An installed bundle is read without git, at its own folder. */
+    if (place.bundles && isBundle(place.dir)) return { place, top: '' }
+    const top = await git(place.dir, ['rev-parse', '--show-toplevel'])
+    if (!top.ok) return { unreadable: { ...said(place), error: 'not a git checkout, so there is nothing to compare it with' } }
+    return { place, top: top.out }
+  })
   const seen = new Set<string>()
   const out: Place[] = []
   const unreadable: Unreadable[] = []
-  for (const place of places) {
-    if (!existsSync(place.dir)) {
-      unreadable.push({ ...said(place), error: `${place.dir} is not there` })
+  for (const one of tops) {
+    if ('unreadable' in one) {
+      unreadable.push(one.unreadable)
       continue
     }
-    /* An installed bundle is read without git, at its own folder. */
-    if (place.bundles && isBundle(place.dir)) {
-      out.push(place)
+    if (one.top === '') {
+      out.push(one.place)
       continue
     }
-    const top = await git(place.dir, ['rev-parse', '--show-toplevel'])
-    if (!top.ok) {
-      unreadable.push({ ...said(place), error: 'not a git checkout, so there is nothing to compare it with' })
-      continue
-    }
-    if (seen.has(top.out)) continue
-    seen.add(top.out)
-    out.push({ ...place, dir: top.out })
+    if (seen.has(one.top)) continue
+    seen.add(one.top)
+    out.push({ ...one.place, dir: one.top })
   }
   return { places: out, unreadable }
 }
@@ -376,7 +382,7 @@ export interface UpdateHooks {
 export async function update(place: Place, signal?: AbortSignal, hooks: UpdateHooks = {}): Promise<Updating> {
   /* Never throws: from the merge on nothing is cancelled but a running install. */
   const say = (step: Parameters<Job['to']>[0], detail: string | null = null) => hooks.job?.say(step, detail)
-  clearStaleLocks(place.dir)
+  await clearStaleLocks(place.dir)
   const before = await readCheckout(place, false)
   if ('error' in before) return { ok: false, why: before.error, status: 409 }
   if (before.blocked) return { ok: false, why: `${place.name} was not updated: ${before.blocked}.`, status: 409 }

@@ -83,7 +83,7 @@ import {
   setSubject,
   type Canvas,
 } from './projects/canvases.ts'
-import { adopt, followProjects, knowFolders, listProjects, projectAt, projectById } from './projects/projects.ts'
+import { adopt, followProjects, knowFolders, listProjects, projectAt, projectPaths, projectById } from './projects/projects.ts'
 import { HOST_ID, keep, syncEvery, syncProject } from './projects/kehikot.ts'
 import { editEpicRef, epicSlugs, epicsIn, listEpics, readParts, readStepsAnswer } from './projects/holdings.ts'
 import { partsSetBy } from './projects/partsAsSpaces.ts'
@@ -129,7 +129,7 @@ import { atWork } from './agents/atWork.ts'
 import { StepNews, StepStatus, askFacts, hasStepRuns } from './agents/stepStatus.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
-import { CONTENT_SPACES, CONTENT_STEP_RECORD, CONTENT_STEP_STATUS, nodeAt, type ParentMark } from 'kehikot-module-protocol'
+import { CONTENT_MESSAGES, CONTENT_SPACES, CONTENT_STEP_RECORD, CONTENT_STEP_STATUS, nodeAt, type ParentMark } from 'kehikot-module-protocol'
 import { ServiceCalls, taskAgentOn, type TaskAgentDeps } from './agents/serviceCalls.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { readStartsRule } from './settings/startsRule.ts'
@@ -207,15 +207,17 @@ import { Contents, ContentWatch, folderSource } from './projects/content.ts'
 import { epicFile } from './base/hostData.ts'
 import { filedUnder, treeSwitched } from './base/hostTree.ts'
 import { treeWrites } from './projects/spaces.ts'
-import { migrateTree, treeNotices } from './projects/treeMigration.ts'
+import { hearTreeNotices } from './projects/treeMigration.ts'
 import { TREE_INBOX_MODULE, treeOfferDesk } from './inbox/treeOffer.ts'
-import { headOf, hostNeedsRestart, readCheckout, update } from './modules/updates.ts'
+import { headOf, hostNeedsRestart, LOCAL_AT_ONCE, readCheckout, update } from './modules/updates.ts'
+import { mapAtOnce } from './base/atOnce.ts'
 import type { Place } from './modules/updatePlaces.ts'
 import { releaseFollower } from './modules/moduleReleases.ts'
 import { bundleDesk, isBundle } from './modules/moduleBundles.ts'
 import { describeFolder, readMine } from './modules/myModules.ts'
 import { feedbackDesk, githubRepo, spawnRunner } from './git/feedback.ts'
 import { APP_REPO, listedIn, releaseNotesDesk } from './git/releaseNotes.ts'
+import { notesInCopy } from './git/copyNotes.ts'
 import { ForgeLogins } from './trackers/forgeLogins.ts'
 import { mentionsDesk } from './inbox/whatsNewMentions.ts'
 import { APP_ITEM } from '../src/shared/whatsNew.ts'
@@ -261,6 +263,10 @@ import { readDataVersions, recordedFor } from './base/dataVersions.ts'
 import pkg from '../package.json' with { type: 'json' }
 import { JobSteps, SLOTS, type Job } from './base/jobSteps.ts'
 import { StartupTimeline } from './base/startupTimeline.ts'
+import { lastReason } from './base/trafficContext.ts'
+import { askGit } from './base/projectIdentity.ts'
+import { askOriginDefaults } from './git/baseBranch.ts'
+import { LoopStalls, doingSaid } from './base/loopStalls.ts'
 
 /* When each step of this start happened, from the process's own start: `startupTimeline.ts`. */
 const startup = new StartupTimeline()
@@ -373,6 +379,13 @@ startup.mark('database open')
    project's path is missing rather than written into. */
 knowFolders(db)
 
+/* What git tracks in each project and origin's default branch there, asked of every project at once and without holding
+   the loop, so the migrations, ids and the list of projects below are answered from it instead of three `spawnSync`s per
+   project, one after another (`askGit`, `projectIdentity.ts`; `askOriginDefaults`, `baseBranch.ts`). */
+const opening = [...projectPaths(db), ...(process.env.KEHIKOT_SEED_PROJECT ? [process.env.KEHIKOT_SEED_PROJECT] : [])]
+await because('opening the projects', () => Promise.all([askGit(opening), askOriginDefaults(opening)]))
+startup.mark('git asked about the projects')
+
 /**
  * The projects, settled before a single request is served.
  *
@@ -383,6 +396,7 @@ knowFolders(db)
  * point of a migration is that it happens once and is then simply true.
  */
 const settled = adopt(db)
+startup.mark('projects adopted')
 /* Kehikot from before projects existed remembered epics of their own, and had
    no project to hand them to when `open()` moved epics onto projects. Now they
    have one. See `epicFromKehikot`. */
@@ -460,6 +474,7 @@ ensurePinnedPlaces(db)
    files and database rows under the old module ids — migrated once, before any
    registration is read or project file synced. `formerName.ts`; to be removed. */
 forgetFormerName(db)
+startup.mark('former names migrated')
 startup.mark('projects settled')
 
 /**
@@ -690,21 +705,24 @@ setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()
 /* Protocol 2.136.0, the tree: the host's own writes of space folders are noted, so the watcher does not hear itself. */
 treeWrites.noted = (root, path) => contentWatch.noted(root, path)
 
-/* An older Kehikot that changed the old files after a project moved to the tree: said once in that project's Inbox, by the host. */
-treeNotices.tell = (root, sentence) => {
-  const project = listProjects(db).find((one) => one.path === root)
-  if (!project) return
-  const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message: sentence, level: 'attention', refs: [] }, undefined, 'normal', 'host')
-  wakes.inboxChanged(project.id, out.rev)
-}
 /* A project whose `.kehikot` git tracks is not moved by itself: its Inbox offers the move, the person's press (`treeOffer.ts`). */
 const treeOffer = treeOfferDesk({ inbox, projectById: (id) => projectById(db, id), changed: (project, rev) => wakes.inboxChanged(project, rev), by: HOST_BY.name })
-treeNotices.waits = (root) => {
-  const project = listProjects(db).find((one) => one.path === root)
-  if (project) treeOffer.say(project)
-}
-/* The projects met at start were moved before anybody could be told: they are looked at again now. */
-for (const one of listProjects(db)) if (!one.missing) migrateTree(one.path)
+/* What the moves at start met is said now, once there is an Inbox to say it in (`hearTreeNotices`): an older Kehikot that
+   changed the old files after a project moved to the tree, said once in that project's Inbox by the host, and a project
+   whose `.kehikot` git tracks, offered the move. */
+hearTreeNotices({
+  tell: (root, sentence) => {
+    const project = listProjects(db).find((one) => one.path === root)
+    if (!project) return
+    const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message: sentence, level: 'attention', refs: [] }, undefined, 'normal', 'host')
+    wakes.inboxChanged(project.id, out.rev)
+  },
+  waits: (root) => {
+    const project = listProjects(db).find((one) => one.path === root)
+    if (project) treeOffer.say(project)
+  },
+})
+startup.mark('projects moved to the tree')
 
 /**
  * The host wrote an epic itself: every container showing it is told, and the
@@ -856,17 +874,17 @@ function placeOf(id: string, dir: string): Place {
   return { id, name, dir, ...(isInstalled(dir) ? { releases: follower, build: buildPlace, bundles, gitCopy: gitCopyOf } : {}) }
 }
 
-/** Every installed module's copy as it is now: no fetch, and none that could not be read. */
-async function installedCopies(signal?: AbortSignal): Promise<{ place: Place; release: ModuleRelease | undefined; commit: string }[]> {
-  const out: { place: Place; release: ModuleRelease | undefined; commit: string }[] = []
-  for (const registration of registered.values()) {
-    if (!registration.dir || !isInstalled(registration.dir)) continue
-    const place = placeOf(registration.id, registration.dir)
+/** Every installed module's copy as it is now (with `only`, that module's alone): no fetch, and none that could not be read. */
+async function installedCopies(signal?: AbortSignal, only?: string): Promise<{ place: Place; release: ModuleRelease | undefined; commit: string }[]> {
+  const places = [...registered.values()].flatMap((registration) =>
+    registration.dir && isInstalled(registration.dir) && (only === undefined || registration.id === only) ? [placeOf(registration.id, registration.dir)] : [],
+  )
+  /* A few at once. What's new reads one module again when the host says it moved (`only`), and every copy only when it opens. */
+  const read = await mapAtOnce(places, LOCAL_AT_ONCE, async (place) => {
     const reading = await readCheckout(place, false, signal).catch(() => null)
-    if (!reading || 'error' in reading) continue
-    out.push({ place, release: reading.release, commit: reading.commit })
-  }
-  return out
+    return reading && !('error' in reading) ? [{ place, release: reading.release, commit: reading.commit }] : []
+  })
+  return read.flat()
 }
 
 /* Every read of GitHub's API goes through this one door: the person's `gh`
@@ -1738,6 +1756,18 @@ const versionRuns = new VersionRuns({
    only for repositories this host knows: the app's, the official list's, and
    each registered module's own remote. See `releaseNotes.ts`. */
 const remotesByDir = new Map<string, { at: number; repo: string | null }>()
+/** Whether a registered module's folder is `repo` (lower case): its list entry, else its remote. */
+async function inRepo(registration: Registration & { dir: string }, asked: string): Promise<boolean> {
+  /* A copy installed from the person's own list is that entry's repository: a bundle has no remote to read. */
+  if (listedIn(asked, entryOf(registration.id))) return true
+  let kept = remotesByDir.get(registration.dir)
+  if (!kept || Date.now() - kept.at > 60_000) {
+    const remote = await remoteOf(registration.dir, runQuietly)
+    kept = { at: Date.now(), repo: remote ? githubRepo(remote) : null }
+    remotesByDir.set(registration.dir, kept)
+  }
+  return kept.repo?.toLowerCase() === asked
+}
 const releaseNotes = releaseNotesDesk({
   gateway: github,
   /* What a module's release says to agents is theirs (protocol 2.61.0): people read the notes without it. */
@@ -1746,18 +1776,19 @@ const releaseNotes = releaseNotesDesk({
     const asked = repo.toLowerCase()
     if (official.current().some((one) => one.repo.toLowerCase() === asked)) return true
     for (const registration of registered.values()) {
-      if (!registration.dir) continue
-      /* A copy installed from the person's own list is that entry's repository: a bundle has no remote to read. */
-      if (listedIn(asked, entryOf(registration.id))) return true
-      let kept = remotesByDir.get(registration.dir)
-      if (!kept || Date.now() - kept.at > 60_000) {
-        const remote = await remoteOf(registration.dir, runQuietly)
-        kept = { at: Date.now(), repo: remote ? githubRepo(remote) : null }
-        remotesByDir.set(registration.dir, kept)
-      }
-      if (kept.repo?.toLowerCase() === asked) return true
+      if (registration.dir && (await inRepo({ ...registration, dir: registration.dir }, asked))) return true
     }
     return false
+  },
+  /* The lines under an update's row, from an installed copy of the repository that has them (`copyNotes.ts`). */
+  local: async (repo, tag) => {
+    const asked = repo.toLowerCase()
+    for (const registration of registered.values()) {
+      if (!registration.dir || !isInstalled(registration.dir) || !(await inRepo({ ...registration, dir: registration.dir }, asked))) continue
+      const body = await notesInCopy(registration.dir, tag)
+      if (body !== null) return body
+    }
+    return null
   },
 })
 
@@ -2394,6 +2425,15 @@ if (RESTART_FILE) {
   }
   process.on('SIGTERM', () => leave('SIGTERM'))
   process.on('SIGHUP', () => leave('SIGHUP'))
+}
+
+/*
+ * Writes held back (`server/base/quietWrites.ts`: when a token was last used, a tracker reading, the GitHub
+ * answers) are made on `exit`. A stopping signal nothing above handles would end the process without one,
+ * so it exits instead: the same end, with what was held written.
+ */
+for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]] as const) {
+  if (process.listenerCount(signal) === 0) process.on(signal, () => process.exit(code))
 }
 
 /**
@@ -3699,11 +3739,16 @@ const spaceMapReads = {
 const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
 /* What a module reading the spaces' map follows (`CONTENT_SPACES`): any news of the map, the epics or the Inbox, told at most once a second per project. */
 const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES, (root) => spaceReads.print(root))
+/* What a module reading `messages.mine` follows (`CONTENT_MESSAGES`, protocol 2.146.0): told wherever a message's writer tells the
+   page (`wakes.messagesChanged`), at most once a second per project. In memory only, like every topic: nothing is written per event. */
+const messagesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_MESSAGES)
 wakes.listen((news) => {
-  const said = news as { map?: number; epics?: number; inbox?: number }
-  const project = said.map ?? said.epics ?? said.inbox
-  const root = typeof project === 'number' ? projectById(db, project)?.path : undefined
+  const said = news as { map?: number; epics?: number; inbox?: number; messages?: number }
+  const rootOf = (project: number | undefined) => (typeof project === 'number' ? projectById(db, project)?.path : undefined)
+  const root = rootOf(said.map ?? said.epics ?? said.inbox)
   if (root) spacesNews.moved(root, null)
+  const messagesRoot = rootOf(said.messages)
+  if (messagesRoot) messagesNews.moved(messagesRoot, null)
 })
 const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })
 /* The module that keeps worktrees, asked as this host to remove one on the person's press (protocol 2.127.0). */
@@ -4069,6 +4114,9 @@ const serving = {
 
 const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: PORT, ...serving })
 startup.mark('listening')
+/* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
+   was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline. */
+new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last()) }).start()
 hostLog.started({ app: process.env.KEHIKKO_APP_VERSION ?? null, host: HOST_VERSION, protocol: PACKAGE_VERSION, pid: process.pid, port: PORT, bundled: BUNDLED, runtime: `bun ${Bun.version}, ${process.platform}` })
 listeners.push(server)
 
