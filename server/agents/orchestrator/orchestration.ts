@@ -34,6 +34,7 @@ import {
   parentActItem,
   subSpacesShapeOf,
   type SubSpacesAsk,
+  type SubSpacesShape,
   type LiveConversation,
   type ParentCaller,
   type ParentChange,
@@ -314,17 +315,9 @@ export class Orchestration {
   liveIn(project: number, space: readonly string[]): { module: string; session: string }[] {
     const key = nodeKey([...space])
     const seen = new Set<string>()
-    /* Each place read where its space is now, after any move (`relocate`). */
-    const root = this.deps.projectById(project)?.path
-    const tree = root ? this.deps.tree(root) : undefined
-    return [...this.deps.entries(project)]
-      .filter((entry) => {
-        if (!isLive(entry) || !entry.session) return false
-        const spaces = spacesOfPlace(entry.place, tree)
-        return space.length === 0 ? spaces.length === 0 : spaces.some((ids) => nodeKey(ids) === key)
-      })
-      .sort((a, b) => b.opened - a.opened)
-      .flatMap((entry) => {
+    return this.#placedLive(project)
+      .filter(({ spaces }) => (space.length === 0 ? spaces.length === 0 : spaces.some((ids) => nodeKey(ids) === key)))
+      .flatMap(({ entry }) => {
         const one = { module: entry.module, session: entry.session!.slice(0, LIMITS.SHOW_ID) }
         const at = `${one.module}\n${one.session}`
         if (seen.has(at)) return []
@@ -332,6 +325,43 @@ export class Orchestration {
         return [one]
       })
   }
+
+  /**
+   * The project's live entries, newest first, each with the spaces its place is in now (after any move, `relocate`).
+   * Read once per view (#611): the view asks `liveIn` twice for every parent line, and each ask read the project off the
+   * disk, the whole tree and every open Inbox entry again — some 300 times per view on a project with 160 parents.
+   */
+  #placedLive(project: number): { entry: Entry; spaces: string[][] }[] {
+    const kept = this.#viewing?.get(project)
+    if (kept) return kept
+    const root = this.deps.projectById(project)?.path
+    const tree = root ? this.deps.tree(root) : undefined
+    const out = [...this.deps.entries(project)]
+      .filter((entry) => isLive(entry) && entry.session)
+      .sort((a, b) => b.opened - a.opened)
+      .map((entry) => ({ entry, spaces: spacesOfPlace(entry.place, tree) }))
+    this.#viewing?.set(project, out)
+    return out
+  }
+
+  /**
+   * How each parent's sub-spaces stand, kept per project for as long as the tree and the edges say the same words (#611):
+   * `chainOf` walks the tree for every parent line, a few hundred times per view, and the page reads the view every
+   * time the Inbox or the spaces move. Comparing the tree and edges as text costs a fraction of one walk.
+   */
+  #shapes = new Map<number, { said: string; shapes: Map<string, SubSpacesShape> }>()
+
+  #shapesFor(project: number, tree: readonly SpaceNode[], edges: readonly PlanSpaceEdge[]): Map<string, SubSpacesShape> {
+    const said = JSON.stringify([tree, edges])
+    const kept = this.#shapes.get(project)
+    if (kept && kept.said === said) return kept.shapes
+    const shapes = new Map<string, SubSpacesShape>()
+    this.#shapes.set(project, { said, shapes })
+    return shapes
+  }
+
+  /** While a view is worked out: each project's live entries, read once (`#placedLive`). Null otherwise. */
+  #viewing: Map<number, { entry: Entry; spaces: string[][] }[]> | null = null
 
   /** The conversation a parent's news goes to, by THE rule (`parentConversationOf`); null for none. */
   conversationOf(row: ParentRow): { module: string; session: string } | null {
@@ -477,14 +507,27 @@ export class Orchestration {
    */
   view(project: Project): ParentsView {
     /* One reading of the project's tree for every line (`oneReading`): each line asks for it again (`liveIn`). */
-    return oneReading(() => this.#view(project))
+    if (this.#viewing) return oneReading(() => this.#view(project))
+    this.#viewing = new Map()
+    try {
+      return oneReading(() => this.#view(project))
+    } finally {
+      this.#viewing = null
+    }
   }
 
   #view(project: Project): ParentsView {
     const tree = this.deps.tree(project.path)
     const edges = this.deps.edges?.(project) ?? []
     const parents: ParentLine[] = []
-    const lineAt = (ids: string[], names: string[]) => this.#line(project, ids, names, subSpacesShapeOf(tree, edges, ids))
+    const shapes = this.#shapesFor(project.id, tree, edges)
+    const shapeAt = (ids: string[]) => {
+      const key = nodeKey(ids)
+      let shape = shapes.get(key)
+      if (shape === undefined) shapes.set(key, (shape = subSpacesShapeOf(tree, edges, ids)))
+      return shape
+    }
+    const lineAt = (ids: string[], names: string[]) => this.#line(project, ids, names, shapeAt(ids))
     if (tree.length) parents.push(lineAt([], [ROOT_SPACE_NAME]))
     for (const one of this.#flat(tree)) if (one.children > 0) parents.push(lineAt(one.ids, one.names))
     return { settings: this.deps.store.settings(project.id), never: this.deps.rule() === 'never', parents }

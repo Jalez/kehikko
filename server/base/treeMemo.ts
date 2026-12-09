@@ -1,3 +1,7 @@
+import { sep } from 'node:path'
+
+import { KEHIKOT_DIR } from 'kehikot-module-protocol'
+
 import { timedDisk } from './slowDisk.ts'
 
 /**
@@ -34,7 +38,31 @@ const kept = new Map<string, { generation: number; at: number; value: unknown }>
 export function treeWritten(): void {
   generation += 1
   kept.clear()
+  between.clear()
   reading?.clear()
+}
+
+/** What a tree has been read as since anything was last written, per key: how many times it changed so far. For the tests and a reader's own memo. */
+export const treeGeneration = (): number => generation
+
+/*
+ * Between readings (#611, second half). `oneReading` made each read once per request, but every request still read the
+ * whole tree from disk again: the orchestrator's view, the Inbox's "what is still there", the epics listing and the
+ * tracker's refs each walked 400 spaces, several times a second with a page and a few modules open (47% of the host's
+ * CPU in the replay was the orchestrator's view alone). So a read of a project the content watcher watches is also kept
+ * across requests, until `treeWritten` (this host's writes, and every raw event the watcher hears — a hand edit, a
+ * module's write) and never longer than `BETWEEN_MS`. A project nobody watches is still read from disk every time.
+ * Until the space tree is held in memory by its writer (the store that replaces these reads), this is the memo.
+ */
+export const BETWEEN_MS = 10_000
+const between = new Map<string, { at: number; value: unknown }>()
+
+/** The project a key's path names: the path itself, or the project whose `.kehikot` it is. */
+function rootOfKey(key: string): string | null {
+  const cut = key.indexOf('\n')
+  if (cut < 0) return null
+  const path = key.slice(cut + 1)
+  return path.endsWith(`${sep}${KEHIKOT_DIR}`) ? path.slice(0, -(KEHIKOT_DIR.length + 1)) : path
 }
 
 /**
@@ -82,13 +110,27 @@ export function oneReading<T>(work: () => T): T {
   }
 }
 
-/** `read()` for `key`: once per reading (`oneReading`), else every time. Callers get their own copy. */
-export function readOnce<T>(key: string, read: () => T): T {
+/**
+ * `read()` for `key`: once per reading (`oneReading`), and for a watched project once until something is written
+ * (`between`, at most `BETWEEN_MS`); else every time. Callers get their own copy.
+ */
+export function readOnce<T>(key: string, read: () => T, now: () => number = performance.now.bind(performance)): T {
   if (reading?.has(key)) return structuredClone(reading.get(key) as T)
+  const root = rootOfKey(key)
+  const keep = root !== null && treeMemoFor.watched(root)
+  const had = keep ? between.get(key) : undefined
+  if (had && now() - had.at < BETWEEN_MS) {
+    reading?.set(key, had.value)
+    return structuredClone(had.value as T)
+  }
   const value = timedRead(key, read)
   reads.set(key, (reads.get(key) ?? 0) + 1)
   if (reads.size > 1000) reads.clear()
-  if (!reading) return value
-  reading.set(key, value)
+  if (keep) {
+    between.set(key, { at: now(), value })
+    if (between.size > 200) between.delete(between.keys().next().value!)
+  }
+  if (!reading && !keep) return value
+  reading?.set(key, value)
   return structuredClone(value)
 }

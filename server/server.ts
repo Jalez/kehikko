@@ -204,7 +204,7 @@ import { REF_WATCH, RefWatches } from './answers/refWatches.ts'
 import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { Contents, ContentWatch, folderSource } from './projects/content.ts'
-import { treeMemoFor } from './base/treeMemo.ts'
+import { oneReading, treeMemoFor } from './base/treeMemo.ts'
 import { epicFile } from './base/hostData.ts'
 import { filedUnder, treeSwitched } from './base/hostTree.ts'
 import { treeWrites } from './projects/spaces.ts'
@@ -2710,7 +2710,8 @@ const inboxRoutes = inboxDesk({
   pathOf: (project) => projectById(db, project)?.path,
   /* What an entry's module and place are checked against: what is installed (as of the last
      sweep; nothing before one), the project's kehikot, its epics and its tree of spaces. */
-  present: (project) => {
+  /* One reading of the tree for both (#611). */
+  present: (project) => oneReading(() => {
     const kehikot = listCanvases(db).filter((one) => one.project === project)
     const root = projectById(db, project)?.path
     return {
@@ -2721,7 +2722,7 @@ const inboxRoutes = inboxDesk({
       /* The spaces at every depth: a place naming one the project does not have is unknown (#561). */
       tree: spaceTree(root),
     }
-  },
+  }),
   /* What a module's items may name as an event: its manifest's, as last seen. */
   eventsOf: (module) => lastPresences.get(module)?.module?.events,
   /* A module that relays other sessions' questions may name their sessions in an item's question. */

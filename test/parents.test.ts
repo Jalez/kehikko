@@ -855,3 +855,36 @@ describe('the chosen orchestrator of protocol 2.122.0 is gone', () => {
     for (const gone of ['orchestrators', 'orchestrator_log', 'space_orchestration']) expect(tables).not.toContain(gone)
   })
 })
+
+describe('the view reads what every line shares once (#611)', () => {
+  test('the project, the tree and the Inbox are read once per view, not twice per parent line; the shapes once per tree', () => {
+    const counted = { project: 0, tree: 0, entries: 0, edges: 0 }
+    const viewing = new Orchestration({
+      store,
+      starts,
+      calls,
+      projectById: (id) => (counted.project++, id === project.id ? project : null),
+      rule: () => rule,
+      tree: () => (counted.tree++, TREE),
+      entries: () => (counted.entries++, entries),
+      nameOf: (module) => module,
+      changed: () => {},
+      edges: () => (counted.edges++, edges),
+    })
+    const first = viewing.view(project)
+    /* Three parents (Root, Auth, Login) and the live entries read for all of them at once. */
+    expect(first.parents.length).toBe(3)
+    expect(counted.entries).toBe(1)
+    expect(counted.project).toBe(1)
+    expect(counted.tree).toBeLessThanOrEqual(2)
+    /* The same answer as the one-at-a-time rule: each line's live conversations and shape. */
+    for (const line of first.parents) {
+      expect(line.live.map(({ module, session }) => ({ module, session }))).toEqual(viewing.liveIn(project.id, line.ids))
+      expect(line.shape).toBe(subSpacesShapeOf(TREE, edges, line.ids))
+    }
+    /* A second view reads the Inbox again (it may have moved), and the tree's shapes only when the tree did. */
+    const before = counted.entries
+    viewing.view(project)
+    expect(counted.entries).toBe(before + 1)
+  })
+})

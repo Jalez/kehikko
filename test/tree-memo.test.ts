@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { TREE_MEMO_MS, memoTree, treeMemoFor, treeWritten } from '../server/base/treeMemo.ts'
+import { BETWEEN_MS, TREE_MEMO_MS, memoTree, readOnce, treeMemoFor, treeWritten } from '../server/base/treeMemo.ts'
 import { AskedReads } from '../server/base/settled.ts'
 
 /**
@@ -27,6 +27,34 @@ describe('one walk of the tree for every read of one moment', () => {
       clock.at += TREE_MEMO_MS
       read()
       expect(walks).toBe(3)
+    } finally {
+      treeMemoFor.watched = before
+    }
+  })
+
+  test('#611: a watched project is read once across requests until a write, or the bound; an unwatched one every time', () => {
+    const before = treeMemoFor.watched
+    treeMemoFor.watched = (root) => root === '/w'
+    try {
+      treeWritten()
+      let reads = 0
+      const clock = { at: 0 }
+      const read = (root: string) => readOnce(`tree\n${root}`, () => ({ reads: ++reads }), () => clock.at)
+      /* Requests one after another, none inside a reading: one read of disk. The `.kehikot` folder is its project's. */
+      for (let n = 0; n < 10; n += 1) expect(read('/w')).toEqual({ reads: 1 })
+      readOnce('folders\n/w/.kehikot', () => ++reads, () => clock.at)
+      readOnce('folders\n/w/.kehikot', () => ++reads, () => clock.at)
+      expect(reads).toBe(2)
+      /* Each caller gets its own copy. */
+      const mine = read('/w') as { reads: number }
+      mine.reads = 99
+      expect(read('/w')).toEqual({ reads: 1 })
+      treeWritten()
+      expect(read('/w')).toEqual({ reads: 3 })
+      clock.at += BETWEEN_MS
+      expect(read('/w')).toEqual({ reads: 4 })
+      for (let n = 0; n < 3; n += 1) read('/elsewhere')
+      expect(reads).toBe(7)
     } finally {
       treeMemoFor.watched = before
     }
