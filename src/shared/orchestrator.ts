@@ -1,4 +1,4 @@
-import { LIMITS, ORCHESTRATOR_SETTINGS, type ActivityItem } from 'kehikot-module-protocol'
+import { LIMITS, ORCHESTRATOR_SETTINGS, chainOf, skillCommand, type ActivityItem, type PlanSpaceEdge, type SkillPrefix, type SpaceNode } from 'kehikot-module-protocol'
 
 import { isHostEntry, isHostQuestion } from './hostIds.ts'
 import { isAnswered, isLive, type Entry } from './inbox.ts'
@@ -104,6 +104,8 @@ export interface ParentLine {
   ids: string[]
   /** Its names, root first; the root's is Root. */
   names: string[]
+  /** How its direct sub-spaces stand (`subSpacesShapeOf`): one chain, or loose. */
+  shape: SubSpacesShape
   /** The person switched its running of its sub-spaces off. */
   off: boolean
   /** When the person pressed Stop; null when they did not, or pressed Resume. */
@@ -138,15 +140,37 @@ export const runsSubSpaces = (line: Pick<ParentLine, 'off' | 'stoppedAt' | 'conv
   !line.off && line.stoppedAt === null && (line.conversation !== null || busy(line))
 
 /**
- * The ONE control in a space's header for its sub-spaces (`src/canvas/SubSpaces.tsx`): Stop while it runs them, Start
- * sub-spaces while it does not. Start switches its running on and resumes it; the starts themselves are its
- * conversation's, through `start_in_space`, under the person's limits and the never-list. So Start needs a live
- * conversation there, and Never in Settings › Conversations holds it. The same rule at Root and at every depth.
+ * How a space's direct sub-spaces stand (`ParentLine.shape`): none; two or more with no chain covering them, some
+ * linked to no sibling (`loose`); or a chain — one sub-space, or every one linked by the "after" edges (blocks links and
+ * plans' order, `chainEdges`). THE ONE reading is the protocol's `chainOf` (its `unconnected`), never a second walk of
+ * the tree; the same at Root (`[]`) and at every depth. Pure.
  */
-export type SubSpacesControl = { kind: 'stop' } | { kind: 'start'; can: true } | { kind: 'start'; can: false; why: string }
+export type SubSpacesShape = 'none' | 'loose' | 'chain'
 
-export function subSpacesControl(line: Pick<ParentLine, 'names' | 'off' | 'stoppedAt' | 'conversation' | 'atWork' | 'queued' | 'watches'>, never: boolean): SubSpacesControl {
+export function subSpacesShapeOf(tree: readonly SpaceNode[], edges: readonly PlanSpaceEdge[], space: readonly string[]): SubSpacesShape {
+  const chain = chainOf(tree, edges, space, () => false)
+  if (!chain || chain.order.length === 0) return 'none'
+  return chain.unconnected.length ? 'loose' : 'chain'
+}
+
+/**
+ * The ONE control in a space's header for its sub-spaces (`src/canvas/SubSpaces.tsx`), always there: Plan sub-spaces
+ * while the space has none (no line: the view lists only spaces with sub-spaces), Stop while it runs them, Organize
+ * while they are not one chain (`shape`), Start sub-spaces while it does not run them. Plan and Organize ask the
+ * space's conversation to propose a shape (`SUB_SPACES_WORDS.asked`); Start switches its running on and resumes it,
+ * and the starts themselves are its conversation's, through `start_in_space`, under the person's limits and the
+ * never-list — so Start needs a live conversation there, and Never in Settings › Conversations holds it. Stop comes
+ * before Organize: what runs can always be stopped. The same rule at Root and at every depth.
+ */
+export type SubSpacesControl = { kind: 'plan' } | { kind: 'organize' } | { kind: 'stop' } | { kind: 'start'; can: true } | { kind: 'start'; can: false; why: string }
+
+export function subSpacesControl(
+  line: Pick<ParentLine, 'names' | 'shape' | 'off' | 'stoppedAt' | 'conversation' | 'atWork' | 'queued' | 'watches'> | null | undefined,
+  never: boolean,
+): SubSpacesControl {
+  if (!line || line.shape === 'none') return { kind: 'plan' }
   if (runsSubSpaces(line)) return { kind: 'stop' }
+  if (line.shape === 'loose') return { kind: 'organize' }
   if (never) return { kind: 'start', can: false, why: PARENT_WORDS.conversationsNever }
   if (!line.conversation) return { kind: 'start', can: false, why: SUB_SPACES_WORDS.noConversation(nameOf(line)) }
   return { kind: 'start', can: true }
@@ -154,13 +178,47 @@ export function subSpacesControl(line: Pick<ParentLine, 'names' | 'off' | 'stopp
 
 const nameOf = (line: Pick<ParentLine, 'names'>): string => line.names.at(-1) || ROOT_SPACE_NAME
 
+/** What Plan sub-spaces and Organize ask of a space's conversation. */
+export type SubSpacesAsk = 'plan' | 'organize'
+
+/** The skill Plan sub-spaces and Organize ask a space's conversation to run (`skills/kehikko-spaces`). */
+export const SUB_SPACES_SKILL = 'kehikko-spaces'
+
+/** How that skill is typed in the program the conversation runs in: its spelling when its module says (`skillPrefixOf`), else both. */
+export const subSpacesSkillSaid = (prefix: SkillPrefix | null): string =>
+  prefix ? skillCommand(SUB_SPACES_SKILL, { skillPrefix: prefix }) : `/${SUB_SPACES_SKILL} (or $${SUB_SPACES_SKILL}, as your program spells a skill)`
+
 /** The words of the header's control. */
 export const SUB_SPACES_WORDS = {
   start: 'Start sub-spaces',
   stop: 'Stop',
+  plan: 'Plan sub-spaces',
+  organize: 'Organize',
+  /** The item of the control's small menu, beside Start and Stop: reorganize at any time. */
+  organizeItem: 'Organize sub-spaces',
+  more: (name: string) => `More for ${name}’s sub-spaces`,
   /** While a press is in hand: the control says so, and a second press sends nothing. */
   starting: 'Starting…',
   stopping: 'Stopping…',
+  asking: 'Asking…',
+  planAbout: (name: string) => `Ask ${name}’s conversation to propose sub-spaces and one roadmap through them. Nothing changes until you say yes.`,
+  organizeAbout: (name: string) => `Ask ${name}’s conversation to put its sub-spaces in order as one roadmap. Nothing changes until you say yes.`,
+  /**
+   * What the space's conversation is told when the person presses Plan sub-spaces or Organize, or the brief of the
+   * conversation started for it when there is none: a host line naming the skill as that program spells it.
+   */
+  asked: (kind: SubSpacesAsk, name: string, prefix: SkillPrefix | null) =>
+    kind === 'plan'
+      ? `⟦Sub-spaces · plan⟧ The person pressed Plan sub-spaces for ${name}. Run ${subSpacesSkillSaid(prefix)} to work out its sub-spaces and one linear roadmap through them: propose the shape and wait for the person's yes before changing anything.`
+      : `⟦Sub-spaces · organize⟧ The person pressed Organize for ${name}. Run ${subSpacesSkillSaid(prefix)} to turn its sub-spaces into one linear roadmap — rename, merge, move or link them: propose the shape and wait for the person's yes before changing anything.`,
+  /** The title of the conversation started for it. */
+  askTitle: (kind: SubSpacesAsk, name: string) => (kind === 'plan' ? `Plan the sub-spaces of ${name}` : `Organize the sub-spaces of ${name}`),
+  /** What the person is told after the press. */
+  askedSaid: (agent: string) => `Asked. ${agent} will propose a shape here and wait for your yes.`,
+  startedSaid: (agent: string) => `No conversation was here, so one was started with ${agent}. It will propose a shape and wait for your yes.`,
+  noTeller: 'This Kehikot cannot tell a conversation anything. Nothing was asked.',
+  noStarter: 'No conversation is in this space, and this Kehikot cannot start one. Nothing was asked.',
+  notTold: (name: string, why: string) => `${name}’s conversation was not told: ${why}`,
   startAbout: (name: string) => `Let ${name}’s conversation start work in its sub-spaces again. What it starts stays inside your limits.`,
   stopAbout: (name: string) => `Stop ${name}’s running of its sub-spaces and everything it started.`,
   noConversation: (name: string) => `No conversation in ${name} can run its sub-spaces. Start one there first.`,

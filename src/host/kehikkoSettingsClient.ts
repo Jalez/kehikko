@@ -16,7 +16,18 @@ export async function postKehikkoSettings(kehikko: number, edit: { primary: stri
   /* The primary agent is who an Inbox item's offer names. */
   forgetAdoptions()
   if (!response.ok) throw new Error(await reason(response))
-  return kehikkoSettingsAnswerSchema.parse(await response.json())
+  const answer = kehikkoSettingsAnswerSchema.parse(await response.json())
+  for (const listener of changed) listener(kehikko, answer)
+  return answer
+}
+
+/** Who hears a kehikko's settings change on this page: what its modules are told of its agent follows the primary. */
+const changed = new Set<(kehikko: number, answer: KehikkoSettingsAnswer) => void>()
+
+/** Hear each change of a kehikko's settings made on this page; returns the way to stop. */
+export function onKehikkoSettingsChanged(listener: (kehikko: number, answer: KehikkoSettingsAnswer) => void): () => void {
+  changed.add(listener)
+  return () => void changed.delete(listener)
 }
 
 async function reason(response: Response): Promise<string> {

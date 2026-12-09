@@ -1,10 +1,10 @@
-import { parentActOf, type ParentChange, type ParentsView } from '../shared/orchestrator.ts'
+import { parentActOf, type ParentChange, type ParentsView, type SubSpacesAsk } from '../shared/orchestrator.ts'
 import { announceSpacesChanged } from './spacesNews.ts'
 
 /**
  * The page's side of parent spaces (protocol 2.128.0, `server/agents/orchestrator/routes.ts`): read them, and the
- * person's presses — the limits and the answering switch, a space's switch, Start sub-spaces and Stop in a space's
- * header, and Take back on an act's Inbox item. Every write is a page-only route. A read answers null when the server could not be reached; a
+ * person's presses — the limits and the answering switch, a space's switch, Start sub-spaces, Stop, Plan sub-spaces and
+ * Organize in a space's header, and Take back on an act's Inbox item. Every write is a page-only route. A read answers null when the server could not be reached; a
  * write answers what is in force after, or why not.
  */
 
@@ -41,9 +41,12 @@ export const switchParent = (project: number, space: readonly string[], off: boo
 /** Start sub-spaces in a space's header (`[]`: Root). */
 export const startParent = (project: number, space: readonly string[]): Promise<ParentsDone> => post('start', project, { space: [...space] })
 export const stopParent = (project: number, parent: number): Promise<ParentsDone> => post('stop', project, { parent })
+/** Plan sub-spaces or Organize in a space's header (`[]`: Root), on the kehikko open: its conversation is asked to propose a shape. */
+export const askParent = (project: number, space: readonly string[], kind: SubSpacesAsk, kehikko: string | null): Promise<ParentsDone> =>
+  post('ask', project, { space: [...space], kind, kehikko })
 
 /** Everything the page asks of the parents' routes, injectable for tests. */
-export const PARENTS_DOOR = { load: fetchParents, save: saveParents, switch: switchParent, start: startParent, stop: stopParent }
+export const PARENTS_DOOR = { load: fetchParents, save: saveParents, switch: switchParent, start: startParent, stop: stopParent, ask: askParent }
 
 type Done = { outcome: 'done' | 'declined'; changed: number; why: string }
 

@@ -113,9 +113,14 @@ export interface Reach {
   sessions: { module: string; session: string; shown: boolean; working: boolean | null }[]
 }
 
-/** The modules a message is for, to knock on: one session's or one module's; every one (undefined) for a place or the project. */
-export const modulesFor = (to: { session?: { module: string } | null; module?: string | null } | null | undefined): readonly string[] | undefined =>
-  to?.session ? [to.session.module] : to?.module ? [to.module] : undefined
+/**
+ * The modules a message is for, to knock on: one session's or one module's; every one (undefined) for a place. None
+ * (`[]`) for the whole project — a message to everyone wakes no session unless the person wrote it (the protocol's
+ * `shouldWake`), and the person's own (`say`) knocks every module itself. #548: each knock has every delivering module
+ * ask the host about each of its sessions there, and the host check that module's pass behind every ask.
+ */
+export const modulesFor = (to: { session?: { module: string } | null; module?: string | null; place?: unknown } | null | undefined): readonly string[] | undefined =>
+  to?.session ? [to.session.module] : to?.module ? [to.module] : to?.place ? undefined : []
 
 /** Who the host's own word to one session is from (`hostSay`): Kehikot, under the host's id. */
 export const ORCHESTRATION_FROM = { module: 'kehikot.host', name: 'Kehikot' } as const
@@ -556,7 +561,8 @@ export function messageDesk(deps: MessageDeps) {
       asked.data.thread ?? null,
       extrasOf(asked.data),
     )
-    if (sent.ok) deps.changed(project)
+    /* Knocks only the modules whose sessions it may wake (`modulesFor`). */
+    if (sent.ok) deps.changed(project, modulesFor(asked.data.to))
     return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
   }
 
@@ -677,7 +683,8 @@ function hostNote(
 ): { ok: true; id: number } | { ok: false; why: string } {
   const sent = deps.messages.tell(project, { ...ORCHESTRATION_FROM }, {}, body, { kind: 'report', session: { module: to.module, session: to.session } })
   if (sent.ok) {
-    deps.changed(project)
+    /* For one session: only its module is knocked on. */
+    deps.changed(project, [to.module])
     wakeWhenDue(project, ORCHESTRATION_FROM.module)
   }
   return sent

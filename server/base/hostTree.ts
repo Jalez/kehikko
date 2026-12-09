@@ -4,7 +4,7 @@ import { join, sep } from 'node:path'
 import { HOST_FOLDER, KEHIKOT_DIR, LIMITS, MOVES_FILE, TREE_MODULES, TREE_SPACES, eachSpace, kehikotMovesSchema, moduleDir, moduleFolder, readKehikotMoves, spaceDirUnder, type KehikotMove } from 'kehikot-module-protocol'
 import { spaceFoldersUnder } from 'kehikot-module-protocol/serve'
 import { makeUnderRoot } from './projectRoot.ts'
-import { treeWritten } from './treeMemo.ts'
+import { treeWritten, readOnce } from './treeMemo.ts'
 
 import { ownsHeld, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
 
@@ -110,6 +110,11 @@ export function rootRecord(base: string): { migrated: string; order: string[] } 
   }
 }
 
+/** `readTreeFolders`, read once per reading (`oneReading`): what every hot reader of a project's tree asks. */
+export function treeFoldersNow(base: string): HeldNode[] {
+  return readOnce(`folders\n${base}`, () => readTreeFolders(base))
+}
+
 /**
  * The whole tree as the folders keep it, every node (deleted ones too), with stamps and marks: what
  * `spaces.json` held in the old layout. Bounded by `LIMITS.SPACES` and `LIMITS.SPACE_DEPTH`. Never throws.
@@ -171,9 +176,14 @@ export function epicOwnerPath(tree: readonly HeldNode[], epic: string): string[]
 
 /** Every epic a tree's spaces hold as their own whose folder has its record, slug → folder. */
 export function epicFolders(root: string): Map<string, string> {
+  /* Asked once per epic by the readers of a listing: read once per reading (`oneReading`). */
+  return readOnce(`epicFolders\n${root}`, () => readEpicFolders(root))
+}
+
+function readEpicFolders(root: string): Map<string, string> {
   const base = join(root, KEHIKOT_DIR)
   const out = new Map<string, string>()
-  for (const one of epicOwners(readTreeFolders(base))) {
+  for (const one of epicOwners(treeFoldersNow(base))) {
     const folder = hostIn(spaceFolderIn(base, one.path))
     /* A stamped owner wins over a copy an older layout left (as `ownerOf`). */
     if ((!out.has(one.epic) || one.stamped) && existsSync(join(folder, EPIC_FILE))) out.set(one.epic, folder)

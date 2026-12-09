@@ -25,7 +25,7 @@ import { editSpaceLinks, readSpaceLinks } from '../server/projects/spaceLinks.ts
 import { ensureSettings } from '../server/settings/agentSettings.ts'
 import { writeStartsMost } from '../server/settings/startsRule.ts'
 import { ORCHESTRATOR_START_SAYS, START_SAYS, type StartsRule } from '../src/shared/serviceCalls.ts'
-import { PARENT_INBOX_MODULE, SUB_SPACES_WORDS, parentActItem, parentChange, stopSaid, subSpacesControl } from '../src/shared/orchestrator.ts'
+import { PARENT_INBOX_MODULE, SUB_SPACES_WORDS, parentActItem, parentChange, stopSaid, subSpacesControl, subSpacesShapeOf } from '../src/shared/orchestrator.ts'
 import { activityItemSchema, type ActivityItem } from 'kehikot-module-protocol'
 import type { Entry } from '../src/shared/inbox.ts'
 
@@ -72,9 +72,16 @@ let reported: Map<number, ActivityItem[]>
 /** What the host told sessions. */
 let told: { to: { module: string; session: string }; body: string }[]
 
+/** The "after" edges between spaces (`spaces.links`): Auth before CI, Login before Session store — each parent one chain. */
+let edges: { from: string[]; to: string[] }[]
+/** How the stand-in agent's program spells a skill, as its manifest says (`skillPrefixOf`). */
+let prefix: '/' | '$' | null
+/** No agent module can take a task. */
+let noAgent: boolean
+
 function boot(): void {
   starts = new AgentStarts(db, () => now)
-  const providers = (service: string) => (service === AGENT_TASKS ? [{ module: AGENT, name: 'One', placed: null, descriptor: tasks }] : [])
+  const providers = (service: string) => (service === AGENT_TASKS && !noAgent ? [{ module: AGENT, name: 'One', placed: null, descriptor: tasks }] : [])
   calls = new ServiceCalls({
     tree: () => TREE,
     starts,
@@ -113,6 +120,9 @@ function boot(): void {
       told.push({ to, body })
       return { ok: true, id: told.length }
     },
+    edges: () => edges,
+    skillPrefixOf: (module) => (module === AGENT ? prefix : null),
+    startIn: (ask) => calls.byHost(ask),
   })
 }
 
@@ -138,6 +148,12 @@ beforeEach(() => {
   entries = []
   reported = new Map()
   told = []
+  edges = [
+    { from: ['auth'], to: ['ci'] },
+    { from: ['auth', 'login'], to: ['auth', 'store'] },
+  ]
+  prefix = null
+  noAgent = false
   stopAnswer = () => Response.json({ outcome: 'stopped', why: '' })
   server = Bun.serve({
     port: 0,
@@ -375,7 +391,7 @@ describe('the never-list holds for what a parent started, and adds nothing to th
   })
 
   test('no MCP tool can change the limits, a switch, Start, Stop or Take back: those routes are the page’s alone', () => {
-    for (const route of ['settings', 'switch', 'start', 'stop', 'takeBack'] as const) expect(PAGE_ONLY).toContain(ORCHESTRATOR_ROUTES[route].path)
+    for (const route of ['settings', 'switch', 'start', 'stop', 'ask', 'takeBack'] as const) expect(PAGE_ONLY).toContain(ORCHESTRATOR_ROUTES[route].path)
     const tools = readFileSync(join(import.meta.dir, '..', 'server', 'mcp', 'tools', 'orchestrator.ts'), 'utf8')
     expect(tools).not.toMatch(/configure\(|setOff\(|\.start\(|\.stop\(|\.resume\(|takeBack\(/)
   })
@@ -717,6 +733,112 @@ describe('Start sub-spaces, the same at Root and at every depth', () => {
   test('a space with no sub-spaces has no Start', () => {
     live('c-store', ['auth', 'store'])
     expect(orchestration.start(project, ['auth', 'store'])).toEqual({ ok: false, why: 'Auth › Session store has no sub-spaces.' })
+  })
+})
+
+describe('how a space’s sub-spaces stand, one rule at Root and at every depth', () => {
+  const tree: SpaceNode[] = [
+    {
+      id: 'a',
+      name: 'A',
+      children: [
+        { id: 'b', name: 'B', children: [{ id: 'c', name: 'C', children: [] }, { id: 'd', name: 'D', children: [] }, { id: 'g', name: 'G', children: [] }] },
+        { id: 'e', name: 'E', children: [] },
+      ],
+    },
+    { id: 'f', name: 'F', children: [] },
+  ]
+  test('none, loose or one chain — at Root, at depth 1 and at depth 2', () => {
+    /* Root: A and F. */
+    expect(subSpacesShapeOf(tree, [], [])).toBe('loose')
+    expect(subSpacesShapeOf(tree, [{ from: ['a'], to: ['f'] }], [])).toBe('chain')
+    /* An edge deeper in the subtree counts between the two children it runs across. */
+    expect(subSpacesShapeOf(tree, [{ from: ['a', 'b'], to: ['f'] }], [])).toBe('chain')
+    /* Depth 1: B and E. */
+    expect(subSpacesShapeOf(tree, [{ from: ['a'], to: ['f'] }], ['a'])).toBe('loose')
+    expect(subSpacesShapeOf(tree, [{ from: ['a', 'b'], to: ['a', 'e'] }], ['a'])).toBe('chain')
+    /* Depth 2: C, D and G; two linked and one alone is not a chain covering them. */
+    expect(subSpacesShapeOf(tree, [{ from: ['a', 'b', 'd'], to: ['a', 'b', 'c'] }], ['a', 'b'])).toBe('loose')
+    expect(subSpacesShapeOf(tree, [{ from: ['a', 'b', 'd'], to: ['a', 'b', 'c'] }, { from: ['a', 'b', 'c'], to: ['a', 'b', 'g'] }], ['a', 'b'])).toBe('chain')
+    /* None: no spaces, a leaf at each depth, a space not there. One sub-space alone is a chain. */
+    expect(subSpacesShapeOf([], [], [])).toBe('none')
+    expect(subSpacesShapeOf(tree, [], ['f'])).toBe('none')
+    expect(subSpacesShapeOf(tree, [], ['a', 'b', 'c'])).toBe('none')
+    expect(subSpacesShapeOf(tree, [], ['nope'])).toBe('none')
+    expect(subSpacesShapeOf([{ id: 'x', name: 'X', children: [{ id: 'y', name: 'Y', children: [] }] }], [], ['x'])).toBe('chain')
+  })
+
+  test('the view says each parent’s shape from the links, and the control follows the table: Plan, Organize, Start, Stop', async () => {
+    const shapes = () => orchestration.view(project).parents.map((one) => [one.ids.join('/'), one.shape])
+    expect(shapes()).toEqual([['', 'chain'], ['auth', 'chain'], ['auth/login', 'chain']])
+    edges = []
+    expect(shapes()).toEqual([['', 'loose'], ['auth', 'loose'], ['auth/login', 'chain']])
+    const line = (ids: string) => orchestration.view(project).parents.find((one) => one.ids.join('/') === ids)
+    /* No line: the space has no sub-spaces (CI; a leaf at depth 2). */
+    expect(subSpacesControl(line('ci'), false)).toEqual({ kind: 'plan' })
+    expect(subSpacesControl(line('auth/store'), false)).toEqual({ kind: 'plan' })
+    expect(subSpacesControl(line('auth'), false)).toEqual({ kind: 'organize' })
+    /* What runs can always be stopped, chained or not. */
+    live('c-auth', ['auth'])
+    const auth = placed('c-auth', ['auth'])
+    await startIn(auth, ['auth', 'login'], 'Login')
+    expect(subSpacesControl(line('auth'), false)).toEqual({ kind: 'stop' })
+    expect(subSpacesControl(line('auth/login'), false)).toEqual({ kind: 'start', can: false, why: SUB_SPACES_WORDS.noConversation('Login') })
+  })
+})
+
+describe('Plan sub-spaces and Organize, the same at Root and at every depth', () => {
+  const SAID: Record<string, string> = { '': 'Root', auth: 'Auth', 'auth/login': 'Auth › Login' }
+  for (const space of [[], ['auth'], ['auth', 'login']] as string[][]) {
+    const at = space.join('/') || 'Root'
+    const id = `c-${space.join('-') || 'root'}`
+    test(`${at}: its conversation is told one host line naming the skill as its program spells it, and nothing else happens`, async () => {
+      live(id, space)
+      for (const [spelling, command] of [
+        ['$', '$kehikko-spaces'],
+        ['/', '/kehikko-spaces'],
+        [null, '/kehikko-spaces (or $kehikko-spaces'],
+      ] as const) {
+        prefix = spelling
+        for (const kind of ['plan', 'organize'] as const) {
+          expect(await orchestration.ask(project, space, kind, 'wide')).toEqual({ ok: true, said: SUB_SPACES_WORDS.askedSaid('One') })
+          const last = told.at(-1)!
+          expect(last.to).toEqual({ module: AGENT, session: id })
+          expect(last.body).toBe(SUB_SPACES_WORDS.asked(kind, SAID[space.join('/')]!, spelling))
+          expect(last.body).toContain(`Run ${command}`)
+          expect(last.body).toContain("propose the shape and wait for the person's yes before changing anything")
+          expect(last.body.startsWith(kind === 'plan' ? '⟦Sub-spaces · plan⟧' : '⟦Sub-spaces · organize⟧')).toBe(true)
+        }
+      }
+      expect(told.length).toBe(6)
+      expect(runs).toBe(0)
+      expect(store.find(project.id, space)).toBeNull()
+    })
+  }
+
+  test('a space with no conversation: one is started with the kehikko’s agent, seeded with that line; pressed again, it is not started twice', async () => {
+    prefix = '$'
+    expect(await orchestration.ask(project, ['ci'], 'plan', 'wide')).toEqual({ ok: true, said: SUB_SPACES_WORDS.startedSaid('One') })
+    expect(told).toEqual([])
+    expect(runs).toBe(1)
+    const sent = posted.find((one) => one.path === '/api/tasks/start')!
+    expect(JSON.stringify(sent.body)).toContain(JSON.stringify(SUB_SPACES_WORDS.asked('plan', 'CI', '$')).slice(1, -1))
+    expect(JSON.stringify(sent.body)).toContain('"space":["ci"]')
+    expect(await orchestration.ask(project, ['ci'], 'plan', 'wide')).toEqual({ ok: true, said: SUB_SPACES_WORDS.startedSaid('One') })
+    expect(runs).toBe(1)
+  })
+
+  test('no agent can start one: why, in words, and nothing is started', async () => {
+    noAgent = true
+    expect(await orchestration.ask(project, ['auth', 'store'], 'plan', 'wide')).toEqual({ ok: false, why: START_SAYS.noAgent })
+    expect(runs).toBe(0)
+    expect(told).toEqual([])
+  })
+
+  test('refused in words: another kind, or a space that is not there', async () => {
+    expect(await orchestration.ask(project, ['ci'], 'split', 'wide')).toEqual({ ok: false, why: 'kind is plan or organize.' })
+    expect((await orchestration.ask(project, ['nope'], 'plan', 'wide')).ok).toBe(false)
+    expect(runs).toBe(0)
   })
 })
 
