@@ -57,6 +57,9 @@ try {
           await page.mouse.move(0, 200)
           await page.locator('[data-sub-spaces-menu]').click()
           await page.locator('[data-sub-spaces-item="organize"]').waitFor({ state: 'visible', timeout: 5000 })
+          /* The menu stays inside the window at every width. */
+          const menu = await page.locator('[data-slot="dropdown-menu-content"]').boundingBox()
+          if (!menu || menu.x < 0 || menu.x + menu.width > width) failures.push(`${name}-menu: ${JSON.stringify(menu)}`)
           await page.screenshot({ path: join(OUT, `${name}-menu.png`) })
           shots += 1
           await page.keyboard.press('Escape')

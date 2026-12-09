@@ -177,7 +177,7 @@ export function SubSpaces({
                 <ChevronDown aria-hidden className="size-3" />
               </IconButton>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
+            <DropdownMenuContent align="end" className="w-[min(15rem,calc(100vw-1rem))]">
               <DropdownMenuItem data-sub-spaces-item="organize" onSelect={() => ask('organize')}>
                 <ListOrdered aria-hidden />
                 <span className="min-w-0">
