@@ -27,11 +27,13 @@ import { sessionIdOf } from './agentMessages.ts'
  *  - **A conversation a module started** (an agent module's, from a place): the
  *    module that keeps the conversation records owns them — in its own folder,
  *    `<project>/.kehikot/<module>/` — and hands the session a token on every Kehikot door's URL.
- *    The host keeps only where to ASK about a token (`door_tokens`: the token,
- *    the module that issued it, the project's id), never the place. A call
+ *    The host keeps where to ASK about a token (`door_tokens`: the token,
+ *    the module that issued it, the project's id). A call
  *    with the token is answered from the module's record as it is NOW
  *    (`RECORDED_PLACE_PATH` on the module), so a conversation moved to another
- *    place, or carried on under a new id, is answered right.
+ *    place, or carried on under a new id, is answered right. What the module
+ *    last said is kept beside the token (`keepSaid`) only to answer for a
+ *    module that does not answer — one starting with a restarted host (#566).
  *  - **A connection nothing started** — an agent the person opened elsewhere.
  *    The agent does not tell an MCP server which conversation is calling
  *    (measured on 2.1.304: no header, no `initialize` field, and
@@ -99,6 +101,8 @@ export function ensureDoorPlaces(db: Database): void {
   const tokenColumns = db.query<{ name: string }, []>('pragma table_info(door_tokens)').all()
   if (!tokenColumns.some((one) => one.name === 'session')) db.exec('alter table door_tokens add column session text')
   if (!tokenColumns.some((one) => one.name === 'place')) db.exec('alter table door_tokens add column place text')
+  /* What the token's module last said its record is (`saidLast`): absent from an older file. */
+  if (!tokenColumns.some((one) => one.name === 'said')) db.exec('alter table door_tokens add column said text')
 }
 
 /**
@@ -177,7 +181,8 @@ export function issue(db: Database, token: string, module: string, projectUid: s
   if (!PLACE_TOKEN.test(token) || !MODULE_ID.test(module) || isReservedId(module) || !projectUid) return false
   db.query(
     `insert into door_tokens (token, module, project_uid, made, used) values (?, ?, ?, ?, ?)
-     on conflict (token) do update set module = excluded.module, project_uid = excluded.project_uid, used = excluded.used`,
+     on conflict (token) do update set module = excluded.module, project_uid = excluded.project_uid, used = excluded.used,
+       said = case when door_tokens.module = excluded.module and door_tokens.project_uid = excluded.project_uid then door_tokens.said else null end`,
   ).run(token, module, projectUid, now, now)
   trim(db, 'door_tokens', 'token', TOKENS_MAX)
   return true
@@ -188,6 +193,31 @@ export function tokensOf(db: Database, projectUid: string, limit = 64): { token:
   return db
     .query<{ token: string; module: string }, [string, number]>('select token, module from door_tokens where project_uid = ? order by used desc limit ?')
     .all(projectUid, limit)
+}
+
+/**
+ * What a token's module last said its record is, kept with the token (#566). A module that does not answer — it is
+ * starting with the host after a restart, or busy past the ask's time — is answered for by this, so a conversation it
+ * placed keeps its place, and with it what that place makes it (its space's parent), instead of being settled at Root
+ * for a connection that is merely new. In `frame.sqlite`, so a restarted host has it; never in the project. A module
+ * that answers "no record" is believed: `keepSaid(db, token, null)`.
+ */
+export function keepSaid(db: Database, token: string, said: Omit<Recorded, 'projectUid'> | null): void {
+  db.query('update door_tokens set said = ? where token = ?').run(said ? JSON.stringify(said) : null, token)
+}
+
+/** What a token's module last said (`keepSaid`), when it is still spelled as a place; else null. */
+export function saidLast(db: Database, token: string): Omit<Recorded, 'projectUid'> | null {
+  const raw = db.query<{ said: string | null }, [string]>('select said from door_tokens where token = ?').get(token)?.said ?? null
+  if (!raw) return null
+  try {
+    const read = JSON.parse(raw) as Omit<Recorded, 'projectUid'>
+    if (!read || typeof read !== 'object' || !wellFormed(read)) return null
+    const conversation = typeof read.conversation === 'string' ? read.conversation : null
+    return { epic: read.epic, parts: [...read.parts], kehikko: read.kehikko, conversation, ...(Array.isArray(read.space) ? { space: [...read.space] } : {}) }
+  } catch {
+    return null
+  }
 }
 
 /** Who issued a token, or null. Touches it. */

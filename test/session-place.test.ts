@@ -398,8 +398,8 @@ describe('a conversation nobody started from a place', () => {
     await Bun.sleep(2100)
     down = true
     expect((await desk.resolve(TOKEN_A, null)).here).toMatchObject({ via: 'token', epic: 'methods', parts: ['data'] })
-    /* A desk that never heard it cannot answer for it. */
-    expect((await placeDesk(deskDeps()).resolve(TOKEN_A, null)).here).toBeNull()
+    /* A restarted host (a new desk on the same frame.sqlite) answers for it too (#566). */
+    expect((await placeDesk(deskDeps()).resolve(TOKEN_A, null)).here).toMatchObject({ via: 'token', epic: 'methods', parts: ['data'] })
     /* One that answers "no record" is believed. */
     down = false
     delete records[TOKEN_A]

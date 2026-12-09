@@ -1,0 +1,2 @@
+- A conversation Kehikot placed in a space keeps that place, and the parent tools it gives, when Kehikot restarts: it is no longer moved to Root while its agent module starts again.
+- Every item `read_inbox` marks "raised by this conversation" is one `close_my_items` closes, and it marks nothing else: both use one rule.

@@ -16,11 +16,12 @@ import {
   proposalId,
   recordOf,
 } from '../../src/shared/clearing.ts'
-import { isHostEntry, isHostQuestion, isReservedId, moduleSaid } from '../../src/shared/hostIds.ts'
+import { isHostEntry, isHostQuestion, moduleSaid } from '../../src/shared/hostIds.ts'
 import { byName, isDismissed, isOpen, type Entry } from '../../src/shared/inbox.ts'
 import { at, json, type RouteTable } from '../base/routes.ts'
 import type { Here } from '../messages/doorPlaces.ts'
 import type { Inbox } from './inbox.ts'
+import { OWNER_SAYS, ownerOf, ownsItem, type Owner } from './owner.ts'
 
 /**
  * An agent clearing items from the person's Inbox: the two narrow ways the person allowed, and nothing more.
@@ -92,15 +93,14 @@ interface Row extends Omit<Record, 'items'> {
   items: string
 }
 
-/** The conversation calling, from its place token as the host resolved it. */
-type Caller = { project: number; module: string; session: string; name: string }
+/** The conversation calling, from its place token as the host resolved it (`ownerOf`), with its module's name. */
+type Caller = Owner & { name: string }
 
 type Said = { ok: true; said: string } | { ok: false; why: string }
 
 export const CLEARING_SAYS = {
-  noSession:
-    'This call carries no conversation of an agent module: Kehikot knows whose items are whose only from the place token the module gave this conversation. Nothing was cleared.',
-  noConversation: 'The place token names no conversation, so Kehikot cannot tell which items are yours. Nothing was cleared.',
+  noSession: OWNER_SAYS.noSession,
+  noConversation: OWNER_SAYS.noConversation,
   noPress: 'Undo is done only on the person’s own press, and none came with it. Nothing was changed.',
   noRecord: 'That is not something an agent cleared, or it was taken back already. Nothing was changed.',
   noProposal: 'That proposal was answered already or is no longer open. Nothing was cleared.',
@@ -199,12 +199,10 @@ function clearedItem(record: Record): ActivityItem {
   } as ActivityItem
 }
 
-/** The caller of a tool, from its place token as the host resolved it; or why there is none. */
+/** The caller of a tool, by THE rule of whose items are whose (`ownerOf`); or why there is none. */
 function callerOf(here: Here | null | undefined, nameOf: (module: string) => string): Caller | { why: string } {
-  if (!here || here.via !== 'token' || !here.module || !here.token || isReservedId(here.module)) return { why: CLEARING_SAYS.noSession }
-  const session = here.conversation ? here.conversation.slice(0, LIMITS.SHOW_ID) : ''
-  if (!session) return { why: CLEARING_SAYS.noConversation }
-  return { project: here.project.id, module: here.module, session, name: nameOf(here.module) }
+  const owner = ownerOf(here)
+  return 'why' in owner ? owner : { ...owner, name: nameOf(owner.module) }
 }
 
 /** Why one key may not be proposed, or null when it may. */
@@ -319,9 +317,8 @@ export class Clearings {
 
   /** The open items the caller's own conversation raised, narrowed to `ids` when given; or why not. */
   #own(caller: Caller, ids: unknown): Entry[] | { refused: string } {
-    const own = this.#inbox
-      .open(caller.project)
-      .filter((one) => !isHostEntry(one) && !isDismissed(one) && one.module === caller.module && one.session === caller.session)
+    /* THE rule `read_inbox` marks "raised by this conversation" by (`ownsItem`). */
+    const own = this.#inbox.open(caller.project).filter((one) => ownsItem(caller, caller.project, one))
     if (ids === undefined) return own
     if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500) {
       return { refused: 'ids is a list of 1 to 500 keys as read_inbox prints them ("<module>/<item id>"), or left out for all of yours. Nothing was closed.' }

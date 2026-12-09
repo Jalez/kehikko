@@ -381,7 +381,7 @@ describe('what an agent reads', () => {
   test('read_inbox prints each key, and marks what this conversation raised', () => {
     seed()
     const canvas = listCanvases(db).find((one) => one.project === project.id)!
-    const text = readInboxText(inbox, db, canvas, 'test', { scope: 'everywhere', earlier: 0, reader: { module: 'a.agent', session: 'c1' } })
+    const text = readInboxText(inbox, db, canvas, 'test', { scope: 'everywhere', earlier: 0, reader: { project: project.id, module: 'a.agent', session: 'c1' } })
     expect(text).toContain('key "a.agent/i1"')
     expect(text).toContain('key "b.agent/j1"')
     const lines = text.split('\n')
@@ -390,5 +390,67 @@ describe('what an agent reads', () => {
     expect(lines.find((one) => one.includes('"b.agent/j1"'))).not.toContain('raised by this conversation')
     expect(keyOf('a.b/x/y')).toEqual({ module: 'a.b', id: 'x/y' })
     expect(isLive(inbox.open(project.id)[0]!)).toBe(true)
+  })
+})
+
+/*
+ * #588: read_inbox marked an item "raised by this conversation" and close_my_items, called with exactly that key by
+ * the same conversation, refused it as "not an open item your own conversation raised". The two asked two copies of
+ * the rule, which had drifted. One rule now (`server/inbox/owner.ts`): what is marked is what is closed, for every
+ * way a call can come, at Root and at every depth alike.
+ */
+describe('read_inbox and close_my_items agree on whose an item is (#588)', () => {
+  const PLACES: { name: string; space: string[]; place: ActivityItem['place'] }[] = [
+    { name: 'Root', space: [], place: undefined },
+    { name: 'depth 1', space: ['auth'], place: { epic: 'auth', parts: [] } },
+    { name: 'depth 3', space: ['auth', 'login', 'form'], place: { epic: 'auth', parts: ['login'], space: ['auth', 'login', 'form'] } },
+  ]
+  const CALLERS: { name: string; here: (space: string[]) => Here | null }[] = [
+    { name: 'its token', here: (space) => hereOf('c1', 'a.agent', project, { space }) },
+    { name: 'no place', here: () => null },
+    { name: 'a session binding', here: (space) => hereOf('c1', 'a.agent', project, { via: 'session', token: null, space }) },
+    { name: 'a record by token with no token', here: (space) => hereOf('c1', 'a.agent', project, { token: null, space }) },
+    { name: 'a token naming no conversation', here: (space) => hereOf(null, 'a.agent', project, { space }) },
+    { name: 'the host’s id', here: (space) => hereOf('c1', 'kehikko', project, { space }) },
+    { name: 'another project’s token', here: (space) => hereOf('c1', 'a.agent', other, { space }) },
+  ]
+  const canvasId = () => listCanvases(db).find((one) => one.project === project.id)!.id
+  const marksOf = (text: string): string[] =>
+    text
+      .split('\n')
+      .filter((line) => line.includes('raised by this conversation') && line.includes(' — key '))
+      .map((line) => /key "([^"]+)"/.exec(line)![1]!)
+      .sort()
+
+  for (const at of PLACES) {
+    for (const caller of CALLERS) {
+      test(`${at.name}, called with ${caller.name}: every line marked is closed, and nothing else`, async () => {
+        const placed = at.place ? { place: at.place } : {}
+        inbox.report(project.id, 'a.agent', 'Agent', [item('i1', 'c1', placed), item('i2', 'c1', placed), item('i3', 'c2', placed)])
+        inbox.report(project.id, 'kehikko', 'Kehikot', [item('h1', 'c1', placed)], { origin: 'host' })
+        const here = caller.here(at.space)
+        const read = await call('read_inbox', { kehikko: canvasId(), scope: 'everywhere', earlier: 0 }, doorOf(here))
+        expect(read.failed).toBe(false)
+        const marked = marksOf(read.text)
+        /* Each marked key, closed by that key alone, is closed. */
+        for (const key of marked) {
+          const done = await call('close_my_items', { ids: [key] }, doorOf(here))
+          expect(done.text).toContain('Closed 1 item')
+        }
+        expect(away()).toEqual(marked)
+        /* And nothing it did not mark is its own to close. */
+        const rest = await call('close_my_items', {}, doorOf(here))
+        expect(rest.text).not.toContain('Closed ')
+        expect(away()).toEqual(marked)
+      })
+    }
+  }
+
+  test('with its token, its own conversation’s items are marked wherever they are, Root and every depth alike', async () => {
+    inbox.report(project.id, 'a.agent', 'Agent', PLACES.map((at, n) => item(`i${n}`, 'c1', at.place ? { place: at.place } : {})))
+    for (const at of PLACES) {
+      const read = await call('read_inbox', { kehikko: canvasId(), scope: 'everywhere', earlier: 0 }, doorOf(hereOf('c1', 'a.agent', project, { space: at.space })))
+      expect(marksOf(read.text)).toEqual(PLACES.map((_, n) => `a.agent/i${n}`))
+    }
   })
 })
