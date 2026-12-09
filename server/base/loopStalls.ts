@@ -111,8 +111,13 @@ export class LoopStalls {
   }
 }
 
-/** The words a stall line says the host was doing: the last reason given, and the last step of the start. */
-export function doingSaid(reason: string | null, step: string | null): string {
-  const parts = [reason ? `“${reason}”` : null, step ? `after the start step “${step}”` : null].filter(Boolean)
+/**
+ * The words a stall line says the host was doing: the last reason given, the last step of the start, and the work in
+ * flight with how long each has been (`cpuAccounting.ts`): the last reason alone named whatever ran last, often not
+ * what held the loop.
+ */
+export function doingSaid(reason: string | null, step: string | null, inFlight: readonly { reason: string; ms: number }[] = []): string {
+  const flying = inFlight.length ? `in flight: ${inFlight.map((one) => `“${one.reason}” ${Math.round(one.ms)} ms`).join(', ')}` : null
+  const parts = [reason ? `“${reason}”` : null, step ? `after the start step “${step}”` : null, flying].filter(Boolean)
   return parts.length ? parts.join(', ') : 'nothing named'
 }

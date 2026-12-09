@@ -13,6 +13,7 @@ import { listProjects, projectById } from '../projects/projects.ts'
 import { projectsMine } from '../projects/projectsMine.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { tag, type TrafficDoor } from '../base/traffic.ts'
+import { because } from '../base/trafficContext.ts'
 
 /**
  * `POST /host/call` — one question from one framed module, relayed by the page.
@@ -130,8 +131,9 @@ export function callDesk(deps: CallRouteDeps): Desk {
         return json(await messageRoutes.pageAnswer(named, body.method, body.params, typeof body.project === 'number' ? body.project : null))
       }
 
+      /* Under the method it asks, not "a module asks": what a stall line and the CPU books name (#548). */
       return json(
-        await answerCall(named, body.method, body.params, {
+        await because(`a module asks ${body.method}`, () => answerCall(named, body.method as string, body.params, {
           knownModule: (id) => callers.has(id),
           /* Protocol 2.51.0: for the container — the module on the kehikko the
              module names, else the one its frame stands on (`kehikko`, from the
@@ -195,7 +197,7 @@ export function callDesk(deps: CallRouteDeps): Desk {
           records: deps.records ?? null,
           /* The spaces' map, read (protocol 2.132.0). */
           spaces: deps.spaces ?? null,
-        }),
+        })),
       )
     },
   })
