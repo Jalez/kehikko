@@ -19,8 +19,16 @@ const context = new AsyncLocalStorage<Context>()
 
 /** Run `work` with every call made inside it filed under `reason`. The innermost reason wins. */
 export function because<T>(reason: string, work: () => T): T {
-  return context.run({ reason: reason.trim().slice(0, LIMITS.TRAFFIC_REASON) || null, quiet: context.getStore()?.quiet ?? false }, work)
+  const said = reason.trim().slice(0, LIMITS.TRAFFIC_REASON) || null
+  if (said) lastGiven = said
+  return context.run({ reason: said, quiet: context.getStore()?.quiet ?? false }, work)
 }
+
+/* The reason most recently given to any work, for a line about a stall (`loopStalls.ts`): the timer that hears it runs outside that work. */
+let lastGiven: string | null = null
+
+/** The reason most recently given to any work, wherever it ran; null before any. */
+export const lastReason = (): string | null => lastGiven
 
 /** Run `work` without recording what it calls: reading and noting traffic would otherwise fill the record with itself. */
 export function untraced<T>(work: () => T): T {

@@ -465,3 +465,19 @@ export interface OpenAt {
 }
 
 export type Poke = { updated: string } | { failed: string }
+
+/**
+ * A full answer with one module read again (`GET /host/whats-new?module=`): that module's row
+ * replaced (or added), and what is the host's as a whole — the record, what is updating, the
+ * announcements — taken from the newer read. Every other row is the one already held.
+ */
+export function withModule(held: WhatsNewAnswer, fresh: WhatsNewAnswer, id: string): WhatsNewAnswer {
+  const one = fresh.modules.find((module) => module.id === id)
+  const modules = held.modules.some((module) => module.id === id)
+    ? held.modules.flatMap((module) => (module.id !== id ? [module] : one ? [one] : []))
+    : one
+      ? [...held.modules, one]
+      : held.modules
+  return { ...held, record: fresh.record, updating: fresh.updating, notes: fresh.notes ?? held.notes, auto: fresh.auto ?? held.auto, modules }
+}
+

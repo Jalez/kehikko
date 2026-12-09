@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 
@@ -122,41 +122,122 @@ export type InGit = 'tracked' | 'untracked' | 'unknown'
 /** How long git may take to say it: this is asked while a project is being opened. */
 const ASKED_MS = 5_000
 
+/*
+ * What git said of each folder, by its real path, while its index stays as it was.
+ *
+ * Opening a project asked git twice (whether it tracks `project.json`, and anything under `.kehikot/`), and
+ * the start asked it for every project, one `spawnSync` after another, twice over — a second at start
+ * with forty projects. Both answers come from the repository's index alone, so one `git ls-files` answers
+ * both, and it is asked again only when the index changed (its time, size and inode: a commit, an add, a
+ * `git rm --cached`). The start asks every project at once, without holding the loop (`askGit`); only a
+ * folder met later, or whose index changed, is asked synchronously below.
+ */
+const answers = new Map<string, { stamp: string; file: InGit; kehikot: boolean }>()
+
+/* One question answers both: what git tracks under `.kehikot/`, `project.json` among it or not. */
+const ARGV = (root: string) => ['git', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-C', root, 'ls-files', '--', KEHIKOT_DIR]
+
+/** The index of the repository holding `at`, as a stamp that changes whenever the index does; `none` outside one. */
+function indexStamp(at: string): string {
+  try {
+    return stampOf(at)
+  } catch {
+    return 'unreadable'
+  }
+}
+
+function stampOf(at: string): string {
+  for (let dir = at; ; ) {
+    const dotGit = join(dir, '.git')
+    const found = statSync(dotGit, { throwIfNoEntry: false })
+    if (found) {
+      let gitDir = dotGit
+      if (found.isFile()) {
+        /* A linked worktree or a submodule: `gitdir: <path>`, which may be relative to the file. */
+        const named = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'))?.[1]?.trim()
+        if (!named) return `unreadable ${dotGit}`
+        gitDir = resolve(dir, named)
+      }
+      const index = statSync(join(gitDir, 'index'), { throwIfNoEntry: false })
+      return index ? `${gitDir} ${index.ino} ${index.size} ${index.mtimeMs}` : `${gitDir} no index`
+    }
+    const up = dirname(dir)
+    if (up === dir) return 'none'
+    dir = up
+  }
+}
+
+/** What `git ls-files .kehikot` exiting so, with this output, says of the folder. `out` null: git could not be asked. */
+function gitSaid(at: string, stamp: string, exitCode: number | null, out: string | null): { stamp: string; file: InGit; kehikot: boolean } {
+  const listed = exitCode === 0 && out !== null ? out.split('\n').map((line) => line.trim()) : null
+  return {
+    stamp,
+    /* `project.json` tracked or not; `unknown` where git would not say (not a repository, no git). */
+    file: listed ? (listed.includes(`${KEHIKOT_DIR}/${PROJECT_FILE}`) ? 'tracked' : 'untracked') : 'unknown',
+    /* Not a repository (128) tracks nothing; anything else git cannot say is treated as tracked inside a checkout. */
+    kehikot: listed ? listed.some(Boolean) : exitCode === 128 ? false : checkoutRootOf(at) !== null,
+  }
+}
+
+/** What git says of the folder now: kept while its index is unchanged, else asked synchronously. */
+function answerOf(root: string): { file: InGit; kehikot: boolean } {
+  const at = real(root)
+  const stamp = indexStamp(at)
+  const known = answers.get(at)
+  if (known && known.stamp === stamp) return known
+  let fresh: ReturnType<typeof gitSaid>
+  try {
+    const run = Bun.spawnSync(ARGV(at), { env: QUIET_ENV, stdout: 'pipe', stderr: 'ignore', timeout: ASKED_MS })
+    fresh = gitSaid(at, stamp, run.exitCode, run.stdout?.toString() ?? null)
+  } catch {
+    fresh = gitSaid(at, stamp, null, null)
+  }
+  answers.set(at, fresh)
+  return fresh
+}
+
 /**
- * Ask git whether it tracks the file. Only the index is read: no hook and no
- * file monitor of the repository is started.
+ * Ask git about each folder at once, a few at a time, without holding the loop, so the synchronous
+ * questions below are answered from what it said. Never rejects.
+ */
+export async function askGit(roots: readonly string[], at = 12): Promise<void> {
+  const queue = [...new Set(roots.map((root) => real(root)))].filter((root) => projectRootExists(root) && answers.get(root)?.stamp !== indexStamp(root))
+  const one = async (root: string): Promise<void> => {
+    const stamp = indexStamp(root)
+    try {
+      const run = Bun.spawn(ARGV(root), { env: QUIET_ENV, stdout: 'pipe', stderr: 'ignore', timeout: ASKED_MS })
+      const out = await new Response(run.stdout).text()
+      answers.set(root, gitSaid(root, stamp, await run.exited, out))
+    } catch {
+      answers.set(root, gitSaid(root, stamp, null, null))
+    }
+  }
+  const workers = Array.from({ length: Math.min(at, queue.length) }, async () => {
+    for (let root = queue.shift(); root !== undefined; root = queue.shift()) await one(root)
+  })
+  await Promise.all(workers)
+}
+
+/**
+ * Whether git tracks the folder's `.kehikot/project.json`. Only the index is read: no hook and no
+ * file monitor of the repository is started. Asked again only when the index changed.
  */
 export function projectFileInGit(root: string): InGit {
-  try {
-    const run = Bun.spawnSync(
-      ['git', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-C', root, 'ls-files', '--error-unmatch', '--', `.kehikot/${PROJECT_FILE}`],
-      { env: QUIET_ENV, stdout: 'ignore', stderr: 'ignore', timeout: ASKED_MS },
-    )
-    if (run.exitCode === 0) return 'tracked'
-    return run.exitCode === 1 ? 'untracked' : 'unknown'
-  } catch {
-    return 'unknown'
-  }
+  return answerOf(root).file
 }
 
 /**
  * Whether git tracks anything under the folder's `.kehikot/` (a committed `.kehikot`), or cannot say. Only the index
  * is read. Moving such a folder to the tree would change what git tracks in every worktree and clone at once.
+ * Asked again only when the index changed.
  */
 export function kehikotInGit(root: string): boolean {
-  try {
-    const run = Bun.spawnSync(
-      ['git', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-C', root, 'ls-files', '--', KEHIKOT_DIR],
-      { env: QUIET_ENV, stdout: 'pipe', stderr: 'ignore', timeout: ASKED_MS },
-    )
-    /* Not a repository (128) tracks nothing; anything else git cannot say is treated as tracked inside a checkout. */
-    if (run.exitCode === 0) return run.stdout.toString().trim() !== ''
-    if (run.exitCode === 128) return false
-    return checkoutRootOf(real(root)) !== null
-  } catch {
-    /* No git to ask: inside a checkout, it might track it. */
-    return checkoutRootOf(real(root)) !== null
-  }
+  return answerOf(root).kehikot
+}
+
+/** Forget what git said; for tests. */
+export function forgetGitAnswers(): void {
+  answers.clear()
 }
 
 /** Whether git tracks `.kehikot/project.json` in this folder — a copy made before the rule existed. */

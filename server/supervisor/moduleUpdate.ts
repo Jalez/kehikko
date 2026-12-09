@@ -13,9 +13,10 @@ import { previewUpdate, restartDecision, serverGraph, type UpdatePreview } from 
 import type { RestartEnv } from '../modules/restartHold.ts'
 import { behindCheckout, type Staleness } from '../modules/stale.ts'
 import { proveListener, systemProcesses } from '../modules/takeover.ts'
-import type { Place, Reading } from '../modules/updatePlaces.ts'
+import type { Checkout, Place, Reading } from '../modules/updatePlaces.ts'
 import type { Phase, UpdateStep } from '../modules/updateRoutes.ts'
-import { hasUpdate, incomingFiles, readCheckout, update } from '../modules/updates.ts'
+import { hasUpdate, incomingFiles, LOCAL_AT_ONCE, readCheckout, update } from '../modules/updates.ts'
+import { mapAtOnce } from '../base/atOnce.ts'
 import { ANSWERS_WITHIN_UPDATE_MS, type Restarts, type Viewed } from './restarts.ts'
 import type { ModuleStates } from './state.ts'
 
@@ -377,10 +378,11 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
   async function updatePreviews(checkouts: readonly Reading[]): Promise<Record<string, UpdatePreview>> {
     const presences = sweeper.seen ? (await sweeper.seen.catch(() => null))?.presences ?? [] : []
     const said: Record<string, UpdatePreview> = {}
-    for (const one of checkouts) {
-      if ('error' in one || one.id === 'host' || !hasUpdate(one) || one.blocked !== null) continue
+    const behind = checkouts.filter((one): one is Checkout => !('error' in one) && one.id !== 'host' && hasUpdate(one) && one.blocked === null)
+    /* A few at once: each is a look at its port and a git of its own, and the whole answer waits for the last. */
+    await mapAtOnce(behind, LOCAL_AT_ONCE, async (one) => {
       const running = await isRunning(deps, registered.get(one.id) ?? null, presences.find((presence) => presence.id === one.id) ?? null)
-      if (!running) continue
+      if (!running) return
       const to = one.release && one.release.follows !== 'main' && one.release.target ? `refs/tags/${one.release.target}` : undefined
       const preview = previewUpdate(await incomingFiles(one.dir, to), serverGraph(one.dir), {
         running,
@@ -388,8 +390,9 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
         ready: readyBuilt(one.dir),
       })
       if (preview) said[one.id] = preview
-    }
-    return said
+    })
+    /* In the order of the checkouts, as before. */
+    return Object.fromEntries(behind.flatMap((one) => (said[one.id] ? [[one.id, said[one.id]!]] : [])))
   }
 
   return { updateModule, level, whileStopped, applyAutomatically, judgeStaleness, updatePreviews }

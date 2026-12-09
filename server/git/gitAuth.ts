@@ -71,20 +71,38 @@ export function isSshRemote(remote: string | null | undefined): boolean {
   return /^ssh:\/\//i.test(url) || (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && /^(?:[^@/\s]+@)?[^:/\s]+:/.test(url))
 }
 
-const identities = new Map<string, string | null>()
+/* What `ssh -G` said per host. A person's ssh configuration does not change from one failed fetch to the next, so it is asked once. */
+const identities = new Map<string, Promise<string | null>>()
+const identitiesRead = new Map<string, string | null>()
 
 /**
  * The first IdentityFile ssh would try for a host that exists on disk (`ssh -G`,
- * which only reads configuration), or null when none does.
+ * which only reads configuration), or null when none does. Asked once per host,
+ * and never in-line: nothing waits on ssh while the host stands still.
  */
-export function identityFor(host: string, read: (host: string) => string | null = sshConfigRead): string | null {
-  if (!identities.has(host)) identities.set(host, read(host))
-  return identities.get(host) ?? null
+export function identityFor(host: string, read: (host: string) => string | null | Promise<string | null> = sshConfigRead): Promise<string | null> {
+  let asked = identities.get(host)
+  if (!asked) {
+    asked = Promise.resolve(read(host))
+      .catch(() => null)
+      .then((found) => {
+        identitiesRead.set(host, found)
+        return found
+      })
+    identities.set(host, asked)
+  }
+  return asked
+}
+
+/** What `identityFor` already found for a host, without asking anything. */
+function identityKnown(host: string): string | null {
+  return identitiesRead.get(host) ?? null
 }
 
 /** For tests: forget what `ssh -G` said. */
 export function forgetIdentities(): void {
   identities.clear()
+  identitiesRead.clear()
 }
 
 /**
@@ -111,15 +129,21 @@ export function identityInSaid(text: string): string | null {
   return /passphrase for key '([^']+)'/i.exec(text)?.[1] ?? /Load key "([^"]+)"/i.exec(text)?.[1] ?? null
 }
 
-function sshConfigRead(host: string): string | null {
-  if (!/^[A-Za-z0-9.-]+$/.test(host)) return null
+/** A short local program's output, or null when it failed or took longer than `timeout`. Never run in-line. */
+async function outputOf(argv: string[], timeout: number): Promise<string | null> {
   try {
-    const run = Bun.spawnSync(['ssh', '-G', host], { stdout: 'pipe', stderr: 'ignore', stdin: 'ignore', timeout: 3_000 })
-    if (run.exitCode !== 0) return null
-    return existingIdentity(run.stdout.toString())
+    const child = Bun.spawn(argv, { env: QUIET_ENV, stdout: 'pipe', stderr: 'ignore', stdin: 'ignore', timeout })
+    const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
+    return code === 0 ? out : null
   } catch {
     return null
   }
+}
+
+async function sshConfigRead(host: string): Promise<string | null> {
+  if (!/^[A-Za-z0-9.-]+$/.test(host)) return null
+  const out = await outputOf(['ssh', '-G', host], 3_000)
+  return out === null ? null : existingIdentity(out)
 }
 
 function tilde(path: string): string {
@@ -138,14 +162,10 @@ export const KEYCHAIN_HINT = 'Adding AddKeysToAgent yes and UseKeychain yes unde
 export function explainGitFailure(
   stderr: string,
   remote?: string | null,
-  identity: (host: string) => string | null = identityFor,
+  identity: (host: string) => string | null = identityKnown,
 ): GitFailure | null {
   const text = stderr ?? ''
-  const host =
-    hostOfRemote(remote) ??
-    (remote && /^[A-Za-z0-9.-]+$/.test(remote) ? remote : null) ??
-    /^(?:[^@\s]+@)?([A-Za-z0-9.-]+): permission denied/im.exec(text)?.[1] ??
-    null
+  const host = hostIn(text, remote)
   const at = host ?? 'the remote'
 
   if (HOST_KEY.some((rule) => rule.test(text))) {
@@ -196,6 +216,27 @@ export function explainGitFailure(
   return null
 }
 
+/** The host a failure is about: from the remote, or from what ssh said. */
+function hostIn(text: string, remote?: string | null): string | null {
+  return (
+    hostOfRemote(remote) ??
+    (remote && /^[A-Za-z0-9.-]+$/.test(remote) ? remote : null) ??
+    /^(?:[^@\s]+@)?([A-Za-z0-9.-]+): permission denied/im.exec(text)?.[1] ??
+    null
+  )
+}
+
+/**
+ * `explainGitFailure`, with the key to name found first (`ssh -G`, once per host, without
+ * holding the host still) when the failure is a locked key and ssh did not name it itself.
+ */
+export async function explained(stderr: string, remote?: string | null): Promise<GitFailure | null> {
+  const text = stderr ?? ''
+  const host = hostIn(text, remote)
+  if (host && !identityInSaid(text) && SSH_KEY.some((rule) => rule.test(text))) await identityFor(host)
+  return explainGitFailure(text, remote)
+}
+
 /** The remote a git command names, from its argv, when it names one outright. */
 export function remoteInArgv(argv: readonly string[]): string | null {
   for (const arg of argv) if (/^[a-z][a-z0-9+.-]*:\/\//i.test(arg) || /^[^@/\s-][^@/\s]*@[^:/\s]+:/.test(arg)) return arg
@@ -203,22 +244,17 @@ export function remoteInArgv(argv: readonly string[]): string | null {
 }
 
 /** The URL of the remote a `git -C <dir> … <name>` runs against, read locally, or null. */
-function remoteOfCheckout(argv: readonly string[]): string | null {
+async function remoteOfCheckout(argv: readonly string[]): Promise<string | null> {
   const at = argv.indexOf('-C')
   const dir = at >= 0 ? argv[at + 1] : undefined
   if (!dir) return null
   const name = argv.includes('upstream') ? 'upstream' : 'origin'
-  try {
-    const run = Bun.spawnSync(['git', '-C', dir, 'remote', 'get-url', name], { env: QUIET_ENV, stdout: 'pipe', stderr: 'ignore', stdin: 'ignore', timeout: 3_000 })
-    return run.exitCode === 0 ? run.stdout.toString().trim() || null : null
-  } catch {
-    return null
-  }
+  return (await outputOf(['git', '-C', dir, 'remote', 'get-url', name], 3_000))?.trim() || null
 }
 
 /** What a runner reports as its reason: the plain sentence when stderr is a known kind, else `fallback`. */
-export function whyOfFailure(stderr: string, argv: readonly string[], fallback: string, remote?: string | null): string {
-  return explainGitFailure(stderr, remote ?? remoteInArgv(argv) ?? (needsRemote(stderr) ? remoteOfCheckout(argv) : null))?.said ?? fallback
+export async function whyOfFailure(stderr: string, argv: readonly string[], fallback: string, remote?: string | null): Promise<string> {
+  return (await explained(stderr, remote ?? remoteInArgv(argv) ?? (needsRemote(stderr) ? await remoteOfCheckout(argv) : null)))?.said ?? fallback
 }
 
 /** Only a failure that is about authentication is worth asking the checkout for its remote. */
