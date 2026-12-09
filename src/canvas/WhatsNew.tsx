@@ -11,7 +11,7 @@ import { ScrollArea } from '@/components/ui/scroll-area.tsx'
 import { Separator } from '@/components/ui/separator.tsx'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx'
 import { APP_REPO, fetchNotes, fetchReleases, openExternal, releasePage } from '@/host/releaseNotes.ts'
-import { ackFor, appRange, APP_ITEM, FOLLOWING_MAIN, headerSaid, mergeItems, newsItems, noticeSaid, rangeSaid, releasesSaid, NOTES, type NewsItem, type OpenAt, type WhatsNewAnswer } from '@/shared/whatsNew.ts'
+import { ackFor, appRange, APP_ITEM, withModule, FOLLOWING_MAIN, headerSaid, mergeItems, newsItems, noticeSaid, rangeSaid, releasesSaid, NOTES, type NewsItem, type OpenAt, type WhatsNewAnswer } from '@/shared/whatsNew.ts'
 import { announceShow, fetchWhatsNew, onOpenWhatsNew, onPoke, onShowChanged, postWhatsNew } from '@/host/whatsNewClient.ts'
 import { releasesToCheck, withTag, type Release } from '@/shared/whatsNewMentions.ts'
 import { postMentions } from '@/host/whatsNewMentionsClient.ts'
@@ -23,6 +23,7 @@ import { ModuleIcon } from './ModuleIcon.tsx'
 import { ReleaseSections } from './ReleaseNotes.tsx'
 import { compareVersions } from '@/shared/worksWith.ts'
 import { onUpdatesChanged } from '@/host/updates.ts'
+import { stepsNow, subscribeSteps } from '@/host/jobSteps.ts'
 
 /**
  * "What's new in Kehikot": after the app or its modules update, one dialog
@@ -44,8 +45,9 @@ import { onUpdatesChanged } from '@/host/updates.ts'
  * Pressing the notice opens the dialog and acknowledges what it shows; the
  * notice goes. A module still updating on the server is a "Preparing…" row
  * that fills in once its update is done — the Updates menu tells of that
- * (`pokeWhatsNew`), and while a row is preparing the host is asked again every
- * `pollMs` — and until the dialog is open the notice only counts it. A module
+ * (`pokeWhatsNew`), and the host's news of an update's steps (`{ steps: true }`)
+ * says when one ended; then that module's copy alone is read again, never every
+ * copy, and never on a timer — and until the dialog is open the notice only counts it. A module
  * whose update failed is left out. Notes read in the Updates menu's own
  * "What's new" count as read (`readInUpdates`). With "Don't show this after
  * updates" there is no notice: what moved is acknowledged as it is.
@@ -355,8 +357,6 @@ export interface WhatsNewDeps {
   releases?: typeof fetchReleases
   /** The running app's version: undefined while not known yet, null outside the app. */
   app?: string | null
-  /** How often the host is asked again while a "Preparing…" row stands. */
-  pollMs?: number
   /** The open project, whose Inbox is told of a mention of the person in the notes. */
   project?: number | null
   /** Ask the host to look for the person's handle in these releases' notes. */
@@ -433,13 +433,53 @@ function withAppTags(items: readonly NewsItem[], tags: readonly string[] | null)
   return items.map((one) => (one.kind === 'app' && one.news ? { ...one, tags: [...tags] } : one))
 }
 
+/**
+ * A "Preparing…" row fills in when the host says its update ended: the news of an update's
+ * steps (`{ steps: true }`, read into `jobSteps.ts`), and then that module alone is read again
+ * (`again`). Nothing is asked while nothing is said, and nothing is watched while no row prepares.
+ */
+function useEndedUpdates(rows: readonly NewsItem[], again: { current: (module: string) => Promise<void> }): void {
+  const preparing = rows.filter((one) => one.preparing).map((one) => one.id).join(',')
+  /** Which ended job each module was read again for: a job's end is kept a few seconds and read again each second. */
+  const actedOn = useRef(new Map<string, string>())
+  useEffect(() => {
+    if (!preparing) return
+    const waiting = preparing.split(',')
+    const look = () => {
+      for (const id of waiting) {
+        const end = endOf(stepsNow()[id])
+        if (end === null || actedOn.current.get(id) === end) continue
+        actedOn.current.set(id, end)
+        void again.current(id)
+      }
+    }
+    const stop = subscribeSteps(look)
+    look()
+    return stop
+  }, [preparing, again])
+}
+
+/** The module a poke from the Updates menu is about. */
+function pokedModule(poke: { updated: string } | { failed: string }): string {
+  return 'failed' in poke ? poke.failed : poke.updated
+}
+
+/** A read of one module laid into the whole answer already held; a whole read as it is. */
+function heldWith(held: WhatsNewAnswer | null, got: WhatsNewAnswer, module: string | undefined): WhatsNewAnswer {
+  return module && held ? withModule(held, got, module) : got
+}
+
+/** An ended job, said so the same end is the same words: its time no longer moves once it ended. Null while it runs. */
+function endOf(job: { step: string; totalMs: number } | undefined): string | null {
+  return job && (job.step === 'done' || job.step === 'failed') ? `${job.step}:${job.totalMs}` : null
+}
+
 function Host({
   app,
   load = fetchWhatsNew,
   save = postWhatsNew,
   notes = fetchNotes,
   releases = fetchReleases,
-  pollMs = 2000,
   project = null,
   mentions = postMentions,
 }: WhatsNewDeps & { app: string | null }) {
@@ -466,13 +506,15 @@ function Host({
   const failed = useRef(new Set<string>())
   /** Kehikot's releases since the acknowledged version, by the range they were read for. */
   const appTags = useRef<{ range: string; tags: string[] | null } | null>(null)
-  const poll = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** The last whole answer: a module read again replaces its own row in it (`withModule`). */
+  const held = useRef<WhatsNewAnswer | null>(null)
   const alive = useRef(true)
 
   /** The answer, with what the record does not know yet recorded first. */
-  const read = useCallback(async (fresh = true): Promise<WhatsNewAnswer | null> => {
-    const answer = await load(undefined, fresh)
-    if (!answer) return null
+  const read = useCallback(async (fresh = true, module?: string): Promise<WhatsNewAnswer | null> => {
+    const got = await load(undefined, fresh, module)
+    if (!got) return null
+    const answer = heldWith(held.current, got, module)
     const record = answer.record
     if (!record || (!record.app && app) || answer.modules.some((one) => !Object.hasOwn(record.modules, one.id))) {
       const next = await save({ baseline: { app } })
@@ -527,17 +569,9 @@ function Host({
   tell.current = async (given?: WhatsNewAnswer) => {
     const answer = given ?? (await read())
     if (!alive.current || !answer?.record) return
+    held.current = answer
     setShow(answer.record.show)
     const next = itemsOf(answer, false).filter((one) => one.news)
-    if (poll.current) clearTimeout(poll.current)
-    poll.current = null
-    if (next.some((one) => one.preparing)) {
-      /* A "Preparing…" row fills in once its update is done: asked again until then. */
-      poll.current = setTimeout(() => {
-        poll.current = null
-        void tell.current()
-      }, pollMs)
-    }
     if (openRef.current) {
       const rows = allRef.current ? itemsOf(answer, true) : next
       setItems((was) => mergeItems(was, rows))
@@ -585,20 +619,27 @@ function Host({
     })()
     return () => {
       alive.current = false
-      if (poll.current) clearTimeout(poll.current)
-      poll.current = null
     }
   }, [read])
+
+  /** One module the host said moved: its copy alone read again, its row alone replaced. */
+  const again = useRef<(module: string) => Promise<void>>(async () => {})
+  again.current = async (module: string) => {
+    const answer = await read(true, module)
+    if (answer) await tell.current(answer)
+  }
 
   useEffect(
     () =>
       onPoke((poke) => {
         if ('failed' in poke) failed.current.add(poke.failed)
         else failed.current.delete(poke.updated)
-        void tell.current()
+        void again.current(pokedModule(poke))
       }),
     [],
   )
+
+  useEndedUpdates(gets, again)
 
   /* The host updated a module by itself, or began to (`server/modules/autoUpdates.ts`): the notice reads again. */
   useEffect(() => onUpdatesChanged(() => void tell.current()), [])

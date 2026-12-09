@@ -129,7 +129,7 @@ import { atWork } from './agents/atWork.ts'
 import { StepNews, StepStatus, askFacts, hasStepRuns } from './agents/stepStatus.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
-import { CONTENT_SPACES, CONTENT_STEP_RECORD, CONTENT_STEP_STATUS, nodeAt, type ParentMark } from 'kehikot-module-protocol'
+import { CONTENT_MESSAGES, CONTENT_SPACES, CONTENT_STEP_RECORD, CONTENT_STEP_STATUS, nodeAt, type ParentMark } from 'kehikot-module-protocol'
 import { ServiceCalls, taskAgentOn, type TaskAgentDeps } from './agents/serviceCalls.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { readStartsRule } from './settings/startsRule.ts'
@@ -874,12 +874,12 @@ function placeOf(id: string, dir: string): Place {
   return { id, name, dir, ...(isInstalled(dir) ? { releases: follower, build: buildPlace, bundles, gitCopy: gitCopyOf } : {}) }
 }
 
-/** Every installed module's copy as it is now: no fetch, and none that could not be read. */
-async function installedCopies(signal?: AbortSignal): Promise<{ place: Place; release: ModuleRelease | undefined; commit: string }[]> {
+/** Every installed module's copy as it is now (with `only`, that module's alone): no fetch, and none that could not be read. */
+async function installedCopies(signal?: AbortSignal, only?: string): Promise<{ place: Place; release: ModuleRelease | undefined; commit: string }[]> {
   const places = [...registered.values()].flatMap((registration) =>
-    registration.dir && isInstalled(registration.dir) ? [placeOf(registration.id, registration.dir)] : [],
+    registration.dir && isInstalled(registration.dir) && (only === undefined || registration.id === only) ? [placeOf(registration.id, registration.dir)] : [],
   )
-  /* A few at once, not one after another: What's new reads them all again after every module an update lands. */
+  /* A few at once. What's new reads one module again when the host says it moved (`only`), and every copy only when it opens. */
   const read = await mapAtOnce(places, LOCAL_AT_ONCE, async (place) => {
     const reading = await readCheckout(place, false, signal).catch(() => null)
     return reading && !('error' in reading) ? [{ place, release: reading.release, commit: reading.commit }] : []
@@ -3726,11 +3726,16 @@ const spaceMapReads = {
 const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
 /* What a module reading the spaces' map follows (`CONTENT_SPACES`): any news of the map, the epics or the Inbox, told at most once a second per project. */
 const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES, (root) => spaceReads.print(root))
+/* What a module reading `messages.mine` follows (`CONTENT_MESSAGES`, protocol 2.146.0): told wherever a message's writer tells the
+   page (`wakes.messagesChanged`), at most once a second per project. In memory only, like every topic: nothing is written per event. */
+const messagesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_MESSAGES)
 wakes.listen((news) => {
-  const said = news as { map?: number; epics?: number; inbox?: number }
-  const project = said.map ?? said.epics ?? said.inbox
-  const root = typeof project === 'number' ? projectById(db, project)?.path : undefined
+  const said = news as { map?: number; epics?: number; inbox?: number; messages?: number }
+  const rootOf = (project: number | undefined) => (typeof project === 'number' ? projectById(db, project)?.path : undefined)
+  const root = rootOf(said.map ?? said.epics ?? said.inbox)
   if (root) spacesNews.moved(root, null)
+  const messagesRoot = rootOf(said.messages)
+  if (messagesRoot) messagesNews.moved(messagesRoot, null)
 })
 const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })
 /* The module that keeps worktrees, asked as this host to remove one on the person's press (protocol 2.127.0). */
