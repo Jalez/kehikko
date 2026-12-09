@@ -115,7 +115,7 @@ export function Container({
   onRemove,
   scope = null,
   kehikko,
-  epic,
+  space,
   oneEpic = false,
   canvas = null,
   version = null,
@@ -346,7 +346,7 @@ export function Container({
         onRefreshEvery={onRefreshEvery}
         onSettings={onSettings}
         kehikko={kehikko}
-        epic={epic}
+        space={space}
         collapsed={collapsed}
         tiled={tiled}
         collapseMakes={collapseMakes}

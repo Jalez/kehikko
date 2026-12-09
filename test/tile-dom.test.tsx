@@ -123,7 +123,7 @@ function box(props: Props, uses: string[] = []) {
       onStarted={nothing}
       onRemove={nothing}
       kehikko="thesis"
-      epic={null}
+      space={null}
       {...props}
     />
   )

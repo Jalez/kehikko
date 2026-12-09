@@ -23,7 +23,6 @@ import { Loading } from '@/components/ui/loading.tsx'
 
 import { Badge } from '@/components/ui/badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
-import { Card } from '@/components/ui/card.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Label } from '@/components/ui/label.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
@@ -58,6 +57,7 @@ import { ModuleIcon } from './ModuleIcon.tsx'
 import { GITHUB_SHARE, GITHUB_SHARE_TARGET, SHARE_PERCENT, shareFromInput } from '@/shared/githubShare.ts'
 import { revealTarget, TARGET_ATTR } from '@/host/settingsTarget.ts'
 import { SettingsPages, SettingsWindow, type IconLike, type WindowPage } from './SettingsWindow.tsx'
+import { Heading, NumberInSentence, NumberRow, Rows, SettingTrouble, Summary, SwitchRow } from './settingsKit.tsx'
 import { KEHIKKO_SECTION_SAID, KehikkoPage, kehikkoSectionsOf, type KehikkoRef, type RenameResult } from './KehikkoSettings.tsx'
 import type { KehikkoSection } from '@/shared/kehikkoSettings.ts'
 import { onOpenKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
@@ -481,7 +481,7 @@ export function SettingsBody({
       onPage={(value) => onSection(value as SettingsSection)}
       busy={busy}
       saved={saved}
-      above={trouble && scope !== 'kehikko' ? <Trouble>{trouble}</Trouble> : null}
+      above={trouble && scope !== 'kehikko' ? <SettingTrouble>{trouble}</SettingTrouble> : null}
       empty={<p className="text-muted-foreground text-sm" data-settings-empty={scope}>{NOTHING_IN[scope]}</p>}
       foot={
         scope === 'app' ? (
@@ -582,7 +582,7 @@ function ModulesPage({ answer, onChange }: { answer: SettingsAnswer | null; onCh
         <Rows>
           {/* Machine-wide, like the rest of this window; mirrored at the top of the Updates menu. */}
           <div data-auto-updates-setting>
-            <SettingRow label={AUTO_UPDATES.label} description={AUTO_UPDATES.description} checked={answer.updates.auto} onChange={(auto) => onChange({ updates: { auto } })} />
+            <SwitchRow label={AUTO_UPDATES.label} description={AUTO_UPDATES.description} checked={answer.updates.auto} onChange={(auto) => onChange({ updates: { auto } })} />
           </div>
         </Rows>
       ) : !answer ? (
@@ -800,27 +800,18 @@ function AgentStartsRule({ rule, most, onChange }: { rule: StartsRule; most?: St
 
 /** "At most N at work at once", "At most N an hour": the sentence is the field's label. */
 function StartsCountField({ which, value, onChange }: { which: StartsCount; value: number; onChange(count: number): void }) {
-  const id = useId()
   const words = STARTS_WORDS.counts[which]
   return (
-    <div className="min-w-0 space-y-1">
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm">
-        <span id={`${id}-before`}>{words.before}</span>
-        <WholeNumber
-          value={value}
-          bounds={STARTS_MOST[which]}
-          read={(text) => startsCountFromInput(which, text)}
-          onChange={onChange}
-          aria-labelledby={`${id}-before ${id}-after`}
-          aria-describedby={`${id}-about`}
-          data-agent-starts-count={which}
-        />
-        <span id={`${id}-after`}>{words.after}</span>
-      </div>
-      <p id={`${id}-about`} className="text-muted-foreground text-xs leading-relaxed">
-        {STARTS_WORDS.countAbout(which)}
-      </p>
-    </div>
+    <NumberInSentence
+      before={words.before}
+      after={words.after}
+      about={STARTS_WORDS.countAbout(which)}
+      value={value}
+      bounds={STARTS_MOST[which]}
+      read={(text) => startsCountFromInput(which, text)}
+      onChange={onChange}
+      inputAttrs={{ 'data-agent-starts-count': which }}
+    />
   )
 }
 
@@ -914,8 +905,8 @@ function TrackerNotices({
         </p>
       </Summary>
       <Rows>
-        <SettingRow label={NOTICE_WORDS.on} checked={notices.on} onChange={(on) => onChange({ on })} />
-        <SettingRow label={NOTICE_WORDS.outside} checked={notices.outside !== false} disabled={off} onChange={(outside) => onChange({ outside })} />
+        <SwitchRow label={NOTICE_WORDS.on} checked={notices.on} onChange={(on) => onChange({ on })} />
+        <SwitchRow label={NOTICE_WORDS.outside} checked={notices.outside !== false} disabled={off} onChange={(outside) => onChange({ outside })} />
       </Rows>
       <fieldset className="min-w-0" data-notices-scope={notices.scope} disabled={off}>
         <legend className="mb-2 text-sm font-medium">Which issues and changes</legend>
@@ -948,7 +939,7 @@ function TrackerNotices({
         <ul className="grid overflow-hidden rounded-lg border sm:grid-cols-2">
           {NOTICE_EVENTS.map((event) => (
             <li key={event} className="min-w-0 border-b px-4 last:border-b-0 sm:[&:nth-last-child(2):nth-child(odd)]:border-b-0 sm:odd:border-r" data-notice-event={event}>
-              <SettingRow label={NOTICE_WORDS.events[event]} checked={notices.events[event]} disabled={off} onChange={(on) => onChange({ events: { [event]: on } })} compact />
+              <SwitchRow label={NOTICE_WORDS.events[event]} checked={notices.events[event]} disabled={off} onChange={(on) => onChange({ events: { [event]: on } })} compact />
             </li>
           ))}
         </ul>
@@ -981,7 +972,7 @@ function ProjectTrackers({ door, projectName, projectId }: { door: TrackersDoor 
             <section className="min-w-0 space-y-2">
               <h4 className="text-sm font-medium">Agents</h4>
               <div {...{ [TARGET_ATTR]: SETTINGS_TARGETS.trackerNews.target }} className={cn('divide-y rounded-lg border px-4', LIT_ROW)} data-tracker-news={door.news.on ? 'on' : 'off'}>
-                <SettingRow
+                <SwitchRow
                   label={TRACKER_NEWS_WORDS.title}
                   description={`${TRACKER_NEWS_WORDS.lead} ${door.news.on ? TRACKER_NEWS_WORDS.on : TRACKER_NEWS_WORDS.off} ${TRACKER_NEWS_WORDS.kept}`}
                   checked={door.news.on}
@@ -1017,7 +1008,7 @@ function ProjectModules({ project, answer, onChange }: { project: SettingsProjec
       </Heading>
       <Rows>
         <div data-keep-running-setting>
-          <SettingRow
+          <SwitchRow
             label={KEEP_RUNNING.label}
             description={`${KEEP_RUNNING.description} ${KEEP_RUNNING.applies(project.name)}`}
             checked={keep}
@@ -1061,27 +1052,18 @@ const CARE_WORDS = {
 } as const
 
 function CareCountField({ which, value, onChange }: { which: CareCount; value: number; onChange(count: number): void }) {
-  const id = useId()
   const words = CARE_WORDS.counts[which]
   return (
-    <div className="min-w-0 space-y-1">
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm">
-        <span id={`${id}-before`}>{words.before}</span>
-        <WholeNumber
-          value={value}
-          bounds={CARE_BOUNDS[which]}
-          read={(text) => careCountFromInput(which, text)}
-          onChange={onChange}
-          aria-labelledby={`${id}-before ${id}-after`}
-          aria-describedby={`${id}-about`}
-          data-checkout-care-count={which}
-        />
-        <span id={`${id}-after`}>{words.after}</span>
-      </div>
-      <p id={`${id}-about`} className="text-muted-foreground text-xs leading-relaxed">
-        {words.about} {CARE_BOUNDS[which].min} to {CARE_BOUNDS[which].max}; {CARE_BOUNDS[which].default} unless you change it.
-      </p>
-    </div>
+    <NumberInSentence
+      before={words.before}
+      after={words.after}
+      about={`${words.about} ${CARE_BOUNDS[which].min} to ${CARE_BOUNDS[which].max}; ${CARE_BOUNDS[which].default} unless you change it.`}
+      value={value}
+      bounds={CARE_BOUNDS[which]}
+      read={(text) => careCountFromInput(which, text)}
+      onChange={onChange}
+      inputAttrs={{ 'data-checkout-care-count': which }}
+    />
   )
 }
 
@@ -1095,7 +1077,6 @@ function CareCountField({ which, value, onChange }: { which: CareCount; value: n
 export function ProjectParents({ project, door = PARENTS_DOOR }: { project: SettingsProject; door?: Pick<ParentsDoor, 'load' | 'save'> }) {
   const [view, setView] = useState<ParentsView | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
-  const pickId = useId()
   useEffect(() => {
     setView(null)
     setTrouble(null)
@@ -1126,25 +1107,19 @@ export function ProjectParents({ project, door = PARENTS_DOOR }: { project: Sett
           </p>
           <Rows>
             {counts.map(({ which, bounds, words }) => (
-              <div key={which} className="flex min-w-0 items-start justify-between gap-4 py-3.5">
-                <div className="min-w-0 space-y-1">
-                  <Label htmlFor={`${pickId}-${which}`} className="text-sm leading-snug">
-                    {words.label}
-                  </Label>
-                  <p className="text-muted-foreground text-xs leading-relaxed">{words.about(bounds.min, bounds.max, bounds.default)}</p>
-                </div>
-                <WholeNumber
-                  id={`${pickId}-${which}`}
-                  data-parents-count={which}
-                  value={view.settings[which]}
-                  bounds={bounds}
-                  read={(text) => parentCountFromInput(which, text)}
-                  onChange={(next) => save({ [which]: next })}
-                />
-              </div>
+              <NumberRow
+                key={which}
+                label={words.label}
+                description={words.about(bounds.min, bounds.max, bounds.default)}
+                value={view.settings[which]}
+                bounds={bounds}
+                read={(text) => parentCountFromInput(which, text)}
+                onChange={(next) => save({ [which]: next })}
+                inputAttrs={{ 'data-parents-count': which }}
+              />
             ))}
             <div data-parents-answers>
-              <SettingRow label={W.answers} description={W.answersAbout} checked={view.settings.answersForMe} onChange={(next) => save({ answersForMe: next })} />
+              <SwitchRow label={W.answers} description={W.answersAbout} checked={view.settings.answersForMe} onChange={(next) => save({ answersForMe: next })} />
             </div>
           </Rows>
           <p className="text-muted-foreground text-xs leading-relaxed">{W.twice}</p>
@@ -1154,7 +1129,7 @@ export function ProjectParents({ project, door = PARENTS_DOOR }: { project: Sett
           {view.never ? <p className="text-muted-foreground text-xs">{W.conversationsNever}</p> : null}
         </>
       ) : null}
-      {trouble ? <Trouble>{trouble}</Trouble> : null}
+      {trouble ? <SettingTrouble>{trouble}</SettingTrouble> : null}
     </div>
   )
 }
@@ -1286,14 +1261,14 @@ function ProjectSettings({ project, door }: { project: SettingsProject; door: Ba
             </p>
           ) : null}
           {trouble ? (
-            <Trouble>
+            <SettingTrouble>
               <GitSaid said={trouble} />
               {isGitReason(trouble) ? (
                 <Button type="button" variant="outline" size="sm" className="ml-2 h-6" disabled={busy} onClick={() => void submit(asked.current)}>
                   Retry
                 </Button>
               ) : null}
-            </Trouble>
+            </SettingTrouble>
           ) : null}
         </form>
       )}
@@ -1331,7 +1306,7 @@ function About({ onClose }: { onClose(): void }) {
         </dl>
       </Summary>
       <div data-whats-new-setting className="divide-y rounded-lg border px-4">
-        <SettingRow
+        <SwitchRow
           label="Show What’s new after updates"
           description="After Kehikot or a module updates, say what changed — once, when nothing else is open."
           checked={whatsNew.show ?? true}
@@ -1498,141 +1473,21 @@ function OwnSkills({
   )
 }
 
-/* ---- the pieces every section is made of ---- */
-
-function Heading({ id, lead, children }: { id: string; lead: string; children: ReactNode }) {
-  return (
-    <header className="min-w-0 space-y-1 pr-16">
-      <h3 id={`settings-${id}`} className="text-base font-semibold">
-        {children}
-      </h3>
-      <p className="text-muted-foreground text-xs leading-relaxed">{lead}</p>
-    </header>
-  )
-}
-
-/** The small card at the top of a section: what is so now. */
-function Summary({ icon: Icon, title, children }: { icon: IconLike; title: string; children: ReactNode }) {
-  return (
-    <Card className="gap-0 rounded-lg px-4 py-3 shadow-none">
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md" aria-hidden>
-          <Icon className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-muted-foreground mb-0.5 text-[11px] font-medium tracking-wide uppercase">{title}</p>
-          {children}
-        </div>
-      </div>
-    </Card>
-  )
-}
-
-/** A group of rows in one bordered box, a hairline between each. */
-function Rows({ children }: { children: ReactNode }) {
-  return <div className="divide-y rounded-lg border px-4">{children}</div>
-}
-
-/**
- * A whole number the person types: theirs until Enter or until they leave it, then what `read` makes of it
- * (inside its bounds); what is no number goes back to what it was.
- */
-function WholeNumber({
-  value,
-  bounds,
-  read,
-  onChange,
-  ...rest
-}: { value: number; bounds: { min: number; max: number }; read(text: string): number | null; onChange(next: number): void } & Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'min' | 'max'>) {
-  const [text, setText] = useState(String(value))
-  useEffect(() => setText(String(value)), [value])
-  const commit = () => {
-    const next = read(text)
-    if (next === null) return setText(String(value))
-    setText(String(next))
-    if (next !== value) onChange(next)
-  }
-  return (
-    <Input
-      {...rest}
-      type="number"
-      inputMode="numeric"
-      min={bounds.min}
-      max={bounds.max}
-      step={1}
-      value={text}
-      className="h-8 w-16 text-right tabular-nums"
-      onChange={(event) => setText(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') commit()
-      }}
-    />
-  )
-}
+/* ---- the pieces every section is made of are in `settingsKit.tsx` ---- */
 
 /** Kehikot's share of the GitHub limit, in whole percent; the control a "Change limit" button opens Settings at. */
 function GithubShareRow({ percent, onChange }: { percent: number; onChange(share: number): void }) {
-  const id = useId()
   return (
-    <div
-      {...{ [TARGET_ATTR]: GITHUB_SHARE_TARGET }}
-      className="flex min-w-0 items-start justify-between gap-4 py-3.5 transition-colors data-[lit=true]:bg-amber-500/10 data-[lit=true]:ring-2 data-[lit=true]:ring-amber-500/50"
-    >
-      <div className="min-w-0 space-y-1">
-        <Label htmlFor={id} className="text-sm leading-snug">
-          {GITHUB_SHARE.label}
-        </Label>
-        <p id={`${id}-about`} className="text-muted-foreground text-xs leading-relaxed">
-          {GITHUB_SHARE.description} From {SHARE_PERCENT.min}% to {SHARE_PERCENT.max}%; {SHARE_PERCENT.default}% unless you change it.
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <WholeNumber id={id} value={percent} bounds={SHARE_PERCENT} read={shareFromInput} onChange={onChange} aria-describedby={`${id}-about`} />
-        <span className="text-muted-foreground text-xs">%</span>
-      </div>
-    </div>
-  )
-}
-
-/** One setting: its label and one line about it on the left, its switch on the right. */
-function SettingRow({
-  label,
-  description,
-  checked,
-  onChange,
-  disabled,
-  compact = false,
-}: {
-  label: ReactNode
-  description?: ReactNode
-  checked: boolean
-  onChange(on: boolean): void
-  disabled?: boolean
-  compact?: boolean
-}) {
-  const id = useId()
-  return (
-    <div className={cn('flex min-w-0 items-start justify-between gap-4', compact ? 'py-2.5' : 'py-3.5')} data-disabled={disabled ? 'true' : undefined}>
-      <div className={cn('min-w-0 space-y-1', disabled && 'opacity-60')}>
-        <Label htmlFor={id} className={cn('leading-snug', compact ? 'text-xs font-normal' : 'text-sm')}>
-          {label}
-        </Label>
-        {description ? (
-          <p id={`${id}-about`} className="text-muted-foreground text-xs leading-relaxed">
-            {description}
-          </p>
-        ) : null}
-      </div>
-      <Switch
-        id={id}
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={onChange}
-        aria-describedby={description ? `${id}-about` : undefined}
-        className="mt-0.5"
-      />
-    </div>
+    <NumberRow
+      label={GITHUB_SHARE.label}
+      description={`${GITHUB_SHARE.description} From ${SHARE_PERCENT.min}% to ${SHARE_PERCENT.max}%; ${SHARE_PERCENT.default}% unless you change it.`}
+      value={percent}
+      bounds={SHARE_PERCENT}
+      read={shareFromInput}
+      onChange={onChange}
+      unit="%"
+      attrs={{ [TARGET_ATTR]: GITHUB_SHARE_TARGET, className: 'transition-colors data-[lit=true]:bg-amber-500/10 data-[lit=true]:ring-2 data-[lit=true]:ring-amber-500/50' }}
+    />
   )
 }
 
@@ -1796,14 +1651,5 @@ function ModuleRow({
       {/* Named with what it does, "Browser: keep connected": the visible name alone would not say. */}
       <Switch id={id} aria-label={`${row.name}: ${keep}`} checked={!row.out} disabled={disabled} onCheckedChange={(on) => onOut(row.id, !on)} />
     </li>
-  )
-}
-
-function Trouble({ children }: { children: ReactNode }) {
-  return (
-    <p role="alert" className="border-destructive/40 bg-destructive/5 text-destructive flex items-start gap-2 rounded-lg border px-3 py-2 text-xs leading-relaxed">
-      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-      <span className="min-w-0">{children}</span>
-    </p>
   )
 }

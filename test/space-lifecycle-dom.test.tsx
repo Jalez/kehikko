@@ -7,11 +7,11 @@ const TREE: SpaceNode[] = [
 ]
 
 /*
- * Move to… on the space gone into, and the Deleted list beside Finished (`SpacePicker.tsx`, `SpaceDeleted.tsx`), in a
+ * Move to… on the space gone into, and the Set aside list (`SpacePicker.tsx`, `SpaceSetAside.tsx`), in a
  * DOM of its own process (the pattern of `space-finished-dom.test.tsx`).
  */
 const inChild = process.env.SPACE_LIFECYCLE_DOM === '1'
-const DOM_TESTS = 4
+const DOM_TESTS = 5
 
 if (!inChild) {
   test('Move to… and Deleted in the picker, rendered in a process of its own', () => {
@@ -31,7 +31,6 @@ if (!inChild) {
     const act = React.act
     const { SpacePicker } = await import('../src/canvas/SpacePicker.tsx')
     const { TooltipProvider } = await import('../src/components/ui/tooltip.tsx')
-    const { spaceHere } = await import('../src/shared/spaces.ts')
     type Door = import('../src/host/spaceLifeClient.ts').SpaceLifeDoor
     type Deleted = import('../src/host/spaceLifeClient.ts').DeletedSpace
     type Edit = import('../src/canvas/SpacePicker.tsx').SpaceEditAsked
@@ -66,7 +65,7 @@ if (!inChild) {
           <TooltipProvider>
             <SpacePicker
               tree={tree}
-              here={spaceHere(tree, { epic: 'billing', parts: [] })}
+              here={null}
               all={false}
               project={{ id: 1, name: 'Thesis' }}
               onPick={(ids) => picks.push(ids.join('/'))}
@@ -116,32 +115,58 @@ if (!inChild) {
       view.done()
     })
 
-    test('Deleted folds at the foot: Restore is one press, Delete permanently… two, the first saying what goes', async () => {
+    test('Set aside folds at the foot: Restore is one press, Delete permanently… two, the first saying what goes', async () => {
       const view = await draw({ deleted: [{ path: ['search'], name: 'Search', at: 2, parentGone: false, under: 0 }, { path: ['auth', 'old'], name: 'Old', at: 1, parentGone: false, under: 1 }] })
-      const fold = document.querySelector('[data-space-deleted] button')!
-      expect(fold.textContent).toContain('Deleted (2)')
-      expect(document.querySelector('[data-space-deleted-row]')).toBeNull()
+      const fold = document.querySelector('[data-space-set-aside] button')!
+      expect(fold.textContent).toContain('Set aside (2)')
+      expect(document.querySelector('[data-space-set-aside-row]')).toBeNull()
       click(fold)
-      click(document.querySelector('[data-space-deleted-row="search"] [data-space-restore]')!)
+      expect(document.querySelector('[data-space-set-aside-row="search"]')!.getAttribute('data-set-aside')).toBe('deleted')
+      click(document.querySelector('[data-space-set-aside-row="search"] [data-space-restore]')!)
       await settle()
       /* Done leaves the list at once. */
-      expect(document.querySelector('[data-space-deleted-row="search"]')).toBeNull()
-      click(document.querySelector('[data-space-deleted-row="auth/old"] [data-space-purge]')!)
+      expect(document.querySelector('[data-space-set-aside-row="search"]')).toBeNull()
+      click(document.querySelector('[data-space-set-aside-row="auth/old"] [data-space-purge]')!)
       await settle()
       expect(document.querySelector('[data-space-purge-why]')!.textContent).toContain('permanently takes 3 tracker items')
       expect(view.calls).not.toContain('purge auth/old')
-      click(document.querySelector('[data-space-deleted-row="auth/old"] [data-space-purge]')!)
+      click(document.querySelector('[data-space-set-aside-row="auth/old"] [data-space-purge]')!)
       await settle()
       expect(view.calls.filter((one) => !one.startsWith('deleted'))).toEqual(['restore search', 'preview auth/old', 'purge auth/old'])
       view.done()
     })
 
-    test('nothing deleted, or no door: no Deleted list; Delete space… asks once with the server’s preview', async () => {
+    test('each space lists what was set aside under it, at any depth; Root lists all of it', async () => {
+      const view = await draw({
+        deleted: [
+          { path: ['search'], name: 'Search', at: 3, parentGone: false, under: 0 },
+          { path: ['auth', 'old'], name: 'Old', at: 2, parentGone: false, under: 0 },
+          { path: ['auth', 'login', 'gone'], name: 'Gone', at: 1, parentGone: false, under: 0 },
+        ],
+      })
+      const listed = () => {
+        const fold = document.querySelector<HTMLElement>('[data-space-set-aside] button')
+        if (!fold) return []
+        if (fold.getAttribute('aria-expanded') !== 'true') click(fold)
+        return [...document.querySelectorAll('[data-space-set-aside-row]')].map((one) => one.getAttribute('data-space-set-aside-row'))
+      }
+      expect(listed()).toEqual(['search', 'auth/old', 'auth/login/gone'])
+      into('auth')
+      expect(listed()).toEqual(['auth/old', 'auth/login/gone'])
+      into('auth/login')
+      expect(listed()).toEqual(['auth/login/gone'])
+      click(document.querySelector('[data-space-crumbs] button[data-space-crumb=""]')!)
+      into('billing')
+      expect(listed()).toEqual([])
+      view.done()
+    })
+
+    test('nothing deleted, or no door: no Set aside list; Delete space… asks once with the server’s preview', async () => {
       const none = await draw({ door: null })
-      expect(document.querySelector('[data-space-deleted]')).toBeNull()
+      expect(document.querySelector('[data-space-set-aside]')).toBeNull()
       none.done()
       const view = await draw({ edit: (edit) => ('remove' in edit && !edit.remove.confirm ? { outcome: 'confirm', why: 'Filed under Auth: 2 tracker items. Press again to delete it.', path: null } : { outcome: 'changed', why: '', path: null }) })
-      expect(document.querySelector('[data-space-deleted]')).toBeNull()
+      expect(document.querySelector('[data-space-set-aside]')).toBeNull()
       into('auth')
       click(document.querySelector('[data-space-head] [data-space-remove]')!)
       await settle()
@@ -149,6 +174,8 @@ if (!inChild) {
       click(document.querySelector('[data-space-head] [data-space-remove]')!)
       await settle()
       expect(view.edits).toEqual([{ remove: { path: ['auth'], confirm: false } }, { remove: { path: ['auth'], confirm: true } }])
+      /* Deleted on the person's press, the list goes up to the space it was in at once, whatever the tree says yet. */
+      expect(headKey()).toBe('')
       view.done()
     })
   })

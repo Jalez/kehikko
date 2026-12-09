@@ -352,6 +352,9 @@ async function chooseEpic(page, label, timed = false) {
   const trigger = page.locator('button[aria-label="the space this project is on"]')
   const [title, slug] = (await trigger.innerText()).includes('Results') ? ['Methods', 'methods'] : ['Results', 'results']
   await pressHost(page, trigger)
+  /* The list opens at the space the person is in; these rows are Root's, one step up. */
+  const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
+  if (await up.count()) await up.click()
   const item = page.locator(`[data-space-picker] [data-space-row="${slug}"] button`, { hasText: title }).first()
   await item.waitFor({ state: 'visible', timeout: CEILING })
   await menuSettled(page)

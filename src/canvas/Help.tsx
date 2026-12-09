@@ -36,12 +36,12 @@ import { KehikkoMark } from './Mark.tsx'
 export function HelpMenu({
   read = fetchOnboarding,
   kehikko = null,
-  epic = null,
+  space = null,
 }: {
   read?: (signal?: AbortSignal, fresh?: boolean) => Promise<Onboarding | null>
-  /** The open kehikko's name and epic slug, for the line under an issue filed from here. */
+  /** The open kehikko's name and the space the project is in (ids joined by `/`; null for Root), for the line under an issue filed from here. */
   kehikko?: string | null
-  epic?: string | null
+  space?: string | null
 }) {
   const [state, setState] = useState<Onboarding | null>(null)
   const feedback = useFeedback('host')
@@ -101,7 +101,7 @@ export function HelpMenu({
           </DropdownMenuSub>
         </DropdownMenuContent>
       </DropdownMenu>
-      <FeedbackDialog feedback={feedback} module="host" name="Kehikot" kehikko={kehikko} epic={epic} />
+      <FeedbackDialog feedback={feedback} module="host" name="Kehikot" kehikko={kehikko} space={space} />
     </>
   )
 }

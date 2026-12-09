@@ -58,7 +58,8 @@ export interface Draft {
   title: string
   body: string
   kehikko: string | null
-  epic: string | null
+  /** The space the project is in, its ids joined by `/`; null for Root. */
+  space: string | null
   /** The diagnostic lines the person kept, when they chose to add them; the server checks them again. */
   diagnostics?: string[]
 }

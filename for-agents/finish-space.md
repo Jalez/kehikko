@@ -1,0 +1,2 @@
+- `finish_space` with `path` finishes your own space or one under it, never another; the person can reopen it from the Inbox.
+- `edit_space` remove only marks a space deleted, restorable with everything under it, and without `confirm` it answers a preview. Only the person deletes for good.

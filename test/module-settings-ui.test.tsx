@@ -331,7 +331,7 @@ describe('the gear in the header', () => {
         onStarted={nothing}
         onRemove={nothing}
         kehikko="thesis"
-        epic={null}
+        space={null}
       />,
     )
   }
