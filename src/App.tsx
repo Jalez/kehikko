@@ -6,6 +6,7 @@ import { heldSpaceOf, spaceHere } from './shared/spaces.ts'
 import type { EpicPart, FilterGroup, ModuleContext } from 'kehikot-module-protocol'
 
 import { Bar } from './canvas/Bar.tsx'
+import { useKehikkoAgent } from './app/useKehikkoAgent.ts'
 import { Frames } from './canvas/Frames.tsx'
 import type { Framing } from './host/framing.ts'
 import { Underlay } from './canvas/Underlay.tsx'
@@ -1121,6 +1122,12 @@ export function App() {
   /* The latest pointing among the modules placed on the open kehikko — see
      `passageOn`. Switching kehikko changes who is placed, not what was said. */
   const placedIds = (open?.placements ?? []).map((p) => p.i).join('\n')
+  /* The open kehikko's agent (`context.agent`, protocol 2.148.0): re-read when what is placed, or how
+     those modules answer, changes — an agent module that comes up says how it spells a skill. By value. */
+  const placedStanding = placedIds
+    ? (registry?.presences ?? []).filter((one) => placedIds.split('\n').includes(one.id)).map((one) => `${one.id}:${one.condition}`).sort().join(',')
+    : ''
+  const agent = useKehikkoAgent(open?.id ?? null, `${placedIds}|${placedStanding}`)
   /* The host's own pointing counts too: "Open the file" in a module's settings points a module that opens files
      at it (see below), and that is the host's word, not a module's. */
   const passage = useMemo(
@@ -1212,13 +1219,15 @@ export function App() {
         parts: JSON.parse(narrowedTo) as EpicPart[],
         location: codeLocation,
         address: shownAddress,
+        agent,
       }),
     /* `pointing` and not `passage`, `arranged` and not `described`: the
        value, not the identity. Both objects are intentionally absent from the
        list and the lint rule that would ask for them is wrong here — see the
-       essays on `pointing` and `described` above. */
+       essays on `pointing` and `described` above. `agent` is held by value
+       (`useKehikkoAgent`). */
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [subject, theme, picked, kehikko, pointing, arranged, marked, trackerAt, trackerBusy, rewritten, narrowedTo, codeAt, addressAt],
+    [subject, theme, picked, kehikko, pointing, arranged, marked, trackerAt, trackerBusy, rewritten, narrowedTo, codeAt, addressAt, agent],
   )
 
   /**
@@ -1260,6 +1269,7 @@ export function App() {
         parts: JSON.parse(narrowedTo) as EpicPart[],
         location: codeLocation,
         address: shownAddress,
+        agent,
       }
       const out: Record<string, ModuleContext> = {}
       for (const id of placed) {
