@@ -44,8 +44,6 @@ import { assembleForAgents } from '../server/agents/forAgents.ts'
 import { olderBun, READY_BUILT_BUN } from '../server/modules/moduleBuilds.ts'
 
 const ROOT = resolve(import.meta.dir, '..')
-/** The module relay's thread's entry point, written beside the binary's own (`server/modules/relayWorker.ts`). */
-const RELAY_ENTRY = 'relay-worker-entry.ts'
 
 function usage(message: string): never {
   console.error(`build:sidecar: ${message}`)
@@ -132,17 +130,11 @@ try {
     'embed(new Map<string, string>([',
     ...files.map((file, i) => `  [${JSON.stringify('/' + relative(page, file).split(sep).join('/'))}, f${i}],`),
     ']))',
-    /* The module relay's thread is its own entry point in the binary, beside this one (`server/modules/relay.ts`). */
-    `import { relayWorkerAt } from ${JSON.stringify(join(ROOT, 'server', 'modules', 'relay.ts'))}`,
-    `relayWorkerAt(new URL('./${RELAY_ENTRY.replace(/\.ts$/, '.js')}', import.meta.url).href)`,
     `await import(${JSON.stringify(join(ROOT, 'server', 'server.ts'))})`,
     '',
   ]
   const entry = join(work, 'sidecar-entry.ts')
   writeFileSync(entry, lines.join('\n'))
-  /* Beside the entry, so the binary keeps it at `/$bunfs/root/` where the entry looks for it. */
-  const relayEntry = join(work, RELAY_ENTRY)
-  writeFileSync(relayEntry, `import ${JSON.stringify(join(ROOT, 'server', 'modules', 'relayWorker.ts'))}\n`)
 
   mkdirSync(dirname(out), { recursive: true })
   run([
@@ -154,11 +146,9 @@ try {
     '--outfile',
     out,
     entry,
-    relayEntry,
   ])
   /* The map is inside the binary; the copy Bun also writes beside it is nobody's. */
   rmSync(`${out}.map`, { force: true })
-  rmSync(join(dirname(out), RELAY_ENTRY.replace(/\.ts$/, '.js.map')), { force: true })
   console.error(`build:sidecar: ${out} (${files.length} page files embedded${target ? `, ${target}` : ''})`)
 } finally {
   rmSync(work, { recursive: true, force: true })
