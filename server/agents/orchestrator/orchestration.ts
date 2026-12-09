@@ -31,6 +31,8 @@ import {
   PARENT_ACT_LISTED_MS,
   PARENT_INBOX_MODULE,
   SUB_SPACES_WORDS,
+  childCountsOf,
+  familyOnce,
   parentActItem,
   subSpacesShapeOf,
   type SubSpacesAsk,
@@ -171,9 +173,12 @@ function namesOf(tree: readonly SpaceNode[], ids: readonly string[]): string[] {
 /** Whether a space is a parent: the root while the project has spaces, a top-level space (its plan's steps are its sub-spaces), or a space with sub-spaces. */
 export function isParentSpace(tree: readonly SpaceNode[], ids: readonly string[]): boolean {
   if (ids.length === 0) return tree.length > 0
-  const family = familyOf(tree, ids)
-  if (!family) return false
-  return ids.length === 1 || family.children.length > 0
+  /* From an index made once per tree (`childCountsOf`), never `familyOf`: that roots the whole tree again on every
+     call, and the space states, the view's marks and the watch ask it of every space — the tree copied once per space
+     on every read, which held the loop and grew the host past a gigabyte on a project of ~400 spaces (#611). */
+  const children = childCountsOf(tree).get(ids.join('/'))
+  if (children === undefined) return false
+  return ids.length === 1 || children > 0
 }
 
 /**
@@ -546,9 +551,11 @@ export class Orchestration {
   marks(project: Project): Map<string, ParentMark> {
     const tree = this.deps.tree(project.path)
     const out = new Map<string, ParentMark>()
+    /* The project's rows read once, not one query per space (#611): every read of the spaces' states asks for these. */
+    const rows = new Map(this.deps.store.all(project.id).map((row) => [row.space.join('/'), row]))
     for (const one of this.#flat(tree)) {
       if (!isParentSpace(tree, one.ids)) continue
-      const row = this.deps.store.find(project.id, one.ids)
+      const row = rows.get(one.ids.join('/'))
       out.set(nodeKey(one.ids), row?.off ? 'off' : row?.stoppedAt != null ? 'stopped' : 'on')
     }
     return out
@@ -875,7 +882,7 @@ export class Orchestration {
     const counted = starts.underParents(project.id, top).filter((one) => one.outcome !== 'failed').length
     const runs = starts.maybeAtWork(project.id, row.id)
     const tree = this.deps.tree(project.path)
-    const children = (row.space.length ? familyOf(tree, row.space)?.children : rootFamily(tree).children) ?? []
+    const children = familyOnce(tree, row.space)?.children ?? []
     const lines = [
       `This conversation is the parent of ${me.name}’s sub-spaces: ${children.map((one) => `${one.name || one.id} (${[...row.space, one.id].join('/')})`).join(', ') || 'none yet; its plan’s steps become them'}. ${row.stoppedAt === null ? 'Running.' : PARENT_SAYS.stopped(me.name)}`,
       `Budget, counted under ${top.length ? this.#said(project, top) : ROOT_SPACE_NAME}: at work ${counted} of ${settings.atWork}; ${Math.max(0, settings.startsAnHour - hour)} of ${settings.startsAnHour} starts left this hour; what you start may start ${settings.depth} deep.`,

@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { TrackerRow } from 'kehikot-module-protocol'
+import { chainOf, familyOf, type SpaceNode, type TrackerRow } from 'kehikot-module-protocol'
 
+import { isParentSpace } from '../server/agents/orchestrator/orchestration.ts'
+import { familyOnce, subSpacesShapeOf } from '../src/shared/orchestrator.ts'
 import { owners } from '../server/base/callers.ts'
 import { Headers } from '../server/page/headers.ts'
 import { rowsById, rowIdentity } from '../server/trackers/reading.ts'
@@ -85,5 +87,45 @@ describe('the sampler telling processes apart', () => {
     const owner = owners(procs, [{ module: 'kehikot.m', pid: 10, group: false }], 20)
     expect(performance.now() - started).toBeLessThan(100)
     expect(owner.get(10)).toBe('kehikot.m')
+  })
+})
+
+describe('the tree of ~400 spaces asked about once per space', () => {
+  /* 40 top-level spaces of 5 parts, half of the parts with 2 steps: 40 + 200 + 200 spaces. */
+  const tree: SpaceNode[] = Array.from({ length: 40 }, (_, e) => ({
+    id: `e${e}`,
+    name: `Epic ${e}`,
+    children: Array.from({ length: 5 }, (_, p) => ({
+      id: `p${p}`,
+      name: `Part ${p}`,
+      children: p % 2 ? [] : Array.from({ length: 4 }, (_, s) => ({ id: `s${s}`, name: `Step ${s}`, children: [] })),
+    })),
+  })) as SpaceNode[]
+  const every: string[][] = [[]]
+  const walk = (nodes: readonly SpaceNode[], at: string[]) => nodes.forEach((one) => (every.push([...at, one.id]), walk(one.children, [...at, one.id])))
+  walk(tree, [])
+  const edges = [{ from: ['e0', 'p0'], to: ['e0', 'p1'] }, { from: ['e0', 'p1'], to: ['e0', 'p2'] }]
+
+  test('whether each is a parent, its family and its shape say what the protocol says', () => {
+    for (const ids of [...every, ['nope'], ['e0', 'nope']]) {
+      const family = familyOf(tree, ids)
+      expect(isParentSpace(tree, ids)).toBe(ids.length === 0 ? tree.length > 0 : family !== null && (ids.length === 1 || family.children.length > 0))
+      expect(familyOnce(tree, ids)).toEqual(family)
+      const chain = chainOf(tree, edges, ids, () => false)
+      expect(subSpacesShapeOf(tree, edges, ids)).toBe(!chain || chain.order.length === 0 ? 'none' : chain.unconnected.length ? 'loose' : 'chain')
+    }
+  })
+
+  test('asking all of them is not one copy of the tree per space (#611)', () => {
+    isParentSpace(tree, ['e0'])
+    subSpacesShapeOf(tree, edges, ['e0'])
+    const started = performance.now()
+    for (let n = 0; n < 10; n += 1) for (const ids of every) {
+      isParentSpace(tree, ids)
+      familyOnce(tree, ids)
+      subSpacesShapeOf(tree, edges, ids)
+    }
+    /* Rooting the tree on every ask, as before, was ~4,400 copies of 440 spaces here: seconds. */
+    expect(performance.now() - started).toBeLessThan(250)
   })
 })
