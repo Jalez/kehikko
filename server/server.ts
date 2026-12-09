@@ -100,7 +100,7 @@ import { versionRunsFor } from './modules/versionHosting.ts'
 import { own as ownAddress, refusal } from './guard.ts'
 import { takesAnyPort } from './base/anyPort.ts'
 import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type Upgrader } from './modules/moduleProxy.ts'
-import { frameOriginFor, idOfHost, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
+import { frameOriginFor, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
 import { addressesOn, moduleAddresses } from './modules/moduleAddresses.ts'
 import { systemProcesses } from './modules/takeover.ts'
 import { answersAs } from './modules/portTaken.ts'
@@ -218,17 +218,17 @@ import { ForgeLogins } from './trackers/forgeLogins.ts'
 import { mentionsDesk } from './inbox/whatsNewMentions.ts'
 import { APP_ITEM } from '../src/shared/whatsNew.ts'
 import { githubGateway } from './git/github.ts'
-import { anonymousBudget, budgetRows, githubAccount, pressed, pressedRequest } from './git/githubAccount.ts'
+import { githubAccount, pressed, pressedRequest } from './git/githubAccount.ts'
 import { PageLog } from './base/pageLog.ts'
 import { logsDir } from './base/machineDirs.ts'
 import { AskedReads, Told } from './base/settled.ts'
 import { answerOf, heardRead, questionOf, RepeatWatch, repeatLine } from './base/repeats.ts'
-import { because, fromThePage, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, trafficDoor, TrafficRecord, type ReceivedFrom } from './base/traffic.ts'
+import { because, fromThePage, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, TrafficRecord } from './base/traffic.ts'
+import { FIND_MS, HOLD_MS, NAMED_MS, placeSaid, trafficWiring } from './modules/trafficWiring.ts'
 import { readLogs } from './base/readLogs.ts'
 import { HOST_LINES, type DiagnosticFacts } from './git/feedbackDiagnostics.ts'
 import { parsePs, programsUnder, runQuiet } from './base/processTable.ts'
-import { exeName, PeerLookup, type Found, type Root } from './base/callers.ts'
-import { ListenerTable, ProcessSampler } from './base/trafficProcesses.ts'
+import { exeName, type Found } from './base/callers.ts'
 import { HOST_REPO } from './modules/official.ts'
 import { catalogOf } from './modules/catalog.ts'
 import { readFileSync } from 'node:fs'
@@ -1107,112 +1107,18 @@ const tagLister = new TagLister()
 /** The version processes this host started, keyed `<module>@<tag>`. Separate from `nursery`, whose keys are module ids. */
 const versionNursery = new Nursery()
 
-/** Which process listens on which port, read once for a while and shared by the sampler and the caller lookup. */
-const portListeners = new ListenerTable()
-
-/*
- * Connections nobody reported, on this host's processes and each module's
- * process group, looked at only while a reader asks (`trafficProcesses.ts`).
- */
-const sampler = new ProcessSampler({
-  record: traffic,
-  roots: async () => {
-    const roots: Root[] = startedRoots()
-    /* A module somebody started by hand: the process listening on its registered port, and what is under it. */
-    const held = new Set(roots.map((root) => root.module))
-    const unheld = [...registered.values()].filter((one) => !held.has(one.id) && one.url)
-    if (unheld.length) {
-      const listening = await portListeners.read()
-      for (const one of unheld) {
-        const port = portOfUrl(one.url!)
-        const pid = port === null ? undefined : listening.get(port)
-        if (pid && pid !== process.pid) roots.push({ module: one.id, pid, group: false })
-      }
-    }
-    return roots
-  },
-})
-
-/** Each module this host started, by the pid it started it as: the leader of the module's own process group. */
-function startedRoots(): Root[] {
-  const roots: Root[] = []
-  for (const id of nursery.ids) {
-    const pid = nursery.pidOf(id)
-    if (pid) roots.push({ module: id, pid, group: true })
-  }
-  for (const key of versionNursery.ids) {
-    const pid = versionNursery.pidOf(key)
-    if (pid) roots.push({ module: key.split('@')[0]!, pid, group: true })
-  }
-  return roots
-}
-
-/*
- * Who sent each request this host receives, by the process at the other end of its connection
- * (`callers.ts`): looked up as the request arrives, filed when it has been answered.
- */
-const peers = new PeerLookup({
+/* Who calls this host and what it calls, for the record of traffic: the sampler, the caller lookup and
+   the door `traffic.read`/`traffic.note` answer (`modules/trafficWiring.ts`). */
+const { portListeners, peers, receivedFrom, trafficReading } = trafficWiring({
+  traffic,
   port: PORT,
-  listeners: () => portListeners.read(),
-  started: startedRoots,
-  unstarted: () => {
-    const held = new Set(startedRoots().map((root) => root.module))
-    const out: Array<{ module: string; port: number }> = []
-    for (const one of registered.values()) {
-      const port = one.url && !held.has(one.id) ? portOfUrl(one.url) : null
-      if (port !== null) out.push({ module: one.id, port })
-    }
-    return out
-  },
-})
-
-/** What the record of what this host receives needs to know about this host: its page, the modules' pages, their names. */
-const receivedFrom: ReceivedFrom = {
   pageOrigins: OWN.origins,
-  moduleAt: (origin) => {
-    /* A frame on its stable address names its module in its name. */
-    try {
-      const framed = idOfHost(new URL(origin).host)
-      if (framed) return framed
-    } catch {
-      /* Not an address. */
-    }
-    for (const [id, url] of callers) {
-      try {
-        if (new URL(url).origin === origin) return id
-      } catch {
-        /* Not an address; not this one. */
-      }
-    }
-    return null
-  },
-  nameOf: (id) => knownName(id) ?? nameFromId(id),
-}
-
-/** A conversation's place as a person reads it in a caller's name: "Wide · methods". */
-function placeSaid(here: { canvas: { name: string } | null; key: string | null; epic: string | null }): string | null {
-  return [here.canvas?.name ?? here.key, here.epic].filter(Boolean).join(' · ').slice(0, LIMITS.TRAFFIC_CALLER) || null
-}
-
-/** The most the first request on an unnamed connection waits for its process to be found. */
-const HOLD_MS = 250
-
-/** How long a row a place token already named waits for its process, to say which it was; it is filed without it after. */
-const NAMED_MS = 500
-
-/** How long a row of what was received waits for its caller's process to be found before it is filed without it. */
-const FIND_MS = 3000
-
-/** The record of traffic, as `traffic.read` and `traffic.note` answer it. */
-const trafficReading = trafficDoor({
-  record: traffic,
-  budgets: () => budgetRows(account.account(), anonymousBudget(github.stats())),
-  limits: () => ({
-    github: { account: account.account(), anonymous: anonymousBudget(github.stats()) },
-    ...(account.gitlabAccount() ? { gitlab: { account: account.gitlabAccount() } } : {}),
-  }),
-  read: () => account.watch(),
-  processes: (wanted) => (wanted ? sampler.want() : sampler.last),
+  book,
+  nursery,
+  versionNursery,
+  knownName: (id) => knownName(id),
+  account,
+  github,
 })
 
 /* A container pinned to a tag runs that tag beside the module's checkout, as `versionHosting.ts` runs it. */
