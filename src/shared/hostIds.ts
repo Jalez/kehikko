@@ -116,6 +116,8 @@ const HOST_QUESTIONS: readonly { list: (typeof HOST_LISTS)[number]; item: RegExp
   { list: 'kehikko.clearing', item: /^proposal:[1-9]\d{0,14}$/, by: 'answer' },
   /* A quiet worktree's line: Keep, Finish or Remove folder (`server/projects/checkoutCare.ts`). */
   { list: 'kehikko.worktrees', item: /^quiet:\d+$/, by: 'answer' },
+  /* The one-time offer to remove finished spaces' merged worktrees: Remove the merged ones / Not now (`checkoutCare.ts`). */
+  { list: 'kehikko.worktrees', item: /^tidy:offer$/, by: 'answer' },
   { list: 'kehikko.clearing', item: /^(?:closed|cleared):[1-9]\d{0,14}$/, by: 'undo' },
   /* A parent space's act (`parentActItem`): Take back. An answer (`answer:<n>`) has none. */
   { list: 'kehikko.orchestrator', item: /^act:[1-9]\d{0,14}$/, by: 'undo' },

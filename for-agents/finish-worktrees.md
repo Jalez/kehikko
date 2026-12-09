@@ -1,0 +1,2 @@
+- `finish_space` now finishes a space only with none of its worktrees left, its sub-spaces' included: clean, merged ones are removed with their local branches; any holding uncommitted or unmerged work, or an open pull request, refuses the finish and is listed (folder, branch, why). Commit, merge or remove each, then finish again.
+- `tidy_worktrees` removes, by the same rule, the worktrees left by spaces finished before, at or under your own space.

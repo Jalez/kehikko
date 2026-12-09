@@ -154,7 +154,9 @@ describe('Kehikot’s own skills', () => {
     expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__read_canvas', 'mcp__kehikko__read_messages', 'mcp__kehikko__read_orchestration'])
     const body = skill.split('---').slice(2).join('---')
     for (const said of ['## Down — delegate', '**Pick the sub-space.**', '`edit_space`', 'small glue', '`send_message`', '**Write a task-specific brief.**', '`start_in_space { space: [path of ids], title, brief }`', '**Wait for the report.**', 'never the same work', 'own subagents',
-      '## Up — report', 'Your parent space\'s conversation', 'what was done', 'what is left', 'what is needed', 'you work with the person directly', 'do not go around your parent', 'at Root']) expect(body).toContain(said)
+      '## Up — report', 'Your parent space\'s conversation', 'what was done', 'what is left', 'what is needed', 'you work with the person directly', 'do not go around your parent', 'at Root',
+      /* Done means no worktrees left, the agent's own subagents' too (issue #611). */
+      '**Done means no worktrees left.**', 'those your own subagents made', '`git worktree list`', '`finish_space` removes the merged ones and refuses', '`tidy_worktrees`']) expect(body).toContain(said)
   })
 
   test('/kehikko-jump names the jump tool, pre-approves it and the read tools only, and says when to jump', () => {

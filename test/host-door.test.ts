@@ -350,6 +350,7 @@ describe('the host’s server, running', () => {
         'set_tracker_source',
         'start_in_space',
         'storage',
+        'tidy_worktrees',
         'watch',
       ])
 

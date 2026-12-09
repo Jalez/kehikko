@@ -345,8 +345,13 @@ export interface Door {
    */
   /** What is filed under a space and its sub-spaces, counted per kind: what `edit_space remove` without confirm says (`spaceLifecycle.ts`). */
   spacePreview?(project: Project, path: readonly string[]): SpacePreview | null
-  /** `finish_space`: a space folded under Finished by a conversation, said in its Inbox with Reopen; nothing is removed on its word (`checkoutCare.ts`). */
-  finishSpace?(project: number, path: readonly string[], module: string | null): { ok: true; said: string[] } | { ok: false; why: string }
+  /**
+   * `finish_space`: a space folded under Finished by a conversation, said in its Inbox with Reopen — only once none of
+   * its worktrees is left: the safe ones are removed, and one holding work refuses the finish (`checkoutCare.ts`).
+   */
+  finishSpace?(project: number, path: readonly string[], module: string | null): Promise<{ ok: true; said: string[] } | { ok: false; why: string }>
+  /** `tidy_worktrees`: the safe worktrees of the finished spaces at or under `within` removed, the rest said (`checkoutCare.ts`). */
+  tidyWorktrees?(project: number, within: readonly string[]): Promise<{ ok: true; said: string[] } | { ok: false; why: string }>
   reorganizations?: {
     edited(project: { id: number; path: string }, organizer: string | null, edit: SpaceEdit, before: readonly SpaceNode[]): number
     complete(project: number, organizer: string, summary: string | null): { told: { module: string; session: string; space: string }[] }

@@ -63,8 +63,13 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   },
   /* It tells the spaces its own edit_space edits changed: in its own project, like those edits. */
   reorganization_complete: { kind: 'pinned', acts: true },
-  /* Its own space and under it only (`finish_space` holds that for everyone); it removes nothing, so it is not deleting. */
+  /*
+   * Its own space and under it only (`finish_space` holds that for everyone). The worktrees it removes are only those
+   * whose work is merged and nothing is left in (`finishWorktrees.ts`): no work is lost, so it is not deleting.
+   */
   finish_space: { kind: 'pinned', acts: true },
+  /* The same removal, for its own subtree's spaces finished before that rule. */
+  tidy_worktrees: { kind: 'pinned', acts: true },
   mark_disposition: { kind: 'refused', acts: true, why: neverSaid('mark_disposition', 'marks why a ref closed: that is the person’s word') },
   read_tracker: { kind: 'pinned', acts: false },
   set_tracker_source: { kind: 'refused', acts: true, why: neverSaid('set_tracker_source', NEVER.settings) },

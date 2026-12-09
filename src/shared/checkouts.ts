@@ -1,3 +1,4 @@
+import { inSubtree } from 'kehikot-module-protocol'
 import { z } from 'zod'
 
 /**
@@ -193,15 +194,69 @@ function checkoutOf(one: CheckoutGit, repository: CheckoutRepository, facts: Che
   return { checkout, sessions }
 }
 
-export function joinCheckouts(facts: CheckoutFacts): Checkouts {
+/** One checkout as joining found it: how it is said, what git said of it as it is, its repository's main checkout, and the conversations in it. */
+export interface Joined {
+  checkout: Checkout
+  git: CheckoutGit
+  /** The folder of its repository's main checkout; null when git listed none. */
+  main: string | null
+  sessions: readonly CheckoutSession[]
+  /** Its repository's place in the facts' list. */
+  repository: number
+}
+
+/** Every checkout of the facts, joined: what `joinCheckouts` says, and what finishing a space acts on (`spaceWorktrees`). */
+export function joinedOf(facts: CheckoutFacts): Joined[] {
   const looked: Looked = {
     onBranch: grouped(facts.changes, (change) => [branchKey(change.host, change.repo, change.branch)]),
     inFolder: grouped(facts.sessions, (session) => new Set(session.folders.map(trimmed))),
   }
-  const filed = grouped(facts.sessions, ({ space }) => (space === null ? [] : [space]))
-  const found = facts.repositories
-    .flatMap((repository) => listedOf(repository, facts.owned).flatMap((one) => checkoutOf(one, repository, facts, looked) ?? []))
+  return facts.repositories
+    .flatMap((repository, at) => {
+      const main = repository.worktrees?.find((one) => one.main && !one.bare)?.folder ?? null
+      return listedOf(repository, facts.owned).flatMap((one) => {
+        const joined = checkoutOf(one, repository, facts, looked)
+        return joined ? [{ ...joined, git: one, main: main === null ? null : trimmed(main), repository: at }] : []
+      })
+    })
     .slice(0, CHECKOUT_LIMITS.CHECKOUTS)
+}
+
+/** A worktree a space's finish has to see gone (`server/projects/finishWorktrees.ts`). */
+export interface SpaceWorktree {
+  folder: string
+  branch: string | null
+  main: string | null
+  locked: string | null
+  gone: boolean
+  /** Another checkout is on its branch, so the branch is not deleted with it. */
+  branchShared: boolean
+  /** A live conversation outside the space (or filed in none) works in it. */
+  othersInside: boolean
+}
+
+/**
+ * The worktrees of a space and every space under it, at any depth (`inSubtree`, the one rule): the one this host made
+ * for it, one holding a change the space holds, and one a live conversation filed in it works in.
+ */
+export function spaceWorktrees(facts: CheckoutFacts, space: readonly string[]): SpaceWorktree[] {
+  const all = joinedOf(facts)
+  const inside = (key: string | null): boolean => key !== null && inSubtree(space, key.split('/'))
+  const onBranch = grouped(
+    facts.repositories.flatMap((repository, at) => (repository.worktrees ?? []).flatMap((one) => (one.branch === null ? [] : [{ key: `${at}\n${one.branch}`, folder: trimmed(one.folder) }]))),
+    ({ key }) => [key],
+  )
+  return all.flatMap(({ checkout, git, main, sessions, repository }) => {
+    if (!(inside(checkout.space) || checkout.about.some(inside))) return []
+    const folder = trimmed(git.folder)
+    const shared = git.branch !== null && (onBranch.get(`${repository}\n${git.branch}`) ?? []).some((one) => one.folder !== folder)
+    return [{ folder, branch: git.branch, main, locked: git.locked, gone: git.gone, branchShared: shared, othersInside: sessions.some((one) => !inside(one.space)) }]
+  })
+}
+
+export function joinCheckouts(facts: CheckoutFacts): Checkouts {
+  const filed = grouped(facts.sessions, ({ space }) => (space === null ? [] : [space]))
+  const found = joinedOf(facts)
   const bySpace = new Map<string, { at: number[]; known: Set<string> }>()
   found.forEach(({ checkout, sessions }, at) => {
     const space = checkout.space

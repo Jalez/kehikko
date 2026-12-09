@@ -151,6 +151,7 @@ describe('the door says what it is and what it offers', () => {
       'set_tracker_source',
       'start_in_space',
       'storage',
+      'tidy_worktrees',
       'watch',
     ])
   })
