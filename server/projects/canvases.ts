@@ -22,6 +22,7 @@ import { spaceTree } from './spaces.ts'
 /* The one rule for when a write leaves "All epics", shared with the page. */
 import { scopeAfter } from '../../src/shared/subject.ts'
 import { frameDbFile } from '../base/machineDirs.ts'
+import { changedOnly } from '../base/quietWrites.ts'
 import { isVersionTag } from '../git/versions.ts'
 import { AUTOMATIC, settingIn, tidy, type ConnectionsSetting } from '../../src/shared/connections.ts'
 import type { FoldRows } from '../../src/shared/rows.ts'
@@ -577,12 +578,18 @@ const PLACEMENTS_MAX = 64
  * `SQLITE_BUSY` from the pragma rather than from any statement anybody wrote.
  * Two windows of this host on one machine is an ordinary thing to do and it
  * must not be a race.
+ *
+ * `synchronous = NORMAL` beside WAL: a commit is not synced to disk on its own,
+ * only at a checkpoint. WAL keeps the file whole either way; what a power cut can
+ * cost is the last moments of commits, of a cache. This is the one place
+ * `frame.sqlite` is opened.
  */
 export function open(file = databaseFile()): Database {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })
   const db = new Database(file, { create: true })
   db.exec('pragma busy_timeout = 5000')
   db.exec('pragma journal_mode = WAL')
+  db.exec('pragma synchronous = NORMAL')
   db.exec('pragma foreign_keys = ON')
   db.exec(`
     /*
@@ -1664,7 +1671,8 @@ export function readState(db: Database, module: string): string | null {
 
 /** Keep a string for a module. The host does not read it; see `state.set`. */
 export function keepState(db: Database, module: string, state: string): void {
-  db.query('insert or replace into module_state (module, state) values (?, ?)').run(
+  /* The same string asked again is not written again (`changedOnly`). */
+  db.query(`insert into module_state (module, state) values (?, ?) on conflict (module) do update set state = excluded.state ${changedOnly('module_state', ['state'])}`).run(
     module,
     state.slice(0, LIMITS.MODULE_STATE),
   )
@@ -1693,7 +1701,10 @@ export function readKept(db: Database, module: string): Record<number, string> {
 export function keepFor(db: Database, canvas: number, module: string, state: string): boolean {
   const placed = db.query<{ one: number }, [number, string]>('select 1 as one from placements where canvas = ? and module = ?').get(canvas, module)
   if (!placed) return false
-  db.query('insert or replace into container_state (canvas, module, state) values (?, ?, ?)').run(
+  db.query(
+    `insert into container_state (canvas, module, state) values (?, ?, ?)
+     on conflict (canvas, module) do update set state = excluded.state ${changedOnly('container_state', ['state'])}`,
+  ).run(
     canvas,
     module,
     state.slice(0, LIMITS.MODULE_STATE),

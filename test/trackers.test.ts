@@ -980,7 +980,8 @@ describe('an issue carries every held change that declares it', () => {
     listed = [glRow('change', 7, { state: 'merged', ...closes12 })]
     await trackers.refresh(folder, { space: [] }, 'press')
     expect(rowOf(trackers, '#12')).toMatchObject({ closedByMerge: true, links: [{ ref: '!7', relation: 'closed-by' }] })
-    /* And a second host process reads it back linked. */
+    /* And a second host process reads it back linked, once the first wrote what it held back (on `exit`). */
+    trackers.flush()
     const again = new Trackers({ run: glRemotes, adapters: { gitlab: twoReads(() => [], () => []) }, now: () => NOW })
     expect(rowOf(again, '#12').links).toEqual([{ ref: '!7', relation: 'closed-by', state: 'merged' }])
   })
