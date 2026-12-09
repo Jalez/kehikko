@@ -336,7 +336,8 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
   const readsOnly = door.readsOnly === true
   if (rpc.method === 'tools/list') {
     const tools = listFor(readsOnly)
-    keepListed(door.db, door.session, revisionOf(tools))
+    /* Kept only by a door that keeps sessions (`places`): a session id is one it gave out. */
+    if (door.places) keepListed(door.db, door.session, revisionOf(tools))
     return reply({ tools })
   }
 
@@ -356,8 +357,8 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
 const listFor = (readsOnly: boolean) => (readsOnly ? toolList().filter(onlyReads) : toolList())
 
 /** Whether the connection a call came on holds another tool list than the one this door would give it now (#630). */
-export function holdsStaleList(door: Pick<Door, 'db' | 'session' | 'readsOnly'>): boolean {
-  return holdsStale(door.db, door.session, revisionOf(listFor(door.readsOnly === true)))
+export function holdsStaleList(door: Pick<Door, 'db' | 'session' | 'readsOnly' | 'places'>): boolean {
+  return door.places ? holdsStale(door.db, door.session, revisionOf(listFor(door.readsOnly === true))) : false
 }
 
 /** One `tools/call`, answered: an unknown tool, one a reading conversation may not call, or the tool's answer in words. */
