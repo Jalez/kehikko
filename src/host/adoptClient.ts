@@ -1,7 +1,7 @@
 /**
  * The page's side of adopting a tracker item no space names (protocol 2.88.0): the server's routes
  * (`server/agents/adoptRoutes.ts`), every one the page's alone. The person's press is checked before any of
- * these is called (`answerInbox`). Adopting itself is the `/kehikko-adopt` skill's, in an agent conversation.
+ * these is called (`answerInbox`). Adopting itself is the `/kehikko-spaces` skill's, in an agent conversation.
  */
 
 type Key = { module: string; id: string }

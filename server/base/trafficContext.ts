@@ -2,6 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 
 import { LIMITS } from 'kehikot-module-protocol'
 
+import { cpuBooks } from './cpuAccounting.ts'
+
 /**
  * The reason the code running now was given (`because`), and whether it is traffic's own plumbing
  * (`untraced`), across awaits (`AsyncLocalStorage`); and the reason each program this host started
@@ -21,7 +23,9 @@ const context = new AsyncLocalStorage<Context>()
 export function because<T>(reason: string, work: () => T): T {
   const said = reason.trim().slice(0, LIMITS.TRAFFIC_REASON) || null
   if (said) lastGiven = said
-  return context.run({ reason: said, quiet: context.getStore()?.quiet ?? false }, work)
+  const run = () => context.run({ reason: said, quiet: context.getStore()?.quiet ?? false }, work)
+  /* Its CPU is booked under it (`cpuAccounting.ts`): the synchronous part exactly, the rest while it is in flight. */
+  return said ? cpuBooks.run(said, run) : run()
 }
 
 /* The reason most recently given to any work, for a line about a stall (`loopStalls.ts`): the timer that hears it runs outside that work. */

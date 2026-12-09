@@ -265,6 +265,7 @@ import pkg from '../package.json' with { type: 'json' }
 import { JobSteps, SLOTS, type Job } from './base/jobSteps.ts'
 import { StartupTimeline } from './base/startupTimeline.ts'
 import { lastReason } from './base/trafficContext.ts'
+import { cpuBooks, cpuSaid } from './base/cpuAccounting.ts'
 import { askGit } from './base/projectIdentity.ts'
 import { askOriginDefaults } from './git/baseBranch.ts'
 import { LoopStalls, doingSaid } from './base/loopStalls.ts'
@@ -352,6 +353,8 @@ function diagnosticFacts(): Record<string, string | number | boolean | null> {
     port: PORT,
     bundled: BUNDLED,
     logs: logsDir(),
+    /* Which of the host's reasons used its CPU over the last window (`cpuAccounting.ts`). */
+    cpu: cpuSaid(cpuBooks.reading()),
   }
 }
 
@@ -2806,7 +2809,7 @@ const wakeAgent = (module: string, why: string, within?: number) =>
 
 /*
  * Adopting a tracker item no space names, and the conversations that worked on it (protocol 2.88.0): an
- * agent with the `/kehikko-adopt` skill, at the door (`read_unadopted`, `adopt_item`); the person's Undo,
+ * agent with the `/kehikko-spaces` skill, at the door (`read_unadopted`, `adopt_item`); the person's Undo,
  * from the page only. `adoption.ts`.
  */
 const adoption = new Adoption({
@@ -3644,6 +3647,7 @@ const logRoutes = logDesk({
   pageLog,
   origins: OWN.origins,
   diagnosticFacts,
+  cpu: () => cpuBooks.reading(),
 })
 const trackerRoutes = trackerDesk({
   trackers,
@@ -3961,7 +3965,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     inbox,
     /* An agent closing its own conversation's Inbox items, or proposing clearing others to the person. `clearing.ts`. */
     clearing,
-    /* Adopting at the door (`read_unadopted`, `adopt_item`, the `/kehikko-adopt` skill): the person undoes each from its line. `adoption.ts`. */
+    /* Adopting at the door (`read_unadopted`, `adopt_item`, the `/kehikko-spaces` skill): the person undoes each from its line. `adoption.ts`. */
     adoption: {
       unadopted: (project) => adoption.unadopted(project),
       idOf: (project, ref) => trackerNotices.idOfRef(project, ref),
@@ -4115,7 +4119,9 @@ const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: PORT, ...ser
 startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
    was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline. */
-new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last()) }).start()
+new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3)) }).start()
+/* Which reasons use the CPU, in memory; a line every 10 min when over a fifth of a core (`cpuAccounting.ts`). */
+cpuBooks.start()
 hostLog.started({ app: process.env.KEHIKKO_APP_VERSION ?? null, host: HOST_VERSION, protocol: PACKAGE_VERSION, pid: process.pid, port: PORT, bundled: BUNDLED, runtime: `bun ${Bun.version}, ${process.platform}` })
 listeners.push(server)
 
