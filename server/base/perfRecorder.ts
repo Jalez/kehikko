@@ -159,8 +159,17 @@ export class PerfRecorder {
       done,
       settle,
     }
-    /* Each stall with the objects on the heap after it: a count of some milliseconds, taken only while recording. */
-    window.untap.push(deps.stalls.listen((stall) => window.stalls.push({ ...stall, objects: objectCount() })))
+    /* Each stall with the objects on the heap after it: a count of some milliseconds, taken only while recording, just
+       after the stall watcher's tick so its cost is not booked to that timer. */
+    window.untap.push(
+      deps.stalls.listen((stall) => {
+        const seen: Stall & { objects?: number } = { ...stall }
+        window.stalls.push(seen)
+        queueMicrotask(() => {
+          seen.objects = objectCount()
+        })
+      }),
+    )
     window.untap.push(
       deps.traffic.listen((row) => {
         if (window.rows.length < MOST_ROWS) window.rows.push(row)
