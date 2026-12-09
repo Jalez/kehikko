@@ -240,5 +240,7 @@ describe('a report missing its place is logged (#561)', () => {
     expect(line).toContain('no space, needing the person: a')
     expect(line).not.toContain(': c')
     expect(missingPlaceLine('kehikot.m', [item('d', 'attention', { place: { epic: 'e1' } }), item('c', 'working')], [])).toBeNull()
+    /* Root is a place (protocol 2.142.0), not a missing one. */
+    expect(missingPlaceLine('kehikot.m', [item('r', 'attention', { place: { space: [] } })], [])).toBeNull()
   })
 })

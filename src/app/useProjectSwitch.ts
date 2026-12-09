@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { nodeAt } from 'kehikot-module-protocol'
-import type { GotoAnswer, GotoCall } from '@/host/ask.ts'
+import type { GotoAnswer, HereCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { answerPress, type JumpOrder } from '@/host/canvasesClient.ts'
 import { moduleSaid } from '@/shared/hostIds.ts'
@@ -38,7 +38,7 @@ export interface ProjectSwitchInputs {
   setSelectedByRef: MutableRefObject<Dispatch<SetStateAction<Record<number, string | null>>>>
   setShownTo: Dispatch<SetStateAction<HeldShow | null>>
   setTrouble: Dispatch<SetStateAction<string | null>>
-  gotoHereRef: MutableRefObject<(call: GotoCall, from?: string) => GotoAnswer>
+  gotoHereRef: MutableRefObject<(call: HereCall, from?: string) => GotoAnswer>
   walkStepRef: MutableRefObject<(target: { epic: string; step: number }, from: string) => void>
   jumpedRef: MutableRefObject<((order: JumpOrder) => void) | null>
   /** The canvas that scrolls, for where Go back puts it; and once a switch has shown the kehikko it is on. */
@@ -75,6 +75,38 @@ const offeredBy = (entry: Pick<Entry, 'module' | 'name'>): string => (entry.name
  * the other project's epics are read stays in `App.tsx` beside its two
  * siblings, reading `agentArrival` from here.
  */
+/**
+ * The landing of the page's own move within the project: on the kehikko named (else the one open), standing
+ * where `edit` says — a space, or Root, the whole project, as the picker's Root does — with nothing picked.
+ * `refuse` is the last check, made once the kehikko is known to be there.
+ */
+function land(
+  call: { key: string | undefined; show: HereCall['show']; from: string | undefined; now: string | null; epic: string | null },
+  edit: SubjectEdit,
+  io: {
+    here: readonly Canvas[]
+    openId: number | null
+    setOpenId: (id: number) => void
+    setShownTo: Dispatch<SetStateAction<HeldShow | null>>
+    changeSubject: (edit: SubjectEdit) => void
+    project: number | null
+    setSelectedBy: Dispatch<SetStateAction<Record<number, string | null>>>
+  },
+  refuse: () => GotoAnswer | null = () => null,
+): GotoAnswer {
+  const canvas = call.key === undefined ? null : (io.here.find((one) => one.key === call.key) ?? null)
+  if (call.key !== undefined && canvas === null) return { outcome: 'no-such-target', epic: call.now, why: `This project has no kehikko ${call.key}.` }
+  const refused = refuse()
+  if (refused) return refused
+  if (canvas !== null) io.setOpenId(canvas.id)
+  io.changeSubject(edit)
+  const id = io.project
+  if (id !== null) io.setSelectedBy((was) => (was[id] === null ? was : { ...was, [id]: null }))
+  const landed = canvas?.id ?? io.openId
+  if (call.show && landed !== null) io.setShownTo({ kehikko: landed, show: shownBy(call.show, call.from, new Date()) })
+  return { outcome: 'moved', epic: call.epic, why: '' }
+}
+
 export function useProjectSwitch({
   projectId,
   openId,
@@ -402,8 +434,11 @@ export function useProjectSwitch({
   /* The move within the open project: what `view.goto` always did, and what
      the Inbox's press uses. With a `show` (2.28.0), the show is handed to the
      kehikko the move ended on once it moved. */
-  const gotoHere = ({ epic, parts, kehikko: key, show, space, spacePicked }: GotoCall & { space?: string[]; spacePicked?: string[] }, from?: string): GotoAnswer => {
+  const gotoHere = ({ epic, parts, kehikko: key, show, space, spacePicked }: HereCall, from?: string): GotoAnswer => {
     const now = about.epic
+    const io = { here: later.here(), openId, setOpenId, setShownTo, changeSubject: changeSubjectRef.current, project: projectRef.current, setSelectedBy: setSelectedByRef.current }
+    /* Root, the whole project (`space: []`): a space like any other, stood in as the picker's Root does. */
+    if (epic === null) return space?.length === 0 ? land({ key, show, from, now, epic }, { scope: 'project', selection: [] }, io) : { outcome: 'no-such-target', epic: now, why: 'That names no space.' }
     const row = held?.epics.find((one) => one.slug === epic)
     if (held === null) {
       return { outcome: 'declined', epic: now, why: "This project's spaces are still being read. Ask again in a moment." }
@@ -414,25 +449,10 @@ export function useProjectSwitch({
     if (missing.length) {
       return { outcome: 'no-such-target', epic: now, why: `${epic} holds no space ${missing.join(', ')}.` }
     }
-    const canvas = key === undefined ? null : (later.here().find((one) => one.key === key) ?? null)
-    if (key !== undefined && canvas === null) {
-      return { outcome: 'no-such-target', epic: now, why: `This project has no kehikko ${key}.` }
-    }
     /* A space deeper than a part (protocol 2.89.0): it must be in the tree, and it is where the project stands. */
-    if (space && space[0] === epic && !nodeAt(spaceTree, space)) {
-      return { outcome: 'no-such-target', epic: now, why: `This project has no space ${space.join('/')}.` }
-    }
-    if (canvas !== null) setOpenId(canvas.id)
-    changeSubjectRef.current(
-      space && space[0] === epic
-        ? { space: { ids: space, ...(spacePicked ? { picked: spacePicked } : {}) }, selection: [] }
-        : { epic, selection: [], ...(parts ? { parts: [...new Set(parts)] } : {}) },
-    )
-    const id = projectRef.current
-    if (id !== null) setSelectedByRef.current((was) => (was[id] === null ? was : { ...was, [id]: null }))
-    const landed = canvas?.id ?? openId
-    if (show && landed !== null) setShownTo({ kehikko: landed, show: shownBy(show, from, new Date()) })
-    return { outcome: 'moved', epic, why: '' }
+    const deep = space && space[0] === epic ? space : null
+    const edit: SubjectEdit = deep ? { space: { ids: deep, ...(spacePicked ? { picked: spacePicked } : {}) }, selection: [] } : { epic, selection: [], ...(parts ? { parts: [...new Set(parts)] } : {}) }
+    return land({ key, show, from, now, epic }, edit, io, () => (deep && !nodeAt(spaceTree, deep) ? { outcome: 'no-such-target', epic: now, why: `This project has no space ${deep.join('/')}.` } : null))
   }
   gotoHereRef.current = gotoHere
 

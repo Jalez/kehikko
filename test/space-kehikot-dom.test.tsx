@@ -188,7 +188,7 @@ async function mount(options: { canvases?: Canvas[]; subjects?: Subjects; openId
     const changeSubjectRef = React.useRef(changeSubject)
     changeSubjectRef.current = changeSubject
     const setSelectedByRef = React.useRef(setSelectedBy)
-    const gotoHereRef = React.useRef<(call: import('../src/host/ask.ts').GotoCall, from?: string) => import('../src/host/ask.ts').GotoAnswer>(() => ({ outcome: 'declined', epic: null, why: '' }))
+    const gotoHereRef = React.useRef<(call: import('../src/host/ask.ts').HereCall, from?: string) => import('../src/host/ask.ts').GotoAnswer>(() => ({ outcome: 'declined', epic: null, why: '' }))
     const walkStepRef = React.useRef<(target: { epic: string; step: number }, from: string) => void>(() => {})
     const jumpedRef = React.useRef<((order: import('../src/host/canvasesClient.ts').JumpOrder) => void) | null>(null)
     const presses = React.useMemo(() => new Press.Presses(), [])

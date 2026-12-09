@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { INBOX_ANSWERED_THERE, spaceRefSchema, type ActivityItem, type InboxEvent } from 'kehikot-module-protocol'
+import { INBOX_ANSWERED_THERE, placeIsRoot, spaceRefSchema, type ActivityItem, type InboxEvent } from 'kehikot-module-protocol'
 
 import type { AgentMessages } from '../messages/agentMessages.ts'
 import type { Narrowing, Inbox } from './inbox.ts'
@@ -189,7 +189,7 @@ export const INBOX_POSTS = Object.values(INBOX_ROUTES)
  */
 export function missingPlaceLine(module: string, items: readonly ActivityItem[], unplaced: readonly string[]): string | null {
   const lost = new Set(unplaced)
-  const none = items.filter((one) => one.state === 'attention' && one.place?.epic === undefined && !lost.has(one.id)).map((one) => one.id)
+  const none = items.filter((one) => one.state === 'attention' && one.place?.epic === undefined && !placeIsRoot(one.place) && !lost.has(one.id)).map((one) => one.id)
   if (lost.size === 0 && none.length === 0) return null
   const said = [
     lost.size ? `a place this project does not have: ${[...lost].join(', ')}` : '',

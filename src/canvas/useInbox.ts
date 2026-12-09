@@ -448,10 +448,10 @@ export function useInbox(options: {
       const open = projectRef.current
       if (!list.some((item) => item.project !== undefined)) {
         if (open === null) {
-          return { outcome: 'declined' as const, taken: 0, why: 'No project is open, so there is nothing for this to be about.', projects: true }
+          return { outcome: 'declined' as const, taken: 0, why: 'No project is open, so there is nothing for this to be about.', projects: true, roots: true }
         }
         reportTo(open, from, list)
-        return { outcome: 'taken' as const, taken: list.length, why: '', projects: true }
+        return { outcome: 'taken' as const, taken: list.length, why: '', projects: true, roots: true }
       }
       /* Where this page reported before, and where the record still holds this module's open items. */
       const before = [
@@ -471,6 +471,8 @@ export function useInbox(options: {
         taken,
         why: unknown ? `${unknown} of these name a project Kehikot does not know, and were not kept.` : '',
         projects: true,
+        /* Protocol 2.142.0: a place may name Root (`space: []`), and this host goes there. */
+        roots: true,
       }
     },
     [reportTo],

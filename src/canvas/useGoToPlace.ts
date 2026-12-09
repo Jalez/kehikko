@@ -19,7 +19,8 @@ export interface GoToPlaceDeps {
   /** Open a kehikko of this project by its key, as its tab does. */
   openKehikko(key: string): void
   /** `view.goto`: the epic, its parts and (optionally) a kehikko, checked before anything changes. */
-  goto(call: { epic: string; parts: string[]; kehikko?: string; space?: string[] }): Moved
+  /** `view.goto` within the project; Root is `space: []` with no epic. */
+  goto(call: { epic: string | null; parts: string[]; kehikko?: string; space?: string[] }): Moved
   /** Light a module's container on the open kehikko; `later` when the screen is still changing. */
   highlight(module: string, later: boolean): void
   /**

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import { schemaFor } from 'kehikot-module-protocol'
 import { useInboxColour, type InboxCountView } from '@/canvas/InboxCount.tsx'
 import { useGoToPlace } from '@/canvas/useGoToPlace.ts'
-import type { Target } from '@/host/goToPlace.ts'
+import type { Here, Target } from '@/host/goToPlace.ts'
 import { useInbox } from '@/canvas/useInbox.ts'
 import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
@@ -13,7 +13,7 @@ import { PARENT_INBOX_MODULE, parentItemInSpace } from '@/shared/orchestrator.ts
 /** The host's lists whose lines are about Settings, not a place: pressed, they open Settings. */
 const ABOUT_SETTINGS: ReadonlySet<string> = new Set([SETTINGS_INBOX_MODULE, PARENT_INBOX_MODULE])
 import { onMac, openSettings } from '@/host/openSettings.ts'
-import type { CanvasControls, GotoAnswer, GotoCall } from '@/host/ask.ts'
+import type { CanvasControls, GotoAnswer, HereCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type HereAt, type LastNext, type NoticeLine } from '@/shared/inbox.ts'
 import { heldSpaceOf } from '@/shared/spaces.ts'
@@ -101,7 +101,7 @@ export interface InboxRecordInputs {
   setTrouble: Dispatch<SetStateAction<string | null>>
   reactsOf: (id: string) => readonly string[] | undefined
   whenShownRef: { readonly current: (then: () => void) => void }
-  gotoHereRef: { readonly current: (call: GotoCall, from?: string) => GotoAnswer }
+  gotoHereRef: { readonly current: (call: HereCall, from?: string) => GotoAnswer }
   changeSubjectRef: { readonly current: (edit: SubjectEdit) => void }
   projectRef: { readonly current: number | null }
   setSelectedByRef: { readonly current: Dispatch<SetStateAction<Record<number, string | null>>> }
@@ -153,6 +153,18 @@ function goTarget(project: number, canvases: readonly Canvas[], held: HeldEpics 
     ),
     epics: held ? held.epics.map((one) => one.slug) : null,
     tree: held ? treeOf(held) : null,
+  }
+}
+
+/** Where the person stands, for a go: the open space by its path, and Root when they stand in the whole project. */
+function goHere(project: number | null, about: InboxRecordInputs['about'], kehikko: string | null): Here {
+  return {
+    project,
+    epic: about.epic,
+    parts: about.parts,
+    kehikko,
+    ...(about.space ? { space: about.space.ids } : {}),
+    ...(about.scope === 'project' ? { scope: 'project' as const } : {}),
   }
 }
 
@@ -276,7 +288,7 @@ export function useInboxRecord({
    * opened), a line says so (`WentTo`).
    */
   const placeGo = useGoToPlace({
-    here: { project: projectId, epic: about.epic, parts: about.parts, kehikko: open?.key ?? null, ...(about.space ? { space: about.space.ids } : {}) },
+    here: goHere(projectId, about, open?.key ?? null),
     targetOf: (project) => goTarget(project, canvases, projectId === project ? held : null),
     switchProject: (project, entry) => {
       goElsewhere.current = { project, entry, cleared: false }

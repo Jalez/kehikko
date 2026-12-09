@@ -1,3 +1,4 @@
+import { wellFormed } from '../server/messages/doorPlaces.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
@@ -26,12 +27,13 @@ const SESSIONS = 'stand.sessions'
 const WORKER = 'stand.worker'
 const TOKEN = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 const OTHER = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+const THIRD = 'cccccccccccccccccccccccccccccccc'
 const ORIGIN: Record<string, string> = { [SESSIONS]: 'http://127.0.0.1:4701', [WORKER]: 'http://127.0.0.1:4702' }
 
 let db: Database
 let folder: string
 let writing: Canvas
-let records: Record<string, { conversation: string; epic: string | null; parts: string[]; kehikko: string | null }>
+let records: Record<string, { conversation: string; epic: string | null; parts: string[]; kehikko: string | null; space?: string[] }>
 let places: ReturnType<typeof placeDesk>
 let ask: ReturnType<typeof serverAskDesk>
 let capabilities: string[]
@@ -96,12 +98,33 @@ async function prompt(token: string): Promise<void> {
 }
 const placeOf = (session: string, project = folder) => askHost('sessions.placeOf', { session }, { module: WORKER, project, env: { KEHIKOT_ORIGINS: HOST }, fetch: net })
 
+describe('a recorded place is spelled as one (wellFormed)', () => {
+  test('Root is `[]` with no epic and no parts; any other space goes with its epic', () => {
+    expect(wellFormed({ epic: null, parts: [], kehikko: null, space: [] } as Parameters<typeof wellFormed>[0])).toBe(true)
+    expect(wellFormed({ epic: 'methods', parts: [], kehikko: null, space: [] } as Parameters<typeof wellFormed>[0])).toBe(false)
+    expect(wellFormed({ epic: null, parts: ['p1'], kehikko: null, space: [] } as Parameters<typeof wellFormed>[0])).toBe(false)
+    expect(wellFormed({ epic: 'methods', parts: [], kehikko: null, space: ['methods', 'p1', 'fixes'] } as Parameters<typeof wellFormed>[0])).toBe(true)
+    expect(wellFormed({ epic: 'other', parts: [], kehikko: null, space: ['methods'] } as Parameters<typeof wellFormed>[0])).toBe(false)
+  })
+})
+
 describe('sessions.placeOf', () => {
   test('answers the place the record of that session says, now', async () => {
     await prompt(TOKEN)
     await prompt(OTHER)
     expect(await placeOf('conv-alpha-0001')).toEqual({ ok: true, data: { place: { epic: 'methods', parts: ['p1'], kehikko: writing.key } } })
     expect(await placeOf('conv-beta-0002')).toEqual({ ok: true, data: { place: { epic: null, parts: [], kehikko: null } } })
+  })
+
+  test('the space by its path of ids, one rule at every depth: Root, a top-level space and depth 3 (#561)', async () => {
+    records[TOKEN] = { conversation: 'conv-alpha-0001', epic: null, parts: [], kehikko: writing.key, space: [] }
+    records[OTHER] = { conversation: 'conv-beta-0002', epic: 'methods', parts: [], kehikko: null, space: ['methods'] }
+    records[THIRD] = { conversation: 'conv-gamma-0003', epic: 'methods', parts: ['p1'], kehikko: null, space: ['methods', 'p1', 'fixes'] }
+    for (const token of [TOKEN, OTHER, THIRD]) await prompt(token)
+    /* What the host answers (`sessions.placeOf` says `space` from protocol 2.144.0). Root is a place, kept as `[]`: not dropped as a bad record. */
+    expect(await places.placeOfSession(folder, 'conv-alpha-0001')).toEqual({ epic: null, parts: [], kehikko: writing.key, space: [] })
+    expect(await places.placeOfSession(folder, 'conv-beta-0002')).toEqual({ epic: 'methods', parts: [], kehikko: null, space: ['methods'] })
+    expect(await places.placeOfSession(folder, 'conv-gamma-0003')).toEqual({ epic: 'methods', parts: ['p1'], kehikko: null, space: ['methods', 'p1', 'fixes'] })
   })
 
   test('a session no record names, or a project with no tokens, has no place', async () => {
