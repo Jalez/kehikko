@@ -103,6 +103,34 @@ export interface Stats {
   waited: number
 }
 
+/** Whether an answer is the one kept already: the same value under the same etag, only its time moved. */
+function sameAnswer(before: Kept | undefined, value: unknown, etag: string | null): boolean {
+  return before !== undefined && before.etag === etag && JSON.stringify(before.value) === JSON.stringify(value)
+}
+
+/**
+ * How the answers are kept on disk (`deps.file`): when they change, at most once per `PERSIST_MS`
+ * (`quietWrites.ts`). `gh` answers the same thing again and again with only its time moved; that rides
+ * along with the next real write, or goes on the way out. Answers `keep(same)`.
+ */
+function answersKeeper(deps: GatewayDeps, now: () => number, snapshot: () => unknown): (same: boolean) => void {
+  const file = deps.file
+  if (!file) return () => {}
+  const written = new LastWritten()
+  const later = new Later(
+    () => {
+      try {
+        mkdirSync(dirname(file), { recursive: true })
+        writeIfChanged(file, JSON.stringify(snapshot()), { tmp: `${file}.writing-${process.pid}`, last: written })
+      } catch (error) {
+        deps.log?.(`github: could not keep its answers: ${(error as Error).message}`)
+      }
+    },
+    { everyMs: PERSIST_MS, now },
+  )
+  return (same) => (same ? later.pend() : later.due())
+}
+
 export function githubGateway(deps: GatewayDeps = {}) {
   const now = deps.now ?? Date.now
   const get = deps.fetch ?? fetch
@@ -128,24 +156,7 @@ export function githubGateway(deps: GatewayDeps = {}) {
     }
   }
 
-  /*
-   * The answers are kept on disk when they change, at most once per `PERSIST_MS` (`quietWrites.ts`): `gh`
-   * answers the same thing again and again, and only its time moved. That rides along with the next real
-   * write, or goes on the way out.
-   */
-  const written = new LastWritten()
-  const later = new Later(
-    () => {
-      if (!deps.file) return
-      try {
-        mkdirSync(dirname(deps.file), { recursive: true })
-        writeIfChanged(deps.file, JSON.stringify({ spent, answers: Object.fromEntries(kept) }), { tmp: `${deps.file}.writing-${process.pid}`, last: written })
-      } catch (error) {
-        deps.log?.(`github: could not keep its answers: ${(error as Error).message}`)
-      }
-    },
-    { everyMs: PERSIST_MS, now },
-  )
+  const keep = answersKeeper(deps, now, () => ({ spent, answers: Object.fromEntries(kept) }))
 
   function remember(path: string, value: unknown, etag: string | null): void {
     let size = 0
@@ -155,14 +166,11 @@ export function githubGateway(deps: GatewayDeps = {}) {
       return
     }
     if (size > KEEP_BYTES) return
-    const before = kept.get(path)
-    const same = before !== undefined && before.etag === etag && JSON.stringify(before.value) === JSON.stringify(value)
+    const same = sameAnswer(kept.get(path), value, etag)
     kept.delete(path)
     kept.set(path, { etag, value, at: now() })
     while (kept.size > KEEP_MAX) kept.delete(kept.keys().next().value as string)
-    if (!deps.file) return
-    if (same) later.pend()
-    else later.due()
+    keep(same)
   }
 
   const prune = () => {
