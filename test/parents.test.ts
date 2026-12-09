@@ -67,6 +67,8 @@ let orchestration: Orchestration
 let changed: number
 let runs: number
 let entries: Entry[]
+/** How many times the Inbox's entries were asked for. */
+let entriesAsked = 0
 /** The host's own list of parents as last said to the Inbox, per project. */
 let reported: Map<number, ActivityItem[]>
 /** What the host told sessions. */
@@ -105,7 +107,7 @@ function boot(): void {
     projectById: (id) => (id === project.id ? project : null),
     rule: () => rule,
     tree: () => TREE,
-    entries: () => entries,
+    entries: () => ((entriesAsked += 1), entries),
     nameOf: (module) => (module === AGENT ? 'One' : module),
     changed: () => void (changed += 1),
     inbox: (id, items) => void reported.set(id, items),
@@ -670,6 +672,24 @@ describe('the page’s view, and a restart', () => {
     boot()
     orchestration.sayInbox(project.id)
     expect(reported.get(project.id)!.length).toBe(1)
+  })
+
+  test('a view places the live conversations once, however many lines ask (#611)', () => {
+    live('c-auth', ['auth'])
+    live('c-login', ['auth', 'login'])
+    live('c-root', [])
+    const before = entriesAsked
+    const view = orchestration.view(project)
+    /* Each line asked `liveIn` once or twice, and each ask placed every entry in the tree again. */
+    expect(entriesAsked - before).toBe(1)
+    expect(view.parents.map((one) => [one.ids.join('/'), one.live.map((live) => live.session)])).toEqual([
+      ['', ['c-root']],
+      ['auth', ['c-auth']],
+      ['auth/login', ['c-login']],
+    ])
+    /* Outside a view each ask reads the entries as they are now. */
+    live('c-auth-2', ['auth'])
+    expect(orchestration.liveIn(project.id, ['auth']).map((one) => one.session)).toEqual(['c-auth', 'c-auth-2'])
   })
 })
 
