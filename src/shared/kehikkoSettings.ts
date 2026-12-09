@@ -1,3 +1,4 @@
+import { contextAgentSchema, skillPrefixOf, type ContextAgent, type ProvidingManifest } from 'kehikot-module-protocol'
 import { z } from 'zod'
 
 
@@ -67,6 +68,26 @@ export function choiceDue(agents: readonly string[], settings: KehikkoSettings):
   return !agents.every((one) => settings.later.includes(one))
 }
 
+/**
+ * What every module on a kehikko is told of its agent (`context.agent`, protocol 2.148.0): the primary
+ * as the person reads it (`shownPrimary`: the chosen one, or the only one there), by the name the
+ * person knows it by, and how its program spells a skill when its manifest says
+ * (`declares.agentSessions.skillPrefix`). Null when there is no agent module, or several and none
+ * chosen. Read off the manifest, never the id: the host names no module. The same for a kehikko at
+ * Root and at any depth of the tree: a kehikko's settings do not depend on where it stands.
+ */
+export function agentOnWire(
+  primary: string | null,
+  agents: readonly Pick<AgentChoice, 'id' | 'name'>[],
+  manifestOf: (id: string) => Pick<ProvidingManifest, 'declares'> | null | undefined,
+): ContextAgent | null {
+  if (primary === null) return null
+  const name = agents.find((one) => one.id === primary)?.name
+  const prefix = skillPrefixOf(manifestOf(primary))
+  const said = contextAgentSchema.safeParse({ name, ...(prefix ? { skillPrefix: prefix } : {}) })
+  return said.success ? said.data : null
+}
+
 /** Whether news to a place is handed to a session of `module` at this kehikko. */
 export function takesPlaceNews(module: string, agents: readonly string[], settings: KehikkoSettings): boolean {
   const primary = routingPrimary(agents, settings)
@@ -94,6 +115,8 @@ export const kehikkoSettingsAnswerSchema = z.object({
   agents: z.array(agentChoiceSchema),
   primary: z.string().nullable(),
   due: z.boolean(),
+  /** What the modules on this kehikko are told of its agent (`agentOnWire`). Null from a server before it said one. */
+  agent: contextAgentSchema.nullable().catch(null).default(null),
 })
 export type KehikkoSettingsAnswer = z.infer<typeof kehikkoSettingsAnswerSchema>
 

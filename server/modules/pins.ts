@@ -4,7 +4,7 @@ import { editCanvas, listCanvases, type Canvas } from '../projects/canvases.ts'
 import { readDataVersions, recordDataVersion, recordedFor, refusal } from '../base/dataVersions.ts'
 import type { Presence } from './discover.ts'
 import { ManifestCache } from './manifests.ts'
-import { projectById } from '../projects/projects.ts'
+import { projectPathById } from '../projects/projects.ts'
 import type { Registration } from './registrations.ts'
 import { githubRepo } from '../git/feedback.ts'
 import { compareSemver, isVersionTag, parseTag, remoteOf, type Runner, type Semver, type TagLister } from '../git/versions.ts'
@@ -180,7 +180,7 @@ export class Pins {
   }
 
   #projectPath(canvas: Canvas): string | null {
-    return canvas.project === null ? null : (projectById(this.#deps.db, canvas.project)?.path ?? null)
+    return canvas.project === null ? null : projectPathById(this.#deps.db, canvas.project)
   }
 
   #name(id: string): string {

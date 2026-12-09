@@ -6,7 +6,7 @@ import { KEHIKOT_DIR, spaceTreeSchema, type SpaceNode } from 'kehikot-module-pro
 
 import type { Held, HeldNode } from '../../src/shared/spaceHeld.ts'
 import { hostPath } from '../base/hostData.ts'
-import { readTreeFolders, rootRecord, treeSwitched } from '../base/hostTree.ts'
+import { rootRecord, treeFoldersNow, treeSwitched } from '../base/hostTree.ts'
 
 /**
  * THE reader of a project's `spaces.json` (`server/projects/spaces.ts` has the essay on what the file is). Everything
@@ -67,7 +67,7 @@ export function readSpaces(root: string | null | undefined): SpacesRead {
   if (root && treeSwitched(root)) {
     try {
       const base = join(root, KEHIKOT_DIR)
-      return { state: 'read', file: { version: 1, migrated: rootRecord(base).migrated, spaces: readTreeFolders(base) } }
+      return { state: 'read', file: { version: 1, migrated: rootRecord(base).migrated, spaces: treeFoldersNow(base) } }
     } catch (error) {
       return { state: 'unreadable', why: (error as Error).message }
     }

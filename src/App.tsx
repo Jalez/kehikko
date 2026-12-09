@@ -6,6 +6,7 @@ import { heldSpaceOf, spaceHere } from './shared/spaces.ts'
 import type { EpicPart, FilterGroup, ModuleContext } from 'kehikot-module-protocol'
 
 import { Bar } from './canvas/Bar.tsx'
+import { placedStanding, useKehikkoAgent } from './app/useKehikkoAgent.ts'
 import { Frames } from './canvas/Frames.tsx'
 import type { Framing } from './host/framing.ts'
 import { Underlay } from './canvas/Underlay.tsx'
@@ -1121,6 +1122,9 @@ export function App() {
   /* The latest pointing among the modules placed on the open kehikko — see
      `passageOn`. Switching kehikko changes who is placed, not what was said. */
   const placedIds = (open?.placements ?? []).map((p) => p.i).join('\n')
+  /* The open kehikko's agent (`context.agent`, protocol 2.148.0): re-read when what is placed, or how
+     those modules answer, changes — an agent module that comes up says how it spells a skill. By value. */
+  const agent = useKehikkoAgent(open?.id ?? null, placedStanding(placedIds, registry?.presences))
   /* The host's own pointing counts too: "Open the file" in a module's settings points a module that opens files
      at it (see below), and that is the host's word, not a module's. */
   const passage = useMemo(
@@ -1212,13 +1216,15 @@ export function App() {
         parts: JSON.parse(narrowedTo) as EpicPart[],
         location: codeLocation,
         address: shownAddress,
+        agent,
       }),
     /* `pointing` and not `passage`, `arranged` and not `described`: the
        value, not the identity. Both objects are intentionally absent from the
        list and the lint rule that would ask for them is wrong here — see the
-       essays on `pointing` and `described` above. */
+       essays on `pointing` and `described` above. `agent` is held by value
+       (`useKehikkoAgent`). */
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [subject, theme, picked, kehikko, pointing, arranged, marked, trackerAt, trackerBusy, rewritten, narrowedTo, codeAt, addressAt],
+    [subject, theme, picked, kehikko, pointing, arranged, marked, trackerAt, trackerBusy, rewritten, narrowedTo, codeAt, addressAt, agent],
   )
 
   /**
@@ -1260,6 +1266,7 @@ export function App() {
         parts: JSON.parse(narrowedTo) as EpicPart[],
         location: codeLocation,
         address: shownAddress,
+        agent,
       }
       const out: Record<string, ModuleContext> = {}
       for (const id of placed) {
@@ -2181,9 +2188,9 @@ export function App() {
    * is gone to by `goPlace`, the one path the person's pickers, an agent's
    * jump and Go back share — into another project with the calm switch.
    */
-  /* The space on screen's Start sub-spaces / Stop, in the bar (protocol 2.128.0); its acts are Inbox items. `SubSpaces.tsx`. */
+  /* The space on screen's sub-spaces control in the bar — Plan, Organize, Start or Stop (protocol 2.128.0); its acts are Inbox items. `SubSpaces.tsx`. */
   const spaceIds = useMemo(() => spaceNow?.path.map((one) => one.id) ?? [], [spaceNow])
-  const orchestratorBar = useSubSpaces(project, spaceIds)
+  const orchestratorBar = useSubSpaces(project, spaceIds, spaceNow, open)
   const pinned = usePinnedPlaces({
     here: targetOf(placeNow),
     go: (place) => {

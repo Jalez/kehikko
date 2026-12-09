@@ -744,6 +744,22 @@ or works on tracker items that a sub-space holds (`readSpaceHoldings` and
 turn, which sub-space holds them and to hand that work out with
 `start_in_space`. Nothing is blocked (`server/agents/orchestrator/steer.ts`).
 
+The space's header has one sub-spaces control, always there and the same at Root
+and at every depth (`subSpacesControl`, `src/canvas/SubSpaces.tsx`). With no
+sub-spaces it says "Plan sub-spaces". With two or more that no chain covers
+(`subSpacesShapeOf`: the protocol's `chainOf` has some unconnected) it says
+"Organize". With a chain it says "Start sub-spaces", and while they run it
+says "Stop"; beside those two a small menu holds "Organize sub-spaces". Plan
+and Organize (`POST /host/orchestrator/ask`, page-only) tell the space's
+conversation one host line: run the spaces skill, spelled the way its
+program spells skills (`skillPrefixOf` of its module's manifest), propose the
+shape and wait for the person's yes. With no conversation in the space, one is
+started with the kehikko's agent and the same line is its brief
+(`ServiceCalls.byHost`). If no agent can start, the person is told why in words.
+The page reads the view again on the spaces' news and on the page's reads'
+news (the host re-reads it on inbox and tree news and tells only when it
+changed); it never polls.
+
 `jump` is how an agent takes the person somewhere when they ask ("take me to the
 auth space", "show me Login", "open the Wide kehikko in project X"), or step by
 step through a walkthrough they started; the `/kehikko-jump` skill Kehikot

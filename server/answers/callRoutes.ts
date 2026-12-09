@@ -9,7 +9,7 @@ import { keepInstance } from '../projects/instanceState.ts'
 import { instanceSpaceForWrite } from '../../src/shared/instances.ts'
 import { setDisposition } from '../projects/dispositions.ts'
 import { known } from '../projects/known.ts'
-import { listProjects, projectById } from '../projects/projects.ts'
+import { listProjects, projectPathById } from '../projects/projects.ts'
 import { projectsMine } from '../projects/projectsMine.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { tag, type TrafficDoor } from '../base/traffic.ts'
@@ -56,7 +56,7 @@ export function callDesk(deps: CallRouteDeps): Desk {
   /** The open project's folder, when the call named a project this host has. */
   function rootOf(project: unknown): string | null {
     if (typeof project !== 'number' || !Number.isInteger(project)) return null
-    return projectById(db, project)?.path ?? null
+    return projectPathById(db, project)
   }
 
   return routes(CALL_ROUTES, {

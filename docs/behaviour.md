@@ -390,7 +390,7 @@ Feature: I start and stop a space running its sub-spaces from its header
 
   Scenario Outline: Start sub-spaces becomes Stop, and Stop becomes Start sub-spaces
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
-    And <space> has a sub-space Next
+    And <space> has a sub-space Next, in one chain with its other sub-spaces
     And a conversation of Alpha placed in <space> is live there and acts as its parent
     And I switched off <space>’s running of its sub-spaces
     Then the header of <space> offers Start sub-spaces

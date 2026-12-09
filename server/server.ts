@@ -142,7 +142,7 @@ import { placeDesk } from './agents/placeRoutes.ts'
 import { changesOfCopy, hostChanges } from './agents/agentChanges.ts'
 import { lookForNews } from './agents/agentNews.ts'
 import { UPDATED_FROM } from './messages/updateNews.ts'
-import { moduleDir, withoutForAgents } from 'kehikot-module-protocol'
+import { moduleDir, skillPrefixOf, withoutForAgents } from 'kehikot-module-protocol'
 import { free, modulePort, movedIntoTree } from 'kehikot-module-protocol/serve'
 import { AgentMessages } from './messages/agentMessages.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
@@ -254,7 +254,7 @@ import { embeddedPage, servePage } from './page/page.ts'
 import { storageDesk } from './projects/storage.ts'
 import { moduleSettingsDesk, Passes, type SettingsModule } from './modules/moduleSettings.ts'
 import { ensureKehikkoSettings, readKehikkoSettings, takesNewsAt } from './projects/kehikkoSettings.ts'
-import { choiceDue, shownPrimary } from '../src/shared/kehikkoSettings.ts'
+import { agentOnWire, choiceDue, shownPrimary } from '../src/shared/kehikkoSettings.ts'
 import { ensureOnboarding } from './settings/onboarding.ts'
 import { moduleIntros } from './modules/moduleIntros.ts'
 import { ensurePinnedPlaces } from './projects/pinnedPlaces.ts'
@@ -270,6 +270,7 @@ import { cpuBooks, cpuSaid } from './base/cpuAccounting.ts'
 import { askGit } from './base/projectIdentity.ts'
 import { askOriginDefaults } from './git/baseBranch.ts'
 import { LoopStalls, doingSaid } from './base/loopStalls.ts'
+import { takeSlowDisk } from './base/slowDisk.ts'
 
 /* When each step of this start happened, from the process's own start: `startupTimeline.ts`. */
 const startup = new StartupTimeline()
@@ -1887,14 +1888,18 @@ function agentModulesOn(project: number, key: string): string[] {
 function kehikkoSettingsAnswer(canvas: Canvas, project: number) {
   const agents = agentModulesOfCanvas(canvas)
   const settings = readKehikkoSettings(db, project, canvas.key)
+  const choices = agents.map((id) => {
+    const presence = lastPresences.get(id)
+    return { id, name: presence?.module?.name ?? presence?.name ?? knownName(id) ?? nameFromId(id), icon: presence?.icon ?? null }
+  })
+  const primary = shownPrimary(agents, settings)
   return {
     settings,
-    agents: agents.map((id) => {
-      const presence = lastPresences.get(id)
-      return { id, name: presence?.module?.name ?? presence?.name ?? knownName(id) ?? nameFromId(id), icon: presence?.icon ?? null }
-    }),
-    primary: shownPrimary(agents, settings),
+    agents: choices,
+    primary,
     due: choiceDue(agents, settings),
+    /* What the modules on this kehikko are told of its agent (`context.agent`): read off the primary's manifest. */
+    agent: agentOnWire(primary, choices, (id) => lastPresences.get(id)?.module ?? null),
   }
 }
 /* Where a module's introduction is read from when the page asks (`moduleIntros.ts`). The
@@ -2874,7 +2879,9 @@ const taskAgentDeps: TaskAgentDeps = {
 const pageReads = new AskedReads()
 const pageReadsTold = new Told()
 wakes.listen((news) => {
-  const project = (news as { inbox?: unknown }).inbox
+  /* The inbox moves whose conversations are live where; the epics, the tree of spaces: both move the parents' view. */
+  const said = news as { inbox?: unknown; epics?: unknown }
+  const project = typeof said.inbox === 'number' ? said.inbox : said.epics
   if (typeof project !== 'number') return
   void pageReads.print(String(project)).then((print) => {
     if (pageReadsTold.changed(String(project), print)) wakes.readsChanged(project, print)
@@ -2953,10 +2960,16 @@ const orchestration: Orchestration = new Orchestration({
   inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, PARENT_INBOX_MODULE, PARENT_INBOX_BY, items, { origin: 'host' }).rev),
   /* Start sub-spaces tells the space's conversation; the messages desk is made below, and this is called only after. */
   say: (project, to, body) => messageRoutes.hostSay(project, to, body),
+  /* How each space's sub-spaces are chained, from the one reading of `spaces.links` (made below; called only after). */
+  edges: (project) => (spaceMapReads.links(project.path)?.edges ?? []).filter((edge) => edge.kind === 'blocks'),
+  /* Plan sub-spaces and Organize name the spaces skill as the conversation's program spells skills. */
+  skillPrefixOf: (module) => skillPrefixOf(lastPresences.get(module)?.module),
+  /* With no conversation in the space, they start one with the kehikko's agent: the person's own start. */
+  startIn: (ask) => serviceCalls.byHost(ask),
 })
 /* Each project's parents' acts said once on start: what was said before this host ran is said as it stands now. */
 for (const one of listProjects(db)) orchestration.sayInbox(one.id)
-const orchestratorRoutes = orchestratorDesk({ db, orchestration })
+const orchestratorRoutes = orchestratorDesk({ db, orchestration, asked: pageReads })
 /* What wakes a parent space's conversation, and every space's notes: made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
 /** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue. */
@@ -4127,7 +4140,7 @@ const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: PORT, ...ser
 startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
    was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline. */
-new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3)) }).start()
+new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3), takeSlowDisk()) }).start()
 /* Which reasons use the CPU, in memory; a line every 10 min when over a fifth of a core (`cpuAccounting.ts`). */
 cpuBooks.start()
 hostLog.started({ app: process.env.KEHIKKO_APP_VERSION ?? null, host: HOST_VERSION, protocol: PACKAGE_VERSION, pid: process.pid, port: PORT, bundled: BUNDLED, runtime: `bun ${Bun.version}, ${process.platform}` })

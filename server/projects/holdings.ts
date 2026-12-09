@@ -17,7 +17,8 @@ import { slugFrom } from '../../src/shared/epics.ts'
 import { edited, listedIn, partsHeld, type Part, type PartsEdit } from '../../src/shared/parts.ts'
 import { EPICS_REL, epicFile, epicFileSlugs, epicsDir, keepsEpics, newEpicFile, stateFile } from '../base/hostData.ts'
 import { syncTree } from '../base/hostTree.ts'
-import { treeWritten } from '../base/treeMemo.ts'
+import { timedDisk } from '../base/slowDisk.ts'
+import { oneReading, treeWritten } from '../base/treeMemo.ts'
 import { epicPlans, stepsAnswer } from './plans.ts'
 import { spaceChanged } from './spaceChanges.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../base/projectRoot.ts'
@@ -173,6 +174,11 @@ export function epicSlugs(root: string | null | undefined): Set<string> | null {
 }
 
 export function listEpics(dir: string): EpicSummary[] {
+  /* Read synchronously, every epic and what is held for it: named in the stall line when it holds the loop (`slowDisk.ts`). */
+  return timedDisk('a listing of the epics', dir, () => oneReading(() => readListing(dir)))
+}
+
+function readListing(dir: string): EpicSummary[] {
   /* A space marked deleted keeps its file, and is no space anybody is told of until it is restored (`spaceDeleted.ts`). */
   const deleted = deletedHeldIn(dir)
   return readEpics(dir)

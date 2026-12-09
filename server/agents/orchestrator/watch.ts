@@ -34,6 +34,7 @@ import type { AgentStarts, StartRow } from '../agentStarts.ts'
 import { isParentSpace, NEXT_UP_TOLD, type Orchestration } from './orchestration.ts'
 import type { OrchestratorQuestions } from './questions.ts'
 import type { ParentRow, ParentStore, WatchRow } from './store.ts'
+import { oneReading } from '../../base/treeMemo.ts'
 
 /**
  * What wakes a parent space's conversation (protocol 2.128.0): ONLY its own business, never a stream of everything.
@@ -393,6 +394,11 @@ export class OrchestratorWatcher {
 
   /** The parents looked at: every row not switched off, and a row for each parent space that has a live conversation. */
   #parents(project: Project, tree: readonly SpaceNode[]): ParentRow[] {
+    /* One reading of the tree for every parent asked about (`oneReading`): `liveIn` asks for it each time. */
+    return oneReading(() => this.#parentsIn(project, tree))
+  }
+
+  #parentsIn(project: Project, tree: readonly SpaceNode[]): ParentRow[] {
     const { store } = this.deps
     const spaces: string[][] = tree.length ? [[]] : []
     const walk = (nodes: readonly SpaceNode[], ids: string[]) => {
