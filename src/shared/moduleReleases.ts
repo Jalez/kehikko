@@ -65,6 +65,13 @@ export interface ModuleRelease {
    * and from an older host.
    */
   back?: { to: string; ask: string | null }
+  /**
+   * The lines each release in `notes` leads with (`noteSummaries`), by tag, as the update feed
+   * has them (`server/modules/updateFeed.ts`): the Updates row shows them without asking for the
+   * notes. A release the feed does not have has no entry, and its lines are read as before.
+   * Absent when there is no feed, and from an older host.
+   */
+  lines?: Record<string, string[]>
 }
 
 const RELEASE = /^v(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/

@@ -5,6 +5,7 @@ import type { UpdatePreview } from './restart.ts'
 import { json, moduleIn, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { readCheckout, topLevels } from './updates.ts'
 import type { Place, Reading } from './updatePlaces.ts'
+import { withFeedLines, type FeedRelease } from './updateFeed.ts'
 
 /** Where one update has got. `applying` is the checkout having moved: from there nothing is cancelled. */
 export type UpdateStep = 'updating' | 'applying' | 'installing' | 'preparing' | 'restarting'
@@ -36,6 +37,8 @@ export interface UpdateDeps {
   /** One module's place, with its releases when it is installed. */
   placeOf(id: string, dir: string): Place
   official: { refresh(): Promise<void> }
+  /** The signed update feed (`updateFeed.ts`). */
+  feed: { refresh(): Promise<void>; releasesOf(repo: string): readonly FeedRelease[] | null }
   appProtocols: { settled(ms: number, running?: string | null): Promise<void> }
   auto: { mark(): number; found(checkouts: readonly Reading[], since: number): Promise<unknown>; settled(id: string): void; said(): unknown }
   judgeStaleness(press?: boolean): Promise<void>
@@ -63,8 +66,27 @@ export interface UpdateDeps {
   updateModule(place: Place, signal: AbortSignal, phase: Phase): Promise<unknown>
 }
 
+/** How long a check waits for the update feed before it reads releases the old way. */
+export const FEED_WAIT_MS = 3_000
+
+/** `work`, or nothing once `ms` passed: never rejects. */
+function atMost(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([work.then(() => {}, () => {}), new Promise<void>((done) => (timer = setTimeout(done, ms)))]).finally(() => clearTimeout(timer))
+}
+
+/** The feed asked again for a check that fetches (`FEED_WAIT_MS` at most); a check that does not fetch asks nothing. */
+function feedFor(feed: UpdateDeps['feed'], fetch: boolean): Promise<void> {
+  return fetch ? atMost(feed.refresh(), FEED_WAIT_MS) : Promise.resolve()
+}
+
+/** A checkout with the feed's lines for the releases its row shows (`withFeedLines`). */
+function withLines(reading: Reading, feed: UpdateDeps['feed']): Reading {
+  return 'release' in reading && reading.release ? { ...reading, release: withFeedLines(reading.release, feed) } : reading
+}
+
 export function updateDesk(deps: UpdateDeps): Desk {
-  const { updatePlaces, official, appProtocols, auto, judgeStaleness, progress, staleness, updatePreviews, keptAndRunning, builds, registrationOf, buildOf, placeOf, jobSteps, updateCancels, patient, updateHost, updateModule } = deps
+  const { updatePlaces, official, feed, appProtocols, auto, judgeStaleness, progress, staleness, updatePreviews, keptAndRunning, builds, registrationOf, buildOf, placeOf, jobSteps, updateCancels, patient, updateHost, updateModule } = deps
 
   /*
    * `/host/updates/step-back` is the person's press of "Step back to …?" on an installed copy
@@ -158,8 +180,12 @@ export function updateDesk(deps: UpdateDeps): Desk {
       /* And which Kehikot each release works with: read at most daily, so
          this is nearly always instant; never waited for long. */
       if (fetch) await appProtocols.settled(4_000, runningApp)
+      /* The signed update feed: one conditional request in place of asking each module's remote
+         and GitHub for its notes. Waited for briefly; without it the check reads as it always did. */
+      await feedFor(feed, fetch)
       const before = auto.mark()
-      const checkouts = await Promise.all(places.map((place) => readCheckout(place, quiet ? 'compare' : fetch, request.signal)))
+      const read = await Promise.all(places.map((place) => readCheckout(place, quiet ? 'compare' : fetch, request.signal)))
+      const checkouts = read.map((one) => withLines(one, feed))
       /* A check: "Keep modules up to date automatically" takes what it found (`autoUpdates.ts`).
          Queued before the answer, so the answer already says what waits. Never awaited. */
       if (fetch) void auto.found(checkouts, before)
