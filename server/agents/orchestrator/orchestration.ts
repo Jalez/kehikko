@@ -79,7 +79,8 @@ import type { ParentRow, ParentStore, QueuedStart } from './store.ts'
  *
  * ## Stop
  *
- * The person's press, per parent, on the page alone: its queue emptied, its watches ended, every run of its tree held
+ * The person's press, per parent, on the page alone: its conversation told at once (`SUB_SPACES_WORDS.stoppedTold`, as
+ * Start tells it), its queue emptied, its watches ended, every run of its tree held
  * (their lines say so), and each run's module asked to stop it where it offers `agent.tasks` `stop`. While stopped,
  * no message reaches its tree or comes from it (`withheld`) and its tree's acting door calls are refused; its own
  * parent tools refuse. Resume is the person's press too, and so is Start sub-spaces in a space's header: its running
@@ -524,9 +525,16 @@ export class Orchestration {
     store.stop(row.id)
     store.emptyQueue(row.id)
     store.endWatches(row.id)
+    /* Stopped is true from here: every open view is told now, not after each run's module has answered (up to eight
+       seconds each, `askStop`), and again below with what they said. */
+    this.deps.changed(project.id)
     const name = this.#said(project, row.space)
+    /* Its conversation is told at once, as Start tells it: it stops handing out work now, not at its next refused start. */
+    const to = this.conversationOf(row)
+    const told = to ? (this.deps.say?.(project.id, to, SUB_SPACES_WORDS.stoppedTold(name)) ?? null) : null
     const runs = await this.deps.calls.stopTree(project.id, row.id, `The person stopped ${name}’s running of its sub-spaces.`)
-    this.deps.log?.(`kehikko: ${project.name} › ${name} was stopped running its sub-spaces; ${runs.length} run(s) held (${runs.map((one) => one.outcome).join(', ') || 'none'}).`)
+    const toldSaid = !to ? 'no conversation to tell' : told && !told.ok ? `its conversation was not told: ${told.why}` : 'its conversation was told'
+    this.deps.log?.(`kehikko: ${project.name} › ${name} was stopped running its sub-spaces; ${runs.length} run(s) held (${runs.map((one) => one.outcome).join(', ') || 'none'}); ${toldSaid}.`)
     this.deps.changed(project.id)
     return { ok: true, runs }
   }

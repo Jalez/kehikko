@@ -45,7 +45,7 @@ feature(
         expect(place).toContain('Next up: ')
         expect(place).toContain('the first sub-space not done whose predecessors are done')
         expect(place).not.toContain(`(${[...path, 'build'].join('/')}) — the first sub-space not done`)
-        expect(place).toContain('kehikko-structure-spaces')
+        expect(place).toContain('kehikko-spaces')
       }),
     ])
 
