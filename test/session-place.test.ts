@@ -44,10 +44,13 @@ let about: ModuleAbout[]
 
 /** The module stops answering (restarting, busy) while this is true. */
 let down = false
+/** The tokens whose conversation the person took off its place: the module answers `closed` (protocol 2.114.0). */
+const closed = new Set<string>()
 const module = (async (url: string) => {
   if (down) throw new Error('not answering')
   const token = new URL(url).searchParams.get(PLACE_PARAM) ?? ''
-  return new Response(JSON.stringify({ ok: true, place: records[token] ?? null }), { status: 200 })
+  const place = records[token] ?? null
+  return new Response(JSON.stringify({ ok: true, place, ...(place === null && closed.has(token) ? { closed: true } : {}) }), { status: 200 })
 }) as unknown as typeof fetch
 
 beforeEach(() => {
@@ -77,6 +80,7 @@ beforeEach(() => {
     { id: 'a.two', name: 'Two', summary: 'Does the second.', skills: [] },
   ]
   down = false
+  closed.clear()
   desk = placeDesk(deskDeps())
 })
 
@@ -400,12 +404,16 @@ describe('a conversation nobody started from a place', () => {
     expect((await desk.resolve(TOKEN_A, null)).here).toMatchObject({ via: 'token', epic: 'methods', parts: ['data'] })
     /* A restarted host (a new desk on the same frame.sqlite) answers for it too (#566). */
     expect((await placeDesk(deskDeps()).resolve(TOKEN_A, null)).here).toMatchObject({ via: 'token', epic: 'methods', parts: ['data'] })
-    /* One that answers "no record" is believed. */
+    /* One that answers a null place without `closed` (its record not read yet) is answered for the same way (#629). */
     down = false
     delete records[TOKEN_A]
     await Bun.sleep(2100)
+    expect((await desk.resolve(TOKEN_A, null)).here).toMatchObject({ via: 'token', epic: 'methods', parts: ['data'] })
+    /* One that says the conversation is closed is believed. */
+    closed.add(TOKEN_A)
+    await Bun.sleep(2100)
     expect((await desk.resolve(TOKEN_A, null)).here).toBeNull()
-  })
+  }, 15_000)
 
   test('set_my_place records what the person said, only for an epic the project has', async () => {
     const session = openSession(db, 'Claude Code')
