@@ -1,0 +1,2 @@
+- `record_performance` on the kehikko door records how the host spends its time for 10 to 120 s (default 45) and answers with the folder it saved in Kehikot's logs folder and its summary: top functions by self and total time, each event-loop stall over 100 ms with what ran, routes, calls and memory.
+- Use it when the person reports Kehikot is slow. It changes nothing and records no file contents, titles, message text or names of spaces; a recording already running is waited for, not doubled.

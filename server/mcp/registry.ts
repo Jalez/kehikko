@@ -20,6 +20,7 @@ import { adoptItem, readUnadopted } from './tools/adoptItem.ts'
 import { readCanvas } from './tools/readCanvas.ts'
 import { readInbox } from './tools/readInbox.ts'
 import { readLogsTool } from './tools/readLogs.ts'
+import { recordPerformance } from './tools/recordPerformance.ts'
 import { selectModules } from './tools/selectModules.ts'
 import { storage } from './tools/storage.ts'
 import { moveToTree } from './tools/moveToTree.ts'
@@ -42,6 +43,8 @@ const REGISTERED: readonly Tool[] = [
   /* A project still in the layout from before the tree of spaces: moved now, or offered to the person. `moveToTree.ts`. */
   moveToTree,
   readLogsTool,
+  /* A performance recording of the host, for a report of slowness: started and waited for. `recordPerformance.ts`. */
+  recordPerformance,
   moduleSettings,
   kehikkoSkills,
   readCanvas,

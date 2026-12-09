@@ -36,6 +36,7 @@ export const TOOL_NAMES = [
   'storage',
   'move_to_tree',
   'read_logs',
+  'record_performance',
   'module_settings',
   'kehikko_skills',
   'create_kehikko',
