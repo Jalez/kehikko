@@ -63,6 +63,7 @@ export class LoopStalls {
   readonly #keep: number
   readonly #armed: number
   readonly #kept: Stall[] = []
+  readonly #listeners = new Set<(stall: Stall) => void>()
   #timer: ReturnType<typeof setInterval> | null = null
   #started = false
   /** When the timer stops unless work wakes it again, in `now()`. */
@@ -131,6 +132,7 @@ export class LoopStalls {
     const stall: Stall = { at: Math.round(now), ms: Math.round(late), doing: this.#doing() }
     this.#kept.push(stall)
     if (this.#kept.length > this.#keep) this.#kept.shift()
+    for (const heard of this.#listeners) heard(stall)
     this.#worst = Math.max(this.#worst, stall.ms)
     if (now - this.#lineAt < this.#quiet) {
       this.#held++
@@ -140,6 +142,12 @@ export class LoopStalls {
     const also = this.#held ? ` (and ${this.#held} more since the last line)` : ''
     this.#held = 0
     this.#log(`kehikko: the event loop was held for ${stall.ms} ms at ${stall.at} ms — last doing: ${stall.doing}${also}`)
+  }
+
+  /** Told of every stall as it is heard, past the log's rate limit (a performance recording). Returns the way to stop. */
+  listen(heard: (stall: Stall) => void): () => void {
+    this.#listeners.add(heard)
+    return () => void this.#listeners.delete(heard)
   }
 
   /** The stalls kept, oldest first. */

@@ -32,6 +32,7 @@ import { isSettingsChord, onMac, onOpenModuleSettings, onOpenSettings, openModul
 import { AUTO_UPDATES } from '@/shared/autoUpdates.ts'
 import { DevelopmentSetting } from './Development.tsx'
 import { LidClosedSettings } from './LidClosedSettings.tsx'
+import { PerfRecording } from './PerfRecording.tsx'
 import { isGitReason } from '@/host/gitSaid.ts'
 import { BASE_BRANCH_SAID, type BaseBranch, type Project } from '@/shared/projects.ts'
 import { fetchBaseBranch, setBaseBranch } from '@/host/projectsClient.ts'
@@ -1400,6 +1401,7 @@ function Diagnostics() {
           {said}
         </p>
       ) : null}
+      <PerfRecording />
     </div>
   )
 }

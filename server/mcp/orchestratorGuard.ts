@@ -93,6 +93,7 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   /* Its own project only; a .kehikot git tracks is asked of the person, never moved. */
   move_to_tree: { kind: 'pinned', acts: true },
   read_logs: { kind: 'allowed', acts: false },
+  record_performance: { kind: 'allowed', acts: false },
   module_settings: { kind: 'allowed', acts: false },
   kehikko_skills: { kind: 'pinned', acts: false },
   create_kehikko: { kind: 'pinned', acts: true },

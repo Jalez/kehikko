@@ -223,6 +223,16 @@
   `fromThePage` and is bounded (64 KB a body, 100 lines a request, 1000 characters
   a line, 300 lines a minute). `read_logs` at the door and `GET /host/diagnostics`
   only read; they name a file by kind (host, page, a module id), never by path.
+- "Record performance" (Settings › About, `record_performance`, `/host/perf*`) writes
+  `performance-<date>/` there: the host's own CPU profile, taken in process
+  (`server/base/selfProfiler.ts`), and `summary.md`/`summary.json`
+  (`server/base/perfSummary.ts`). Nothing in it may name a space, a file or what a
+  person wrote: frames are tidied (`tidyUrl`), watcher paths are folders and depths
+  (`watchedFolder`), traffic is counted by reason, never by path. A tap it adds is a
+  null check while no recording runs. The sidecar keeps function names and embeds
+  its source map (`dev/build-sidecar.ts`) so the profile names source files; keep it so.
+- `/kehikko-performance` (`skills/kehikko-performance/SKILL.md`, one of `OWN_SKILLS`) is the agent's way in:
+  record through `record_performance`, explain the summary, post it to an issue only on the person's yes.
 
 ## Browser tests run on bee
 
