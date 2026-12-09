@@ -13,6 +13,8 @@
 import { expect } from 'bun:test'
 import { skillPath } from 'kehikot-module-protocol'
 
+import { subSpacesControl, type ParentsView, type SubSpacesControl } from '../../src/shared/orchestrator.ts'
+
 import type { Host } from './host.ts'
 
 /** A space by its path of ids from Root; `[]` is Root itself. */
@@ -142,6 +144,66 @@ export class Person {
   inbox(): Inbox {
     return new Inbox(this.host, this)
   }
+
+  /** The control for a space's sub-spaces in its header (`[]`: Root). */
+  subSpaces(path: Path): SubSpaces {
+    return new SubSpaces(this.host, this, path)
+  }
+
+  /** @internal What the page sends; for the screen objects. */
+  post(path: string, payload: unknown): Promise<Response> {
+    return this.send('POST', path, payload)
+  }
+}
+
+/** A space's header control for its sub-spaces: read as the page draws it (`subSpacesControl`), and pressed. */
+export class SubSpaces {
+  constructor(
+    private readonly host: Host,
+    private readonly person: Person,
+    private readonly path: Path,
+  ) {}
+
+  private async view(): Promise<{ project: number; view: ParentsView }> {
+    const project = await this.person.project()
+    const read = await body(await this.host.fetch(`/host/orchestrator?project=${project.id}`))
+    expect(read.ok).toBe(true)
+    return { project: project.id, view: read.parents as ParentsView }
+  }
+
+  private async line() {
+    const { project, view } = await this.view()
+    const line = view.parents.find((one) => one.ids.join('/') === this.path.join('/'))
+    expect(line, `the header of ${this.path.join('/') || 'Root'} has no control for sub-spaces`).toBeDefined()
+    return { project, view, line: line! }
+  }
+
+  /** What the header shows: Start sub-spaces (pressable or not) or Stop. */
+  async shows(): Promise<SubSpacesControl> {
+    const { view, line } = await this.line()
+    return subSpacesControl(line, view.never)
+  }
+
+  async pressStart(): Promise<string> {
+    const { project } = await this.line()
+    const done = await body(await this.person.post('/host/orchestrator/start', { project, space: [...this.path] }))
+    expect(done.ok, done.why).toBe(true)
+    return done.said as string
+  }
+
+  async pressStop(): Promise<void> {
+    const { project, line } = await this.line()
+    expect(line.id).not.toBeNull()
+    const done = await body(await this.person.post('/host/orchestrator/stop', { project, parent: line.id }))
+    expect(done.ok, done.why).toBe(true)
+  }
+
+  /** The person's switch of its running (the Map, the space menu). */
+  async switchOff(): Promise<void> {
+    const project = await this.person.project()
+    const done = await body(await this.person.post('/host/orchestrator/switch', { project: project.id, space: [...this.path], off: true }))
+    expect(done.ok, done.why).toBe(true)
+  }
 }
 
 export interface InboxItem {
@@ -170,7 +232,7 @@ export class Inbox {
   }
 
   /** What a module's page tells the Inbox: its whole list. */
-  async moduleSays(module: string, name: string, items: { id: string; state: 'attention' | 'working' | 'done'; label: string }[]): Promise<void> {
+  async moduleSays(module: string, name: string, items: { id: string; state: 'attention' | 'working' | 'done'; label: string; session?: string; place?: { epic: string; parts?: string[]; space: string[] } }[]): Promise<void> {
     const project = await this.person.project()
     const done = await body(
       await this.host.fetch('/host/inbox/report', { method: 'POST', headers: { ...JSON_HEADERS, origin: this.host.pageOrigin }, body: JSON.stringify({ project: project.id, module, name, items }) }),
@@ -212,10 +274,14 @@ export interface Answer {
 export class Agent {
   private session: string | null = null
 
-  constructor(private readonly host: Host) {}
+  /** `token`: the place token its module was given, on its door's address — a conversation its module placed. */
+  constructor(
+    private readonly host: Host,
+    private readonly token: string | null = null,
+  ) {}
 
   private async post(payload: unknown): Promise<Response> {
-    return this.host.fetch('/mcp', {
+    return this.host.fetch(this.token ? `/mcp?kehikot-place=${encodeURIComponent(this.token)}` : '/mcp', {
       method: 'POST',
       headers: { ...JSON_HEADERS, accept: 'application/json, text/event-stream', ...(this.session ? { 'mcp-session-id': this.session } : {}) },
       body: JSON.stringify(payload),
@@ -223,15 +289,19 @@ export class Agent {
   }
 
   /** The conversation connects, as every agent module's does. */
+  private connected = false
+
   async connect(): Promise<void> {
+    this.connected = true
     const response = await this.post({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'behaviour', version: '1' } } })
     this.session = response.headers.get('mcp-session-id')
-    if (!this.session) throw new Error('the door gave the conversation no session')
+    /* One with a token is placed by it on every call: the door binds it no session. */
+    if (!this.session && !this.token) throw new Error('the door gave the conversation no session')
   }
 
   /** One tool call, and its answer. */
   async call(name: string, args: Record<string, unknown> = {}): Promise<Answer> {
-    if (!this.session) await this.connect()
+    if (!this.session && !this.connected) await this.connect()
     const answered = await body(await this.post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }))
     if (!answered?.result) throw new Error(`${name} was not answered: ${JSON.stringify(answered).slice(0, 300)}`)
     return { text: (answered.result.content as { text: string }[]).map((one) => one.text).join('\n'), failed: answered.result.isError === true }

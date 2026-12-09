@@ -154,7 +154,7 @@ describe('a deleted project folder', () => {
     new Contents()
     /* Every file the host writes, written while the folder is there. */
     await tick(db, project.id, trackers, watch)
-    expect(real.existsSync(join(root, '.kehikot', 'host'))).toBe(true)
+    expect(real.existsSync(join(root, '.kehikot', 'modules', 'host'))).toBe(true)
     expect(real.existsSync(join(root, '.kehikot', 'project.json'))).toBe(true)
 
     /* Moved away, then deleted, as the person did. */

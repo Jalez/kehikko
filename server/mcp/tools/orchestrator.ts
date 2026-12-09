@@ -66,7 +66,7 @@ export const watchTool = doorTool({
     description:
       'For the conversation of a space with sub-spaces: subscribe to ONE of your sub-spaces (or a step of your plan) and ONE condition '
       + `(${WATCH_WHEN_NAMES.join(', ')}). It fires once, then ends; it lasts 24 hours unless until says otherwise (7 days at most); `
-      + `at most ${ORCHESTRATION.WATCHES} are open. why: one line the person reads in your log, where they may remove it. `
+      + `at most ${ORCHESTRATION.WATCHES} are open. why: one line the person reads in their Inbox, where they may take it back. `
       + 'remove: the id of one of your open watches, alone.',
     annotations: { title: 'Watch a space or a step', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     inputSchema: {

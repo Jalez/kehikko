@@ -24,7 +24,7 @@ import type { ParentRow, ParentStore } from './store.ts'
  *
  * The parent answers with `send_message` to the asking conversation, `replyTo` the message that brought it — the same
  * door in every agent module. It goes as its own message, never the person's. When such a reply is seen, the entry is
- * marked answered by that space (`Inbox.answerBySpace`, so it no longer needs the person) and its log keeps the act
+ * marked answered by that space (`Inbox.answerBySpace`, so it no longer needs the person) and the act is kept as its item in the Inbox
  * with no Take back: an answer cannot be taken back.
  */
 

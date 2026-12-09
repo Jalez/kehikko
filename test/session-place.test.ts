@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { createCanvas, editCanvas, open, setSubject, type Canvas } from '../server/projects/canvases.ts'
 import { openSession, PLACE_PARAM, projectByUid, sessionOf, settledPlace } from '../server/messages/doorPlaces.ts'
 import { createEpic, editParts } from '../server/projects/holdings.ts'
-import { epicsDir } from '../server/base/hostData.ts'
+import { epicFile } from '../server/base/hostData.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
 import { UPDATED_FROM } from '../server/messages/updateNews.ts'
 import { AgentMessages } from '../server/messages/agentMessages.ts'
@@ -351,7 +351,7 @@ describe('a conversation nobody started from a place', () => {
   })
 
   test('a project with exactly one epic settles it on that epic', async () => {
-    rmSync(join(epicsDir(folder), 'results.json'))
+    rmSync(epicFile(folder, 'results'))
     const session = openSession(db, 'Claude Code')
     const door = await doorFor(null, session, true)
     expect(door.here).toMatchObject({ epic: 'methods', parts: [] })

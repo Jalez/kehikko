@@ -9,7 +9,7 @@ import { addProject, adopt } from '../server/projects/projects.ts'
 import { moduleFolder } from 'kehikot-module-protocol'
 
 import { HOST_ID } from '../server/projects/kehikot.ts'
-import { HOST_FOLDER, LEGACY_HOST_FOLDER, epicsDir, hostPath, hostRoot, migrateHostData, stateDir } from '../server/base/hostData.ts'
+import { HOST_FOLDER, LEGACY_HOST_FOLDER, epicsDir, hostPath, hostRoot, migrateHostData, stateDir, epicFile } from '../server/base/hostData.ts'
 import { moveHostFolder } from '../server/base/hostFolderMove.ts'
 
 /**
@@ -211,7 +211,7 @@ describe('the host migrates when it adopts or adds a project', () => {
     db.close()
   })
 
-  test('adopt moves legacy epics in a project the host already knew', () => {
+  test('adopt leaves legacy epics alone in a project the host already put on the tree', () => {
     const db = open(':memory:')
     const root = join(scratch, 'known')
     mkdirSync(root)
@@ -219,9 +219,10 @@ describe('the host migrates when it adopts or adds a project', () => {
     /* The legacy layout appears after the project was added — the case of a
        project registered before the move. */
     legacy('known')
-    const settled = adopt(db, {})
-    expect(settled.seeded?.epics).toBe(true)
-    expect(existsSync(join(epicsDir(root), 'a.json'))).toBe(true)
+    adopt(db, {})
+    /* Added, the project was born on the tree (protocol 2.136.0): the legacy folder is left as it is, never lost. */
+    expect(existsSync(join(root, 'data', 'epics', 'a.json'))).toBe(true)
+    expect(existsSync(epicFile(root, 'a'))).toBe(false)
     db.close()
   })
 })

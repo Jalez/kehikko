@@ -81,7 +81,7 @@ export function recordOf(id: string): { kind: 'proposal' | 'closed' | 'cleared';
  * conversation closed or a proposal cleared, and only the host's own (`isHostQuestion(…, 'undo')`).
  */
 export const clearingAfter = (entry: { module: string; id: string; origin?: string }): { said: string; undo: boolean } | undefined =>
-  isHostQuestion(entry, 'undo') ? { said: 'Put away from your Inbox. Undo shows them again.', undo: true } : undefined
+  entry.module === CLEARING_MODULE && isHostQuestion(entry, 'undo') ? { said: 'Put away from your Inbox. Undo shows them again.', undo: true } : undefined
 
 /** An Earlier row of an item an agent put away, in words: how and who (`by`, the agent's registered name). */
 export const clearedWords = (act: string | undefined, by: string | undefined): string =>

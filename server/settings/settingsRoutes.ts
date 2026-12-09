@@ -6,18 +6,21 @@ import type { moduleSettingsDesk } from '../modules/moduleSettings.ts'
 import type { PersonGrants } from './personGrants.ts'
 import { projectById } from '../projects/projects.ts'
 import { json, moduleIn, routes, type Desk, type RouteTable } from '../base/routes.ts'
-import type { storageDesk } from '../projects/storage.ts'
+import { removeLeftFromBefore, type storageDesk } from '../projects/storage.ts'
 
 /**
  * The storage overview and a module's settings:
  *
  *  - `POST /host/storage` — every project's `.kehikot/` and this machine's data. The page's alone.
+ *  - `POST /host/storage/before` — `{ project }`: the person's Remove of what is left from before the project's move
+ *    to the tree of spaces (`removeLeftFromBefore`). The page's alone; no tool.
  *  - `POST /host/module-settings`, `/list`, `/file`, `/set` — a module's settings. The page's alone.
  *  - `GET  SETTINGS_PASS_PATH` — whether a pass is one this host minted, for a module's server.
  *  - `GET  AGENT_SETUP_CARRIED_PATH` — the agent setup choice this host once held, for the agent module.
  */
 export const SETTINGS_ROUTES = {
   storage: { method: 'POST', path: '/host/storage', pageOnly: true },
+  storageBefore: { method: 'POST', path: '/host/storage/before', pageOnly: true },
   settings: { method: 'POST', path: '/host/module-settings', pageOnly: true },
   settingsList: { method: 'POST', path: '/host/module-settings/list', pageOnly: true },
   settingsFile: { method: 'POST', path: '/host/module-settings/file', pageOnly: true },
@@ -91,6 +94,14 @@ export function settingsRouteDesk(deps: SettingsRouteDeps): Desk {
     storage: async (request) => {
       const body = (await request.json().catch(() => null)) as { fresh?: unknown } | null
       return json(await storage.read(body?.fresh === true))
+    },
+
+    storageBefore: async (request) => {
+      const body = (await request.json().catch(() => null)) as { project?: unknown } | null
+      const project = typeof body?.project === 'number' ? projectById(db, body.project) : null
+      if (!project) return json({ ok: false, why: 'There is no project with that id.' }, 404)
+      const done = removeLeftFromBefore(project.path)
+      return json({ ok: done.left.length === 0, ...done, report: await storage.read(true) })
     },
 
     settings: moduleSettingsAnswer,
