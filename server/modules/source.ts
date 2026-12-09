@@ -1,4 +1,6 @@
-import { realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
+
+import { atOnce } from '../base/atOnce.ts'
 
 import { type Processes, within } from './takeover.ts'
 import { readCheckout, releaseAt } from './updates.ts'
@@ -38,6 +40,14 @@ export const KEEP_MS = 30_000
 
 const kept = new Map<string, { at: number; key: string; source: Source | null }>()
 
+/**
+ * How many modules are read at once. A sweep asks for every registered module in one go, and each reading
+ * starts `lsof` and `git`s: a process started costs the loop several milliseconds on macOS, so twenty
+ * started in the same turn held the loop for 200 ms at a start. The rest wait their turn.
+ */
+export const SOURCES_AT_ONCE = 4
+const fewAtOnce = atOnce(SOURCES_AT_ONCE)
+
 export async function sourceOf(
   id: string,
   url: string,
@@ -49,7 +59,7 @@ export async function sourceOf(
   const key = `${url}\u0000${registeredDir ?? ''}\u0000${answering}`
   const was = kept.get(id)
   if (was && was.key === key && now - was.at < KEEP_MS) return was.source
-  const source = await read(url, registeredDir, answering, processes)
+  const source = await fewAtOnce(() => read(url, registeredDir, answering, processes))
   kept.set(id, { at: now, key, source })
   return source
 }
@@ -73,7 +83,8 @@ async function read(
   const registered = registeredDir ? real(registeredDir) : null
   const inRegistered = running === null || (registered !== null && within(real(running), registered))
   const dir = inRegistered ? registeredDir : running
-  if (!dir) return null
+  /* A folder that is not there has no checkout: no git is started to say so. */
+  if (!dir || !existsSync(dir)) return null
   const reading = await readCheckout({ id: '', name: '', dir }, false)
   if ('error' in reading) return null
   return {
