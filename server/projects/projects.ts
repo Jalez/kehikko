@@ -1316,6 +1316,8 @@ export function followProjects(
     .query<Placed & { bookmark: Uint8Array | null }, []>(`select ${PLACED}, bookmark from projects order by id`)
     .all()
   for (const row of rows) {
+    /* Described as there and watched since, with nothing heard: still there, without a `stat` every few seconds. */
+    if (!thorough && watching.has(row.path) && kept.get(row.path)?.project.missing === false) continue
     const here = projectRootExists(row.path)
     /* Seen gone just now: what was kept of it is not waited on from its watch (`described`). */
     if (!here && kept.get(row.path)?.project.missing === false) forgetPath(row.path)

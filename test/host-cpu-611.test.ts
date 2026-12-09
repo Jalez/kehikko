@@ -10,7 +10,7 @@ import { readSpaceHoldings, readSpacePlans } from 'kehikot-module-protocol/serve
 
 import { spaceStore } from '../server/base/spaceStore.ts'
 import { open } from '../server/projects/canvases.ts'
-import { addProject, forgetDescribed, listProjects, projectById, shareKehikot } from '../server/projects/projects.ts'
+import { addProject, followProjects, forgetDescribed, listProjects, projectById, shareKehikot } from '../server/projects/projects.ts'
 
 import { isParentSpace } from '../server/agents/orchestrator/orchestration.ts'
 import { familyOnce, subSpacesShapeOf } from '../src/shared/orchestrator.ts'
@@ -188,10 +188,13 @@ describe('a project described again and again (#625)', () => {
       /* The first description reads the folder: the spies see the calls the module makes. */
       expect(count.calls()).toBeGreaterThan(0)
       const before = count.calls()
-      /* A ten-second loop's worth of asking, across turns of the loop: no disk, no process. */
+      /* A ten-second loop's worth of asking, and the five-second check for a moved folder, across turns of the
+         loop: no disk, no process. */
+      const marks = { mint: () => null, resolve: () => null }
       for (let n = 0; n < 5; n += 1) {
         for (let m = 0; m < 50; m += 1) projectById(db, id)
         listProjects(db)
+        expect(followProjects(db, { marks })).toEqual([])
         await turn()
       }
       expect(count.calls()).toBe(before)
