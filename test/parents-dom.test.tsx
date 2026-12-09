@@ -144,7 +144,7 @@ if (!inChild) {
       await settle()
       const auth = $('[data-space-row="auth"] [data-space-parent]')!
       expect([auth.getAttribute('aria-label'), auth.getAttribute('aria-checked')]).toEqual(['Auth: runs its sub-spaces', 'false'])
-      expect(auth.getAttribute('title')).toBe('Auth does not run its sub-spaces: its conversation is an ordinary one, and its sub-spaces work with you directly.')
+      expect(auth.getAttribute('aria-description')).toBe('Auth does not run its sub-spaces: its conversation is an ordinary one, and its sub-spaces work with you directly.')
       click(auth)
       await settle()
       expect(sent).toEqual([{ switch: '', off: true }, { switch: 'auth', off: false }])

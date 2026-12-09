@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button.tsx'
 import { Separator } from '@/components/ui/separator.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal.tsx'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx'
 import { isBuiltFrom, isWorksWithSentence, parseMarkdown, plainText, whatsNew, type Block, type Inline } from '@/shared/markdown.ts'
 import { releaseNotesTitle, releaseVersion, releasesMoved } from '@/shared/moduleReleases.ts'
 import { markedPieces } from '@/shared/whatsNewMentions.ts'
@@ -21,6 +20,7 @@ import {
   releasePage,
   type Release,
 } from '@/host/releaseNotes.ts'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * Release notes: a small icon beside a version, and the dialog it opens.
@@ -54,36 +54,26 @@ import {
 export function NotesButton({ version, onShow }: { version: string; onShow(opener: HTMLElement): void }) {
   const label = notesLabel(version)
   return (
-    <Tooltip disableHoverableContent>
-      <TooltipTrigger
-        asChild
-        onFocus={(event) => {
-          /* Focus handed back as the dialog closes does not raise the label. */
-          if ((event.currentTarget as HTMLElement).dataset.quietFocus) event.preventDefault()
-        }}
-      >
-        <button
-          type="button"
-          aria-label={label}
-          data-testid="release-notes-button"
-          data-notes={version}
-          onPointerDown={(event) => event.stopPropagation()}
-          onMouseDown={(event) => event.stopPropagation()}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
-          }}
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            onShow(event.currentTarget)
-          }}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring relative inline-flex size-4 shrink-0 cursor-default items-center justify-center rounded-sm outline-none after:absolute after:-inset-1 after:content-[''] focus-visible:ring-2"
-        >
-          <ScrollText className="size-3" />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
-    </Tooltip>
+    /* Focus handed back as the dialog closes does not raise the label (`data-quiet-focus`, which `Hint` reads). */
+    <IconButton
+      look="bare"
+      label={label}
+      data-testid="release-notes-button"
+      data-notes={version}
+      onPointerDown={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+      }}
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onShow(event.currentTarget)
+      }}
+      className="text-muted-foreground hover:text-foreground focus-visible:ring-ring relative inline-flex size-4 shrink-0 cursor-default items-center justify-center rounded-sm outline-none after:absolute after:-inset-1 after:content-[''] focus-visible:ring-2"
+    >
+      <ScrollText className="size-3" />
+    </IconButton>
   )
 }
 

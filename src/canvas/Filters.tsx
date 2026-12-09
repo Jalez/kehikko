@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Filter } from 'lucide-react'
 import { LIMITS, own, type FilterGroup } from 'kehikot-module-protocol'
 
-import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import {
   DropdownMenu,
@@ -14,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
 import { narrowed, switchedOn, toggled, type Choice } from '@/shared/filters.ts'
-import { Hint } from './Hint.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The one control a module can put in its own container's header.
@@ -153,31 +152,29 @@ export function FilterButton({
 
   return (
     <DropdownMenu>
-      <Hint label={said.hint} side="left">
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={said.name}
-            aria-pressed={on}
-            data-control="filter"
-            /* Foreground whichever state it is in — the argument is in the
+      <DropdownMenuTrigger asChild>
+        <IconButton
+          label={said.name}
+          about={said.hint}
+          side="left"
+          aria-pressed={on}
+          data-control="filter"
+          /* Foreground whichever state it is in — the argument is in the
                essay above, and it is that the presence of this button is
                itself the message. `hover:text-foreground` is gone with the
                muted variant it existed to undo. */
-            className="text-foreground pointer-events-auto size-6 cursor-default"
-            /* Stops the grid reading the press as the start of a drag, which
+          className="text-foreground pointer-events-auto size-6 cursor-default"
+          /* Stops the grid reading the press as the start of a drag, which
                would make this button unpressable — see `ContainerHeader.tsx`. */
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            {/* Solid when something is narrowed, hollow when everything is
-                showing. `fill-current` rather than a second icon import: it is
-                the same funnel, and two lucide glyphs that differ only in
-                weight would be two things to keep in step. */}
-            <Filter className={on ? 'size-3 fill-current' : 'size-3'} />
-          </Button>
-        </DropdownMenuTrigger>
-      </Hint>
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          {/* Solid when something is narrowed, hollow when everything is
+              showing. `fill-current` rather than a second icon import: it is
+              the same funnel, and two lucide glyphs that differ only in
+              weight would be two things to keep in step. */}
+          <Filter className={on ? 'size-3 fill-current' : 'size-3'} />
+        </IconButton>
+      </DropdownMenuTrigger>
 
       {/*
        * Bounded in width and never by its contents.

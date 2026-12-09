@@ -11,6 +11,7 @@ import type { AgentAwareness } from '@/host/registry.ts'
 import { notAnswering } from '@/host/reachable.ts'
 import { Hint } from './Hint.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * A module's tools: what they are, and whether any agent has been told.
@@ -126,11 +127,8 @@ export function ToolsMark({
             : `${name}'s tools are connected, as "${agent.as}". Open this to see what it offers, or to disconnect it.`
 
   return (
-    <Hint label={label} side="bottom">
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={
+    <IconButton
+      label={
           agent.kind === 'untold'
             ? 'tools not known to any agent'
             : agent.kind === 'elsewhere'
@@ -141,23 +139,24 @@ export function ToolsMark({
                   ? 'tools not connected: the name is taken'
                   : 'tools, connected'
         }
-        /* `pointer-events-auto` explicitly. The container is `pointer-events-none` so
+      about={label}
+      side="bottom"
+      /* `pointer-events-auto` explicitly. The container is `pointer-events-none` so
            the module's page shows through it, and every part that has to be
            pressed opts back in one at a time — see the essay in `Container.tsx`. A
            control that forgot this looks perfectly normal and is dead. */
-        className={
+      className={
           wrong
             ? 'text-foreground pointer-events-auto size-6 cursor-default'
             : 'text-muted-foreground hover:text-foreground pointer-events-auto size-6 cursor-default'
         }
-        /* Stops the grid reading the press as the start of a drag, which would
+      /* Stops the grid reading the press as the start of a drag, which would
            make this button unpressable. */
-        onMouseDown={(event) => event.stopPropagation()}
-        onClick={onOpen}
-      >
-        {wrong ? <Unplug className="size-3" /> : <Plug className="size-3" />}
-      </Button>
-    </Hint>
+      onMouseDown={(event) => event.stopPropagation()}
+      onClick={onOpen}
+    >
+      {wrong ? <Unplug className="size-3" /> : <Plug className="size-3" />}
+    </IconButton>
   )
 }
 

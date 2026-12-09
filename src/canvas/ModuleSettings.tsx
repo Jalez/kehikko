@@ -1,6 +1,6 @@
 import { Cable, FileJson, Lock, Plus, Settings as Gear, SlidersHorizontal, X } from 'lucide-react'
 import { ModeChoice, useDevelopment } from './Development.tsx'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -33,6 +33,7 @@ import type { ModuleScope } from 'kehikot-module-protocol'
 import { scopeTooltip, type ContainerScope } from '@/shared/scope.ts'
 import { ScopeControl, ScopeIcon } from './Scope.tsx'
 import { revealTarget, TARGET_ATTR } from '@/host/settingsTarget.ts'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * A module's settings, drawn from what it declared (`declares.settings`, protocol 2.15.0) and
@@ -364,9 +365,9 @@ function Lines({ id, value, busy, onChange }: { id: string; value: readonly stri
             label={`line ${at + 1}`}
             onChange={(next) => onChange(next.trim() ? value.map((one, n) => (n === at ? next.trim() : one)) : value.filter((_, n) => n !== at))}
           />
-          <Button variant="ghost" size="icon" className="size-8" disabled={busy} aria-label={`remove line ${at + 1}`} onClick={() => onChange(value.filter((_, n) => n !== at))}>
+          <IconButton label={`remove line ${at + 1}`} className="size-8" disabled={busy} onClick={() => onChange(value.filter((_, n) => n !== at))}>
             <X className="size-3.5" aria-hidden />
-          </Button>
+          </IconButton>
         </div>
       ))}
       <div className="flex min-w-0 items-center gap-1.5">
@@ -380,9 +381,9 @@ function Lines({ id, value, busy, onChange }: { id: string; value: readonly stri
             if (event.key === 'Enter') add()
           }}
         />
-        <Button variant="outline" size="icon" className="size-8" disabled={busy || !adding.trim()} aria-label="add the line" onClick={add}>
+        <IconButton label="add the line" variant="outline" className="size-8" disabled={busy || !adding.trim()} onClick={add}>
           <Plus className="size-3.5" aria-hidden />
-        </Button>
+        </IconButton>
       </div>
     </div>
   )
@@ -562,28 +563,24 @@ function useHeaderMode(anchor: RefObject<HTMLElement | null>): MenuMode {
  * the one "⋯" (`settingsPlaceFor`). `mode` is for tests;
  * left out, the header is measured.
  */
-export function SettingsButton({ name, onOpen, mode: asked, hint }: { name: string; onOpen(): void; mode?: MenuMode; hint?: (children: ReactElement) => ReactNode }) {
+export function SettingsButton({ name, onOpen, mode: asked, side }: { name: string; onOpen(): void; mode?: MenuMode; side?: 'top' | 'bottom' | 'left' | 'right' }) {
   const anchor = useRef<HTMLSpanElement>(null)
   const measured = useHeaderMode(anchor)
   const place = settingsPlaceFor(asked ?? measured)
   return (
     <span ref={anchor} className="contents" data-settings-place={place}>
-      {place === 'button'
-        ? (hint ?? ((children: ReactElement): ReactNode => children))(
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={settingsHint(name)}
-              title={hint ? undefined : settingsHint(name)}
-              data-settings-button
-              className="text-muted-foreground hover:text-foreground pointer-events-auto size-6 shrink-0 cursor-default"
-              onMouseDown={(event) => event.stopPropagation()}
-              onClick={onOpen}
-            >
-              <Gear className="size-3" aria-hidden />
-            </Button>,
-          )
-        : null}
+      {place === 'button' ? (
+        <IconButton
+          label={settingsHint(name)}
+          side={side}
+          data-settings-button
+          className="text-muted-foreground hover:text-foreground pointer-events-auto size-6 shrink-0 cursor-default"
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={onOpen}
+        >
+          <Gear className="size-3" aria-hidden />
+        </IconButton>
+      ) : null}
     </span>
   )
 }
