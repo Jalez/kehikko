@@ -25,7 +25,7 @@ import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
 import { SpaceKehikot } from './projects/spaceKehikot.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
 import { existsSync, writeFileSync } from 'node:fs'
-import { AGENT_DELIVERY, AGENT_SETUP, AGENT_TASKS, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
+import { AGENT_DELIVERY, AGENT_TASKS, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
 import type { PartsEdit } from '../src/shared/parts.ts'
 import { undeclaredLine } from '../src/shared/grants.ts'
 import { answerCall } from './answers/answers.ts'
@@ -64,7 +64,7 @@ import { nameFromId } from '../src/shared/skills.ts'
 import { loadsSkillsHere, providesHere, skillLoaders } from '../src/shared/providers.ts'
 import { runsAgents, type ConnectionModule } from '../src/shared/connections.ts'
 import { forgetFormerName } from './projects/formerName.ts'
-import { ensureKnown, known, knownDoors, rememberedMcp } from './projects/known.ts'
+import { ensureKnown, known } from './projects/known.ts'
 import {
   databaseFile,
   epicFromKehikot,
@@ -128,7 +128,6 @@ import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { readStartsRule } from './settings/startsRule.ts'
 import { STARTS_BY, STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
-import { holderOf, refreshChoice, type SetupDeps } from './settings/agentSetup.ts'
 import { BY as HOST_BY, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
 import { runCleanUp, uninstallDesk } from './modules/uninstall.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
@@ -164,18 +163,15 @@ import { buildBun } from './modules/moduleBuilds.ts'
 import { readRegistrations, registryDir, type Registration } from './modules/registrations.ts'
 import {
   doorFor,
-  doorName,
-  heldName,
   hostDoor,
-  nameRefusal,
   type Door,
   type NoDoor,
 } from './agents/register.ts'
-import { claudeSkillsDir, everywhereFor, skillsRoute } from './agents/skills.ts'
-import { ownSkillAt, ownSkillDeclarations, withHost } from './agents/ownSkills.ts'
-import { ensureSettings, readSettings, settingsRoute } from './settings/agentSettings.ts'
+import { everywhereFor } from './agents/skills.ts'
+import { ownSkillAt, ownSkillDeclarations } from './agents/ownSkills.ts'
+import { ensureSettings, readSettings } from './settings/agentSettings.ts'
+import { setupWiring } from './agents/setupWiring.ts'
 import { automatic } from '../src/shared/agentSettings.ts'
-import { AgentSync, settingsInbox, type ModuleSeen, type SyncDeps } from './agents/agentSync.ts'
 import { mcp } from './mcp/mcp.ts'
 import { doorPaces } from './mcp/paces.ts'
 import { chainAt } from './mcp/chainWords.ts'
@@ -1477,152 +1473,28 @@ async function keptAndRunning(): Promise<string[]> {
 }
 
 /*
- * What the modules on an open kehikko declared for their headers, as the
- * pages say it, and the road an agent's `press_item` takes to a frame. See
- * `headers.ts`.
+ * The person's agent, kept set up (`agents/setupWiring.ts`): the skills a module offers, the agent
+ * sync and what it reads of every module, whose choice it acts on, and the agent Settings.
  */
-/*
- * The Claude Code skills a module offers, and the person's presses on them. See
- * `skills.ts`. The module's origin is its registration's and its skills are
- * what its manifest says now; nothing about either comes from the request.
- */
-const skillDesk = skillsRoute({
-  nameOf: (id) => knownName(id) ?? nameFromId(id),
+const { skillDesk, seenOf, settingsProjects, setupDeps, agentTold, agentSync, settingsDesk } = setupWiring({
+  db,
+  book,
+  inbox,
+  trackerNotices,
+  own,
+  ownOrigin,
+  hostVersion: HOST_VERSION,
+  openness,
+  wakes,
+  servicesHere: (service, root, kehikko) => servicesHere(service, root, kehikko),
+  moduleSettings,
+  seen: () => sweeper.seen,
+  sweep: () => sweep(),
+  govern: (presences) => govern(presences),
+  autoTurned: (on) => void auto.turned(on),
+  knownName,
   loaders: skillLoaderNames,
-  lookup: async (id) => {
-    /* Kehikot's own skills: the host's, read from this host's own origin, never from the registry. */
-    if (id === HOST_ID) return { ok: true, module: HOST_ID, name: 'Kehikot', origin: ownOrigin, skills: ownSkillDeclarations() }
-    const registration = (await readRegistrations()).registrations.find((r) => r.id === id)
-    if (!registration) return { ok: false, status: 404, why: `Nothing is registered as "${id}".` }
-    const presence = await look(registration)
-    if (!presence.module) {
-      return {
-        ok: false,
-        status: 409,
-        why: `${presence.name ?? id} is not answering, so this host cannot read the skills it offers. Start it and try again.`,
-      }
-    }
-    return {
-      ok: true,
-      module: id,
-      name: presence.module.name,
-      origin: registration.url,
-      skills: presence.module.declares.skills ?? [],
-      installs: installsSkills(presence.module),
-    }
-  },
-})
-
-/*
- * Keeping every module's tools and skills set up in the person's agent, as the
- * app-wide Settings say. See `agentSync.ts` for when it runs and what it never
- * touches, and `agentSettings.ts` for where the settings are kept.
- */
-
-/** Every registered module as the sync reads it, and the host's own door first. */
-function seenOf(presences: readonly Presence[]): ModuleSeen[] {
-  const doors = knownDoors(db)
-  /* The door a module that is not running had when it last was, at the address
-     its registration gives now. See `knownDoors`. */
-  const remembered = (presence: Presence) =>
-    presence.module ? null : rememberedMcp(doors.get(presence.id), registered.get(presence.id)?.url)
-  const held = new Map<string, string | null>()
-  for (const presence of presences) {
-    const asleep = remembered(presence)
-    held.set(presence.id, asleep ? doorName(presence.id, asleep.as) : heldName(presence, presence.id))
-  }
-  /* The host offers skills of its own (`ownSkills.ts`), fetched from its own origin like a module's. */
-  const host: ModuleSeen = { id: own.module, name: 'Kehikot', answering: true, version: HOST_VERSION, door: own, refusal: null, origin: ownOrigin, skills: ownSkillDeclarations() }
-  return [
-    host,
-    ...presences.map((presence): ModuleSeen => {
-      const mcp = presence.module?.mcp ?? remembered(presence)
-      const refusal = mcp ? nameRefusal(presence.id, mcp.as, held) : null
-      return {
-        id: presence.id,
-        name: presence.module?.name ?? presence.name ?? presence.id,
-        answering: Boolean(presence.module),
-        version: presence.module?.version ?? null,
-        door: mcp && !refusal ? { module: presence.id, as: doorName(presence.id, mcp.as), url: agentDoorUrl(presence.id, mcp.url), transport: mcp.transport } : null,
-        refusal,
-        origin: registered.get(presence.id)?.url ?? '',
-        skills: presence.module?.declares.skills ?? [],
-        installs: presence.module ? installsSkills(presence.module) : false,
-      }
-    }),
-  ]
-}
-
-/**
- * Where the sync's Inbox lines go: the projects a page has open, else the
- * first project whose folder is there. The record is per project; these are
- * about the machine, so they go where the person is looking.
- */
-function settingsProjects(): number[] {
-  const open = new Set(openness.every())
-  const canvases = listCanvases(db)
-  const looking = [...new Set(canvases.filter((one) => open.has(one.id)).flatMap((one) => (one.project === null ? [] : [one.project])))]
-  if (looking.length) return looking
-  const first = listProjects(db).find((one) => !one.missing)
-  return first ? [first.id] : []
-}
-
-/*
- * Whose choice the sync acts on: the agent module that provides `agent.setup` (protocol 2.91.0) and
- * holds it as its own settings, read at its door through the same desk as Settings › Modules; it is
- * changed only by the person's press in a form (`/host/module-settings/set`). `agentSetup.ts`.
- */
-const setupDeps: SetupDeps = {
-  db,
-  providers: () => servicesHere(AGENT_SETUP, null, null).map((one) => ({ module: one.module, name: one.name, descriptor: one.descriptor })),
-  read: async (module) => {
-    const got = await moduleSettings.read(module, null)
-    return got.ok ? { ok: true, values: got.values, problem: got.problem } : { ok: false, why: got.why }
-  },
-}
-
-/** Whoever is waiting on what the agent sync says (an Uninstall, for its summary): each line goes to each, beside the Inbox. */
-const agentTold: string[][] = []
-function heardBy<T extends Pick<SyncDeps, 'tell' | 'trouble'>>(speech: T): T {
-  return { ...speech, tell: (line: string) => {
-    for (const told of agentTold) told.push(line)
-    speech.tell(line)
-  } }
-}
-
-const agentSync = new AgentSync({
-  db,
-  refresh: () => refreshChoice(setupDeps),
-  /* The sweep it was poked by (`saw`), not one of its own: a sweep asks every module that is not
-     answering, and at a cold start each module coming up poked it again. */
-  modules: () => because('your agent’s setup', async () => seenOf((await (sweeper.seen ?? sweep())).presences)),
-  known: () => agentKnows(),
-  skillsRoot: () => claudeSkillsDir(),
-  nameOf: knownName,
-  loaders: skillLoaderNames,
-  /* The host is never "no longer registered": its own skills are never tidied away. */
-  registry: () => withHost(book.lastRegistry),
-  ...heardBy(settingsInbox(inbox, settingsProjects, (project, rev) => wakes.inboxChanged(project, rev))),
-})
-
-const settingsDesk = settingsRoute({
-  db,
-  status: () => agentSync.status(),
-  setup: () => holderOf(setupDeps.providers()),
-  noticesChanged: () => {
-    for (const one of trackerNotices.restate(listProjects(db).map((project) => project.id))) wakes.inboxChanged(one.project, one.rev)
-  },
-  /* On: the rest of the open project starts now. Off: it is no longer warm,
-     and the reaper stops it after the grace period like anything unneeded. */
-  projectKnown: (project) => listProjects(db).some((one) => one.id === project),
-  modulesChanged: () => {
-    void sweep()
-      .then((view) => govern(view.presences))
-      .catch(() => null)
-  },
-  /* On: what the last checks found is decided again, now. Off: nothing waits. */
-  updatesChanged: (on) => void auto.turned(on),
-  skillsAt: () => claudeSkillsDir(),
+  doorUrl: (id, url) => agentDoorUrl(id, url),
 })
 
 const visitsDesk = visitsRoute({ db })
