@@ -13,7 +13,6 @@ import { summaryText, trafficTables, watchedFolder, type PerfSummary, type Proce
 import { runQuiet } from './processTable.ts'
 import { projectSize } from './projectSize.ts'
 import { startSelfProfile, type SelfProfiler } from './selfProfiler.ts'
-import { startTimerBooks, stopTimerBooks } from './timerBooks.ts'
 import { because } from './trafficContext.ts'
 import { storeReads } from './treeReading.ts'
 
@@ -95,7 +94,6 @@ interface Window {
   rss: number[]
   heap: number[]
   untap: (() => void)[]
-  timers?: ReturnType<typeof stopTimerBooks>
   timer: ReturnType<typeof setTimeout>
   ticker: ReturnType<typeof setInterval>
   early: boolean
@@ -176,8 +174,6 @@ export class PerfRecorder {
         if (row.side === 'in') allocated(window, `${row.kind} ${row.reason ?? '(no reason given)'}`)
       }),
     )
-    startTimerBooks()
-    window.untap.push(() => void (window.timers = stopTimerBooks()))
     tapKehikot((name) => {
       window.events++
       const folder = watchedFolder(name)
@@ -309,7 +305,6 @@ export class PerfRecorder {
           watcher: { events: window.events, byFolder: Object.fromEntries(window.byFolder), storeReads: storeNow },
           calls: { hostToModule: tables.hostToModule, moduleToHost: tables.moduleToHost, outside: tables.outside },
           memory: { rssMb: span(window.rss), heapUsedMb: span(window.heap), heapTypes: await heapTypes() },
-          ...(window.timers ? { timers: window.timers } : {}),
           allocation: Object.fromEntries(
             [...window.alloc].sort((a, b) => b[1].bytes - a[1].bytes).map(([key, one]) => [key, { mb: round(one.bytes / 1024 / 1024), count: one.count }] as const),
           ),
