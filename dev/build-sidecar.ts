@@ -158,6 +158,7 @@ try {
   ])
   /* The map is inside the binary; the copy Bun also writes beside it is nobody's. */
   rmSync(`${out}.map`, { force: true })
+  rmSync(join(dirname(out), RELAY_ENTRY.replace(/\.ts$/, '.js.map')), { force: true })
   console.error(`build:sidecar: ${out} (${files.length} page files embedded${target ? `, ${target}` : ''})`)
 } finally {
   rmSync(work, { recursive: true, force: true })
