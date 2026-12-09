@@ -280,73 +280,20 @@ export function isLoopback(hostname: string): boolean {
  * ties go to the file named after the id. Called with a directory, that one
  * is read instead of the registry.
  *
- * ## Kept, while the folder is watched
+ * ## Kept, file by file
  *
  * Forty places ask this — every question a module relays, every start, every
- * look — and each used to read and stat every file, one after another. While
- * `watchRegistry` watches the folder (the server does, for its life), the last
- * sweep is kept and answered again until the folder changes: any event the
- * watch hears forgets it, and so does a change of the folder's own time, asked
- * with one `stat` per call, which is what makes a registration the host itself
- * just wrote or removed (always a rename into place, or a removal) be read at
- * once rather than after the event arrives. Without a watch, every call reads.
+ * look — and each used to read and stat every file, one after another. What
+ * each file said is now kept in memory with the file's inode, size and time,
+ * and a call reads the folder and stats its files at once (a few at a time):
+ * only a file that changed since is read and parsed again. A watch alone is not
+ * enough to trust a kept copy — on macOS its events arrive late, and a file
+ * rewritten in place a moment before a call would be answered as it was — so
+ * the watch (`watchRegistry`) forgets what is kept when it hears a change, and
+ * the stats decide everything else.
  */
 export async function readRegistrations(dir?: string): Promise<RegistrationSweep> {
   const primary = dir ?? registryDir()
-  if (!watching.has(primary)) return readNow(primary)
-  const stamp = await folderTime(primary)
-  const held = kept.get(primary)
-  if (held && held.stamp === stamp) return copied(await held.sweep)
-  const sweep = readNow(primary)
-  const entry = { stamp, sweep }
-  kept.set(primary, entry)
-  sweep.catch(() => {
-    if (kept.get(primary) === entry) kept.delete(primary)
-  })
-  return copied(await sweep)
-}
-
-/* The folders a watch is on, by how many watches, and the last sweep of each with the folder's time it was read at. */
-const watching = new Map<string, number>()
-const kept = new Map<string, { stamp: number; sweep: Promise<RegistrationSweep> }>()
-
-/** Keep the sweeps of `dir` while it is watched; the returned function stops. Called by `watchRegistry`. */
-export function keepRegistrations(dir: string): () => void {
-  watching.set(dir, (watching.get(dir) ?? 0) + 1)
-  let stopped = false
-  return () => {
-    if (stopped) return
-    stopped = true
-    const left = (watching.get(dir) ?? 1) - 1
-    if (left > 0) watching.set(dir, left)
-    else {
-      watching.delete(dir)
-      kept.delete(dir)
-    }
-  }
-}
-
-/** Forget the kept sweep of `dir` (every one, without): the watch heard it change. */
-export function forgetRegistrations(dir?: string): void {
-  if (dir === undefined) kept.clear()
-  else kept.delete(dir)
-}
-
-/** A copy a caller may change without changing what is kept. */
-function copied(sweep: RegistrationSweep): RegistrationSweep {
-  return { ...sweep, registrations: sweep.registrations.map((one) => ({ ...one })), rejected: sweep.rejected.map((one) => ({ ...one })) }
-}
-
-/** The folder's own modification time, or -1 when there is none to read. */
-async function folderTime(dir: string): Promise<number> {
-  try {
-    return (await stat(dir)).mtimeMs
-  } catch {
-    return -1
-  }
-}
-
-async function readNow(primary: string): Promise<RegistrationSweep> {
   const now = await sweep(primary)
   const byId = new Map<string, { registration: Registration; rank: [number, number] }>()
   for (const { registration, modified } of now.registrations) {
@@ -355,8 +302,18 @@ async function readNow(primary: string): Promise<RegistrationSweep> {
     const held = byId.get(registration.id)
     if (!held || outranks(rank, held.rank)) byId.set(registration.id, { registration, rank })
   }
-  const registrations = [...byId.values()].map((entry) => entry.registration).sort((a, b) => a.id.localeCompare(b.id))
+  const registrations = [...byId.values()].map((entry) => ({ ...entry.registration })).sort((a, b) => a.id.localeCompare(b.id))
   return { registrations, rejected: now.rejected, dir: primary, ...(now.unreadable ? { unreadable: true as const } : {}) }
+}
+
+/* What each file said, by folder and name, with the stamp (inode, size, time) it was read at. */
+type Said = { ok: true; registration: Registration } | { ok: false; why: string }
+const kept = new Map<string, Map<string, { stamp: string; said: Said }>>()
+
+/** Forget what is kept of `dir` (every folder, without): the watch heard it change. */
+export function forgetRegistrations(dir?: string): void {
+  if (dir === undefined) kept.clear()
+  else kept.delete(dir)
 }
 
 function outranks(a: readonly number[], b: readonly number[]): boolean {
@@ -366,16 +323,10 @@ function outranks(a: readonly number[], b: readonly number[]): boolean {
   return false
 }
 
-/** Whole milliseconds: a copy made with `utimes` keeps no finer than that, and must tie with its original. */
-async function modified(file: string): Promise<number> {
-  try {
-    return Math.floor((await stat(file)).mtimeMs)
-  } catch {
-    return 0
-  }
-}
+/** How recently a file may have changed and still be answered from what is kept. */
+const RACY_MS = 2_000
 
-/** How many registration files are read at once. */
+/** How many registration files are looked at at once. */
 const READ_AT_ONCE = 16
 
 type Swept = { registrations: { registration: Registration; modified: number }[]; rejected: RejectedRegistration[]; unreadable?: true }
@@ -385,40 +336,55 @@ async function sweep(dir: string): Promise<Swept> {
   try {
     names = await readdir(dir)
   } catch (error) {
+    kept.delete(dir)
     /* No folder is nothing registered; a folder that is there and unreadable is not knowing. */
     const missing = (error as NodeJS.ErrnoException).code === 'ENOENT'
     return { registrations: [], rejected: [], ...(missing ? {} : { unreadable: true as const }) }
   }
 
-  /* Read a few at a time, each with its time, and kept in the order of the names. */
   const files = names.sort().filter((name) => /\.(json|ya?ml)$/i.test(name))
-  const read: ({ name: string; file: string; body: string; modified: number } | { file: string; why: string })[] = new Array(files.length)
+  const before = kept.get(dir) ?? new Map<string, { stamp: string; said: Said }>()
+  const after = new Map<string, { stamp: string; said: Said }>()
+  /* Stat each, a few at a time; read and parse only one whose stamp moved. Kept in the order of the names. */
+  const looked: ({ said: Said; modified: number } | { file: string; why: string })[] = new Array(files.length)
   let next = 0
-  const reader = async (): Promise<void> => {
+  const looker = async (): Promise<void> => {
     for (let at = next++; at < files.length; at = next++) {
       const name = files[at]!
       const file = join(dir, name)
       try {
-        const [body, time] = await Promise.all([readFile(file, 'utf8'), modified(file)])
-        read[at] = { name, file, body, modified: time }
+        const found = await stat(file)
+        /* Whole milliseconds for the rank: a copy made with `utimes` keeps no finer than that, and must tie with its original. */
+        const modified = Math.floor(found.mtimeMs)
+        const stamp = `${found.ino} ${found.size} ${found.mtimeMs}`
+        const held = before.get(name)
+        /* A file changed in the last moments is read again whatever its stamp says: a file system's clock can be
+           coarser than two writes (git's "racy" index entries, the same way). */
+        if (held && held.stamp === stamp && Date.now() - found.mtimeMs > RACY_MS) {
+          after.set(name, held)
+          looked[at] = { said: held.said, modified }
+          continue
+        }
+        const body = await readFile(file, 'utf8')
+        const parsed = readRegistration(name, body)
+        const said: Said = parsed.ok ? { ok: true, registration: { ...parsed.registration, file } } : { ok: false, why: parsed.why }
+        after.set(name, { stamp, said })
+        looked[at] = { said, modified }
       } catch (error) {
-        read[at] = { file, why: `could not be read: ${(error as Error).message}` }
+        looked[at] = { file, why: `could not be read: ${(error as Error).message}` }
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(READ_AT_ONCE, files.length) }, reader))
+  await Promise.all(Array.from({ length: Math.min(READ_AT_ONCE, files.length) }, looker))
+  kept.set(dir, after)
 
   const registrations: Swept['registrations'] = []
   const rejected: RejectedRegistration[] = []
-  for (const one of read) {
-    if ('why' in one) {
-      rejected.push(one)
-      continue
-    }
-    const parsed = readRegistration(one.name, one.body)
-    if (parsed.ok) registrations.push({ registration: { ...parsed.registration, file: one.file }, modified: one.modified })
-    else rejected.push({ file: one.file, why: parsed.why })
-  }
-
+  files.forEach((name, at) => {
+    const one = looked[at]!
+    if ('why' in one) rejected.push(one)
+    else if (one.said.ok) registrations.push({ registration: one.said.registration, modified: one.modified })
+    else rejected.push({ file: join(dir, name), why: one.said.why })
+  })
   return { registrations, rejected }
 }

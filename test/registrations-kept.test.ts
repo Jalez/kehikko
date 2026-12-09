@@ -1,21 +1,24 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { forgetRegistrations, keepRegistrations, readRegistrations } from '../server/modules/registrations.ts'
-import { watchRegistry } from '../server/modules/registryWatch.ts'
+import { forgetRegistrations, readRegistrations } from '../server/modules/registrations.ts'
 
 /*
- * The registry kept in memory while one watch is on its folder (`readRegistrations`): forty places ask
- * it, and each used to read and stat every file one after another.
+ * What each registration file said is kept in memory with its inode, size and time (`readRegistrations`):
+ * forty places ask, and each used to read and stat every file one after another. A call stats the files at
+ * once and reads only one that changed — on macOS a watch's event can arrive after the next call, so the
+ * stats, not the watch, decide.
  */
 
 const made: string[] = []
-const stops: (() => void)[] = []
 afterEach(() => {
-  for (const stop of stops.splice(0)) stop()
-  for (const one of made.splice(0)) rmSync(one, { recursive: true, force: true })
+  forgetRegistrations()
+  for (const one of made.splice(0)) {
+    chmodSync(one, 0o755)
+    rmSync(one, { recursive: true, force: true })
+  }
 })
 
 function folder(): string {
@@ -27,7 +30,19 @@ const register = (dir: string, id: string, port: number) => writeFileSync(join(d
 const urls = async (dir: string) => (await readRegistrations(dir)).registrations.map((one) => `${one.id} ${one.url}`)
 
 describe('the registrations, kept', () => {
-  test('unwatched, every call reads the folder', async () => {
+  test('a file that did not change is not read again', async () => {
+    const dir = folder()
+    register(dir, 'kehikot.alpha', 4001)
+    /* Older than a moment: a file changed just now is always read again. */
+    utimesSync(join(dir, 'kehikot.alpha.json'), new Date(Date.now() - 60_000), new Date(Date.now() - 60_000))
+    expect(await urls(dir)).toEqual(['kehikot.alpha http://127.0.0.1:4001'])
+    /* Unreadable now, and unchanged: what it said is still known, so it was not read. */
+    chmodSync(join(dir, 'kehikot.alpha.json'), 0o000)
+    expect(await urls(dir)).toEqual(['kehikot.alpha http://127.0.0.1:4001'])
+    chmodSync(join(dir, 'kehikot.alpha.json'), 0o644)
+  })
+
+  test('a file rewritten in place is read again at once, before any watch could say so', async () => {
     const dir = folder()
     register(dir, 'kehikot.alpha', 4001)
     expect(await urls(dir)).toEqual(['kehikot.alpha http://127.0.0.1:4001'])
@@ -35,46 +50,26 @@ describe('the registrations, kept', () => {
     expect(await urls(dir)).toEqual(['kehikot.alpha http://127.0.0.1:4002'])
   })
 
-  test('watched, a sweep is answered again until the folder changes, and a copy is handed out', async () => {
+  test('a copy is handed out: a caller changing it changes nothing kept', async () => {
     const dir = folder()
     register(dir, 'kehikot.alpha', 4001)
-    stops.push(keepRegistrations(dir))
     const first = await readRegistrations(dir)
     first.registrations[0]!.url = 'changed by a caller'
-    /* Rewritten in place, with no watch to hear it: still the kept sweep, which is what keeping is. */
-    register(dir, 'kehikot.alpha', 4002)
     expect(await urls(dir)).toEqual(['kehikot.alpha http://127.0.0.1:4001'])
-    /* What the watch does when it hears anything. */
-    forgetRegistrations(dir)
-    expect(await urls(dir)).toEqual(['kehikot.alpha http://127.0.0.1:4002'])
   })
 
-  test('a registration renamed into place or removed — how the host writes — is read at once, before any event', async () => {
+  test('a registration renamed into place or removed — how the host writes — is read at once', async () => {
     const dir = folder()
     register(dir, 'kehikot.alpha', 4001)
-    stops.push(keepRegistrations(dir))
     expect(await urls(dir)).toEqual(['kehikot.alpha http://127.0.0.1:4001'])
-    await Bun.sleep(5)
     writeFileSync(join(dir, 'kehikot.beta.json.tmp'), JSON.stringify({ port: 4003 }))
     renameSync(join(dir, 'kehikot.beta.json.tmp'), join(dir, 'kehikot.beta.json'))
     expect(await urls(dir)).toEqual(['kehikot.alpha http://127.0.0.1:4001', 'kehikot.beta http://127.0.0.1:4003'])
-    await Bun.sleep(5)
     rmSync(join(dir, 'kehikot.alpha.json'))
     expect(await urls(dir)).toEqual(['kehikot.beta http://127.0.0.1:4003'])
   })
 
-  test('the watch forgets what it kept when the folder changes, in place too', async () => {
-    const dir = folder()
-    register(dir, 'kehikot.alpha', 4001)
-    stops.push(watchRegistry(dir, () => {}, 10))
-    expect(await urls(dir)).toEqual(['kehikot.alpha http://127.0.0.1:4001'])
-    register(dir, 'kehikot.alpha', 4002)
-    const deadline = Date.now() + 3_000
-    while (Date.now() < deadline && (await urls(dir))[0] !== 'kehikot.alpha http://127.0.0.1:4002') await Bun.sleep(20)
-    expect(await urls(dir)).toEqual(['kehikot.alpha http://127.0.0.1:4002'])
-  })
-
-  test('many files are read, in order, the newer of two files for one module winning', async () => {
+  test('many files are read, in order; one that will not read is said', async () => {
     const dir = folder()
     for (let i = 0; i < 40; i++) register(dir, `kehikot.m${String(i).padStart(2, '0')}`, 5000 + i)
     writeFileSync(join(dir, 'broken.json'), '{')
