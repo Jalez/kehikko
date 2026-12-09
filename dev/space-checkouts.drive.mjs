@@ -136,6 +136,9 @@ async function drive(kind) {
     await settle()
     await page.locator('[data-tour="space"]').click({ timeout: CEILING })
     await picker.waitFor({ timeout: CEILING })
+    /* The list opens at the space the person is in; these rows are Root's, one step up. */
+    const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
+    if (await up.count()) await up.click()
     await page.locator('[role="option"][data-space-row]').first().waitFor({ timeout: CEILING })
     await sleep(400)
   }
@@ -146,7 +149,7 @@ async function drive(kind) {
   /** Where the list and its rows stand, to a tenth of a pixel. */
   const rects = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll('[data-space-filter], [data-space-order], [data-space-crumbs], [role="listbox"], [role="option"][data-space-row], [data-tour="new-space"]')].map((one) => {
+      [...document.querySelectorAll('[data-space-filter], [data-sort-switch], [data-space-crumbs], [role="listbox"], [role="option"][data-space-row], [data-tour="new-space"]')].map((one) => {
         const at = one.getBoundingClientRect()
         return [one.getAttribute('data-space-row') ?? one.getAttribute('role') ?? one.tagName, Math.round(at.x * 10), Math.round(at.y * 10), Math.round(at.width * 10), Math.round(at.height * 10)].join(' ')
       }),

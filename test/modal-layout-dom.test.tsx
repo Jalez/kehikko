@@ -156,7 +156,7 @@ beforeAll(async () => {
         module="kehikot.any"
         name="Any"
         kehikko={null}
-        epic={null}
+        space={null}
         feedback={{
           listing: null,
           line: null,

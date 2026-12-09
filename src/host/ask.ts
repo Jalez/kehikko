@@ -806,7 +806,7 @@ function answerInTheView(
   return succeeded(method, {
     outcome: 'declined',
     epic: null,
-    why: 'This host is a canvas, not a document: nothing is open in it, so a step or a reference has nowhere to land. Name an epic and the canvas will make it its subject.',
+    why: 'This host is a canvas, not a document: nothing is open in it, so a step or a reference has nowhere to land. Name a space and the canvas goes there.',
   })
 }
 

@@ -87,7 +87,7 @@ async function openDialog(module: string) {
       null,
       /* "new feedback…" pressed again, after the dialog was closed. */
       React.createElement('button', { 'data-testid': 'reopen', onClick: () => feedback.write(true) }),
-      React.createElement(Feedback.FeedbackDialog, { feedback, module, name: 'Journeys', kehikko: null, epic: null, frame }),
+      React.createElement(Feedback.FeedbackDialog, { feedback, module, name: 'Journeys', kehikko: null, space: null, frame }),
     )
   }
   const host = document.createElement('div')
@@ -255,7 +255,7 @@ describe.skipIf(!inChild)('diagnostics and a screenshot', () => {
     await typeTitle('It broke')
     await press(sendButton())
     await settle()
-    expect(Object.keys(sentBody()).sort()).toEqual(['body', 'epic', 'kehikko', 'module', 'title'])
+    expect(Object.keys(sentBody()).sort()).toEqual(['body', 'kehikko', 'module', 'space', 'title'])
     expect(posted.join('')).not.toContain('PNG')
     expect(opened).toEqual(['https://github.com/Jalez/kehikko-journeys/issues/4'])
   })

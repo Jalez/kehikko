@@ -217,14 +217,15 @@ export function FeedbackDialog({
   module,
   name,
   kehikko,
-  epic,
+  space,
   frame,
 }: {
   feedback: FeedbackState
   module: string
   name: string
   kehikko: string | null
-  epic: string | null
+  /** The space the project is in, its ids joined by `/`; null for Root. */
+  space: string | null
   /** Where the module's container is in the window, for its screenshot; absent where there is no container (Kehikot itself). */
   frame?: () => Rect | null
 }) {
@@ -249,7 +250,7 @@ export function FeedbackDialog({
     setSending(true)
     setTrouble(null)
     try {
-      const item = await sendFeedback({ module, title, body, kehikko, epic, ...(diagnostics.lines ? { diagnostics: diagnostics.lines } : {}) })
+      const item = await sendFeedback({ module, title, body, kehikko, space, ...(diagnostics.lines ? { diagnostics: diagnostics.lines } : {}) })
       await extras.handOver(item.url)
       setTitle('')
       setBody('')

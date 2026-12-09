@@ -1,0 +1,1 @@
+- A conversation Kehikot placed by itself, or one placed with `set_my_place`, is never a parent space's conversation: it gets no parent tools and no parent wakes. Only one started in a parent space is.

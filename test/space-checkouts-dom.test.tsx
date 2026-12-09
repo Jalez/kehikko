@@ -58,7 +58,6 @@ if (!inChild) {
     const act = React.act
     const { SpacePicker } = await import('../src/canvas/SpacePicker.tsx')
     const { TooltipProvider } = await import('../src/components/ui/tooltip.tsx')
-    const { spaceHere } = await import('../src/shared/spaces.ts')
     globalThis.fetch = (async () => Response.json({ ok: false })) as never
 
     let projects = 100
@@ -88,7 +87,7 @@ if (!inChild) {
       act(() =>
         root.render(
           <TooltipProvider>
-            <SpacePicker tree={spaces} here={spaceHere(spaces, { epic: 'auth', parts: [] })} all={false} project={{ id, name: 'P' }} onPick={(ids) => picks.push(ids)} onPickAll={() => {}} onEdit={null} defaultOpen readCheckouts={opts.none ? null : read} checkoutsEvery={40} />
+            <SpacePicker tree={spaces} here={null} all={false} project={{ id, name: 'P' }} onPick={(ids) => picks.push(ids)} onPickAll={() => {}} onEdit={null} defaultOpen readCheckouts={opts.none ? null : read} checkoutsEvery={40} />
           </TooltipProvider>,
         ),
       )

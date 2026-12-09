@@ -52,8 +52,9 @@ import { targetOf } from './shared/pinnedPlaces.ts'
 import { MISSED_NEWS_MS, oneAfterAnother, stillMoving } from './host/looks.ts'
 import { canBeAsked } from './host/find.ts'
 import { findControls, useFinds } from './canvas/useFinds.ts'
-import { treeOf, pickedFrom, type Epics as HeldEpics, type Project } from './shared/projects.ts'
-import { fetchEpics, fetchProjects } from './host/projectsClient.ts'
+import { treeOf, pickedFrom, type Project } from './shared/projects.ts'
+import { fetchProjects } from './host/projectsClient.ts'
+import { useHeld } from './app/useHeld.ts'
 import { containersKey, containersOf } from '@/host/showing.ts'
 import { NOTHING_SAID, passageOn, pointed, pointedBy, type Said } from '@/host/said.ts'
 import { NO_LOCATIONS, located, locationOn, readLocations, stillStanding, writeLocations, type Locations } from '@/shared/location.ts'
@@ -310,13 +311,13 @@ export function App() {
    * "this project has no .kehikot/host/epics": an empty box is what a project
    * with none and a read that failed both look like.
    */
-  const [held, setHeld] = useState<HeldEpics | null>(null)
+  const { held, heldFor: heldProject, setHeld, readHeld } = useHeld()
   /*
    * Which project `held` was read for: on a project switch `held` is still the
    * project left for a render, then null while the new one is read, and the
    * tree of spaces is only the open project's. See `host/switching.ts`.
    */
-  const [heldProject, setHeldProject] = useState<number | null>(null)
+  /* `heldProject`: which project `held` is of, said by whichever read was kept (`useHeld`). */
   /* The open project's dispositions, tracker reading and changed material: `reading`, from
      `useTrackerReading` (`app/useTrackerReading.ts`), called below the epics' read. */
   /* What each frame found, and the covers held over a page drawing or loading: see `app/useFrames.ts`. */
@@ -442,7 +443,7 @@ export function App() {
     setOpenId,
     setTrouble,
     setAskedFor,
-    setHeld,
+    readHeld,
     orderedRef,
     addressedRef,
     jumpedRef,
@@ -490,11 +491,7 @@ export function App() {
     setHeld(null)
     void (async () => {
       try {
-        const found = await fetchEpics(projectId, stop.signal)
-        if (!stop.signal.aborted) {
-          setHeld(found)
-          setHeldProject(projectId)
-        }
+        await readHeld(projectId, { signal: stop.signal })
       } catch {
         if (stop.signal.aborted) return
         /* The picker stays at "reading epics…", which is honest: nothing was
@@ -2010,6 +2007,7 @@ export function App() {
     setCanvases,
     setSubjects,
     setHeld,
+    readHeld,
     setLocating,
     setTrouble,
     kehikkoFor,

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
 import { TooltipProvider } from '@/components/ui/tooltip.tsx'
+import { spaceIdsOf } from 'kehikot-module-protocol'
 import { chordSaid } from '@/shared/agentSettings.ts'
 import { onMac, openSettings } from '@/host/openSettings.ts'
 import type { Canvas } from '@/shared/canvases.ts'
@@ -293,7 +294,7 @@ export function Bar({
         {/* Help: the introduction, the tour, What's new and feedback on Kehikot
             itself — the same menu every container header has for its module.
             Its own control, beside the gear and apart from it. See `Help.tsx`. */}
-        <HelpMenu kehikko={open?.name ?? null} epic={subject.epic} />
+        <HelpMenu kehikko={open?.name ?? null} space={spaceIdsOf(subject.space).join('/') || null} />
 
         <ToolsMark agent={registry?.host?.agent} name="Kehikot" about="host" onOpen={onTools} />
 

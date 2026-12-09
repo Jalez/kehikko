@@ -1,0 +1,1 @@
+- What an update of Kehikot or of a module changed for agents is now said once, as a message under ⟦Kehikot updated · report #N⟧, to every session of the projects it concerns, also to one that starts within a day; my_place repeats the last day's. It is no longer said at your next prompt.

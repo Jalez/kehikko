@@ -16,5 +16,10 @@ Then one line for the app's release page, written for the person using Kehikot:
 No module or vendor names (say "a module", "an agent"), no PR numbers, commit
 hashes, file or function names. The app is released automatically from these
 lines; a missing section or kind fails the "release note" check.
+
+What changes for an AGENT (a tool on the kehikko door, a rule, a guard) is not
+written here: add for-agents/<short-name>.md, one or two one-line bullets. Running
+sessions are told it once when the update lands. A module says it under
+"## For agents" in its notes/<version>.md.
 -->
 Kind: 

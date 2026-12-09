@@ -136,7 +136,7 @@ async function mount(
           onStarted={nothing}
           onRemove={nothing}
           kehikko="thesis"
-          epic={null}
+          space={null}
           restart={over.restart}
           onRestart={over.asked === false ? undefined : () => void (out.restarted.n += 1)}
           restartBlocked={over.blocked}

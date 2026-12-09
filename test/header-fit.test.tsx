@@ -154,7 +154,7 @@ async function header(at: number, over: { pinned?: string | null; source?: Prese
           onStarted={nothing}
           onRemove={nothing}
           kehikko="thesis"
-          epic={null}
+          space={null}
           canvas={1}
           version={over.pinned ?? null}
           current="0.1.0-a-very-long-version"

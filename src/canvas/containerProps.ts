@@ -239,9 +239,9 @@ export interface ContainerProps {
   reloaded?: ReloadMark | null
   onReloadSeen?(): void
   onRemove(): void
-  /** The open kehikko's name and epic, written under any feedback filed from here. */
+  /** The open kehikko's name and the space the project is in (its ids joined by `/`; null for Root), written under any feedback filed from here. */
   kehikko: string | null
-  epic: string | null
+  space: string | null
   /** The open kehikko's id, which a version pin is stored on. */
   canvas?: number | null
   /** The tag this container is pinned to, or null for latest. See `Versions.tsx`. */

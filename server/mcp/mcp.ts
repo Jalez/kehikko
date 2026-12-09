@@ -1,4 +1,4 @@
-import { PLACE_TOKEN_ARG, PREPARE_SAYS, onlyReads } from 'kehikot-module-protocol'
+import { PLACE_TOKEN_ARG, PREPARE_SAYS, SPACE_ALIASES, onlyReads, spaceArgument } from 'kehikot-module-protocol'
 
 import type { Door } from './door.ts'
 import { TOOL_NAMES, type ToolName } from './names.ts'
@@ -244,8 +244,12 @@ export async function call(
  * done what was asked. `placeToken` is the door's own on every call (`doorToken`).
  */
 export function unknownArguments(name: string, schema: { inputSchema: Record<string, unknown> }, args: Record<string, unknown>): string | null {
-  const listed = Object.keys((schema.inputSchema as { properties?: Record<string, unknown> }).properties ?? {})
-  const strange = Object.keys(args).filter((key) => key !== PLACE_TOKEN_ARG && !listed.includes(key))
+  const properties = (schema.inputSchema as { properties?: Record<string, unknown> }).properties ?? {}
+  const listed = Object.keys(properties)
+  /* A tool that takes the protocol's shared `space` (`spaceArgument`) is read by `doorSpaceOf`, which still reads the
+     older spellings (`SPACE_ALIASES`) the protocol never advertises: those are taken, not strange. */
+  const reads = properties.space === spaceArgument.space ? SPACE_ALIASES : []
+  const strange = Object.keys(args).filter((key) => key !== PLACE_TOKEN_ARG && !listed.includes(key) && !(reads as readonly string[]).includes(key))
   if (!strange.length) return null
   const named = strange.slice(0, 5).map((key) => JSON.stringify(key.length > 40 ? `${key.slice(0, 40)}…` : key)).join(', ')
   const takes = listed.length ? `It takes ${listed.join(', ')}.` : 'It takes no arguments.'

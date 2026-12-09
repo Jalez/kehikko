@@ -2102,11 +2102,20 @@
 
 ## What changed for agents
 
-- A session that started before an update is told, once at its next prompt, what
-  changed for it (protocol 2.61.0). The host hands it: each module's version and
-  the "For agents" section of its `notes/<version>.md` files, read from the copy
-  it runs (`server/agents/agentChanges.ts`, beside the modules in `POST /host/place`),
-  and Kehikot's own as `host`, from `FOR_AGENTS.md` and `for-agents/` (`server/agents/forAgents.ts`).
+- When the host starts on a new version, or a module's copy is updated, the "For agents"
+  lines of every release in between are said ONCE, as the host's own message
+  (`UPDATED_FROM`, read as `⟦Kehikot updated · report #N⟧`), to every session of the projects
+  they concern: Kehikot's to every project, a module's to the projects whose kehikot place it
+  (`server/agents/agentNews.ts`, after every sweep). The block is the protocol's `changedSince`.
+  A module's lines come from the `notes/<version>.md` of the copy it runs
+  (`server/agents/agentChanges.ts`), Kehikot's from `FOR_AGENTS.md` and `for-agents/`
+  (`server/agents/forAgents.ts`). The versions last seen are in `frame.sqlite`
+  (`agent_news_versions`); a source seen first, a downgrade, or releases with no such
+  section say nothing.
+- It goes through the message record addressed to the project, so it is typed in between
+  tools, once per session (its cursor), and is unread for a day for a session that starts
+  later; `my_place` repeats the last day's (`newsWords`). The place answer carries no
+  versions or lines for it any more: never add them back, or a session hears it twice.
 - A host PR that changes what an agent session sees or may do (a tool on the
   kehikko door, a rule, a guard) ADDS A FILE, `for-agents/<short-name>.md`: one or two
   one-line bullets of at most 300 characters in the agent's terms, no number, no heading,

@@ -418,7 +418,7 @@ describe('the modules list and the container', () => {
         onStarted={nothing}
         onRemove={nothing}
         kehikko="k"
-        epic={null}
+        space={null}
       />,
     )
     /* No strip under the header: the introduction is offered where the app offers its own, in Help. */
