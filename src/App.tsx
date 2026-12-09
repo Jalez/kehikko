@@ -6,7 +6,7 @@ import { heldSpaceOf, spaceHere } from './shared/spaces.ts'
 import type { EpicPart, FilterGroup, ModuleContext } from 'kehikot-module-protocol'
 
 import { Bar } from './canvas/Bar.tsx'
-import { useKehikkoAgent } from './app/useKehikkoAgent.ts'
+import { placedStanding, useKehikkoAgent } from './app/useKehikkoAgent.ts'
 import { Frames } from './canvas/Frames.tsx'
 import type { Framing } from './host/framing.ts'
 import { Underlay } from './canvas/Underlay.tsx'
@@ -1124,10 +1124,7 @@ export function App() {
   const placedIds = (open?.placements ?? []).map((p) => p.i).join('\n')
   /* The open kehikko's agent (`context.agent`, protocol 2.148.0): re-read when what is placed, or how
      those modules answer, changes — an agent module that comes up says how it spells a skill. By value. */
-  const placedStanding = placedIds
-    ? (registry?.presences ?? []).filter((one) => placedIds.split('\n').includes(one.id)).map((one) => `${one.id}:${one.condition}`).sort().join(',')
-    : ''
-  const agent = useKehikkoAgent(open?.id ?? null, `${placedIds}|${placedStanding}`)
+  const agent = useKehikkoAgent(open?.id ?? null, placedStanding(placedIds, registry?.presences))
   /* The host's own pointing counts too: "Open the file" in a module's settings points a module that opens files
      at it (see below), and that is the host's word, not a module's. */
   const passage = useMemo(

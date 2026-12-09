@@ -4,6 +4,17 @@ import type { ContextAgent } from 'kehikot-module-protocol'
 import { fetchKehikkoSettings, onKehikkoSettingsChanged } from '@/host/kehikkoSettingsClient.ts'
 
 /**
+ * What `useKehikkoAgent` re-reads on, by value: which modules are placed (`placedIds`, one id a line) and how each
+ * of those answers now, so an agent module that comes up and says how it spells a skill is read again. Pure.
+ */
+export function placedStanding(placedIds: string, presences: readonly { id: string; condition: string }[] | undefined): string {
+  if (!placedIds) return ''
+  const placed = new Set(placedIds.split('\n'))
+  const standing = (presences ?? []).filter((one) => placed.has(one.id)).map((one) => `${one.id}:${one.condition}`)
+  return `${placedIds}|${standing.sort().join(',')}`
+}
+
+/**
  * What the modules on the open kehikko are told of its agent (`context.agent`, protocol 2.148.0): the
  * server's answer (`agentOnWire` in `shared/kehikkoSettings.ts`), read when the open kehikko changes,
  * when what is placed on it or how those modules answer changes (`placed`, by value), and when the
