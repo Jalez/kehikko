@@ -1,4 +1,4 @@
-import { methodParams, spaceAt, spaceSaid } from 'kehikot-module-protocol'
+import { LIMITS, methodParams, spaceAt, spaceSaid } from 'kehikot-module-protocol'
 
 import { editIn } from '../../../src/shared/parts.ts'
 import { readSubject, setSubject, spaceOfSubject, type Canvas } from '../../projects/canvases.ts'
@@ -20,6 +20,12 @@ import { deletePreviewSaid } from '../../../src/shared/spaceLifecycle.ts'
 /** Said in edit_space's description: create a sub-space for substantial work no sub-space fits, and start it there (the protocol's `delegateLine`). */
 export const DELEGATE_CREATE =
   'Delegate: when substantial work fits none of your space’s sub-spaces, create one for it here (a short name for what it is for, under your space) and start the work there with start_in_space, rather than doing it yourself.'
+
+/** `why` beside follows / precedes: the reason kept on each link they make, as link_spaces takes it (`chainAskIn`). */
+const CHAIN_WHY = {
+  type: 'string',
+  description: `Why it waits for the sibling it follows or comes before, in one line of at most ${LIMITS.SPACE_LINK_WHY} characters (what it needs from it). Kept on the link and shown on the Map. Only with follows or precedes.`,
+}
 
 export const editSpace = kehikkoTool({
   name: 'edit_space',
@@ -48,7 +54,7 @@ export const editSpace = kehikkoTool({
       + 'to edit the spaces of any project this host knows, with no page open; never write .kehikot/host/spaces.json or '
       + '.kehikot/host/epics/*.json by hand. Sub-spaces work best as an ordered chain to done: create and move take '
       + 'follows (the id of the sibling it comes after) and precedes (the one it comes before), each a blocks link the '
-      + 'person keeps or takes back; a sub-space linked to no sibling is said so, with where it would fit (never forced). '
+      + 'person keeps or takes back, and why (what it needs from that sibling, shown on the link); a sub-space linked to no sibling is said so, with where it would fit (never forced). '
       + DELEGATE_CREATE,
     inputSchema: {
       type: 'object',
@@ -62,6 +68,7 @@ export const editSpace = kehikkoTool({
             after: { type: ['string', 'null'] },
             follows: { type: 'string', description: 'Its place in the parent’s chain to done: the id of the sibling it comes after (a blocks link, the person keeps or takes it back). Also puts it right after that sibling unless after says where.' },
             precedes: { type: 'string', description: 'The id of the sibling it comes before in the parent’s chain (a blocks link).' },
+            why: CHAIN_WHY,
             kehikko: {
               type: 'object',
               description: 'The new space’s one kehikko. { use }: a kehikko of this project. { from: { project?, kehikko }, take?, name? }: a new one made from another. { name? }: a new empty one. Left out: a new empty kehikko named as the space.',
@@ -84,6 +91,7 @@ export const editSpace = kehikkoTool({
             parent: { type: 'array', items: { type: 'string' } },
             follows: { type: 'string', description: 'Link it after this sibling in the parent’s chain (and put it beside it unless after says where).' },
             precedes: { type: 'string', description: 'Link it before this sibling in the parent’s chain.' },
+            why: CHAIN_WHY,
           },
           required: ['path'],
         },
