@@ -277,9 +277,6 @@ import { takeSlowDisk } from './base/slowDisk.ts'
 import { perfRecorder } from './base/perfRecorder.ts'
 import { heardRoots } from './base/kehikotEvents.ts'
 import { perfDesk } from './page/perfRoutes.ts'
-import { readPerfAuto, writePerfAuto } from './base/perfAuto.ts'
-import { SLOW } from './base/slowWatch.ts'
-import { SLOW_INBOX_MODULE, slowOfferDesk } from './inbox/slowOffer.ts'
 
 /* When each step of this start happened, from the process's own start: `startupTimeline.ts`. */
 const startup = new StartupTimeline()
@@ -2774,10 +2771,7 @@ const inboxRoutes = inboxDesk({
             : /* An agent's ask to restart a module, or one agents' restarts did not bring back. `agentRestarts.ts`. */
               isHostQuestion(entry, 'answer') && entry.module === RESTARTS_MODULE
               ? agentRestarts.answer(project, entry, text)
-              : /* Kehikot has been slow: Record performance, Not now, Copy summary, Show folder, Done. `slowOffer.ts`. */
-                isHostQuestion(entry, 'answer') && entry.module === SLOW_INBOX_MODULE
-                ? slowOffer.answer(project, entry.id, text)
-                : null,
+              : null,
 })
 
 /*
@@ -3709,32 +3703,18 @@ function patient(request: Request): void {
 
 /* The page's routes, desk by desk (`routes.ts`): each declares its methods and paths, and which are the page's alone. */
 /* "Record performance": a window of the host's CPU profile, stalls and traffic, saved in the logs folder (`perfRecorder.ts`). */
-function revealFolder(dir: string): boolean {
-  try {
-    Bun.spawn(process.platform === 'darwin' ? ['open', '-R', dir] : ['xdg-open', dir], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
-    return true
-  } catch {
-    return false
-  }
-}
-/** Text onto this computer's clipboard, for the Inbox's Copy summary (the page copies its own). */
-function toClipboard(text: string): boolean {
-  if (process.platform !== 'darwin') return false
-  try {
-    const child = Bun.spawn(['pbcopy'], { stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' })
-    child.stdin.write(text)
-    void child.stdin.end()
-    return true
-  } catch {
-    return false
-  }
-}
 const perfRoutes = perfDesk({
   recorder: perfRecorder,
   origins: OWN.origins,
   patient,
-  reveal: revealFolder,
-  auto: { read: () => readPerfAuto(db), write: (on) => writePerfAuto(db, on) },
+  reveal: (dir) => {
+    try {
+      Bun.spawn(process.platform === 'darwin' ? ['open', '-R', dir] : ['xdg-open', dir], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
+      return true
+    } catch {
+      return false
+    }
+  },
 })
 /* The host's logs and self-checks, and the performance recording beside them: one desk to `answerRequest`. */
 const logRoutes = desks(
@@ -4251,28 +4231,6 @@ perfRecorder.configure({
   hostBy: TRAFFIC_HOST_BY,
   log: (line) => console.info(line),
 })
-/* "Kehikot has been slow": the Inbox offers a recording, once a day per project; it records by itself only when the person turned that on (`slowOffer.ts`). */
-const slowOffer = slowOfferDesk({
-  inbox,
-  open: () => {
-    const open = new Set(openness.every())
-    const ids = new Set<number>()
-    for (const canvas of listCanvases(db)) if (open.has(canvas.id) && canvas.project !== null) ids.add(canvas.project)
-    return [...ids].flatMap((id) => {
-      const project = projectById(db, id)
-      return project && !project.missing ? [{ id, name: project.name }] : []
-    })
-  },
-  recorder: perfRecorder,
-  auto: () => readPerfAuto(db),
-  copy: toClipboard,
-  reveal: revealFolder,
-  changed: (project, rev) => wakes.inboxChanged(project, rev),
-  by: HOST_BY.name,
-  log: (line) => console.info(line),
-})
-stalls.listen((stall) => slowOffer.stall(stall.ms))
-setInterval(() => because('performance: is Kehikot slow', () => slowOffer.tick()), SLOW.sampleMs).unref?.()
 hostLog.started({ app: process.env.KEHIKKO_APP_VERSION ?? null, host: HOST_VERSION, protocol: PACKAGE_VERSION, pid: process.pid, port: PORT, bundled: BUNDLED, runtime: `bun ${Bun.version}, ${process.platform}` })
 listeners.push(server)
 
