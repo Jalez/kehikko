@@ -119,7 +119,11 @@
   changes what git tracks): it is read flat and the Inbox offers "Move this
   project's data into the tree of spaces" (`server/inbox/treeOffer.ts`,
   host list `kehikko.tree`); the person's press does the same move and leaves
-  it as uncommitted changes. No tool presses it.
+  it as uncommitted changes. No tool presses it. `move_to_tree` (door) is
+  how an agent that meets a project not moved gets it moved now (`ask`: the
+  same `migrateTree` as at start, saying why when it refuses) or, for a
+  `.kehikot` git tracks, has the line shown to the person again; it never
+  moves a tracked `.kehikot` itself.
   The Storage view lists what is left from before and only the person removes
   it (`POST /host/storage/before`, `PAGE_ONLY`, no tool). Each module moves its
   own flat `.kehikot/<m>/` (`adoptRootFolder`/`copyIntoTree`, `moved.json`);

@@ -324,6 +324,7 @@ describe('the host’s server, running', () => {
         'mark_disposition',
         'module_settings',
         'module_versions',
+        'move_to_tree',
         'my_place',
         'offer_jump',
         'open_address',

@@ -3967,6 +3967,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     },
     dispositionsChanged: (project) => wakes.dispositionsChanged(project),
     storage: (fresh) => storage.read(fresh),
+    moveToTree: (project) => treeOffer.ask(project),
     moduleSettings: {
       list: settingsListed,
       read: (module, project) => moduleSettings.read(module, project),
