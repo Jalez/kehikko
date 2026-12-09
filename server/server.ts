@@ -190,7 +190,7 @@ import { ownSkillAt, ownSkillDeclarations, withHost } from './agents/ownSkills.t
 import { ensureSettings, readSettings, settingsRoute } from './settings/agentSettings.ts'
 import { automatic } from '../src/shared/agentSettings.ts'
 import { AgentSync, settingsInbox, type ModuleSeen, type SyncDeps } from './agents/agentSync.ts'
-import { mcp } from './mcp/mcp.ts'
+import { holdsStaleList, mcp } from './mcp/mcp.ts'
 import { doorPaces } from './mcp/paces.ts'
 import { chainAt } from './mcp/chainWords.ts'
 import { Openness } from './page/open.ts'
@@ -3773,7 +3773,7 @@ const hostRoutes = hostDesk({
   patient,
   watchOpenProjects,
 })
-const mcpRoutes = mcpDesk({ mcp, door: mcpDoor, about: { name: HOST_ID, version: HOST_VERSION } })
+const mcpRoutes = mcpDesk({ mcp, stale: holdsStaleList, door: mcpDoor, patient, about: { name: HOST_ID, version: HOST_VERSION } })
 const restartRoutes = restartDesk({
   db,
   restartFile: RESTART_FILE,
