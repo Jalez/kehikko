@@ -433,6 +433,47 @@ function withAppTags(items: readonly NewsItem[], tags: readonly string[] | null)
   return items.map((one) => (one.kind === 'app' && one.news ? { ...one, tags: [...tags] } : one))
 }
 
+/**
+ * A "Preparing…" row fills in when the host says its update ended: the news of an update's
+ * steps (`{ steps: true }`, read into `jobSteps.ts`), and then that module alone is read again
+ * (`again`). Nothing is asked while nothing is said, and nothing is watched while no row prepares.
+ */
+function useEndedUpdates(rows: readonly NewsItem[], again: { current: (module: string) => Promise<void> }): void {
+  const preparing = rows.filter((one) => one.preparing).map((one) => one.id).join(',')
+  /** Which ended job each module was read again for: a job's end is kept a few seconds and read again each second. */
+  const actedOn = useRef(new Map<string, string>())
+  useEffect(() => {
+    if (!preparing) return
+    const waiting = preparing.split(',')
+    const look = () => {
+      for (const id of waiting) {
+        const end = endOf(stepsNow()[id])
+        if (end === null || actedOn.current.get(id) === end) continue
+        actedOn.current.set(id, end)
+        void again.current(id)
+      }
+    }
+    const stop = subscribeSteps(look)
+    look()
+    return stop
+  }, [preparing, again])
+}
+
+/** The module a poke from the Updates menu is about. */
+function pokedModule(poke: { updated: string } | { failed: string }): string {
+  return 'failed' in poke ? poke.failed : poke.updated
+}
+
+/** A read of one module laid into the whole answer already held; a whole read as it is. */
+function heldWith(held: WhatsNewAnswer | null, got: WhatsNewAnswer, module: string | undefined): WhatsNewAnswer {
+  return module && held ? withModule(held, got, module) : got
+}
+
+/** An ended job, said so the same end is the same words: its time no longer moves once it ended. Null while it runs. */
+function endOf(job: { step: string; totalMs: number } | undefined): string | null {
+  return job && (job.step === 'done' || job.step === 'failed') ? `${job.step}:${job.totalMs}` : null
+}
+
 function Host({
   app,
   load = fetchWhatsNew,
@@ -473,7 +514,7 @@ function Host({
   const read = useCallback(async (fresh = true, module?: string): Promise<WhatsNewAnswer | null> => {
     const got = await load(undefined, fresh, module)
     if (!got) return null
-    const answer = module && held.current ? withModule(held.current, got, module) : got
+    const answer = heldWith(held.current, got, module)
     const record = answer.record
     if (!record || (!record.app && app) || answer.modules.some((one) => !Object.hasOwn(record.modules, one.id))) {
       const next = await save({ baseline: { app } })
@@ -593,36 +634,12 @@ function Host({
       onPoke((poke) => {
         if ('failed' in poke) failed.current.add(poke.failed)
         else failed.current.delete(poke.updated)
-        void again.current('failed' in poke ? poke.failed : poke.updated)
+        void again.current(pokedModule(poke))
       }),
     [],
   )
 
-  /* A "Preparing…" row fills in when the host says its update ended: the news of an update's
-     steps (`{ steps: true }`, read into `jobSteps.ts`), and then that module alone is read again.
-     Nothing is asked while nothing is said. */
-  const preparing = gets.filter((one) => one.preparing).map((one) => one.id).join(',')
-  /** Which ended job each module was read again for: a job's end is kept a few seconds and read again each second. */
-  const actedOn = useRef(new Map<string, string>())
-  useEffect(() => {
-    if (!preparing) return
-    const waiting = preparing.split(',')
-    const look = () => {
-      const jobs = stepsNow()
-      for (const id of waiting) {
-        const job = jobs[id]
-        if (!job || (job.step !== 'done' && job.step !== 'failed')) continue
-        /* An ended job's time no longer moves: the same end is acted on once. */
-        const end = `${job.step}:${job.totalMs}`
-        if (actedOn.current.get(id) === end) continue
-        actedOn.current.set(id, end)
-        void again.current(id)
-      }
-    }
-    const stop = subscribeSteps(look)
-    look()
-    return stop
-  }, [preparing])
+  useEndedUpdates(gets, again)
 
   /* The host updated a module by itself, or began to (`server/modules/autoUpdates.ts`): the notice reads again. */
   useEffect(() => onUpdatesChanged(() => void tell.current()), [])
