@@ -2806,7 +2806,7 @@ const wakeAgent = (module: string, why: string, within?: number) =>
 
 /*
  * Adopting a tracker item no space names, and the conversations that worked on it (protocol 2.88.0): an
- * agent with the `/kehikko-adopt` skill, at the door (`read_unadopted`, `adopt_item`); the person's Undo,
+ * agent with the `/kehikko-spaces` skill, at the door (`read_unadopted`, `adopt_item`); the person's Undo,
  * from the page only. `adoption.ts`.
  */
 const adoption = new Adoption({
@@ -3962,7 +3962,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     inbox,
     /* An agent closing its own conversation's Inbox items, or proposing clearing others to the person. `clearing.ts`. */
     clearing,
-    /* Adopting at the door (`read_unadopted`, `adopt_item`, the `/kehikko-adopt` skill): the person undoes each from its line. `adoption.ts`. */
+    /* Adopting at the door (`read_unadopted`, `adopt_item`, the `/kehikko-spaces` skill): the person undoes each from its line. `adoption.ts`. */
     adoption: {
       unadopted: (project) => adoption.unadopted(project),
       idOf: (project, ref) => trackerNotices.idOfRef(project, ref),

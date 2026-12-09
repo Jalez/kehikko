@@ -28,7 +28,7 @@ import { DEFAULT_NOTICES, TRACKER_NOTICES_MODULE, noticeItem, type Seen } from '
 /**
  * Adopting a tracker item no space names (protocol 2.88.0): the suggestion, the one writer of an
  * epic's adopted refs, the automatic bring of a confident conversation, Undo, "Don't track this", the
- * list an agent with the `/kehikko-adopt` skill reads and the door's `adopt_item` it places each with, and
+ * list an agent with the `/kehikko-spaces` skill reads and the door's `adopt_item` it places each with, and
  * that the host starts nothing to adopt. Scratch folders and
  * databases; fake agent modules — nothing reaches a forge or a real module.
  */
@@ -545,8 +545,8 @@ describe('taskAgentOn: the agent a start would use', () => {
 
 describe('Adopt with… is the skill’s', () => {
   test('the sentence names the skill as an agent module offers it, and the host’s own skills include it', async () => {
-    expect(ADOPT_BY_SKILL).toContain('/kehikko-adopt')
+    expect(ADOPT_BY_SKILL).toContain('/kehikko-spaces')
     const { OWN_SKILLS } = await import('../src/shared/skills.ts')
-    expect(OWN_SKILLS.map((one) => one.name)).toContain('kehikko-adopt')
+    expect(OWN_SKILLS.map((one) => one.name)).toContain('kehikko-spaces')
   })
 })

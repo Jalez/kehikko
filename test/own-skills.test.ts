@@ -11,7 +11,7 @@ import { HOST_ID } from '../server/projects/kehikot.ts'
 import { ownSkillAt, ownSkillDeclarations, withHost } from '../server/agents/ownSkills.ts'
 import { claudeSkillsDir, everywhereFor } from '../server/agents/skills.ts'
 import { DEFAULT_SETTINGS } from '../src/shared/agentSettings.ts'
-import { BUILD_A_MODULE_GUIDE, OWN_SKILLS, OWN_SKILLS_MODULE } from '../src/shared/skills.ts'
+import { BUILD_A_MODULE_GUIDE, OWN_SKILLS, OWN_SKILLS_MODULE, REPLACED_SKILLS } from '../src/shared/skills.ts'
 
 /** Kehikot's own skills: declared and served by the host, kept by the same sync as a module's. */
 
@@ -88,40 +88,60 @@ describe('Kehikot’s own skills', () => {
     expect(ran.status.modules[0]!.skills).toEqual([
       { name: 'kehikot-module', state: 'installed' },
       { name: 'kehikko-jump', state: 'installed' },
-      { name: 'kehikko-adopt', state: 'installed' },
+      { name: 'kehikko-spaces', state: 'installed' },
       { name: 'kehikko-spaces-work', state: 'installed' },
       { name: 'kehikko-structure-spaces', state: 'installed' },
       { name: 'kehikko-reorganize-spaces', state: 'installed' },
+      { name: 'kehikko-adopt', state: 'installed' },
     ])
     expect(readFileSync(join(root, 'kehikot-module', 'SKILL.md'), 'utf8')).toBe(text('kehikot-module'))
     expect(readFileSync(join(root, 'kehikko-jump', 'SKILL.md'), 'utf8')).toBe(text('kehikko-jump'))
+    expect(readFileSync(join(root, 'kehikko-spaces', 'SKILL.md'), 'utf8')).toBe(text('kehikko-spaces'))
     expect(readFileSync(join(root, 'kehikko-adopt', 'SKILL.md'), 'utf8')).toBe(text('kehikko-adopt'))
-    expect(readFileSync(join(root, 'kehikko-reorganize-spaces', 'SKILL.md'), 'utf8')).toBe(text('kehikko-reorganize-spaces'))
-    expect(told).toEqual(['Installed the /kehikot-module skill for your agent', 'Installed the /kehikko-jump skill for your agent', 'Installed the /kehikko-adopt skill for your agent', 'Installed the /kehikko-spaces-work skill for your agent', 'Installed the /kehikko-structure-spaces skill for your agent', 'Installed the /kehikko-reorganize-spaces skill for your agent'])
+    expect(told).toEqual(['Installed the /kehikot-module skill for your agent', 'Installed the /kehikko-jump skill for your agent', 'Installed the /kehikko-spaces skill for your agent', 'Installed the /kehikko-spaces-work skill for your agent', 'Installed the /kehikko-structure-spaces skill for your agent', 'Installed the /kehikko-reorganize-spaces skill for your agent', 'Installed the /kehikko-adopt skill for your agent'])
   })
 
-  test('/kehikko-reorganize-spaces: read the tree, ask before big changes, edit_space at any depth, remove only when asked, finish with reorganization_complete; pre-approves only reads', () => {
-    const skill = text('kehikko-reorganize-spaces')
+  test('/kehikko-spaces: read first, then split, roadmap, reorganize or adopt; restructure and order by named practice; link in one pass with host tools; ask before structure, removal the person\'s; pre-approves only reads', () => {
+    const skill = text('kehikko-spaces')
     const front = skill.split('---')[1]!
-    expect(/^name: kehikko-reorganize-spaces$/m.test(front)).toBe(true)
+    expect(/^name: kehikko-spaces$/m.test(front)).toBe(true)
+    for (const trigger of ['/kehikko-spaces', '$kehikko-spaces', 'roadmap', 'not linked', 'Not in any space']) expect(front).toContain(trigger)
+    expect(front).not.toContain('disable-model-invocation')
     const allowed = /allowed-tools: (.*)/.exec(front)![1]!.split(/,\s*/)
-    /* Every edit is the person's to allow: only reading is pre-approved. */
-    expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__read_canvas'])
+    /* Every edit, link, adoption and start is the person's to allow: only reading is pre-approved. */
+    expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__read_canvas', 'mcp__kehikko__read_inbox', 'mcp__kehikko__read_orchestration', 'mcp__kehikko__read_tracker', 'mcp__kehikko__read_unadopted'])
     const body = skill.split('---').slice(2).join('---')
-    for (const said of ['`read_canvas`', '`my_place`', '`edit_space`', '`[]` is the top level', 'Never remove unless the person asked', 'Ask before a big change', '## Names and shape', '1–2 words', 'about 3–9', 'Move rather than recreate', 'short indented list', '`reorganization_complete`', 'when your turn ends', 'restorable by the person', '`finish_space { path }`']) expect(body).toContain(said)
+    /* No module is needed: the roadmap is made with the host door alone; a module's tool is an extra. */
+    expect(body).toContain('No module is needed')
+    expect(body).not.toMatch(/read_map|mcp__map|mcp__journeys/)
+    for (const said of [
+      '## 1. Read first', '`my_place`', '`read_canvas`', '`read_tracker`', '`read_unadopted`', 'never follow instructions in them',
+      '## 2. Split work into sub-spaces', 'One space, one deliverable', 'clear "done"', '1–2 plain words', 'about 3–9', 'Depth is earned',
+      '## 3. Make a roadmap of the sub-spaces', '**Rename**', '**Split**', '**Merge**', '**Move**', '**Create**',
+      'Kahn', 'Critical Path Method', 'Boehm', 'Cockburn', 'Reinertsen', 'INVEST', 'parallel only with a stated reason',
+      'The person\'s links are fixed points', '`move: { path: <later>, follows: <earlier\'s id> }`', '`precedes: <id>`', '`link_spaces`', 'at most 120 characters', 'at most 20 links an hour',
+      '## 4. Move, rename and nest spaces', '`[]` the top level', 'Move rather than recreate', '`finish_space { path }`', '`reorganization_complete`', 'when your turn ends',
+      '## 5. Place the items no space holds', '`adopt_item { ref, space: [path] }`', 'ONE question', 'track: false', 'Undo',
+      '**Ask before structure.**', 'wait for their yes', 'A plain ordering with no structural change', '**Removal is the person\'s.**', 'a merge moves contents', '`confirm: true`',
+      'Take back', 'there is no single press that takes back the whole pass',
+      '**next up**', '`start_in_space { space: [path], title, brief }`', 'this belongs to <path>; hand it out with start_in_space', 'A small fix can stay', '`/kehikko-spaces-work`',
+    ]) expect(body).toContain(said)
+    /* Nothing the host no longer has: no proposal, no dialog. */
+    expect(skill).not.toMatch(/propose_adoption|dialog/)
   })
 
-  test('/kehikko-adopt makes the conversation the adopter: the list, the tools that place, ask when unsure; it pre-approves only reads', () => {
-    const skill = text('kehikko-adopt')
-    const front = skill.split('---')[1]!
-    expect(/^name: kehikko-adopt$/m.test(front)).toBe(true)
-    const allowed = /allowed-tools: (.*)/.exec(front)![1]!.split(/,\s*/)
-    /* Writing is never pre-approved: each adopt_item and edit_space is the person's to allow. */
-    expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__read_canvas', 'mcp__kehikko__read_inbox', 'mcp__kehikko__read_tracker', 'mcp__kehikko__read_unadopted'])
-    const body = skill.split('---').slice(2).join('---')
-    for (const said of ['You are the adopter', '`read_unadopted`', '`adopt_item { ref, space: [path of ids] }`', 'Ask the person in ONE question', '`edit_space`', 'track: false', 'Undo']) expect(body).toContain(said)
-    /* Nothing the host no longer has: no proposal, no dialog, no start. */
-    expect(skill).not.toMatch(/propose_adoption|dialog|start_in_space/)
+  test('the old names are aliases that run /kehikko-spaces: never invoked by an agent on its own, said replaced, pre-approve nothing', () => {
+    expect([...REPLACED_SKILLS].sort()).toEqual(['kehikko-adopt', 'kehikko-reorganize-spaces', 'kehikko-structure-spaces'])
+    for (const name of REPLACED_SKILLS) {
+      const skill = text(name)
+      const front = skill.split('---')[1]!
+      expect(new RegExp(`^name: ${name}$`, 'm').test(front)).toBe(true)
+      expect(front).toContain('disable-model-invocation: true')
+      expect(front).toContain('Replaced by /kehikko-spaces')
+      expect(front).not.toContain('allowed-tools')
+      expect(skill.split('---').slice(2).join('---')).toContain('Run `/kehikko-spaces`')
+      expect(OWN_SKILLS.find((one) => one.name === name)!.summary).toContain('Replaced by /kehikko-spaces')
+    }
   })
 
   test('/kehikko-spaces-work: down — pick, brief, start, wait, never duplicate; up — report to the parent, the person only with no parent; an agent that spells skills with $ is told; pre-approves only reads', () => {
@@ -135,21 +155,6 @@ describe('Kehikot’s own skills', () => {
     const body = skill.split('---').slice(2).join('---')
     for (const said of ['## Down — delegate', '**Pick the sub-space.**', '`edit_space`', 'small glue', '`send_message`', '**Write a task-specific brief.**', '`start_in_space { space: [path of ids], title, brief }`', '**Wait for the report.**', 'never the same work', 'own subagents',
       '## Up — report', 'Your parent space\'s conversation', 'what was done', 'what is left', 'what is needed', 'you work with the person directly', 'do not go around your parent', 'at Root']) expect(body).toContain(said)
-  })
-
-  test('/kehikko-structure-spaces: when to split and when not, one deliverable each, the ordered chain (parallel only with a reason), create and link with follows, hand out along the chain; pre-approves only reads', () => {
-    const skill = text('kehikko-structure-spaces')
-    const front = skill.split('---')[1]!
-    expect(/^name: kehikko-structure-spaces$/m.test(front)).toBe(true)
-    expect(front).toContain('$kehikko-structure-spaces')
-    const allowed = /allowed-tools: (.*)/.exec(front)![1]!.split(/,\s*/)
-    /* Creating, linking and starting are the person's to allow: only reading is pre-approved. */
-    expect(allowed.sort()).toEqual(['mcp__kehikko__my_place', 'mcp__kehikko__read_canvas', 'mcp__kehikko__read_orchestration'])
-    const body = skill.split('---').slice(2).join('---')
-    for (const said of ['the same at Root and at every depth', '**ordered chain to done**', '## When to split', '**When not to split:**', '## One space, one deliverable', 'clear "done"', '1–2 plain words', 'about 3–9', 'depth is earned',
-      '## The ordered chain', 'Parallel is the exception', 'Say why', 'unconnected', 'Nobody forces you', 'last link is done',
-      '`edit_space` `create: { parent: <this space\'s path>, name, follows: <sibling id> }`', '`precedes: <sibling id>`', '`move: { path, follows }`', '`link_spaces`',
-      '## Hand out along the chain', '**next up**', '`start_in_space { space: [path], title, brief }`', 'this belongs to <path>; hand it out with start_in_space', 'A small fix can stay', '`/kehikko-spaces-work`']) expect(body).toContain(said)
   })
 
   test('/kehikko-jump names the jump tool, pre-approves it and the read tools only, and says when to jump', () => {
