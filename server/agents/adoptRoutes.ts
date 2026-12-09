@@ -15,7 +15,7 @@ import type { AskedReads } from '../base/settled.ts'
  *
  * Every one is the page's alone (`PAGE_ONLY` in `guard.ts`): conversation titles are read, and the
  * person's acts are taken, nowhere else. Agents adopt at the door instead (`read_unadopted`, `adopt_item`,
- * the `/kehikko-adopt` skill), and the host starts no conversation to adopt.
+ * the `/kehikko-spaces` skill), and the host starts no conversation to adopt.
  *
  *  - `GET  /host/server-pass?pass=P` — `{ ok, minted }`: whether this host minted a pass it sent a module
  *    with a service call (`HOST_PASS_PATH`, `vouchHost`). For programs; spent by the asking.

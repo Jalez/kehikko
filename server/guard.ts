@@ -152,7 +152,7 @@ export interface Refusal {
  *  - `/host/inbox/afters`, `/untrack`, `/undo`, `/untracked`, `/retrack` —
  *    adopting tracker items no space names (`adoptRoutes.ts`): conversation titles are read and the
  *    person's acts (an Undo) taken only here. An agent adopts at the door's
- *    `adopt_item`, with the `/kehikko-adopt` skill.
+ *    `adopt_item`, with the `/kehikko-spaces` skill.
  *  - `/host/service-calls/offer`, `/host/service-calls/start` — a module's page calling another module's
  *    service (`services.call`, `serviceCallRoutes.ts`): what the host's dialog shows, and the person's
  *    press on Start in it, which starts an agent. A conversation's own starts go through

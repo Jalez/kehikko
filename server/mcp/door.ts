@@ -265,7 +265,7 @@ export interface Door {
    */
   clearing?: Pick<ClearingDesk, 'close' | 'propose'>
   /**
-   * Adopting the tracker items no space names (`read_unadopted`, `adopt_item`; the `/kehikko-adopt` skill):
+   * Adopting the tracker items no space names (`read_unadopted`, `adopt_item`; the `/kehikko-spaces` skill):
    * the list, and each one placed in a space or not tracked, through the same writers as the person's own
    * acts (`adoption.ts`), so the item's line in the Inbox says it and its Undo takes it back. Absent: the
    * tools say so.

@@ -38,7 +38,7 @@ import { kehikkoOfSpace, NO_SPACES, type SpaceKehikot } from '../../src/shared/s
  * ## Adopting is an agent with a skill
  *
  * The host starts nothing to adopt and draws no dialog for it. Any agent conversation, in any of the
- * agent modules, adopts with the host's `/kehikko-adopt` skill (`skills/kehikko-adopt/SKILL.md`): it reads
+ * agent modules, adopts with the host's `/kehikko-spaces` skill (`skills/kehikko-spaces/SKILL.md`): it reads
  * the items no space holds (`unadopted`, the door's `read_unadopted`), places each with `adopt` (the
  * door's `adopt_item`) and asks the person where it is unsure. The Inbox lists the items and says to use
  * the skill (`ADOPT_BY_SKILL`); `inbox.adoption`, `inbox.adopt` and `inbox.adoptWith` are declined with that sentence.
@@ -210,7 +210,7 @@ export class Adoption {
 
   /**
    * The tracker items of a project that no space holds, newest first, with the space the host would
-   * suggest for each: the list the `/kehikko-adopt` skill goes through (`read_unadopted`). Only items
+   * suggest for each: the list the `/kehikko-spaces` skill goes through (`read_unadopted`). Only items
    * the host wrote (`isHostQuestion`), whose ref no space names.
    */
   unadopted(project: number): Unadopted[] {
@@ -338,7 +338,7 @@ export class Adoption {
   /**
    * `inbox.adopt`: the ref into the epic and parts, then every conversation that confidently worked on
    * it and is filed under no place brought there by the module that runs it. Reached from the door's
-   * `adopt_item` (`/kehikko-adopt`).
+   * `adopt_item` (`/kehikko-spaces`).
    */
   async adopt(
     project: number,

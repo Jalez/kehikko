@@ -1778,6 +1778,14 @@
 - Their text names no origin, so a development host and the app keep one
   install between them. A new one is a folder under `skills/` and an entry in
   `OWN_SKILLS`; `test/own-skills.test.ts` holds what each must say.
+- `/kehikko-spaces` is the ONE skill for getting spaces in shape: split, make a
+  roadmap of existing sub-spaces (restructure, order, link — host tools only, no
+  module needed), move/rename/nest, adopt items no space holds. It replaced
+  `/kehikko-structure-spaces`, `/kehikko-reorganize-spaces` and `/kehikko-adopt`,
+  which stay as user-only aliases that run it (`REPLACED_SKILLS`). **Remove the
+  three aliases, their folders and `REPLACED_SKILLS` in the next minor release
+  after the one that ships `/kehikko-spaces`.** Name `/kehikko-spaces` in new
+  words, never an old name.
 
 ## Settings: a module that is not running
 
@@ -2187,7 +2195,7 @@
 
 ## Adopting a tracker item
 
-- Adopting is ONE agent conversation with the host's `/kehikko-adopt` skill (`skills/kehikko-adopt/SKILL.md`,
+- Adopting is ONE agent conversation with the host's `/kehikko-spaces` skill (`skills/kehikko-spaces/SKILL.md`,
   one of `OWN_SKILLS`, so it reaches every agent module the way `/kehikko-jump` does), typed by the person
   in any conversation, the root space's included. The host starts NO conversation to adopt and draws no
   dialog or card for it: never add an adopt button, a dialog or a host-made start back.
