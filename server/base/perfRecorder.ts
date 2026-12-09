@@ -12,6 +12,7 @@ import { summaryText, trafficTables, watchedFolder, type PerfSummary, type Proce
 import { runQuiet } from './processTable.ts'
 import { projectSize } from './projectSize.ts'
 import { startSelfProfile, type SelfProfiler } from './selfProfiler.ts'
+import { because } from './trafficContext.ts'
 import { storeReads } from './treeReading.ts'
 
 /**
@@ -145,7 +146,7 @@ export class PerfRecorder {
       heap: [],
       untap: [],
       timer: setTimeout(() => void this.#finish(), length),
-      ticker: setInterval(() => this.#tick(), 1000),
+      ticker: setInterval(() => because('performance: a recording’s memory and stall watch', () => this.#tick()), 1000),
       early: false,
       done,
       settle,

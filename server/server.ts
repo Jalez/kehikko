@@ -37,7 +37,7 @@ import { deliveryKnocker } from './messages/doorMessages.ts'
 import { providersOf } from './modules/services.ts'
 import { epicPlacesByRef, epicsByRef, Trackers } from './trackers/reading.ts'
 import { epicOwnRefs, refsOf } from './trackers/spaceRefs.ts'
-import { json } from './base/routes.ts'
+import { desks, json } from './base/routes.ts'
 import { logDesk } from './page/logRoutes.ts'
 import { trackerDesk } from './trackers/trackerRoutes.ts'
 import { updateDesk, type Phase, type UpdateStep } from './modules/updateRoutes.ts'
@@ -3679,14 +3679,6 @@ function patient(request: Request): void {
 }
 
 /* The page's routes, desk by desk (`routes.ts`): each declares its methods and paths, and which are the page's alone. */
-const logRoutes = logDesk({
-  addresses: ADDRESSES,
-  addressCheck: ADDRESS_CHECK,
-  pageLog,
-  origins: OWN.origins,
-  diagnosticFacts,
-  cpu: () => cpuBooks.reading(),
-})
 /* "Record performance": a window of the host's CPU profile, stalls and traffic, saved in the logs folder (`perfRecorder.ts`). */
 function revealFolder(dir: string): boolean {
   try {
@@ -3715,6 +3707,18 @@ const perfRoutes = perfDesk({
   reveal: revealFolder,
   auto: { read: () => readPerfAuto(db), write: (on) => writePerfAuto(db, on) },
 })
+/* The host's logs and self-checks, and the performance recording beside them: one desk to `answerRequest`. */
+const logRoutes = desks(
+  logDesk({
+    addresses: ADDRESSES,
+    addressCheck: ADDRESS_CHECK,
+    pageLog,
+    origins: OWN.origins,
+    diagnosticFacts,
+    cpu: () => cpuBooks.reading(),
+  }),
+  perfRoutes,
+)
 const trackerRoutes = trackerDesk({
   trackers,
   projectById: (id) => projectById(db, id),
@@ -4266,12 +4270,9 @@ async function answerRequest(request: Request): Promise<Response> {
     const refused = refusal({ method: request.method, pathname: url.pathname, headers: request.headers }, OWN)
     if (refused) return json({ ok: false, error: refused.why, why: refused.why }, refused.status)
 
-    /* The host's logs and self-checks: module addresses, the page's log, diagnostics. `logRoutes.ts`. */
+    /* The host's logs and self-checks: module addresses, the page's log, diagnostics (`logRoutes.ts`), and "Record performance" (`perfRoutes.ts`). */
     const logsAnswer = await logRoutes.route(request, url)
     if (logsAnswer) return logsAnswer
-    /* "Record performance" (`perfRoutes.ts`). */
-    const perfAnswer = await perfRoutes.route(request, url)
-    if (perfAnswer) return perfAnswer
 
     /* What is registered, a module's versions, and Start. `moduleRoutes.ts`. */
     const modulesAnswer = await moduleRoutes.route(request, url)
