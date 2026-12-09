@@ -1,8 +1,8 @@
 import { answerOf, questionOf } from '../base/repeats.ts'
 import { tagOf, untraced, type Tag, type Unnumbered } from '../base/traffic.ts'
-import { failedAnswer, type RouteLog } from '../routeFailure.ts'
+import { errorText, type LogLevel } from '../../src/shared/logLine.ts'
 import { routeOf, sameVersion } from '../../src/shared/moduleAddress.ts'
-import { ModuleProxy, type ProxyTarget, type SocketData, type Wanted } from './moduleProxy.ts'
+import { ModuleProxy, refused, type ProxyTarget, type SocketData, type Wanted } from './moduleProxy.ts'
 
 /**
  * The module relay's own server: what answers a module's addresses on `::1`, on a thread of its own
@@ -86,7 +86,19 @@ export type FromRelay =
   | { type: 'failed'; why: string }
   | { type: 'target'; n: number; wanted: Wanted; fresh: boolean }
   | { type: 'traffic'; calls: Unnumbered[]; received: RelayReceived[] }
-  | { type: 'log'; level: Parameters<RouteLog['write']>[0]; area: string; line: string }
+  | { type: 'log'; level: LogLevel; area: string; line: string }
+
+/** Where the relay's lines go: the host's log (`hostLog`, the same shape `routeFailure.ts` writes to). */
+export interface RelayLog {
+  write(level: LogLevel, area: string, message: string): void
+}
+
+/** A relayed request that threw: one ERROR line with its stack, and a refusal in words, as the proxy's others are. */
+function relayFailed(error: unknown, method: string, path: string, log: RelayLog): Response {
+  log.write('error', 'route', `${method.toUpperCase()} ${path} failed: ${errorText(error, 16)}`)
+  const said = (error instanceof Error ? error.message : String(error)).trim().replace(/\s+/g, ' ') || 'an unknown error'
+  return refused(500, `Kehikot failed while relaying ${method.toUpperCase()} ${path}: ${said}`.slice(0, 300))
+}
 
 /** Where the table says a module (or a pinned version of it) answers; undefined when it does not know. */
 export function lookup(table: RoutingTable, wanted: Wanted): ProxyTarget | undefined {
@@ -117,7 +129,7 @@ export interface FrontDeps {
   ask(wanted: Wanted, fresh: boolean): Promise<ProxyTarget | null | undefined>
   /** One request answered here, for the record of traffic. */
   heard?(received: RelayReceived): void
-  log: RouteLog
+  log: RelayLog
   fetch?: typeof fetch
   /** Where forwarded requests go; the main thread's listener by default. */
   mainOrigin?: string
@@ -186,7 +198,7 @@ export class RelayFront {
     try {
       answer = await this.proxy.handle(request, server, this.#own, patient)
     } catch (error) {
-      answer = failedAnswer(error, request.method, url.pathname, this.#deps.log)
+      answer = relayFailed(error, request.method, url.pathname, this.#deps.log)
     }
     if (answer === 'upgraded') return undefined
     if (answer === null) return this.#forward(request, server)
@@ -247,7 +259,7 @@ export class RelayFront {
       return await untraced(() => this.#fetch(`${this.#main}${url.pathname}${url.search}`, init))
     } catch (error) {
       if ((error as Error)?.name === 'AbortError') return new Response(null, { status: 499 })
-      return failedAnswer(error, request.method, url.pathname, this.#deps.log)
+      return relayFailed(error, request.method, url.pathname, this.#deps.log)
     }
   }
 }

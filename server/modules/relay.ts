@@ -1,10 +1,9 @@
 import { timingSafeEqual } from 'node:crypto'
 
 import type { Unnumbered } from '../base/traffic.ts'
-import type { RouteLog } from '../routeFailure.ts'
 import type { ProxyTarget, Wanted } from './moduleProxy.ts'
 import { isLoopback } from './registrations.ts'
-import { PEER_HEADER, RELAY_HEADER, type FromRelay, type RelayReceived, type RoutingTable, type ToRelay } from './relayFront.ts'
+import { PEER_HEADER, RELAY_HEADER, type FromRelay, type RelayLog, type RelayReceived, type RoutingTable, type ToRelay } from './relayFront.ts'
 
 /**
  * The main thread's side of the module relay (`relayFront.ts` says what it is and why): it starts the
@@ -33,7 +32,7 @@ export interface RelayDeps {
   target(wanted: Wanted, fresh: boolean): ProxyTarget | null | Promise<ProxyTarget | null>
   /** What the relay's thread called and answered, for the record of traffic. */
   heard(calls: Unnumbered[], received: RelayReceived[]): void
-  log: RouteLog
+  log: RelayLog
   /** The relay's thread ended without being asked to: the main thread holds `::1` itself from now. */
   lost(why: string): void
   readyMs?: number
