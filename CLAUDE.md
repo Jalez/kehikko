@@ -1570,6 +1570,14 @@
   is behind, and a late one would be lost. What is cut for length is not told. `text: true`
   (`trackerText.ts`) is the held detail as prefixed lines: `Trackers.get` with `'agent'` is never
   `#look`'s exception, and the one read it may start is `readOne`, above.
+- A reading is held in memory and kept on its shelf, `<host folder>/tracker-reading/`
+  (`server/trackers/shelf.ts`): `reading.json` (everything but the rows) and the rows in
+  `rows.<repository>.<n>.json`, `BUCKETS` files per repository by row identity. Never one big
+  file again, never a row's `detail` on disk, never a synchronous read or write of it but the
+  way out (`writeNow`, from `flushWrites`; `test/tracker-shelf.test.ts` guards both). It loads
+  off the loop on the first question (`Trackers.ready`; every read waits for it), and a write
+  (`ShelfWriter.write`, held back by `READING_SAVE_MS`) writes only the files that changed apart
+  from their times. The old single `tracker-reading.json` is read once into it and left.
 - A reading holds at most `TRACKER_ROWS`; the rows somebody names are kept first
   (`keptRows`). A ref read by name and then cut would be read again on every
   question (#384).
