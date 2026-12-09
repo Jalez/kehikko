@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 import { LIMITS, trafficCommand, type TrafficAccount, type TrafficAllowance, type TrafficBudget } from 'kehikot-module-protocol'
@@ -411,6 +412,43 @@ interface Kept {
 const isSpend = (value: unknown): value is Spend =>
   !!value && typeof value === 'object' && typeof (value as Spend).used === 'number' && typeof (value as Spend).started === 'number'
 
+/** Writes what was spent beside the file and moves it over, off the loop. False when it could not. */
+async function keepSpend(file: string, text: string, log: AccountDeps['log']): Promise<boolean> {
+  try {
+    await mkdir(dirname(file), { recursive: true })
+    const tmp = `${file}.writing-${process.pid}`
+    await writeFile(tmp, text)
+    await rename(tmp, file)
+    return true
+  } catch (error) {
+    log?.(`github account: could not keep what it spent: ${(error as Error).message}`)
+    return false
+  }
+}
+
+/*
+ * What was spent, kept on disk without holding the loop (#625): every call to GitHub charged, and each charge wrote
+ * the file synchronously, all through a tracker read. One write at a time, of what is kept when it starts; a charge
+ * while one waits is in it. Nothing is written when nothing changed. `written` resolves when what was spent so far is
+ * on disk (the calls that charge do not wait for it).
+ */
+function spendWriter(file: string | undefined, text: () => string, log: AccountDeps['log']) {
+  let writing: Promise<void> = Promise.resolve()
+  let due = false
+  let wrote = ''
+  const write = async (to: string): Promise<void> => {
+    due = false
+    const now = text()
+    if (now !== wrote && (await keepSpend(to, now, log))) wrote = now
+  }
+  function persist(): void {
+    if (!file || due) return
+    due = true
+    writing = writing.then(() => write(file))
+  }
+  return { persist, written: (): Promise<void> => writing }
+}
+
 export function githubAccount(deps: AccountDeps) {
   const now = deps.now ?? Date.now
   const known: Known = { login: null, core: null, graphql: null, at: null, signedIn: null }
@@ -436,17 +474,7 @@ export function githubAccount(deps: AccountDeps) {
     }
   }
 
-  function persist(): void {
-    if (!deps.file) return
-    try {
-      mkdirSync(dirname(deps.file), { recursive: true })
-      const tmp = `${deps.file}.writing-${process.pid}`
-      writeFileSync(tmp, JSON.stringify(kept))
-      renameSync(tmp, deps.file)
-    } catch (error) {
-      deps.log?.(`github account: could not keep what it spent: ${(error as Error).message}`)
-    }
-  }
+  const { persist, written } = spendWriter(deps.file, () => JSON.stringify(kept), deps.log)
 
   const shareNow = (): number => {
     try {
@@ -713,7 +741,7 @@ export function githubAccount(deps: AccountDeps) {
     }
   }
 
-  return { run, watch, watched, read, refreshIfDue, account, gitlabAccount }
+  return { run, watch, watched, read, refreshIfDue, account, gitlabAccount, written }
 }
 
 export type GitHubAccount = ReturnType<typeof githubAccount>

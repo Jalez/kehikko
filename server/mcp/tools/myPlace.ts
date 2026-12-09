@@ -9,7 +9,7 @@ import { belongsWords, lookingWords, placeIds, type Here } from '../../messages/
 import { readParts } from '../../projects/holdings.ts'
 import { ensurePinnedPlaces, readPinnedPlaces } from '../../projects/pinnedPlaces.ts'
 import { listProjects, projectById, type Project } from '../../projects/projects.ts'
-import { spaceTree } from '../../projects/spaces.ts'
+import { spaceTreeView } from '../../projects/spaces.ts'
 import { SpaceKehikot } from '../../projects/spaceKehikot.ts'
 import type { Door } from '../door.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
@@ -106,7 +106,7 @@ async function checkoutWords(door: Door, here: Here): Promise<string> {
   try {
     const all = await door.checkouts(here.project)
     if (!all) return ''
-    const tree = spaceTree(here.project.path)
+    const tree = spaceTreeView(here.project.path)
     const nameOf = (key: string): string => {
       const path = spaceAt(tree, key.split('/'))
       return path ? spaceSaid(path) : key
@@ -220,7 +220,7 @@ function setMyPlace(args: Record<string, unknown>, door: Door): { text: string; 
   /* A space (protocol 2.89.0): a path of ids, `a/b`, or one id, resolved against the project's tree. It says the epic and the parts. */
   const askedSpace = doorSpace(args)
   if (askedSpace) {
-    const tree = spaceTree(project.path)
+    const tree = spaceTreeView(project.path)
     const found = findSpace(tree, askedSpace)
     if (!found.ok) return { text: `${found.why} read_canvas prints the spaces. Nothing was recorded.`, failed: true }
     const ids = found.path.map((step) => step.id)

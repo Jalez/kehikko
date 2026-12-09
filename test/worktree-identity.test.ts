@@ -14,6 +14,7 @@ import { syncProject } from '../server/projects/kehikot.ts'
 import {
   addProject,
   followProjects,
+  forgetDescribed,
   forgetProject,
   formerPaths,
   identifyAll,
@@ -253,6 +254,8 @@ describe('moved and missing', () => {
     const { project: second } = opened(tree)
     const to = join(root, 'moved-tree')
     git(dir, 'worktree', 'move', tree, to)
+    /* What the folder's parent watch tells the projects a moment later (`described`), told at once. */
+    forgetDescribed()
     db.query('update projects set bookmark = ? where id = ?').run(new Uint8Array([1]), second.id)
     const marks = { mint: () => null, resolve: () => ({ path: to, stale: false }) }
     expect(followProjects(db, { marks })).toEqual([{ id: second.id, from: tree, to }])

@@ -696,6 +696,11 @@ export class AgentMessages {
       .flatMap((row) => toMessage(row) ?? [])
   }
 
+  /** The newest message's id in a project, or null: what tells a kept `all` from a stale one. */
+  newestId(project: number): number | null {
+    return this.db.query<{ id: number | null }, [number]>('select max(id) as id from agent_messages where project = ?').get(project)?.id ?? null
+  }
+
   count(project: number): number {
     return this.db.query<{ n: number }, [number]>('select count(*) as n from agent_messages where project = ? and copy_of is null').get(project)!.n
   }

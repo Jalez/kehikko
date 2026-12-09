@@ -89,7 +89,7 @@ describe('whether a project keeps its .kehikot out of git', () => {
     expect(ignoresKehikot(after)).toBe(false)
   })
 
-  test('what the list says is what the file says, not what was stored', () => {
+  test('what the list says is what the file says, not what was stored', async () => {
     const store = db()
     const dir = project(true, KEHIKOT_IGNORE)
     added(store, dir)
@@ -99,6 +99,8 @@ describe('whether a project keeps its .kehikot out of git', () => {
        a `.gitignore` and the reason this is read on every list rather than
        stored. A column would still be saying `false` here. */
     writeFileSync(join(dir, '.gitignore'), 'dist\n')
+    /* Heard by the folder's watch, which drops what the list kept (`described`, #625): a moment, not a restart. */
+    for (let n = 0; n < 200 && !listProjects(store)[0]?.shared; n += 1) await new Promise((resolve) => setTimeout(resolve, 10))
     expect(listProjects(store)[0]?.shared).toBe(true)
   })
 

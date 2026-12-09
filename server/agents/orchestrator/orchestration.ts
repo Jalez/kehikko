@@ -4,11 +4,9 @@ import {
   LIMITS,
   ORCHESTRATION,
   doorSpace,
-  familyOf,
   findSpace,
   linkKey,
   orchestrationStepSchema,
-  rootFamily,
   sameSpace,
   spaceUnder,
   spaceWithin,
@@ -414,7 +412,7 @@ export class Orchestration {
     const project = here.project
     const tree = this.deps.tree(project.path)
     const space = spaceOfHere(here)
-    const family = space.length ? familyOf(tree, space) : rootFamily(tree)
+    const family = familyOnce(tree, space)
     if (!family) return []
     const lines: string[] = []
     const ownName = this.#names(project, space).at(-1)!
@@ -431,7 +429,7 @@ export class Orchestration {
         )
       else lines.push(`Its parent space: ${parentName}. It has no live conversation now: work with the person directly.`)
       /* Its siblings, so a space moved in a reorganization knows its neighbours (`reorganize.ts`). */
-      const level = parentIds.length ? (familyOf(tree, parentIds)?.children ?? []) : rootFamily(tree).children
+      const level = familyOnce(tree, parentIds)?.children ?? []
       const siblings = level.filter((one) => one.id !== space.at(-1))
       lines.push(siblings.length ? `Its sibling spaces: ${siblings.map((one) => `${one.name || one.id} (${[...parentIds, one.id].join('/')})`).join(', ')}.` : 'It has no sibling spaces.')
     }
@@ -497,8 +495,8 @@ export class Orchestration {
     return this.deps.starts.maybeAtWork(project, parent).filter((row) => row.outcome !== 'failed').length
   }
 
-  #line(project: Project, ids: string[], names: string[], shape: ParentLine['shape']): ParentLine {
-    const row = this.deps.store.find(project.id, ids)
+  #line(project: Project, ids: string[], names: string[], shape: ParentLine['shape'], rows: ReadonlyMap<string, ParentRow>): ParentLine {
+    const row = rows.get(ids.join('/')) ?? null
     return {
       id: row?.id ?? null,
       ids,
@@ -541,7 +539,9 @@ export class Orchestration {
       if (shape === undefined) shapes.set(key, (shape = subSpacesShapeOf(tree, edges, ids)))
       return shape
     }
-    const lineAt = (ids: string[], names: string[]) => this.#line(project, ids, names, shapeAt(ids))
+    /* The project's rows read once, not a query per line (#611). */
+    const rows = new Map(this.deps.store.all(project.id).map((row) => [row.space.join('/'), row]))
+    const lineAt = (ids: string[], names: string[]) => this.#line(project, ids, names, shapeAt(ids), rows)
     if (tree.length) parents.push(lineAt([], [ROOT_SPACE_NAME]))
     for (const one of this.#flat(tree)) if (one.children > 0) parents.push(lineAt(one.ids, one.names))
     return { settings: this.deps.store.settings(project.id), never: this.deps.rule() === 'never', parents }

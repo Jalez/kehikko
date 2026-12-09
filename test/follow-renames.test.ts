@@ -8,7 +8,7 @@ import { projectFile } from 'kehikot-module-protocol'
 import { coreFoundation, setBookmarks, type Bookmarks } from '../server/base/bookmarks.ts'
 import { open } from '../server/projects/canvases.ts'
 import { readProjectId, setIdentityLog } from '../server/base/projectIdentity.ts'
-import { addProject, adopt, followedSaid, followProjects, formerPaths, keepBookmark, projectById } from '../server/projects/projects.ts'
+import { addProject, adopt, followedSaid, followProjects, forgetDescribed, formerPaths, keepBookmark, projectById } from '../server/projects/projects.ts'
 import { followedSaid as followedSentence } from '../src/shared/projects.ts'
 
 /*
@@ -128,6 +128,8 @@ describe.skipIf(!MAC)("CoreFoundation's bookmarks", () => {
     folder('archive')
     const to = join(root, 'archive', 'notes')
     renameSync(at, to)
+    /* What the folder's parent watch tells the projects a moment later (`described`), told at once. */
+    forgetDescribed()
     expect(projectById(db, project.id)!.missing).toBe(true)
 
     expect(followProjects(db)).toEqual([{ id: project.id, from: at, to }])
@@ -173,6 +175,7 @@ describe.skipIf(!MAC)("CoreFoundation's bookmarks", () => {
     const project = added(at)
     folder('.Trash')
     renameSync(at, join(root, '.Trash', 'draft'))
+    forgetDescribed()
     expect(followProjects(db)).toEqual([])
     expect(projectById(db, project.id)!.missing).toBe(true)
   })
@@ -185,6 +188,8 @@ describe('following, whatever the machine', () => {
     const project = added(at)
     expect(bookmarkOf(project.id)).toBeNull()
     renameSync(at, join(root, 'plain-2'))
+    /* What the folder's parent watch tells the projects a moment later (`described`), told at once. */
+    forgetDescribed()
     expect(followProjects(db, { thorough: true })).toEqual([])
     adopt(db, {})
     expect(projectById(db, project.id)!.missing).toBe(true)
@@ -212,6 +217,7 @@ describe('following, whatever the machine', () => {
     setBookmarks(fake(() => ({ path: elsewhere, stale: true })))
     const project = added(at)
     rmSync(at, { recursive: true })
+    forgetDescribed()
     expect(followProjects(db)).toEqual([])
     expect(projectById(db, project.id)!.missing).toBe(true)
     expect(existsSync(join(elsewhere, '.kehikot'))).toBe(false)
@@ -225,6 +231,7 @@ describe('following, whatever the machine', () => {
     const project = added(at)
     added(other)
     rmSync(at, { recursive: true })
+    forgetDescribed()
     expect(followProjects(db)).toEqual([])
     expect(projectById(db, project.id)!.path).toBe(at)
   })
@@ -245,6 +252,7 @@ describe('following, whatever the machine', () => {
     setBookmarks(fake(() => ({ path: to, stale: true })))
     const project = added(at)
     renameSync(at, to)
+    forgetDescribed()
     followProjects(db)
     const after = projectById(db, project.id)!
     expect(followedSentence(after)).toBe(`said-2 was moved to ${to}. Kehikot followed it.`)

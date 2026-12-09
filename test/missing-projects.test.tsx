@@ -14,7 +14,7 @@ import { keep, syncEvery, syncProject } from '../server/projects/kehikot.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/page/open.ts'
 import { makeUnderRoot, resetMissingSaid, setMissingLog } from '../server/base/projectRoot.ts'
-import { addProject, isMissingProject, isProject, listProjects, projectById, shareKehikot } from '../server/projects/projects.ts'
+import { addProject, forgetDescribed, isMissingProject, isProject, listProjects, projectById, shareKehikot } from '../server/projects/projects.ts'
 import { editTrackers } from '../server/trackers/edit.ts'
 import { Wakes } from '../server/page/wake.ts'
 import { MISSING_SAID, MissingMark, MissingProject } from '../src/canvas/MissingProject.tsx'
@@ -57,6 +57,8 @@ function goneProject(): { id: number; canvas: number } {
   keep(db, added.project.id)
   expect(existsSync(join(hostRoot(root), 'kehikot.json'))).toBe(true)
   rmSync(root, { recursive: true, force: true })
+  /* What the folder's parent watch tells the projects a moment later (`described`), told at once. */
+  forgetDescribed()
   return { id: added.project.id, canvas }
 }
 

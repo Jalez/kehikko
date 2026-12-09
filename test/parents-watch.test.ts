@@ -64,8 +64,11 @@ let threads: ThreadNews[]
 let reports: Map<string, ReportSeen[]>
 let entries: Entry[]
 let watcher: OrchestratorWatcher
+/** How many looks asked the rule: once a look. */
+let lookCount = 0
 
 beforeEach(() => {
+  lookCount = 0
   folder = realpathSync(mkdtempSync(join(tmpdir(), 'parents-watch-')))
   db = open(join(folder, 'frame.sqlite'))
   ensureDoorPlaces(db)
@@ -133,7 +136,10 @@ function make(): OrchestratorWatcher {
       return true
     },
     inbox: (_p, items) => void inboxed.push(items),
-    rule: () => 'limits',
+    rule: () => {
+      lookCount += 1
+      return 'limits'
+    },
     changed: () => {},
     now: () => now,
     timers: {
@@ -170,6 +176,27 @@ function entry(session: string, space: string[], state: Entry['state'], id = `e-
 /** One look, as Auth's part of it. */
 const look = async (): Promise<Looked> => (await watcher.look(project.id)).find((one) => one.parent === parent.id)!
 const later = (ms: number) => void (now += ms)
+
+describe('pokes come in bursts (#625)', () => {
+  test('a burst of pokes right after a look is one look a moment later, and a poke after the moment looks at once', async () => {
+    await look()
+    const before = lookCount
+    for (let i = 0; i < 20; i += 1) watcher.poke(project.id, 'inbox')
+    await Bun.sleep(5)
+    expect(lookCount).toBe(before)
+    expect(timers.filter((one) => one.at === now + 1000)).toHaveLength(1)
+    now += 1000
+    const due = timers.filter((one) => one.at <= now)
+    timers = timers.filter((one) => one.at > now)
+    for (const one of due) one.run()
+    await Bun.sleep(5)
+    expect(lookCount).toBe(before + 1)
+    now += 5000
+    watcher.poke(project.id, 'message')
+    await Bun.sleep(5)
+    expect(lookCount).toBe(before + 2)
+  })
+})
 
 describe('pace: one wake a minute, twenty an hour', () => {
   test('news within the minute is merged into the next wake', async () => {
