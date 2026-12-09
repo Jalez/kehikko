@@ -59,6 +59,13 @@ describe('what the scanner flags', () => {
     expect(rules("const dir = process.env.KEHIKOT_KEYS_DIR || join(homedir(), 'Library', 'Application Support', 'Kehikot', 'keys')")).toEqual([])
     expect(rules("const dir = process.env.KEHIKOT_KEYS_DIR ?? `${process.env.HOME}/.config/kehikot/keys`")).toEqual([])
     expect(rules("const dir = process.env.KEHIKOT_FACTORY_DIR || join(homedir(), 'Library', 'Application Support', 'Kehikot', 'factory')")).toEqual([])
+    /* The user's cache directory, for what a module can make again, as each system names it. */
+    expect(rules("return join(homedir(), 'Library', 'Caches', 'Kehikot', 'paper')")).toEqual([])
+    expect(rules('const dir = `${process.env.HOME}/Library/Caches/Kehikot/browser`')).toEqual([])
+    expect(rules("return join(env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'kehikot', 'paper')")).toEqual([])
+    expect(rules("return join(env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'Kehikot', 'Cache', 'browser')")).toEqual([])
+    /* Another program's cache, or a cache folder of one's own under the home directory, is still flagged. */
+    expect(rules("const dir = join(homedir(), '.cache', 'mymodule')")).toEqual(['home-path'])
     /* A key or a rule file anywhere else is still flagged. */
     expect(rules("const key = join(homedir(), '.review-factory', 'key')")).toEqual(['home-path'])
     /* File-scoped entries only hold in their file. */
