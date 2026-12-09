@@ -8,7 +8,7 @@ import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
 import { fetchAfters, forgetAdoptions, onAdoptionsForgotten, postUntrack, undoLast } from '@/host/adoptClient.ts'
 import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
-import { PARENT_INBOX_MODULE } from '@/shared/orchestrator.ts'
+import { PARENT_INBOX_MODULE, parentActOf } from '@/shared/orchestrator.ts'
 
 /** The host's lists whose lines are about Settings, not a place: pressed, they open Settings. */
 const ABOUT_SETTINGS: ReadonlySet<string> = new Set([SETTINGS_INBOX_MODULE, PARENT_INBOX_MODULE])
@@ -24,6 +24,7 @@ import { captured, focusWhenReleased, goesToConversation, waitForLanding } from 
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
 import { fetchNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { clearingDoor } from '@/host/clearingClient.ts'
+import { parentActsDoor } from '@/host/parentsClient.ts'
 import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClient.ts'
 import { onNextEvent } from '@/host/nextEvent.ts'
 import { fetchOfficial, installOfficial } from '@/host/official.ts'
@@ -118,8 +119,8 @@ export interface InboxRecordInputs {
 
 /** An entry about no place on a canvas, opened where it belongs: true when it was one. */
 function openedNoPlace(entry: Entry): boolean {
-  /* The agent sync's lines, and the project orchestrator's own, have no place on a canvas: they are about Settings. */
-  if (ABOUT_SETTINGS.has(entry.module)) {
+  /* The agent sync's lines, and a parent space's held wakes, have no place on a canvas: they are about Settings. A parent's act is in its space. */
+  if (ABOUT_SETTINGS.has(entry.module) && parentActOf(entry.id) === null) {
     openSettings()
     return true
   }
@@ -719,6 +720,8 @@ export function useInboxWiring({
     },
     /* The person's Undo of what an agent closed or a proposal cleared (`clearing.ts`). */
     clearing: clearingDoor(projectId),
+    /* The person's Take back of a parent space's act, on its own item (`parentActItem`). */
+    parents: parentActsDoor(projectId),
     adopting: {
       afters: (inProject) => (inProject === undefined || inProject === projectId ? afters : (aftersElsewhere[inProject] ?? new Map())),
       untrack: (key, inProject) => postUntrack(inProject ?? projectId ?? 0, key),

@@ -20,7 +20,7 @@ import type { NewSpaceKehikko, SpaceEditAnswer, SpaceEditAsked } from './spaceEd
 import { describedBy, LooseCheckouts, useCheckoutRows, useCheckouts, type ReadCheckouts } from './SpaceCheckouts.tsx'
 import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
 import type { ParentsDoor } from '@/host/parentsClient.ts'
-import { useParents } from './ParentsLine.tsx'
+import { useParents } from './SubSpaces.tsx'
 
 /**
  * The space picker in the bar: one breadcrumb, "Space › Sub-space", in place of the epic and parts pickers it
@@ -89,7 +89,7 @@ export interface SpacePickerProps {
    * Parent spaces (protocol 2.128.0): a space that has sub-spaces — the root space, the project, the same as any — has
    * its switch "runs its sub-spaces" in its own menu, beside Finish, Move to… and Delete. Absent or null: no switch.
    */
-  parents?: Pick<ParentsDoor, 'load' | 'switch'> | null
+  parents?: Pick<ParentsDoor, 'load' | 'switch' | 'start'> | null
   /**
    * Finish and Reopen (`checkoutCare.ts`): a finished space folds under "Set aside" at the foot of the space it was
    * in (`SpaceSetAside.tsx`), with its conversations, and its folder is asked to go. Absent or null: nothing is finished here.
@@ -671,14 +671,15 @@ export function SpacePicker({
  * the root space by the same rule as every other — as the parents' view says it, read again when the host says the
  * spaces changed. No door: no switch.
  */
-function useParentSwitch(door: Pick<ParentsDoor, 'load' | 'switch'> | null, project: number | null, say: (why: string) => void): (row: LevelRow) => Pick<SpaceRowActions, 'parent'> {
+function useParentSwitch(door: Pick<ParentsDoor, 'load' | 'switch' | 'start'> | null, project: number | null, say: (why: string) => void): (row: LevelRow) => Pick<SpaceRowActions, 'parent'> {
   const [view, setView] = useParents(door ? project : null, door ?? undefined)
   return (row) => {
     const line = view?.parents.find((one) => keyOf(one.ids) === keyOf(row.ids))
     if (!line || !door || project === null) return {}
+    /* On is the header's Start sub-spaces, the one path (`/host/orchestrator/start`); off is the switch. */
     const press = () => {
       say('')
-      void door.switch(project, line.ids, !line.off).then((got) => (got.ok ? setView(got.view) : say(got.why)))
+      void (line.off ? door.start(project, line.ids) : door.switch(project, line.ids, true)).then((got) => (got.ok ? setView(got.view) : say(got.why)))
     }
     return { parent: { on: !line.off, name: line.names.at(-1) ?? row.name, press } }
   }

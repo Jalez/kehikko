@@ -105,7 +105,8 @@ export function moduleSaid(module: string, name: string | null | undefined): str
  * (`adoptRoutes.ts`); `keep` is a proposed notice's Keep and Decline (`noticeRoutes.ts`). In
  * `kehikko.clearing` (`server/inbox/clearing.ts`): an agent's proposal to clear items is answered (Clear
  * them / Keep them), and what a conversation closed or a proposal cleared is taken back with `undo`
- * (`POST /host/inbox/clearing/undo`).
+ * (`POST /host/inbox/clearing/undo`). In `kehikko.orchestrator`: what a parent space's conversation did
+ * (`act:<n>`, `src/shared/orchestrator.ts`) is taken back with `undo` (`POST /host/orchestrator/take-back`).
  */
 export type HostAct = 'answer' | 'adopt' | 'keep' | 'undo'
 const HOST_QUESTIONS: readonly { list: (typeof HOST_LISTS)[number]; item: RegExp; by: HostAct }[] = [
@@ -116,6 +117,8 @@ const HOST_QUESTIONS: readonly { list: (typeof HOST_LISTS)[number]; item: RegExp
   /* A quiet worktree's line: Keep, Finish or Remove folder (`server/projects/checkoutCare.ts`). */
   { list: 'kehikko.worktrees', item: /^quiet:\d+$/, by: 'answer' },
   { list: 'kehikko.clearing', item: /^(?:closed|cleared):[1-9]\d{0,14}$/, by: 'undo' },
+  /* A parent space's act (`parentActItem`): Take back. An answer (`answer:<n>`) has none. */
+  { list: 'kehikko.orchestrator', item: /^act:[1-9]\d{0,14}$/, by: 'undo' },
   /* A space an agent finished (`finish_space`): Reopen or Keep it finished (`src/shared/spaceLifecycle.ts`). */
   { list: 'kehikko.spaces', item: /^finished:[1-9]\d{0,14}$/, by: 'answer' },
   /* A project whose .kehikot git tracks: Move it into the tree of spaces, or Not now (`server/inbox/treeOffer.ts`). */
