@@ -26,7 +26,7 @@ export const OWN_SKILLS = [
   },
   {
     name: 'kehikko-spaces',
-    summary: 'Type /kehikko-spaces (or $kehikko-spaces): your agent gets a space’s sub-spaces in shape as a roadmap to done, one deliverable each, reorganizes the tree and places items no space holds, asking you before it restructures.',
+    summary: 'Type /kehikko-spaces: your agent makes a space’s sub-spaces a roadmap to done, one deliverable each, tidies the tree and places items no space holds, asking you before it restructures.',
   },
   {
     name: 'kehikko-spaces-work',
