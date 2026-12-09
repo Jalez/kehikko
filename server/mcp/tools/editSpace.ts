@@ -24,7 +24,7 @@ export const DELEGATE_CREATE =
 /** `why` beside follows / precedes: the reason kept on each link they make, as link_spaces takes it (`chainAskIn`). */
 const CHAIN_WHY = {
   type: 'string',
-  description: `Why it waits for the sibling it follows or comes before, in one line of at most ${LIMITS.SPACE_LINK_WHY} characters (what it needs from it). Kept on the link and shown on the Map. Only with follows or precedes.`,
+  description: `Why it waits for the sibling it follows or comes before, in one line of at most ${LIMITS.SPACE_LINK_WHY} characters (what it needs from it). Kept on the link and shown wherever the link is drawn. Only with follows or precedes.`,
 }
 
 export const editSpace = kehikkoTool({

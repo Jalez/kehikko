@@ -1,1 +1,1 @@
-- `edit_space` `create` and `move` take `why` beside `follows` / `precedes`: one line (at most 120 characters) saying what the later space needs from the earlier one. It is kept on the link and the person reads it on the Map. Always give it; a link with no why tells them nothing.
+- `edit_space` `create` and `move` take `why` beside `follows` / `precedes`: one line (at most 120 characters) saying what the later space needs from the earlier one. It is kept on the link and the person reads it wherever the link is drawn. Always give it; a link with no why tells them nothing.

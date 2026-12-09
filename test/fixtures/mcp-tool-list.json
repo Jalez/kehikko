@@ -750,7 +750,7 @@
               },
               "why": {
                 "type": "string",
-                "description": "Why it waits for the sibling it follows or comes before, in one line of at most 120 characters (what it needs from it). Kept on the link and shown on the Map. Only with follows or precedes."
+                "description": "Why it waits for the sibling it follows or comes before, in one line of at most 120 characters (what it needs from it). Kept on the link and shown wherever the link is drawn. Only with follows or precedes."
               },
               "kehikko": {
                 "type": "object",
@@ -852,7 +852,7 @@
               },
               "why": {
                 "type": "string",
-                "description": "Why it waits for the sibling it follows or comes before, in one line of at most 120 characters (what it needs from it). Kept on the link and shown on the Map. Only with follows or precedes."
+                "description": "Why it waits for the sibling it follows or comes before, in one line of at most 120 characters (what it needs from it). Kept on the link and shown wherever the link is drawn. Only with follows or precedes."
               }
             },
             "required": [
