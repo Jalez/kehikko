@@ -431,6 +431,20 @@ async function keepSpend(file: string, text: string, log: AccountDeps['log']): P
   }
 }
 
+/*
+ * What was spent, kept on disk without holding the loop (#625): written once after a burst of charges (`afterBurst`),
+ * never on each. `written` resolves when what was spent so far is on disk (the calls that charge do not wait for it).
+ */
+function spendWriter(file: string | undefined, text: () => string, log: AccountDeps['log']) {
+  const writer = afterBurst(() => keepSpend(file!, text(), log))
+  return {
+    persist: (): void => {
+      if (file) writer.soon()
+    },
+    written: (): Promise<void> => writer.done(),
+  }
+}
+
 export function githubAccount(deps: AccountDeps) {
   const now = deps.now ?? Date.now
   const known: Known = { login: null, core: null, graphql: null, at: null, signedIn: null }
@@ -456,13 +470,7 @@ export function githubAccount(deps: AccountDeps) {
     }
   }
 
-  /* What was spent, kept on disk without holding the loop (#625): written once after a burst of charges (`afterBurst`),
-     never on each. `written` resolves when what was spent so far is on disk (the calls that charge do not wait for it). */
-  const writer = afterBurst(() => keepSpend(deps.file!, JSON.stringify(kept), deps.log))
-  const persist = (): void => {
-    if (deps.file) writer.soon()
-  }
-  const written = (): Promise<void> => writer.done()
+  const { persist, written } = spendWriter(deps.file, () => JSON.stringify(kept), deps.log)
 
   const shareNow = (): number => {
     try {
