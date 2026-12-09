@@ -33,6 +33,10 @@ export const OWN_SKILLS = [
     summary: 'Type /kehikko-spaces-work (or $kehikko-spaces-work): your agent hands work down to the sub-space it fits and reports up to its parent space when done, stuck or needing a decision.',
   },
   {
+    name: 'kehikko-structure-spaces',
+    summary: 'Type /kehikko-structure-spaces: your agent splits a space’s work into sub-spaces as an ordered chain to done, one deliverable each, links them and hands them out in turn.',
+  },
+  {
     name: 'kehikko-reorganize-spaces',
     summary: 'Type /kehikko-reorganize-spaces: your agent restructures a project’s spaces at any depth, asks you before big changes, and tells each moved space once at the end.',
   },

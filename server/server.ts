@@ -11,6 +11,7 @@ import { repositoryOf, SpaceCheckouts, spaceCheckoutDesk } from './projects/spac
 import { askKeeper, checkoutCareDesk, FinishedSpaces, QUIET_MODULE, readCare } from './projects/checkoutCare.ts'
 import { SpacePlanKeys } from './projects/spacePlanKeys.ts'
 import { Reorganizations } from './agents/orchestrator/reorganize.ts'
+import { Steer } from './agents/orchestrator/steer.ts'
 import { followPaths } from './projects/followPaths.ts'
 import { LinkMarks } from './projects/linkMarks.ts'
 import { SpaceMap } from './answers/spaceMap.ts'
@@ -118,7 +119,7 @@ import { heldMessages } from './messages/heldMessages.ts'
 import { Orchestration } from './agents/orchestrator/orchestration.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
 import { ParentStore } from './agents/orchestrator/store.ts'
-import { orchestratorWatching } from './agents/orchestrator/wiring.ts'
+import { conversationAsker, orchestratorWatching } from './agents/orchestrator/wiring.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../src/shared/orchestrator.ts'
@@ -3047,7 +3048,21 @@ const reorganizations = new Reorganizations({
   /* Folded per conversation in the minute's window, whoever made the edits (#544). */
   say: (project, to, body) => messageRoutes.hostNote(project, to, body),
 })
-inbox.onTurnEnded = (project, module, session) => void reorganizations.turnEnded(project, module, session)
+/* Sub-space-driven work (#579): a turn that touched what a sub-space holds is told so, once, in words. `orchestrator/steer.ts`. */
+const askConversation = conversationAsker({
+  tokens: (project) => (project.uid ? tokensOf(db, project.uid) : []),
+  resolve: (token) => placeRoutes.resolve(token, null),
+  facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
+})
+const steer = new Steer({
+  projectById: (id) => projectById(db, id),
+  find: (project, module, session) => askConversation(project, module, session),
+  say: (project, to, body) => void messageRoutes.hostNote(project, to, body),
+})
+inbox.onTurnEnded = (project, module, session) => {
+  void reorganizations.turnEnded(project, module, session)
+  void steer.turnEnded(project, module, session)
+}
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
 watching = orchestratorWatching({
   db,
@@ -3827,6 +3842,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* Whose turn each step is (protocol 2.119.0), for read_canvas and my_place. `stepStatus.ts`. */
     stepTurns: stepStatus,
     spaceStates: { states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) },
+    spaceLinks: { links: (root) => spaceMap.links(root), edit: (project, raw, who) => spaceMap.edit(project, raw, who) },
     versions: {
       list: (module, kehikko) => pins.list(module, kehikko, true),
       pin: (kehikko, module, version) => pins.pin(kehikko, module, version),

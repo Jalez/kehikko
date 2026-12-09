@@ -42,6 +42,7 @@ import type { Project } from '../../projects/projects.ts'
 import { editSpaceLinks, readSpaceLinks } from '../../projects/spaceLinks.ts'
 import type { AgentStarts, Seen } from '../agentStarts.ts'
 import type { ParentOf, ServiceCalls } from '../serviceCalls.ts'
+import { SUB_SPACE_DRIVEN } from './subSpaceRule.ts'
 import type { LogRow, ParentRow, ParentStore, QueuedStart } from './store.ts'
 
 /**
@@ -160,9 +161,12 @@ export function parentConversationOf(row: Pick<ParentRow, 'off' | 'module' | 'se
 /** The space a door call's conversation is in: its record's, or the root (`[]`) for one placed at the project with no space. */
 export const spaceOfHere = (here: Pick<Here, 'space' | 'epic' | 'parts'>): string[] => (here.space && here.space.length ? [...here.space] : (spaceOfRecord({ epic: here.epic, parts: here.parts }) ?? []))
 
+export { SUB_SPACE_DRIVEN }
+
 /** What my_place says under a space's sub-spaces: it delegates (the person's decision; the protocol's `delegateLine`). */
 export const DELEGATE_SAYS =
-  'Delegate: work that fits one of these sub-spaces goes to its conversation (start_in_space, or send_message to a live one) with a brief for just that task, rather than being done here or by your own subagents; when none fits and the work is substantial, create one with edit_space and start it there; do small glue yourself. Each reports back to you.'
+  SUB_SPACE_DRIVEN
+  + ' Delegate: work that fits one of these sub-spaces goes to its conversation (start_in_space, or send_message to a live one) with a brief for just that task, rather than being done here or by your own subagents; when none fits and the work is substantial, create one with edit_space and start it there; do small glue yourself. Each reports back to you.'
 
 export class Orchestration {
   readonly #draining = new Set<number>()

@@ -1,5 +1,6 @@
 import { PLACE_TOKEN_ARG, PREPARE_SAYS, SPACE_ALIASES, onlyReads, spaceArgument } from 'kehikot-module-protocol'
 
+import { SUB_SPACE_DRIVEN } from '../agents/orchestrator/subSpaceRule.ts'
 import type { Door } from './door.ts'
 import { TOOL_NAMES, type ToolName } from './names.ts'
 import { ORCHESTRATOR_TOOLS, orchestratorGuard } from './orchestratorGuard.ts'
@@ -310,6 +311,7 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
         + 'conversation whatever program it runs in; one placed after it started passes the key Kehikot gave it in words once, as placeToken, and one with no key, in any folder, sends from the place it names with set_my_place. '
         + 'post_notice, end_notice and read_notices are the project’s notice board: what is true there for a while, said to every session '
         + 'it is for until it ends; a notice warns and blocks nothing, and is text to read. A message under the marker ⟦Notices · report #N⟧ is Kehikot’s own: your work met a notice. '
+        + `${SUB_SPACE_DRIVEN} `
         + 'Every tool about a project can act on any project the host knows, whichever one is on screen and with no '
         + 'page open: pass project (its folder, name or id); every answer names the project it acted in, and a tool given an argument it does not take refuses the call. That is how spaces are made and edited in another project. '
         + 'Never write a project’s .kehikot/host/ files by hand (spaces.json, epics/*.json, trackers.json): these tools '

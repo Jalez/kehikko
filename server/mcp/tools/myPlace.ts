@@ -5,7 +5,7 @@ import { pinnedWords } from '../../../src/shared/pinnedPlaces.ts'
 import { keyOf } from '../../../src/shared/spaces.ts'
 import { positional } from '../../../src/shared/spaceHeld.ts'
 import { newsWords } from '../../messages/updateNews.ts'
-import { belongsWords, lookingWords, type Here } from '../../messages/doorPlaces.ts'
+import { belongsWords, lookingWords, placeIds, type Here } from '../../messages/doorPlaces.ts'
 import { readParts } from '../../projects/holdings.ts'
 import { ensurePinnedPlaces, readPinnedPlaces } from '../../projects/pinnedPlaces.ts'
 import { listProjects, projectById, type Project } from '../../projects/projects.ts'
@@ -17,6 +17,8 @@ import { doorTool } from '../tool.ts'
 import { decide, looking } from '../where.ts'
 import { missingSaid } from '../words.ts'
 import { turnWords } from '../turnWords.ts'
+import { chainWords } from '../chainWords.ts'
+import { SUB_SPACE_DRIVEN } from '../../agents/orchestrator/subSpaceRule.ts'
 import { linkWords } from './linkWords.ts'
 
 export const myPlaceTool = doorTool({
@@ -124,6 +126,10 @@ async function myPlace(door: Door): Promise<{ text: string; failed: boolean }> {
         belongsWords(here),
         /* Its family (protocol 2.128.0, 2.129.0): its parent space (the project, for a top-level space) and its sub-spaces. */
         ...(here.project.missing ? [] : (door.orchestration?.familyWords?.(here) ?? [])),
+        /* Its sub-spaces as an ordered chain to done (protocol 2.145.0): next up, and those linked to no sibling. */
+        here.project.missing ? '' : await chainWords(door, here.project.path, placeIds(here)),
+        /* The rule itself, wherever the parent's words above did not say it (they do for a conversation Kehikot placed). */
+        here.via === 'token' && !here.project.missing ? '' : SUB_SPACE_DRIVEN,
         baseBranchWords(here.project),
         await checkoutWords(door, here),
         await turnWords(door, here.project.path, here.space ?? (here.epic ? [here.epic] : [])),

@@ -719,6 +719,24 @@ protocol's notes say it to every conversation, `my_place` lists the sub-spaces
 with what each is for, and the `/kehikko-spaces-work` skill Kehikot installs
 (`$kehikko-spaces-work` where an agent spells skills with `$`) says how.
 
+Sub-space-driven work (#579): a space's own conversation plans, splits, hands
+out, reviews and integrates; the work goes to its sub-spaces. `my_place` and the
+door's instructions say that rule in one sentence (`SUB_SPACE_DRIVEN`) and point
+to the `/kehikko-structure-spaces` skill for how to split work into sub-spaces.
+The skill covers when to split and when not to, one deliverable per space, and
+an ordered chain to done that runs in parallel only for a stated reason. The
+chain uses the one "after" relation that already exists: the blocks links plus
+the plans' order. `edit_space` create and move take `follows` and `precedes`
+(sibling ids), each written through the links' one writer as an agent's link
+that the person keeps or takes back. `my_place` says which sub-space is next up
+(the protocol's `chainOf` and `nextUpLine`: the first one not done whose
+predecessors are done) and which are linked to no sibling, with where each
+would fit. That is a suggestion and is never forced. When a turn changes files
+or works on tracker items that a sub-space holds (`readSpaceHoldings` and
+`refsOf` over its subtree), the conversation is told once, at the end of the
+turn, which sub-space holds them and to hand that work out with
+`start_in_space`. Nothing is blocked (`server/agents/orchestrator/steer.ts`).
+
 `jump` is how an agent takes the person somewhere when they ask ("take me to the
 auth space", "show me Login", "open the Wide kehikko in project X"), or step by
 step through a walkthrough they started; the `/kehikko-jump` skill Kehikot
