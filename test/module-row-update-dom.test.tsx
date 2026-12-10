@@ -110,7 +110,16 @@ if (inChild) {
     expect(offered.className).toContain('border-info')
     expect(offered.className).not.toContain('border-transparent')
     /* Not colour alone: the button says it in words. */
-    expect(rowOf(Rows.OFFERED).querySelector('[data-inline-update="ready"]')?.textContent).toBe('Update')
+    const button = rowOf(Rows.OFFERED).querySelector('[data-inline-update="ready"]') as HTMLElement
+    expect(button.textContent).toBe('Update')
+    /* It goes with the status and the "?", which wrap under the name together rather than squeeze it. */
+    const trail = rowOf(Rows.OFFERED).querySelector('[data-module-trail]') as HTMLElement
+    expect(trail.contains(button)).toBe(true)
+    expect(trail.querySelector('[data-module-help-button]')).not.toBeNull()
+    expect(trail.className).toContain('ml-auto')
+    expect((rowOf(Rows.OFFERED).querySelector('[data-module-line]') as HTMLElement).className).toContain('min-w-36')
+    expect(trail.parentElement).toBe(rowOf(Rows.OFFERED).querySelector('[data-module-line]')!.parentElement)
+    expect(trail.parentElement!.className).toContain('flex-wrap')
     /* Just updated: its green badge, no border. Neither: nothing. */
     for (const id of [Rows.UPDATED, Rows.PLAIN]) {
       expect(rowOf(id).hasAttribute('data-offered')).toBe(false)

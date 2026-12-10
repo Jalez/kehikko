@@ -75,12 +75,15 @@ function RowShell({
     <li data-module-row={id} data-open={open ? '' : undefined} data-offered={offered ? '' : undefined} className="p-0.5">
       {/* The border is on a box inside the item: the item's own top border is the list's divider. */}
       <div data-module-row-box="" className={`rounded-md border px-1.5 py-1 ${offered ? 'border-info' : 'border-transparent'}`}>
-        <div className="flex items-start gap-1.5">
+        {/* The name's line keeps at least 9rem: where the status, the Update button and the "?" would
+            leave it less, they go under it together, at the right, and it is the status word that is cut
+            if even that line is too narrow — never the name, which is not squeezed to a letter a line. */}
+        <div className="flex flex-wrap items-start gap-x-1.5">
           {/* The name and its badges flow as one line, and so does each badge: a badge comes after the
               name when it fits and wraps under it when it does not, one at a time, so "Updated" (the first)
               stays beside the name while there is room for it even when the others do not fit. The name is
               a flex item that wraps its own words, so it is never cut for the badges: it is the badges that move. */}
-          <div data-module-line="" className="flex min-w-0 flex-1 flex-wrap items-start gap-x-1.5 gap-y-0.5">
+          <div data-module-line="" className="flex min-w-36 flex-1 flex-wrap items-start gap-x-1.5 gap-y-0.5">
             <button
               type="button"
               data-module-row-toggle=""
@@ -108,8 +111,12 @@ function RowShell({
               </div>
             ) : null}
           </div>
-          {status ? <span className="flex min-h-6 shrink-0 items-center">{status}</span> : null}
-          {onIntro ? <IntroButton name={name} onIntro={onIntro} /> : null}
+          {status || onIntro ? (
+            <div data-module-trail="" className="ml-auto flex max-w-full min-w-0 items-start gap-1.5">
+              {status ? <span className="flex min-h-6 min-w-0 items-center">{status}</span> : null}
+              {onIntro ? <IntroButton name={name} onIntro={onIntro} /> : null}
+            </div>
+          ) : null}
         </div>
         {under ? (
           <div data-module-under="" className="pr-1 pl-[3.25rem]">
@@ -348,7 +355,7 @@ export function ModuleRow({
       onToggle={onToggle}
       dot={<ConditionDot condition={presence.condition} lifecycle={presence.lifecycle} reached={presence.reached} stopped={presence.stopped} />}
       icon={<ModuleIcon id={row.id} name={row.name} className="text-muted-foreground size-3.5" />}
-      status={update ? <span className="flex items-center gap-1.5">{update}{status}</span> : status}
+      status={update ? <span className="flex min-w-0 items-center gap-1.5">{update}{status}</span> : status}
       progress={shownJob ? <StepProgress job={shownJob} /> : null}
       under={under}
       offered={Boolean(update)}

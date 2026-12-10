@@ -4,7 +4,8 @@
  * pixels, light and dark. Drawn by Vite from `dev/visual/module-rows.html` with the real theme and components; run in
  * GitHub Actions (`.github/workflows/visual.yml`), which keeps the pictures as an artifact to be looked at.
  *
- * At every width it fails when the page scrolls sideways, when "Updated" sits under the name although there is room
+ * At every width it fails when the page scrolls sideways, when a name is squeezed to more than two lines by the
+ * status and the Update button beside it, when "Updated" sits under the name although there is room
  * for it beside the name, when the row with an update has no visible border or another row has one, or when the rows'
  * borders are not the same width (the border must not move anything).
  *
@@ -53,7 +54,8 @@ try {
         const rows = [...document.querySelectorAll('[data-module-row]')].map((row) => {
           /* The row's own box (its item's top border is the list's divider). */
           const style = getComputedStyle(row.querySelector('[data-module-row-box]') ?? row)
-          return { id: row.getAttribute('data-module-row'), border: style.borderTopColor, width: style.borderTopWidth, radius: style.borderTopLeftRadius, seen: visible(style.borderTopColor) && parseFloat(style.borderTopWidth) > 0 }
+          const name = row.querySelector('[data-module-name]')?.getBoundingClientRect()
+          return { id: row.getAttribute('data-module-row'), nameHeight: name ? Math.round(name.height) : 0, border: style.borderTopColor, width: style.borderTopWidth, radius: style.borderTopLeftRadius, seen: visible(style.borderTopColor) && parseFloat(style.borderTopWidth) > 0 }
         })
         const row = document.querySelector(`[data-module-row="${updated}"]`)
         const badge = rect(row?.querySelector('[data-module-updated]'))
@@ -78,6 +80,8 @@ try {
       const others = fit.rows.filter((one) => one.id !== OFFERED)
       const widths = new Set(fit.rows.map((one) => one.width))
       if (fit.scrolls) failures.push(`${name}: the page scrolls sideways`)
+      /* These names are one or two words: more than two lines is a name squeezed by what is beside it. */
+      for (const one of fit.rows) if (one.nameHeight > 45) failures.push(`${name}: ${one.id}'s name is squeezed to ${one.nameHeight}px high`)
       if (!fit.beside && fit.room) failures.push(`${name}: "Updated" is under the name although it fits beside it`)
       if (!offeredRow?.seen) failures.push(`${name}: the row with an update has no visible border (${offeredRow?.border})`)
       if (others.some((one) => one.seen)) failures.push(`${name}: a row without an update has a visible border`)
