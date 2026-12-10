@@ -6,7 +6,7 @@ import { WELL_KNOWN } from 'kehikot-module-protocol'
 import { routeOf } from '@/shared/moduleAddress.ts'
 import { silenceOf, slowSaid } from '../server/modules/liveness.ts'
 import { ModuleProxy, type ProxyTarget } from '../server/modules/moduleProxy.ts'
-import { holdsOpen, ownConnection, Unanswered, Unframe } from '../server/modules/ownConnection.ts'
+import { holdsOpen, ownConnection, ownSockets, Unanswered } from '../server/modules/ownConnection.ts'
 import { HOST_WIDE_MOST, HOST_WIDE_WINDOW_MS, hostWideLine, ProbeWatch, sweepOutcome } from '../server/modules/probeWatch.ts'
 
 /**
@@ -115,6 +115,24 @@ describe('the check and the calls, while many door streams are held open', () =>
     for (let i = 0; i < 50 && module.open() > 0; i += 1) await Bun.sleep(10)
     expect(module.open()).toBe(0)
   })
+
+  test(`${STREAMS} streams opened and given up leave no connection open, on either side`, async () => {
+    const ID = 'kehikot.example'
+    const module = aModule(ID)
+    stops.push(module.stop)
+    const proxy = new ModuleProxy({ port: 4170, target: (): ProxyTarget => ({ origin: module.origin, token: null }), log: () => {} })
+    const route = routeOf(null, doorOf(ID))!
+    const before = ownSockets()
+    const control = new AbortController()
+    const streams: Response[] = []
+    while (streams.length < STREAMS) streams.push(...(await Promise.all(Array.from({ length: 20 }, () => proxy.answer(listening(ID, control.signal), route)))))
+    expect(module.open()).toBe(STREAMS)
+    expect(ownSockets() - before).toBe(STREAMS)
+    control.abort()
+    for (let i = 0; i < 100 && (module.open() > 0 || ownSockets() > before); i += 1) await Bun.sleep(20)
+    expect(module.open()).toBe(0)
+    expect(ownSockets()).toBe(before)
+  }, 20_000)
 
   test('what goes over a connection of its own: a GET for an event stream, nothing else', () => {
     expect(holdsOpen('GET', new Headers({ accept: 'text/event-stream' }))).toBe(true)
@@ -337,18 +355,20 @@ describe('a connection of its own', () => {
     expect(silenceOf(error)).toBe('slow')
   })
 
-  test('the chunked framing, however the bytes are split', () => {
-    const wire = encoder.encode('4\r\nWiki\r\n5;ext=1\r\npedia\r\n0\r\nx-trailer: 1\r\n\r\n')
-    for (let cut = 1; cut < wire.length; cut += 1) {
-      const unframe = new Unframe(new Headers({ 'transfer-encoding': 'chunked' }), false)
-      const parts = [...unframe.push(wire.subarray(0, cut)), ...unframe.push(wire.subarray(cut))]
-      expect(new TextDecoder().decode(Buffer.concat(parts))).toBe('Wikipedia')
-      expect(unframe.done).toBe(true)
-    }
-    const length = new Unframe(new Headers({ 'content-length': '3' }), false)
-    expect(new TextDecoder().decode(Buffer.concat(length.push(encoder.encode('abcdef'))))).toBe('abc')
-    expect(length.done).toBe(true)
-    expect(new Unframe(new Headers(), false).untilClose).toBe(true)
-    expect(() => new Unframe(new Headers({ 'transfer-encoding': 'chunked' }), false).push(encoder.encode('zz\r\n'))).toThrow()
+  test('repeated headers (each cookie) come through as fetch gives them', async () => {
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => {
+        const headers = new Headers({ 'content-type': 'text/plain' })
+        headers.append('set-cookie', 'a=1')
+        headers.append('set-cookie', 'b=2')
+        return new Response('ok', { headers })
+      },
+    })
+    stops.push(() => server.stop(true))
+    const answer = await ownConnection(`http://127.0.0.1:${server.port}/`)
+    expect(answer.headers.getSetCookie()).toEqual(['a=1', 'b=2'])
+    expect(await answer.text()).toBe('ok')
   })
 })
