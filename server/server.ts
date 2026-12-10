@@ -2622,6 +2622,7 @@ for (const one of listProjects(db)) orchestration.sayInbox(one.id)
 /* Plan sub-spaces and Organize requests in hand, until proposed, cancelled or failed. `orchestrator/planning.ts`. */
 const planning = new Plannings({
   ask: (project, raw, kind, kehikko) => orchestration.ask(project, raw, kind, kehikko),
+  store: orchestratorStore,
   retract: (project, id, to) => retractUnshown(db, project, id, to),
   shown: (project, to, id) => agentMessages.shown(project, to, id),
   /* The messages desk is made below, and this is called only after. */

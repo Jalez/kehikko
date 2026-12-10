@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import type { Orchestration } from '../server/agents/orchestrator/orchestration.ts'
 import { Plannings, aliveIn, type AskDone, type Conversation } from '../server/agents/orchestrator/planning.ts'
 import { orchestratorDesk } from '../server/agents/orchestrator/routes.ts'
+import { ParentStore } from '../server/agents/orchestrator/store.ts'
 import { AgentMessages } from '../server/messages/agentMessages.ts'
 import { ORCHESTRATION_FROM } from '../server/messages/messageRoutes.ts'
 import { retractUnshown } from '../server/messages/retract.ts'
@@ -16,7 +17,7 @@ import { PLANNING_WORDS, planningIn } from '../src/shared/planning.ts'
 import type { Entry } from '../src/shared/inbox.ts'
 
 /*
- * A Plan sub-spaces or Organize request in hand (`server/agents/orchestrator/planning.ts`): held from the press until
+ * A Plan sub-spaces or Organize request in hand (`server/agents/orchestrator/planning.ts`): recorded from the press until
  * the space's conversation has proposed (its turn after reading the request ended), the person cancels it (taken back
  * while unread, its conversation told once read), or it fails. The same at Root and at every depth, for both kinds.
  */
@@ -75,7 +76,7 @@ describe('taking back a host line nobody was handed', () => {
   })
 })
 
-/** Plannings over stand-ins: what was asked, said, taken back and changed. */
+/** Plannings over the real record of requests (`parent_events`) and stand-ins for the rest: what was said, taken back and changed. */
 function rig(answer: AskDone) {
   const said: { to: Conversation; body: string }[] = []
   const retracted: number[] = []
@@ -83,13 +84,13 @@ function rig(answer: AskDone) {
   const state = { shown: false, retract: true, live: [] as Conversation[], alive: true, sayFails: false }
   const planning = new Plannings({
     ask: async () => answer,
+    store: new ParentStore(db, () => 1000),
     retract: (_p, id) => (retracted.push(id), state.retract),
     shown: () => state.shown,
     say: (_p, to, body) => (state.sayFails ? { ok: false, why: 'its module is not running.' } : (said.push({ to, body }), { ok: true, id: 99 })),
     liveIn: () => state.live,
     alive: () => state.alive,
     changed: (id) => void changes.push(id),
-    now: () => 1000,
   })
   return { planning, said, retracted, changes, state }
 }
@@ -180,6 +181,48 @@ describe('a request in hand, the same at Root and at every depth', () => {
     state.sayFails = true
     expect(planning.cancel(project.id, ['auth'])).toEqual({ ok: true, said: PLANNING_WORDS.notToldCancelled('its module is not running.') })
   })
+})
+
+describe('a restarted host: the request is in the record, not in memory', () => {
+  /** A host over the same database: a new store and a new Plannings, the real message store and its taking back. */
+  const host = (answer: () => AskDone) =>
+    new Plannings({
+      ask: async () => answer(),
+      store: new ParentStore(db, () => 1000),
+      retract: (p, id, to) => retractUnshown(db, p, id, to),
+      shown: (p, to, id) => store.shown(p, to, id),
+      say: (p, to, body) => {
+        const id = hostLine(to, body)
+        return { ok: true, id }
+      },
+      liveIn: () => [ONE],
+      alive: () => true,
+      changed: () => {},
+    })
+  const ask = (ids: string[], name: string) => (): AskDone => ({ ok: true, said: 'Asked.', ids, name, to: ONE, message: hostLine(ONE, `Plan the sub-spaces of ${name}.`) })
+
+  for (const at of [
+    { ids: [] as string[], name: 'Root' },
+    { ids: ['auth', 'login'], name: 'Login' },
+  ]) {
+    test(`${at.name}: still in hand after a restart; cancelled there, the unread line is taken back`, async () => {
+      await host(ask(at.ids, at.name)).ask(project, at.ids, 'plan', null)
+      const after = host(() => ({ ok: false, why: 'unused' }))
+      expect(after.of(project.id)).toEqual([{ space: at.ids, kind: 'plan', at: 1000 }])
+      expect(after.cancel(project.id, at.ids)).toEqual({ ok: true, said: PLANNING_WORDS.withdrawn(at.name) })
+      expect(handOut(ONE)).toEqual([])
+      expect(host(() => ({ ok: false, why: 'unused' })).of(project.id)).toEqual([])
+    })
+
+    test(`${at.name}: read before the restart, its turn ending after it is the proposal`, async () => {
+      await host(ask(at.ids, at.name)).ask(project, at.ids, 'organize', null)
+      expect(handOut(ONE)).toHaveLength(1)
+      const after = host(() => ({ ok: false, why: 'unused' }))
+      expect(after.of(project.id)).toEqual([{ space: at.ids, kind: 'organize', at: 1000 }])
+      after.turnEnded(project.id, ONE.module, ONE.session)
+      expect(host(() => ({ ok: false, why: 'unused' })).of(project.id)).toEqual([])
+    })
+  }
 })
 
 test('the desk: Plan sub-spaces goes through it, every view carries what is in hand, and Cancel ends it', async () => {
