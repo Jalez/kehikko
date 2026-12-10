@@ -104,7 +104,7 @@ function aStranger(port = 0) {
 
 /** The host's side, as `server.ts` wires it: `handle` first, the relay for sockets. */
 function aHost(targets: Map<string, ProxyTarget>, now?: () => number, fetchImpl?: typeof fetch) {
-  const deps = { port: 0, check: 'host-check-value', now, fetch: fetchImpl, target: (wanted: { id: string; version?: string }) => targets.get(wanted.version ? `${wanted.id}@${wanted.version}` : wanted.id) ?? null }
+  const deps = { port: 0, check: 'host-check-value', now, fetch: fetchImpl, ...(fetchImpl ? { direct: fetchImpl } : {}), target: (wanted: { id: string; version?: string }) => targets.get(wanted.version ? `${wanted.id}@${wanted.version}` : wanted.id) ?? null }
   const proxy = new ModuleProxy(deps)
   let ownHosts: ReadonlySet<string> = new Set<string>()
   const server = Bun.serve<SocketData>({
@@ -275,6 +275,24 @@ describe('through the proxy', () => {
     /* The first event, well before the second is even sent (300 ms). */
     expect(performance.now() - began).toBeLessThan(250)
     while (!got.includes('"n":2')) got += text.decode((await reader.read()).value)
+    control.abort()
+  })
+
+  test('an event stream asked for as one (an EventSource) comes over a connection of its own, as it is sent (#685)', async () => {
+    targets.set(ID, { origin: module.origin, token: TOKEN_A })
+    const control = new AbortController()
+    const began = performance.now()
+    const response = await atFrame(host, '/api/events', { signal: control.signal, headers: { accept: 'text/event-stream' } })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain('text/event-stream')
+    const reader = response.body!.getReader()
+    const text = new TextDecoder()
+    let got = ''
+    while (!got.includes('"n":1')) got += text.decode((await reader.read()).value)
+    expect(performance.now() - began).toBeLessThan(250)
+    while (!got.includes('"n":2')) got += text.decode((await reader.read()).value)
+    /* Unframed: no chunk sizes in what the page reads. */
+    expect(got).not.toMatch(/^[0-9a-f]+\r$/m)
     control.abort()
   })
 
