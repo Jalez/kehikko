@@ -306,7 +306,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     alive: (project, to) => aliveIn(inbox.open(project), to),
     changed: (project) => wakes.mapChanged(project),
   })
-  const orchestratorRoutes = orchestratorDesk({ db, orchestration, planning })
+  const orchestratorRoutes = orchestratorDesk({ db, orchestration, planning, limitsChanged: (project) => deps.watching()?.watcher.poke(project, 'the limits changed') })
   /* The runs spaces started, read by modules (`spaces.runs`), and the person's cancel of a waiting start (`spaces.unqueue`), protocol 2.161.0. */
   const spaceRuns = new SpaceRuns({
     store: orchestratorStore,
