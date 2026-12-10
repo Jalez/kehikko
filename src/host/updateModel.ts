@@ -244,12 +244,17 @@ export function moduleNote(module: { ran: 'page' | 'restarted' | 'started' | 'id
     case 'restarted':
       /* Said because the restart is the host's doing and takes with it whatever
          the module held only in its process — a terminal's shell. */
-      return 'Updated and restarted. Anything it was running was ended.'
+      return 'Updated and restarted; anything it was running was ended.'
     case 'started':
       return 'Updated and running.'
     case 'idle':
       return "Updated. It isn't running right now; you'll get the new version next time you open a kehikko that uses it."
   }
+}
+
+/** A module row's "Updated" badge's tooltip: the update's sentence, naming the release it moved to when there is one. */
+export function updatedTip(note: string, version: string | null): string {
+  return version ? note.replace(/^Updated\b/, `Updated to ${version}`) : note
 }
 
 /**

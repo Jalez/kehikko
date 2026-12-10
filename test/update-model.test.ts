@@ -139,7 +139,7 @@ describe('a module row', () => {
       expect(moduleNote({ ran }).toLowerCase()).not.toContain('restart it')
       expect(moduleNote({ ran }).toLowerCase()).not.toContain('restart to')
     }
-    expect(moduleNote({ ran: 'restarted' })).toBe('Updated and restarted. Anything it was running was ended.')
+    expect(moduleNote({ ran: 'restarted' })).toBe('Updated and restarted; anything it was running was ended.')
     expect(moduleNote({ ran: 'page' })).toBe('Updated. Only its page changed, so it reloads by itself.')
     /* Not running and on no open kehikko: said as it is, not as "running". */
     expect(moduleNote({ ran: 'idle' })).toBe("Updated. It isn't running right now; you'll get the new version next time you open a kehikko that uses it.")
