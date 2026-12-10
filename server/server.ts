@@ -2,7 +2,8 @@
 /* First: the host's own log captures everything after it (`hostLogStart.ts`). */
 import { cpus, homedir, release as osRelease, totalmem } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
-import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit } from './projects/spaces.ts'
+import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit, type SpaceSectionsEdit } from './projects/spaces.ts'
+import { spacesSectionsBy } from './projects/spaceSections.ts'
 import { previewOf, spaceLifeDesk, type PreviewDeps } from './projects/spaceLifecycle.ts'
 import { deletePreviewSaid, SPACES_INBOX_MODULE } from '../src/shared/spaceLifecycle.ts'
 import { setSpaceChanges } from './projects/spaceChanges.ts'
@@ -79,7 +80,7 @@ import { adopt, followProjects, knowFolders, listProjects, projectAt, projectPat
 import { HOST_ID, keep, syncEvery, syncProject } from './projects/kehikot.ts'
 import { epicSlugs, epicsIn, listEpics, readStepsAnswer } from './projects/holdings.ts'
 import { partsSetBy } from './projects/partsAsSpaces.ts'
-import type { PartsSetResult, SpacesCreateResult, StatusStep } from 'kehikot-module-protocol'
+import type { PartsSetResult, SpacesCreateResult, SpacesSectionsResult, StatusStep } from 'kehikot-module-protocol'
 import { agentKnows } from './agents/agents.ts'
 import { surveyor, type Survey } from './agents/survey.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
@@ -707,12 +708,19 @@ function spacesCreate(project: { id: number; path: string }, asked: { space: str
   return { outcome: 'declined', space: null, why: done.outcome === 'changed' ? 'The space was made, but its path was not said.' : done.why || 'Nothing was made.' }
 }
 
+/** One edit of a space's sections from a module's page or server (protocol 2.158.0), by the one writer, told like every edit. */
+function spacesSections(root: string, params: unknown): SpacesSectionsResult {
+  const project = spaceMap.projectAt(root)
+  if (!project) return { outcome: 'declined', why: 'This host holds no project at that folder.', section: null, sections: [] }
+  return spacesSectionsBy(project, params, spacesEdited)
+}
+
 /**
  * One edit of a project's spaces (`server/projects/spaces.ts`), made and told: every page in the project reads
  * its spaces again (`epicsChanged`), every container showing the top-level space is told (as for an
  * epic), and a project standing in a space that was removed moves up to what holds it.
  */
-function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | SpaceLifeEdit): SpaceEdited {
+function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | SpaceLifeEdit | SpaceSectionsEdit): SpaceEdited {
   const before = spaceTree(project.path)
   const done = editSpaces(project.path, edit)
   /* The first press of Delete space…: what is filed under it, counted per kind (`spaceLifecycle.ts`). */
@@ -723,8 +731,8 @@ function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | S
   }
   if (done.outcome !== 'changed') return done
   /* The person's own edit on the page: the spaces it changed are told at once (`reorganize.ts`). */
-  if (!('restore' in edit) && !('purge' in edit)) reorganizations.edited(project, null, edit, before)
-  const about = 'create' in edit ? (done.path ?? edit.create.parent) : 'rename' in edit ? edit.rename.path : 'move' in edit ? edit.move.path : 'remove' in edit ? edit.remove.path : 'restore' in edit ? edit.restore.path : edit.purge.path
+  if (!('restore' in edit) && !('purge' in edit) && !('sections' in edit)) reorganizations.edited(project, null, edit, before)
+  const about = 'create' in edit ? (done.path ?? edit.create.parent) : 'rename' in edit ? edit.rename.path : 'move' in edit ? edit.move.path : 'remove' in edit ? edit.remove.path : 'restore' in edit ? edit.restore.path : 'sections' in edit ? edit.sections.space : edit.purge.path
   if ('remove' in edit) {
     const now = readSubject(db, project.id)
     const here = now ? spaceOfSubject(now) : null
@@ -2096,8 +2104,8 @@ const serverAsk = serverAskDesk({
       records: stepRecords,
       /* The worktrees this host made for a project's spaces (protocol 2.127.0). `checkoutCare.ts`. */
       checkouts: { list: (root) => checkoutCare.list(root) },
-      /* The spaces' map, read (protocol 2.132.0). `spaceMap.ts`. */
-      spaces: spaceMap,
+      /* The spaces' map, read (protocol 2.132.0), and its sections edited (2.158.0). `spaceMap.ts`. */
+      spaces: spaceAnswers,
     }),
   messages: (module, method, params, root) => messageRoutes.serverAnswer(module, method, params, root ?? null),
   /* The notice board (protocol 2.114.0): a module's own notice, and the board for a session it runs. */
@@ -2441,6 +2449,8 @@ const spaceMap = new SpaceMap({
   parentRefusal: (here) => orchestration.editRefusal(here),
   linkedBy: (here, link) => orchestration.linkedBy(here, link),
 })
+/* What a page and a module's server ask of the spaces: the map, read, and one edit of a space's sections (protocol 2.158.0). */
+const spaceAnswers = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space), sections: spacesSections }
 const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
 /* What a module reading the spaces' map follows (`CONTENT_SPACES`), told at most once a second per project when what it is read
    from moved: a link or a parent (`map`), the tree (`epics`), which conversations are open where (`onTurned`), the steps' turns. */
@@ -2547,7 +2557,7 @@ const callRoutes = callDesk({
   servicesHere,
   steps: stepStatus,
   records: stepRecords,
-  spaces: spaceMap,
+  spaces: spaceAnswers,
 })
 /* A step's own page in the canvas (protocol 2.124.0): its record, the sections the modules contribute, its links read. `stepRecord.ts`. */
 const stepPageRoutes = stepPageDesk({

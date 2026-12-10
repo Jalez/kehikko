@@ -485,6 +485,7 @@ describe('only one file opens an epic', () => {
     'server/projects/holdings.ts': 'the one reader; and creates, retitles and deletes the file',
     'server/projects/content.ts': 'watches the directory for changes; reads no epic',
     'server/projects/spaces.ts': 'lists the epic files to copy them aside once, before the first spaces.json; reads no epic',
+    'server/projects/spacesKept.ts': 'copies the epic files aside before the first move of spaces (backupBeforeMoves); reads no epic',
     'server/projects/treeMigration.ts': 'copies each epic file byte for byte into its space\'s folder once, when the project moves to the tree; reads no epic',
   }
 
