@@ -37,6 +37,8 @@ said.probe = {
     wrap.style.width = `${style.width}px`
     wrap.style.height = `${style.height}px`
     wrap.style.visibility = show ? 'visible' : 'hidden'
+    /* As `Frames.tsx`: a shown page takes the pointer (and so is a frame the person can scroll). */
+    wrap.style.pointerEvents = show ? 'auto' : 'none'
     if (show && !seen) nudgeRepaint(wrap)
     seen = show
   },
@@ -46,6 +48,7 @@ said.probe = {
     wrap.style.width = `${width}px`
     wrap.style.height = `${height}px`
     wrap.style.visibility = show ? 'visible' : 'hidden'
+    wrap.style.pointerEvents = show ? 'auto' : 'none'
   },
   tell(message: unknown) {
     frame.contentWindow?.postMessage(message, '*')
