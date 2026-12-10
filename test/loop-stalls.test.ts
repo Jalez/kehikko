@@ -115,12 +115,22 @@ describe('a held event loop', () => {
     expect(stalls.listening).toBe(false)
   })
 
-  test('work given a reason wakes the watcher it is wired to, which hears a block that work makes', async () => {
+  /*
+   * The watcher is put to sleep by moving its clock past `armedMs` and ticking it, not by waiting: `whenWorkStarts` is
+   * the one hook for the whole process, and in a full run work left over from earlier files (a host still closing, a
+   * timer of its own) is given reasons too and wakes it, so "asleep after a real wait" was a race the test lost on CI.
+   * The block itself is real and measured on the real clock; the timer firing on its own is 'a real block of the loop is heard'.
+   */
+  test('work given a reason wakes the watcher it is wired to, which hears a block that work makes', () => {
     const lines: string[] = []
-    const stalls = new LoopStalls({ everyMs: 20, overMs: 100, armedMs: 60, doing: () => lastReason() ?? 'nothing', log: (line) => lines.push(line) }).start()
+    let ahead = 0
+    const stalls = new LoopStalls({ everyMs: 20, overMs: 100, armedMs: 60, now: () => performance.now() + ahead, doing: () => lastReason() ?? 'nothing', log: (line) => lines.push(line) }).start()
     whenWorkStarts(() => stalls.wake())
     try {
-      await Bun.sleep(200)
+      /* Past `armedMs` (60), and short of a stall: late by 70 − 20 = 50 ms, under `overMs` (100). */
+      ahead = 70
+      stalls.tick()
+      expect(lines).toEqual([])
       expect(stalls.listening).toBe(false)
       because('holding the loop on purpose', () => {
         const until = performance.now() + 250
@@ -129,7 +139,8 @@ describe('a held event loop', () => {
         }
       })
       expect(stalls.listening).toBe(true)
-      await Bun.sleep(40)
+      /* The tick the woken timer would fire next, taken at once: a timer of other leftover work, run first, could give a reason of its own. */
+      stalls.tick()
       expect(stalls.worst).toBeGreaterThan(100)
       expect(lines.length).toBe(1)
       expect(lines[0]).toContain('holding the loop on purpose')
