@@ -109,6 +109,7 @@ import { clearingDesk } from './inbox/clearing.ts'
 import { CLEARING_MODULE } from '../src/shared/clearing.ts'
 import { ModuleQuiet } from './inbox/moduleQuiet.ts'
 import { Adoption, kehikkoOf } from './agents/adoption.ts'
+import { adoptionDoor } from './agents/adoptionDoor.ts'
 import { wakeForTask } from './agents/agentWake.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
@@ -2881,13 +2882,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* An agent closing its own conversation's Inbox items, or proposing clearing others to the person. `clearing.ts`. */
     clearing,
     /* Adopting at the door (`read_unadopted`, `adopt_item`, the `/kehikko-spaces` skill): the person undoes each from its line. `adoption.ts`. */
-    adoption: {
-      unadopted: (project) => adoption.unadopted(project),
-      idOf: (project, ref) => trackerNotices.idOfRef(project, ref),
-      adopt: (project, id, epic, parts, kehikko, also, space) => adoption.adopt(project, TRACKER_NOTICES_MODULE, id, epic, parts, kehikko, also, space),
-      untrack: (project, id) => adoption.untrack(project, TRACKER_NOTICES_MODULE, id),
-      move: (project, id, epic, parts, where) => adoption.move(project, id, epic, parts, where),
-    },
+    adoption: adoptionDoor(adoption, (project, ref) => trackerNotices.idOfRef(project, ref)),
     /* An agent's offer filed in a project's Inbox (`offer_jump`): every page reads it again. */
     inboxChanged: (project, rev) => wakes.inboxChanged(project, rev),
     /* How many messages between agent sessions a project keeps (protocol 2.41.0), for my_place. Never their words. */
