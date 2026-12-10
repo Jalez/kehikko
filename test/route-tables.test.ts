@@ -121,12 +121,14 @@ describe('the settings desk: every POST under /host/module-settings, as before',
   })
 })
 
-describe('the MCP desk: POST /mcp, and a 405 for any other method there', () => {
+describe('the MCP desk: POST /mcp, GET /mcp for a session’s stream, and a 405 for anything else there', () => {
   const asked: unknown[] = []
   const desk = mcpDesk({
     mcp: (async (rpc: unknown) => (asked.push(rpc), { status: 200, body: { jsonrpc: '2.0', id: 1, result: {} } })) as never,
+    stale: () => false,
     door: async () => ({}) as never,
     about: { name: 'kehikko', version: '0.0.0' },
+    patient: () => {},
   })
   const send = (method: string, path: string, body?: unknown) => {
     const request = new Request(`http://127.0.0.1${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }) })
@@ -138,6 +140,7 @@ describe('the MCP desk: POST /mcp, and a 405 for any other method there', () => 
     expect(asked).toHaveLength(1)
     expect((await send('POST', '/mcp', { nothing: true }))!.status).toBe(400)
     expect((await send('GET', '/mcp'))!.status).toBe(405)
+    expect((await send('DELETE', '/mcp'))!.status).toBe(405)
     expect(await send('POST', '/mcp/other', {})).toBeNull()
   })
 })

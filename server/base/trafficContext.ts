@@ -2,8 +2,6 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 
 import { LIMITS } from 'kehikot-module-protocol'
 
-import { cpuBooks } from './cpuAccounting.ts'
-
 /**
  * The reason the code running now was given (`because`), and whether it is traffic's own plumbing
  * (`untraced`), across awaits (`AsyncLocalStorage`); and the reason each program this host started
@@ -24,9 +22,30 @@ export function because<T>(reason: string, work: () => T): T {
   const said = reason.trim().slice(0, LIMITS.TRAFFIC_REASON) || null
   if (said) lastGiven = said
   workStarted?.()
-  const run = () => context.run({ reason: said, quiet: context.getStore()?.quiet ?? false }, work)
-  /* Its CPU is booked under it (`cpuAccounting.ts`): the synchronous part exactly, the rest while it is in flight. */
-  return said ? cpuBooks.run(said, run) : run()
+  const out = context.run({ reason: said, quiet: context.getStore()?.quiet ?? false }, work)
+  if (said && out instanceof Promise) {
+    const id = nextFlight++
+    flying.set(id, { reason: said, since: Date.now() })
+    const done = () => void flying.delete(id)
+    out.then(done, done)
+  }
+  return out
+}
+
+/* Work past its synchronous part, while it is in flight: what a stall line names beside the last reason (`loopStalls.ts`). */
+const flying = new Map<number, { reason: string; since: number }>()
+let nextFlight = 0
+
+/**
+ * The work in flight now, newest first, with how long each has been, in ms. Newest: what a stall line needs is the
+ * work that just ran, not a long wait (a module being started) that has held the first places for minutes.
+ */
+export const inFlight = (most = 5): { reason: string; ms: number }[] => {
+  const now = Date.now()
+  return [...flying.values()]
+    .slice(-most)
+    .reverse()
+    .map((one) => ({ reason: one.reason, ms: now - one.since }))
 }
 
 /* Told each time work is given a reason, so a watcher that matters only while work runs sleeps otherwise (`loopStalls.ts`). */
