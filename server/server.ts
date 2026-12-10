@@ -242,8 +242,9 @@ import { perfRecorder } from './base/perfRecorder.ts'
 import { heardRoots } from './base/kehikotEvents.ts'
 import { perfDesk } from './page/perfRoutes.ts'
 
-/* When each step of this start happened, from the process's own start: `startupTimeline.ts`. */
-const startup = new StartupTimeline()
+/* When each step of this start happened, from the process's own start: `startupTimeline.ts`. What it does next is
+   said on stdout (`NEXT_SAID`), for the desktop app's waiting room. */
+const startup = new StartupTimeline(undefined, undefined, undefined, (line) => console.log(line))
 startup.mark('server code loaded')
 /* When the timeline is written anyway; after the open kehikko is up, `TIMELINE_AFTER_UP_MS` (`supervisor/supervisor.ts`). */
 setTimeout(() => startup.write('two minutes passed'), 120_000).unref?.()
