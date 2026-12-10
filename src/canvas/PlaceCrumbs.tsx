@@ -95,6 +95,19 @@ function GoRows({ heading, crumbs, empty, go, attr }: { heading: string; crumbs:
   )
 }
 
+/** A small menu of parts, kept inside the narrowest window. */
+const MENU = 'w-56 max-w-[calc(100vw-1rem)]'
+
+/**
+ * How wide where you are may be, by mode. The bar spans the window, so the window's width stands in for the
+ * room left beside Back, Forward, Reload and the bar's right-hand controls; a name past it is cut short.
+ */
+const LAST_WIDTH: Record<CrumbMode, string> = {
+  full: 'max-w-56',
+  folded: 'max-w-[calc(100vw-19rem)]',
+  current: 'max-w-[max(2rem,calc(100vw-14rem))]',
+}
+
 export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrumbsProps) {
   const project = projectsMenu.open
   const crumbs = crumbsOf(project, spaces.here, spaces.all)
@@ -140,7 +153,7 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
       data-crumb-current={keyOf(last.ids)}
       data-tour="space"
       disabled={!project}
-      className="text-foreground max-w-56 min-w-16 font-medium disabled:pointer-events-none"
+      className={cn('text-foreground min-w-8 font-medium disabled:pointer-events-none', LAST_WIDTH[mode])}
     >
       {crumbs.via ? <Link2 className="text-muted-foreground size-3 shrink-0" aria-label={viaSaid ?? undefined} data-crumb-linked="" /> : null}
       <span className="min-w-0 truncate" data-crumb-name="">
@@ -154,10 +167,10 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
 
   return (
     <Breadcrumb data-place-crumbs={mode} data-project={project?.name ?? ''} className="flex shrink items-center">
-      {/* No `min-w-0` on the way down: a part shrinks to its own floor (its name cut short), never under it. */}
+      {/* No `min-w-0` on the way down, so no part is squeezed to nothing: each name is cut to its mode's width instead. */}
       <BreadcrumbList className="flex-nowrap gap-0 text-xs sm:gap-0">
         {before.map((crumb) => (
-          <AncestorPart key={keyOf(crumb.ids)} crumb={crumb} tree={tree} go={go} ret={ret} projectsMenu={projectsMenu} />
+          <AncestorPart key={keyOf(crumb.ids)} crumb={crumb} tree={tree} go={go} ret={ret} projectsMenu={projectsMenu} narrow={mode === 'folded'} />
         ))}
         {mode === 'folded' && folded.length ? (
           <>
@@ -168,7 +181,7 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
                     <MoreHorizontal className="size-3" />
                   </IconButton>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={ret.onCloseAutoFocus}>
+                <DropdownMenuContent align="start" className={MENU} onCloseAutoFocus={ret.onCloseAutoFocus}>
                   <GoRows heading="Above it" crumbs={folded} go={go} attr="data-crumb-way" />
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -182,7 +195,7 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
           ) : (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>{lastTrigger}</DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-64" onCloseAutoFocus={ret.onCloseAutoFocus} data-crumb-menu="">
+              <DropdownMenuContent align="start" className="w-64 max-w-[calc(100vw-1rem)]" onCloseAutoFocus={ret.onCloseAutoFocus} data-crumb-menu="">
                 {wayHere}
                 <GoRows heading="Beside it" crumbs={besideOf(tree, last.ids)} empty="Nothing beside it" go={go} attr="data-crumb-beside-row" />
                 {lastRows}
@@ -211,7 +224,10 @@ function AncestorPart({
   go,
   ret,
   projectsMenu,
+  narrow,
 }: {
+  /** Folded beside "…": the name is cut short, so the row keeps room for where you are. */
+  narrow: boolean
   crumb: Crumb
   tree: SpacePickerProps['tree']
   go(ids: readonly string[]): void
@@ -227,7 +243,7 @@ function AncestorPart({
           hint={root && projectsMenu.open ? <>Go to {crumb.name}<span className="mt-0.5 block opacity-80">{projectsMenu.open.path}</span></> : `Go to ${crumb.name}`}
           quiet={ret.quiet}
           data-crumb-go={key}
-          className="text-muted-foreground hover:text-foreground max-w-40 min-w-10"
+          className={cn('text-muted-foreground hover:text-foreground min-w-8', narrow ? 'max-w-10' : 'max-w-40')}
           onClick={() => go(crumb.ids)}
         >
           <span className="min-w-0 truncate">{crumb.name}</span>
@@ -241,7 +257,7 @@ function AncestorPart({
                 <ChevronDown className="size-3" />
               </IconButton>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={ret.onCloseAutoFocus}>
+            <DropdownMenuContent align="start" className={MENU} onCloseAutoFocus={ret.onCloseAutoFocus}>
               <GoRows heading="Beside it" crumbs={besideOf(tree, crumb.ids)} empty="Nothing beside it" go={go} attr="data-crumb-beside-row" />
             </DropdownMenuContent>
           </DropdownMenu>

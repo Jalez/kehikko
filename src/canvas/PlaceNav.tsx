@@ -39,7 +39,7 @@ export function PlaceNav({ view, width }: { view: PlaceNavView; width: number })
             <MoreHorizontal className="size-3" />
           </IconButton>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-52">
+        <DropdownMenuContent align="start" className="w-52 max-w-[calc(100vw-1rem)]">
           <DropdownMenuItem disabled={!view.canBack} onSelect={view.back} data-place-back="" className="text-xs">
             <ArrowLeft className="size-3" />
             Back

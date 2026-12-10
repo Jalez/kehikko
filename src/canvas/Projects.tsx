@@ -184,7 +184,7 @@ export function Projects({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
-          className="w-72"
+          className="w-72 max-w-[calc(100vw-1rem)]"
           onCloseAutoFocus={onCloseAutoFocus}
           onFocus={(event) => {
             if (!byKey.current || event.target === event.currentTarget) return
