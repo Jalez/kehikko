@@ -121,12 +121,14 @@ describe('the settings desk: every POST under /host/module-settings, as before',
   })
 })
 
-describe('the MCP desk: POST /mcp, and a 405 for any other method there', () => {
+describe('the MCP desk: POST /mcp, GET /mcp for a session’s stream, and a 405 for anything else there', () => {
   const asked: unknown[] = []
   const desk = mcpDesk({
     mcp: (async (rpc: unknown) => (asked.push(rpc), { status: 200, body: { jsonrpc: '2.0', id: 1, result: {} } })) as never,
+    stale: () => false,
     door: async () => ({}) as never,
     about: { name: 'kehikko', version: '0.0.0' },
+    patient: () => {},
   })
   const send = (method: string, path: string, body?: unknown) => {
     const request = new Request(`http://127.0.0.1${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }) })
@@ -138,6 +140,7 @@ describe('the MCP desk: POST /mcp, and a 405 for any other method there', () => 
     expect(asked).toHaveLength(1)
     expect((await send('POST', '/mcp', { nothing: true }))!.status).toBe(400)
     expect((await send('GET', '/mcp'))!.status).toBe(405)
+    expect((await send('DELETE', '/mcp'))!.status).toBe(405)
     expect(await send('POST', '/mcp/other', {})).toBeNull()
   })
 })
@@ -164,7 +167,7 @@ describe('PAGE_ONLY and the route tables say the same', () => {
         '/host/messages/clear', '/host/messages/mute', '/host/messages/say', '/host/mine/add', '/host/mine/adopt',
         '/host/mine/check', '/host/mine/install', '/host/mine/remove', '/host/module-addresses/check', '/host/module-settings',
         '/host/module-settings/file', '/host/module-settings/list', '/host/module-settings/set', '/host/onboarding', '/host/orchestrator/ask', '/host/orchestrator/settings', '/host/orchestrator/start', '/host/orchestrator/switch', '/host/orchestrator/stop', '/host/orchestrator/take-back', '/host/pinned-places',
-        '/host/perf/auto', '/host/perf/record', '/host/perf/reveal', '/host/perf/stop',
+        '/host/perf/record', '/host/perf/reveal', '/host/perf/stop',
         '/host/pressed', '/host/projects/followed', '/host/projects/locate', '/host/restart-anyway', '/host/restart-module',
         '/host/restart/now', '/host/restart/queue', '/host/service-calls/offer', '/host/service-calls/start', '/host/settings', '/host/skills', '/host/space-kehikot', '/host/instance-view', '/host/spaces/checkout', '/host/spaces/edit', '/host/spaces/finish', '/host/spaces/purge', '/host/spaces/reopen', '/host/spaces/restore',
         '/host/startup', '/host/steps/cancel', '/host/stop-module',
