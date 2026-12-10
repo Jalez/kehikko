@@ -686,44 +686,6 @@ export function asleepLine(name: string, at: string): string {
 }
 
 /**
- * When each module was last needed.
- *
- * A map and a clock, kept by the server for as long as its process lives, and
- * deliberately not written down. It is a claim about what somebody has been
- * looking at in the last few minutes; a host that restarted and read that off a
- * file would be asserting something about a screen it has never seen. A fresh
- * process simply has nothing it may stop, which is the correct answer.
- */
-export class Idleness {
-  #lastNeeded = new Map<string, number>()
-
-  /** Everything on an open kehikko has been needed as of `now`. */
-  noted(needed: Iterable<string>, now = Date.now()): void {
-    for (const id of needed) this.#lastNeeded.set(id, now)
-  }
-
-  /**
-   * The moment to measure idleness from, given when the host started it.
-   *
-   * The later of the two, and the fallback matters: a module the host started
-   * for a kehikko that was closed a second later has never been "last needed"
-   * after the fact, and measuring from the epoch would stop it on the next tick.
-   */
-  since(id: string, startedAt: number | null): number | null {
-    const last = this.#lastNeeded.get(id)
-    if (last === undefined) return startedAt
-    if (startedAt === null) return last
-    return Math.max(last, startedAt)
-  }
-
-  /** A module that is no longer registered stops being remembered. */
-  forgetAllBut(ids: Iterable<string>): void {
-    const keep = new Set(ids)
-    for (const id of [...this.#lastNeeded.keys()]) if (!keep.has(id)) this.#lastNeeded.delete(id)
-  }
-}
-
-/**
  * How many times the host starts a module again on its own after its process ENDED, within
  * `EXIT_RESTARTS_WINDOW_MS`, before it stops and says so.
  *
@@ -789,13 +751,18 @@ export class ExitRestarts {
  *
  *  - `refuse`: the person stopped it (Stop in the modules menu). It stays stopped; the request is
  *    told so in words (`personStoppedDoorLine`).
- *  - `start`: the host stopped it for being idle, and it is registered and startable: started now,
- *    the same start as opening a kehikko it is on, and the request is held until it answers.
- *  - `none`: anything else (never started by this host, not startable, failed): refused as before.
+ *  - `start`: it is registered and startable: started now, the same start as opening a kehikko it is
+ *    on, and the request is held until it answers. Whoever stopped it — this host for being idle,
+ *    or the host before it on its way out (every app update) — an agent using its tools wants it.
+ *    It used to take this host's own idle stop, which a fresh host has none of (`sleeping` is
+ *    memory), so after an update an agent reconnecting was refused, gave the door up, and had no
+ *    tools until something else started the module.
+ *  - `none`: not startable, or the host's start failed (`failures`): refused as before, so a broken
+ *    module is not started again by every call.
  */
-export function doorWake(facts: { personStopped: boolean; idleStopped: boolean; registered: boolean; startable: boolean }): 'start' | 'refuse' | 'none' {
+export function doorWake(facts: { personStopped: boolean; failed: boolean; registered: boolean; startable: boolean }): 'start' | 'refuse' | 'none' {
   if (facts.personStopped) return 'refuse'
-  if (facts.idleStopped && facts.registered && facts.startable) return 'start'
+  if (!facts.failed && facts.registered && facts.startable) return 'start'
   return 'none'
 }
 

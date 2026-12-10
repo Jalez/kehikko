@@ -156,8 +156,8 @@ import { anywayDesk, Arms, type AnywayWorld } from './modules/anyway.ts'
 import {
   doorWake,
   personStoppedDoorLine,
-  Idleness,
 } from './modules/lifecycle.ts'
+import { Idleness } from './modules/idleness.ts'
 import { ensureKeepRunning } from './modules/keepRunning.ts'
 import { ensurePickerOrder, visitsRoute } from './projects/pickerOrder.ts'
 import { readGithubShare } from './git/githubShare.ts'
@@ -2452,17 +2452,17 @@ const moduleProxy = new ModuleProxy({
   /* An agent's request at a module's MCP door is held while this host brings the module up: a
      start, a restart or an update it is running, or somebody else's restart it gives time to. */
   starting: (id) => supervisor.isStarting(id, Date.now()) || theirs.has(id),
-  /* Nothing answers at the door and nothing is bringing it up: one this host stopped for being idle
-     is started for the request (held until it answers); one the person stopped is refused in words. */
+  /* Nothing answers at the door and nothing is bringing it up: one this host can start is started for
+     the request (held until it answers); one the person stopped is refused in words. See `doorWake`. */
   wake: (id) => {
-    const rule = doorWake({ personStopped: stoppedByPerson.has(id), idleStopped: sleeping.has(id), registered: registered.has(id), startable: startable(registered.get(id) ?? null).ok })
+    const rule = doorWake({ personStopped: stoppedByPerson.has(id), failed: failures.has(id), registered: registered.has(id), startable: startable(registered.get(id) ?? null).ok })
     if (rule === 'refuse') return { ok: false, why: personStoppedDoorLine(lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)) }
     if (rule !== 'start') return null
     begin(id, 'an agent used its tools')
     return supervisor.isStarting(id, Date.now()) ? { ok: true } : null
   },
-  /* An agent using a module's tools keeps it from the idle stop, as an open kehikko does. */
-  used: (id) => idleness.noted([id]),
+  /* An agent using a module's tools keeps it from the idle stop, as an open kehikko does, for as long as its request is open. */
+  using: (id) => idleness.began(id),
   /* A caller-step tool is listed through the door only to a conversation started for a step (protocol 2.124.0): the host's own record says. */
   callerPlace: async (token) => {
     if (!token) return null
