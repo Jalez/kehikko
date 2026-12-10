@@ -408,6 +408,8 @@ export class ModuleProxy {
       if (now - kept.at < KEEP_MS || (kept.confirmed !== undefined && now - kept.confirmed < CONFIRMED_MS)) return kept.identity
     }
     const { identity, saw } = await because(IDENTIFY_REASON, () => askManifest(this.#direct, name, key.split('@')[0]!, target, patienceMs, signal))
+    /* The caller gave up: that says nothing about the module, so it is not counted, logged or kept. */
+    if (signal?.aborted) return identity
     /* One module slow is that module's; every module slow at once is the host's, said once (`probeWatch.ts`). */
     const slow = !identity.ok && identity.slow === true
     this.#watch.saw(key, slow ? 'slow' : 'answered')

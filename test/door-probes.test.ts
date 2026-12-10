@@ -180,6 +180,25 @@ describe('many modules silent at once is the host’s problem, said once', () =>
     expect(lines.some((line) => line.includes('held POST /mcp for kehikot.slow') && line.includes('while it was slow: timed out'))).toBe(true)
   })
 
+  test('a check the caller gave up is no evidence: not counted towards the host-wide line, not logged, not kept', async () => {
+    const ids = ['kehikot.a', 'kehikot.b', 'kehikot.c']
+    const modules = new Map(ids.map((id) => [id, aModule(id, { hang: true })]))
+    for (const module of modules.values()) stops.push(module.stop)
+    const lines: string[] = []
+    const watch = new ProbeWatch((line) => lines.push(line))
+    const proxy = new ModuleProxy({ port: 4170, target: () => null, log: (line) => lines.push(line), watch })
+    const given = await Promise.all(
+      ids.map((id) => {
+        const control = new AbortController()
+        setTimeout(() => control.abort(), 50)
+        return proxy.identify(id, id, { origin: modules.get(id)!.origin, token: null }, 1_000, control.signal)
+      }),
+    )
+    expect(given.every((one) => !one.ok)).toBe(true)
+    expect(watch.hostWide).toBe(false)
+    expect(lines).toEqual([])
+  })
+
   test('the watch: once into it, once out of it, with what was not logged', () => {
     let now = 0
     const lines: string[] = []
