@@ -21,7 +21,7 @@ import {
 } from 'kehikot-module-protocol'
 
 import { isLive, type Entry } from '../../src/shared/inbox.ts'
-import { keyOf, spacesOfPlace } from '../../src/shared/spaces.ts'
+import { keyOf, spaceOfPlace } from '../../src/shared/spaces.ts'
 import { epicsIn, readStepsAnswer } from './holdings.ts'
 import { LinkMarks } from './linkMarks.ts'
 import { readSpaceLinksView, stackedOf } from './spaceLinks.ts'
@@ -170,15 +170,17 @@ export function plansOf(db: Database, project: { path: string; uid: string | nul
 /** What a live Inbox entry says of its conversation, for `spaceStateOf`. */
 const SESSION_OF: Record<Entry['state'], SpaceSessionState> = { attention: 'waits', working: 'working', done: 'finished' }
 
-/** The live conversations' states by space key, from the Inbox record's open entries. */
+/**
+ * The live conversations' states by space key, from the Inbox record's open entries: each in the one space it is
+ * placed in (`spaceOfPlace`), never in the parts it picked there (#672).
+ */
 export function sessionsBySpace(entries: readonly Entry[]): Map<string, SpaceSessionState[]> {
   const out = new Map<string, SpaceSessionState[]>()
   for (const entry of entries) {
-    if (!isLive(entry)) continue
-    for (const ids of spacesOfPlace(entry.place)) {
-      const key = keyOf(ids)
-      out.set(key, [...(out.get(key) ?? []), SESSION_OF[entry.state]])
-    }
+    const ids = isLive(entry) ? spaceOfPlace(entry.place) : null
+    if (!ids) continue
+    const key = keyOf(ids)
+    out.set(key, [...(out.get(key) ?? []), SESSION_OF[entry.state]])
   }
   return out
 }

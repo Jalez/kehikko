@@ -286,6 +286,13 @@ describe('what a notice says and offers', () => {
     expect(noticeOf(notice('not running'), {})).toEqual({ line: 'not running', detail: undefined, offer: 'start' })
   })
 
+  test('a module that is running and busy is offered nothing: its sentence says so, and it comes back by itself', () => {
+    const line = 'kehikot.claude is running at http://127.0.0.1:20452 but did not answer within 2.5 s. It is busy, not stopped.'
+    expect(noticeOf(notice(line), { busy: true, detail: ['compiling…'] })).toEqual({ line, offer: null })
+    expect(noticeOf({ ...notice(line), page: true }, { busy: true }).offer).toBeNull()
+    expect(noticeOf({ ...notice(line), restartFailed: ['boom'] }, { busy: true }).offer).toBe('retry-restart')
+  })
+
   test('an incompatible module is offered nothing: the panel says which side to update', () => {
     expect(noticeOf(notice('speaks 3', 'incompatible'), {}).offer).toBeNull()
   })
