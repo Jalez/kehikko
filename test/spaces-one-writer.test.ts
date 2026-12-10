@@ -155,31 +155,31 @@ describe('the older words go through the one writer', () => {
   test('set_parts add, rename and move are the same edits of the tree, told the same way', async () => {
     const dir = thesis()
     const { door, kehikko, told } = standing(dir)
-    expect((await call('set_parts', { kehikko, epic: 'thesis', add: { name: 'Results', after: 'intro' } }, door)).failed).toBe(false)
+    expect((await call('set_parts', { kehikko, epic: 'thesis', add: { name: 'Results', summary: 'What the study found', after: 'intro' } }, door)).failed).toBe(false)
     expect((await call('set_parts', { kehikko, epic: 'thesis', rename: { id: 'results', name: 'Findings' } }, door)).failed).toBe(false)
     expect((await call('set_parts', { kehikko, epic: 'thesis', move: { id: 'results', after: null } }, door)).failed).toBe(false)
     expect(shape(spaceTree(dir))).toEqual([['thesis', [['results', []], ['intro', []], ['methods', []]]]])
     expect(spaceTree(dir)[0]!.children[0]!.name).toBe('Findings')
     expect(told.map((one) => one.edit)).toEqual([
-      { create: { parent: ['thesis'], name: 'Results', after: 'intro' } },
+      { create: { parent: ['thesis'], name: 'Results', summary: 'What the study found', after: 'intro' } },
       { rename: { path: ['thesis', 'results'], name: 'Findings' } },
       { move: { path: ['thesis', 'results'], after: null } },
     ])
     const missing = await call('set_parts', { kehikko, epic: 'thesis', remove: { id: 'nope', confirm: true } }, door)
     expect(missing).toMatchObject({ failed: true })
-    expect((await call('set_parts', { kehikko, epic: 'another', add: { name: 'A' } }, door)).text).toContain('no such epic')
+    expect((await call('set_parts', { kehikko, epic: 'another', add: { name: 'A', summary: 'The first part' } }, door)).text).toContain('no such epic')
   })
 
   test('create_epic is edit_space create at the top: in the tree, told, and with its kehikko', async () => {
     const dir = thesis()
     const { door, kehikko, told } = standing(dir)
-    const done = await call('create_epic', { kehikko, title: 'Second thesis', slug: 'second' }, door)
+    const done = await call('create_epic', { kehikko, title: 'Second thesis', slug: 'second', summary: 'A second study' }, door)
     expect(done.failed).toBe(false)
     expect(done.text).toStartWith('Done:')
     expect(spaceTree(dir).map((node) => node.id)).toEqual(['thesis', 'second'])
-    expect(told.map((one) => one.edit)).toEqual([{ create: { parent: [], name: 'Second thesis', id: 'second', after: undefined } }])
+    expect(told.map((one) => one.edit)).toEqual([{ create: { parent: [], name: 'Second thesis', summary: 'A second study', id: 'second', after: undefined } }])
     /* A slug that is already a top-level space is refused, never overwritten. */
-    expect((await call('create_epic', { kehikko, title: 'Again', slug: 'second' }, door)).failed).toBe(true)
+    expect((await call('create_epic', { kehikko, title: 'Again', slug: 'second', summary: 'The same slug again' }, door)).failed).toBe(true)
   })
 
   test('a module’s parts.set: the same writer, the protocol’s answer, and a remove is the mark', () => {

@@ -82,16 +82,15 @@ export interface Reader extends SessionKey {
   alone?: boolean
 }
 
-/**
- * Who sent a message, as the host stamps it. `session` is `''` for a message
- * that is no session's: a module's own (`messages.post`) or the person's
- * (`messages.say`, `person`), both protocol 2.50.0.
- */
+/** Who sent a message, as the host stamps it. `session` is `''` for a message that is no session's: a module's own
+ *  (`messages.post`) or the person's (`messages.say`, `person`), both protocol 2.50.0. */
 export interface Sender extends SessionKey {
   name: string
   epic: string | null
   parts: string[]
   kehikko: string | null
+  /** Its space by ids at any depth, kept as `from.place.space` (epic and parts say two levels); a row from before has none. */
+  space?: readonly string[] | null
   /** The person wrote it, through `module`'s page (2.50.0). Only `messageRoutes.ts` sets it, on the page's route. */
   person?: boolean
 }
@@ -228,7 +227,7 @@ const parse = (text: string): unknown => {
 }
 
 function toMessage(row: Row): AgentMessage | null {
-  const place = parse(row.from_place) as { epic?: unknown; parts?: unknown; kehikko?: unknown } | null
+  const place = parse(row.from_place) as { epic?: unknown; parts?: unknown; kehikko?: unknown; space?: unknown } | null
   const read = agentMessageSchema.safeParse({
     id: row.id,
     at: new Date(row.at).toISOString(),
@@ -236,7 +235,7 @@ function toMessage(row: Row): AgentMessage | null {
       module: row.from_module,
       name: row.from_name,
       session: row.from_session || null,
-      place: { epic: place?.epic ?? null, parts: Array.isArray(place?.parts) ? place.parts : [], kehikko: place?.kehikko ?? null },
+      place: { epic: place?.epic ?? null, parts: Array.isArray(place?.parts) ? place.parts : [], kehikko: place?.kehikko ?? null, space: place?.space ?? undefined },
       person: row.person === 1,
     },
     to: parse(row.to_json),
@@ -360,7 +359,7 @@ export class AgentMessages {
       module: from.module,
       name: from.name.slice(0, 80),
       session: person ? '' : from.session,
-      place: JSON.stringify({ epic: from.epic, parts: from.parts.slice(0, LIMITS.PARTS), kehikko: from.kehikko }),
+      place: JSON.stringify({ epic: from.epic, parts: from.parts.slice(0, LIMITS.PARTS), kehikko: from.kehikko, space: from.space ?? null }),
       to: JSON.stringify(target),
       thread,
       body: text,
@@ -406,7 +405,7 @@ export class AgentMessages {
       module: from.module,
       name: from.name.slice(0, 80),
       session: '',
-      place: JSON.stringify({ epic: place.epic ?? null, parts: (place.parts ?? []).slice(0, LIMITS.PARTS), kehikko: place.kehikko ?? null }),
+      place: JSON.stringify({ epic: place.epic ?? null, parts: (place.parts ?? []).slice(0, LIMITS.PARTS), kehikko: place.kehikko ?? null, space: place.space ?? null }),
       to: JSON.stringify(target),
       thread: extras.thread ?? null,
       body: text,

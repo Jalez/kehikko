@@ -26,15 +26,15 @@ export const STARTING_TREE = 'Auth › Login › Errors and Billing › Invoices
 
 /** Root › Auth › Login › Errors and Root › Billing › Invoices › Overdue, made the way an agent makes spaces. */
 export async function makeStartingTree(agent: Agent, project: string): Promise<void> {
-  for (const [parent, name] of [
-    [[], 'Auth'],
-    [['auth'], 'Login'],
-    [['auth', 'login'], 'Errors'],
-    [[], 'Billing'],
-    [['billing'], 'Invoices'],
-    [['billing', 'invoices'], 'Overdue'],
+  for (const [parent, name, summary] of [
+    [[], 'Auth', 'Who people are and what they may do'],
+    [['auth'], 'Login', 'Signs people in'],
+    [['auth', 'login'], 'Errors', 'What a failed sign-in says'],
+    [[], 'Billing', 'Charging people for it'],
+    [['billing'], 'Invoices', 'Invoices sent to customers'],
+    [['billing', 'invoices'], 'Overdue', 'Reminders for unpaid invoices'],
   ] as const) {
-    await agent.must('edit_space', { project, create: { parent, name } })
+    await agent.must('edit_space', { project, create: { parent, name, summary } })
   }
 }
 

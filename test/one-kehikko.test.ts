@@ -140,21 +140,21 @@ describe('the kehikko a new space starts with', () => {
   })
 
   test('edit_space create: none chosen makes one; use takes one of the project’s; from makes one from another; a bad choice makes no space', async () => {
-    const made = await call('edit_space', { project: project.path, create: { parent: ['auth'], name: 'Login' } }, door())
+    const made = await call('edit_space', { project: project.path, create: { parent: ['auth'], name: 'Login', summary: 'Signs people in' } }, door())
     expect(made.failed).toBe(false)
     expect(made.text).toContain('It has a new empty kehikko, Login')
     expect(rows()['auth/login']).toBe(named('Login').key)
     expect(spaceKehikotTold).toBe(1)
 
-    const used = await call('edit_space', { project: project.path, create: { parent: ['auth'], name: 'Session', kehikko: { use: 'Review' } } }, door())
+    const used = await call('edit_space', { project: project.path, create: { parent: ['auth'], name: 'Session', summary: 'Keeps people signed in', kehikko: { use: 'Review' } } }, door())
     expect(used.text).toContain('It uses the kehikko Review')
     expect(rows()['auth/session']).toBe(named('Review').key)
 
-    const copied = await call('edit_space', { project: project.path, create: { parent: [], name: 'Docs', kehikko: { from: { kehikko: 'Main' }, name: 'Docs desk' } } }, door())
+    const copied = await call('edit_space', { project: project.path, create: { parent: [], name: 'Docs', summary: 'Guides for people using it', kehikko: { from: { kehikko: 'Main' }, name: 'Docs desk' } } }, door())
     expect(copied.text).toContain('made from Main')
     expect(rows().docs).toBe(named('Docs desk').key)
 
-    const bad = await call('edit_space', { project: project.path, create: { parent: [], name: 'Nowhere', kehikko: { use: 'nope' } } }, door())
+    const bad = await call('edit_space', { project: project.path, create: { parent: [], name: 'Nowhere', summary: 'Never made', kehikko: { use: 'nope' } } }, door())
     expect(bad.failed).toBe(true)
     expect(spaceTree(project.path).map((one) => one.id)).not.toContain('nowhere')
     expect(spaceKehikotTold).toBe(3)
@@ -164,7 +164,7 @@ describe('the kehikko a new space starts with', () => {
     const store = new SpaceKehikot(db)
     setSpaceChanges((path, change) => store.follow(path, change))
     try {
-      expect((await call('edit_space', { project: project.path, create: { parent: ['billing'], name: 'Invoices', kehikko: { use: 'Review' } } }, door())).failed).toBe(false)
+      expect((await call('edit_space', { project: project.path, create: { parent: ['billing'], name: 'Invoices', summary: 'Invoices sent to customers', kehikko: { use: 'Review' } } }, door())).failed).toBe(false)
       store.remember(project.id, 'billing', named('Main').key)
       /* A top-level space under another (move at any depth): its row and its sub-space's row follow. */
       expect((await call('edit_space', { project: project.path, move: { path: ['billing'], parent: ['auth'] } }, door())).failed).toBe(false)
@@ -180,11 +180,11 @@ describe('the kehikko a new space starts with', () => {
     let told = 0
     const desk = spaceDesk({ db, wakes: { epicsChanged: () => {}, spaceKehikotChanged: () => void told++ }, listEpics: () => [], spacesEdited: (at, edit) => editSpaces(at.path, edit) })
     const post = (body: unknown) => desk.route(new Request('http://127.0.0.1/host/spaces', { method: 'POST', body: JSON.stringify(body) }), new URL('http://127.0.0.1/host/spaces'))
-    const answer = (await (await post({ project: project.id, create: { parent: ['billing'], name: 'Invoices', kehikko: { use: named('Review').key } } }))!.json()) as { outcome: string; kehikko: { key: string } | null }
+    const answer = (await (await post({ project: project.id, create: { parent: ['billing'], name: 'Invoices', summary: 'Invoices sent to customers', kehikko: { use: named('Review').key } } }))!.json()) as { outcome: string; kehikko: { key: string } | null }
     expect(answer).toMatchObject({ outcome: 'changed', kehikko: { key: named('Review').key, name: 'Review' } })
     expect(rows()['billing/invoices']).toBe(named('Review').key)
     expect(told).toBe(1)
-    const refused = (await (await post({ project: project.id, create: { parent: [], name: 'X', kehikko: { use: 'nope' } } }))!.json()) as { outcome: string }
+    const refused = (await (await post({ project: project.id, create: { parent: [], name: 'X', summary: 'Never made', kehikko: { use: 'nope' } } }))!.json()) as { outcome: string }
     expect(refused.outcome).toBe('declined')
     expect(told).toBe(1)
     expect(spaceTree(project.path).map((one) => one.id)).not.toContain('x')
