@@ -88,8 +88,9 @@ describe('the window is the whole of it', () => {
   test('the strip says whose window it is, mark first, before the project', () => {
     const header = strip.slice(strip.indexOf('<header'))
     expect(header.indexOf('<KehikkoMark')).toBeGreaterThan(-1)
-    expect(header.indexOf('Kehikot')).toBeLessThan(header.indexOf('<Projects'))
-    expect(header.indexOf('<KehikkoMark')).toBeLessThan(header.indexOf('<Projects'))
+    expect(header.indexOf('Kehikot')).toBeLessThan(header.indexOf('<PlaceCrumbs'))
+    expect(header.indexOf('<KehikkoMark')).toBeLessThan(header.indexOf('<PlaceNav'))
+    expect(header.indexOf('<PlaceNav')).toBeLessThan(header.indexOf('<PlaceCrumbs'))
   })
 })
 

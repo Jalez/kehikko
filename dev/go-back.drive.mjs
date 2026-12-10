@@ -12,6 +12,7 @@
  * back there — project, kehikko, space and picks — and the mark goes. A row to
  * where they are leaves none, and their own pickers leave none and take one away.
  */
+import { PROJECT_MENU, projectName, untilProject } from './bar-controls.mjs'
 import { untilPressable } from './module-page.mjs'
 import { bootHost, fixtureEpic, scratch } from './scratch-host.mjs'
 
@@ -76,7 +77,7 @@ async function drive(kind, colorScheme) {
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
   const at = async () => ({
-    project: await page.locator('button[aria-label="switch project"]').innerText(),
+    project: await projectName(page),
     kehikko: await page.locator('button[aria-label="switch kehikko"]').innerText(),
     subject: await (await fetch(`${api}/host/canvases`)).json().then((got) => got.subjects),
   })
@@ -87,7 +88,7 @@ async function drive(kind, colorScheme) {
     return `${project.trim()} / ${kehikko.trim()} / ${row?.epic ?? ''} / ${(row?.selection ?? []).join(',')}`
   }
   const pick = async (button, row) => {
-    await page.locator(`button[aria-label="${button}"]`).click()
+    await page.locator(button === 'project' ? PROJECT_MENU : `button[aria-label="${button}"]`).first().click()
     await page.locator('[role="menuitem"]', { hasText: row }).first().click()
     await page.waitForTimeout(1500)
   }
@@ -104,7 +105,7 @@ async function drive(kind, colorScheme) {
   const mark = page.locator('[data-jump-mark]')
   const said = async () => ((await mark.count()) ? (await mark.first().innerText()).replace(/\s+/g, ' ') : '')
 
-  if ((await at()).project.includes('project-b')) await pick('switch project', 'project-a')
+  if ((await at()).project.includes('project-b')) await pick('project', 'project-a')
   if (!(await at()).kehikko.includes('Wide')) await pick('switch kehikko', 'Wide')
   let frame = await inbox()
   await frame.waitForFunction(() => document.getElementById('greeted')?.textContent === 'greeted', null, { timeout: 30000 })
@@ -156,7 +157,7 @@ async function drive(kind, colorScheme) {
   /* Another go from there: one mark, back to where THAT go began. */
   frame = await inbox()
   await frame.locator('[data-item="away"]').click()
-  await page.waitForFunction(() => document.querySelector('button[aria-label="switch project"]')?.textContent?.includes('project-b'), null, { timeout: 15000 })
+  await untilProject(page, 'project-b')
   await page.waitForTimeout(2000)
   expect((await standing()).startsWith('project-b / Tall / plan'), `${kind}: went into project-b (${await standing()})`)
   expect((await mark.count()) === 1 && (await said()).includes('You were at project-a › Results · Tall.'), `${kind}: one mark, from where this go began (${await said()})`)
@@ -167,7 +168,7 @@ async function drive(kind, colorScheme) {
   await page.setViewportSize({ width: 1400, height: 900 })
   await page.waitForTimeout(600)
   await back.click()
-  await page.waitForFunction(() => document.querySelector('button[aria-label="switch project"]')?.textContent?.includes('project-a'), null, { timeout: 15000 })
+  await untilProject(page, 'project-a')
   await page.waitForTimeout(2000)
   expect((await standing()).startsWith('project-a / Tall / results'), `${kind}: Go back, in project-a again (${await standing()})`)
   expect((await mark.count()) === 0, `${kind}: no mark after it`)

@@ -404,7 +404,7 @@ export class OrchestratorWatcher {
     const walk = (nodes: readonly SpaceNode[], ids: string[]) => {
       for (const node of nodes) {
         const here = [...ids, node.id]
-        if (node.children.length) spaces.push(here)
+        if (familyOnce(tree, here)?.children.length) spaces.push(here) // its own sub-spaces and those listed under it (#675)
         walk(node.children, here)
       }
     }
@@ -475,7 +475,7 @@ export class OrchestratorWatcher {
     for (const one of rows) this.#rowEvents(one, looks.get(one.id), tree, now, add, untell)
     if (untell.length) store.untell(row.id, untell.filter((key) => store.told(row.id, key)))
 
-    const children = (familyOnce(tree, row.space)?.children)?.map((child) => [...row.space, child.id]) ?? []
+    const children = (familyOnce(tree, row.space)?.children)?.map((child) => [...child.ids]) ?? [] // by home path; listed ones too (#675)
     this.#childEvents(project, row, children, rows, tree, now, add)
 
     const watches = store.openWatches(row.id)

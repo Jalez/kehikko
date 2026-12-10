@@ -40,6 +40,7 @@ function bar(presences: Presence[]): string {
       trouble={null}
       onLookAgain={nothing}
       looking={false}
+      nav={{ back: nothing, forward: nothing, canBack: false, canForward: false, onReload: nothing, canReload: false }}
       spaces={{ tree: [], here: null, all: false, onPick: nothing, onPickAll: nothing, onEdit: null }}
     />,
   )
