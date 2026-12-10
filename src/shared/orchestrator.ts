@@ -23,7 +23,7 @@ export type ParentCount = keyof typeof ORCHESTRATOR_SETTINGS
 export interface ParentSettings {
   /** Runs parents started that are at work at once, counted under the topmost running parent (bounds in `ORCHESTRATOR_SETTINGS`: 1–100, 3). */
   atWork: number
-  /** Starts by parents in an hour, counted the same way (1–300, 8). What the person types past the bounds is refused in words (`parentCountRead.ts`). */
+  /** Starts by parents in an hour, counted the same way (1–300, 8). What the person types past the bounds is refused in words (`countRead.ts`). */
   startsAnHour: number
   /** How deep a start may start again (1–3, 2): 1 is only the parent itself; 2 lets what it started start once more. */
   depth: number

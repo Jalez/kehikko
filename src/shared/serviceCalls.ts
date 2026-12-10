@@ -1,4 +1,4 @@
-import { LIMITS } from 'kehikot-module-protocol'
+import { LIMITS, ORCHESTRATOR_SETTINGS } from 'kehikot-module-protocol'
 
 import { PARENT_WORDS } from './orchestrator.ts'
 import { projectSettingsAt } from './settingsPlaces.ts'
@@ -29,9 +29,14 @@ export const STARTS_RULE_DEFAULT: StartsRule = 'limits'
  *    does not say whether it is counts as one that is, for `countsMs`.
  *  - `hour`: how many may be started in a project within an hour, whatever became of them.
  *
- * A whole number within the bounds, or it is not one. Zero is what Never is for.
+ * A whole number within the bounds, or it is not one. Zero is what Never is for. The most are the protocol's for
+ * spaces that run their sub-spaces (`ORCHESTRATOR_SETTINGS`): the same count of conversations at work, so one bound
+ * (#741; 10 and 60 before). What is typed past them is refused in words (`countRead.ts`).
  */
-export const STARTS_MOST = { running: { min: 1, max: 10, default: 4 }, hour: { min: 1, max: 60, default: 12 } } as const
+export const STARTS_MOST = {
+  running: { min: 1, max: ORCHESTRATOR_SETTINGS.atWork.max, default: 4 },
+  hour: { min: 1, max: ORCHESTRATOR_SETTINGS.startsAnHour.max, default: 12 },
+} as const
 export type StartsCount = keyof typeof STARTS_MOST
 export type StartsMost = Record<StartsCount, number>
 export const STARTS_COUNTS = ['running', 'hour'] as const satisfies readonly StartsCount[]
@@ -41,14 +46,6 @@ export const STARTS_MOST_DEFAULT: StartsMost = { running: STARTS_MOST.running.de
 export function startsCountOf(which: StartsCount, value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isInteger(value)) return null
   return value >= STARTS_MOST[which].min && value <= STARTS_MOST[which].max ? value : null
-}
-
-/** What the person typed, inside the bounds (clamped), or null when it is not a number. */
-export function startsCountFromInput(which: StartsCount, text: string): number | null {
-  if (text.trim() === '') return null
-  const n = Number(text)
-  if (!Number.isFinite(n)) return null
-  return Math.min(STARTS_MOST[which].max, Math.max(STARTS_MOST[which].min, Math.round(n)))
 }
 
 /**
@@ -69,9 +66,9 @@ export const STARTS_WORDS = {
     limits: (most) => `Within limits: at most ${most.running} at work at once and ${most.hour} an hour in a project, never the same one twice within ten minutes, and one that was started so starts none itself.`,
   } satisfies Record<StartsRule, (most: StartsMost) => string>,
   counts: {
-    running: { before: 'At most', after: 'at work at once' },
-    hour: { before: 'At most', after: 'an hour' },
-  } satisfies Record<StartsCount, { before: string; after: string }>,
+    running: { before: 'At most', after: 'at work at once', label: 'Started by agents, at work at once' },
+    hour: { before: 'At most', after: 'an hour', label: 'Started by agents in an hour' },
+  } satisfies Record<StartsCount, { before: string; after: string; label: string }>,
   countAbout: (which: StartsCount) => `In each project. ${STARTS_MOST[which].min} to ${STARTS_MOST[which].max}; ${STARTS_MOST[which].default} unless you change it.`,
   change: 'A change holds from the next start on. A smaller number ends none that is at work.',
   press: 'What you start yourself is not counted: a module’s page asks, and Kehikot shows you what it would start every time.',

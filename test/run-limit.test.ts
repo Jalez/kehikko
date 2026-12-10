@@ -13,7 +13,8 @@ import { ParentStore } from '../server/agents/orchestrator/store.ts'
 import { open } from '../server/projects/canvases.ts'
 import { addProject, projectById, type Project } from '../server/projects/projects.ts'
 import { parentChange, type ParentChange } from '../src/shared/orchestrator.ts'
-import { parentCountRead } from '../src/shared/parentCountRead.ts'
+import { STARTS_MOST, STARTS_WORDS } from '../src/shared/serviceCalls.ts'
+import { parentCountRead, startsCountRead } from '../src/shared/countRead.ts'
 
 /*
  * #741: the person raised "at work at once" from 10 to 30 and the page showed 30, but the queue still checked 10. The
@@ -39,9 +40,20 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true })
 })
 
-test('the bounds: at work up to 100, starts an hour up to 300', () => {
+test('the bounds: at work up to 100, starts an hour up to 300, the same for agents starting agents', () => {
   expect(ORCHESTRATOR_SETTINGS.atWork.max).toBe(100)
   expect(ORCHESTRATOR_SETTINGS.startsAnHour.max).toBe(300)
+  /* No cap at 10 anywhere: agents starting agents count the same conversations at work, so take the same bounds. */
+  expect([STARTS_MOST.running.max, STARTS_MOST.hour.max]).toEqual([ORCHESTRATOR_SETTINGS.atWork.max, ORCHESTRATOR_SETTINGS.startsAnHour.max])
+  expect(STARTS_WORDS.countAbout('running')).toBe('In each project. 1 to 100; 4 unless you change it.')
+})
+
+test('agents starting agents: typed inside the bounds is taken, past them refused in words, no number put back silently', () => {
+  for (const [text, value] of [['3', 3], ['2.6', 3], [' 5 ', 5], ['1e1', 10], ['100', 100]] as const) expect(startsCountRead('running', text)).toEqual({ ok: true, value })
+  expect(startsCountRead('running', '101')).toEqual({ ok: false, why: 'Started by agents, at work at once: 101 is more than 100, the most Kehikot allows. It is still what it was.' })
+  expect(startsCountRead('hour', '301')).toEqual({ ok: false, why: 'Started by agents in an hour: 301 is more than 300, the most Kehikot allows. It is still what it was.' })
+  expect(startsCountRead('hour', '-4')).toMatchObject({ ok: false, why: expect.stringContaining('less than 1') })
+  for (const text of ['', ' ', 'ten', 'NaN', 'Infinity', '5; 6']) expect(startsCountRead('running', text)).toEqual({ ok: false, why: null })
 })
 
 test('what is typed: inside the bounds is taken, past them refused in words naming the bound, no number put back silently', () => {
