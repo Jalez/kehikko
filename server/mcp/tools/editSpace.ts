@@ -15,6 +15,7 @@ import { kehikkoTool } from '../tool.ts'
 import { projectIn } from '../where.ts'
 import { missingSaid, roster, spacesText } from '../words.ts'
 import { chainAskIn, chainAskRefusal, placeInChain } from '../chainWords.ts'
+import { editAskRefusal } from './editSpaceAsk.ts'
 import { deletePreviewSaid } from '../../../src/shared/spaceLifecycle.ts'
 import { SECTIONS_PROPERTY, SECTIONS_SAID, createSectionRefusal, editSectionsAt, placeCreated } from './editSections.ts'
 import { PARENTS_PROPERTIES, PARENTS_SAID, parentsDone } from './editParents.ts'
@@ -274,6 +275,8 @@ export const ROOT_RENAME_SAYS = 'nothing was changed — the root space, Root, i
  * would fit. The same at Root and at every depth.
  */
 async function editSpaceInChain(canvas: Canvas, args: Record<string, unknown>, door: Door): Promise<{ text: string; failed: boolean }> {
+  const unread = editAskRefusal(args)
+  if (unread) return { text: unread, failed: true }
   const kind = args.create !== undefined && args.create !== null ? 'create' : args.move !== undefined && args.move !== null ? 'move' : null
   const body = kind ? (args[kind] as Record<string, unknown> | null) : null
   const ask = kind ? chainAskIn(body) : null

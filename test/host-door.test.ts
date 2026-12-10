@@ -324,6 +324,7 @@ describe('the host’s server, running', () => {
         'fold_modules',
         'jump',
         'kehikko_skills',
+        'link_spaces',
         'mark_disposition',
         'module_settings',
         'module_versions',

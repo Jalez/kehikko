@@ -61,6 +61,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
     acts: true,
     refuse: (args) => (args.remove !== undefined ? neverSaid('edit_space remove', `${NEVER.delete} anything`) : null),
   },
+  /* A link an agent made is its own to take back; the person's is never removed (`spaceLinkOwnerRefusal`). */
+  link_spaces: { kind: 'pinned', acts: true },
   /* It tells the spaces its own edit_space edits changed: in its own project, like those edits. */
   reorganization_complete: { kind: 'pinned', acts: true },
   /*

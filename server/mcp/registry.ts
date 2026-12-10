@@ -7,6 +7,7 @@ import { createEpicTool, editSpace, reorganizationComplete, setParts } from './t
 import { foldModules } from './tools/foldModules.ts'
 import { jump, offerJump } from './tools/jump.ts'
 import { kehikkoSkills } from './tools/kehikkoSkills.ts'
+import { linkSpaces } from './tools/linkSpaces.ts'
 import { markDisposition } from './tools/markDisposition.ts'
 import { messageTools } from './tools/messages.ts'
 import { moduleSettings } from './tools/moduleSettings.ts'
@@ -66,6 +67,8 @@ const REGISTERED: readonly Tool[] = [
   placeModules,
   createKehikko,
   editSpace,
+  /* Links between spaces, any two at any depth: the host's data, through the one edit a module's server asks too. `linkSpaces.ts`. */
+  linkSpaces,
   reorganizationComplete,
   finishSpace,
   tidyWorktrees,

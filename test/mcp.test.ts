@@ -123,6 +123,7 @@ describe('the door says what it is and what it offers', () => {
       'fold_modules',
       'jump',
       'kehikko_skills',
+      'link_spaces',
       'mark_disposition',
       'module_settings',
       'module_versions',
