@@ -127,6 +127,8 @@ export interface ParentsView {
   never: boolean
   /** The root, then every space with sub-spaces, in the tree's order. */
   parents: ParentLine[]
+  /** Plan sub-spaces and Organize requests in hand, by space (`src/shared/planning.ts`). Absent from an older host. */
+  planning?: import('./planning.ts').PlanningLine[]
 }
 
 /** Whether a parent has business: runs at work, a queue, or open watches. */
@@ -218,8 +220,8 @@ export function subSpacesControl(
 
 const nameOf = (line: Pick<ParentLine, 'names'>): string => line.names.at(-1) || ROOT_SPACE_NAME
 
-/** What Plan sub-spaces and Organize ask of a space's conversation. */
-export type SubSpacesAsk = 'plan' | 'organize'
+/** What Plan sub-spaces and Organize ask of a space's conversation; spelled with what is in hand, `planning.ts`. */
+export type SubSpacesAsk = import('./planning.ts').SubSpacesAsk
 
 /** The skill Plan sub-spaces and Organize ask a space's conversation to run (`skills/kehikko-spaces`). */
 export const SUB_SPACES_SKILL = 'kehikko-spaces'

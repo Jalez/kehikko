@@ -178,10 +178,10 @@ const look = async (): Promise<Looked> => (await watcher.look(project.id)).find(
 const later = (ms: number) => void (now += ms)
 
 describe('pokes come in bursts (#625)', () => {
-  test('a burst of pokes right after a look is one look a moment later, and a poke after the moment looks at once', async () => {
+  test('a burst of triggers is one look a moment later (`soon`, the one debounce), and a poke looks at once', async () => {
     await look()
     const before = lookCount
-    for (let i = 0; i < 20; i += 1) watcher.poke(project.id, 'inbox')
+    for (let i = 0; i < 20; i += 1) watcher.soon(project.id, 'inbox')
     await Bun.sleep(5)
     expect(lookCount).toBe(before)
     expect(timers.filter((one) => one.at === now + 1000)).toHaveLength(1)

@@ -51,8 +51,11 @@ describe('looking for news that was missed', () => {
   })
 
   test('the page has no timer that looks while modules start', () => {
-    const app = readFileSync(join(import.meta.dir, '../src/App.tsx'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(app).not.toMatch(/setInterval\([^)]*look\(/)
+    /* The page, and the sweep it calls (`app/useRegistry.ts`), where every look is timed. */
+    for (const file of ['../src/App.tsx', '../src/app/useRegistry.ts']) {
+      const app = readFileSync(join(import.meta.dir, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+      expect(app).not.toMatch(/setInterval\([^)]*look\(/)
+    }
   })
 })
 
