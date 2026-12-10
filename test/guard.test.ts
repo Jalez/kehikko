@@ -269,7 +269,6 @@ describe('the routes that are the page’s alone', () => {
       '/host/orchestrator/stop',
       '/host/orchestrator/switch',
       '/host/orchestrator/take-back',
-      '/host/perf/auto',
       '/host/perf/record',
       '/host/perf/reveal',
       '/host/perf/stop',

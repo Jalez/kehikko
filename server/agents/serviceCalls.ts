@@ -36,7 +36,7 @@ import {
 } from 'kehikot-module-protocol'
 import { mintServerPass, relayServiceCall, type Relayed } from 'kehikot-module-protocol/serve'
 
-import { taskAgentFor } from '../../src/shared/adoption.ts'
+import type { Agent, TaskAgentPicked } from './taskAgent.ts'
 import { hold } from '../../src/shared/grants.ts'
 import {
   ORCHESTRATOR_START_SAYS,
@@ -119,8 +119,8 @@ export interface ServiceCallDeps {
   pathOf(project: number): string | null
   /** The kehikko a key names; with none, the kehikko of `space` (none: the root space's), else the project's first (`kehikkoOf`). */
   kehikkoAt(project: number, key: string | null, space?: readonly string[]): { id: number; key: string; name: string } | null
-  /** Which agent does it on a kehikko (`taskAgentOn`). */
-  taskAgent(project: number, root: string, kehikko: string | null): { agent: Agent | null; choose: Agent[]; update: Agent[]; placed: boolean; kehikko?: string | null } | null
+  /** Which agent does it on a kehikko (`taskAgentOn`); `asker`, the asking conversation's module, takes it when none is primary. */
+  taskAgent(project: number, root: string, kehikko: string | null, asker?: string | null): TaskAgentPicked | null
   providers(service: string, root: string): ServiceProvider[]
   originOf(module: string): Promise<string | null>
   /** Bring a module up that is not running (`agentWake.ts`), for at most so long. */
@@ -162,47 +162,8 @@ export interface ServiceCallDeps {
   fetch?: typeof fetch
 }
 
-interface Agent {
-  module: string
-  name: string
-}
-
-/** What `taskAgentOn` reads. */
-export interface TaskAgentDeps {
-  providers(service: string, root: string): ServiceProvider[]
-  /**
-   * The agent modules placed on a kehikko of the project, in order, and its chosen primary (Kehikko
-   * settings; null when none). Which of them does a task is `taskAgentFor`.
-   */
-  agentsOn(project: number, kehikko: string): { agents: string[]; primary: string | null; names?: Readonly<Record<string, string>>; kehikko?: string | null }
-  /** The modules known to provide `agent.tasks` that are not answering now: they can, once brought up. */
-  resting?(): readonly { module: string; name: string }[]
-}
-
-/**
- * Which agent does the task on that kehikko (`taskAgentFor`): its primary, its only agent module, or
- * the one that can; `choose` when two or more can and none is primary. One not running now can too
- * (`resting`): it is brought up when it is started. With NO agent module on the kehikko, the installed
- * ones that can (`placed: false`): never a dead end for want of a container. Nothing at no kehikko.
- */
-export function taskAgentOn(
-  deps: TaskAgentDeps,
-  project: number,
-  root: string,
-  kehikko: string | null,
-): { agent: Agent | null; choose: Agent[]; update: Agent[]; placed: boolean; kehikko: string | null } | null {
-  if (!kehikko) return null
-  const named = new Map<string, Agent>()
-  for (const one of deps.resting?.() ?? []) named.set(one.module, { module: one.module, name: one.name })
-  for (const one of deps.providers(AGENT_TASKS, root)) named.set(one.module, { module: one.module, name: one.name })
-  const able = [...named.keys()]
-  const on = deps.agentsOn(project, kehikko)
-  const placed = on.agents.length > 0
-  const pick = placed ? taskAgentFor(on.agents, able, on.primary) : taskAgentFor(able, able, null)
-  /* No agent there can: the ones that might after an update (an older version, before `agent.tasks`). */
-  const update = !pick.agent && !pick.choose.length ? on.agents.map((module) => ({ module, name: on.names?.[module] ?? module })) : []
-  return { agent: pick.agent ? (named.get(pick.agent) ?? null) : null, choose: pick.choose.flatMap((one) => named.get(one) ?? []), update, placed, kehikko: on.kehikko ?? null }
-}
+/* Which agent does a task (`taskAgent.ts`): kept importable from here, where the starts are. */
+export { taskAgentOn, type TaskAgentDeps } from './taskAgent.ts'
 
 /** What the starts need to know of a parent space (protocol 2.128.0). */
 export interface ParentOf {
@@ -565,7 +526,7 @@ export class ServiceCalls {
     if (!target.ok) return target.result
     const outside = this.#outside(root, own, target.at)
     if (outside) return callDeclined(outside)
-    const picked = this.deps.taskAgent(by.project.id, root, this.deps.kehikkoAt(by.project.id, by.key)?.key ?? null)
+    const picked = this.deps.taskAgent(by.project.id, root, this.deps.kehikkoAt(by.project.id, by.key)?.key ?? null, by.module)
     if (!picked?.agent) return picked?.choose.length ? callDeclined(START_SAYS.unpicked(picked)) : callUnavailable(START_SAYS.noAgent)
     const cannot = this.#cannotPrepare(root, call, picked.agent)
     if (cannot) return callDeclined(cannot)
@@ -718,7 +679,7 @@ export class ServiceCalls {
     if (outside) return declined(outside)
     /* One space has one kehikko: the work starts on the sub-space's own. */
     const at = this.deps.kehikkoAt(ask.project, null, ask.space)
-    const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null)
+    const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null, ask.who.module)
     if (!picked?.agent) return declined(START_SAYS.unpicked(picked))
     const place = conversationPlaceSchema.safeParse({ epic: ask.space[0], parts: ask.space.length > 1 ? [ask.space[1]] : [], kehikko: at?.key ?? null, space: [...ask.space] })
     const asker = { module: ask.who.module, session: sessionIdOf(ask.who.conversation, ask.who.token) }

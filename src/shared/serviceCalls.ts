@@ -224,6 +224,11 @@ export const PRIMARY_AT = 'Kehikko settings › Agents (the kehikko menu at the 
  * naming them, the kehikko, and the one place that settles it (#632). With no agent module on the kehikko (`placed`
  * false) the agents are the installed ones, and it can have no primary until one is put on it; with two or more put
  * on it, the question asks by itself (`KehikkoSettingsHost`). Within `LIMITS.REASON`, names and all.
+ *
+ * Said only where the asking conversation's own agent could not take it (`asker` in `taskAgentOn`, #650): a start
+ * asked by a conversation whose agent module is one of those that can goes to it, and nothing is refused. What is left
+ * is a conversation whose agent is not among them (others are on the kehikko, or its program takes no task), and a
+ * start with no asking conversation.
  */
 export function chooseSaid(kehikko: string | null, agents: readonly string[], placed: boolean): string {
   const at = kehikko ? `the kehikko “${kehikko}”` : 'this kehikko'
