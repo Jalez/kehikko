@@ -306,7 +306,7 @@ export function SpacePicker({
         setKehikkoChoice('')
       },
       ...parent,
-    }
+      ...moving.listed(row, level) /* "Remove from here" on a space listed here from elsewhere (#675) */ }
     if (!row.ids.length) return out
     out.rename = () => {
       setNaming({ path: row.ids })
@@ -324,7 +324,7 @@ export function SpacePicker({
         setAt(row.ids.slice(0, -1))
         setAside.finish(row.ids)
       }
-    out.move = moving.action(key)
+    Object.assign(out, moving.actions(key))
     out.remove = { armed: arming?.key === key, press: () => void remove(row.ids) }
     return out
   }
