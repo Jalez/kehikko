@@ -101,11 +101,13 @@ const MENU = 'w-56 max-w-[calc(100vw-1rem)]'
 /*
  * The floors the parts shrink to, in pixels. The bar's other controls hardly give way, so the breadcrumbs take the
  * squeeze, and each part stops at a floor where its name is still begun: an ancestor's name and chevron (`min-w-12`),
- * a separator, "…", and where you are (`min-w-9`). The breadcrumbs as a whole hold the sum, so no part is drawn
- * past them, over the kehikko's control.
+ * a separator, "…", and where you are (`min-w-16`, its name begun beside its chevron; `min-w-9` under 220 pixels,
+ * where the chevron goes). The breadcrumbs as a whole hold the sum, so no part is drawn past them, over the
+ * kehikko's control.
  */
-const FLOOR = { ancestor: 48, separator: 16, fold: 20, last: 36 } as const
-const floorOf = (before: number, folds: boolean) => before * (FLOOR.ancestor + FLOOR.separator) + (folds ? FLOOR.fold + FLOOR.separator : 0) + FLOOR.last
+const FLOOR = { ancestor: 48, separator: 16, fold: 20, last: 64, lastNarrowest: 36 } as const
+const floorOf = (before: number, folds: boolean, width: number) =>
+  before * (FLOOR.ancestor + FLOOR.separator) + (folds ? FLOOR.fold + FLOOR.separator : 0) + (width < 220 ? FLOOR.lastNarrowest : FLOOR.last)
 
 export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrumbsProps) {
   const project = projectsMenu.open
@@ -167,7 +169,7 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
 
   return (
     <Breadcrumb data-place-crumbs={mode} data-project={project?.name ?? ''} className="flex min-w-0 shrink items-center"
-      style={{ minWidth: floorOf(before.length, mode === 'folded' && folded.length > 0) }}
+      style={{ minWidth: floorOf(before.length, mode === 'folded' && folded.length > 0, width) }}
     >
       <BreadcrumbList className="min-w-0 flex-nowrap gap-0 text-xs sm:gap-0">
         {before.map((crumb) => (
@@ -190,7 +192,7 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
             <BreadcrumbSeparator className="text-muted-foreground shrink-0 px-0.5 [&>svg]:size-3" />
           </>
         ) : null}
-        <BreadcrumbItem className="min-w-9 gap-0" data-crumb-last="">
+        <BreadcrumbItem className="min-w-16 gap-0 max-[220px]:min-w-9" data-crumb-last="">
           {last.ids.length === 0 ? (
             <Projects {...projectsMenu} trigger={lastTrigger} above={wayHere} inside={<>{project ? <DropdownMenuSeparator /> : null}{project ? lastRows : null}</>} onCloseAutoFocus={ret.onCloseAutoFocus} />
           ) : (
