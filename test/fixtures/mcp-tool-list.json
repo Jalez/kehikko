@@ -738,7 +738,7 @@
     },
     {
       "name": "edit_space",
-      "description": "Make ONE edit to the tree of spaces of the project a kehikko is standing in: create a space, rename one, describe one, move one, or remove one — at any depth. This is the tool for spaces; create_epic and set_parts are older names for the same edits at the top two levels. A space can hold spaces to any depth. One space has one kehikko: create chooses the new space’s with kehikko — { use } one of the project’s kehikot (key, exact name or id), { from: { project?, kehikko }, take?, name? } a new one made from another (as create_kehikko with from), or { name? } a new empty one; left out, a new empty kehikko named as the space. Only the person swaps a space’s kehikko later (offer them a jump instead). A space is named by its path of ids from the top, e.g. [\"auth\", \"login\", \"errors\"], which read_canvas prints (epic and part are the older names of a top-level space and its direct sub-spaces, with the same ids). create: { parent: [] for a top-level space or the path of the space to make it in, name, summary, after?, kehikko? }. rename: { path, name }. describe: { path, summary }. move: { path, after?, parent? } — after: the id it goes right after among its siblings, null for first; parent puts it under another space at any depth, [] for the top level — a top-level space can go under another space and a deep one to the top, and everything filed under it (refs, steps, documents, what modules keep for it, its kehikko) goes with it. A move is refused into itself or a space under it, beside a sibling with the same id, or deeper than the tree allows. remove: { path, confirm } — deletes the space by MARKING it deleted: it leaves the tree and the picker and goes under Deleted with its id, everything filed under it and its kehikko kept, and the person restores it with one press; only the person deletes a space permanently. Without confirm: true the answer only lists what is filed under it and its sub-spaces, counted per kind; ask the person first. It never changes which space somebody is looking at. The live conversations of the spaces an edit changes (moved, renamed, their sub-spaces changed) are told in one line each when you call reorganization_complete, or when your turn ends. Pass project to edit the spaces of any project this host knows, with no page open; never write .kehikot/host/spaces.json or .kehikot/host/epics/*.json by hand. Sub-spaces work best as an ordered chain to done: create and move take follows (the id of the sibling it comes after) and precedes (the one it comes before), each a blocks link the person keeps or takes back, and why (what it needs from that sibling, shown on the link); a sub-space linked to no sibling is said so, with where it would fit (never forced). Every space has a summary: what it provides, in at most 10 words, shown on its node of a map. create requires summary; describe: { path, summary } gives a space one or changes it, at any depth. A space made before summaries has none: when you work in a space whose sub-spaces lack one (my_place says which), describe each. Summaries have no owner: you, the person and any module may change one. sections: { space?, act, name?, section?, after?, child? } — one edit of the sections a space groups its sub-spaces in (space: its path, [] or left out for Root): act add { name, after? }, rename { section, name }, move { section, after (null: first) }, remove { section } (its sub-spaces are left in none), or place { child, section (null: none) } to put one sub-space in a section. A map draws each section as a column. Sections have no owner: you, the person and any module may change them; the parent space’s conversation usually sets them. create takes section too: the id of the parent’s section the new space goes in. Delegate: when substantial work fits none of your space’s sub-spaces, create one for it here (a short name for what it is for and a summary of what it provides in at most 10 words, under your space) and start the work there with start_in_space, rather than doing it yourself.",
+      "description": "Make ONE edit to the tree of spaces of the project a kehikko is standing in: create a space, rename one, describe one, move one, or remove one — at any depth. This is the tool for spaces; create_epic and set_parts are older names for the same edits at the top two levels. A space can hold spaces to any depth. One space has one kehikko: create chooses the new space’s with kehikko — { use } one of the project’s kehikot (key, exact name or id), { from: { project?, kehikko }, take?, name? } a new one made from another (as create_kehikko with from), or { name? } a new empty one; left out, a new empty kehikko named as the space. Only the person swaps a space’s kehikko later (offer them a jump instead). A space is named by its path of ids from the top, e.g. [\"auth\", \"login\", \"errors\"], which read_canvas prints (epic and part are the older names of a top-level space and its direct sub-spaces, with the same ids). create: { parent: [] for a top-level space or the path of the space to make it in, name, summary, after?, kehikko? }. rename: { path, name }. describe: { path, summary }. move: { path, after?, parent? } — after: the id it goes right after among its siblings, null for first; parent puts it under another space at any depth, [] for the top level — a top-level space can go under another space and a deep one to the top, and everything filed under it (refs, steps, documents, what modules keep for it, its kehikko) goes with it. A move is refused into itself or a space under it, beside a sibling with the same id, or deeper than the tree allows. remove: { path, confirm } — deletes the space by MARKING it deleted: it leaves the tree and the picker and goes under Deleted with its id, everything filed under it and its kehikko kept, and the person restores it with one press; only the person deletes a space permanently. Without confirm: true the answer only lists what is filed under it and its sub-spaces, counted per kind; ask the person first. It never changes which space somebody is looking at. The live conversations of the spaces an edit changes (moved, renamed, their sub-spaces changed) are told in one line each when you call reorganization_complete, or when your turn ends. Pass project to edit the spaces of any project this host knows, with no page open; never write .kehikot/host/spaces.json or .kehikot/host/epics/*.json by hand. Sub-spaces work best as an ordered chain to done: create and move take follows (the id of the sibling it comes after) and precedes (the one it comes before), each a blocks link the person keeps or takes back, and why (what it needs from that sibling, shown on the link); a sub-space linked to no sibling is said so, with where it would fit (never forced). Every space has a summary: what it provides, in at most 10 words, shown on its node of a map. create requires summary; describe: { path, summary } gives a space one or changes it, at any depth. A space made before summaries has none: when you work in a space whose sub-spaces lack one (my_place says which), describe each. Summaries have no owner: you, the person and any module may change one. sections: { space?, act, name?, section?, after?, child? } — one edit of the sections a space groups its sub-spaces in (space: its path, [] or left out for Root): act add { name, after? }, rename { section, name }, move { section, after (null: first) }, remove { section } (its sub-spaces are left in none), or place { child, section (null: none) } to put one sub-space in a section. A map draws each section as a column. Sections have no owner: you, the person and any module may change them; the parent space’s conversation usually sets them. create takes section too: the id of the parent’s section the new space goes in. A space has ONE home (its folder, worktree and path) and may also be listed under other parents as the same space, shown as a sub-space in each: addParent: { path, parent } lists it under one more; removeParent: { path, parent } unlinks it there only; rehome: { path, parent } makes one of those its home. Every path may go through any of its parents and names the one space. Removing a space from its home while others list it is refused until one is its home; a parent it would be its own ancestor through, by any path, is refused. Delegate: when substantial work fits none of your space’s sub-spaces, create one for it here (a short name for what it is for and a summary of what it provides in at most 10 words, under your space) and start the work there with start_in_space, rather than doing it yourself.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -976,6 +976,72 @@
             },
             "required": [
               "act"
+            ]
+          },
+          "addParent": {
+            "type": "object",
+            "description": "List the space at path under one more parent as well, as the same space (never a copy); its home, folder and worktree stay where they are.",
+            "properties": {
+              "path": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "parent": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "path",
+              "parent"
+            ]
+          },
+          "removeParent": {
+            "type": "object",
+            "description": "Unlink the space at path from one of its other parents; nothing else changes. Never its home (rehome first).",
+            "properties": {
+              "path": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "parent": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "path",
+              "parent"
+            ]
+          },
+          "rehome": {
+            "type": "object",
+            "description": "Make one of the parents the space is also listed under its home: it moves there with everything filed under it, and its old home becomes one of its other parents.",
+            "properties": {
+              "path": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "parent": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "path",
+              "parent"
             ]
           }
         },

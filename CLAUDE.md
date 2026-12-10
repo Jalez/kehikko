@@ -1870,7 +1870,10 @@
 - App: the gear in the strip (`SettingsGear`, `src/canvas/Bar.tsx`), `⌘,` /
   `Ctrl+,` (`isSettingsChord`, listened for in `AgentSettingsHost`), a module's
   Tools or Skills window, and the sync's Inbox line. Do not take that chord.
-- Project: "project settings…" in the projects menu.
+- Project: the gear on each row of the projects menu (`openProjectSettings`),
+  the open project's or another's. A message naming a place in it says
+  `projectSettingsAt(heading)` (`src/shared/settingsPlaces.ts`), never a path
+  written by hand.
 - Kehikko: the gear on each row of the kehikko menu (`openKehikkoSettings`).
 - Module: the gear and the Container menu's "Settings…" in its container's
   header, and `openModuleSettings(module)` from anywhere (its row in Kehikko

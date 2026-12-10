@@ -836,6 +836,7 @@ test('every entry opens only its own scope’s window, the page’s tab focused;
       <Settings.AgentSettingsHost
         load={async () => answer({ ...SCOPED, setup: held })}
         project={PROJECT}
+        projects={[PROJECT, { ...PROJECT, id: 9, name: 'thesis' }]}
         modules={MODULE_REFS}
         kehikko={KEHIKKO}
         kehikot={[KEHIKKO, { id: 5, name: 'Review', project: 4 }]}
@@ -863,13 +864,27 @@ test('every entry opens only its own scope’s window, the page’s tab focused;
   expect(document.activeElement).toBe(active())
   await escape()
 
-  /* "project settings…" in the projects menu: the project's only. */
-  await act(async () => OpenSettings.openSettings('project'))
+  /* The gear on the open project's row in the projects menu: the project's only. */
+  await act(async () => OpenSettings.openProjectSettings(4))
   await act(async () => {})
   expect(shown()).toBe('project')
   expect(title()).toBe('Project settings: kollekti')
   expect(tabs()).toEqual(['project', 'trackers'])
   expect(active()!.getAttribute('data-section')).toBe('project')
+  await escape()
+
+  /* The gear on another project's row: that project's window, without the open project's Trackers. */
+  await act(async () => OpenSettings.openProjectSettings(9))
+  await act(async () => {})
+  expect(shown()).toBe('project')
+  expect(title()).toBe('Project settings: thesis')
+  expect(tabs()).not.toContain('trackers')
+  await escape()
+
+  /* A link to the project's section after that is the open project's again. */
+  await act(async () => OpenSettings.openSettings('project'))
+  await act(async () => {})
+  expect(title()).toBe('Project settings: kollekti')
   await escape()
 
   /* The tracker notice's "Change sources": the project's Trackers, at the control. */
