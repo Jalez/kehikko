@@ -155,6 +155,7 @@ describe('the door says what it is and what it offers', () => {
       'start_in_space',
       'storage',
       'tidy_worktrees',
+      'uninstall_module',
       'watch',
     ])
   })

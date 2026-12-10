@@ -70,3 +70,22 @@ export function onOpenSettings(then: (section: SettingsSection | null, target: s
   window.addEventListener(OPEN_EVENT, heard)
   return () => window.removeEventListener(OPEN_EVENT, heard)
 }
+
+const PROJECT_OPEN_EVENT = 'kehikot:open-project-settings'
+
+/** Open one project's settings window — the gear on its row in the projects menu, the open project or another. */
+export function openProjectSettings(project: number): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new CustomEvent(PROJECT_OPEN_EVENT, { detail: { project } }))
+}
+
+/** Listen for `openProjectSettings`, read strictly. Returns the unlisten. */
+export function onOpenProjectSettings(then: (project: number) => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  const heard = (event: Event) => {
+    const { project } = ((event as CustomEvent<unknown>).detail ?? {}) as { project?: unknown }
+    if (typeof project === 'number' && Number.isSafeInteger(project) && project > 0) then(project)
+  }
+  window.addEventListener(PROJECT_OPEN_EVENT, heard)
+  return () => window.removeEventListener(PROJECT_OPEN_EVENT, heard)
+}

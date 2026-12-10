@@ -1,5 +1,7 @@
 import { LIMITS } from 'kehikot-module-protocol'
 
+import { PARENT_WORDS } from './orchestrator.ts'
+import { projectSettingsAt } from './settingsPlaces.ts'
 import type { CheckoutBase } from './spaceCheckout.ts'
 
 /**
@@ -259,13 +261,16 @@ export const START_SAYS = {
   noSpace: 'Nothing was started: there is no such space in this project. Name it by its path of ids, as the tree has it now.',
 } as const
 
+/** Where those limits are set, by the heading the page shows them under. */
+const PARENTS_AT = projectSettingsAt(PARENT_WORDS.heading)
+
 /** What a start a parent space made is told (protocol 2.128.0): the person's limits for parents, its depth, its Stop. */
 export const ORCHESTRATOR_START_SAYS = {
   running: (most: number) =>
-    `Nothing was started: ${most === 1 ? 'a run' : `${most} runs`} that spaces started in their sub-spaces here ${most === 1 ? 'is' : 'are'} at work, and the person said at most ${most} at once (Settings › Project › Spaces that run their sub-spaces).`,
+    `Nothing was started: ${most === 1 ? 'a run' : `${most} runs`} that spaces started in their sub-spaces here ${most === 1 ? 'is' : 'are'} at work, and the person said at most ${most} at once (${PARENTS_AT}).`,
   hour: (most: number) =>
-    `Nothing was started: spaces here have started ${most === 1 ? 'a run' : `${most} runs`} in their sub-spaces within the hour, and the person said at most ${most} an hour (Settings › Project › Spaces that run their sub-spaces).`,
-  depth: (most: number) => `Nothing was started: the person lets what a space started start at most ${most} deep (Settings › Project › Spaces that run their sub-spaces). Ask your parent space’s conversation with send_message.`,
+    `Nothing was started: spaces here have started ${most === 1 ? 'a run' : `${most} runs`} in their sub-spaces within the hour, and the person said at most ${most} an hour (${PARENTS_AT}).`,
+  depth: (most: number) => `Nothing was started: the person lets what a space started start at most ${most} deep (${PARENTS_AT}). Ask your parent space’s conversation with send_message.`,
   stopped: 'Nothing was started: the person stopped this space’s running of its sub-spaces, and nothing it started may start or act until they resume it.',
 } as const
 

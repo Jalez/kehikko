@@ -421,11 +421,8 @@ export class AgentStarts {
       const now = this.clock()
       const parented = (ask.parent?.id ?? null) !== null && limits !== undefined
       const most = parented ? limits! : this.most()
-      const n = parented
-        ? this.#since(ask.project, now - START_LIMITS.hourMs).filter((row) => row.asker !== null && row.parent !== null && spaceWithin(limits!.top, startSpace(row))).length
-        : this.db
-            .query<{ n: number }, [number, number]>('select count(*) as n from agent_starts where project = ? and at > ? and asker_session is not null and parent is null')
-            .get(ask.project, now - START_LIMITS.hourMs)!.n
+      const n = parented ? this.parentStartsSince(ask.project, limits!.top, now - START_LIMITS.hourMs).length
+        : this.db.query<{ n: number }, [number, number]>('select count(*) as n from agent_starts where project = ? and at > ? and asker_session is not null and parent is null').get(ask.project, now - START_LIMITS.hourMs)!.n
       if (n >= most.hour) return { ok: false, limit: 'hour', why: parented ? ORCHESTRATOR_START_SAYS.hour(most.hour) : START_SAYS.hour(most.hour) }
       const running = (parented ? this.underParents(ask.project, limits!.top) : this.maybeAtWork(ask.project, null)).filter((row) => atWork.get(row.id) ?? row.outcome !== 'failed')
       if (running.length >= most.running) return { ok: false, limit: 'running', why: parented ? ORCHESTRATOR_START_SAYS.running(most.running) : START_SAYS.running(most.running) }
@@ -448,6 +445,9 @@ export class AgentStarts {
   underParents(project: number, top: readonly string[]): StartRow[] {
     return this.maybeAtWork(project).filter((row) => row.parent !== null && spaceWithin(top, startSpace(row)))
   }
+
+  /** The starts parents made since then under `top` that ran (a queued one makes no row; one that failed with nothing started is none, #697): a parent's hourly limit. */
+  parentStartsSince = (project: number, top: readonly string[], since: number): StartRow[] => this.#since(project, since).filter((row) => row.asker !== null && row.parent !== null && !(row.outcome === 'failed' && row.handle === null) && spaceWithin(top, startSpace(row)))
 
   /** The rows of one parent's tree since then, oldest first. */
   treeRows(project: number, parent: number, since: number): StartRow[] {

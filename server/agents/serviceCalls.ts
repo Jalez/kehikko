@@ -6,8 +6,9 @@ import {
   callDeclined,
   callUnavailable,
   conversationPlaceSchema,
-  inSubtree,
+  inAnySubtree,
   nodeAt,
+  nodeOf,
   placeSpaceIds,
   ROOT_SPACE_NAME,
   readServiceCall,
@@ -35,7 +36,7 @@ import {
 } from 'kehikot-module-protocol'
 import { mintServerPass, relayServiceCall, type Relayed } from 'kehikot-module-protocol/serve'
 
-import type { Agent, TaskAgentPicked } from './taskAgent.ts'
+import { startAgentRefusal, type Agent, type TaskAgentPicked } from './taskAgent.ts'
 import { hold } from '../../src/shared/grants.ts'
 import {
   ORCHESTRATOR_START_SAYS,
@@ -267,22 +268,21 @@ export class ServiceCalls {
     const step = this.#step(project, module, call)
     if (!step.ok) return step
     if (step.at) return { ok: true, at: { step: step.at } }
-    const named = Array.isArray(call.body.space) ? (call.body.space as string[]) : null
-    /* A space the call names must be there now; the asker's own is where it stands, made or refused by the maker. */
-    if (named?.length && !nodeAt(this.#tree(root), named)) return { ok: false, result: callDeclined(START_SAYS.noSpace) }
+    /* A space the call names must be there now (by either path, #675: its home); the asker's own is made or refused by the maker. */
+    const asked = Array.isArray(call.body.space) ? (call.body.space as string[]) : null, named = asked?.length ? nodeOf(this.#tree(root), asked)?.ids : asked
+    if (!named && asked?.length) return { ok: false, result: callDeclined(START_SAYS.noSpace) }
     return { ok: true, at: { space: named ?? [...own] } }
   }
 
   /**
-   * THE GUARD every start is held to, beside the limits: a conversation starts work only in its own space's subtree
-   * (`inSubtree`, Root's being everything); the person (`own` null) anywhere. A step's start is judged by the space it
-   * is made under. The words, or null.
+   * THE GUARD every start is held to, beside the limits: a conversation starts work only in its own space's subtree, through any parent
+   * (`inAnySubtree`, #675; Root's being everything); the person (`own` null) anywhere. A step's start is judged by the space it is made under. The words, or null.
    */
   #outside(root: string, own: readonly string[] | null, at: StartTarget): string | null {
     if (own === null || at === null) return null
     const where = 'step' in at ? at.step.under : at.space
-    if (inSubtree(own, where)) return null
     const tree = this.#tree(root)
+    if (inAnySubtree(tree, own, where)) return null
     const said = (ids: readonly string[]) => (ids.length ? ids.map((_one, n) => nodeAt(tree, ids.slice(0, n + 1))?.name || ids[n]).join(' › ') : ROOT_SPACE_NAME)
     return START_SAYS.outside(said(where), said(own))
   }
@@ -662,7 +662,7 @@ export class ServiceCalls {
     /* One space has one kehikko: the work starts on the sub-space's own. */
     const at = this.deps.kehikkoAt(ask.project, null, ask.space)
     const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null, ask.who.module)
-    if (!picked?.agent) return declined(START_SAYS.unpicked(picked))
+    if (!picked?.agent || !picked.placed) return declined(startAgentRefusal(picked, at, ask.space) ?? START_SAYS.noAgent)
     const place = conversationPlaceSchema.safeParse({ epic: ask.space[0], parts: ask.space.length > 1 ? [ask.space[1]] : [], kehikko: at?.key ?? null, space: [...ask.space] })
     const asker = { module: ask.who.module, session: sessionIdOf(ask.who.conversation, ask.who.token) }
     const limits = this.#limitsOf(tree)

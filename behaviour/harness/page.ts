@@ -61,18 +61,25 @@ export class Pilot {
   }
 }
 
-const SPACE_BUTTON = 'button[aria-label="the space this project is on"]'
+/* The breadcrumbs (`src/canvas/PlaceCrumbs.tsx`): the project first, where the page stands last. */
+const CRUMBS = 'nav[data-place-crumbs]'
+const HERE = '[data-crumb-current]'
 const KEHIKKO_BUTTON = 'button[aria-label="switch kehikko"]'
-const words = (text: string) => text.replace(/\s+/g, '')
+const words = (text: string) => text.replace(/[\s›]+/g, '')
 
 /** The bar across the top: which project, space and kehikko I am on. */
 export class Bar {
   constructor(private readonly pilot: Pilot) {}
 
-  /** Until the space control names this space (its path of names from Root, or Root). */
+  /** Until the breadcrumbs name this space (its path of names from Root, or Root: the project, standing last). */
   async saysSpace(space: string): Promise<void> {
+    if (space.trim() === 'Root') {
+      await this.pilot.order('until', { selector: `${CRUMBS}:not(:has([data-crumb-go]))`, want: '' })
+      return
+    }
     const last = space.split('›').pop()!.trim()
-    const said = await this.pilot.order<string>('until', { selector: SPACE_BUTTON, want: last })
+    await this.pilot.order<string>('until', { selector: `${HERE} [data-crumb-name]`, want: last })
+    const said = await this.pilot.order<string>('text', { selector: CRUMBS })
     if (!words(said).includes(words(space))) throw new Error(`the bar says "${said}", not "${space}"`)
   }
 
@@ -85,9 +92,10 @@ export class Bar {
 export class SpacePicker {
   constructor(private readonly pilot: Pilot) {}
 
-  /** Go to a space by its ids and name: Root by going back up to it, any other by finding it by name. */
+  /** Go to a space by its ids and name, in the list of every space: Root by going back up to it, any other by finding it by name. */
   async go(path: Path, name: string): Promise<void> {
-    await this.pilot.order('click', { selector: SPACE_BUTTON })
+    await this.pilot.order('click', { selector: HERE })
+    await this.pilot.order('click', { selector: '[data-crumb-all]' })
     if (!path.length) {
       await this.pilot.order('click', { selector: '[data-space-picker] [data-space-crumb=""]' }).catch(() => {})
       await this.pilot.order('click', { selector: '[data-space-picker] [data-space-row=""] button', text: 'Root' })
