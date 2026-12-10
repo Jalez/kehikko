@@ -734,7 +734,7 @@ describe('`set_parts`, at the host’s door', () => {
   test('add, rename, move and remove: one edit a call, made by edit_space’s writer, the tree answered', async () => {
     const dir = thesis()
     const { door, kehikko, written } = standing(dir)
-    const added = await call('set_parts', { kehikko, add: { name: 'Acknowledgements', after: null } }, door)
+    const added = await call('set_parts', { kehikko, add: { name: 'Acknowledgements', summary: 'Thanks to the people who helped', after: null } }, door)
     expect(added.failed).toBe(false)
     expect(added.text).toContain('(thesis/acknowledgements)')
     /* The id an agent gets is the id the picker or a module would have got. */
@@ -779,7 +779,7 @@ describe('`set_parts`, at the host’s door', () => {
     const missing = await call('set_parts', { kehikko, remove: { id: 'nope' } }, door)
     expect(missing).toMatchObject({ failed: true })
     expect(missing.text).toContain('names no part of thesis')
-    const elsewhere = await call('set_parts', { kehikko, epic: 'another', add: { name: 'A' } }, door)
+    const elsewhere = await call('set_parts', { kehikko, epic: 'another', add: { name: 'A', summary: 'The first part' } }, door)
     expect(elsewhere.text).toContain('no such epic')
     expect(file(dir)).toBe(OWN)
     expect(written).toEqual([])
@@ -787,10 +787,10 @@ describe('`set_parts`, at the host’s door', () => {
 
   test('a project on no epic needs one named', async () => {
     const { door, kehikko } = standing(thesis(), null)
-    const done = await call('set_parts', { kehikko, add: { name: 'A' } }, door)
+    const done = await call('set_parts', { kehikko, add: { name: 'A', summary: 'The first part' } }, door)
     expect(done.failed).toBe(true)
     expect(done.text).toContain('set_parts needs epic')
-    expect((await call('set_parts', { kehikko, epic: 'thesis', add: { name: 'A' } }, door)).failed).toBe(false)
+    expect((await call('set_parts', { kehikko, epic: 'thesis', add: { name: 'A', summary: 'The first part' } }, door)).failed).toBe(false)
   })
 
   test('it says what it is: not read-only, and — one hint for four edits — destructive', async () => {
