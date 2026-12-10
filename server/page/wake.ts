@@ -1,5 +1,5 @@
 import type { ArrangeNote } from '../../src/shared/arrange.ts'
-import type { PageRead } from '../../src/host/readsNews.ts'
+import type { PageRead } from '../../src/shared/pageRead.ts'
 import type { ContentChange } from 'kehikot-module-protocol'
 
 /**
