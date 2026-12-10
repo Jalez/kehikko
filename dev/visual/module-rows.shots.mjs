@@ -36,7 +36,7 @@ let shots = 0
 try {
   for (const theme of THEMES) {
     for (const width of WIDTHS) {
-      const page = await browser.newPage({ viewport: { width, height: 300 }, deviceScaleFactor: 2, reducedMotion: 'reduce' })
+      const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 2, reducedMotion: 'reduce' })
       await page.goto(`${origin}/dev/visual/module-rows.html?theme=${theme}`)
       await page.locator('[data-shot-page]').waitFor({ state: 'visible', timeout: 30_000 })
       await page.locator(`[data-module-row="${UPDATED}"] [data-module-updated]`).waitFor({ state: 'attached', timeout: 5000 })
@@ -51,8 +51,9 @@ try {
           return color !== 'transparent' && (alpha === undefined || Number(alpha) > 0)
         }
         const rows = [...document.querySelectorAll('[data-module-row]')].map((row) => {
-          const style = getComputedStyle(row)
-          return { id: row.getAttribute('data-module-row'), border: style.borderTopColor, width: style.borderTopWidth, radius: style.borderTopLeftRadius, seen: visible(style.borderTopColor) }
+          /* The row's own box (its item's top border is the list's divider). */
+          const style = getComputedStyle(row.querySelector('[data-module-row-box]') ?? row)
+          return { id: row.getAttribute('data-module-row'), border: style.borderTopColor, width: style.borderTopWidth, radius: style.borderTopLeftRadius, seen: visible(style.borderTopColor) && parseFloat(style.borderTopWidth) > 0 }
         })
         const row = document.querySelector(`[data-module-row="${updated}"]`)
         const badge = rect(row?.querySelector('[data-module-updated]'))
