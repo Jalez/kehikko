@@ -81,6 +81,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   reload_container: { kind: 'pinned', acts: true },
   /* Its ask goes to its own project's Inbox; the person's rule for the module holds for every conversation. */
   restart_module: { kind: 'pinned', acts: true },
+  /* On the person's word only, and nobody typed what a run of a tree does: it deletes, so never. */
+  uninstall_module: { kind: 'refused', acts: true, why: neverSaid('uninstall_module', `${NEVER.delete} anything, and uninstall_module takes a module off this computer`) },
   jump: { kind: 'pinned', acts: true },
   offer_jump: { kind: 'pinned', acts: true },
   read_unadopted: { kind: 'pinned', acts: false },
