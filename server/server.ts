@@ -1991,10 +1991,10 @@ const messageRoutes = messageDesk({
     const presence = lastPresences.get(module)
     return presence?.module?.name ?? presence?.name ?? null
   },
-  changed: (project, modules) => {
+  changed: (project, whom) => {
     wakes.messagesChanged(project)
-    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only those a message is for. */
-    knocker.knock(project, 'messages', modules)
+    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only for the sessions a message is for (2.162.0). */
+    knocker.knock(project, 'messages', whom)
   },
   hasProject: (project) => projectById(db, project) !== null,
   known: (module) => callers.has(module),

@@ -878,7 +878,8 @@ describe('around it', () => {
     const settle = () => new Promise((done) => setTimeout(done, 5))
     knocker.knock(1, 'notices')
     await settle()
-    expect(knocked).toEqual([['4702', { project: thesis.path, notices: true }]])
+    /* A knock about the board alone names no session to ask about (protocol 2.162.0, `sessions: []`). */
+    expect(knocked).toEqual([['4702', { project: thesis.path, notices: true, sessions: [] }]])
     knocker.knock(1, 'notices')
     knocker.knock(1)
     clock += 1000
