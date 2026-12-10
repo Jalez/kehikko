@@ -1,9 +1,10 @@
+import { statSync, type Stats } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { basename, dirname } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 import { KEHIKOT_DIR } from 'kehikot-module-protocol'
 
-import { askOriginAgain, onSettingsWritten } from '../git/baseBranch.ts'
+import { askOriginAgain, onSettingsWritten, settingsFile } from '../git/baseBranch.ts'
 import { folderWatch, hearKehikot } from '../base/kehikotEvents.ts'
 import { placeOf } from '../base/spaceStore.ts'
 
@@ -23,7 +24,8 @@ import { placeOf } from '../base/spaceStore.ts'
  * watched is described on every ask.
  *
  * The watches are opened BEFORE the folder is read (`watched`, then the read), so a change made while it is read is
- * seen by the read or heard by a watch. They stay open while the folder is there: a drop forgets what was read, never
+ * seen by the read or heard by a watch; and since a watch listens only a moment after it is opened, what the read found
+ * is compared with the disk once it does (`LISTENING_MS`). They stay open while the folder is there: a drop forgets what was read, never
  * the watches. They were closed on each drop and opened again on the next ask, and each open was a moment in which the
  * folder was not heard, and in which every other watch of the process heard nothing either (`folderWatch` in
  * `kehikotEvents.ts`). They are closed when the folder is no longer there (its parent says so), when its project is
@@ -36,6 +38,28 @@ export interface Held<T> {
   value: T | null
   close: () => void
 }
+
+/**
+ * How long after a folder's watches open they are taken to be listening. `fs.watch` gives no sign of it (`folderWatch`):
+ * on a Mac the stream starts on another thread a moment later, a few milliseconds with the watches a host holds. What
+ * the read found is compared with the disk once this long after, so a change made before the watches listened is not
+ * kept unheard; one made after is heard.
+ */
+export const LISTENING_MS = 250
+
+/** The files and folders a description reads at a folder's top and in its settings, as one stamp: changed, it differs. */
+function stampPaths(path: string): string[] {
+  const settings = settingsFile(path)
+  return [path, join(path, '.gitignore'), join(path, KEHIKOT_DIR), ...(settings ? [dirname(settings), settings] : [])]
+}
+
+const said = (one: Stats | null | undefined): string => (one ? `${one.ino}:${one.mtimeMs}:${one.size}` : '-')
+
+/** What the stamp is now, read without holding the loop. */
+const stampLater = (path: string): Promise<string> => Promise.all(stampPaths(path).map((one) => stat(one).then(said, () => '-'))).then((all) => all.join('|'))
+
+/** What the stamp is now, read at once: once per folder, as its watches open, beside the description's own read. */
+const stampNow = (path: string): string => stampPaths(path).map((one) => said(statSync(one, { throwIfNoEntry: false }))).join('|')
 
 /** What the store's watch hears that no description reads: a module's own files, the tracker reading, a temporary file. */
 const UNDESCRIBED = new Set(['unread', 'ignored'])
@@ -135,10 +159,17 @@ export class DescribedWatch<T> {
       void askOriginAgain(path).then((moved) => moved && drop())
     })
     hearStore()
+    /* Opened: the read comes next. What it reads is stamped now and compared once the watches listen (`LISTENING_MS`). */
+    const opened = stampNow(path)
+    const listening = setTimeout(() => {
+      void stampLater(path).then((now) => now !== opened && this.#held.get(path) === held && drop())
+    }, LISTENING_MS)
+    listening.unref?.()
     const held: Held<T> = {
       key: null,
       value: null,
       close: () => {
+        clearTimeout(listening)
         for (const close of closes) close()
         store?.()
         store = null

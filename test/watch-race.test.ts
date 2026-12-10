@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { folderWatch } from '../server/base/kehikotEvents.ts'
 import { settingsFile } from '../server/git/baseBranch.ts'
 import { open } from '../server/projects/canvases.ts'
+import { LISTENING_MS } from '../server/projects/describedWatch.ts'
 import { addProject, forgetProject, listProjects } from '../server/projects/projects.ts'
 
 /*
@@ -74,6 +75,16 @@ describe('a change made just as a project is watched', () => {
     }
     expect(addProject(db, folder).ok).toBe(true)
     expect(changed).toBe(true)
+    expect(baseBranch()).toBe('development')
+  })
+
+  test('after the read but before the watches listen, is seen once they do', async () => {
+    expect(addProject(db, folder).ok).toBe(true)
+    expect(baseBranch()).toBeNull()
+    /* Written while no watch listens yet: never told. */
+    settle('development')
+    expect(baseBranch()).toBeNull()
+    await Bun.sleep(LISTENING_MS + 100)
     expect(baseBranch()).toBe('development')
   })
 

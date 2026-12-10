@@ -176,13 +176,28 @@ describe('a project described again and again (#625)', () => {
     return ok()
   }
   /* The base branch set by hand, and heard: the folder's listening is live, and what was written before (the add's own
-     writes: the project's id, its tree) has been heard too, since a watch tells in order. Nothing of the add is left to
-     arrive and drop a description while a test counts. */
+     writes: the project's id, its tree) has been heard too, since a watch tells in order. */
   const branchHeard = async (root: string, id: number, branch: string) => {
     const settings = settingsFile(root)!
     mkdirSync(dirname(settings), { recursive: true })
     writeFileSync(settings, JSON.stringify({ version: 1, baseBranch: branch }))
     return until(() => projectById(db, id)!.baseBranch === branch)
+  }
+  /* And told all of it: on a Mac one write can be told twice, the second a beat later (FSEvents gathers events for 50 ms
+     and more on a busy machine), and a watch kept open hears that too and reads the folder again. Asked until a third of
+     a second goes by with nothing read. */
+  const quiet = async (id: number) => {
+    const count = counting()
+    try {
+      let seen = -1
+      for (let n = 0; n < 20 && count.calls() !== seen; n += 1) {
+        seen = count.calls()
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        projectById(db, id)
+      }
+    } finally {
+      count.done()
+    }
   }
 
   test('is read off the disk once, then not at all while the folder is unchanged: a copy each time', async () => {
@@ -193,6 +208,7 @@ describe('a project described again and again (#625)', () => {
     const id = added.project.id
     /* Nothing of the add left to arrive and drop the description while this counts. */
     expect(await branchHeard(root, id, 'development')).toBe(true)
+    await quiet(id)
     forgetDescribed()
     const count = counting()
     try {
@@ -243,6 +259,7 @@ describe('a project described again and again (#625)', () => {
     const id = added.project.id
     /* The settings, written by hand, are heard on the same watch the store listens to. */
     expect(await branchHeard(root, id, 'development')).toBe(true)
+    await quiet(id)
     /* A module's own file is no input of a description: a burst of them reads nothing. */
     const count = counting()
     try {
