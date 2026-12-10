@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import type { SpaceNode } from 'kehikot-module-protocol'
+import { ROOT_SPACE_NAME, rooted, spaceSaid, type SpaceNode, type SubtreeNode } from 'kehikot-module-protocol'
 
 import { listCanvases, type Canvas } from '../projects/canvases.ts'
 import { placeIds, spaceWordsAt, type Here, type Unrecorded } from '../messages/doorPlaces.ts'
@@ -94,14 +94,26 @@ export const AGENT = 'agent (MCP)'
  */
 export const SIGNED = 'an agent'
 
-/** A tree of spaces as lines an agent reads: one space a line, indented by depth, with its path of ids. */
-export function spacesText(tree: readonly SpaceNode[], above: string[] = [], depth = 0): string {
-  if (!tree.length && depth === 0) return '(no spaces)'
-  return tree
-    .map((node) => {
-      const path = [...above, node.id]
-      const line = `${'  '.repeat(depth)}- ${node.name} [${path.join('/')}]`
-      return node.children.length ? `${line}\n${spacesText(node.children, path, depth + 1)}` : line
-    })
-    .join('\n')
+/**
+ * A tree of spaces as lines an agent reads: one space a line, indented by depth, with its path of ids. A space listed
+ * under other parents (#675) is said under each, by its home path: at its home "also under …", elsewhere "also here;
+ * home: …" (its subtree is said once, at its home). The protocol's `rooted` places it; nothing here walks it twice.
+ */
+export function spacesText(tree: readonly SpaceNode[]): string {
+  if (!tree.length) return '(no spaces)'
+  const lines: string[] = []
+  const go = (node: SubtreeNode, depth: number): void => {
+    for (const child of node.children) {
+      const indent = '  '.repeat(depth)
+      if (child.also) {
+        lines.push(`${indent}- ${child.name} [${child.ids.join('/')}] (also here; home: ${child.ids.length > 1 ? spaceSaid(child.path.slice(0, -1)) : ROOT_SPACE_NAME})`)
+        continue
+      }
+      const others = child.alsoUnder?.length ? ` (also under ${child.alsoUnder.map((steps) => spaceSaid(steps)).join(', ')})` : ''
+      lines.push(`${indent}- ${child.name} [${child.ids.join('/')}]${others}`)
+      go(child, depth + 1)
+    }
+  }
+  go(rooted(tree), 0)
+  return lines.join('\n')
 }
