@@ -20,7 +20,7 @@ import type { ClearingDesk } from '../inbox/clearing.ts'
 import type { Unadopted } from '../../src/shared/adoption.ts'
 import type { WhichKehikko } from '../page/open.ts'
 import type { Pinned, VersionListing } from '../modules/pins.ts'
-import type { EditWho } from '../answers/spaceMap.ts'
+import type { AgentWho, EditWho, SpacesLinkParams } from '../answers/spaceMap.ts'
 import type { Project } from '../projects/projects.ts'
 import type { RefWatches } from '../answers/refWatches.ts'
 import type { SpaceEdit } from '../projects/spaces.ts'
@@ -256,9 +256,14 @@ export interface Door {
   /**
    * The links between spaces (`spaces.links`, plans' order included) and their one edit (`SpaceMap.edit`, held to
    * `linkRefusal` and marked with whose it is): what a sub-space's place in its parent's chain is read from and written
-   * through (`edit_space`'s follows/precedes, my_place's next up). Absent: neither is said nor made.
+   * through (`edit_space`'s follows/precedes, my_place's next up). `byAgent` is an agent's own edit (`link_spaces`), the
+   * same one a module's server asks for its conversation with `spaces.link`. Absent: neither is said nor made.
    */
-  spaceLinks?: { links(root: string): SpacesLinksResult | null; edit(project: Project, raw: unknown, who: EditWho): SpacesLinkResult }
+  spaceLinks?: {
+    links(root: string): SpacesLinksResult | null
+    edit(project: Project, raw: unknown, who: EditWho): SpacesLinkResult
+    byAgent?(project: Project, params: SpacesLinkParams, who: AgentWho, here: Here | null): SpacesLinkResult
+  }
   /** The clock `jump`'s pace reads. Absent: `Date.now`. */
   now?(): number
   /**

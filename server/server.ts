@@ -1756,10 +1756,10 @@ const messageRoutes = messageDesk({
     const presence = lastPresences.get(module)
     return presence?.module?.name ?? presence?.name ?? null
   },
-  changed: (project, modules) => {
+  changed: (project, whom) => {
     wakes.messagesChanged(project)
-    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only those a message is for. */
-    knocker.knock(project, 'messages', modules)
+    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only for the sessions a message is for (2.162.0). */
+    knocker.knock(project, 'messages', whom)
   },
   hasProject: (project) => projectById(db, project) !== null,
   known: (module) => callers.has(module),
@@ -2651,7 +2651,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* Whose turn each step is (protocol 2.119.0), for read_canvas and my_place. `stepStatus.ts`. */
     stepTurns: stepStatus,
     spaceStates: { states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) },
-    spaceLinks: { links: (root) => spaceMap.links(root), edit: (project, raw, who) => spaceMap.edit(project, raw, who) },
+    spaceLinks: { links: (root) => spaceMap.links(root), edit: (project, raw, who) => spaceMap.edit(project, raw, who), byAgent: (project, params, who, here) => spaceMap.byAgent(project, params, who, here) },
     versions: {
       list: (module, kehikko) => pins.list(module, kehikko, true),
       pin: (kehikko, module, version) => pins.pin(kehikko, module, version),

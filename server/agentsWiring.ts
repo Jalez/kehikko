@@ -252,8 +252,13 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     },
     steps: stepFolders,
   })
-  /* A space's worktree, made when its conversation asks for one (`my_worktree`); stacked on a blocker's branch where a blocks link says so. */
-  const worktreeOnDemand = new WorktreeOnDemand({ steps: stepFolders, starts: agentStarts, stackOn: (id, spaces) => deps.watching()?.watcher.stackedOn(id, spaces) ?? null, stacked: (id, start, blocker, branch) => deps.watching()?.watcher.stacked(id, start, blocker, branch) })
+  /* A space's worktree, made when its conversation first asks (`my_worktree`); stacked starts: a blocks link marked so starts on the blocker's unmerged branch. */
+  const worktreeOnDemand = new WorktreeOnDemand({
+    steps: stepFolders,
+    starts: agentStarts,
+    stackOn: (project, spaces) => deps.watching()?.watcher.stackedOn(project, spaces) ?? null,
+    stacked: (project, start, blocker, branch) => deps.watching()?.watcher.stacked(project, start, blocker, branch),
+  })
   /*
    * Parent spaces (protocol 2.128.0): a space's conversation runs its sub-spaces — the person's limits and switches,
    * the tools, its acts in the Inbox with Take back, Start and Stop, kept in frame.sqlite. Its writes are the page's alone. `server/agents/orchestrator/`.

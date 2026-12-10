@@ -51,10 +51,21 @@ export function keepListed(db: Database, session: string | null | undefined, rev
   db.query('update door_sessions set listed = ? where id = ? and listed is not ?').run(revision, session, revision)
 }
 
-/** Whether a session holds a list other than the one at `now`: it was given one, and not this one. */
-export function holdsStale(db: Database, session: string | null | undefined, now: string): boolean {
-  const listed = listedOf(db, session)
-  return listed !== null && listed !== now
+/** When this process started (ms). */
+export const STARTED = Date.now()
+
+/**
+ * Whether a session holds a list other than the one at `now`: it was given one, and not this one; or it was made
+ * before this process started and no list it was given is on record. The second is a session opened before the
+ * revision was kept (`listed` came with #630) or under an earlier process that never recorded one: what it holds is
+ * unknown, so it is told once, reads the list again, and is on record from then on. A session made in this process
+ * that has not listed yet is not told: it is about to read the list (no spurious notice on every new connection).
+ */
+export function holdsStale(db: Database, session: string | null | undefined, now: string, started = STARTED): boolean {
+  if (!session) return false
+  const row = db.query<{ listed: string | null; made: number }, [string]>('select listed, made from door_sessions where id = ?').get(session)
+  if (!row) return false
+  return row.listed === null ? row.made < started : row.listed !== now
 }
 
 /** One `text/event-stream` event carrying a JSON-RPC message. */
