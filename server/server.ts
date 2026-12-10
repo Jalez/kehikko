@@ -1532,7 +1532,7 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
  * one, adopting tracker items, a module's call of another module's service, and parent spaces running
  * their sub-spaces. What is made further down is reached through functions.
  */
-const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, orchestratorStore, orchestration, planning, orchestratorRoutes, serviceCallRoutes } = agentsWiring({
+const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, serviceCallRoutes } = agentsWiring({
   db,
   book,
   inbox,
@@ -2610,6 +2610,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     spacePreview: (project, path) => previewOf(previewDeps, project, path),
     finishSpace: (project, path, module) => checkoutCare.finishBy(project, path, module ? spokenName(module) : 'A conversation'),
     tidyWorktrees: (project, within) => checkoutCare.tidy(project, within),
+    worktree: worktreeOnDemand, // a space's worktree, made when its conversation asks (`my_worktree`)
     epicsChanged: (project) => wakes.epicsChanged(project),
     spaceKehikotChanged: () => wakes.spaceKehikotChanged(),
     epicWritten: (project, slug) => {

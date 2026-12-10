@@ -128,6 +128,7 @@ describe('the door says what it is and what it offers', () => {
       'module_versions',
       'move_to_tree',
       'my_place',
+      'my_worktree',
       'offer_jump',
       'open_address',
       'pin_version',

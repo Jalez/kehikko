@@ -329,6 +329,7 @@ describe('the host’s server, running', () => {
         'module_versions',
         'move_to_tree',
         'my_place',
+        'my_worktree',
         'offer_jump',
         'open_address',
         'pin_version',
