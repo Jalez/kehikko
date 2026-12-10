@@ -81,6 +81,8 @@ beforeEach(() => {
     nameOf: (module) => (module === AGENT ? 'One' : module),
     changed: () => void (changed += 1),
     inbox: (id, items) => void inbox.set(id, items.map((one) => ({ id: one.id, label: one.label }))),
+    /* read_orchestration's budget reads the same last look `spaces.runs` does. */
+    held: { runState: (_project, start) => looks.get(start), messages: () => [] },
   }
   orchestration = new Orchestration(deps)
   looks = new Map()
@@ -164,6 +166,24 @@ describe('spaces.runs', () => {
     /* read_orchestration's budget, by the same count. */
     const budget = budgetOf(starts, { project: project.id, parent, top: [], now }, (start) => looks.get(start))
     expect(budget.counted.map((one) => one.title)).toEqual(read().runs.map((one) => one.title))
+  })
+
+  test('spaces.runs and read_orchestration say the same number at work, and the same runs', async () => {
+    const parent = store.of(project.id, []).id
+    const finished = run(['auth'], 'Finished', parent)
+    const waits = run(['ci'], 'Waits', parent)
+    run(['auth', 'login'], 'Working', parent)
+    run(['auth', 'store'], 'Not looked at', parent)
+    looks.set(finished.id, 'finished').set(waits.id, 'waits')
+    const said = (await orchestration.readOrchestration(rootHere(), { role: 'none' })).text
+    const atWork = Number(/: (\d+) at work of a limit of/.exec(said)?.[1])
+    const listed = read().runs
+    expect(atWork).toBe(2)
+    expect(listed).toHaveLength(atWork)
+    for (const one of listed) expect(said).toContain(`- start ${one.id} in `)
+    /* A run that finishes leaves both at once. */
+    looks.set(Number(listed[0]!.id), 'finished')
+    expect(Number(/: (\d+) at work of a limit of/.exec((await orchestration.readOrchestration(rootHere(), { role: 'none' })).text)?.[1])).toBe(read().runs.length)
   })
 
   test('a run that begins or stops counting at work is a change; a first look of one at work is not', () => {
