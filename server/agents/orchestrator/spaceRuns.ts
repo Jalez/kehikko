@@ -3,6 +3,7 @@ import {
   ORCHESTRATION,
   inSubtree,
   spacesUnqueueParams,
+  type StepRunState,
   type SpaceRun,
   type SpaceRunBy,
   type SpaceRunWaits,
@@ -14,7 +15,7 @@ import {
 import type { ParentOf } from '../serviceCalls.ts'
 import { startSpace, type AgentStarts } from '../agentStarts.ts'
 import type { Project } from '../../projects/projects.ts'
-import { countedAtWork, startsInHour } from './counted.ts'
+import { budgetOf, RESTING, type Budget } from './budget.ts'
 import type { Orchestration } from './orchestration.ts'
 import type { ParentRow, ParentStore } from './store.ts'
 
@@ -23,9 +24,11 @@ import type { ParentRow, ParentStore } from './store.ts'
  * orchestration holds them, for a module to draw.
  *
  * - `spaces.runs { space? }`: that space and its whole subtree (`inSubtree`), `[]` or absent for Root, the whole
- *   project — one rule at every depth. Read from what is held: the project's start rows of the last day (one indexed
- *   query, `counted.ts`), each parent's queue and the limits (indexed rows of `frame.sqlite`). No module is asked and
- *   no file is read on the way.
+ *   project — one rule at every depth. At work is the parents' budget's count (`budgetOf`, `budget.ts`): a run spaces
+ *   started whose last look (the watcher's, in memory) does not say it finished, sleeps, waits for the person or
+ *   failed — the same count `read_orchestration` and the wake say. Read from what is held: the project's start rows of
+ *   the last day (one indexed query), the watcher's last look, each parent's queue and the limits (indexed rows of
+ *   `frame.sqlite`). No module is asked and no file is read on the way.
  * - `spaces.unqueue { id }`: the person's cancel of ONE waiting start. The same act as Take back on its "Queued …" item
  *   in the Inbox (`Orchestration.takeBack`): the start leaves its queue, the item leaves the Inbox as taken back, and
  *   the conversation that queued it is told once (the watcher's `taken-back`). Who may ask it is the press rule's
@@ -39,8 +42,10 @@ import type { ParentRow, ParentStore } from './store.ts'
 
 export interface SpaceRunsDeps {
   store: Pick<ParentStore, 'all' | 'queued' | 'settings' | 'dequeue' | 'addEvent' | 'logById' | 'now'>
-  starts: Pick<AgentStarts, 'underParents' | 'since'>
+  starts: Pick<AgentStarts, 'underParents' | 'parentStartsSince'>
   orchestration: Pick<Orchestration, 'of' | 'takeBack'>
+  /** What the watcher's last look read of a run, by its start's id (`OrchestratorWatcher.runState`); undefined: not looked at yet. */
+  runState(project: number, start: number): StepRunState | undefined
   /** The project this host holds at a folder, or null. */
   projectAt(root: string): Project | null
   /** A module's registered name, as the host says it. */
@@ -57,6 +62,19 @@ const iso = (at: number): string => new Date(at).toISOString()
 const shown = (id: string | null | undefined): string | null => (id ? id.slice(0, LIMITS.SHOW_ID) : null)
 const clip = (text: string): string => (text.length <= LIMITS.TITLE ? text : `${text.slice(0, LIMITS.TITLE - 1)}…`)
 
+/**
+ * The watcher's look of one parent's runs, kept (`OrchestratorWatcher`), and whether any run's state moved since the
+ * last: at work is counted from these states (`budgetOf`), so a run that finished, went to sleep or began to wait is a
+ * change of `spaces.runs`, told as every other one is. Only whether each run counts is compared (`RESTING`): a run not
+ * looked at before counted, so its first look is a change only when it rests. Pure but for keeping the look.
+ */
+export function keptLooks<T extends { looks: ReadonlyMap<number, { state: StepRunState }> }>(seen: Map<number, T>, parent: number, now: T): boolean {
+  const before = seen.get(parent)?.looks
+  seen.set(parent, now)
+  const rests = (state: StepRunState | undefined) => state !== undefined && RESTING.has(state)
+  return [...now.looks].some(([start, look]) => rests(before?.get(start)?.state) !== rests(look.state)) || [...(before ?? [])].some(([start, look]) => !now.looks.has(start) && !rests(look.state))
+}
+
 export const SPACE_RUNS_SAYS = {
   params: 'spaces.unqueue names one waiting start by the id spaces.runs gave it. Nothing was cancelled.',
 } as const
@@ -71,9 +89,10 @@ export class SpaceRuns {
   }
 
   of(project: Project, space: readonly string[] = []): SpacesRunsResult {
-    const { store, starts, nameOf } = this.deps
+    const { store, nameOf } = this.deps
     const parents = new Map(store.all(project.id).map((row) => [row.id, row]))
-    const runs: SpaceRun[] = countedAtWork(starts, project.id, space)
+    const runs: SpaceRun[] = [...this.#budget(project.id, space).counted]
+      .sort((a, b) => a.at - b.at || a.id - b.id)
       .filter((row) => startSpace(row).length > 0)
       .map((row) => ({
         id: String(row.id),
@@ -112,11 +131,16 @@ export class SpaceRuns {
    * it is at work and counts one it cannot ask; when neither count here is full, the guard's was: at work, as counted here.
    */
   #waits(project: number, limits: ParentOf): SpaceRunWaits {
-    const atWork = countedAtWork(this.deps.starts, project, limits.top).length
+    const budget = this.#budget(project, limits.top)
+    const atWork = budget.counted.length
     if (atWork >= limits.atWork) return { limit: 'at-work', count: atWork, of: limits.atWork }
-    const hour = startsInHour(this.deps.starts, project, limits.top, this.deps.store.now()).length
-    if (hour >= limits.startsAnHour) return { limit: 'starts-an-hour', count: hour, of: limits.startsAnHour }
+    if (budget.hour >= limits.startsAnHour) return { limit: 'starts-an-hour', count: budget.hour, of: limits.startsAnHour }
     return { limit: 'at-work', count: atWork, of: limits.atWork }
+  }
+
+  /** The parents' budget under `top` (`budgetOf`): its counted runs and its starts this hour. No parent's own share is read here. */
+  #budget(project: number, top: readonly string[]): Budget {
+    return budgetOf(this.deps.starts, { project, parent: 0, top, now: this.deps.store.now() }, (start) => this.deps.runState(project, start))
   }
 
   /** Who queued a start: the parent space's conversation as last seen acting there. */

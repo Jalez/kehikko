@@ -14,6 +14,7 @@ import type { TrackerNotices } from './inbox/trackerNotices.ts'
 import { TREE_INBOX_MODULE, type treeOfferDesk } from './inbox/treeOffer.ts'
 import type { AgentMessages } from './messages/agentMessages.ts'
 import type { AgentRestarts } from './modules/agentRestarts.ts'
+import { UNINSTALLS_MODULE, type AgentUninstalls } from './modules/agentUninstalls.ts'
 import type { ModuleBook } from './modules/moduleBook.ts'
 import { RETIRED_INBOX_MODULE, RETIRED_ITEM, type retiredOffer } from './modules/retired.ts'
 import type { versionRunsFor } from './modules/versionHosting.ts'
@@ -42,6 +43,7 @@ export interface InboxWiringDeps extends Pick<Supervised, 'moduleInFlight' | 'sl
   checkoutCare: () => CheckoutCareDesk
   agentRestarts: () => AgentRestarts
   retiredOffers: () => ReturnType<typeof retiredOffer>
+  agentUninstalls: () => Pick<AgentUninstalls, 'answer'>
 }
 
 /**
@@ -126,7 +128,10 @@ export function inboxWiring(deps: InboxWiringDeps) {
               : /* An agent's ask to restart a module, or one agents' restarts did not bring back. `agentRestarts.ts`. */
                 isHostQuestion(entry, 'answer') && entry.module === RESTARTS_MODULE
                 ? deps.agentRestarts().answer(project, entry, text)
-                : null,
+                : /* An agent's uninstall: Reinstall or keep it uninstalled. `agentUninstalls.ts` (#693). */
+                  isHostQuestion(entry, 'answer') && entry.module === UNINSTALLS_MODULE
+                  ? deps.agentUninstalls().answer(entry, text)
+                  : null,
   })
 
   /*
