@@ -98,15 +98,14 @@ function GoRows({ heading, crumbs, empty, go, attr }: { heading: string; crumbs:
 /** A small menu of parts, kept inside the narrowest window. */
 const MENU = 'w-56 max-w-[calc(100vw-1rem)]'
 
-/**
- * How wide where you are may be, by mode. The bar spans the window, so the window's width stands in for the
- * room left beside Back, Forward, Reload and the bar's right-hand controls; a name past it is cut short.
+/*
+ * The floors the parts shrink to, in pixels. The bar's other controls hardly give way, so the breadcrumbs take the
+ * squeeze, and each part stops at a floor where its name is still begun: an ancestor's name and chevron (`min-w-12`),
+ * a separator, "…", and where you are (`min-w-10`). The breadcrumbs as a whole hold the sum, so no part is drawn
+ * past them, over the kehikko's control.
  */
-const LAST_WIDTH: Record<CrumbMode, string> = {
-  full: 'max-w-56',
-  folded: 'max-w-[calc(100vw-19rem)]',
-  current: 'max-w-[max(2rem,calc(100vw-14rem))]',
-}
+const FLOOR = { ancestor: 48, separator: 16, fold: 20, last: 40 } as const
+const floorOf = (before: number, folds: boolean) => before * (FLOOR.ancestor + FLOOR.separator) + (folds ? FLOOR.fold + FLOOR.separator : 0) + FLOOR.last
 
 export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrumbsProps) {
   const project = projectsMenu.open
@@ -153,7 +152,7 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
       data-crumb-current={keyOf(last.ids)}
       data-tour="space"
       disabled={!project}
-      className={cn('text-foreground min-w-8 font-medium disabled:pointer-events-none', LAST_WIDTH[mode])}
+      className="text-foreground max-w-56 font-medium disabled:pointer-events-none"
     >
       {crumbs.via ? <Link2 className="text-muted-foreground size-3 shrink-0" aria-label={viaSaid ?? undefined} data-crumb-linked="" /> : null}
       <span className="min-w-0 truncate" data-crumb-name="">
@@ -166,15 +165,16 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
   )
 
   return (
-    <Breadcrumb data-place-crumbs={mode} data-project={project?.name ?? ''} className="flex shrink items-center">
-      {/* No `min-w-0` on the way down, so no part is squeezed to nothing: each name is cut to its mode's width instead. */}
-      <BreadcrumbList className="flex-nowrap gap-0 text-xs sm:gap-0">
+    <Breadcrumb data-place-crumbs={mode} data-project={project?.name ?? ''} className="flex min-w-0 shrink items-center"
+      style={{ minWidth: floorOf(before.length, mode === 'folded' && folded.length > 0) }}
+    >
+      <BreadcrumbList className="min-w-0 flex-nowrap gap-0 text-xs sm:gap-0">
         {before.map((crumb) => (
-          <AncestorPart key={keyOf(crumb.ids)} crumb={crumb} tree={tree} go={go} ret={ret} projectsMenu={projectsMenu} narrow={mode === 'folded'} />
+          <AncestorPart key={keyOf(crumb.ids)} crumb={crumb} tree={tree} go={go} ret={ret} projectsMenu={projectsMenu} />
         ))}
         {mode === 'folded' && folded.length ? (
           <>
-            <BreadcrumbItem className="gap-0">
+            <BreadcrumbItem className="shrink-0 gap-0">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <IconButton label="Spaces above" quiet={ret.quiet} className="text-muted-foreground hover:text-foreground h-6 w-5 min-w-5" data-crumb-fold="">
@@ -186,10 +186,10 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
                 </DropdownMenuContent>
               </DropdownMenu>
             </BreadcrumbItem>
-            <BreadcrumbSeparator className="text-muted-foreground px-0.5 [&>svg]:size-3" />
+            <BreadcrumbSeparator className="text-muted-foreground shrink-0 px-0.5 [&>svg]:size-3" />
           </>
         ) : null}
-        <BreadcrumbItem className="gap-0" data-crumb-last="">
+        <BreadcrumbItem className="min-w-10 gap-0" data-crumb-last="">
           {last.ids.length === 0 ? (
             <Projects {...projectsMenu} trigger={lastTrigger} above={wayHere} inside={<>{project ? <DropdownMenuSeparator /> : null}{project ? lastRows : null}</>} onCloseAutoFocus={ret.onCloseAutoFocus} />
           ) : (
@@ -224,10 +224,7 @@ function AncestorPart({
   go,
   ret,
   projectsMenu,
-  narrow,
 }: {
-  /** Folded beside "…": the name is cut short, so the row keeps room for where you are. */
-  narrow: boolean
   crumb: Crumb
   tree: SpacePickerProps['tree']
   go(ids: readonly string[]): void
@@ -238,12 +235,13 @@ function AncestorPart({
   const root = crumb.ids.length === 0
   return (
     <>
-      <BreadcrumbItem className="gap-0" data-crumb={key}>
+      {/* Gives way before where you are does (`shrink-[3]`), down to its name begun and its chevron. */}
+      <BreadcrumbItem className="min-w-12 shrink-[3] gap-0" data-crumb={key}>
         <CrumbButton
           hint={root && projectsMenu.open ? <>Go to {crumb.name}<span className="mt-0.5 block opacity-80">{projectsMenu.open.path}</span></> : `Go to ${crumb.name}`}
           quiet={ret.quiet}
           data-crumb-go={key}
-          className={cn('text-muted-foreground hover:text-foreground min-w-8', narrow ? 'max-w-10' : 'max-w-40')}
+          className="text-muted-foreground hover:text-foreground max-w-40"
           onClick={() => go(crumb.ids)}
         >
           <span className="min-w-0 truncate">{crumb.name}</span>
@@ -263,7 +261,7 @@ function AncestorPart({
           </DropdownMenu>
         )}
       </BreadcrumbItem>
-      <BreadcrumbSeparator className="text-muted-foreground px-0.5 [&>svg]:size-3" />
+      <BreadcrumbSeparator className="text-muted-foreground shrink-0 px-0.5 [&>svg]:size-3" />
     </>
   )
 }
