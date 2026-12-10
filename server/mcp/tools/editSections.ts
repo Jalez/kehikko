@@ -5,7 +5,7 @@ import { editSpaces, rootSections, spaceTree } from '../../projects/spaces.ts'
 import type { Door } from '../door.ts'
 
 /**
- * `edit_space`'s sections (protocol 2.157.0): `sections: { space, act, … }`, one edit of the sections of a space (`[]`
+ * `edit_space`'s sections (protocol 2.158.0): `sections: { space, act, … }`, one edit of the sections of a space (`[]`
  * or left out: Root) — the same edit a module asks with `spaces.sections`, made by the same writer (`editSpaces`) and
  * told the same way. And `create.section`: the section of its parent a new space goes in, checked before it is made.
  * Sections have no owner: any agent may make any of these edits.

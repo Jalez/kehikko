@@ -42,9 +42,9 @@ export interface HeldNode extends SpaceNode {
    * restored or deleted for good (`server/projects/spaces.ts`). Absent: it is not.
    */
   deleted?: number
-  /** Protocol 2.157.0: the sections it groups its children in, in order (`space-sections.ts`). Absent: none. */
+  /** Protocol 2.158.0: the sections it groups its children in, in order (`space-sections.ts`). Absent: none. */
   sections?: SpaceSection[]
-  /** Protocol 2.157.0: the id of its parent's section it is in. Absent: none. */
+  /** Protocol 2.158.0: the id of its parent's section it is in. Absent: none. */
   section?: string
   children: HeldNode[]
 }

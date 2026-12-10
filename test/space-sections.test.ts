@@ -16,7 +16,7 @@ import type { HeldNode } from '../src/shared/spaceHeld.ts'
 import { ANSWERED_BY_THE_SERVER, unanswered } from '../src/shared/division.ts'
 
 /**
- * A space's sections (protocol 2.157.0): kept by the tree's one writer at every depth — Root, depth 1, depth 3 — in both
+ * A space's sections (protocol 2.158.0): kept by the tree's one writer at every depth — Root, depth 1, depth 3 — in both
  * layouts a project can be in (the flat `spaces.json` from before the tree, and the tree's records), asked by a module
  * with `spaces.sections` (a page and a server alike: sections have no owner) and by an agent with edit_space.
  */

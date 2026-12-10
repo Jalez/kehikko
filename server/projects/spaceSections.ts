@@ -4,7 +4,7 @@ import type { HeldNode } from '../../src/shared/spaceHeld.ts'
 import type { MoveTools, SpaceEdited, SpaceSectionsEdit } from './spaceEdit.ts'
 
 /**
- * A space's sections (protocol 2.157.0, `space-sections.ts`): an ordered list of named groups its children fall into,
+ * A space's sections (protocol 2.158.0, `space-sections.ts`): an ordered list of named groups its children fall into,
  * at every depth — Root's in Root's record, every other space's in its own record, each child's `section` in the
  * child's. Made by the tree's one writer (`editSpaces` in `spaces.ts`, which calls `editSectionsOf`), so a section edit
  * is written, read back and told as every edit of the tree is: `CONTENT_SPACES` to modules, the spaces to every page.
@@ -50,7 +50,7 @@ export function editSectionsOf(asked: SpacesSectionsParams, { tree, view, file, 
 }
 
 /**
- * `spaces.sections` answered, from a page or a server (protocol 2.157.0): the params checked by the protocol's schema,
+ * `spaces.sections` answered, from a page or a server (protocol 2.158.0): the params checked by the protocol's schema,
  * the edit made by `edited` (the server's one way to make and tell an edit of the tree), and its outcome said in the
  * method's own shape. Every refusal is `declined` with why.
  */

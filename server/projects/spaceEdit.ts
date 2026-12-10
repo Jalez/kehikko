@@ -9,7 +9,7 @@ import type { SpacesFile } from './spacesFile.ts'
  * and the edits it hands on (`spaceSections.ts`), so neither imports the other's file for a type.
  */
 
-/** Protocol 2.157.0: one edit of a space's sections, anyone's (`spaceSections.ts`). Moves nobody's place in the tree, so no conversation is told. */
+/** Protocol 2.158.0: one edit of a space's sections, anyone's (`spaceSections.ts`). Moves nobody's place in the tree, so no conversation is told. */
 export type SpaceSectionsEdit = { sections: SpacesSectionsParams }
 
 export interface SpaceEdited {

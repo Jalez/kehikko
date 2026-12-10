@@ -38,7 +38,7 @@ function heldOf(raw: unknown): Held | undefined {
   return { epic: said.epic, part: said.part, ...(said.inside === true ? { inside: true as const } : {}) }
 }
 
-/** Root's record: when the project moved (`migrated`), its top-level order and (protocol 2.157.0) Root's sections. */
+/** Root's record: when the project moved (`migrated`), its top-level order and (protocol 2.158.0) Root's sections. */
 export function rootRecordOf(raw: Record<string, unknown> | null): { migrated: string; order: string[]; sections: SpaceSection[] } {
   return {
     migrated: typeof raw?.migrated === 'string' ? raw.migrated : '',

@@ -761,7 +761,7 @@ function spacesCreate(project: { id: number; path: string }, asked: { space: str
   return { outcome: 'declined', space: null, why: done.outcome === 'changed' ? 'The space was made, but its path was not said.' : done.why || 'Nothing was made.' }
 }
 
-/** One edit of a space's sections from a module's page or server (protocol 2.157.0), by the one writer, told like every edit. */
+/** One edit of a space's sections from a module's page or server (protocol 2.158.0), by the one writer, told like every edit. */
 function spacesSections(root: string, params: unknown): SpacesSectionsResult {
   const project = spaceMap.projectAt(root)
   if (!project) return { outcome: 'declined', why: 'This host holds no project at that folder.', section: null, sections: [] }
@@ -3459,7 +3459,7 @@ const spaceMapReads = {
   tree: (root: string) => spaceReads.read(root, 'tree', () => spaceMap.tree(root)),
   links: (root: string) => spaceReads.read(root, 'links', () => spaceMap.links(root)),
   states: (root: string, space?: readonly string[]) => spaceReads.read(root, `states ${JSON.stringify(space ?? null)}`, () => spaceMap.states(root, space)),
-  /* One edit of a space's sections (protocol 2.157.0), a page's or a server's alike. */
+  /* One edit of a space's sections (protocol 2.158.0), a page's or a server's alike. */
   sections: spacesSections,
 }
 const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })

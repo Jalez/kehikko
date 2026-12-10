@@ -311,7 +311,7 @@ export interface AnswerDeps {
   checkouts?: { list(root: string): Promise<MadeCheckout[]> } | null
   /**
    * The spaces' map (`spaces.tree`, `spaces.links`, `spaces.states`, protocol 2.132.0; `server/answers/spaceMap.ts`), read
-   * from the project's files and what the server holds live (null for a folder it holds no project at), and (2.157.0)
+   * from the project's files and what the server holds live (null for a folder it holds no project at), and (2.158.0)
    * `spaces.sections`, an edit by the tree's one writer (`spaceSections.ts`). Absent, each is refused with a sentence.
    */
   spaces?: {
@@ -631,7 +631,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
     if (!root) return declined('This call is standing in no project, so there is no tree to make a space in.')
     return nothingToShow('spaces.create', divide.create(root, asked, module))
   },
-  /* Protocol 2.157.0: one edit of a space's sections at any depth, a page's or a server's alike (`spaceSections.ts`). */
+  /* Protocol 2.158.0: one edit of a space's sections at any depth, a page's or a server's alike (`spaceSections.ts`). */
   'spaces.sections': ({ params, root, spaces }) => nothingToShow('spaces.sections', root && spaces?.sections ? spaces.sections(root, params) : { outcome: 'declined', why: 'This call stands in no project, or this host was not given its tree of spaces to edit. Nothing was changed.', section: null, sections: [] }),
 
   /**

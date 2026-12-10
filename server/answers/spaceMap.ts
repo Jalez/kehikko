@@ -165,7 +165,7 @@ export class SpaceMap {
       return said(kehikkoOfSpace(memory, project.id, key, theirs) ?? theirs[0] ?? null, false)
     }
     const held = spaceTreeView(project.path)
-    /* Protocol 2.157.0: each space's sections and the section of its parent it is in, Root's beside the tree. */
+    /* Protocol 2.158.0: each space's sections and the section of its parent it is in, Root's beside the tree. */
     const tree = mapSpaces(held, (node, path, children: SpaceMapNode[]): SpaceMapNode => ({
       id: node.id,
       name: node.name,

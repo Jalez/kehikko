@@ -10,7 +10,7 @@ import { readSpaces, SPACES_FILE } from './spacesFile.ts'
 
 /**
  * What the tree's writer (`spaces.ts`) keeps beside the tree: the copy made before the first move across the top two
- * levels, and Root's sections (protocol 2.157.0), which are Root's record and no node's. Leaves: neither writes the tree.
+ * levels, and Root's sections (protocol 2.158.0), which are Root's record and no node's. Leaves: neither writes the tree.
  */
 
 /** Where `spaces.json` and the epic files are copied before the first move across the top two levels. */
@@ -43,7 +43,7 @@ export function backupBeforeMoves(root: string): boolean {
   }
 }
 
-/** Protocol 2.157.0: Root's sections, as the file says them (`[]` for none, no project or a file that will not read). Never throws. */
+/** Protocol 2.158.0: Root's sections, as the file says them (`[]` for none, no project or a file that will not read). Never throws. */
 export function rootSections(root: string | null | undefined): SpaceSection[] {
   if (!root) return []
   try {

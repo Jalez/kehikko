@@ -29,7 +29,7 @@ export interface SpacesFile {
   /** When this project's epics were first made spaces (ISO date). */
   migrated: string
   spaces: HeldNode[]
-  /** Protocol 2.157.0: Root's sections, which its top-level spaces' `section` names. Absent: none. */
+  /** Protocol 2.158.0: Root's sections, which its top-level spaces' `section` names. Absent: none. */
   sections?: SpaceSection[]
 }
 

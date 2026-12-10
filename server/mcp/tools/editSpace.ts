@@ -293,7 +293,7 @@ function editSpaceAt(canvas: Canvas, args: Record<string, unknown>, door: Door):
   /* The root space is the project itself (protocol 2.129.0): it is called Root and has no name to change. */
   const asked = args.rename as { path?: unknown } | undefined
   if (asked && typeof asked === 'object' && Array.isArray(asked.path) && asked.path.length === 0) return { text: ROOT_RENAME_SAYS, failed: true }
-  /* Protocol 2.157.0: an edit of a space's sections, on its own (`editSections.ts`). */
+  /* Protocol 2.158.0: an edit of a space's sections, on its own (`editSections.ts`). */
   if (args.sections !== undefined && args.sections !== null) return editSectionsAt(project, args.sections, door)
   const edit = spaceEditIn(args)
   if (!edit) return { text: 'nothing was changed — name exactly one of create: { parent, name, after?, kehikko? }, rename: { path, name }, move: { path, after?, parent? }, remove: { path, confirm }.', failed: true }

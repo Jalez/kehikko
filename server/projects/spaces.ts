@@ -232,7 +232,7 @@ function walkTree(root: string, epics?: readonly EpicSummary[]): HeldNode[] {
 function writeFile(root: string, file: SpacesFile, how: TreeWrite = {}): void {
   /* Each file and folder the write makes tells the store of the tree as it is made (`spaceStore.ts`), so a write that
      fails half way leaves the store saying what the disk says. */
-  /* Root's sections (protocol 2.157.0) are what the file says: every caller passes the ones it read, or the edit's. */
+  /* Root's sections (protocol 2.158.0) are what the file says: every caller passes the ones it read, or the edit's. */
   const sections = file.sections ?? []
   if (treeSwitched(root)) {
     writeTree(root, file.spaces, { ...how, migrated: file.migrated || undefined, sections }, (path) => treeWrites.noted?.(root, path))

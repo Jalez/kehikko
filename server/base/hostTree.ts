@@ -174,7 +174,7 @@ export interface TreeWrite {
   removed?: readonly string[]
   /** When the project moved, kept in Root's record. */
   migrated?: string
-  /** Protocol 2.157.0: Root's sections, kept in Root's record (`[]`: none). Absent: the record keeps what it says. */
+  /** Protocol 2.158.0: Root's sections, kept in Root's record (`[]`: none). Absent: the record keeps what it says. */
   sections?: readonly SpaceSection[]
 }
 
