@@ -18,6 +18,7 @@ import { decide, looking } from '../where.ts'
 import { missingSaid } from '../words.ts'
 import { turnWords } from '../turnWords.ts'
 import { chainWords } from '../chainWords.ts'
+import { missingSummaryWords } from './describeSpace.ts'
 import { SUB_SPACE_DRIVEN } from '../../../src/shared/subSpaceRule.ts'
 import { linkWords } from './linkWords.ts'
 
@@ -33,7 +34,8 @@ export const myPlaceTool = doorTool({
       + 'pull updates from, when it has one, and that space’s own git checkout as it is now (branch, folder, its '
       + 'change, agents in it; a space has at most one in a repository, or none, and the place stays the space) with '
       + 'the other checkouts that seem to be its work, as git, the trackers’ last reading and the live conversations '
-      + 'say. Also says what the person is looking at now, labelled as that, and '
+      + 'say. Says which of its sub-spaces have no summary yet: give each one with edit_space describe (what it provides, '
+      + 'in at most 10 words). Also says what the person is looking at now, labelled as that, and '
       + 'the places the person pinned (read-only: jump to one only when they ask; pins are theirs and no tool pins '
       + 'or unpins). Ask this before acting on "the space"; every tool here answers about the recorded place, and '
       + 'says when it fell back to the person’s view.',
@@ -128,6 +130,8 @@ async function myPlace(door: Door): Promise<{ text: string; failed: boolean }> {
         ...(here.project.missing ? [] : (door.orchestration?.familyWords?.(here) ?? [])),
         /* Its sub-spaces as an ordered chain to done (protocol 2.145.0): next up, and those linked to no sibling. */
         here.project.missing ? '' : await chainWords(door, here.project.path, placeIds(here)),
+        /* Its sub-spaces with no summary yet (protocol 2.159.0): give each one. */
+        here.project.missing ? '' : missingSummaryWords(here.project.path, placeIds(here)),
         /* The rule itself, wherever the parent's words above did not say it (they do for a conversation Kehikot placed). */
         here.via === 'token' && !here.project.missing ? '' : SUB_SPACE_DRIVEN,
         baseBranchWords(here.project),

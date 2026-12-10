@@ -1,6 +1,6 @@
-import { childSectionSchema, eachSpace, sectionsRead, type SpaceSection } from 'kehikot-module-protocol'
+import { childSectionSchema, eachSpace, sectionsRead, summaryRead, type SpaceSection } from 'kehikot-module-protocol'
 
-import { ownsHeld, sectionsOfNode, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
+import { ownMarksOf, ownsHeld, type Held, type HeldNode, type OwnMarks } from '../../src/shared/spaceHeld.ts'
 
 /**
  * What a space's records say, read off their text: pure, no disk. The tree's reader on disk (`readTreeFolders` in
@@ -47,9 +47,9 @@ export function rootRecordOf(raw: Record<string, unknown> | null): { migrated: s
   }
 }
 
-/** A space's sections and section as its record says them, read leniently by the protocol's one rule. */
-export function sectionsInRecord(raw: Record<string, unknown>): Pick<HeldNode, 'sections' | 'section'> {
-  return sectionsOfNode({ sections: sectionsRead(raw.sections), section: childSectionSchema.parse(raw.section) })
+/** A space's own marks as its record says them — sections, section and summary — read leniently by the protocol's rules. */
+export function marksInRecord(raw: Record<string, unknown>): OwnMarks {
+  return ownMarksOf({ sections: sectionsRead(raw.sections), section: childSectionSchema.parse(raw.section), summary: summaryRead(raw.summary) })
 }
 
 /**
@@ -66,7 +66,7 @@ export function treeOfRecords(found: readonly { ids: readonly string[]; raw: Rec
     const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name : id
     const held = heldOf(raw.held)
     const deleted = typeof raw.deleted === 'number' && Number.isFinite(raw.deleted) && raw.deleted > 0 ? Math.floor(raw.deleted) : undefined
-    nodes.set(key, { id, name, ...(held ? { held } : {}), ...(deleted ? { deleted } : {}), ...sectionsInRecord(raw), children: [], order: raw.order })
+    nodes.set(key, { id, name, ...(held ? { held } : {}), ...(deleted ? { deleted } : {}), ...marksInRecord(raw), children: [], order: raw.order })
     if (one.ids.length) {
       const parent = one.ids.slice(0, -1).join('/')
       const list = childrenOf.get(parent)
