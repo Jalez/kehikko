@@ -14,10 +14,21 @@ import { spaceHere } from '@/shared/spaces.ts'
  * for the screenshot workflow (`dev/visual/header-nav.shots.mjs`, `.github/workflows/visual.yml`): the real `Bar`,
  * the real theme and the real menus. `?state=deep` stands three spaces down (Project › SUPPORT › Tool requests ›
  * Drafting), `root` at the project itself; `&theme=light` for the light theme. Back has somewhere to go, Forward
- * does not. Nothing is fetched: every press answers nothing.
+ * does not. The tracker control reads a GitLab source five minutes ago (`&forge=github` or `mixed` for the
+ * others). Nothing is fetched: every press answers nothing.
  */
 
-const state = new URLSearchParams(location.search).get('state') ?? 'deep'
+const params = new URLSearchParams(location.search)
+const state = params.get('state') ?? 'deep'
+const forge = params.get('forge') ?? 'gitlab'
+const readAt = new Date(Date.now() - 5 * 60_000).toISOString()
+const source = (tracker: 'github' | 'gitlab', repo: string) => ({ tracker, host: tracker === 'github' ? 'github.com' : 'gitlab.com', repo, default: true, listed: true, at: readAt, error: null })
+const tracker = {
+  at: readAt,
+  fullAt: readAt,
+  refreshing: false,
+  sources: forge === 'mixed' ? [source('github', 'acme/app'), source('gitlab', 'acme/site')] : [source(forge === 'github' ? 'github' : 'gitlab', 'acme/app')],
+}
 const nothing = () => {}
 const leaf = (id: string, name: string, children: SpaceNode[] = []): SpaceNode => ({ id, name, children })
 const TREE = [
@@ -62,6 +73,7 @@ function Harness() {
         trouble={null}
         onLookAgain={nothing}
         looking={false}
+        tracker={tracker as never}
         nav={{ back: nothing, forward: nothing, canBack: true, canForward: false, onReload: nothing, canReload: true }}
         spaces={{ tree: TREE, here, all: false, onPick: (next) => setIds(next), onPickAll: () => setIds([]), onEdit: async () => ({ outcome: 'changed', why: '', path: null }) }}
       />

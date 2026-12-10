@@ -74,6 +74,36 @@ try {
         await page.screenshot({ path: join(OUT, `${name}.png`), clip: { x: 0, y: 0, width, height: 40 } })
         shots += 1
 
+        /* No app name, version or "What's new" in the header; the tracker is GitLab's mark and "5 m ago", the whole
+           sentence its accessible name, the words out of sight under 400 pixels. */
+        const head = await page.evaluate(() => {
+          const bar = document.querySelector('[data-testid="bar"]')
+          const tracker = document.querySelector('[data-tracker-kind]')
+          const short = document.querySelector('[data-tracker-short]')
+          return {
+            appName: /Kehikot/.test(bar.textContent ?? '') || !!bar.querySelector('[data-testid="app-version"], [data-testid="whats-new-notice"]'),
+            mark: document.querySelector('[data-tracker-mark]')?.getAttribute('data-tracker-mark') ?? null,
+            label: tracker?.getAttribute('aria-label') ?? '',
+            short: short?.textContent ?? '',
+            shown: short ? short.getBoundingClientRect().width > 1 : false,
+          }
+        })
+        if (head.appName || head.mark !== 'gitlab' || !head.label.startsWith('trackers read') || head.short !== '5 m ago' || head.shown !== width >= 400) failures.push(`${name} header: ${JSON.stringify(head)}`)
+        /* The other forges' marks, the bar closed. */
+        if (state === 'root') {
+          for (const forge of ['github', 'mixed']) {
+            await page.goto(`${origin}/dev/visual/header-nav.html?state=root&theme=${theme}&forge=${forge}`)
+            await page.locator('[data-tracker-mark]').waitFor({ state: 'visible', timeout: 10_000 })
+            const mark = await page.locator('[data-tracker-mark]').getAttribute('data-tracker-mark')
+            if (mark !== forge) failures.push(`${name}: the ${forge} source shows the ${mark} mark`)
+            await page.screenshot({ path: join(OUT, `${name}-tracker-${forge}.png`), clip: { x: 0, y: 0, width, height: 40 } })
+            shots += 1
+          }
+          await page.goto(`${origin}/dev/visual/header-nav.html?state=${state}&theme=${theme}`)
+          await here.waitFor({ state: 'visible', timeout: 30_000 })
+          await page.waitForTimeout(300)
+        }
+
         /* Back's tooltip (the three buttons), or the "⋯" holding them at the narrowest. */
         if (width >= 220) {
           await page.locator('[data-place-back]').hover()
