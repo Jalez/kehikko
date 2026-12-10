@@ -18,15 +18,30 @@ export interface Hearing {
   lost?: () => void
 }
 
-/** How a folder is watched. The default is `fs.watch`, recursive; tests give their own. */
+/** How a folder is watched. The default is `fs.watch`; tests give their own. */
 export interface FolderWatcher {
   close(): void
 }
 
-export const folderWatch: { start: (dir: string, heard: (name: string | null) => void, failed: () => void) => FolderWatcher } = {
-  start: (dir, heard, failed) => {
+/**
+ * Every folder this host watches is watched through here: this `.kehikot/` watch and the watches of a project's folder
+ * and its parent (`described` in `server/projects/projects.ts`). Recursive unless asked otherwise.
+ *
+ * Two things about `fs.watch` decide how it is used (Bun 1.4 on a Mac, which watches through one FSEvents stream for
+ * every folder of the process):
+ * - It returns before the watch hears anything: the stream is built on another thread, and a write made at once is
+ *   missed (measured: 2 in 60 with nothing else watched, half with 300 folders watched). What a watch guards is read
+ *   AFTER it is opened, never before, so a change made meanwhile is seen by the read or heard by the watch.
+ * - Opening or closing any watch stops that one stream and builds it again for every folder, and the process's watches
+ *   hear nothing in between: with 2,000 folders watched, every write made at once after another watch opened or closed
+ *   was missed. So a watch is opened once and kept while it is needed, never closed and opened again.
+ */
+export const folderWatch: {
+  start: (dir: string, heard: (name: string | null) => void, failed: () => void, recursive?: boolean) => FolderWatcher
+} = {
+  start: (dir, heard, failed, recursive = true) => {
     /* Not persistent: a watch never keeps a process alive by itself (a script that reads a project, then ends). */
-    const watcher = watch(dir, { recursive: true, persistent: false }, (_event, name) => heard(typeof name === 'string' ? name : null))
+    const watcher = watch(dir, { recursive, persistent: false }, (_event, name) => heard(typeof name === 'string' ? name : null))
     watcher.on('error', failed)
     return watcher
   },
