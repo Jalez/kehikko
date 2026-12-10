@@ -28,8 +28,7 @@ export async function chainAt(door: ChainReads, root: string, space: readonly st
   const tree = spaceTreeView(root)
   const states = (await door.spaceStates?.states(root, space).catch(() => null)) ?? null
   const done = new Set((states?.states ?? []).filter((row) => row.state === 'done').map((row) => row.space.join('/')))
-  /* The tree rooted once (`rootedOnce`): `chainOf` would root it again for this one ask (#611). */
-  return { tree, chain: chainOf(rootedOnce(tree) as unknown as readonly SpaceNode[], edgesOf(door, root), space, (ids) => done.has(ids.join('/'))) }
+  return { tree, chain: chainOf(rootedOnce(tree), edgesOf(door, root), space, (ids) => done.has(ids.join('/'))) }
 }
 
 /** What my_place says of a space's chain: "Next up: …" and the sub-spaces linked to no sibling. Empty when there is nothing to say. */

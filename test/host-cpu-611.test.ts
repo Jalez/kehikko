@@ -3,12 +3,13 @@ import { Database } from 'bun:sqlite'
 import * as fs from 'node:fs'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { chainOf, familyOf, type SpaceNode, type TrackerRow } from 'kehikot-module-protocol'
 import { readSpaceHoldings, readSpacePlans } from 'kehikot-module-protocol/serve'
 
 import { spaceStore } from '../server/base/spaceStore.ts'
+import { settingsFile } from '../server/git/baseBranch.ts'
 import { open } from '../server/projects/canvases.ts'
 import { addProject, followProjects, forgetDescribed, listProjects, projectById, shareKehikot } from '../server/projects/projects.ts'
 
@@ -174,6 +175,15 @@ describe('a project described again and again (#625)', () => {
     for (let n = 0; n < 200 && !ok(); n += 1) await turn()
     return ok()
   }
+  /* The base branch set by hand, and heard: the folder's listening is live, and what was written before (the add's own
+     writes: the project's id, its tree) has been heard too, since a watch tells in order. Nothing of the add is left to
+     arrive and drop a description while a test counts. */
+  const branchHeard = async (root: string, id: number, branch: string) => {
+    const settings = settingsFile(root)!
+    mkdirSync(dirname(settings), { recursive: true })
+    writeFileSync(settings, JSON.stringify({ version: 1, baseBranch: branch }))
+    return until(() => projectById(db, id)!.baseBranch === branch)
+  }
 
   test('is read off the disk once, then not at all while the folder is unchanged: a copy each time', async () => {
     const root = join(scratch, 'p')
@@ -219,6 +229,34 @@ describe('a project described again and again (#625)', () => {
     expect(await until(() => projectById(db, id)!.git)).toBe(true)
     rmSync(root, { recursive: true, force: true })
     expect(await until(() => projectById(db, id)!.missing)).toBe(true)
+  })
+
+  test('the store’s watch of .kehikot drops it for what it reads, and only that (step 6)', async () => {
+    const root = join(scratch, 'k')
+    mkdirSync(join(root, '.git'), { recursive: true })
+    mkdirSync(join(root, '.kehikot', 'host'), { recursive: true })
+    mkdirSync(join(root, '.kehikot', 'notes'), { recursive: true })
+    const added = addProject(db, root)
+    if (!added.ok) throw new Error(added.why)
+    const id = added.project.id
+    /* The settings, written by hand, are heard on the same watch the store listens to. */
+    expect(await branchHeard(root, id, 'development')).toBe(true)
+    /* A module's own file is no input of a description: a burst of them reads nothing. */
+    const count = counting()
+    try {
+      for (let n = 0; n < 5; n += 1) {
+        writeFileSync(join(root, '.kehikot', 'notes', 'notes.json'), `{"n":${n}}`)
+        await turn()
+        projectById(db, id)
+      }
+      await turn()
+      projectById(db, id)
+      expect(count.calls()).toBe(0)
+    } finally {
+      count.done()
+    }
+    /* And heard after the burst too. */
+    expect(await branchHeard(root, id, 'trunk')).toBe(true)
   })
 
   test('a writer here that changes what it read is seen in the same turn', () => {

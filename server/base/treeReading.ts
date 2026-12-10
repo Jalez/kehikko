@@ -1,7 +1,8 @@
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 
-import { HOLDINGS_FILE, HOST_FOLDER, LIMITS, MODULE_FOLDER, PLAN_FILE, SPACE_ID, TREE_MODULES, TREE_SPACES, spaceDirUnder, within } from 'kehikot-module-protocol'
+import { HOLDINGS_FILE, HOST_FOLDER, JOURNEYS_FILE, JOURNEYS_MODULE, LEGACY_HOST_FOLDER, LIMITS, MODULE_FOLDER, PLAN_FILE, SPACE_ID, TREE_MODULES, TREE_SPACES } from 'kehikot-module-protocol'
+import { flatFolders, moduleFolder, spaceDirUnder, within } from 'kehikot-module-protocol'
 
 import { EPIC_FILE, SPACE_FILE, recordOf } from './treeRecords.ts'
 
@@ -29,7 +30,58 @@ export interface StoredSpace {
   modules: Map<string, StoredModule>
 }
 
-export type Ask = { op: 'kind'; path: string } | { op: 'list'; path: string } | { op: 'text'; path: string } | { op: 'small'; path: string }
+/**
+ * The inputs of the derived views that the tree's folders do not hold, by path under `.kehikot/` (none: no such file):
+ * each top-level module folder's `parts.json` and `steps.json` (`flatFolders`, read as `small`), the Journeys record
+ * (`whole`) and the links file in each of the host's folders (its text). Kept, so a view reads nothing.
+ */
+export type Flat = Map<string, Answer>
+
+export const SPACE_LINKS_FILE = 'space-links.json'
+const JOURNEYS_FOLDER = moduleFolder(JOURNEYS_MODULE)
+export const JOURNEYS_PATH = `${JOURNEYS_FOLDER}/${JOURNEYS_FILE}.json`
+/** The links file in each folder the host's files may be in: Root's on the tree, today's folder, the one before 2.2.0. */
+const FLAT_LINKS = [`${TREE_MODULES}/${HOST_FOLDER}`, HOST_FOLDER, LEGACY_HOST_FOLDER].map((dir) => `${dir}/${SPACE_LINKS_FILE}`)
+
+/** The flat paths kept of one top-level folder (`flatFolders` says which folders). */
+export const flatOfFolder = (folder: string): string[] => [`${folder}/${HOLDINGS_FILE}.json`, `${folder}/${PLAN_FILE}.json`, ...(folder === JOURNEYS_FOLDER ? [JOURNEYS_PATH] : [])]
+
+/** The flat paths a change heard at `rel` (a file, or a folder that came or went) may have moved: kept at or under it. */
+export function flatUnder(rel: string): string[] {
+  const top = rel.split('/')[0]!
+  return [...(flatFolders([top]).length ? flatOfFolder(top) : []), ...FLAT_LINKS].filter((one) => one === rel || one.startsWith(`${rel}/`))
+}
+
+/** Whether the store keeps this path under `.kehikot/` as a flat file. */
+export const flatKept = (rel: string): boolean => flatUnder(rel).includes(rel)
+
+/** How a kept flat file is read: the links file's text, the Journeys record whole, a module's file as `small`. */
+export function flatAsk(base: string, rel: string): Ask {
+  const path = `${base}/${rel}`
+  if (FLAT_LINKS.includes(rel)) return { op: 'text', path }
+  return rel === JOURNEYS_PATH ? { op: 'whole', path } : { op: 'small', path }
+}
+
+/** Every flat file of a project (`Flat`): the top of `.kehikot/` listed, then each kept file read at once. */
+export function* readFlat(base: string): Generator<Ask[], Flat, Answer[]> {
+  const [names] = yield [{ op: 'list', path: base }]
+  const rels = [...flatFolders(Array.isArray(names) ? names : []).flatMap(flatOfFolder), ...FLAT_LINKS]
+  const said = yield rels.map((rel) => flatAsk(base, rel))
+  return new Map(rels.flatMap((rel, n) => (said[n] == null ? [] : [[rel, said[n]!] as [string, Answer]])))
+}
+
+/** A whole project as the store keeps it: the tree's folders and the flat files. */
+export interface ProjectRead {
+  spaces: StoredSpace[]
+  flat: Flat
+}
+
+/** A whole project read: its tree (`readUnder`), then its flat files (`readFlat`). */
+export function* readProject(base: string): Generator<Ask[], ProjectRead, Answer[]> {
+  return { spaces: yield* readUnder(base, []), flat: yield* readFlat(base) }
+}
+
+export type Ask = { op: 'kind'; path: string } | { op: 'list'; path: string } | { op: 'text'; path: string } | { op: 'small'; path: string } | { op: 'whole'; path: string }
 export type Answer = 'dir' | 'other' | string[] | string | Record<string, unknown> | null
 
 /** A space's key: its path of ids joined (Root: ''). */
@@ -101,11 +153,12 @@ function askNow(ask: Ask, real: string): Answer {
         return readdirSync(ask.path)
       case 'text':
         return readFileSync(ask.path, 'utf8')
-      case 'small': {
+      case 'small':
+      case 'whole': {
         const file = realpathSync(ask.path)
         if (!within(real, file)) return null
         const found = statSync(file)
-        if (!found.isFile() || found.size > LIMITS.HOLDINGS_BYTES) return null
+        if (!found.isFile() || (ask.op === 'small' && found.size > LIMITS.HOLDINGS_BYTES)) return null
         return smallOf(readFileSync(file, 'utf8'))
       }
     }
@@ -124,11 +177,12 @@ async function askLater(ask: Ask, real: string): Promise<Answer> {
         return await readdir(ask.path)
       case 'text':
         return await readFile(ask.path, 'utf8')
-      case 'small': {
+      case 'small':
+      case 'whole': {
         const file = await realpath(ask.path)
         if (!within(real, file)) return null
         const found = await stat(file)
-        if (!found.isFile() || found.size > LIMITS.HOLDINGS_BYTES) return null
+        if (!found.isFile() || (ask.op === 'small' && found.size > LIMITS.HOLDINGS_BYTES)) return null
         return smallOf(await readFile(file, 'utf8'))
       }
     }
