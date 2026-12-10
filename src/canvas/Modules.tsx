@@ -268,7 +268,7 @@ export function ModuleList({
                       onUninstall={(projects) => official.uninstall(row.id, projects)}
                       refused={official.refused.get(row.id) ?? null}
                       onIntro={onIntro ? () => onIntro(row.id, { name: row.name, summary: row.summary }) : undefined}
-                      update={updates ? <InlineUpdate engine={updates} id={row.id} /> : null}
+                      update={updates && inlineUpdateOf(updates, row.id) ? <InlineUpdate engine={updates} id={row.id} /> : null}
                       under={<ModuleUpdateUnder engine={updates} id={row.id} name={row.name} />}
                       updated={justUpdated(updates, row.id)}
                       runs={
@@ -396,12 +396,19 @@ function useOfficial(onInstalled?: () => void) {
  * a release that needs a newer Kehikot — is the whole update row under its name (`ModuleUpdateUnder`).
  */
 function InlineUpdate({ engine, id }: { engine: UpdatesEngine; id: string }) {
-  if (!engine.attention.some((it) => it.id === id)) return null
-  if (engine.updating && engine.mine(id)) return <span className="text-muted-foreground text-[11px]" data-inline-update="running">Updating…</span>
-  if (updateKindOf(engine, id) !== 'plain') return null
+  const shown = inlineUpdateOf(engine, id)
+  if (!shown) return null
+  if (shown === 'running') return <span className="text-muted-foreground text-[11px]" data-inline-update="running">Updating…</span>
   return (
     <Button size="sm" className="h-5 px-1.5 text-[11px]" data-inline-update="ready" data-updates-id={id} disabled={engine.updating !== null} onClick={() => void engine.updateAll([id])}>
       Update
     </Button>
   )
+}
+
+/** What a module's row says of its update on its first line: Update (`ready`), Updating… (`running`), or nothing. */
+function inlineUpdateOf(engine: UpdatesEngine, id: string): 'ready' | 'running' | null {
+  if (!engine.attention.some((it) => it.id === id)) return null
+  if (engine.updating && engine.mine(id)) return 'running'
+  return updateKindOf(engine, id) === 'plain' ? 'ready' : null
 }

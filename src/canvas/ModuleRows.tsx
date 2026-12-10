@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { isValidElement, useEffect, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge.tsx'
@@ -25,10 +25,15 @@ import { UpdatedBadge } from './ModuleUpdateUnder.tsx'
 /**
  * One row, folded or open. Folded it is one line: the dot, the icon, the NAME — which wraps before it
  * is ever cut, and never gives way to anything beside it — and at most one short status at the end,
- * then the "?". Badges go on a line of their own under the name. Opened (a click on the name, Right or
+ * then the "?". Badges follow the name one by one, "Updated" first, each wrapping under it only
+ * when it does not fit beside it. Opened (a click on the name, Right or
  * Enter) it says one sentence, the one thing to do, how far an install has got, and at the foot
  * Remove and Uninstall side by side. Everything longer — what it is, its introduction, how to use
  * it, what it works with, its version — is in the "What <name> is" dialog the "?" opens.
+ *
+ * Every row has a border, transparent; a row with an update waiting (`offered`) draws it in the
+ * info colour, so the row is the same size either way and nothing moves when an update arrives or
+ * goes. The Update button on its line says it in words: the border is never the only signal.
  */
 function RowShell({
   id,
@@ -44,6 +49,7 @@ function RowShell({
   progress = null,
   under = null,
   muted = false,
+  offered = false,
 }: {
   id: string
   name: string
@@ -60,56 +66,67 @@ function RowShell({
   /** Its update and what it brings: inside this row's item, under its name, folded or open — never a sibling item. */
   under?: ReactNode
   muted?: boolean
+  /** An update is waiting for its press: the row's border in the info colour. */
+  offered?: boolean
 }) {
   const body = `module-row-${id.replace(/[^A-Za-z0-9_-]/g, '-')}`
   const shown = badges.filter(Boolean)
   return (
-    <li data-module-row={id} data-open={open ? '' : undefined} className="px-2 py-1.5">
-      <div className="flex items-start gap-1.5">
-        {/* The name and its badges flow as one line: the badges come after the name when they fit and
-            wrap under it when they do not. The name is a flex item that wraps its own words, so it is
-            never cut for the badges, and it is the badges that move. */}
-        <div data-module-line="" className="flex min-w-0 flex-1 flex-wrap items-start gap-x-1.5 gap-y-0.5">
-          <button
-            type="button"
-            data-module-row-toggle=""
-            aria-expanded={open}
-            aria-controls={open ? body : undefined}
-            onClick={onToggle}
-            className="hover:bg-muted/50 focus-visible:ring-ring/50 flex max-w-full min-w-0 items-start gap-1.5 rounded px-1 py-0.5 text-left outline-none focus-visible:ring-2"
-          >
-            <ChevronRight className={`text-muted-foreground mt-1 size-3 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden />
-            <span className="mt-1.5 flex shrink-0">{dot}</span>
-            <span className={`mt-0.5 flex shrink-0 ${muted ? 'opacity-70' : ''}`}>{icon}</span>
-            {/* The name gets the room: it wraps, and is never truncated for the status or the badges beside it. */}
-            <span data-module-name="" className={`min-w-0 flex-1 text-sm leading-snug font-medium [overflow-wrap:anywhere] ${muted ? 'opacity-70' : ''}`}>
-              {name}
-            </span>
-          </button>
-          {shown.length ? (
-            <div data-module-badges="" className="mt-1 flex min-w-0 shrink-0 flex-wrap items-center gap-1">
-              {shown}
-            </div>
-          ) : null}
+    <li data-module-row={id} data-open={open ? '' : undefined} data-offered={offered ? '' : undefined} className="p-0.5">
+      {/* The border is on a box inside the item: the item's own top border is the list's divider. */}
+      <div data-module-row-box="" className={`rounded-md border px-1.5 py-1 ${offered ? 'border-info' : 'border-transparent'}`}>
+        <div className="flex items-start gap-1.5">
+          {/* The name and its badges flow as one line, and so does each badge: a badge comes after the
+              name when it fits and wraps under it when it does not, one at a time, so "Updated" (the first)
+              stays beside the name while there is room for it even when the others do not fit. The name is
+              a flex item that wraps its own words, so it is never cut for the badges: it is the badges that move. */}
+          <div data-module-line="" className="flex min-w-0 flex-1 flex-wrap items-start gap-x-1.5 gap-y-0.5">
+            <button
+              type="button"
+              data-module-row-toggle=""
+              aria-expanded={open}
+              aria-controls={open ? body : undefined}
+              onClick={onToggle}
+              className="hover:bg-muted/50 focus-visible:ring-ring/50 flex max-w-full min-w-0 items-start gap-1.5 rounded px-1 py-0.5 text-left outline-none focus-visible:ring-2"
+            >
+              <ChevronRight className={`text-muted-foreground mt-1 size-3 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden />
+              <span className="mt-1.5 flex shrink-0">{dot}</span>
+              <span className={`mt-0.5 flex shrink-0 ${muted ? 'opacity-70' : ''}`}>{icon}</span>
+              {/* The name gets the room: it wraps, and is never truncated for the status or the badges beside it. */}
+              <span data-module-name="" className={`min-w-0 flex-1 text-sm leading-snug font-medium [overflow-wrap:anywhere] ${muted ? 'opacity-70' : ''}`}>
+                {name}
+              </span>
+            </button>
+            {shown.length ? (
+              /* `contents`: the group draws no box of its own, so each badge is an item of the line. */
+              <div data-module-badges="" className="contents">
+                {shown.map((badge, at) => (
+                  <span key={isValidElement(badge) && badge.key !== null ? badge.key : at} data-module-badge="" className="mt-1 flex shrink-0 items-center">
+                    {badge}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          {status ? <span className="flex min-h-6 shrink-0 items-center">{status}</span> : null}
+          {onIntro ? <IntroButton name={name} onIntro={onIntro} /> : null}
         </div>
-        {status ? <span className="flex min-h-6 shrink-0 items-center">{status}</span> : null}
-        {onIntro ? <IntroButton name={name} onIntro={onIntro} /> : null}
+        {under ? (
+          <div data-module-under="" className="pr-1 pl-[3.25rem]">
+            {under}
+          </div>
+        ) : null}
+        {progress ? (
+          <div data-module-progress="" className="mt-1 pr-1 pl-[3.25rem]">
+            {progress}
+          </div>
+        ) : null}
+        {open ? (
+          <div id={body} data-module-row-body="" className="mt-1 space-y-1.5 pr-1 pb-1 pl-[3.25rem]">
+            {children}
+          </div>
+        ) : null}
       </div>
-      {under ? (
-        <div data-module-under="" className="pr-1 pl-[3.25rem]">
-          {under}
-        </div>
-      ) : null}
-      {progress ? (
-        <div data-module-progress="" className="mt-1 pr-1 pl-[3.25rem]">
-          {progress}
-        </div>
-      ) : null}
-      {open ? (
-        <div id={body} data-module-row-body="" className="mt-1 space-y-1.5 pr-1 pb-1 pl-[3.25rem]">
-          {children}
-        </div>
-      ) : null}
     </li>
   )
 }
@@ -271,7 +288,7 @@ export function ModuleRow({
   row: Registered
   /** Where it runs from (Kehikko development), when that is said. */
   runs?: ReactNode
-  /** Its update, when it has one: Update or Updating… (`InlineUpdate`), at the end of its first line. */
+  /** Its update, when it has one: Update or Updating… (`InlineUpdate`), at the end of its first line. Given, the row's border is blue. */
   update?: ReactNode
   /** The version change and what it brings, or the whole update row: inside this row, under its name (`ModuleUpdateUnder`). */
   under?: ReactNode
@@ -334,6 +351,7 @@ export function ModuleRow({
       status={update ? <span className="flex items-center gap-1.5">{update}{status}</span> : status}
       progress={shownJob ? <StepProgress job={shownJob} /> : null}
       under={under}
+      offered={Boolean(update)}
       badges={badges}
       onIntro={onIntro}
     >
