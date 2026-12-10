@@ -55,7 +55,8 @@ export const proposeClearing = doorTool({
       + `token. ids: 1 to ${CLEARING_LIMITS.IDS} keys as read_inbox prints them ("<module>/<item id>"), all in this `
       + 'conversation’s project; a key that names nothing, an item that is closed or put away, or Kehikot’s own item refuses '
       + `the whole call in words. why: one sentence, at most ${CLEARING_LIMITS.WHY} characters, shown as plain text. One open `
-      + `proposal per conversation, and at most ${CLEARING_LIMITS.PER_HOUR} per project an hour.`,
+      + `proposal per conversation: while it is open, a call adds its items to it (up to ${CLEARING_LIMITS.IDS} in all) and the `
+      + `person is asked again. At most ${CLEARING_LIMITS.PER_HOUR} new proposals per project an hour.`,
     annotations: { title: 'Propose clearing Inbox items', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: 'object',
