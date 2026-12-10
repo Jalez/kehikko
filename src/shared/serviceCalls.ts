@@ -213,9 +213,41 @@ export function worksSaid(had: { folder: string; branch: string } | null, agent:
   return `${agent} works in the project folder: it cannot be given a folder of its own yet. The space’s worktree is ${had.folder}, on the branch ${had.branch}.`
 }
 
+/** Names as a sentence lists them: "A", "A and B", "A, B and C". */
+const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+
+/** Where the person finds a kehikko's primary agent, in the words of the header they look at (`Canvases.tsx`). */
+export const PRIMARY_AT = 'Kehikko settings › Agents (the kehikko menu at the top: “kehikko settings…”, or the gear on a kehikko’s row)'
+
+/**
+ * Why a start was refused when two or more agents can start work on a kehikko and none is its primary (`taskAgentOn`),
+ * naming them, the kehikko, and the one place that settles it (#632). With no agent module on the kehikko (`placed`
+ * false) the agents are the installed ones, and it can have no primary until one is put on it; with two or more put
+ * on it, the question asks by itself (`KehikkoSettingsHost`). Within `LIMITS.REASON`, names and all.
+ *
+ * Said only where the asking conversation's own agent could not take it (`asker` in `taskAgentOn`, #650): a start
+ * asked by a conversation whose agent module is one of those that can goes to it, and nothing is refused. What is left
+ * is a conversation whose agent is not among them (others are on the kehikko, or its program takes no task), and a
+ * start with no asking conversation.
+ */
+export function chooseSaid(kehikko: string | null, agents: readonly string[], placed: boolean): string {
+  const at = kehikko ? `the kehikko “${kehikko}”` : 'this kehikko'
+  if (!placed) {
+    return `Nothing was started: no agent module is on ${at}, and ${listed(agents)} are installed and can start work, so it has no primary agent. `
+      + 'The person puts the one to use on it (the modules menu: “put it on this kehikko”). Then ask again.'
+  }
+  return `Nothing was started: ${listed(agents)} can start work on ${at}, and none of them is its primary agent. The person chooses one in ${PRIMARY_AT}. Then ask again.`
+}
+
+/** What a start that found no agent to give it to says: several and none primary (`chooseSaid`), or none at all. */
+export function noAgentSaid(picked: { choose: readonly { name: string }[]; placed: boolean; kehikko?: string | null } | null | undefined): string {
+  return picked?.choose.length ? chooseSaid(picked.kehikko ?? null, picked.choose.map((one) => one.name), picked.placed) : START_SAYS.noAgent
+}
+
 export const START_SAYS = {
   noAgent: 'No agent that can start work is on this kehikko. Add an agent module to it.',
-  choose: 'More than one agent on this kehikko can start work, and none of them is its primary agent. The person chooses one in Kehikko settings; then ask again.',
+  /** No agent to give a start to: several and none primary, or none (`noAgentSaid`). */
+  unpicked: (picked: Parameters<typeof noAgentSaid>[0]): string => noAgentSaid(picked),
   never: 'Nothing was started: the person said agents may not start agents (Settings › Conversations). They can start it themselves.',
   depth: 'Nothing was started: a conversation that another one started may not start others. Ask the person.',
   perhapsDepth: 'Nothing was started: Kehikot does not know yet whether this conversation was started by another one. Ask again in a moment.',

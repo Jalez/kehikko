@@ -74,7 +74,7 @@ describe('the door says what it is and what it offers', () => {
     const reply = await mcp({ id: 1, method: 'initialize' }, door(), { name: 'kehikko', version: '0.1.0' })
     const result = (reply.body as { result: { serverInfo: { name: string }; capabilities: unknown } }).result
     expect(result.serverInfo.name).toBe('kehikko')
-    expect(result.capabilities).toEqual({ tools: {} })
+    expect(result.capabilities).toEqual({ tools: { listChanged: true } })
   })
 
   test('these tools and no more', async () => {

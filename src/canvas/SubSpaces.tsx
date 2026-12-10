@@ -6,9 +6,11 @@ import { PARENTS_DOOR, type ParentsDone, type ParentsDoor } from '@/host/parents
 import { onReadsChanged } from '@/host/readsNews.ts'
 import { onSpacesChanged } from '@/host/spacesNews.ts'
 import { SUB_SPACES_WORDS, subSpacesControl, type ParentLine, type ParentsView, type SubSpacesAsk } from '@/shared/orchestrator.ts'
+import { planningIn } from '@/shared/planning.ts'
 import { ROOT_SPACE_NAME } from '@/shared/spaces.ts'
 import { SAID_FOR_MS } from './HeaderMenus.tsx'
 import { IconButton } from './IconButton.tsx'
+import { PlanningControl } from './PlanningControl.tsx'
 
 /**
  * A space's sub-spaces in its header (protocol 2.128.0): ONE control whose state changes, always there, the same rule
@@ -20,7 +22,9 @@ import { IconButton } from './IconButton.tsx'
  *
  * Plan and Organize change nothing themselves: the conversation proposes and waits for the person's yes, and with no
  * conversation in the space Kehikot starts one with the kehikko's agent (`Orchestration.ask`). Beside Start and Stop,
- * a small menu holds "Organize sub-spaces", so the person can reorganize at any time.
+ * a small menu holds "Organize sub-spaces", so the person can reorganize at any time. Once asked, the request is in hand
+ * until the conversation has proposed: the control is "Planning sub-spaces…" with an X to cancel it, as the server holds
+ * it for every page (`PlanningControl`, `ParentsView.planning`).
  *
  * What a space's conversation did in its sub-spaces is not here: each act is an item of the Inbox, with Take back on
  * the item (`parentActItem`). Under 640 pixels the control is its icon alone (`IconButton`: its tooltip and its
@@ -77,7 +81,7 @@ export function useSubSpaces(
 
 const sameIds = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((one, at) => one === b[at])
 
-type Press = 'stop' | 'start' | 'ask'
+type Press = 'stop' | 'start' | 'ask' | 'cancel'
 
 export function SubSpaces({
   project,
@@ -95,7 +99,7 @@ export function SubSpaces({
   kehikko?: string | null
   view: ParentsView | null
   onView(view: ParentsView): void
-  door?: Pick<ParentsDoor, 'start' | 'stop' | 'ask'>
+  door?: Pick<ParentsDoor, 'start' | 'stop' | 'ask' | 'cancel'>
 }) {
   const [said, setSaid] = useState<{ text: string; trouble: boolean } | null>(null)
   /* The press in hand, and the place it was pressed in: an answer speaks only for the place still on screen. */
@@ -149,6 +153,27 @@ export function SubSpaces({
       else send('stop', () => door.stop(project, line.id!), 'Stopped.')
     } else if (control.can) send('start', () => door.start(project, space), 'Started.')
   }
+  const spoken = (
+    <span className="sr-only" role={said?.trouble ? 'alert' : 'status'} aria-live="polite" data-sub-spaces-said>
+      {said?.text ?? ''}
+    </span>
+  )
+  /* A Plan sub-spaces or Organize request in hand, as the server holds it: "Planning sub-spaces…" and its Cancel. */
+  const planning = planningIn(view.planning, space)
+  if (planning) {
+    return (
+      <>
+        <PlanningControl
+          line={planning}
+          name={own}
+          said={said ? { text: said.text, tone: said.trouble ? 'refused' : 'noted' } : null}
+          cancelling={inHand === 'cancel'}
+          onCancel={() => send('cancel', () => door.cancel(project, space), 'Cancelled.')}
+        />
+        {spoken}
+      </>
+    )
+  }
   const look = lookOf(control, inHand, own)
   const disabled = !inHand && control.kind === 'start' && !control.can
   /* Beside Start and Stop: Organize, at any time. Plan and Organize are the control itself. */
@@ -201,9 +226,7 @@ export function SubSpaces({
           </DropdownMenu>
         ) : null}
       </span>
-      <span className="sr-only" role={said?.trouble ? 'alert' : 'status'} aria-live="polite" data-sub-spaces-said>
-        {said?.text ?? ''}
-      </span>
+      {spoken}
     </>
   )
 }

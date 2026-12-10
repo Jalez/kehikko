@@ -5,6 +5,7 @@ import type { Door } from './door.ts'
 import { TOOL_NAMES, type ToolName } from './names.ts'
 import { ORCHESTRATOR_TOOLS, orchestratorGuard } from './orchestratorGuard.ts'
 import { registered, toolList } from './registry.ts'
+import { holdsStale, keepListed, LIST_CHANGED, revisionOf } from './toolListChanged.ts'
 import { decide, placedOf } from './where.ts'
 import { settledWords, UNPLACED_LINE, unreadLine } from './words.ts'
 
@@ -186,8 +187,9 @@ export { PROJECT_HINT, settledWords, spacesText } from './words.ts'
  *
  * ## The shape is `kehikko-checklist/doors.ts`'s
  *
- * Streamable HTTP, one request one answer, no session and no stream — nothing
- * here pushes. Every argument is bounded before it is looked at, every refusal
+ * Streamable HTTP, one request one answer. The one thing it pushes is that the
+ * tool list changed (`toolListChanged.ts`): on the stream a client holds open at
+ * `GET /mcp`, or beside the answer to its next call. Every argument is bounded before it is looked at, every refusal
  * is a sentence saying what to do instead, and a refusal comes back as a tool
  * error the agent reads rather than as a transport failure it retries.
  */
@@ -199,6 +201,8 @@ export interface Reply {
   body: unknown
   /** Response headers: `Mcp-Session-Id` on the answer to `initialize`. */
   headers?: Record<string, string>
+  /** Notifications to send before the answer, which then goes as a `text/event-stream` (#630, `toolListChanged.ts`). */
+  notify?: readonly unknown[]
 }
 
 interface Rpc {
@@ -270,15 +274,17 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
     reply({ content: [{ type: 'text', text: s }], ...(isError ? { isError } : {}) })
 
   if (rpc.method === 'initialize') {
-    /* A session id for every client, so that a conversation that is not started
-       from a place can be tied to one (`set_my_place`). A client that does not
-       keep it is answered exactly as before. */
+    /* A session id for every client: a conversation that is not started from a
+       place is tied to one (`set_my_place`), and every connection is told when
+       the tool list it was given changed (`toolListChanged.ts`, #630) — one with
+       a place token too, whose place still comes from its token. A client that
+       does not keep it is answered exactly as before. */
     const info = (rpc.params as unknown as { clientInfo?: { title?: unknown; name?: unknown } } | undefined)?.clientInfo
     const client = typeof info?.title === 'string' ? info.title : typeof info?.name === 'string' ? info.name : ''
-    const session = door.places && !door.here ? door.places.open(client) : null
+    const session = door.places ? door.places.open(client) : null
     const answered = reply({
       protocolVersion: '2025-06-18',
-      capabilities: { tools: {} },
+      capabilities: { tools: { listChanged: true } },
       serverInfo: about,
       instructions:
         'The host somebody’s modules are arranged in. A kehikko is one canvas: several programs side by side '
@@ -328,35 +334,55 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
   }
   /* Protocol 2.126.0: a conversation that only reads, as this host recorded its start, is listed and may call only the tools that only read. */
   const readsOnly = door.readsOnly === true
-  if (rpc.method === 'tools/list') return reply({ tools: readsOnly ? toolList().filter(onlyReads) : toolList() })
+  if (rpc.method === 'tools/list') {
+    const tools = listFor(readsOnly)
+    /* Kept only by a door that keeps sessions (`places`): a session id is one it gave out. */
+    if (door.places) keepListed(door.db, door.session, revisionOf(tools))
+    return reply({ tools })
+  }
 
   if (rpc.method === 'tools/call') {
-    const name = String(rpc.params?.name ?? '')
-    const args = (rpc.params?.arguments ?? {}) as Record<string, unknown>
-    if (!(TOOL_NAMES as readonly string[]).includes(name)) {
-      const shown = name.length > 60 ? `${name.slice(0, 60)}…` : name
-      return text(`no tool "${shown}" here. This door has ${TOOL_NAMES.join(', ')}.`, true)
-    }
-    if (readsOnly && !toolList().some((one) => one.name === name && onlyReads(one))) return text(PREPARE_SAYS.door, true)
-    try {
-      const done = await call(name as ToolName, args, door)
-      /* Said every time a tool fell back to the person's view for want of a record — never silently. */
-      const fellBack =
-        door.here === null && args.kehikko === undefined && args.project === undefined && !done.failed && !['my_place', 'set_my_place', 'read_canvas', 'send_message', 'read_messages', 'post_notice', 'end_notice', 'read_notices', 'start_in_space', 'watch', 'read_orchestration'].includes(name)
-      const note = fellBack ? `\n\n${door.unrecorded ? unreadLine(door.unrecorded) : UNPLACED_LINE}` : ''
-      /* Said once, on the call that settled the connection: where it was put, and how to change that. */
-      const settled = door.settled && door.here && name !== 'my_place' && name !== 'set_my_place' ? `\n\n${settledWords(door.here)}` : ''
-      return text(`${done.text}${note}${settled}`, done.failed)
-    } catch (e) {
-      /* A refusal is an answer and the sentence is the useful half, so it comes
-         back as a tool error the agent reads rather than a transport failure it
-         retries. */
-      return text(e instanceof Error ? e.message : String(e), true)
-    }
+    /* A connection holding another list than this one is told beside the answer (#630, `toolListChanged.ts`). */
+    const answered = await callAnswer(rpc, door, readsOnly, text)
+    return holdsStaleList(door) ? { ...answered, notify: [LIST_CHANGED] } : answered
   }
 
   return {
     status: 404,
     body: { jsonrpc: '2.0', id: rpc.id ?? null, error: { code: -32601, message: String(rpc.method) } },
+  }
+}
+
+/** The tools this door lists for a call: every one, or only those that only read (protocol 2.126.0). */
+const listFor = (readsOnly: boolean) => (readsOnly ? toolList().filter(onlyReads) : toolList())
+
+/** Whether the connection a call came on holds another tool list than the one this door would give it now (#630). */
+export function holdsStaleList(door: Pick<Door, 'db' | 'session' | 'readsOnly' | 'places'>): boolean {
+  return door.places ? holdsStale(door.db, door.session, revisionOf(listFor(door.readsOnly === true))) : false
+}
+
+/** One `tools/call`, answered: an unknown tool, one a reading conversation may not call, or the tool's answer in words. */
+async function callAnswer(rpc: Rpc, door: Door, readsOnly: boolean, text: (s: string, isError?: boolean) => Reply): Promise<Reply> {
+  const name = String(rpc.params?.name ?? '')
+  const args = (rpc.params?.arguments ?? {}) as Record<string, unknown>
+  if (!(TOOL_NAMES as readonly string[]).includes(name)) {
+    const shown = name.length > 60 ? `${name.slice(0, 60)}…` : name
+    return text(`no tool "${shown}" here. This door has ${TOOL_NAMES.join(', ')}.`, true)
+  }
+  if (readsOnly && !toolList().some((one) => one.name === name && onlyReads(one))) return text(PREPARE_SAYS.door, true)
+  try {
+    const done = await call(name as ToolName, args, door)
+    /* Said every time a tool fell back to the person's view for want of a record — never silently. */
+    const fellBack =
+      door.here === null && args.kehikko === undefined && args.project === undefined && !done.failed && !['my_place', 'set_my_place', 'read_canvas', 'send_message', 'read_messages', 'post_notice', 'end_notice', 'read_notices', 'start_in_space', 'watch', 'read_orchestration'].includes(name)
+    const note = fellBack ? `\n\n${door.unrecorded ? unreadLine(door.unrecorded) : UNPLACED_LINE}` : ''
+    /* Said once, on the call that settled the connection: where it was put, and how to change that. */
+    const settled = door.settled && door.here && name !== 'my_place' && name !== 'set_my_place' ? `\n\n${settledWords(door.here)}` : ''
+    return text(`${done.text}${note}${settled}`, done.failed)
+  } catch (e) {
+    /* A refusal is an answer and the sentence is the useful half, so it comes
+       back as a tool error the agent reads rather than a transport failure it
+       retries. */
+    return text(e instanceof Error ? e.message : String(e), true)
   }
 }

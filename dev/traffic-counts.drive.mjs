@@ -145,12 +145,13 @@ const route = (row) => `${row.kind} ${row.path.split('?')[0]}${row.path.includes
 
 let browser
 try {
-  /* Nothing over https leaves this computer: it goes to a proxy that is not there. */
+  /* Nothing over https leaves this computer: it goes to a proxy that is not there. The host watches for reads
+     answered the same again and again only when told to (`server/base/repeats.ts`). */
   const page = await bootHost('traffic-counts', {
     traffic: true,
     /* `AT_WORK=4`: Beta says four conversations at work instead of one. */
     standin: (id) => (id === 'kehikot.beta' ? { STANDIN_READS: process.env.AT_WORK ?? '1' } : {}),
-    env: { HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' },
+    env: { HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', KEHIKOT_WATCH_REPEATS: '1' },
   })
   const dirs = scratchGit(scratch.root, scratch.modules.map((one) => one.name))
   /* The stand-ins are checkouts now: registered with their folders, kept, so nothing restarts them. */

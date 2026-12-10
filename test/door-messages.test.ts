@@ -46,7 +46,12 @@ const net = (async (input: string | URL | Request, init?: RequestInit) => {
   const request = input instanceof Request ? input : new Request(String(input), init)
   const url = new URL(request.url)
   if (url.origin === HOST) return (await places.route(request, url)) ?? new Response('{}', { status: 404 })
-  if (url.pathname === '/api/kehikot/place') return Response.json({ ok: true, place: records[url.searchParams.get(PLACE_PARAM) ?? ''] ?? null })
+  if (url.pathname === '/api/kehikot/place') {
+    /* A token the record holds with no place is a conversation the person disconnected: `closed` (protocol 2.114.0). */
+    const token = url.searchParams.get(PLACE_PARAM) ?? ''
+    const place = records[token] ?? null
+    return Response.json({ ok: true, place, ...(place === null && Object.hasOwn(records, token) ? { closed: true } : {}) })
+  }
   return new Response('{}', { status: 404 })
 }) as unknown as typeof fetch
 
