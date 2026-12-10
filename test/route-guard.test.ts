@@ -72,12 +72,29 @@ async function send(method: string, path: string, body: unknown, headers: Shape)
   return { status: response.status, body: parsed, headers: response.headers }
 }
 
+/** The last of what the spawned server printed and logged. */
+function serverSaid(): string {
+  const tail = (file: string) => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').slice(-30).join('\n') : '')
+  return [at('server.out'), at('server.err'), join(at('logs'), 'host.log')].map((file) => `--- ${file}\n${tail(file)}`).join('\n')
+}
+
 /** One request with a `Host` of our choosing, which `fetch` would not send. */
 function withHost(host: string, path: string, method = 'GET'): Promise<number> {
   return new Promise((resolve, reject) => {
     const request = httpRequest({ host: '127.0.0.1', port, path, method, headers: { host } }, (response) => {
-      response.resume()
-      resolve(response.statusCode ?? 0)
+      const status = response.statusCode ?? 0
+      if (status < 500) {
+        response.resume()
+        resolve(status)
+        return
+      }
+      /* Never a right answer here: said with the body and what the server wrote, so a rare one names its cause. */
+      let body = ''
+      response.on('data', (chunk) => (body += chunk))
+      response.on('end', () => {
+        console.error(`${method} ${path} with Host ${host} answered ${status}: ${body}\n${serverSaid()}`)
+        resolve(status)
+      })
     })
     request.on('error', reject)
     request.end()
@@ -147,8 +164,9 @@ beforeAll(async () => {
       KEHIKOT_ORIGIN: '',
       KEHIKOT_ORIGINS: '',
     },
-    stdout: 'ignore',
-    stderr: 'ignore',
+    /* Kept, for `serverSaid`. */
+    stdout: Bun.file(at('server.out')),
+    stderr: Bun.file(at('server.err')),
   })
 
   const deadline = Date.now() + 15000

@@ -262,7 +262,8 @@ const spawnClaude: Runner = (args) =>
   new Promise((settle) => {
     let out = ''
     try {
-      const child = spawn('claude', args, { stdio: ['ignore', 'pipe', 'pipe'], shell: false })
+      /* Looked up on this process's PATH as it is now, not as it was at start: the one the suite's stand-in heads (`test/setup.ts`). */
+      const child = spawn('claude', args, { stdio: ['ignore', 'pipe', 'pipe'], shell: false, env: { ...process.env } })
       child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()))
       child.stderr.on('data', (chunk: Buffer) => (out += chunk.toString()))
       child.on('error', (error) =>
