@@ -5,7 +5,6 @@
   {"file":"server/trackers/reading.ts","lines":1632},
   {"file":"src/App.tsx","lines":1584},
   {"file":"src/canvas/Updates.tsx","lines":1483},
-  {"file":"src/canvas/Modules.tsx","lines":1441},
   {"file":"src/host/conversation.ts","lines":1340},
   {"file":"server/projects/projects.ts","lines":1329},
   {"file":"server/projects/holdings.ts","lines":1305},
