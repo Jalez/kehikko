@@ -7,6 +7,7 @@ import {
   nextUpLine,
   parentDigest,
   spaceWithin,
+  strictlyBelow,
   wakePace,
   type ActivityItem,
   type DigestFact,
@@ -43,10 +44,10 @@ import { spaceStore } from '../../base/spaceStore.ts'
  * ## What is looked at
  *
  * Its business and nothing else: the `agent_starts` rows of its tree, its open watches, the thread replies to its
- * conversation, its role facts (a limit freed while a start of its waits, the person taking back one of its acts, a
- * question its sub-spaces meant for the person while the person lets it answer, `questions.ts`), and its DIRECT
- * sub-spaces' conversations: one finished its turn or waits for the person (their own Inbox entries), or sent a report.
- * A grandchild is its own parent's business, never past it.
+ * conversation from its sub-spaces' conversations not handed to it yet (#666), its role facts (a limit freed while a
+ * start of its waits, the person taking back one of its acts, a question its sub-spaces meant for the person while the
+ * person lets it answer, `questions.ts`), and its DIRECT sub-spaces' conversations: one finished its turn or waits for
+ * the person (their own Inbox entries), or sent a report. A grandchild is its own parent's business, never past it.
  *
  * ## When
  *
@@ -158,8 +159,8 @@ export interface WatchDeps {
   step(project: Project, step: OrchestrationStep): Promise<StepLook | null>
   /** The project's links between spaces, with their stacked marks; none when the file does not read. */
   links(project: Project): readonly WatchedLink[]
-  /** Replies to this session, and messages in threads it opened, after a message id and since then. */
-  threadNews(project: number, self: { module: string; session: string }, after: number, since: number): readonly ThreadNews[]
+  /** Replies to this session and in threads it opened, after an id and since then: from below `space`, not handed to it (#666). */
+  threadNews(project: number, self: { module: string; session: string }, space: readonly string[], after: number, since: number): readonly ThreadNews[]
   /** Reports sent by a conversation placed in exactly this space (`exact`) or in or below it, since then. */
   reports(project: number, space: readonly string[], since: number, exact?: boolean): readonly ReportSeen[]
   /** `hostSay`: the host's word to one session, then a knock. */
@@ -260,8 +261,6 @@ function judged(events: readonly { event: OrchestrationEvent; fact: DigestFact }
   }
   return { said, facts, wakeKeys, quiet, firing, wakes }
 }
-
-const within = (path: readonly string[], above: readonly string[]): boolean => above.length <= path.length && above.every((id, at) => path[at] === id)
 
 export class OrchestratorWatcher {
   readonly #timers = new Map<string, unknown>()
@@ -374,7 +373,7 @@ export class OrchestratorWatcher {
       if (link.kind !== 'blocks' || !link.stacked || !keys.has(nodeKey(link.to))) continue
       for (const row of rows) {
         const space = row.space ?? row.place?.space ?? null
-        if (space === null || !within(space, link.from)) continue
+        if (space === null || !spaceWithin(link.from, space)) continue
         const look = looks.get(row.id)
         if (look?.state === 'finished' && look.change === 'open' && look.branch) return { branch: look.branch, blocker: row.id }
       }
@@ -614,11 +613,11 @@ export class OrchestratorWatcher {
     return { freed, takenBack, acts }
   }
 
-  /** Replies to its conversation, and in its threads: counted, never waking it alone. */
+  /** Replies to its conversation, and in its threads, from its sub-spaces' conversations: counted, never waking it alone. */
   #threadEvents(projectId: number, row: ParentRow, self: { module: string; session: string }, add: (event: OrchestrationEvent, fact?: Omit<DigestFact, 'kind'>) => void): number[] {
     const threads: number[] = []
     const after = Math.max(0, ...this.deps.store.toldKeys(row.id, 'thread-reply:').map((key) => Number(key.slice('thread-reply:'.length)) || 0))
-    for (const news of this.deps.threadNews(projectId, self, after, row.at)) {
+    for (const news of this.deps.threadNews(projectId, self, row.space, after, row.at)) {
       threads.push(news.thread)
       add({ kind: 'thread-reply', key: `thread-reply:${news.id}`, thread: news.thread, to: self }, { from: news.from, thread: news.thread, message: news.id })
     }
@@ -684,7 +683,7 @@ export class OrchestratorWatcher {
           const blockers = spaces?.blockers.get(at) ?? []
           if (blockers.length && blockers.every((one) => spaces?.state.get(one) === 'done')) event('unblocked')
         } else if (watch.when === 'merged') {
-          if (rows.some((row) => looks.get(row.id)?.change === 'merged' && within(row.space ?? row.place?.space ?? [], ids))) event('change-merged')
+          if (rows.some((row) => looks.get(row.id)?.change === 'merged' && spaceWithin(ids, row.space ?? row.place?.space ?? []))) event('change-merged')
         } else if (watch.when === 'report' && this.deps.reports(project.id, ids, watch.at).length) event('report')
         continue
       }
@@ -737,7 +736,7 @@ export class OrchestratorWatcher {
     const n = (last?.n ?? 0) + 1
     const settings = store.settings(project.id)
     const top = this.deps.orchestration.of(row.id)?.top ?? row.space
-    const atWork = this.deps.starts.underParents(project.id, top).filter((one) => one.outcome !== 'failed').length
+    const atWork = this.deps.starts.underParents(project.id, row.space).filter((one) => one.outcome !== 'failed' && strictlyBelow(row.space, one.space ?? one.place?.space ?? null)).length
     const hour = this.deps.starts.since(project.id, now - HOUR).filter((one) => one.asker !== null && one.parent !== null && spaceWithin(top, one.space ?? one.place?.space ?? [])).length
     const body = parentDigest({
       wake: n,

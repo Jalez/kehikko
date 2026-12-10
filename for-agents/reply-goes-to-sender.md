@@ -1,0 +1,2 @@
+- `send_message` with `replyTo` and no `to` now goes to the sender of the message it answers, and to nobody else (answering your own message, to that message's audience). To widen an answer, name `to`.
+- `send_message` with neither `to` nor `replyTo` is refused: say who it is for. The whole project is `to: { "project": true }`.
