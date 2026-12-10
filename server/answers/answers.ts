@@ -720,6 +720,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
    */
   'messages.send': () => nothingToShow('messages.send', { outcome: 'declined', why: MESSAGES_FROM_A_PAGE }),
   'messages.read': () => notMineToSay(MESSAGES_FROM_A_PAGE),
+  'messages.peek': () => notMineToSay(MESSAGES_FROM_A_PAGE),
   /* Protocol 2.50.0: answered from the record by `/host/call` before this
      table (`pageAnswer` in `server/messages/messageRoutes.ts`); reached only by a
      caller that gave no record. */

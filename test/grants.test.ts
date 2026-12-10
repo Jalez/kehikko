@@ -65,6 +65,7 @@ const PARAMS: Record<string, unknown> = {
   'dispositions.get': {},
   'messages.send': { token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', body: 'hi' },
   'messages.read': { token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
+  'messages.peek': { tokens: ['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'] },
   'messages.mine': {},
   'messages.post': { body: 'hi', to: { project: true } },
   'messages.notify': { token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', body: 'hi' },

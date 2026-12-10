@@ -99,6 +99,8 @@ export const ANSWERED_BY_THE_SERVER = [
      `answer` declines them there. */
   'messages.send',
   'messages.read',
+  /* Protocol 2.163.0: several sessions' reads in one server question (`server/messages/peekAnswer.ts`). */
+  'messages.peek',
   /* Protocol 2.50.0: a module's page reads what is addressed to it and posts
      in its own name. The record is the server's; `/host/call` hands both to
      `server/messages/messageRoutes.ts` (`pageAnswer`) before `answer` is reached. */
