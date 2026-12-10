@@ -14,8 +14,15 @@
  * counted instead of logged. When one answers, that is said once too, with what was not logged. One
  * module that is slow while others answer is that module's, and keeps its own lines.
  *
+ * One watch for the whole host, fed by both ways it checks modules: the door's check before a call
+ * (`ModuleProxy`) and the sweep the pages are told (`view`). While every module is silent, a container
+ * says the host's line instead of "has not answered" (`hostWideLine`): never a Start on every container
+ * for one host-side stall.
+ *
  * Kept in memory only; nothing is written but the log lines.
  */
+
+import { slowSaid } from './liveness.ts'
 
 /** How far back the outcomes are looked at when judging whether every module is slow at once. */
 export const HOST_WIDE_WINDOW_MS = 10_000
@@ -25,6 +32,23 @@ export const HOST_WIDE_MOST = 3
 
 /** What one check of a module came to: `slow` (took no answer in time), or `answered` (anything else: it answered, refused, or nothing was there). */
 export type Outcome = 'slow' | 'answered'
+
+/** What `sweepOutcome` reads of a sweep's presence (`Presence` in `discover.ts`). */
+export type SweptPresence = { id: string; at: string; condition: string; reached: boolean; served?: true; line?: string }
+
+/** What a sweep's presence of a module says the check came to; null for one nothing listens for (asleep, stopped), which says nothing about the host. */
+export function sweepOutcome(presence: SweptPresence): Outcome | null {
+  if (presence.condition !== 'silent') return 'answered'
+  if (!presence.reached) return null
+  /* `slowSaid` with any wait: the sentence `look` writes of a manifest that did not come in time. */
+  const [lead] = slowSaid(presence.id, presence.at, 1_000).split(' within ')
+  return !presence.served && presence.line?.startsWith(`${lead} within `) ? 'slow' : 'answered'
+}
+
+/** Said on the container of a module that did not answer while every module did not: the host's problem, nothing to start. */
+export function hostWideLine(name: string, modules: number): string {
+  return `${name} did not answer, and neither did ${modules - 1} other modules at the same moment, so the cause is on this computer or in Kehikot, not in ${name}. It clears by itself; nothing needs starting.`
+}
 
 export class ProbeWatch {
   readonly #log: (line: string) => void
@@ -42,6 +66,11 @@ export class ProbeWatch {
   /** Whether every module the host checked lately is slow: per-module lines are then counted, not logged. */
   get hostWide(): boolean {
     return this.#wide !== null
+  }
+
+  /** How many modules have not answered since every module went silent; 0 while they are not. */
+  get silent(): number {
+    return this.#wide?.modules.size ?? 0
   }
 
   /** One check's outcome. Says once when every module turns slow together, and once when one answers again. */
@@ -68,6 +97,29 @@ export class ProbeWatch {
     this.#log(
       `kehikko: ${modules.size} modules did not answer the host's check at once (${[...modules].sort().join(', ')}): the cause is on this computer or in the host, not in those modules. Single modules are not logged until one answers again.`,
     )
+  }
+
+  /**
+   * A sweep as the page is told it (`told`, from `swept`): each module's check is noted, and while every
+   * module is silent at once, each that did not answer — and that the host is not starting or updating —
+   * says the host's line (`hostWideLine`) instead of its own: no "has not answered", no log under it,
+   * nothing that invites a Start on every container for one host-side stall.
+   */
+  view<P extends { id: string; line: string; name?: string; lifecycle?: unknown; detail?: string[] }, V extends { presences: P[] }>(swept: readonly SweptPresence[], told: V): V {
+    const slow = new Set<string>()
+    for (const presence of swept) {
+      const outcome = sweepOutcome(presence)
+      if (outcome) this.saw(presence.id, outcome)
+      if (outcome === 'slow') slow.add(presence.id)
+    }
+    if (!this.#wide) return told
+    const modules = this.silent
+    const said = (presence: P): P => {
+      if (!slow.has(presence.id) || presence.lifecycle) return presence
+      const { detail: _detail, ...rest } = presence
+      return { ...rest, line: hostWideLine(presence.name ?? presence.id, modules) } as P
+    }
+    return { ...told, presences: told.presences.map(said) }
   }
 
   /** A line about one module: logged, or counted while every module is slow. */

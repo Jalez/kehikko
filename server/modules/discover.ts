@@ -19,7 +19,7 @@ import {
 } from 'kehikot-module-protocol'
 import type { Lifecycle } from './lifecycle.ts'
 import type { Registration } from './registrations.ts'
-import { silenceOf, slowSaid } from './liveness.ts'
+import { ownFetch, silenceOf, slowSaid } from './liveness.ts'
 import { formerRegistration } from '../projects/formerName.ts'
 import { isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
 import { moduleIconFor } from '../../src/shared/moduleIcon.ts'
@@ -293,11 +293,11 @@ export const MANIFEST_TIMEOUT_MS = 2500
  * `LIMITS.MANIFEST_BYTES` is the protocol's own answer to "as much of a
  * document as anyone should read from a stranger on a port", and reading past
  * it would mean the bounds inside the schema were guarding a string the host
- * had already committed a megabyte to holding.
+ * had already committed a megabyte to holding. (`ownFetch`: its own connection.)
  */
 export async function fetchManifest(
   origin: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = ownFetch,
   timeoutMs = MANIFEST_TIMEOUT_MS,
 ): Promise<{ ok: true; text: string } | { ok: false; why: string; reached: boolean; waitedMs?: number }> {
   /* One path: the protocol's well-known manifest. */
@@ -378,7 +378,7 @@ export function stampOf(manifestText: string): string | null {
 
 export async function look(
   registration: Registration,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = ownFetch,
   timeoutMs = MANIFEST_TIMEOUT_MS,
 ): Promise<Presence> {
   const { id, at } = { id: registration.id, at: registration.url }

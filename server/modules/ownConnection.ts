@@ -222,6 +222,25 @@ export function ownConnection(input: string | URL, init: OwnInit = {}): Promise<
   return new Promise<Response>((resolve, reject) => new OwnRequest(new URL(String(input)), init, resolve, reject).start())
 }
 
+/** `fetch`'s arguments, with the two deadlines `ownConnection` keeps (a plain `fetch` ignores them). */
+export type CheckInit = RequestInit & { connectMs?: number; headMs?: number }
+
+/**
+ * `ownConnection` called as `fetch` is: the client of every check the host makes of a module — the
+ * door's manifest check, the sweep's manifests (`fetchManifest`), the health door (`probe`) — and of
+ * the streams it relays. Only what those send is carried: a method, headers, a string body, a signal.
+ * Redirects are never followed (a check reads the answer it got).
+ */
+export const ownFetch = ((input: string | URL | Request, init: CheckInit = {}) =>
+  ownConnection(input instanceof Request ? input.url : String(input), {
+    method: init.method ?? 'GET',
+    ...(init.headers ? { headers: init.headers } : {}),
+    body: typeof init.body === 'string' ? init.body : null,
+    signal: init.signal ?? null,
+    ...(init.connectMs !== undefined ? { connectMs: init.connectMs } : {}),
+    ...(init.headMs !== undefined ? { headMs: init.headMs } : {}),
+  })) as typeof fetch
+
 /** The end of a head: CRLF CRLF. */
 const HEAD_END = new Uint8Array([13, 10, 13, 10])
 

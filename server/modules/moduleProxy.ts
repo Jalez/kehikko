@@ -225,6 +225,8 @@ export interface ProxyDeps {
   preparing?(): boolean
   /** Where the one line per held request, per check that got no answer, and per host-wide silence goes (`probeWatch.ts`). */
   log?: (line: string) => void
+  /** The host's one watch of its checks, shared with the sweep (`probeWatch.ts`). Absent: one of its own, logging to `log`. */
+  watch?: ProbeWatch
   /** `HOLD_MS` and `HOLD_POLL_MS`, for a test that cannot wait that long. */
   holdMs?: number
   pollMs?: number
@@ -348,7 +350,7 @@ export class ModuleProxy {
     this.#fetch = deps.fetch ?? fetch
     this.#direct = deps.direct ?? ownAsker
     this.#now = deps.now ?? Date.now
-    this.#watch = new ProbeWatch((line) => (deps.log ?? console.log)(line), this.#now)
+    this.#watch = deps.watch ?? new ProbeWatch((line) => (deps.log ?? console.log)(line), this.#now)
   }
 
   /** Forget what was found about one module (all its versions), or all: its process changed. */

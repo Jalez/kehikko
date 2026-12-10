@@ -1,7 +1,7 @@
 import { readBuild, START_HEADER, startVerdict, WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { downSaid, silenceOf, slowSaid } from './liveness.ts'
-import { ownConnection, Unanswered } from './ownConnection.ts'
+import { ownFetch, Unanswered, type CheckInit } from './ownConnection.ts'
 
 /**
  * The check of who answers at a module's address before the host forwards anything there (`identify`
@@ -22,7 +22,7 @@ export interface Saw {
 }
 
 /** A fetch-shaped client, with the two deadlines `ownConnection` keeps (a plain `fetch` ignores them). */
-export type Asker = (url: string, init: RequestInit & { connectMs?: number; headMs?: number }) => Promise<Response>
+export type Asker = (url: string, init: CheckInit) => Promise<Response>
 
 /**
  * The one line a check that got no answer in time is logged with: how long it took, and whether the
@@ -78,13 +78,4 @@ export async function askManifest(ask: Asker, name: string, id: string, target: 
 }
 
 /** The client a check uses unless told another: a connection of its own. */
-export const ownAsker: Asker = (url, init) =>
-  ownConnection(url, {
-    method: init.method ?? 'GET',
-    ...(init.headers ? { headers: init.headers } : {}),
-    /* Only what the host sends over its own connection: a check and a stream's `GET`, neither with a body. */
-    body: typeof init.body === 'string' ? init.body : null,
-    signal: init.signal ?? null,
-    connectMs: init.connectMs,
-    headMs: init.headMs,
-  })
+export const ownAsker: Asker = ownFetch

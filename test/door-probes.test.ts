@@ -4,10 +4,10 @@ import { createServer, type Server } from 'node:net'
 import { WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { routeOf } from '@/shared/moduleAddress.ts'
-import { silenceOf } from '../server/modules/liveness.ts'
+import { silenceOf, slowSaid } from '../server/modules/liveness.ts'
 import { ModuleProxy, type ProxyTarget } from '../server/modules/moduleProxy.ts'
 import { holdsOpen, ownConnection, Unanswered, Unframe } from '../server/modules/ownConnection.ts'
-import { HOST_WIDE_MOST, HOST_WIDE_WINDOW_MS, ProbeWatch } from '../server/modules/probeWatch.ts'
+import { HOST_WIDE_MOST, HOST_WIDE_WINDOW_MS, hostWideLine, ProbeWatch, sweepOutcome } from '../server/modules/probeWatch.ts'
 
 /**
  * #685: for half an hour every module's door said "Still waiting for …" while the modules sat idle.
@@ -200,6 +200,59 @@ describe('many modules silent at once is the host’s problem, said once', () =>
     expect(watch.hostWide).toBe(false)
     expect(lines).toEqual([])
   })
+})
+
+describe('the sweep the pages are told: never a Start on every container for one host-side stall', () => {
+  const at = (n: number) => `http://127.0.0.1:${20_000 + n}`
+  const slowOne = (id: string, n: number) => ({ id, at: at(n), condition: 'silent', reached: true, line: slowSaid(id, at(n), 2_500) })
+  const unanswering = (id: string, n: number) => ({ ...slowOne(id, n), line: `${id} was started and is still running, but has not answered at ${at(n)}.`, detail: ['ready'] })
+
+  test(`${HOST_WIDE_MOST} modules slow in one sweep: each says the host's line, not "has not answered", and it is logged once`, () => {
+    const lines: string[] = []
+    const watch = new ProbeWatch((line) => lines.push(line))
+    const swept = [slowOne('kehikot.a', 1), slowOne('kehikot.b', 2), slowOne('kehikot.c', 3), { id: 'kehikot.asleep', at: at(4), condition: 'silent', reached: false, line: 'not running' }]
+    const told = { presences: [unanswering('kehikot.a', 1), unanswering('kehikot.b', 2), { ...slowOne('kehikot.c', 3), lifecycle: { kind: 'starting' } }, swept[3]!] }
+    const page = watch.view(swept, told)
+    expect(page.presences[0]!.line).toBe(hostWideLine('kehikot.a', 3))
+    expect(page.presences[0]!.line).toContain('nothing needs starting')
+    expect('detail' in page.presences[0]!).toBe(false)
+    expect(page.presences[1]!.line).toBe(hostWideLine('kehikot.b', 3))
+    /* One the host is starting keeps what the host says of it; one nothing listens for keeps its own. */
+    expect(page.presences[2]!.line).toBe(told.presences[2]!.line)
+    expect(page.presences[3]!.line).toBe('not running')
+    watch.view(swept, told)
+    expect(lines.filter((line) => line.includes('did not answer the host'))).toHaveLength(1)
+  })
+
+  test('one module slow while the others answer keeps its own words', () => {
+    const watch = new ProbeWatch(() => {})
+    const swept = [slowOne('kehikot.a', 1), { id: 'kehikot.b', at: at(2), condition: 'ready', reached: true, line: 'ok' }, { id: 'kehikot.c', at: at(3), condition: 'ready', reached: true, line: 'ok' }]
+    const told = { presences: [unanswering('kehikot.a', 1), swept[1]!, swept[2]!] }
+    expect(watch.view(swept, told)).toBe(told)
+  })
+
+  test('what a presence says the check came to', () => {
+    expect(sweepOutcome(slowOne('kehikot.a', 1))).toBe('slow')
+    expect(sweepOutcome({ id: 'kehikot.a', at: at(1), condition: 'silent', reached: false, line: 'nothing' })).toBeNull()
+    expect(sweepOutcome({ id: 'kehikot.a', at: at(1), condition: 'silent', reached: true, line: 'answered 404 at /.well-known' })).toBe('answered')
+    expect(sweepOutcome({ id: 'kehikot.a', at: at(1), condition: 'ready', reached: true, line: '' })).toBe('answered')
+  })
+
+  test('the sweep and the health door still answer with every place in fetch’s pool held by a stream', async () => {
+    const { fetchManifest } = await import('../server/modules/discover.ts')
+    const { probe } = await import('../server/modules/manifests.ts')
+    const module = aModule('kehikot.example')
+    stops.push(module.stop)
+    const control = new AbortController()
+    stops.push(() => control.abort())
+    /* 256 streams through this process's own `fetch`: its pool is full, as the host's was. */
+    const held = await Promise.all(Array.from({ length: 256 }, () => fetch(`${module.origin}/mcp`, { signal: control.signal }).catch(() => null)))
+    expect(held.filter(Boolean)).toHaveLength(256)
+    const began = performance.now()
+    expect(await fetchManifest(module.origin, undefined, 1_000)).toMatchObject({ ok: true })
+    expect((await probe(`${module.origin}${WELL_KNOWN}`, undefined, 1_000)).reached).toBe(true)
+    expect(performance.now() - began).toBeLessThan(500)
+  }, 20_000)
 })
 
 describe('a connection of its own', () => {
