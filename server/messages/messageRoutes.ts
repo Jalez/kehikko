@@ -18,7 +18,7 @@ import { TELL_EVERY_MS } from 'kehikot-module-protocol/serve'
 
 import { OUTSIDE, OUTSIDE_BODY } from '../../src/shared/outside.ts'
 
-import type { AgentMessages, Extras, Reader, SessionKey } from './agentMessages.ts'
+import type { AgentMessages, Extras, Reader, Sender, SessionKey } from './agentMessages.ts'
 import { sessionIdOf } from './agentMessages.ts'
 import { addressRefused, heard, knownElsewhere, knownIn, unreadTokens } from './addresses.ts'
 import { addressHeld, addressOf, issuerOf, projectByUid, type Here } from './doorPlaces.ts'
@@ -230,10 +230,10 @@ const outsideReader = (here: Here, address: string): Reader => ({ module: OUTSID
 /** The project a call acts in: the one the door named (#556), else the session's own. */
 const projectFor = (here: Here, into: Project | null): Project => into ?? here.project
 
-/** Where a message is from in `project`: the sender's place at home, no place in another project (#556). */
-function placeIn(here: Here, project: Project): { epic: string | null; parts: string[]; kehikko: string | null } {
-  if (project.id !== here.project.id) return { epic: null, parts: [], kehikko: null }
-  return { epic: here.epic, parts: here.parts, kehikko: here.key }
+/** Where a message is from in `project`: the sender's whole place at home, its space at any depth; none in another project (#556). */
+function placeIn(here: Here, project: Project): Pick<Sender, 'epic' | 'parts' | 'kehikko' | 'space'> {
+  if (project.id !== here.project.id) return { epic: null, parts: [], kehikko: null, space: null }
+  return { epic: here.epic, parts: here.parts, kehikko: here.key, space: here.space ?? null }
 }
 
 export function messageDesk(deps: MessageDeps) {
@@ -297,7 +297,7 @@ export function messageDesk(deps: MessageDeps) {
     const to = { session: { module: here.module, session: sessionIdOf(here.conversation, token) } }
     const sent = messages.send(
       here.project.id,
-      { module, session: '', name: deps.nameOf(module) ?? module, epic: here.epic, parts: here.parts, kehikko: here.key },
+      { module, session: '', name: deps.nameOf(module) ?? module, ...placeIn(here, here.project) },
       asked.data.body,
       to,
       asked.data.thread ?? null,
@@ -334,7 +334,7 @@ export function messageDesk(deps: MessageDeps) {
     if (mutes.has(here.project.id, module)) return muted()
     const sent = messages.send(
       here.project.id,
-      { module, session: '', name: deps.nameOf(module) ?? module, epic: here.epic, parts: here.parts, kehikko: here.key },
+      { module, session: '', name: deps.nameOf(module) ?? module, ...placeIn(here, here.project) },
       asked.data.body,
       { session: { module: here.module, session: id } },
       asked.data.thread ?? null,

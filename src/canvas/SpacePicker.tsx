@@ -13,7 +13,8 @@ import type { SpaceLifeDoor } from '@/host/spaceLifeClient.ts'
 import { SetAsideFold, useSetAside } from './SpaceSetAside.tsx'
 import { SortSwitch } from './SortSwitch.tsx'
 import { useMoving } from './SpaceMove.tsx'
-import type { NewSpaceKehikko, SpaceEditAnswer, SpaceEditAsked } from './spaceEdits.ts'
+import type { SpaceEditAnswer, SpaceEditAsked } from './spaceEdits.ts'
+import { namingAsked, namingAt, NewSpaceKehikkoSelect, summaryOf, SummaryBox, type Naming } from './NewSpaceForm.tsx'
 import { describedBy, LooseCheckouts, useCheckoutRows, useCheckouts, type ReadCheckouts } from './SpaceCheckouts.tsx'
 import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
 import type { ParentsDoor } from '@/host/parentsClient.ts'
@@ -116,75 +117,9 @@ export interface SpacePickerProps {
   kehikot?: readonly { key: string; name: string }[]
 }
 
-/** The choice of a new space's kehikko, as the select holds it: '' for a new empty one, `use:<key>`, `from:<key>`. */
-export function newSpaceKehikkoOf(value: string): NewSpaceKehikko | undefined {
-  if (value.startsWith('use:')) return { use: value.slice(4) }
-  if (value.startsWith('from:')) return { from: { kehikko: value.slice(5) } }
-  return undefined
-}
+export { newSpaceKehikkoOf } from './NewSpaceForm.tsx'
 
 const NO_KEHIKOT: readonly { key: string; name: string }[] = []
-
-/** A new space asked for: its parent, its name, and its kehikko when one was chosen. */
-function createAsked(parent: string[], name: string, choice: string): SpaceEditAsked {
-  const kehikko = newSpaceKehikkoOf(choice)
-  return { create: { parent, name, ...(kehikko ? { kehikko } : {}) } }
-}
-
-/**
- * Beside a new space's name: which kehikko it starts with — a new empty one (the default), one of the project's
- * kehikot, or a new one made from one of them (`newSpaceKehikkoOf`).
- */
-function NewSpaceKehikkoSelect({
-  value,
-  kehikot,
-  onChange,
-  onEnter,
-  onEscape,
-}: {
-  value: string
-  kehikot: readonly { key: string; name: string }[]
-  onChange(value: string): void
-  onEnter(): void
-  onEscape(): void
-}) {
-  const onKeyDown = (event: KeyboardEvent<HTMLSelectElement>) => {
-    event.stopPropagation()
-    if (event.key === 'Enter') onEnter()
-    if (event.key === 'Escape') onEscape()
-  }
-  return (
-    <select
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      onKeyDown={onKeyDown}
-      aria-label="the new space's kehikko"
-      data-new-space-kehikko=""
-      className="border-input bg-background h-6 rounded-md border px-1 text-xs"
-    >
-      <option value="">its kehikko: a new empty one</option>
-      {kehikot.length ? (
-        <>
-          <optgroup label="use one of this project’s">
-            {kehikot.map((one) => (
-              <option key={`use:${one.key}`} value={`use:${one.key}`}>
-                {one.name}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="a new one made from">
-            {kehikot.map((one) => (
-              <option key={`from:${one.key}`} value={`from:${one.key}`}>
-                a copy of {one.name}
-              </option>
-            ))}
-          </optgroup>
-        </>
-      ) : null}
-    </select>
-  )
-}
-
 const NO_ACTIVITY: readonly SpaceActivity[] = []
 const REGROUP_MS = 15_000
 const CHECKOUTS_MS = 60_000
@@ -243,9 +178,11 @@ export function SpacePicker({
   const [at, setAt] = useState<readonly string[]>(() => openingAt(here, all))
   const [filter, setFilter] = useState('')
   const [focus, setFocus] = useState(0)
-  /** A name being typed: under which parent (a new space) or for which space (a rename). */
-  const [naming, setNaming] = useState<{ parent: string[] } | { path: string[] } | null>(null)
+  /** A name being typed: under which parent (a new space) or for which space (a rename); or a space's summary (`describe`). */
+  const [naming, setNaming] = useState<Naming | null>(null)
   const [name, setName] = useState('')
+  /* What the space provides (protocol 2.159.0): a new space's, required, or the one being described. */
+  const [summary, setSummary] = useState('')
   /* A new space's kehikko, beside its name: '' a new empty one (`newSpaceKehikkoOf`). */
   const [kehikkoChoice, setKehikkoChoice] = useState('')
   const [arming, setArming] = useState<{ key: string; why: string } | null>(null)
@@ -364,6 +301,7 @@ export function SpacePicker({
       add: () => {
         setNaming({ parent: row.ids })
         setName('')
+        setSummary('')
         setKehikkoChoice('')
       },
       ...parent,
@@ -372,6 +310,10 @@ export function SpacePicker({
     out.rename = () => {
       setNaming({ path: row.ids })
       setName(row.name)
+    }
+    out.describe = () => {
+      setNaming({ describe: row.ids })
+      setSummary(summaryOf(tree, row.ids))
     }
     if (!head) return out
     /* Finishing or deleting the space shown takes the list up to the space it was in, on that press: what went is
@@ -420,12 +362,15 @@ export function SpacePicker({
 
   const submit = async () => {
     if (!naming || !onEdit) return
-    const said = name.trim()
-    if (!said) return
-    const answer = await onEdit('parent' in naming ? createAsked(naming.parent, said, kehikkoChoice) : { rename: { path: naming.path, name: said } })
+    /* A new space and a description say what the space provides: the protocol's check, said before anything is sent. */
+    const asked = namingAsked(naming, name, summary, kehikkoChoice)
+    if (typeof asked === 'string') return setTrouble(asked)
+    if (!asked) return
+    const answer = await onEdit(asked)
     if (answer.outcome === 'changed' || answer.outcome === 'unchanged') {
       unname()
       setName('')
+      setSummary('')
       setTrouble('')
     } else setTrouble(answer.why)
   }
@@ -493,9 +438,9 @@ export function SpacePicker({
     const head = !filtering && index === 0
     const node = row.ids.length ? nodeAt(tree, row.ids) : null
     const sibling = siblingsOf(row.ids)
-    const renaming = !!naming && 'path' in naming && keyOf(naming.path) === key
     /* A new space's name box stands under the space it goes in: the head's for "new space…" at the foot too. */
-    const adding = !!naming && 'parent' in naming && keyOf(naming.parent) === key
+    const doing = namingAt(naming, key)
+    const summaryBox = (label: string, autoFocus: boolean) => <SummaryBox value={summary} label={label} autoFocus={autoFocus} onChange={setSummary} onEnter={() => void submit()} onEscape={unname} />
     const armedWhy = arming?.key === key ? arming.why : null
     return (
       <SpaceRow
@@ -516,17 +461,19 @@ export function SpacePicker({
         kehikko={kehikkoOf?.(key) ?? null}
         checkouts={checkoutRows}
         actions={actionsOf(row, head)}
-        editor={renaming ? nameBox(undefined, "the space's name", false, 'h-6 flex-1 text-xs') : null}
+        editor={doing === 'rename' ? nameBox(undefined, "the space's name", false, 'h-6 flex-1 text-xs') : null}
         after={
           <>
             {armedWhy ? <p className="text-muted-foreground px-6 pb-1 text-[11px]">{armedWhy}</p> : null}
             {moving.targets(row)}
-            {adding ? (
+            {doing === 'add' ? (
               <div className="flex flex-col gap-1 py-0.5 pl-6">
                 {nameBox(`A space in ${row.name}`, "the new space's name", true, 'h-6 text-xs')}
+                {summaryBox('what the new space provides', false)}
                 {kehikkoSelect}
               </div>
             ) : null}
+            {doing === 'describe' ? <div className="py-0.5 pl-6">{summaryBox(`what ${row.name} provides`, true)}</div> : null}
           </>
         }
         /* The tour's "a space inside a space" points at the + of the first space in the list. */
@@ -631,6 +578,7 @@ export function SpacePicker({
               setFilter('')
               setNaming({ parent: [...level] })
               setName('')
+              setSummary('')
             }}
             data-tour="new-space"
           >
