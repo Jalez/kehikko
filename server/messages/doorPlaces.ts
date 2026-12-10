@@ -149,8 +149,9 @@ export function ensureDoorPlaces(db: Database): void {
  *    bound to it, so the conversation passes it once per connection.
  *  - the token this MCP session was bound to earlier, while it is still issued.
  *
- * Never a session id, never a guess: what is not an issued token is no identity at all. Revoked as soon
- * as its module's record no longer places it — `resolveHere` asks the module on every call.
+ * Never a session id, never a guess: what is not an issued token is no identity at all. Its place is
+ * what its module's record says now — `resolveHere` asks the module on every call — and the place said last while
+ * the module does not say one (#629); it ends when the module says the conversation is `closed`.
  */
 export function doorToken(db: Database, urlToken: unknown, session: unknown, args: unknown, now = Date.now()): string | null {
   if (typeof urlToken === 'string' && urlToken) return urlToken
@@ -240,8 +241,9 @@ export function tokensOf(db: Database, projectUid: string, limit = 64): { token:
  * What a token's module last said its record is, kept with the token (#566). A module that does not answer — it is
  * starting with the host after a restart, or busy past the ask's time — is answered for by this, so a conversation it
  * placed keeps its place, and with it what that place makes it (its space's parent), instead of being settled at Root
- * for a connection that is merely new. In `frame.sqlite`, so a restarted host has it; never in the project. A module
- * that answers "no record" is believed: `keepSaid(db, token, null)`.
+ * for a connection that is merely new. In `frame.sqlite`, so a restarted host has it; never in the project. So is one
+ * that answers a null place without `closed` (a record not read yet, #629). Only a module that says the conversation
+ * is `closed` is believed to have none: `keepSaid(db, token, null)`.
  */
 export function keepSaid(db: Database, token: string, said: Omit<Recorded, 'projectUid'> | null): void {
   const text = said ? JSON.stringify(said) : null
