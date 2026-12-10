@@ -7,6 +7,8 @@ import { LIMITS, trafficCommand, type TrafficAccount, type TrafficAllowance, typ
 
 import type { Ran, Runner } from './feedback.ts'
 import type { Stats } from './github.ts'
+import { afterBurst } from '../base/atOnce.ts'
+import { LastWritten } from '../base/quietWrites.ts'
 import { because } from '../base/traffic.ts'
 
 /**
@@ -412,41 +414,35 @@ interface Kept {
 const isSpend = (value: unknown): value is Spend =>
   !!value && typeof value === 'object' && typeof (value as Spend).used === 'number' && typeof (value as Spend).started === 'number'
 
-/** Writes what was spent beside the file and moves it over, off the loop. False when it could not. */
-async function keepSpend(file: string, text: string, log: AccountDeps['log']): Promise<boolean> {
+/** What the spend file was last written with: the same again is not written (`quietWrites.ts`). */
+const lastWritten = new LastWritten()
+
+/** Writes what was spent beside the file and moves it over, off the loop, only when it changed. Never throws: a failure is said. */
+async function keepSpend(file: string, text: string, log: AccountDeps['log']): Promise<void> {
+  if (!lastWritten.changed(file, text)) return
   try {
     await mkdir(dirname(file), { recursive: true })
     const tmp = `${file}.writing-${process.pid}`
     await writeFile(tmp, text)
     await rename(tmp, file)
-    return true
   } catch (error) {
+    lastWritten.forget(file)
     log?.(`github account: could not keep what it spent: ${(error as Error).message}`)
-    return false
   }
 }
 
 /*
- * What was spent, kept on disk without holding the loop (#625): every call to GitHub charged, and each charge wrote
- * the file synchronously, all through a tracker read. One write at a time, of what is kept when it starts; a charge
- * while one waits is in it. Nothing is written when nothing changed. `written` resolves when what was spent so far is
- * on disk (the calls that charge do not wait for it).
+ * What was spent, kept on disk without holding the loop (#625): written once after a burst of charges (`afterBurst`),
+ * never on each. `written` resolves when what was spent so far is on disk (the calls that charge do not wait for it).
  */
 function spendWriter(file: string | undefined, text: () => string, log: AccountDeps['log']) {
-  let writing: Promise<void> = Promise.resolve()
-  let due = false
-  let wrote = ''
-  const write = async (to: string): Promise<void> => {
-    due = false
-    const now = text()
-    if (now !== wrote && (await keepSpend(to, now, log))) wrote = now
+  const writer = afterBurst(() => keepSpend(file!, text(), log))
+  return {
+    persist: (): void => {
+      if (file) writer.soon()
+    },
+    written: (): Promise<void> => writer.done(),
   }
-  function persist(): void {
-    if (!file || due) return
-    due = true
-    writing = writing.then(() => write(file))
-  }
-  return { persist, written: (): Promise<void> => writing }
 }
 
 export function githubAccount(deps: AccountDeps) {

@@ -821,7 +821,15 @@ describe('Plan sub-spaces and Organize, the same at Root and at every depth', ()
       ] as const) {
         prefix = spelling
         for (const kind of ['plan', 'organize'] as const) {
-          expect(await orchestration.ask(project, space, kind, 'wide')).toEqual({ ok: true, said: SUB_SPACES_WORDS.askedSaid('One') })
+          /* Whom it went to, and the line's id, so the request can be held in hand and cancelled (`planning.ts`). */
+          expect(await orchestration.ask(project, space, kind, 'wide')).toEqual({
+            ok: true,
+            said: SUB_SPACES_WORDS.askedSaid('One'),
+            ids: space,
+            name: SAID[space.join('/')]!,
+            to: { module: AGENT, session: id },
+            message: expect.any(Number),
+          })
           const last = told.at(-1)!
           expect(last.to).toEqual({ module: AGENT, session: id })
           expect(last.body).toBe(SUB_SPACES_WORDS.asked(kind, SAID[space.join('/')]!, spelling))
@@ -838,13 +846,14 @@ describe('Plan sub-spaces and Organize, the same at Root and at every depth', ()
 
   test('a space with no conversation: one is started with the kehikko’s agent, seeded with that line; pressed again, it is not started twice', async () => {
     prefix = '$'
-    expect(await orchestration.ask(project, ['ci'], 'plan', 'wide')).toEqual({ ok: true, said: SUB_SPACES_WORDS.startedSaid('One') })
+    const started = { ok: true as const, said: SUB_SPACES_WORDS.startedSaid('One'), ids: ['ci'], name: 'CI', started: AGENT }
+    expect(await orchestration.ask(project, ['ci'], 'plan', 'wide')).toEqual(started)
     expect(told).toEqual([])
     expect(runs).toBe(1)
     const sent = posted.find((one) => one.path === '/api/tasks/start')!
     expect(JSON.stringify(sent.body)).toContain(JSON.stringify(SUB_SPACES_WORDS.asked('plan', 'CI', '$')).slice(1, -1))
     expect(JSON.stringify(sent.body)).toContain('"space":["ci"]')
-    expect(await orchestration.ask(project, ['ci'], 'plan', 'wide')).toEqual({ ok: true, said: SUB_SPACES_WORDS.startedSaid('One') })
+    expect(await orchestration.ask(project, ['ci'], 'plan', 'wide')).toEqual(started)
     expect(runs).toBe(1)
   })
 

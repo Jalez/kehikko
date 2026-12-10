@@ -3,8 +3,11 @@ import type { ActivityItem } from 'kehikot-module-protocol'
 import type { HOST_LISTS } from '../../src/shared/hostIds.ts'
 import { treeSwitched } from '../base/hostTree.ts'
 import type { Project } from '../projects/projects.ts'
-import { migrateTree, waitsForTreeMove } from '../projects/treeMigration.ts'
+import { moveTreeNow, waitsForTreeMove } from '../projects/treeMigration.ts'
 import type { Inbox } from './inbox.ts'
+
+/** What a move says with no log given: the same lines start says, to the console. */
+const NO_LOG = (line: string): void => console.warn(line)
 
 /**
  * The move to the tree of spaces for a project whose `.kehikot` git tracks (protocol 2.136.0).
@@ -87,7 +90,7 @@ export function treeOfferDesk(deps: TreeOfferDeps) {
       say(project)
       return Promise.resolve({ ok: true, said: '' })
     }
-    const done = migrateTree(project.path, deps.log, undefined, undefined, 'asked')
+    const done = moveTreeNow(project.path, deps.log ?? NO_LOG, 'asked')
     say(project)
     return Promise.resolve(done.outcome === 'moved' ? { ok: true, said: TREE_OFFER_SAYS.moved } : { ok: false, why: `The data was not moved: ${done.why ?? 'it did not read back as it was'}. Nothing changed.` })
   }
@@ -105,7 +108,7 @@ export function treeOfferDesk(deps: TreeOfferDeps) {
       if (out.changed) deps.changed(project.id, out.rev)
       return { text: TREE_ASK_SAYS.asked(project.name), failed: false }
     }
-    const done = migrateTree(project.path, deps.log)
+    const done = moveTreeNow(project.path, deps.log ?? NO_LOG, 'auto')
     say(project)
     return done.outcome === 'moved' || done.outcome === 'already'
       ? { text: TREE_ASK_SAYS.moved(project.name), failed: false }

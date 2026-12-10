@@ -5,12 +5,13 @@ import { join, relative } from 'node:path'
 import { HOST_FOLDER, KEHIKOT_DIR, TREE_MODULES, TREE_SPACES } from 'kehikot-module-protocol'
 
 import type { HeldNode } from '../../src/shared/spaceHeld.ts'
-import { epicFileSlugs, epicsDir, hostRoot, stateDir } from '../base/hostData.ts'
+import { epicFileSlugs, epicsDir, hostPath, hostRoot, migrateHostData, stateDir } from '../base/hostData.ts'
 import { EPIC_FILE, SPACE_FILE, STATE_FILE, epicOwnerPath, hostIn, makeDir, readTreeFolders, spaceFolderIn, treeHostDir, treeSwitched, writeAtomic, writeTreeAt } from '../base/hostTree.ts'
 import { spaceStore } from '../base/spaceStore.ts'
 import { kehikotInGit } from '../base/projectIdentity.ts'
 import { isReadOnlyRoot, projectRootExists } from '../base/projectRoot.ts'
-import { MOVES_BACKUP, SPACES_BACKUP, SPACES_FILE, keptTree } from './spaces.ts'
+import { MOVES_BACKUP, SPACES_BACKUP, SPACES_FILE, keptTree, migrateSpaces } from './spaces.ts'
+import { readSpaces } from './spacesFile.ts'
 
 /**
  * A project's own data moved into the tree (protocol 2.136.0, `TREE_MODULES`): once per project, at start and
@@ -168,6 +169,17 @@ function tellOlderChanges(root: string, files: readonly string[]): void {
 }
 
 /**
+ * The move asked for now (`move_to_tree`, the person's Move it): the same steps as at start and when a project is
+ * added — the host folder brought to `.kehikot/host/` (`migrateHostData`), `spaces.json` made if there is none
+ * (`migrateSpaces`), then `migrateTree` — so a project those steps had not reached moves too (#612).
+ */
+export function moveTreeNow(root: string, log: (line: string) => void, how: 'auto' | 'asked'): TreeMigrated {
+  migrateHostData(root, log)
+  migrateSpaces(root, log)
+  return migrateTree(root, log, undefined, undefined, how)
+}
+
+/**
  * Move one project's own data into the tree: see the essay at the top. Idempotent; never deletes an old
  * file; never throws. `today` and `stamp` are parameters for tests.
  */
@@ -201,7 +213,14 @@ export function migrateTree(
       else unheard.set(`waits ${root}`, () => treeNotices.waits?.(root))
       return { outcome: 'skipped', why: `git tracks its ${KEHIKOT_DIR}`, tracked: true }
     }
-    if (old !== join(base, HOST_FOLDER) && existsSync(old)) return { outcome: 'skipped', why: 'the host folder from before protocol 2.2.0 is still there' }
+    if (old !== join(base, HOST_FOLDER) && existsSync(old)) {
+      return { outcome: 'skipped', why: `its host data is still in ${relative(root, old)}, the folder from before protocol 2.2.0, which could not be renamed to ${KEHIKOT_DIR}/${HOST_FOLDER}; rename it, then ask again` }
+    }
+    /* A spaces.json that will not read is no tree to move: said as that, not as an epic no space holds (#612). */
+    const spaces = readSpaces(root)
+    if (spaces.state === 'unreadable') {
+      return { outcome: 'refused', why: `${relative(root, hostPath(root, SPACES_FILE) ?? SPACES_FILE)} will not read (${spaces.why}), so which space holds each epic is not known; fix that file, or move it aside to have the tree made again from the epic files, then ask again` }
+    }
 
     /* 1. Staging. */
     const kept = keptTree(root)
