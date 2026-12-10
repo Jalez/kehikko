@@ -98,6 +98,7 @@ import { versionRunsFor } from './modules/versionHosting.ts'
 import { own as ownAddress, refusal } from './guard.ts'
 import { takesAnyPort } from './base/anyPort.ts'
 import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type Upgrader } from './modules/moduleProxy.ts'
+import { ProbeWatch } from './modules/probeWatch.ts'
 import { frameOriginFor, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
 import { addressesOn, moduleAddresses } from './modules/moduleAddresses.ts'
 import { systemProcesses } from './modules/takeover.ts'
@@ -676,11 +677,11 @@ setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()
 /* Protocol 2.136.0, the tree: the host's own writes of space folders are noted, so the watcher does not hear itself. */
 treeWrites.noted = (root, path) => contentWatch.noted(root, path)
 
-/* A project whose `.kehikot` git tracks is not moved by itself: its Inbox offers the move, the person's press (`treeOffer.ts`). */
+/* A project that waits for its move (git tracks its `.kehikot`, or its move was refused): its Inbox line, the person's press (`treeOffer.ts`). */
 const treeOffer = treeOfferDesk({ inbox, projectById: (id) => projectById(db, id), changed: (project, rev) => wakes.inboxChanged(project, rev), by: HOST_BY.name })
 /* What the moves at start met is said now, once there is an Inbox to say it in (`hearTreeNotices`): an older Kehikot that
    changed the old files after a project moved to the tree, said once in that project's Inbox by the host, and a project
-   whose `.kehikot` git tracks, offered the move. */
+   that waits for its move (`treeWait`), its line. */
 hearTreeNotices({
   tell: (root, sentence) => {
     const project = listProjects(db).find((one) => one.path === root)
@@ -1434,12 +1435,16 @@ watchRegistry(registryDir(), () => {
  * What `/host/modules` answers, from a sweep in hand: the host's words on it (`told`) and what each
  * pinned version is doing. Also what the host's wait for a module it started sends with its news.
  */
+/** One watch of how modules answer the host's checks, the door's and the sweep's: one host-wide line when they all go silent. */
+const hostChecks = new ProbeWatch((line) => console.log(line))
+
 async function pageView(view: Swept, press = false): Promise<Swept & { pins: Awaited<ReturnType<typeof pins.views>> }> {
   const open = new Set(openness.every())
   pins.recordLatest(open, view.presences)
   /* The pinned versions' manifests are kept as the registered modules' are (`Pins`): this
      answer is read on every look, and every look used to ask every running version. */
-  const page = supervisor.told(view)
+  /* Every module silent at once is the host's, said once and on each container (#685, `probeWatch.ts`). */
+  const page = hostChecks.view(view.presences, supervisor.told(view))
   const pinned = await pins.views(open, press)
   return {
     ...page,
@@ -2440,6 +2445,7 @@ const ADDRESS_CHECK = crypto.randomUUID()
 const moduleProxy = new ModuleProxy({
   port: PORT,
   check: ADDRESS_CHECK,
+  watch: hostChecks,
   async target(wanted, fresh) {
     if (wanted.version) {
       const tag = wanted.version

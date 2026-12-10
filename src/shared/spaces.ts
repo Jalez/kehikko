@@ -1,4 +1,4 @@
-import { epicPartsOf, nodeOf, spaceFromEpicParts, spaceIdsSchema, spaceOf, type ActivityItem, type Space, type SpaceNode } from 'kehikot-module-protocol'
+import { epicPartsOf, nodeOf, placeSpaceIds, spaceFromEpicParts, spaceIdsSchema, spaceOf, type ActivityItem, type Space, type SpaceNode } from 'kehikot-module-protocol'
 
 import { heldPlace, positional, relocate } from './spaceHeld.ts'
 
@@ -82,22 +82,20 @@ export function spacePathNow(path: readonly string[], place: { epic?: string; pa
 }
 
 /**
- * The spaces (paths) an Inbox item's place names: its `space` when it says one, else what its epic and parts
- * make — one part is that child, several parts are each of those children, an epic alone is its
- * top-level space. None for a place naming no epic. With the project's `tree`, the place is read where its space is
- * now, after any move (`relocate` in `spaceHeld.ts`). (The space picker's dots and the spaces' states read it.)
+ * The ONE space (path) an Inbox item's place names: its `space` when it says one, else the space its epic and
+ * parts make (`placeSpaceIds`: an epic alone is its top-level space, one part is that child, several parts are
+ * the epic's space with them picked). Parts picked in a space are what the place looks at, never where it is: a
+ * conversation in P with A picked is in P, and is never counted as in A (#672). Null for a place naming no space
+ * (none, only a kehikko, or Root). With the project's `tree`, the space is read where it is now, after any move
+ * (`relocate` in `spaceHeld.ts`). The spaces' states, the picker's dots, the parent's watch and the Inbox's check on
+ * a place all read it.
  */
-export function spacesOfPlace(place: ActivityItem['place'] | undefined, tree?: readonly SpaceNode[]): string[][] {
-  if (!place) return []
-  /* With the project's tree, read where that space is NOW: after a move at any depth (`relocate`). */
-  if (tree && tree.length && (place.epic || place.space?.length)) {
-    const held = relocate(tree, { epic: place.epic ?? null, parts: place.parts ?? [], space: place.space ?? null })
-    if (held) return held.picked.length ? held.picked.map((id) => [...held.ids, id]) : [held.ids]
-  }
-  if (place.space?.length && place.space[0] === place.epic) return [[...place.space]]
-  const held = spaceFromEpicParts(place.epic, place.parts ?? [])
-  if (!held) return []
-  return held.picked.length ? held.picked.map((id) => [...held.ids, id]) : [held.ids]
+export function spaceOfPlace(place: ActivityItem['place'] | undefined, tree?: readonly SpaceNode[]): string[] | null {
+  const ids = placeSpaceIds(place)
+  if (!ids.length) return null
+  if (!tree || !tree.length) return ids
+  /* The space's own epic and parts, never the picks beside it: those are not where the place is. */
+  return relocate(tree, { ...epicPartsOf({ path: ids.map((id) => ({ id })) }), space: ids })?.ids ?? null
 }
 
 /**

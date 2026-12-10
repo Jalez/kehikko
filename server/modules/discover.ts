@@ -19,7 +19,7 @@ import {
 } from 'kehikot-module-protocol'
 import type { Lifecycle } from './lifecycle.ts'
 import type { Registration } from './registrations.ts'
-import { silenceOf, slowSaid } from './liveness.ts'
+import { ownFetch, silenceOf, slowSaid } from './liveness.ts'
 import { formerRegistration } from '../projects/formerName.ts'
 import { isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
 import { moduleIconFor } from '../../src/shared/moduleIcon.ts'
@@ -86,6 +86,8 @@ export interface Presence {
    * whole fault. See `silentSaid` in `lifecycle.ts`.
    */
   served?: true
+  /** Set on a `silent` presence that took the connection and did not answer in time (`slowSaid`): busy, not stopped. */
+  busy?: true
   /**
    * What this host has lately DONE to the program — started it, or stopped it.
    *
@@ -293,11 +295,11 @@ export const MANIFEST_TIMEOUT_MS = 2500
  * `LIMITS.MANIFEST_BYTES` is the protocol's own answer to "as much of a
  * document as anyone should read from a stranger on a port", and reading past
  * it would mean the bounds inside the schema were guarding a string the host
- * had already committed a megabyte to holding.
+ * had already committed a megabyte to holding. (`ownFetch`: its own connection.)
  */
 export async function fetchManifest(
   origin: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = ownFetch,
   timeoutMs = MANIFEST_TIMEOUT_MS,
 ): Promise<{ ok: true; text: string } | { ok: false; why: string; reached: boolean; waitedMs?: number }> {
   /* One path: the protocol's well-known manifest. */
@@ -378,7 +380,7 @@ export function stampOf(manifestText: string): string | null {
 
 export async function look(
   registration: Registration,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = ownFetch,
   timeoutMs = MANIFEST_TIMEOUT_MS,
 ): Promise<Presence> {
   const { id, at } = { id: registration.id, at: registration.url }
@@ -389,15 +391,13 @@ export async function look(
 
   const got = await fetchManifest(at, fetchImpl, timeoutMs)
   if (!got.ok) {
-    /* It took the connection and did not answer in time: it is running and
-       slow (`liveness.ts`), and saying "not running" of it would be false. */
-    if (got.waitedMs !== undefined) return { id, at, condition: 'silent', reached: true, line: slowSaid(id, at, got.waitedMs) }
-    /* Nothing answered. This is the common case and the one the wording has to
-       carry: a program that is not running looks exactly like a program that was
-       never installed, and the difference between them is the difference between
-       pressing start and searching the internet for something that does not
-       exist. So the sentence names the address, says the host expected a module
-       there, and says it is not running rather than not found. */
+    /* It took the connection and did not answer in time: running and slow (`liveness.ts`), never "not running". */
+    if (got.waitedMs !== undefined) return { id, at, condition: 'silent', reached: true, busy: true, line: slowSaid(id, at, got.waitedMs) }
+    /* Nothing answered. This is the common case and the one the wording has to carry: a program
+       that is not running looks exactly like a program that was never installed, and the difference
+       between them is the difference between pressing start and searching the internet for
+       something that does not exist. So the sentence names the address, says the host expected a
+       module there, and says it is not running rather than not found. */
     return {
       id,
       at,

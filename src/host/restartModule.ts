@@ -18,6 +18,8 @@ import type { Presence } from './registry.ts'
  */
 
 export const RESTART_LABEL = 'Restart module'
+/** The row after its first press: the second restarts, and what the module was busy with ends. */
+export const RESTART_ARMED = 'Press again: it ends what the module is doing'
 
 /** Said on the row of a module this host did not start. Also the server's sentence. */
 export const STARTED_OUTSIDE = 'Started outside Kehikot: restart it where it runs'

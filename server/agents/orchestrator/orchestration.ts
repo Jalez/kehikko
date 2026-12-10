@@ -327,7 +327,7 @@ export class Orchestration {
     }
   }
 
-  /** Every live conversation by the key of each space it is placed in, newest first, once each (`liveIndexOf`). */
+  /** Every live conversation by the key of the one space it is placed in (Root's key: placed in no space), newest first, once each (`liveIndexOf`). */
   #liveIndex(project: number): Map<string, { module: string; session: string }[]> {
     const root = this.deps.projectById(project)?.path
     return liveIndexOf(this.deps.entries(project), root ? this.deps.tree(root) : undefined)
