@@ -1,9 +1,9 @@
-import { doorSpace, epicPartsOf, findSpace, spaceAt, spaceSaid } from 'kehikot-module-protocol'
+import { ROOT_SPACE_NAME, spaceAt, spaceSaid } from 'kehikot-module-protocol'
 
 import { checkoutsSaid } from '../../../src/shared/checkouts.ts'
 import { pinnedWords } from '../../../src/shared/pinnedPlaces.ts'
 import { keyOf } from '../../../src/shared/spaces.ts'
-import { positional } from '../../../src/shared/spaceHeld.ts'
+import { conversationPlaceAt, spaceArgOf, spaceNamed } from '../../../src/shared/spaceAddress.ts'
 import { newsWords } from '../../messages/updateNews.ts'
 import { belongsWords, lookingWords, placeIds, type Here } from '../../messages/doorPlaces.ts'
 import { readParts } from '../../projects/holdings.ts'
@@ -68,7 +68,7 @@ export const setMyPlaceTool = doorTool({
         space: {
           type: ['array', 'string'],
           items: { type: 'string' },
-          description: 'The space, at any depth: its path of ids from the top (["auth", "login", "errors"] or "auth/login/errors"), or one id when it names one space. read_canvas prints them. Wins over the older epic and parts.',
+          description: 'The space, at any depth: its path of ids from the top (["auth", "login", "errors"] or "auth/login/errors"), or one id when it names one space; [] or "/" is Root, the whole project. read_canvas prints them. Wins over the older epic and parts.',
         },
         epic: { type: ['string', 'null'], description: 'Older name, still accepted: the id of a top-level space (an epic’s slug), or null for the whole project. Use space instead.' },
         parts: { type: 'array', items: { type: 'string' }, description: 'Older name, still accepted, only with epic: ids of the top-level space’s direct sub-spaces, as read_canvas prints them. Left out: the whole space.' },
@@ -222,21 +222,21 @@ function setMyPlace(args: Record<string, unknown>, door: Door): { text: string; 
   if (project.missing) return { text: missingSaid(project), failed: true }
   if (!project.uid) return { text: `${project.name} has no project id yet, so a place in it cannot be kept. Open it in Kehikot once.`, failed: true }
   /* A space (protocol 2.89.0): a path of ids, `a/b`, or one id, resolved against the project's tree. It says the epic and the parts. */
-  const askedSpace = doorSpace(args)
+  const askedSpace = spaceArgOf(args)
+  if (askedSpace === null) return { text: 'space is a path of ids ("auth/login" or ["auth", "login"]), one id, or [] or "/" for Root, as read_canvas prints them. Nothing was recorded.', failed: true }
   if (askedSpace) {
     const tree = spaceTreeView(project.path)
-    const found = findSpace(tree, askedSpace)
+    const found = spaceNamed(tree, askedSpace)
     if (!found.ok) return { text: `${found.why} read_canvas prints the spaces. Nothing was recorded.`, failed: true }
-    const ids = found.path.map((step) => step.id)
-    const said = epicPartsOf(ids)
+    const ids = found.ids
     /* One space has one kehikko: with none named, the place is on the space's own. */
     const kehikko = args.kehikko === undefined || args.kehikko === null ? (new SpaceKehikot(door.db).of(project.id, ids)?.key ?? where.canvas.key) : where.canvas.key
     /* The path is kept whenever epic and parts cannot say where its material is (a space moved across the top two levels), so the record follows it. */
-    const at = door.places.bind(door.session, project, { ...said, kehikko, ...(ids.length > 2 || !positional(tree, ids) ? { space: ids } : {}) })
+    const at = door.places.bind(door.session, project, conversationPlaceAt(tree, ids, kehikko))
     if (!at) return { text: NOT_KEPT, failed: true }
     letGo(door)
     return {
-      text: `Recorded: space ${spaceSaid(found.path)} (${ids.join('/')}). ${belongsWords(at)}\n${lookingWords(at, looking(door))}\nEvery tool here now answers about this place unless you name another kehikko or space. Nothing on screen changed.${door.messaging ? `\n${MESSAGES_FROM_HERE}` : ''}`,
+      text: `Recorded: ${ids.length ? `space ${spaceSaid(found.path)} (${ids.join('/')})` : `${ROOT_SPACE_NAME}, the whole project`}. ${belongsWords(at)}\n${lookingWords(at, looking(door))}\nEvery tool here now answers about this place unless you name another kehikko or space. Nothing on screen changed.${door.messaging ? `\n${MESSAGES_FROM_HERE}` : ''}`,
       failed: false,
     }
   }

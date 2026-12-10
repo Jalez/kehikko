@@ -18,6 +18,7 @@ import { edited, listedIn, partsHeld, type Part, type PartsEdit } from '../../sr
 import { EPICS_REL, epicFile, epicFileSlugs, epicsDir, keepsEpics, newEpicFile, stateFile } from '../base/hostData.ts'
 import { syncTree } from '../base/hostTree.ts'
 import { spaceStore } from '../base/spaceStore.ts'
+import { partHeld } from './heldParts.ts'
 import { epicPlans, stepsAnswer } from './plans.ts'
 import { spaceChanged } from './spaceChanges.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../base/projectRoot.ts'
@@ -939,8 +940,8 @@ export function editEpicRef(root: string | null | undefined, slug: unknown, ref:
   }
   const own = parse(raw)
   if (!own) return declined(`${slug}.json could not be read as JSON, and this host will not overwrite a file it cannot read.`)
-  const known = new Set(epicPartIds(root, slug) ?? [])
-  for (const part of parts) if (!known.has(part)) return declined(`The epic ${slug} has no part ${part}.`)
+  const known = partHeld(root, slug, readParts(root, slug)?.map((part) => part.id) ?? null)
+  for (const part of parts) if (!known(part)) return declined(`The epic ${slug} has no part ${part}.`)
 
   const refs = Array.isArray(own.refs) ? own.refs.filter((one): one is string => typeof one === 'string') : []
   const partRefs: Record<string, string[]> = {}
@@ -985,11 +986,6 @@ function adoptedRefs(record: Record<string, unknown>, own: Record<string, unknow
   if (!Array.isArray(own.refs) || !own.refs.length) return {}
   const theirs = Array.isArray(record.refs) ? record.refs : []
   return { refs: [...theirs, ...own.refs.filter((one) => !theirs.includes(one))] }
-}
-
-/** The ids of an epic's parts, as its list or record gives them; null for no such epic. */
-function epicPartIds(root: string, slug: string): string[] | null {
-  return readParts(root, slug)?.map((part) => part.id) ?? null
 }
 
 /**
