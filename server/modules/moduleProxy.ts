@@ -1,5 +1,6 @@
 import { CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, START_HEADER, startVerdict, toolsForCaller } from 'kehikot-module-protocol'
 
+import { isMcpDoor, whenSent } from './doorUse.ts'
 import { askManifest, ownAsker, sawLine, type Asker, type Identity } from './identifyProbe.ts'
 import { stillWaitingSaid } from './liveness.ts'
 import { holdsOpen } from './ownConnection.ts'
@@ -84,10 +85,10 @@ import { ADDRESS_CHECK_PATH, frameOriginOf, isModuleHost, machineBaseFor, routeO
  * The host stops a module nothing has open for its grace period, and an agent conversation that was
  * using its tools then found the door shut ("failed to reconnect"). So a request at the door that
  * finds nothing answering and nothing bringing the module up asks the host (`wake`): a module the
- * host itself stopped for being idle is started — the same start as opening a kehikko it is on — and
+ * host can start is started (`doorWake`) — the same start as opening a kehikko it is on — and
  * the request is held as above, up to `HOLD_MS`, until it answers. A module the person stopped stays
- * stopped, and the request is refused in words saying so and how to start it. Every request at the
- * door counts as use (`used`), so a module an agent keeps using is not stopped for being idle.
+ * stopped, and the request is refused in words saying so and how to start it. A door request is use
+ * until its answer ended (`using`, `doorUse.ts`): a module an agent holds a stream to is not idle.
  *
  * ## Slow is not stopped
  *
@@ -207,8 +208,8 @@ export interface ProxyDeps {
    * it), null when this is not the host's to start (refused as before). Absent: null.
    */
   wake?(id: string): { ok: true } | { ok: false; why: string } | null
-  /** Every request at the module's MCP door: an agent is using it (the host's idle stop counts this). */
-  used?(id: string): void
+  /** A request at the module's MCP door began: an agent is using it until the returned end, called once its answer ended. */
+  using?(id: string): () => void
   /**
    * The place of the token on a door's URL (`kehikot-place`), as far as a caller-step tool cares (protocol 2.124.0):
    * whether this host's own record of that conversation's start names a step. A `tools/list` answered through the
@@ -459,15 +460,18 @@ export class ModuleProxy {
     return this.answer(request, route)
   }
 
-  /** Forward one HTTP request for a module. Never throws; every refusal is a sentence. */
+  /** Forward one HTTP request for a module. Never throws; every refusal is a sentence. A door request is use until its answer ended. */
   async answer(request: Request, route: ModuleRoute): Promise<Response> {
+    const end = isMcpDoor(route) ? this.#deps.using?.(route.id) : undefined
+    return end ? this.#answer(request, route).then((answer) => whenSent(answer, end), (error: unknown) => (end(), Promise.reject(error))) : this.#answer(request, route)
+  }
+
+  async #answer(request: Request, route: ModuleRoute): Promise<Response> {
     const machine = route.kind === 'machine'
     if (machine && fromABrowser(request.headers)) {
       return refused(403, 'This address is for programs on this computer. A page reaches a module at its own address.', true)
     }
     const door = isMcpDoor(route)
-    /* An agent using a module's tools is using the module: the host's idle stop counts it. */
-    if (door) this.#deps.used?.(route.id)
     /* What was found a moment ago may be the process that is going: while the host brings the
        module up, the door asks afresh, so a request is held rather than sent to the old one. */
     if (door && this.#deps.starting?.(route.id)) this.forget(route.id)
@@ -592,6 +596,7 @@ export class ModuleProxy {
     const began = this.#now()
     let origin = first.origin
     let came = 'gave up'
+    let rewoken = false
     try {
       for (;;) {
         if (request.signal.aborted) {
@@ -626,6 +631,11 @@ export class ModuleProxy {
           if (!wasStarting) {
             came = 'it was not running'
             return again
+          }
+          /* What held it ended with nothing answering (a read at host start ends without a start): the door asks once more. */
+          if (!rewoken && this.#deps.wake?.(id)?.ok) {
+            rewoken = true
+            continue
           }
           came = 'it stopped'
           return { ok: false, response: refused(503, `${said(route)} was starting and stopped again without answering, so the request was not sent.`) }
@@ -700,16 +710,6 @@ export class ModuleProxy {
 /** A route's program in words: the id, and the version when it is one. */
 function said(route: ModuleRoute): string {
   return route.version ? `${route.id} ${route.version}` : route.id
-}
-
-/**
- * Whether a route is a module's MCP door, on its program address: the address an agent's client is
- * given (`stableDoorUrl`), whose path the protocol's doors serve as `/mcp`. A pinned version's door
- * is not held: nothing restarts one in place.
- */
-export function isMcpDoor(route: ModuleRoute): boolean {
-  if (route.kind !== 'machine' || route.version) return false
-  return route.path === '/mcp' || route.path.endsWith('/mcp')
 }
 
 /** The most of a door call's body that is read before it is forwarded, to see whether it is a `tools/list`. */
