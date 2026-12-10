@@ -131,9 +131,11 @@ describe('which modules are not running', () => {
 
   test('the host’s wiring: every way a module is in hand, and a pinned version that runs', () => {
     const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
-    const inFlight = source.indexOf('const moduleInFlight = (id: string): boolean =>')
+    /* `moduleInFlight` is the supervisor's wiring (`supervisorWiring.ts`). */
+    const wiring = readFileSync(join(import.meta.dir, '..', 'server', 'supervisorWiring.ts'), 'utf8')
+    const inFlight = wiring.indexOf('const moduleInFlight = (id: string): boolean =>')
     expect(inFlight).toBeGreaterThan(0)
-    const block = source.slice(source.indexOf('new ModuleQuiet({'), source.indexOf('moduleQuiet.start()')) + source.slice(inFlight, source.indexOf('\n\n', inFlight))
+    const block = source.slice(source.indexOf('new ModuleQuiet({'), source.indexOf('moduleQuiet.start()')) + wiring.slice(inFlight, wiring.indexOf('\n\n', inFlight))
     expect(block).toContain('inFlight: moduleInFlight,')
     for (const said of [
       "presence.condition !== 'silent'",
