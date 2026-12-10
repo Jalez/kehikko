@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { LoopStalls, doingSaid } from '../server/base/loopStalls.ts'
-import { because, lastReason, whenWorkStarts } from '../server/base/trafficContext.ts'
+import { because, inFlight, lastReason, whenWorkStarts } from '../server/base/trafficContext.ts'
 import { StartupTimeline } from '../server/base/startupTimeline.ts'
 
 /* The event loop held past 100 ms is one line, with what was last running, rate-limited; kept in memory (`loopStalls.ts`). */
@@ -150,5 +150,23 @@ describe('a held event loop', () => {
     timeline.mark('listening')
     expect(doingSaid(lastReason(), timeline.last())).toBe('“the official module list”, after the start step “listening”')
     expect(doingSaid(null, null)).toBe('nothing named')
+  })
+
+  test('a stall line names the work in flight, with its age, and work leaves the list when it settles', async () => {
+    let finish: () => void = () => {}
+    const flying = because('a module asks spaces.tree', () => new Promise<void>((done) => (finish = done)))
+    expect(inFlight().map((one) => one.reason)).toContain('a module asks spaces.tree')
+    finish()
+    await flying
+    expect(inFlight().map((one) => one.reason)).not.toContain('a module asks spaces.tree')
+    expect(doingSaid('a module asks', null, [{ reason: 'a module asks spaces.tree', ms: 12_000 }])).toBe('“a module asks”, in flight: “a module asks spaces.tree” 12000 ms')
+  })
+
+  /* #548's per-reason CPU books read the process's CPU twice per piece of work and every second; the recorder's profile answers that on demand. */
+  test('no always-on CPU books: work given a reason is not timed, and nothing reads the CPU on a timer', () => {
+    const context = readFileSync(join(import.meta.dir, '..', 'server', 'base', 'trafficContext.ts'), 'utf8')
+    expect(context).not.toContain('cpuUsage')
+    const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
+    expect(source).not.toMatch(/setInterval\([^)]*cpuUsage|cpuBooks/)
   })
 })
