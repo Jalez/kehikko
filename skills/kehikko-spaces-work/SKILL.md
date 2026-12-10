@@ -22,7 +22,7 @@ Spaces form a tree, and a conversation works through it the same at Root and at 
 
 1. **When.** Your part is done; you are blocked; or something needs a decision that is not yours.
 2. **Done means no worktrees left.** Before you report done, every worktree your work made is gone: yours, and those your own subagents made (`git worktree list` in each repository you touched). A worktree whose work is merged and holds nothing uncommitted: `git worktree remove <folder>`, then delete its branch. One holding work: commit it and get it merged, or say in your report that it waits, with its folder and branch. `finish_space` removes the merged ones and refuses while any holds work, listing each with why: deal with those, then call it again. Spaces finished earlier: `tidy_worktrees`.
-3. **To whom.** Your parent space's conversation, named in `my_place`, with `send_message`. If your parent has no live conversation, or you are at Root, or the person switched the parent's running off, you work with the person directly: say it to them.
+3. **To whom.** Your parent space's conversation, named in `my_place`, with `send_message` to its session (`to: { session: { module, session } }`), never to your own place: a place message reaches that space and under it, so your parent does not read one sent to your space. If your parent has no live conversation, or you are at Root, or the person switched the parent's running off, you work with the person directly: say it to them.
 4. **What.** Three short parts: what was done (with the refs or branch), what is left (any worktree still standing among it), and what is needed from whom. No transcript.
 5. **Then.** Wait for the answer; do not take the decision yourself, and do not go around your parent to the person.
 
