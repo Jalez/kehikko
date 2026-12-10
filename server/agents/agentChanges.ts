@@ -2,6 +2,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_CHANGES_MOST, agentChangesFrom, forAgentsOf, type AgentChange, type HostChanges } from 'kehikot-module-protocol'
 
+import { because } from '../base/trafficContext.ts'
+import { hostNotes } from './forAgents.ts'
+
 /**
  * What changed for agent sessions in what runs here (protocol 2.61.0), for the notes a session is
  * told at its next prompt after an update (`changedSince` in the protocol). Read, never asked of the
@@ -92,4 +95,16 @@ export function hostChanges(text: string): HostChanges | null {
   if (!newest) return null
   changes.sort((a, b) => Number.parseInt(b.version, 10) - Number.parseInt(a.version, 10))
   return { version: `${newest}.0.0`, changes: changes.slice(0, AGENT_CHANGES_MOST.releases) }
+}
+
+/**
+ * Kehikot's own changes, read once from now on: a development host assembles them from git without holding its start
+ * (`hostNotes`). The getter says null until they are read: no host source to compare yet, so nothing is recorded for it.
+ */
+export function hostChangesWhenRead(notes: () => Promise<string> = hostNotes): () => HostChanges | null {
+  let read: HostChanges | null = null
+  void because('assembling Kehikot’s changes for agents', async () => {
+    read = hostChanges(await notes())
+  })
+  return () => read
 }

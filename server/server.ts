@@ -133,8 +133,7 @@ import { answerLogged, failedAnswer } from './routeFailure.ts'
 import { BY as HOST_BY, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
 import { runCleanUp, uninstallDesk } from './modules/uninstall.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
-import { changesOfCopy, hostChanges } from './agents/agentChanges.ts'
-import { hostNotes } from './agents/forAgents.ts'
+import { changesOfCopy, hostChangesWhenRead } from './agents/agentChanges.ts'
 import { lookForNews } from './agents/agentNews.ts'
 import { UPDATED_FROM } from './messages/updateNews.ts'
 import { moduleDir, skillPrefixOf, withoutForAgents } from 'kehikot-module-protocol'
@@ -1904,18 +1903,13 @@ offerRetired()
 /*
  * What an update changed for agents (#578): Kehikot's own from FOR_AGENTS.md, a module's from the copy it
  * runs, said once as the host's message to every session of the projects it concerns. `agentNews.ts`.
- * A development host assembles Kehikot's own from git without holding the start (`hostNotes`); until it has,
- * there is no host source to compare, and nothing is recorded for it.
  */
-let HOST_CHANGES: ReturnType<typeof hostChanges> = null
-void because('assembling Kehikot’s changes for agents', async () => {
-  HOST_CHANGES = hostChanges(await hostNotes())
-})
+const hostChangesNow = hostChangesWhenRead()
 tellUpdates = (presences) => {
   try {
     lookForNews({
       db,
-      host: () => HOST_CHANGES,
+      host: hostChangesNow,
       modules: () =>
         presences.map((presence) => ({ id: presence.id, name: presence.module?.name ?? presence.name ?? knownName(presence.id) ?? presence.id, ...changesOfCopy(registered.get(presence.id)?.dir) })),
       projects: () => listProjects(db).map((one) => one.id),
