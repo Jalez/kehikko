@@ -314,6 +314,7 @@ describe('the host’s server, running', () => {
       expect(door.tools.tools?.map((t) => t.name).sort()).toEqual([
         'adopt_item',
         'arrange_modules',
+        'cancel_start',
         'close_my_items',
         'create_epic',
         'create_kehikko',

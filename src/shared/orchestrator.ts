@@ -75,7 +75,7 @@ export function parentChange(body: unknown): { ok: true; change: ParentChange } 
 }
 
 /** The kinds of act a parent logs; every one but an answer can be taken back. */
-export const PARENT_LOG_ACTS = ['start', 'link', 'watch', 'answer'] as const
+export const PARENT_LOG_ACTS = ['start', 'link', 'watch', 'answer', 'cancel'] as const
 export type ParentLogAct = (typeof PARENT_LOG_ACTS)[number]
 
 /** An open watch, as the page lists it. */
@@ -326,7 +326,7 @@ const PARENT_SAYS_BACK = { answer: 'An answer cannot be taken back.' } as const
 
 /** The line under a parent's act in the Inbox, with Take back (`inbox.undo`): only the host's own `act:<n>` items. */
 export const parentActAfter = (entry: { module: string; id: string; origin?: string }): { said: string; undo: boolean } | undefined =>
-  entry.module === PARENT_INBOX_MODULE && isHostQuestion(entry, 'undo') ? { said: 'Take back undoes it: a start stops its run, a link is removed, a watch ends.', undo: true } : undefined
+  entry.module === PARENT_INBOX_MODULE && isHostQuestion(entry, 'undo') ? { said: 'Take back undoes it: a start stops its run, a link is removed, a watch ends, a cancelled start goes back in the queue.', undo: true } : undefined
 
 /**
  * The host's own Inbox list of parents (`HOST_LISTS`): every act of a parent space's conversation (`parentActItem`,

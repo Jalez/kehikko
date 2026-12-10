@@ -114,13 +114,13 @@ describe('what agents are told of one item', () => {
     ])
   })
 
-  test('news for a space reaches the sessions in that space or above it, never deeper or beside it', () => {
+  test('news for a space reaches the sessions in that space or under it, never above or beside it (#744)', () => {
     const to = { place: { epic: 'auth', parts: ['login'], space: ['auth', 'login'] } }
     const at = (space: string[] | null, parts: string[] = []) => ({ module: 'm', session: 's', epic: space?.[0] ?? 'auth', kehikko: null, parts, space })
-    expect(isFor(to, at(['auth']))).toBe(true)
+    expect(isFor(to, at(['auth']))).toBe(false)
     expect(isFor(to, at(null, ['login']))).toBe(true)
     expect(isFor(to, at(['auth', 'login']))).toBe(true)
-    expect(isFor(to, at(['auth', 'login', 'errors'], ['login']))).toBe(false)
+    expect(isFor(to, at(['auth', 'login', 'errors'], ['login']))).toBe(true)
     expect(isFor(to, at(['auth', 'signup']))).toBe(false)
     /* Several parts picked: the whole of each, so news for one of them reaches it. */
     expect(isFor(to, at(null, ['login', 'signup']))).toBe(true)

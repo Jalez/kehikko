@@ -259,12 +259,12 @@ export function isFor(to: MessageTo, reader: Reader): boolean {
   if (to.place) {
     if (to.place.epic !== undefined && to.place.epic !== reader.epic) return false
     if (to.place.kehikko !== undefined && to.place.kehikko !== reader.kehikko) return false
-    /* Protocol 2.89.0: to a space — a session in that space or ABOVE it (a session standing in a space
-       sees everything under it), never one deeper or beside it. */
+    /* Protocol 2.89.0 (`send_message`'s own words): to a space — a session in that space or UNDER it, never one
+       above it (its parent, Root) or beside it (#744). A session at an epic with several parts picked is at each. */
     if (to.place.space?.length) {
       const at = reader.space?.length ? reader.space : (spaceFromEpicParts(reader.epic, reader.parts ?? [])?.ids ?? [])
-      const picked = !reader.space?.length && (reader.parts?.length ?? 0) > 1 ? reader.parts! : []
-      return spaceWithin({ path: at.map((id) => ({ id })), picked }, to.place.space)
+      const picked = !reader.space?.length && (reader.parts?.length ?? 0) > 1 ? reader.parts!.map((part) => [...at, part]) : []
+      return [at, ...picked].some((one) => spaceWithin(to.place!.space, one))
     }
     /* Protocol 2.75.0: to some parts of the epic — a session at any of them, or at the whole epic. */
     const parts = reader.parts ?? []
