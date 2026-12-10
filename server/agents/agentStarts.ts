@@ -69,7 +69,7 @@ export interface StartRow {
   space: string[] | null
   /** The `space_checkouts` row of that space's worktree, once it was had; null for none (or no step). */
   checkout: number | null
-  /** Where it works, in words, once that is known (`worksSaid`); '' for a start for no step. */
+  /** Where it works, in words, once that is known (`WORKTREE_SAYS.works`); '' before its space is had. */
   works: string
   /**
    * The parent space whose tree it is in (protocol 2.128.0): the `space_parents` row of the parent that asked for it,

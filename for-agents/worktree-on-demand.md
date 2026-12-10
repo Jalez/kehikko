@@ -1,0 +1,2 @@
+- A start works in the project folder: no worktree is made for it. Call `my_worktree` only when you are about to change files; it makes your space's worktree the first time (the same one after), and you then work only in the folder it gives. Reading, planning, reviewing and writing through Kehikot's tools need none.
+- A worktree made so and left with no commit and nothing changed is removed when its space is finished (`finish_space`) or tidied (`tidy_worktrees`).

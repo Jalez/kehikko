@@ -21,11 +21,12 @@ import type { SpacePlanKeys } from '../projects/spacePlanKeys.ts'
  *  - `read`: the step the call names, held to the CALLING module's own published plan (`stepOfCall`). A step that
  *    plan has not is declined in words. No step: a start as before, in the project folder.
  *  - `offer`: what the dialog shows — the space (made already by an earlier start on the step, or the one that would
- *    be), its worktree as `SpaceCheckouts.find` says it, which makes nothing, and who of the agents takes a folder.
- *  - `make`: after Start only. The space, made once per step (the spaces' plan keys, `space_plan_keys`) and the same one for every later start
- *    while it is there; then its worktree, through `SpaceCheckouts.spaceCheckout`, THE one maker, which keeps one
- *    that is there and holds a repository for one making at a time. A project with no repository of its own has
- *    none, which is said; every other way it cannot be made fails the start (fail closed): nothing is sent.
+ *    be), and its worktree as `SpaceCheckouts.find` says it, which makes nothing.
+ *  - `place`: after Start only. The space, made once per step (the spaces' plan keys, `space_plan_keys`) and the same
+ *    one for every later start while it is there. Nothing is checked out: the start works in the project folder.
+ *  - `makeIn`: its worktree, the first time the conversation asks (`my_worktree`, `worktreeOnDemand.ts`), through
+ *    `SpaceCheckouts.spaceCheckout`, THE one maker, which keeps one that is there and holds a repository for one
+ *    making at a time. A project with no repository of its own has none, which is said.
  *
  * The step's space is the step's part under its epic, or the epic itself for a step of the whole epic. Its own
  * space is named after the step's title; the person may rename or move it, and it is still the step's.
@@ -52,7 +53,13 @@ export interface StepAt {
   under: string[]
 }
 
-/** What `make` had: the space, and its worktree with the row that keeps it; `checkout` null: the project has no repository. */
+/** Where a start is filed (`place`, `placeIn`): its space, and nothing checked out. */
+export interface StepPlaced {
+  ok: true
+  space: string[]
+}
+
+/** What `makeIn` had: the space, and its worktree with the row that keeps it; `checkout` null: the project has no repository. */
 export interface StepMade {
   ok: true
   space: string[]
@@ -102,13 +109,13 @@ export class StepFolders {
   }
 
   /** What the dialog shows. Makes nothing: the space is described as it would be made, and its worktree by `find`. */
-  async offer(projectId: number, at: StepAt, takes: string[]): Promise<StepOffer> {
+  async offer(projectId: number, at: StepAt): Promise<StepOffer> {
     const project = this.deps.projectById(projectId)
     const tree = project ? spaceTree(project.path) : []
     const had = project ? this.#had(project, at, tree) : null
     const ids = had ?? [...at.under, idFor(tree, at.under, at.title)]
     const found = await this.deps.checkouts.find(projectId, ids, undefined, had === null)
-    return { title: at.title, space: { ids, names: namesOf(tree, ids, at.title), there: had !== null }, checkout: await this.#said(found, project), takes }
+    return { title: at.title, space: { ids, names: namesOf(tree, ids, at.title), there: had !== null }, checkout: await this.#said(found, project) }
   }
 
   async #said(found: CheckoutFound, project: Project | null): Promise<StepCheckout> {
@@ -138,45 +145,55 @@ export class StepFolders {
    * What the dialog shows for a start in a space that is there (protocol 2.138.0, one start path): the space and its
    * worktree as `SpaceCheckouts.find` says it. Makes nothing. Root is the project itself, whose folder it works in.
    */
-  async offerIn(projectId: number, space: readonly string[], takes: string[]): Promise<StepOffer> {
+  async offerIn(projectId: number, space: readonly string[]): Promise<StepOffer> {
     const project = this.deps.projectById(projectId)
     const tree = project ? spaceTree(project.path) : []
     const ids = [...space]
-    if (ids.length === 0) return { title: ROOT_SPACE_NAME, space: { ids, names: [], there: true }, checkout: { outcome: 'no-git', why: ROOT_SAYS }, takes }
+    if (ids.length === 0) return { title: ROOT_SPACE_NAME, space: { ids, names: [], there: true }, checkout: { outcome: 'no-git', why: ROOT_SAYS } }
     const found = await this.deps.checkouts.find(projectId, ids, undefined, false)
-    return { title: nodeAt(tree, ids)?.name || ids.at(-1)!, space: { ids, names: namesOf(tree, ids, ids.at(-1)!), there: true }, checkout: await this.#said(found, project), takes }
+    return { title: nodeAt(tree, ids)?.name || ids.at(-1)!, space: { ids, names: namesOf(tree, ids, ids.at(-1)!), there: true }, checkout: await this.#said(found, project) }
   }
 
   /**
-   * THE one maker of where a start works (protocol 2.138.0): a space's worktree, through `SpaceCheckouts.spaceCheckout`,
-   * the same at every depth — a step's start reaches it through `make`, every other start directly. Root is the project
-   * itself: nothing is made, and the start works in the project folder. Fails closed, except where the project has no
-   * repository of its own.
+   * THE one maker of a space's worktree (protocol 2.138.0), through `SpaceCheckouts.spaceCheckout`, the same at every
+   * depth, asked on demand: by the conversation that is about to change files (`my_worktree`), never by a start. Root
+   * is the project itself: nothing is made, and work there is done in the project folder. A project with no repository
+   * of its own has none (`checkout` null); every other way it cannot be made is said.
    */
   async makeIn(projectId: number, space: readonly string[], by: string, onBranch?: string, beyond = false): Promise<StepMade | { ok: false; why: string }> {
     const project = this.deps.projectById(projectId)
-    if (!project?.uid) return { ok: false, why: STEP_SAYS.failed(CHECKOUT_SAYS.unknown) }
+    if (!project?.uid) return { ok: false, why: CHECKOUT_SAYS.unknown }
     const ids = [...space]
     if (ids.length === 0) return { ok: true, space: [], checkout: null }
-    if (!nodeAt(spaceTree(project.path), ids)) return { ok: false, why: START_SAYS.noSpace }
+    if (!nodeAt(spaceTree(project.path), ids)) return { ok: false, why: 'That space is not in the project’s tree now.' }
     /* `onBranch`: stacked on the blocker's unmerged branch (host slice H2); a worktree there already is kept as it is. */
     const got: CheckoutOutcome = await this.deps.checkouts.spaceCheckout(projectId, ids, { by, ...(onBranch ? { onBranch } : {}), ...(beyond ? { beyond } : {}) })
-    if (got.outcome === 'declined') return got.why === CHECKOUT_SAYS.noRepository ? { ok: true, space: ids, checkout: null } : { ok: false, why: STEP_SAYS.failed(got.why) }
+    if (got.outcome === 'declined') return got.why === CHECKOUT_SAYS.noRepository ? { ok: true, space: ids, checkout: null } : { ok: false, why: got.why }
     const { folder, branch, repository } = got.checkout
     const row = this.deps.rows.get(project.uid, ids, repository)
     return { ok: true, space: ids, checkout: { id: row?.id ?? null, folder, branch, outcome: got.outcome } }
   }
 
   /**
-   * The step's space and its worktree, made when there are none: after Start only, and it may take a minute or two.
-   * `by`: the module whose call it is for. Fails closed: no worktree, no start, except where the project has no repository.
+   * Where a start is filed, had after Start (worktree on demand): the space it names, which must be there, or a step's
+   * own space, made once. Root is the project itself. NOTHING is checked out here: a start works in the project folder,
+   * and its space's worktree is made by `makeIn` the first time its conversation asks (`my_worktree`,
+   * `server/agents/worktreeOnDemand.ts`). A space that only reads, plans or writes through Kehikot never has one.
    */
-  async make(projectId: number, at: StepAt, by: string, onBranch?: string, beyond = false): Promise<StepMade | { ok: false; why: string }> {
+  async place(projectId: number, at: StepAt): Promise<StepPlaced | { ok: false; why: string }> {
     const project = this.deps.projectById(projectId)
-    if (!project?.uid) return { ok: false, why: STEP_SAYS.failed(CHECKOUT_SAYS.unknown) }
+    if (!project?.uid) return { ok: false, why: `Nothing was started: ${CHECKOUT_SAYS.unknown}` }
     const space = await this.#space(project, at)
-    if (!space.ok) return space
-    return this.makeIn(projectId, space.ids, by, onBranch, beyond)
+    return space.ok ? { ok: true, space: space.ids } : space
+  }
+
+  /** A start in a space that is there: filed in it, nothing made. Root is the project itself. */
+  async placeIn(projectId: number, space: readonly string[]): Promise<StepPlaced | { ok: false; why: string }> {
+    const project = this.deps.projectById(projectId)
+    if (!project?.uid) return { ok: false, why: `Nothing was started: ${CHECKOUT_SAYS.unknown}` }
+    const ids = [...space]
+    if (ids.length && !nodeAt(spaceTree(project.path), ids)) return { ok: false, why: START_SAYS.noSpace }
+    return { ok: true, space: ids }
   }
 
   /** The step's own space: the one it has while it is there, else made now, once, however many ask at once. */

@@ -121,9 +121,9 @@ export interface StartState {
   /** What its module opens it by: the conversation's own id once it is known, else the module's handle. */
   session: string | null
   at: number
-  /** A start for a step: Kehikot is making the step's space and its worktree, and has sent nothing yet. */
+  /** A start for a step: Kehikot is making the step's space, and has sent nothing yet. */
   making?: boolean
-  /** A start for a step, once that was made: where it works, in words (`worksSaid`). */
+  /** Once its space was had: where it works, in words (`WORKTREE_SAYS.works`). */
   works?: string
   /** A run a parent space started that the person stopped (protocol 2.128.0): held, and said so. */
   stopped?: boolean
@@ -182,35 +182,27 @@ export interface StepOffer {
   /** The space it works in, under the step's own: by ids and by names. `there`: an earlier start made it. */
   space: { ids: string[]; names: string[]; there: boolean }
   checkout: StepCheckout
-  /** The agents offered that run in a folder they are given (`takes: ['folder']`, protocol 2.117.0). */
-  takes: string[]
 }
 
 export const STEP_SAYS = {
   noSpace: 'Nothing was started: the space this step is filed in is not one of this project’s spaces.',
   deep: (most: number) => `Nothing was started: the step’s space is ${most} deep already, and spaces nest at most ${most} deep, so it cannot have a space of its own.`,
-  making: 'Kehikot is making the step’s space and its worktree. This can take a minute or two.',
-  stopped: 'Kehikot stopped while it was making the worktree for this start, so nothing was started. Start it again: what was made is kept, and finished.',
-  failed: (why: string) => `Nothing was started: the worktree for the step’s space could not be made. ${why}`,
+  making: 'Kehikot is making the step’s space.',
+  stopped: 'Kehikot stopped while it was making the space for this start, so nothing was started. Start it again: what was made is kept.',
   space: (names: readonly string[], there: boolean) => `${names.join(' › ')}${there ? '' : ' (made when you press Start)'}`,
 } as const
 
-/** Where a start for a step works, as the dialog says it before Start, for the agent that would do it. */
+/**
+ * Where a start works, as the dialog says it before Start: the project folder, always (worktree on demand). The space's
+ * worktree is had only when the agent asks for it to change files (`my_worktree`); the dialog says what it would be.
+ */
 export function stepRunsSaid(step: StepOffer, agent: { module: string; name: string } | null): string {
   const { checkout } = step
   if (checkout.outcome === 'no-git') return `${checkout.why} It works in the project folder, on the files as they are there now.`
-  if (checkout.outcome === 'declined' || (checkout.outcome === 'found' && !checkout.ready)) return `No worktree can be had for its space: ${checkout.why} Start starts nothing until one can.`
-  const making = checkout.outcome === 'none' ? ' It is made when you press Start, never before, and that can take a minute or two.' : ''
-  if (agent && step.takes.includes(agent.module)) return `It works in the space’s own worktree, on its own branch.${making}`
-  return `${agent?.name ?? 'The agent'} cannot be given a folder of its own yet, so it works in the project folder, on the files as they are there now. The space’s worktree is ${checkout.outcome === 'none' ? 'made' : 'kept'} all the same, for work there.${making}`
-}
-
-/** Where a start for a step works, once its space and worktree were had: kept with the start. */
-export function worksSaid(had: { folder: string; branch: string } | null, agent: string, taken: boolean, space?: readonly string[]): string {
-  if (!had && space && space.length === 0) return 'It works in the project folder: Root is the project itself.'
-  if (!had) return 'It works in the project folder: the project has no git repository of its own, so its space has no worktree.'
-  if (taken) return `It works in ${had.folder}, on the branch ${had.branch}.`
-  return `${agent} works in the project folder: it cannot be given a folder of its own yet. The space’s worktree is ${had.folder}, on the branch ${had.branch}.`
+  const who = `${agent?.name ?? 'The agent'} starts in the project folder.`
+  if (checkout.outcome === 'declined' || (checkout.outcome === 'found' && !checkout.ready)) return `${who} No worktree can be had for its space now: ${checkout.why} It is told so if it asks for one.`
+  if (checkout.outcome === 'found') return `${who} It is given the space’s worktree when it asks for it, to change files.`
+  return `${who} The space’s own worktree is made the first time it asks for it, to change files, never before; work that only reads or plans never has one.`
 }
 
 /** Names as a sentence lists them: "A", "A and B", "A, B and C". */
@@ -279,8 +271,8 @@ export const ORCHESTRATOR_START_SAYS = {
 
 /**
  * Where a start that only reads works (protocol 2.126.0), and where any start is said to work before its space is
- * had: the project's folder. Every other start works in its space's worktree (`server/agents/stepFolders.ts`,
- * `makeIn`), sent only to an agent that takes a folder (`stepRunsSaid`, `worksSaid`).
+ * had: the project's folder. Every start works there (worktree on demand): its space's worktree is made only when its
+ * conversation asks (`my_worktree`, `server/agents/worktreeOnDemand.ts`).
  */
 export function runsIn(root: string): { folder: string; said: string } {
   return { folder: root, said: 'It works in the project folder, on the files as they are there now. Nothing is copied or checked out for it.' }
@@ -324,7 +316,7 @@ export function startLabel(state: Pick<StartState, 'agent' | 'title' | 'phase' |
       : state.phase === 'unknown'
         ? [`${agent} may not have started “`, '”']
         : state.making
-          ? ['Making the worktree for “', `” with ${agent}`]
+          ? ['Making the space for “', `” with ${agent}`]
           : ['Started “', `” with ${agent}`]
   return `${before}${clip(state.title, LIMITS.ACTIVITY_LABEL - before.length - after.length)}${after}`
 }
