@@ -48,3 +48,14 @@ export function messagesFor(gathered: Gathered, module: string): { messages: boo
   if (!named || named.size > LIMITS.SESSION_MODULES) return { messages: true }
   return { messages: true, sessions: [...named] }
 }
+
+/**
+ * One module's knock (`agentDeliverParams`), or null when it is not knocked: `notices` when the board changed and it
+ * says the board; the sessions messages are for when named; `sessions: []` on a knock about the board alone.
+ */
+export function knockBody(project: string, notices: boolean, messages: boolean, whom: Gathered, module: string): { project: string; notices?: true; sessions?: string[] } | null {
+  const forIt = messages ? messagesFor(whom, module) : { messages: false }
+  if (!forIt.messages && !notices) return null
+  const sessions = forIt.messages ? forIt.sessions : []
+  return { project, ...(notices ? { notices: true as const } : {}), ...(sessions ? { sessions } : {}) }
+}

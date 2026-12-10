@@ -22,7 +22,7 @@ import type { messageDesk, MessageAsked } from './messageRoutes.ts'
 import type { Reach } from './reach.ts'
 import { sessionIdOf, type SessionKey } from './agentMessages.ts'
 import { addressWords } from './addresses.ts'
-import { gather, messagesFor, type Gathered, type Whom } from './knockWhom.ts'
+import { gather, knockBody, type Gathered, type Whom } from './knockWhom.ts'
 import { OUTSIDE } from '../../src/shared/outside.ts'
 import type { Project } from '../projects/projects.ts'
 
@@ -320,11 +320,9 @@ export function deliveryKnocker(deps: KnockerDeps) {
     for (const provider of deps.deliverers()) {
       if (!issuers.has(provider.module)) continue
       const notices = news.notices && (deps.saysNotices?.(provider.module) ?? false)
-      /* Messages for some modules' sessions only: the others have nothing new to read. Named sessions: only those
-         (protocol 2.162.0); none named on a knock about the board alone (`[]`). */
-      const forIt = news.messages ? messagesFor(news.whom, provider.module) : { messages: false, sessions: [] }
-      const messages = forIt.messages
-      if (!messages && !notices) continue
+      /* Messages for some modules' sessions only, naming them (`knockBody`): the others have nothing new to read. */
+      const body = knockBody(path, notices, news.messages, news.whom, provider.module)
+      if (!body) continue
       const descriptor = serviceDescriptor(AGENT_DELIVERY, provider.descriptor)
       const origin = descriptor ? await deps.originOf(provider.module).catch(() => null) : null
       if (!descriptor || !origin) continue
@@ -332,7 +330,7 @@ export function deliveryKnocker(deps: KnockerDeps) {
         const response = await (deps.fetch ?? fetch)(new URL(descriptor.deliver, origin), {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ project: path, ...(notices ? { notices: true } : {}), ...(messages ? (forIt.sessions ? { sessions: forIt.sessions } : {}) : { sessions: [] }) }),
+          body: JSON.stringify(body),
           signal: AbortSignal.timeout(3000),
         })
         if (response.ok && agentDeliverResult.safeParse(await response.json().catch(() => null)).success) knocked++
