@@ -1,6 +1,7 @@
 import { CHECKOUT_DEFAULTS } from 'kehikot-module-protocol'
 import type { SpaceNode } from 'kehikot-module-protocol'
 
+import { projectSettingsAt } from './agentSettings.ts'
 import { keyOf } from './spaces.ts'
 
 /**
@@ -15,8 +16,11 @@ import { keyOf } from './spaces.ts'
  *   to finish.
  * - After `quietDays` quiet days, one Inbox line asks: keep, finish or remove.
  *
- * All numbers are the person's, for this computer (Settings › Project › Worktree folders).
+ * All numbers are the person's, for this computer (Project settings › Worktree folders, `CARE_HEADING`).
  */
+
+/** The heading the numbers are under in a project's settings window, and where a message says they are. */
+export const CARE_HEADING = 'Worktree folders'
 
 export const CARE_BOUNDS = {
   folders: { min: 1, max: 200, default: CHECKOUT_DEFAULTS.folders },
@@ -94,7 +98,7 @@ export const CARE_SAYS = {
   full: (count: number, limit: number, suggestions: readonly string[]) =>
     `This project has ${count} worktree folders, and you asked to be asked past ${limit}.${suggestions.length ? ` Finishing ${listed(suggestions)} would free ${suggestions.length === 1 ? 'one' : 'some'}.` : ''}`,
   /** The same, where nobody pressed: nothing is made. */
-  fullNobody: (count: number, limit: number, suggestions: readonly string[]) => `${CARE_SAYS.full(count, limit, suggestions)} Nothing was made: start it yourself to make another, or change the number in Settings › Project › Worktree folders.`,
+  fullNobody: (count: number, limit: number, suggestions: readonly string[]) => `${CARE_SAYS.full(count, limit, suggestions)} Nothing was made: start it yourself to make another, or change the number in ${projectSettingsAt(CARE_HEADING)}.`,
   /** The same, in the dialog the person presses Start in. */
   fullAsk: (count: number, limit: number, suggestions: readonly string[]) => `${CARE_SAYS.full(count, limit, suggestions)} Start makes one more.`,
   quiet: (name: string, days: number) => `Nothing has happened in ${name}’s worktree for ${days} days. Keep it, finish the space, or remove its folder?`,

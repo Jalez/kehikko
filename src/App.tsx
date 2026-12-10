@@ -1538,12 +1538,12 @@ export function App() {
         onPlace={(id) => onPlaceRef.current(id)}
       />
 
-      {/* The host's settings windows, one per scope: the app's (the gear in
-          the strip, ⌘,), the open project's (the projects menu) and a
-          kehikko's (the gear on a kehikko menu row). A module's own settings
-          are its own window (`ModuleDialogs`). */}
+      {/* The host's settings windows, one per scope: the app's (the gear in the strip, ⌘,), a project's
+          (the gear on its row in the projects menu) and a kehikko's (the gear on a kehikko menu row).
+          A module's own settings are its own window (`ModuleDialogs`). */}
       <AgentSettingsHost
         project={project}
+        projects={projects}
         trackers={trackersDoor}
         modules={
           registry?.presences.map((p) => ({

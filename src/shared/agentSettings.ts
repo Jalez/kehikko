@@ -306,7 +306,7 @@ export function nextChordSaid(mac: boolean): string {
 /**
  * The pages of the settings windows, in the order each window's nav lists them. Each belongs to one
  * scope (`SECTION_SCOPE`), the place its effect applies — which is where it is stored — and is shown
- * only in that scope's window: the app's (the gear in the strip), the project's (the projects menu),
+ * only in that scope's window: the app's (the gear in the strip), a project's (the gear on its row in the projects menu),
  * or one kehikko's (the gear on its row in the kehikko menu). A module's own settings are its own
  * window (`ModuleSettingsDialog`, from its container's menu), not a page here.
  */
@@ -374,6 +374,14 @@ export function settingsTitle(scope: SettingsScope, name: string | null): string
     case 'module':
       return name ? `${name} settings` : 'Module settings'
   }
+}
+
+/**
+ * Where a heading of a project's settings window is, said to somebody who cannot see the page — an agent (#700):
+ * the window by its title, then how it is opened, in the words of the header (`Projects.tsx`, `PlaceCrumbs.tsx`).
+ */
+export function projectSettingsAt(heading: string): string {
+  return `${settingsTitle('project', null)} › ${heading}, from the gear on the project’s row in the projects menu`
 }
 
 /** Each window's one sentence under its title: what its settings affect. */
