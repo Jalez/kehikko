@@ -112,7 +112,7 @@ export function changeOf(refs: readonly StepRef[]): 'open' | 'merged' | 'closed'
 const iso = (at: number): string => new Date(at).toISOString()
 
 /** The space a message's sender was placed in when it sent, by its ids; null when it was placed in none. */
-export const senderSpace = (one: AgentMessage): string[] | null =>
+const senderSpace =(one: AgentMessage): string[] | null =>
   one.from.place.space?.length ? [...one.from.place.space] : one.from.place.epic ? [one.from.place.epic, ...one.from.place.parts.slice(0, 1)] : null
 
 /**
