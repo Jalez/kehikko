@@ -1,7 +1,6 @@
 import { isHostEntry } from '../../src/shared/hostIds.ts'
 import { isAnswered, isOpen, type Entry } from '../../src/shared/inbox.ts'
 import { OUTSIDE } from '../../src/shared/outside.ts'
-import type { Inbox } from '../inbox/inbox.ts'
 import type { AgentMessages, SessionKey } from './agentMessages.ts'
 
 /**
@@ -68,12 +67,18 @@ export function answeringDecisions(messages: AgentMessages, answered: (project: 
   return desk
 }
 
+/** What it needs of the Inbox's store (`server/inbox/inbox.ts`, which the messages desk does not import): its open entries, and the mark. */
+export interface DecisionInbox {
+  open(project: number): Entry[]
+  answerBySpace(project: number, module: string, id: string, entered: number, text: string, space: string, by?: 'space' | 'session'): { rev: number } | null
+}
+
 /**
  * The two things the messages desk asks of the Inbox here, over the one record: mark a conversation's open decision
  * answered by a message to it (`answered`, then `changed` with the Inbox's new revision, so pages read it again), and
  * the question it waits on the person for, answered already or not (`decision`, for what the sender is told).
  */
-export function inboxDecisions(inbox: Pick<Inbox, 'open' | 'answerBySpace'>, changed: (project: number, rev: number) => void) {
+export function inboxDecisions(inbox: DecisionInbox, changed: (project: number, rev: number) => void) {
   return {
     answered(project: number, said: DecisionAnswer): void {
       const entry = decisionOf(inbox.open(project), said.to)
