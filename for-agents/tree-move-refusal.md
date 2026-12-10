@@ -1,0 +1,1 @@
+- `move_to_tree` now says which check refused a move: the level of spaces or the space that did not read back, or the copied file (its path under .kehikot). A refused move also shows in the person's Inbox with the reason and a Try again press, which only the person can press.
