@@ -97,7 +97,7 @@ if (olderBun(Bun.version, READY_BUILT_BUN)) {
 console.error(`build:sidecar: compiling with Bun ${Bun.version} (ready-built modules need ${READY_BUILT_BUN} or later)`)
 let forAgents: string
 try {
-  forAgents = assembleForAgents(ROOT)
+  forAgents = await assembleForAgents(ROOT)
 } catch (error) {
   console.error(`build:sidecar: what changed for agents could not be assembled: ${error instanceof Error ? error.message : String(error)}`)
   process.exit(1)
