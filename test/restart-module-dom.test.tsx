@@ -185,9 +185,15 @@ describe('the row in the Container menu', () => {
     expect(document.querySelector('[data-menu-content="run"] [data-frame="restart"]')).toBeNull()
   })
 
-  test('a press is the host’s: onRestart once, and nothing sent to the module', async () => {
+  test('a press is the host’s, behind a second press: the first arms the row, the second restarts once, and nothing is sent to the module', async () => {
+    const { RESTART_ARMED } = await import('../src/host/restartModule.ts')
     const out = await mount()
     await open('frame')
+    await act(async () => rowOf()!.click())
+    await act(async () => {})
+    expect(out.restarted.n).toBe(0)
+    expect(rowOf()!.getAttribute('data-armed')).toBe('true')
+    expect(rowOf()!.textContent).toContain(RESTART_ARMED)
     await act(async () => rowOf()!.click())
     await act(async () => {})
     expect(out.restarted.n).toBe(1)
