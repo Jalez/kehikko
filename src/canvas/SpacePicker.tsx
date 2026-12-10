@@ -113,7 +113,7 @@ export interface SpacePickerProps {
    * beside its row. Null for a space with none. Absent: nothing is said.
    */
   kehikkoOf?: ((space: string) => string | null) | null
-  /** The project's kehikot, for a new space's kehikko: use one, or a new one made from one. Absent: always a new empty one. */
+  /** The project's kehikot, for a new space's kehikko: use one, or a new one made from one. Absent: the parent's. */
   kehikot?: readonly { key: string; name: string }[]
 }
 
@@ -183,7 +183,7 @@ export function SpacePicker({
   const [name, setName] = useState('')
   /* What the space provides (protocol 2.159.0): a new space's, required, or the one being described. */
   const [summary, setSummary] = useState('')
-  /* A new space's kehikko, beside its name: '' a new empty one (`newSpaceKehikkoOf`). */
+  /* A new space's kehikko, beside its name: '' its parent's (`newSpaceKehikkoOf`). */
   const [kehikkoChoice, setKehikkoChoice] = useState('')
   const [arming, setArming] = useState<{ key: string; why: string } | null>(null)
   const [trouble, setTrouble] = useState('')
