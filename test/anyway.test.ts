@@ -69,9 +69,15 @@ function machine(over: Partial<Machine> = {}): { world: AnywayWorld; os: Process
     async groupOf(pid) {
       return m.groups[pid] ?? null
     },
+    async commandOf() {
+      return null
+    },
     signalGroup(pgid, signal) {
       m.signals.push([pgid, signal])
       if (signal === m.freesOn || signal === 'SIGKILL') m.listener = null
+    },
+    signal() {
+      throw new Error('a forced restart signals a group, never one process')
     },
     async portFree() {
       return m.listener === null

@@ -1,0 +1,32 @@
+# Installs Playwright's Chromium and its system packages. The install goes
+# through apt (`--with-deps`), which fails now and then on a runner ("Failed to
+# install browsers", exit code 100) for no fault of the code, so it is tried up
+# to three times, with `apt-get update` and a short wait before each retry.
+# Run it after `bun install`: it uses node_modules/playwright-core.
+name: playwright browsers
+description: Install Playwright Chromium with system dependencies, retrying a transient apt failure.
+
+runs:
+  using: composite
+  steps:
+    # The browser download is kept between runs, keyed on the lockfile (which
+    # pins playwright-core). System packages still come from apt either way.
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+    - shell: bash
+      run: |
+        for attempt in 1 2 3; do
+          if node node_modules/playwright-core/cli.js install --with-deps chromium; then
+            exit 0
+          fi
+          if [ "$attempt" -lt 3 ]; then
+            echo "::warning::Playwright install failed (attempt $attempt of 3); retrying"
+            sleep $((attempt * 10))
+            sudo apt-get update || true
+          fi
+        done
+        echo "::error::Playwright install failed after 3 attempts"
+        exit 1

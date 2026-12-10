@@ -23,6 +23,7 @@ export const TOOL_NAMES = [
   'press_item',
   'reload_container',
   'restart_module',
+  'uninstall_module',
   'jump',
   'offer_jump',
   'read_unadopted',
