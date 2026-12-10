@@ -1,7 +1,7 @@
 import type { TrafficCall } from 'kehikot-module-protocol'
 
 import type { FnTime, SyncFs } from './cpuProfile.ts'
-import { heapSaid } from './loopStalls.ts'
+import { heapSaid, ranSaid } from './loopStalls.ts'
 import type { ProjectSize } from './projectSize.ts'
 
 /**
@@ -36,6 +36,8 @@ export interface StallSeen {
   share?: number
   /** The JS heap used, MB, at the stall watcher's tick before and after: a drop says garbage collection. */
   heapMb?: { before: number; after: number }
+  /** How long the main thread ran in it, ms: the rest it waited, on a synchronous call or for the machine. */
+  ranMs?: number
   /** Objects on the heap just after it. */
   objects?: number
 }
@@ -91,7 +93,7 @@ function stallLines(stalls: readonly StallSeen[], profiled: boolean): string[] {
   if (stalls.length && stalls.some((one) => one.heapMb)) lines.push(`${gc} of ${stalls.length} with the heap shrinking across them (likely garbage collection).`, '')
   for (const one of stalls.slice(0, 40)) {
     const objects = one.objects !== undefined ? `, ${one.objects} objects after` : ''
-    lines.push(`- **${one.ms} ms** at +${(one.atMs / 1000).toFixed(1)} s — ${one.doing}${heapSaid(one.heapMb)}${objects}`)
+    lines.push(`- **${one.ms} ms**${ranSaid(one.ranMs)} at +${(one.atMs / 1000).toFixed(1)} s — ${one.doing}${heapSaid(one.heapMb)}${objects}`)
     if (one.stack) {
       const sampled = one.samples ? ` (${one.samples} samples, ${Math.round((one.share ?? 0) * 100)}% in this stack)` : ''
       lines.push(`  - most sampled${sampled}: ${compactStack(one.stack).join(' → ')}`)

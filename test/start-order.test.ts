@@ -51,20 +51,33 @@ describe('deferredMayRun: work that does not show the open kehikko waits for it'
 describe('StartupTimeline', () => {
   test('a step is kept the first time it happens, and listed in order', () => {
     let now = 0
+    let cpu = 0
     const lines: string[] = []
-    const t = new StartupTimeline(() => now, (line) => lines.push(line))
+    const t = new StartupTimeline(() => now, (line) => lines.push(line), () => cpu)
     now = 50
+    cpu = 31.6
     t.mark('listening')
     now = 10
+    cpu = 8
     t.mark('server code loaded')
     now = 900
     t.mark('listening')
     expect(t.list()).toEqual([
-      { step: 'server code loaded', at: 10 },
-      { step: 'listening', at: 50 },
+      { step: 'server code loaded', at: 10, cpu: 8 },
+      { step: 'listening', at: 50, cpu: 32 },
     ])
+    /* A page's own step ran in the page: it carries no main-thread time of this host. */
     t.mark('page first paint', 400.4)
     expect(t.at('page first paint')).toBe(400)
+    expect(t.list().at(-1)).toEqual({ step: 'page first paint', at: 400 })
+  })
+
+  test('the log says the main thread’s time at each step the host marked', () => {
+    const lines: string[] = []
+    const t = new StartupTimeline(() => 120, (line) => lines.push(line), () => 90)
+    t.mark('listening')
+    t.write('settled')
+    expect(lines[0]).toContain('cpu    90 ms  listening')
   })
 
   test('written to the log once', () => {

@@ -2,8 +2,6 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_CHANGES_MOST, agentChangesFrom, forAgentsOf, type AgentChange, type HostChanges } from 'kehikot-module-protocol'
 
-import { hostNotes } from './forAgents.ts'
-
 /**
  * What changed for agent sessions in what runs here (protocol 2.61.0), for the notes a session is
  * told at its next prompt after an update (`changedSince` in the protocol). Read, never asked of the
@@ -75,10 +73,10 @@ function readCopy(dir: string): CopyChanges {
 }
 
 /**
- * Kehikot's own changes for agents, from the assembled text: the newest number as the version,
- * and the most recent changes. Null when it holds none.
+ * Kehikot's own changes for agents, from the assembled text (`hostNotes`, `forAgents.ts`): the newest
+ * number as the version, and the most recent changes. Null when it holds none.
  */
-export function hostChanges(text: string = hostNotes()): HostChanges | null {
+export function hostChanges(text: string): HostChanges | null {
   const changes: AgentChange[] = []
   let newest = 0
   const sections = text.replace(/\r\n?/g, '\n').split(/^##[ \t]+/m).slice(1)
