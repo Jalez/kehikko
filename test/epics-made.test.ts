@@ -245,20 +245,20 @@ describe('one writer, two callers', () => {
     const page = createEpic(byPage, { slug: undefined, title: 'The page is components' })
     if (!page.ok) throw new Error(page.why)
 
-    const done = await call('create_epic', { kehikko: id, title: 'The page is components' }, door())
+    const done = await call('create_epic', { kehikko: id, title: 'The page is components', summary: 'The page split into components' }, door())
     expect(done.failed).toBe(false)
 
     expect(epicFile(byDoor, 'the-page-is-components')).toBe(epicFile(byPage, 'the-page-is-components'))
     /* With a slug given, too. */
     createEpic(byPage, { slug: 'given', title: 'Given' })
-    await call('create_epic', { kehikko: id, slug: 'given', title: 'Given' }, door())
+    await call('create_epic', { kehikko: id, slug: 'given', title: 'Given', summary: 'A given slug' }, door())
     expect(epicFile(byDoor, 'given')).toBe(epicFile(byPage, 'given'))
   })
 
   test('the door does not open the epic it made, and says so', async () => {
     const dir = project(true)
     const { id, project: projectId } = kehikkoIn(dir)
-    const done = await call('create_epic', { kehikko: id, title: 'Not opened' }, door())
+    const done = await call('create_epic', { kehikko: id, title: 'Not opened', summary: 'A space nobody opens' }, door())
     expect(done.failed).toBe(false)
     /* create_epic is edit_space create at the top (`partsAsSpaces.ts`): the same answer, and the space its own kehikko. */
     expect(done.text).toContain('Done: Not opened (not-opened)')
@@ -274,7 +274,7 @@ describe('one writer, two callers', () => {
   test('a new project, born on the tree, has the door’s first epic in its own space’s folder; no epics folder is made', async () => {
     const dir = project(false)
     const { id } = kehikkoIn(dir)
-    const done = await call('create_epic', { kehikko: id, title: 'First here' }, door())
+    const done = await call('create_epic', { kehikko: id, title: 'First here', summary: 'The first space here' }, door())
     expect(done.failed).toBe(false)
     expect(done.text).toContain('Done: First here (first-here)')
     expect(existsSync(join(dir, '.kehikot', 'spaces', 'first-here', 'modules', 'host', 'epic.json'))).toBe(true)
@@ -285,7 +285,7 @@ describe('one writer, two callers', () => {
     const dir = project(true)
     const { id } = kehikkoIn(dir)
     const reply = await mcp(
-      { id: 9, method: 'tools/call', params: { name: 'create_epic', arguments: { kehikko: id, slug: 'Bad Slug', title: 'Fine' } } },
+      { id: 9, method: 'tools/call', params: { name: 'create_epic', arguments: { kehikko: id, slug: 'Bad Slug', title: 'Fine', summary: 'A fine space' } } },
       door(),
       { name: 'kehikko', version: '0' },
     )
@@ -298,7 +298,7 @@ describe('one writer, two callers', () => {
 
   test('a kehikko in no project has no folder to make an epic in', async () => {
     const canvas = createCanvas(db, 'loose', null)
-    const done = await call('create_epic', { kehikko: canvas.id, title: 'Nowhere' }, door())
+    const done = await call('create_epic', { kehikko: canvas.id, title: 'Nowhere', summary: 'A space in no project' }, door())
     expect(done.failed).toBe(true)
     expect(done.text).toContain('in no project')
   })
@@ -306,9 +306,9 @@ describe('one writer, two callers', () => {
   test('a title is required, and is bounded before holdings sees it', async () => {
     const dir = project(true)
     const { id } = kehikkoIn(dir)
-    expect((await call('create_epic', { kehikko: id }, door())).failed).toBe(true)
-    expect((await call('create_epic', { kehikko: id, title: 'x'.repeat(2000) }, door())).failed).toBe(true)
-    expect((await call('create_epic', { kehikko: id, title: 'ok', slug: 7 }, door())).failed).toBe(true)
+    expect((await call('create_epic', { kehikko: id, summary: 'Has no title' }, door())).failed).toBe(true)
+    expect((await call('create_epic', { kehikko: id, title: 'x'.repeat(2000), summary: 'Too long a title' }, door())).failed).toBe(true)
+    expect((await call('create_epic', { kehikko: id, title: 'ok', slug: 7, summary: 'A bad slug' }, door())).failed).toBe(true)
     expect(listEpics(dir)).toEqual([])
   })
 })

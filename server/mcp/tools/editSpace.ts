@@ -1,4 +1,4 @@
-import { LIMITS, methodParams, spaceAt, spaceSaid } from 'kehikot-module-protocol'
+import { LIMITS, methodParams, spaceAt, spaceSaid, summaryRefusal } from 'kehikot-module-protocol'
 
 import { editIn } from '../../../src/shared/parts.ts'
 import { readSubject, setSubject, spaceOfSubject, type Canvas } from '../../projects/canvases.ts'
@@ -17,10 +17,11 @@ import { missingSaid, roster, spacesText } from '../words.ts'
 import { chainAskIn, chainAskRefusal, placeInChain } from '../chainWords.ts'
 import { deletePreviewSaid } from '../../../src/shared/spaceLifecycle.ts'
 import { SECTIONS_PROPERTY, SECTIONS_SAID, createSectionRefusal, editSectionsAt, placeCreated } from './editSections.ts'
+import { DESCRIBE_PROPERTY, SUMMARY_PROPERTY, SUMMARY_SAID, describeSpaceAt } from './describeSpace.ts'
 
 /** Said in edit_space's description: create a sub-space for substantial work no sub-space fits, and start it there (the protocol's `delegateLine`). */
 export const DELEGATE_CREATE =
-  'Delegate: when substantial work fits none of your space’s sub-spaces, create one for it here (a short name for what it is for, under your space) and start the work there with start_in_space, rather than doing it yourself.'
+  `Delegate: when substantial work fits none of your space’s sub-spaces, create one for it here (a short name for what it is for and a summary of what it provides in at most ${LIMITS.SPACE_SUMMARY_WORDS} words, under your space) and start the work there with start_in_space, rather than doing it yourself.`
 
 /** `why` beside follows / precedes: the reason kept on each link they make, as link_spaces takes it (`chainAskIn`). */
 const CHAIN_WHY = {
@@ -33,7 +34,7 @@ export const editSpace = kehikkoTool({
   schema: {
     description:
       'Make ONE edit to the tree of spaces of the project a kehikko is standing in: create a space, rename one, '
-      + 'move one, or remove one — at any depth. This is the tool for spaces; create_epic and set_parts are older '
+      + 'describe one, move one, or remove one — at any depth. This is the tool for spaces; create_epic and set_parts are older '
       + 'names for the same edits at the top two levels. A space can hold spaces to any depth. One space has one '
       + 'kehikko: create chooses the new space’s with kehikko — { use } one of the project’s kehikot (key, exact name or '
       + 'id), { from: { project?, kehikko }, take?, name? } a new one made from another (as create_kehikko with from), or '
@@ -41,7 +42,7 @@ export const editSpace = kehikkoTool({
       + 'kehikko later (offer them a jump instead). A space is named by its path of ids from the top, e.g. ["auth", "login", '
       + '"errors"], which read_canvas prints (epic and part are the older names of a top-level space and its '
       + 'direct sub-spaces, with the same ids). create: { parent: [] for a top-level space or the path of the space to '
-      + 'make it in, name, after?, kehikko? }. rename: { path, name }. move: { path, after?, parent? } — after: the id it '
+      + 'make it in, name, summary, after?, kehikko? }. rename: { path, name }. describe: { path, summary }. move: { path, after?, parent? } — after: the id it '
       + 'goes right after among its siblings, null for first; parent puts it under another space at any depth, [] for '
       + 'the top level — a top-level space can go under another space and a deep one to the top, and everything filed '
       + 'under it (refs, steps, documents, what modules keep for it, its kehikko) goes with it. A move is refused into itself or a '
@@ -56,6 +57,7 @@ export const editSpace = kehikkoTool({
       + '.kehikot/host/epics/*.json by hand. Sub-spaces work best as an ordered chain to done: create and move take '
       + 'follows (the id of the sibling it comes after) and precedes (the one it comes before), each a blocks link the '
       + 'person keeps or takes back, and why (what it needs from that sibling, shown on the link); a sub-space linked to no sibling is said so, with where it would fit (never forced). '
+      + `${SUMMARY_SAID} `
       + `${SECTIONS_SAID} `
       + DELEGATE_CREATE,
     inputSchema: {
@@ -67,6 +69,7 @@ export const editSpace = kehikkoTool({
           properties: {
             parent: { type: 'array', items: { type: 'string' } },
             name: { type: 'string' },
+            summary: SUMMARY_PROPERTY,
             after: { type: ['string', 'null'] },
             follows: { type: 'string', description: 'Its place in the parent’s chain to done: the id of the sibling it comes after (a blocks link, the person keeps or takes it back). Also puts it right after that sibling unless after says where.' },
             precedes: { type: 'string', description: 'The id of the sibling it comes before in the parent’s chain (a blocks link).' },
@@ -83,9 +86,10 @@ export const editSpace = kehikkoTool({
               },
             },
           },
-          required: ['name'],
+          required: ['name', 'summary'],
         },
         rename: { type: 'object', properties: { path: { type: 'array', items: { type: 'string' } }, name: { type: 'string' } }, required: ['path', 'name'] },
+        describe: DESCRIBE_PROPERTY,
         move: {
           type: 'object',
           properties: {
@@ -157,7 +161,7 @@ export const createEpicTool = kehikkoTool({
   schema: {
     description:
       'Create a top-level space in the project a kehikko is standing in (older name: an epic). The same edit as '
-      + 'edit_space with create: { parent: [], name }, which is preferred: the same writer, and the same answer — the new '
+      + 'edit_space with create: { parent: [], name, summary }, which is preferred: the same writer, and the same answer — the new '
       + 'space gets its one kehikko (a new empty one named as the space) and the spaces it changed are told the same way. '
       + 'The id is derived from the title (lowercase, dashes) unless you give one as slug. The person sees the space appear '
       + 'in their picker at once. It does NOT open the space on the kehikko: which space somebody is looking at is theirs '
@@ -171,6 +175,7 @@ export const createEpicTool = kehikkoTool({
           type: 'string',
           description: 'What the space is called: one line, at most 200 characters.',
         },
+        summary: SUMMARY_PROPERTY,
         slug: {
           type: 'string',
           description:
@@ -180,7 +185,7 @@ export const createEpicTool = kehikkoTool({
             + 'sentence.',
         },
       },
-      required: ['title'],
+      required: ['title', 'summary'],
     },
   },
   run: ({ door, canvas }, args) => createEpicAt(canvas, args, door),
@@ -211,8 +216,8 @@ export const setParts = kehikkoTool({
         add: {
           type: 'object',
           description: 'A new sub-space. after: the id it goes right after; null for first; left out for last.',
-          properties: { name: { type: 'string' }, after: { type: ['string', 'null'] } },
-          required: ['name'],
+          properties: { name: { type: 'string' }, summary: SUMMARY_PROPERTY, after: { type: ['string', 'null'] } },
+          required: ['name', 'summary'],
         },
         rename: {
           type: 'object',
@@ -301,16 +306,18 @@ function editSpaceAt(canvas: Canvas, args: Record<string, unknown>, door: Door):
   /* The root space is the project itself (protocol 2.129.0): it is called Root and has no name to change. */
   const asked = args.rename as { path?: unknown } | undefined
   if (asked && typeof asked === 'object' && Array.isArray(asked.path) && asked.path.length === 0) return { text: ROOT_RENAME_SAYS, failed: true }
-  /* Protocol 2.158.0: an edit of a space's sections, on its own (`editSections.ts`). */
-  if (args.sections !== undefined && args.sections !== null) return editSectionsAt(project, args.sections, door)
+  /* An edit of a space's own record, on its own: its sections (protocol 2.158.0) or its summary (2.159.0). */
+  const own = ownEditAt(project, args, door)
+  if (own) return own
   const edit = spaceEditIn(args)
-  if (!edit) return { text: 'nothing was changed — name exactly one of create: { parent, name, after?, kehikko? }, rename: { path, name }, move: { path, after?, parent? }, remove: { path, confirm }.', failed: true }
+  if (!edit) return { text: 'nothing was changed — name exactly one of create: { parent, name, summary, after?, kehikko? }, rename: { path, name }, describe: { path, summary }, move: { path, after?, parent? }, remove: { path, confirm }.', failed: true }
   /* The new space's one kehikko, chosen by its creator and checked before anything is made (`newSpaceKehikko.ts`). */
   const plan = 'create' in edit ? planIn(door, project.id, (args.create as Record<string, unknown>).kehikko) : null
   if (plan && !plan.ok) return { text: `nothing was changed — ${plan.why}`, failed: true }
   const section = 'create' in edit ? (args.create as Record<string, unknown>).section : undefined
-  const sectionRefused = 'create' in edit ? createSectionRefusal(project.path, edit.create.parent, section) : null
-  if (sectionRefused) return { text: `nothing was changed — ${sectionRefused}`, failed: true }
+  /* Every new space says what it provides (protocol 2.159.0), and goes in a section its parent has. */
+  const createRefused = 'create' in edit ? (summaryRefusal(edit.create.summary) ?? createSectionRefusal(project.path, edit.create.parent, section)) : null
+  if (createRefused) return { text: `nothing was changed — ${createRefused}`, failed: true }
   const before = spaceTree(project.path)
   const done = editSpaces(project.path, edit)
   /* The spaces it changed are told when this conversation says the reorganization is complete, or its turn ends (`reorganize.ts`). */
@@ -350,6 +357,13 @@ function editSpaceAt(canvas: Canvas, args: Record<string, unknown>, door: Door):
   }
 }
 
+/** `sections` (`editSections.ts`) or `describe` (`describeSpace.ts`) in edit_space: made and told, or null when neither is asked. */
+function ownEditAt(project: { id: number; path: string; name: string }, args: Record<string, unknown>, door: Door): { text: string; failed: boolean } | null {
+  if (args.sections !== undefined && args.sections !== null) return editSectionsAt(project, args.sections, door)
+  if (args.describe !== undefined && args.describe !== null) return describeSpaceAt(project, args, door)
+  return null
+}
+
 /** The creator's kehikko choice, its `from.project` turned from a folder, name or id into one of this host's projects, and checked. */
 function planIn(door: Door, project: number, raw: unknown): { ok: true; plan: KehikkoPlan } | { ok: false; why: string } {
   let asked = raw
@@ -384,7 +398,7 @@ function createEpicAt(
   if (slug === null) {
     return { text: 'slug, when given, is a string of lowercase letters, digits and dashes.', failed: true }
   }
-  return editSpaceAt(canvas, { create: { parent: [], name: title, ...(slug ? { id: slug } : {}) } }, door)
+  return editSpaceAt(canvas, { create: { parent: [], name: title, summary: args.summary, ...(slug ? { id: slug } : {}) } }, door)
 }
 
 /**
@@ -445,7 +459,9 @@ function setPartsAt(
   const confirm = (args.remove as { confirm?: unknown } | undefined)?.confirm === true
   const asked = spaceEditOfParts(spaceTree(project.path), parsed.data.epic, edit, confirm)
   if (!asked.ok) return { text: `nothing was changed — ${asked.why}`, failed: true }
-  const done = editSpaceAt(canvas, asked.edit, door)
+  /* A new sub-space says what it provides, as every new space does (protocol 2.159.0). */
+  const summary = (args.add as { summary?: unknown } | undefined)?.summary
+  const done = editSpaceAt(canvas, 'create' in asked.edit ? { create: { ...asked.edit.create, summary } } : asked.edit, door)
   return note ? { ...done, text: `${done.text}\n\n${note}` } : done
 }
 
