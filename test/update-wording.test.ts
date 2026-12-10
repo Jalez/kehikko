@@ -42,7 +42,7 @@ describe('what an update says', () => {
   test('each state has its sentence', () => {
     expect(Object.fromEntries(sentences)).toEqual({
       'page only': 'Updated. Only its page changed, so it reloads by itself.',
-      restarted: 'Updated and restarted. Anything it was running was ended.',
+      restarted: 'Updated and restarted; anything it was running was ended.',
       started: 'Updated and running.',
       'not running': "Updated. It isn't running right now; you'll get the new version next time you open a kehikko that uses it.",
       'kept running': "<name> was updated, but it's kept running so your open shells aren't cut off. Restart it when you're ready; restarting ends the shells running in it.",
