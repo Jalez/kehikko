@@ -143,7 +143,9 @@ describe('every session on the kehikko gets them', () => {
     const none = await issue(d, 'kehikot.claude', 'd'.repeat(32), null)
     expect(a.kehikkoSkills?.map((one) => one.name)).toEqual(['review-checklist'])
     expect(b.kehikkoSkills).toEqual(a.kehikkoSkills)
-    expect(a.kehikkoSkills![0]!.text).toBe(skillsForSession(folder, writing.key)[0]!.text)
+    expect(a.kehikkoSkills![0]!.text).toBe((await skillsForSession(folder, writing.key))[0]!.text)
+    /* The same skills the page lists, read without holding the event loop (#691). */
+    expect(await skillsForSession(folder, writing.key)).toEqual(listKehikkoSkills(folder, writing.key).map(({ name, description, text }) => ({ name, description, text })))
     expect(c.kehikkoSkills).toEqual([])
     expect(none.kehikkoSkills).toBeUndefined()
   })

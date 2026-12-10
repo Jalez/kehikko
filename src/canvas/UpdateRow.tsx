@@ -21,7 +21,7 @@ import { KehikkoMark } from './Mark.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { NotesButton } from './ReleaseNotes.tsx'
 import { APP_REPO } from '@/host/releaseNotes.ts'
-import { needsNewerSaid, needsNewerTip, releaseInView, releaseSaid, stepBackAsked, type ModuleRelease } from '@/shared/moduleReleases.ts'
+import { hasNotes, needsNewerSaid, needsNewerTip, releaseInView, releaseSaid, stepBackAsked, type ModuleRelease } from '@/shared/moduleReleases.ts'
 import type { JobSaid } from '@/host/jobSteps.ts'
 import { StepProgress } from './StepProgress.tsx'
 import type { UpdatesEngine } from './useUpdatesEngine.tsx'
@@ -266,7 +266,7 @@ function RowTitle({ one, onNotes, have }: { one: Checkout; onNotes?: RowProps['o
         </span>
       )}
       {badge ? <CompatBadgeView badge={badge} /> : null}
-      {release?.repo && release.notes.length && onNotes ? (
+      {hasNotes(release) && onNotes ? (
         <WhatsNew release={release} onShow={(opener) => onNotes(release, opener)} />
       ) : null}
     </div>

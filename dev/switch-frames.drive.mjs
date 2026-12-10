@@ -39,6 +39,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { PROJECT_MENU } from './bar-controls.mjs'
 import { bootHost, stop } from './scratch-host.mjs'
 
 const OUT = process.argv[2] ?? '/tmp/kehikko-switch-frames'
@@ -105,9 +106,9 @@ async function switches(page) {
   const epic = page.locator('button[aria-label="the epic this project is on"]')
   const other = (await epic.innerText()).includes('Results') ? 'Methods' : 'Results'
   await one('epic', epic, page.locator('[role^="menuitem"]', { hasText: other }).first())
-  await one('project', page.locator('button[aria-label="switch project"]'), page.locator('[role="menuitem"]', { hasText: 'project-b' }).first())
+  await one('project', page.locator(PROJECT_MENU).first(), page.locator('[role="menuitem"]', { hasText: 'project-b' }).first())
   /* And back where it started, for the next browser. */
-  await pressAt(page, page.locator('button[aria-label="switch project"]'))
+  await pressAt(page, page.locator(PROJECT_MENU).first())
   await pressAt(page, page.locator('[role="menuitem"]', { hasText: 'project-a' }).first())
   await page.waitForTimeout(800)
   await pressAt(page, page.locator('button[aria-label="switch kehikko"]'))

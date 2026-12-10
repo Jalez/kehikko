@@ -22,7 +22,7 @@ if (!inChild) {
     const out = `${run.stdout.toString()}${run.stderr.toString()}`
     if (run.exitCode !== 0) console.error(out)
     expect(run.exitCode).toBe(0)
-    expect(out).toMatch(/\b5 pass/)
+    expect(out).toMatch(/\b6 pass/)
   }, 60_000)
 }
 
@@ -54,11 +54,13 @@ if (inChild) {
   }
 
   const here = { project: 1, kehikko: 'main', epic: 'share', parts: ['auth'], step: 2 }
+  /* The history's step before: where Go back goes, and what the mark says the person came from. */
+  const from = { place: here, names: { project: 'Thesis', space: '<b>Share</b> › Auth', kehikko: 'Wide' } }
 
   test('says who jumped it, and Go back is its one press', async () => {
     const pressed: string[] = []
-    const mark = markAfter(null, here, { project: 2, kehikko: 'draft', epic: 'thesis', parts: [], step: null })
-    const { host, done } = await draw(<JumpMark mark={mark} onBack={() => pressed.push('back')} onClose={() => pressed.push('close')} />)
+    const mark = markAfter(here, { project: 2, kehikko: 'draft', epic: 'thesis', parts: [], step: null })
+    const { host, done } = await draw(<JumpMark mark={mark} back={from} onBack={() => pressed.push('back')} onClose={() => pressed.push('close')} />)
     const status = host.querySelector('[data-jump-mark]')!
     expect(status.getAttribute('role')).toBe('status')
     expect(status.textContent).toContain('Jumped here by an agent.')
@@ -72,19 +74,24 @@ if (inChild) {
   })
 
   test('a step-only jump names the step, its title as text and never markup', async () => {
-    const mark = markAfter(null, here, { ...here, step: 7 }, '<b>Cap</b> the rate')
+    const mark = markAfter(here, { ...here, step: 7 }, '<b>Cap</b> the rate')
     const { host, done } = await draw(<JumpMark mark={mark} onBack={() => {}} onClose={() => {}} />)
     expect(host.textContent).toContain('Moved to step 7 (<b>Cap</b> the rate) by an agent.')
     expect(host.querySelector('b')).toBeNull()
     await done()
   })
 
-  const from = { place: here, names: { project: 'Thesis', space: '<b>Share</b> › Auth', kehikko: 'Wide' } }
   const there = { project: 2, kehikko: 'draft', epic: 'thesis', parts: [], step: null }
+
+  test('with no step before it in the history there is nothing to go back to, and no Go back', async () => {
+    const { host, done } = await draw(<JumpMark mark={markAfter(here, there)} onBack={() => {}} onClose={() => {}} />)
+    expect(host.querySelector('[data-jump-back]')).toBeNull()
+    await done()
+  })
 
   test('a go from the Inbox says where the person came from and why it stopped short, as text, in one mark with Go back', async () => {
     const mark = goMark(from, there, { note: 'Agent is not on Draft any more, so nothing is lit.' })!
-    const { host, done } = await draw(<JumpMark mark={mark} onBack={() => {}} onClose={() => {}} />)
+    const { host, done } = await draw(<JumpMark mark={mark} back={from} onBack={() => {}} onClose={() => {}} />)
     expect(host.querySelectorAll('[data-jump-mark]')).toHaveLength(1)
     expect(host.textContent).toContain('Went here from the Inbox. You were at Thesis › <b>Share</b> › Auth · Wide, step 2.')
     expect(host.querySelector('[data-jump-note]')!.textContent).toBe('Agent is not on Draft any more, so nothing is lit.')
@@ -98,11 +105,11 @@ if (inChild) {
 
   test('what of the way back is gone is said; with none of it left there is no Go back, and the close stays', async () => {
     const mark = goMark(from, there)!
-    const part = await draw(<JumpMark mark={mark} gone={{ words: 'The kehikko Wide is gone; Go back returns to the rest.', target: here }} onBack={() => {}} onClose={() => {}} />)
+    const part = await draw(<JumpMark mark={mark} back={from} gone={{ words: 'The kehikko Wide is gone; Go back returns to the rest.', target: here }} onBack={() => {}} onClose={() => {}} />)
     expect(part.host.querySelector('[data-jump-gone]')!.textContent).toBe('The kehikko Wide is gone; Go back returns to the rest.')
     expect(part.host.querySelector('[data-jump-back]')).not.toBeNull()
     await part.done()
-    const none = await draw(<JumpMark mark={mark} gone={{ words: 'Thesis is no longer a project here, so there is no going back.', target: null }} onBack={() => {}} onClose={() => {}} />)
+    const none = await draw(<JumpMark mark={mark} back={from} gone={{ words: 'Thesis is no longer a project here, so there is no going back.', target: null }} onBack={() => {}} onClose={() => {}} />)
     expect(none.host.textContent).toContain('no longer a project here')
     expect(none.host.querySelector('[data-jump-back]')).toBeNull()
     expect(none.host.querySelector('[aria-label="Close"]')).not.toBeNull()

@@ -138,3 +138,64 @@ jobs:
           name: perf-recording-shots
           path: ${{ runner.temp }}/perf-recording-shots
           if-no-files-found: error
+
+  # A module's update in the module list: the offer with its gist and "What's new", several releases, reading, a
+  # failed read and the "Updated" badge, at 380, 280 and 200 pixels, light and dark (`dev/visual/module-updates.shots.mjs`).
+  # Fails when the update is not inside its module's row or does not fit; kept as `module-updates-shots`.
+  module-updates-shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - run: node node_modules/playwright-core/cli.js install --with-deps chromium
+
+      - run: node dev/visual/module-updates.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/module-updates-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: module-updates-shots
+          path: ${{ runner.temp }}/module-updates-shots
+          if-no-files-found: error
+
+  # The bar's navigation: Back, Forward, "Reload this kehikko" and the breadcrumbs, three spaces down and at the root,
+  # at 380, 280 and 200 pixels (and 900), light and dark, with their menus, Back's tooltip and the list of every space
+  # (`dev/visual/header-nav.shots.mjs`). Fails when the bar is not one row or a menu leaves the window; kept as
+  # `header-nav-shots`.
+  header-nav-shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - run: node node_modules/playwright-core/cli.js install --with-deps chromium
+
+      - run: node dev/visual/header-nav.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/header-nav-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: header-nav-shots
+          path: ${{ runner.temp }}/header-nav-shots
+          if-no-files-found: error
