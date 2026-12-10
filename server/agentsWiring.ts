@@ -1,0 +1,306 @@
+import type { Database } from 'bun:sqlite'
+import { readFileSync } from 'node:fs'
+
+import { AGENT_DELIVERY, skillPrefixOf, type AgentMessage } from 'kehikot-module-protocol'
+
+import { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../src/shared/orchestrator.ts'
+import { STARTS_BY, STARTS_MODULE } from '../src/shared/serviceCalls.ts'
+import { nameFromId } from '../src/shared/skills.ts'
+import { keyOf } from '../src/shared/spaces.ts'
+import type { SpaceMap } from './answers/spaceMap.ts'
+import { epicFile } from './base/hostData.ts'
+import { isReadOnlyRoot } from './base/projectRoot.ts'
+import { Adoption, kehikkoOf } from './agents/adoption.ts'
+import { adoptRoutes } from './agents/adoptRoutes.ts'
+import { AcceptedTasks, reportSaid } from './agents/agentSession.ts'
+import { AgentStarts } from './agents/agentStarts.ts'
+import { wakeForTask } from './agents/agentWake.ts'
+import { atWork } from './agents/atWork.ts'
+import { Orchestration } from './agents/orchestrator/orchestration.ts'
+import { Plannings, aliveIn } from './agents/orchestrator/planning.ts'
+import { orchestratorDesk } from './agents/orchestrator/routes.ts'
+import { ParentStore } from './agents/orchestrator/store.ts'
+import { heldReadsOf, type orchestratorWatching } from './agents/orchestrator/wiring.ts'
+import type { placeDesk } from './agents/placeRoutes.ts'
+import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
+import { ServiceCalls, taskAgentOn, type TaskAgentDeps } from './agents/serviceCalls.ts'
+import { StepFolders } from './agents/stepFolders.ts'
+import type { StepNews } from './agents/stepStatus.ts'
+import { changedIn } from './git/ownCheckout.ts'
+import { runOwnGit } from './git/ownGit.ts'
+import type { Inbox } from './inbox/inbox.ts'
+import type { TrackerNotices } from './inbox/trackerNotices.ts'
+import type { AgentMessages } from './messages/agentMessages.ts'
+import type { messageDesk } from './messages/messageRoutes.ts'
+import { retractUnshown } from './messages/retract.ts'
+import type { catalogOf } from './modules/catalog.ts'
+import type { Idleness } from './modules/idleness.ts'
+import type { ModuleBook } from './modules/moduleBook.ts'
+import { readRegistrations } from './modules/registrations.ts'
+import type { providersOf } from './modules/services.ts'
+import type { Wakes } from './page/wake.ts'
+import { listCanvases, type Canvas } from './projects/canvases.ts'
+import { editEpicRef, epicsIn, listEpics, readParts } from './projects/holdings.ts'
+import { readKehikkoSettings } from './projects/kehikkoSettings.ts'
+import { listProjects, projectById } from './projects/projects.ts'
+import type { SpaceCheckouts } from './projects/spaceCheckout.ts'
+import type { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
+import type { SpaceKehikot } from './projects/spaceKehikot.ts'
+import type { SpacePlanKeys } from './projects/spacePlanKeys.ts'
+import { spaceTreeView } from './projects/spaces.ts'
+import { readStartsRule } from './settings/startsRule.ts'
+import type { supervisorWiring } from './supervisorWiring.ts'
+import { epicsByRef, type Trackers } from './trackers/reading.ts'
+import { epicOwnRefs } from './trackers/spaceRefs.ts'
+
+type Supervised = ReturnType<typeof supervisorWiring>
+type Catalog = ReturnType<typeof catalogOf>
+
+export interface AgentsWiringDeps
+  extends Pick<Supervised, 'supervisor' | 'begin' | 'startable' | 'theirs' | 'stoppedByPerson'>,
+    Pick<Catalog, 'spokenName' | 'knownName'> {
+  db: Database
+  book: Pick<ModuleBook, 'callers' | 'registered' | 'lastPresences' | 'declared'>
+  inbox: Inbox
+  wakes: Wakes
+  trackerNotices: TrackerNotices
+  trackers: Trackers
+  agentMessages: AgentMessages
+  spaceKehikot: SpaceKehikot
+  stepNews: StepNews
+  spaceCheckouts: SpaceCheckouts
+  spaceCheckoutRows: SpaceCheckoutRows
+  stepSpaces: SpacePlanKeys
+  idleness: Idleness
+  sweepSince: (at: number) => Promise<unknown>
+  /** What the person calls a module, and whether it answered as itself (`personName`, `answering` in `server.ts`). */
+  personName: (id: string) => string
+  answering: (id: string) => boolean
+  /** The installed agent modules that take a task and are not answering now (`restingAgents` in `server.ts`). */
+  restingAgents: () => { module: string; name: string }[]
+  /** The agent modules placed on one kehikko (`agentModulesOfCanvas` in `server.ts`). */
+  agentModulesOfCanvas: (canvas: Canvas) => string[]
+  /** The modules that provide a service, by project and kehikko (`servicesHere` in `server.ts`), made further down. */
+  servicesHere: (service: string, root: string | null, kehikko: string | null) => ReturnType<typeof providersOf>
+  /** The place desk, the messages desk and the spaces' map, made further down in `server.ts`. */
+  placeRoutes: () => ReturnType<typeof placeDesk>
+  messageRoutes: () => ReturnType<typeof messageDesk>
+  spaceMap: () => SpaceMap
+  /** What wakes a parent space's conversation (`watching` in `server.ts`), made once the messages desk is; none before. */
+  watching: () => ReturnType<typeof orchestratorWatching> | null
+  /** The project's messages as the watch keeps them (`watchedMessages` in `server.ts`). */
+  watchedMessages: (project: number) => readonly AgentMessage[]
+  /** A start's row moved: the watcher looks, and drains the queue (`drainSoon` in `server.ts`). */
+  drainSoon: (project: number) => void
+}
+
+/**
+ * The agents' work, wired: tasks an agent module accepted, waking an agent's module for one,
+ * adopting tracker items, a module's call of another module's service, and parent spaces running
+ * their sub-spaces (the orchestration, its plannings and their routes). Made at the point of the
+ * host's start where it always was; what is made further down is reached through `deps`' functions.
+ */
+export function agentsWiring(deps: AgentsWiringDeps) {
+  const { db, inbox, wakes, trackerNotices, trackers, agentMessages, spaceKehikot, stepNews, spaceCheckouts, spaceCheckoutRows, stepSpaces } = deps
+  const { idleness, sweepSince, personName, answering, restingAgents, agentModulesOfCanvas, servicesHere, drainSoon } = deps
+  const { supervisor, begin, startable, theirs, stoppedByPerson, spokenName, knownName } = deps
+  const { callers, registered, lastPresences, declared } = deps.book
+
+  /*
+   * Tasks an agent module accepted from `agent.tasks` and is still starting (protocol 2.99.0): what it
+   * reports of one (`tasks.report`) is answered, and a failure goes in the person's Inbox in words.
+   */
+  const acceptedTasks = new AcceptedTasks()
+
+  /** What became of an accepted task, from its module's server: a failure said in the project's Inbox, by the module's name. */
+  function taskReported(module: string, report: import('kehikot-module-protocol').TasksReportParams): import('kehikot-module-protocol').TasksReportResult {
+    /* And one started for a module that asked, whichever run of this host started it (`serviceCalls.ts`). */
+    const called = serviceCalls.reported(module, report)
+    const task = acceptedTasks.take(module, report.session)
+    if (called && !task) return { outcome: 'told', why: '' }
+    if (!task) return { outcome: 'unknown', why: 'This host started no such task with this module, or no longer waits for it.' }
+    const message = reportSaid(task, report)
+    const project = message ? (listProjects(db).find((one) => one.path === task.root) ?? null) : null
+    if (message && project) {
+      const out = inbox.notice(project.id, module, task.name, { epic: '', message, level: 'attention', refs: [] })
+      wakes.inboxChanged(project.id, out.rev)
+    }
+    return { outcome: 'told', why: '' }
+  }
+
+  /** Bring an agent's module up for a task, when it is not running. `agentWake.ts`. */
+  const wakeAgent = (module: string, why: string, within?: number) =>
+    wakeForTask(
+      {
+        nameOf: personName,
+        ready: answering,
+        stoppedByPerson: (id) => stoppedByPerson.has(id),
+        startable: (id) => startable(registered.get(id) ?? null),
+        begin: (id) => {
+          idleness.noted([id])
+          begin(id, why)
+        },
+        starting: (id) => supervisor.isStarting(id, Date.now()) || theirs.has(id),
+        look: async () => void (await sweepSince(Date.now())),
+      },
+      module,
+      within,
+    )
+
+  /*
+   * Adopting a tracker item no space names, and the conversations that worked on it (protocol 2.88.0): an
+   * agent with the `/kehikko-spaces` skill, at the door (`read_unadopted`, `adopt_item`); the person's Undo,
+   * from the page only. `adoption.ts`.
+   */
+  const adoption = new Adoption({
+    db,
+    notices: trackerNotices,
+    entry: (project, module, id) => inbox.entry(project, module, id),
+    open: (project) => inbox.open(project),
+    pathOf: (project) => projectById(db, project)?.path ?? null,
+    epics: (root) => {
+      const dir = epicsIn(root)
+      if (!dir) return []
+      return listEpics(dir).map((one) => {
+        let repo: string | undefined
+        try {
+          const own = JSON.parse(readFileSync(epicFile(root, one.slug), 'utf8')) as { repo?: unknown }
+          if (typeof own.repo === 'string') repo = own.repo
+        } catch {
+          /* No repository named. */
+        }
+        return {
+          epic: one.slug,
+          title: one.title ?? one.slug,
+          parts: (readParts(root, one.slug) ?? []).map((part) => ({ id: part.id, name: part.heading || part.id })),
+          refs: epicOwnRefs(root, one.slug),
+          ...(repo ? { repo } : {}),
+        }
+      })
+    },
+    rows: (root) => trackers.rowsHeld(root),
+    editRef: (root, epic, ref, parts, add) => editEpicRef(root, epic, ref, parts, add),
+    providers: (service, root) => servicesHere(service, root, null),
+    originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
+    kehikkoAt: (project, key, space) => kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), spaceKehikot.all()),
+    changed: (project) => {
+      const root = projectById(db, project)?.path
+      const out = trackerNotices.restateOne(project, root ? epicsByRef(root) : undefined)
+      wakes.inboxChanged(project, out.rev)
+      wakes.readsChanged(project, 'afters')
+    },
+  })
+  /** Which agent does a task on a kehikko: the one service calls start (`taskAgentOn`). */
+  const taskAgentDeps: TaskAgentDeps = {
+    providers: (service, root) => servicesHere(service, root, null),
+    agentsOn: (project, key) => {
+      const canvas = listCanvases(db).find((one) => one.project === project && one.key === key)
+      const agents = canvas ? agentModulesOfCanvas(canvas) : []
+      const names = Object.fromEntries(agents.map((id) => [id, lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)]))
+      return { agents, primary: readKehikkoSettings(db, project, key).primary, names, kehikko: canvas?.name ?? null }
+    },
+    resting: restingAgents,
+  }
+  const adoptDesk = adoptRoutes({
+    adoption,
+    untracked: (project) => trackerNotices.untracked(project),
+    hasProject: (project) => projectById(db, project) !== null,
+  })
+
+  /*
+   * A module's call of another module's service, relayed (protocol 2.116.0): from a page on the person's
+   * press and Start in the dialog, from a module's server for a conversation, within limits. `serviceCalls.ts`.
+   */
+  /* What conversations started, by whom: one store, what parent spaces started among it (protocol 2.128.0). */
+  const agentStarts = new AgentStarts(db)
+  const serviceCalls: ServiceCalls = new ServiceCalls({
+    starts: agentStarts,
+    /* A parent space's switch, stop and the person's limits for what it starts (protocol 2.128.0). `orchestrator/`. */
+    parentOf: (parent) => orchestration.of(parent),
+    /* Stacked starts: a blocks link marked so lets a parent's next step start on the blocker's unmerged branch. */
+    stackOn: (project, spaces) => deps.watching()?.watcher.stackedOn(project, spaces) ?? null,
+    stacked: (project, start, blocker, branch) => deps.watching()?.watcher.stacked(project, start, blocker, branch),
+    known: (module) => callers.has(module),
+    may: (module, capability) => declared(module, capability),
+    nameOf: personName,
+    pathOf: (project) => {
+      const at = projectById(db, project)
+      return at && !at.missing && !isReadOnlyRoot(at.path) ? at.path : null
+    },
+    kehikkoAt: (project, key, space) => kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), spaceKehikot.all()),
+    taskAgent: (project, root, kehikko, asker) => taskAgentOn(taskAgentDeps, project, root, kehikko, asker),
+    providers: (service, root) => servicesHere(service, root, null),
+    originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
+    wake: (module, within) => wakeAgent(module, 'it is being started for work a module asked for', within),
+    resolve: (token) => deps.placeRoutes().resolve(token, null),
+    uidOf: (project) => projectById(db, project)?.uid ?? null,
+    rule: () => readStartsRule(db),
+    atWork: (one) => atWork({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one),
+    list: (project, items) => wakes.inboxChanged(project, inbox.report(project, STARTS_MODULE, STARTS_BY, items, { origin: 'host' }).rev),
+    failed: (row, why) => {
+      const out = inbox.notice(row.project, row.agent.module, row.agent.name, { epic: row.place?.epic ?? '', message: why, level: 'attention', refs: [] }, row.place?.kehikko ?? undefined)
+      wakes.inboxChanged(row.project, out.rev)
+    },
+    news: (project) => {
+      /* A turn of the Inbox (`onTurned`): the parents' view, the spaces' map and the steps' turns are told it. */
+      wakes.inboxChanged(project, inbox.touched(project))
+      wakes.readsChanged(project, 'drafts')
+      /* A start's row moved, one for a step among them: whose turn that step is may have too (protocol 2.119.0). */
+      const root = projectById(db, project)?.path
+      if (root) stepNews.moved(root, null)
+      /* A run a parent started may have ended: what waits in its queue may start now. */
+      drainSoon(project)
+    },
+    steps: new StepFolders({ projectById: (id) => projectById(db, id), checkouts: spaceCheckouts, rows: spaceCheckoutRows, spaces: stepSpaces, changed: (folder) => changedIn(runOwnGit, folder) }),
+  })
+  /*
+   * Parent spaces (protocol 2.128.0): a space's conversation runs its sub-spaces — the person's limits and switches,
+   * the tools, its acts in the Inbox with Take back, Start and Stop, kept in frame.sqlite. Its writes are the page's alone. `server/agents/orchestrator/`.
+   */
+  const orchestratorStore = new ParentStore(db)
+  const orchestration: Orchestration = new Orchestration({
+    store: orchestratorStore,
+    starts: agentStarts,
+    calls: serviceCalls,
+    projectById: (id) => projectById(db, id),
+    rule: () => readStartsRule(db),
+    /* Asked once per line of a view: the shared tree of this version, never a copy each time (`spaceTreeView`). */
+    tree: (root) => spaceTreeView(root),
+    entries: (project) => inbox.open(project),
+    nameOf: spokenName,
+    changed: (project) => wakes.mapChanged(project),
+    log: (line) => console.info(line),
+    /* An act of a parent's after a wake: its heartbeat does not back off. */
+    acted: (parent) => deps.watching()?.watcher.acted(parent),
+    /* read_orchestration's budget and reports, from held state: the watcher's last look and the kept messages (#689, #688). */
+    held: heldReadsOf(() => deps.watching()?.watcher, (project) => deps.watchedMessages(project), () => servicesHere(AGENT_DELIVERY, null, null)),
+    /* Its acts, with Take back, and the watcher's lines: ONE host list of the Inbox (`parentActItem`). */
+    inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, PARENT_INBOX_MODULE, PARENT_INBOX_BY, items, { origin: 'host' }).rev),
+    /* Start sub-spaces tells the space's conversation; the messages desk is made below, and this is called only after. */
+    say: (project, to, body) => deps.messageRoutes().hostSay(project, to, body),
+    /* How each space's sub-spaces are chained, from the one reading of `spaces.links` (made below; called only after). */
+    edges: (project) => (deps.spaceMap().links(project.path)?.edges ?? []).filter((edge) => edge.kind === 'blocks'),
+    /* Plan sub-spaces and Organize name the spaces skill as the conversation's program spells skills. */
+    skillPrefixOf: (module) => skillPrefixOf(lastPresences.get(module)?.module),
+    /* With no conversation in the space, they start one with the kehikko's agent: the person's own start. */
+    startIn: (ask) => serviceCalls.byHost(ask),
+  })
+  /* Each project's parents' acts said once on start: what was said before this host ran is said as it stands now. */
+  for (const one of listProjects(db)) orchestration.sayInbox(one.id)
+  /* Plan sub-spaces and Organize requests in hand, until proposed, cancelled or failed. `orchestrator/planning.ts`. */
+  const planning = new Plannings({
+    ask: (project, raw, kind, kehikko) => orchestration.ask(project, raw, kind, kehikko),
+    store: orchestratorStore,
+    retract: (project, id, to) => retractUnshown(db, project, id, to),
+    shown: (project, to, id) => agentMessages.shown(project, to, id),
+    /* The messages desk is made below, and this is called only after. */
+    say: (project, to, body) => deps.messageRoutes().hostSay(project, to, body),
+    liveIn: (project, space) => orchestration.liveIn(project, space),
+    alive: (project, to) => aliveIn(inbox.open(project), to),
+    changed: (project) => wakes.mapChanged(project),
+  })
+  const orchestratorRoutes = orchestratorDesk({ db, orchestration, planning })
+  const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
+
+  return { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, orchestratorStore, orchestration, planning, orchestratorRoutes, serviceCallRoutes }
+}

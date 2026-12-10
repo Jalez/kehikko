@@ -14,7 +14,7 @@ import { TARGET_ATTR } from '@/host/settingsTarget.ts'
 import type { Change } from '@/host/settingsClient.ts'
 import { cn } from '@/lib/utils'
 import { SETTINGS_TARGETS, type SettingsAnswer } from '@/shared/agentSettings.ts'
-import { CARE_BOUNDS, CARE_COUNTS, careCountFromInput, type CareCount } from '@/shared/checkoutCare.ts'
+import { CARE_BOUNDS, CARE_COUNTS, CARE_HEADING, careCountFromInput, type CareCount } from '@/shared/checkoutCare.ts'
 import { PARENT_WORDS, parentCountFromInput, type ParentChange, type ParentsView } from '@/shared/orchestrator.ts'
 import { BASE_BRANCH_SAID, type BaseBranch, type Project } from '@/shared/projects.ts'
 import { TRACKER_NEWS_WORDS } from '@/shared/trackerNews.ts'
@@ -171,7 +171,7 @@ export function CheckoutCareSettings({ answer, onChange }: { answer: SettingsAns
   return (
     <>
       <Heading id="worktrees" lead={CARE_WORDS.lead}>
-        Worktree folders
+        {CARE_HEADING}
       </Heading>
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2" data-checkout-care>
         {CARE_COUNTS.map((which) => (

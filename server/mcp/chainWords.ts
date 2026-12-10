@@ -1,6 +1,7 @@
 import { LIMITS, chainOf, nextUpLine, sameSpace, spaceAt, spaceSaid, unconnectedLine, type SpaceChain, type SpaceNode } from 'kehikot-module-protocol'
 
 import { rootedOnce } from '../../src/shared/orchestrator.ts'
+import { chainToSay } from '../../src/shared/nextUp.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Project } from '../projects/projects.ts'
 import { spaceTreeView } from '../projects/spaces.ts'
@@ -36,7 +37,8 @@ export async function chainWords(door: ChainDoor, root: string, space: readonly 
   if (!door.spaceLinks) return ''
   try {
     const { tree, chain } = await chainAt(door, root, space)
-    return [nextUpLine(tree, chain), unconnectedLine(tree, chain)].filter(Boolean).join('\n')
+    /* "Next up" only of a chain, as the parent's own note says it (`nextUp.ts`). */
+    return [nextUpLine(tree, chainToSay(chain)), unconnectedLine(tree, chain)].filter(Boolean).join('\n')
   } catch {
     return ''
   }
