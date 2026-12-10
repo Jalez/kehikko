@@ -3,9 +3,10 @@ import type { SharedAddress, SharedLocation } from 'kehikot-module-protocol'
 import type { PressNote } from '@/canvas/HeaderMenus.tsx'
 import type { StorageViews } from '@/canvas/Storage.tsx'
 import { answerPress, postHeaders, type PressOrder } from '@/host/canvasesClient.ts'
-import { agentFooterRefusal, footerPressing, footerShape, readoutsWait, type Footers as HeldFooters } from '@/shared/footer.ts'
+import { agentFooterRefusal, footerPressing, type Footers as HeldFooters } from '@/shared/footer.ts'
 import type { FooterStore } from '@/host/footerStore.ts'
-import { agentRefusal, headerPosting, NO_HEADER, NOTHING_POSTED, pressing, type Headers, type Pressed, type Pressing } from '@/shared/header.ts'
+import { agentRefusal, NO_HEADER, pressing, type Headers, type Pressed, type Pressing } from '@/shared/header.ts'
+import { PostingGate, postingKey } from '@/shared/headerPostings.ts'
 import type { Presses } from '@/host/presses.ts'
 import type { Presence } from '@/host/registry.ts'
 import { storageViewOf } from '@/shared/storage.ts'
@@ -186,26 +187,14 @@ export function useHeaderPosting({ open, openId, headers, footerStore, codeAt, a
     }
     return JSON.stringify(on)
   }, [open, footerStore])
-  /* What this page last posted: a posting that says what the server already holds is not made
-     (`headerPosting`), unless the stream reopened and the server may have forgotten it. */
-  const postedRef = useRef(NOTHING_POSTED)
-  /* And what it said less its footers' readouts (`footerShape`), and when: a change to readouts
-     alone is posted at most every `READOUTS_POSTED_EVERY_MS` (`readoutsWait`). */
-  const shapePostedRef = useRef(NOTHING_POSTED)
-  const postedAtRef = useRef(0)
-  /** Post what is declared now; or, for a change to readouts alone that came too soon, how many ms until it may be. */
-  const postDeclared = useCallback((again = false): number => {
-    if (openId === null || declaredHere === null) return 0
+  /* What this page last posted, by what the server uses of it: a posting is made only when that
+     moved — never for a footer's readout alone — or when the stream reopened (`headerPostings.ts`). */
+  const gate = useRef(new PostingGate()).current
+  /** Post what is declared now, when it says something the server does not hold. */
+  const postDeclared = useCallback((again = false): void => {
+    if (openId === null || declaredHere === null) return
     const footedHere = footedNow()
-    const base = headerPosting(openId, declaredHere, codeAt, addressAt)
-    const said = footedHere === '[]' ? base : JSON.stringify([base, footedHere])
-    if (!again && said === postedRef.current) return 0
-    const shape = footedHere === '[]' ? base : JSON.stringify([base, footerShape(footedHere)])
-    const wait = again ? 0 : readoutsWait(shape === shapePostedRef.current, Date.now() - postedAtRef.current)
-    if (wait > 0) return wait
-    postedRef.current = said
-    shapePostedRef.current = shape
-    postedAtRef.current = Date.now()
+    if (!gate.take(postingKey(openId, declaredHere, footedHere, codeAt, addressAt), again)) return
     void postHeaders(
       openId,
       Object.fromEntries(JSON.parse(declaredHere) as [string, Headers[string]][]),
@@ -213,7 +202,6 @@ export function useHeaderPosting({ open, openId, headers, footerStore, codeAt, a
       addressAt ? (JSON.parse(addressAt) as SharedAddress) : null,
       Object.fromEntries(JSON.parse(footedHere) as [string, HeldFooters[string]][]),
     )
-    return 0
   }, [openId, declaredHere, footedNow, codeAt, addressAt])
   /* A moment after the last change: the modules of a kehikko greet one after another, and each
      greeting is a change, but one posting of the whole map says all of them. */
@@ -221,8 +209,7 @@ export function useHeaderPosting({ open, openId, headers, footerStore, codeAt, a
     let later: ReturnType<typeof setTimeout> | null = null
     const post = () => {
       later = null
-      const wait = postDeclared()
-      if (wait > 0) later = setTimeout(post, wait)
+      postDeclared()
     }
     const soon = () => {
       if (later) clearTimeout(later)

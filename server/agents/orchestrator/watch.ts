@@ -152,7 +152,7 @@ export interface WatchDeps {
   entries(project: number): readonly Entry[]
   nameOf(module: string): string
   /** What each run is doing now, by its row's id (`steps.status`'s cache, its module's facts). One that cannot be said is left out. */
-  runs(project: Project, rows: readonly StartRow[]): Promise<ReadonlyMap<number, RunLook>>
+  runs(project: Project, rows: readonly StartRow[], reads?: Map<string, Promise<unknown>>): Promise<ReadonlyMap<number, RunLook>>
   /** The state of these top-level spaces' spaces. */
   spaces(project: Project, tops: readonly string[]): Promise<SpacesLook>
   /** A step as a watch on it needs it; null when the plan has no such step. */
@@ -428,14 +428,14 @@ export class OrchestratorWatcher {
     const tree = this.deps.tree(project.path)
     const out: Looked[] = []
     const next = new Map<number, ActivityItem>()
-    /* What every parent's chain reads, shared by the parents of one look (`chain`): the spaces' states, once per top-level space. */
+    /* What every parent's chain and runs read, shared by the parents of one look (`chain`, `runs`): the spaces' states, once per top-level space; a conversation's facts, once. */
     const reads = new Map<string, Promise<unknown>>()
     for (const row of this.#parents(project, tree)) {
       if (row.stoppedAt !== null) {
         for (const kind of ['pace', 'heart']) this.#clear(`${kind}:${row.id}`)
         continue
       }
-      out.push(await this.#lookParent(project, row, tree))
+      out.push(await this.#lookParent(project, row, tree, reads))
       await this.#nextUp(project, row, next, reads)
     }
     this.#next.set(projectId, next)
@@ -446,7 +446,7 @@ export class OrchestratorWatcher {
     return out
   }
 
-  async #lookParent(project: Project, row: ParentRow, tree: readonly SpaceNode[]): Promise<Looked> {
+  async #lookParent(project: Project, row: ParentRow, tree: readonly SpaceNode[], reads?: Map<string, Promise<unknown>>): Promise<Looked> {
     const { store } = this.deps
     const now = this.#now()
     store.forgetTold(row.id, now - 2 * WEEK)
@@ -463,7 +463,7 @@ export class OrchestratorWatcher {
     const drained = queuedBefore ? await this.deps.orchestration.drain(project, row.id) : 0
 
     const rows = this.deps.starts.treeRows(project.id, row.id, now - WEEK)
-    const looks = rows.length ? await this.deps.runs(project, rows) : new Map<number, RunLook>()
+    const looks = rows.length ? await this.deps.runs(project, rows, reads) : new Map<number, RunLook>()
     const seen = this.#runs.get(project.id) ?? new Map()
     seen.set(row.id, { rows, looks })
     this.#runs.set(project.id, seen)
