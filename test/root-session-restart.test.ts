@@ -69,7 +69,7 @@ describe('a Root conversation its module started is still a session after a host
     expect(door?.url).toBe(`${host.api}/mcp?kehikot-place=${TOKEN}`)
 
     const before = new Agent(host, TOKEN)
-    await before.must('edit_space', { project: host.project, create: { parent: [], name: 'Auth', id: 'auth' } })
+    await before.must('edit_space', { project: host.project, create: { parent: [], name: 'Auth', id: 'auth', summary: 'Signing in to the app.' } })
     expect(await before.must('send_message', { body: 'Root here.', to: { project: true } })).toContain('Sent (message #')
     expect(await before.must('read_orchestration')).toContain('parent')
 
