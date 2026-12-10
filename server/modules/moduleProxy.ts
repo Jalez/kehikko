@@ -483,13 +483,7 @@ export class ModuleProxy {
   /** Forward one HTTP request for a module. Never throws; every refusal is a sentence. A door request is use until its answer ended. */
   async answer(request: Request, route: ModuleRoute): Promise<Response> {
     const end = isMcpDoor(route) ? this.#deps.using?.(route.id) : undefined
-    if (!end) return this.#answer(request, route)
-    try {
-      return whenSent(await this.#answer(request, route), end)
-    } catch (error) {
-      end()
-      throw error
-    }
+    return end ? this.#answer(request, route).then((answer) => whenSent(answer, end), (error: unknown) => (end(), Promise.reject(error))) : this.#answer(request, route)
   }
 
   async #answer(request: Request, route: ModuleRoute): Promise<Response> {
@@ -620,6 +614,7 @@ export class ModuleProxy {
     const began = this.#now()
     let origin = first.origin
     let came = 'gave up'
+    let rewoken = false
     try {
       for (;;) {
         if (request.signal.aborted) {
@@ -654,6 +649,11 @@ export class ModuleProxy {
           if (!wasStarting) {
             came = 'it was not running'
             return again
+          }
+          /* What held it ended with nothing answering (a read at host start ends without a start): the door asks once more. */
+          if (!rewoken && this.#deps.wake?.(id)?.ok) {
+            rewoken = true
+            continue
           }
           came = 'it stopped'
           return { ok: false, response: refused(503, `${said(route)} was starting and stopped again without answering, so the request was not sent.`) }

@@ -135,6 +135,39 @@ describe('a request at the MCP door of a stopped module', () => {
     expect(body.error.message).toContain('presses Start')
   })
 
+  /* 10:01:57.758 that day: "held POST /mcp for kehikot.flows 541 ms while it started: it stopped". The
+     request came while the fresh host was still reading the module's installed copy (it counts as
+     starting); the read ended, no kehikko had the module, so nothing started it and the door refused. */
+  test('held while the host read its copy at start, and nothing started it after: the door asks once more', async () => {
+    const state = { target: { origin: deadOrigin(), token: null } as ProxyTarget, starting: true }
+    const woken: string[] = []
+    const lines: string[] = []
+    setTimeout(() => (state.starting = false), 60)
+    const proxy = new ModuleProxy({
+      port: 4170,
+      target: () => state.target,
+      starting: () => state.starting,
+      wake: (id) => {
+        woken.push(id)
+        state.starting = true
+        setTimeout(() => {
+          const fresh = aModule()
+          stops.push(fresh.stop)
+          state.target = { origin: fresh.origin, token: null }
+        }, 60)
+        return { ok: true }
+      },
+      log: (line) => lines.push(line),
+      holdMs: 5_000,
+      pollMs: 20,
+    })
+    const answer = await proxy.answer(rpc('tools/call', 7), route())
+    expect(woken).toEqual([ID])
+    expect(answer.status).toBe(200)
+    expect(((await answer.json()) as { id: number }).id).toBe(7)
+    expect(lines[0]).toContain('forwarded to')
+  })
+
   test('a module the host does not wake is refused at once, as before', async () => {
     const proxy = new ModuleProxy({ port: 4170, target: () => ({ origin: deadOrigin(), token: null }), starting: () => false, wake: () => null, holdMs: 2_000, pollMs: 20 })
     const answer = await proxy.answer(rpc('tools/list'), route())
