@@ -1,4 +1,5 @@
 import type { ArrangeNote } from '../../src/shared/arrange.ts'
+import type { PageRead } from '../../src/host/readsNews.ts'
 import type { ContentChange } from 'kehikot-module-protocol'
 
 /**
@@ -112,9 +113,8 @@ export type News =
      the record's revision, so a page that already holds it need not ask; the
      page re-reads `/host/inbox`. */
   | { inbox: number; rev: number }
-  /* What the page reads alongside a project's inbox (each item's line after an adopt, the conversations
-     preparing a draft) answers differently now: carries a print of it, which the page reads again on (#548). */
-  | { reads: number; print: string }
+  /* What one of the page's reads alongside a project's inbox is read from moved (`PageRead`): read it again. */
+  | { reads: number; read: PageRead }
   /* A project's messages between agent sessions changed (protocol 2.41.0):
      only that there is something to re-read at `/host/messages`. */
   | { messages: number }
@@ -485,12 +485,11 @@ export class Wakes {
   }
 
   /**
-   * Say that what the page reads alongside a project's inbox answers differently now (#548). Sent on news of
-   * the inbox, and only when the print of those reads (`AskedReads`, `server/base/settled.ts`) is not the one
-   * told last: an inbox revision that moved neither read wakes no page to read them again.
+   * Say that what one of the page's reads is read from moved (#548): sent by the write itself, never on news that
+   * may have moved nothing, so an agent's words in the Inbox wake no page to read these again.
    */
-  readsChanged(project: number, print: string): void {
-    this.#tell({ reads: project, print })
+  readsChanged(project: number, read: PageRead): void {
+    this.#tell({ reads: project, read })
   }
 
   /**

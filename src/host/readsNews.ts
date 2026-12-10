@@ -1,29 +1,23 @@
 /**
- * The host said what the page reads alongside a project's inbox answers differently now (`{ reads: N, print }` on
- * `/host/watch`, `wake.ts`, #548): each item's line after an adopt (`/host/inbox/afters`) and the conversations
- * preparing a draft (`/host/service-calls/drafts`). Those reads are read again when the print moves, never on every
- * revision of the inbox, where they answered the same again and again. The latest print per project is kept here, and
- * a window event says it moved, like the spaces' one, so nothing above the readers holds it.
+ * The host said what one of the page's reads alongside a project's inbox is read from moved (`{ reads: N, read }` on
+ * `/host/watch`, `PageRead` in `wake.ts`, #548): `afters`, each item's line after an adopt (`/host/inbox/afters`);
+ * `drafts`, the conversations preparing a draft (`/host/service-calls/drafts`); `parents`, the parent spaces' view.
+ * Told by the write itself, so that read is made again then and never on an Inbox revision that moved nothing here.
+ * A window event, like the spaces' one, so nothing above the readers holds it.
  */
 const READS_CHANGED = 'kehikot:reads-changed'
 
-const prints = new Map<number, string>()
+export type PageRead = 'afters' | 'drafts' | 'parents'
 
-export function announceReadsChanged(project: number, print: string): void {
-  prints.set(project, print)
-  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<{ project: number }>(READS_CHANGED, { detail: { project } }))
+export function announceReadsChanged(project: number, read: PageRead): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<{ project: number; read: PageRead }>(READS_CHANGED, { detail: { project, read } }))
 }
 
-/** The latest print of each project the host told of; a project it has not told of is absent. */
-export function readsPrints(): ReadonlyMap<number, string> {
-  return new Map(prints)
-}
-
-export function onReadsChanged(then: (project: number) => void): () => void {
+export function onReadsChanged(read: PageRead, then: (project: number) => void): () => void {
   if (typeof window === 'undefined') return () => {}
   const heard = (event: Event) => {
-    const project = (event as CustomEvent<{ project?: unknown }>).detail?.project
-    if (typeof project === 'number') then(project)
+    const detail = (event as CustomEvent<{ project?: unknown; read?: unknown }>).detail
+    if (typeof detail?.project === 'number' && detail.read === read) then(detail.project)
   }
   window.addEventListener(READS_CHANGED, heard)
   return () => window.removeEventListener(READS_CHANGED, heard)

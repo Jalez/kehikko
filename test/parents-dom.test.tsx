@@ -353,7 +353,10 @@ if (!inChild) {
         expect(loads).toBe(1)
         act(() => announceSpacesChanged(1))
         await settle()
-        act(() => announceReadsChanged(1, 'print-2'))
+        act(() => announceReadsChanged(1, 'parents'))
+        await settle()
+        /* Another read's news, or another project's, reads nothing again. */
+        act(() => announceReadsChanged(1, 'afters'))
         await settle()
         act(() => announceSpacesChanged(2))
         await settle()

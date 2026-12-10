@@ -148,7 +148,8 @@ try {
   /* Nothing over https leaves this computer: it goes to a proxy that is not there. */
   const page = await bootHost('traffic-counts', {
     traffic: true,
-    standin: (id) => (id === 'kehikot.beta' ? { STANDIN_READS: '1' } : {}),
+    /* `AT_WORK=4`: Beta says four conversations at work instead of one. */
+    standin: (id) => (id === 'kehikot.beta' ? { STANDIN_READS: process.env.AT_WORK ?? '1' } : {}),
     env: { HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' },
   })
   const dirs = scratchGit(scratch.root, scratch.modules.map((one) => one.name))

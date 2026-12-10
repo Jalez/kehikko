@@ -32,8 +32,8 @@ const shows = process.env.STANDIN_SHOWS === '1'
 const inbox = process.env.STANDIN_INBOX === '1'
 /* `STANDIN_READS=1`: this one reads as a module showing steps and spaces does, again on every change of what it was
    told and never on a timer (`epics.list`, `steps.status`, `spaces.tree`, `spaces.states`), and says an agent's
-   activity every second, as a conversation at work does (`dev/traffic-counts.drive.mjs`, #548). */
-const reads = process.env.STANDIN_READS === '1'
+   activity every second, as a conversation at work does (`dev/traffic-counts.drive.mjs`, #548). `STANDIN_READS=4`: four at work. */
+const reads = Number(process.env.STANDIN_READS ?? 0) || 0
 const activity = process.env.STANDIN_ACTIVITY ? (JSON.parse(process.env.STANDIN_ACTIVITY) as unknown[]) : null
 /* `STANDIN_EVENTS=<events as JSON>`: the Inbox events this one declares (protocol 2.31.0), for the events drive. */
 /* `STANDIN_FOOTER=<footer items as JSON>`: the footer this one declares (protocol 2.38.0) when the host
