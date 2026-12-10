@@ -113,7 +113,7 @@ import { wakeForTask } from './agents/agentWake.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
 import { heldMessages } from './messages/heldMessages.ts'
-import { answeringDecisions, inboxDecisions } from './messages/decisionAnswers.ts'
+import { decidingDesk } from './messages/decisionAnswers.ts'
 import { Orchestration } from './agents/orchestrator/orchestration.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
 import { Plannings, aliveIn } from './agents/orchestrator/planning.ts'
@@ -1982,13 +1982,10 @@ const placeRoutes = placeDesk({
  * module that runs a session, through its server; read whole by the person.
  * See `messageRoutes.ts`.
  */
-const decisions = inboxDecisions(inbox, (project, rev) => wakes.inboxChanged(project, rev))
 const messageRoutes = messageDesk({
   db,
-  /* The person's Stop of a parent space holds its tree's messages (protocol 2.128.0). `heldMessages.ts`. A conversation's
-     message to one waiting at the person's decision marks that decision answered by it (#694, `decisionAnswers.ts`). */
-  messages: answeringDecisions(heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)), decisions.answered),
-  decision: decisions.decision,
+  /* Stop of a parent space holds its tree's messages (protocol 2.128.0, `heldMessages.ts`); one to a conversation at the person's decision answers it (#694, `decisionAnswers.ts`). */
+  ...decidingDesk(heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)), inbox, (project, rev) => wakes.inboxChanged(project, rev)),
   resolve: (token) => placeRoutes.resolve(token, null),
   nameOf: (module) => {
     const presence = lastPresences.get(module)

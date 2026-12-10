@@ -7,7 +7,7 @@ import type { ActivityItem } from 'kehikot-module-protocol'
 
 import { Inbox } from '../server/inbox/inbox.ts'
 import { AgentMessages, type Sender } from '../server/messages/agentMessages.ts'
-import { answeringDecisions, decisionSaid, DECISION_WAKE_MS, inboxDecisions } from '../server/messages/decisionAnswers.ts'
+import { decidingDesk, decisionSaid, DECISION_WAKE_MS } from '../server/messages/decisionAnswers.ts'
 import { reachWords } from '../server/messages/doorMessages.ts'
 import { modulesFor, ORCHESTRATION_FROM } from '../server/messages/messageRoutes.ts'
 import { open } from '../server/projects/canvases.ts'
@@ -44,8 +44,9 @@ const outside: Sender = { module: OUTSIDE.module, session: 'addr-1', name: OUTSI
 const toAsker = { session: { module: ASKER, session: 'c-asker' } }
 
 function desk() {
-  const decisions = inboxDecisions(inbox, (_project, rev) => revs.push(rev))
-  return { decisions, store: answeringDecisions(messages, decisions.answered) }
+  /* The same wiring server.ts gives the messages desk. */
+  const wired = decidingDesk(messages, inbox, (_project, rev) => revs.push(rev))
+  return { decisions: { decision: wired.decision }, store: wired.messages }
 }
 
 const entry = (): Entry => inbox.open(project.id).find((one) => one.module === ASKER)!

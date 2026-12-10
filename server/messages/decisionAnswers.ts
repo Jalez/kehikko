@@ -92,6 +92,15 @@ export function inboxDecisions(inbox: DecisionInbox, changed: (project: number, 
   }
 }
 
+/**
+ * The messages desk's two decision seams in one, for its wiring: `messages` hands every message kept for one
+ * conversation to the Inbox's `answered`, and `decision` names the question a recipient waits on the person for.
+ */
+export function decidingDesk(messages: AgentMessages, inbox: DecisionInbox, changed: (project: number, rev: number) => void) {
+  const decisions = inboxDecisions(inbox, changed)
+  return { messages: answeringDecisions(messages, decisions.answered), decision: decisions.decision }
+}
+
 /** One recipient as `read_messages` and `send_message` say it: shown yet, and the question it waits on the person for, if any. */
 export interface DecisionReach {
   shown: boolean
