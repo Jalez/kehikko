@@ -24,7 +24,7 @@ import { APP_ROW_ID, indicator, keptNote, moduleNote, previewAll, staleNote, sta
 /**
  * The update engine's state and every way it moves, as a pure reducer.
  *
- * `useUpdatesEngine` (`canvas/Updates.tsx`) does the I/O — the checks, the
+ * `useUpdatesEngine` (`canvas/useUpdatesEngine.tsx`) does the I/O — the checks, the
  * updates, the restarts, the timers — and says what each came to here as an
  * action; this module is what the page then holds. `derive` reads what the
  * menu and the module list draw from that. The rules for when a check
