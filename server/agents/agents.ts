@@ -61,10 +61,29 @@ export function agentConfigFile(env: Record<string, string | undefined> = proces
  * one this host has an opinion on.
  */
 export function agentKnows(file = agentConfigFile()): Map<string, unknown> {
+  let text: string
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch {
+    return new Map()
+  }
+  return knownIn(text)
+}
+
+/**
+ * `agentKnows`, read without holding the event loop: for a request path (`POST /host/place`, which an agent module
+ * waits on when it starts or resumes a conversation, #691). The person's config can be megabytes.
+ */
+export async function agentKnowsRead(file = agentConfigFile()): Promise<Map<string, unknown>> {
+  const text = await Bun.file(file).text().catch(() => null)
+  return text === null ? new Map() : knownIn(text)
+}
+
+function knownIn(text: string): Map<string, unknown> {
   const known = new Map<string, unknown>()
   let parsed: unknown
   try {
-    parsed = JSON.parse(readFileSync(file, 'utf8'))
+    parsed = JSON.parse(text)
   } catch {
     /* No config, unreadable, or not JSON. Reported as "nothing known" rather
        than as an error: an agent that has never been configured is an ordinary

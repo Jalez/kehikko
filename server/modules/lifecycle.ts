@@ -770,3 +770,8 @@ export function doorWake(facts: { personStopped: boolean; failed: boolean; regis
 export function personStoppedDoorLine(name: string): string {
   return `${name} was stopped by the person in Kehikot, so its tools are not available and Kehikot did not start it. To use it, the person presses Start on it in the Kehikko modules menu.`
 }
+
+/** Said to an agent at the MCP door of a module whose start failed: what failed, and that it is not started by every call. */
+export function failedDoorLine(name: string, failure: string): string {
+  return `${name} is not running: ${failure} Kehikot does not start it again on every call; the person presses Start or Restart on it in the Kehikko modules menu.`
+}

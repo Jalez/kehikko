@@ -205,9 +205,9 @@ export interface ProxyDeps {
    * A request at the module's MCP door found nothing answering and nothing bringing it up (see
    * "Woken by its door"): `{ ok: true }` when the host has just started it (the request is then held
    * like one during a restart), `{ ok: false, why }` to refuse it in those words (the person stopped
-   * it), null when this is not the host's to start (refused as before). Absent: null.
+   * it or its start failed), null when not the host's to start. Absent: null. May answer later (#707).
    */
-  wake?(id: string): { ok: true } | { ok: false; why: string } | null
+  wake?(id: string): Promise<{ ok: true } | { ok: false; why: string } | null> | { ok: true } | { ok: false; why: string } | null
   /** A request at the module's MCP door began: an agent is using it until the returned end, called once its answer ended. */
   using?(id: string): () => void
   /**
@@ -484,7 +484,7 @@ export class ModuleProxy {
       /* Nothing answers and nothing is bringing it up: one the host stopped is started for this
          request (and held below until it answers); one the person stopped is refused in words.
          A slow one is running, and is waited for below instead. */
-      const woke = this.#deps.wake?.(route.id) ?? null
+      const woke = (await this.#deps.wake?.(route.id)) ?? null
       if (woke && !woke.ok) reached = { ok: false, response: refused(503, woke.why) }
     }
     if (!reached.ok && door) reached = await this.#ride(request, route, reached)
@@ -637,7 +637,7 @@ export class ModuleProxy {
             return again
           }
           /* What held it ended with nothing answering (a read at host start ends without a start): the door asks once more. */
-          if (!rewoken && this.#deps.wake?.(id)?.ok) {
+          if (!rewoken && (await this.#deps.wake?.(id))?.ok) {
             rewoken = true
             continue
           }
