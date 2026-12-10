@@ -41,7 +41,7 @@ import { LinkMarks } from '../projects/linkMarks.ts'
 import { listProjects, type Project } from '../projects/projects.ts'
 import { editSpaceLinks, readSpaceLinks, readSpaceLinksView, stackedOf, type LinkEdit } from '../projects/spaceLinks.ts'
 import { eachStateNode, plansOf, readSpaceStates, sessionsBySpace } from '../projects/spaceStates.ts'
-import { spaceTreeView } from '../projects/spaces.ts'
+import { rootSections, spaceTreeView } from '../projects/spaces.ts'
 import { spaceStepsOf } from '../projects/spaceSteps.ts'
 import { SpacePlanKeys } from '../projects/spacePlanKeys.ts'
 import { spaceStore } from '../base/spaceStore.ts'
@@ -165,8 +165,16 @@ export class SpaceMap {
       return said(kehikkoOfSpace(memory, project.id, key, theirs) ?? theirs[0] ?? null, false)
     }
     const held = spaceTreeView(project.path)
-    const tree = mapSpaces(held, (node, path, children: SpaceMapNode[]): SpaceMapNode => ({ id: node.id, name: node.name, kehikko: kehikkoOf(path.join('/')), children }))
-    return { tree, finished, holds: holdsOf(held), root: { kehikko: kehikkoOf(NO_SPACE) } }
+    /* Protocol 2.157.0: each space's sections and the section of its parent it is in, Root's beside the tree. */
+    const tree = mapSpaces(held, (node, path, children: SpaceMapNode[]): SpaceMapNode => ({
+      id: node.id,
+      name: node.name,
+      kehikko: kehikkoOf(path.join('/')),
+      sections: (node as HeldNode).sections?.map((one) => ({ ...one })) ?? [],
+      section: (node as HeldNode).section ?? null,
+      children,
+    }))
+    return { tree, finished, holds: holdsOf(held), root: { kehikko: kehikkoOf(NO_SPACE), sections: rootSections(project.path) } }
   }
 
   /** `spaces.links`: every link with whose it is, and every plan's order between spaces. */

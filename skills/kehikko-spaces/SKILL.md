@@ -57,7 +57,8 @@ The person's links are fixed points: order around them, and when one contradicts
 `edit_space` makes one edit per call, at any depth:
 - Move: `move: { path, parent?, after? }`. `parent` is the new parent's path, `[]` the top level; `after` is the sibling id it goes right after, `null` for first. Move rather than recreate: what is filed under a space (refs, steps, documents, what modules keep for it, its links) goes with it.
 - Rename: `rename: { path, name }`. Ids never change.
-- Create: `create: { parent, name, follows?, after? }`.
+- Create: `create: { parent, name, follows?, after?, section? }`.
+- Sections: a space may group its sub-spaces in named sections, which a map draws as columns (stages such as "Design", "Build", "Ship", or areas such as "Client" and "Server"). Use them only when the sub-spaces fall into a few groups the person thinks in; the order inside a section still comes from the links. `sections: { space, act: 'add', name }` adds one (`rename`, `move`, `remove` edit it), and `sections: { space, act: 'place', child, section }` puts a sub-space in one. Anyone may change them, so read them before you add more.
 - Finish: `finish_space { path }` folds a space whose work is done under Finished; the person can reopen it. It needs none of the space's worktrees left: merged, clean ones are removed, and one holding work refuses it with why.
 - A refusal says why (into itself, a sibling with the same id, too deep, no such space): correct the call or ask; never guess twice.
 

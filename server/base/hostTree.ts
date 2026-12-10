@@ -1,13 +1,13 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, sep } from 'node:path'
 
-import { HOST_FOLDER, KEHIKOT_DIR, LIMITS, MOVES_FILE, TREE_MODULES, TREE_SPACES, eachSpace, kehikotMovesSchema, moduleDir, moduleFolder, readKehikotMoves, spaceDirUnder, type KehikotMove } from 'kehikot-module-protocol'
+import { HOST_FOLDER, KEHIKOT_DIR, LIMITS, MOVES_FILE, TREE_MODULES, TREE_SPACES, eachSpace, kehikotMovesSchema, moduleDir, moduleFolder, readKehikotMoves, spaceDirUnder, type KehikotMove, type SpaceSection } from 'kehikot-module-protocol'
 import { spaceFoldersUnder } from 'kehikot-module-protocol/serve'
 import { makeUnderRoot } from './projectRoot.ts'
 import { spaceStore } from './spaceStore.ts'
 import { EPIC_FILE, SPACE_FILE, STATE_FILE, epicOwnerPath, recordOf, rootRecordOf, treeOfRecords } from './treeRecords.ts'
 
-import type { HeldNode } from '../../src/shared/spaceHeld.ts'
+import { sectionsOfNode, type HeldNode } from '../../src/shared/spaceHeld.ts'
 
 export { EPIC_FILE, SPACE_FILE, STATE_FILE, epicOwnerPath } from './treeRecords.ts'
 
@@ -92,8 +92,8 @@ function projectOfBase(base: string): string | null {
   return base.endsWith(`${sep}${KEHIKOT_DIR}`) ? base.slice(0, -(KEHIKOT_DIR.length + 1)) : null
 }
 
-/** Root's record of a base: when the project moved (`migrated`) and its top-level order. From the store for a project it has. */
-export function rootRecord(base: string): { migrated: string; order: string[] } {
+/** Root's record of a base: when the project moved (`migrated`), its top-level order and Root's sections. From the store for a project it has. */
+export function rootRecord(base: string): ReturnType<typeof rootRecordOf> {
   const root = projectOfBase(base)
   const snap = root ? spaceStore.snapshot(root) : null
   if (snap) return rootRecordOf(recordOf(snap.spaces.get('')?.record))
@@ -174,7 +174,12 @@ export interface TreeWrite {
   removed?: readonly string[]
   /** When the project moved, kept in Root's record. */
   migrated?: string
+  /** Protocol 2.157.0: Root's sections, kept in Root's record (`[]`: none). Absent: the record keeps what it says. */
+  sections?: readonly SpaceSection[]
 }
+
+/** The marks of a space's record a write drops when the node has none: the rest of what a record says is kept. */
+const NODE_MARKS = ['held', 'deleted', 'sections', 'section'] as const
 
 /** Root's moves log, oldest first, from Root's host folder (`treeHostDir`). */
 export function readMovesLog(hostDir: string): KehikotMove[] {
@@ -231,18 +236,19 @@ export function writeTreeAt(base: string, kept: readonly HeldNode[], options: Tr
   for (const { node, path } of eachSpace(kept)) {
     const above = path.slice(0, -1)
     const folder = spaceFolderIn(base, path)
-    const said = { name: node.name, order: node.children.map((one) => one.id), held: node.held ? { ...node.held } : undefined, deleted: node.deleted ?? undefined }
+    const marks = sectionsOfNode(node)
+    const said = { name: node.name, order: node.children.map((one) => one.id), held: node.held ? { ...node.held } : undefined, deleted: node.deleted ?? undefined, sections: marks.sections, section: marks.section }
     if (!isDir(folder)) {
       const beside = join(spaceFolderIn(base, above), TREE_SPACES, `.${node.id}.new-${process.pid}`)
       rmSync(beside, { recursive: true, force: true })
       makeDir(hostIn(beside))
-      const record = recordText(join(hostIn(beside), SPACE_FILE), said, ['held', 'deleted'])
+      const record = recordText(join(hostIn(beside), SPACE_FILE), said, NODE_MARKS)
       writeFileSync(join(hostIn(beside), SPACE_FILE), record, 'utf8')
       renameSync(beside, folder)
       spaceStore.made(base, path, record)
     } else {
       makeDir(hostIn(folder))
-      writeRecord(join(hostIn(folder), SPACE_FILE), said, ['held', 'deleted'])
+      writeRecord(join(hostIn(folder), SPACE_FILE), said, NODE_MARKS)
     }
     touched(join(hostIn(folder), SPACE_FILE))
   }
@@ -250,7 +256,9 @@ export function writeTreeAt(base: string, kept: readonly HeldNode[], options: Tr
   if (options.rootFile !== false) {
     const rootFile = join(hostDir, SPACE_FILE)
     const migrated = options.migrated ?? (rootRecord(base).migrated || new Date().toISOString().slice(0, 10))
-    writeRecord(rootFile, { migrated, order: kept.map((one) => one.id) })
+    /* Root's sections only when the writer says them (`[]`: none, so the key goes); left out, the record keeps its own. */
+    const sections = options.sections === undefined ? {} : { sections: options.sections.length ? options.sections.map((one) => ({ ...one })) : undefined }
+    writeRecord(rootFile, { migrated, order: kept.map((one) => one.id), ...sections })
     touched(rootFile)
   }
 
