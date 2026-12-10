@@ -2,7 +2,6 @@ import type { Database } from 'bun:sqlite'
 
 import { parentChange, stopSaid, type ParentsView } from '../../../src/shared/orchestrator.ts'
 import { json, routes, type Desk, type RouteTable } from '../../base/routes.ts'
-import type { AskedReads } from '../../base/settled.ts'
 import { projectById, type Project } from '../../projects/projects.ts'
 import type { Orchestration } from './orchestration.ts'
 import type { Plannings } from './planning.ts'
@@ -42,18 +41,12 @@ export interface OrchestratorRouteDeps {
   orchestration: Orchestration
   /** The Plan sub-spaces and Organize requests in hand: asked through it, cancelled through it, shown in every view. */
   planning: Plannings
-  /**
-   * The page's reads, remembered by project so the host reads the view again on news of the inbox and the spaces and
-   * tells the page only when it answers differently (#548, `server/base/settled.ts`): a conversation going live or
-   * ending in a space moves the view without anything here being written.
-   */
-  asked?: Pick<AskedReads, 'read'>
 }
 
 const NO_PROJECT = 'There is no project with that id here.'
 
 export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
-  const { db, orchestration, planning, asked } = deps
+  const { db, orchestration, planning } = deps
   const projectIn = (raw: unknown) => {
     const id = typeof raw === 'number' ? raw : Number(raw ?? '')
     const project = Number.isInteger(id) ? projectById(db, id) : null
@@ -69,8 +62,7 @@ export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
     read: (_request, url) => {
       const project = projectIn(url.searchParams.get('project'))
       if (!project) return json({ error: NO_PROJECT }, 404)
-      const view = () => viewOf(project)
-      return json({ ok: true, parents: asked ? asked.read(String(project.id), 'parents', view) : view() })
+      return json({ ok: true, parents: viewOf(project) })
     },
     settings: async (request) => {
       const said = await body(request)
