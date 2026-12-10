@@ -454,7 +454,7 @@ export class ServiceCalls {
     const at = this.deps.kehikkoAt(ask.project, ask.kehikko, ask.space)
     const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null)
     const agent = picked?.agent
-    if (!agent) return { ok: false, why: picked?.choose.length ? START_SAYS.choose : START_SAYS.noAgent }
+    if (!agent) return { ok: false, why: START_SAYS.unpicked(picked) }
     const space = [...ask.space]
     const brief = ask.brief(agent)
     const call = readServiceCall({ service: AGENT_TASKS, op: 'start', body: { title: ask.title, brief, space } }, { kind: 'page', pressed: true })
@@ -527,7 +527,7 @@ export class ServiceCalls {
     const outside = this.#outside(root, own, target.at)
     if (outside) return callDeclined(outside)
     const picked = this.deps.taskAgent(by.project.id, root, this.deps.kehikkoAt(by.project.id, by.key)?.key ?? null, by.module)
-    if (!picked?.agent) return picked?.choose.length ? callDeclined(START_SAYS.choose) : callUnavailable(START_SAYS.noAgent)
+    if (!picked?.agent) return picked?.choose.length ? callDeclined(START_SAYS.unpicked(picked)) : callUnavailable(START_SAYS.noAgent)
     const cannot = this.#cannotPrepare(root, call, picked.agent)
     if (cannot) return callDeclined(cannot)
     const { title, brief } = bodyOf(call)
@@ -680,7 +680,7 @@ export class ServiceCalls {
     /* One space has one kehikko: the work starts on the sub-space's own. */
     const at = this.deps.kehikkoAt(ask.project, null, ask.space)
     const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null, ask.who.module)
-    if (!picked?.agent) return declined(picked?.choose.length ? START_SAYS.choose : START_SAYS.noAgent)
+    if (!picked?.agent) return declined(START_SAYS.unpicked(picked))
     const place = conversationPlaceSchema.safeParse({ epic: ask.space[0], parts: ask.space.length > 1 ? [ask.space[1]] : [], kehikko: at?.key ?? null, space: [...ask.space] })
     const asker = { module: ask.who.module, session: sessionIdOf(ask.who.conversation, ask.who.token) }
     const limits = this.#limitsOf(tree)

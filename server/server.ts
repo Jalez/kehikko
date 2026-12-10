@@ -117,6 +117,8 @@ import { AgentStarts } from './agents/agentStarts.ts'
 import { heldMessages } from './messages/heldMessages.ts'
 import { Orchestration } from './agents/orchestrator/orchestration.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
+import { Plannings, aliveIn } from './agents/orchestrator/planning.ts'
+import { retractUnshown } from './messages/retract.ts'
 import { ParentStore } from './agents/orchestrator/store.ts'
 import { conversationAsker, orchestratorWatching } from './agents/orchestrator/wiring.ts'
 import { ghostKey } from './projects/spaceStates.ts'
@@ -2286,7 +2288,7 @@ const taskAgentDeps: TaskAgentDeps = {
     const canvas = listCanvases(db).find((one) => one.project === project && one.key === key)
     const agents = canvas ? agentModulesOfCanvas(canvas) : []
     const names = Object.fromEntries(agents.map((id) => [id, lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)]))
-    return { agents, primary: readKehikkoSettings(db, project, key).primary, names }
+    return { agents, primary: readKehikkoSettings(db, project, key).primary, names, kehikko: canvas?.name ?? null }
   },
   resting: restingAgents,
 }
@@ -2389,7 +2391,19 @@ const orchestration: Orchestration = new Orchestration({
 })
 /* Each project's parents' acts said once on start: what was said before this host ran is said as it stands now. */
 for (const one of listProjects(db)) orchestration.sayInbox(one.id)
-const orchestratorRoutes = orchestratorDesk({ db, orchestration, asked: pageReads })
+/* Plan sub-spaces and Organize requests in hand, until proposed, cancelled or failed. `orchestrator/planning.ts`. */
+const planning = new Plannings({
+  ask: (project, raw, kind, kehikko) => orchestration.ask(project, raw, kind, kehikko),
+  store: orchestratorStore,
+  retract: (project, id, to) => retractUnshown(db, project, id, to),
+  shown: (project, to, id) => agentMessages.shown(project, to, id),
+  /* The messages desk is made below, and this is called only after. */
+  say: (project, to, body) => messageRoutes.hostSay(project, to, body),
+  liveIn: (project, space) => orchestration.liveIn(project, space),
+  alive: (project, to) => aliveIn(inbox.open(project), to),
+  changed: (project) => wakes.mapChanged(project),
+})
+const orchestratorRoutes = orchestratorDesk({ db, orchestration, planning, asked: pageReads })
 /* What wakes a parent space's conversation, and every space's notes: made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
 /** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue. */
@@ -2622,6 +2636,8 @@ const steer = new Steer({
 inbox.onTurnEnded = (project, module, session) => {
   void reorganizations.turnEnded(project, module, session)
   void steer.turnEnded(project, module, session)
+  /* A Plan sub-spaces request the conversation had read is proposed: its turn ended. */
+  planning.turnEnded(project, module, session)
 }
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
 /* The watch reads a project's messages for every parent of every look, each read parsing every row (#625): kept while

@@ -100,11 +100,14 @@ export const PRIMARY_SAID = {
   lede: 'This kehikko has more than one agent. Choose the one that should get its shared news.',
   implications:
     'The primary agent gets this kehikko’s shared news: tracker news about the epic, and news modules send to the whole kehikko or epic. '
+    + 'It is also the agent that work started on this kehikko goes to, such as a sub-space a parent conversation starts. '
     + 'The other agents still work normally, and still get messages meant for them directly. You can change this in Kehikko settings.',
   none: 'No primary agent is chosen, so every agent here gets the shared news.',
   later: 'You chose Later: every agent here gets the shared news until you choose a primary one.',
   one: 'Only one agent is on this kehikko, so it gets the shared news. Add another and you will be asked which one is primary.',
-  zero: 'No agent is on this kehikko.',
+  zero:
+    'No agent module is on this kehikko, so it has no primary agent, and work an agent starts here cannot be given to one of the installed agents when several can do it. '
+    + 'Put the one to use on this kehikko (the modules menu, “put it on this kehikko”); with two or more on it, you choose the primary one here.',
 } as const
 
 /* ------------------------------------------------------------ the page's door */
