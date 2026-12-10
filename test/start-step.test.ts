@@ -26,8 +26,8 @@ import { SpacePlanKeys } from '../server/projects/spacePlanKeys.ts'
 import { ensureSettings } from '../server/settings/agentSettings.ts'
 import { writeStartsMost } from '../server/settings/startsRule.ts'
 import { START_SAYS, STEP_SAYS, startLabel, stepRunsSaid, type StartOffer, type StartState } from '../src/shared/serviceCalls.ts'
-import { WORKTREE_SAYS } from '../src/shared/worktreeOnDemand.ts'
-import { WorktreeOnDemand, type WorktreeHad } from '../server/agents/worktreeOnDemand.ts'
+import { WORKTREE_SAYS, type WorktreeHad } from '../src/shared/worktreeOnDemand.ts'
+import { WorktreeOnDemand } from '../server/agents/worktreeOnDemand.ts'
 
 /*
  * A start for a step of a module's plan (`services.call` with `step`, protocol 2.117.0): a space of its own under the

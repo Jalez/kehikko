@@ -25,7 +25,7 @@ import type { RefWatches } from '../answers/refWatches.ts'
 import type { SpaceEdit } from '../projects/spaces.ts'
 import type { ArrangeNote, FoldNote, FrameOrder } from '../page/wake.ts'
 import type { ParentCaller } from '../../src/shared/orchestrator.ts'
-import type { WorktreeOnDemand } from '../agents/worktreeOnDemand.ts'
+import type { WorktreeHad } from '../../src/shared/worktreeOnDemand.ts'
 
 import type { SpacePreview } from '../../src/shared/spaceLifecycle.ts'
 /**
@@ -359,7 +359,7 @@ export interface Door {
   /** `tidy_worktrees`: the safe worktrees of the finished spaces at or under `within` removed, the rest said (`checkoutCare.ts`). */
   tidyWorktrees?(project: number, within: readonly string[]): Promise<{ ok: true; said: string[] } | { ok: false; why: string }>
   /** `my_worktree`: the asking conversation's space's worktree, made the first time it is asked for (`worktreeOnDemand.ts`). */
-  worktree?: Pick<WorktreeOnDemand, 'mine'>
+  worktree?: { mine(here: Here | null | undefined): Promise<WorktreeHad> }
   reorganizations?: {
     edited(project: { id: number; path: string }, organizer: string | null, edit: SpaceEdit, before: readonly SpaceNode[]): number
     complete(project: number, organizer: string, summary: string | null): { told: { module: string; session: string; space: string }[] }

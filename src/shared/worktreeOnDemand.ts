@@ -35,3 +35,16 @@ export function briefOnDemand(brief: string, space: readonly string[]): string {
   /* A brief that leaves no room (`agentTaskStartParams` holds at most AGENT_TASK_BRIEF_MAX) is sent as it was. */
   return brief.length + said.length > AGENT_TASK_BRIEF_MAX ? brief : `${brief}${said}`
 }
+
+/** What an ask had: the worktree (made now, or kept), none for Root or a project with no repository, or why not. */
+export type WorktreeHad =
+  | { outcome: 'made' | 'kept'; folder: string; branch: string; space: string[] }
+  | { outcome: 'none'; why: string }
+  | { outcome: 'failed'; why: string }
+
+/** The door's answer, in words: the folder and branch, or why there is none (not a refusal), or why not (a refusal). */
+export function worktreeSaid(had: WorktreeHad): { text: string; failed: boolean } {
+  if (had.outcome === 'failed') return { text: had.why, failed: true }
+  if (had.outcome === 'none') return { text: had.why, failed: false }
+  return { text: WORKTREE_SAYS.had(had.folder, had.branch, had.outcome === 'made'), failed: false }
+}

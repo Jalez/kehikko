@@ -1,5 +1,4 @@
-import { MY_WORKTREE, WORKTREE_SAYS } from '../../../src/shared/worktreeOnDemand.ts'
-import { worktreeSaid } from '../../agents/worktreeOnDemand.ts'
+import { MY_WORKTREE, WORKTREE_SAYS, worktreeSaid } from '../../../src/shared/worktreeOnDemand.ts'
 import { doorTool } from '../tool.ts'
 
 /**
@@ -21,5 +20,5 @@ export const myWorktreeTool = doorTool({
     annotations: { title: 'My space’s worktree', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: 'object', properties: {} },
   },
-  run: async ({ door }) => (door.worktree ? worktreeSaid(await door.worktree.mine(door.here)) : { text: `${WORKTREE_SAYS.failed('this host cannot make worktrees here.')}`, failed: true }),
+  run: async ({ door }) => (door.worktree ? worktreeSaid(await door.worktree.mine(door.here)) : { text: WORKTREE_SAYS.failed('this host cannot make worktrees here.'), failed: true }),
 })

@@ -1,6 +1,6 @@
 import { HOST_CALLER } from 'kehikot-module-protocol'
 
-import { WORKTREE_SAYS } from '../../src/shared/worktreeOnDemand.ts'
+import { WORKTREE_SAYS, type WorktreeHad } from '../../src/shared/worktreeOnDemand.ts'
 import type { Here } from '../messages/doorPlaces.ts'
 import type { AgentStarts } from './agentStarts.ts'
 import type { StepFolders } from './stepFolders.ts'
@@ -35,12 +35,6 @@ export interface WorktreeOnDemandDeps {
   stacked?(project: number, start: number, blocker: number, branch: string): void
 }
 
-/** What an ask had: the worktree (made now, or kept), none for Root or a project with no repository, or why not. */
-export type WorktreeHad =
-  | { outcome: 'made' | 'kept'; folder: string; branch: string; space: string[] }
-  | { outcome: 'none'; why: string }
-  | { outcome: 'failed'; why: string }
-
 type Asker = Pick<Here, 'project' | 'space' | 'module' | 'conversation' | 'token' | 'via'>
 
 export class WorktreeOnDemand {
@@ -62,11 +56,4 @@ export class WorktreeOnDemand {
     if (row && stack && made.checkout.outcome === 'made') this.deps.stacked?.(here.project.id, row.id, stack.blocker, stack.branch)
     return { outcome: made.checkout.outcome, folder: made.checkout.folder, branch: made.checkout.branch, space: made.space }
   }
-}
-
-/** The door's answer, in words: the folder and branch, or why there is none (not a refusal), or why not (a refusal). */
-export function worktreeSaid(had: WorktreeHad): { text: string; failed: boolean } {
-  if (had.outcome === 'failed') return { text: had.why, failed: true }
-  if (had.outcome === 'none') return { text: had.why, failed: false }
-  return { text: WORKTREE_SAYS.had(had.folder, had.branch, had.outcome === 'made'), failed: false }
 }

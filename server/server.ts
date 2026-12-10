@@ -1753,14 +1753,8 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
   },
   steps: stepFolders,
 })
-/* Worktree on demand: a space's worktree is made the first time its conversation asks (`my_worktree`), never at start. */
-const worktreeOnDemand = new WorktreeOnDemand({
-  steps: stepFolders,
-  starts: agentStarts,
-  /* Stacked starts: a blocks link marked so lets a parent's next step start on the blocker's unmerged branch. */
-  stackOn: (project, spaces) => watching?.watcher.stackedOn(project, spaces) ?? null,
-  stacked: (project, start, blocker, branch) => watching?.watcher.stacked(project, start, blocker, branch),
-})
+/* A space's worktree, made when its conversation asks (`my_worktree`); stacked on a blocker's branch where a link says so. */
+const worktreeOnDemand = new WorktreeOnDemand({ steps: stepFolders, starts: agentStarts, stackOn: (id, spaces) => watching?.watcher.stackedOn(id, spaces) ?? null, stacked: (id, start, blocker, branch) => watching?.watcher.stacked(id, start, blocker, branch) })
 /*
  * Parent spaces (protocol 2.128.0): a space's conversation runs its sub-spaces — the person's limits and switches,
  * the tools, its acts in the Inbox with Take back, Start and Stop, kept in frame.sqlite. Its writes are the page's alone. `server/agents/orchestrator/`.
