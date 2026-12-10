@@ -161,8 +161,10 @@ describe('how it is wired', () => {
     expect(source).toContain('const root = rootOf(said.map ?? said.epics)\n')
   })
   test('each of the page’s reads alongside the Inbox is told by what it is read from', () => {
-    expect(source).toContain("wakes.readsChanged(project, 'afters')")
-    expect(source).toContain("wakes.readsChanged(project, 'drafts')")
+    /* The adoption's and the service calls' news, in the agents' wiring. */
+    const agents = readFileSync(join(import.meta.dir, '..', 'server', 'agentsWiring.ts'), 'utf8')
+    expect(agents).toContain("wakes.readsChanged(project, 'afters')")
+    expect(agents).toContain("wakes.readsChanged(project, 'drafts')")
     expect(source).toContain("wakes.readsChanged(project, 'parents')")
     expect(source).toContain("wakes.readsChanged(said.epics, 'parents')")
   })

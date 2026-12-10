@@ -1,4 +1,4 @@
-import { Check, ChevronRight, FileText, FolderInput, Pencil, Plus, Workflow, X } from 'lucide-react'
+import { Check, ChevronRight, FileText, FolderInput, Link2, Pencil, Plus, Unlink, Workflow, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { Checkbox } from '@/components/ui/checkbox.tsx'
@@ -28,6 +28,10 @@ export interface SpaceRowActions {
   finish?: () => void
   /** "Move to…": only on the space gone into, never on the root; opens the destinations under the row. */
   move?: { open: boolean; press(): void }
+  /** "Also show under…" (#675): only on the space gone into, never on the root; opens the parents to choose under the row. */
+  also?: { open: boolean; press(): void }
+  /** "Remove from here" (#675): on a space listed in the space shown from its home elsewhere; unlists it here only. */
+  unlist?: () => void
   /** "Delete space…": the remove that asks once (armed, with the server's sentence of what goes) and deletes on the second press. */
   remove?: { armed: boolean; press(): void }
   /**
@@ -98,6 +102,7 @@ export function SpaceRow(props: SpaceRowProps) {
                 in {row.above.join(' › ')}
               </span>
             ) : null}
+            <ParentsMark row={row} />
             <KehikkoInUse name={props.kehikko} space={row.name} />
           </>
         }
@@ -155,7 +160,14 @@ export function SpaceRow(props: SpaceRowProps) {
 
 /** A row's own actions, shown under the pointer or the keyboard: each only when it applies to this space. */
 function RowActions({ actions, name, tourAdd }: { actions: SpaceRowActions; name: string; tourAdd: boolean }) {
-  const { add, rename, describe, finish, move, remove, parent } = actions
+  const { add, rename, describe, finish, move, also, unlist, remove, parent } = actions
+  /* A space listed here from its home elsewhere (#675) is only unlisted here: everything else is done at its home. */
+  if (unlist)
+    return (
+      <IconButton look="bare" tabIndex={-1} label={`remove ${name} from here`} about="It stays at its home and under its other parents." data-space-unlist onClick={unlist}>
+        <Unlink className="size-3" />
+      </IconButton>
+    )
   return (
     <>
       {add ? (
@@ -198,6 +210,11 @@ function RowActions({ actions, name, tourAdd }: { actions: SpaceRowActions; name
           <FolderInput className="size-3" />
         </IconButton>
       ) : null}
+      {also ? (
+        <IconButton look="bare" tabIndex={-1} label={`also show ${name} under another space`} aria-expanded={also.open} data-space-also onClick={also.press}>
+          <Link2 className="size-3" />
+        </IconButton>
+      ) : null}
       {remove ? (
         <IconButton
           look="bare"
@@ -212,6 +229,20 @@ function RowActions({ actions, name, tourAdd }: { actions: SpaceRowActions; name
         </IconButton>
       ) : null}
     </>
+  )
+}
+
+/**
+ * Where else a space is listed (#675), beside its name, muted text: "home: A › B" on a space listed here from its home
+ * elsewhere, "also under X" on a space at its home that other parents list. Nothing for a space with one parent.
+ */
+function ParentsMark({ row }: { row: LevelRow }) {
+  const said = row.home ? `home: ${row.home.length ? row.home.join(' › ') : 'Root'}` : row.alsoUnder?.length ? `also under ${row.alsoUnder.join(', ')}` : null
+  if (!said) return null
+  return (
+    <span data-space-parents={row.home ? 'listed' : 'home'} className="text-muted-foreground max-w-[30%] min-w-0 shrink truncate text-[11px] font-normal max-[300px]:hidden" title={said}>
+      {said}
+    </span>
   )
 }
 
