@@ -23,7 +23,7 @@ import { openModuleList } from '@/host/moduleList.ts'
 import { askRestart, onRestartChanged, restartNow, restartState } from '@/host/restartQueue.ts'
 import { ON_FOCUS_AFTER_MS, shouldCheckOnOpen } from '@/host/updateModel.ts'
 import { useModuleNotes, useReleaseNotes } from './ReleaseNotes.tsx'
-import { worksSaid, type ModuleRelease } from '@/shared/moduleReleases.ts'
+import { hasNotes, worksSaid, type ModuleRelease } from '@/shared/moduleReleases.ts'
 import { pokeWhatsNew, readInUpdates } from '@/host/whatsNewClient.ts'
 import { useJobSteps } from './StepProgress.tsx'
 
@@ -84,7 +84,7 @@ function useNotesDialogs() {
   }, [moved])
   const notesOpen = notes.open || moduleNotes.open || movedOpen
   const showModuleNotes = (id: string, name: string, release: ModuleRelease, opener: HTMLElement) => {
-    if (release.repo && release.notes.length) {
+    if (hasNotes(release)) {
       /* Read here, they need not be told again after the update: "What's new" leaves them out. */
       readInUpdates(id, release.installed, release.notes[0]!)
       const works = Object.fromEntries(
@@ -468,6 +468,21 @@ export function useUpdatesEngine({
     else if (offersAppRestart(outcomes.host, check?.restartable ?? false)) await restartApp()
   }
 
+  /**
+   * The module list closed while these modules wore their "Updated" badge: the person has seen it.
+   * The badge goes, and the release each moved to is acknowledged in the one What's new record
+   * (`readInUpdates`), as reading its notes in the row would.
+   */
+  const updatesSeen = useCallback((ids: readonly string[]) => {
+    if (ids.length === 0) return
+    for (const id of ids) {
+      const one = checkouts.find((it) => it.id === id)
+      const to = one && 'release' in one ? one.release?.installed : null
+      if (to) readInUpdates(id, null, to)
+    }
+    dispatch({ type: 'updatesSeen', ids })
+  }, [checkouts])
+
   /* The row a press elsewhere asked for, once it is drawn: brought into view
      and given focus, so "Update <Module>" lands on that module's Update. */
   useEffect(() => {
@@ -481,7 +496,7 @@ export function useUpdatesEngine({
     return () => clearTimeout(timer)
   }, [askedDrawn, asked])
 
-  return { open, setOpen, onOpenChange, label, shown, restartWaiting, checking, updating, restarting, retryingIds, notesOpen, status, check, setAuto, autoTrouble, appOne, held, restartPastHold, applyApp, checkAll, notes, phase, cancel, notice, lastFailed, steps, attention, appCalm, now, outcomes, asked, setAsked, mine, pins, told, retry, armed, restartAnyway, restartApp, showModuleNotes, app, updateAll, level, setMoved, checkouts, ready, endsAll, skipped, everything, unfetchedOnes, moduleNotes, moved, movedOpen, setMovedOpen, count, run }
+  return { open, setOpen, onOpenChange, label, shown, restartWaiting, checking, updating, restarting, retryingIds, notesOpen, status, check, setAuto, autoTrouble, appOne, held, restartPastHold, applyApp, checkAll, notes, phase, cancel, notice, lastFailed, steps, attention, appCalm, now, outcomes, asked, setAsked, mine, pins, told, retry, armed, restartAnyway, restartApp, showModuleNotes, app, updateAll, level, setMoved, checkouts, ready, endsAll, skipped, everything, unfetchedOnes, moduleNotes, moved, movedOpen, setMovedOpen, count, run, updatesSeen }
 }
 
 export type UpdatesEngine = ReturnType<typeof useUpdatesEngine>
