@@ -1,8 +1,15 @@
 import { OUTSIDE } from '../../src/shared/outside.ts'
 import type { Project } from '../projects/projects.ts'
-import { isFor, type SessionKey } from './agentMessages.ts'
+import type { Database } from 'bun:sqlite'
+import { isFor, type AgentMessages, type SessionKey } from './agentMessages.ts'
 import { knownIn, type KnownSession } from './addresses.ts'
-import type { MessageDeps } from './messageRoutes.ts'
+
+/** What it reads: the record, the sessions heard from, and whether each is in a turn now (`MessageDeps`'). */
+export interface ReachDeps {
+  db: Database
+  messages: Pick<AgentMessages, 'one' | 'shown'>
+  working?(project: number, session: SessionKey): boolean | null
+}
 
 /** Who a kept message is for and whether each was handed it yet (#557): what `send_message` and `read_messages` say. */
 export interface Reach {
@@ -15,7 +22,7 @@ export interface Reach {
  * Who message `id` is for among the sessions of its project heard from lately, and whether each was handed
  * it yet (#557). The sender is none of them. Null when the message is not kept (any more).
  */
-export function reachOf(deps: Pick<MessageDeps, 'db' | 'messages' | 'working'>, project: Project, id: number, sender: SessionKey | null): Reach | null {
+export function reachOf(deps: ReachDeps, project: Project, id: number, sender: SessionKey | null): Reach | null {
   const message = deps.messages.one(project.id, id)
   if (!message) return null
   const shown = (one: SessionKey) => deps.messages.shown(project.id, one, id)

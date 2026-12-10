@@ -24,7 +24,7 @@ import { addressRefused, heard, knownElsewhere, knownIn, unreadTokens } from './
 import { addressHeld, addressOf, issuerOf, projectByUid, type Here } from './doorPlaces.ts'
 import type { Database } from 'bun:sqlite'
 import { MessageMutes, MUTED_SAYS } from './messageMutes.ts'
-import { replyAddress } from './replyAddress.ts'
+import { replyAddress, replyAddressOf } from './replyAddress.ts'
 import { reachOf } from './reach.ts'
 import { TRACKER_NEWS_FROM } from '../../src/shared/trackerNews.ts'
 import { at, type RouteTable } from '../base/routes.ts'
@@ -202,6 +202,14 @@ function judgeAddress(db: Database, project: Project, to: MessageTo): string | n
     return there ? [{ session: one, project: there.name }] : []
   })
   return addressRefused(to, knownIn(db, project.uid), project, elsewhere)
+}
+
+/** Who a conversation's own message is for (`replyAddress`, #665), then whether it may be kept there (`refusedIn`): the address, or why not. */
+async function addressedIn(deps: MessageDeps, saw: (here: Here | null, token: string) => void, project: Project, reader: Reader, asked: { to?: MessageTo; replyTo?: number }): Promise<{ to: MessageTo } | { why: string }> {
+  const address = replyAddress(deps.messages, project.id, reader, asked)
+  if ('why' in address) return address
+  const gone = await refusedIn(deps, saw, project, address.to)
+  return gone ? { why: gone } : address
 }
 
 /** `refusedIn` for a project named by id; one the host does not hold has only the rule for outside conversations. */
@@ -402,10 +410,8 @@ export function messageDesk(deps: MessageDeps) {
       const { here } = found
       /* Into another project the door named (#556): sent from no place of it. */
       const project = projectFor(here, into)
-      const address = replyAddress(messages, project.id, readerIn(here, asked.data.token, project), asked.data)
+      const address = await addressedIn(deps, saw, project, readerIn(here, asked.data.token, project), asked.data)
       if ('why' in address) return { ok: true, data: messageSendResult.parse({ outcome: 'declined', why: address.why }) }
-      const gone = await refusedTo(project, address.to)
-      if (gone) return { ok: true, data: messageSendResult.parse({ outcome: 'declined', why: gone }) }
       const sent = messages.send(
         project.id,
         {
@@ -458,8 +464,7 @@ export function messageDesk(deps: MessageDeps) {
       const address = outside.address(here, session)
       if (!address) return { ok: false, reason: 'failed', error: MESSAGE_ROUTE_SAYS.noPlace }
       /* The fields of a message to somebody (`messages.say`'s, no token); `to` left out is said by `replyAddress`, as for a session (#665). */
-      const shaped = messageSayParams.innerType().partial({ to: true }).safeParse(params)
-      const to = shaped.success ? replyAddress(messages, project.id, outsideReader(here, address), shaped.data) : { to: params.to }
+      const to = replyAddressOf(messages, project.id, outsideReader(here, address), params)
       const declined = (why: string): MessageAsked => ({ ok: true, data: messageSendResult.parse({ outcome: 'declined', why }) })
       if ('why' in to) return declined(to.why)
       const asked = messageSayParams.safeParse({ ...params, to: to.to })

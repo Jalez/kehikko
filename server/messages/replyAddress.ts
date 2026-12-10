@@ -1,4 +1,4 @@
-import type { MessageTo } from 'kehikot-module-protocol'
+import { messageSayParams, type MessageTo } from 'kehikot-module-protocol'
 
 import { isFor, type AgentMessages, type Reader } from './agentMessages.ts'
 
@@ -51,4 +51,13 @@ export function replyAddress(
   const own = answered !== null && answered.from.module === reader.module && answered.from.session === reader.session
   if (!answered || (!own && !isFor(answered.to, reader))) return { why: REPLY_ADDRESS_SAYS.unknown(asked.replyTo) }
   return { to: own ? answered.to : senderOf(answered) }
+}
+
+/**
+ * `replyAddress` over a call's params as they came (a conversation outside Kehikot, whose fields are `messages.say`'s):
+ * `to` as written while the rest does not parse, so the full parse says what is wrong with it.
+ */
+export function replyAddressOf(messages: Pick<AgentMessages, 'one'>, project: number, reader: Reader, params: Record<string, unknown>): { to: unknown } | { why: string } {
+  const shaped = messageSayParams.innerType().partial({ to: true }).safeParse(params)
+  return shaped.success ? replyAddress(messages, project, reader, shaped.data) : { to: params.to }
 }
