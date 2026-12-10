@@ -44,9 +44,11 @@ export const stopParent = (project: number, parent: number): Promise<ParentsDone
 /** Plan sub-spaces or Organize in a space's header (`[]`: Root), on the kehikko open: its conversation is asked to propose a shape. */
 export const askParent = (project: number, space: readonly string[], kind: SubSpacesAsk, kehikko: string | null): Promise<ParentsDone> =>
   post('ask', project, { space: [...space], kind, kehikko })
+/** Cancel beside "Planning sub-spaces…" (`[]`: Root): the request in hand taken back, or its conversation told. */
+export const cancelAsk = (project: number, space: readonly string[]): Promise<ParentsDone> => post('cancel', project, { space: [...space] })
 
 /** Everything the page asks of the parents' routes, injectable for tests. */
-export const PARENTS_DOOR = { load: fetchParents, save: saveParents, switch: switchParent, start: startParent, stop: stopParent, ask: askParent }
+export const PARENTS_DOOR = { load: fetchParents, save: saveParents, switch: switchParent, start: startParent, stop: stopParent, ask: askParent, cancel: cancelAsk }
 
 type Done = { outcome: 'done' | 'declined'; changed: number; why: string }
 
