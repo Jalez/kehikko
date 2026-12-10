@@ -9,7 +9,10 @@ import { Orchestration } from '../server/agents/orchestrator/orchestration.ts'
 import { ParentStore } from '../server/agents/orchestrator/store.ts'
 import { placeDesk } from '../server/agents/placeRoutes.ts'
 import { epicsDir } from '../server/base/hostData.ts'
-import { ensureDoorPlaces, issue, openSession, PLACE_PARAM, type Recorded } from '../server/messages/doorPlaces.ts'
+import { PLACE_TOKEN_ARG } from 'kehikot-module-protocol'
+
+import { PARENT_SAYS } from '../server/agents/orchestrator/parentSays.ts'
+import { doorToken, ensureDoorPlaces, issue, openSession, PLACE_PARAM, type Recorded } from '../server/messages/doorPlaces.ts'
 import { open } from '../server/projects/canvases.ts'
 import { addProject, projectById, type Project } from '../server/projects/projects.ts'
 import { editSpaces, spaceTree } from '../server/projects/spaces.ts'
@@ -34,6 +37,8 @@ let project: Project
 let records: Map<string, Omit<Recorded, 'projectUid'>>
 /** Whether the module answers: after a restart it is not up yet. */
 let up: boolean
+/** The tokens whose conversation the person took off its place: the module answers `closed` (protocol 2.114.0). */
+let closed: Set<string>
 
 function boot(): { desk: ReturnType<typeof placeDesk>; orchestration: Orchestration } {
   const desk = placeDesk({
@@ -46,7 +51,8 @@ function boot(): { desk: ReturnType<typeof placeDesk>; orchestration: Orchestrat
     originOf: async (module) => (module === MODULE && up ? 'http://127.0.0.1:1' : null),
     fetch: (async (url: string) => {
       const asked = new URL(url).searchParams.get(PLACE_PARAM) ?? ''
-      return new Response(JSON.stringify({ ok: true, place: records.get(asked) ?? null }), { status: 200 })
+      const place = records.get(asked) ?? null
+      return new Response(JSON.stringify({ ok: true, place, ...(place === null && closed.has(asked) ? { closed: true } : {}) }), { status: 200 })
     }) as unknown as typeof fetch,
   })
   const starts = new AgentStarts(db)
@@ -90,6 +96,7 @@ beforeEach(() => {
     if (made.outcome !== 'changed') throw new Error(made.why)
   }
   records = new Map()
+  closed = new Set()
   up = true
 })
 
@@ -135,14 +142,49 @@ describe('a placed conversation keeps its place and its parent role across a hos
     })
   })
 
-  test('a module that answers "no record" is still believed, after a restart too', async () => {
+  /*
+   * #629: after a restart the module was up and answered, but its record of the conversation was not read again yet
+   * (its run not adopted), so it said a null place — without `closed`. The host took that as "no record", forgot the
+   * place it was told when the conversation was filed, and settled the new connection at Root with no parent role.
+   */
+  PLACES.forEach((at, n) => {
+    test(`${at.name}: a null place without closed, from a module up again after the restart, keeps the place and the parent role (#629)`, async () => {
+      const tok = token(20 + n)
+      const conversation = `conv-${20 + n}`
+      expect(issue(db, tok, MODULE, project.uid!)).toBe(true)
+      records.set(tok, recordAt(conversation, at.space))
+      expect((await boot().desk.resolve(tok, openSession(db, 'Agent'), true)).here).toMatchObject({ via: 'token', conversation })
+
+      const after = restart()
+      up = true
+      records.delete(tok)
+      const again = await after.desk.resolve(tok, openSession(db, 'Agent'), true)
+      expect(again.settled).toBeUndefined()
+      expect(again.here).toMatchObject({ via: 'token', module: MODULE, conversation })
+      expect(after.orchestration.who(again.here)).toMatchObject({ role: 'parent', space: at.space })
+    })
+  })
+
+  test('a module that says the conversation is closed is believed, after a restart too', async () => {
     const tok = token(9)
     expect(issue(db, tok, MODULE, project.uid!)).toBe(true)
     records.set(tok, recordAt('conv-9', ['auth']))
     expect((await boot().desk.resolve(tok, null)).here).toMatchObject({ via: 'token' })
     records.delete(tok)
+    closed.add(tok)
     expect((await boot().desk.resolve(tok, null)).here).toBeNull()
     expect((await restart().desk.resolve(tok, null)).here).toBeNull()
+  })
+
+  test('a module that moved the conversation is believed: the new place, not the one said before', async () => {
+    const tok = token(11)
+    expect(issue(db, tok, MODULE, project.uid!)).toBe(true)
+    records.set(tok, recordAt('conv-11', ['auth']))
+    await boot().desk.resolve(tok, null)
+    records.set(tok, recordAt('conv-11', ['auth', 'login', 'form']))
+    const after = restart()
+    up = true
+    expect((await after.desk.resolve(tok, null)).here).toMatchObject({ via: 'token', space: ['auth', 'login', 'form'] })
   })
 
   test('a token issued again for another project forgets what was said of it', async () => {
@@ -156,5 +198,40 @@ describe('a placed conversation keeps its place and its parent role across a hos
     expect(issue(db, tok, MODULE, made.project.uid!)).toBe(true)
     up = false
     expect((await boot().desk.resolve(tok, null)).here).toBeNull()
+  })
+})
+
+/*
+ * #629, the third fault: the agent named a place with set_my_place (no parent role), then the person typed their
+ * agent module's command to place the conversation, which gave it a key. The parent tools still refused, and said
+ * nothing of the key. The key, passed once, makes the module's record win on that connection from then on — and the
+ * refusal says so.
+ */
+describe('the person’s placing wins over a place the connection named itself (#629)', () => {
+  PLACES.forEach((at, n) => {
+    test(`${at.name}: set_my_place gives no parent role; the key from the person’s placing, passed once, gives it back for good`, async () => {
+      const { desk, orchestration } = boot()
+      const session = openSession(db, 'Agent')
+      const named = desk.places.bind(session, project, { epic: at.space[0] ?? null, parts: at.space.slice(1, 2), kehikko: null, ...(at.space.length > 2 ? { space: at.space } : {}) })
+      expect(named).toMatchObject({ via: 'session', named: true })
+      expect(orchestration.who(named)).toEqual({ role: 'none' })
+      expect(PARENT_SAYS.named('read_orchestration')).toContain(`${PLACE_TOKEN_ARG} set to that key`)
+
+      /* The person's command: the module files the conversation and issues its key to the host. */
+      const tok = token(30 + n)
+      records.set(tok, recordAt(`conv-${30 + n}`, at.space))
+      expect(issue(db, tok, MODULE, project.uid!)).toBe(true)
+
+      const keyed = doorToken(db, null, session, { [PLACE_TOKEN_ARG]: tok })
+      expect(keyed).toBe(tok)
+      const now = await desk.resolve(keyed, session, true)
+      expect(now.here).toMatchObject({ via: 'token', module: MODULE })
+      expect(orchestration.who(now.here)).toMatchObject({ role: 'parent', space: at.space })
+
+      /* The next call on the same connection carries no key: it is bound. */
+      const later = doorToken(db, null, session, {})
+      expect(later).toBe(tok)
+      expect(orchestration.who((await desk.resolve(later, session, true)).here)).toMatchObject({ role: 'parent', space: at.space })
+    })
   })
 })

@@ -186,7 +186,8 @@
   `PATH`, its own `bun`; a module takes them off with the protocol's `personEnv`
   for what it starts on the person's behalf),
   `KEHIKOT_SEED_PROJECT`, `KEHIKOT_MODULE_ADDRESSES` (`0` turns the modules' stable
-  addresses off, `server/modules/moduleProxy.ts`; on by default). Process plumbing between the desktop shell and this host
+  addresses off, `server/modules/moduleProxy.ts`; on by default), `KEHIKOT_WATCH_REPEATS`
+  (`1`: the scratch drive's watch on reads answered the same, `server/base/repeats.ts`). Process plumbing between the desktop shell and this host
   (`KEHIKKO_RESTART_FILE`, and the shell's own `KEHIKKO_HOST_DIR`,
   `KEHIKKO_PORT`, `KEHIKKO_API_PORT`) keeps its `KEHIKKO_` name.
 - Run `bun run check:storage` before finishing; it scans this host,
@@ -235,10 +236,6 @@
   collection. The host never wraps the global timers: the CPU profile names a timer's callback by its stack.
 - `/kehikko-performance` (`skills/kehikko-performance/SKILL.md`, one of `OWN_SKILLS`) is the agent's way in:
   record through `record_performance`, explain the summary, post it to an issue only on the person's yes.
-- When the host is slow (`server/base/slowWatch.ts`: over half a core for 5 minutes, or 3 stalls of 1 s in 5
-  minutes) its Inbox list `kehikko.performance` offers a recording (`server/inbox/slowOffer.ts`), once a day per
-  open project. It records only on the press, unless the person turned on "Record automatically when slow"
-  (`server/base/perfAuto.ts`, off by default, `POST /host/perf/auto`). Never record without one of the two.
 
 ## Browser tests run on bee
 

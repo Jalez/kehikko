@@ -1,18 +1,16 @@
 import { TRACKER_NEWS_FROM } from '@/shared/trackerNews.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Layout } from 'react-grid-layout'
-import { REFRESH_EVERY_MAX, REFRESH_EVERY_MIN, own, type ModuleScope, type Space } from 'kehikot-module-protocol'
+import type { ModuleScope, Space } from 'kehikot-module-protocol'
 import { heldSpaceOf, spaceHere } from './shared/spaces.ts'
-import type { EpicPart, FilterGroup, ModuleContext } from 'kehikot-module-protocol'
 
 import { Bar } from './canvas/Bar.tsx'
-import { placedStanding, useKehikkoAgent } from './app/useKehikkoAgent.ts'
 import { Frames } from './canvas/Frames.tsx'
 import type { Framing } from './host/framing.ts'
 import { Underlay } from './canvas/Underlay.tsx'
 import { useCalmSwitch } from './canvas/useCalmSwitch.ts'
 import { foldsOnlyChanged, held as heldPages, layerStyle } from './host/switching.ts'
-import { registryBehind, Replacing, Runs } from './host/standing.ts'
+import { registryBehind, Replacing } from './host/standing.ts'
 import { Picking } from './canvas/Picking.tsx'
 import { Prompts } from './canvas/Prompts.tsx'
 import { setSettingsFileOpener } from './canvas/ModuleSettings.tsx'
@@ -25,10 +23,8 @@ import { openLayouts } from './host/onboardingClient.ts'
 import { projectPicked } from './host/tour.ts'
 import { Button } from './components/ui/button.tsx'
 import { LayoutTemplate } from 'lucide-react'
-import { rememberedModules, rememberModules } from './host/arriving.ts'
-import { tellStartup } from './host/startupReport.ts'
+import { rememberedModules } from './host/arriving.ts'
 import { decide } from './host/pageLog.ts'
-import { framesWaiting, frameUseIn, onAddressesChange, SETTLE_MS, settledLine, settleFrames } from './host/addressCheck.ts'
 import { FrameUses } from './host/frameUse.ts'
 import { MissingProject } from './canvas/MissingProject.tsx'
 import { Locate } from './canvas/Locate.tsx'
@@ -37,7 +33,7 @@ import { WentTo } from './canvas/WentTo.tsx'
 import type { CanvasControls, GotoAnswer } from './host/ask.ts'
 import { EventBus } from './host/events.ts'
 import { Presses } from './host/presses.ts'
-import { inProject, place, unplace, type Canvas, type Placement } from './shared/canvases.ts'
+import { inProject, place, type Canvas, type Placement } from './shared/canvases.ts'
 import { fetchCheckouts } from './host/checkoutsClient.ts'
 import { finishDoor } from './host/finishClient.ts'
 import { spaceLifeDoor } from './host/spaceLifeClient.ts'
@@ -50,45 +46,36 @@ import { useSubSpaces } from './canvas/SubSpaces.tsx'
 import { PARENTS_DOOR } from './host/parentsClient.ts'
 import { useDraftBeneath } from './app/useDraftConversations.tsx'
 import { targetOf } from './shared/pinnedPlaces.ts'
-import { MISSED_NEWS_MS, oneAfterAnother, stillMoving } from './host/looks.ts'
 import { canBeAsked } from './host/find.ts'
 import { findControls, useFinds } from './canvas/useFinds.ts'
-import { treeOf, pickedFrom, type Project } from './shared/projects.ts'
+import { treeOf } from './shared/projects.ts'
 import { fetchProjects } from './host/projectsClient.ts'
 import { useHeld } from './app/useHeld.ts'
-import { containersKey, containersOf } from '@/host/showing.ts'
-import { NOTHING_SAID, passageOn, pointed, pointedBy, type Said } from '@/host/said.ts'
-import { NO_LOCATIONS, located, locationOn, readLocations, stillStanding, writeLocations, type Locations } from '@/shared/location.ts'
-import { ARRIVAL_WAIT_MS, NAVIGATE_SAYS, planJump, showReceivers, type HeldShow } from '@/shared/navigate.ts'
+import { pointed } from '@/host/said.ts'
+import { located } from '@/shared/location.ts'
+import { ARRIVAL_WAIT_MS, NAVIGATE_SAYS, planJump, type HeldShow } from '@/shared/navigate.ts'
 import { navigatesOf, type ShowingManifest } from 'kehikot-module-protocol'
-import { NO_ADDRESSES, accepted, addressOn, noteReacts, SHOWS_PAGES, type Addresses, type Offer } from '@/shared/address.ts'
+import { accepted, noteReacts, SHOWS_PAGES } from '@/shared/address.ts'
 import { AddressOffer } from './canvas/AddressOffer.tsx'
 import { openExternal } from './host/releaseNotes.ts'
 import { standingAt } from './host/adoptClient.ts'
 import { Starting } from './app/Starting.tsx'
 import { useServiceCalls } from './app/useServiceCalls.ts'
-import { kehikkoOnWire, toWireContext, type Subject } from './host/context.ts'
+import type { Subject } from './host/context.ts'
 import { useInstanceViews } from './app/useInstanceViews.ts'
-import { receiverContext, type ContextFacts } from './host/connectionContext.ts'
 import { connectionsOf, delivered, sidesOf, type ConnectionModule } from './shared/connections.ts'
 import { partsOnWire, type Part } from './shared/parts.ts'
 import { movesEpic, subjectOf, withEdit, type SubjectEdit } from './shared/subject.ts'
 import { editSubject } from './host/subjectClient.ts'
 import { scopeOfContainer, scopeToKeep } from './shared/scope.ts'
-/* `settle` is imported under another name: this file already has a `settle`,
-   which is the measuring pass after a grid animation, and two of them would be
-   one of the least readable name collisions available. */
-import { sameChoice, settle as settleFilters } from './shared/filters.ts'
-import type { Picked } from './host/ask.ts'
 import { useRects } from './host/rects.ts'
 import { useRestarts } from './canvas/useRestarts.ts'
 import { visitFor, type Here } from './shared/pickerOrder.ts'
 import { noteVisit } from './host/pickerStore.ts'
 import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './shared/trackerNotices.ts'
-import { fetchRegistry, newerReading, type PinView, type Presence, type RegistryView } from './host/registry.ts'
+import type { PinView, Presence, RegistryView } from './host/registry.ts'
 import { setRegisteredIcons } from './canvas/ModuleIcon.tsx'
-import { isNotAnswering, notAnswering } from './host/reachable.ts'
-import { arranged as settledOn, drawnWidth, mostFor, mostUp, pressed, tiledTo } from './shared/columns.ts'
+import { arranged as settledOn, drawnWidth, mostFor, mostUp } from './shared/columns.ts'
 import { FooterStore, useFooted } from './host/footerStore.ts'
 import { Reveals } from './host/reveal.ts'
 import { EXPANDED_BODY, shrinksOn, type Expanded as ExpandedOne } from './host/expand.ts'
@@ -113,6 +100,10 @@ import { useCanvases } from './app/useCanvases.ts'
 import { usePageState } from './app/usePageState.ts'
 import { useInboxArrival, useInboxRecord, useInboxWiring } from './app/useInboxWiring.ts'
 import { useCanvasControls } from './app/useCanvasControls.ts'
+import { useContainerActions } from './app/useContainerActions.ts'
+import { useProjectPick } from './app/useProjectPick.ts'
+import { useRegistry } from './app/useRegistry.ts'
+import { HOST_POINTS, useModuleContext } from './app/useModuleContext.ts'
 import { useHeaderPosting, useHeaderPresses } from './app/useHeaders.ts'
 import { useProjectActions } from './app/useProjectActions.ts'
 import { arrivalPending, useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
@@ -145,48 +136,9 @@ import { kehikkoChoices, kehikkoNamesIn, useSpaceKehikot, useSpaceMoves } from '
 
 /* What the canvas currently believes about one module: `Live`, in `app/live.ts`. */
 
-/**
- * How long after a sweep the canvas stops re-sweeping on focus.
- *
- * Three seconds, and the number is chosen for one behaviour: a person moving
- * between an editor and the canvas and back again in the same breath. Without a
- * floor, every one of those passes is another round of manifest requests to
- * every registered program, none of which can have changed in the second since
- * the last round. It is deliberately short — long enough to absorb a flurry of
- * window switching, far too short to make "I just started a module" wait.
- */
-const QUIET_BETWEEN_SWEEPS_MS = 3000
+/* How often the page looks at the modules again, and why so seldom: `app/useRegistry.ts`. */
 
-/** Names for another project's places: none are read for a project that is not open, so a line says its slugs. */
-
-/**
- * How long the page waits before looking again while its own server is silent.
- *
- * ## Why this is not the polling loop this host refuses everywhere else
- *
- * `look` is deliberately tied to attention — see the essay on the focus sweep
- * below — because a sweep is N requests to N programs and paying for it while
- * nobody is looking is paying for nothing. This is the one case that rule gets
- * wrong, and it is wrong for the reason `server/page/wake.ts` was written about: the
- * moment worth catching is a person SITTING and WATCHING while something
- * changes underneath them. `run.sh` now starts the API again a second or two
- * after it dies, and without this the canvas would go on saying the server is
- * not answering until they happened to alt-tab away and back — a fault that has
- * already fixed itself, still on screen, which is exactly as misleading as a
- * fault that has not.
- *
- * Three properties keep it from becoming the request-per-tick this host argues
- * against. It runs ONLY while the host's own server is silent, which is
- * normally never. It DOUBLES to half a minute, so a host left broken overnight
- * makes a couple of requests a minute rather than thousands. And it stops while
- * the tab is not visible, which is the focus sweep's own argument: nobody is
- * reading the line, so nothing is gained by clearing it.
- */
-const FIRST_RETRY_MS = 2000
-const LONGEST_RETRY_MS = 30_000
-
-/** Who the host's own pointing is filed under in `said`: its id on the wire. */
-const HOST_POINTS = 'kehikko'
+/* Who the host's own pointing is filed under in `said`, `HOST_POINTS`: `app/useModuleContext.ts`. */
 
 /**
  * Ring the containers of these modules and bring the first into view.
@@ -510,225 +462,9 @@ export function App() {
   const reading = useTrackerReading(projectId)
   const { marks, tracker, rewritten, onRefreshTrackers, onTrackerListing, onTrackerOpen } = reading
 
-  /*
-   * When the last sweep finished, for the focus sweep's quiet floor. A ref,
-   * because it should cause no render. That sweeps never overlap — a sweep asks
-   * every registered module for its manifest, and two at once are two answers
-   * racing to land — is `oneAfterAnother`.
-   */
-  const sweptAt = useRef(0)
-  /** Which process each module was last seen ready on, to see a restart. */
-  const runs = useRef(new Runs())
-  /** The current `look`, for the effects declared above it. See `reportOpen`. */
-  const lookRef = useRef<(() => Promise<void>) | null>(null)
-
-  /** The reading the page holds, for `newerReading`: a ref, because it should cause no render. */
-  const heldReading = useRef<RegistryView | null>(null)
-
-  /**
-   * A reading of the modules, taken: a look's answer, or the one the host sent with its news
-   * (`{ registry: true, modules }` on `/host/watch`). Not one older than the reading held — a look
-   * asked before a module came up can land after the news that it did.
-   */
-  const take = useCallback((view: RegistryView) => {
-    if (!newerReading(heldReading.current, view)) return
-    heldReading.current = view
-    tellStartup('page modules read')
-    /* A module the host has restarted gets a new document, not the one the
-       old server sent. See `Runs` in `host/standing.ts`. */
-    const again = runs.current.seen(view.presences, (id) => liveRef.current[id]?.condition === 'ready')
-    if (again.length) {
-      setGenerations((was) => {
-        const next = { ...was }
-        for (const id of again) next[id] = (next[id] ?? 0) + 1
-        return next
-      })
-    }
-    setRegistry(view)
-    setRegisteredIcons(view.presences)
-    rememberModules(view.presences)
-    setTrouble(null)
-    /* A sweep replaces what the server knew; it does not replace what a frame
-       has since found out. Live findings are kept for modules still present
-       and dropped for the rest. */
-    setLive((was) => {
-      const kept: Record<string, Live> = {}
-      for (const presence of view.presences) {
-        const previous = was[presence.id]
-        if (previous) kept[presence.id] = previous
-      }
-      return kept
-    })
-  }, [])
-  const takeRef = useRef(take)
-  takeRef.current = take
-
-  /* One at a time, and a call made during one gets one more after it rather
-     than nothing: see `oneAfterAnother`. */
-  const look = useMemo(() => oneAfterAnother(async (fresh) => {
-    setLooking(true)
-    try {
-      /* `fresh` after a person's press: every manifest asked again, not the host's kept ones. */
-      take(await fetchRegistry(undefined, fresh))
-    } catch (error) {
-      /* The sentence, and the recognition of it, both come from
-         `host/reachable.ts`. Four places in this program used to write their own
-         wording of this one fault and none of them said what to do about it —
-         see the essay there. The extra clause is this caller's alone: a failed
-         sweep means the host knows nothing about what is registered, which is
-         not true of the other three. */
-      setTrouble(notAnswering(error, 'Nothing is known about what is registered until it does.'))
-    } finally {
-      sweptAt.current = Date.now()
-      setLooking(false)
-    }
-  }), [take])
-
-  lookRef.current = look
-
-  /* The stable-address check passed on a later try (`host/addressCheck.ts`): frames move onto their
-     addresses, each when it is not in use — a frame on a new origin is loaded again. Settled now and
-     every `SETTLE_MS` while some wait; what moves takes effect at the reading this asks for. */
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const settle = () => {
-      timer = null
-      const view = heldReading.current
-      if (view) {
-        const result = settleFrames(
-          view.presences.flatMap((presence) => (presence.module ? [presence.module] : [])),
-          frameUseIn(document),
-        )
-        const line = settledLine(result)
-        if (line) decide('addresses', line)
-        if (result.moved.length) void look()
-      }
-      if (framesWaiting()) timer = setTimeout(settle, SETTLE_MS)
-    }
-    const stop = onAddressesChange(settle)
-    return () => {
-      stop()
-      if (timer) clearTimeout(timer)
-    }
-  }, [look])
-
-  /* The first look, joined rather than queued: StrictMode runs this twice in development, and
-     one answer serves both. The look after the report is `arrive`'s. */
-  useEffect(() => {
-    void look.join()
-  }, [look])
-
-  /**
-   * Look again when the window comes back to the front.
-   *
-   * ## Why this is here and why there is no longer a button
-   *
-   * There was a ↻ in the strip and it was the only thing in the program that
-   * could re-read the registry. That capability is not redundant, and this is
-   * not its removal — it is the same sweep, moved to the moment somebody would
-   * have pressed it.
-   *
-   * The sweep matters because the alternative is a reload, and a reload of this
-   * page destroys every module's document: a terminal mid-command, a half-typed
-   * item, every scroll position on the canvas. `Frames.tsx` exists in the shape
-   * it does entirely to prevent that, and re-asking eleven programs what they
-   * are without touching their pages is the whole point of having a host.
-   *
-   * What was wrong was the button. Its purpose was not guessable from an icon —
-   * the person who owns this asked what it was for — and a control nobody can
-   * name is one that is pressed by accident or never pressed at all. Meanwhile
-   * the thing it fixed happens on a schedule anybody could predict: you start a
-   * module in a terminal, you come back to the canvas, and it should simply be
-   * right.
-   *
-   * ## Why focus and not an interval
-   *
-   * A sweep is N requests to N localhost programs. Cheap, not free, and paid
-   * forever by a canvas nobody is looking at. Tying it to attention means the
-   * cost is paid when somebody is there to benefit from it, and a canvas left
-   * open overnight makes no requests at all.
-   *
-   * Both events are listened for because neither covers the case alone:
-   * `visibilitychange` fires for a tab switch and not for another window taking
-   * focus over the top of this one, and `focus` fires for the second and not
-   * reliably for the first. The floor below is what keeps a person alt-tabbing
-   * between an editor and the canvas from sweeping on every pass.
-   */
-  useEffect(() => {
-    const maybe = () => {
-      if (document.visibilityState !== 'visible') return
-      if (Date.now() - sweptAt.current < QUIET_BETWEEN_SWEEPS_MS) return
-      void look()
-    }
-    window.addEventListener('focus', maybe)
-    document.addEventListener('visibilitychange', maybe)
-    return () => {
-      window.removeEventListener('focus', maybe)
-      document.removeEventListener('visibilitychange', maybe)
-    }
-  }, [look])
-
-  /**
-   * Look again, on a widening interval, while the host's own server is silent.
-   *
-   * The exception to the rule directly above, and the argument for it is in
-   * `FIRST_RETRY_MS`. In short: the focus sweep is right about a canvas nobody
-   * is looking at and wrong about a person watching a fault that is in the
-   * middle of repairing itself, which is what this fault now is.
-   *
-   * ## Why the effect keys on the message
-   *
-   * `trouble` is what a failed sweep wrote, and `isNotAnswering` is the module
-   * that wrote it recognising its own line. Keying on it means the timer exists
-   * exactly while the fault does: the sweep that succeeds calls `setTrouble(null)`,
-   * this effect's cleanup runs, and the timer is gone without anything having to
-   * remember to cancel it.
-   *
-   * A retry that fails writes the SAME string again, so React bails out of the
-   * render, the effect is not torn down, and the backoff keeps widening —
-   * which is the behaviour wanted. A retry that fails DIFFERENTLY restarts the
-   * effect and the backoff with it. That is not ideal and it is not worth
-   * machinery: two different failures in a row means something is changing, and
-   * asking again sooner is the right response to that.
-   */
-  useEffect(() => {
-    if (!isNotAnswering(trouble)) return
-
-    let waiting = FIRST_RETRY_MS
-    let timer = 0
-
-    const again = () => {
-      /* Not while nobody is looking. The same argument the focus sweep makes,
-         and it matters more here: this is the one timer in the program that
-         would otherwise run forever on a canvas left open on a dead host. */
-      if (document.visibilityState === 'visible') void look()
-      waiting = Math.min(waiting * 2, LONGEST_RETRY_MS)
-      timer = window.setTimeout(again, waiting)
-    }
-
-    timer = window.setTimeout(again, waiting)
-    return () => window.clearTimeout(timer)
-  }, [trouble, look])
-
-  /**
-   * Look again once, if the host has said nothing for a long while about something it said was
-   * moving.
-   *
-   * The host starts a module when a kehikko that has it is opened — see `server/modules/lifecycle.ts` —
-   * and tells this page when it is up, or that it gave up waiting, with the reading
-   * (`untilAnswered` in `server/server.ts`); an update, a restart and a pinned version being
-   * prepared are told at every step (`server/page/wake.ts`). So nothing here polls while modules start.
-   * It used to: a look every 1.5 s while anything said "starting", and every 2 s while a version
-   * was being prepared, each look asking every module not answering yet — 33 reads of
-   * `/host/modules` in 9.1 s after the app started, on the person's Monitor. What is left is one
-   * look for news that was missed, after `MISSED_NEWS_MS`, re-armed by a reading that still says
-   * something is moving.
-   */
-  useEffect(() => {
-    if (!stillMoving(registry)) return
-    const missed = window.setTimeout(() => void look(), MISSED_NEWS_MS)
-    return () => window.clearTimeout(missed)
-  }, [registry, look])
+  /* The modules' reading: a look (the sweep), a reading taken, and when to look again — on focus,
+     while the host's own server is silent, for missed news. See `app/useRegistry.ts`. */
+  const { look, lookRef, takeRef } = useRegistry({ registry, setRegistry, trouble, setTrouble, setLooking, setGenerations, liveRef, setLive })
 
   /**
    * Every container is kept, whatever is registered here.
@@ -926,211 +662,26 @@ export function App() {
    */
   const { toSpace, kehikkoFor } = useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })
 
-  /* What every module on the canvas is told. One object, memoised, so that a
-     re-render caused by anything else does not look like a context change and
-     re-point every frame. */
-  /* The theme is part of it, so switching sends every framed module a new
-     context and a module that honours it changes with the host. It used to be
-     the literal 'dark', which made `kehikot.context.theme` a field this host
-     filled in with a constant and never revisited — a lie that happened to be
-     true. */
-  /**
-   * The selection, as a value rather than as an array identity.
-   *
-   * The project's selection is a fresh array on every read of the canvases —
-   * a `.map` over the rows produces new objects — so depending on it directly rebuilt
-   * the context whenever anything about any canvas changed, and every rebuild
-   * is a `kehikot.context` posted to every framed module. Measured on a canvas
-   * with three modules on it: seventeen identical broadcasts during startup,
-   * all carrying the same selection.
-   *
-   * Nothing was visibly wrong, which is why it survived being written. Every
-   * module already ignores a context that tells it nothing new — one keeps what
-   * it was standing on, another re-asks only when the epic changes —
-   * so the cost was noise on the wire and re-renders nobody asked for. It is
-   * still a host telling three programs something seventeen times, and the
-   * first module to react to context arriving rather than to context CHANGING
-   * would have had a bug that looked like its own.
-   *
-   * A newline joins them because a ref cannot contain one, so two different
-   * selections cannot produce the same key.
-   */
-  const picked = about.selection.join('\n')
-  /**
-   * Which canvas is open, as the wire spells it.
-   *
-   * Split out of `open` by value rather than by identity, exactly like the
-   * selection above and for exactly the same reason: `open` is a fresh object
-   * on every read of the canvases, so depending on it here would rebuild the
-   * context — and post a `kehikot.context` to every framed module — whenever
-   * anything about any canvas changed.
-   */
-  /* `key` beside the row number: what a module files things under, because
-     it is still this kehikko's after the project is removed and added again.
-     `kehikkoOnWire` leaves out one the protocol would not read. This memo is
-     what `kehikkoRef` holds, so an event carries the same three fields. */
-  const kehikko = useMemo(
-    () => kehikkoOnWire(open ? { id: open.id, name: open.name, key: open.key } : null),
-    [open?.id, open?.name, open?.key],
-  )
-  /**
-   * Where somebody is pointing inside a document, per kehikko, in memory only.
-   *
-   * (The essay is the passage's; the state it describes is `said`, below it,
-   * which holds every module's pointing and from which a kehikko's passage is
-   * read.)
-   *
-   * ## Per-canvas, and not per-host
-   *
-   * The epic and the selection are per PROJECT — they are what the person is
-   * working on, and every kehikko works with every epic. A passage is not like
-   * them: it is what THIS arrangement of containers is looking at. The consumer it exists for is another container beside the
-   * one that pointed — a paper on the left, its notes on the right — and both
-   * of those are on one canvas. A passage held per-host would mean a highlight
-   * made in a paper on one canvas narrowing a notes container on another, where the
-   * paper is not even open; the reader would see a container filter itself down to a
-   * paragraph they cannot see, on a canvas they are not on, and nothing on
-   * screen would explain it. So a kehikko's passage is the latest pointing by
-   * a module placed ON it, and switching kehikko shows what the modules there
-   * are pointing at.
-   *
-   * ## Not written down, which is the one place it differs from the selection
-   *
-   * The selection is stored with the project and survives a reload. This
-   * is not, and the reason is what the two things ARE. A ref is an identifier:
-   * `gh#131` means the same thing tomorrow, and the module that reads it looks
-   * it up afresh. A passage is a claim about a mutable file — these bytes, in
-   * that file, said this — made by a module that had the document open at the
-   * moment it said so.
-   *
-   * Restore one and there is nobody to renew it. The reader comes back an hour
-   * later, the frames reload, and the canvas asserts to every container that
-   * somebody is pointing at bytes 4120–4380 of a chapter that has been edited
-   * twice since, quoting words no longer at that offset — with no pointing
-   * module in a position to notice, because the module that made the claim may
-   * not even be on the canvas any more. The protocol's own essay says a
-   * consumer can tell a good anchor from a rotten one by comparing the quote,
-   * and a host storing this would be manufacturing rotten anchors on purpose.
-   *
-   * Nothing is lost by letting it die with the page: the pointing module is
-   * loaded, shows its document, and points again. That is a passage somebody is
-   * actually making, which is the only kind this field is meant to carry.
-   *
-   * ## And beside it, what each container says it is showing
-   *
-   * What each container says it is showing and where it last pointed, per
-   * MODULE, in memory only — and who PICKED, per project.
-   *
-   * In memory for the reason given at length above: a claim about a running
-   * program's own state — "I have chapter three open" — that nobody is left to
-   * renew once the program is gone. A host that wrote it down would be
-   * asserting, after a restart, that a module which may not even be running is
-   * showing a file it may have closed a week ago. So it lives with the page,
-   * and a module that reloads says it again.
-   *
-   * Per module and NOT per canvas, which is what it was: a module's page is
-   * one document shown on whichever kehikko asks for it, so what it said is
-   * true wherever it is placed, and a kehikko is told what the modules ON it
-   * said. Filed per canvas, a switch to another kehikko in the same project
-   * found nothing — no passage, every row empty — until some module happened
-   * to say something new, which a module that deduplicates never does.
-   * `host/said.ts` has the argument, and the one thing that stays per kehikko:
-   * the passage is the latest pointing among the modules placed on it, so a
-   * highlight in a paper still does not narrow a notes container on a kehikko
-   * the paper is not on.
-   *
-   * `host/showing.ts` composes the rows out of this and the selection, and has
-   * the argument for why that is a projection and not a second source.
-   *
-   * `selectedBy` is honest about one gap: a selection read back out of the
-   * database after a reload has no setter here, and goes into nobody's row. It
-   * is still `context.selection`. Inventing who picked it would be the host
-   * stating who said something it did not hear. It is keyed by PROJECT because
-   * the selection it names the setter of is the project's.
-   */
-  const [said, setSaid] = useState<Said>(NOTHING_SAID)
-  const [selectedBy, setSelectedBy] = useState<Record<number, string | null>>({})
-  /**
-   * Where in a change's code somebody is pointing, per kehikko (protocol
-   * 2.13.0) — see `shared/location.ts`. In memory and in this tab's
-   * `sessionStorage`, so a reload keeps it; never in `kehikot.json`.
-   */
-  const [locations, setLocations] = useState<Locations>(() =>
-    typeof window === 'undefined' ? NO_LOCATIONS : readLocations(window.sessionStorage),
-  )
-  const locationsRef = useRef(locations)
-  locationsRef.current = locations
-  useEffect(() => {
-    if (typeof window !== 'undefined') writeLocations(window.sessionStorage, locations)
-  }, [locations])
-  /**
-   * The last web address handed to each kehikko (protocol 2.16.0) — see
-   * `shared/address.ts`. In memory only: opening a page is a request made once,
-   * and a reload is not the person asking again.
-   */
-  const [addresses, setAddresses] = useState<Addresses>(NO_ADDRESSES)
-  const addressesRef = useRef(addresses)
-  addressesRef.current = addresses
-  /* An address put in front of the person because nothing on the kehikko shows pages. */
-  const [offer, setOffer] = useState<Offer | null>(null)
-
-  /**
-   * Moving to a different PROJECT clears every passage. Moving to a different
-   * EPIC does not, and the difference is the whole of the decision.
-   *
-   * The selection is dropped on an epic change because a ref was picked out of
-   * one epic's references and means nothing in another. Run the same test on a
-   * passage and it comes out the other way: a passage names a file and a range
-   * of bytes in it, and neither of those belongs to an epic. A reader with
-   * chapter three of a thesis open and a paragraph highlighted has not stopped
-   * reading that paragraph because the bar now says a different epic — the
-   * document is still on screen, the highlight is still on it, and clearing the
-   * passage would make the host contradict what the reader can see.
-   *
-   * A PROJECT is different, and it is different for a reason that only exists
-   * now that projects do: a path belongs to one. `projectPath` is the folder
-   * every module takes its root from, and switching it re-roots all of them at
-   * once. A passage carried across would name a file in the tree they have all
-   * just stopped working in — every consumer resolving it would either fail to
-   * find it or, worse, find a same-named file in the new project and quietly
-   * describe the wrong document. So it goes, whole, for every canvas: canvases
-   * can be moved between projects, so "the ones in the old project" is not a
-   * set this can be sure of.
-   */
-  const wasInProject = useRef<number | null>(null)
-  useEffect(() => {
-    if (wasInProject.current === projectId) return
-    wasInProject.current = projectId
-    /* Every pointing, and everything a container said it shows, and who
-       picked: a document path belongs to the project that was just left, and
-       a ref was picked out of an epic in it. */
-    setSaid((was) => (was === NOTHING_SAID ? was : NOTHING_SAID))
-    setSelectedBy((was) => (Object.keys(was).length === 0 ? was : {}))
-  }, [projectId])
-
-  /* A code location lives while its change is picked out. Only once the
-     project's selection has been read: before that it is empty for want of
-     reading, and a location restored from this tab would be cleared by a
-     selection nobody made. Moving to another project prunes every one whose
-     change that project has not picked — which is all of them, as a rule. */
-  const selectionKnown = projectId !== null && subjects[projectId] !== undefined
-  useEffect(() => {
-    if (!selectionKnown) return
-    setLocations((was) => stillStanding(was, picked ? picked.split('\n') : []))
-  }, [picked, selectionKnown])
-
-  /* The latest pointing among the modules placed on the open kehikko — see
-     `passageOn`. Switching kehikko changes who is placed, not what was said. */
-  const placedIds = (open?.placements ?? []).map((p) => p.i).join('\n')
-  /* The open kehikko's agent (`context.agent`, protocol 2.148.0): re-read when what is placed, or how
-     those modules answer, changes — an agent module that comes up says how it spells a skill. By value. */
-  const agent = useKehikkoAgent(open?.id ?? null, placedStanding(placedIds, registry?.presences))
-  /* The host's own pointing counts too: "Open the file" in a module's settings points a module that opens files
-     at it (see below), and that is the host's word, not a module's. */
-  const passage = useMemo(
-    () => (placedIds ? passageOn(said, [...placedIds.split('\n'), HOST_POINTS]) : null),
-    [said, placedIds],
-  )
+  /* What every module on the open kehikko is told, and the pointing it is made of: who said what,
+     the code location, the address, and each receiver's own context. See `app/useModuleContext.ts`. */
+  const {
+    picked,
+    kehikko,
+    setSaid,
+    setSelectedBy,
+    locationsRef,
+    setLocations,
+    addressesRef,
+    setAddresses,
+    offer,
+    setOffer,
+    placedIds,
+    codeAt,
+    addressAt,
+    context,
+    switches,
+    contextsFor,
+  } = useModuleContext({ projectId, openId, open, registry, subjects, about, subject, theme, marks, tracker, rewritten, narrowedTo, shownTo })
 
   /* What a module's settings need of this page (protocol 2.15.0): "Open the file" with a module that
      opens files (protocol 2.33.0, `opens: ['file']`; `fileOpenerFor`) — one on the open kehikko, or
@@ -1152,134 +703,6 @@ export function App() {
     )
     return () => setSettingsFileOpener(null)
   }, [fileOpenerId, fileOpenerPlaced])
-
-  /**
-   * The passage as a VALUE, for the same reason `picked` is a joined string.
-   *
-   * `toWireContext` runs the protocol's schema and hands back a fresh object
-   * every time, so a memo depending on the passage by identity would rebuild
-   * the context — and post a `kehikot.context` into every frame on the canvas —
-   * on every render that happened to produce an equal passage. There is a
-   * measured history of exactly this here: seventeen identical contexts during
-   * startup, because a `.map` over the canvases made a new selection array each
-   * time and nobody checked. A passage is worse to get wrong than a selection
-   * was, because a highlight changes on every pointer move during a drag.
-   */
-  const pointing = passage === null ? '' : JSON.stringify(passage)
-
-  /* The code location on the open kehikko, by value (`codeAt`) for `pointing`'s reason. */
-  const codeLocation = locationOn(locations, openId, picked ? picked.split('\n') : [])
-  const codeAt = codeLocation === null ? '' : JSON.stringify(codeLocation)
-
-  /* The address on the open kehikko, by value (`addressAt`) for `pointing`'s reason. */
-  const shownAddress = addressOn(addresses, openId)
-  const addressAt = shownAddress === null ? '' : JSON.stringify(shownAddress)
-
-  /**
-   * Every container on the open kehikko, whether it is picked out, and what it
-   * shows — composed on every render, cheaply, and depended on BY VALUE below.
-   *
-   * `open.placements` is a fresh array on every read of the canvases, every
-   * pointing is a fresh object on every context, and `containersOf` builds
-   * fresh rows out of both. Depending on any of those by identity is the
-   * seventeen-identical-broadcasts problem `picked` and `pointing` exist to
-   * prevent, so what the memo reads is the list as one string.
-   */
-  const described = containersOf({
-    placements: open?.placements ?? [],
-    said: said.showing,
-    pointed: pointedBy(said),
-    selection: picked ? picked.split('\n') : [],
-    selectedBy: projectId === null ? null : (selectedBy[projectId] ?? null),
-  })
-  const arranged = containersKey(described)
-
-  /* By value, for the reason `pointing` is: a re-read that found the same
-     marks is a fresh array, and must not be a `kehikot.context` to every frame. */
-  const marked = JSON.stringify(marks)
-  /* By value too: the bar's state carries the sources, which the context does
-     not, and a re-read that changed only a source's sentence is not news for
-     the frames. */
-  const trackerAt = tracker.at
-  const trackerBusy = tracker.refreshing
-
-  const context = useMemo(
-    () =>
-      toWireContext(subject, theme, {
-        selection: picked ? picked.split('\n') : [],
-        kehikko,
-        passage,
-        containers: described,
-        dispositions: marks,
-        tracker: { at: trackerAt, refreshing: trackerBusy },
-        content: rewritten,
-        parts: JSON.parse(narrowedTo) as EpicPart[],
-        location: codeLocation,
-        address: shownAddress,
-        agent,
-      }),
-    /* `pointing` and not `passage`, `arranged` and not `described`: the
-       value, not the identity. Both objects are intentionally absent from the
-       list and the lint rule that would ask for them is wrong here — see the
-       essays on `pointing` and `described` above. `agent` is held by value
-       (`useKehikkoAgent`). */
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [subject, theme, picked, kehikko, pointing, arranged, marked, trackerAt, trackerBusy, rewritten, narrowedTo, codeAt, addressAt, agent],
-  )
-
-  /**
-   * What each module on the open kehikko is told when the person switched off a connection into it
-   * (`shared/connections.ts`, `receiverContext`): a context of its own, only for those modules; every
-   * other frame is sent the shared one. By value, like the shared one.
-   */
-  const switches = open?.connections ?? null
-  const switchesKey = JSON.stringify(switches)
-  /* Who is told `context.show` (protocol 2.28.0): the containers on the kehikko it is for whose
-     manifests say they show its subject (`showReceivers`), by value. */
-  const showTold = showReceivers(shownTo, open?.id ?? null, placedIds ? placedIds.split('\n') : [], (id) =>
-    registry?.presences.find((one) => one.id === id)?.module as ShowingManifest | undefined,
-  ).join('\n')
-  const showKey = showTold ? JSON.stringify(shownTo?.show) : ''
-  const contextsFor = useMemo<Readonly<Record<string, ModuleContext>>>(
-    () => {
-      const told = showTold ? showTold.split('\n') : []
-      const withShow = (out: Record<string, ModuleContext>) => {
-        if (shownTo === null) return out
-        for (const id of told) out[id] = { ...(out[id] ?? context), show: shownTo.show }
-        return out
-      }
-      if (!switches || (switches.off.length === 0 && switches.only.length === 0)) return withShow({})
-      const placed = placedIds ? placedIds.split('\n') : []
-      const facts: ContextFacts = {
-        subject,
-        theme,
-        selection: picked ? picked.split('\n') : [],
-        selectedBy: projectId === null ? null : (selectedBy[projectId] ?? null),
-        kehikko,
-        said,
-        placed: [...placed, HOST_POINTS],
-        hostPoints: HOST_POINTS,
-        placements: open?.placements ?? [],
-        dispositions: marks,
-        tracker: { at: trackerAt, refreshing: trackerBusy },
-        content: rewritten,
-        parts: JSON.parse(narrowedTo) as EpicPart[],
-        location: codeLocation,
-        address: shownAddress,
-        agent,
-      }
-      const out: Record<string, ModuleContext> = {}
-      for (const id of placed) {
-        const own = receiverContext(facts, id, switches)
-        if (own) out[id] = own
-      }
-      return withShow(out)
-    },
-    /* By value, for the shared context's reasons; the shared context is a dependency so a change
-       anything else made is a change here too. */
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [context, switchesKey, placedIds, showTold, showKey],
-  )
 
   /**
    * The one event bus for this page.
@@ -1349,121 +772,11 @@ export function App() {
   const setSelectedByRef = useRef(setSelectedBy)
   setSelectedByRef.current = setSelectedBy
 
-  /**
-   * A module asking where its own container's filters should go.
-   *
-   * ## Held in a ref, for the reason `emit` reads `kehikkoRef`
-   *
-   * `controls` is memoised on purpose — a new object per render would be a new
-   * conversation per render — so it cannot close over `placements` or `live`,
-   * which change constantly. The work is written here, fresh every render, and
-   * `controls` calls through the ref. The same shape `setSaidRef` uses.
-   *
-   * ## What it refuses, and why refusing is the honest half
-   *
-   * `filters.set` can be declined where `passage.set` cannot, because it asks
-   * to change something written down that outlives the module's next reload.
-   * Three refusals, each with a sentence the module's author can act on:
-   *
-   *  - **Not on the open kehikko.** A module's page is one frame shown on
-   *    whichever canvas asks for it. Writing filters for a container nobody is
-   *    looking at would be a setting that changed while the person was
-   *    elsewhere and was waiting for them when they came back.
-   *  - **Pinned.** A pin freezes what a container is told, so the write would
-   *    land and the module would never hear about it — it would ask, be told
-   *    yes, and draw the old thing forever. See `whileFrozen`.
-   *  - **Not offering filters.** A module that has sent no offer has nothing
-   *    for a choice to be about, and `settle` prunes against the offer, so the
-   *    write would silently be `{}` whatever was asked for.
-   *
-   * What comes back is what `settle` kept, which is deliberately not what was
-   * asked for: a group on its resting option is not written down, and a group
-   * the module is not currently offering is dropped. The module is told the
-   * settled value so it never has to assume.
-   */
-  /**
-   * A module asking the person which project — the ask, held while it waits.
-   *
-   * ## The one control here whose answer is a person
-   *
-   * Everything else a module may ask the canvas is settled by the time the
-   * handler returns. This opens a dialog and settles when somebody presses
-   * something, so what is held is the RESOLVER: the promise the module's
-   * response is waiting on, parked in state until `onPicked` or `onCancelled`
-   * calls it. Nothing else in this file works this way, and nothing else should
-   * — a second one would be a second modal fighting for the screen.
-   *
-   * Which is also why only one ask is entertained at a time. A module that
-   * asked while another dialog was open is `declined` rather than queued: a
-   * queue would mean a person answering a question they had forgotten being
-   * asked, and the protocol makes a decline survivable.
-   */
-  const [asking, setAsking] = useState<{ from: string; name: string; settle: (picked: Picked) => void } | null>(
-    null,
-  )
-  const askingRef = useRef(asking)
-  askingRef.current = asking
-
-  /**
-   * What the canvas does when a module asks for a project.
-   *
-   * Through a ref for the reason `filterRef` is: the work needs this render's
-   * projects and this render's registry, and rebuilding `controls` on every
-   * change to either would rebuild every conversation on the canvas.
-   *
-   * Three refusals and they are all `declined`, which is the protocol's word
-   * and carries no information about why beyond a sentence for whoever is
-   * reading a console. In particular **"this host holds no projects" is a
-   * decline and not an outcome of its own** — see the essay on
-   * `projectPickResult`: a fourth outcome saying so is an enumeration with a
-   * count of zero, and a module that could tell it from a refusal could learn
-   * something about the disk by asking.
-   */
-  const pickRef = useRef<(from: string) => Promise<Picked>>(() =>
-    Promise.resolve({ outcome: 'declined', project: null, why: 'This host is not ready to ask anybody yet.' }),
-  )
-  pickRef.current = (from) => {
-    const declined = (why: string): Promise<Picked> =>
-      Promise.resolve({ outcome: 'declined' as const, project: null, why })
-    if (askingRef.current) {
-      return declined('Somebody is already being asked to choose a project.')
-    }
-    if (projects.length === 0) {
-      return declined('This host will not ask right now.')
-    }
-    /* The name comes off the registration, never off anything the frame said.
-       Same rule as `emit`'s sender, and it bites harder here: this is the one
-       screen where a person decides whether to hand a program a folder. */
-    const name = byId.get(from)?.name ?? from
-    return new Promise<Picked>((settle) => setAsking({ from, name, settle }))
-  }
-
-  /* Pressed a row. The path is the one the server resolved, which is the same
-     string `context.projectPath` carries for the open project — a module has no
-     way to tell a picked project from the open one, and should not need one. */
-  const onPicked = useCallback(
-    (project: Project) => {
-      const ask = askingRef.current
-      if (!ask) return
-      setAsking(null)
-      /* Its id too (2.1.0) — see `pickedFrom`. */
-      ask.settle({ outcome: 'picked', project: pickedFrom(project), why: '' })
-    },
-    [],
-  )
-
-  /* Escape, the overlay, the X and Cancel are one answer. A dialog dismissed
-     into silence would leave the module waiting on its own deadline for
-     something that is never coming. */
-  const onCancelled = useCallback(() => {
-    const ask = askingRef.current
-    if (!ask) return
-    setAsking(null)
-    ask.settle({ outcome: 'cancelled', project: null, why: '' })
-  }, [])
+  /* A module asking the person which project, held while it waits: `app/useProjectPick.ts`. */
+  const { asking, askingRef, pickRef, onPicked, onCancelled } = useProjectPick({ projects, later: { byId: () => byId } })
 
   /* `location.set`, answered against this render's open kehikko and selection;
-     through a ref for the reason `filterRef` is one. */
+     through a ref for the reason `filterRef` is one (`useCanvasControls.ts`). */
   const locateRef = useRef<CanvasControls['locate']>(() => ({
     outcome: 'declined',
     why: 'This host is not ready to hold a code location yet.',
@@ -1532,454 +845,25 @@ export function App() {
   })
   rowsModeRef.current = () => drawn.rows
 
-  const onPlace = useCallback(
-    (id: string) => change({ placements: place(open?.placements ?? [], id) }),
-    [change, open?.placements],
-  )
+  /* What is done to one container — place, remove, pin, fold, tile, select, grow, its filters, its
+     prompt and its refresh, with the refresh clock: `app/useContainerActions.ts`. */
+  const {
+    onPlace,
+    onUnplace,
+    onPin,
+    onOffer,
+    onClearable,
+    onRefreshable,
+    onRefreshEvery,
+    onChooseFilter,
+    onEverything,
+    onWritePrompt,
+    onCollapse,
+    onTile,
+    onSelect,
+    onGrow,
+  } = useContainerActions({ open, change, live, setLive, presses })
   onPlaceRef.current = onPlace
-
-  const onUnplace = useCallback(
-    (id: string) => change({ placements: unplace(open?.placements ?? [], id) }),
-    [change, open?.placements],
-  )
-
-  /* A module saying how tall it would like to be — acted on only where asked, through the same
-     rule a hand on the resize handle goes through: `onHeight`, from `useDragResize`. */
-  /**
-   * Pin a container, or let it go.
-   *
-   * A pinned container keeps whatever it was last told and hears nothing further
-   * about this canvas — which is how two containers end up on two different epics,
-   * side by side, to be compared.
-   *
-   * The module is TOLD, in `kehikot.context`. This host refused to pin at all
-   * until the protocol had a word for it, because a silent pin leaves a module
-   * describing itself as showing the open epic while it shows a remembered one,
-   * with no way to tell a person's pin from the canvas not having moved. See
-   * `pinned` in the protocol's `wire.ts`, and `ModuleFrame` for the one message
-   * that still goes out after the freeze.
-   */
-  const onPin = useCallback(
-    (id: string, pinned: boolean) => {
-      const placements = (open?.placements ?? []).map((p) => (p.i === id ? { ...p, pinned } : p))
-      change({ placements })
-    },
-    [change, open?.placements],
-  )
-
-  /**
-   * A module has said what it can be narrowed by.
-   *
-   * Two things happen, and they are deliberately not the same thing.
-   *
-   * The offer is remembered against the CONVERSATION, because it belongs to a
-   * running program: it changes when the module's own words change (a count in
-   * a label), and it should vanish when the module does.
-   *
-   * And the stored choice is pruned against it, which is the only moment this
-   * host is in a position to do that. Anything the module is no longer offering
-   * stops being carried — see `settle` in `shared/filters.ts` for why reconciling
-   * on read alone would leave a dead value in the database forever, invisible,
-   * ready to come back to life under the same spelling two versions later.
-   *
-   * Written only when it would actually change something. A module that
-   * re-announces the same offer twenty times a minute — which is the ordinary
-   * case, since a label with a count in it changes whenever the count does —
-   * must not be twenty writes to the arrangement.
-   */
-  const onOffer = useCallback(
-    (id: string, groups: FilterGroup[]) => {
-      setLive((was) => ({
-        ...was,
-        [id]: {
-          condition: was[id]?.condition ?? 'ready',
-          line: was[id]?.line ?? null,
-          build: was[id]?.build,
-          fault: was[id]?.fault ?? null,
-          filters: groups,
-          clear: was[id]?.clear,
-        },
-      }))
-
-      const placements = open?.placements ?? []
-      const container = placements.find((p) => p.i === id)
-      if (!container) return
-      const kept = settleFilters(groups, container.filters, container.filters)
-      if (sameChoice(kept, container.filters)) return
-      change({ placements: placements.map((p) => (p.i === id ? { ...p, filters: kept } : p)) })
-    },
-    [change, open?.placements],
-  )
-
-  /**
-   * A module has said that what it is showing can be cleared, or that it cannot.
-   *
-   * Half of what `onOffer` does, and the missing half is the interesting part.
-   * A filter offer has to be reconciled against a stored CHOICE, because a
-   * filter is true for as long as it is on and outlives the program that
-   * offered it. A clear offer has nothing stored against it and never will: a
-   * press is an event, and there is no state for a container to carry from one
-   * day to the next saying that somebody once pressed it. So this writes to the
-   * conversation and touches the arrangement not at all — no placement changes,
-   * nothing reaches the database, and a module that re-announces forty times a
-   * minute because its count is moving costs exactly forty re-renders and zero
-   * writes.
-   *
-   * `null` is kept rather than turned into an absence, because the two are
-   * different things worth telling apart when somebody is working out why a
-   * control is missing. See `clear` on `Live`.
-   */
-  const onClearable = useCallback((id: string, label: string | null) => {
-    setLive((was) => ({
-      ...was,
-      [id]: {
-        condition: was[id]?.condition ?? 'ready',
-        line: was[id]?.line ?? null,
-        build: was[id]?.build,
-        fault: was[id]?.fault ?? null,
-        filters: was[id]?.filters,
-        clear: label,
-        refresh: was[id]?.refresh,
-      },
-    }))
-  }, [])
-
-  /**
-   * A module has said whether it can be read again, and when it last was.
-   *
-   * Shaped like `onClearable` and not like `onOffer`, and the reason is the
-   * same one: there is a stored setting beside this — the INTERVAL — but
-   * nothing in this announcement reconciles against it. A filter offer has to
-   * be settled against a stored choice, because an option that goes away leaves
-   * a container narrowed by a value nobody can see. An interval cannot go stale
-   * that way: "every five minutes" means the same thing whatever the module
-   * ships next, and a module that stops being refreshable simply stops being
-   * asked. So this writes to the conversation and touches the arrangement not
-   * at all.
-   *
-   * Which matters here more than it did there, because of how often this
-   * arrives. A module announces at least twice per refresh — `busy` on the way
-   * in, a new `at` on the way out — and a container on a five-minute clock does
-   * that all day. Every one of those being a write to the arrangement would be
-   * a database row per tick per container, for a number nobody edited.
-   */
-  const onRefreshable = useCallback((id: string, state: { can: boolean; at: string | null; busy: boolean }) => {
-    setLive((was) => ({
-      ...was,
-      [id]: {
-        condition: was[id]?.condition ?? 'ready',
-        line: was[id]?.line ?? null,
-        build: was[id]?.build,
-        fault: was[id]?.fault ?? null,
-        filters: was[id]?.filters,
-        clear: was[id]?.clear,
-        refresh: state,
-      },
-    }))
-  }, [])
-
-  /**
-   * Somebody set — or cleared — how often one container reads again.
-   *
-   * Written to the placement, which is where it has to live: it must survive
-   * quitting the app, it is about ONE container rather than about the module,
-   * and the module cannot hold it because it is not always running. The same
-   * three reasons as the filter choice, and the essay is on `refreshEvery` in
-   * `shared/canvases.ts`.
-   *
-   * `null` clears it. Bounded here as well as at the server's door, because the
-   * thing on the other end of this number spends a subprocess or somebody's
-   * rate limit every time it fires, and a control that could be typed into is a
-   * control somebody can type `0` into.
-   */
-  const onRefreshEvery = useCallback(
-    (id: string, every: number | null) => {
-      const placements = open?.placements ?? []
-      const container = placements.find((p) => p.i === id)
-      if (!container) return
-      const kept =
-        every === null ? null : Math.min(REFRESH_EVERY_MAX, Math.max(REFRESH_EVERY_MIN, Math.round(every)))
-      if (kept === container.refreshEvery) return
-      change({ placements: placements.map((p) => (p.i === id ? { ...p, refreshEvery: kept } : p)) })
-    },
-    [change, open?.placements],
-  )
-
-  /**
-   * The clock, which is the host's half of the refresh contract.
-   *
-   * ## One ticker, not one timer per container
-   *
-   * The obvious build is a `setInterval` per container inside an effect that
-   * depends on the placements. It is wrong in a way that only shows up in use:
-   * `placements` gets a new identity on every drag, every fold, every selection
-   * and every context, so the effect tears down and sets up constantly — and
-   * each teardown restarts the interval from zero. A container on a five-minute
-   * clock, on a canvas somebody is arranging, would never reach five minutes.
-   *
-   * So there is one thirty-second ticker for the whole page, and the deciding
-   * is done against a clock this component keeps. The ticker never restarts,
-   * because its effect depends on nothing.
-   *
-   * ## It counts from when the host last ASKED, not from the module's own `at`
-   *
-   * Those look interchangeable and are not. `at` is when the module last read
-   * something successfully, so a module whose reads keep failing would sit with
-   * an `at` from an hour ago and be asked again on every single tick — thirty
-   * seconds apart, forever, which is the opposite of what the interval means. A
-   * host asking every five minutes is a promise about how often it ASKS.
-   *
-   * The first tick after a setting is made is therefore one interval away, not
-   * immediate, because `asked` is stamped when the container is first seen.
-   *
-   * ## Four containers are skipped, and each is a rate limit not spent
-   *
-   * - not on the kehikko that is open — a module is one page shown wherever it
-   *   is asked for, and a clock on a canvas nobody has open is a subprocess
-   *   spent for a screen that does not exist;
-   * - folded — a container drawn as a bare header is a list nobody can see;
-   * - not offering, or offering `can: false` — there is nothing to read, and a
-   *   host that asked anyway would be asking a module that has said it cannot;
-   * - already reading — the module said `busy`, and two reads racing is two
-   *   subprocesses and one answer that wins for no reason anybody could
-   *   predict.
-   *
-   * A PINNED container is deliberately not on that list. A pin freezes what a
-   * container is told about the canvas; it says nothing about whether its own
-   * material should stay current, and a pinned reference list going stale on
-   * purpose would be a surprise nobody asked for.
-   */
-  const asked = useRef(new Map<string, number>())
-  const clockRef = useRef<{ placements: Placement[]; live: Record<string, Live> }>({ placements: [], live: {} })
-  clockRef.current = { placements: open?.placements ?? [], live }
-
-  useEffect(() => {
-    const tick = setInterval(() => {
-      const now = Date.now()
-      const { placements, live: standing } = clockRef.current
-      const on = new Set<string>()
-      for (const container of placements) {
-        const every = container.refreshEvery
-        if (every === null) continue
-        on.add(container.i)
-        const state = own(standing, container.i)
-        if (!state?.refresh?.can) continue
-        const last = asked.current.get(container.i)
-        if (last === undefined) {
-          /* First seen. Stamped rather than fired, so that opening a canvas
-             does not refresh every container on it at once — which is both a
-             burst of subprocesses and a page that flickers on arrival. */
-          asked.current.set(container.i, now)
-          continue
-        }
-        if (container.collapsed || container.tiled || state.refresh.busy) continue
-        if (now - last < every * 60_000) continue
-        asked.current.set(container.i, now)
-        presses.refresh(container.i)
-      }
-      /* Forgotten when the clock is taken off, so that turning it on again a
-         week later starts from now rather than firing immediately on a stamp
-         from the last time anybody looked. */
-      for (const id of [...asked.current.keys()]) if (!on.has(id)) asked.current.delete(id)
-    }, 30_000)
-    return () => clearInterval(tick)
-  }, [presses])
-
-  /**
-   * Somebody chose a value in one of a module's filter groups.
-   *
-   * Stored as the press, and reconciled on the way back out. `settle` drops a
-   * group that is on its module's own resting option rather than writing it
-   * down, because a store that recorded "this one is at its default" could not
-   * tell somebody who chose the default from somebody who never chose anything
-   * — and only one of those should survive the module changing its mind about
-   * what the default is.
-   *
-   * The host has no idea what was chosen and never finds out. It writes a
-   * string it was handed under a key it was handed, and the module reads both
-   * back out of the next `kehikot.context`.
-   */
-  const onChooseFilter = useCallback(
-    (id: string, group: string, option: string | string[]) => {
-      const placements = open?.placements ?? []
-      const container = placements.find((p) => p.i === id)
-      if (!container) return
-      const offer = live[id]?.filters ?? []
-      const kept = settleFilters(offer, { ...container.filters, [group]: option }, container.filters)
-      change({ placements: placements.map((p) => (p.i === id ? { ...p, filters: kept } : p)) })
-    },
-    [change, live, open?.placements],
-  )
-
-  /** Everything back. One press, and the empty record is how "nothing chosen" is spelled. */
-  const onEverything = useCallback(
-    (id: string) => {
-      const placements = open?.placements ?? []
-      change({ placements: placements.map((p) => (p.i === id ? { ...p, filters: {} } : p)) })
-    },
-    [change, open?.placements],
-  )
-
-  /** Write what one container says, and who it says it to. */
-  const onWritePrompt = useCallback(
-    (id: string, prompt: string, aimedAt: string | null) => {
-      const placements = (open?.placements ?? []).map((p) =>
-        p.i === id ? { ...p, prompt, promptFor: aimedAt } : p,
-      )
-      change({ placements })
-    },
-    [change, open?.placements],
-  )
-
-  /**
-   * Fold a container down to its header, or unfold it.
-   *
-   * ## Folding is a state, not a height
-   *
-   * This sets `collapsed` and nothing else, and asks `redrawn` what every
-   * container is drawn at now. The container's `wish` — the height its owner
-   * asked for — is left exactly as it was, which is what unfolding returns it
-   * towards: not a height remembered at the moment of folding and put back,
-   * but the same wish every other gesture is drawn from, granted by the same
-   * rule. See `granted` in `shared/columns.ts` for why there is no remembered
-   * height: there used to be one, `openH`, and it was thrown away on unfold
-   * exactly when a squeezed container needed it.
-   *
-   * What follows for the neighbours is the point. Folding hands rows to the
-   * column, and a column-mate that had been squeezed to make room for this
-   * container is drawn back at ITS wish — not because anything here gives the
-   * rows back, but because its wish never changed and the column has room.
-   * Unfolding takes them again, subject to the budget: a column that filled up
-   * in the meantime gives back less than was asked, and the canvas never
-   * overflows, which is the bug the old unfold had.
-   *
-   * ## The module keeps running, and every module is told
-   *
-   * Folding is not removing. The module's document stays in the frames layer
-   * with everything in it — a scroll position, a half-typed line, a shell
-   * session — for exactly the reason `Frames.tsx` exists: an iframe that leaves
-   * the DOM is a document that has been destroyed, and there is no way to get
-   * it back. A folded container's page is hidden the same way a container on another
-   * canvas is hidden, which is a path this program has had since the beginning.
-   *
-   * What stood here argued against putting the fold on the wire: from inside,
-   * a folded container cannot be told from one on a kehikko nobody is looking
-   * at, so a module that stopped work on the strength of it would stop and
-   * resume in cases it cannot detect. That half still holds, and is why
-   * nothing is sent to the folded module ABOUT ITSELF — no message, no
-   * `context.folded`, and its page goes on running.
-   *
-   * What changed it is the ask `selected` met before it (see `onSelect`): a
-   * NEIGHBOUR needs the fact. A module about to point a neighbour at slide 6 has
-   * to know whether that neighbour is in view, and one that unfolded it for a
-   * walk-through has to know whether a person has moved it since, before it
-   * puts things back. So since protocol 1.1.0 every row of
-   * `context.containers` says `folded` — to every frame alike, composed in
-   * `host/showing.ts` from the same `collapsed` this press writes — and a
-   * module may ask for a fold with `view.fold` (`foldRef`, above). A press
-   * here, that ask and an agent's `fold_modules` are one write, `folded` in
-   * `shared/columns.ts`, and this press is what wins over the other two.
-   */
-  const onCollapse = useCallback(
-    (id: string, collapsed: boolean) => {
-      const placements = open?.placements ?? []
-      change({ placements: pressed(placements, id, collapsed) })
-    },
-    [change, open?.placements],
-  )
-
-  /**
-   * Make a container a tile, or restore it: the collapse button when Settings › Appearance says it
-   * makes a tile, and a tile's restore. A state like a fold (`tiledTo` in `shared/columns.ts`): the
-   * width and the wish are left alone, so restoring returns it to exactly the size and place it had.
-   */
-  const onTile = useCallback(
-    (id: string, tiled: boolean) => {
-      const placements = open?.placements ?? []
-      change({ placements: tiledTo(placements, tiled ? { tile: [id] } : { untile: [id] }) })
-    },
-    [change, open?.placements],
-  )
-
-  /**
-   * Pick a container out as a target on this kehikko, or unpick it.
-   *
-   * ## Which axis this is
-   *
-   * There are now three things on this canvas that could all be called a
-   * selection, and they are three different facts:
-   *
-   *   - `canvas.selection` is REFS — `gh#105`, `!44` — what somebody picked out
-   *     of a tracker. It goes out in `kehikot.context` and every module is told.
-   *   - `passage` is a place inside a document: a path, a page, a byte range.
-   *   - This is which of the CONTAINERS arranged here are being aimed at. It is
-   *     a fact about the canvas's own arrangement and about nothing else.
-   *
-   * The first two are claims about somebody's work and are answered by asking
-   * what the work is. This one is answered by looking at the screen.
-   *
-   * ## It is written down, and the passage is not
-   *
-   * The passage essay a few hundred lines up argues transience, and the
-   * argument is that a passage is a claim about a mutable file with nobody left
-   * to renew it. Run the same test here and it comes out the other way: this is
-   * a claim about the arrangement, the arrangement is exactly what this host
-   * stores, and a container that has been picked out is still on the canvas
-   * tomorrow. So it rides with the placement — see `selected` in
-   * `server/projects/canvases.ts` for why it is a field on the row rather than a second
-   * list beside it, which is what stops it ever naming a container that is not
-   * there.
-   *
-   * ## The module was NOT told, and that was a decision; now every module is, and that is another
-   *
-   * What stood here argued, at length, against putting this on the wire, and
-   * the argument is kept because half of it still holds. The pin went on the
-   * wire because the host CHANGES WHAT IT SAYS to a pinned module, and silence
-   * there manufactures a disagreement; a selected container is sent exactly
-   * what an unselected one is sent, so there was no disagreement for a field
-   * to prevent. And a module could not act on ITS OWN flag correctly: being
-   * selected is a fact about somebody else's aim — an agent was pointed here —
-   * and from inside there is no telling "an agent is about to work on me" from
-   * "a person ticked a box last Tuesday and forgot". A module that changed its
-   * behaviour on the strength of that would change behaviour in a case it
-   * cannot detect the end of. All of that was about a module reading a flag
-   * about itself, and it is still refused: there is no `context.selected`.
-   *
-   * What changed it was an ask the old paragraph had not met: "if user selects
-   * x number of the modules then we should only show those modules'
-   * checklist". That is not a module acting on being selected. It is a
-   * CONSUMER — checklists, notes — narrowing its own material to what the
-   * picked-out containers are showing, which needs two things the wire did not
-   * carry: which containers are picked out, and what each shows. Both go out
-   * now, to every module alike, as `context.containers`, composed in
-   * `host/showing.ts`. The consumer offers a control in its own header to turn
-   * the narrowing off, and when it is left empty it says which containers are
-   * picked out — so the tick a person made last Tuesday is a tick they can see
-   * as a ring on the canvas, read in the consumer's own sentence, and unpick.
-   *
-   * The pin's argument is honoured too, from the other side: nothing here
-   * changes what the host says to a selected container. Every frame on the
-   * kehikko is told the same list, and none is told anything special for being
-   * in it. A protocol field that meant "you are the target" is still not
-   * built, and the essay on `containerSchema` in the protocol's `wire.ts`
-   * says why the two readings are different.
-   */
-  const onSelect = useCallback(
-    (id: string, selected: boolean) => {
-      const placements = (open?.placements ?? []).map((p) => (p.i === id ? { ...p, selected } : p))
-      change({ placements })
-    },
-    [change, open?.placements],
-  )
-
-  /** Turn following-the-module's-height on or off for one container. */
-  const onGrow = useCallback(
-    (id: string, grow: boolean) => {
-      const placements = (open?.placements ?? []).map((p) => (p.i === id ? { ...p, grow } : p))
-      change({ placements })
-    },
-    [change, open?.placements],
-  )
 
   /* What the grid reports after a drag, a resize or a fold: `onLayoutChange`, from `useDragResize`. */
   /* "new kehikko…" opens the layout picker (`Layouts.tsx`), whose first card

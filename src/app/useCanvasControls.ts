@@ -164,6 +164,38 @@ export function useCanvasControls({
     if (out.offer) setOffer(out.offer)
   }
 
+  /**
+   * A module asking where its own container's filters should go.
+   *
+   * ## Held in a ref, for the reason `emit` reads `kehikkoRef`
+   *
+   * `controls` is memoised on purpose — a new object per render would be a new
+   * conversation per render — so it cannot close over `placements` or `live`,
+   * which change constantly. The work is written here, fresh every render, and
+   * `controls` calls through the ref. The same shape `setSaidRef` uses.
+   *
+   * ## What it refuses, and why refusing is the honest half
+   *
+   * `filters.set` can be declined where `passage.set` cannot, because it asks
+   * to change something written down that outlives the module's next reload.
+   * Three refusals, each with a sentence the module's author can act on:
+   *
+   *  - **Not on the open kehikko.** A module's page is one frame shown on
+   *    whichever canvas asks for it. Writing filters for a container nobody is
+   *    looking at would be a setting that changed while the person was
+   *    elsewhere and was waiting for them when they came back.
+   *  - **Pinned.** A pin freezes what a container is told, so the write would
+   *    land and the module would never hear about it — it would ask, be told
+   *    yes, and draw the old thing forever. See `whileFrozen`.
+   *  - **Not offering filters.** A module that has sent no offer has nothing
+   *    for a choice to be about, and `settle` prunes against the offer, so the
+   *    write would silently be `{}` whatever was asked for.
+   *
+   * What comes back is what `settle` kept, which is deliberately not what was
+   * asked for: a group on its resting option is not written down, and a group
+   * the module is not currently offering is dropped. The module is told the
+   * settled value so it never has to assume.
+   */
   const filterRef = useRef<(from: string, choice: FilterChoice) => Filtered>(() => ({
     ok: false,
     error: 'this host is not ready to hold a filter yet',
