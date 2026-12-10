@@ -10,7 +10,7 @@ import type { SpaceNode } from 'kehikot-module-protocol'
  */
 
 const inChild = process.env.CURRENT_PLACE_DOM === '1'
-const TESTS = 24
+const TESTS = 27
 
 if (!inChild) {
   test('the current place in each menu, rendered in a process of its own', () => {
@@ -274,29 +274,71 @@ describe('the project menu', () => {
     expect(names()).toEqual(['apple', 'mango', 'zebra'])
   })
 
-  test('"project settings…" opens the open project’s settings window, the menu has no app setting, and it is not there with none open', async () => {
-    const { OPEN_EVENT, settingsLinkOf } = await import('../src/shared/agentSettings.ts')
-    const links: unknown[] = []
-    const hear = (event: Event) => void links.push(settingsLinkOf((event as CustomEvent).detail))
-    window.addEventListener(OPEN_EVENT, hear)
+  /* Which project each row's gear opened the settings of (`openProjectSettings`). */
+  const settingsOf = async (then: () => Promise<void>) => {
+    const { onOpenProjectSettings } = await import('../src/host/openSettings.ts')
+    const opened: number[] = []
+    const off = onOpenProjectSettings((id) => void opened.push(id))
+    await then()
+    off()
+    return opened
+  }
+  const gear = (name: string) => named(name).querySelector<HTMLElement>('[data-project-settings]')!
+
+  test('every project’s row has its own settings gear, and there is no separate settings item, app setting or appearance', async () => {
     await drawProjects()
     await openMenu('Other projects')
-    const item = document.querySelector<HTMLElement>('[data-project-settings]')!
-    expect(item.textContent).toBe('project settings…')
-    /* No app-wide "settings…" here any more: that is the gear in the strip. */
-    expect([...document.querySelectorAll('[role="menuitem"]')].map((one) => one.textContent?.trim())).not.toContain('settings…')
-    /* Nor appearance: that is the app's, in App settings. */
+    for (const one of ['apple', 'mango', 'zebra']) {
+      expect(gear(one).getAttribute('role')).toBe('button')
+      expect(gear(one).getAttribute('aria-label')).toBe(`Settings for ${one}`)
+      expect(gear(one).querySelector('svg')).not.toBeNull()
+    }
+    const items = () => [...document.querySelectorAll('[role="menuitem"]')].map((one) => one.textContent?.trim())
+    expect(items()).not.toContain('project settings…')
+    /* No app-wide "settings…" here: that is the gear in the strip. Nor appearance: that is App settings. */
+    expect(items()).not.toContain('settings…')
     expect(document.querySelector('[data-appearance-link]')).toBeNull()
-    expect([...document.querySelectorAll('[role="menuitem"]')].map((one) => one.textContent?.trim())).not.toContain('appearance…')
-    await act(async () => item.click())
-    await act(async () => void (await new Promise((done) => setTimeout(done, 5))))
-    expect(links).toEqual([{ section: 'project', target: null }])
-    window.removeEventListener(OPEN_EVENT, hear)
+    expect(items()).not.toContain('appearance…')
     act(() => unmount?.())
     document.body.innerHTML = ''
+    /* With none open, each row still has its gear. */
     await drawProjects(undefined, null)
     await openMenu('Other projects')
-    expect(document.querySelector('[data-project-settings]')).toBeNull()
+    expect(document.querySelectorAll('[data-project-settings]').length).toBe(3)
+  })
+
+  test('the row opens the project and the gear its settings: two targets, the gear’s press never the row’s', async () => {
+    await drawProjects()
+    await openMenu('Other projects')
+    expect(await settingsOf(() => press(gear('mango')))).toEqual([1])
+    expect(heard).toEqual([])
+    /* The menu closed, so the window takes focus. */
+    expect(menu()).toBeNull()
+    await openMenu('Other projects')
+    expect(await settingsOf(() => press(named('zebra')))).toEqual([])
+    expect(heard).toEqual(['open 3'])
+  })
+
+  test('the keyboard reaches the gear: Tab from the row, Enter opens its settings, Shift+Tab goes back to the row', async () => {
+    await drawProjects()
+    await openByKey('Other projects')
+    const apple = named('apple')
+    await act(async () => apple.focus())
+    await key('Tab')
+    expect(focused()).toBe(gear('apple'))
+    await key('Tab', { shiftKey: true })
+    expect(focused()).toBe(apple)
+    await key('Tab')
+    expect(await settingsOf(() => key('Enter'))).toEqual([2])
+    expect(heard).toEqual([])
+  })
+
+  test('the gear on another project’s row opens that project’s settings, not the open one’s, and opens no project', async () => {
+    await drawProjects()
+    await openMenu('Other projects')
+    expect(current().textContent).toContain('mango')
+    expect(await settingsOf(() => press(gear('zebra')))).toEqual([3])
+    expect(heard).toEqual([])
   })
 })
 

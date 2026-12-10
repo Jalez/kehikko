@@ -1,4 +1,4 @@
-import { ChevronDown, LayoutGrid, LayoutTemplate, Settings } from 'lucide-react'
+import { ChevronDown, Copy, LayoutGrid, LayoutTemplate, Settings } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu.tsx'
 import type { Canvas } from '@/shared/canvases.ts'
 import { openKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
-import { openSaveLayout } from '@/host/onboardingClient.ts'
+import { duplicateKehikko, openSaveLayout } from '@/host/onboardingClient.ts'
 import { kehikkoVisitKey, ordered } from '@/shared/pickerOrder.ts'
 import { usePickerSort, useVisits } from '@/host/pickerStore.ts'
 import { Hint } from './Hint.tsx'
@@ -150,6 +150,11 @@ export function Canvases({
         <DropdownMenuItem onSelect={() => open && settings(open.id)} disabled={!open} data-kehikko-settings-item="">
           <Settings className="text-muted-foreground size-3 shrink-0" />
           kehikko settings…
+        </DropdownMenuItem>
+        {/* A version of the open one to change while it stays as it was (`DuplicateKehikko.tsx`). */}
+        <DropdownMenuItem onSelect={() => duplicateKehikko()} disabled={!open} data-duplicate-kehikko-item="">
+          <Copy className="text-muted-foreground size-3 shrink-0" />
+          duplicate this kehikko…
         </DropdownMenuItem>
         {/* The open one as a suggested layout — the project's, to travel
             with it, or the person's own. See `Layouts.tsx`. */}

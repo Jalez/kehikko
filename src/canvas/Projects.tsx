@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, CornerLeftUp, FolderGit2, FolderPlus, FolderSearch, HardDrive, Layers, Settings2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, CornerLeftUp, FolderGit2, FolderPlus, FolderSearch, HardDrive, Layers, Settings } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
-import { openSettings } from '@/host/openSettings.ts'
+import { openProjectSettings } from '@/host/openSettings.ts'
 import { onOpenStorage } from '@/host/openStorage.ts'
 import { ordered, projectVisitKey } from '@/shared/pickerOrder.ts'
 import { usePickerSort, useVisits } from '@/host/pickerStore.ts'
@@ -22,7 +22,7 @@ import { fetchFolders } from '@/host/projectsClient.ts'
 import { Hint } from './Hint.tsx'
 import { IconButton } from './IconButton.tsx'
 import { MISSING_SAID, MissingMark } from './MissingProject.tsx'
-import { AddItem, armedSelect, NoOthers, Remove, removeKey, RowButton } from './Menu.tsx'
+import { AddItem, armedSelect, NoOthers, Remove, removeKey, RowButton, tabToRowButton } from './Menu.tsx'
 import { MenuRow } from './MenuRow.tsx'
 import { SortSwitch } from './SortSwitch.tsx'
 import { Storage, type StorageViews } from './Storage.tsx'
@@ -115,6 +115,12 @@ export function Projects({
   const [arming, setArming] = useState<number | null>(null)
   const [browsing, setBrowsing] = useState(false)
   const [measuring, setMeasuring] = useState(false)
+  const [shown, setShown] = useState(false)
+  /* A row's gear: the menu closes and gives focus back first, so the settings window takes it. */
+  const settings = (id: number) => {
+    setShown(false)
+    setTimeout(() => openProjectSettings(id), 0)
+  }
   /* Settings' About links here too. */
   useEffect(() => onOpenStorage(() => setMeasuring(true)), [])
   const sort = usePickerSort('projects')
@@ -164,7 +170,9 @@ export function Projects({
     /* Given a trigger, the breadcrumbs' last part: it gives way as that part does (`PlaceCrumbs.tsx`). */
     <div className={trigger ? 'flex min-w-0 shrink items-center' : 'flex min-w-6 shrink-[0.01] items-center max-[400px]:min-w-5'}>
       <DropdownMenu
+        open={shown}
         onOpenChange={(next) => {
+          setShown(next)
           if (!next) setArming(null)
         }}
       >
@@ -212,12 +220,21 @@ export function Projects({
                     {project.missing && onLocate ? (
                       <RowButton label={`locate ${project.name}`} about="point it at where its folder went" icon={FolderSearch} onPress={() => onLocate(project.id)} />
                     ) : null}
+                    {/* Its own window of settings (base branch, map, modules kept running, trackers), this
+                        project's or another's: the row opens the project, the gear its settings. The app's
+                        settings are the gear in the strip. */}
+                    <RowButton label={`Settings for ${project.name}`} icon={Settings} onPress={() => settings(project.id)} data-project-settings={project.id} />
                     <Remove {...remove} />
                   </>
                 }
                 pinned={remove.armed}
                 onPick={armedSelect(remove.armed, () => setArming(null), () => onOpen(project.id))}
-                attrs={{ onKeyDown: removeKey(remove) }}
+                attrs={{
+                  onKeyDown: (event) => {
+                    tabToRowButton('[data-project-settings]')(event)
+                    removeKey(remove)(event)
+                  },
+                }}
               />
             )
           })}
@@ -236,15 +253,6 @@ export function Projects({
             <HardDrive className="text-muted-foreground size-3 shrink-0" />
             <span className="min-w-0 flex-1">storage…</span>
           </DropdownMenuItem>
-          {/* The open project's own settings, and only those: its window of
-              settings (base branch, map, modules kept running, trackers). The
-              app's settings are the gear in the strip. */}
-          {open ? (
-            <DropdownMenuItem data-project-settings onSelect={() => openSettings('project')}>
-              <Settings2 className="text-muted-foreground size-3 shrink-0" />
-              <span className="min-w-0 flex-1">project settings…</span>
-            </DropdownMenuItem>
-          ) : null}
 
           {/*
            * Whether the open project's `.kehikot/` is committed with it.
