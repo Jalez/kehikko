@@ -219,174 +219,191 @@ function requestBytes(url: URL, method: string, init: OwnInit): Uint8Array {
  * and headers arrived, with its body streaming as it comes; rejects with an `Unanswered`.
  */
 export function ownConnection(input: string | URL, init: OwnInit = {}): Promise<Response> {
-  const url = new URL(String(input))
-  const method = (init.method ?? 'GET').toUpperCase()
-  const bodiless = method === 'HEAD'
-  const began = performance.now()
-  const since = () => Math.round((performance.now() - began) * 10) / 10
+  return new Promise<Response>((resolve, reject) => new OwnRequest(new URL(String(input)), init, resolve, reject).start())
+}
 
-  return new Promise<Response>((resolve, reject) => {
-    let phase: Phase = 'connect'
-    let connectedMs: number | null = null
-    let socket: Socket | null = null
-    let settled = false
-    let finished = false
-    let head: Uint8Array = new Uint8Array(0)
-    let unframe: Unframe | null = null
-    let reader: ReadableStreamDefaultController<Uint8Array> | null = null
-    let unsent: Uint8Array | null = null
-    const timers: ReturnType<typeof setTimeout>[] = []
+/** The end of a head: CRLF CRLF. */
+const HEAD_END = new Uint8Array([13, 10, 13, 10])
 
-    const close = () => {
-      finished = true
-      for (const timer of timers) clearTimeout(timer)
-      init.signal?.removeEventListener('abort', aborted)
-      try {
-        socket?.terminate()
-      } catch {
-        /* Already closed. */
-      }
-    }
-    const fail = (name: 'TimeoutError' | 'AbortError' | 'ConnectionError', why: string) => {
-      if (finished) return
-      const error = new Unanswered(name, `${url.origin}: ${why}`, phase, connectedMs, since())
-      close()
-      if (!settled) {
-        settled = true
-        reject(error)
-      } else {
-        try {
-          reader?.error(error)
-        } catch {
-          /* The reader is gone. */
-        }
-      }
-    }
-    function aborted() {
-      fail('AbortError', 'the request was given up')
-    }
-    const deadline = (ms: number | undefined, still: () => boolean, why: string) => {
-      if (ms === undefined) return
-      timers.push(setTimeout(() => still() && fail('TimeoutError', why), Math.max(0, ms)))
-    }
-    if (init.signal?.aborted) return aborted()
-    init.signal?.addEventListener('abort', aborted, { once: true })
-    deadline(init.connectMs, () => phase === 'connect', `no connection within ${init.connectMs} ms`)
-    deadline(init.headMs, () => !settled, `no answer within ${init.headMs} ms`)
+/** Why a connection ended without a complete answer, in words. */
+const closedWhy = (settled: boolean) => (settled ? 'the connection closed before the answer ended' : 'the connection closed without an answer')
 
-    const deliver = (bytes: Uint8Array) => {
-      for (const part of unframe!.push(bytes)) if (part.length) reader!.enqueue(part)
-      if (unframe!.done) {
-        close()
-        reader!.close()
-      } else if ((reader!.desiredSize ?? 1) <= 0) socket?.pause()
-    }
-    const answered = (): void => {
-      const end = indexOf(head, new Uint8Array([13, 10, 13, 10]))
-      if (end < 0) {
-        if (head.length > HEAD_MOST) fail('ConnectionError', 'an answer whose headers are too long')
-        return
-      }
-      const parsed = parseHead(decoder.decode(head.subarray(0, end)))
-      if (!parsed) return fail('ConnectionError', 'an answer that is not HTTP/1.1')
-      const after = head.subarray(end + 4)
-      head = new Uint8Array(0)
-      /* An interim answer (100 Continue, 103 Early Hints) is followed by the real one. */
-      if (parsed.status < 200 && parsed.status !== 101) {
-        head = after
-        return answered()
-      }
-      const none = bodiless || parsed.status === 204 || parsed.status === 304
-      unframe = new Unframe(parsed.headers, none)
-      settled = true
-      for (const timer of timers) clearTimeout(timer)
-      if (none) {
-        close()
-        resolve(new Response(null, { status: parsed.status, statusText: parsed.statusText, headers: parsed.headers }))
-        return
-      }
-      const body = new ReadableStream<Uint8Array>(
-        {
-          start(controller) {
-            reader = controller
-          },
-          pull() {
-            socket?.resume()
-          },
-          cancel() {
-            close()
-          },
-        },
-        new ByteLengthQueuingStrategy({ highWaterMark: QUEUED_MOST }),
-      )
-      resolve(new Response(body, { status: parsed.status, statusText: parsed.statusText, headers: parsed.headers }))
-      deliver(after)
-    }
+/** What a connect failure says: the system's code when it gave one. */
+const refusedWhy = (error: Error) => `nothing took the connection (${(error as { code?: string }).code ?? error.message})`
 
-    const write = () => {
-      if (!socket || !unsent) return
-      const wrote = socket.write(unsent)
-      unsent = wrote >= unsent.length ? null : unsent.subarray(Math.max(0, wrote))
-    }
+/** One request on its own connection, from the connect to the last byte of its answer. */
+class OwnRequest {
+  readonly #url: URL
+  readonly #init: OwnInit
+  readonly #method: string
+  readonly #resolve: (response: Response) => void
+  readonly #reject: (error: Unanswered) => void
+  readonly #began = performance.now()
+  readonly #timers: ReturnType<typeof setTimeout>[] = []
+  #phase: Phase = 'connect'
+  #connectedMs: number | null = null
+  #socket: Socket | null = null
+  /** The answer's head has arrived and the promise is resolved. */
+  #settled = false
+  /** Nothing more happens: the answer ended, failed or was cancelled. */
+  #finished = false
+  #head: Uint8Array = new Uint8Array(0)
+  #unframe: Unframe | null = null
+  #reader: ReadableStreamDefaultController<Uint8Array> | null = null
+  #unsent: Uint8Array | null = null
+  readonly #aborted = () => this.#fail('AbortError', 'the request was given up')
 
-    const hostname = url.hostname.replace(/^\[(.*)\]$/, '$1')
-    const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80))
+  constructor(url: URL, init: OwnInit, resolve: (response: Response) => void, reject: (error: Unanswered) => void) {
+    this.#url = url
+    this.#init = init
+    this.#method = (init.method ?? 'GET').toUpperCase()
+    this.#resolve = resolve
+    this.#reject = reject
+  }
+
+  #since(): number {
+    return Math.round((performance.now() - this.#began) * 10) / 10
+  }
+
+  start(): void {
+    const { signal, connectMs, headMs } = this.#init
+    if (signal?.aborted) return this.#aborted()
+    signal?.addEventListener('abort', this.#aborted, { once: true })
+    this.#deadline(connectMs, () => this.#phase === 'connect', `no connection within ${connectMs} ms`)
+    this.#deadline(headMs, () => !this.#settled, `no answer within ${headMs} ms`)
+    const url = this.#url
     Bun.connect({
-      hostname,
-      port,
+      hostname: url.hostname.replace(/^\[(.*)\]$/, '$1'),
+      port: Number(url.port || (url.protocol === 'https:' ? 443 : 80)),
       ...(url.protocol === 'https:' ? { tls: true } : {}),
       socket: {
-        open(opened) {
-          if (finished) {
-            opened.terminate()
-            return
-          }
-          socket = opened
-          connectedMs = since()
-          phase = 'response'
-          unsent = requestBytes(url, method, init)
-          write()
-        },
-        drain() {
-          write()
-        },
-        data(_socket, chunk) {
-          if (finished) return
-          try {
-            if (unframe) deliver(new Uint8Array(chunk))
-            else {
-              head = joined(head, new Uint8Array(chunk))
-              answered()
-            }
-          } catch (error) {
-            fail('ConnectionError', (error as Error).message)
-          }
-        },
-        end() {
-          if (finished) return
-          if (unframe && reader && (unframe.done || unframe.untilClose)) {
-            close()
-            reader.close()
-            return
-          }
-          fail('ConnectionError', settled ? 'the connection closed before the answer ended' : 'the connection closed without an answer')
-        },
-        close() {
-          if (finished) return
-          if (unframe && reader && unframe.untilClose) {
-            close()
-            reader.close()
-            return
-          }
-          fail('ConnectionError', settled ? 'the connection closed before the answer ended' : 'the connection closed without an answer')
-        },
-        error(_socket, error) {
-          fail('ConnectionError', error.message)
-        },
-        connectError(_socket, error) {
-          fail('ConnectionError', `nothing took the connection (${(error as { code?: string }).code ?? error.message})`)
-        },
+        open: (opened) => this.#opened(opened),
+        drain: () => this.#write(),
+        data: (_socket, chunk) => this.#data(new Uint8Array(chunk)),
+        end: () => this.#ended(true),
+        close: () => this.#ended(false),
+        error: (_socket, error) => this.#fail('ConnectionError', error.message),
+        connectError: (_socket, error) => this.#fail('ConnectionError', refusedWhy(error)),
       },
-    }).catch((error: Error) => fail('ConnectionError', `nothing took the connection (${(error as { code?: string }).code ?? error.message})`))
-  })
+    }).catch((error: Error) => this.#fail('ConnectionError', refusedWhy(error)))
+  }
+
+  #deadline(ms: number | undefined, still: () => boolean, why: string): void {
+    if (ms === undefined) return
+    this.#timers.push(setTimeout(() => still() && this.#fail('TimeoutError', why), Math.max(0, ms)))
+  }
+
+  #close(): void {
+    this.#finished = true
+    for (const timer of this.#timers) clearTimeout(timer)
+    this.#init.signal?.removeEventListener('abort', this.#aborted)
+    try {
+      this.#socket?.terminate()
+    } catch {
+      /* Already closed. */
+    }
+  }
+
+  #fail(name: 'TimeoutError' | 'AbortError' | 'ConnectionError', why: string): void {
+    if (this.#finished) return
+    const error = new Unanswered(name, `${this.#url.origin}: ${why}`, this.#phase, this.#connectedMs, this.#since())
+    this.#close()
+    if (!this.#settled) {
+      this.#settled = true
+      this.#reject(error)
+      return
+    }
+    try {
+      this.#reader?.error(error)
+    } catch {
+      /* The reader is gone. */
+    }
+  }
+
+  #opened(opened: Socket): void {
+    if (this.#finished) return void opened.terminate()
+    this.#socket = opened
+    this.#connectedMs = this.#since()
+    this.#phase = 'response'
+    this.#unsent = requestBytes(this.#url, this.#method, this.#init)
+    this.#write()
+  }
+
+  #write(): void {
+    if (!this.#socket || !this.#unsent) return
+    const wrote = this.#socket.write(this.#unsent)
+    this.#unsent = wrote >= this.#unsent.length ? null : this.#unsent.subarray(Math.max(0, wrote))
+  }
+
+  #data(chunk: Uint8Array): void {
+    if (this.#finished) return
+    try {
+      if (this.#unframe) return this.#deliver(chunk)
+      this.#head = joined(this.#head, chunk)
+      this.#answered()
+    } catch (error) {
+      this.#fail('ConnectionError', (error as Error).message)
+    }
+  }
+
+  /** The module closed its side (`fin`) or the connection: the end of a body that runs until close, an error otherwise. */
+  #ended(fin: boolean): void {
+    if (this.#finished) return
+    const unframe = this.#unframe
+    if (unframe && this.#reader && (unframe.untilClose || (fin && unframe.done))) {
+      this.#close()
+      this.#reader.close()
+      return
+    }
+    this.#fail('ConnectionError', closedWhy(this.#settled))
+  }
+
+  #deliver(bytes: Uint8Array): void {
+    const unframe = this.#unframe!
+    const reader = this.#reader!
+    for (const part of unframe.push(bytes)) if (part.length) reader.enqueue(part)
+    if (unframe.done) {
+      this.#close()
+      reader.close()
+    } else if ((reader.desiredSize ?? 1) <= 0) this.#socket?.pause()
+  }
+
+  /** The head, once it is whole: an interim answer is skipped, the real one resolves the request. */
+  #answered(): void {
+    const end = indexOf(this.#head, HEAD_END)
+    if (end < 0) {
+      if (this.#head.length > HEAD_MOST) this.#fail('ConnectionError', 'an answer whose headers are too long')
+      return
+    }
+    const parsed = parseHead(decoder.decode(this.#head.subarray(0, end)))
+    if (!parsed) return this.#fail('ConnectionError', 'an answer that is not HTTP/1.1')
+    this.#head = this.#head.subarray(end + 4)
+    /* An interim answer (100 Continue, 103 Early Hints) is followed by the real one. */
+    if (parsed.status < 200 && parsed.status !== 101) return this.#answered()
+    const after = this.#head
+    this.#head = new Uint8Array(0)
+    this.#respond(parsed, after)
+  }
+
+  #respond(parsed: { status: number; statusText: string; headers: Headers }, after: Uint8Array): void {
+    const none = this.#method === 'HEAD' || parsed.status === 204 || parsed.status === 304
+    this.#unframe = new Unframe(parsed.headers, none)
+    this.#settled = true
+    for (const timer of this.#timers) clearTimeout(timer)
+    const init = { status: parsed.status, statusText: parsed.statusText, headers: parsed.headers }
+    if (none) {
+      this.#close()
+      return this.#resolve(new Response(null, init))
+    }
+    const body = new ReadableStream<Uint8Array>(
+      {
+        start: (controller) => void (this.#reader = controller),
+        pull: () => this.#socket?.resume(),
+        cancel: () => this.#close(),
+      },
+      new ByteLengthQueuingStrategy({ highWaterMark: QUEUED_MOST }),
+    )
+    this.#resolve(new Response(body, init))
+    this.#deliver(after)
+  }
 }
