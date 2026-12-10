@@ -221,7 +221,9 @@ describe('only the host writes the links file', () => {
     walk(join(repo, 'src'))
     /* Spelled as a file name in code (a string), or its constant used: comments may say its name. */
     const naming = sources.filter((path) => /['"`]space-links\.json['"`]|\bSPACE_LINKS_FILE\b(?!\s*=)/.test(readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''))).map((path) => relative(repo, path))
-    expect(naming).toEqual(['server/projects/spaceLinks.ts'])
+    /* And the store of the project, which keeps the file to read it (its flat files) and writes nothing at all. */
+    expect(naming.sort()).toEqual(['server/base/treeReading.ts', 'server/projects/spaceLinks.ts'])
+    expect(readFileSync(join(repo, 'server/base/treeReading.ts'), 'utf8')).not.toMatch(/\b(writeFile|rename|unlink|rm)(Sync)?\(/)
     const writing = sources.filter((path) => /\beditSpaceLinks\(|\bfollowSpaceLinks\(/.test(readFileSync(path, 'utf8'))).map((path) => relative(repo, path)).sort()
     /* The orchestrator's log removes a link it made on the person's Take back (protocol 2.122.0, a page-only route).
        `spaceMap.ts`: a module's `spaces.link` (protocol 2.132.0), the person's from the page-only route, an agent's for its conversation. */
