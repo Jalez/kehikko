@@ -4,7 +4,7 @@ import type { SpaceNode } from 'kehikot-module-protocol'
 
 import { readVisits, recordVisit, visitOf } from '../server/projects/pickerOrder.ts'
 import { NO_VISITS, epicVisitKey, spaceVisitKey, visitFor, type Visits } from '../src/shared/pickerOrder.ts'
-import { crumbsTo, foundRows, levelRows } from '../src/shared/spaces.ts'
+import { crumbsTo, foundRows, levelRows, spaceOfPlace } from '../src/shared/spaces.ts'
 import {
   agoWords,
   bucketOf,
@@ -13,7 +13,6 @@ import {
   lifeWords,
   sortedTree,
   spaceLives,
-  spacesOfPlace,
   worstElsewhere,
   type SpaceActivity,
 } from '../src/host/spaceRecency.ts'
@@ -44,17 +43,24 @@ const HOUR = 3_600_000
 const item = (state: SpaceActivity['state'], place: SpaceActivity['place'], entered: number, live = true): SpaceActivity => ({ state, place, entered, live })
 const visits = (epics: Record<string, number> = {}, spaces: Record<string, number> = {}): Visits => ({ ...NO_VISITS, epics, spaces })
 
-describe('the places an item names', () => {
-  test('an epic is its top-level space; one part its child; several parts each child; a space its path', () => {
-    expect(spacesOfPlace({ epic: 'auth' })).toEqual([['auth']])
-    expect(spacesOfPlace({ epic: 'auth', parts: ['login'] })).toEqual([['auth', 'login']])
-    expect(spacesOfPlace({ epic: 'auth', parts: ['login', 'signup'] })).toEqual([
-      ['auth', 'login'],
-      ['auth', 'signup'],
-    ])
-    expect(spacesOfPlace({ epic: 'auth', parts: ['login'], space: ['auth', 'login', 'errors'] })).toEqual([['auth', 'login', 'errors']])
-    expect(spacesOfPlace({ kehikko: 'k' })).toEqual([])
-    expect(spacesOfPlace(undefined)).toEqual([])
+describe('the space an item is placed in', () => {
+  test('an epic is its top-level space; one part its child; several parts are picked in the epic, not entered; a space its path', () => {
+    expect(spaceOfPlace({ epic: 'auth' })).toEqual(['auth'])
+    expect(spaceOfPlace({ epic: 'auth', parts: ['login'] })).toEqual(['auth', 'login'])
+    expect(spaceOfPlace({ epic: 'auth', parts: ['login', 'signup'] })).toEqual(['auth'])
+    expect(spaceOfPlace({ epic: 'auth', parts: ['login'], space: ['auth', 'login', 'errors'] })).toEqual(['auth', 'login', 'errors'])
+    expect(spaceOfPlace({ kehikko: 'k' })).toBeNull()
+    expect(spaceOfPlace({ space: [] })).toBeNull()
+    expect(spaceOfPlace(undefined)).toBeNull()
+  })
+
+  test('a part picked in the space it is placed in is not where it is (#672), with the tree or without', () => {
+    expect(spaceOfPlace({ epic: 'auth', parts: ['login'], space: ['auth'] })).toEqual(['auth'])
+    expect(spaceOfPlace({ epic: 'auth', parts: ['login'], space: ['auth'] }, TREE)).toEqual(['auth'])
+    expect(spaceOfPlace({ epic: 'auth', parts: ['login', 'signup'], space: ['auth'] }, TREE)).toEqual(['auth'])
+    expect(spaceOfPlace({ epic: 'auth', parts: ['login', 'signup'] }, TREE)).toEqual(['auth'])
+    /* Placed in the part itself, it is there. */
+    expect(spaceOfPlace({ epic: 'auth', parts: ['login'], space: ['auth', 'login'] }, TREE)).toEqual(['auth', 'login'])
   })
 })
 
@@ -67,6 +73,11 @@ describe('the dot', () => {
       item('attention', { epic: 'search' }, 4, false),
     ])
     expect(Object.fromEntries(marks)).toEqual({ 'auth/login': 'attention', billing: 'done' })
+  })
+
+  test('a conversation in a space marks that space, never the parts it picked there (#672)', () => {
+    const marks = directMarks([item('working', { epic: 'auth', parts: ['login', 'signup'], space: ['auth'] }, 1), item('working', { epic: 'auth', parts: ['login'], space: ['auth'] }, 2)])
+    expect(Object.fromEntries(marks)).toEqual({ auth: 'working' })
   })
 
   test('aggregated up the tree: a parent holds the worst of its subtree, beside its own', () => {

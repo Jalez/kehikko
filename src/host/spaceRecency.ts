@@ -2,7 +2,7 @@ import { worstActivity, type ActivityItem, type ActivityState, type SpaceNode } 
 
 import { DAY, HOUR, JUST_NOW, MINUTE } from '../shared/relativeTime.ts'
 import { spaceVisitedAt, type PickerSort, type Visits } from '../shared/pickerOrder.ts'
-import { keyOf, spacesOfPlace } from '../shared/spaces.ts'
+import { keyOf, spaceOfPlace } from '../shared/spaces.ts'
 
 /**
  * What the space picker shows of each space's life: the activity dot (the worst live state of the
@@ -29,19 +29,15 @@ export interface SpaceActivity {
 
 const RANK: Record<ActivityState, number> = { attention: 3, working: 2, done: 1 }
 
-/* The spaces an item's place names: in `src/shared/spaces.ts` since the server reads it too. */
-export { spacesOfPlace }
-
-/** Each space (by `keyOf` its path) a live item names, with the worst state named there itself. */
+/** The space (by `keyOf` its path) each live item is placed in (`spaceOfPlace`, never a part it picked), with the worst state there itself. */
 export function directMarks(items: readonly SpaceActivity[]): Map<string, ActivityState> {
   const out = new Map<string, ActivityState>()
   for (const item of items) {
-    if (!item.live) continue
-    for (const ids of spacesOfPlace(item.place)) {
-      const key = keyOf(ids)
-      const was = out.get(key)
-      if (!was || RANK[item.state] > RANK[was]) out.set(key, item.state)
-    }
+    const ids = item.live ? spaceOfPlace(item.place) : null
+    if (!ids) continue
+    const key = keyOf(ids)
+    const was = out.get(key)
+    if (!was || RANK[item.state] > RANK[was]) out.set(key, item.state)
   }
   return out
 }
@@ -54,10 +50,8 @@ export function directActivity(items: readonly SpaceActivity[], now: number): Ma
   const out = new Map<string, number>()
   for (const item of items) {
     const at = item.live && item.state === 'working' ? Math.max(now, item.entered) : item.entered
-    for (const ids of spacesOfPlace(item.place)) {
-      const key = keyOf(ids)
-      out.set(key, Math.max(out.get(key) ?? 0, at))
-    }
+    const ids = spaceOfPlace(item.place)
+    if (ids) out.set(keyOf(ids), Math.max(out.get(keyOf(ids)) ?? 0, at))
   }
   return out
 }
