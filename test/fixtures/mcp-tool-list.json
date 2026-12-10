@@ -1049,6 +1049,74 @@
       }
     },
     {
+      "name": "link_spaces",
+      "description": "Link two spaces of a project, or take back a link you made: kind blocks (to waits until from is done) or shares (no direction). Two spaces that share are kept informed of each other, may read each other’s work, and are drawn as related; sharing never makes anything wait. Any two spaces at any depth may be linked, including ones under different parents; sibling sub-spaces share already, without a link, and edit_space’s follows / precedes put a space in its own parent’s chain. The order of the steps of one plan is that plan’s: change it with the module that keeps the plan. Refused, in words: a loop (named), a space and one it holds or is held by, a space that is not there, a link the person made (only they remove it), and more than 20 changes by one conversation in an hour. Every link you make is marked as an agent’s: the person keeps it or takes it back. why: one line the person reads on the link, saying what the later space needs from the earlier one.",
+      "annotations": {
+        "title": "Link two spaces",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+          },
+          "kehikko": {
+            "type": "number",
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+          },
+          "from": {
+            "type": [
+              "array",
+              "string"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "A space at any depth: its path of ids from the top ([\"auth\", \"login\"] or \"auth/login\"), or one id when it names one space. read_canvas and my_place print them."
+          },
+          "to": {
+            "type": [
+              "array",
+              "string"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "A space at any depth: its path of ids from the top ([\"auth\", \"login\"] or \"auth/login\"), or one id when it names one space. read_canvas and my_place print them."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "blocks",
+              "shares"
+            ]
+          },
+          "remove": {
+            "type": "boolean",
+            "description": "true: take back this link (one an agent made only)."
+          },
+          "stacked": {
+            "type": "boolean",
+            "description": "blocks only. true: once from’s run finished its turn and its change is open, to may start with its worktree based on from’s unmerged branch instead of waiting for the merge (never rebased by Kehikot). false: wait for the merge (the default). Given for a blocks link that is there already, it sets only this."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why, in one line of at most 120 characters."
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "kind"
+        ]
+      }
+    },
+    {
       "name": "reorganization_complete",
       "description": "Say that a reorganization of the tree of spaces you made with edit_space is complete. The live conversations of every space your edits changed — moved, renamed, a space above it moved or renamed, its sub-spaces changed, or removed — are then told, ONE line each, what changed for their space and that my_place gives its parent, siblings, sub-spaces and links. A reorder among siblings tells nobody, and you are not told your own edits. summary: one optional line saying why, quoted in each note. Until you call this, your edits are held; if you forget, they are told when your turn ends. The answer says who was told. Pass project when the edits were in another project.",
       "annotations": {
@@ -1133,6 +1201,21 @@
             "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
           }
         }
+      }
+    },
+    {
+      "name": "my_worktree",
+      "description": "Your space’s own worktree: its folder and branch, made now if your space has none yet (that can take a minute). You start in the project folder; call this before you change any file of the project, and only if you will — reading, planning, reviewing and writing through Kehikot’s tools need none, and a space that never changes files never gets one. Then work only in the folder it gives you (change to it, run git there), never in the project folder. Asking again, or another conversation of your space asking, gives the same one. Root is the project itself and has none; neither has a project with no git repository of its own. The person’s limit of folders holds.",
+      "annotations": {
+        "title": "My space’s worktree",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
       }
     },
     {
@@ -2067,7 +2150,7 @@
     },
     {
       "name": "start_in_space",
-      "description": "For the conversation of a space with sub-spaces (or of the project itself, the root space): start work in YOUR space’s subtree, at any depth — a new conversation with the kehikko’s agent, filed in that space and working in that space’s own worktree (for a step of a plan, in a space of its own made for it). The person’s limits for spaces that run their sub-spaces hold; when one is full the start waits in your queue (at most 10) and starts when a limit frees. Refused outside your subtree, the same start twice within ten minutes, and when the person said Never, switched your space’s running off or stopped it. my_place says whether you are a parent. Delegate: work that fits a sub-space goes to it with this tool (or send_message to its live conversation), with a brief for just that task, rather than being done here or by your own subagents; its report comes back to you.",
+      "description": "For the conversation of a space with sub-spaces (or of the project itself, the root space): start work in YOUR space’s subtree, at any depth — a new conversation with the kehikko’s agent, filed in that space (for a step of a plan, in a space of its own made for it). It starts in the project folder and gets that space’s worktree only by asking my_worktree: say in the brief whether it will change code. The person’s limits for spaces that run their sub-spaces hold; when one is full the start waits in your queue (at most 10) and starts when a limit frees. Refused outside your subtree, the same start twice within ten minutes, and when the person said Never, switched your space’s running off or stopped it. my_place says whether you are a parent. Delegate: work that fits a sub-space goes to it with this tool (or send_message to its live conversation), with a brief for just that task, rather than being done here or by your own subagents; its report comes back to you.",
       "annotations": {
         "title": "Start work in a space",
         "readOnlyHint": false,
