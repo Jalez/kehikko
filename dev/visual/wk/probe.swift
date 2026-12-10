@@ -39,6 +39,7 @@ let back = s("probe.place(\(body), true)")
 
 let sequences: [Sequence] = [
   Sequence(name: "shown", why: "the control: a page placed and shown", steps: [shown]),
+  Sequence(name: "scrolled-while-shown", why: "the control: a page placed, shown and scrolled down", steps: [shown, scrolledDown]),
   Sequence(name: "away-while-scrolled-back", why: "its container off screen (no rect) while the page is scrolled down, then back", steps: [shown, scrolledDown, away, back]),
   Sequence(name: "away-at-top-back", why: "the same at the top of the page", steps: [shown, away, back]),
   Sequence(name: "away-scroll-given-back-while-away", why: "the page's kept scroll given back while its container is off screen, then back", steps: [shown, away, s("probe.tell({ probe: 'scroll', top: 2500 })", 200), back]),

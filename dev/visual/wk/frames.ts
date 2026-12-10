@@ -13,7 +13,6 @@ import type { Rect } from '../../../src/host/framing.ts'
 const params = new URLSearchParams(location.search)
 const wrap = document.getElementById('wrap') as HTMLDivElement
 const frame = document.getElementById('frame') as HTMLIFrameElement
-frame.src = params.get('module') ?? ''
 
 const said = window as unknown as { probeReady: boolean; at: unknown; probe: unknown }
 said.probeReady = false
@@ -54,3 +53,7 @@ said.probe = {
     frame.contentWindow?.postMessage(message, '*')
   },
 }
+
+/* As `FrameBox` on its first render: the page loads in the box the rule gives a container not measured yet. */
+;(said.probe as { place: (rect: Rect | null, show: boolean) => void }).place(null, false)
+frame.src = params.get('module') ?? ''
