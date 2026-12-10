@@ -68,7 +68,7 @@ export function MenuRow({ kind, current, focused = false, name, said, lead, mark
       {editor ? null : marks}
       {actions && !editor ? (
         <span
-          className={`${pinned ? 'flex' : 'hidden'} shrink-0 items-center gap-0.5 group-hover/row:flex group-focus/row:flex group-data-[focused]/row:flex group-data-[highlighted]/row:flex`}
+          className={`${pinned ? 'flex' : 'hidden'} shrink-0 items-center gap-0.5 group-hover/row:flex group-focus/row:flex group-focus-within/row:flex group-data-[focused]/row:flex group-data-[highlighted]/row:flex`}
           data-row-actions
         >
           {actions}

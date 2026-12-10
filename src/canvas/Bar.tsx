@@ -284,8 +284,8 @@ export function Bar({
 
         {/* Settings, always here: how Kehikot works with the person's agents
             and what the Inbox tells them, for every project at once. Icon-only
-            like its neighbours; ⌘, (Ctrl+, off a Mac) opens it too, and so does
-            "settings…" in the projects menu. See `Settings.tsx`. */}
+            like its neighbours; ⌘, (Ctrl+, off a Mac) opens it too. A project's
+            own settings are the gear on its row in the projects menu. See `Settings.tsx`. */}
         <SettingsGear />
 
         {/* Help: the introduction, the tour, What's new and feedback on Kehikot
