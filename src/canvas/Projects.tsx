@@ -161,7 +161,8 @@ export function Projects({
     )
 
   return (
-    <div className="flex min-w-6 shrink-[0.01] items-center max-[400px]:min-w-5">
+    /* Given a trigger, the breadcrumbs' last part: it gives way as that part does (`PlaceCrumbs.tsx`). */
+    <div className={trigger ? 'flex min-w-0 shrink items-center' : 'flex min-w-6 shrink-[0.01] items-center max-[400px]:min-w-5'}>
       <DropdownMenu
         onOpenChange={(next) => {
           if (!next) setArming(null)

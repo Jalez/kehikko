@@ -101,10 +101,10 @@ const MENU = 'w-56 max-w-[calc(100vw-1rem)]'
 /*
  * The floors the parts shrink to, in pixels. The bar's other controls hardly give way, so the breadcrumbs take the
  * squeeze, and each part stops at a floor where its name is still begun: an ancestor's name and chevron (`min-w-12`),
- * a separator, "…", and where you are (`min-w-10`). The breadcrumbs as a whole hold the sum, so no part is drawn
+ * a separator, "…", and where you are (`min-w-9`). The breadcrumbs as a whole hold the sum, so no part is drawn
  * past them, over the kehikko's control.
  */
-const FLOOR = { ancestor: 48, separator: 16, fold: 20, last: 40 } as const
+const FLOOR = { ancestor: 48, separator: 16, fold: 20, last: 36 } as const
 const floorOf = (before: number, folds: boolean) => before * (FLOOR.ancestor + FLOOR.separator) + (folds ? FLOOR.fold + FLOOR.separator : 0) + FLOOR.last
 
 export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrumbsProps) {
@@ -160,7 +160,8 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
       </span>
       {crumbs.picked > 1 ? <span className="text-muted-foreground shrink-0">({crumbs.picked})</span> : null}
       {elsewhere ? <ActivityDot state={elsewhere} what="another space" /> : null}
-      {project ? <ChevronDown className="text-muted-foreground size-3 shrink-0" /> : null}
+      {/* Under 220 pixels the name keeps the room; the part is still a menu, and its tooltip says so. */}
+      {project ? <ChevronDown className="text-muted-foreground size-3 shrink-0 max-[220px]:hidden" /> : null}
     </CrumbButton>
   )
 
@@ -189,7 +190,7 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
             <BreadcrumbSeparator className="text-muted-foreground shrink-0 px-0.5 [&>svg]:size-3" />
           </>
         ) : null}
-        <BreadcrumbItem className="min-w-10 gap-0" data-crumb-last="">
+        <BreadcrumbItem className="min-w-9 gap-0" data-crumb-last="">
           {last.ids.length === 0 ? (
             <Projects {...projectsMenu} trigger={lastTrigger} above={wayHere} inside={<>{project ? <DropdownMenuSeparator /> : null}{project ? lastRows : null}</>} onCloseAutoFocus={ret.onCloseAutoFocus} />
           ) : (

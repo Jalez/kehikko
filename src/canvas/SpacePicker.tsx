@@ -152,7 +152,7 @@ export function SpacePicker({
   defaultOpen = false,
   open: openAsked,
   onOpenChange,
-  naming: namingAsked = false,
+  naming: nameAtOnce = false,
   anchor,
   unread = null,
   activity = NO_ACTIVITY,
@@ -253,9 +253,10 @@ export function SpacePicker({
     const at = openingAt(here, all)
     setAt(at)
     setFocus(entry(at, null))
-    if (namingAsked && onEdit) {
+    if (nameAtOnce && onEdit) {
       setNaming({ parent: [...at] })
       setName('')
+      setSummary('')
       setKehikkoChoice('')
     }
   }, [isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -509,7 +510,7 @@ export function SpacePicker({
         /* Typing is finding a space, whatever stands above the box; a new space's name box when "New space…" opened it. */
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          if (!namingAsked || !onEdit) filterRef.current?.focus()
+          if (!nameAtOnce || !onEdit) filterRef.current?.focus()
         }}
       >
         <Input
