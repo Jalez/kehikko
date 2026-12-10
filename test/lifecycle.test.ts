@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
 import { leaving, Nursery, ENDED_WITHIN_MS, TERM_GRACE_MS } from '../server/modules/launch.ts'
+import { Idleness } from '../server/modules/idleness.ts'
 import {
   asleepLine,
   GRACE_MS,
-  Idleness,
   startingLine,
   exitedLine,
   inFlight,

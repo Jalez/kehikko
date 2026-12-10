@@ -3,7 +3,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { routeOf } from '@/shared/moduleAddress.ts'
-import { HOLD_MOST, isMcpDoor, ModuleProxy, type ProxyTarget } from '../server/modules/moduleProxy.ts'
+import { isMcpDoor } from '../server/modules/doorUse.ts'
+import { HOLD_MOST, ModuleProxy, type ProxyTarget } from '../server/modules/moduleProxy.ts'
 
 /**
  * A module's MCP door riding out a restart: a request that finds nothing answering while the host
