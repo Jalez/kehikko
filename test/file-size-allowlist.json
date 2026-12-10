@@ -1,5 +1,5 @@
 [
-  {"file":"server/server.ts","lines":3893},
+  {"file":"server/server.ts","lines":3892},
   {"file":"server/projects/canvases.ts","lines":1861},
   {"file":"src/canvas/HeaderMenus.tsx","lines":1740},
   {"file":"src/canvas/Settings.tsx","lines":1657},
