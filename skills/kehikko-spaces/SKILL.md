@@ -49,7 +49,8 @@ The person's links are fixed points: order around them, and when one contradicts
 
 **Link** each neighbouring pair once, earlier to later, as a blocks link, skipping a pair already linked so:
 - `edit_space` `move: { path: <later>, follows: <earlier's id>, why }` adds the link and places it beside that sibling; `precedes: <id>` links it before one. A new space takes `follows` and `why` on `create`.
-- Always give `why`: one plain line, at most 120 characters, saying what the later step needs from the earlier one ("Needs the catalog's tool list"). The person reads it on the link; a link with no why tells them nothing. `link_spaces`, where a module's door offers it, takes the same `why`.
+- Always give `why`: one plain line, at most 120 characters, saying what the later step needs from the earlier one ("Needs the catalog's tool list"). The person reads it on the link; a link with no why tells them nothing.
+- `link_spaces { from, to, kind: 'blocks' | 'shares', why }` links any two spaces at any depth, including ones under different parents (a space that needs another branch's result), and takes the same `why`. `remove: true` takes back a link you made.
 - A refusal says why (a loop, a space and one it holds, the same link again, the person's link, too many changes): stop on that pair, tell the person, and leave it.
 - One conversation changes at most 20 links an hour (and a project has a daily cap). With more pairs than that, link the first 20 and say where you stopped.
 
