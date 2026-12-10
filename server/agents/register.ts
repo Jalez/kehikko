@@ -192,7 +192,6 @@ export function keyed(entry: unknown, headers: Record<string, string> = doorHead
   const has = new Map(Object.entries(said as Record<string, unknown>).map(([name, value]) => [name.toLowerCase(), value]))
   return wanted.every(([name, value]) => has.get(name.toLowerCase()) === value)
 }
-}
 
 /**
  * Removing does NOT name a scope.

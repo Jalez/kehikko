@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { agentKnows, awarenessOf, scopeOf } from '../server/agents/agents.ts'
 import { HOST_ID } from '../server/projects/kehikot.ts'
 import { addArgs, connect, hostDoor, repoint, serverName, type Runner } from '../server/agents/register.ts'
+import { keepSecretFor } from './launched.ts'
 
 /**
  * The host's own door, and the plug on the host's strip that connects it.
@@ -246,7 +247,9 @@ describe('the host’s server, running', () => {
 
   test('a page load and a window opening reach the host’s door and write nothing', async () => {
     const port = await freePort()
-    const file = config({ mcpServers: { kehikko: { type: 'http', url: `http://127.0.0.1:${port}/mcp` } } })
+    /* Told, with the key the door asks for (`keyed`): the Connect press below is refused before anything runs. */
+    const headers = await keepSecretFor(port)
+    const file = config({ mcpServers: { kehikko: { type: 'http', url: `http://127.0.0.1:${port}/mcp`, headers } } })
     const before = readFileSync(file, 'utf8')
     const modules = scratch('modules')
     mkdirSync(modules, { recursive: true })

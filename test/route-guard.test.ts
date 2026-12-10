@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { PROJECT_ID } from 'kehikot-module-protocol'
 
 import { PAGE_ONLY } from '../server/guard.ts'
+import { keepSecretFor } from './launched.ts'
 
 /**
  * The rule in `server/guard.ts`, at the running server, one route family at a
@@ -122,8 +123,10 @@ beforeAll(async () => {
   page = `http://127.0.0.1:${port + 1}`
 
   for (const dir of ['project', 'other', 'modules', 'versions', 'installed', 'logs']) mkdirSync(at(dir), { recursive: true })
-  /* The agent already knows this host's door, so a `connect` press is refused before anything is run. */
-  writeFileSync(at('claude.json'), JSON.stringify({ mcpServers: { kehikko: { type: 'http', url: `${api}/mcp` } } }, null, 2))
+  /* The agent already knows this host's door, with the key it carries (`keyed`), so a `connect` press is
+     refused before anything is run. */
+  const headers = await keepSecretFor(port)
+  writeFileSync(at('claude.json'), JSON.stringify({ mcpServers: { kehikko: { type: 'http', url: `${api}/mcp`, headers } } }, null, 2))
 
   child = Bun.spawn(['bun', 'run', join(import.meta.dir, '..', 'server', 'server.ts')], {
     cwd: join(import.meta.dir, '..'),
