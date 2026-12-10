@@ -179,9 +179,10 @@ describe('the addresses', () => {
     expect(addressesOn({ KEHIKOT_MODULE_ADDRESSES: '1' })).toBe(true)
     moduleAddresses.reset()
     expect(moduleAddresses.said(false)).toEqual({ on: false, frames: false })
-    moduleAddresses.notHeld(4170, 'EADDRINUSE')
+    /* Nothing is bound here: the calls only record. Port 0, so the line this logs never names the app's own port. */
+    moduleAddresses.notHeld(0, 'EADDRINUSE')
     expect(moduleAddresses.said(true)).toMatchObject({ on: true, frames: false })
-    moduleAddresses.held(4170)
+    moduleAddresses.held(0)
     expect(moduleAddresses.said(true)).toMatchObject({ on: true, frames: true })
     moduleAddresses.reset()
   })

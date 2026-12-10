@@ -22,8 +22,8 @@ feature(
     const chain = (path: readonly string[]) =>
       when<Kehikot>('a conversation for <space> splits its work into Design, then Build following it', async (w) => {
         await w.agent.must('set_my_place', path.length ? { project: w.host.project, space: path } : { project: w.host.project, epic: null })
-        await w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Design' } })
-        w.kept.set('linked', await w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Build', follows: 'design' } }))
+        await w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Design', summary: 'How it looks and works' } })
+        w.kept.set('linked', await w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Build', summary: 'Compiles and packages it', follows: 'design' } }))
       })
 
     outline('An agent places a new sub-space after the one it follows', AT_EVERY_DEPTH, ({ path }) => [
@@ -53,7 +53,7 @@ feature(
       tree,
       chain(path),
       when<Kehikot>('the conversation makes Docs without placing it in the chain', async (w) => {
-        w.kept.set('docs', await w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Docs' } }))
+        w.kept.set('docs', await w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Docs', summary: 'Guides for people using it' } }))
       }),
       then<Kehikot>('it is told Docs is linked to no sibling, with the sibling it would follow', (w) => {
         const said = String(w.kept.get('docs'))

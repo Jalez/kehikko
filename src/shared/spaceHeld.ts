@@ -46,12 +46,24 @@ export interface HeldNode extends SpaceNode {
   sections?: SpaceSection[]
   /** Protocol 2.158.0: the id of its parent's section it is in. Absent: none. */
   section?: string
+  /** Protocol 2.159.0: what it provides, in at most 10 words (`space-summary.ts`). Absent: none (a space made before summaries). */
+  summary?: string
   children: HeldNode[]
 }
 
-/** A node's sections and section as a record keeps them: present only when it has them, each the caller's own copy. Pure. */
-export function sectionsOfNode(node: { sections?: readonly SpaceSection[]; section?: string | null }): Pick<HeldNode, 'sections' | 'section'> {
-  return { ...(node.sections?.length ? { sections: node.sections.map((one) => ({ ...one })) } : {}), ...(node.section ? { section: node.section } : {}) }
+/** The marks a space's own record keeps beside its name: its sections, the section it is in, and its summary. */
+export type OwnMarks = Pick<HeldNode, 'sections' | 'section' | 'summary'>
+
+/**
+ * A node's own marks as a record keeps them — sections, section (protocol 2.158.0) and summary (2.159.0): present only
+ * when it has them, each the caller's own copy. The one list of what a space's record carries for itself. Pure.
+ */
+export function ownMarksOf(node: { sections?: readonly SpaceSection[]; section?: string | null; summary?: string | null }): OwnMarks {
+  return {
+    ...(node.sections?.length ? { sections: node.sections.map((one) => ({ ...one })) } : {}),
+    ...(node.section ? { section: node.section } : {}),
+    ...(node.summary ? { summary: node.summary } : {}),
+  }
 }
 
 const same = (a: Held | null | undefined, b: Held | null | undefined): boolean => !!a && !!b && a.epic === b.epic && (a.part ?? null) === (b.part ?? null)

@@ -86,6 +86,8 @@ export interface Presence {
    * whole fault. See `silentSaid` in `lifecycle.ts`.
    */
   served?: true
+  /** Set on a `silent` presence that took the connection and did not answer in time (`slowSaid`): busy, not stopped. */
+  busy?: true
   /**
    * What this host has lately DONE to the program — started it, or stopped it.
    *
@@ -389,15 +391,13 @@ export async function look(
 
   const got = await fetchManifest(at, fetchImpl, timeoutMs)
   if (!got.ok) {
-    /* It took the connection and did not answer in time: it is running and
-       slow (`liveness.ts`), and saying "not running" of it would be false. */
-    if (got.waitedMs !== undefined) return { id, at, condition: 'silent', reached: true, line: slowSaid(id, at, got.waitedMs) }
-    /* Nothing answered. This is the common case and the one the wording has to
-       carry: a program that is not running looks exactly like a program that was
-       never installed, and the difference between them is the difference between
-       pressing start and searching the internet for something that does not
-       exist. So the sentence names the address, says the host expected a module
-       there, and says it is not running rather than not found. */
+    /* It took the connection and did not answer in time: running and slow (`liveness.ts`), never "not running". */
+    if (got.waitedMs !== undefined) return { id, at, condition: 'silent', reached: true, busy: true, line: slowSaid(id, at, got.waitedMs) }
+    /* Nothing answered. This is the common case and the one the wording has to carry: a program
+       that is not running looks exactly like a program that was never installed, and the difference
+       between them is the difference between pressing start and searching the internet for
+       something that does not exist. So the sentence names the address, says the host expected a
+       module there, and says it is not running rather than not found. */
     return {
       id,
       at,
