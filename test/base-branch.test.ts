@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { askOriginDefaults, baseBranchOf, branchNameProblem, forgetOriginDefaults, originDefault, readBaseBranch, setBaseBranch, settingsFile } from '../server/git/baseBranch.ts'
+import { askOriginAgain, askOriginDefaults, baseBranchOf, branchNameProblem, forgetOriginDefaults, originDefault, readBaseBranch, setBaseBranch, settingsFile } from '../server/git/baseBranch.ts'
 import { open } from '../server/projects/canvases.ts'
 import type { Ran, Runner } from '../server/git/feedback.ts'
 import { addProject, listProjects } from '../server/projects/projects.ts'
@@ -71,28 +71,20 @@ describe('a branch name', () => {
 })
 
 describe('origin’s default', () => {
-  test('is read once in a while, not on every ask, and asked again without holding the loop', async () => {
+  test('is read once, not on every ask, and asked again without holding the loop when the folder says so', async () => {
     let reads = 0
-    let asks = 0
     const read = () => {
       reads += 1
       return 'main'
     }
-    const refresh = async () => {
-      asks += 1
-      return 'trunk'
-    }
-    expect(originDefault(folder, read, 0, refresh)).toBe('main')
-    expect(originDefault(folder, read, 10_000, refresh)).toBe('main')
+    expect(originDefault(folder, read)).toBe('main')
+    expect(originDefault(folder, read)).toBe('main')
     expect(reads).toBe(1)
-    expect(asks).toBe(0)
-    /* Past its time: what was known is the answer while git is asked again, once, in the background. */
-    expect(originDefault(folder, read, 60_000, refresh)).toBe('main')
-    expect(originDefault(folder, read, 60_001, refresh)).toBe('main')
-    await Bun.sleep(0)
-    expect(asks).toBe(1)
+    /* A clone at the folder's top: git is asked again, in the background, and says whether the answer moved. */
+    expect(await askOriginAgain(folder, async () => 'trunk')).toBe(true)
+    expect(await askOriginAgain(folder, async () => 'trunk')).toBe(false)
+    expect(originDefault(folder, read)).toBe('trunk')
     expect(reads).toBe(1)
-    expect(originDefault(folder, read, 60_002, refresh)).toBe('trunk')
   })
 
   test('the start asks every folder at once, so the first list holds no synchronous ask', async () => {
