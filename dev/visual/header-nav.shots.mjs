@@ -60,10 +60,12 @@ try {
             height: bar.getBoundingClientRect().height,
             last: last ? { left: last.left, right: last.right, width: last.width } : null,
             nav: nav ? nav.width : 0,
+            /* Nothing drawn over where you are: the kehikko's control starts after it. */
+            overlaps: (document.querySelector('[data-tour="kehikko"]')?.getBoundingClientRect().left ?? Infinity) < (last?.right ?? 0) - 0.5,
             mode: document.querySelector('[data-place-crumbs]')?.getAttribute('data-place-crumbs'),
           }
         })
-        if (fit.scrolls || fit.height > 33 || !fit.last || fit.last.right > width || fit.last.width < 24 || !fit.nav) failures.push(`${name}: ${JSON.stringify(fit)}`)
+        if (fit.scrolls || fit.overlaps || fit.height > 33 || !fit.last || fit.last.right > width || fit.last.width < 24 || !fit.nav) failures.push(`${name}: ${JSON.stringify(fit)}`)
         await page.screenshot({ path: join(OUT, `${name}.png`), clip: { x: 0, y: 0, width, height: 40 } })
         shots += 1
 

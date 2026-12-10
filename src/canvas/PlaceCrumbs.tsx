@@ -140,7 +140,7 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
       data-crumb-current={keyOf(last.ids)}
       data-tour="space"
       disabled={!project}
-      className="text-foreground max-w-56 font-medium disabled:pointer-events-none"
+      className="text-foreground max-w-56 min-w-16 font-medium disabled:pointer-events-none"
     >
       {crumbs.via ? <Link2 className="text-muted-foreground size-3 shrink-0" aria-label={viaSaid ?? undefined} data-crumb-linked="" /> : null}
       <span className="min-w-0 truncate" data-crumb-name="">
@@ -153,8 +153,9 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
   )
 
   return (
-    <Breadcrumb data-place-crumbs={mode} data-project={project?.name ?? ''} className="flex min-w-0 shrink items-center">
-      <BreadcrumbList className="min-w-0 flex-nowrap gap-0 text-xs sm:gap-0">
+    <Breadcrumb data-place-crumbs={mode} data-project={project?.name ?? ''} className="flex shrink items-center">
+      {/* No `min-w-0` on the way down: a part shrinks to its own floor (its name cut short), never under it. */}
+      <BreadcrumbList className="flex-nowrap gap-0 text-xs sm:gap-0">
         {before.map((crumb) => (
           <AncestorPart key={keyOf(crumb.ids)} crumb={crumb} tree={tree} go={go} ret={ret} projectsMenu={projectsMenu} />
         ))}
@@ -175,7 +176,7 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
             <BreadcrumbSeparator className="text-muted-foreground px-0.5 [&>svg]:size-3" />
           </>
         ) : null}
-        <BreadcrumbItem className="min-w-0 gap-0" data-crumb-last="">
+        <BreadcrumbItem className="gap-0" data-crumb-last="">
           {last.ids.length === 0 ? (
             <Projects {...projectsMenu} trigger={lastTrigger} above={wayHere} inside={<>{project ? <DropdownMenuSeparator /> : null}{project ? lastRows : null}</>} onCloseAutoFocus={ret.onCloseAutoFocus} />
           ) : (
@@ -221,12 +222,12 @@ function AncestorPart({
   const root = crumb.ids.length === 0
   return (
     <>
-      <BreadcrumbItem className="min-w-0 gap-0" data-crumb={key}>
+      <BreadcrumbItem className="gap-0" data-crumb={key}>
         <CrumbButton
           hint={root && projectsMenu.open ? <>Go to {crumb.name}<span className="mt-0.5 block opacity-80">{projectsMenu.open.path}</span></> : `Go to ${crumb.name}`}
           quiet={ret.quiet}
           data-crumb-go={key}
-          className="text-muted-foreground hover:text-foreground max-w-40"
+          className="text-muted-foreground hover:text-foreground max-w-40 min-w-10"
           onClick={() => go(crumb.ids)}
         >
           <span className="min-w-0 truncate">{crumb.name}</span>
