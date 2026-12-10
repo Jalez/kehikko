@@ -3,12 +3,15 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { routeOf } from '@/shared/moduleAddress.ts'
-import { doorWake, GRACE_MS, Idleness, personStoppedDoorLine, toStop, type Standing } from '../server/modules/lifecycle.ts'
+import { doorWake, GRACE_MS, personStoppedDoorLine, toStop, type Standing } from '../server/modules/lifecycle.ts'
+import { Idleness } from '../server/modules/idleness.ts'
 import { ModuleProxy, type ProxyTarget } from '../server/modules/moduleProxy.ts'
 
 /**
- * A module the host stopped for being idle is started by a request at its MCP door and answers it;
- * one the person stopped is refused in words; and door traffic counts as use for the idle stop.
+ * A module that is not running is started by a request at its MCP door and answers it, whoever
+ * stopped it (this host for being idle, or the host before it on its way out); one the person
+ * stopped is refused in words; and a door request counts as use for the idle stop for as long as it
+ * is open — an agent's event stream keeps its module.
  */
 
 const ID = 'kehikot.example'
@@ -55,14 +58,22 @@ function deadOrigin(): string {
 }
 
 describe('doorWake', () => {
-  test('the person’s stop wins; the host’s idle stop starts; anything else is left alone', () => {
-    const base = { personStopped: false, idleStopped: false, registered: true, startable: true }
-    expect(doorWake({ ...base, idleStopped: true })).toBe('start')
-    expect(doorWake({ ...base, idleStopped: true, personStopped: true })).toBe('refuse')
+  test('the person’s stop wins; a module the host can start starts; a failed or unstartable one is left alone', () => {
+    const base = { personStopped: false, failed: false, registered: true, startable: true }
+    expect(doorWake(base)).toBe('start')
     expect(doorWake({ ...base, personStopped: true })).toBe('refuse')
-    expect(doorWake(base)).toBe('none')
-    expect(doorWake({ ...base, idleStopped: true, registered: false })).toBe('none')
-    expect(doorWake({ ...base, idleStopped: true, startable: false })).toBe('none')
+    expect(doorWake({ ...base, personStopped: true, failed: true })).toBe('refuse')
+    expect(doorWake({ ...base, failed: true })).toBe('none')
+    expect(doorWake({ ...base, registered: false })).toBe('none')
+    expect(doorWake({ ...base, startable: false })).toBe('none')
+  })
+
+  /* 2026-12-10, 10:01:57: an app update restarted the host, which had stopped every module on its
+     way out. The new host had nothing in `sleeping` (it is memory), so an agent reconnecting to a
+     module the open kehikko did not have was refused "not running", its client gave the door up,
+     and the agent had no tools until the person opened that module's kehikko an hour later. */
+  test('a fresh host — nothing stopped by it, nothing asleep — wakes a module at its door', () => {
+    expect(doorWake({ personStopped: false, failed: false, registered: true, startable: true })).toBe('start')
   })
 })
 
@@ -76,7 +87,7 @@ describe('a request at the MCP door of a stopped module', () => {
       target: () => state.target,
       starting: () => state.starting,
       wake: (id) => {
-        if (doorWake({ personStopped: false, idleStopped: state.asleep, registered: true, startable: true }) !== 'start') return null
+        if (!state.asleep || doorWake({ personStopped: false, failed: false, registered: true, startable: true }) !== 'start') return null
         woken.push(id)
         state.asleep = false
         state.starting = true
@@ -106,7 +117,7 @@ describe('a request at the MCP door of a stopped module', () => {
       target: () => ({ origin: deadOrigin(), token: null }),
       starting: () => started,
       wake: () => {
-        const rule = doorWake({ personStopped: true, idleStopped: true, registered: true, startable: true })
+        const rule = doorWake({ personStopped: true, failed: false, registered: true, startable: true })
         if (rule === 'start') started = true
         return rule === 'refuse' ? { ok: false, why: personStoppedDoorLine('Example') } : null
       },
@@ -124,7 +135,7 @@ describe('a request at the MCP door of a stopped module', () => {
     expect(body.error.message).toContain('presses Start')
   })
 
-  test('a module the host never stopped is refused at once, as before', async () => {
+  test('a module the host does not wake is refused at once, as before', async () => {
     const proxy = new ModuleProxy({ port: 4170, target: () => ({ origin: deadOrigin(), token: null }), starting: () => false, wake: () => null, holdMs: 2_000, pollMs: 20 })
     const answer = await proxy.answer(rpc('tools/list'), route())
     expect(answer.status).toBeGreaterThanOrEqual(500)
@@ -137,23 +148,94 @@ describe('door traffic counts as use', () => {
     stops.push(live.stop)
     const idleness = new Idleness()
     let now = 1_000
-    const proxy = new ModuleProxy({ port: 4170, target: () => ({ origin: live.origin, token: null }), used: (id) => idleness.noted([id], now) })
+    const proxy = new ModuleProxy({
+      port: 4170,
+      target: () => ({ origin: live.origin, token: null }),
+      using: (id) => {
+        const end = idleness.began(id, now)
+        return () => end(now)
+      },
+    })
     const startedAt = 0
-    const standing = (): Standing => ({ id: ID, needed: false, answering: true, startable: true, ours: true, keep: false, idleSince: idleness.since(ID, startedAt), starting: false })
+    const standing = (at: number): Standing => ({ id: ID, needed: false, answering: true, startable: true, ours: true, keep: false, idleSince: idleness.since(ID, startedAt, at), starting: false })
 
     now = GRACE_MS - 10_000
-    expect((await proxy.answer(rpc('tools/list'), route())).status).toBe(200)
+    const answer = await proxy.answer(rpc('tools/list'), route())
+    expect(answer.status).toBe(200)
+    await answer.text()
     /* Past the grace period from its start, but not from the agent's last call: kept. */
-    expect(toStop([standing()], GRACE_MS + 1_000)).toEqual([])
+    expect(toStop([standing(GRACE_MS + 1_000)], GRACE_MS + 1_000)).toEqual([])
     /* A grace period after the last call with no more: stopped. */
-    expect(toStop([standing()], now + GRACE_MS)).toEqual([ID])
+    expect(toStop([standing(now + GRACE_MS)], now + GRACE_MS)).toEqual([ID])
+  })
+
+  /* The fault: an agent's client holds its door's event stream (GET /mcp) open for the whole
+     conversation. Counted only when it arrived, the module looked idle five minutes later and was
+     stopped under the open stream; the client reconnected at once and woke it again — every five and
+     a half minutes, 10,542 stops in the host's log from 13 November to 10 December. */
+  test('an open event stream at the door is use for as long as it is open, and the grace runs from its end', async () => {
+    let closed = false
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(request): Response {
+        const path = new URL(request.url).pathname
+        if (path === WELL_KNOWN) return Response.json({ id: ID })
+        if (path !== '/mcp' || request.method !== 'GET') return new Response('Not found', { status: 404 })
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(': open\n\n'))
+          },
+          cancel() {
+            closed = true
+          },
+        })
+        return new Response(stream, { headers: { 'content-type': 'text/event-stream' } })
+      },
+    })
+    stops.push(() => server.stop(true))
+    const idleness = new Idleness()
+    const proxy = new ModuleProxy({ port: 4170, target: () => ({ origin: `http://127.0.0.1:${server.port}`, token: null }), using: (id) => idleness.began(id, 0) })
+    const standing = (at: number): Standing => ({ id: ID, needed: false, answering: true, startable: true, ours: true, keep: false, idleSince: idleness.since(ID, 0, at), starting: false })
+
+    const answer = await proxy.answer(new Request(`http://127.0.0.1:4170${DOOR}`, { headers: { accept: 'text/event-stream' } }), route())
+    expect(answer.status).toBe(200)
+    const reader = answer.body!.getReader()
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain(': open')
+    /* Hours after it opened, with the stream still open: in use, not stopped. */
+    expect(toStop([standing(10 * GRACE_MS)], 10 * GRACE_MS)).toEqual([])
+
+    /* The agent's client goes away: the grace period starts from then, and the module's side is closed too. */
+    await reader.cancel()
+    const ended = Date.now()
+    expect(toStop([standing(ended + GRACE_MS - 1_000)], ended + GRACE_MS - 1_000)).toEqual([])
+    expect(toStop([standing(ended + GRACE_MS + 1_000)], ended + GRACE_MS + 1_000)).toEqual([ID])
+    for (let i = 0; i < 50 && !closed; i++) await Bun.sleep(10)
+    expect(closed).toBe(true)
+  })
+
+  test('a refusal at the door ends its use once it is sent', async () => {
+    const idleness = new Idleness()
+    const proxy = new ModuleProxy({ port: 4170, target: () => ({ origin: deadOrigin(), token: null }), starting: () => false, wake: () => null, using: (id) => idleness.began(id, 0) })
+    const answer = await proxy.answer(rpc('tools/list'), route())
+    expect(answer.status).toBeGreaterThanOrEqual(500)
+    await answer.text()
+    const after = Date.now() + GRACE_MS + 1_000
+    expect(toStop([{ id: ID, needed: false, answering: true, startable: true, ours: true, keep: false, idleSince: idleness.since(ID, 0, after), starting: false }], after)).toEqual([ID])
   })
 
   test('a module’s other paths are not counted', async () => {
     const live = aModule()
     stops.push(live.stop)
     const used: string[] = []
-    const proxy = new ModuleProxy({ port: 4170, target: () => ({ origin: live.origin, token: null }), used: (id) => used.push(id) })
+    const proxy = new ModuleProxy({
+      port: 4170,
+      target: () => ({ origin: live.origin, token: null }),
+      using: (id) => {
+        used.push(id)
+        return () => {}
+      },
+    })
     await proxy.answer(new Request(`http://127.0.0.1:4170/m/${ID}/api/x`), routeOf(null, `/m/${ID}/api/x`)!)
     expect(used).toEqual([])
   })
