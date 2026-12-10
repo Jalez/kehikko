@@ -3,8 +3,9 @@
  * Back, Forward, "Reload this kehikko" and the breadcrumbs — three spaces down and at the project's root, at 380,
  * 280 and 200 pixels, light and dark, and at 900 for every part drawn. Closed; with the last part's menu open
  * (beside it, inside it, New space…, All spaces…); with the folded middle's menu at 380; with the "⋯" that holds
- * Back, Forward and Reload at 200; with Back's tooltip; with the list of every space opened from All spaces…; and,
- * at the root, with the projects menu's settings gear on another project's row and its tooltip.
+ * Back, Forward and Reload at 200; with Back's tooltip; with the list of every space opened from All spaces…;
+ * at the root, with the projects menu's settings gear on another project's row and its tooltip; and, three down,
+ * with the kehikko menu and the window "duplicate this kehikko…" opens.
  * Drawn by Vite from `dev/visual/header-nav.html`; run in GitHub Actions (`.github/workflows/visual.yml`), which
  * keeps the pictures as an artifact to be looked at.
  *
@@ -132,6 +133,24 @@ try {
         await page.screenshot({ path: join(OUT, `${name}-all-spaces.png`), clip: { x: 0, y: 0, width, height: 420 } })
         shots += 1
         await page.keyboard.press('Escape')
+
+        /* The kehikko menu's "duplicate this kehikko…", and the window it opens: copied, the original still in the
+           menu, the copy's name offered at once. */
+        if (state === 'deep') {
+          await page.waitForTimeout(200)
+          await page.locator('[aria-label="switch kehikko"]').click()
+          await page.locator('[data-duplicate-kehikko-item]').waitFor({ state: 'visible', timeout: 5000 })
+          await inside(page, '[data-slot="dropdown-menu-content"]', width, `${name}-kehikko-menu`)
+          await page.screenshot({ path: join(OUT, `${name}-kehikko-menu.png`), clip: { x: 0, y: 0, width, height: 420 } })
+          shots += 1
+          await page.locator('[data-duplicate-kehikko-item]').click()
+          await page.locator('[data-duplicate-kehikko]').waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: Duplicate opened nothing`))
+          await page.waitForTimeout(250)
+          await inside(page, '[data-duplicate-kehikko]', width, `${name}-duplicated`)
+          await page.screenshot({ path: join(OUT, `${name}-duplicated.png`) })
+          shots += 1
+          await page.keyboard.press('Escape')
+        }
       }
       await page.close()
     }

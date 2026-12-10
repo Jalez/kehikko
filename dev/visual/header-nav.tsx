@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import type { SpaceNode } from 'kehikot-module-protocol'
 
 import { Bar } from '@/canvas/Bar.tsx'
+import { DuplicateKehikko } from '@/canvas/DuplicateKehikko.tsx'
 import { spaceHere } from '@/shared/spaces.ts'
 
 /*
@@ -55,6 +56,13 @@ function Harness() {
         looking={false}
         nav={{ back: nothing, forward: nothing, canBack: true, canForward: false, onReload: nothing, canReload: true }}
         spaces={{ tree: TREE, here, all: false, onPick: (next) => setIds(next), onPickAll: () => setIds([]), onEdit: async () => ({ outcome: 'changed', why: '', path: null }) }}
+      />
+      {/* The kehikko menu's "duplicate this kehikko…", answered as the host would: a copy named "(copy)". */}
+      <DuplicateKehikko
+        project={1}
+        open={canvas as never}
+        onMade={nothing}
+        copy={async () => ({ canvas: { ...canvas, id: 2, key: 'drafting-copy', name: 'Drafting board (copy)' } as never, said: '' })}
       />
     </div>
   )
