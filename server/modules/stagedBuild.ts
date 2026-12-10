@@ -12,6 +12,8 @@
  * `dist/` at all — its `run.sh` fell back to Vite, silently.
  */
 
+import type { Copy } from './moduleBuilds.ts'
+
 const SERVABLE = new Set(['built', 'current', 'none'])
 
 /** Why the copy may not be swapped in, in words, or null when it may. */
@@ -20,4 +22,22 @@ export function stagedUnbuilt(built: unknown, name: string, tag: string): string
   if (SERVABLE.has(kind)) return null
   const why = typeof (built as { why?: unknown } | null)?.why === 'string' ? `: ${(built as { why: string }).why}` : kind === 'deferred' ? ': it was put off' : ''
   return `${name} ${tag} was not built (${kind}${why}), so it is not put in place: the version it runs now stays until its build can be made.`
+}
+
+/**
+ * Build a staged copy and say whether it may be swapped in: null when it may, or why not, with the staged copy swept.
+ * With no builder (a host that builds nothing) there is nothing to wait for.
+ */
+export async function buildStaged(
+  deps: { build?: (copy: Copy) => Promise<unknown>; bundles?: { sweepIncoming(id: string): void } | null },
+  copy: Copy,
+  tag: string,
+  job: { say(step: 'building'): void } | null,
+): Promise<string | null> {
+  if (!deps.build) return null
+  job?.say('building')
+  const built = await deps.build(copy).catch((error: unknown) => ({ kind: 'failed', why: String(error) }))
+  const unbuilt = stagedUnbuilt(built, copy.name, tag)
+  if (unbuilt) deps.bundles?.sweepIncoming(copy.id)
+  return unbuilt
 }
