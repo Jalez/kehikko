@@ -1,6 +1,7 @@
-import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ModuleListAsk } from '@/host/moduleList.ts'
-import { ModuleUpdateDetail, ModuleUpdatesBar, ModuleVersionLine, changeSaid, updateKindOf, useUpdates, type UpdatesEngine } from './Updates.tsx'
+import { ModuleUpdatesBar, ModuleVersionLine, updateKindOf, useUpdates, type UpdatesEngine } from './Updates.tsx'
+import { justUpdated, ModuleUpdateUnder, UpdatedBadge, useUpdatedBadgesSeen } from './ModuleUpdateUnder.tsx'
 import { ScopeChip } from './Scope.tsx'
 import { ChevronRight, LoaderCircle } from 'lucide-react'
 
@@ -144,6 +145,7 @@ export function ModuleList({
      row by the one engine (`Updates.tsx`), with Check now and Update all at the top of the list. */
   const asked = useContext(ModuleListAsked)
   const updates = useUpdates()
+  useUpdatedBadgesSeen(updates)
   const official = useOfficial(onLookAgain)
   /* Where each official module runs from (Kehikko development): said on its row when it matters. */
   const development = useDevelopment()
@@ -278,8 +280,8 @@ export function ModuleList({
                       onIntro={onIntro ? () => onIntro(row.id, { name: row.name, icon: row.entry.icon ?? null, summary: row.summary }) : undefined}
                     />
                   ) : (
-                    <Fragment key={row.id}>
                     <ModuleRow
+                      key={row.id}
                       row={row}
                       open={isOpen(row.id)}
                       onToggle={() => toggle(row.id)}
@@ -290,6 +292,8 @@ export function ModuleList({
                       refused={official.refused.get(row.id) ?? null}
                       onIntro={onIntro ? () => onIntro(row.id, { name: row.name, summary: row.summary }) : undefined}
                       update={updates ? <InlineUpdate engine={updates} id={row.id} /> : null}
+                      under={<ModuleUpdateUnder engine={updates} id={row.id} name={row.name} />}
+                      updated={justUpdated(updates, row.id)}
                       runs={
                         <>
                           {updates ? <ModuleVersionLine engine={updates} id={row.id} /> : null}
@@ -304,8 +308,6 @@ export function ModuleList({
                         </>
                       }
                     />
-                    {updates ? <UpdateUnderRow engine={updates} id={row.id} /> : null}
-                    </Fragment>
                   ),
                 )}
               </ul>
@@ -431,6 +433,7 @@ function RowShell({
   onIntro,
   children,
   progress = null,
+  under = null,
   muted = false,
 }: {
   id: string
@@ -445,6 +448,8 @@ function RowShell({
   children: ReactNode
   /** An install or update on its way: inside this row, under its name, folded or open. */
   progress?: ReactNode
+  /** Its update and what it brings: inside this row's item, under its name, folded or open — never a sibling item. */
+  under?: ReactNode
   muted?: boolean
 }) {
   const body = `module-row-${id.replace(/[^A-Za-z0-9_-]/g, '-')}`
@@ -481,6 +486,11 @@ function RowShell({
         {status ? <span className="flex min-h-6 shrink-0 items-center">{status}</span> : null}
         {onIntro ? <IntroButton name={name} onIntro={onIntro} /> : null}
       </div>
+      {under ? (
+        <div data-module-under="" className="pr-1 pl-[3.25rem]">
+          {under}
+        </div>
+      ) : null}
       {progress ? (
         <div data-module-progress="" className="mt-1 pr-1 pl-[3.25rem]">
           {progress}
@@ -646,12 +656,18 @@ function ModuleRow({
   onIntro,
   runs,
   update = null,
+  under = null,
+  updated = null,
 }: {
   row: Registered
   /** Where it runs from (Kehikko development), when that is said. */
   runs?: ReactNode
-  /** Its update, when it has one: Update or Updating… (`InlineUpdate`), the version change and the whole update row under it. */
+  /** Its update, when it has one: Update or Updating… (`InlineUpdate`), at the end of its first line. */
   update?: ReactNode
+  /** The version change and what it brings, or the whole update row: inside this row, under its name (`ModuleUpdateUnder`). */
+  under?: ReactNode
+  /** It was just updated: the "Updated" badge, with this tooltip (`justUpdated`). */
+  updated?: { tip: string } | null
   open: boolean
   onToggle(): void
   /** `keyboard`: the keyboard was on the button, which goes with the press. */
@@ -686,6 +702,7 @@ function ModuleRow({
       <Status>{HERE}</Status>
     ) : null
   const badges = [
+    updated ? <UpdatedBadge key="updated" tip={updated.tip} /> : null,
     deprecated ? (
       <Hint key="deprecated" label={deprecated} side="top">
         <Badge variant="outline" className="cursor-default border-amber-600/50 px-1.5 py-0 text-[10px] font-normal text-amber-700 dark:text-amber-400">
@@ -707,6 +724,7 @@ function ModuleRow({
       icon={<ModuleIcon id={row.id} name={row.name} className="text-muted-foreground size-3.5" />}
       status={update ? <span className="flex items-center gap-1.5">{update}{status}</span> : status}
       progress={shownJob ? <StepProgress job={shownJob} /> : null}
+      under={under}
       badges={badges}
       onIntro={onIntro}
     >
@@ -1408,7 +1426,7 @@ function Rejected({ rejected }: { rejected: { file: string; why: string }[] }) {
 /**
  * A module's update on its row: Update when it is only that (one press, the same as on the full update
  * row), Updating… while it runs. What more there is to read or decide — a failure, a kept module, a pin,
- * a release that needs a newer Kehikot — is the whole update row under it (`UpdateUnderRow`).
+ * a release that needs a newer Kehikot — is the whole update row under its name (`ModuleUpdateUnder`).
  */
 function InlineUpdate({ engine, id }: { engine: UpdatesEngine; id: string }) {
   if (!engine.attention.some((it) => it.id === id)) return null
@@ -1419,23 +1437,4 @@ function InlineUpdate({ engine, id }: { engine: UpdatesEngine; id: string }) {
       Update
     </Button>
   )
-}
-
-/** Under a module's row: the version change of a plain update, or the whole update row when there is more to say. */
-function UpdateUnderRow({ engine, id }: { engine: UpdatesEngine; id: string }) {
-  const kind = updateKindOf(engine, id)
-  if (!kind) return null
-  if (kind === 'detail') {
-    return (
-      <li className="px-3 pb-2 !border-t-0" data-inline-update-detail="">
-        <ModuleUpdateDetail engine={engine} id={id} />
-      </li>
-    )
-  }
-  const said = changeSaid(engine, id)
-  return said ? (
-    <li className="text-muted-foreground px-3 pb-1.5 text-[11px] !border-t-0" data-inline-update-change="">
-      {said}
-    </li>
-  ) : null
 }

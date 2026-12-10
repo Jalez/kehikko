@@ -16,7 +16,7 @@ import { DAY, HOUR, MINUTE } from './relativeTime.ts'
 import { placeOpened, placeSplit, type Namer } from './activity.ts'
 import { isHostEntry, isHostList, isReservedId, isUnverified, moduleSaid, unverifiedName } from './hostIds.ts'
 import { NOTICES_MODULE } from './noticeBoard.ts'
-import { spacePathNow, spacesOfPlace } from './spaces.ts'
+import { spaceOfPlace, spacePathNow } from './spaces.ts'
 import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
 
 /**
@@ -557,8 +557,8 @@ export interface Present {
 
 /**
  * Whether a place names a kehikko or a space the project does not have: its kehikko, its epic, or — with the
- * project's tree — any space it names at any depth (`spacesOfPlace`, read where the space is now). A place
- * naming neither is never gone.
+ * project's tree — the space it names at any depth (`spaceOfPlace`, read where the space is now; a part it only
+ * picked there is not its place). A place naming neither is never gone.
  */
 export function placeGone(place: Place | undefined, present: Pick<Present, 'kehikot' | 'epics' | 'tree'>): boolean {
   if (!place) return false
@@ -569,8 +569,8 @@ export function placeGone(place: Place | undefined, present: Pick<Present, 'kehi
   /* A space said by its path is that space, where it is now (`spacePathNow`, as Go to it reads it). */
   if (place.space?.length) return spacePathNow(place.space, place, tree) === null
   if (place.epic) {
-    const paths = spacesOfPlace(place, tree)
-    if (paths.length === 0 || paths.some((path) => nodeAt(tree, path) === null)) return true
+    const path = spaceOfPlace(place, tree)
+    if (path === null || nodeAt(tree, path) === null) return true
   }
   return false
 }
