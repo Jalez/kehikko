@@ -1,6 +1,7 @@
-import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { ModuleListAsk } from '@/host/moduleList.ts'
-import { ModuleUpdateDetail, ModuleUpdatesBar, ModuleVersionLine, changeSaid, updateKindOf, useUpdates, type UpdatesEngine } from './Updates.tsx'
+import { ModuleUpdatesBar, ModuleVersionLine, updateKindOf, useUpdates, type UpdatesEngine } from './Updates.tsx'
+import { justUpdated, ModuleUpdateUnder, useUpdatedBadgesSeen } from './ModuleUpdateUnder.tsx'
 
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
@@ -121,6 +122,7 @@ export function ModuleList({
      row by the one engine (`Updates.tsx`), with Check now and Update all at the top of the list. */
   const asked = useContext(ModuleListAsked)
   const updates = useUpdates()
+  useUpdatedBadgesSeen(updates)
   const official = useOfficial(onLookAgain)
   /* Where each official module runs from (Kehikko development): said on its row when it matters. */
   const development = useDevelopment()
@@ -255,8 +257,8 @@ export function ModuleList({
                       onIntro={onIntro ? () => onIntro(row.id, { name: row.name, icon: row.entry.icon ?? null, summary: row.summary }) : undefined}
                     />
                   ) : (
-                    <Fragment key={row.id}>
                     <ModuleRow
+                      key={row.id}
                       row={row}
                       open={isOpen(row.id)}
                       onToggle={() => toggle(row.id)}
@@ -267,6 +269,8 @@ export function ModuleList({
                       refused={official.refused.get(row.id) ?? null}
                       onIntro={onIntro ? () => onIntro(row.id, { name: row.name, summary: row.summary }) : undefined}
                       update={updates ? <InlineUpdate engine={updates} id={row.id} /> : null}
+                      under={<ModuleUpdateUnder engine={updates} id={row.id} name={row.name} />}
+                      updated={justUpdated(updates, row.id)}
                       runs={
                         <>
                           {updates ? <ModuleVersionLine engine={updates} id={row.id} /> : null}
@@ -281,8 +285,6 @@ export function ModuleList({
                         </>
                       }
                     />
-                    {updates ? <UpdateUnderRow engine={updates} id={row.id} /> : null}
-                    </Fragment>
                   ),
                 )}
               </ul>
@@ -391,7 +393,7 @@ function useOfficial(onInstalled?: () => void) {
 /**
  * A module's update on its row: Update when it is only that (one press, the same as on the full update
  * row), Updating… while it runs. What more there is to read or decide — a failure, a kept module, a pin,
- * a release that needs a newer Kehikot — is the whole update row under it (`UpdateUnderRow`).
+ * a release that needs a newer Kehikot — is the whole update row under its name (`ModuleUpdateUnder`).
  */
 function InlineUpdate({ engine, id }: { engine: UpdatesEngine; id: string }) {
   if (!engine.attention.some((it) => it.id === id)) return null
@@ -402,23 +404,4 @@ function InlineUpdate({ engine, id }: { engine: UpdatesEngine; id: string }) {
       Update
     </Button>
   )
-}
-
-/** Under a module's row: the version change of a plain update, or the whole update row when there is more to say. */
-function UpdateUnderRow({ engine, id }: { engine: UpdatesEngine; id: string }) {
-  const kind = updateKindOf(engine, id)
-  if (!kind) return null
-  if (kind === 'detail') {
-    return (
-      <li className="px-3 pb-2 !border-t-0" data-inline-update-detail="">
-        <ModuleUpdateDetail engine={engine} id={id} />
-      </li>
-    )
-  }
-  const said = changeSaid(engine, id)
-  return said ? (
-    <li className="text-muted-foreground px-3 pb-1.5 text-[11px] !border-t-0" data-inline-update-change="">
-      {said}
-    </li>
-  ) : null
 }

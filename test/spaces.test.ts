@@ -94,7 +94,7 @@ describe('the migration', () => {
   test('a downgrade still finds every epic file, and parts made after the migration in them', () => {
     const dir = project({ auth: AUTH })
     migrateSpaces(dir, () => {})
-    editSpaces(dir, { create: { parent: ['auth'], name: 'Errors' } })
+    editSpaces(dir, { create: { parent: ['auth'], name: 'Errors', summary: 'What a failed sign-in says' } })
     editSpaces(dir, { create: { parent: ['auth', 'login'], name: 'Copy' } })
     /* What an older host reads: the epic file, with the new part in it. */
     const listed = listEpics(dir)
@@ -316,7 +316,7 @@ describe('at the host’s door', () => {
 
   test('edit_space makes a space at any depth; read_canvas prints the tree and the space with its path', async () => {
     const { call, door, kehikko, db, id, changed } = await standing()
-    const made = await call('edit_space', { kehikko, create: { parent: ['auth', 'login'], name: 'Errors' } }, door)
+    const made = await call('edit_space', { kehikko, create: { parent: ['auth', 'login'], name: 'Errors', summary: 'What a failed sign-in says' } }, door)
     expect(made.failed).toBe(false)
     expect(made.text).toContain('Auth › Login › Errors (auth/login/errors)')
     expect(changed).toEqual([id])
@@ -330,7 +330,7 @@ describe('at the host’s door', () => {
 
   test('removing the space the project is in asks first, then moves the project up to what held it', async () => {
     const { call, door, kehikko, db, id } = await standing()
-    await call('edit_space', { kehikko, create: { parent: ['auth', 'login'], name: 'Errors' } }, door)
+    await call('edit_space', { kehikko, create: { parent: ['auth', 'login'], name: 'Errors', summary: 'What a failed sign-in says' } }, door)
     setSubject(db, id, { space: { ids: ['auth', 'login', 'errors'] } })
     const asked = await call('edit_space', { kehikko, remove: { path: ['auth', 'login', 'errors'] } }, door)
     expect(asked.text).toContain('Ask again with confirm')
@@ -342,8 +342,8 @@ describe('at the host’s door', () => {
 
   test('create_epic and set_parts still work, and are spaces', async () => {
     const { call, door, kehikko } = await standing()
-    await call('create_epic', { kehikko, title: 'Billing' }, door)
-    await call('set_parts', { kehikko, epic: 'billing', add: { name: 'Invoices' } }, door)
+    await call('create_epic', { kehikko, title: 'Billing', summary: 'Charging people for it' }, door)
+    await call('set_parts', { kehikko, epic: 'billing', add: { name: 'Invoices', summary: 'Invoices sent to customers' } }, door)
     const dir = (await import('../server/projects/projects.ts')).projectById(door.db, 1)!.path
     expect(ids(spaceTree(dir))).toContainEqual(['billing', [['invoices', []]]])
   })

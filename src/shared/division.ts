@@ -77,6 +77,9 @@ export const ANSWERED_BY_THE_SERVER = [
   /* Protocol 2.158.0: one edit of a space's sections, from a page or a server — a write into the project's tree, which
      only the server makes (`spaceSections.ts`, by `editSpaces`). */
   'spaces.sections',
+  /* Protocol 2.159.0: a space's summary, from a page or a server — a write into the project's tree, which only the
+     server makes (`spaceSummary.ts`, by `editSpaces`). */
+  'spaces.describe',
   /* The record of traffic (protocol 2.20.0) is this process's: it is what
      made and received the calls. See `server/base/traffic.ts`. */
   'traffic.read',

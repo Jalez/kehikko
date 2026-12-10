@@ -2,7 +2,7 @@ import { LIMITS, digestName, type DigestFact, type OrchestrationEvent, type Spac
 
 import type { Entry } from '../../../src/shared/inbox.ts'
 import { QUESTION_SAYS, questionForParent, type QuestionWaits } from '../../../src/shared/orchestrator.ts'
-import { spacesOfPlace } from '../../../src/shared/spaces.ts'
+import { spaceOfPlace } from '../../../src/shared/spaces.ts'
 import type { Project } from '../../projects/projects.ts'
 import type { ParentRow, ParentStore } from './store.ts'
 
@@ -59,7 +59,7 @@ const HANDED_KEEP_MS = 7 * 24 * 3_600_000
 const keyOf = (entry: Pick<Entry, 'module' | 'id' | 'entered'>): string => `question:${entry.module}:${entry.id}:${entry.entered}`
 
 function whereOf(tree: readonly SpaceNode[], entry: Pick<Entry, 'place'>): string {
-  const ids = spacesOfPlace(entry.place)[0]
+  const ids = spaceOfPlace(entry.place)
   if (!ids) return 'the project'
   const names: string[] = []
   let level: readonly SpaceNode[] = tree
@@ -76,9 +76,10 @@ const handedOf = (body: Record<string, unknown>): Handed | null =>
     ? { key: body.key, message: body.message, module: body.module, id: body.id, entered: body.entered, session: body.session, from: typeof body.from === 'string' ? body.from : body.module, where: typeof body.where === 'string' ? body.where : 'the project' }
     : null
 
-/** Whether an entry's conversation is placed in a direct sub-space of `space` (`[]`, the root: a top-level space). */
+/** Whether an entry's conversation is placed in a direct sub-space of `space` (`[]`, the root: a top-level space); one that only picked it is not (#672). */
 export function inChildOf(entry: Pick<Entry, 'place'>, space: readonly string[]): boolean {
-  return spacesOfPlace(entry.place).some((ids) => ids.length === space.length + 1 && space.every((id, at) => ids[at] === id))
+  const ids = spaceOfPlace(entry.place)
+  return !!ids && ids.length === space.length + 1 && space.every((id, at) => ids[at] === id)
 }
 
 export class OrchestratorQuestions {

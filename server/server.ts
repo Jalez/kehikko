@@ -2,8 +2,10 @@
 /* First: the host's own log captures everything after it (`hostLogStart.ts`). */
 import { cpus, homedir, release as osRelease, totalmem } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
-import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit, type SpaceSectionsEdit } from './projects/spaces.ts'
+import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit, type SpaceOwnEdit } from './projects/spaces.ts'
+import { isOwnEdit, ownEditAbout } from './projects/spaceEdit.ts'
 import { spacesSectionsBy } from './projects/spaceSections.ts'
+import { spacesDescribeAt } from './projects/spaceSummary.ts'
 import { previewOf, spaceLifeDesk, type PreviewDeps } from './projects/spaceLifecycle.ts'
 import { deletePreviewSaid, SPACES_INBOX_MODULE } from '../src/shared/spaceLifecycle.ts'
 import { setSpaceChanges } from './projects/spaceChanges.ts'
@@ -82,7 +84,7 @@ import { HOST_ID, keep, syncEvery, syncProject } from './projects/kehikot.ts'
 import { editEpicRef, epicSlugs, epicsIn, listEpics, readParts, readStepsAnswer } from './projects/holdings.ts'
 import { partsSetBy } from './projects/partsAsSpaces.ts'
 import type { PartsSetResult, SpacesCreateResult, SpacesSectionsResult, StatusStep } from 'kehikot-module-protocol'
-import { agentKnows } from './agents/agents.ts'
+import { agentKnowsRead } from './agents/agents.ts'
 import { surveyor, type Survey } from './agents/survey.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
 import { AcceptedTasks, reportSaid } from './agents/agentSession.ts'
@@ -95,6 +97,7 @@ import { versionRunsFor } from './modules/versionHosting.ts'
 import { own as ownAddress, refusal } from './guard.ts'
 import { takesAnyPort } from './base/anyPort.ts'
 import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type Upgrader } from './modules/moduleProxy.ts'
+import { ProbeWatch } from './modules/probeWatch.ts'
 import { frameOriginFor, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
 import { addressesOn, moduleAddresses } from './modules/moduleAddresses.ts'
 import { systemProcesses } from './modules/takeover.ts'
@@ -134,10 +137,11 @@ import { answerLogged, failedAnswer } from './routeFailure.ts'
 import { BY as HOST_BY, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
 import { runCleanUp, uninstallDesk } from './modules/uninstall.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
+import { storedDoors } from './agents/storedDoors.ts'
 import { changesOfCopy, hostChangesWhenRead } from './agents/agentChanges.ts'
 import { lookForNews } from './agents/agentNews.ts'
 import { UPDATED_FROM } from './messages/updateNews.ts'
-import { moduleDir, skillPrefixOf, withoutForAgents } from 'kehikot-module-protocol'
+import { moduleDir, skillPrefixOf, summaryRefusal, withoutForAgents } from 'kehikot-module-protocol'
 import { movedIntoTree } from 'kehikot-module-protocol/serve'
 import { AgentMessages } from './messages/agentMessages.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
@@ -153,11 +157,8 @@ import { PLACE_PARAM, doorToken, tokensOf } from './messages/doorPlaces.ts'
 import { restartModuleDesk } from './modules/restartModule.ts'
 import { stopModuleDesk } from './modules/stopModule.ts'
 import { anywayDesk, Arms, type AnywayWorld } from './modules/anyway.ts'
-import {
-  doorWake,
-  personStoppedDoorLine,
-  Idleness,
-} from './modules/lifecycle.ts'
+import { doorWaking } from './modules/doorWaking.ts'
+import { Idleness } from './modules/idleness.ts'
 import { ensureKeepRunning } from './modules/keepRunning.ts'
 import { ensurePickerOrder, visitsRoute } from './projects/pickerOrder.ts'
 import { readGithubShare } from './git/githubShare.ts'
@@ -241,8 +242,9 @@ import { perfRecorder } from './base/perfRecorder.ts'
 import { heardRoots } from './base/kehikotEvents.ts'
 import { perfDesk } from './page/perfRoutes.ts'
 
-/* When each step of this start happened, from the process's own start: `startupTimeline.ts`. */
-const startup = new StartupTimeline()
+/* When each step of this start happened, from the process's own start: `startupTimeline.ts`. What it does next is
+   said on stdout (`NEXT_SAID`), for the desktop app's waiting room. */
+const startup = new StartupTimeline(undefined, undefined, undefined, (line) => console.log(line))
 startup.mark('server code loaded')
 /* When the timeline is written anyway; after the open kehikko is up, `TIMELINE_AFTER_UP_MS` (`supervisor/supervisor.ts`). */
 setTimeout(() => startup.write('two minutes passed'), 120_000).unref?.()
@@ -673,11 +675,11 @@ setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()
 /* Protocol 2.136.0, the tree: the host's own writes of space folders are noted, so the watcher does not hear itself. */
 treeWrites.noted = (root, path) => contentWatch.noted(root, path)
 
-/* A project whose `.kehikot` git tracks is not moved by itself: its Inbox offers the move, the person's press (`treeOffer.ts`). */
+/* A project that waits for its move (git tracks its `.kehikot`, or its move was refused): its Inbox line, the person's press (`treeOffer.ts`). */
 const treeOffer = treeOfferDesk({ inbox, projectById: (id) => projectById(db, id), changed: (project, rev) => wakes.inboxChanged(project, rev), by: HOST_BY.name })
 /* What the moves at start met is said now, once there is an Inbox to say it in (`hearTreeNotices`): an older Kehikot that
    changed the old files after a project moved to the tree, said once in that project's Inbox by the host, and a project
-   whose `.kehikot` git tracks, offered the move. */
+   that waits for its move (`treeWait`), its line. */
 hearTreeNotices({
   tell: (root, sentence) => {
     const project = listProjects(db).find((one) => one.path === root)
@@ -717,9 +719,11 @@ function partsSet(project: { id: number; path: string }, epic: string, edit: Par
   return partsSetBy(project, epic, edit, spacesEdited)
 }
 
-/** A new space from a module's `spaces.create` (protocol 2.144.0): the same create `edit_space` makes, by the one writer, told like every edit. */
-function spacesCreate(project: { id: number; path: string }, asked: { space: string[]; name: string; after?: string | null }): SpacesCreateResult {
-  const done = spacesEdited(project, { create: { parent: [...asked.space], name: asked.name, ...(asked.after !== undefined ? { after: asked.after } : {}) } })
+/** A new space from a module's `spaces.create` (protocol 2.144.0): the same create `edit_space` makes, by the one writer, told like every edit; (2.159.0) only with a summary. */
+function spacesCreate(project: { id: number; path: string }, asked: { space: string[]; name: string; after?: string | null; summary?: string }): SpacesCreateResult {
+  const summaryWhy = summaryRefusal(asked.summary)
+  if (summaryWhy) return { outcome: 'declined', space: null, why: `${summaryWhy} Nothing was made.` }
+  const done = spacesEdited(project, { create: { parent: [...asked.space], name: asked.name, summary: asked.summary!, ...(asked.after !== undefined ? { after: asked.after } : {}) } })
   if (done.outcome === 'changed' && done.path) return { outcome: 'changed', space: [...done.path], why: '' }
   return { outcome: 'declined', space: null, why: done.outcome === 'changed' ? 'The space was made, but its path was not said.' : done.why || 'Nothing was made.' }
 }
@@ -736,7 +740,7 @@ function spacesSections(root: string, params: unknown): SpacesSectionsResult {
  * its spaces again (`epicsChanged`), every container showing the top-level space is told (as for an
  * epic), and a project standing in a space that was removed moves up to what holds it.
  */
-function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | SpaceLifeEdit | SpaceSectionsEdit): SpaceEdited {
+function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | SpaceLifeEdit | SpaceOwnEdit): SpaceEdited {
   const before = spaceTree(project.path)
   const done = editSpaces(project.path, edit)
   /* The first press of Delete space…: what is filed under it, counted per kind (`spaceLifecycle.ts`). */
@@ -747,8 +751,8 @@ function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | S
   }
   if (done.outcome !== 'changed') return done
   /* The person's own edit on the page: the spaces it changed are told at once (`reorganize.ts`). */
-  if (!('restore' in edit) && !('purge' in edit) && !('sections' in edit)) reorganizations.edited(project, null, edit, before)
-  const about = 'create' in edit ? (done.path ?? edit.create.parent) : 'rename' in edit ? edit.rename.path : 'move' in edit ? edit.move.path : 'remove' in edit ? edit.remove.path : 'restore' in edit ? edit.restore.path : 'sections' in edit ? edit.sections.space : edit.purge.path
+  if (!('restore' in edit) && !('purge' in edit) && !isOwnEdit(edit)) reorganizations.edited(project, null, edit, before)
+  const about = 'create' in edit ? (done.path ?? edit.create.parent) : 'rename' in edit ? edit.rename.path : 'move' in edit ? edit.move.path : 'remove' in edit ? edit.remove.path : 'restore' in edit ? edit.restore.path : isOwnEdit(edit) ? ownEditAbout(edit) : edit.purge.path
   if ('remove' in edit) {
     const now = readSubject(db, project.id)
     const here = now ? spaceOfSubject(now) : null
@@ -1427,12 +1431,16 @@ watchRegistry(registryDir(), () => {
  * What `/host/modules` answers, from a sweep in hand: the host's words on it (`told`) and what each
  * pinned version is doing. Also what the host's wait for a module it started sends with its news.
  */
+/** One watch of how modules answer the host's checks, the door's and the sweep's: one host-wide line when they all go silent. */
+const hostChecks = new ProbeWatch((line) => console.log(line))
+
 async function pageView(view: Swept, press = false): Promise<Swept & { pins: Awaited<ReturnType<typeof pins.views>> }> {
   const open = new Set(openness.every())
   pins.recordLatest(open, view.presences)
   /* The pinned versions' manifests are kept as the registered modules' are (`Pins`): this
      answer is read on every look, and every look used to ask every running version. */
-  const page = supervisor.told(view)
+  /* Every module silent at once is the host's, said once and on each container (#685, `probeWatch.ts`). */
+  const page = hostChecks.view(view.presences, supervisor.told(view))
   const pinned = await pins.views(open, press)
   return {
     ...page,
@@ -1909,15 +1917,13 @@ const placeRoutes = placeDesk({
   db,
   inbox,
   hostUrl: () => own.url,
-  doors: async () =>
-    (await sweep()).presences.flatMap((presence) =>
-      presence.module?.mcp
-        ? [{ module: presence.id, declared: presence.module.mcp.as ?? null, url: agentDoorUrl(presence.id, presence.module.mcp.url), transport: presence.module.mcp.transport === 'sse' ? ('sse' as const) : ('http' as const) }]
-        : [],
-    ),
-  /* Asked right after `doors`: that sweep's presences, not thirteen more requests. */
-  modules: async () =>
-    (await (sweeper.seen ?? sweep())).presences.map((presence) => ({
+  /* What is kept of each module's door, never a sweep: an agent module waits 1.5 s for this answer (#691, `storedDoors.ts`). */
+  doors: async () => storedDoors(db, (await readRegistrations()).registrations, agentDoorUrl),
+  /* The last sweep that ended, never one waited for (#691); before the first has ended, not said. */
+  modules: async () => {
+    const seen = sweeper.seen
+    if (!seen) return null
+    return (await seen).presences.map((presence) => ({
       id: presence.id,
       name: presence.module?.name ?? presence.name ?? null,
       summary: presence.module?.summary ?? presence.summary,
@@ -1930,11 +1936,14 @@ const placeRoutes = placeDesk({
       skills: presence.module?.declares.skills ?? [],
       /* What a skill's needs are matched against (protocol 2.21.0). */
       ...(presence.module ? { manifest: presence.module } : {}),
-    })),
-  /* What the Settings sync keeps installed for every conversation, told to a module that installs skills for its own agent (2.23.0). */
+    }))
+  },
+  /* What the Settings sync keeps installed for every conversation, told to a module that installs skills for its own agent (2.23.0). The last sweep that ended, as `modules`. */
   everywhere: async (asker) => {
+    const seen = sweeper.seen
+    if (!seen) return null
     const settings = readSettings(db)
-    const presences = (await (sweeper.seen ?? sweep())).presences
+    const presences = (await seen).presences
     return everywhereFor(
       asker,
       [
@@ -1949,7 +1958,7 @@ const placeRoutes = placeDesk({
       (module) => automatic(settings, 'skills', module),
     )
   },
-  known: () => agentKnows(),
+  known: () => agentKnowsRead(),
   open: () => {
     const open = openness.open()
     return open.ok ? open.id : null
@@ -2433,6 +2442,7 @@ const ADDRESS_CHECK = crypto.randomUUID()
 const moduleProxy = new ModuleProxy({
   port: PORT,
   check: ADDRESS_CHECK,
+  watch: hostChecks,
   async target(wanted, fresh) {
     if (wanted.version) {
       const tag = wanted.version
@@ -2452,17 +2462,20 @@ const moduleProxy = new ModuleProxy({
   /* An agent's request at a module's MCP door is held while this host brings the module up: a
      start, a restart or an update it is running, or somebody else's restart it gives time to. */
   starting: (id) => supervisor.isStarting(id, Date.now()) || theirs.has(id),
-  /* Nothing answers at the door and nothing is bringing it up: one this host stopped for being idle
-     is started for the request (held until it answers); one the person stopped is refused in words. */
-  wake: (id) => {
-    const rule = doorWake({ personStopped: stoppedByPerson.has(id), idleStopped: sleeping.has(id), registered: registered.has(id), startable: startable(registered.get(id) ?? null).ok })
-    if (rule === 'refuse') return { ok: false, why: personStoppedDoorLine(lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)) }
-    if (rule !== 'start') return null
-    begin(id, 'an agent used its tools')
-    return supervisor.isStarting(id, Date.now()) ? { ok: true } : null
-  },
-  /* An agent using a module's tools keeps it from the idle stop, as an open kehikko does. */
-  used: (id) => idleness.noted([id]),
+  /* Nothing answers at the door and nothing is bringing it up: one this host can start is started for
+     the request (held until it answers); one the person stopped is refused in words. See `doorWake`. */
+  wake: doorWaking({
+    registered,
+    registrationOf,
+    personStopped: (id) => stoppedByPerson.has(id),
+    failure: (id) => failures.get(id),
+    startable,
+    name: (id) => lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id),
+    begin,
+    isStarting: (id) => supervisor.isStarting(id, Date.now()),
+  }),
+  /* An agent using a module's tools keeps it from the idle stop, as an open kehikko does, for as long as its request is open. */
+  using: (id) => idleness.began(id),
   /* A caller-step tool is listed through the door only to a conversation started for a step (protocol 2.124.0): the host's own record says. */
   callerPlace: async (token) => {
     if (!token) return null
@@ -2621,8 +2634,8 @@ const spaceMap = new SpaceMap({
   parentRefusal: (here) => orchestration.editRefusal(here),
   linkedBy: (here, link) => orchestration.linkedBy(here, link),
 })
-/* What a page and a module's server ask of the spaces: the map, read, and one edit of a space's sections (protocol 2.158.0). */
-const spaceAnswers = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space), sections: spacesSections }
+/* What a page and a module's server ask of the spaces: the map, read, and one edit of a space's sections (protocol 2.158.0) or summary (2.159.0). */
+const spaceAnswers = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space), sections: spacesSections, describe: spacesDescribeAt((root) => spaceMap.projectAt(root), spacesEdited) }
 const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
 /* What a module reading the spaces' map follows (`CONTENT_SPACES`), told at most once a second per project when what it is read
    from moved: a link or a parent (`map`), the tree (`epics`), which conversations are open where (`onTurned`), the steps' turns. */

@@ -11,7 +11,7 @@ Spaces form a tree, and a conversation works through it the same at Root and at 
 ## Down — delegate
 
 1. **Pick the sub-space.** From `my_place`'s list, or `read_canvas`, which prints the whole tree with each space's path of ids. Choose the one the work is about. When two fit, or the person's words could mean either, ask in one question.
-2. **None fits?** If the work is small glue between sub-spaces (a one-line wiring, a rename across two of them), do it yourself. If it is substantial, create a sub-space for it with `edit_space` (create, under this space, a short name of 1–2 words for what it is for) — the person allows that call — and go on with it.
+2. **None fits?** If the work is small glue between sub-spaces (a one-line wiring, a rename across two of them), do it yourself. If it is substantial, create a sub-space for it with `edit_space` (create, under this space, a short name of 1–2 words for what it is for and a `summary` of what it provides in at most 10 words, which create requires) — the person allows that call — and go on with it.
 3. **Is one already on it?** `read_orchestration` says what is open in your sub-spaces. When a conversation in that sub-space is live, tell it with `send_message` instead of starting a second one.
 4. **Write a task-specific brief.** Only what this task needs: the goal, what done looks like, what you already know or ruled out, the files or refs it starts from, and what to report back. Not the history of this conversation.
 5. **Start it** with `start_in_space { space: [path of ids], title, brief }` (title: one line). It starts in that space's own worktree, within the limits the person set; a refusal says why in words — read it, never retry blindly.

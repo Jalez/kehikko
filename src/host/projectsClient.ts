@@ -1,4 +1,4 @@
-import { LIMITS, dispositionSchema, trackerRefreshResult, trackerSourceSchema, type Disposition, type TrackerRefreshResult, spaceTreeSchema } from 'kehikot-module-protocol'
+import { LIMITS, dispositionSchema, mapSpaces, nodeAt, summaryRead, trackerRefreshResult, trackerSourceSchema, type Disposition, type SpaceNode, type TrackerRefreshResult, spaceTreeSchema } from 'kehikot-module-protocol'
 import { trackerEditedSchema, trackerListingSchema, type TrackerEdit, type TrackerEdited } from '../shared/trackerSources.ts'
 import { z } from 'zod'
 import { readSinceSchema, SINCE_SHOWN } from '../shared/trackerAge.ts'
@@ -127,9 +127,18 @@ export async function editSpaces(
 export async function fetchEpics(project: number, signal?: AbortSignal): Promise<Epics> {
   const response = await fetch(`/host/epics?project=${project}`, { signal, cache: 'no-store' })
   if (!response.ok) throw new Error(await reason(response))
-  return z
+  const raw: unknown = await response.json()
+  const read = z
     .object({ holds: z.boolean(), epics: z.array(epicSchema), spaces: spaceTreeSchema.optional().catch(undefined), unread: z.string().optional().catch(undefined) })
-    .parse(await response.json())
+    .parse(raw)
+  /* Protocol 2.159.0: each space's summary, which the tree's schema does not carry, read leniently off the same node. */
+  const said = (raw as { spaces?: unknown }).spaces
+  if (!read.spaces || !Array.isArray(said)) return read
+  const spaces = mapSpaces(read.spaces, (node, path, children: SpaceNode[]): SpaceNode => {
+    const summary = summaryRead((nodeAt(said as SpaceNode[], path) as { summary?: unknown } | null)?.summary)
+    return { id: node.id, name: node.name, ...(summary ? { summary } : {}), children }
+  })
+  return { ...read, spaces }
 }
 
 /**

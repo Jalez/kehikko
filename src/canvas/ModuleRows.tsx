@@ -18,6 +18,7 @@ import { openModuleSettings } from '@/host/openSettings.ts'
 import { settingsOf } from '@/shared/moduleSettings.ts'
 import { ScopeChip } from './Scope.tsx'
 import { Details, RemoveMine } from './ModuleDetails.tsx'
+import { UpdatedBadge } from './ModuleUpdateUnder.tsx'
 
 /* One row of the module list (`Modules.tsx`): a registered module, or an official one not on this machine. */
 
@@ -41,6 +42,7 @@ function RowShell({
   onIntro,
   children,
   progress = null,
+  under = null,
   muted = false,
 }: {
   id: string
@@ -55,6 +57,8 @@ function RowShell({
   children: ReactNode
   /** An install or update on its way: inside this row, under its name, folded or open. */
   progress?: ReactNode
+  /** Its update and what it brings: inside this row's item, under its name, folded or open — never a sibling item. */
+  under?: ReactNode
   muted?: boolean
 }) {
   const body = `module-row-${id.replace(/[^A-Za-z0-9_-]/g, '-')}`
@@ -91,6 +95,11 @@ function RowShell({
         {status ? <span className="flex min-h-6 shrink-0 items-center">{status}</span> : null}
         {onIntro ? <IntroButton name={name} onIntro={onIntro} /> : null}
       </div>
+      {under ? (
+        <div data-module-under="" className="pr-1 pl-[3.25rem]">
+          {under}
+        </div>
+      ) : null}
       {progress ? (
         <div data-module-progress="" className="mt-1 pr-1 pl-[3.25rem]">
           {progress}
@@ -256,12 +265,18 @@ export function ModuleRow({
   onIntro,
   runs,
   update = null,
+  under = null,
+  updated = null,
 }: {
   row: Registered
   /** Where it runs from (Kehikko development), when that is said. */
   runs?: ReactNode
-  /** Its update, when it has one: Update or Updating… (`InlineUpdate`), the version change and the whole update row under it. */
+  /** Its update, when it has one: Update or Updating… (`InlineUpdate`), at the end of its first line. */
   update?: ReactNode
+  /** The version change and what it brings, or the whole update row: inside this row, under its name (`ModuleUpdateUnder`). */
+  under?: ReactNode
+  /** It was just updated: the "Updated" badge, with this tooltip (`justUpdated`). */
+  updated?: { tip: string } | null
   open: boolean
   onToggle(): void
   /** `keyboard`: the keyboard was on the button, which goes with the press. */
@@ -296,6 +311,7 @@ export function ModuleRow({
       <Status>{HERE}</Status>
     ) : null
   const badges = [
+    updated ? <UpdatedBadge key="updated" tip={updated.tip} /> : null,
     deprecated ? (
       <Hint key="deprecated" label={deprecated} side="top">
         <Badge variant="outline" className="cursor-default border-amber-600/50 px-1.5 py-0 text-[10px] font-normal text-amber-700 dark:text-amber-400">
@@ -317,6 +333,7 @@ export function ModuleRow({
       icon={<ModuleIcon id={row.id} name={row.name} className="text-muted-foreground size-3.5" />}
       status={update ? <span className="flex items-center gap-1.5">{update}{status}</span> : status}
       progress={shownJob ? <StepProgress job={shownJob} /> : null}
+      under={under}
       badges={badges}
       onIntro={onIntro}
     >
