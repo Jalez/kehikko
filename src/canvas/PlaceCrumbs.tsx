@@ -78,13 +78,14 @@ function CrumbButton({ hint, quiet, className, ...rest }: ComponentProps<typeof 
 /*
  * The floors the parts shrink to, in pixels. The bar's other controls hardly give way, so the breadcrumbs take the
  * squeeze, and each part stops at a floor where its name is still begun: an ancestor's name and chevron (`min-w-12`),
- * a separator, "…", where you are (`min-w-16`, its name begun beside its chevron; `min-w-9` under 220 pixels,
- * where the chevron goes), and at the root the projects' chevron beside it. The breadcrumbs as a whole hold the
+ * a separator, "…", where you are (`min-w-16`, its name begun beside its chevron; less under 300 pixels, and under
+ * 220, where the chevron goes), and the projects' chevron beside it at the root and at the narrowest. The breadcrumbs as a whole hold the
  * sum, so no part is drawn past them, over the kehikko's control.
  */
-const FLOOR = { ancestor: 48, separator: 16, fold: 20, last: 64, lastNarrowest: 36, projects: 24 } as const
-const floorOf = (before: number, folds: boolean, width: number, root: boolean) =>
-  before * (FLOOR.ancestor + FLOOR.separator) + (folds ? FLOOR.fold + FLOOR.separator : 0) + (width < 220 ? FLOOR.lastNarrowest : FLOOR.last) + (root ? FLOOR.projects : 0)
+const FLOOR = { ancestor: 48, separator: 16, fold: 20, last: 64, lastNarrow: 44, lastNarrowest: 28, projects: 24, projectsNarrow: 20 } as const
+const lastFloor = (width: number) => (width < 220 ? FLOOR.lastNarrowest : width < 300 ? FLOOR.lastNarrow : FLOOR.last)
+const floorOf = (before: number, folds: boolean, width: number, projects: boolean) =>
+  before * (FLOOR.ancestor + FLOOR.separator) + (folds ? FLOOR.fold + FLOOR.separator : 0) + lastFloor(width) + (projects ? (width < 400 ? FLOOR.projectsNarrow : FLOOR.projects) : 0)
 
 export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrumbsProps) {
   const project = projectsMenu.open
@@ -126,17 +127,15 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
 
   return (
     <Breadcrumb data-place-crumbs={mode} data-project={project?.name ?? ''} className="flex min-w-0 shrink items-center"
-      style={{ minWidth: floorOf(before.length, mode === 'folded' && folded.length > 0, width, last.ids.length === 0 || mode === 'current') + (mode === 'current' && last.ids.length ? FLOOR.separator : 0) }}
+      style={{ minWidth: floorOf(before.length, mode === 'folded' && folded.length > 0, width, last.ids.length === 0 || mode === 'current') }}
     >
       <BreadcrumbList className="min-w-0 flex-nowrap gap-0 text-xs sm:gap-0">
-        {/* At the narrowest only where you are shows; the projects stay one press away, by their chevron alone. */}
+        {/* At the narrowest only where you are shows; the projects stay one press away, by their chevron alone
+            (no separator: there is no room for one, and the chevron is not a part of the path). */}
         {mode === 'current' && last.ids.length ? (
-          <>
-            <BreadcrumbItem className="shrink-0 gap-0" data-crumb-projects="">
-              <Projects {...projectsMenu} onCloseAutoFocus={ret.onCloseAutoFocus} />
-            </BreadcrumbItem>
-            <BreadcrumbSeparator className="text-muted-foreground shrink-0 px-0.5 [&>svg]:size-3" />
-          </>
+          <BreadcrumbItem className="shrink-0 gap-0" data-crumb-projects="">
+            <Projects {...projectsMenu} onCloseAutoFocus={ret.onCloseAutoFocus} />
+          </BreadcrumbItem>
         ) : null}
         {before.map((crumb) => (
           <AncestorPart key={keyOf(crumb.ids)} crumb={crumb} go={go} ret={ret} projectsMenu={projectsMenu} onBeside={(at) => setPicking({ at })} />
@@ -163,7 +162,7 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
             <BreadcrumbSeparator className="text-muted-foreground shrink-0 px-0.5 [&>svg]:size-3" />
           </>
         ) : null}
-        <BreadcrumbItem className="min-w-16 gap-0 max-[220px]:min-w-9" data-crumb-last="">
+        <BreadcrumbItem className="min-w-16 gap-0 max-[300px]:min-w-11 max-[220px]:min-w-7" data-crumb-last="">
           {/* Where you are opens the space picker at your space; it is placed against this part. */}
           {project ? (
             <SpacePicker

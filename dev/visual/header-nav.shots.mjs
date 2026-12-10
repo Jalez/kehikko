@@ -59,6 +59,7 @@ try {
           const nav = document.querySelector('[data-place-nav]')?.getBoundingClientRect()
           return {
             scrolls: bar.scrollWidth > bar.clientWidth,
+            over: bar.scrollWidth - bar.clientWidth,
             height: bar.getBoundingClientRect().height,
             last: last ? { left: last.left, right: last.right, width: last.width } : null,
             nav: nav ? nav.width : 0,
