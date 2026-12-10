@@ -18,7 +18,8 @@ describe('Record performance, before the press', () => {
   })
 
   test('sits in Diagnostics, after Copy recent diagnostics', () => {
-    const settings = readFileSync(join(import.meta.dir, '..', 'src', 'canvas', 'Settings.tsx'), 'utf8')
+    /* App › About, with its Diagnostics: `SettingsAbout.tsx`, drawn by `Settings.tsx`. */
+    const settings = readFileSync(join(import.meta.dir, '..', 'src', 'canvas', 'SettingsAbout.tsx'), 'utf8')
     const diagnostics = settings.slice(settings.indexOf('function Diagnostics()'))
     expect(diagnostics.indexOf('<PerfRecording />')).toBeGreaterThan(diagnostics.indexOf('Copy recent diagnostics'))
   })
