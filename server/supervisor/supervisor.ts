@@ -19,11 +19,11 @@ import {
   toWatch,
   WATCH_EVERY_MS,
   type Doing,
-  type Idleness,
   type Lifecycle,
   type Standing,
   type Wanted,
 } from '../modules/lifecycle.ts'
+import type { Idleness } from '../modules/idleness.ts'
 import { probe, type ManifestCache } from '../modules/manifests.ts'
 import { installing, logFile, tail, trim } from '../base/moduleLog.ts'
 import type { Registration } from '../modules/registrations.ts'
@@ -329,7 +329,7 @@ export class Supervisor<V extends Seen = Seen> {
         startable: this.#deps.startable(registration).ok,
         ours: startedAt !== null,
         keep: registration?.keep === true,
-        idleSince: idleness.since(presence.id, startedAt),
+        idleSince: idleness.since(presence.id, startedAt, now),
         /* An update in hand counts too: it decides for itself whether to start
            the module again, and nothing else may in the meantime. */
         starting: this.isStarting(presence.id, now) || inHand.has(presence.id),
