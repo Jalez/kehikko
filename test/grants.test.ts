@@ -42,6 +42,7 @@ const PARAMS: Record<string, unknown> = {
   'content.changed': {},
   'parts.set': { epic: 'one', add: { name: 'A part' } },
   'spaces.create': { space: [], name: 'A space' },
+  'spaces.sections': { act: 'add', space: [], name: 'A section' },
   'view.goto': { epic: 'one' },
   'view.fold': { fold: [ME] },
   'view.expand': { expand: false },

@@ -1,10 +1,11 @@
 import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { LIMITS, eachSpace, nodeAt, spaceIdFor, type SpaceNode, type SpaceSection, type SpacesSectionsParams } from 'kehikot-module-protocol'
+import { LIMITS, eachSpace, nodeAt, spaceIdFor, type SpaceNode } from 'kehikot-module-protocol'
 
 import { heldAt, ownsHeld, positionalHeld, sectionsOfNode, stampFor, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
 import { editSectionsOf } from './spaceSections.ts'
+import type { MoveTools, SpaceEdited, SpaceSectionsEdit } from './spaceEdit.ts'
 import { MOVES_BACKUP, backupBeforeMoves } from './spacesKept.ts'
 import { createEpic, deleteEpic, editParts, listEpics, readParts, retitleEpic, type EpicSummary } from './holdings.ts'
 import { epicsDir, hostPath } from '../base/hostData.ts'
@@ -341,21 +342,7 @@ export type SpaceEdit =
 /** The page's alone, never in `spaceEditIn`: a deleted space back, and one deleted for good (`spaceLifecycle.ts`). */
 export type SpaceLifeEdit = { restore: { path: string[] } } | { purge: { path: string[] } }
 
-/** Protocol 2.157.0: one edit of a space's sections, anyone's (`spaceSections.ts`). Moves nobody's place in the tree, so no conversation is told. */
-export type SpaceSectionsEdit = { sections: SpacesSectionsParams }
-
-export interface SpaceEdited {
-  outcome: 'changed' | 'unchanged' | 'declined' | 'no-such-space' | 'confirm'
-  why: string
-  /** The space the edit was about, by its path, as it stands after (null when removed or refused). */
-  path: string[] | null
-  /** The tree as it reads after the call. */
-  tree: SpaceNode[]
-  /** For a move to another parent that was written: where it was and where it is. */
-  moved?: { from: string[]; to: string[] }
-  /** For an edit of sections that was made or was so already: the section it was about, and the space's sections after. */
-  sectioned?: { section: string | null; sections: SpaceSection[] }
-}
+export type { MoveTools, SpaceEdited, SpaceSectionsEdit } from './spaceEdit.ts'
 
 const NAME_OK = (raw: unknown): string | null => {
   const name = typeof raw === 'string' ? raw.trim() : ''
@@ -673,17 +660,6 @@ function purgeSpace(root: string, path: string[], { tree, refused, save }: MoveT
   const list = childrenAt(tree, from) ?? []
   /* On the tree, its folder goes too: everything any module filed for it and the spaces under it (protocol 2.136.0). */
   return { ...told(root, save(setChildren(tree, from, list.filter((one) => one.id !== path[path.length - 1])), null, { removed: path }), { removed: path }), path: null }
-}
-
-/** What an edit of the tree is made with: the file's tree and the shown one, and the writer's own ways to answer and write. */
-export interface MoveTools {
-  tree: HeldNode[]
-  view: HeldNode[]
-  file: SpacesFile | null
-  refused: (outcome: SpaceEdited['outcome'], why: string) => SpaceEdited
-  save: (tree: HeldNode[], path: string[] | null, how?: TreeWrite) => SpaceEdited
-  write: (tree: HeldNode[], how?: TreeWrite) => string | null
-  missing: (path: readonly string[]) => SpaceEdited
 }
 
 /**

@@ -1,7 +1,7 @@
 import { editSections, nodeAt, spacesSectionsParams, type SpaceSection, type SpacesSectionsParams, type SpacesSectionsResult } from 'kehikot-module-protocol'
 
 import type { HeldNode } from '../../src/shared/spaceHeld.ts'
-import type { MoveTools, SpaceEdited, SpaceSectionsEdit } from './spaces.ts'
+import type { MoveTools, SpaceEdited, SpaceSectionsEdit } from './spaceEdit.ts'
 
 /**
  * A space's sections (protocol 2.157.0, `space-sections.ts`): an ordered list of named groups its children fall into,
