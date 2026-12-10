@@ -14,6 +14,7 @@ import {
   watchRemoveSchema,
   watchSchema,
   watchUntil,
+  nodeOf,
   type OrchestratorWatch,
   type ActivityItem,
   type PlanSpaceEdge,
@@ -28,8 +29,8 @@ import {
   PARENT_ACT_LISTED_MS,
   PARENT_INBOX_MODULE,
   SUB_SPACES_WORDS,
-  childCountsOf,
   familyOnce,
+  rootedOnce,
   parentActItem,
   subSpacesShapeOf,
   type SubSpacesAsk,
@@ -158,13 +159,10 @@ function namesOf(tree: readonly SpaceNode[], ids: readonly string[]): string[] {
 
 /** Whether a space is a parent: the root while the project has spaces, a top-level space (its plan's steps are its sub-spaces), or a space with sub-spaces. */
 export function isParentSpace(tree: readonly SpaceNode[], ids: readonly string[]): boolean {
-  if (ids.length === 0) return tree.length > 0
-  /* From an index made once per tree (`childCountsOf`), never `familyOf`: that roots the whole tree again on every
-     call, and the space states, the view's marks and the watch ask it of every space — the tree copied once per space
-     on every read, which held the loop and grew the host past a gigabyte on a project of ~400 spaces (#611). */
-  const children = childCountsOf(tree).get(ids.join('/'))
-  if (children === undefined) return false
-  return ids.length === 1 || children > 0
+  /* Root is a node like any other: a parent while it has spaces. On the tree rooted once (`rootedOnce`): rooted again per call, the space states, the view's marks and the watch,
+     which ask it of every space, copied the tree once per space and grew the host past a gigabyte (#611). */
+  const node = nodeOf(rootedOnce(tree), ids)
+  return node !== null && (ids.length === 1 || node.children.length > 0)
 }
 
 /**
@@ -351,23 +349,6 @@ export class Orchestration {
     return out
   }
 
-  /**
-   * How each parent's sub-spaces stand, kept per project while the tree's version (`spaceStore.version`) and the edges
-   * are the same (#611): `chainOf` walks the tree for every parent line, a few hundred times per view, and the page reads
-   * the view every time the Inbox or the spaces move. A project the store has not loaded is compared by its tree's text.
-   */
-  #shapes = new Map<number, { said: string; shapes: Map<string, SubSpacesShape> }>()
-
-  #shapesFor(project: Project, tree: readonly SpaceNode[], edges: readonly PlanSpaceEdge[]): Map<string, SubSpacesShape> {
-    const version = spaceStore.version(project.path)
-    const said = `${version === null ? JSON.stringify(tree) : `v${version}`}\n${JSON.stringify(edges)}`
-    const kept = this.#shapes.get(project.id)
-    if (kept && kept.said === said) return kept.shapes
-    const shapes = new Map<string, SubSpacesShape>()
-    this.#shapes.set(project.id, { said, shapes })
-    return shapes
-  }
-
   /** The conversation a parent's news goes to, by THE rule (`parentConversationOf`); null for none. */
   conversationOf(row: ParentRow): { module: string; session: string } | null {
     return parentConversationOf(row, this.liveIn(row.project, row.space))
@@ -521,7 +502,10 @@ export class Orchestration {
     const tree = this.deps.tree(project.path)
     const edges = this.deps.edges?.(project) ?? []
     const parents: ParentLine[] = []
-    const shapes = this.#shapesFor(project, tree, edges)
+    /* How each parent's sub-spaces stand, once per version of the tree and the edges (`spaceStore.derive`, #611):
+       `chainOf` walks the tree for every parent line, a few hundred times per view, and the page reads the view every
+       time the Inbox or the spaces move. Filled as lines ask. */
+    const shapes = spaceStore.derive(project.path, `shapes\n${JSON.stringify(edges)}`, () => new Map<string, SubSpacesShape>())
     const shapeAt = (ids: string[]) => {
       const key = nodeKey(ids)
       let shape = shapes.get(key)

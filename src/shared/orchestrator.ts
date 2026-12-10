@@ -150,11 +150,11 @@ export const runsSubSpaces = (line: Pick<ParentLine, 'off' | 'stoppedAt' | 'conv
 export type SubSpacesShape = 'none' | 'loose' | 'chain'
 
 /*
- * A tree rooted once (the protocol's `rooted`) and an index of how many sub-spaces each space has, per tree. A tree is
- * never changed once made (the store of the tree hands one per version, shared by every reader), so it is the key.
+ * A tree rooted once (the protocol's `rooted`), per tree: `nodeOf`, `familyOf` and `chainOf` take it rooted (protocol
+ * 2.156.0) and would otherwise root a plain tree again on every call, a copy of every space per parent line (#611). A
+ * tree is never changed once made (the store of the tree hands one per version, shared by every reader), so it is the key.
  */
 const rootedTrees = new WeakMap<readonly SpaceNode[], SubtreeNode>()
-const childCounts = new WeakMap<readonly SpaceNode[], ReadonlyMap<string, number>>()
 
 /** The protocol's `rooted(tree)`, made once per tree. Shared: never change it. */
 export function rootedOnce(tree: readonly SpaceNode[]): SubtreeNode {
@@ -163,34 +163,11 @@ export function rootedOnce(tree: readonly SpaceNode[]): SubtreeNode {
   return made
 }
 
-/** The protocol's `familyOf`, on the tree rooted once (`rootedOnce`): no copy of the tree per call. */
-export function familyOnce(tree: readonly SpaceNode[], ids: readonly string[]): SpaceFamily | null {
-  return familyOf(rootedOnce(tree) as unknown as readonly SpaceNode[], ids)
-}
-
-/** How many sub-spaces each space of a tree has, by its ids joined with `/` (Root: ''). Once per tree. */
-export function childCountsOf(tree: readonly SpaceNode[]): ReadonlyMap<string, number> {
-  let made = childCounts.get(tree)
-  if (!made) {
-    const counts = new Map<string, number>([['', tree.length]])
-    const walk = (nodes: readonly SpaceNode[], at: string) => {
-      for (const node of nodes) {
-        const here = at ? `${at}/${node.id}` : node.id
-        counts.set(here, node.children.length)
-        walk(node.children, here)
-      }
-    }
-    walk(tree, '')
-    childCounts.set(tree, (made = counts))
-  }
-  return made
-}
+/** The protocol's `familyOf`, on the tree rooted once (`rootedOnce`). */
+export const familyOnce = (tree: readonly SpaceNode[], ids: readonly string[]): SpaceFamily | null => familyOf(rootedOnce(tree), ids)
 
 export function subSpacesShapeOf(tree: readonly SpaceNode[], edges: readonly PlanSpaceEdge[], space: readonly string[]): SubSpacesShape {
-  /* `chainOf` finds the space with `nodeOf`, which roots a plain tree again on every call: a copy of every space with
-     its path. The view asks once per parent line, so the tree was copied hundreds of times per view (#611). It is
-     rooted once per tree (`rootedOnce`) and handed over rooted, which `nodeOf` takes as it is. */
-  const chain = chainOf(rootedOnce(tree) as unknown as readonly SpaceNode[], edges, space, () => false)
+  const chain = chainOf(rootedOnce(tree), edges, space, () => false)
   if (!chain || chain.order.length === 0) return 'none'
   return chain.unconnected.length ? 'loose' : 'chain'
 }

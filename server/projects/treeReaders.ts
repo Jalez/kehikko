@@ -1,5 +1,14 @@
-import { holdingsSpoken, readHoldings, readPlans, type ProjectHoldings, type PublishedPlans } from 'kehikot-module-protocol/serve'
-import { LIMITS, type HoldingKind } from 'kehikot-module-protocol'
+import {
+  HOLDINGS_FILE,
+  LIMITS,
+  PLAN_FILE,
+  holdingsOfFolders,
+  plansOfFolders,
+  spokenOfFolders,
+  type HoldingKind,
+  type ProjectHoldings,
+  type PublishedPlans,
+} from 'kehikot-module-protocol'
 
 import { heldAt } from '../../src/shared/spaceHeld.ts'
 import { treeSwitched } from '../base/hostTree.ts'
@@ -53,7 +62,7 @@ export function allHoldings(root: string): ProjectHoldings {
 
 /** Which kinds anybody has published for an epic, both layouts: a space's file speaks for both kinds of its space. */
 export function allHoldingsSpoken(root: string, epic: string): Record<HoldingKind, boolean> {
-  const flat = { ...spaceStore.derive(root, `spoken\n${epic}`, () => holdingsSpoken(root, epic)) }
+  const flat = spaceStore.derive(root, `spoken\n${epic}`, () => spokenOfFolders(spaceStore.folderDocuments(root, HOLDINGS_FILE), epic))
   if (!treeSwitched(root)) return flat
   const spoke = spokenEpics(root).has(epic)
   return { documents: flat.documents || spoke, refs: flat.refs || spoke }
@@ -61,7 +70,7 @@ export function allHoldingsSpoken(root: string, epic: string): Record<HoldingKin
 
 /** Every module's published plans, both layouts: a space's plan is the plan of the epic its space holds as its own. */
 export function allPlans(root: string): PublishedPlans[] {
-  const out = structuredClone(spaceStore.derive(root, 'flatPlans', () => readPlans(root)))
+  const out = structuredClone(spaceStore.derive(root, 'flatPlans', () => plansOfFolders(spaceStore.folderDocuments(root, PLAN_FILE))))
   if (!treeSwitched(root)) return out
   for (const one of spacePlansNow(root)) {
     if (one.part !== undefined) continue
@@ -73,7 +82,7 @@ export function allPlans(root: string): PublishedPlans[] {
 }
 
 /*
- * The old flat folders (`.kehikot/<m>/parts.json`, `steps.json`), read once per version of the project: the store of
- * the tree moves its version on every change under `.kehikot/` it hears or this host makes, these files included.
+ * The old flat folders (`.kehikot/<m>/parts.json`, `steps.json`), as the store keeps them (its flat files), once per
+ * version of the project: no read, the protocol's pure readers over what is kept.
  */
-const flatHoldings = (root: string): ProjectHoldings => spaceStore.derive(root, 'flatHoldings', () => readHoldings(root))
+const flatHoldings = (root: string): ProjectHoldings => spaceStore.derive(root, 'flatHoldings', () => holdingsOfFolders(spaceStore.folderDocuments(root, HOLDINGS_FILE)))
