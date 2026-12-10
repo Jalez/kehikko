@@ -14,7 +14,7 @@ import { readSpaces } from '../server/projects/spacesFile.ts'
 import { doorToken, ensureDoorPlaces, issue, openSession, resolveHere, spaceOfRecord } from '../server/messages/doorPlaces.ts'
 import { organizerOf } from '../server/mcp/tools/editSpace.ts'
 import { heldAt, heldPlace, placeOfHeld, relocate, type HeldNode } from '../src/shared/spaceHeld.ts'
-import { spacesOfPlace, standIn } from '../src/shared/spaces.ts'
+import { spaceOfPlace, standIn } from '../src/shared/spaces.ts'
 import { setSpaceChanges, type SpaceChange } from '../server/projects/spaceChanges.ts'
 import { SpacePlanKeys } from '../server/projects/spacePlanKeys.ts'
 import { SpaceKehikot } from '../server/projects/spaceKehikot.ts'
@@ -75,7 +75,10 @@ describe('the holding key', () => {
     const moved: HeldNode[] = [{ id: 'billing', name: 'Billing', children: [{ id: 'auth', name: 'Auth', held: { epic: 'auth' }, children: [{ id: 'login', name: 'Login', children: [{ id: 'errors', name: 'Errors', children: [] }] }] }] }]
     expect(relocate(moved, { epic: 'auth', parts: [] })!.ids).toEqual(['billing', 'auth'])
     expect(relocate(moved, { epic: 'auth', parts: ['login'], space: ['auth', 'login', 'errors'] })!.ids).toEqual(['billing', 'auth', 'login', 'errors'])
-    expect(spacesOfPlace({ epic: 'auth', parts: ['login'] }, moved)).toEqual([['billing', 'auth', 'login']])
+    expect(spaceOfPlace({ epic: 'auth', parts: ['login'] }, moved)).toEqual(['billing', 'auth', 'login'])
+    expect(spaceOfPlace({ epic: 'auth', parts: ['login'], space: ['auth', 'login', 'errors'] }, moved)).toEqual(['billing', 'auth', 'login', 'errors'])
+    /* A part picked in the moved space is not where the place is (#672). */
+    expect(spaceOfPlace({ epic: 'auth', parts: ['login'], space: ['auth'] }, moved)).toEqual(['billing', 'auth'])
     expect(spaceOfRecord({ epic: 'auth', parts: [] }, moved)).toEqual(['billing', 'auth'])
     /* Without the tree, as before. */
     expect(spaceOfRecord({ epic: 'auth', parts: [] })).toEqual(['auth'])
