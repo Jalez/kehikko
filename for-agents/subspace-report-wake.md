@@ -1,0 +1,2 @@
+- A sub-spaces wake names a report (message #N) only when read_messages lists #N for you, and not after you were shown it, read it by since or thread, or answered it. read_orchestration lists the reports from below your space that read_messages lists for you.
+- A message to a place now reaches a conversation at Root too, as it reaches one above that place at any other depth.
