@@ -1,4 +1,4 @@
-import { LIMITS, inSubtree, linkKey, runStateOf, sameSpace, strictlyBelow, type ActivityItem, type AgentMessage, type SpaceChain, type SpaceNode, type StepRef, type StepsStatusResult } from 'kehikot-module-protocol'
+import { linkKey, runStateOf, strictlyBelow, type ActivityItem, type AgentMessage, type SpaceChain, type SpaceNode, type StepRef, type StepsStatusResult } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
@@ -13,10 +13,14 @@ import type { FactsSaid } from '../stepStatus.ts'
 import type { QuestionWaits } from '../../../src/shared/orchestrator.ts'
 import type { Orchestration } from './orchestration.ts'
 import { OrchestratorQuestions } from './questions.ts'
+import { readOnce } from './lookReads.ts'
 import { SpaceConcerns } from './spaces.ts'
+import { fromAConversation, onceEach, parentReader, senderSpace, subSpaceReports } from './subSpaceReports.ts'
 import type { ParentStore } from './store.ts'
 import { OrchestratorWatcher, type RunLook, type SpacesLook, type ThreadNews, type WatchedLink } from './watch.ts'
 import type { Database } from 'bun:sqlite'
+
+export { heldReadsOf, runsAgentsOf } from './heldReads.ts'
 
 /**
  * The parents' watcher and every space's notes, made from what the host process holds (protocol 2.128.0), so
@@ -39,6 +43,8 @@ export interface WatchWiring {
   /** Whether a session was handed message `id` already (`AgentMessages.shown`): the one record of what it was told. */
   shown(project: number, session: { module: string; session: string }, id: number): boolean
   entries(project: number): readonly Entry[]
+  /** Whether a module runs conversations (delivers messages to them): only theirs are a sub-space's news (`fromAConversation`). */
+  runsAgents?(module: string): boolean
   nameOf(module: string): string
   say(project: number, to: { module: string; session: string }, body: string): { ok: true; id: number } | { ok: false; why: string }
   moduleUp(module: string): boolean
@@ -111,10 +117,6 @@ export function changeOf(refs: readonly StepRef[]): 'open' | 'merged' | 'closed'
 
 const iso = (at: number): string => new Date(at).toISOString()
 
-/** The space a message's sender was placed in when it sent, by its ids; null when it was placed in none. */
-const senderSpace =(one: AgentMessage): string[] | null =>
-  one.from.place.space?.length ? [...one.from.place.space] : one.from.place.epic ? [one.from.place.epic, ...one.from.place.parts.slice(0, 1)] : null
-
 /**
  * The messages that are a parent space's threads' news (#666): sent to its conversation, or a reply to a message it
  * sent — and only from a CONVERSATION placed in one of the space's sub-spaces, at any depth below (`strictlyBelow`), and
@@ -130,14 +132,18 @@ export function threadNewsOf(
   after: number,
   since: number,
   shown: (id: number) => boolean,
+  runsAgents: (module: string) => boolean = () => true,
 ): ThreadNews[] {
   const own = (one: AgentMessage) => one.from.module === self.module && one.from.session === self.session
-  const mine = new Set(all.filter(own).map((one) => one.id))
+  const sent = all.filter(own)
+  const mine = new Set(sent.map((one) => one.id))
+  /* Answered by it since — a reply to it, or to its thread, or in its thread — is a message it was shown (#697). */
+  const answered = (one: AgentMessage) => sent.some((o) => o.id > one.id && (o.replyTo === one.id || o.replyTo === (one.replyTo ?? one.id) || (one.thread !== null && o.thread === one.thread)))
   return all
-    .filter((one) => one.id > after && Date.parse(one.at) >= since && one.from.session !== null && !one.from.person && !own(one))
+    .filter((one) => one.id > after && Date.parse(one.at) >= since && fromAConversation(one, runsAgents) && !own(one))
     .filter((one) => strictlyBelow(space, senderSpace(one)))
     .filter((one) => (one.to.session?.module === self.module && one.to.session.session === self.session) || (one.replyTo !== null && mine.has(one.replyTo)))
-    .filter((one) => !shown(one.id))
+    .filter((one) => !shown(one.id) && !answered(one))
     .map((one) => ({ id: one.id, thread: one.replyTo ?? one.id, from: one.from.name }))
     .sort((a, b) => a.id - b.id)
 }
@@ -168,10 +174,10 @@ export function stepRunLook(row: StartRow, status: StepsStatusResult | null | un
 }
 
 /** What each run of a parent's tree is doing now: a step's from `steps.status`'s cache, any other's from its module's facts. */
-async function runsOf(w: WatchWiring, project: Project, rows: readonly StartRow[]): Promise<Map<number, RunLook>> {
+export async function runsOf(w: Pick<WatchWiring, 'status' | 'facts'>, project: Project, rows: readonly StartRow[], reads?: Map<string, Promise<unknown>>): Promise<Map<number, RunLook>> {
   const out = new Map<number, RunLook>()
   const epics = [...new Set(rows.flatMap((row) => (row.step ? [row.step.epic] : [])))]
-  const statuses = new Map(await Promise.all(epics.map(async (epic) => [epic, await w.status(project.path, epic).catch(() => null)] as const)))
+  const statuses = new Map(await Promise.all(epics.map(async (epic) => [epic, await readOnce(reads, `status\n${epic}`, () => w.status(project.path, epic).catch(() => null))] as const)))
   await Promise.all(
     rows.map(async (row) => {
       if (row.step) {
@@ -179,8 +185,9 @@ async function runsOf(w: WatchWiring, project: Project, rows: readonly StartRow[
         if (look) out.set(row.id, look)
         return
       }
-      /* A run for no step: what its module says of it, by its token. */
-      const facts = row.token && row.outcome !== 'failed' ? await w.facts({ module: row.agent.module, token: row.token, project: project.path }, 1500).catch(() => null) : null
+      /* A run for no step: what its module says of it, by its token, asked once a look (`readOnce`). */
+      const token = row.outcome !== 'failed' ? row.token : null
+      const facts = token ? await readOnce(reads, `facts\n${row.agent.module}\n${token}`, () => w.facts({ module: row.agent.module, token, project: project.path }, 1500).catch(() => null)) : null
       const outcome = row.outcome === 'making' || row.outcome === 'accepted' ? 'starting' : row.outcome
       out.set(row.id, { state: runStateOf(outcome, facts), ...(facts?.waits ? { waits: facts.waits } : {}), branch: facts?.work?.[0]?.branch ?? null })
     }),
@@ -189,6 +196,8 @@ async function runsOf(w: WatchWiring, project: Project, rows: readonly StartRow[
 }
 
 export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWatcher; spaces: SpaceConcerns } {
+  /* Which modules run conversations, asked once per module per read, not once per message. */
+  const runsAgents = () => onceEach((module) => w.runsAgents?.(module) ?? true)
   const links = (project: Project): WatchedLink[] => {
     const read = readSpaceLinks(project.path)
     if (!read.ok) return []
@@ -246,7 +255,7 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     tree: spaceTreeView,
     entries: w.entries,
     nameOf: w.nameOf,
-    runs: (project, rows) => runsOf(w, project, rows),
+    runs: (project, rows, reads) => runsOf(w, project, rows, reads),
     spaces: spacesOf,
     step: async (project, step) => {
       const status = await w.status(project.path, step.epic).catch(() => null)
@@ -254,16 +263,17 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
       return found ? { turn: found.turn, change: changeOf(found.refs), waits: found.runs.some((one) => one.state === 'waits') } : null
     },
     links,
-    threadNews: (project, self, space, after, since) => threadNewsOf(w.messages(project), self, space, after, since, (id) => w.shown(project, self, id)),
-    reports: (project, space, since, exact) =>
-      w
-        .messages(project)
-        .filter((one) => {
-          if (one.kind !== 'report' || one.from.session === null || one.from.person || Date.parse(one.at) < since) return false
-          const from = senderSpace(one)
-          return from !== null && (exact ? sameSpace(space, from) : inSubtree(space, from))
-        })
-        .map((one) => ({ id: one.id, from: one.from.name, session: one.from.session!.slice(0, LIMITS.SHOW_ID) })),
+    threadNews: (project, self, space, after, since) => threadNewsOf(w.messages(project), self, space, after, since, (id) => w.shown(project, self, id), runsAgents()),
+    /* A report named to a parent is one it may read and was not handed yet (`subSpaceReports.ts`, #688, #666). */
+    reports: (project, space, since, exact, to) =>
+      subSpaceReports(
+        w.messages(project),
+        exact ? { exact: space } : { within: space },
+        since,
+        to ? parentReader(to.self, to.space, w.entries(project)) : undefined,
+        to ? (id) => w.shown(project, to.self, id) : undefined,
+        runsAgents(),
+      ),
     say: w.say,
     moduleUp: w.moduleUp,
     wakeModule: w.wakeModule,

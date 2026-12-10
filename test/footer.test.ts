@@ -2,10 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { footerItemsSchema, type FooterItem } from 'kehikot-module-protocol'
 
 import {
-  READOUTS_POSTED_EVERY_MS,
   footedIds,
   footerShape,
-  readoutsWait,
   FOOTER_STEPS,
   NO_FOOTER,
   footerCrowded,
@@ -214,12 +212,6 @@ describe('a ticking readout is not posted every tick', () => {
     expect(footerShape(posting(footer('212/min', 0.56)))).toBe(a)
     expect(footerShape(posting(footer('212/min', 0.56, 'busy')))).not.toBe(a)
     expect(footerShape(JSON.stringify([['kehikot.monitor', footer('1/min', 0.1).slice(0, 2)]]))).not.toBe(a)
-  })
-
-  test('the same shape waits out the interval; another goes at once', () => {
-    expect(readoutsWait(false, 0)).toBe(0)
-    expect(readoutsWait(true, 1_000)).toBe(READOUTS_POSTED_EVERY_MS - 1_000)
-    expect(readoutsWait(true, READOUTS_POSTED_EVERY_MS + 1)).toBe(0)
   })
 
   test('which containers have a footer, not what they say', () => {

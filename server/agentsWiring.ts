@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { readFileSync } from 'node:fs'
 
-import { skillPrefixOf } from 'kehikot-module-protocol'
+import { AGENT_DELIVERY, skillPrefixOf, type AgentMessage } from 'kehikot-module-protocol'
 
 import { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../src/shared/orchestrator.ts'
 import { STARTS_BY, STARTS_MODULE } from '../src/shared/serviceCalls.ts'
@@ -20,7 +20,7 @@ import { Orchestration } from './agents/orchestrator/orchestration.ts'
 import { Plannings, aliveIn } from './agents/orchestrator/planning.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
 import { ParentStore } from './agents/orchestrator/store.ts'
-import type { orchestratorWatching } from './agents/orchestrator/wiring.ts'
+import { heldReadsOf, type orchestratorWatching } from './agents/orchestrator/wiring.ts'
 import type { placeDesk } from './agents/placeRoutes.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { ServiceCalls, taskAgentOn, type TaskAgentDeps } from './agents/serviceCalls.ts'
@@ -89,6 +89,8 @@ export interface AgentsWiringDeps
   spaceMap: () => SpaceMap
   /** What wakes a parent space's conversation (`watching` in `server.ts`), made once the messages desk is; none before. */
   watching: () => ReturnType<typeof orchestratorWatching> | null
+  /** The project's messages as the watch keeps them (`watchedMessages` in `server.ts`). */
+  watchedMessages: (project: number) => readonly AgentMessage[]
   /** A start's row moved: the watcher looks, and drains the queue (`drainSoon` in `server.ts`). */
   drainSoon: (project: number) => void
 }
@@ -271,6 +273,8 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     log: (line) => console.info(line),
     /* An act of a parent's after a wake: its heartbeat does not back off. */
     acted: (parent) => deps.watching()?.watcher.acted(parent),
+    /* read_orchestration's budget and reports, from held state: the watcher's last look and the kept messages (#689, #688). */
+    held: heldReadsOf(() => deps.watching()?.watcher, (project) => deps.watchedMessages(project), () => servicesHere(AGENT_DELIVERY, null, null)),
     /* Its acts, with Take back, and the watcher's lines: ONE host list of the Inbox (`parentActItem`). */
     inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, PARENT_INBOX_MODULE, PARENT_INBOX_BY, items, { origin: 'host' }).rev),
     /* Start sub-spaces tells the space's conversation; the messages desk is made below, and this is called only after. */

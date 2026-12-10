@@ -3,13 +3,11 @@ import {
   AGENT_TASK_CALL_BRIEF_MAX,
   LIMITS,
   ORCHESTRATION,
-  doorSpace,
   findSpace,
   linkKey,
   orchestrationStepSchema,
   sameSpace,
   strictlyBelowAny,
-  spaceWithin,
   watchRefusal,
   watchRemoveSchema,
   watchSchema,
@@ -27,6 +25,7 @@ import {
 import type { Entry } from '../../../src/shared/inbox.ts'
 import { startActNow, startActSaid, startPendingSaid } from './startAct.ts'
 import { namesOf } from './spaceNames.ts'
+import { spaceArgOf, spaceNamed } from '../../../src/shared/spaceAddress.ts'
 import {
   PARENT_ACT_LISTED_MS,
   PARENT_INBOX_MODULE,
@@ -57,6 +56,7 @@ import type { ParentOf, ServiceCalls } from '../serviceCalls.ts'
 import { SUB_SPACE_DRIVEN } from '../../../src/shared/subSpaceRule.ts'
 import type { ParentRow, ParentStore, QueuedStart } from './store.ts'
 import { NOT_PLACED, PARENT_SAYS } from './parentSays.ts'
+import { heldLines, type HeldReads } from './heldReads.ts'
 import { heldSaid, holderOf } from './spaceHold.ts'
 import { liveIndexOf } from './liveIndex.ts'
 
@@ -131,6 +131,7 @@ export interface OrchestrationDeps {
   edges?(project: Project): readonly PlanSpaceEdge[]
   /** How an agent module's program spells a skill (`skillPrefixOf` of its manifest), or null when it does not say. */
   skillPrefixOf?(module: string): SkillPrefix | null
+  held?: HeldReads
   /** A start the person pressed on the host's page (`ServiceCalls.byHost`): a conversation with the kehikko's agent in a space. */
   startIn?(ask: { project: number; kehikko: string | null; space: readonly string[]; title: string; brief: (agent: { module: string; name: string }) => string }): Promise<{ ok: true; agent: { module: string; name: string } } | { ok: false; why: string }>
 }
@@ -681,11 +682,11 @@ export class Orchestration {
   /* ---- the door's tools ---- */
 
   #space(project: Project, raw: unknown): { ok: true; ids: string[]; names: string[] } | { ok: false; why: string } {
-    const asked = doorSpace({ space: raw })
-    if (!asked) return { ok: false, why: 'A space is named by its path of ids (["auth", "login"] or "auth/login"), or by one id.' }
-    const found = findSpace(this.deps.tree(project.path), asked)
+    const asked = spaceArgOf({ space: raw })
+    if (!asked) return { ok: false, why: 'A space is named by its path of ids (["auth", "login"] or "auth/login"), by one id, or [] for Root.' }
+    const found = spaceNamed(this.deps.tree(project.path), asked)
     if (!found.ok) return { ok: false, why: found.why }
-    return { ok: true, ids: found.path.map((one: SpaceStep) => one.id), names: found.path.map((one: SpaceStep) => one.name) }
+    return { ok: true, ids: found.ids, names: found.path.map((one: SpaceStep) => one.name) }
   }
 
   /**
@@ -841,14 +842,13 @@ export class Orchestration {
     const { store, starts } = this.deps
     const settings = store.settings(project.id)
     const top = this.#top(project.id, row.space)
-    const hour = starts.since(project.id, store.now() - 3_600_000).filter((one) => one.asker !== null && one.parent !== null && spaceWithin(top, one.space ?? one.place?.space ?? [])).length
-    const counted = starts.underParents(project.id, top).filter((one) => one.outcome !== 'failed').length
     const runs = starts.maybeAtWork(project.id, row.id)
     const tree = this.deps.tree(project.path)
     const children = familyOnce(tree, row.space)?.children ?? []
     const lines = [
       `This conversation is the parent of ${me.name}’s sub-spaces: ${children.map((one) => `${one.name || one.id} (${one.ids.join('/')}${one.also ? ', also under it' : ''})`).join(', ') || 'none yet; its plan’s steps become them'}. ${row.stoppedAt === null ? 'Running.' : PARENT_SAYS.stopped(me.name)}`,
-      `Budget, counted under ${top.length ? this.#said(project, top) : ROOT_SPACE_NAME}: at work ${counted} of ${settings.atWork}; ${Math.max(0, settings.startsAnHour - hour)} of ${settings.startsAnHour} starts left this hour; what you start may start ${settings.depth} deep.`,
+      /* Its budget as its wake counts it, and the reports it may read, from held state only (#689, #688). */
+      ...heldLines(this.deps.held, starts, { project: project.id, parent: row.id, space: row.space, top, topName: top.length ? this.#said(project, top) : ROOT_SPACE_NAME, limits: settings, here: here!, now: store.now(), said: (ids) => this.#said(project, ids) }),
       `The person ${settings.answersForMe ? 'lets you answer' : 'does not let you answer'} questions your sub-spaces meant for them.`,
       ...(this.deps.rule() === 'never' ? [PARENT_SAYS.never] : []),
       `Runs you started (${runs.length}):`,
