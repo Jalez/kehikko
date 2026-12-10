@@ -345,7 +345,8 @@ export function inboxDesk(deps: InboxDeps) {
       if (!said.ok) return reply({ ok: false, why: said.why }, 409)
       const done = await hostActs(deps, project, entry, said.text)
       if (!done.ok) return reply({ ok: false, why: done.why }, 409)
-      const marked = inbox.answer(project, module, id, said.text)
+      /* Marked against the question pressed: one the act asked in its place stays to be answered. */
+      const marked = inbox.answer(project, module, id, said.text, { entered: entry.entered, text: entry.question?.text ?? '' })
       if (marked) deps.changed(project, marked.rev)
       return reply({ ok: true, said: done.said, ...inbox.snapshot(project) })
     }

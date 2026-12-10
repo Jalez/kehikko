@@ -105,7 +105,7 @@ import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
 import { heldMessages } from './messages/heldMessages.ts'
-import { conversationAsker, orchestratorWatching } from './agents/orchestrator/wiring.ts'
+import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/orchestrator/wiring.ts'
 import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { keyOf as nodeKey } from '../src/shared/spaces.ts'
@@ -120,6 +120,7 @@ import { STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
 import { BY as HOST_BY, RETIRED_INBOX_MODULE, retiredOffer, retiredStill } from './modules/retired.ts'
 import { runCleanUp, uninstallDesk } from './modules/uninstall.ts'
+import { agentUninstallsDesk, refusedStop, retiredStops } from './modules/uninstallWiring.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
 import { storedDoors } from './agents/storedDoors.ts'
 import { changesOfCopy, hostChangesWhenRead } from './agents/agentChanges.ts'
@@ -1316,7 +1317,7 @@ const {
   startable,
   auto,
   boot,
-  builds,
+  builds, buildProblems,
   buildPlace,
   copiesPass,
   halt,
@@ -1522,6 +1523,7 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
   checkoutCare: () => checkoutCare,
   agentRestarts: () => agentRestarts,
   retiredOffers: () => retiredOffers,
+  agentUninstalls: () => agentUninstalls,
 })
 
 /*
@@ -1553,6 +1555,7 @@ const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls,
   messageRoutes: () => messageRoutes,
   spaceMap: () => spaceMap,
   watching: () => watching,
+  watchedMessages,
   drainSoon,
   supervisor,
   begin,
@@ -1569,8 +1572,9 @@ function drainSoon(project: number): void {
   watching?.watcher.soon(project, 'a start moved')
 }
 
-/* Uninstall, for any module, on a person's press (`/host/uninstall`): everything Kehikot put on this
-   computer for it, its own clean-up run, and a summary in words. See `uninstall.ts`. */
+const registryMoved = async (): Promise<void> => void (await sweepSince(Date.now()).catch(() => null), wakes.registryChanged())
+/* Uninstall, for any module, on a person's press (`/host/uninstall`) or their word (`uninstall_module`): everything
+   Kehikot put on this computer for it, its own clean-up run, and a summary in words. See `uninstall.ts`. */
 const uninstalling = uninstallDesk({
   db,
   installed: installsDir(),
@@ -1588,12 +1592,7 @@ const uninstalling = uninstallDesk({
     starting.delete(id)
     failures.delete(id)
     const registration = registered.get(id) ?? (await readRegistrations()).registrations.find((r) => r.id === id) ?? null
-    if (!nursery.holds(id)) {
-      if (registration && (await look(registration)).reached) {
-        return { ok: false, why: `${spokenName(id)} answers at ${registration.url} and Kehikot did not start it: stop it where it runs, then press Uninstall again` }
-      }
-      return { ok: true }
-    }
+    if (!nursery.holds(id)) return registration && (await look(registration)).reached ? refusedStop(spokenName(id), registration, systemProcesses) : { ok: true }
     halt(id)
     if (registration) await gone(registration.url, WELL_KNOWN)
     return { ok: true }
@@ -1604,10 +1603,7 @@ const uninstalling = uninstallDesk({
     return runCleanUp(dir, own.bun, { ...process.env, ...originEnv(process.env), ...own.env, ...hostEnv() })
   },
   agentModule: (id) => declared(id, 'agents:message'),
-  registryChanged: async () => {
-    await sweepSince(Date.now()).catch(() => null)
-    wakes.registryChanged()
-  },
+  registryChanged: () => registryMoved(),
   /* The host's own entries in the agent for a module no longer registered: removed by the agent sync,
      and what it said is said with the summary. */
   agentTidy: async () => {
@@ -1641,6 +1637,11 @@ const retiredOffers = retiredOffer({
       wakes.inboxChanged(project, out.rev)
     }
   },
+  ...retiredStops((id) => lastPresences.get(id)?.reached ?? null, (id) => registered.get(id), systemProcesses),
+})
+const agentUninstalls = agentUninstallsDesk({
+  db, inbox, where: settingsProjects, registry: registryDir(), registryChanged: registryMoved, changed: (project, rev) => wakes.inboxChanged(project, rev),
+  registrations: readRegistrations, nameOf: spokenName, uninstalling, official: (id) => installs.install(id), own: (id) => mine.install(id),
 })
 offerRetired = () => void retiredOffers.offer().catch(() => undefined)
 offerRetired()
@@ -1820,6 +1821,7 @@ watching = orchestratorWatching({
   messages: (project) => watchedMessages(project),
   shown: (project, session, id) => agentMessages.shown(project, session, id),
   entries: (project) => inbox.open(project),
+  runsAgents: runsAgentsOf(() => servicesHere(AGENT_DELIVERY, null, null)),
   nameOf: spokenName,
   say: (project, to, body) => messageRoutes.hostSay(project, to, body),
   moduleUp: answering,
@@ -2323,7 +2325,7 @@ const updateRoutes = updateDesk({
   pinned: () => pinSummary(listCanvases(db)),
   keptAndRunning,
   holds: () => [...registered.keys()].filter((id) => holdsShells({ id, holds: sweeper.holdsSaid.get(id) })),
-  builds,
+  builds: buildProblems,
   registrationOf,
   isInstalled,
   buildOf: copiesPass.buildOf,
@@ -2622,6 +2624,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     },
     headers: headerDesk.door,
     restarts: { desk: agentRestarts, module: restartOurs },
+    uninstalls: { desk: agentUninstalls, nameOf: spokenName },
     reloads: {
       record: agentReloads,
       module: reloadSeen,

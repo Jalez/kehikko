@@ -3,12 +3,12 @@ import type { Database } from 'bun:sqlite'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ORCHESTRATION, SPACE_EDIT_SAYS, SERVER_ASK_PATH, spacesRunsResult, spacesUnqueueResult, spacesParentResult, type SpaceNode } from 'kehikot-module-protocol'
+import { ORCHESTRATION, SPACE_EDIT_SAYS, SERVER_ASK_PATH, spacesRunsResult, spacesUnqueueResult, spacesParentResult, type SpaceNode, type StepRunState } from 'kehikot-module-protocol'
 
 import { AgentStarts, type StartRow } from '../server/agents/agentStarts.ts'
-import { countedAtWork } from '../server/agents/orchestrator/counted.ts'
+import { budgetOf } from '../server/agents/orchestrator/budget.ts'
 import { Orchestration, type OrchestrationDeps } from '../server/agents/orchestrator/orchestration.ts'
-import { SPACE_RUNS_SAYS, SpaceRuns } from '../server/agents/orchestrator/spaceRuns.ts'
+import { keptLooks, SPACE_RUNS_SAYS, SpaceRuns } from '../server/agents/orchestrator/spaceRuns.ts'
 import { ParentStore } from '../server/agents/orchestrator/store.ts'
 import type { ParentStarted } from '../server/agents/serviceCalls.ts'
 import { answerCall } from '../server/answers/answers.ts'
@@ -46,6 +46,8 @@ let starts: AgentStarts
 let store: ParentStore
 let orchestration: Orchestration
 let runs: SpaceRuns
+/** The watcher's last look of each run, by its start's id. */
+let looks: Map<number, StepRunState>
 let changed: number
 let inbox: Map<number, { id: string; label: string }[]>
 /** What the one start path answers next for a parent's start. */
@@ -81,7 +83,8 @@ beforeEach(() => {
     inbox: (id, items) => void inbox.set(id, items.map((one) => ({ id: one.id, label: one.label }))),
   }
   orchestration = new Orchestration(deps)
-  runs = new SpaceRuns({ store, starts, orchestration, projectAt: (at) => (at === project.path ? project : null), nameOf: deps.nameOf, changed: deps.changed })
+  looks = new Map()
+  runs = new SpaceRuns({ store, starts, orchestration, runState: (_project, start) => looks.get(start), projectAt: (at) => (at === project.path ? project : null), nameOf: deps.nameOf, changed: deps.changed })
 })
 
 /** The root's conversation, placed by its token: the parent of the top-level spaces. */
@@ -145,17 +148,33 @@ describe('spaces.runs', () => {
     expect(runs.read('/no/such/project')).toBeNull()
   })
 
-  test('counting: a failed start, a stopped run and a run the person started are not at work', () => {
+  test('counting is the parents’ budget’s (#712): failed, stopped, the person’s own, and runs that finished, sleep or wait are not at work', () => {
     const parent = store.of(project.id, []).id
     const failed = run(['auth'], 'Failed', parent)
     starts.ended(failed.id, 'failed', 'It could not start.')
     const stopped = run(['ci'], 'Stopped', parent)
     starts.stopped([stopped.id])
     starts.byPerson({ project: project.id, module: ME, asker: null, agent: { module: AGENT, name: 'One' }, title: 'Mine', brief: 'Mine.', place: null, folder: project.path })
-    run(['auth', 'login'], 'Counted', parent)
-    expect(read().runs.map((one) => one.title)).toEqual(['Counted'])
-    /* read_orchestration's budget counts by the same helper. */
-    expect(countedAtWork(starts, project.id, []).map((one) => one.title)).toEqual(['Counted'])
+    const finished = run(['auth'], 'Finished', parent)
+    const waits = run(['ci'], 'Waits', parent)
+    const working = run(['auth', 'login'], 'Working', parent)
+    run(['auth', 'store'], 'Not looked at', parent)
+    looks.set(finished.id, 'finished').set(waits.id, 'waits').set(working.id, 'working')
+    expect(read().runs.map((one) => one.title)).toEqual(['Working', 'Not looked at'])
+    /* read_orchestration's budget, by the same count. */
+    const budget = budgetOf(starts, { project: project.id, parent, top: [], now }, (start) => looks.get(start))
+    expect(budget.counted.map((one) => one.title)).toEqual(read().runs.map((one) => one.title))
+  })
+
+  test('a run that begins or stops counting at work is a change; a first look of one at work is not', () => {
+    const seen = new Map<number, { looks: Map<number, { state: StepRunState }> }>()
+    expect(keptLooks(seen, 1, { looks: new Map([[10, { state: 'working' as const }]]) })).toBe(false)
+    expect(keptLooks(seen, 1, { looks: new Map([[10, { state: 'unknown' as const }]]) })).toBe(false)
+    expect(keptLooks(seen, 1, { looks: new Map([[10, { state: 'finished' as const }]]) })).toBe(true)
+    expect(keptLooks(seen, 1, { looks: new Map([[10, { state: 'finished' as const }]]) })).toBe(false)
+    expect(keptLooks(seen, 1, { looks: new Map([[10, { state: 'working' as const }]]) })).toBe(true)
+    expect(keptLooks(seen, 1, { looks: new Map() })).toBe(true)
+    expect(keptLooks(seen, 2, { looks: new Map([[11, { state: 'waits' as const }]]) })).toBe(true)
   })
 
   test('a queue full by the hour says so', async () => {
