@@ -118,7 +118,7 @@ import { orchestratorDesk } from './agents/orchestrator/routes.ts'
 import { Plannings, aliveIn } from './agents/orchestrator/planning.ts'
 import { retractUnshown } from './messages/retract.ts'
 import { ParentStore } from './agents/orchestrator/store.ts'
-import { conversationAsker, orchestratorWatching } from './agents/orchestrator/wiring.ts'
+import { conversationAsker, orchestratorWatching, runsAgentsOf, watcherReads } from './agents/orchestrator/wiring.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../src/shared/orchestrator.ts'
@@ -1772,10 +1772,8 @@ const orchestration: Orchestration = new Orchestration({
   nameOf: spokenName,
   changed: (project) => wakes.mapChanged(project),
   log: (line) => console.info(line),
-  /* An act of a parent's after a wake: its heartbeat does not back off. */
-  acted: (parent) => watching?.watcher.acted(parent),
-  /* read_orchestration's budget and reports, from held state: the watcher's last look and the kept messages (#689, #688). */
-  held: { runState: (project, start) => watching?.watcher.runState(project, start), messages: (project) => watchedMessages(project), runsAgents: (module) => servicesHere(AGENT_DELIVERY, null, null).some((one) => one.module === module) },
+  /* A parent's act after a wake, and read_orchestration's budget and reports from held state (#689, #688): `heldReads.ts`. */
+  ...watcherReads(() => watching?.watcher, (project) => watchedMessages(project), () => servicesHere(AGENT_DELIVERY, null, null)),
   /* Its acts, with Take back, and the watcher's lines: ONE host list of the Inbox (`parentActItem`). */
   inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, PARENT_INBOX_MODULE, PARENT_INBOX_BY, items, { origin: 'host' }).rev),
   /* Start sub-spaces tells the space's conversation; the messages desk is made below, and this is called only after. */
@@ -2061,7 +2059,7 @@ watching = orchestratorWatching({
   messages: (project) => watchedMessages(project),
   shown: (project, session, id) => agentMessages.shown(project, session, id),
   entries: (project) => inbox.open(project),
-  runsAgents: (module) => servicesHere(AGENT_DELIVERY, null, null).some((one) => one.module === module),
+  runsAgents: runsAgentsOf(() => servicesHere(AGENT_DELIVERY, null, null)),
   nameOf: spokenName,
   say: (project, to, body) => messageRoutes.hostSay(project, to, body),
   moduleUp: answering,

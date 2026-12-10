@@ -19,6 +19,8 @@ import type { ParentStore } from './store.ts'
 import { OrchestratorWatcher, type RunLook, type SpacesLook, type ThreadNews, type WatchedLink } from './watch.ts'
 import type { Database } from 'bun:sqlite'
 
+export { runsAgentsOf, watcherReads } from './heldReads.ts'
+
 /**
  * The parents' watcher and every space's notes, made from what the host process holds (protocol 2.128.0), so
  * `server.ts` hands over its parts and wires the triggers, and nothing of the rule lives there. Everything read here
