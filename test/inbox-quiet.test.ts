@@ -130,7 +130,12 @@ describe('which modules are not running', () => {
   })
 
   test('the host’s wiring: every way a module is in hand, and a pinned version that runs', () => {
-    const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
+    /* The Inbox's wiring (`inboxWiring.ts`), made where `server.ts` always made it, from what the server passes. */
+    const server = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
+    const made = server.slice(server.indexOf('const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({'))
+    expect(made.length).toBeLessThan(server.length)
+    for (const passed of ['versionRuns,', 'moduleInFlight,', 'sleeping,', 'stoppedByPerson,', 'failures,']) expect(made.slice(0, made.indexOf('\n})'))).toContain(passed)
+    const source = readFileSync(join(import.meta.dir, '..', 'server', 'inboxWiring.ts'), 'utf8')
     /* `moduleInFlight` is the supervisor's wiring (`supervisorWiring.ts`). */
     const wiring = readFileSync(join(import.meta.dir, '..', 'server', 'supervisorWiring.ts'), 'utf8')
     const inFlight = wiring.indexOf('const moduleInFlight = (id: string): boolean =>')

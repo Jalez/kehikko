@@ -13,6 +13,7 @@ import type { DoorNoticeDeps } from '../notices/doorNotices.ts'
 import type { Here, Looking, Unrecorded } from '../messages/doorPlaces.ts'
 import type { AgentReloads } from '../modules/agentReloads.ts'
 import type { AgentRestarts } from '../modules/agentRestarts.ts'
+import type { AgentUninstalls } from '../modules/agentUninstalls.ts'
 import type { Came } from '../page/headers.ts'
 import type { Inbox } from '../inbox/inbox.ts'
 import type { ClearingDesk } from '../inbox/clearing.ts'
@@ -227,6 +228,11 @@ export interface Door {
     desk: AgentRestarts
     module(id: string): Promise<{ notOurs: string | null; stopped: boolean }>
   }
+  /** `uninstall_module`: the desk (`agentUninstalls.ts`) and a module's registered name, for who called. Absent: the tool says so. */
+  uninstalls?: {
+    desk: Pick<AgentUninstalls, 'run'>
+    nameOf(module: string): string
+  }
   /**
    * When an agent last jumped the view (key 0), for the pace `jump` keeps. The server hands every
    * request the one map it made at start (`doorPaces` in `paces.ts`). Absent: nothing is remembered
@@ -284,6 +290,8 @@ export interface Door {
       space: readonly string[] | null,
     ): Promise<InboxAdoptResult>
     untrack(project: number, id: string): { outcome: 'done' | 'declined'; changed: number; why: string }
+    /** An adopted item's ref moved to another space's holding key (`epic`, `parts`), said as moved to `where`. */
+    move?(project: number, id: string, epic: string, parts: readonly string[], where: string): InboxAdoptResult
   }
   /**
    * Messages between agent sessions (protocol 2.41.0): only how many a project
