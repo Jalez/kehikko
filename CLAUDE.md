@@ -1872,7 +1872,7 @@
   Tools or Skills window, and the sync's Inbox line. Do not take that chord.
 - Project: the gear on each row of the projects menu (`openProjectSettings`),
   the open project's or another's. A message naming a place in it says
-  `projectSettingsAt(heading)` (`src/shared/agentSettings.ts`), never a path
+  `projectSettingsAt(heading)` (`src/shared/settingsPlaces.ts`), never a path
   written by hand.
 - Kehikko: the gear on each row of the kehikko menu (`openKehikkoSettings`).
 - Module: the gear and the Container menu's "Settings…" in its container's

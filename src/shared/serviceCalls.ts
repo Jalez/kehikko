@@ -1,7 +1,7 @@
 import { LIMITS } from 'kehikot-module-protocol'
 
-import { projectSettingsAt } from './agentSettings.ts'
 import { PARENT_WORDS } from './orchestrator.ts'
+import { projectSettingsAt } from './settingsPlaces.ts'
 import type { CheckoutBase } from './spaceCheckout.ts'
 
 /**

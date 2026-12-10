@@ -6,6 +6,7 @@ import type { PickerSorts, Visits } from './pickerOrder.ts'
 import type { NoticeSettings } from './trackerNotices.ts'
 import { APPEARANCE_TARGET, type AppearanceAnswer } from './appearance.ts'
 import type { StartsMost, StartsRule } from './serviceCalls.ts'
+import { PROJECT_SETTINGS_TITLE } from './settingsPlaces.ts'
 
 /**
  * Whether the person's agent program uses every module's tools and skills in conversations started
@@ -368,20 +369,12 @@ export function settingsTitle(scope: SettingsScope, name: string | null): string
     case 'app':
       return 'App settings'
     case 'project':
-      return name ? `Project settings: ${name}` : 'Project settings'
+      return name ? `${PROJECT_SETTINGS_TITLE}: ${name}` : PROJECT_SETTINGS_TITLE
     case 'kehikko':
       return name ? `Kehikko settings: ${name}` : 'Kehikko settings'
     case 'module':
       return name ? `${name} settings` : 'Module settings'
   }
-}
-
-/**
- * Where a heading of a project's settings window is, said to somebody who cannot see the page — an agent (#700):
- * the window by its title, then how it is opened, in the words of the header (`Projects.tsx`, `PlaceCrumbs.tsx`).
- */
-export function projectSettingsAt(heading: string): string {
-  return `${settingsTitle('project', null)} › ${heading}, from the gear on the project’s row in the projects menu`
 }
 
 /** Each window's one sentence under its title: what its settings affect. */

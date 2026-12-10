@@ -1,7 +1,7 @@
 import { CHECKOUT_DEFAULTS } from 'kehikot-module-protocol'
 import type { SpaceNode } from 'kehikot-module-protocol'
 
-import { projectSettingsAt } from './agentSettings.ts'
+import { projectSettingsAt } from './settingsPlaces.ts'
 import { keyOf } from './spaces.ts'
 
 /**
