@@ -30,6 +30,7 @@ import { restartModule } from './tools/restartModule.ts'
 import { uninstallModule } from './tools/uninstallModule.ts'
 import { readTracker, setTrackerSource } from './tools/tracker.ts'
 import { moduleVersions, pinVersion } from './tools/versions.ts'
+import { myWorktreeTool } from './tools/myWorktree.ts'
 
 /**
  * Every tool of the host's door, each in a module of its own under `tools/` (one per tool or per small
@@ -71,6 +72,8 @@ const REGISTERED: readonly Tool[] = [
   reorganizationComplete,
   finishSpace,
   tidyWorktrees,
+  /* A space's worktree, made the first time its conversation asks: a start works in the project folder. `myWorktree.ts`. */
+  myWorktreeTool,
   createEpicTool,
   setParts,
   markDisposition,
