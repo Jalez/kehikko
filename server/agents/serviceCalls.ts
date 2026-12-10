@@ -910,7 +910,7 @@ export class ServiceCalls {
     if (!request) return unsent(START_SAYS.notPut, START_SAYS.notPut)
     const reason = `agent.tasks.start for ${asker.module}, ${asker.session ? 'asked by a conversation' : 'the person pressed'}`
     const relayed = await because(reason, () =>
-      relayServiceCall({ origin, path: descriptor.start, spec: call.spec, request, pass: mintServerPass(), ...(this.deps.fetch ? { fetch: this.deps.fetch } : {}) }),
+      relayServiceCall({ origin, path: descriptor.start, spec: call.spec, request, pass: mintServerPass(), timeoutMs: START_LIMITS.relayMs, ...(this.deps.fetch ? { fetch: this.deps.fetch } : {}) }),
     )
     this.#became(row, relayed)
     return relayed.result

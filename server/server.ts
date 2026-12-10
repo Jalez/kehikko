@@ -1750,8 +1750,9 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
     /* A start's row moved, one for a step among them: whose turn that step is may have too (protocol 2.119.0). */
     const root = projectById(db, project)?.path
     if (root) stepNews.moved(root, null)
-    /* A run a parent started may have ended: what waits in its queue may start now. */
+    /* A run a parent started may have ended: what waits in its queue may start now. Its act says what came of it (#721). */
     drainSoon(project)
+    orchestration.sayInbox(project)
   },
   steps: new StepFolders({ projectById: (id) => projectById(db, id), checkouts: spaceCheckouts, rows: spaceCheckoutRows, spaces: stepSpaces, changed: (folder) => changedIn(runOwnGit, folder) }),
 })
