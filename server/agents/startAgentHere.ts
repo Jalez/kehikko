@@ -1,5 +1,4 @@
 import { START_SAYS } from '../../src/shared/serviceCalls.ts'
-import type { TaskAgentPicked } from './taskAgent.ts'
 
 /**
  * Why a parent space's start (`start_in_space`) cannot run on the kehikko of the space it names, or null when it can
@@ -9,7 +8,8 @@ import type { TaskAgentPicked } from './taskAgent.ts'
  * (or have the person do it), then start again. The same words at Root and at every depth.
  */
 export function startAgentRefusal(
-  picked: TaskAgentPicked | null,
+  /* What `taskAgentOn` picked (`TaskAgentPicked`), by the fields read here: this file is re-exported from `taskAgent.ts`. */
+  picked: { agent: unknown; choose: readonly { name: string }[]; placed: boolean; kehikko?: string | null } | null,
   at: { id: number; name: string } | null,
   space: readonly string[],
 ): string | null {

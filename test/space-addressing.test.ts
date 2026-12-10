@@ -69,10 +69,10 @@ describe('a parent start onto a kehikko with no agent is refused at once (#704)'
   const agent = { module: 'kehikot.agent', name: 'Agent' }
   const at = { id: 12, name: 'Feature cards' }
   test('an agent on it: started', () => {
-    expect(startAgentRefusal({ agent, choose: [], update: [], placed: true }, at, ['a', 'b'])).toBeNull()
+    expect(startAgentRefusal({ agent, choose: [], placed: true }, at, ['a', 'b'])).toBeNull()
   })
   test('none on it: refused, naming the space, its kehikko and number, and what to do; nothing queued', () => {
-    const said = startAgentRefusal({ agent, choose: [], update: [], placed: false }, at, ['a', 'b'])!
+    const said = startAgentRefusal({ agent, choose: [], placed: false }, at, ['a', 'b'])!
     expect(said).toContain('kehikko Feature cards (number 12)')
     expect(said).toContain('space a/b')
     expect(said).toContain('place_modules { kehikko: 12')
@@ -80,7 +80,7 @@ describe('a parent start onto a kehikko with no agent is refused at once (#704)'
     expect(startAgentRefusal(null, null, [])).toContain('the root space has no kehikko')
   })
   test('several on it and none primary: the person chooses, as before', () => {
-    expect(startAgentRefusal({ agent: null, choose: [agent, { module: 'kehikot.b', name: 'B' }], update: [], placed: true }, at, ['a'])).toContain('Agent')
+    expect(startAgentRefusal({ agent: null, choose: [agent, { module: 'kehikot.b', name: 'B' }], placed: true }, at, ['a'])).toContain('Agent')
   })
 })
 
