@@ -119,7 +119,7 @@ describe('messaging on the kehikko door', () => {
 
   test('a launched conversation messages with the token on its URL, as before', async () => {
     await issue(LAUNCHED)
-    const sent = await call('send_message', { body: 'from the launched one' }, { url: LAUNCHED })
+    const sent = await call('send_message', { to: { project: true }, body: 'from the launched one' }, { url: LAUNCHED })
     expect(sent).toEqual({ text: 'Sent (message #1).', isError: false })
     expect(store.read(project.id, { module: A, session: 'other', epic: 'methods', kehikko: writing.key, parts: [], space: null }, { unread: false, limit: 20 }).messages[0]!.from.session).toBe('conv-launched')
   })
@@ -127,7 +127,7 @@ describe('messaging on the kehikko door', () => {
   test('an adopted conversation messages after passing its key once; the connection keeps it', async () => {
     await issue(ADOPTED)
     const session = openSession(db, 'Some CLI')
-    const first = await call('send_message', { body: 'hello', [PLACE_TOKEN_ARG]: ADOPTED }, { session })
+    const first = await call('send_message', { to: { project: true }, body: 'hello', [PLACE_TOKEN_ARG]: ADOPTED }, { session })
     expect(first.isError).toBe(false)
     const again = await call('read_messages', {}, { session })
     expect(again.isError).toBe(false)
@@ -135,7 +135,7 @@ describe('messaging on the kehikko door', () => {
   })
 
   test('no key: listed, and refused in words with each delivering module’s way to place a conversation', async () => {
-    const said = await call('send_message', { body: 'hi' }, { session: openSession(db, 'Some CLI') })
+    const said = await call('send_message', { to: { project: true }, body: 'hi' }, { session: openSession(db, 'Some CLI') })
     expect(said.isError).toBe(true)
     expect(said.text.startsWith(NOT_PLACED_HEAD)).toBe(true)
     expect(said.text).toContain('In Alpha CLI: Type /alpha-here in it.')
@@ -148,10 +148,10 @@ describe('messaging on the kehikko door', () => {
   test('a made-up key, or a conversation id given as one, is refused and binds nothing', async () => {
     await issue(ADOPTED)
     const session = openSession(db, 'Some CLI')
-    const guessed = await call('send_message', { body: 'hi', [PLACE_TOKEN_ARG]: 'gggggggggggggggggggggggggggggggg' }, { session })
+    const guessed = await call('send_message', { to: { project: true }, body: 'hi', [PLACE_TOKEN_ARG]: 'gggggggggggggggggggggggggggggggg' }, { session })
     expect(guessed.isError).toBe(true)
     expect(guessed.text).toContain(DOOR_MESSAGE_SAYS.badKey)
-    const byId = await call('send_message', { body: 'hi', [PLACE_TOKEN_ARG]: 'conv-adopted' }, { session })
+    const byId = await call('send_message', { to: { project: true }, body: 'hi', [PLACE_TOKEN_ARG]: 'conv-adopted' }, { session })
     expect(byId.isError).toBe(true)
     expect(doorToken(db, null, session, {})).toBeNull()
   })
@@ -159,11 +159,11 @@ describe('messaging on the kehikko door', () => {
   test('a disconnected conversation is refused once its module’s record stops placing it (asked again after a moment)', async () => {
     await issue(ADOPTED)
     const session = openSession(db, 'Some CLI')
-    expect((await call('send_message', { body: 'one', [PLACE_TOKEN_ARG]: ADOPTED }, { session })).isError).toBe(false)
+    expect((await call('send_message', { to: { project: true }, body: 'one', [PLACE_TOKEN_ARG]: ADOPTED }, { session })).isError).toBe(false)
     records[ADOPTED] = undefined
     /* A desk whose moment has passed: what the module said is not kept. */
     places = placeDesk({ db, inbox: new Inbox(db), hostUrl: () => `${HOST}/mcp`, doors: async () => [], known: () => new Map(), open: () => null, changed: () => {}, originOf: async () => 'http://127.0.0.1:4701', fetch: net })
-    expect((await call('send_message', { body: 'two' }, { session })).isError).toBe(true)
+    expect((await call('send_message', { to: { project: true }, body: 'two' }, { session })).isError).toBe(true)
   })
 })
 
