@@ -211,11 +211,10 @@ export function Frames({
           {...hiddenFrame(seen && !still)}
           className="absolute top-0 left-0 overflow-hidden rounded-b-lg"
           style={{
-            /* Opacity, not `visibility` or `display`, and never a smaller box
-               (`frameBox.ts`): in WebKit a page scrolled down that was hidden
-               either of those ways comes back composited empty until it is
-               scrolled. Out of reach while hidden by `pointerEvents` and
-               `hiddenFrame`. */
+            /* Opacity, not `visibility` or `display` (`frameBox.ts`): in WebKit
+               a page scrolled down that was hidden with `visibility` comes back
+               composited empty until it is scrolled. Out of reach while hidden
+               by `pointerEvents` and `hiddenFrame`. */
             ...seenStyle(seen),
             pointerEvents: seen && moving === null && !still ? 'auto' : 'none',
             ...(raised === module.id ? { zIndex: 41 } : {}),

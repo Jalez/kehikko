@@ -4,12 +4,13 @@
 // the window server composited it, is captured (`screencapture -l`; `takeSnapshot` renders afresh and would hide the
 // fault), then the page is scrolled one pixel and captured again.
 //
-// The fault: in WebKit a page on another origin, scrolled down, whose wrapper is hidden with `visibility` (or, on a
-// module's real page, collapsed to 0×0) and shown again, is composited empty until the person scrolls. Two pages:
+// The fault: in WebKit a page on another origin, scrolled down, whose wrapper is hidden with `visibility` and shown
+// again, is composited empty until the person scrolls. Two pages:
 //   plain   dev/visual/wk/module.html, a long document of text;
 //   module  a module's real page (React, Tailwind): the fixture page of a module, built in CI.
-// Each is taken through the rule (must be drawn) and through the fault set by hand (must still be blank until
-// scrolled: a probe that cannot see the fault proves nothing). The run fails on either.
+// Each is taken through the rule (must be drawn), through 0×0 while still shown (drawn: the size is not the fault)
+// and through the fault set by hand (must still be blank until scrolled: a probe that cannot see the fault proves
+// nothing). The run fails on any of them.
 //
 //   bun build dev/visual/wk/frames.ts --outdir dev/visual/wk/out
 //   swiftc -O dev/visual/wk/probe.swift -o probe -framework AppKit -framework WebKit
@@ -55,9 +56,8 @@ func sequences(_ page: Page) -> [Sequence] {
     Sequence(name: "\(label)-scroll-given-back-while-away", why: "the rule: the page's kept scroll given back while its container is off screen, then back", steps: [shown, away, scrolledDown, back], page: page, expect: .drawn),
     Sequence(name: "\(label)-fault-visibility", why: "the fault, by hand: visibility hidden while scrolled down, then visible", steps: [shown, scrolledDown, set("visibility: 'hidden'"), set("visibility: 'visible'", 0)], page: page, expect: .blankUntilScrolled),
   ]
-  if page == .module {
-    all.append(Sequence(name: "module-fault-zero", why: "the fault, by hand: 0×0 while scrolled down, still visible, then its size", steps: [shown, scrolledDown, set("width: '0px', height: '0px'"), set("width: '380px', height: '600px'", 0)], page: page, expect: .blankUntilScrolled))
-  }
+  /* 0×0 alone, never hidden: drawn. The blank of the rule before is its `visibility`, not its size. */
+  all.append(Sequence(name: "\(label)-zero-while-shown", why: "0×0 while scrolled down, still visible, then its size", steps: [shown, scrolledDown, set("width: '0px', height: '0px'"), set("width: '380px', height: '600px'", 0)], page: page, expect: .drawn))
   return all
 }
 
@@ -75,6 +75,8 @@ final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
   init(args: [String]) { self.args = args }
 
   func applicationDidFinishLaunching(_ note: Notification) {
+    let me = ProcessInfo.processInfo.processIdentifier
+    before = Set(processes().keys.filter { $0 != me })
     window = NSWindow(contentRect: NSRect(x: 120, y: 120, width: 520, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
     window.title = "frames probe"
     web = WKWebView(frame: window.contentView!.bounds, configuration: WKWebViewConfiguration())
@@ -220,8 +222,11 @@ final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     exit(wrong.isEmpty ? 0 : 1)
   }
 
-  /* CPU seconds and resident memory of WebKit's processes (and this one), by process name. */
-  func processes() -> [String: (cpu: Double, rssKB: Int)] {
+  /* WebKit's processes left by an earlier run, which are not this run's to count. */
+  var before: Set<Int32> = []
+
+  /* CPU seconds and resident memory of this run's WebKit processes (and this one), by pid. */
+  func processes() -> [Int32: (name: String, cpu: Double, rssKB: Int)] {
     let task = Process()
     let pipe = Pipe()
     task.executableURL = URL(fileURLWithPath: "/bin/ps")
@@ -231,10 +236,10 @@ final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
     task.waitUntilExit()
     let me = ProcessInfo.processInfo.processIdentifier
-    var sums: [String: (cpu: Double, rssKB: Int)] = [:]
+    var found: [Int32: (name: String, cpu: Double, rssKB: Int)] = [:]
     for row in text.split(separator: "\n") {
       let cols = row.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
-      guard cols.count == 4, let pid = Int32(cols[0]), let rss = Int(cols[1]) else { continue }
+      guard cols.count == 4, let pid = Int32(cols[0]), let rss = Int(cols[1]), !before.contains(pid) else { continue }
       let command = String(cols[3])
       let name: String
       if pid == me { name = "app (UI process)" }
@@ -242,10 +247,9 @@ final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
       else { continue }
       var seconds = 0.0
       for part in cols[2].split(separator: ":") { seconds = seconds * 60 + (Double(part) ?? 0) }
-      let had = sums[name] ?? (0, 0)
-      sums[name] = (had.cpu + seconds, had.rssKB + rss)
+      found[pid] = (name, seconds, rss)
     }
-    return sums
+    return found
   }
 
   func cost() async {
@@ -265,12 +269,18 @@ final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     await pause(seconds * 1000)
     let last = processes()
     let n = mode == "none" ? 0 : frames
+    /* By process name, over the processes alive at both readings: CPU over the idle time, memory at its end. */
+    var byName: [String: (cpu: Double, rssKB: Int)] = [:]
+    for (pid, now) in last {
+      guard let then = first[pid] else { continue }
+      let had = byName[now.name] ?? (0, 0)
+      byName[now.name] = (had.cpu + (now.cpu - then.cpu) / Double(seconds) * 100, had.rssKB + now.rssKB)
+    }
     var total = (cpu: 0.0, rss: 0)
-    for name in last.keys.sorted() {
-      let cpu = (last[name]!.cpu - (first[name]?.cpu ?? 0)) / Double(seconds) * 100
-      let mb = Double(last[name]!.rssKB) / 1024
-      total = (total.cpu + cpu, total.rss + last[name]!.rssKB)
-      say(String(format: "cost %@ %d pages: %@ cpu %.2f%% rss %.0f MB", mode, n, name, cpu, mb))
+    for name in byName.keys.sorted() {
+      let one = byName[name]!
+      total = (total.cpu + one.cpu, total.rss + one.rssKB)
+      say(String(format: "cost %@ %d pages: %@ cpu %.2f%% rss %.0f MB", mode, n, name, one.cpu, Double(one.rssKB) / 1024))
     }
     say(String(format: "cost %@ %d pages: TOTAL cpu %.2f%% rss %.0f MB (idle %d s)", mode, n, total.cpu, Double(total.rss) / 1024, seconds))
     try? lines.joined(separator: "\n").write(to: out.appendingPathComponent("cost-\(mode)-\(UUID().uuidString.prefix(6)).txt"), atomically: true, encoding: .utf8)

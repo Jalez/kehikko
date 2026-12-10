@@ -7,19 +7,20 @@ import type { Rect } from './framing.ts'
  *
  * ## A page is never collapsed to 0×0, and never hidden with `visibility`
  *
- * In WebKit (the desktop app's WKWebView) a page on another origin, scrolled down, comes back
- * composited EMPTY — its card colour and its scrollbar, none of its content — until the person
- * scrolls it, when its wrapper was hidden with `visibility` and shown again, and (on a module's real
- * page) when it was collapsed to 0×0 and sized back. Both were how a page whose container left the
- * screen was put away. Measured in a real WKWebView by `frames-wkwebview` (visual.yml), every time,
- * with or without the opacity nudge that used to run on un-hide. A page kept at its size and hidden
- * with `opacity: 0` is drawn whole when it is shown again.
+ * In WebKit (the desktop app's WKWebView) a page on another origin, scrolled down, whose wrapper is
+ * hidden with `visibility` and shown again comes back composited EMPTY — its card colour and its
+ * scrollbar, none of its content — until the person scrolls it, at any size. That is how a page
+ * whose container left the screen was put away (with its box collapsed to 0×0 as well). Measured in
+ * a real WKWebView by `frames-wkwebview` (visual.yml), on a plain page and on a module's real page,
+ * every time, with or without the opacity nudge that used to run on un-hide. A page hidden with
+ * `opacity: 0` is drawn whole when it is shown again.
  *
- * So a page keeps the last box its container was measured at while it has none (`keeper`), and is
- * hidden with opacity (`seenStyle`); `Frames.tsx` takes it out of reach with `pointer-events`,
- * `inert` and `aria-hidden`. A page never measured is held at `UNMEASURED`, hidden, until it is.
- * While a page is away its box does not change, so React writes no style and the browser lays
- * nothing out.
+ * So a page is hidden with opacity (`seenStyle`), and `Frames.tsx` takes it out of reach with
+ * `pointer-events`, `inert` and `aria-hidden`. It keeps the last box its container was measured at
+ * while it has none (`keeper`): collapsing it reflowed every page left on a kehikko switch to nothing
+ * and back and handed each module two resize events. A page never measured is held at
+ * `UNMEASURED`, hidden, until it is. While a page is away its box does not change, so React writes
+ * no style and the browser lays nothing out.
  */
 export const UNMEASURED: Rect = { x: 0, y: 0, width: 480, height: 360 }
 

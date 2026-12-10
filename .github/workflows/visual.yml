@@ -135,8 +135,9 @@ jobs:
       - name: Price the rule
         if: always()
         run: |
-          for round in 1 2; do
-            for hide in none opacity visibility; do
+          # Three rounds, each in another order, so that what ran before weighs on each the same.
+          for order in "none opacity visibility" "visibility none opacity" "opacity visibility none"; do
+            for hide in $order; do
               "$RUNNER_TEMP/probe" cost http://127.0.0.1:8711/cost.html http://127.0.0.1:8713/visual/index.html "$RUNNER_TEMP/frames-wkwebview" "$hide" 12 30
             done
           done

@@ -5,9 +5,9 @@ import { hiddenFrame } from '@/canvas/Frames.tsx'
 import { boxStyle, keeper, seenStyle, UNMEASURED } from '@/host/frameBox.ts'
 
 /*
- * A page scrolled down whose wrapper is hidden with `visibility`, or collapsed to 0×0, and then shown, is composited
- * empty in WebKit until it is scrolled (`frameBox.ts`; caught in a real WKWebView by `frames-wkwebview` in
- * visual.yml). These hold the rule that prevents it.
+ * A page scrolled down whose wrapper is hidden with `visibility` and then shown is composited empty in WebKit until
+ * it is scrolled (`frameBox.ts`; caught in a real WKWebView by `frames-wkwebview` in visual.yml). These hold the rule
+ * that prevents it, and the kept box that spares a module the reflow and resize of a collapse.
  */
 
 const here = { x: 40, y: 60, width: 380, height: 600 }
