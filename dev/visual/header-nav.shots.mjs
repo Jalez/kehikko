@@ -139,8 +139,12 @@ try {
         await inside(page, '[data-slot="dropdown-menu-content"]', width, `${name}-projects`)
         await page.screenshot({ path: join(OUT, `${name}-projects.png`), clip: { x: 0, y: 0, width, height: 420 } })
         shots += 1
-        await page.keyboard.press('Escape')
+        /* The first Escape may only put the gear's tooltip down; the menu is closed before going on. */
         await page.mouse.move(width - 1, 415)
+        for (let tries = 0; tries < 3 && (await page.locator('[data-slot="dropdown-menu-content"]').count()); tries += 1) {
+          await page.keyboard.press('Escape')
+          await page.waitForTimeout(150)
+        }
 
         /* The kehikko menu's "duplicate this kehikko…", and the window it opens: copied, the original still in the
            menu, the copy's name offered at once. */
