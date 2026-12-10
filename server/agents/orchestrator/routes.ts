@@ -6,6 +6,9 @@ import { projectById, type Project } from '../../projects/projects.ts'
 import type { Orchestration } from './orchestration.ts'
 import type { Plannings } from './planning.ts'
 
+/* The person's cancel of a waiting start from a module's page (`spaces.unqueue`) and what modules read of the runs: `spaceRuns.ts`. */
+export { SpaceRuns } from './spaceRuns.ts'
+
 /**
  * Parent spaces for the host's own page (protocol 2.128.0). Every write is the page's alone (`pageOnly`, so
  * `PAGE_ONLY` in `guard.ts`): the limits and the answering switch, a space's switch, Stop, Resume and Take back are the

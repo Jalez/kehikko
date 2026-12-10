@@ -183,6 +183,24 @@ async function ofTheHost(deps: ServerAskDeps, module: string, method: string, pa
   return null
 }
 
+/**
+ * What is said of a question by its method alone, before the pass is checked: it names nothing about the module or a
+ * project. A method this host does not know at all is newer than it (protocol 2.22.0): a call it is too old for, not a
+ * malformed question. One it knows and answers only to a page (`parts.set`) stays a 400 below. A method only the
+ * person's press asks (`SPACE_PRESSED_METHODS`: `spaces.parent`, `spaces.unqueue`, 2.161.0) is never a server's:
+ * declined in the method's own shape and words (`spacePressRefusal`), for any module. Null: go on.
+ */
+function beforeThePass(named: unknown): Response | null {
+  if (pressedOnly(named)) return reply({ ok: true, data: declinedEdit(named, spacePressRefusal({ kind: 'server', placed: false }, named) ?? '') })
+  if (typeof named !== 'string' || named.length > LIMITS.METHOD || Object.hasOwn(METHODS, named) || (SERVER_METHODS as readonly string[]).includes(named)) return null
+  return reply({
+    ok: false,
+    reason: 'unknown-method',
+    declined: 'host-too-old',
+    error: 'This host’s server does not answer that method. A newer Kehikot may.',
+  })
+}
+
 export function serverAskDesk(deps: ServerAskDeps) {
   /** Whether the module at its registered origin minted this pass. Fails closed. */
   async function vouched(module: string, pass: string): Promise<boolean> {
@@ -213,23 +231,8 @@ export function serverAskDesk(deps: ServerAskDeps) {
     } catch {
       return reply({ ok: false, error: 'A question is a JSON object: module, pass, project, method, params.' }, 400)
     }
-    /* A method this host does not know at all is newer than it (protocol
-       2.22.0): a call it is too old for, not a malformed question. One it
-       knows and answers only to a page (`parts.set`) stays a 400 below. Said
-       before the pass is checked: it names nothing about the module or a
-       project. */
-    const named = typeof raw === 'object' && raw !== null ? (raw as { method?: unknown }).method : undefined
-    if (typeof named === 'string' && named.length <= LIMITS.METHOD && !Object.hasOwn(METHODS, named) && !(SERVER_METHODS as readonly string[]).includes(named)) {
-      return reply({
-        ok: false,
-        reason: 'unknown-method',
-        declined: 'host-too-old',
-        error: 'This host’s server does not answer that method. A newer Kehikot may.',
-      })
-    }
-    /* A method only the person's press asks (`SPACE_PRESSED_METHODS`: `spaces.parent`, `spaces.unqueue`) is never a
-       server's: declined in the method's own shape and words (`spacePressRefusal`), for any module, before anything is looked at. */
-    if (pressedOnly(named)) return reply({ ok: true, data: declinedEdit(named, spacePressRefusal({ kind: 'server', placed: false }, named) ?? '') })
+    const before = beforeThePass(typeof raw === 'object' && raw !== null ? (raw as { method?: unknown }).method : undefined)
+    if (before) return before
     const asked = serverAskSchema.safeParse(raw)
     if (!asked.success) {
       const issue = asked.error.issues[0]
