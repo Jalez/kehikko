@@ -2052,6 +2052,7 @@ watching = orchestratorWatching({
   status: (root, epic) => stepStatus.status(root, [epic]),
   facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
   messages: (project) => watchedMessages(project),
+  shown: (project, session, id) => agentMessages.shown(project, session, id),
   entries: (project) => inbox.open(project),
   nameOf: spokenName,
   say: (project, to, body) => messageRoutes.hostSay(project, to, body),
