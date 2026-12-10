@@ -48,7 +48,7 @@ import { sessionIdOf } from '../../messages/agentMessages.ts'
 import { spaceStore } from '../../base/spaceStore.ts'
 import { spaceOfRecord, type Here } from '../../messages/doorPlaces.ts'
 import { LinkMarks } from '../../projects/linkMarks.ts'
-import { undoSwap } from '../../projects/swapSpaceKehikko.ts'
+import { isKehikotAct, undoKehikkoAct } from '../../projects/kehikotTidy.ts'
 import type { Project } from '../../projects/projects.ts'
 import { editSpaceLinks, readSpaceLinks } from '../../projects/spaceLinks.ts'
 import type { AgentStarts, Seen } from '../agentStarts.ts'
@@ -690,7 +690,7 @@ export class Orchestration {
     } else if (line.act === 'watch') {
       const watch = typeof line.undo?.watch === 'string' ? line.undo.watch : null
       said = watch && this.deps.store.endWatch(row.id, watch) ? 'The watch was removed.' : 'That watch had ended.'
-    } else if (line.act === 'kehikko') { said = undoSwap(this.deps.store.db, project.id, line.undo); this.deps.swapped?.() }
+    } else if (isKehikotAct(line.act)) { said = undoKehikkoAct(this.deps.store.db, project.id, line.act, line.undo); this.deps.swapped?.() }
     this.deps.store.takenBack(id)
     /* Kept for the parent to be told once, so it does not do it again (the watcher's, protocol `taken-back`). */
     this.deps.store.addEvent(row.id, 'taken-back', { act: String(id), kind: line.act })

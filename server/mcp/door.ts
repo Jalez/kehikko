@@ -157,7 +157,10 @@ export interface Door {
    * A parent space's log of its acts (`ParentStore.log`): each is an Inbox item with Take back (`parentActItem`). What
    * `edit_space` swap logs a kehikko swap in. Absent: no swap is made, since the person would not see it.
    */
-  parentLog?: { log(parent: number, act: 'kehikko', target: string, undo: Record<string, unknown> | null): number }
+  parentLog?: {
+    log(parent: number, act: 'kehikko' | 'kehikko-name' | 'kehikko-removed', target: string, undo: Record<string, unknown> | null): number
+    logged(parent: number, limit?: number): { act: string; undo: Record<string, unknown> | null; takenBack: number | null }[]
+  }
   /** When each conversation and project swapped a space's kehikko (`paces.ts`). Absent: not paced. */
   swaps?: Map<string, number[]>
   /** The door wrote this epic: every container showing it reads it again. See `server/projects/content.ts`. */

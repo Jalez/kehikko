@@ -2313,8 +2313,8 @@
   `spaceChanges.ts`), never in the project: a teammate's pull never moves the person's canvas.
 - A row is written by the space's creator once, by the person's swap, and by a parent's `edit_space` swap, nothing else. `edit_space`
   create and the space picker's new space choose it (`server/projects/newSpaceKehikko.ts`: `{ use }`,
-  `{ from, take?, name? }` through `copyKehikko`, or a new empty kehikko named as the space when none is
-  chosen; the choice is checked before the space is made). The person swaps in the header (`Canvases.tsx`:
+  `{ from, take?, name? }` through `copyKehikko`, `{ name? }` a new empty one (the page sends that when none is
+  chosen; at the door none chosen makes none)). The choice is checked before the space is made. The person swaps in the header (`Canvases.tsx`:
   "This space's kehikko", "Use another kehikko here"), or by taking a jump, pin or Inbox item that names
   another kehikko: once shown, `useSpaceKehikot` keeps it when it is not the one the space uses
   (`swapsSpace`), and never writes a row for a space that only uses its parent's.
@@ -2328,6 +2328,13 @@
   item whose Take back puts back exactly the row that was there, or none (`forget`), unless it was changed since.
   A host that cannot log it (`door.parentLog` absent) makes no swap. The older `create_epic`/`set_parts`
   and module-made spaces get no row: they use their parent's until swapped.
+- A project's kehikot at the door (Jalez/kehikko#731): `read_kehikot` lists them with the spaces using each
+  (`kehikotLines` in `server/projects/kehikotTidy.ts`; a space with no row up to Root counts for the project's
+  first). `edit_kehikko` (`server/mcp/tools/kehikot.ts`) renames or removes one: Root's conversation for any; a
+  parent renames one only its subtree uses, and removes an unused one only after its own logged swap moved a
+  sub-space off it. A removal is refused while a space uses it or a page shows it, and keeps what it held in
+  `removed_kehikot` (`frame.sqlite`); Take back (`undoKehikkoAct`, acts `kehikko-name` / `kehikko-removed`)
+  makes it again under its key. `edit_space` create with no `kehikko` makes none: the space uses its parent's.
 - The server's defaults follow it: a parent's `start_in_space` and an adoption place the conversation on
   the target space's kehikko (`kehikkoAt(project, key, space)` → `kehikkoOf`), `set_my_place` with a space
   and no kehikko records the space's, and a call naming a project and nothing else answers about its root

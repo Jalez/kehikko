@@ -97,6 +97,9 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   module_settings: { kind: 'allowed', acts: false },
   kehikko_skills: { kind: 'pinned', acts: false },
   create_kehikko: { kind: 'pinned', acts: true },
+  read_kehikot: { kind: 'pinned', acts: false },
+  /* Only a parent's own conversation renames or removes one (`kehikot.ts`): a run of a tree is refused there. */
+  edit_kehikko: { kind: 'pinned', acts: true },
   /* To agent sessions of its own project only: a message to a person is no tool of this door's. */
   send_message: { kind: 'pinned', acts: true },
   read_messages: { kind: 'allowed', acts: false },
