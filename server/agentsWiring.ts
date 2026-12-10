@@ -258,6 +258,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
   const orchestratorStore = new ParentStore(db)
   const orchestration: Orchestration = new Orchestration({
     store: orchestratorStore,
+    swapped: () => wakes.spaceKehikotChanged(),
     starts: agentStarts,
     calls: serviceCalls,
     projectById: (id) => projectById(db, id),

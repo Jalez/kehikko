@@ -7,17 +7,18 @@ import { keep } from '../../projects/kehikot.ts'
 import { projectById } from '../../projects/projects.ts'
 import { editSpaces, spaceEditIn, spaceTree } from '../../projects/spaces.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
-import { giveSpaceKehikko, kehikkoChoiceIn, kehikkoPlanOf, type KehikkoPlan } from '../../projects/newSpaceKehikko.ts'
+import { giveSpaceKehikko } from '../../projects/newSpaceKehikko.ts'
 import { MAX_TEXT, textIn } from '../bounds.ts'
 import type { Door } from '../door.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
-import { projectIn } from '../where.ts'
 import { missingSaid, roster, spacesText } from '../words.ts'
 import { chainAskIn, chainAskRefusal, placeInChain } from '../chainWords.ts'
 import { deletePreviewSaid } from '../../../src/shared/spaceLifecycle.ts'
 import { SECTIONS_PROPERTY, SECTIONS_SAID, createSectionRefusal, editSectionsAt, placeCreated } from './editSections.ts'
 import { DESCRIBE_PROPERTY, SUMMARY_PROPERTY, SUMMARY_SAID, describeSpaceAt } from './describeSpace.ts'
+import { planIn } from './kehikkoPlan.ts'
+import { SWAP_PROPERTY, SWAP_SAID, swapSpaceAt } from './swapSpaceKehikko.ts'
 
 /** Said in edit_space's description: create a sub-space for substantial work no sub-space fits, and start it there (the protocol's `delegateLine`). */
 export const DELEGATE_CREATE =
@@ -38,8 +39,8 @@ export const editSpace = kehikkoTool({
       + 'names for the same edits at the top two levels. A space can hold spaces to any depth. One space has one '
       + 'kehikko: create chooses the new space’s with kehikko — { use } one of the project’s kehikot (key, exact name or '
       + 'id), { from: { project?, kehikko }, take?, name? } a new one made from another (as create_kehikko with from), or '
-      + '{ name? } a new empty one; left out, a new empty kehikko named as the space. Only the person swaps a space’s '
-      + 'kehikko later (offer them a jump instead). A space is named by its path of ids from the top, e.g. ["auth", "login", '
+      + '{ name? } a new empty one; left out, a new empty kehikko named as the space. Later, only a parent space’s conversation '
+      + 'swaps a sub-space’s kehikko (swap, below); any other offers the person a jump. A space is named by its path of ids from the top, e.g. ["auth", "login", '
       + '"errors"], which read_canvas prints (epic and part are the older names of a top-level space and its '
       + 'direct sub-spaces, with the same ids). create: { parent: [] for a top-level space or the path of the space to '
       + 'make it in, name, summary, after?, kehikko? }. rename: { path, name }. describe: { path, summary }. move: { path, after?, parent? } — after: the id it '
@@ -59,6 +60,7 @@ export const editSpace = kehikkoTool({
       + 'person keeps or takes back, and why (what it needs from that sibling, shown on the link); a sub-space linked to no sibling is said so, with where it would fit (never forced). '
       + `${SUMMARY_SAID} `
       + `${SECTIONS_SAID} `
+      + `${SWAP_SAID} `
       + DELEGATE_CREATE,
     inputSchema: {
       type: 'object',
@@ -90,6 +92,7 @@ export const editSpace = kehikkoTool({
         },
         rename: { type: 'object', properties: { path: { type: 'array', items: { type: 'string' } }, name: { type: 'string' } }, required: ['path', 'name'] },
         describe: DESCRIBE_PROPERTY,
+        ...SWAP_PROPERTY,
         move: {
           type: 'object',
           properties: {
@@ -307,7 +310,7 @@ function editSpaceAt(canvas: Canvas, args: Record<string, unknown>, door: Door):
   const asked = args.rename as { path?: unknown } | undefined
   if (asked && typeof asked === 'object' && Array.isArray(asked.path) && asked.path.length === 0) return { text: ROOT_RENAME_SAYS, failed: true }
   /* An edit of a space's own record, on its own: its sections (protocol 2.158.0) or its summary (2.159.0). */
-  const own = ownEditAt(project, args, door)
+  const own = ownEditAt(project, args, door) ?? swapSpaceAt(project, args, door)
   if (own) return own
   const edit = spaceEditIn(args)
   if (!edit) return { text: 'nothing was changed — name exactly one of create: { parent, name, summary, after?, kehikko? }, rename: { path, name }, describe: { path, summary }, move: { path, after?, parent? }, remove: { path, confirm }.', failed: true }
@@ -362,20 +365,6 @@ function ownEditAt(project: { id: number; path: string; name: string }, args: Re
   if (args.sections !== undefined && args.sections !== null) return editSectionsAt(project, args.sections, door)
   if (args.describe !== undefined && args.describe !== null) return describeSpaceAt(project, args, door)
   return null
-}
-
-/** The creator's kehikko choice, its `from.project` turned from a folder, name or id into one of this host's projects, and checked. */
-function planIn(door: Door, project: number, raw: unknown): { ok: true; plan: KehikkoPlan } | { ok: false; why: string } {
-  let asked = raw
-  const from = raw && typeof raw === 'object' ? (raw as { from?: unknown }).from : undefined
-  if (from && typeof from === 'object' && (from as { project?: unknown }).project !== undefined && (from as { project?: unknown }).project !== null) {
-    const found = projectIn(door.db, (from as { project: unknown }).project)
-    if (!found.ok) return { ok: false, why: found.why }
-    if (found.project.missing) return { ok: false, why: missingSaid(found.project) }
-    asked = { ...(raw as object), from: { ...(from as object), project: found.project.id } }
-  }
-  const choice = kehikkoChoiceIn(asked)
-  return choice.ok ? kehikkoPlanOf(door.db, project, choice.choice) : choice
 }
 
 /**
