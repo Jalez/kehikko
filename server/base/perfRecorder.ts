@@ -265,6 +265,7 @@ export class PerfRecorder {
             stack: seen?.stack ?? null,
             ...(seen ? { samples: seen.samples, share: seen.share } : {}),
             ...(one.heapMb ? { heapMb: one.heapMb } : {}),
+            ...(one.ranMs !== undefined ? { ranMs: one.ranMs } : {}),
             ...(one.objects !== undefined ? { objects: one.objects } : {}),
           }
         })
