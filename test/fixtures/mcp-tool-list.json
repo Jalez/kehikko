@@ -2297,6 +2297,29 @@
         "properties": {},
         "required": []
       }
+    },
+    {
+      "name": "close_run",
+      "description": "For the conversation of a space with sub-spaces: close a run you started once it has finished or never started, so it no longer counts toward the person’s at-work limit. start: its number, as read_orchestration lists it (start N). Refused for a run that may still be at work or waits for the person, and for one another space started. It stops nothing and leaves its conversation as it is; the person sees the close in their Inbox and may undo it.",
+      "annotations": {
+        "title": "Close a finished run",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "integer",
+            "description": "The run’s start number (start N in read_orchestration)."
+          }
+        },
+        "required": [
+          "start"
+        ]
+      }
     }
   ]
 }

@@ -52,6 +52,7 @@ export interface OrchestrationDoor {
   startInSpace(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Promise<Answer>
   watch(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Answer
   readOrchestration(here: Here | null | undefined, caller: ParentCaller): Promise<Answer>
+  closeRun(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Answer
   /** An acting call of a parent's answered: its watcher's heartbeat does not back off. */
   acted?(parent: number): void
   /** A conversation named a place of its own (`set_my_place`): parent records naming its token let it go. */

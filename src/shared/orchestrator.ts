@@ -66,7 +66,7 @@ export function parentChange(body: unknown): { ok: true; change: ParentChange } 
 }
 
 /** The kinds of act a parent logs; every one but an answer can be taken back. */
-export const PARENT_LOG_ACTS = ['start', 'link', 'watch', 'answer'] as const
+export const PARENT_LOG_ACTS = ['start', 'link', 'watch', 'answer', 'close'] as const
 export type ParentLogAct = (typeof PARENT_LOG_ACTS)[number]
 
 /** An open watch, as the page lists it. */
