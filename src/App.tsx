@@ -3,16 +3,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Layout } from 'react-grid-layout'
 import type { ModuleScope, Space } from 'kehikot-module-protocol'
 import { heldSpaceOf, spaceHere } from './shared/spaces.ts'
-import type { EpicPart, ModuleContext } from 'kehikot-module-protocol'
 
 import { Bar } from './canvas/Bar.tsx'
-import { placedStanding, useKehikkoAgent } from './app/useKehikkoAgent.ts'
 import { Frames } from './canvas/Frames.tsx'
 import type { Framing } from './host/framing.ts'
 import { Underlay } from './canvas/Underlay.tsx'
 import { useCalmSwitch } from './canvas/useCalmSwitch.ts'
 import { foldsOnlyChanged, held as heldPages, layerStyle } from './host/switching.ts'
-import { registryBehind, Replacing, Runs } from './host/standing.ts'
+import { registryBehind, Replacing } from './host/standing.ts'
 import { Picking } from './canvas/Picking.tsx'
 import { Prompts } from './canvas/Prompts.tsx'
 import { setSettingsFileOpener } from './canvas/ModuleSettings.tsx'
@@ -25,10 +23,8 @@ import { openLayouts } from './host/onboardingClient.ts'
 import { projectPicked } from './host/tour.ts'
 import { Button } from './components/ui/button.tsx'
 import { LayoutTemplate } from 'lucide-react'
-import { rememberedModules, rememberModules } from './host/arriving.ts'
-import { tellStartup } from './host/startupReport.ts'
+import { rememberedModules } from './host/arriving.ts'
 import { decide } from './host/pageLog.ts'
-import { framesWaiting, frameUseIn, onAddressesChange, SETTLE_MS, settledLine, settleFrames } from './host/addressCheck.ts'
 import { FrameUses } from './host/frameUse.ts'
 import { MissingProject } from './canvas/MissingProject.tsx'
 import { Locate } from './canvas/Locate.tsx'
@@ -50,26 +46,23 @@ import { useSubSpaces } from './canvas/SubSpaces.tsx'
 import { PARENTS_DOOR } from './host/parentsClient.ts'
 import { useDraftBeneath } from './app/useDraftConversations.tsx'
 import { targetOf } from './shared/pinnedPlaces.ts'
-import { MISSED_NEWS_MS, oneAfterAnother, stillMoving } from './host/looks.ts'
 import { canBeAsked } from './host/find.ts'
 import { findControls, useFinds } from './canvas/useFinds.ts'
 import { treeOf } from './shared/projects.ts'
 import { fetchProjects } from './host/projectsClient.ts'
 import { useHeld } from './app/useHeld.ts'
-import { containersKey, containersOf } from '@/host/showing.ts'
-import { NOTHING_SAID, passageOn, pointed, pointedBy, type Said } from '@/host/said.ts'
-import { NO_LOCATIONS, located, locationOn, readLocations, stillStanding, writeLocations, type Locations } from '@/shared/location.ts'
-import { ARRIVAL_WAIT_MS, NAVIGATE_SAYS, planJump, showReceivers, type HeldShow } from '@/shared/navigate.ts'
+import { pointed } from '@/host/said.ts'
+import { located } from '@/shared/location.ts'
+import { ARRIVAL_WAIT_MS, NAVIGATE_SAYS, planJump, type HeldShow } from '@/shared/navigate.ts'
 import { navigatesOf, type ShowingManifest } from 'kehikot-module-protocol'
-import { NO_ADDRESSES, accepted, addressOn, noteReacts, SHOWS_PAGES, type Addresses, type Offer } from '@/shared/address.ts'
+import { accepted, noteReacts, SHOWS_PAGES } from '@/shared/address.ts'
 import { AddressOffer } from './canvas/AddressOffer.tsx'
 import { openExternal } from './host/releaseNotes.ts'
 import { standingAt } from './host/adoptClient.ts'
 import { Starting } from './app/Starting.tsx'
 import { useServiceCalls } from './app/useServiceCalls.ts'
-import { kehikkoOnWire, toWireContext, type Subject } from './host/context.ts'
+import type { Subject } from './host/context.ts'
 import { useInstanceViews } from './app/useInstanceViews.ts'
-import { receiverContext, type ContextFacts } from './host/connectionContext.ts'
 import { connectionsOf, delivered, sidesOf, type ConnectionModule } from './shared/connections.ts'
 import { partsOnWire, type Part } from './shared/parts.ts'
 import { movesEpic, subjectOf, withEdit, type SubjectEdit } from './shared/subject.ts'
@@ -80,9 +73,8 @@ import { useRestarts } from './canvas/useRestarts.ts'
 import { visitFor, type Here } from './shared/pickerOrder.ts'
 import { noteVisit } from './host/pickerStore.ts'
 import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './shared/trackerNotices.ts'
-import { fetchRegistry, newerReading, type PinView, type Presence, type RegistryView } from './host/registry.ts'
+import type { PinView, Presence, RegistryView } from './host/registry.ts'
 import { setRegisteredIcons } from './canvas/ModuleIcon.tsx'
-import { isNotAnswering, notAnswering } from './host/reachable.ts'
 import { arranged as settledOn, drawnWidth, mostFor, mostUp } from './shared/columns.ts'
 import { FooterStore, useFooted } from './host/footerStore.ts'
 import { Reveals } from './host/reveal.ts'
@@ -110,6 +102,8 @@ import { useInboxArrival, useInboxRecord, useInboxWiring } from './app/useInboxW
 import { useCanvasControls } from './app/useCanvasControls.ts'
 import { useContainerActions } from './app/useContainerActions.ts'
 import { useProjectPick } from './app/useProjectPick.ts'
+import { useRegistry } from './app/useRegistry.ts'
+import { HOST_POINTS, useModuleContext } from './app/useModuleContext.ts'
 import { useHeaderPosting, useHeaderPresses } from './app/useHeaders.ts'
 import { useProjectActions } from './app/useProjectActions.ts'
 import { arrivalPending, useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
@@ -142,48 +136,9 @@ import { kehikkoChoices, kehikkoNamesIn, useSpaceKehikot, useSpaceMoves } from '
 
 /* What the canvas currently believes about one module: `Live`, in `app/live.ts`. */
 
-/**
- * How long after a sweep the canvas stops re-sweeping on focus.
- *
- * Three seconds, and the number is chosen for one behaviour: a person moving
- * between an editor and the canvas and back again in the same breath. Without a
- * floor, every one of those passes is another round of manifest requests to
- * every registered program, none of which can have changed in the second since
- * the last round. It is deliberately short — long enough to absorb a flurry of
- * window switching, far too short to make "I just started a module" wait.
- */
-const QUIET_BETWEEN_SWEEPS_MS = 3000
+/* How often the page looks at the modules again, and why so seldom: `app/useRegistry.ts`. */
 
-/** Names for another project's places: none are read for a project that is not open, so a line says its slugs. */
-
-/**
- * How long the page waits before looking again while its own server is silent.
- *
- * ## Why this is not the polling loop this host refuses everywhere else
- *
- * `look` is deliberately tied to attention — see the essay on the focus sweep
- * below — because a sweep is N requests to N programs and paying for it while
- * nobody is looking is paying for nothing. This is the one case that rule gets
- * wrong, and it is wrong for the reason `server/page/wake.ts` was written about: the
- * moment worth catching is a person SITTING and WATCHING while something
- * changes underneath them. `run.sh` now starts the API again a second or two
- * after it dies, and without this the canvas would go on saying the server is
- * not answering until they happened to alt-tab away and back — a fault that has
- * already fixed itself, still on screen, which is exactly as misleading as a
- * fault that has not.
- *
- * Three properties keep it from becoming the request-per-tick this host argues
- * against. It runs ONLY while the host's own server is silent, which is
- * normally never. It DOUBLES to half a minute, so a host left broken overnight
- * makes a couple of requests a minute rather than thousands. And it stops while
- * the tab is not visible, which is the focus sweep's own argument: nobody is
- * reading the line, so nothing is gained by clearing it.
- */
-const FIRST_RETRY_MS = 2000
-const LONGEST_RETRY_MS = 30_000
-
-/** Who the host's own pointing is filed under in `said`: its id on the wire. */
-const HOST_POINTS = 'kehikko'
+/* Who the host's own pointing is filed under in `said`, `HOST_POINTS`: `app/useModuleContext.ts`. */
 
 /**
  * Ring the containers of these modules and bring the first into view.
@@ -507,225 +462,9 @@ export function App() {
   const reading = useTrackerReading(projectId)
   const { marks, tracker, rewritten, onRefreshTrackers, onTrackerListing, onTrackerOpen } = reading
 
-  /*
-   * When the last sweep finished, for the focus sweep's quiet floor. A ref,
-   * because it should cause no render. That sweeps never overlap — a sweep asks
-   * every registered module for its manifest, and two at once are two answers
-   * racing to land — is `oneAfterAnother`.
-   */
-  const sweptAt = useRef(0)
-  /** Which process each module was last seen ready on, to see a restart. */
-  const runs = useRef(new Runs())
-  /** The current `look`, for the effects declared above it. See `reportOpen`. */
-  const lookRef = useRef<(() => Promise<void>) | null>(null)
-
-  /** The reading the page holds, for `newerReading`: a ref, because it should cause no render. */
-  const heldReading = useRef<RegistryView | null>(null)
-
-  /**
-   * A reading of the modules, taken: a look's answer, or the one the host sent with its news
-   * (`{ registry: true, modules }` on `/host/watch`). Not one older than the reading held — a look
-   * asked before a module came up can land after the news that it did.
-   */
-  const take = useCallback((view: RegistryView) => {
-    if (!newerReading(heldReading.current, view)) return
-    heldReading.current = view
-    tellStartup('page modules read')
-    /* A module the host has restarted gets a new document, not the one the
-       old server sent. See `Runs` in `host/standing.ts`. */
-    const again = runs.current.seen(view.presences, (id) => liveRef.current[id]?.condition === 'ready')
-    if (again.length) {
-      setGenerations((was) => {
-        const next = { ...was }
-        for (const id of again) next[id] = (next[id] ?? 0) + 1
-        return next
-      })
-    }
-    setRegistry(view)
-    setRegisteredIcons(view.presences)
-    rememberModules(view.presences)
-    setTrouble(null)
-    /* A sweep replaces what the server knew; it does not replace what a frame
-       has since found out. Live findings are kept for modules still present
-       and dropped for the rest. */
-    setLive((was) => {
-      const kept: Record<string, Live> = {}
-      for (const presence of view.presences) {
-        const previous = was[presence.id]
-        if (previous) kept[presence.id] = previous
-      }
-      return kept
-    })
-  }, [])
-  const takeRef = useRef(take)
-  takeRef.current = take
-
-  /* One at a time, and a call made during one gets one more after it rather
-     than nothing: see `oneAfterAnother`. */
-  const look = useMemo(() => oneAfterAnother(async (fresh) => {
-    setLooking(true)
-    try {
-      /* `fresh` after a person's press: every manifest asked again, not the host's kept ones. */
-      take(await fetchRegistry(undefined, fresh))
-    } catch (error) {
-      /* The sentence, and the recognition of it, both come from
-         `host/reachable.ts`. Four places in this program used to write their own
-         wording of this one fault and none of them said what to do about it —
-         see the essay there. The extra clause is this caller's alone: a failed
-         sweep means the host knows nothing about what is registered, which is
-         not true of the other three. */
-      setTrouble(notAnswering(error, 'Nothing is known about what is registered until it does.'))
-    } finally {
-      sweptAt.current = Date.now()
-      setLooking(false)
-    }
-  }), [take])
-
-  lookRef.current = look
-
-  /* The stable-address check passed on a later try (`host/addressCheck.ts`): frames move onto their
-     addresses, each when it is not in use — a frame on a new origin is loaded again. Settled now and
-     every `SETTLE_MS` while some wait; what moves takes effect at the reading this asks for. */
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const settle = () => {
-      timer = null
-      const view = heldReading.current
-      if (view) {
-        const result = settleFrames(
-          view.presences.flatMap((presence) => (presence.module ? [presence.module] : [])),
-          frameUseIn(document),
-        )
-        const line = settledLine(result)
-        if (line) decide('addresses', line)
-        if (result.moved.length) void look()
-      }
-      if (framesWaiting()) timer = setTimeout(settle, SETTLE_MS)
-    }
-    const stop = onAddressesChange(settle)
-    return () => {
-      stop()
-      if (timer) clearTimeout(timer)
-    }
-  }, [look])
-
-  /* The first look, joined rather than queued: StrictMode runs this twice in development, and
-     one answer serves both. The look after the report is `arrive`'s. */
-  useEffect(() => {
-    void look.join()
-  }, [look])
-
-  /**
-   * Look again when the window comes back to the front.
-   *
-   * ## Why this is here and why there is no longer a button
-   *
-   * There was a ↻ in the strip and it was the only thing in the program that
-   * could re-read the registry. That capability is not redundant, and this is
-   * not its removal — it is the same sweep, moved to the moment somebody would
-   * have pressed it.
-   *
-   * The sweep matters because the alternative is a reload, and a reload of this
-   * page destroys every module's document: a terminal mid-command, a half-typed
-   * item, every scroll position on the canvas. `Frames.tsx` exists in the shape
-   * it does entirely to prevent that, and re-asking eleven programs what they
-   * are without touching their pages is the whole point of having a host.
-   *
-   * What was wrong was the button. Its purpose was not guessable from an icon —
-   * the person who owns this asked what it was for — and a control nobody can
-   * name is one that is pressed by accident or never pressed at all. Meanwhile
-   * the thing it fixed happens on a schedule anybody could predict: you start a
-   * module in a terminal, you come back to the canvas, and it should simply be
-   * right.
-   *
-   * ## Why focus and not an interval
-   *
-   * A sweep is N requests to N localhost programs. Cheap, not free, and paid
-   * forever by a canvas nobody is looking at. Tying it to attention means the
-   * cost is paid when somebody is there to benefit from it, and a canvas left
-   * open overnight makes no requests at all.
-   *
-   * Both events are listened for because neither covers the case alone:
-   * `visibilitychange` fires for a tab switch and not for another window taking
-   * focus over the top of this one, and `focus` fires for the second and not
-   * reliably for the first. The floor below is what keeps a person alt-tabbing
-   * between an editor and the canvas from sweeping on every pass.
-   */
-  useEffect(() => {
-    const maybe = () => {
-      if (document.visibilityState !== 'visible') return
-      if (Date.now() - sweptAt.current < QUIET_BETWEEN_SWEEPS_MS) return
-      void look()
-    }
-    window.addEventListener('focus', maybe)
-    document.addEventListener('visibilitychange', maybe)
-    return () => {
-      window.removeEventListener('focus', maybe)
-      document.removeEventListener('visibilitychange', maybe)
-    }
-  }, [look])
-
-  /**
-   * Look again, on a widening interval, while the host's own server is silent.
-   *
-   * The exception to the rule directly above, and the argument for it is in
-   * `FIRST_RETRY_MS`. In short: the focus sweep is right about a canvas nobody
-   * is looking at and wrong about a person watching a fault that is in the
-   * middle of repairing itself, which is what this fault now is.
-   *
-   * ## Why the effect keys on the message
-   *
-   * `trouble` is what a failed sweep wrote, and `isNotAnswering` is the module
-   * that wrote it recognising its own line. Keying on it means the timer exists
-   * exactly while the fault does: the sweep that succeeds calls `setTrouble(null)`,
-   * this effect's cleanup runs, and the timer is gone without anything having to
-   * remember to cancel it.
-   *
-   * A retry that fails writes the SAME string again, so React bails out of the
-   * render, the effect is not torn down, and the backoff keeps widening —
-   * which is the behaviour wanted. A retry that fails DIFFERENTLY restarts the
-   * effect and the backoff with it. That is not ideal and it is not worth
-   * machinery: two different failures in a row means something is changing, and
-   * asking again sooner is the right response to that.
-   */
-  useEffect(() => {
-    if (!isNotAnswering(trouble)) return
-
-    let waiting = FIRST_RETRY_MS
-    let timer = 0
-
-    const again = () => {
-      /* Not while nobody is looking. The same argument the focus sweep makes,
-         and it matters more here: this is the one timer in the program that
-         would otherwise run forever on a canvas left open on a dead host. */
-      if (document.visibilityState === 'visible') void look()
-      waiting = Math.min(waiting * 2, LONGEST_RETRY_MS)
-      timer = window.setTimeout(again, waiting)
-    }
-
-    timer = window.setTimeout(again, waiting)
-    return () => window.clearTimeout(timer)
-  }, [trouble, look])
-
-  /**
-   * Look again once, if the host has said nothing for a long while about something it said was
-   * moving.
-   *
-   * The host starts a module when a kehikko that has it is opened — see `server/modules/lifecycle.ts` —
-   * and tells this page when it is up, or that it gave up waiting, with the reading
-   * (`untilAnswered` in `server/server.ts`); an update, a restart and a pinned version being
-   * prepared are told at every step (`server/page/wake.ts`). So nothing here polls while modules start.
-   * It used to: a look every 1.5 s while anything said "starting", and every 2 s while a version
-   * was being prepared, each look asking every module not answering yet — 33 reads of
-   * `/host/modules` in 9.1 s after the app started, on the person's Monitor. What is left is one
-   * look for news that was missed, after `MISSED_NEWS_MS`, re-armed by a reading that still says
-   * something is moving.
-   */
-  useEffect(() => {
-    if (!stillMoving(registry)) return
-    const missed = window.setTimeout(() => void look(), MISSED_NEWS_MS)
-    return () => window.clearTimeout(missed)
-  }, [registry, look])
+  /* The modules' reading: a look (the sweep), a reading taken, and when to look again — on focus,
+     while the host's own server is silent, for missed news. See `app/useRegistry.ts`. */
+  const { look, lookRef, takeRef } = useRegistry({ registry, setRegistry, trouble, setTrouble, setLooking, setGenerations, liveRef, setLive })
 
   /**
    * Every container is kept, whatever is registered here.
@@ -923,211 +662,26 @@ export function App() {
    */
   const { toSpace, kehikkoFor } = useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })
 
-  /* What every module on the canvas is told. One object, memoised, so that a
-     re-render caused by anything else does not look like a context change and
-     re-point every frame. */
-  /* The theme is part of it, so switching sends every framed module a new
-     context and a module that honours it changes with the host. It used to be
-     the literal 'dark', which made `kehikot.context.theme` a field this host
-     filled in with a constant and never revisited — a lie that happened to be
-     true. */
-  /**
-   * The selection, as a value rather than as an array identity.
-   *
-   * The project's selection is a fresh array on every read of the canvases —
-   * a `.map` over the rows produces new objects — so depending on it directly rebuilt
-   * the context whenever anything about any canvas changed, and every rebuild
-   * is a `kehikot.context` posted to every framed module. Measured on a canvas
-   * with three modules on it: seventeen identical broadcasts during startup,
-   * all carrying the same selection.
-   *
-   * Nothing was visibly wrong, which is why it survived being written. Every
-   * module already ignores a context that tells it nothing new — one keeps what
-   * it was standing on, another re-asks only when the epic changes —
-   * so the cost was noise on the wire and re-renders nobody asked for. It is
-   * still a host telling three programs something seventeen times, and the
-   * first module to react to context arriving rather than to context CHANGING
-   * would have had a bug that looked like its own.
-   *
-   * A newline joins them because a ref cannot contain one, so two different
-   * selections cannot produce the same key.
-   */
-  const picked = about.selection.join('\n')
-  /**
-   * Which canvas is open, as the wire spells it.
-   *
-   * Split out of `open` by value rather than by identity, exactly like the
-   * selection above and for exactly the same reason: `open` is a fresh object
-   * on every read of the canvases, so depending on it here would rebuild the
-   * context — and post a `kehikot.context` to every framed module — whenever
-   * anything about any canvas changed.
-   */
-  /* `key` beside the row number: what a module files things under, because
-     it is still this kehikko's after the project is removed and added again.
-     `kehikkoOnWire` leaves out one the protocol would not read. This memo is
-     what `kehikkoRef` holds, so an event carries the same three fields. */
-  const kehikko = useMemo(
-    () => kehikkoOnWire(open ? { id: open.id, name: open.name, key: open.key } : null),
-    [open?.id, open?.name, open?.key],
-  )
-  /**
-   * Where somebody is pointing inside a document, per kehikko, in memory only.
-   *
-   * (The essay is the passage's; the state it describes is `said`, below it,
-   * which holds every module's pointing and from which a kehikko's passage is
-   * read.)
-   *
-   * ## Per-canvas, and not per-host
-   *
-   * The epic and the selection are per PROJECT — they are what the person is
-   * working on, and every kehikko works with every epic. A passage is not like
-   * them: it is what THIS arrangement of containers is looking at. The consumer it exists for is another container beside the
-   * one that pointed — a paper on the left, its notes on the right — and both
-   * of those are on one canvas. A passage held per-host would mean a highlight
-   * made in a paper on one canvas narrowing a notes container on another, where the
-   * paper is not even open; the reader would see a container filter itself down to a
-   * paragraph they cannot see, on a canvas they are not on, and nothing on
-   * screen would explain it. So a kehikko's passage is the latest pointing by
-   * a module placed ON it, and switching kehikko shows what the modules there
-   * are pointing at.
-   *
-   * ## Not written down, which is the one place it differs from the selection
-   *
-   * The selection is stored with the project and survives a reload. This
-   * is not, and the reason is what the two things ARE. A ref is an identifier:
-   * `gh#131` means the same thing tomorrow, and the module that reads it looks
-   * it up afresh. A passage is a claim about a mutable file — these bytes, in
-   * that file, said this — made by a module that had the document open at the
-   * moment it said so.
-   *
-   * Restore one and there is nobody to renew it. The reader comes back an hour
-   * later, the frames reload, and the canvas asserts to every container that
-   * somebody is pointing at bytes 4120–4380 of a chapter that has been edited
-   * twice since, quoting words no longer at that offset — with no pointing
-   * module in a position to notice, because the module that made the claim may
-   * not even be on the canvas any more. The protocol's own essay says a
-   * consumer can tell a good anchor from a rotten one by comparing the quote,
-   * and a host storing this would be manufacturing rotten anchors on purpose.
-   *
-   * Nothing is lost by letting it die with the page: the pointing module is
-   * loaded, shows its document, and points again. That is a passage somebody is
-   * actually making, which is the only kind this field is meant to carry.
-   *
-   * ## And beside it, what each container says it is showing
-   *
-   * What each container says it is showing and where it last pointed, per
-   * MODULE, in memory only — and who PICKED, per project.
-   *
-   * In memory for the reason given at length above: a claim about a running
-   * program's own state — "I have chapter three open" — that nobody is left to
-   * renew once the program is gone. A host that wrote it down would be
-   * asserting, after a restart, that a module which may not even be running is
-   * showing a file it may have closed a week ago. So it lives with the page,
-   * and a module that reloads says it again.
-   *
-   * Per module and NOT per canvas, which is what it was: a module's page is
-   * one document shown on whichever kehikko asks for it, so what it said is
-   * true wherever it is placed, and a kehikko is told what the modules ON it
-   * said. Filed per canvas, a switch to another kehikko in the same project
-   * found nothing — no passage, every row empty — until some module happened
-   * to say something new, which a module that deduplicates never does.
-   * `host/said.ts` has the argument, and the one thing that stays per kehikko:
-   * the passage is the latest pointing among the modules placed on it, so a
-   * highlight in a paper still does not narrow a notes container on a kehikko
-   * the paper is not on.
-   *
-   * `host/showing.ts` composes the rows out of this and the selection, and has
-   * the argument for why that is a projection and not a second source.
-   *
-   * `selectedBy` is honest about one gap: a selection read back out of the
-   * database after a reload has no setter here, and goes into nobody's row. It
-   * is still `context.selection`. Inventing who picked it would be the host
-   * stating who said something it did not hear. It is keyed by PROJECT because
-   * the selection it names the setter of is the project's.
-   */
-  const [said, setSaid] = useState<Said>(NOTHING_SAID)
-  const [selectedBy, setSelectedBy] = useState<Record<number, string | null>>({})
-  /**
-   * Where in a change's code somebody is pointing, per kehikko (protocol
-   * 2.13.0) — see `shared/location.ts`. In memory and in this tab's
-   * `sessionStorage`, so a reload keeps it; never in `kehikot.json`.
-   */
-  const [locations, setLocations] = useState<Locations>(() =>
-    typeof window === 'undefined' ? NO_LOCATIONS : readLocations(window.sessionStorage),
-  )
-  const locationsRef = useRef(locations)
-  locationsRef.current = locations
-  useEffect(() => {
-    if (typeof window !== 'undefined') writeLocations(window.sessionStorage, locations)
-  }, [locations])
-  /**
-   * The last web address handed to each kehikko (protocol 2.16.0) — see
-   * `shared/address.ts`. In memory only: opening a page is a request made once,
-   * and a reload is not the person asking again.
-   */
-  const [addresses, setAddresses] = useState<Addresses>(NO_ADDRESSES)
-  const addressesRef = useRef(addresses)
-  addressesRef.current = addresses
-  /* An address put in front of the person because nothing on the kehikko shows pages. */
-  const [offer, setOffer] = useState<Offer | null>(null)
-
-  /**
-   * Moving to a different PROJECT clears every passage. Moving to a different
-   * EPIC does not, and the difference is the whole of the decision.
-   *
-   * The selection is dropped on an epic change because a ref was picked out of
-   * one epic's references and means nothing in another. Run the same test on a
-   * passage and it comes out the other way: a passage names a file and a range
-   * of bytes in it, and neither of those belongs to an epic. A reader with
-   * chapter three of a thesis open and a paragraph highlighted has not stopped
-   * reading that paragraph because the bar now says a different epic — the
-   * document is still on screen, the highlight is still on it, and clearing the
-   * passage would make the host contradict what the reader can see.
-   *
-   * A PROJECT is different, and it is different for a reason that only exists
-   * now that projects do: a path belongs to one. `projectPath` is the folder
-   * every module takes its root from, and switching it re-roots all of them at
-   * once. A passage carried across would name a file in the tree they have all
-   * just stopped working in — every consumer resolving it would either fail to
-   * find it or, worse, find a same-named file in the new project and quietly
-   * describe the wrong document. So it goes, whole, for every canvas: canvases
-   * can be moved between projects, so "the ones in the old project" is not a
-   * set this can be sure of.
-   */
-  const wasInProject = useRef<number | null>(null)
-  useEffect(() => {
-    if (wasInProject.current === projectId) return
-    wasInProject.current = projectId
-    /* Every pointing, and everything a container said it shows, and who
-       picked: a document path belongs to the project that was just left, and
-       a ref was picked out of an epic in it. */
-    setSaid((was) => (was === NOTHING_SAID ? was : NOTHING_SAID))
-    setSelectedBy((was) => (Object.keys(was).length === 0 ? was : {}))
-  }, [projectId])
-
-  /* A code location lives while its change is picked out. Only once the
-     project's selection has been read: before that it is empty for want of
-     reading, and a location restored from this tab would be cleared by a
-     selection nobody made. Moving to another project prunes every one whose
-     change that project has not picked — which is all of them, as a rule. */
-  const selectionKnown = projectId !== null && subjects[projectId] !== undefined
-  useEffect(() => {
-    if (!selectionKnown) return
-    setLocations((was) => stillStanding(was, picked ? picked.split('\n') : []))
-  }, [picked, selectionKnown])
-
-  /* The latest pointing among the modules placed on the open kehikko — see
-     `passageOn`. Switching kehikko changes who is placed, not what was said. */
-  const placedIds = (open?.placements ?? []).map((p) => p.i).join('\n')
-  /* The open kehikko's agent (`context.agent`, protocol 2.148.0): re-read when what is placed, or how
-     those modules answer, changes — an agent module that comes up says how it spells a skill. By value. */
-  const agent = useKehikkoAgent(open?.id ?? null, placedStanding(placedIds, registry?.presences))
-  /* The host's own pointing counts too: "Open the file" in a module's settings points a module that opens files
-     at it (see below), and that is the host's word, not a module's. */
-  const passage = useMemo(
-    () => (placedIds ? passageOn(said, [...placedIds.split('\n'), HOST_POINTS]) : null),
-    [said, placedIds],
-  )
+  /* What every module on the open kehikko is told, and the pointing it is made of: who said what,
+     the code location, the address, and each receiver's own context. See `app/useModuleContext.ts`. */
+  const {
+    picked,
+    kehikko,
+    setSaid,
+    setSelectedBy,
+    locationsRef,
+    setLocations,
+    addressesRef,
+    setAddresses,
+    offer,
+    setOffer,
+    placedIds,
+    codeAt,
+    addressAt,
+    context,
+    switches,
+    contextsFor,
+  } = useModuleContext({ projectId, openId, open, registry, subjects, about, subject, theme, marks, tracker, rewritten, narrowedTo, shownTo })
 
   /* What a module's settings need of this page (protocol 2.15.0): "Open the file" with a module that
      opens files (protocol 2.33.0, `opens: ['file']`; `fileOpenerFor`) — one on the open kehikko, or
@@ -1149,134 +703,6 @@ export function App() {
     )
     return () => setSettingsFileOpener(null)
   }, [fileOpenerId, fileOpenerPlaced])
-
-  /**
-   * The passage as a VALUE, for the same reason `picked` is a joined string.
-   *
-   * `toWireContext` runs the protocol's schema and hands back a fresh object
-   * every time, so a memo depending on the passage by identity would rebuild
-   * the context — and post a `kehikot.context` into every frame on the canvas —
-   * on every render that happened to produce an equal passage. There is a
-   * measured history of exactly this here: seventeen identical contexts during
-   * startup, because a `.map` over the canvases made a new selection array each
-   * time and nobody checked. A passage is worse to get wrong than a selection
-   * was, because a highlight changes on every pointer move during a drag.
-   */
-  const pointing = passage === null ? '' : JSON.stringify(passage)
-
-  /* The code location on the open kehikko, by value (`codeAt`) for `pointing`'s reason. */
-  const codeLocation = locationOn(locations, openId, picked ? picked.split('\n') : [])
-  const codeAt = codeLocation === null ? '' : JSON.stringify(codeLocation)
-
-  /* The address on the open kehikko, by value (`addressAt`) for `pointing`'s reason. */
-  const shownAddress = addressOn(addresses, openId)
-  const addressAt = shownAddress === null ? '' : JSON.stringify(shownAddress)
-
-  /**
-   * Every container on the open kehikko, whether it is picked out, and what it
-   * shows — composed on every render, cheaply, and depended on BY VALUE below.
-   *
-   * `open.placements` is a fresh array on every read of the canvases, every
-   * pointing is a fresh object on every context, and `containersOf` builds
-   * fresh rows out of both. Depending on any of those by identity is the
-   * seventeen-identical-broadcasts problem `picked` and `pointing` exist to
-   * prevent, so what the memo reads is the list as one string.
-   */
-  const described = containersOf({
-    placements: open?.placements ?? [],
-    said: said.showing,
-    pointed: pointedBy(said),
-    selection: picked ? picked.split('\n') : [],
-    selectedBy: projectId === null ? null : (selectedBy[projectId] ?? null),
-  })
-  const arranged = containersKey(described)
-
-  /* By value, for the reason `pointing` is: a re-read that found the same
-     marks is a fresh array, and must not be a `kehikot.context` to every frame. */
-  const marked = JSON.stringify(marks)
-  /* By value too: the bar's state carries the sources, which the context does
-     not, and a re-read that changed only a source's sentence is not news for
-     the frames. */
-  const trackerAt = tracker.at
-  const trackerBusy = tracker.refreshing
-
-  const context = useMemo(
-    () =>
-      toWireContext(subject, theme, {
-        selection: picked ? picked.split('\n') : [],
-        kehikko,
-        passage,
-        containers: described,
-        dispositions: marks,
-        tracker: { at: trackerAt, refreshing: trackerBusy },
-        content: rewritten,
-        parts: JSON.parse(narrowedTo) as EpicPart[],
-        location: codeLocation,
-        address: shownAddress,
-        agent,
-      }),
-    /* `pointing` and not `passage`, `arranged` and not `described`: the
-       value, not the identity. Both objects are intentionally absent from the
-       list and the lint rule that would ask for them is wrong here — see the
-       essays on `pointing` and `described` above. `agent` is held by value
-       (`useKehikkoAgent`). */
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [subject, theme, picked, kehikko, pointing, arranged, marked, trackerAt, trackerBusy, rewritten, narrowedTo, codeAt, addressAt, agent],
-  )
-
-  /**
-   * What each module on the open kehikko is told when the person switched off a connection into it
-   * (`shared/connections.ts`, `receiverContext`): a context of its own, only for those modules; every
-   * other frame is sent the shared one. By value, like the shared one.
-   */
-  const switches = open?.connections ?? null
-  const switchesKey = JSON.stringify(switches)
-  /* Who is told `context.show` (protocol 2.28.0): the containers on the kehikko it is for whose
-     manifests say they show its subject (`showReceivers`), by value. */
-  const showTold = showReceivers(shownTo, open?.id ?? null, placedIds ? placedIds.split('\n') : [], (id) =>
-    registry?.presences.find((one) => one.id === id)?.module as ShowingManifest | undefined,
-  ).join('\n')
-  const showKey = showTold ? JSON.stringify(shownTo?.show) : ''
-  const contextsFor = useMemo<Readonly<Record<string, ModuleContext>>>(
-    () => {
-      const told = showTold ? showTold.split('\n') : []
-      const withShow = (out: Record<string, ModuleContext>) => {
-        if (shownTo === null) return out
-        for (const id of told) out[id] = { ...(out[id] ?? context), show: shownTo.show }
-        return out
-      }
-      if (!switches || (switches.off.length === 0 && switches.only.length === 0)) return withShow({})
-      const placed = placedIds ? placedIds.split('\n') : []
-      const facts: ContextFacts = {
-        subject,
-        theme,
-        selection: picked ? picked.split('\n') : [],
-        selectedBy: projectId === null ? null : (selectedBy[projectId] ?? null),
-        kehikko,
-        said,
-        placed: [...placed, HOST_POINTS],
-        hostPoints: HOST_POINTS,
-        placements: open?.placements ?? [],
-        dispositions: marks,
-        tracker: { at: trackerAt, refreshing: trackerBusy },
-        content: rewritten,
-        parts: JSON.parse(narrowedTo) as EpicPart[],
-        location: codeLocation,
-        address: shownAddress,
-        agent,
-      }
-      const out: Record<string, ModuleContext> = {}
-      for (const id of placed) {
-        const own = receiverContext(facts, id, switches)
-        if (own) out[id] = own
-      }
-      return withShow(out)
-    },
-    /* By value, for the shared context's reasons; the shared context is a dependency so a change
-       anything else made is a change here too. */
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [context, switchesKey, placedIds, showTold, showKey],
-  )
 
   /**
    * The one event bus for this page.
