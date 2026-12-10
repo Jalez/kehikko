@@ -1,15 +1,12 @@
-import { ChevronDown, Plus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { Plus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nodeAt, type Space, type SpaceNode } from 'kehikot-module-protocol'
 
-import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
-import { branchesTo, crumbsTo, deepestOf, focusIn, foundRows, keyOf, levelKey, levelRows, ROOT_SPACE_NAME, spacesUnder, typeAhead, type LevelRow } from '@/shared/spaces.ts'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover.tsx'
+import { branchesTo, crumbsTo, deepestOf, focusIn, foundRows, keyOf, levelKey, levelRows, spacesUnder, typeAhead, type LevelRow } from '@/shared/spaces.ts'
 import { loadVisits, usePickerSort, useVisits } from '@/host/pickerStore.ts'
-import { bucketOf, headings, sortedTree, spaceLives, worstElsewhere, type Bucket, type SpaceActivity } from '@/host/spaceRecency.ts'
-import { ActivityDot } from './Activity.tsx'
-import { Hint } from './Hint.tsx'
+import { bucketOf, headings, sortedTree, spaceLives, type Bucket, type SpaceActivity } from '@/host/spaceRecency.ts'
 import { NoOthers } from './Menu.tsx'
 import type { FinishDoor } from '@/host/finishClient.ts'
 import type { SpaceLifeDoor } from '@/host/spaceLifeClient.ts'
@@ -23,8 +20,11 @@ import type { ParentsDoor } from '@/host/parentsClient.ts'
 import { useParents } from './SubSpaces.tsx'
 
 /**
- * The space picker in the bar: one breadcrumb, "Space › Sub-space", in place of the epic and parts pickers it
- * replaced.
+ * The project's spaces, all of them: the list "All spaces…" and "New space…" open from the bar's breadcrumbs
+ * (`PlaceCrumbs.tsx`), under them. The breadcrumbs go to a space beside or inside any part; this is where a space
+ * is found by name at any depth, made, renamed, finished, moved, deleted or set aside, picked several side by
+ * side, and where the checkouts are said. It was the bar's picker, and its own breadcrumb trigger is gone: the
+ * breadcrumbs are that now.
  *
  * Its list shows ONE space at a time, and works the same in every one: the space itself on top, then its children
  * grouped under its own time headings. The root space is the project's own, called Root — what was "All spaces"
@@ -73,6 +73,13 @@ export interface SpacePickerProps {
   onEdit: ((edit: SpaceEditAsked) => Promise<SpaceEditAnswer>) | null
   /** Whether the list starts open (a test, or a tour step that shows it). */
   defaultOpen?: boolean
+  /** Whether it is open, when the breadcrumbs open it (`PlaceCrumbs.tsx`); absent, it holds that itself. */
+  open?: boolean
+  onOpenChange?(open: boolean): void
+  /** Opened by "New space…": a name box for a space inside the one the page stands in, at once. */
+  naming?: boolean
+  /** What it is placed against: the breadcrumbs. Absent, a mark of its own. */
+  anchor?: ReactNode
   /** The host's sentence when the project's tree of spaces could not be read: said in place of the list. */
   unread?: string | null
   /** The open project's Inbox record, for the dots and for when each space last saw activity. */
@@ -208,6 +215,10 @@ export function SpacePicker({
   onPickAll,
   onEdit,
   defaultOpen = false,
+  open: openAsked,
+  onOpenChange,
+  naming: namingAsked = false,
+  anchor,
   unread = null,
   activity = NO_ACTIVITY,
   readCheckouts = null,
@@ -221,7 +232,12 @@ export function SpacePicker({
   kehikot = NO_KEHIKOT,
 }: SpacePickerProps) {
   const projectId = project?.id ?? null
-  const [isOpen, setOpen] = useState(defaultOpen)
+  const [openHere, setOpenHere] = useState(defaultOpen)
+  const isOpen = openAsked ?? openHere
+  const setOpen = (next: boolean) => {
+    if (openAsked === undefined) setOpenHere(next)
+    onOpenChange?.(next)
+  }
   /* The space the list shows (its path; empty for the root space, the project): where it opens (`openingAt`), then
      plain state, the person's alone. */
   const [at, setAt] = useState<readonly string[]>(() => openingAt(here, all))
@@ -286,7 +302,6 @@ export function SpacePicker({
     const marks = headings(children.map((row) => bucketOf(lives.get(keyOf(row.ids))?.last, now)))
     return new Map([...marks].map(([index, bucket]) => [index + first, bucket]))
   }, [children, sort, filtering, lives, now, first])
-  const elsewhere = atRoot ? null : worstElsewhere(lives, tree, hereIds)
 
   /* Where the focus lands in a space just shown: the child come up out of, else the one that is or holds the
      current space, else the first child; the space itself when it has none. */
@@ -294,9 +309,18 @@ export function SpacePicker({
     const kids = levelRows(ordered, ids)
     return kids.length ? 1 + focusIn(kids, from, hereIds) : 0
   }
-  /* Opening the list puts the focus there, on the row that is or holds where you are. Nothing scrolls for it. */
+  /* Opening the list starts it where the project is, and puts the focus there, on the row that is or holds where
+     you are; "New space…" opens it with a name box for a space inside it. Nothing scrolls for it. */
   useEffect(() => {
-    if (isOpen) setFocus(entry(openingAt(here, all), null))
+    if (!isOpen) return
+    const at = openingAt(here, all)
+    setAt(at)
+    setFocus(entry(at, null))
+    if (namingAsked && onEdit) {
+      setNaming({ parent: [...at] })
+      setName('')
+      setKehikkoChoice('')
+    }
   }, [isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Show another space: going into a row, or up to a step of the breadcrumb. Only the person's own press does it. */
@@ -439,14 +463,6 @@ export function SpacePicker({
     return out
   }, [rows, headed])
 
-  const crumbs = atRoot ? (project ? [ROOT_SPACE_NAME] : []) : here!.path.map((step) => step.name || step.id)
-  const label = !project
-    ? 'no project is open, so there are no spaces'
-    : tree.length === 0
-      ? 'this project has no spaces yet — open this to make one'
-      : atRoot
-        ? `the space every module on this kehikko works in: ${ROOT_SPACE_NAME}, the whole project`
-        : `the space every module on this kehikko works in: ${crumbs.join(' › ')}`
   /* The tree is nothing but the space the project is on. */
   const noOthers = !atRoot && !several && tree.length === 1 && hereIds.length === 1 && tree[0]!.id === hereIds[0] && tree[0]!.children.length === 0
 
@@ -527,8 +543,6 @@ export function SpacePicker({
     <Popover
       open={isOpen}
       onOpenChange={(next) => {
-        /* Only opening starts it where the project is: a close asked while it is open changes nothing until it opens again. */
-        if (next && !isOpen) setAt(openingAt(here, all))
         setOpen(next)
         if (!next) {
           setFilter('')
@@ -539,47 +553,16 @@ export function SpacePicker({
         }
       }}
     >
-      <Hint label={label} align="start">
-        <span className="inline-flex min-w-16 shrink-[20] max-[480px]:min-w-12 max-[400px]:min-w-5">
-          <PopoverTrigger asChild disabled={!project}>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="the space this project is on"
-              data-tour="space"
-              disabled={!project}
-              className="h-6 max-w-96 min-w-6 shrink gap-1 px-1.5 text-xs disabled:pointer-events-none"
-            >
-              <nav aria-label="space" className="flex min-w-0 items-center gap-0.5">
-                {crumbs.length === 0 ? (
-                  <span className="text-muted-foreground truncate">no project</span>
-                ) : (
-                  crumbs.map((crumb, index) => (
-                    <span key={`${index}-${crumb}`} className="flex min-w-0 items-center gap-0.5">
-                      {index > 0 ? <span className="text-muted-foreground shrink-0">›</span> : null}
-                      <span className={index === crumbs.length - 1 ? 'min-w-0 truncate' : 'text-muted-foreground min-w-0 truncate max-[640px]:hidden'}>
-                        {crumb}
-                      </span>
-                    </span>
-                  ))
-                )}
-                {several && here!.picked.length > 1 ? <span className="text-muted-foreground shrink-0">({here!.picked.length})</span> : null}
-              </nav>
-              {/* Another space holds something: said on the closed control, so it is not found only by opening the list. */}
-              {elsewhere ? <ActivityDot state={elsewhere} what="another space" /> : null}
-              {project ? <ChevronDown className="text-muted-foreground size-3 shrink-0 max-[640px]:hidden" /> : null}
-            </Button>
-          </PopoverTrigger>
-        </span>
-      </Hint>
+      {/* Placed against the breadcrumbs that open it; its own trigger is gone (`PlaceCrumbs.tsx`). */}
+      <PopoverAnchor asChild>{anchor ?? <span data-space-anchor="" className="inline-block h-6 w-0" />}</PopoverAnchor>
       <PopoverContent
         align="start"
         className="max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-1rem)] overflow-x-hidden overflow-y-auto p-1"
         data-space-picker
-        /* Typing is finding a space, whatever stands above the box. */
+        /* Typing is finding a space, whatever stands above the box; a new space's name box when "New space…" opened it. */
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          filterRef.current?.focus()
+          if (!namingAsked || !onEdit) filterRef.current?.focus()
         }}
       >
         <Input

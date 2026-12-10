@@ -119,6 +119,8 @@ async function mount() {
     setCanvases: (_: Canvas[]) => {},
     setProjects: (_: typeof PROJECTS) => {},
     pending: () => null as unknown,
+    /* The bar's Back. */
+    back: () => {},
   }
   function Page() {
     const [projects, setProjects] = React.useState(PROJECTS)
@@ -126,7 +128,10 @@ async function mount() {
     const [projectId, setProjectId] = React.useState<number | null>(1)
     const [openId, setOpenId] = React.useState<number | null>(1)
     const [subjects, setSubjects] = React.useState<import('../src/shared/subject.ts').Subjects>({})
-    const [held, setHeld] = React.useState<HeldEpics | null>(EPICS)
+    /* The epics and which project they are of, as `useHeld` says them (`heldFor`). */
+    const [heldOf, setHeldOf] = React.useState<{ held: HeldEpics | null; project: number | null }>({ held: EPICS, project: 1 })
+    const held = heldOf.held
+    const setHeld = (next: HeldEpics | null) => setHeldOf({ held: next, project: next ? projectRef.current : null })
     const [, setSelectedBy] = React.useState<Record<number, string | null>>({})
     const [, setShownTo] = React.useState<import('../src/shared/navigate.ts').HeldShow | null>(null)
     const [trouble, setTrouble] = React.useState<string | null>(null)
@@ -176,6 +181,7 @@ async function mount() {
       open,
       about,
       held,
+      heldFor: heldOf.project,
       spaceTree: [],
       projects,
       subjects,
@@ -240,11 +246,12 @@ async function mount() {
       setCanvases,
       setProjects,
       pending: () => record.goElsewhere.current,
+      back: hook.history.back,
     })
     return (
       <>
         <Line.WentTo note={record.placeGo.note} onClose={record.placeGo.clearNote} />
-        <Mark.JumpMark mark={hook.shownJumpMark} gone={hook.shownJumpGone} onBack={hook.jumpBack} onClose={() => hook.setJumpMark(null)} />
+        <Mark.JumpMark mark={hook.shownJumpMark} back={hook.history.previous} gone={hook.shownJumpGone} onBack={hook.jumpBack} onClose={() => hook.setJumpMark(null)} />
       </>
     )
   }
@@ -467,7 +474,7 @@ describe.if(inChild)('Go back after a go from the Inbox', () => {
     await unmount()
   })
 
-  test('an agent’s jumps keep the first way back, and stop at a go the person made', async () => {
+  test('an agent’s jumps are a step each: Back undoes one per press, back to the go the person made', async () => {
     const { page, run, unmount } = await mount()
     await run(() => page.go(entry('a', { kehikko: 'side', epic: 'alpha' })))
     await run(() => page.jump.current!({ id: 'j1', epic: 'beta' }))
@@ -477,6 +484,9 @@ describe.if(inChild)('Go back after a go from the Inbox', () => {
     await arrive()
     expect(marks()).toHaveLength(1)
     await back()
+    await arrive()
+    expect([page.openId, page.about.epic]).toEqual([2, 'beta'])
+    await run(() => page.back())
     await arrive()
     expect([page.openId, page.about.epic]).toEqual([2, 'alpha'])
     await unmount()

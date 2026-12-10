@@ -153,7 +153,10 @@ async function mount(options: { canvases?: Canvas[]; subjects?: Subjects; openId
     const [projectId, setProjectId] = React.useState<number | null>(1)
     const [openId, setOpenIdNow] = React.useState<number | null>(options.openId ?? 1)
     const [subjects, setSubjects] = React.useState<Subjects>(options.subjects ?? {})
-    const [held, setHeld] = React.useState<HeldEpics | null>(EPICS)
+    /* The epics and which project they are of, as `useHeld` says them (`heldFor`). */
+    const [heldOf, setHeldOf] = React.useState<{ held: HeldEpics | null; project: number | null }>({ held: EPICS, project: 1 })
+    const held = heldOf.held
+    const setHeld = (next: HeldEpics | null) => setHeldOf({ held: next, project: next ? projectRef.current : null })
     const [shown, setShown] = React.useState(true)
     const [, setSelectedBy] = React.useState<Record<number, string | null>>({})
     const [, setShownTo] = React.useState<import('../src/shared/navigate.ts').HeldShow | null>(null)
@@ -206,6 +209,7 @@ async function mount(options: { canvases?: Canvas[]; subjects?: Subjects; openId
       open,
       about,
       held,
+      heldFor: heldOf.project,
       spaceTree: [],
       projects: PROJECTS,
       subjects,
@@ -308,8 +312,12 @@ describe.if(inChild)('the kehikko last looked at in each space', () => {
     await act(async () => page.jumpedRef.current!({ id: 'j2', epic: 'billing', kehikko: 'main' }))
     await arrive()
     expect([page.openId, page.about.epic]).toEqual([1, 'billing'])
-    /* The memory of no space says Write; Go back is to where the person was: Main. */
+    /* Go back is one jump back: Auth, on its kehikko. */
     await act(async () => page.hook.jumpBack())
+    await arrive()
+    expect([page.openId, page.about.epic]).toEqual([2, 'auth'])
+    /* The memory of no space says Write; Back again is to where the person was: Main. */
+    await act(async () => page.hook.history.back())
     await arrive()
     expect([page.openId, page.about.epic]).toEqual([1, null])
     expect(page.hook.shownJumpMark).toBeNull()

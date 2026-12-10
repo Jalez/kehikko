@@ -186,7 +186,7 @@ describe('the project menu', () => {
 
   test('the open one is a row of the list, in its place, with its eye, and no choice: pressing it does nothing', async () => {
     await drawProjects()
-    await openMenu('switch project')
+    await openMenu('Other projects')
     expect(document.querySelector('[data-current-place]')).toBeNull()
     expect(document.body.textContent).not.toContain('Current project')
     expect(document.body.textContent).not.toContain('Other projects')
@@ -209,7 +209,7 @@ describe('the project menu', () => {
   test('another row opens that project', async () => {
     store.noteVisit({ project: 3 }, 100)
     await drawProjects()
-    await openMenu('switch project')
+    await openMenu('Other projects')
     expect(names()[0]).toBe('zebra')
     await press(named('zebra'))
     expect(heard).toEqual(['open 3'])
@@ -218,13 +218,13 @@ describe('the project menu', () => {
 
   test('its remove keeps its two presses, and shutting the menu disarms it', async () => {
     await drawProjects()
-    await openMenu('switch project')
+    await openMenu('Other projects')
     await press(current().querySelector('[aria-label="forget mango"]')!)
     expect(heard).toEqual([])
     expect(menu()).not.toBeNull()
     expect(current().textContent).toContain('forget it, and its kehikot?')
     await key('Escape')
-    await openMenu('switch project')
+    await openMenu('Other projects')
     expect(current().querySelector('[aria-label="forget mango"]')).not.toBeNull()
     await press(current().querySelector('[aria-label="forget mango"]')!)
     await press([...current().querySelectorAll('button')].find((one) => one.textContent === 'forget it, and its kehikot?')!)
@@ -233,7 +233,7 @@ describe('the project menu', () => {
 
   test('the keyboard: opened on the order switch, down through every row; Enter on the open one does nothing, Delete removes in two presses', async () => {
     await drawProjects()
-    await openByKey('switch project')
+    await openByKey('Other projects')
     expect(focused().getAttribute('role')).toBe('menuitemradio')
     const seen: string[] = []
     for (let i = 0; i < 3; i += 1) {
@@ -254,7 +254,7 @@ describe('the project menu', () => {
 
   test('a project whose folder is gone keeps its words and its locate', async () => {
     await drawProjects([project(1, 'mango', { missing: true }), project(2, 'apple')])
-    await openMenu('switch project')
+    await openMenu('Other projects')
     expect(current().textContent).toContain('moved or renamed')
     await press(current().querySelector('[aria-label="locate mango"]')!)
     expect(heard).toEqual(['locate 1'])
@@ -262,14 +262,14 @@ describe('the project menu', () => {
 
   test('no others: one line says so, and the keyboard starts on adding one', async () => {
     await drawProjects([project(1, 'mango')])
-    await openByKey('switch project')
+    await openByKey('Other projects')
     expect(document.querySelector('[data-no-others]')!.textContent).toBe('No other projects.')
     expect(focused().getAttribute('data-tour')).toBe('add-project')
   })
 
   test('with none open no row has the eye, and every project is listed', async () => {
     await drawProjects(undefined, null)
-    await openMenu('switch project')
+    await openMenu('Other projects')
     expect(document.querySelector('[aria-current]')).toBeNull()
     expect(names()).toEqual(['apple', 'mango', 'zebra'])
   })
@@ -280,7 +280,7 @@ describe('the project menu', () => {
     const hear = (event: Event) => void links.push(settingsLinkOf((event as CustomEvent).detail))
     window.addEventListener(OPEN_EVENT, hear)
     await drawProjects()
-    await openMenu('switch project')
+    await openMenu('Other projects')
     const item = document.querySelector<HTMLElement>('[data-project-settings]')!
     expect(item.textContent).toBe('project settings…')
     /* No app-wide "settings…" here any more: that is the gear in the strip. */
@@ -295,7 +295,7 @@ describe('the project menu', () => {
     act(() => unmount?.())
     document.body.innerHTML = ''
     await drawProjects(undefined, null)
-    await openMenu('switch project')
+    await openMenu('Other projects')
     expect(document.querySelector('[data-project-settings]')).toBeNull()
   })
 })
