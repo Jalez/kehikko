@@ -3,8 +3,9 @@
 import { cpus, homedir, release as osRelease, totalmem } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit, type SpaceOwnEdit } from './projects/spaces.ts'
-import { isOwnEdit, ownEditAbout } from './projects/spaceEdit.ts'
+import { isOwnEdit } from './projects/spaceEdit.ts'
 import { spacesSectionsBy } from './projects/spaceSections.ts'
+import { homeEdit, spaceEditPath } from './projects/spaceParents.ts'
 import { spacesDescribeAt } from './projects/spaceSummary.ts'
 import { previewOf, spaceLifeDesk, type PreviewDeps } from './projects/spaceLifecycle.ts'
 import { deletePreviewSaid } from '../src/shared/spaceLifecycle.ts'
@@ -105,6 +106,7 @@ import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
 import { heldMessages } from './messages/heldMessages.ts'
 import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/orchestrator/wiring.ts'
+import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { spaceTree } from './projects/spaces.ts'
@@ -719,8 +721,10 @@ function spacesSections(root: string, params: unknown): SpacesSectionsResult {
  * its spaces again (`epicsChanged`), every container showing the top-level space is told (as for an
  * epic), and a project standing in a space that was removed moves up to what holds it.
  */
-function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | SpaceLifeEdit | SpaceOwnEdit): SpaceEdited {
+function spacesEdited(project: { id: number; path: string }, asked: SpaceEdit | SpaceLifeEdit | SpaceOwnEdit): SpaceEdited {
   const before = spaceTree(project.path)
+  /* Either path of a space listed under several parents names it: its home from here on (`spaceParents.ts`). */
+  const edit = homeEdit(before, asked)
   const done = editSpaces(project.path, edit)
   /* The first press of Delete space…: what is filed under it, counted per kind (`spaceLifecycle.ts`). */
   if (done.outcome === 'confirm' && 'remove' in edit) {
@@ -731,7 +735,7 @@ function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | S
   if (done.outcome !== 'changed') return done
   /* The person's own edit on the page: the spaces it changed are told at once (`reorganize.ts`). */
   if (!('restore' in edit) && !('purge' in edit) && !isOwnEdit(edit)) reorganizations.edited(project, null, edit, before)
-  const about = 'create' in edit ? (done.path ?? edit.create.parent) : 'rename' in edit ? edit.rename.path : 'move' in edit ? edit.move.path : 'remove' in edit ? edit.remove.path : 'restore' in edit ? edit.restore.path : isOwnEdit(edit) ? ownEditAbout(edit) : edit.purge.path
+  const about = 'create' in edit ? (done.path ?? edit.create.parent) : spaceEditPath(edit)
   if ('remove' in edit) {
     const now = readSubject(db, project.id)
     const here = now ? spaceOfSubject(now) : null
@@ -1829,16 +1833,7 @@ watching = orchestratorWatching({
      out every space of the project, and a look asked it of every parent, on every move of a live conversation. A chain
      reads only which sub-spaces are done, which depends on nothing else of the space asked. */
   chain: async (project, space, reads) => {
-    const states = reads
-      ? {
-          states: (root: string, asked?: readonly string[]) => {
-            const key = `states\n${root}\n${asked?.[0] ?? ''}`
-            let held = reads.get(key) as ReturnType<typeof spaceMap.states> | undefined
-            if (!held) reads.set(key, (held = spaceMap.states(root, asked)))
-            return held
-          },
-        }
-      : spaceMap
+    const states = { states: (root: string, asked?: readonly string[]) => readOnce(reads, `states\n${root}\n${asked?.[0] ?? ''}`, () => spaceMap.states(root, asked)) }
     return chainAt({ spaceLinks: spaceMap, spaceStates: states }, project.path, space)
   },
   projectById: (id) => projectById(db, id),
@@ -1853,10 +1848,11 @@ watching = orchestratorWatching({
     return done !== null
   },
 })
-/* Its triggers: only what may be its business, a burst looked at once (`watch.ts`). Never a stream of everything to it: the rule is `concernsOf`. */
+/* Its triggers: only what may be its business, a burst looked at once (`watch.ts`). Never a stream of everything to it: the rule is `concernsOf`.
+   The Inbox is its business when it turned (`inbox.onTurned`), never when an agent's words alone moved (#548). */
 wakes.listen((news) => {
-  const said = news as { map?: number; epics?: number; inbox?: number; messages?: number; tracker?: number; refreshing?: boolean }
-  const project = said.map ?? said.epics ?? said.inbox ?? said.messages ?? (said.tracker !== undefined && said.refreshing === false ? said.tracker : undefined)
+  const said = news as { map?: number; epics?: number; messages?: number; tracker?: number; refreshing?: boolean }
+  const project = said.map ?? said.epics ?? said.messages ?? (said.tracker !== undefined && said.refreshing === false ? said.tracker : undefined)
   if (typeof project === 'number') watching?.watcher.soon(project, 'news')
 })
 watching.watcher.start()
@@ -2406,6 +2402,7 @@ const messagesNews = new StepNews((root, source, epic) => void contents.announce
    step (whose facts the turn is read from), the steps' turns (protocol 2.119.0) are read from it. */
 inbox.onTurned = (project) => {
   wakes.readsChanged(project, 'parents')
+  watching?.watcher.soon(project, 'inbox')
   const root = projectById(db, project)?.path
   if (root) spacesNews.moved(root, null)
   if (root && hasStepRuns(db, project)) stepNews.moved(root, null)
