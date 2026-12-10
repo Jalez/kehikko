@@ -412,6 +412,8 @@ const spaceCheckouts = new SpaceCheckouts({
   log: (line) => console.log(line),
   /* Past the person's limit of folders a project has, they are asked before another is made. `checkoutCare.ts`. */
   care: { limit: () => readCare(db).folders, crowd: (project) => checkoutCare.crowd(project) },
+  /* A space's worktree made, however asked (`my_worktree` included): its branch is news for the pages (protocol 2.166.0). */
+  made: (project) => wakes.mapChanged(project),
 })
 /* Each project's notice board (protocol 2.114.0): what is true there for a while. `notices.ts`. */
 const noticeBoard = new Notices(db)
