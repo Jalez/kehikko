@@ -156,10 +156,7 @@ import { PLACE_PARAM, doorToken, tokensOf } from './messages/doorPlaces.ts'
 import { restartModuleDesk } from './modules/restartModule.ts'
 import { stopModuleDesk } from './modules/stopModule.ts'
 import { anywayDesk, Arms, type AnywayWorld } from './modules/anyway.ts'
-import {
-  doorWake,
-  personStoppedDoorLine,
-} from './modules/lifecycle.ts'
+import { doorWaking } from './modules/doorWaking.ts'
 import { Idleness } from './modules/idleness.ts'
 import { ensureKeepRunning } from './modules/keepRunning.ts'
 import { ensurePickerOrder, visitsRoute } from './projects/pickerOrder.ts'
@@ -2460,13 +2457,16 @@ const moduleProxy = new ModuleProxy({
   starting: (id) => supervisor.isStarting(id, Date.now()) || theirs.has(id),
   /* Nothing answers at the door and nothing is bringing it up: one this host can start is started for
      the request (held until it answers); one the person stopped is refused in words. See `doorWake`. */
-  wake: (id) => {
-    const rule = doorWake({ personStopped: stoppedByPerson.has(id), failed: failures.has(id), registered: registered.has(id), startable: startable(registered.get(id) ?? null).ok })
-    if (rule === 'refuse') return { ok: false, why: personStoppedDoorLine(lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)) }
-    if (rule !== 'start') return null
-    begin(id, 'an agent used its tools')
-    return supervisor.isStarting(id, Date.now()) ? { ok: true } : null
-  },
+  wake: doorWaking({
+    registered,
+    registrationOf,
+    personStopped: (id) => stoppedByPerson.has(id),
+    failure: (id) => failures.get(id),
+    startable,
+    name: (id) => lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id),
+    begin,
+    isStarting: (id) => supervisor.isStarting(id, Date.now()),
+  }),
   /* An agent using a module's tools keeps it from the idle stop, as an open kehikko does, for as long as its request is open. */
   using: (id) => idleness.began(id),
   /* A caller-step tool is listed through the door only to a conversation started for a step (protocol 2.124.0): the host's own record says. */
