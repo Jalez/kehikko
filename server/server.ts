@@ -3757,6 +3757,7 @@ const hostRoutes = hostDesk({
   sweep,
   govern,
   standings,
+  pageView: (view) => pageView(view),
   wakes,
   versionRuns,
   moduleProxy,
