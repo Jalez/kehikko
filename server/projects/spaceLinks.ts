@@ -1,10 +1,11 @@
-import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 import { emptySpaceLinks, linkKey, normalLink, spaceLinksFileSchema, type SpaceLink, type SpaceLinksFile } from 'kehikot-module-protocol'
 
 import { hostPath } from '../base/hostData.ts'
 import { spaceStore } from '../base/spaceStore.ts'
+import { SPACE_LINKS_FILE } from '../base/treeReading.ts'
 import { makeUnderRoot, projectWritable, refusedSaid } from '../base/projectRoot.ts'
 import type { SpaceChange } from './spaceChanges.ts'
 
@@ -27,7 +28,7 @@ import type { SpaceChange } from './spaceChanges.ts'
  * next write — the price of keeping the rest.
  */
 
-export const SPACE_LINKS_FILE = 'space-links.json'
+export { SPACE_LINKS_FILE }
 
 export type LinksRead =
   | { ok: true; file: SpaceLinksFile; exists: boolean }
@@ -42,7 +43,6 @@ export const UNREADABLE_SAID = `.kehikot/host/${SPACE_LINKS_FILE} does not read,
  * own copy.
  */
 export function readSpaceLinks(root: string | null | undefined): LinksRead {
-  if (!root) return readLinksFile(root)
   return structuredClone(readSpaceLinksView(root))
 }
 
@@ -52,16 +52,16 @@ export function readSpaceLinks(root: string | null | undefined): LinksRead {
  * the links on every request, and a copy each was a tenth of the host's time on a big project (#611).
  */
 export function readSpaceLinksView(root: string | null | undefined): Readonly<LinksRead> {
-  if (!root) return readLinksFile(root)
-  return spaceStore.derive(root, 'links', () => readLinksFile(root))
+  return root ? spaceStore.derive(root, 'links', () => readLinksFile(root)) : readLinksFile(null)
 }
 
-function readLinksFile(root: string | null | undefined): LinksRead {
-  const path = root ? hostPath(root, SPACE_LINKS_FILE) : null
-  if (!path || !existsSync(path)) return { ok: true, file: emptySpaceLinks(), exists: false }
+function readLinksFile(root: string | null): LinksRead {
+  /* The store keeps the file (one of its flat files): read from there inside its `derive`, never off the disk. */
+  const text = root ? (spaceStore.textAt(hostPath(root, SPACE_LINKS_FILE)!)?.text ?? null) : null
+  if (text === null) return { ok: true, file: emptySpaceLinks(), exists: false }
   let raw: unknown
   try {
-    raw = JSON.parse(readFileSync(path, 'utf8'))
+    raw = JSON.parse(text)
   } catch {
     return { ok: false, why: UNREADABLE_SAID }
   }

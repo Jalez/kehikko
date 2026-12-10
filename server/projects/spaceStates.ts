@@ -116,20 +116,18 @@ interface PlanStepRead {
 }
 
 /** The steps of one epic's plans, by `readStepsAnswer`; `[]` when it has none or they are kept elsewhere. */
-export function planStepsOf(root: string, epic: string): PlanStepRead[] {
-  /* Once per version of the tree (`spaceStore.derive`, #611): every view of the parents asks it of every top-level space. */
-  return structuredClone(spaceStore.derive(root, `the plan steps of ${epic}`, () => readPlanSteps(root, epic)))
-}
-
-function readPlanSteps(root: string, epic: string): PlanStepRead[] {
-  const dir = epicsIn(root)
-  const said = dir ? readStepsAnswer(dir, epic) : null
-  const steps = Array.isArray(said?.steps) ? (said.steps as Record<string, unknown>[]) : []
-  return steps.flatMap((one) =>
-    typeof one.module === 'string' && typeof one.id === 'string'
-      ? [{ module: one.module, id: one.id, title: typeof one.title === 'string' ? one.title : one.id, after: Array.isArray(one.after) ? one.after.filter((a): a is string => typeof a === 'string') : [] }]
-      : [],
-  )
+export function planStepsOf(root: string, epic: string): readonly Readonly<PlanStepRead>[] {
+  /* Once per version of the tree (`spaceStore.derive`, #611): every view of the parents asks it of every top-level space. Shared: never changed. */
+  return spaceStore.derive(root, `the plan steps of ${epic}`, () => {
+    const dir = epicsIn(root)
+    const said = dir ? readStepsAnswer(dir, epic) : null
+    const steps = Array.isArray(said?.steps) ? (said.steps as Record<string, unknown>[]) : []
+    return steps.flatMap((one) =>
+      typeof one.module === 'string' && typeof one.id === 'string'
+        ? [{ module: one.module, id: one.id, title: typeof one.title === 'string' ? one.title : one.id, after: Array.isArray(one.after) ? one.after.filter((a): a is string => typeof a === 'string') : [] }]
+        : [],
+    )
+  })
 }
 
 /** Where each step of each epic is: its space's path when a start made one that is still in the tree, else its ghost. */

@@ -25,7 +25,8 @@ export interface FolderWatcher {
 
 export const folderWatch: { start: (dir: string, heard: (name: string | null) => void, failed: () => void) => FolderWatcher } = {
   start: (dir, heard, failed) => {
-    const watcher = watch(dir, { recursive: true }, (_event, name) => heard(typeof name === 'string' ? name : null))
+    /* Not persistent: a watch never keeps a process alive by itself (a script that reads a project, then ends). */
+    const watcher = watch(dir, { recursive: true, persistent: false }, (_event, name) => heard(typeof name === 'string' ? name : null))
     watcher.on('error', failed)
     return watcher
   },
