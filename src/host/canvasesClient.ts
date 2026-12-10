@@ -479,9 +479,9 @@ function heardCounts(wake: Wake, { wrote, inboxed, marked }: CanvasWatchers): vo
     const rev = wake!.rev
     inboxed?.(inbox, whole(rev) ? rev : null)
   }
-  /* What the page reads alongside an inbox answers differently (#548): those reads are read again (`readsNews.ts`). */
-  const reads = wake as { reads?: unknown; print?: unknown } | null | undefined
-  if (whole(reads?.reads) && typeof reads.print === 'string') announceReadsChanged(reads.reads, reads.print)
+  /* What one of the page's reads alongside an inbox is read from moved (#548): that read is made again (`readsNews.ts`). */
+  const reads = wake as { reads?: unknown; read?: unknown } | null | undefined
+  if (whole(reads?.reads) && (reads.read === 'afters' || reads.read === 'drafts' || reads.read === 'parents')) announceReadsChanged(reads.reads, reads.read)
   /* Messages between agent sessions changed (protocol 2.41.0): the view reads again. */
   const messaged = wake?.messages
   if (whole(messaged)) announceMessagesChanged(messaged)

@@ -6,33 +6,35 @@ import type { CanvasControls } from '@/host/ask.ts'
 import type { RegistryView } from '@/host/registry.ts'
 
 import { fetchAgentViews } from '@/host/agentView.ts'
-import { useReadsPrints } from '@/app/useReadsPrints.ts'
+import { onReadsChanged } from '@/host/readsNews.ts'
 import { fetchDrafts, type DraftConversation } from '@/host/serviceCallsClient.ts'
 import type { AgentView } from '@/shared/agentViews.ts'
 
 /**
  * The conversations that only read for a module's draft (protocol 2.126.0), by the module whose draft it is: each is
  * shown beneath that module's container while the draft is open (`DraftConversation.tsx`). Read when the project
- * changes and again when the host says what is read alongside its Inbox moved (a start began or was closed: the
- * print `useReadsPrints` holds, #548); never on a clock, never on an Inbox revision that moved nothing here. The
- * agents' views are read once.
+ * changes and again when the host says a start's row moved (`reads` of `drafts`, #548); never on a clock, never on
+ * an Inbox revision that moved nothing here. The agents' views are read once.
  */
 export function useDraftConversations(project: number | null): { drafts: ReadonlyMap<string, DraftConversation>; views: ReadonlyMap<string, AgentView> } {
-  const news = useReadsPrints().get(project ?? 0) ?? ''
   const [drafts, setDrafts] = useState<ReadonlyMap<string, DraftConversation>>(() => new Map())
   const [views, setViews] = useState<ReadonlyMap<string, AgentView>>(() => new Map())
   useEffect(() => {
     if (project === null) return setDrafts(new Map())
     let live = true
-    void fetchDrafts(project).then((got) => {
-      if (!live || !got) return
-      /* The newest per module: one draft at a time is shown beneath a container. */
-      setDrafts(new Map(got.map((one) => [one.module, one])))
-    })
+    const read = () =>
+      void fetchDrafts(project).then((got) => {
+        if (!live || !got) return
+        /* The newest per module: one draft at a time is shown beneath a container. */
+        setDrafts(new Map(got.map((one) => [one.module, one])))
+      })
+    read()
+    const off = onReadsChanged('drafts', (changed) => changed === project && read())
     return () => {
       live = false
+      off()
     }
-  }, [project, news])
+  }, [project])
   const any = drafts.size > 0
   useEffect(() => {
     if (!any) return

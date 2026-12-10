@@ -157,7 +157,8 @@ try {
      answered the same again and again only when told to (`server/base/repeats.ts`). */
   const page = await bootHost('traffic-counts', {
     traffic: true,
-    standin: (id) => (id === 'kehikot.beta' ? { STANDIN_READS: '1', STANDIN_AGENT_AFTER_MS: String(AGENT_AFTER_MS) } : {}),
+    /* `AT_WORK=4`: Beta says four conversations at work instead of one. */
+    standin: (id) => (id === 'kehikot.beta' ? { STANDIN_READS: process.env.AT_WORK ?? '1', STANDIN_AGENT_AFTER_MS: String(AGENT_AFTER_MS) } : {}),
     env: { HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', KEHIKOT_WATCH_REPEATS: '1' },
   })
   const dirs = scratchGit(scratch.root, scratch.modules.map((one) => one.name))

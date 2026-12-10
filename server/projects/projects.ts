@@ -1,19 +1,19 @@
 import type { Database } from 'bun:sqlite'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, watch, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 
 import { LIMITS, ignoresKehikot, withKehikotIgnored, withoutKehikotIgnored } from 'kehikot-module-protocol'
 
 import { createCanvas, listCanvases } from './canvases.ts'
-import { askOriginAgain, baseBranchOf, onSettingsWritten, readBaseBranch } from '../git/baseBranch.ts'
-import { hearKehikot } from '../base/kehikotEvents.ts'
+import { DescribedWatch } from './describedWatch.ts'
+import { baseBranchOf, readBaseBranch } from '../git/baseBranch.ts'
 import { showsSpaces, migrateHostData } from '../base/hostData.ts'
 import { treeSwitched } from '../base/hostTree.ts'
 import { migrateSpaces } from './spaces.ts'
 import { migrateTree } from './treeMigration.ts'
 import { scratchHost } from '../base/machineDirs.ts'
-import { placeOf, spaceStore } from '../base/spaceStore.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 import { bookmarks, type Bookmarks } from '../base/bookmarks.ts'
 import { idFileIsOurs, isHome, mainFolderOf, projectFileTracked, readProjectId, sayIdentity, writeProjectId } from '../base/projectIdentity.ts'
 import { folderIdentity, looksMadeByAHost, MISSING_SAID, projectRootExists, READ_ONLY_SAID, setReadOnlyRoots, setRecordedFolders } from '../base/projectRoot.ts'
@@ -340,81 +340,24 @@ type Row = { id: number; name: string; path: string; uid: string | null }
 type Placed = Row & { folder: string | null; carries: string | null }
 const PLACED = 'id, name, path, uid, folder, carries'
 
-/*
- * What `described` read of the disk, kept until the folder says it changed (#611, #625). Every project lookup describes
- * the project — its path, its place, its notices, each Inbox entry, every parent the orchestrator watch looks at — and
- * each description read the folder synchronously: a stat, a listing (the ghost check), a walk up for `.git`, the
- * `.gitignore`, a realpath, the settings. On the person's machine that was a third of the time frozen, in stalls of one
- * to two seconds every ten.
- *
- * So a description is kept per project folder and dropped when what it read may have changed: the store's watch of the
- * project's `.kehikot/` hears a file a description reads (`hearKehikot`, the one recursive watch the store and the
- * content watcher share: the settings, the tree; not a module's own files), a watch of the folder hears a file or folder
- * at its top made, removed or renamed (`.git`, `.gitignore`, `.kehikot`), its parent's watch hears the folder itself
- * removed, renamed or made again, the store's version of the project moves (a space made or removed: `epics`), or a
- * writer here changes what it read (`forgetDescribed`: the `.gitignore`, the base branch). A folder whose parent cannot
- * be watched is described on every ask.
- */
-const kept = new Map<string, { key: string; project: Project; stop: () => void }>()
-
-onSettingsWritten((root) => forgetPath(root))
-
-function forgetPath(path: string): void {
-  const held = kept.get(path)
-  if (!held) return
-  kept.delete(path)
-  held.stop()
-}
+/* What `described` read of the disk, kept until the folder says it changed, and the watches that say so: `describedWatch.ts`. */
+const kept = new DescribedWatch<Project>()
 
 /** What `described` kept, forgotten: for a writer that changes what it reads (the `.gitignore`, the settings). One folder, or every one. */
 export function forgetDescribed(path?: string): void {
-  for (const one of path === undefined ? [...kept.keys()] : [path]) forgetPath(one)
+  if (path === undefined) kept.forgetAll()
+  else kept.forget(path)
 }
-
-/** Listen for what drops a folder's description (see above): how to stop, or null when its parent cannot be watched. */
-function listenFor(path: string): (() => void) | null {
-  const stops: (() => void)[] = []
-  const drop = () => forgetPath(path)
-  const watchOf = (dir: string, heard: (name: string | null) => void): boolean => {
-    try {
-      const watcher = watch(dir, { persistent: false }, (_event, name) => heard(name === null || name === undefined ? null : String(name)))
-      watcher.on('error', drop)
-      stops.push(() => watcher.close())
-      return true
-    } catch {
-      return false
-    }
-  }
-  /* A watch of a folder says nothing when the folder itself is removed or renamed: its parent's does, and hears it made again. */
-  const name = basename(path)
-  if (!watchOf(dirname(path), (changed) => (changed === null || changed === name) && drop())) return null
-  /* A folder made at the top may be a clone: origin's default branch is asked again, without holding the loop. */
-  watchOf(path, () => {
-    drop()
-    void askOriginAgain(path).then((changed) => changed && forgetPath(path))
-  })
-  const store = hearKehikot(path, { heard: (rel) => (rel === null || !UNDESCRIBED.has(placeOf(rel).kind)) && drop(), lost: drop })
-  if (store) stops.push(store)
-  return () => {
-    for (const stop of stops) stop()
-  }
-}
-
-/** What the store's watch hears that no description reads: a module's own files, the tracker reading, a temporary file. */
-const UNDESCRIBED = new Set(['unread', 'ignored'])
 
 /** A row as the page and the agents see it: read off the disk once, then kept until the folder changes. A copy each time. */
 function described(row: Row & { followed_from?: string | null; picked?: number | null }): Project {
   /* The store's version of the project too: a space made or removed moves it (`holdsEpics`). */
   const key = JSON.stringify([row.id, row.name, row.uid, row.followed_from ?? null, row.picked ?? null, spaceStore.version(row.path), process.env.HOME ?? null])
-  const held = kept.get(row.path)
-  if (held?.key === key) return { ...held.project }
+  /* Watched first, then read: what changes while it is read is heard (`describedWatch.ts`). */
+  const held = kept.watched(row.path)
+  if (held?.value && held.key === key) return { ...held.value }
   const project = describedNow(row)
-  if (held) Object.assign(held, { key, project })
-  else {
-    const stop = listenFor(row.path)
-    if (stop) kept.set(row.path, { key, project, stop })
-  }
+  if (held) Object.assign(held, { key, value: project })
   return { ...project }
 }
 
@@ -592,6 +535,7 @@ export function forgetProject(db: Database, id: number): Forgotten {
     db.query<{ n: number }, [number]>('select count(*) as n from canvases where project_id = ?').get(id)?.n ?? 0
 
   db.query('delete from projects where id = ?').run(id)
+  kept.unwatch(project.path)
   return { ok: true, project, canvases }
 }
 
@@ -1297,10 +1241,10 @@ export function followProjects(
     .all()
   for (const row of rows) {
     /* Described as there and watched since, with nothing heard: still there, without a `stat` every few seconds. */
-    if (!thorough && kept.get(row.path)?.project.missing === false) continue
+    if (!thorough && kept.of(row.path)?.value?.missing === false) continue
     const here = projectRootExists(row.path)
     /* Seen gone just now: what was kept of it is not waited on from its watch (`described`). */
-    if (!here && kept.get(row.path)?.project.missing === false) forgetPath(row.path)
+    if (!here && kept.of(row.path)?.value?.missing === false) kept.forget(row.path)
     if (here && !thorough) continue
     const resolved = row.bookmark ? marks.resolve(row.bookmark) : null
     /* Still where it was, carrying its own id (or one not settled yet): the
