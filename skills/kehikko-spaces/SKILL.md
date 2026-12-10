@@ -47,8 +47,8 @@ The point is a line where everything clicks: each step one deliverable, named fo
 The person's links are fixed points: order around them, and when one contradicts your order, keep it and say so. An agent's link that contradicts yours: say so and leave it for the person.
 
 **Link** each neighbouring pair once, earlier to later, as a blocks link, skipping a pair already linked so:
-- `edit_space` `move: { path: <later>, follows: <earlier's id> }` adds the link and places it beside that sibling; `precedes: <id>` links it before one. A new space takes `follows` on `create`.
-- Where a module's door offers `link_spaces`, it does the same with a `why` (one plain line, at most 120 characters) that the person reads beside the link; prefer it then.
+- `edit_space` `move: { path: <later>, follows: <earlier's id>, why }` adds the link and places it beside that sibling; `precedes: <id>` links it before one. A new space takes `follows` and `why` on `create`.
+- Always give `why`: one plain line, at most 120 characters, saying what the later step needs from the earlier one ("Needs the catalog's tool list"). The person reads it on the link; a link with no why tells them nothing. `link_spaces`, where a module's door offers it, takes the same `why`.
 - A refusal says why (a loop, a space and one it holds, the same link again, the person's link, too many changes): stop on that pair, tell the person, and leave it.
 - One conversation changes at most 20 links an hour (and a project has a daily cap). With more pairs than that, link the first 20 and say where you stopped.
 
@@ -57,7 +57,7 @@ The person's links are fixed points: order around them, and when one contradicts
 `edit_space` makes one edit per call, at any depth:
 - Move: `move: { path, parent?, after? }`. `parent` is the new parent's path, `[]` the top level; `after` is the sibling id it goes right after, `null` for first. Move rather than recreate: what is filed under a space (refs, steps, documents, what modules keep for it, its links) goes with it.
 - Rename: `rename: { path, name }`. Ids never change.
-- Create: `create: { parent, name, follows?, after? }`.
+- Create: `create: { parent, name, follows?, why?, after? }`.
 - Finish: `finish_space { path }` folds a space whose work is done under Finished; the person can reopen it. It needs none of the space's worktrees left: merged, clean ones are removed, and one holding work refuses it with why.
 - A refusal says why (into itself, a sibling with the same id, too deep, no such space): correct the call or ask; never guess twice.
 

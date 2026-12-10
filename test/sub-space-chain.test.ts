@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { type SessionFacts, type SpaceEdge, type SpacesLinkResult } from 'kehikot-module-protocol'
+import { LIMITS, type SessionFacts, type SpaceEdge, type SpacesLinkResult } from 'kehikot-module-protocol'
 import type { SpaceHoldings } from 'kehikot-module-protocol/serve'
 
 import type { EditWho } from '../server/answers/spaceMap.ts'
@@ -107,6 +107,18 @@ describe('the rule is said once, and links to the skill', () => {
     expect(typeof chainAskIn({ follows: ['login'] })).toBe('string')
     expect(typeof chainAskIn({ follows: '' })).toBe('string')
   })
+  test('why is one line said with follows or precedes, the same as link_spaces takes it (Jalez/kehikko-map#10)', () => {
+    for (const kind of ['create', 'move']) {
+      const schema = editSpace.schema.inputSchema as { properties: Record<string, { properties: Record<string, unknown> }> }
+      expect(Object.keys(schema.properties[kind]!.properties)).toContain('why')
+    }
+    expect(chainAskIn({ follows: 'login', why: '  Needs the  sign-in form ' })).toEqual({ follows: 'login', why: 'Needs the sign-in form' })
+    expect(chainAskIn({ follows: 'login', why: '' })).toEqual({ follows: 'login' })
+    expect(typeof chainAskIn({ follows: 'login', why: 3 })).toBe('string')
+    expect(typeof chainAskIn({ follows: 'login', why: 'x'.repeat(LIMITS.SPACE_LINK_WHY + 1) })).toBe('string')
+    /* A why with no link to say it of is refused, never dropped. */
+    expect(chainAskIn({ name: 'X', why: 'Needs it' })).toContain('follows or precedes')
+  })
 })
 
 describe('my_place says next up and what is linked to no sibling', () => {
@@ -179,8 +191,30 @@ describe('edit_space’s follows and precedes', () => {
       expect(chain.edits).toHaveLength(1)
       expect(chain.edits[0]!.raw).toMatchObject({ act: 'add', kind: 'blocks', from: [...at, 'design'], to: [...at, 'build'] })
       expect(chain.edits[0]!.who.kind).toBe('agent')
+      /* No why was given: none is made up (a sentence about the tool says nothing of why one waits for the other). */
+      expect(chain.edits[0]!.raw).not.toHaveProperty('why')
       expect(done.text).toContain('comes after')
       expect(done.text).toContain('takes it back')
+    })
+
+    test(`${name}: the why given with follows is kept on the link it makes`, async () => {
+      const dir = project(at)
+      sub(dir, at, 'Design', 'Ship')
+      const { door, kehikko, chain } = standing(dir)
+      const done = await call('edit_space', { kehikko, create: { parent: at, name: 'Build', follows: 'design', why: 'Needs the approved design' } }, door)
+      expect(done.failed).toBe(false)
+      expect(chain.edits[0]!.raw).toMatchObject({ act: 'add', kind: 'blocks', from: [...at, 'design'], to: [...at, 'build'], why: 'Needs the approved design' })
+    })
+
+    test(`${name}: a why with no follows or precedes changes nothing`, async () => {
+      const dir = project(at)
+      sub(dir, at, 'Design')
+      const { door, kehikko, chain } = standing(dir)
+      const done = await call('edit_space', { kehikko, create: { parent: at, name: 'Build', why: 'Needs the design' } }, door)
+      expect(done.failed).toBe(true)
+      expect(done.text).toContain('nothing was changed')
+      expect(nodeAt(spaceTree(dir), at)!.map((one) => one.id)).toEqual(['design'])
+      expect(chain.edits).toEqual([])
     })
 
     test(`${name}: create with precedes links it before that sibling; with neither, it is said to be linked to no sibling`, async () => {

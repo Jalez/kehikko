@@ -367,9 +367,11 @@ describe.if(inChild)('useInboxWiring', () => {
     said = 'Not tracked any more'
     page.told.length = 0
     await change({ others: [elsewhere(2, 2, [notice])] })
-    /* A new revision of the record alone is not read again: only news that what is read alongside it moved (#548). */
+    /* A new revision of the record alone is not read again, nor news of another read: only news that its adoption records moved (#548). */
     expect(asked.filter((url) => url.endsWith('project=2'))).toHaveLength(1)
-    await act(async () => announceReadsChanged(2, 'the line moved'))
+    await act(async () => announceReadsChanged(2, 'drafts'))
+    expect(asked.filter((url) => url.endsWith('project=2'))).toHaveLength(1)
+    await act(async () => announceReadsChanged(2, 'afters'))
     expect(asked.filter((url) => url.endsWith('project=2'))).toHaveLength(2)
     expect((await lines())[1]).toEqual({ said: 'Not tracked any more', undo: true })
     /* Told once for the record and once for the line. */

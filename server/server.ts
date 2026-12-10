@@ -124,7 +124,7 @@ import { atWork } from './agents/atWork.ts'
 import { StepNews, StepStatus, askFacts, hasStepRuns } from './agents/stepStatus.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
-import { CONTENT_MESSAGES, CONTENT_SPACES, CONTENT_STEP_RECORD, CONTENT_STEP_STATUS, nodeAt, type ParentMark } from 'kehikot-module-protocol'
+import { CONTENT_MESSAGES, CONTENT_SPACES, CONTENT_STEP_RECORD, nodeAt, type ParentMark } from 'kehikot-module-protocol'
 import { ServiceCalls, taskAgentOn, type TaskAgentDeps } from './agents/serviceCalls.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { readStartsRule } from './settings/startsRule.ts'
@@ -133,7 +133,7 @@ import { answerLogged, failedAnswer } from './routeFailure.ts'
 import { BY as HOST_BY, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
 import { runCleanUp, uninstallDesk } from './modules/uninstall.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
-import { changesOfCopy, hostChanges } from './agents/agentChanges.ts'
+import { changesOfCopy, hostChangesWhenRead } from './agents/agentChanges.ts'
 import { lookForNews } from './agents/agentNews.ts'
 import { UPDATED_FROM } from './messages/updateNews.ts'
 import { moduleDir, skillPrefixOf, withoutForAgents } from 'kehikot-module-protocol'
@@ -205,7 +205,6 @@ import { githubGateway } from './git/github.ts'
 import { githubAccount, pressed, pressedRequest } from './git/githubAccount.ts'
 import { PageLog } from './base/pageLog.ts'
 import { logsDir } from './base/machineDirs.ts'
-import { AskedReads, Told } from './base/settled.ts'
 import { answerOf, heardRead, questionOf, RepeatWatch, repeatLine } from './base/repeats.ts'
 import { because, fromThePage, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, TrafficRecord } from './base/traffic.ts'
 import { FIND_MS, HOLD_MS, NAMED_MS, placeSaid, trafficWiring } from './modules/trafficWiring.ts'
@@ -542,23 +541,16 @@ const contents = new Contents({
 /**
  * Whose turn each step of an epic is (`steps.status`, protocol 2.119.0): worked out on every ask from the plans,
  * the rows of what this host started for a step, what the agent modules say of those conversations now and the
- * tracker reading; kept nowhere. `stepNews` tells every page standing in the project when an input moved, at most
- * once a second. `server/agents/stepStatus.ts`.
+ * tracker reading; kept nowhere. `stepNews` tells every page standing in the project when an input moved — a plan, a
+ * start's row, a turn of the Inbox where a step was started, a tracker read — at most once a second. `server/agents/stepStatus.ts`.
  */
-const stepNews = new StepNews(
-  (root, source, epic) => void contents.announce(root, source, epic),
-  Date.now,
-  CONTENT_STEP_STATUS,
-  /* Told only when what the readers read changed (#548, `server/base/settled.ts`). */
-  async (root, epic) => {
-    /* What moved may be a start, an `aside` or a `marked`: the host's own rows of the step's record (protocol 2.124.0). */
-    stepRecords.sync(root, epic)
-    return stepReads.print(root)
-  },
-)
-/* The steps' turns every reader asked (`steps.status`, from a page or a module's server), read again by the host before it tells `stepNews`. */
-const stepReads = new AskedReads()
-const stepsAsked = { status: (root: string, space: readonly string[]) => stepReads.read(root, JSON.stringify(space), () => stepStatus.status(root, space)) }
+const stepNews = new StepNews((root, source, epic) => {
+  /* What moved may be a start, an `aside` or a `marked`: the host's own rows of the step's record (protocol 2.124.0). */
+  stepRecords.sync(root, epic)
+  void contents.announce(root, source, epic)
+  /* `spaces.states` says the loose steps' turns too (protocol 2.138.0). */
+  spacesNews.moved(root, null)
+}, Date.now)
 /**
  * A step's record (protocol 2.124.0, `record.add` / `record.read`): kept in `frame.sqlite`, per project; a row with a
  * token only for the step this host's own record of that conversation's start names. Told at most once a second per
@@ -1558,13 +1550,7 @@ const inboxRoutes = inboxDesk({
   /* The person's answer from the Inbox goes to the session as their message (protocol 2.55.0). */
   messages: agentMessages,
   messagesChanged: (project) => wakes.messagesChanged(project),
-  changed: (project, rev) => {
-    wakes.inboxChanged(project, rev)
-    /* A module's report (an agent's activity among them) moved the Inbox: whose turn a step is may have too
-       (protocol 2.119.0) — only where a conversation was started for a step, whose facts the turn is read from. */
-    const root = projectById(db, project)?.path
-    if (root && hasStepRuns(db, project)) stepNews.moved(root, null)
-  },
+  changed: (project, rev) => wakes.inboxChanged(project, rev),
   /* A tracker notice's ref and page: what pressing it picks on a kehikko, or opens. */
   linkOf: (project, module, id) => (module === TRACKER_NOTICES_MODULE ? trackerNotices.link(project, id) : null),
   /* The retired modules' "Uninstall them?": the host does it itself. `retired.ts`. */
@@ -1687,6 +1673,7 @@ const adoption = new Adoption({
     const root = projectById(db, project)?.path
     const out = trackerNotices.restateOne(project, root ? epicsByRef(root) : undefined)
     wakes.inboxChanged(project, out.rev)
+    wakes.readsChanged(project, 'afters')
   },
 })
 /** Which agent does a task on a kehikko: the one service calls start (`taskAgentOn`). */
@@ -1700,27 +1687,10 @@ const taskAgentDeps: TaskAgentDeps = {
   },
   resting: restingAgents,
 }
-/*
- * What the page reads alongside a project's inbox: each item's line after an adopt (`/host/inbox/afters`) and the
- * conversations preparing a draft (`/host/service-calls/drafts`). Read again by the host on news of the inbox, and
- * told to the pages (`reads`) only when what they answer changed (#548, `server/base/settled.ts`). By project id.
- */
-const pageReads = new AskedReads()
-const pageReadsTold = new Told()
-wakes.listen((news) => {
-  /* The inbox moves whose conversations are live where; the epics, the tree of spaces: both move the parents' view. */
-  const said = news as { inbox?: unknown; epics?: unknown }
-  const project = typeof said.inbox === 'number' ? said.inbox : said.epics
-  if (typeof project !== 'number') return
-  void pageReads.print(String(project)).then((print) => {
-    if (pageReadsTold.changed(String(project), print)) wakes.readsChanged(project, print)
-  })
-})
 const adoptDesk = adoptRoutes({
   adoption,
   untracked: (project) => trackerNotices.untracked(project),
   hasProject: (project) => projectById(db, project) !== null,
-  asked: pageReads,
 })
 
 /*
@@ -1758,7 +1728,9 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
     wakes.inboxChanged(row.project, out.rev)
   },
   news: (project) => {
+    /* A turn of the Inbox (`onTurned`): the parents' view, the spaces' map and the steps' turns are told it. */
     wakes.inboxChanged(project, inbox.touched(project))
+    wakes.readsChanged(project, 'drafts')
     /* A start's row moved, one for a step among them: whose turn that step is may have too (protocol 2.119.0). */
     const root = projectById(db, project)?.path
     if (root) stepNews.moved(root, null)
@@ -1791,7 +1763,7 @@ const orchestration: Orchestration = new Orchestration({
   /* Start sub-spaces tells the space's conversation; the messages desk is made below, and this is called only after. */
   say: (project, to, body) => messageRoutes.hostSay(project, to, body),
   /* How each space's sub-spaces are chained, from the one reading of `spaces.links` (made below; called only after). */
-  edges: (project) => (spaceMapReads.links(project.path)?.edges ?? []).filter((edge) => edge.kind === 'blocks'),
+  edges: (project) => (spaceMap.links(project.path)?.edges ?? []).filter((edge) => edge.kind === 'blocks'),
   /* Plan sub-spaces and Organize name the spaces skill as the conversation's program spells skills. */
   skillPrefixOf: (module) => skillPrefixOf(lastPresences.get(module)?.module),
   /* With no conversation in the space, they start one with the kehikko's agent: the person's own start. */
@@ -1811,14 +1783,14 @@ const planning = new Plannings({
   alive: (project, to) => aliveIn(inbox.open(project), to),
   changed: (project) => wakes.mapChanged(project),
 })
-const orchestratorRoutes = orchestratorDesk({ db, orchestration, planning, asked: pageReads })
+const orchestratorRoutes = orchestratorDesk({ db, orchestration, planning })
 /* What wakes a parent space's conversation, and every space's notes: made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
 /** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue. */
 function drainSoon(project: number): void {
   watching?.watcher.soon(project, 'a start moved')
 }
-const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null, asked: pageReads })
+const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
 
 /* Uninstall, for any module, on a person's press (`/host/uninstall`): everything Kehikot put on this
    computer for it, its own clean-up run, and a summary in words. See `uninstall.ts`. */
@@ -1904,12 +1876,12 @@ offerRetired()
  * What an update changed for agents (#578): Kehikot's own from FOR_AGENTS.md, a module's from the copy it
  * runs, said once as the host's message to every session of the projects it concerns. `agentNews.ts`.
  */
-const HOST_CHANGES = hostChanges()
+const hostChangesNow = hostChangesWhenRead()
 tellUpdates = (presences) => {
   try {
     lookForNews({
       db,
-      host: () => HOST_CHANGES,
+      host: hostChangesNow,
       modules: () =>
         presences.map((presence) => ({ id: presence.id, name: presence.module?.name ?? presence.name ?? knownName(presence.id) ?? presence.id, ...changesOfCopy(registered.get(presence.id)?.dir) })),
       projects: () => listProjects(db).map((one) => one.id),
@@ -2084,13 +2056,13 @@ watching = orchestratorWatching({
       ? {
           states: (root: string, asked?: readonly string[]) => {
             const key = `states\n${root}\n${asked?.[0] ?? ''}`
-            let held = reads.get(key) as ReturnType<typeof spaceMapReads.states> | undefined
-            if (!held) reads.set(key, (held = spaceMapReads.states(root, asked)))
+            let held = reads.get(key) as ReturnType<typeof spaceMap.states> | undefined
+            if (!held) reads.set(key, (held = spaceMap.states(root, asked)))
             return held
           },
         }
-      : spaceMapReads
-    return chainAt({ spaceLinks: spaceMapReads, spaceStates: states }, project.path, space)
+      : spaceMap
+    return chainAt({ spaceLinks: spaceMap, spaceStates: states }, project.path, space)
   },
   projectById: (id) => projectById(db, id),
   rule: () => readStartsRule(db),
@@ -2290,13 +2262,13 @@ const serverAsk = serverAskDesk({
       /* Who provides a service here (protocol 2.81.0). */
       services: servicesHere,
       /* Whose turn each step is (protocol 2.119.0), worked out on the ask. `stepStatus.ts`. */
-      steps: stepsAsked,
+      steps: stepStatus,
       /* A step's record (protocol 2.124.0). `stepRecord.ts`. */
       records: stepRecords,
       /* The worktrees this host made for a project's spaces (protocol 2.127.0). `checkoutCare.ts`. */
       checkouts: { list: (root) => checkoutCare.list(root) },
       /* The spaces' map, read (protocol 2.132.0). `spaceMap.ts`. */
-      spaces: spaceMapReads,
+      spaces: spaceMap,
     }),
   messages: (module, method, params, root) => messageRoutes.serverAnswer(module, method, params, root ?? null),
   /* The notice board (protocol 2.114.0): a module's own notice, and the board for a session it runs. */
@@ -2640,23 +2612,26 @@ const spaceMap = new SpaceMap({
   parentRefusal: (here) => orchestration.editRefusal(here),
   linkedBy: (here, link) => orchestration.linkedBy(here, link),
 })
-/* The map every reader asked, read again by the host before it tells `spacesNews` (#548, `server/base/settled.ts`). */
-const spaceReads = new AskedReads()
-const spaceMapReads = {
-  tree: (root: string) => spaceReads.read(root, 'tree', () => spaceMap.tree(root)),
-  links: (root: string) => spaceReads.read(root, 'links', () => spaceMap.links(root)),
-  states: (root: string, space?: readonly string[]) => spaceReads.read(root, `states ${JSON.stringify(space ?? null)}`, () => spaceMap.states(root, space)),
-}
 const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
-/* What a module reading the spaces' map follows (`CONTENT_SPACES`): any news of the map, the epics or the Inbox, told at most once a second per project. */
-const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES, (root) => spaceReads.print(root))
+/* What a module reading the spaces' map follows (`CONTENT_SPACES`), told at most once a second per project when what it is read
+   from moved: a link or a parent (`map`), the tree (`epics`), which conversations are open where (`onTurned`), the steps' turns. */
+const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES)
 /* What a module reading `messages.mine` follows (`CONTENT_MESSAGES`, protocol 2.146.0): told wherever a message's writer tells the
    page (`wakes.messagesChanged`), at most once a second per project. In memory only, like every topic: nothing is written per event. */
 const messagesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_MESSAGES)
+/* A turn of the Inbox, more than an agent's words: the parents' view, the spaces' map and, where a conversation was started for a
+   step (whose facts the turn is read from), the steps' turns (protocol 2.119.0) are read from it. */
+inbox.onTurned = (project) => {
+  wakes.readsChanged(project, 'parents')
+  const root = projectById(db, project)?.path
+  if (root) spacesNews.moved(root, null)
+  if (root && hasStepRuns(db, project)) stepNews.moved(root, null)
+}
 wakes.listen((news) => {
-  const said = news as { map?: number; epics?: number; inbox?: number; messages?: number }
+  const said = news as { map?: number; epics?: number; messages?: number }
   const rootOf = (project: number | undefined) => (typeof project === 'number' ? projectById(db, project)?.path : undefined)
-  const root = rootOf(said.map ?? said.epics ?? said.inbox)
+  if (typeof said.epics === 'number') wakes.readsChanged(said.epics, 'parents')
+  const root = rootOf(said.map ?? said.epics)
   if (root) spacesNews.moved(root, null)
   const messagesRoot = rootOf(said.messages)
   if (messagesRoot) messagesNews.moved(messagesRoot, null)
@@ -2741,9 +2716,9 @@ const callRoutes = callDesk({
   spacesCreate,
   trafficReading,
   servicesHere,
-  steps: stepsAsked,
+  steps: stepStatus,
   records: stepRecords,
-  spaces: spaceMapReads,
+  spaces: spaceMap,
 })
 /* A step's own page in the canvas (protocol 2.124.0): its record, the sections the modules contribute, its links read. `stepRecord.ts`. */
 const stepPageRoutes = stepPageDesk({
