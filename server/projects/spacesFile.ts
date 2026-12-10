@@ -7,7 +7,7 @@ import { KEHIKOT_DIR, sectionsRead, spaceTreeSchema, type SpaceNode, type SpaceS
 import type { Held, HeldNode } from '../../src/shared/spaceHeld.ts'
 import { hostPath } from '../base/hostData.ts'
 import { readTreeFolders, rootRecord, treeSwitched } from '../base/hostTree.ts'
-import { sectionsInRecord } from '../base/treeRecords.ts'
+import { marksInRecord } from '../base/treeRecords.ts'
 
 /**
  * THE reader of a project's `spaces.json` (`server/projects/spaces.ts` has the essay on what the file is). Everything
@@ -61,7 +61,7 @@ function withStamps(nodes: readonly SpaceNode[], raw: unknown): HeldNode[] {
     const mine = was && was.id === node.id ? was : undefined
     const held = heldIn(mine?.held)
     const deleted = deletedIn(mine)
-    const marks = mine ? sectionsInRecord(mine as Record<string, unknown>) : {}
+    const marks = mine ? marksInRecord(mine as Record<string, unknown>) : {}
     return { id: node.id, name: node.name, ...(held ? { held } : {}), ...(deleted ? { deleted } : {}), ...marks, children: withStamps(node.children, mine?.children) }
   })
 }

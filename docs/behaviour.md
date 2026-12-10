@@ -7,7 +7,7 @@ fresh host with its own data folder and project, and fails on what went wrong be
 host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three
 deep, with the same steps — one rule at every depth.
 
-29 behaviours, 64 tests. `bun run verify` runs them (with the type check, the unit tests and the
+31 behaviours, 69 tests. `bun run verify` runs them (with the type check, the unit tests and the
 storage check) and keeps this file up to date.
 
 ## Agents and modules
@@ -373,6 +373,29 @@ Feature: Spaces at every depth
     When an agent tries to move <space> into itself
     Then it is refused, saying a space cannot move into itself
     And <space> is where it was
+
+    Examples:
+      | space                 |
+      | Auth                  |
+      | Auth › Login › Errors |
+
+  Scenario Outline: A new space says what it provides, in at most 10 words
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    When an agent makes a space "Notes" in <space> without a summary, and then with one of 11 words
+    Then both are refused, saying a space needs a summary of at most 10 words, and no "Notes" is made
+    When it makes "Notes" with the summary "Loose notes while working"
+    Then "Notes" says it provides "Loose notes while working"
+
+    Examples:
+      | space                 |
+      | Root                  |
+      | Auth                  |
+      | Auth › Login › Errors |
+
+  Scenario Outline: Anyone can change what a space says it provides
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    When an agent describes <space> as "Does its part now"
+    Then <space> says it provides "Does its part now", and nothing else about it changed
 
     Examples:
       | space                 |

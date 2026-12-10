@@ -1,11 +1,12 @@
 import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { LIMITS, eachSpace, nodeAt, spaceIdFor, type SpaceNode } from 'kehikot-module-protocol'
+import { LIMITS, eachSpace, nodeAt, spaceIdFor, summaryRefusal, summaryText, type SpaceNode } from 'kehikot-module-protocol'
 
-import { heldAt, ownsHeld, positionalHeld, sectionsOfNode, stampFor, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
+import { heldAt, ownMarksOf, ownsHeld, positionalHeld, stampFor, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
 import { editSectionsOf } from './spaceSections.ts'
-import type { MoveTools, SpaceEdited, SpaceSectionsEdit } from './spaceEdit.ts'
+import { describeSpaceOf } from './spaceSummary.ts'
+import type { MoveTools, SpaceEdited, SpaceOwnEdit } from './spaceEdit.ts'
 import { MOVES_BACKUP, backupBeforeMoves } from './spacesKept.ts'
 import { createEpic, deleteEpic, editParts, listEpics, readParts, retitleEpic, type EpicSummary } from './holdings.ts'
 import { epicsDir, hostPath } from '../base/hostData.ts'
@@ -140,7 +141,7 @@ function visitSaved(nodes: readonly HeldNode[], parent: Held | null, files: File
     const as = owns ? shownAs(node, key, files, stamped) : { shown: true, name: node.name }
     if (owns) placed.add(heldKey(key))
     const below = visitSaved(node.children, key, files, stamped, placed)
-    const one = (children: HeldNode[], deleted?: number): HeldNode => ({ id: node.id, name: as.name, ...(node.held ? { held: { ...node.held } } : {}), ...(deleted ? { deleted } : {}), ...sectionsOfNode(node), children })
+    const one = (children: HeldNode[], deleted?: number): HeldNode => ({ id: node.id, name: as.name, ...(node.held ? { held: { ...node.held } } : {}), ...(deleted ? { deleted } : {}), ...ownMarksOf(node), children })
     kept.push(one(below.kept, node.deleted))
     /* A space marked deleted is kept in the file, where it was, and shown nowhere, nor is anything under it. */
     if (as.shown && !node.deleted) view.push(one(below.view))
@@ -332,9 +333,13 @@ export function migrateSpaces(
   }
 }
 
-/** One edit of the tree. A path is the ids from the top-level space down. */
+/**
+ * One edit of the tree. A path is the ids from the top-level space down. A create's `summary` (protocol 2.159.0) is
+ * held to `summaryRefusal` when given; every way in a person, an agent or a module makes a space requires one
+ * (`spaceRoutes.ts`, `editSpace.ts`, `spaces.create`) by that same check before it gets here.
+ */
 export type SpaceEdit =
-  | { create: { parent: string[]; name: string; id?: string; after?: string | null } }
+  | { create: { parent: string[]; name: string; id?: string; after?: string | null; summary?: string } }
   | { rename: { path: string[]; name: string } }
   | { move: { path: string[]; after?: string | null; parent?: string[] } }
   | { remove: { path: string[]; confirm?: boolean } }
@@ -342,7 +347,7 @@ export type SpaceEdit =
 /** The page's alone, never in `spaceEditIn`: a deleted space back, and one deleted for good (`spaceLifecycle.ts`). */
 export type SpaceLifeEdit = { restore: { path: string[] } } | { purge: { path: string[] } }
 
-export type { MoveTools, SpaceEdited, SpaceSectionsEdit } from './spaceEdit.ts'
+export type { MoveTools, SpaceDescribeEdit, SpaceEdited, SpaceOwnEdit, SpaceSectionsEdit } from './spaceEdit.ts'
 
 const NAME_OK = (raw: unknown): string | null => {
   const name = typeof raw === 'string' ? raw.trim() : ''
@@ -366,7 +371,8 @@ export function spaceEditIn(raw: unknown): SpaceEdit | null {
   switch (named[0]) {
     case 'create': {
       const parent = b.parent === undefined ? [] : ids(b.parent)
-      return parent ? { create: { parent, name: String(b.name ?? ''), id: typeof b.id === 'string' ? b.id : undefined, after } } : null
+      const summary = typeof b.summary === 'string' ? b.summary : undefined
+      return parent ? { create: { parent, name: String(b.name ?? ''), id: typeof b.id === 'string' ? b.id : undefined, after, ...(summary !== undefined ? { summary } : {}) } } : null
     }
     case 'rename': {
       const path = ids(b.path)
@@ -446,7 +452,7 @@ function keysUnder(tree: readonly SpaceNode[], path: readonly string[]): Map<str
  * the top, at any depth), and remove (only with `confirm`, which the answer asks for by saying what would
  * go). Never throws; every refusal is a sentence in `why`.
  */
-export function editSpaces(root: string | null | undefined, edit: SpaceEdit | SpaceLifeEdit | SpaceSectionsEdit): SpaceEdited {
+export function editSpaces(root: string | null | undefined, edit: SpaceEdit | SpaceLifeEdit | SpaceOwnEdit): SpaceEdited {
   const now = (): HeldNode[] => spaceTree(root)
   const refused = (outcome: SpaceEdited['outcome'], why: string): SpaceEdited => ({ outcome, why, path: null, tree: root ? now() : [] })
   if (!root) return refused('declined', 'There is no project open.')
@@ -477,39 +483,8 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit | Sp
   const view = now()
   const missing = (path: readonly string[]) => refused('no-such-space', `There is no space ${path.join('/')} in this project.`)
 
-  if ('create' in edit) {
-    const { parent, after } = edit.create
-    const name = NAME_OK(edit.create.name)
-    if (name === null) return refused('declined', `A space is called something: one line, at most ${LIMITS.TITLE} characters.`)
-    if (parent.length >= LIMITS.SPACE_DEPTH) return refused('declined', `Spaces nest at most ${LIMITS.SPACE_DEPTH} deep.`)
-    if (parent.length === 0) {
-      const made = createEpic(root, { title: name, slug: edit.create.id })
-      if (!made.ok) return refused('declined', made.why.replace(/\bepic\b/g, 'space'))
-      const top = tree.filter((node) => node.id !== made.epic.slug)
-      const next = placed(top, { id: made.epic.slug, name, children: [] }, after) ?? [...top, { id: made.epic.slug, name, children: [] }]
-      return save(next, [made.epic.slug])
-    }
-    if (!nodeAt(view, parent)) return missing(parent)
-    const siblings = childrenAt(tree, parent)!
-    if (after !== undefined && after !== null && !siblings.some((one) => one.id === after)) return refused('no-such-space', `There is no space ${after} beside it to put it after.`)
-    const owner = ownsHeld(tree, parent)
-    if (owner && owner.part === undefined) {
-      /* Under the space holding an epic: a part of it, made by the epic's own writer, in its file. */
-      const done = editParts(root, owner.epic, { add: { name, after: listedAfter(root, owner.epic, siblings, after) } })
-      if (done.result.outcome !== 'changed' || !done.result.id) {
-        return refused(done.result.outcome === 'no-such-part' ? 'no-such-space' : 'declined', done.result.why || 'The space was not added.')
-      }
-      const id = done.result.id
-      const fresh = merged(root, { spaces: tree }).kept
-      const list = (childrenAt(fresh, parent) ?? []).filter((one) => one.id !== id)
-      const node = (childrenAt(fresh, parent) ?? []).find((one) => one.id === id) ?? { id, name, children: [] }
-      return save(setChildren(fresh, parent, placed(list, node, after) ?? [...list, node]), [...parent, id])
-    }
-    if (count(tree) >= LIMITS.SPACES) return refused('declined', `A project holds at most ${LIMITS.SPACES} spaces.`)
-    const id = spaceIdFor(name, tree)
-    const next = placed(siblings, { id, name, children: [] }, after)!
-    return save(setChildren(tree, parent, next), [...parent, id])
-  }
+  const tools: MoveTools = { tree, view, file, refused, save, write, missing }
+  if ('create' in edit) return createSpace(root, edit.create, tools)
 
   if ('rename' in edit) {
     const { path } = edit.rename
@@ -530,12 +505,54 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit | Sp
     return save(tree, path)
   }
 
-  const tools: MoveTools = { tree, view, file, refused, save, write, missing }
   if ('move' in edit) return moveSpace(root, edit.move, tools)
   if ('sections' in edit) return editSectionsOf(edit.sections, tools)
+  if ('describe' in edit) return describeSpaceOf(edit.describe, tools)
   if ('restore' in edit) return restoreSpace(root, edit.restore.path, tools)
   if ('purge' in edit) return purgeSpace(root, edit.purge.path, tools)
   return markDeleted(edit.remove, tools)
+}
+
+/**
+ * A new space, at any depth: a top-level one is an epic's (its file made by the epic's writer), one under an epic's
+ * own space a part of it (in the epic's file), any other a node of the tree. Its summary (protocol 2.159.0), when
+ * given, is held to `summaryRefusal` and kept as `summaryText` makes it.
+ */
+function createSpace(root: string, create: Extract<SpaceEdit, { create: unknown }>['create'], { tree, view, refused, save, missing }: MoveTools): SpaceEdited {
+  const { parent, after } = create
+  const name = NAME_OK(create.name)
+  if (name === null) return refused('declined', `A space is called something: one line, at most ${LIMITS.TITLE} characters.`)
+  const summaryWhy = create.summary === undefined ? null : summaryRefusal(create.summary)
+  if (summaryWhy) return refused('declined', summaryWhy)
+  const marks = create.summary === undefined ? {} : { summary: summaryText(create.summary) }
+  if (parent.length >= LIMITS.SPACE_DEPTH) return refused('declined', `Spaces nest at most ${LIMITS.SPACE_DEPTH} deep.`)
+  if (parent.length === 0) {
+    const made = createEpic(root, { title: name, slug: create.id })
+    if (!made.ok) return refused('declined', made.why.replace(/\bepic\b/g, 'space'))
+    const top = tree.filter((node) => node.id !== made.epic.slug)
+    const node: HeldNode = { id: made.epic.slug, name, ...marks, children: [] }
+    return save(placed(top, node, after) ?? [...top, node], [made.epic.slug])
+  }
+  if (!nodeAt(view, parent)) return missing(parent)
+  const siblings = childrenAt(tree, parent)!
+  if (after !== undefined && after !== null && !siblings.some((one) => one.id === after)) return refused('no-such-space', `There is no space ${after} beside it to put it after.`)
+  const owner = ownsHeld(tree, parent)
+  if (owner && owner.part === undefined) {
+    /* Under the space holding an epic: a part of it, made by the epic's own writer, in its file. */
+    const done = editParts(root, owner.epic, { add: { name, after: listedAfter(root, owner.epic, siblings, after) } })
+    if (done.result.outcome !== 'changed' || !done.result.id) {
+      return refused(done.result.outcome === 'no-such-part' ? 'no-such-space' : 'declined', done.result.why || 'The space was not added.')
+    }
+    const id = done.result.id
+    const fresh = merged(root, { spaces: tree }).kept
+    const list = (childrenAt(fresh, parent) ?? []).filter((one) => one.id !== id)
+    const node: HeldNode = { ...((childrenAt(fresh, parent) ?? []).find((one) => one.id === id) ?? { id, name, children: [] }), ...marks }
+    return save(setChildren(fresh, parent, placed(list, node, after) ?? [...list, node]), [...parent, id])
+  }
+  if (count(tree) >= LIMITS.SPACES) return refused('declined', `A project holds at most ${LIMITS.SPACES} spaces.`)
+  const id = spaceIdFor(name, tree)
+  const next = placed(siblings, { id, name, ...marks, children: [] }, after)!
+  return save(setChildren(tree, parent, next), [...parent, id])
 }
 
 /* Delete is a mark (`deleted` on the node): out of the tree and the picker, its id, files and kehikko kept, restored with one press. */
