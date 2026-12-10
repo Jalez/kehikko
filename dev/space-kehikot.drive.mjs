@@ -11,6 +11,7 @@
  * left in the space project-a stands in; and a reload opens it too. The host holds what was looked
  * at (`GET /host/space-kehikot`).
  */
+import { hereName, openAllSpaces, openProjects, projectName, untilHere, untilProject } from './bar-controls.mjs'
 import { SAMPLER, movesAfterShown, movesSaid, shownAtIn, stopSampling } from './calm-samples.mjs'
 import { bootHost, lookedAt, scratch } from './scratch-host.mjs'
 
@@ -57,33 +58,35 @@ async function drive(kind) {
   await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
 
   const text = (label) => page.locator(`button[aria-label="${label}"]`).innerText().then((said) => said.trim())
-  const standing = async () => `${await text('switch project')} / ${await text('the space this project is on')} / ${await text('switch kehikko')}`
+  const standing = async () => `${(await projectName(page)).trim()} / ${(await hereName(page)).trim()} / ${await text('switch kehikko')}`
   const settled = () =>
     page.waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING, polling: 50 }).catch(() => {})
   const until = (label, want) =>
     page.waitForFunction(([label, want]) => document.querySelector(`button[aria-label="${label}"]`)?.textContent?.includes(want), [label, want], { timeout: CEILING }).then(() => true, () => false)
   const choose = async (kind, row) => {
-    await page.locator(`button[aria-label="switch ${kind}"]`).click()
+    if (kind === 'project') await openProjects(page)
+    else await page.locator(`button[aria-label="switch ${kind}"]`).click()
     await page.locator('[role="menuitem"]', { hasText: row }).first().click()
-    await until(`switch ${kind}`, row)
+    if (kind === 'project') await untilProject(page, row, CEILING).catch(() => {})
+    else await until(`switch ${kind}`, row)
     await settled()
   }
   const toSpace = async (slug, title) => {
-    await page.locator('button[aria-label="the space this project is on"]').click()
+    await openAllSpaces(page, CEILING)
     /* The list opens at the space the person is in; these rows are Root's, one step up. */
     const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
     if (await up.count()) await up.click()
     const row = page.locator(`[data-space-picker] [data-space-row="${slug}"] button`, { hasText: title }).first()
     await row.waitFor({ state: 'visible', timeout: CEILING })
     await row.click()
-    await until('the space this project is on', title)
+    await untilHere(page, title, CEILING).catch(() => {})
     await settled()
   }
   const shot = async (name) => {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${kind}.png` })
   }
 
-  if (!(await text('switch project')).includes('project-a')) await choose('project', 'project-a')
+  if (!(await projectName(page)).includes('project-a')) await choose('project', 'project-a')
   await settled()
   const start = await standing()
   expect(start === 'project-a / Methods / Wide', `${kind}: standing in project-a on Methods, on Wide (${start})`)

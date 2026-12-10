@@ -12,6 +12,7 @@
  * "Jumped here by an agent" with Go back. Go back must put the person in
  * project-a on Methods again, on the kehikko they had, and the mark goes.
  */
+import { FORWARD, hereName, openProjects, projectName, untilProject } from './bar-controls.mjs'
 import { SAMPLER, movesAfterShown, movesSaid, shownAtIn, stopSampling } from './calm-samples.mjs'
 import { bootHost, fixtureEpic, scratch } from './scratch-host.mjs'
 
@@ -70,12 +71,12 @@ async function drive(kind) {
   page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
-  const project = () => page.locator('button[aria-label="switch project"]').innerText()
-  const space = () => page.locator('button[aria-label="the space this project is on"]').innerText()
+  const project = () => projectName(page)
+  const space = () => hereName(page)
   const switchTo = async (row) => {
-    await page.locator('button[aria-label="switch project"]').click()
+    await openProjects(page)
     await page.locator('[role="menuitem"]', { hasText: row }).first().click()
-    await page.waitForFunction((want) => document.querySelector('button[aria-label="switch project"]')?.textContent?.includes(want), row, { timeout: 15000 })
+    await untilProject(page, row)
     await page.waitForTimeout(1500)
   }
   await switchTo('project-b')
@@ -88,9 +89,7 @@ async function drive(kind) {
   await page.evaluate(SAMPLER)
   const said = await tool('jump', { project: 'project-b', epic: 'plan' })
   expect(said.startsWith('Jumped the view to project project-b, space plan.'), `${kind}: the door said where it jumped (${said.split('\n')[0].slice(0, 120)})`)
-  const arrived = await page
-    .waitForFunction(() => document.querySelector('button[aria-label="switch project"]')?.textContent?.includes('project-b'), null, { timeout: 15000 })
-    .then(() => true, () => false)
+  const arrived = await untilProject(page, 'project-b').then(() => true, () => false)
   expect(arrived, `${kind}: the jump switched to project-b`)
   await page.waitForTimeout(1800)
   const seen = await stopSampling(page)
@@ -105,15 +104,20 @@ async function drive(kind) {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/agent-jump-${kind}.png` })
 
   await page.locator('[data-jump-back]').click()
-  const back = await page
-    .waitForFunction(() => document.querySelector('button[aria-label="switch project"]')?.textContent?.includes('project-a'), null, { timeout: 15000 })
-    .then(() => true, () => false)
+  const back = await untilProject(page, 'project-a').then(() => true, () => false)
   expect(back, `${kind}: Go back switched to project-a again`)
   await page.waitForTimeout(1500)
   expect((await space()).trim() === 'Methods', `${kind}: Go back put the person on Methods again (${await space()})`)
   const kehikko = await page.evaluate(() => document.querySelector('button[aria-label="switch kehikko"]')?.textContent ?? '')
   expect(kehikko === before.kehikko, `${kind}: on the kehikko they had (${kehikko} / ${before.kehikko})`)
   expect((await page.locator('[data-jump-mark]').count()) === 0, `${kind}: the mark is gone after Go back`)
+
+  /* Go back is the bar's Back: Forward goes to the jump again, and ⌘[ (Ctrl+[ off a Mac) comes back. */
+  await page.locator(FORWARD).click()
+  expect(await untilProject(page, 'project-b').then(() => true, () => false), `${kind}: Forward went to the jump again`)
+  await page.waitForTimeout(1500)
+  await page.locator('body').press(process.platform === 'darwin' ? 'Meta+BracketLeft' : 'Control+BracketLeft')
+  expect(await untilProject(page, 'project-a').then(() => true, () => false), `${kind}: the shortcut went back`)
 
   await context.close()
   await browser.close()
