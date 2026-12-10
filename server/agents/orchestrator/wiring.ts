@@ -13,6 +13,7 @@ import type { FactsSaid } from '../stepStatus.ts'
 import type { QuestionWaits } from '../../../src/shared/orchestrator.ts'
 import type { Orchestration } from './orchestration.ts'
 import { OrchestratorQuestions } from './questions.ts'
+import { readOnce } from './lookReads.ts'
 import { SpaceConcerns } from './spaces.ts'
 import type { ParentStore } from './store.ts'
 import { OrchestratorWatcher, type RunLook, type SpacesLook, type ThreadNews, type WatchedLink } from './watch.ts'
@@ -168,10 +169,10 @@ export function stepRunLook(row: StartRow, status: StepsStatusResult | null | un
 }
 
 /** What each run of a parent's tree is doing now: a step's from `steps.status`'s cache, any other's from its module's facts. */
-async function runsOf(w: WatchWiring, project: Project, rows: readonly StartRow[]): Promise<Map<number, RunLook>> {
+export async function runsOf(w: Pick<WatchWiring, 'status' | 'facts'>, project: Project, rows: readonly StartRow[], reads?: Map<string, Promise<unknown>>): Promise<Map<number, RunLook>> {
   const out = new Map<number, RunLook>()
   const epics = [...new Set(rows.flatMap((row) => (row.step ? [row.step.epic] : [])))]
-  const statuses = new Map(await Promise.all(epics.map(async (epic) => [epic, await w.status(project.path, epic).catch(() => null)] as const)))
+  const statuses = new Map(await Promise.all(epics.map(async (epic) => [epic, await readOnce(reads, `status\n${epic}`, () => w.status(project.path, epic).catch(() => null))] as const)))
   await Promise.all(
     rows.map(async (row) => {
       if (row.step) {
@@ -179,8 +180,9 @@ async function runsOf(w: WatchWiring, project: Project, rows: readonly StartRow[
         if (look) out.set(row.id, look)
         return
       }
-      /* A run for no step: what its module says of it, by its token. */
-      const facts = row.token && row.outcome !== 'failed' ? await w.facts({ module: row.agent.module, token: row.token, project: project.path }, 1500).catch(() => null) : null
+      /* A run for no step: what its module says of it, by its token, asked once a look (`readOnce`). */
+      const token = row.outcome !== 'failed' ? row.token : null
+      const facts = token ? await readOnce(reads, `facts\n${row.agent.module}\n${token}`, () => w.facts({ module: row.agent.module, token, project: project.path }, 1500).catch(() => null)) : null
       const outcome = row.outcome === 'making' || row.outcome === 'accepted' ? 'starting' : row.outcome
       out.set(row.id, { state: runStateOf(outcome, facts), ...(facts?.waits ? { waits: facts.waits } : {}), branch: facts?.work?.[0]?.branch ?? null })
     }),
@@ -246,7 +248,7 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     tree: spaceTreeView,
     entries: w.entries,
     nameOf: w.nameOf,
-    runs: (project, rows) => runsOf(w, project, rows),
+    runs: (project, rows, reads) => runsOf(w, project, rows, reads),
     spaces: spacesOf,
     step: async (project, step) => {
       const status = await w.status(project.path, step.epic).catch(() => null)

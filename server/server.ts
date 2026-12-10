@@ -106,6 +106,7 @@ import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
 import { heldMessages } from './messages/heldMessages.ts'
 import { conversationAsker, orchestratorWatching } from './agents/orchestrator/wiring.ts'
+import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { spaceTree } from './projects/spaces.ts'
@@ -1830,16 +1831,7 @@ watching = orchestratorWatching({
      out every space of the project, and a look asked it of every parent, on every move of a live conversation. A chain
      reads only which sub-spaces are done, which depends on nothing else of the space asked. */
   chain: async (project, space, reads) => {
-    const states = reads
-      ? {
-          states: (root: string, asked?: readonly string[]) => {
-            const key = `states\n${root}\n${asked?.[0] ?? ''}`
-            let held = reads.get(key) as ReturnType<typeof spaceMap.states> | undefined
-            if (!held) reads.set(key, (held = spaceMap.states(root, asked)))
-            return held
-          },
-        }
-      : spaceMap
+    const states = { states: (root: string, asked?: readonly string[]) => readOnce(reads, `states\n${root}\n${asked?.[0] ?? ''}`, () => spaceMap.states(root, asked)) }
     return chainAt({ spaceLinks: spaceMap, spaceStates: states }, project.path, space)
   },
   projectById: (id) => projectById(db, id),
@@ -1854,10 +1846,11 @@ watching = orchestratorWatching({
     return done !== null
   },
 })
-/* Its triggers: only what may be its business, a burst looked at once (`watch.ts`). Never a stream of everything to it: the rule is `concernsOf`. */
+/* Its triggers: only what may be its business, a burst looked at once (`watch.ts`). Never a stream of everything to it: the rule is `concernsOf`.
+   The Inbox is its business when it turned (`inbox.onTurned`), never when an agent's words alone moved (#548). */
 wakes.listen((news) => {
-  const said = news as { map?: number; epics?: number; inbox?: number; messages?: number; tracker?: number; refreshing?: boolean }
-  const project = said.map ?? said.epics ?? said.inbox ?? said.messages ?? (said.tracker !== undefined && said.refreshing === false ? said.tracker : undefined)
+  const said = news as { map?: number; epics?: number; messages?: number; tracker?: number; refreshing?: boolean }
+  const project = said.map ?? said.epics ?? said.messages ?? (said.tracker !== undefined && said.refreshing === false ? said.tracker : undefined)
   if (typeof project === 'number') watching?.watcher.soon(project, 'news')
 })
 watching.watcher.start()
@@ -2408,6 +2401,7 @@ const messagesNews = new StepNews((root, source, epic) => void contents.announce
    step (whose facts the turn is read from), the steps' turns (protocol 2.119.0) are read from it. */
 inbox.onTurned = (project) => {
   wakes.readsChanged(project, 'parents')
+  watching?.watcher.soon(project, 'inbox')
   const root = projectById(db, project)?.path
   if (root) spacesNews.moved(root, null)
   if (root && hasStepRuns(db, project)) stepNews.moved(root, null)
