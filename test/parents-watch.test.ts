@@ -123,7 +123,7 @@ function make(): OrchestratorWatcher {
     spaces: async () => ({ state: states, blockers: new Map([['auth/docs', ['auth/login']]]) }),
     step: async () => null,
     links: () => links,
-    threadNews: (_p, _self, after) => threads.filter((one) => one.id > after),
+    threadNews: (_p, _self, _space, after) => threads.filter((one) => one.id > after),
     reports: (_p, space) => reports.get(space.join('/')) ?? [],
     say: (_p, to, body) => {
       said.push({ to, body })
@@ -408,6 +408,18 @@ describe('a wait or a turn’s end is told once for as long as it lasts (#549)',
     later(ORCHESTRATION.WAKE_EVERY_MS)
     expect((await look()).facts.map((one) => one.kind)).toEqual(['child-finished'])
     expect(said.filter((one) => one.body.includes('Auth › Login finished its turn'))).toHaveLength(2)
+  })
+})
+
+describe('the budget a wake says (#666)', () => {
+  test('at work counts only the starts in its sub-spaces, never a run in its own space', async () => {
+    run('own', { state: 'working' }, ['auth'])
+    const login = run('login', { state: 'working' })
+    await look()
+    looks.set(login, { state: 'finished' })
+    later(ORCHESTRATION.WAKE_EVERY_MS)
+    expect((await look()).woke).not.toBeNull()
+    expect(said.at(-1)!.body).toMatch(/At work 1 of \d+;/)
   })
 })
 
