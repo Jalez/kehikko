@@ -38,7 +38,7 @@
   {"file":"src/app/useCanvases.ts","name":"useCanvases","score":79},
   {"file":"src/app/useFrames.ts","name":"useFramings","score":68},
   {"file":"src/app/useHeaders.ts","name":"useHeaderPresses","score":66},
-  {"file":"src/app/useInboxWiring.ts","name":"useInboxWiring","score":149},
+  {"file":"src/app/useInboxWiring.ts","name":"useInboxWiring","score":116},
   {"file":"src/app/useProjectSwitch.ts","name":"useProjectSwitch","score":241},
   {"file":"src/app/useTrackerReading.ts","name":"useTrackerReading","score":61},
   {"file":"src/canvas/AppearancePreview.tsx","name":"Example","score":62},
