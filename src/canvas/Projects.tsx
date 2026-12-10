@@ -1,5 +1,5 @@
-import { ChevronRight, CornerLeftUp, FolderGit2, FolderOpen, FolderPlus, FolderSearch, HardDrive, Layers, Settings2 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight, CornerLeftUp, FolderGit2, FolderPlus, FolderSearch, HardDrive, Layers, Settings } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
@@ -9,18 +9,20 @@ import {
   DropdownMenuCheck,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
-import { openSettings } from '@/host/openSettings.ts'
+import { openProjectSettings } from '@/host/openSettings.ts'
 import { onOpenStorage } from '@/host/openStorage.ts'
 import { ordered, projectVisitKey } from '@/shared/pickerOrder.ts'
 import { usePickerSort, useVisits } from '@/host/pickerStore.ts'
 import type { Entry, Listing, Project } from '@/shared/projects.ts'
 import { fetchFolders } from '@/host/projectsClient.ts'
 import { Hint } from './Hint.tsx'
+import { IconButton } from './IconButton.tsx'
 import { MISSING_SAID, MissingMark } from './MissingProject.tsx'
-import { AddItem, armedSelect, NoOthers, Remove, removeKey, RowButton } from './Menu.tsx'
+import { AddItem, armedSelect, NoOthers, Remove, removeKey, RowButton, tabToRowButton } from './Menu.tsx'
 import { MenuRow } from './MenuRow.tsx'
 import { SortSwitch } from './SortSwitch.tsx'
 import { Storage, type StorageViews } from './Storage.tsx'
@@ -47,7 +49,14 @@ import { Storage, type StorageViews } from './Storage.tsx'
  * (`MenuRow`), and a press on it is not a choice. What the menu says
  * about its `.kehikot/` stays at the bottom, out of the way of the pointer on
  * its way down the list: that press writes a file.
+ *
+ * In the bar it is the project's part of the breadcrumbs (`PlaceCrumbs.tsx`):
+ * the project's name goes to its root, and this menu opens from the chevron
+ * beside it — the projects beside this one, as any part's chevron lists what is
+ * beside it.
  */
+export const PROJECTS_LABEL = 'Other projects'
+
 export function Projects({
   projects,
   open,
@@ -57,6 +66,10 @@ export function Projects({
   onForget,
   onLocate,
   storageViews,
+  trigger,
+  above,
+  inside,
+  onCloseAutoFocus,
 }: {
   projects: readonly Project[]
   open: Project | null
@@ -84,6 +97,17 @@ export function Projects({
   onLocate?(id: number): void
   /** Which modules on the open kehikko offer their own storage view, for the Storage dialog. */
   storageViews?: StorageViews
+  /**
+   * What opens the menu. Absent: the chevron beside the project's name in the bar's breadcrumbs ("Other projects",
+   * `PlaceCrumbs.tsx`); the project as the last part — the page stands at its root — gives its own.
+   */
+  trigger?: ReactElement
+  /** Rows above the projects: the whole way to where the page stands, when only the last part shows. */
+  above?: ReactNode
+  /** Rows under them: what is inside the project, when it is where the page stands. */
+  inside?: ReactNode
+  /** Where focus goes as the menu closes (`useMenuReturn`). */
+  onCloseAutoFocus?: (event: Event) => void
 }) {
   /* Which project has been asked about but not yet confirmed. One at a time:
      arming a second forgets the first, because two armed destructive controls
@@ -91,6 +115,12 @@ export function Projects({
   const [arming, setArming] = useState<number | null>(null)
   const [browsing, setBrowsing] = useState(false)
   const [measuring, setMeasuring] = useState(false)
+  const [shown, setShown] = useState(false)
+  /* A row's gear: the menu closes and gives focus back first, so the settings window takes it. */
+  const settings = (id: number) => {
+    setShown(false)
+    setTimeout(() => openProjectSettings(id), 0)
+  }
   /* Settings' About links here too. */
   useEffect(() => onOpenStorage(() => setMeasuring(true)), [])
   const sort = usePickerSort('projects')
@@ -137,59 +167,42 @@ export function Projects({
     )
 
   return (
-    <div className="flex min-w-6 shrink-[0.01] items-center max-[400px]:min-w-5">
+    /* Given a trigger, the breadcrumbs' last part: it gives way as that part does (`PlaceCrumbs.tsx`). */
+    <div className={trigger ? 'flex min-w-0 shrink items-center' : 'flex min-w-6 shrink-[0.01] items-center max-[400px]:min-w-5'}>
       <DropdownMenu
+        open={shown}
         onOpenChange={(next) => {
+          setShown(next)
           if (!next) setArming(null)
         }}
       >
-        <Hint
-          label={
-            open
-              ? open.missing
-                ? `project — ${open.path}: ${MISSING_SAID}`
-                : `project — ${open.path}${open.epics ? '' : ' (no spaces yet)'}`
-              : 'no project is open'
-          }
-          align="start"
+        <DropdownMenuTrigger
+          asChild
+          onKeyDown={() => {
+            byKey.current = true
+          }}
+          onPointerDown={() => {
+            byKey.current = false
+          }}
         >
-          <DropdownMenuTrigger
-            asChild
-            onKeyDown={() => {
-              byKey.current = true
-            }}
-            onPointerDown={() => {
-              byKey.current = false
-            }}
-          >
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="switch project"
-              data-tour="project"
-              className="text-foreground h-6 max-w-44 min-w-6 shrink gap-1 max-[400px]:min-w-5 px-1.5 text-xs font-medium max-[640px]:has-[>svg]:px-1"
-            >
-              <FolderOpen className="text-muted-foreground size-3 shrink-0 max-[640px]:hidden" />
-              {/*
-               * `min-w-0` and `truncate`, and this is the trap the house rules
-               * name. A project's PATH is exactly the sort of long unbreakable
-               * string that has already set an eleven-hundred pixel min-content
-               * floor under a narrow container elsewhere here. The name is short and
-               * the path is in the tooltip, where there is room for it.
-               */}
-              <span className="min-w-0 truncate">{open?.name ?? 'no project'}</span>
-            </Button>
-          </DropdownMenuTrigger>
-        </Hint>
+          {trigger ?? (
+            <IconButton label={PROJECTS_LABEL} align="start" className="text-muted-foreground hover:text-foreground h-6 w-4 min-w-4" data-crumb-beside="" data-tour="project">
+              <ChevronDown className="size-3" />
+            </IconButton>
+          )}
+        </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
-          className="w-72"
+          className="w-72 max-w-[calc(100vw-1rem)]"
+          onCloseAutoFocus={onCloseAutoFocus}
           onFocus={(event) => {
             if (!byKey.current || event.target === event.currentTarget) return
             byKey.current = false
             event.currentTarget.querySelector<HTMLElement>('[role="menuitemradio"], [data-tour="add-project"]')?.focus({ preventScroll: true })
           }}
         >
+          {above}
+          {above ? <DropdownMenuLabel className="text-muted-foreground px-2 py-1 text-[11px] font-normal">Beside it</DropdownMenuLabel> : null}
           {listed.length > 1 ? <SortSwitch picker="projects" label="projects" /> : null}
           {/* Every project, the open one in its place among them with its eye (`MenuRow`), no choice. */}
           {listed.map((project) => {
@@ -207,12 +220,21 @@ export function Projects({
                     {project.missing && onLocate ? (
                       <RowButton label={`locate ${project.name}`} about="point it at where its folder went" icon={FolderSearch} onPress={() => onLocate(project.id)} />
                     ) : null}
+                    {/* Its own window of settings (base branch, map, modules kept running, trackers), this
+                        project's or another's: the row opens the project, the gear its settings. The app's
+                        settings are the gear in the strip. */}
+                    <RowButton label={`Settings for ${project.name}`} icon={Settings} onPress={() => settings(project.id)} data-project-settings={project.id} />
                     <Remove {...remove} />
                   </>
                 }
                 pinned={remove.armed}
                 onPick={armedSelect(remove.armed, () => setArming(null), () => onOpen(project.id))}
-                attrs={{ onKeyDown: removeKey(remove) }}
+                attrs={{
+                  onKeyDown: (event) => {
+                    tabToRowButton('[data-project-settings]')(event)
+                    removeKey(remove)(event)
+                  },
+                }}
               />
             )
           })}
@@ -231,15 +253,6 @@ export function Projects({
             <HardDrive className="text-muted-foreground size-3 shrink-0" />
             <span className="min-w-0 flex-1">storage…</span>
           </DropdownMenuItem>
-          {/* The open project's own settings, and only those: its window of
-              settings (base branch, map, modules kept running, trackers). The
-              app's settings are the gear in the strip. */}
-          {open ? (
-            <DropdownMenuItem data-project-settings onSelect={() => openSettings('project')}>
-              <Settings2 className="text-muted-foreground size-3 shrink-0" />
-              <span className="min-w-0 flex-1">project settings…</span>
-            </DropdownMenuItem>
-          ) : null}
 
           {/*
            * Whether the open project's `.kehikot/` is committed with it.
@@ -328,6 +341,7 @@ export function Projects({
               )}
             </>
           )}
+          {inside}
         </DropdownMenuContent>
       </DropdownMenu>
 
