@@ -54,6 +54,7 @@ import type { AgentStarts, Seen } from '../agentStarts.ts'
 import type { ParentOf, ServiceCalls } from '../serviceCalls.ts'
 import { SUB_SPACE_DRIVEN } from '../../../src/shared/subSpaceRule.ts'
 import type { ParentRow, ParentStore, QueuedStart } from './store.ts'
+import { NOT_PLACED, PARENT_SAYS } from './parentSays.ts'
 
 /**
  * Parent spaces, the host's half (protocol 2.128.0, 2.129.0): the parent space runs its sub-spaces, and nothing is
@@ -139,20 +140,8 @@ export interface Answer {
   failed: boolean
 }
 
-/** Why a conversation that placed itself, or that Kehikot placed by itself, is no parent: one sentence, said by the tools and by my_place. */
-const NOT_PLACED = 'A place a conversation named itself with set_my_place, or one Kehikot set by itself when it had none, gives no parent powers and no parent wakes.'
-
-export const PARENT_SAYS = {
-  noSubSpaces: (tool: string, name: string) => `${tool} is for a conversation in a space with sub-spaces, over its own sub-spaces. ${name} has none. Ask its parent space’s conversation with send_message, or the person.`,
-  named: (tool: string) => `${tool} is for a conversation the person or a parent space placed in a space. ${NOT_PLACED} Ask that space’s conversation with send_message, or the person.`,
-  off: (name: string) => `The person switched off ${name}’s running of its sub-spaces: this conversation is an ordinary one, and its sub-spaces work with the person directly. Nothing was done.`,
-  stopped: (name: string) => `The person stopped ${name}’s running of its sub-spaces. Nothing it or what it started asks is done until they resume it.`,
-  never: 'The person said agents may not start agents (Settings › Conversations). Nothing was started.',
-  notUnder: (target: string, own: string) => `${target} is not under ${own}: a space’s conversation starts, links and watches only below it. Ask ${target}’s parent space’s conversation, or the person.`,
-  queueFull: `Nothing was started, and the queue is full: at most ${ORCHESTRATION.QUEUED} starts wait for a limit. Wait for one to start, or the person.`,
-  noAnswerBack: 'An answer cannot be taken back.',
-  heldLink: 'The person stopped the space that started this work, and a link between spaces is a change: nothing it started asks is done until they resume it. Nothing was linked.',
-} as const
+/* The refusals' words (`NOT_PLACED`, `PARENT_SAYS`) are their own file; re-exported for those that read them here. */
+export { PARENT_SAYS }
 
 const clip = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
 
@@ -641,9 +630,9 @@ export class Orchestration {
    * a space with sub-spaces or none. Its conversation — the one that claimed it, else the newest live there — is told in
    * one host line to run the spaces skill, spelled as its program spells skills, and to propose the shape and wait for
    * the person's yes (`SUB_SPACES_WORDS.asked`). With no conversation there, one is started with the kehikko's agent
-   * (`startIn`, the person's own start), that line its brief. It changes nothing itself. What came of it, in words.
+   * (`startIn`, the person's own start), that line its brief. It changes nothing itself. What came of it, in words, and whom it went to (`Plannings`).
    */
-  async ask(project: Project, raw: unknown, kind: unknown, kehikko: unknown): Promise<{ ok: true; said: string } | { ok: false; why: string }> {
+  async ask(project: Project, raw: unknown, kind: unknown, kehikko: unknown): Promise<import('./planning.ts').AskDone> {
     if (kind !== 'plan' && kind !== 'organize') return { ok: false, why: 'kind is plan or organize.' }
     let ids: string[] = []
     if (!(Array.isArray(raw) && raw.length === 0)) {
@@ -657,11 +646,11 @@ export class Orchestration {
     if (to) {
       if (!this.deps.say) return { ok: false, why: SUB_SPACES_WORDS.noTeller }
       const told = this.deps.say(project.id, to, line(to.module))
-      return told.ok ? { ok: true, said: SUB_SPACES_WORDS.askedSaid(this.deps.nameOf(to.module)) } : { ok: false, why: SUB_SPACES_WORDS.notTold(name, told.why) }
+      return told.ok ? { ok: true, said: SUB_SPACES_WORDS.askedSaid(this.deps.nameOf(to.module)), ids, name, to: { module: to.module, session: to.session }, message: told.id } : { ok: false, why: SUB_SPACES_WORDS.notTold(name, told.why) }
     }
     if (!this.deps.startIn) return { ok: false, why: SUB_SPACES_WORDS.noStarter }
     const got = await this.deps.startIn({ project: project.id, kehikko: typeof kehikko === 'string' && kehikko ? kehikko : null, space: ids, title: clip(SUB_SPACES_WORDS.askTitle(kind, name), LIMITS.TITLE), brief: (agent) => line(agent.module) })
-    return got.ok ? { ok: true, said: SUB_SPACES_WORDS.startedSaid(got.agent.name) } : got
+    return got.ok ? { ok: true, said: SUB_SPACES_WORDS.startedSaid(got.agent.name), ids, name, started: got.agent.module } : got
   }
 
   /** Running resumed: what its conversation was told of its chain is let go, so the watcher's next look tells its next up again (`watch.ts`). */
