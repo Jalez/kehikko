@@ -1,9 +1,9 @@
 import { frameCode, LAUNCH_SECRET_ENV, launchHeaders, mintLaunchSecret } from 'kehikot-module-protocol/serve'
 
-import { refusal, type Launch, type Own } from '../guard.ts'
-import { launchAddress, launchLanding, launchSecretFor, launchingFetch, loopbackOrigin, PageNonces, relayed, SESSION_PATH, setLaunchSecret } from './launchSecret.ts'
-import { launchSecretFile } from './machineDirs.ts'
-import { json } from './routes.ts'
+import { refusal, type Launch, type Own } from './guard.ts'
+import { launchAddress, launchLanding, launchSecretFor, launchingFetch, loopbackOrigin, PageNonces, relayed, SESSION_PATH, setLaunchSecret } from './base/launchSecret.ts'
+import { launchSecretFile } from './base/machineDirs.ts'
+import { json } from './base/routes.ts'
 
 /** This host's launch, as `server.ts` wires it: the secret, and the one gate every request passes. */
 export interface HostLaunch {

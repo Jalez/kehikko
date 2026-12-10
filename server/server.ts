@@ -93,7 +93,7 @@ import { gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRe
 import { ModuleBook, portOfUrl } from './modules/moduleBook.ts'
 import { versionRunsFor } from './modules/versionHosting.ts'
 import { own as ownAddress } from './guard.ts'
-import { openLaunch } from './base/hostLaunch.ts'
+import { openLaunch } from './hostLaunch.ts'
 import { takesAnyPort } from './base/anyPort.ts'
 import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type Upgrader } from './modules/moduleProxy.ts'
 import { frameOriginFor, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
