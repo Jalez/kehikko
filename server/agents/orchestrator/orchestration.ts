@@ -3,7 +3,6 @@ import {
   AGENT_TASK_CALL_BRIEF_MAX,
   LIMITS,
   ORCHESTRATION,
-  doorSpace,
   findSpace,
   linkKey,
   orchestrationStepSchema,
@@ -24,6 +23,7 @@ import {
 } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
+import { spaceArgOf, spaceNamed } from '../../../src/shared/spaceAddress.ts'
 import {
   PARENT_ACT_LISTED_MS,
   SUB_SPACES_WORDS,
@@ -53,6 +53,7 @@ import type { ParentOf, ServiceCalls } from '../serviceCalls.ts'
 import { SUB_SPACE_DRIVEN } from '../../../src/shared/subSpaceRule.ts'
 import type { ParentRow, ParentStore, QueuedStart } from './store.ts'
 import { NOT_PLACED, PARENT_SAYS } from './parentSays.ts'
+import { heldLines, type HeldReads } from './heldReads.ts'
 import { heldSaid, holderOf } from './spaceHold.ts'
 import { liveIndexOf } from './liveIndex.ts'
 import { orchestrationRead } from './orchestrationRead.ts'
@@ -130,6 +131,7 @@ export interface OrchestrationDeps {
   edges?(project: Project): readonly PlanSpaceEdge[]
   /** How an agent module's program spells a skill (`skillPrefixOf` of its manifest), or null when it does not say. */
   skillPrefixOf?(module: string): SkillPrefix | null
+  held?: HeldReads
   /** A start the person pressed on the host's page (`ServiceCalls.byHost`): a conversation with the kehikko's agent in a space. */
   startIn?(ask: { project: number; kehikko: string | null; space: readonly string[]; title: string; brief: (agent: { module: string; name: string }) => string }): Promise<{ ok: true; agent: { module: string; name: string } } | { ok: false; why: string }>
 }
@@ -696,11 +698,11 @@ export class Orchestration {
   /* ---- the door's tools ---- */
 
   #space(project: Project, raw: unknown): { ok: true; ids: string[]; names: string[] } | { ok: false; why: string } {
-    const asked = doorSpace({ space: raw })
-    if (!asked) return { ok: false, why: 'A space is named by its path of ids (["auth", "login"] or "auth/login"), or by one id.' }
-    const found = findSpace(this.deps.tree(project.path), asked)
+    const asked = spaceArgOf({ space: raw })
+    if (!asked) return { ok: false, why: 'A space is named by its path of ids (["auth", "login"] or "auth/login"), by one id, or [] for Root.' }
+    const found = spaceNamed(this.deps.tree(project.path), asked)
     if (!found.ok) return { ok: false, why: found.why }
-    return { ok: true, ids: found.path.map((one: SpaceStep) => one.id), names: found.path.map((one: SpaceStep) => one.name) }
+    return { ok: true, ids: found.ids, names: found.path.map((one: SpaceStep) => one.name) }
   }
 
   /**
@@ -855,9 +857,12 @@ export class Orchestration {
   async readOrchestration(here: Here | null | undefined, _caller: Caller): Promise<Answer> {
     const me = this.#asParent(here, 'read_orchestration', true)
     if (!me.ok) return { text: me.why, failed: true }
-    const top = this.#top(me.project.id, me.row.space)
-    const ask = { ...me, top, topName: top.length ? this.#said(me.project, top) : ROOT_SPACE_NAME, never: this.deps.rule() === 'never', acts: this.#acts(me.project, me.row) }
-    return { text: orchestrationRead(this.deps, { ...ask, about: (one) => this.#aboutSaid(me.project, one) }), failed: false }
+    const { project, row } = me
+    const top = this.#top(project.id, row.space)
+    /* Its budget as its wake counts it, and the reports it may read, from held state only (#689, #688). */
+    const held = heldLines(this.deps.held, this.deps.starts, { project: project.id, parent: row.id, space: row.space, top, topName: top.length ? this.#said(project, top) : ROOT_SPACE_NAME, limits: this.deps.store.settings(project.id), here: here!, now: this.deps.store.now(), said: (ids) => this.#said(project, ids) })
+    const ask = { ...me, held, never: this.deps.rule() === 'never', acts: this.#acts(project, row) }
+    return { text: orchestrationRead(this.deps, { ...ask, about: (one) => this.#aboutSaid(project, one) }), failed: false }
   }
 
   /** `cancel_start` (#744): one of its own queued starts taken out before it starts, as its act with Take back (`cancelStart.ts`). */

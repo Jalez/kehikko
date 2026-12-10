@@ -1,2 +1,2 @@
 - read_orchestration gives each run you started its session, so send_message to that session reaches that run alone, and numbers your queued starts. cancel_start { queued: N } takes one out before it starts; the person may take the cancel back.
-- A message to a place that names a space reaches the sessions in that space and under it, never one above it.
+- A message to a place that names a space reaches the sessions in that space and under it, never one above it: not its parent space and not Root.

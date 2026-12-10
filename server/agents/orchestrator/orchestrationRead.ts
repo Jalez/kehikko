@@ -1,4 +1,4 @@
-import { ORCHESTRATION, spaceWithin, type ActivityItem, type OrchestratorWatch, type SpaceNode } from 'kehikot-module-protocol'
+import { ORCHESTRATION, type ActivityItem, type OrchestratorWatch, type SpaceNode } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
 import { familyOnce, PARENT_INBOX_MODULE } from '../../../src/shared/orchestrator.ts'
@@ -19,7 +19,7 @@ import type { ParentRow, ParentStore } from './store.ts'
 
 export interface ReadDeps {
   store: ParentStore
-  starts: Pick<AgentStarts, 'since' | 'underParents' | 'maybeAtWork'>
+  starts: Pick<AgentStarts, 'maybeAtWork'>
   tree(root: string): readonly SpaceNode[]
   entries(project: number): readonly Entry[]
 }
@@ -29,9 +29,8 @@ export interface ReadAsk {
   row: ParentRow
   /** Its space's names, joined. */
   name: string
-  /** The topmost running parent above it, which its budget is counted under, and that space's names. */
-  top: readonly string[]
-  topName: string
+  /** Its budget and the reports it may read, as `heldLines` says them (#689, #688). */
+  held: readonly string[]
   never: boolean
   /** Its acts as the person's Inbox shows them, newest first. */
   acts: readonly ActivityItem[]
@@ -60,15 +59,13 @@ export function orchestrationRead(deps: ReadDeps, ask: ReadAsk): string {
   const { store, starts } = deps
   const { project, row } = ask
   const settings = store.settings(project.id)
-  const hour = starts.since(project.id, store.now() - 3_600_000).filter((one) => one.asker !== null && one.parent !== null && spaceWithin(ask.top, one.space ?? one.place?.space ?? [])).length
-  const counted = starts.underParents(project.id, ask.top).filter((one) => one.outcome !== 'failed').length
   const runs = starts.maybeAtWork(project.id, row.id)
   const children = familyOnce(deps.tree(project.path), row.space)?.children ?? []
   const entries = deps.entries(project.id)
   const queued = store.queued(row.id)
   return [
     `This conversation is the parent of ${ask.name}’s sub-spaces: ${children.map((one) => `${one.name || one.id} (${one.ids.join('/')}${one.also ? ', also under it' : ''})`).join(', ') || 'none yet; its plan’s steps become them'}. ${row.stoppedAt === null ? 'Running.' : PARENT_SAYS.stopped(ask.name)}`,
-    `Budget, counted under ${ask.topName}: at work ${counted} of ${settings.atWork}; ${Math.max(0, settings.startsAnHour - hour)} of ${settings.startsAnHour} starts left this hour; what you start may start ${settings.depth} deep.`,
+    ...ask.held,
     `The person ${settings.answersForMe ? 'lets you answer' : 'does not let you answer'} questions your sub-spaces meant for them.`,
     ...(ask.never ? [PARENT_SAYS.never] : []),
     `Runs you started (${runs.length}); to message one run alone, send_message with to { "session": { "module": <module>, "session": <session> } } as its line names them:`,
