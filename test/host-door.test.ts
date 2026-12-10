@@ -357,6 +357,7 @@ describe('the host’s server, running', () => {
         'start_in_space',
         'storage',
         'tidy_worktrees',
+        'uninstall_module',
         'watch',
       ])
 
