@@ -1,12 +1,11 @@
 /**
  * The host page's one page, driven by dev/visual/wk/probe.swift: placed and sized by the host's own rule
- * (`keeper`, `boxStyle` from `src/host/frameBox.ts`) and refreshed on un-hide as `FrameBox` does it. Built with
+ * (`keeper`, `boxStyle` from `src/host/frameBox.ts`) and hidden with `visibility`, as `FrameBox` does it. Built with
  * `bun build dev/visual/wk/frames.ts --outdir dev/visual/wk/out` (CI only).
  *
  *   probe.place(rect | null, seen)   the container's body as `rects.ts` measured it (null: not on screen), and seen
  *   probe.tell(message)              a message to the module (see module.html)
  */
-import { nudgeRepaint } from '../../../src/canvas/repaint.ts'
 import { boxStyle, keeper } from '../../../src/host/frameBox.ts'
 import type { Rect } from '../../../src/host/framing.ts'
 
@@ -28,7 +27,6 @@ const knock = setInterval(() => {
 }, 100)
 
 const box = keeper()
-let seen = false
 said.probe = {
   place(rect: Rect | null, show: boolean) {
     const style = boxStyle(box(rect))
@@ -38,8 +36,6 @@ said.probe = {
     wrap.style.visibility = show ? 'visible' : 'hidden'
     /* As `Frames.tsx`: a shown page takes the pointer (and so is a frame the person can scroll). */
     wrap.style.pointerEvents = show ? 'auto' : 'none'
-    if (show && !seen) nudgeRepaint(wrap)
-    seen = show
   },
   /* Past the rule, to take the fault apart: a box set by hand. */
   raw(x: number, y: number, width: number, height: number, show: boolean) {
