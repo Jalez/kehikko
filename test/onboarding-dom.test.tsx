@@ -529,16 +529,19 @@ const EXISTING_USER = [
 
 const tick = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** The bar's space picker, for the renders of the whole bar: one space with one inside it. */
+/** The bar's spaces, for the renders of the whole bar: one space with one inside it, standing in the first. */
 const SPACES = {
   tree: [{ id: 'one', name: 'One', children: [{ id: 'a', name: 'A', children: [] }] }],
-  here: null,
+  here: { path: [{ id: 'one', name: 'One' }], picked: [] } as never,
   all: false,
   onPick: () => {},
   onPickAll: () => {},
   onEdit: async () => ({ outcome: 'changed', why: '', path: null }),
   store: null,
 }
+
+/** Back, forward and reload, with nowhere to go. */
+const NAV = { back: nothing, forward: nothing, canBack: false, canForward: false, onReload: nothing, canReload: false }
 
 describe('the tour waits for the person', () => {
   if (!inChild) return
@@ -788,6 +791,7 @@ describe('the tour in the app', () => {
           trouble={null}
           onLookAgain={nothing}
           looking={false}
+          nav={NAV}
           inbox={{
             look: { number: null, attention: false, label: 'Inbox — nothing needs you' },
             module: null,
@@ -852,8 +856,10 @@ describe('the tour in the app', () => {
     await openMenu(document.querySelector('[data-tour="project"]'))
     expect(document.querySelector('[data-tour="add-project"]')?.textContent).toContain('add a project…')
     await escape()
-    /* The space picker: its tree, + on a row for a space inside it, and new space… for one at the top. */
-    await press(document.querySelector('[data-tour="space"]'))
+    /* The last part's menu has New space inside it…; All spaces… opens the list: its tree, + on a row for a space inside it, and new space… for one at the top. */
+    await openMenu(document.querySelector('[data-tour="space"]'))
+    expect(document.querySelector('[data-tour="new-space-menu"]')?.textContent).toContain('New space inside One…')
+    await press(document.querySelector('[data-crumb-all]'))
     await settle()
     expect(document.querySelector('[data-tour="space-add"]')).not.toBeNull()
     expect(document.querySelector('[data-tour="new-space"]')?.textContent).toContain('new space…')
@@ -892,6 +898,7 @@ describe('the tour in the app', () => {
         trouble={null}
         onLookAgain={nothing}
         looking={false}
+        nav={NAV}
       />,
     )
     await settle()
