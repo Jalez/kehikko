@@ -100,7 +100,9 @@ describe.skipIf(!inChild)('the rest of the waits', () => {
   })
 
   test('no header spinner turns without the motion-safe guard', async () => {
-    const source = await Bun.file(new URL('../src/canvas/HeaderMenus.tsx', import.meta.url)).text()
+    /* The Restart row's spinner lives beside the menus since it took its confirmation. */
+    const files = ['../src/canvas/HeaderMenus.tsx', '../src/canvas/RestartRow.tsx']
+    const source = (await Promise.all(files.map((file) => Bun.file(new URL(file, import.meta.url)).text()))).join('\n')
     const spins = source.match(/LoaderCircle className="[^"]*"/g) ?? []
     expect(spins.length).toBe(4)
     for (const one of spins) expect(one).toContain('motion-safe:animate-spin')

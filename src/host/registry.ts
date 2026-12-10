@@ -188,6 +188,12 @@ export interface Presence {
    */
   reached?: boolean
   /**
+   * The module took the connection and did not answer in time: it is running and busy, and comes
+   * back by itself. Its cover offers no Start (`noticeOf`); a Restart is in the Container menu.
+   * Absent from an older host. See `Presence.busy` in `server/modules/discover.ts`.
+   */
+  busy?: true
+  /**
    * The official list retired this module: its words, and the module that took its place when the
    * list names one. Set whatever the directory is; nothing is removed until a press.
    */
