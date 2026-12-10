@@ -21,8 +21,10 @@ import { ROOT_SPACE_NAME } from './spaces.ts'
  *  - It acts on the page on screen. No page, nothing moves.
  *  - It is marked: "Jumped here by an agent" on the kehikko, and **Go back**
  *    puts back exactly where the person was — project, kehikko, epic (or all
- *    epics), parts and step. A second jump while the mark stands keeps the
- *    first place to go back to: going back undoes the agent, not its last move.
+ *    epics), parts and step. Go back is the page's Back (`host/placeHistory.ts`):
+ *    every jump is one step of the page's history, so one press undoes one
+ *    jump, and two jumps in a row are undone by two. The way back is the
+ *    history's, never a copy of it in the mark.
  *  - It is paced: jumps are at least `JUMP_MIN_INTERVAL_MS` apart (the server
  *    holds it), and a jump to where the person already is is ignored
  *    (`planJump`).
@@ -54,10 +56,11 @@ import { ROOT_SPACE_NAME } from './spaces.ts'
  *  - A go that lands where the person already is (the same view, step and
  *    picks) leaves none, and a mark that stood stays.
  *  - A go made while a mark stands REPLACES it: Go back is to where the person
- *    was before THAT go, which is what they saw last. Only an agent's jumps in
- *    a row keep the first way back, because the person made none of them.
+ *    was before THAT go, which is what they saw last — the history's step
+ *    before, as for a jump.
  *  - A move the person makes themselves (a picker, a pinned place, a module's
- *    press) leaves none, and takes a standing one away.
+ *    press) leaves none, and takes a standing one away. It is a step of the
+ *    history all the same: Back goes back over it.
  */
 
 
@@ -184,13 +187,15 @@ export function planJump(ask: JumpAsk, now: Place, facts: JumpFacts): JumpPlan {
   return { kind: 'go', target }
 }
 
-/** What a jump left on the kehikko: where it went, who, and where the person was before the agent. */
+/**
+ * What a jump left on the kehikko: where it went and who. Where the person was before it is NOT here: it is
+ * the page's history, one step back (`host/placeHistory.ts`), which Go back goes to and the mark's words read.
+ */
 export interface JumpMark {
   to: Place
   /** The step's title, when the server could read it. Text only. */
   title?: string
   by: string
-  back: Place
   /** Only the step changed: said as a move to the step, not a jump. */
   stepOnly: boolean
   /** The person went here on an agent's offer from the Inbox (protocol 2.87.0): `by` is whose. */
@@ -199,10 +204,6 @@ export interface JumpMark {
   inbox?: boolean
   /** Only what is picked changed: the mark is about that, and goes once they pick something else. */
   pickOnly?: boolean
-  /** What the things of `back` were called then. Text only. */
-  names?: PlaceNames
-  /** Where the canvas was scrolled to at `back`. */
-  scroll?: Scroll
   /** Why the go stopped short, said in the mark so that one go is one line. Text only. */
   note?: string
 }
@@ -235,24 +236,16 @@ export function markStands(mark: JumpMark | null, now: Place | null): JumpMark |
   return sameView(mark.to, now) && (!mark.pickOnly || samePicks(mark.to, now)) ? mark : null
 }
 
-/**
- * The mark an agent's jump leaves. Go back is to where the PERSON was: a second jump keeps the
- * first's way back — but not past a go the person made from the Inbox, which is where they put
- * themselves.
- */
-export function markAfter(was: JumpMark | null, now: Place, to: Place, title?: string, by = JUMP_SIGNED, origin?: Pick<Origin, 'names' | 'scroll'>): JumpMark {
-  const standing = markStands(was, now)
-  const kept = standing && !standing.inbox && !standing.offer ? standing : null
-  const back = kept ? kept.back : now
-  const { names, scroll } = kept ?? origin ?? {}
-  return { to, ...(title ? { title } : {}), by, back, stepOnly: sameView(back, to), ...(names ? { names } : {}), ...(scroll ? { scroll } : {}) }
+/** The mark an agent's jump from `now` to `to` leaves. Its way back is the history's step before. */
+export function markAfter(now: Place, to: Place, title?: string, by = JUMP_SIGNED): JumpMark {
+  return { to, ...(title ? { title } : {}), by, stepOnly: sameView(now, to) }
 }
 
 /**
  * The mark a go the person made from the Inbox leaves, or null when it landed where they already
- * were. `offer` is whose offer they took. Always back to `from`: an older mark is dropped.
+ * were. `offer` is whose offer they took. An older mark is dropped.
  */
-export function goMark(from: Origin, to: Place, said: { offer?: string; title?: string; note?: string | null } = {}): JumpMark | null {
+export function goMark(from: Pick<Origin, 'place'>, to: Place, said: { offer?: string; title?: string; note?: string | null } = {}): JumpMark | null {
   const back = from.place
   const still = sameView(back, to)
   const stepOnly = still && to.step !== null && back.step !== to.step
@@ -260,34 +253,35 @@ export function goMark(from: Origin, to: Place, said: { offer?: string; title?: 
   return {
     to,
     by: said.offer ?? '',
-    back,
     stepOnly,
-    names: from.names,
     ...(said.title ? { title: said.title } : {}),
     ...(said.offer !== undefined ? { offer: true } : { inbox: true }),
     ...(still && !stepOnly ? { pickOnly: true } : {}),
-    ...(from.scroll ? { scroll: from.scroll } : {}),
     ...(said.note ? { note: said.note } : {}),
   }
 }
 
-/** Where the person came from, in words: the project when it is another, the space, the kehikko and the step. */
-export function cameFrom({ names, back, to }: Pick<JumpMark, 'back' | 'to' | 'names'>): string {
-  if (!names) return ''
-  const away = back.project !== to.project
+/** Where the person came from (`back`, the history's step before), in words: the project when it is another, the space, the kehikko and the step. */
+export function cameFrom(back: Pick<Origin, 'place' | 'names'> | null, to: Place): string {
+  if (!back) return ''
+  const { names, place } = back
+  const away = place.project !== to.project
   const where = [away ? names.project : '', names.space ?? ROOT_SPACE_NAME].filter(Boolean).join(' › ')
-  return `You were at ${where}${names.kehikko ? ` · ${names.kehikko}` : ''}${back.step !== null ? `, step ${back.step}` : ''}.`
+  return `You were at ${where}${names.kehikko ? ` · ${names.kehikko}` : ''}${place.step !== null ? `, step ${place.step}` : ''}.`
 }
 
-/** What is left of a mark's way back once a project or kehikko of it is gone: the words, and how far Go back still goes. */
+/** What is left of a way back once a project or kehikko of it is gone: the words, and how far Back still goes. */
 export interface BackGone {
   words: string
   target: Place | null
 }
 
-/** Null while the whole way back is there. The project gone, or its folder: no way back. The kehikko gone: the rest of it. */
-export function backGone(mark: JumpMark, facts: Pick<JumpFacts, 'projects' | 'kehikotOf'>): BackGone | null {
-  const { back, names, to } = mark
+/**
+ * Null while the whole way to `back` (a step of the history) is there, from `to`, where the person is. The
+ * project gone, or its folder: no way back. The kehikko gone: the rest of it.
+ */
+export function backGone(way: Pick<Origin, 'place'> & { names?: PlaceNames }, to: Place, facts: Pick<JumpFacts, 'projects' | 'kehikotOf'>): BackGone | null {
+  const { place: back, names } = way
   const project = facts.projects.find((one) => one.id === back.project)
   if (!project) return { words: `${names?.project ?? 'The project you were in'} is no longer a project here, so there is no going back.`, target: null }
   if (project.missing) return { words: `The folder of ${project.name} is gone, so there is no going back.`, target: null }
@@ -298,14 +292,14 @@ export function backGone(mark: JumpMark, facts: Pick<JumpFacts, 'projects' | 'ke
   return { words: `${which} is gone; Go back returns to the rest.`, target: rest }
 }
 
-/** The mark's line. Text only. */
-export function jumpMarkText(mark: JumpMark): string {
+/** The mark's line, with where the person was (`back`, the history's step before; null: not said). Text only. */
+export function jumpMarkText(mark: JumpMark, back: Pick<Origin, 'place' | 'names'> | null = null): string {
   const step = mark.to.step !== null ? `step ${mark.to.step}${mark.title ? ` (${mark.title})` : ''}` : ''
-  const from = (said: string) => [said, cameFrom(mark)].filter(Boolean).join(' ')
+  const from = (said: string) => [said, cameFrom(back, mark.to)].filter(Boolean).join(' ')
   if (mark.offer) return from(`Went here on ${mark.by}’s offer${step ? `, at ${step}` : ''}.`)
   if (mark.pickOnly) {
-    const picked = (place: Place) => (place.selection ?? []).join(', ') || 'nothing'
-    return `Picked ${picked(mark.to)} from the Inbox. You had ${picked(mark.back)} picked.`
+    const picked = (place: Place | undefined) => (place?.selection ?? []).join(', ') || 'nothing'
+    return `Picked ${picked(mark.to)} from the Inbox. You had ${picked(back?.place)} picked.`
   }
   if (mark.inbox) return from('Went here from the Inbox.')
   if (mark.stepOnly && step) return `Moved to ${step} by ${mark.by}.`
