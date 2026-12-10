@@ -52,8 +52,13 @@ export const SESSION_PATH = '/host/session'
  */
 let ownSecret: string | null = null
 
-export function setLaunchSecret(secret: string): void {
+export function setLaunchSecret(secret: string | null): void {
   ownSecret = secret
+}
+
+/** What a door this host hands out or writes down carries: `Authorization: Bearer <this start's secret>`, or none without one. */
+export function doorHeaders(secret: string | null = ownSecret): Record<string, string> {
+  return launchHeaders(secret)
 }
 
 /** `KEHIKOT_LAUNCH_SECRET` for a module this host starts: this start's, or empty (never one inherited). */

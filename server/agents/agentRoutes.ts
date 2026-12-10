@@ -4,7 +4,7 @@ import { agentKnows, scopeOf } from './agents.ts'
 import { forgetMade, recordMade } from '../settings/agentSettings.ts'
 import type { Presence } from '../modules/discover.ts'
 import { HOST_ID } from '../projects/kehikot.ts'
-import { addArgs, awarenessAt, connect, disconnect, repoint, SCOPE, staleAt, type Door, type NoDoor } from './register.ts'
+import { addArgs, awarenessAt, connect, disconnect, keyed, line, repoint, SCOPE, staleAt, type Door, type NoDoor } from './register.ts'
 import { json, moduleIn, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { toolsAt } from './tools.ts'
 
@@ -80,7 +80,7 @@ export function agentDesk(deps: AgentRouteDeps): Desk {
            the answer rather than only in the code. */
         writesTo: SCOPE,
         configuredIn: existing ? scopeOf(existing) : null,
-        command: `claude ${addArgs(door).join(' ')}`,
+        command: line(addArgs(door)),
         tools: await toolsAt(door.url),
       })
     },
@@ -131,7 +131,8 @@ export function agentDesk(deps: AgentRouteDeps): Desk {
 
       let ran
       if (press === 'connect') {
-        if (before.kind === 'told') {
+        /* Told, and keyed (`keyed`, launch secret): nothing to do. Told without the key: written again, below. */
+        if (before.kind === 'told' && keyed(agentKnows().get(before.as))) {
           return json({ ok: false, why: `The agent has already been told about this door, as "${before.as}".` }, 409)
         }
         if (before.kind === 'elsewhere') {
@@ -149,7 +150,7 @@ export function agentDesk(deps: AgentRouteDeps): Desk {
            two steps. `renamed` is only ever said of an entry whose url IS this
            door, read a moment ago, so the name removed cannot be a server that
            points anywhere else. */
-        ran = before.kind === 'renamed' ? await repoint(before.as, door) : await connect(door)
+        ran = before.kind === 'renamed' || before.kind === 'told' ? await repoint(before.as, door) : await connect(door)
       } else if (press === 'repoint') {
         if (before.kind !== 'elsewhere') {
           return json(

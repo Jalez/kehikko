@@ -12,7 +12,9 @@
  * port kept a secret, or when it says `x-test-unlaunched: 1` (removed before sending): that is how a
  * test of the launch itself sends what a stranger would.
  */
-import { sessionCookie } from 'kehikot-module-protocol/serve'
+import { readFileSync } from 'node:fs'
+
+import { LAUNCH_SECRET_ENV, launchSecret, launchSecretFile, sessionCookie } from 'kehikot-module-protocol/serve'
 
 /** The header a test sends to have nothing of the launch added. */
 export const UNLAUNCHED = 'x-test-unlaunched'
@@ -23,6 +25,39 @@ const READS = new Set(['GET', 'HEAD', 'OPTIONS'])
 /** `name=value` of the session cookie for `secret`, as a browser sends it. */
 export function cookieFor(secret) {
   return sessionCookie(secret).split(';')[0]
+}
+
+/**
+ * For a drive pointed by address at a host it did not start (a scratch host started by hand): the
+ * browser cookie that gives its page a session, read from the secret that host kept for its port —
+ * the page's port (a bundled host) or the one below it (a development page on Vite's port). The
+ * folder is `KEHIKOT_LAUNCH_DIR` when set — the scratch host's own, which the drive is run with — else
+ * the machine directory's. Null when no secret is kept there: the drive says so and stops.
+ */
+export function cookieForRunning(pageUrl, env = process.env) {
+  const url = new URL(pageUrl)
+  const port = Number(url.port || 80)
+  for (const host of [port, port - 1]) {
+    const file = launchSecretFile(`http://127.0.0.1:${host}`, env)
+    let secret = null
+    try {
+      secret = file ? launchSecret({ [LAUNCH_SECRET_ENV]: readFileSync(file, 'utf8') }) : null
+    } catch {
+      secret = null
+    }
+    if (!secret) continue
+    const [name, value] = cookieFor(secret).split('=')
+    return { name, value, domain: url.hostname, path: '/', httpOnly: true, sameSite: 'Strict' }
+  }
+  return null
+}
+
+/** The cookie for a drive's browser context (`cookieForRunning`), or a clear stop when there is none. */
+export function sessionForRunning(pageUrl, env = process.env) {
+  const cookie = cookieForRunning(pageUrl, env)
+  if (cookie) return cookie
+  console.error(`No launch secret is kept for the host behind ${pageUrl}. Run this drive with KEHIKOT_LAUNCH_DIR set to that host's launch folder (a scratch host's is <its machine directory>/launch).`)
+  process.exit(2)
 }
 
 /** Wrap this process's `fetch`; `secretOf(port)` is the secret the host on that port kept, or null. */

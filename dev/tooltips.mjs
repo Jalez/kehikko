@@ -70,6 +70,8 @@
  *   after   {"whileHovering":1,"afterPointerOut":0,"whileFocused":1,"afterBlur":0}
  */
 
+import { sessionForRunning } from './launched.mjs'
+
 const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright')
 const CHROME = process.env.CHROME
 const PORT = process.env.PORT ?? '4181'
@@ -84,6 +86,8 @@ const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {})
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
 await context.addCookies([
   { name: 'kehikko.focus', value: 'on', url: `http://127.0.0.1:${PORT}` },
+  /* The page's session (protocol 2.148.0), from the secret the host kept: run with its KEHIKOT_LAUNCH_DIR. */
+  sessionForRunning(`http://127.0.0.1:${PORT}/`),
 ])
 const page = await context.newPage()
 

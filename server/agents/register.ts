@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { awarenessOf, pointingAt, tailOf, type AgentAwareness } from './agents.ts'
 import { look, type Presence } from '../modules/discover.ts'
 import { HOST_ID } from '../projects/kehikot.ts'
+import { doorHeaders } from '../base/launchSecret.ts'
 import { readRegistrations, registryDir } from '../modules/registrations.ts'
 
 /**
@@ -169,9 +170,28 @@ export interface Door {
   transport: string
 }
 
-/** What the host will run, as a line a person can read before pressing. */
-export function addArgs(door: Door): string[] {
-  return ['mcp', 'add', '--scope', SCOPE, '--transport', door.transport, door.as, door.url]
+/**
+ * What the host will run, as a line a person can read before pressing — and, under a launch secret,
+ * the header every door must carry (`doorHeaders`, protocol 2.148.0): a door written down with a bare
+ * url is refused by the host's guard and by every module's doors. The key goes in the `claude` call's
+ * arguments, which on macOS no other account can read (a process's arguments are its owner's and
+ * root's), and into the agent's own config file, which only this account reads; it is the same key
+ * the host keeps for this port, so it stays good across restarts until the file is deleted.
+ */
+export function addArgs(door: Door, headers: Record<string, string> = doorHeaders()): string[] {
+  const carried = Object.entries(headers).flatMap(([name, value]) => ['--header', `${name}: ${value}`])
+  return ['mcp', 'add', '--scope', SCOPE, '--transport', door.transport, door.as, door.url, ...carried]
+}
+
+/** Whether an entry in the agent's config carries what a door must (`doorHeaders`); always so without a secret. */
+export function keyed(entry: unknown, headers: Record<string, string> = doorHeaders()): boolean {
+  const wanted = Object.entries(headers)
+  if (wanted.length === 0) return true
+  const said = entry && typeof entry === 'object' ? (entry as { headers?: unknown }).headers : null
+  if (!said || typeof said !== 'object') return false
+  const has = new Map(Object.entries(said as Record<string, unknown>).map(([name, value]) => [name.toLowerCase(), value]))
+  return wanted.every(([name, value]) => has.get(name.toLowerCase()) === value)
+}
 }
 
 /**
@@ -258,7 +278,21 @@ const spawnClaude: Runner = (args) =>
     }
   })
 
-const line = (args: string[]) => `claude ${args.join(' ')}`
+/**
+ * The line as a person is shown it: the launch key a header carries is never shown, logged or sent to
+ * the page — the header's name and scheme are, so the person sees that a key goes with the door.
+ */
+export const line = (args: string[]) => `claude ${args.map((arg, at) => (args[at - 1] === '--header' ? arg.replace(/^([^:]+:\s*Bearer\s+).*$/i, '$1<Kehikot’s key>') : arg)).join(' ')}`
+
+/** What the agent's CLI printed, with the key taken out wherever it repeats the header back. */
+export function unkeyed(said: string, headers: Record<string, string> = doorHeaders()): string {
+  let shown = said
+  for (const value of Object.values(headers)) {
+    const key = value.replace(/^Bearer\s+/i, '')
+    if (key) shown = shown.replaceAll(key, '<Kehikot’s key>')
+  }
+  return shown
+}
 
 /** Tell the agent about this door. */
 export async function connect(door: Door, run: Runner = runClaude): Promise<Ran> {
@@ -271,7 +305,7 @@ export async function connect(door: Door, run: Runner = runClaude): Promise<Ran>
   }
   const args = addArgs(door)
   const ran = await run(args)
-  return { ok: ran.ok, command: line(args), said: ran.said }
+  return { ok: ran.ok, command: line(args), said: unkeyed(ran.said) }
 }
 
 /** Untell it. The name comes from what was read, never from a request. */

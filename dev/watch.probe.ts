@@ -22,11 +22,13 @@
  * both temporary and both removed at the end, which is the only reason it is
  * safe to run beside a live host.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { MANIFEST_KIND, PROTOCOL } from 'kehikot-module-protocol'
+
+import { carryLaunch } from './launched.mjs'
 
 const API = 4380
 const MODULE = 4382
@@ -74,8 +76,15 @@ function fakeModule(): Bun.Subprocess {
 
 const say = (line: string) => console.log(`${new Date().toISOString().slice(11, 19)}  ${line}`)
 
+/* The launch (protocol 2.148.0): the host keeps its secret in this run's own folder, never the machine's,
+   and this probe's calls carry it (`launched.mjs`) — its reads as a program's, its writes as the page's,
+   whose they are (`PAGE`, the host's own page origin). */
+const launch = join(dir, 'launch')
+const PAGE = `http://127.0.0.1:${API + 1}`
+const asPage = { 'content-type': 'application/json', origin: PAGE }
+
 const server = Bun.spawn(['bun', 'run', 'server/server.ts'], {
-  env: { ...process.env, PORT: String(API), KEHIKOT_FRAME_DB: db, KEHIKOT_MODULES_DIR: modules },
+  env: { ...process.env, PORT: String(API), KEHIKOT_FRAME_DB: db, KEHIKOT_MODULES_DIR: modules, KEHIKOT_LAUNCH_DIR: launch },
   stdout: 'inherit',
   stderr: 'inherit',
 })
@@ -107,7 +116,9 @@ const conditionOf = async (): Promise<string> => {
 }
 
 try {
-  await up(`${HOST}/host/modules`)
+  await up(`${HOST}/host/health`)
+  const secret = readFileSync(join(launch, String(API)), 'utf8').trim()
+  carryLaunch((port) => (port === API ? secret : null))
   await up(`http://127.0.0.1:${MODULE}/`)
 
   /* A kehikko with the module on it, and a page saying it has that kehikko
@@ -115,7 +126,7 @@ try {
   const made = (await (
     await fetch(`${HOST}/host/canvases`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: asPage,
       body: JSON.stringify({ name: 'probe' }),
     })
   ).json()) as { canvas?: { id: number } }
@@ -123,7 +134,7 @@ try {
   if (!kehikko) throw new Error('the host would not make a kehikko')
   await fetch(`${HOST}/host/canvases/${kehikko}`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
+    headers: asPage,
     body: JSON.stringify({ placements: [{ i: ID, x: 0, y: 0, w: 8, h: 12 }] }),
   })
 
@@ -155,7 +166,7 @@ try {
 
   await fetch(`${HOST}/host/open`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: asPage,
     body: JSON.stringify({ page: 'probe', kehikko }),
   })
 

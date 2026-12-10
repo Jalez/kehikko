@@ -36,6 +36,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { sessionForRunning } from './launched.mjs'
+
 const { chromium } = await import(process.env.PLAYWRIGHT ?? '/private/tmp/pw/node_modules/playwright-core/index.mjs')
 
 const PAGE = process.argv[2] ?? 'http://127.0.0.1:4691/'
@@ -65,6 +67,8 @@ const context = await browser.newContext({
   ...(VIDEO ? { recordVideo: { dir: OUT, size: { width: 1400, height: 900 } } } : {}),
   reducedMotion: process.env.REDUCED === '1' ? 'reduce' : 'no-preference',
 })
+/* The page's session (protocol 2.148.0), from the secret the scratch host kept: run with its KEHIKOT_LAUNCH_DIR. */
+await context.addCookies([sessionForRunning(PAGE)])
 const page = await context.newPage()
 const problems = []
 page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`))

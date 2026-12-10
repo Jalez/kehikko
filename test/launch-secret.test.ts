@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { launchCode, LAUNCH_SECRET_ENV, mintLaunchSecret, SECRET_REFUSAL, SESSION_REFUSAL, sessionCookie } from 'kehikot-module-protocol/serve'
 
 import { own, refusal, type Launch, type Own } from '../server/guard.ts'
+import { cookieForRunning } from '../dev/launched.mjs'
 import {
   keepLaunchSecret,
   launchSecretFor,
@@ -361,5 +362,23 @@ describe('the page sends its nonce on every write to its own host', () => {
     expect(calls).toBe(3)
     expect(await refusedFor(Response.json({ refused: 'nonce' }, { status: 401 }))).toBe('nonce')
     expect(await refusedFor(Response.json({ refused: 'nonce' }, { status: 403 }))).toBeNull()
+  })
+})
+
+describe('a drive pointed at a running host by address gets its page a session', () => {
+  test('from the secret kept for the page’s port or the one below it, and nothing without one', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'drive-launch-'))
+    try {
+      const env = { KEHIKOT_LAUNCH_DIR: dir }
+      expect(cookieForRunning('http://127.0.0.1:4181/', env)).toBeNull()
+      writeFileSync(join(dir, '4180'), `${SECRET}\n`, { mode: 0o600 })
+      const cookie = cookieForRunning('http://127.0.0.1:4181/', env)
+      expect(`${cookie?.name}=${cookie?.value}`).toBe(COOKIE.cookie)
+      expect(cookie).toMatchObject({ domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' })
+      expect(ask('GET', '/host/watch', { 'sec-fetch-site': 'same-origin', cookie: `${cookie?.name}=${cookie?.value}` })).toBeNull()
+      expect(cookieForRunning('http://127.0.0.1:4180/', env)?.value).toBe(cookie?.value)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

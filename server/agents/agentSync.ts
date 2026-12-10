@@ -30,7 +30,7 @@ import {
 } from '../settings/agentSettings.ts'
 import { agentSays, boundSays, nameFromId } from '../../src/shared/skills.ts'
 import { LOADED_SOMEWHERE, loadedWhere } from '../../src/shared/providers.ts'
-import { awarenessAt, connect, disconnect, repoint, runClaude, type Door, type Ran, type Runner } from './register.ts'
+import { awarenessAt, connect, disconnect, keyed, repoint, runClaude, type Door, type Ran, type Runner } from './register.ts'
 import { fetchSkillText, isMachineRegistry, readLocal, sha256, statusOf, syncSkill, thisRegistry } from './skills.ts'
 
 /**
@@ -233,9 +233,8 @@ export async function syncOnce(deps: SyncDeps, settings: AgentSettings = readSet
     }
     /* Not running and no door remembered: nothing to connect yet. One that is
        not running WITH a door is connected from it, as if it were. */
-    if (!one.answering && !one.door) return excepted ? 'excepted' : 'asleep'
     const door = one.door
-    if (!door) return null
+    if (!door) return one.answering ? null : excepted ? 'excepted' : 'asleep'
     const aw = awarenessAt(door, known)
     const mine = made.get(one.id)
     const record = (name: string) => {
@@ -243,7 +242,7 @@ export async function syncOnce(deps: SyncDeps, settings: AgentSettings = readSet
       if (!mine || mine.name !== name || mine.url !== door.url || mine.title !== one.name) recordMade(deps.db, next)
     }
 
-    if (aw.kind === 'told') {
+    if (aw.kind === 'told' && (!auto || keyed(known.get(aw.as)))) {
       if (auto) record(aw.as)
       return 'connected'
     }
@@ -259,7 +258,8 @@ export async function syncOnce(deps: SyncDeps, settings: AgentSettings = readSet
       problems.push(`Could not connect ${one.name}’s tools for your agent: ${failed(ran)}`)
       return 'failed'
     }
-
+    /* Pointing at the door without the key the guard asks for (`keyed`, launch secret): written again, with it. */
+    if (aw.kind === 'told') return did(await repoint(aw.as, door, run), `Gave ${one.name}’s tools for your agent Kehikot’s key`, door.as)
     if (aw.kind === 'renamed') {
       /* Points at this door under the name it had; renamed only when Kehikot made it. */
       if (mine?.name !== aw.as) return 'connected'
