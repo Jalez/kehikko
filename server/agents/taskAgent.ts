@@ -15,7 +15,7 @@ export interface TaskAgentDeps {
    * The agent modules placed on a kehikko of the project, in order, and its chosen primary (Kehikko
    * settings; null when none). Which of them does a task is `taskAgentFor`.
    */
-  agentsOn(project: number, kehikko: string): { agents: string[]; primary: string | null; names?: Readonly<Record<string, string>> }
+  agentsOn(project: number, kehikko: string): { agents: string[]; primary: string | null; names?: Readonly<Record<string, string>>; kehikko?: string | null }
   /** The modules known to provide `agent.tasks` that are not answering now: they can, once brought up. */
   resting?(): readonly { module: string; name: string }[]
 }
@@ -29,6 +29,8 @@ export interface TaskAgentPicked {
   update: Agent[]
   /** False: the agents offered are on no container of this kehikko. */
   placed: boolean
+  /** The kehikko's name, for the words a refused start says (`chooseSaid`, #632). */
+  kehikko?: string | null
 }
 
 /**
@@ -56,5 +58,5 @@ export function taskAgentOn(deps: TaskAgentDeps, project: number, root: string, 
   const pick = !found.agent && asker && found.choose.includes(asker) ? { agent: asker, choose: [] } : found
   /* No agent there can: the ones that might after an update (an older version, before `agent.tasks`). */
   const update = !pick.agent && !pick.choose.length ? on.agents.map((module) => ({ module, name: on.names?.[module] ?? module })) : []
-  return { agent: pick.agent ? (named.get(pick.agent) ?? null) : null, choose: pick.choose.flatMap((one) => named.get(one) ?? []), update, placed }
+  return { agent: pick.agent ? (named.get(pick.agent) ?? null) : null, choose: pick.choose.flatMap((one) => named.get(one) ?? []), update, placed, kehikko: on.kehikko ?? null }
 }
