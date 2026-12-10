@@ -226,17 +226,21 @@ export interface PlaceDeps {
   inbox?: Inbox
   /** The host's own door. */
   hostUrl(): string
-  /** Every registered module's MCP door, as the last sweep saw it. */
+  /**
+   * Every registered module's MCP door, from what this host keeps (`storedDoors.ts`). Never waits on a sweep: an agent
+   * module waits for this answer only so long before it starts its conversation without its doors (#691).
+   */
   doors(): Promise<DoorSeen[]>
-  /** Every registered module, as the last sweep saw it: what a session is told of the ones on its kehikko. */
-  modules?(): Promise<ModuleAbout[]>
+  /** Every registered module, as the last sweep that ended saw it: what a session is told of the ones on its kehikko. Null: none has ended yet, so nothing is said. */
+  modules?(): Promise<ModuleAbout[] | null>
   /**
    * The skills this host keeps for every conversation, as said to `asker` (`everywhereFor` in
-   * skills.ts, protocol 2.23.0). Asked only for a module that installs skills itself.
+   * skills.ts, protocol 2.23.0). Asked only for a module that installs skills itself. Null: not known
+   * yet (no sweep has ended), so not said.
    */
-  everywhere?(asker: string): Promise<EverywhereSkill[]>
-  /** What the person's agent config holds (`agentKnows`). */
-  known(): Map<string, unknown>
+  everywhere?(asker: string): Promise<EverywhereSkill[] | null>
+  /** What the person's agent config holds (`agentKnowsRead`: read without holding the event loop, on this request path). */
+  known(): Map<string, unknown> | Promise<Map<string, unknown>>
   /** The kehikko a page has open, or null. */
   open(): number | null
   /** The project's inbox changed. */
@@ -466,14 +470,14 @@ export function placeDesk(deps: PlaceDeps) {
       const canvas = kehikko === null ? null : (listCanvases(db).find((one) => one.project === project.id && one.key === kehikko) ?? null)
       /* The doors of modules whose tools the person switched off for this agent module here are
          not handed to its session (`doorsHanded`, `src/shared/connections.ts`). */
-      const doors = doorsHanded(canvas?.connections, module, doorsFor({ token, canvas }, deps.hostUrl(), await deps.doors(), deps.known()))
-      const about = deps.modules ? await deps.modules() : undefined
+      const doors = doorsHanded(canvas?.connections, module, doorsFor({ token, canvas }, deps.hostUrl(), await deps.doors(), await deps.known()))
+      const about = (deps.modules ? await deps.modules() : null) ?? undefined
       const asker = about?.find((one) => one.id === module)
       const modules = about ? modulesOn(canvas, about, doors, loadsSkillsHere({ ...(asker?.manifest ?? {}), id: module })) : undefined
       /* And the installed ones not on it that say something there (2.36.0): only with a kehikko. */
       const absent = about && canvas ? absentFrom(canvas, about, module) : undefined
       /* A module that installs skills for its own agent is told which ones the person keeps in every conversation (2.23.0). */
-      const everywhere = deps.everywhere && asker?.manifest && installsSkills(asker.manifest) ? await deps.everywhere(module) : undefined
+      const everywhere = deps.everywhere && asker?.manifest && installsSkills(asker.manifest) ? ((await deps.everywhere(module)) ?? undefined) : undefined
       /* Its unread messages, for the notes (2.41.0): only to a module that says it says them, and only then counted delivered. */
       const told = body.messages === true && deps.messagesFor ? deps.messagesFor((await resolve(token, null)).here, token) : undefined
       /* The project's notice board for it (2.114.0): only to a module that says it, which keeps what was told. */
