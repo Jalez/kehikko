@@ -1525,7 +1525,7 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
  * one, adopting tracker items, a module's call of another module's service, and parent spaces running
  * their sub-spaces. What is made further down is reached through functions.
  */
-const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, orchestratorStore, orchestration, planning, orchestratorRoutes, serviceCallRoutes } = agentsWiring({
+const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, serviceCallRoutes } = agentsWiring({
   db,
   book,
   inbox,
@@ -1561,9 +1561,10 @@ const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls,
 })
 /* What wakes a parent space's conversation, and every space's notes: made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
-/** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue. */
+/** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue; the parents' acts say what came of it again (#721). */
 function drainSoon(project: number): void {
   watching?.watcher.soon(project, 'a start moved')
+  orchestration.sayInbox(project)
 }
 
 /* Uninstall, for any module, on a person's press (`/host/uninstall`): everything Kehikot put on this
@@ -2611,6 +2612,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     spacePreview: (project, path) => previewOf(previewDeps, project, path),
     finishSpace: (project, path, module) => checkoutCare.finishBy(project, path, module ? spokenName(module) : 'A conversation'),
     tidyWorktrees: (project, within) => checkoutCare.tidy(project, within),
+    worktree: worktreeOnDemand, // a space's worktree, made when its conversation asks (`my_worktree`)
     epicsChanged: (project) => wakes.epicsChanged(project),
     spaceKehikotChanged: () => wakes.spaceKehikotChanged(),
     epicWritten: (project, slug) => {
