@@ -525,7 +525,7 @@ export class Orchestration {
     return out
   }
 
-  /** The person's limits and answering switch (Settings › Project), one set per project. */
+  /** The person's limits and answering switch (Project settings › Sub-space runs), one set per project. */
   configure(project: Project, change: ParentChange): { ok: true } | { ok: false; why: string } {
     if (Object.keys(change).length) this.deps.store.setSettings(project.id, change)
     this.deps.changed(project.id)

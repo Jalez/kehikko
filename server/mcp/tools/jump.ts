@@ -13,6 +13,7 @@ import { listProjects, type Project } from '../../projects/projects.ts'
 import { spaceTree } from '../../projects/spaces.ts'
 import type { Door } from '../door.ts'
 import { doorTool } from '../tool.ts'
+import { SETTINGS_JUMP_PROPERTY, jumpToSettings } from './jumpSettings.ts'
 import { listWords, missingSaid, same, spacesText, trimmedPath } from '../words.ts'
 
 export const jump = doorTool({
@@ -34,7 +35,8 @@ export const jump = doorTool({
       + 'by an agent") with Go back, which restores exactly where the person was — project, kehikko, space and '
       + 'step; tell the person where you took them and that Go back undoes it. A jump to where the person already '
       + 'is is ignored, and jumps are at least a few seconds apart. This conversation’s own place (my_place) does '
-      + 'not follow the jump; call set_my_place if it should. Changes no data and no arrangement.',
+      + 'not follow the jump; call set_my_place if it should. Changes no data and no arrangement. settings: { page, field? } '
+      + 'instead opens the person’s project settings at a page with a field lit (the limits on sub-space runs), when they ask where it is set.',
     annotations: {
       title: 'Jump the view',
       /* It changes what the person sees, never any material. */
@@ -74,6 +76,7 @@ export const jump = doorTool({
           minimum: 1,
           description: 'A step of that top-level space, by its 1-based number as the journey numbers it. Left out: no step is walked to.',
         },
+        ...SETTINGS_JUMP_PROPERTY,
       },
       required: [],
     },
@@ -432,6 +435,8 @@ export function stepNamed(steps: readonly { title?: unknown }[] | null, epic: st
  * person is looking — `set_my_place` moves the first. See `src/shared/jump.ts`.
  */
 async function jumpOn(args: Record<string, unknown>, door: Door): Promise<{ text: string; failed: boolean }> {
+  /* The project's settings at one page, a field lit (#700): `jumpSettings.ts`. */
+  if (args.settings !== undefined && args.settings !== null) return jumpToSettings(args, door)
   const refuse = (text: string) => ({ ok: false as const, text: `${text} Nothing moved.`, failed: true as const })
   /* The page on screen, and only it. */
   const which = door.which()

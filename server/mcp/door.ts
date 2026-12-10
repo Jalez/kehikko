@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import type { FooterItem, HeaderItem, InboxAdoptResult, SharedAddress, SharedLocation, SpaceNode, SpacesLinkResult, SpacesLinksResult, SpacesStatesResult, StepsStatusResult } from 'kehikot-module-protocol'
 
+import type { SettingsSection } from '../../src/shared/agentSettings.ts'
 import type { Checkouts } from '../../src/shared/checkouts.ts'
 import type { ConnectionModule } from '../../src/shared/connections.ts'
 import type { Pressed, Pressing } from '../../src/shared/header.ts'
@@ -197,7 +198,7 @@ export interface Door {
      * on screen — open, which says what came of it and who followed a step.
      * `null` when no listening page has it open. See `src/shared/jump.ts`.
      */
-    jump?(kehikko: number, ask: { project?: number; kehikko?: string; epic?: string; parts?: string[]; step?: number; title?: string }): Promise<Came | null>
+    jump?(kehikko: number, ask: { project?: number; kehikko?: string; epic?: string; parts?: string[]; step?: number; title?: string; settings?: { section: SettingsSection; target: string } }): Promise<Came | null>
     /**
      * An agent's `reload_container`: what the page that has the kehikko open knows of a module's frame
      * (`look`), and the frame given a new document (`reload`), judged there again. `null` when no

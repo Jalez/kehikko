@@ -3,6 +3,7 @@ import { nodeAt } from 'kehikot-module-protocol'
 import type { GotoAnswer, HereCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { answerPress, type JumpOrder } from '@/host/canvasesClient.ts'
+import { openSettings } from '@/host/openSettings.ts'
 import { moduleSaid } from '@/shared/hostIds.ts'
 import type { Entry } from '@/shared/inbox.ts'
 import type { useInbox } from '@/canvas/useInbox.ts'
@@ -373,6 +374,12 @@ export function useProjectSwitch({
   jumpedRef.current = (order) => {
     if (jumpsMade.current.includes(order.id)) return
     jumpsMade.current = [...jumpsMade.current.slice(-31), order.id]
+    /* The project's settings at one page, a field lit (#700): the view stays, and closing the window is going back. */
+    if (order.settings) {
+      openSettings(order.settings.section, order.settings.target)
+      void answerPress(order.id, { ok: true, why: '' })
+      return
+    }
     const before = placeRef.current
     if (!before) {
       void answerPress(order.id, { ok: false, why: 'No project is open on the page on screen.' })

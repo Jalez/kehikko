@@ -615,11 +615,10 @@ test('Project: the open project’s base branch, origin’s default until set, c
       baseBranch={door}
     />,
   )
-  /* The project's own window: titled with its name, no app page in it, and one page, so no nav. */
+  /* The project's own window: titled with its name, no app page in it; its pages are its own and Sub-space runs (#700). */
   const body = document.querySelector('[data-settings="project"]')!
   expect(body.querySelector('[data-modal-header] h2')!.textContent).toBe('Project settings: kollekti')
-  expect(body.querySelectorAll('[role="tab"]')).toHaveLength(0)
-  expect(body.querySelector('[data-settings-nav]')).toBeNull()
+  expect([...body.querySelectorAll('[role="tab"]')].map((one) => one.textContent)).toEqual(['Base branch', 'Sub-space runs'])
   expect(body.querySelector('[data-section="tools"], [data-status="tools"]')).toBeNull()
   const form = body.querySelector('[data-base-branch]')!
   expect(form.getAttribute('data-base-branch')).toBe('default')
@@ -779,11 +778,13 @@ test('each window holds only its own scope’s settings: the app’s, the projec
   expect(document.querySelector('[data-modules-own]')!.textContent).toContain('its own settings window')
 
   /* The project's (its .kehikot/, or keyed by its id). */
-  expect(await at('project')).toEqual(['project', 'trackers'])
+  expect(await at('project')).toEqual(['project', 'runs', 'trackers'])
   expect(document.querySelector('[data-settings-pages]')!.getAttribute('data-settings-pages')).toBe('project')
   expect(panelOf(document.querySelector('[data-trackers-project]'))).toBe(panelFor('trackers'))
   expect(panelOf(document.querySelector('[data-tracker-news]'))).toBe(panelFor('trackers'))
   expect(panelOf(document.querySelector('[data-base-branch]'))).toBe(panelFor('project'))
+  /* Spaces that run their sub-spaces: a page of its own (#700), never on the Base branch page. */
+  expect(panelOf(document.querySelector('[data-parents-settings]'))).toBe(panelFor('runs'))
   expect(panelOf(document.querySelector('[data-keep-running-setting]'))).toBe(panelFor('project'))
   expect(document.querySelector('[data-keep-running-setting]')!.textContent).toContain('Applies only to the project kollekti.')
   for (const not of ['[data-auto-updates-setting]', '[data-settings-target="github-share"]', '[data-notices-scope]', '[data-status="tools"]']) expect(mark(not)).toBe(false)
@@ -875,7 +876,7 @@ test('every entry opens only its own scope’s window, the page’s tab focused;
   await act(async () => {})
   expect(shown()).toBe('project')
   expect(title()).toBe('Project settings: kollekti')
-  expect(tabs()).toEqual(['project', 'trackers'])
+  expect(tabs()).toEqual(['project', 'runs', 'trackers'])
   expect(active()!.getAttribute('data-section')).toBe('project')
   await escape()
 
