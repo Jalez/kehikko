@@ -105,7 +105,7 @@ import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
 import { heldMessages } from './messages/heldMessages.ts'
-import { conversationAsker, orchestratorWatching } from './agents/orchestrator/wiring.ts'
+import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/orchestrator/wiring.ts'
 import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { keyOf as nodeKey } from '../src/shared/spaces.ts'
@@ -1555,6 +1555,7 @@ const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls,
   messageRoutes: () => messageRoutes,
   spaceMap: () => spaceMap,
   watching: () => watching,
+  watchedMessages,
   drainSoon,
   supervisor,
   begin,
@@ -1820,6 +1821,7 @@ watching = orchestratorWatching({
   messages: (project) => watchedMessages(project),
   shown: (project, session, id) => agentMessages.shown(project, session, id),
   entries: (project) => inbox.open(project),
+  runsAgents: runsAgentsOf(() => servicesHere(AGENT_DELIVERY, null, null)),
   nameOf: spokenName,
   say: (project, to, body) => messageRoutes.hostSay(project, to, body),
   moduleUp: answering,
