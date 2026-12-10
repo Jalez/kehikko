@@ -45,19 +45,19 @@ let sequences: [Sequence] = [
   Sequence(name: "away-scroll-given-back-while-away", why: "the page's kept scroll given back while its container is off screen, then back", steps: [shown, away, s("probe.tell({ probe: 'scroll', top: 2500 })", 200), back]),
   Sequence(name: "kept-size-while-away", why: "the control: hidden at its size while away, then shown", steps: [shown, scrolledDown, hiddenHere, back]),
   Sequence(name: "never-measured-then-placed", why: "a page loaded before its container was measured, then placed and scrolled, away and back", steps: [s("probe.place(null, false)", 400), shown, scrolledDown, away, back]),
-] + journeysLike()
+] + oneChangeAtATime()
 
-/* The same, on a page styled as Journeys is, and with the box collapsed where it stood: taking the fault apart.
-   A function, not a global: top-level globals here are set in order, and `sequences` reads this first. */
-func journeysLike() -> [Sequence] {
-  let allCss = "css=container,wrap,legible"
-  let collapsedInPlace = s("probe.raw(40, 60, 0, 0, false)", 250)
+/* Hiding a page scrolled down changes its visibility, its pointer-events and (by the old rule) its size at once.
+   Each alone, the others left as they were: which one leaves it blank. A function, not a global: top-level
+   globals here are set in order, and `sequences` reads this first. */
+func oneChangeAtATime() -> [Sequence] {
+  func set(_ props: String, _ ms: Int = 250) -> Step { s("probe.set({ \(props) })", ms) }
   return [
-    Sequence(name: "styled-away-while-scrolled-back", why: "away while scrolled, back, on a page styled as Journeys", steps: [shown, scrolledDown, away, back], page: allCss),
-    Sequence(name: "styled-container-only", why: "the same, the body a size container only", steps: [shown, scrolledDown, away, back], page: "css=container"),
-    Sequence(name: "styled-wrap-only", why: "the same, words broken anywhere only", steps: [shown, scrolledDown, away, back], page: "css=wrap"),
-    Sequence(name: "collapsed-in-place-plain", why: "collapsed to 0×0 where it stood while scrolled, back", steps: [shown, scrolledDown, collapsedInPlace, back]),
-    Sequence(name: "collapsed-in-place-styled", why: "the same on a page styled as Journeys", steps: [shown, scrolledDown, collapsedInPlace, back], page: allCss),
+    Sequence(name: "only-pointer-off-on", why: "pointer-events none and back, shown and at its size throughout", steps: [shown, scrolledDown, set("pointerEvents: 'none'"), set("pointerEvents: 'auto'", 0)]),
+    Sequence(name: "only-hidden-shown", why: "visibility hidden and back, taking the pointer and at its size throughout", steps: [shown, scrolledDown, set("visibility: 'hidden'"), set("visibility: 'visible'", 0)]),
+    Sequence(name: "only-zero-back", why: "0×0 and back, shown and taking the pointer throughout", steps: [shown, scrolledDown, set("width: '0px', height: '0px'"), set("width: '380px', height: '600px'", 0)]),
+    Sequence(name: "hidden-pointer-off-on-shown", why: "hidden, then the pointer off and on while hidden, then shown", steps: [shown, scrolledDown, set("visibility: 'hidden'"), set("pointerEvents: 'none'"), set("pointerEvents: 'auto'"), set("visibility: 'visible'", 0)]),
+    Sequence(name: "pointer-on-after-shown", why: "hidden with the pointer off, shown, and only then the pointer on", steps: [shown, scrolledDown, set("visibility: 'hidden', pointerEvents: 'none'"), set("visibility: 'visible'"), set("pointerEvents: 'auto'", 0)]),
   ]
 }
 

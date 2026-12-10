@@ -45,6 +45,10 @@ said.probe = {
     wrap.style.visibility = show ? 'visible' : 'hidden'
     wrap.style.pointerEvents = show ? 'auto' : 'none'
   },
+  /* One property of the wrapper at a time, to tell which change does it. */
+  set(props: Record<string, string>) {
+    Object.assign(wrap.style, props)
+  },
   tell(message: unknown) {
     frame.contentWindow?.postMessage(message, '*')
   },
