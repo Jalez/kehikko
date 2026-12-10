@@ -18,7 +18,8 @@ import {
 } from 'kehikot-module-protocol'
 
 import type { Here } from './doorPlaces.ts'
-import type { messageDesk, MessageAsked, Reach } from './messageRoutes.ts'
+import type { messageDesk, MessageAsked } from './messageRoutes.ts'
+import type { Reach } from './reach.ts'
 import { sessionIdOf, type SessionKey } from './agentMessages.ts'
 import { addressWords } from './addresses.ts'
 import { OUTSIDE } from '../../src/shared/outside.ts'
