@@ -19,6 +19,7 @@ import { atWork } from './agents/atWork.ts'
 import { Orchestration } from './agents/orchestrator/orchestration.ts'
 import { Plannings, aliveIn } from './agents/orchestrator/planning.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
+import { SpaceRuns } from './agents/orchestrator/spaceRuns.ts'
 import { ParentStore } from './agents/orchestrator/store.ts'
 import { heldReadsOf, type orchestratorWatching } from './agents/orchestrator/wiring.ts'
 import type { placeDesk } from './agents/placeRoutes.ts'
@@ -306,7 +307,18 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     changed: (project) => wakes.mapChanged(project),
   })
   const orchestratorRoutes = orchestratorDesk({ db, orchestration, planning })
+  /* The runs spaces started, read by modules (`spaces.runs`), and the person's cancel of a waiting start (`spaces.unqueue`), protocol 2.161.0. */
+  const spaceRuns = new SpaceRuns({
+    store: orchestratorStore,
+    starts: agentStarts,
+    orchestration,
+    /* At work as the parents' budget counts it (#712): by the watcher's last look, held in memory. */
+    runState: (project, start) => deps.watching()?.watcher.runState(project, start),
+    projectAt: (root) => listProjects(db).find((one) => one.path === root && !one.missing) ?? null,
+    nameOf: spokenName,
+    changed: (project) => wakes.mapChanged(project),
+  })
   const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
 
-  return { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, serviceCallRoutes }
+  return { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes }
 }

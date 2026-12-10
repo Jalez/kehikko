@@ -44,6 +44,9 @@ export const ANSWERED_BY_THE_SERVER = [
   'spaces.tree',
   'spaces.links',
   'spaces.states',
+  /* Protocol 2.161.0: the runs spaces started, at work and waiting, and the limits: the orchestration's own store in
+     `frame.sqlite`, which only the server holds. See `server/agents/orchestrator/spaceRuns.ts`. */
+  'spaces.runs',
   'live.get',
   'stage.report',
   /* A module's own kept state. Storage, so the half that has a database. */
@@ -274,6 +277,9 @@ export const ANSWERED_BY_THE_VIEW = [
      through `/host/server-ask` (`SpaceMap.fromServer`). See `host/spaceEdits.ts`. */
   'spaces.link',
   'spaces.parent',
+  /* Protocol 2.161.0: the person's cancel of a waiting start, the same way: on their press, relayed on `/host/spaces/edit`;
+     never from a module's server (`server/answers/serverAsk.ts`). */
+  'spaces.unqueue',
 ] as const
 
 /** Methods the protocol names that neither half has claimed. Should be empty. */
