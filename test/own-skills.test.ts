@@ -120,7 +120,7 @@ describe('Kehikot’s own skills', () => {
       '## 2. Split work into sub-spaces', 'One space, one deliverable', 'clear "done"', '1–2 plain words', 'about 3–9', 'Depth is earned',
       '## 3. Make a roadmap of the sub-spaces', '**Rename**', '**Split**', '**Merge**', '**Move**', '**Create**',
       'Kahn', 'Critical Path Method', 'Boehm', 'Cockburn', 'Reinertsen', 'INVEST', 'parallel only with a stated reason',
-      'The person\'s links are fixed points', '`move: { path: <later>, follows: <earlier\'s id> }`', '`precedes: <id>`', '`link_spaces`', 'at most 120 characters', 'at most 20 links an hour',
+      'The person\'s links are fixed points', '`move: { path: <later>, follows: <earlier\'s id>, why }`', '`precedes: <id>`', 'Always give `why`', '`link_spaces`', 'at most 120 characters', 'at most 20 links an hour',
       '## 4. Move, rename and nest spaces', '`[]` the top level', 'Move rather than recreate', '`finish_space { path }`', '`reorganization_complete`', 'when your turn ends',
       '## 5. Place the items no space holds', '`adopt_item { ref, space: [path] }`', 'ONE question', 'track: false', 'Undo',
       '**Ask before structure.**', 'wait for their yes', 'A plain ordering with no structural change', '**Removal is the person\'s.**', 'a merge moves contents', '`confirm: true`',
