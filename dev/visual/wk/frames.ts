@@ -40,6 +40,13 @@ said.probe = {
     if (show && !seen) nudgeRepaint(wrap)
     seen = show
   },
+  /* Past the rule, to take the fault apart: a box set by hand. */
+  raw(x: number, y: number, width: number, height: number, show: boolean) {
+    wrap.style.transform = `translate(${x}px, ${y}px)`
+    wrap.style.width = `${width}px`
+    wrap.style.height = `${height}px`
+    wrap.style.visibility = show ? 'visible' : 'hidden'
+  },
   tell(message: unknown) {
     frame.contentWindow?.postMessage(message, '*')
   },

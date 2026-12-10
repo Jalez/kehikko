@@ -12,11 +12,17 @@
   body { margin: 0; padding: 12px 16px; font: 14px/1.6 ui-sans-serif, system-ui, sans-serif }
   h2 { font-size: 16px; margin: 18px 0 4px }
   p { margin: 0 0 8px }
+  /* ?css=…: what a module's page may also have (Journeys has all three): the body a size container, words broken
+     anywhere, legible text rendering. */
+  .container body { container: page / inline-size }
+  .wrap p, .wrap h2 { overflow-wrap: anywhere }
+  .legible body { text-rendering: optimizeLegibility }
 </style>
 </head>
 <body>
 <main id="main"></main>
 <script>
+  for (const one of (new URLSearchParams(location.search).get('css') ?? '').split(',')) if (one) document.documentElement.classList.add(one)
   const main = document.getElementById('main')
   for (let i = 1; i <= 120; i++) {
     const h = document.createElement('h2')

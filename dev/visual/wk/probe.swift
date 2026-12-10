@@ -19,7 +19,13 @@ import ImageIO
 import WebKit
 
 struct Step { let js: String; let ms: Int }
-struct Sequence { let name: String; let why: String; let steps: [Step] }
+struct Sequence {
+  let name: String
+  let why: String
+  let steps: [Step]
+  /* What the module page is given in its query (module.html: `css=`). */
+  var page: String = ""
+}
 
 func s(_ js: String, _ ms: Int = 0) -> Step { Step(js: js, ms: ms) }
 
@@ -38,6 +44,17 @@ let sequences: [Sequence] = [
   Sequence(name: "away-scroll-given-back-while-away", why: "the page's kept scroll given back while its container is off screen, then back", steps: [shown, away, s("probe.tell({ probe: 'scroll', top: 2500 })", 200), back]),
   Sequence(name: "kept-size-while-away", why: "the control: hidden at its size while away, then shown", steps: [shown, scrolledDown, hiddenHere, back]),
   Sequence(name: "never-measured-then-placed", why: "a page loaded before its container was measured, then placed and scrolled, away and back", steps: [s("probe.place(null, false)", 400), shown, scrolledDown, away, back]),
+] + journeysLike
+
+/* The same, on a page styled as Journeys is, and with the box collapsed where it stood: taking the fault apart. */
+let allCss = "css=container,wrap,legible"
+let collapsedInPlace = s("probe.raw(40, 60, 0, 0, false)", 250)
+let journeysLike: [Sequence] = [
+  Sequence(name: "styled-away-while-scrolled-back", why: "away while scrolled, back, on a page styled as Journeys", steps: [shown, scrolledDown, away, back], page: allCss),
+  Sequence(name: "styled-container-only", why: "the same, the body a size container only", steps: [shown, scrolledDown, away, back], page: "css=container"),
+  Sequence(name: "styled-wrap-only", why: "the same, words broken anywhere only", steps: [shown, scrolledDown, away, back], page: "css=wrap"),
+  Sequence(name: "collapsed-in-place-plain", why: "collapsed to 0×0 where it stood while scrolled, back", steps: [shown, scrolledDown, collapsedInPlace, back]),
+  Sequence(name: "collapsed-in-place-styled", why: "the same on a page styled as Journeys", steps: [shown, scrolledDown, collapsedInPlace, back], page: allCss),
 ]
 
 /* The page's place in the window's content, in points. */
@@ -88,9 +105,9 @@ final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     }
   }
 
-  func load() async -> Bool {
+  func load(_ page: String) async -> Bool {
     var parts = URLComponents(string: host)!
-    parts.queryItems = [URLQueryItem(name: "module", value: module)]
+    parts.queryItems = [URLQueryItem(name: "module", value: page.isEmpty ? module : "\(module)?\(page)")]
     await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
       loaded = done
       web.load(URLRequest(url: parts.url!))
@@ -167,7 +184,7 @@ final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     var wrong: [String] = []
     for round in 1...rounds {
       for one in sequences {
-        guard await load() else {
+        guard await load(one.page) else {
           wrong.append("\(one.name) round \(round): the module page never answered")
           continue
         }
