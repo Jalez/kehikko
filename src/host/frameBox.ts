@@ -29,8 +29,11 @@ export const UNMEASURED: Rect = { x: 0, y: 0, width: 480, height: 360 }
  * or the last one there was, or `UNMEASURED`. The same object while nothing changed.
  */
 export function keeper(): (rect: Rect | null) => Rect {
-  /* TEMPORARY, reverted in the next commit: the rule on main, for the probe to fail on. */
-  return (rect) => rect ?? { x: 0, y: 0, width: 0, height: 0 }
+  let last: Rect = UNMEASURED
+  return (rect) => {
+    if (rect && !same(rect, last)) last = rect
+    return last
+  }
 }
 
 const same = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
@@ -42,6 +45,5 @@ export function boxStyle(box: Rect): { transform: string; width: number; height:
 
 /** Shown or hidden: by opacity, never `visibility` (see above). */
 export function seenStyle(seen: boolean): { opacity: 0 | 1 } {
-  /* TEMPORARY, reverted in the next commit: the rule on main, for the probe to fail on. */
-  return { visibility: seen ? 'visible' : 'hidden' } as unknown as { opacity: 0 | 1 }
+  return { opacity: seen ? 1 : 0 }
 }
