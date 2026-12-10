@@ -22,14 +22,24 @@ export { forgetSummaries, summariesOf } from '@/host/summaryMemo.ts'
  * nothing in the notes becomes markup or a link.
  */
 
-type Reading = { kind: 'reading' } | { kind: 'read'; lines: SummaryLine[]; pending: number } | { kind: 'failed' }
+export type Reading = { kind: 'reading' } | { kind: 'read'; lines: SummaryLine[]; pending: number } | { kind: 'failed'; why: string }
 
-/** What is in hand, release by release (`undefined` still being read, `null` could not be). */
-function readingOf(read: readonly (string[] | null | undefined)[], tags: readonly string[]): Reading {
-  const done = read.flatMap((lines, i) => (lines ? [{ tag: tags[i]!, lines }] : []))
+/** What a row says while an update's notes are being read: never a bare version change with nothing beside it. */
+export const READING_WHATS_NEW = 'Reading what’s new…'
+
+/** What a row says when none of an update's notes could be read, with the reason. */
+export function notesFailedSaid(why: string): string {
+  return `What’s new could not be read: ${why.replace(/\.$/, '')}.`
+}
+
+/** What is in hand, release by release (`undefined` still being read, an `Error` could not be). */
+function readingOf(read: readonly (string[] | Error | undefined)[], tags: readonly string[]): Reading {
+  const done = read.flatMap((lines, i) => (Array.isArray(lines) ? [{ tag: tags[i]!, lines }] : []))
   const pending = read.filter((lines) => lines === undefined).length
   if (done.length) return { kind: 'read', lines: summaryLines(done), pending }
-  return pending ? { kind: 'reading' } : { kind: 'failed' }
+  if (pending) return { kind: 'reading' }
+  const failed = read.find((one): one is Error => one instanceof Error)
+  return { kind: 'failed', why: failed?.message || 'no reason was given' }
 }
 
 export function useSummaries(repo: string | null, tags: readonly string[], load: typeof fetchNotes = fetchSummaryNotes): Reading {
@@ -43,14 +53,14 @@ export function useSummaries(repo: string | null, tags: readonly string[], load:
     let live = true
     const list = key.split('|')[1]!.split(',')
     /* Each release told as it lands, in the order of the releases, never held for the slowest. */
-    const read: (string[] | null | undefined)[] = list.map(() => undefined)
+    const read: (string[] | Error | undefined)[] = list.map(() => undefined)
     list.forEach((tag, i) => {
       summariesOf(repo, tag, load).then(
         (lines) => {
           read[i] = lines
         },
-        () => {
-          read[i] = null
+        (error: unknown) => {
+          read[i] = error instanceof Error ? error : new Error(String(error))
         },
       ).then(() => {
         if (live) setReading({ key, at: readingOf(read, list) })
@@ -65,9 +75,9 @@ export function useSummaries(repo: string | null, tags: readonly string[], load:
 }
 
 /**
- * The lines themselves. While they are read, as many quiet placeholder lines
- * as there are releases (up to the cap), so the row hardly moves when they
- * arrive; nothing at all when they could not be read.
+ * The lines themselves. While they are read, "Reading what's new…" and as many
+ * quiet placeholder lines as there are releases besides (up to the cap), so the
+ * row hardly moves when they arrive; when none could be read, that and why.
  */
 export function UpdateSummaries({
   repo,
@@ -83,13 +93,20 @@ export function UpdateSummaries({
   load?: typeof fetchNotes
 }) {
   const reading = useSummaries(repo, tags ?? [], load)
-  if (!repo || (tags !== null && tags.length === 0) || reading.kind === 'failed') return null
+  if (!repo || (tags !== null && tags.length === 0)) return null
+  if (reading.kind === 'failed') {
+    return (
+      <p className="text-muted-foreground pt-1" data-testid="updates-summaries-failed">
+        {notesFailedSaid(reading.why)}
+      </p>
+    )
+  }
   if (tags === null || reading.kind === 'reading') {
     return (
-      <ul className="space-y-0.5 pt-1" aria-hidden data-testid="updates-summaries-reading">
-        {(tags ?? ['']).slice(0, 3).map((tag) => (
+      <ul className="space-y-0.5 pt-1" data-testid="updates-summaries-reading">
+        {(tags ?? ['']).slice(0, 3).map((tag, i) => (
           <li key={tag} className="flex h-4 items-center">
-            <span className="bg-muted h-2 w-3/4 animate-pulse rounded-sm" />
+            {i === 0 ? <span className="text-muted-foreground">{READING_WHATS_NEW}</span> : <span aria-hidden className="bg-muted h-2 w-3/4 animate-pulse rounded-sm" />}
           </li>
         ))}
       </ul>

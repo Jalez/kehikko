@@ -4,6 +4,7 @@ import { MANIFEST_TIMEOUT_MS, type Presence } from './discover.ts'
 import { ASK_FIRST_MS, nextAsk } from './launch.ts'
 import type { Registration } from './registrations.ts'
 import { silenceOf } from './liveness.ts'
+import { ownFetch } from './ownConnection.ts'
 
 /**
  * What each module's manifest said, kept: ONE cache per module, so a sweep is not a request to
@@ -298,9 +299,10 @@ export class ManifestCache {
  * The cheap question "is the same process still answering there": one GET of the module's health
  * door (its manifest's `health`, `/healthz` for every module built on the protocol's doors),
  * bounded like a manifest. Any answer is "reached" — a 404 is still a program holding the port —
- * and the build it names is read off the header, never the body.
+ * and the build it names is read off the header, never the body. Over a connection of its own
+ * (`ownFetch`): never queued behind the streams the host relays (#685).
  */
-export async function probe(url: string, fetchImpl: typeof fetch = fetch, timeoutMs = MANIFEST_TIMEOUT_MS): Promise<Probed> {
+export async function probe(url: string, fetchImpl: typeof fetch = ownFetch, timeoutMs = MANIFEST_TIMEOUT_MS): Promise<Probed> {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), timeoutMs)
   try {
