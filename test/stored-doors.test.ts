@@ -36,6 +36,19 @@ describe('the doors a session is handed', () => {
     ])
   })
 
+  test('a door kept again as it was writes nothing; a changed one is kept', () => {
+    const db = new Database(':memory:')
+    ensureKnown(db)
+    rememberDoor(db, 'kehikot.map', { path: '/mcp', transport: 'http', as: 'map' }, 1)
+    const writes = () => db.query<{ n: number }, []>('select total_changes() as n').get()!.n
+    const before = writes()
+    for (let n = 0; n < 50; n += 1) rememberDoor(db, 'kehikot.map', { path: '/mcp', transport: 'http', as: 'map' }, 2 + n)
+    expect(writes()).toBe(before)
+    rememberDoor(db, 'kehikot.map', { path: '/mcp2', transport: 'http', as: 'map' }, 99)
+    expect(writes()).toBe(before + 1)
+    expect(storedDoors(db, [{ id: 'kehikot.map', url: 'http://127.0.0.1:20001' }], stable)[0]!.url).toBe('http://127.0.0.1:4170/m/kehikot.map/mcp2')
+  })
+
   test('the server hands them without a sweep, and says modules and everywhere only from a sweep that ended', () => {
     const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
     const desk = source.slice(source.indexOf('const placeRoutes = placeDesk({'), source.indexOf('known: () => agentKnowsRead(),'))

@@ -483,7 +483,7 @@ export function placeDesk(deps: PlaceDeps) {
       /* The project's notice board for it (2.114.0): only to a module that says it, which keeps what was told. */
       const notices = body.notices === true && deps.noticesFor ? deps.noticesFor((await resolve(token, null)).here, token, module) : undefined
       /* The person's skills for that kehikko (2.53.0): to every module, whatever epic the session is on. Read on every ask, so an edit reaches the next one. */
-      const kehikkoSkills = canvas ? skillsForSession(project.path, canvas.key) : undefined
+      const kehikkoSkills = canvas ? await skillsForSession(project.path, canvas.key) : undefined
       /* What an update changed for agents is not in this answer: the host says it once as its message (`agentNews.ts`, #578). */
       /* The guards of the modules placed there (2.61.0): only placed ones, none without a kehikko. */
       const guards = about ? guardsOn(canvas, about) : undefined
