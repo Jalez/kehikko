@@ -1,4 +1,4 @@
-import { epicPartsOf, nodeAt, spaceFromEpicParts, type SpaceNode } from 'kehikot-module-protocol'
+import { epicPartsOf, nodeAt, spaceFromEpicParts, type SpaceNode, type SpaceSection } from 'kehikot-module-protocol'
 
 /**
  * Where a space's material is HELD, at any depth, after any move.
@@ -42,7 +42,16 @@ export interface HeldNode extends SpaceNode {
    * restored or deleted for good (`server/projects/spaces.ts`). Absent: it is not.
    */
   deleted?: number
+  /** Protocol 2.158.0: the sections it groups its children in, in order (`space-sections.ts`). Absent: none. */
+  sections?: SpaceSection[]
+  /** Protocol 2.158.0: the id of its parent's section it is in. Absent: none. */
+  section?: string
   children: HeldNode[]
+}
+
+/** A node's sections and section as a record keeps them: present only when it has them, each the caller's own copy. Pure. */
+export function sectionsOfNode(node: { sections?: readonly SpaceSection[]; section?: string | null }): Pick<HeldNode, 'sections' | 'section'> {
+  return { ...(node.sections?.length ? { sections: node.sections.map((one) => ({ ...one })) } : {}), ...(node.section ? { section: node.section } : {}) }
 }
 
 const same = (a: Held | null | undefined, b: Held | null | undefined): boolean => !!a && !!b && a.epic === b.epic && (a.part ?? null) === (b.part ?? null)
