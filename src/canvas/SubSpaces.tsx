@@ -39,8 +39,8 @@ import { PlanningControl } from './PlanningControl.tsx'
 
 /**
  * The parents of a project, read again whenever the host says its spaces changed (`map`: a link, a parent switched,
- * stopped or acting) or that the page's reads answer differently (`reads`: the host reads the view again on news of
- * the inbox and the tree, and tells only when it moved). Pushed, never polled.
+ * stopped or acting) or that what the view is read from moved (`reads` of `parents`: a turn of the Inbox, a start's
+ * row, the tree). Pushed, never polled.
  */
 export function useParents(project: number | null, door: Pick<ParentsDoor, 'load'> = PARENTS_DOOR): [ParentsView | null, (view: ParentsView) => void] {
   const [view, setView] = useState<ParentsView | null>(null)
@@ -51,7 +51,7 @@ export function useParents(project: number | null, door: Pick<ParentsDoor, 'load
     const read = () => void door.load(project).then((got) => live && setView(got))
     read()
     const offSpaces = onSpacesChanged((changed) => changed === project && read())
-    const offReads = onReadsChanged((changed) => changed === project && read())
+    const offReads = onReadsChanged('parents', (changed) => changed === project && read())
     return () => {
       live = false
       offSpaces()

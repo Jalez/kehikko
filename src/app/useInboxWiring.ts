@@ -6,7 +6,7 @@ import type { Here, Target } from '@/host/goToPlace.ts'
 import { useInbox } from '@/canvas/useInbox.ts'
 import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
-import { fetchAfters, forgetAdoptions, onAdoptionsForgotten, postUntrack, undoLast } from '@/host/adoptClient.ts'
+import { forgetAdoptions, onAdoptionsForgotten, postUntrack, undoLast } from '@/host/adoptClient.ts'
 import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
 import { PARENT_INBOX_MODULE, parentItemInSpace } from '@/shared/orchestrator.ts'
 
@@ -35,12 +35,12 @@ import type { Origin } from '@/shared/jump.ts'
 import type { SpaceActivity } from '@/host/spaceRecency.ts'
 import type { subjectOf, SubjectEdit } from '@/shared/subject.ts'
 import { NOTICES_MODULE } from '@/shared/noticeBoard.ts'
-import { TRACKER_NOTICES_MODULE, type NoticeLink } from '@/shared/trackerNotices.ts'
+import type { NoticeLink } from '@/shared/trackerNotices.ts'
 import { STARTS_MODULE, startOfItem } from '@/shared/serviceCalls.ts'
 import { fetchStart } from '@/host/serviceCallsClient.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { MENTIONS_MODULE, parseMentionId } from '@/shared/whatsNewMentions.ts'
-import { useReadsPrints } from '@/app/useReadsPrints.ts'
+import { useAfters, useAftersElsewhere } from '@/app/useAfters.ts'
 
 /*
  * The Inbox, as the page wires it, in two hooks called where their parts stood
@@ -414,33 +414,6 @@ export interface InboxWiringInputs {
   inboxAskRef: MutableRefObject<NonNullable<CanvasControls['inbox']>>
 }
 
-type Lines = ReadonlyMap<string, { said: string; undo: boolean }>
-const NO_LINES: Lines = new Map()
-/** Whether two readings of the items' lines say the same. */
-const sameLines = (a: Lines, b: Lines): boolean => a.size === b.size && [...a].every(([key, one]) => b.get(key)?.said === one.said && b.get(key)?.undo === one.undo)
-
-/**
- * Each tracker item's line after its last adopt or untrack (protocol 2.88.0), or while an agent has it,
- * read again when the host says what is read alongside the Inbox moved (`news`, the print `useReadsPrints`
- * holds, #548), never on every revision. They are read after the record they belong to was told, so the
- * Inbox modules are told again (`tell`) when a line differs; a page showed the one before otherwise.
- */
-function useAfters(projectId: number | null, news: string, tell: () => void): Lines {
-  const [afters, setAfters] = useState<Lines>(NO_LINES)
-  const tellRef = useRef(tell)
-  tellRef.current = tell
-  useEffect(() => {
-    if (projectId === null) return
-    let live = true
-    void fetchAfters(projectId).then((got) => live && setAfters((was) => (sameLines(was, got) ? was : got)))
-    return () => {
-      live = false
-    }
-  }, [projectId, news])
-  useEffect(() => tellRef.current(), [afters])
-  return afters
-}
-
 /** Next, the bar's count, the messages' mutes, and the Inbox a module's page is answered. */
 export function useInboxWiring({
   inbox,
@@ -506,23 +479,8 @@ export function useInboxWiring({
   }, [inboxOpen, listed.length, inboxModule])
   /* The Inbox modules on the open kehikko: who is told the record changed (`kehikot.inbox`). */
   const inboxModulesRef = useRef<readonly string[]>([])
-  /* What is read alongside each project's Inbox, by the print the host tells when it moved (#548). */
-  const readsPrints = useReadsPrints()
-  /* The other projects' lines after an adopt or untrack (protocol 2.88.0): read for a record that holds
-     a tracker item when what is read alongside it moved, as the open project's are below. */
-  const [aftersElsewhere, setAftersElsewhere] = useState<Readonly<Record<number, ReadonlyMap<string, { said: string; undo: boolean }>>>>({})
-  const aftersFor = useRef(new Map<number, string>())
-  useEffect(() => {
-    for (const { project: { id }, entries } of inbox.others) {
-      const print = readsPrints.get(id) ?? ''
-      if (aftersFor.current.get(id) === print || !entries.some((one) => one.module === TRACKER_NOTICES_MODULE)) continue
-      aftersFor.current.set(id, print)
-      void fetchAfters(id).then((got) => {
-        if (aftersFor.current.get(id) !== print) return
-        setAftersElsewhere((was) => (JSON.stringify([...(was[id] ?? [])]) === JSON.stringify([...got]) ? was : { ...was, [id]: got }))
-      })
-    }
-  }, [inbox.others, readsPrints])
+  /* The other projects' lines after an adopt or untrack (protocol 2.88.0), as the open project's are below. */
+  const aftersElsewhere = useAftersElsewhere(inbox.others)
   inboxModulesRef.current = (registry?.presences ?? [])
     .filter((one) => one.module?.declares?.uses?.includes(INBOX_CAPABILITY))
     .map((one) => one.id)
@@ -701,7 +659,7 @@ export function useInboxWiring({
   const hereKehikko = open?.key ?? null
   const hereAt = useMemo<HereAt>(() => ({ space: hereSpace ? hereSpace.split('/') : [], kehikko: hereKehikko }), [hereSpace, hereKehikko])
   const inboxDoorRef = useRef<InboxDoor | null>(null)
-  const afters = useAfters(projectId, projectId === null ? '' : (readsPrints.get(projectId) ?? ''), () => {
+  const afters = useAfters(projectId, () => {
     for (const id of inboxModulesRef.current) presses.inbox(id, { kind: 'changed', rev: inboxRevRef.current })
   })
   /** Moves when any project's record does: what a start's dialog reads again on. */
