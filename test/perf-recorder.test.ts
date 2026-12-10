@@ -1,4 +1,3 @@
-import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,10 +8,8 @@ import type { TrafficCall } from 'kehikot-module-protocol'
 import { readProfile, tidyUrl, type CpuProfile } from '../server/base/cpuProfile.ts'
 import { tapping } from '../server/base/kehikotEvents.ts'
 import type { Stall } from '../server/base/loopStalls.ts'
-import { readPerfAuto, writePerfAuto } from '../server/base/perfAuto.ts'
 import { cpuOver, parsePsTimes, PerfRecorder, psSeconds, stamp, type PerfDeps } from '../server/base/perfRecorder.ts'
 import { compactStack, summaryText, timing, trafficTables, watchedFolder, type PerfSummary } from '../server/base/perfSummary.ts'
-import { installTimerBooks, siteOf, startTimerBooks, stopTimerBooks } from '../server/base/timerBooks.ts'
 import { projectSize } from '../server/base/projectSize.ts'
 import { startSelfProfile } from '../server/base/selfProfiler.ts'
 import { perfDesk } from '../server/page/perfRoutes.ts'
@@ -300,81 +297,34 @@ describe('a recording', () => {
 
 describe('the routes', () => {
   const PAGE = 'http://127.0.0.1:4170'
-  const kept = () => {
-    let on = false
-    return { read: () => on, write: (next: boolean) => void (on = next) }
-  }
-  const desk = (recorder: PerfRecorder, auto = kept()) => perfDesk({ recorder, origins: [PAGE], patient: () => {}, reveal: () => true, auto })
+  const desk = (recorder: PerfRecorder) => perfDesk({ recorder, origins: [PAGE], patient: () => {}, reveal: () => true })
 
   test('the state is read by this host’s page only', async () => {
     const answer = await desk(new PerfRecorder()).route(new Request(`${PAGE}/host/perf`), new URL(`${PAGE}/host/perf`))
     expect(answer!.status).toBe(403)
     const page = await desk(new PerfRecorder()).route(new Request(`${PAGE}/host/perf`, { headers: { origin: PAGE } }), new URL(`${PAGE}/host/perf`))
-    expect(await page!.json()).toEqual({ ok: true, auto: false, state: 'idle' })
-  })
-
-  test('"Record automatically when slow" is off until set, takes only a boolean, and every answer says it', async () => {
-    const auto = kept()
-    const d = desk(new PerfRecorder(), auto)
-    const post = (body: unknown) => d.route(new Request(`${PAGE}/host/perf/auto`, { method: 'POST', body: JSON.stringify(body) }), new URL(`${PAGE}/host/perf/auto`))
-    expect((await post({ on: 'yes' }))!.status).toBe(400)
-    expect(auto.read()).toBe(false)
-    expect(await (await post({ on: true }))!.json()).toEqual({ ok: true, auto: true, state: 'idle' })
-    expect(auto.read()).toBe(true)
-  })
-
-  test('the setting is machine state, off by default', () => {
-    const db = new Database(':memory:')
-    expect(readPerfAuto(db)).toBe(false)
-    writePerfAuto(db, true)
-    expect(readPerfAuto(db)).toBe(true)
-    writePerfAuto(db, false)
-    expect(readPerfAuto(db)).toBe(false)
+    expect(await page!.json()).toEqual({ ok: true, state: 'idle' })
   })
 
   test('reveal names only the folder the recorder saved, never one from the request', async () => {
     const shown: string[] = []
     const recorder = new PerfRecorder()
-    const d = perfDesk({ recorder, origins: [PAGE], patient: () => {}, reveal: (dir) => (shown.push(dir), true), auto: kept() })
+    const d = perfDesk({ recorder, origins: [PAGE], patient: () => {}, reveal: (dir) => (shown.push(dir), true) })
     const asked = await d.route(new Request(`${PAGE}/host/perf/reveal`, { method: 'POST', body: JSON.stringify({ dir: '/etc' }) }), new URL(`${PAGE}/host/perf/reveal`))
     expect(asked!.status).toBe(404)
     expect(shown).toEqual([])
   })
 })
 
-describe('timers, the heap across a stall, and heap growth by route (#611: stalls a route does not explain)', () => {
-  test('a timer’s site is the code that made it, relative to the app, never a home path', () => {
-    const stack = ['Error', `    at bookFor (${APP}/server/base/timerBooks.ts:60:15)`, `    at wake (${APP}/server/base/loopStalls.ts:120:20)`].join('\n')
-    expect(siteOf(stack, APP)).toBe('wake (server/base/loopStalls.ts:120)')
-    expect(siteOf(['Error', '    at /Users/someone/x/y/z.ts:3:1'].join('\n'), APP)).toBe('(anonymous) (y/z.ts:3)')
+describe('the heap across a stall, and heap growth by route (#611: stalls a route does not explain)', () => {
+  test('the host never wraps the global timers: the CPU profile already names a timer callback by its stack', () => {
+    const wraps = /globalThis\.(setInterval|clearInterval|setTimeout|clearTimeout)\s*=[^=]/
+    const offenders = readdirSync(join(APP, 'server'), { recursive: true, encoding: 'utf8' })
+      .filter((one) => one.endsWith('.ts') && wraps.test(readFileSync(join(APP, 'server', one), 'utf8')))
+    expect(offenders).toEqual([])
   })
 
-  test('while recording, intervals and timeouts are timed by where they were made; setTimeout is given back after', async () => {
-    const before = globalThis.setTimeout
-    installTimerBooks(APP)
-    startTimerBooks()
-    expect(globalThis.setTimeout).not.toBe(before)
-    function burnInAnInterval() {
-      const until = performance.now() + 15
-      while (performance.now() < until) {
-        /* Holding on purpose. */
-      }
-    }
-    const handle = setInterval(burnInAnInterval, 5)
-    await new Promise<void>((resolve) => setTimeout(resolve, 60))
-    clearInterval(handle)
-    const { installed, rows } = stopTimerBooks()
-    expect(globalThis.setTimeout).toBe(before)
-    expect(installed).toBe(true)
-    const mine = rows.find((one) => one.kind === 'interval' && one.site.includes('perf-recorder.test.ts'))!
-    expect(mine.everyMs).toBe(5)
-    expect(mine.fires).toBeGreaterThan(0)
-    expect(mine.totalMs).toBeGreaterThanOrEqual(mine.fires * 14)
-    expect(mine.live).toBe(0)
-    expect(rows.some((one) => one.kind === 'timeout' && one.site.includes('perf-recorder.test.ts'))).toBe(true)
-  })
-
-  test('the summary says the heap across each stall, how many look like collection, the timers and growth by route', () => {
+  test('the summary says the heap across each stall, how many look like collection, and growth by route', () => {
     const summary = {
       version: 1, startedAt: '2026-12-09T15:00:00.000Z', windowMs: 60_000, stoppedEarly: false, facts: {},
       host: { cpuMs: 1000, core: 0.02, profile: { busyMs: 10, samples: 10, intervalUs: 1000, bySelf: [], byTotal: [], syncFs: [] } },
@@ -386,7 +336,6 @@ describe('timers, the heap across a stall, and heap growth by route (#611: stall
       watcher: { events: 0, byFolder: {}, storeReads: {} },
       calls: { hostToModule: {}, moduleToHost: {}, outside: {} },
       memory: { rssMb: { start: 1, max: 1, end: 1 }, heapUsedMb: { start: 1, max: 1, end: 1 }, heapTypes: [] },
-      timers: { installed: true, rows: [{ site: 'tick (server/a.ts:1)', kind: 'interval' as const, everyMs: 30000, live: 1, fires: 2, totalMs: 600, maxMs: 310 }] },
       allocation: { 'GET the page reads the Inbox': { mb: 120.5, count: 30 } },
       projects: [],
     } satisfies PerfSummary
@@ -395,7 +344,7 @@ describe('timers, the heap across a stall, and heap growth by route (#611: stall
     expect(text).toContain('**1800 ms** at +1.0 s — traffic.read — heap 400 → 250 MB, shrank: likely garbage collection, 900000 objects after')
     expect(text).toContain('no profile sample fell in it')
     expect(text).toContain('most sampled (280 samples, 90% in this stack): tick (server/a.ts:1)')
-    expect(text).toContain('| tick (server/a.ts:1) | interval | 30000 | 1 | 2 | 600 | 310 |')
+    expect(text).not.toContain('## Timers')
     expect(text).toContain('| GET the page reads the Inbox | 30 | 120.5 |')
   })
 })

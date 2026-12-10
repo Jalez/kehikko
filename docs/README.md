@@ -758,6 +758,17 @@ program spells skills (`skillPrefixOf` of its module's manifest), propose the
 shape and wait for the person's yes. With no conversation in the space, one is
 started with the kehikko's agent and the same line is its brief
 (`ServiceCalls.byHost`). If no agent can start, the person is told why in words.
+While the request is in hand the control says "Planning sub-spaces…" (or
+"Organizing sub-spaces…") with an X beside it, "Cancel planning"
+(`src/canvas/PlanningControl.tsx`). The request is recorded as an event of its
+space's row in `frame.sqlite` (`parent_events`, kind `planning`), so a reload,
+every page and a restarted host show the same (`Plannings`,
+`server/agents/orchestrator/planning.ts`, carried in the view as `planning`). It
+ends when the space's conversation has read the line and its turn ends (it
+proposed), when the person cancels, or when that conversation is gone. Cancel
+(`POST /host/orchestrator/cancel`, page-only) takes the line back if nobody has
+read it yet (`server/messages/retract.ts`). Otherwise it tells the conversation,
+in one host line, that the person cancelled.
 The page reads the view again on the spaces' news and on the page's reads'
 news (the host re-reads it on inbox and tree news and tells only when it
 changed); it never polls.
