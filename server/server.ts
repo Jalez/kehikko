@@ -104,6 +104,7 @@ import { systemProcesses } from './modules/takeover.ts'
 import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
+import { adoptionDoor } from './agents/adoptionDoor.ts'
 import { heldMessages } from './messages/heldMessages.ts'
 import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/orchestrator/wiring.ts'
 import { readOnce } from './agents/orchestrator/lookReads.ts'
@@ -1531,7 +1532,7 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
  * one, adopting tracker items, a module's call of another module's service, and parent spaces running
  * their sub-spaces. What is made further down is reached through functions.
  */
-const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes } = agentsWiring({
+const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes } = agentsWiring({
   db,
   book,
   inbox,
@@ -1677,6 +1678,7 @@ tellUpdates = (presences) => {
 
 const placeRoutes = placeDesk({
   db,
+  inDoubt: (one) => agentStarts.inDoubt(one),
   inbox,
   hostUrl: () => own.url,
   /* What is kept of each module's door, never a sweep: an agent module waits 1.5 s for this answer (#691, `storedDoors.ts`). */
@@ -1753,10 +1755,10 @@ const messageRoutes = messageDesk({
     const presence = lastPresences.get(module)
     return presence?.module?.name ?? presence?.name ?? null
   },
-  changed: (project, modules) => {
+  changed: (project, whom) => {
     wakes.messagesChanged(project)
-    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only those a message is for. */
-    knocker.knock(project, 'messages', modules)
+    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only for the sessions a message is for (2.162.0). */
+    knocker.knock(project, 'messages', whom)
   },
   hasProject: (project) => projectById(db, project) !== null,
   known: (module) => callers.has(module),
@@ -2609,6 +2611,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     spacePreview: (project, path) => previewOf(previewDeps, project, path),
     finishSpace: (project, path, module) => checkoutCare.finishBy(project, path, module ? spokenName(module) : 'A conversation'),
     tidyWorktrees: (project, within) => checkoutCare.tidy(project, within),
+    worktree: worktreeOnDemand, // a space's worktree, made when its conversation asks (`my_worktree`)
     epicsChanged: (project) => wakes.epicsChanged(project),
     spaceKehikotChanged: () => wakes.spaceKehikotChanged(),
     epicWritten: (project, slug) => {
@@ -2638,12 +2641,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* An agent closing its own conversation's Inbox items, or proposing clearing others to the person. `clearing.ts`. */
     clearing,
     /* Adopting at the door (`read_unadopted`, `adopt_item`, the `/kehikko-spaces` skill): the person undoes each from its line. `adoption.ts`. */
-    adoption: {
-      unadopted: (project) => adoption.unadopted(project),
-      idOf: (project, ref) => trackerNotices.idOfRef(project, ref),
-      adopt: (project, id, epic, parts, kehikko, also, space) => adoption.adopt(project, TRACKER_NOTICES_MODULE, id, epic, parts, kehikko, also, space),
-      untrack: (project, id) => adoption.untrack(project, TRACKER_NOTICES_MODULE, id),
-    },
+    adoption: adoptionDoor(adoption, (project, ref) => trackerNotices.idOfRef(project, ref)),
     /* An agent's offer filed in a project's Inbox (`offer_jump`): every page reads it again. */
     inboxChanged: (project, rev) => wakes.inboxChanged(project, rev),
     /* How many messages between agent sessions a project keeps (protocol 2.41.0), for my_place. Never their words. */
@@ -2653,7 +2651,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* Whose turn each step is (protocol 2.119.0), for read_canvas and my_place. `stepStatus.ts`. */
     stepTurns: stepStatus,
     spaceStates: { states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) },
-    spaceLinks: { links: (root) => spaceMap.links(root), edit: (project, raw, who) => spaceMap.edit(project, raw, who) },
+    spaceLinks: { links: (root) => spaceMap.links(root), edit: (project, raw, who) => spaceMap.edit(project, raw, who), byAgent: (project, params, who, here) => spaceMap.byAgent(project, params, who, here) },
     versions: {
       list: (module, kehikko) => pins.list(module, kehikko, true),
       pin: (kehikko, module, version) => pins.pin(kehikko, module, version),

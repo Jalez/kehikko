@@ -20,12 +20,13 @@ import type { ClearingDesk } from '../inbox/clearing.ts'
 import type { Unadopted } from '../../src/shared/adoption.ts'
 import type { WhichKehikko } from '../page/open.ts'
 import type { Pinned, VersionListing } from '../modules/pins.ts'
-import type { EditWho } from '../answers/spaceMap.ts'
+import type { AgentWho, EditWho, SpacesLinkParams } from '../answers/spaceMap.ts'
 import type { Project } from '../projects/projects.ts'
 import type { RefWatches } from '../answers/refWatches.ts'
 import type { SpaceEdit } from '../projects/spaces.ts'
 import type { ArrangeNote, FoldNote, FrameOrder } from '../page/wake.ts'
 import type { ParentCaller } from '../../src/shared/orchestrator.ts'
+import type { WorktreeHad } from '../../src/shared/worktreeOnDemand.ts'
 
 import type { SpacePreview } from '../../src/shared/spaceLifecycle.ts'
 /**
@@ -255,9 +256,14 @@ export interface Door {
   /**
    * The links between spaces (`spaces.links`, plans' order included) and their one edit (`SpaceMap.edit`, held to
    * `linkRefusal` and marked with whose it is): what a sub-space's place in its parent's chain is read from and written
-   * through (`edit_space`'s follows/precedes, my_place's next up). Absent: neither is said nor made.
+   * through (`edit_space`'s follows/precedes, my_place's next up). `byAgent` is an agent's own edit (`link_spaces`), the
+   * same one a module's server asks for its conversation with `spaces.link`. Absent: neither is said nor made.
    */
-  spaceLinks?: { links(root: string): SpacesLinksResult | null; edit(project: Project, raw: unknown, who: EditWho): SpacesLinkResult }
+  spaceLinks?: {
+    links(root: string): SpacesLinksResult | null
+    edit(project: Project, raw: unknown, who: EditWho): SpacesLinkResult
+    byAgent?(project: Project, params: SpacesLinkParams, who: AgentWho, here: Here | null): SpacesLinkResult
+  }
   /** The clock `jump`'s pace reads. Absent: `Date.now`. */
   now?(): number
   /**
@@ -290,6 +296,8 @@ export interface Door {
       space: readonly string[] | null,
     ): Promise<InboxAdoptResult>
     untrack(project: number, id: string): { outcome: 'done' | 'declined'; changed: number; why: string }
+    /** An adopted item's ref moved to another space's holding key (`epic`, `parts`), said as moved to `where`. */
+    move?(project: number, id: string, epic: string, parts: readonly string[], where: string): InboxAdoptResult
   }
   /**
    * Messages between agent sessions (protocol 2.41.0): only how many a project
@@ -363,6 +371,8 @@ export interface Door {
   finishSpace?(project: number, path: readonly string[], module: string | null): Promise<{ ok: true; said: string[] } | { ok: false; why: string }>
   /** `tidy_worktrees`: the safe worktrees of the finished spaces at or under `within` removed, the rest said (`checkoutCare.ts`). */
   tidyWorktrees?(project: number, within: readonly string[]): Promise<{ ok: true; said: string[] } | { ok: false; why: string }>
+  /** `my_worktree`: the asking conversation's space's worktree, made the first time it is asked for (`worktreeOnDemand.ts`). */
+  worktree?: { mine(here: Here | null | undefined): Promise<WorktreeHad> }
   reorganizations?: {
     edited(project: { id: number; path: string }, organizer: string | null, edit: SpaceEdit, before: readonly SpaceNode[]): number
     complete(project: number, organizer: string, summary: string | null): { told: { module: string; session: string; space: string }[] }
