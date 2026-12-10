@@ -13,7 +13,6 @@ import {
 } from 'kehikot-module-protocol'
 
 import { PLACE_PARAM, RECORDED_PLACE_PATH } from '../messages/doorPlaces.ts'
-import { Told } from '../base/settled.ts'
 
 /**
  * Whose turn each step of an epic is (`steps.status`, protocol 2.119.0), worked out on EVERY ask and kept
@@ -292,21 +291,17 @@ export const NEWS_EVERY_MS = 1000
  * moved in one second are told as one change of no one epic (null), which a reader takes as any. A step's
  * record (protocol 2.124.0, `stepRecord.ts`) is told the same way, under its own source (`CONTENT_STEP_RECORD`).
  *
- * `settle` (#548): what the readers would read, printed (`AskedReads.print`, `server/base/settled.ts`). Given
- * one, the news is told only when the print is not the one told last: "may have moved" that did not move
- * wakes no reader. A print that cannot be made tells the news, as before.
+ * `moved` is called by what the readers read from, when it moved (#548): never on news that may have moved nothing,
+ * such as an agent's words in the Inbox.
  */
 export class StepNews {
   readonly #last = new Map<string, number>()
   readonly #waiting = new Map<string, { epic: string | null; timer: ReturnType<typeof setTimeout> }>()
-  /** The print last told, per project (`settle`). */
-  readonly #told = new Told()
 
   constructor(
     private readonly announce: (root: string, source: string, epic: string | null) => void,
     private readonly now: () => number = Date.now,
     private readonly source: string = CONTENT_STEP_STATUS,
-    private readonly settle?: (root: string, epic: string | null) => Promise<string>,
   ) {}
 
   moved(root: string, epic: string | null): void {
@@ -328,13 +323,7 @@ export class StepNews {
 
   #tell(root: string, epic: string | null): void {
     this.#last.set(root, this.now())
-    if (!this.settle) return this.announce(root, this.source, epic)
-    void this.settle(root, epic).then(
-      (print) => {
-        if (this.#told.changed(root, print)) this.announce(root, this.source, epic)
-      },
-      () => this.announce(root, this.source, epic),
-    )
+    this.announce(root, this.source, epic)
   }
 
   close(): void {

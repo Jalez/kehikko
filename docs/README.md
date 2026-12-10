@@ -731,7 +731,8 @@ an ordered chain to done that runs in parallel only for a stated reason. The
 chain uses the one "after" relation that already exists: the blocks links plus
 the plans' order. `edit_space` create and move take `follows` and `precedes`
 (sibling ids), each written through the links' one writer as an agent's link
-that the person keeps or takes back. `my_place` says which sub-space is next up
+that the person keeps or takes back, with the caller's `why` (one line, the same
+as `link_spaces` takes) kept on it, or none. `my_place` says which sub-space is next up
 (the protocol's `chainOf` and `nextUpLine`: the first one not done whose
 predecessors are done) and which are linked to no sibling, with where each
 would fit. That is a suggestion and is never forced. The same next up is one
