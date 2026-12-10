@@ -19,7 +19,7 @@ import { FeedbackRows } from './Feedback.tsx'
 import { IconButton } from './IconButton.tsx'
 import { ROW } from './HeaderRow.tsx'
 import { KEYBOARD_RING, modal, returning, useOpen } from './menuFocus.ts'
-import type { FrameParts } from './FrameMenu.tsx'
+import type { FrameParts } from './frameParts.ts'
 
 /** Which of the Help menu's rows a container has, for `layoutOf`. Feedback always: every module has authors. */
 export function helpEntriesOf(parts: FrameParts): HelpEntry[] {
