@@ -562,9 +562,7 @@ export class OrchestratorWatcher {
       if (!isLive(entry) || !entry.session || (entry.state !== 'done' && entry.state !== 'attention')) continue
       const session = entry.session.slice(0, LIMITS.SHOW_ID)
       if (runs.has(`${entry.module}\n${session}`)) continue
-      /* The sub-space it is placed in, never one it picked from the parent (#672): that is the parent's own. */
-      const ids = spaceOfPlace(entry.place)
-      const child = ids ? keys.get(nodeKey(ids)) : undefined
+      const child = keys.get(nodeKey(spaceOfPlace(entry.place) ?? [])) // the sub-space it is placed in, never one it picked (#672)
       if (!child) continue
       const space = namedPath(tree, child)
       const from = this.deps.nameOf(entry.module)
