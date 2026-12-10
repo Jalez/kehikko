@@ -22,7 +22,7 @@ import { epicsIn, listEpics, readParts } from '../projects/holdings.ts'
 import { epicOwnRefs, projectRefs, refsOf } from './spaceRefs.ts'
 import type { EpicPlace } from '../../src/shared/trackerNews.ts'
 import { flushingNow, Later } from '../base/quietWrites.ts'
-import { loadShelf, shelfDir, ShelfWriter } from './shelf.ts'
+import { loadReadingFile, ReadingWriter } from './shelf.ts'
 import { closerLink, withContributors, type Adapter, type Me } from './common.ts'
 import { githubAdapter } from './github.ts'
 import { branchesOn, columnsOn, gitlabAdapter } from './gitlab.ts'
@@ -55,15 +55,13 @@ export function trackerReason(root: string, scope: Scope): string {
  *
  * ## Where it is kept
  *
- * In memory, and on its shelf: `<project>/.kehikot/host/tracker-reading/`,
- * spelled with `hostPath` beside the project's other host files, one small
- * file per repository and bucket of rows plus one for the rest (`shelf.ts`).
+ * In memory, and in one file: `<project>/.kehikot/host/tracker-reading.json`,
+ * spelled with `hostPath` beside the project's other host files (`shelf.ts`).
  * It is a cache of what the trackers said — nothing is lost by deleting it —
  * so the host writes a `.gitignore` line for it beside it, the way a module
  * marks its own cache. It is loaded off the loop when the project is first
  * asked about (`Trackers.ready`); until then the reading is empty, no read
- * starts before it has loaded, and its landing is told like a read's. The single
- * `tracker-reading.json` it was kept in before is read once into it, and left.
+ * starts before it has loaded, and its landing is told like a read's.
  *
  * ## Never waits on a tracker to answer a module
  *
@@ -183,30 +181,26 @@ const ME_UNKNOWN_MS = 30 * 60_000
 export { WHOLE_EVERY_MS }
 /**
  * The most often a project's reading is written: a change is written at once when none was this long ago,
- * else at the end of it, and on the way out (`quietWrites.ts`). Only the shelf's files that changed apart
- * from their times are written (`ShelfWriter`), off the loop's path.
+ * else at the end of it, and on the way out (`quietWrites.ts`). Only a reading that changed apart from its
+ * times is written (`ReadingWriter`), off the loop's path.
  */
 export const READING_SAVE_MS = 3 * 60_000
 
 const empty = (): Stored => ({ version: VERSION, at: null, fullAt: null, sources: [], rows: [], asked: [], detailed: [], agentAsked: [], agentDetailed: [], notFound: [], boards: [], branches: [] })
 
-/** The folder the project's reading is kept in (`shelf.ts`). */
-export function readingFolder(projectPath: string): string | null {
-  return shelfDir(projectPath)
-}
-
 /**
  * The project's stored reading, or an empty one — a broken cache is a cache to rebuild, not a verdict to keep —
- * and the writer that knows what the shelf holds, so the same is not written again.
+ * and the writer that knows what the file holds, so the same is not written again.
  */
-export async function loadReading(projectPath: string, log: (line: string) => void = () => {}): Promise<{ stored: Stored; writer: ShelfWriter; migrated: boolean }> {
-  const writer = new ShelfWriter(projectPath, log)
-  const shelf = await loadShelf(projectPath)
-  if (!shelf) return { stored: empty(), writer, migrated: false }
-  writer.loaded(shelf)
+export async function loadReading(projectPath: string, log: (line: string) => void = () => {}): Promise<{ stored: Stored; writer: ReadingWriter }> {
+  const writer = new ReadingWriter(projectPath, log)
+  const stored = await loadReadingFile(projectPath)
+  if (!stored) return { stored: empty(), writer }
   /* Linked again on the way in: a file written before the links were worked
      out over the whole reading is put right without waiting for a read. */
-  return { stored: { ...shelf.stored, ...keptApart(shelf.stored), rows: backLinked(shelf.stored.rows) }, writer, migrated: shelf.migrated }
+  const held = { ...stored, ...keptApart(stored), rows: backLinked(stored.rows) }
+  writer.loaded(held)
+  return { stored: held, writer }
 }
 
 /**
@@ -493,10 +487,10 @@ const configOr = (config: ReturnType<typeof readConfig>): TrackerConfig =>
 
 interface Held {
   stored: Stored
-  /** The shelf being read (`#load`), until it has been; every read waits for it. */
+  /** The file being read (`#load`), until it has been; every read waits for it. */
   loading: Promise<void> | null
-  /** What writes this project's shelf, once it has been read. */
-  writer: ShelfWriter | null
+  /** What writes this project's file, once it has been read. */
+  writer: ReadingWriter | null
   /**
    * Sources as last worked out, with their remotes: those read, then the repositories of refs only an agent
    * named, which are answered as held and read by nothing. Null until the first read works them out.
@@ -684,7 +678,7 @@ export class Trackers {
   }
 
   /**
-   * Read the project's shelf, off the loop's path, into what is held. What questions kept meanwhile (the
+   * Read the project's file, off the loop's path, into what is held. What questions kept meanwhile (the
    * asked refs) is kept beside what was loaded. Then every page standing in the project is told, so
    * what asked before it landed asks again.
    */
@@ -693,7 +687,7 @@ export class Trackers {
     try {
       loaded = await loadReading(root, this.#log)
     } catch {
-      loaded = { stored: empty(), writer: new ShelfWriter(root, this.#log), migrated: false }
+      loaded = { stored: empty(), writer: new ReadingWriter(root, this.#log) }
     }
     held.loading = null
     held.writer = loaded.writer
@@ -707,14 +701,12 @@ export class Trackers {
       agentAsked: union(loaded.stored.agentAsked, was.agentAsked),
       agentDetailed: union(loaded.stored.agentDetailed, was.agentDetailed),
     }
-    /* Read from the old single file: put on the shelf. */
-    if (loaded.migrated) this.#save(root, held)
     if (held.stored.at !== null) this.#told(root, { at: held.stored.at, refreshing: held.running !== null })
     else if (held.lookedAt > 0 && !held.running) this.#firstLook(root)
   }
 
   /**
-   * The project's reading has been loaded from its shelf, and every write asked for so far has finished.
+   * The project's reading has been loaded from its file, and every write asked for so far has finished.
    * Starts the load when nothing has asked about the project yet.
    */
   async ready(root: string): Promise<void> {
@@ -1574,9 +1566,9 @@ export class Trackers {
 
   /**
    * Keep a project's reading. A read that lands after its project was forgotten writes nothing. A write is
-   * made at most once per `READING_SAVE_MS`, off the loop's path, and writes only the shelf's files whose
-   * rows, sources and the rest changed (`ShelfWriter`); one that moved only its times waits in memory for
-   * the next real write, or the way out — where it is written at once (`flushingNow`).
+   * made at most once per `READING_SAVE_MS`, off the loop's path, and only when its rows, sources or the
+   * rest changed (`ReadingWriter`); one that moved only its times waits in memory for the next real write,
+   * or the way out — where it is written at once (`flushingNow`).
    */
   #save(root: string, held: Held): void {
     if (this.#held.get(root) !== held || !held.writer) return
@@ -1586,7 +1578,7 @@ export class Trackers {
       const later: Later = new Later(
         () => {
           if (flushingNow()) return writer.writeNow(held.stored)
-          /* What it left (files whose times alone moved) waits for the next write, or the way out — not once forgotten. */
+          /* What it left (times alone moved) waits for the next write, or the way out — not once forgotten. */
           void writer.write(held.stored).then((left) => {
             if (left && this.#saves.get(root) === later) later.pend()
           })

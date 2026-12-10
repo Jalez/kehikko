@@ -66,7 +66,7 @@ export function IconButton({
     <Button type={type} variant={variant} size={size} disabled={disabled} {...named} {...rest} />
   )
   return (
-    <Hint label={words} side={side} align={align} quiet={quiet} said={said} className="max-w-64">
+    <Hint label={words} side={side} align={align} quiet={quiet} said={said} className="max-w-[min(16rem,calc(100vw-1rem))]">
       {disabled ? <span className="inline-flex shrink-0">{button}</span> : button}
     </Hint>
   )
