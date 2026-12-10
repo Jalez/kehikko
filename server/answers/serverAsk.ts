@@ -8,6 +8,7 @@ import {
   serverAskSchema,
   serverPassResult,
   sessionsPlaceOfParams,
+  spacePressRefusal,
   restartReleaseParams, tasksReportParams,
   type ServerAskRefusal,
   type RestartReleaseParams, type RestartReleaseResult, type TasksReportParams,
@@ -18,6 +19,7 @@ import {
 } from 'kehikot-module-protocol'
 
 import { hold } from '../../src/shared/grants.ts'
+import { declinedEdit, pressedOnly } from '../../src/shared/spaceEditMethods.ts'
 import type { Asker } from '../trackers/reading.ts'
 import type { Source } from '../trackers/sources.ts'
 import type { Answer } from './answers.ts'
@@ -225,6 +227,9 @@ export function serverAskDesk(deps: ServerAskDeps) {
         error: 'This host’s server does not answer that method. A newer Kehikot may.',
       })
     }
+    /* A method only the person's press asks (`SPACE_PRESSED_METHODS`: `spaces.parent`, `spaces.unqueue`) is never a
+       server's: declined in the method's own shape and words (`spacePressRefusal`), for any module, before anything is looked at. */
+    if (pressedOnly(named)) return reply({ ok: true, data: declinedEdit(named, spacePressRefusal({ kind: 'server', placed: false }, named) ?? '') })
     const asked = serverAskSchema.safeParse(raw)
     if (!asked.success) {
       const issue = asked.error.issues[0]

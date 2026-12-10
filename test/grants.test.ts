@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { expandResult, foldResult, messageSendResult, METHOD_NAMES, METHODS, navigationResult, pageWindowResult, projectPickResult, servicesCallResult, settingsOpenResult, spacesLinkResult, spacesParentResult, trackerRefreshResult } from 'kehikot-module-protocol'
+import { expandResult, foldResult, messageSendResult, METHOD_NAMES, METHODS, navigationResult, pageWindowResult, projectPickResult, servicesCallResult, settingsOpenResult, spacesLinkResult, spacesParentResult, spacesUnqueueResult, trackerRefreshResult } from 'kehikot-module-protocol'
 
 import { answer, answerCall, type Grants } from '../server/answers/answers.ts'
 import { makeAsk, type CanvasControls } from '@/host/ask.ts'
 import { ANSWERED_BY_THE_SERVER, ANSWERED_BY_THE_VIEW } from '@/shared/division.ts'
 import { ANSWERED_UNDECLARED, capabilityOf, hold } from '@/shared/grants.ts'
+import { SPACE_EDIT_METHODS } from '@/shared/spaceEditMethods.ts'
 
 /**
  * Every method is held to the capability the protocol files it under: a module
@@ -31,6 +32,8 @@ const PARAMS: Record<string, unknown> = {
   'spaces.states': {},
   'spaces.link': { act: 'add', from: ['a'], to: ['b'], kind: 'blocks' },
   'spaces.parent': { space: [], runs: true },
+  'spaces.runs': {},
+  'spaces.unqueue': { id: 'q1' },
   'live.get': { epic: 'one' },
   'stage.report': { ref: '#1', stage: 'working' },
   'state.set': { state: 'x' },
@@ -212,7 +215,7 @@ describe('the canvas holds every method it answers', () => {
       calls.length = 0
       const out = await makeAsk(ME, canvas, () => false)(method, PARAMS[method])
       expect(calls).toEqual([])
-      const shapes = { 'view.goto': navigationResult, 'view.fold': foldResult, 'view.expand': expandResult, 'settings.open': settingsOpenResult, 'projects.pick': projectPickResult, 'messages.say': messageSendResult, 'services.call': servicesCallResult, 'page.window': pageWindowResult, 'spaces.link': spacesLinkResult, 'spaces.parent': spacesParentResult }
+      const shapes = { 'view.goto': navigationResult, 'view.fold': foldResult, 'view.expand': expandResult, 'settings.open': settingsOpenResult, 'projects.pick': projectPickResult, 'messages.say': messageSendResult, 'services.call': servicesCallResult, 'page.window': pageWindowResult, 'spaces.link': spacesLinkResult, 'spaces.parent': spacesParentResult, 'spaces.unqueue': spacesUnqueueResult }
       if (Object.hasOwn(shapes, method)) {
         expect(out.ok).toBe(true)
         if (!out.ok) return
@@ -229,7 +232,7 @@ describe('the canvas holds every method it answers', () => {
       /* The person's message moves nothing on the canvas: it is relayed only on a fresh press (test/person-messages.test.ts). */
       if (method === 'messages.say') return
       /* The person's edit of the spaces' map is relayed to the server only on a fresh press (test/space-map.test.ts): the canvas is not asked. */
-      if (method === 'spaces.link' || method === 'spaces.parent') return
+      if (SPACE_EDIT_METHODS.has(method)) return
       /* This host opens no page in a window of its own: always said so, and the canvas is not asked. */
       if (method === 'page.window') {
         const out = await makeAsk(ME, canvas, (capability) => capability === METHODS[method])(method, PARAMS[method])

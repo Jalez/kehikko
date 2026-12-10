@@ -627,6 +627,11 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
   'spaces.sections': ({ params, root, spaces }) => nothingToShow('spaces.sections', root && spaces?.sections ? spaces.sections(root, params) : { outcome: 'declined', why: NO_TREE_SAID, section: null, sections: [] }),
   /* Protocol 2.159.0: a space's summary at any depth, a page's or a server's alike (`spaceSummary.ts`). */
   'spaces.describe': ({ params, root, spaces }) => nothingToShow('spaces.describe', root && spaces?.describe ? spaces.describe(root, params) : { outcome: 'declined', why: NO_TREE_SAID, summary: null }),
+  /* Protocol 2.161.0: the runs spaces started under a space, at work and waiting, and the limits, from what is held (`spaceRuns.ts`). */
+  'spaces.runs': ({ params, root, spaces }) => {
+    const said = root && spaces?.runs ? spaces.runs(root, (params as { space?: string[] }).space) : null
+    return said ? nothingToShow('spaces.runs', said) : notMineToSay('This call is standing in no project, or this host was not given the runs its spaces started.')
+  },
 
   /**
    * The record of traffic: the rows after a cursor, with the budgets and, asked with `sample`, the
