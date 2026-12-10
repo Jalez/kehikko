@@ -115,7 +115,7 @@ describe('messages.notifySession', () => {
     await prompt()
     expect(await notice()).toMatchObject({ ok: true, data: { outcome: 'sent' } })
     const [kept] = store.all(project.id)
-    expect(kept!.from).toEqual({ module: WATCHER, name: 'Watcher', session: null, place: { epic: 'methods', parts: [], kehikko: writing.key }, person: false })
+    expect(kept!.from).toEqual({ module: WATCHER, name: 'Watcher', session: null, place: { epic: 'methods', parts: [], kehikko: writing.key, space: ['methods'] }, person: false })
     expect(kept!.to).toEqual({ session: { module: SESSIONS, session: CONVERSATION } })
     expect(store.deliver(project.id, { module: SESSIONS, session: CONVERSATION, epic: 'methods', kehikko: writing.key }).messages.map((one) => one.body)).toEqual(['vitest is running outside Turns (95% CPU).'])
   })
