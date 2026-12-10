@@ -131,13 +131,12 @@ export interface EntryAnswer {
   at: number
   text: string
   /**
-   * Who answered when it was not the person: `space`, the conversation of the asking conversation's parent space,
-   * which the person let answer questions its sub-spaces meant for them (protocol 2.128.0,
-   * `server/agents/orchestrator/questions.ts`). Its answer went to the asking conversation as its own message, never as
-   * the person's. Absent: the person.
+   * Who answered when it was not the person, as its own message to the asking conversation, never as the person's:
+   * `space`, its parent space's conversation the person let answer for them (protocol 2.128.0, `orchestrator/questions.ts`);
+   * `session`, another conversation's message to it alone while it waited (#694, `messages/decisionAnswers.ts`). Absent: the person.
    */
-  by?: 'space'
-  /** That parent space's name, as the person wrote it (the project's name for the root). */
+  by?: 'space' | 'session'
+  /** Who, by name: that parent space's, as the person wrote it (the project's for the root), or the sending conversation's by-line. */
   space?: string
 }
 
@@ -349,9 +348,10 @@ export function answerFor(entry: Entry, said: { answer?: unknown; choice?: unkno
   return { ok: true, text }
 }
 
-/** The row's words once the person — or a parent space's conversation they let answer for them — answered. */
+/** The row's words once the person — or a parent space's conversation they let answer for them, or another conversation — answered. */
 export const answeredWords = (answer: Pick<EntryAnswer, 'text' | 'by' | 'space'>): string =>
-  answer.by === 'space' ? `Answered by ${answer.space ? `${answer.space}’s conversation` : 'the space above’s conversation'}: ${answer.text}` : `Answered: ${answer.text}`
+  answer.by === 'space' ? `Answered by ${answer.space ? `${answer.space}’s conversation` : 'the space above’s conversation'}: ${answer.text}`
+  : answer.by === 'session' ? `An answer from ${answer.space || 'another conversation'} was sent to it: ${answer.text}` : `Answered: ${answer.text}`
 
 /** What a row or a toast draws of an entry's question: the whole text, its choices, and the answer once given. Null for none. */
 export function askedOf(entry: Entry): { text: string; choices: string[]; answered: string | null } | null {

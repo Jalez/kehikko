@@ -106,6 +106,8 @@ export interface MessageDeps {
    * conversation): true working, false not, null when nothing says. Absent: nothing says.
    */
   working?(project: number, session: SessionKey): boolean | null
+  /** The question a session waits on the person for, as the Inbox holds it (`decisionAnswers.ts`, #694); null for none. */
+  decision?(project: number, session: SessionKey): string | null
 }
 
 /**
