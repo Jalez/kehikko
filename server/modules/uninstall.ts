@@ -11,6 +11,7 @@ import { readDevelopment, writeDevelopment } from './development.ts'
 import { INCOMING, PREVIOUS, sizeSaid } from './moduleBundles.ts'
 import { logFile } from '../base/moduleLog.ts'
 import { idOfFile } from './registrations.ts'
+import type { Answerer } from './whoAnswers.ts'
 
 /**
  * Uninstall: everything Kehikot put on this computer for a module, gone on one press.
@@ -85,7 +86,7 @@ export interface UninstallDeps {
   /** An update, install, start or restart of it is in hand. */
   busy(id: string): boolean
   /** Stop the module this host holds, by its handle, and wait for its address to come free. Refuses one it did not start. */
-  stop(id: string, registration: UninstallRegistration): Promise<{ ok: true } | { ok: false; why: string }>
+  stop(id: string, registration: UninstallRegistration): Promise<{ ok: true } | { ok: false; why: string; answerer?: Answerer }>
   /** Stop every pinned version of it this host runs. */
   stopVersions(id: string): void
   /** Run the module's own clean-up in `dir`. Tests pass their own; the server's is `runCleanUp`. */
@@ -122,10 +123,14 @@ export interface Uninstalled {
   freed: number
   /** The person's own folder it ran from, kept. */
   own?: string
+  /** The address it was registered at, when it was registered: what a Reinstall of an own folder writes back. */
+  url?: string
   /** The whole of it in words. */
   said: string
 }
-export type UninstallOutcome = Uninstalled | { ok: false; why: string; status: number }
+/** A refusal; `answerer` names the process Kehikot did not start that answers at its address (`whoAnswers.ts`). */
+export type UninstallRefused = { ok: false; why: string; status: number; answerer?: Answerer }
+export type UninstallOutcome = Uninstalled | UninstallRefused
 
 /** What the confirmation shows before the press. */
 export interface UninstallPreview {
@@ -391,8 +396,19 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
     }
   }
 
-  /** Take a module off this computer, on the person's press. */
-  async function uninstall(id: string, options: { projects?: boolean } = {}): Promise<UninstallOutcome> {
+  /**
+   * Take a module off this computer, on the person's press — or on their word, through an agent (`by`
+   * names it: `agentUninstalls.ts`). Every outcome is logged, a refusal as well as a success.
+   */
+  async function uninstall(id: string, options: { projects?: boolean; by?: string } = {}): Promise<UninstallOutcome> {
+    const done = await attempt(id, options)
+    const how = options.by ? `for ${options.by}` : 'on a press'
+    const which = ID.test(id) ? id : JSON.stringify(id.slice(0, 64))
+    deps.log(done.ok ? `kehikko: ${which} was uninstalled ${how} — ${done.said}` : `kehikko: ${which} was not uninstalled ${how} — ${done.why}`)
+    return done
+  }
+
+  async function attempt(id: string, options: { projects?: boolean }): Promise<UninstallOutcome> {
     if (!ID.test(id)) return { ok: false, why: 'An uninstall names one module.', status: 400 }
     if (claimed.has(id)) return { ok: false, why: `${id} is already being uninstalled.`, status: 409 }
     claimed.add(id)
@@ -405,7 +421,7 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
       /* 1. Stopped, or nothing is touched. */
       if (found.registration) {
         const stopped = await deps.stop(id, found.registration)
-        if (!stopped.ok) return { ok: false, why: `${stopped.why}. Nothing was removed.`, status: 409 }
+        if (!stopped.ok) return { ok: false, why: `${stopped.why}. Nothing was removed.`, status: 409, ...(stopped.answerer ? { answerer: stopped.answerer } : {}) }
       }
       deps.stopVersions(id)
 
@@ -466,8 +482,7 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
       for (const line of await deps.agentTidy()) removed.push({ what: line })
 
       const said = uninstallSaid(name, removed, left, freed, found.own)
-      deps.log(`kehikko: ${id} was uninstalled on a press — ${said}`)
-      return { ok: true, id, name, removed, left, freed, ...(found.own ? { own: found.own } : {}), said }
+      return { ok: true, id, name, removed, left, freed, ...(found.own ? { own: found.own } : {}), ...(found.registration ? { url: found.registration.url } : {}), said }
     } finally {
       claimed.delete(id)
     }

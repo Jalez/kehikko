@@ -133,6 +133,8 @@ import { STARTS_BY, STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
 import { BY as HOST_BY, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
 import { runCleanUp, uninstallDesk } from './modules/uninstall.ts'
+import { refusedStop, stopAnswerer } from './modules/whoAnswers.ts'
+import { AgentUninstalls, UNINSTALLS_MODULE } from './modules/agentUninstalls.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
 import { changesOfCopy, hostChangesWhenRead } from './agents/agentChanges.ts'
 import { lookForNews } from './agents/agentNews.ts'
@@ -1580,7 +1582,8 @@ const inboxRoutes = inboxDesk({
             : /* An agent's ask to restart a module, or one agents' restarts did not bring back. `agentRestarts.ts`. */
               isHostQuestion(entry, 'answer') && entry.module === RESTARTS_MODULE
               ? agentRestarts.answer(project, entry, text)
-              : null,
+              : /* A module an agent uninstalled on the person's word: Reinstall or keep it uninstalled. `agentUninstalls.ts`. */
+                entry.module === UNINSTALLS_MODULE ? agentUninstalls.answer(entry, text) : null,
 })
 
 /*
@@ -1800,8 +1803,10 @@ function drainSoon(project: number): void {
 }
 const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
 
-/* Uninstall, for any module, on a person's press (`/host/uninstall`): everything Kehikot put on this
-   computer for it, its own clean-up run, and a summary in words. See `uninstall.ts`. */
+/** The registry changed: sweep, and let the pages look again. */
+const registryMoved = async (): Promise<void> => void (await sweepSince(Date.now()).catch(() => null), wakes.registryChanged())
+/* Uninstall, for any module, on a person's press (`/host/uninstall`) or their word (`uninstall_module`): everything
+   Kehikot put on this computer for it, its own clean-up run, and a summary in words. See `uninstall.ts`. */
 const uninstalling = uninstallDesk({
   db,
   installed: installsDir(),
@@ -1820,10 +1825,8 @@ const uninstalling = uninstallDesk({
     failures.delete(id)
     const registration = registered.get(id) ?? (await readRegistrations()).registrations.find((r) => r.id === id) ?? null
     if (!nursery.holds(id)) {
-      if (registration && (await look(registration)).reached) {
-        return { ok: false, why: `${spokenName(id)} answers at ${registration.url} and Kehikot did not start it: stop it where it runs, then press Uninstall again` }
-      }
-      return { ok: true }
+      /* Somebody's own process: refused, and named — looked up only now, on this refusal (`whoAnswers.ts`, #693). */
+      return registration && (await look(registration)).reached ? refusedStop(spokenName(id), registration, systemProcesses) : { ok: true }
     }
     halt(id)
     if (registration) await gone(registration.url, WELL_KNOWN)
@@ -1835,10 +1838,7 @@ const uninstalling = uninstallDesk({
     return runCleanUp(dir, own.bun, { ...process.env, ...originEnv(process.env), ...own.env, ...hostEnv() })
   },
   agentModule: (id) => declared(id, 'agents:message'),
-  registryChanged: async () => {
-    await sweepSince(Date.now()).catch(() => null)
-    wakes.registryChanged()
-  },
+  registryChanged: () => registryMoved(),
   /* The host's own entries in the agent for a module no longer registered: removed by the agent sync,
      and what it said is said with the summary. */
   agentTidy: async () => {
@@ -1872,6 +1872,18 @@ const retiredOffers = retiredOffer({
       wakes.inboxChanged(project, out.rev)
     }
   },
+  /* A refusal stands while the last sweep saw the module answer; the confirmed Stop of one pid, checked again (#693). */
+  answers: (id) => lastPresences.get(id)?.reached ?? null,
+  stopProcess: (id, pid) => stopAnswerer(registered.get(id) ?? { url: '' }, pid, systemProcesses),
+  log: (line) => console.log(line),
+})
+/* `uninstall_module` (#693): the same Uninstall on the person's quoted word, marked in their Inbox with Reinstall. `agentUninstalls.ts`. */
+const agentUninstalls = new AgentUninstalls({
+  db, inbox, where: settingsProjects, registry: registryDir(), registryChanged: registryMoved, changed: (project, rev) => wakes.inboxChanged(project, rev),
+  registered: async () => (await readRegistrations()).registrations.map((r) => ({ id: r.id, name: spokenName(r.id) })),
+  uninstall: (id, by) => uninstalling.uninstall(id, { by }),
+  /* From the list it came from, as a container's Reinstall: the official list, else the person's own. */
+  install: async (id) => ((begun) => (begun.ok || begun.status !== 404 ? begun : mine.install(id)))(await installs.install(id)),
 })
 offerRetired = () => void retiredOffers.offer().catch(() => undefined)
 offerRetired()
@@ -2854,6 +2866,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     },
     headers: headerDesk.door,
     restarts: { desk: agentRestarts, module: restartOurs },
+    uninstalls: { desk: agentUninstalls, nameOf: spokenName },
     reloads: {
       record: agentReloads,
       module: reloadSeen,
