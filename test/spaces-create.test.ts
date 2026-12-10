@@ -57,8 +57,10 @@ describe('a module’s spaces.create', () => {
       return done.outcome === 'changed' && done.path ? { outcome: 'changed', space: done.path, why: '' } : { outcome: 'declined', space: null, why: done.outcome === 'changed' ? 'no path' : done.why }
     },
   })
+  /* Held to its capability as every method is, by the grants the server passes (`kept` in answers.ts). */
+  const grants = { may: (module: string, capability: string) => capability === METHODS['spaces.create'] && module === ME }
   const ask = (module: string, root: string | null, params: unknown, given: PartsDoor | null = door()) => {
-    const out = answer(module, 'spaces.create', params, { knownModule: (id) => id === ME || id === 'kehikot.other', keep: () => {}, root, divide: given })
+    const out = answer(module, 'spaces.create', params, { knownModule: (id) => id === ME || id === 'kehikot.other', keep: () => {}, root, divide: given, grants })
     return out.ok ? spacesCreateResult.parse(out.data) : out
   }
 
@@ -77,9 +79,9 @@ describe('a module’s spaces.create', () => {
     })
   }
 
-  test('a module that did not declare it, a call standing in no project, or a host with no tree to edit is declined with why', () => {
+  test('a module that did not declare it is refused; a call standing in no project, or a host with no tree to edit, is declined with why', () => {
     const dir = project(['app'])
-    expect(ask('kehikot.other', dir, { space: ['app'], name: 'X' })).toMatchObject({ outcome: 'declined' })
+    expect(ask('kehikot.other', dir, { space: ['app'], name: 'X' })).toMatchObject({ ok: false })
     expect(ask(ME, null, { space: [], name: 'X' })).toMatchObject({ outcome: 'declined' })
     expect(ask(ME, dir, { space: ['app'], name: 'X' }, null)).toMatchObject({ outcome: 'declined' })
     expect(ask(ME, dir, { space: ['nope'], name: 'X' })).toMatchObject({ outcome: 'declined' })
