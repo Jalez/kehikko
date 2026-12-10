@@ -1,0 +1,155 @@
+import type { Database } from 'bun:sqlite'
+
+import { RESTARTS_MODULE } from '../src/shared/agentRestart.ts'
+import { CLEARING_MODULE } from '../src/shared/clearing.ts'
+import { isHostQuestion } from '../src/shared/hostIds.ts'
+import { SPACES_INBOX_MODULE } from '../src/shared/spaceLifecycle.ts'
+import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
+import { because } from './base/traffic.ts'
+import { clearingDesk } from './inbox/clearing.ts'
+import type { Inbox } from './inbox/inbox.ts'
+import { inboxDesk } from './inbox/inboxRoutes.ts'
+import { ModuleQuiet } from './inbox/moduleQuiet.ts'
+import type { TrackerNotices } from './inbox/trackerNotices.ts'
+import { TREE_INBOX_MODULE, type treeOfferDesk } from './inbox/treeOffer.ts'
+import type { AgentMessages } from './messages/agentMessages.ts'
+import type { AgentRestarts } from './modules/agentRestarts.ts'
+import { UNINSTALLS_MODULE, type AgentUninstalls } from './modules/agentUninstalls.ts'
+import type { ModuleBook } from './modules/moduleBook.ts'
+import { RETIRED_INBOX_MODULE, RETIRED_ITEM, type retiredOffer } from './modules/retired.ts'
+import type { versionRunsFor } from './modules/versionHosting.ts'
+import type { Wakes } from './page/wake.ts'
+import { listCanvases } from './projects/canvases.ts'
+import { QUIET_MODULE, type CheckoutCareDesk } from './projects/checkoutCare.ts'
+import { epicSlugs } from './projects/holdings.ts'
+import { projectById } from './projects/projects.ts'
+import { spaceTreeView } from './projects/spaces.ts'
+import type { supervisorWiring } from './supervisorWiring.ts'
+import type { Trackers } from './trackers/reading.ts'
+
+type Supervised = ReturnType<typeof supervisorWiring>
+
+export interface InboxWiringDeps extends Pick<Supervised, 'moduleInFlight' | 'sleeping' | 'stoppedByPerson' | 'failures'> {
+  db: Database
+  book: Pick<ModuleBook, 'registered' | 'lastPresences' | 'declared' | 'lastRegistry'>
+  inbox: Inbox
+  wakes: Wakes
+  trackers: Trackers
+  trackerNotices: TrackerNotices
+  agentMessages: AgentMessages
+  versionRuns: Pick<ReturnType<typeof versionRunsFor>, 'all'>
+  treeOffer: ReturnType<typeof treeOfferDesk>
+  /** The host's own Inbox questions answered by what `server.ts` makes further down: reached when answered, never before. */
+  checkoutCare: () => CheckoutCareDesk
+  agentRestarts: () => AgentRestarts
+  retiredOffers: () => ReturnType<typeof retiredOffer>
+  agentUninstalls: () => Pick<AgentUninstalls, 'answer'>
+}
+
+/**
+ * The Inbox, wired: which modules are not running (for their items to say so), the desk the page
+ * posts a module's list and the person's acts to, with the host's own questions it answers itself,
+ * and an agent's clearing of items. Made at the point of the host's start where it always was.
+ */
+export function inboxWiring(deps: InboxWiringDeps) {
+  const { db, inbox, wakes, trackers, trackerNotices, agentMessages, versionRuns, treeOffer } = deps
+  const { moduleInFlight, sleeping, stoppedByPerson, failures } = deps
+  const { registered, lastPresences, declared } = deps.book
+  const book = deps.book
+
+  /* Which modules are not running, for their items in the Inbox to say so; never what closes one. `moduleQuiet.ts`. */
+  const moduleQuiet = new ModuleQuiet({
+    modules: () => registered.keys(),
+    /* The latest, or a version a container is pinned to. */
+    answering: (id) => {
+      const presence = lastPresences.get(id)
+      if (!presence) return null
+      return presence.condition !== 'silent' || versionRuns.all().some((one) => one.id === id && one.state === 'running')
+    },
+    inFlight: moduleInFlight,
+    asleep: (id) => sleeping.has(id),
+    stopped: (id) => stoppedByPerson.has(id) || failures.has(id),
+    changed: (ids) => {
+      for (const one of inbox.quietChanged(ids)) wakes.inboxChanged(one.project, one.rev)
+    },
+  })
+  inbox.freshBy({
+    quiet: (id) => moduleQuiet.is(id),
+    trackersRead: (project) => {
+      const root = projectById(db, project)?.path
+      return root ? trackers.fullyReadAt(root) : null
+    },
+  })
+  moduleQuiet.start()
+
+  const inboxRoutes = inboxDesk({
+    inbox,
+    pathOf: (project) => projectById(db, project)?.path,
+    /* What an entry's module and place are checked against: what is installed (as of the last
+       sweep; nothing before one), the project's kehikot, its epics and its tree of spaces. */
+    present: (project) => {
+      const kehikot = listCanvases(db).filter((one) => one.project === project)
+      const root = projectById(db, project)?.path
+      return {
+        modules: book.lastRegistry,
+        kehikot: new Set(kehikot.map((one) => one.key)),
+        epics: epicSlugs(root),
+        placed: new Set(kehikot.flatMap((one) => one.placements.map((p) => p.i))),
+        /* The spaces at every depth: a place naming one the project does not have is unknown (#561). */
+        tree: spaceTreeView(root),
+      }
+    },
+    /* What a module's items may name as an event: its manifest's, as last seen. */
+    eventsOf: (module) => lastPresences.get(module)?.module?.events,
+    /* A module that relays other sessions' questions may name their sessions in an item's question. */
+    relays: (module) => declared(module, 'messages:as-person'),
+    /* The person's answer from the Inbox goes to the session as their message (protocol 2.55.0). */
+    messages: agentMessages,
+    messagesChanged: (project) => wakes.messagesChanged(project),
+    changed: (project, rev) => wakes.inboxChanged(project, rev),
+    /* A tracker notice's ref and page: what pressing it picks on a kehikko, or opens. */
+    linkOf: (project, module, id) => (module === TRACKER_NOTICES_MODULE ? trackerNotices.link(project, id) : null),
+    /* The retired modules' "Uninstall them?": the host does it itself. `retired.ts`. */
+    /* An agent's proposal to clear items: Clear them / Keep them, the host's own act. `clearing.ts`. */
+    hostAnswer: (project, entry, text) =>
+      isHostQuestion(entry, 'answer') && entry.module === CLEARING_MODULE
+        ? clearing.answer(project, entry, text)
+        : isHostQuestion(entry, 'answer') && entry.module === RETIRED_INBOX_MODULE && entry.id === RETIRED_ITEM
+          ? deps.retiredOffers().answer(text)
+          : /* A quiet worktree's line: Keep, Finish or Remove folder, the person's press. `checkoutCare.ts`. */
+            isHostQuestion(entry, 'answer') && entry.module === QUIET_MODULE
+            ? deps.checkoutCare().answer(project, entry.id, text)
+            : /* A space an agent finished: Reopen or Keep it finished. `checkoutCare.ts`. */
+              isHostQuestion(entry, 'answer') && entry.module === SPACES_INBOX_MODULE
+              ? deps.checkoutCare().answerFinished(project, entry.id, text)
+              : /* The move to the tree for a project whose `.kehikot` git tracks: Move it or Not now. `treeOffer.ts`. */
+                isHostQuestion(entry, 'answer') && entry.module === TREE_INBOX_MODULE
+                ? treeOffer.answer(project, entry.id, text)
+              : /* An agent's ask to restart a module, or one agents' restarts did not bring back. `agentRestarts.ts`. */
+                isHostQuestion(entry, 'answer') && entry.module === RESTARTS_MODULE
+                ? deps.agentRestarts().answer(project, entry, text)
+                : /* An agent's uninstall: Reinstall or keep it uninstalled. `agentUninstalls.ts` (#693). */
+                  isHostQuestion(entry, 'answer') && entry.module === UNINSTALLS_MODULE
+                  ? deps.agentUninstalls().answer(entry, text)
+                  : null,
+  })
+
+  /*
+   * An agent clearing Inbox items, in the two ways the person allowed: its own conversation's
+   * (`close_my_items`), or a proposal the person answers (`propose_clearing`). `clearing.ts`.
+   */
+  const clearing = clearingDesk({
+    db,
+    inbox,
+    nameOf: (module) => {
+      const presence = lastPresences.get(module)
+      return presence?.module?.name ?? presence?.name ?? null
+    },
+    changed: (project, rev) => wakes.inboxChanged(project, rev),
+  })
+  /* What outlived a restart is said again; what is past its Undo leaves the list. */
+  clearing.restate()
+  setInterval(() => because('inbox: clearings past their undo', () => clearing.restate()), 10 * 60_000).unref?.()
+
+  return { moduleQuiet, inboxRoutes, clearing }
+}
