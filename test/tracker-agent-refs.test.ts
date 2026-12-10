@@ -17,7 +17,7 @@ import { editParts } from '../server/projects/holdings.ts'
 import { addProject } from '../server/projects/projects.ts'
 import type { Adapter, Wanted } from '../server/trackers/common.ts'
 import { LOOK_CAP, loadReading, Trackers, type Asker } from '../server/trackers/reading.ts'
-import { OLD_FILE, shelfDir } from '../server/trackers/shelf.ts'
+import { readingFile } from '../server/trackers/shelf.ts'
 import type { Source } from '../server/trackers/sources.ts'
 
 /**
@@ -418,12 +418,10 @@ describe('a reading kept before agents’ refs were kept apart', () => {
     t.page(['gh:other/else#11', 'gh#1'], 'detail')
     await t.read()
     expect(t.at.details.sort()).toEqual(['acme/widgets#1', 'other/else#11'])
-    /* Such a reading is the old single file: its rows as held (their text too), and no shelf yet. */
+    /* Such a reading is a file an older host wrote: its rows as held (their text too). */
     await t.restart(async () => {
       const { agentAsked: _, agentDetailed: __, ...was } = (await loadReading(folder)).stored
-      const shelf = shelfDir(folder)!
-      writeFileSync(join(shelf, '..', OLD_FILE), JSON.stringify({ ...was, rows: t.trackers().rowsHeld(folder) }))
-      rmSync(shelf, { recursive: true, force: true })
+      writeFileSync(readingFile(folder)!, JSON.stringify({ ...was, rows: t.trackers().rowsHeld(folder) }))
     })
     /* Moved since, so a read of it would show. */
     t.at.updated = new Date(START + 60 * MIN).toISOString()
