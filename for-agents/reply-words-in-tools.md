@@ -1,0 +1,1 @@
+- The `send_message` and `read_messages` descriptions now say what the host already does: an answer with `replyTo` and no `to` goes to the sender alone, a send with neither is refused, and each message says who it was to.
