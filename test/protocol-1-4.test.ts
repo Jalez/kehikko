@@ -30,7 +30,7 @@ describe('answers: what this host will answer for THIS module', () => {
 
   test('held to declares.uses, method by method', () => {
     expect(answeredFor(['epics:read'])).toEqual(['epics.list', 'epic.get'])
-    expect(answeredFor(['view:navigate', 'parts:set'])).toEqual(['view.goto', 'parts.set', 'spaces.create', 'spaces.sections'])
+    expect(answeredFor(['view:navigate', 'parts:set'])).toEqual(['view.goto', 'parts.set', 'spaces.create', 'spaces.sections', 'spaces.describe'])
     expect(answeredFor(['no:such:capability'])).toEqual([])
   })
 

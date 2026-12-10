@@ -158,13 +158,15 @@ export class SpaceMap {
       return said(kehikkoOfSpace(memory, project.id, key, theirs) ?? theirs[0] ?? null, false)
     }
     const held = spaceTreeView(project.path)
-    /* Protocol 2.158.0: each space's sections and the section of its parent it is in, Root's beside the tree. */
+    /* Protocol 2.158.0: each space's sections and the section of its parent it is in, Root's beside the tree; (2.159.0)
+       its summary, null for a space that has none. */
     const tree = mapSpaces(held, (node, path, children: SpaceMapNode[]): SpaceMapNode => ({
       id: node.id,
       name: node.name,
       kehikko: kehikkoOf(path.join('/')),
       sections: (node as HeldNode).sections?.map((one) => ({ ...one })) ?? [],
       section: (node as HeldNode).section ?? null,
+      summary: (node as HeldNode).summary ?? null,
       children,
     }))
     return { tree, finished, holds: holdsOf(held), root: { kehikko: kehikkoOf(NO_SPACE), sections: rootSections(project.path) } }

@@ -3,7 +3,9 @@ import { marksOf } from './dispositions.ts'
 import { epicsIn } from './holdings.ts'
 import { projectById } from './projects.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
-import { spaceEditIn, spaceTree, type SpaceEdit, type SpaceEdited } from './spaces.ts'
+import { summaryRefusal } from 'kehikot-module-protocol'
+import { spaceEditIn, spaceTree, type SpaceDescribeEdit, type SpaceEdit, type SpaceEdited } from './spaces.ts'
+import { describeEditIn } from './spaceSummary.ts'
 import { giveSpaceKehikko, kehikkoChoiceIn, kehikkoPlanOf } from './newSpaceKehikko.ts'
 import { spacesUnreadSaid } from './spacesFile.ts'
 
@@ -28,7 +30,7 @@ export interface SpaceRouteDeps {
   /** The epics in one epics directory (`listEpics`, the one reader's). */
   listEpics(dir: string): Parameters<typeof spaceTree>[1]
   /** One edit of a project's spaces, made and told. */
-  spacesEdited(project: { id: number; path: string }, edit: SpaceEdit): SpaceEdited
+  spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | SpaceDescribeEdit): SpaceEdited
 }
 
 /** A new space with its one kehikko, chosen by the person making it (`newSpaceKehikko.ts`): checked first, made after. */
@@ -84,8 +86,14 @@ export function spaceDesk(deps: SpaceRouteDeps): Desk {
       if (!body || typeof body.project !== 'number') return json({ error: 'An edit of the spaces names one project and one change.' }, 400)
       const project = projectById(db, body.project)
       if (!project) return json({ error: 'There is no project with that id.' }, 404)
+      /* Protocol 2.159.0: a space's summary, the person's edit as anyone's (`spaceSummary.ts`). */
+      const describe = describeEditIn(body)
+      if (describe) return json(spacesEdited(project, describe))
       const edit = spaceEditIn(body)
-      if (!edit) return json({ error: 'One change at a time: create, rename, move or remove, each with its path.' }, 400)
+      if (!edit) return json({ error: 'One change at a time: create, rename, move, remove or describe, each with its path.' }, 400)
+      /* Every new space says what it provides: the protocol's one check, before anything is made. */
+      const summaryWhy = 'create' in edit ? summaryRefusal(edit.create.summary) : null
+      if (summaryWhy) return json({ outcome: 'declined', why: summaryWhy, path: null, tree: [] })
       return json('create' in edit ? createdWithKehikko(deps, project, edit, (body.create as Record<string, unknown>).kehikko) : spacesEdited(project, edit))
     },
 
