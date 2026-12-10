@@ -47,20 +47,26 @@ try {
         await page.goto(`${origin}/dev/visual/module-updates.html?state=${state}&theme=${theme}`)
         await page.locator('[data-shot-page]').waitFor({ state: 'visible', timeout: 30_000 })
         const row = page.locator('[data-module-row="kehikot.example"]')
-        await row.locator(MUST[state]).waitFor({ state: 'visible', timeout: 5000 })
-        if (state === 'updated') await row.locator('[data-module-updated]').focus()
         const name = `${state}-${width}-${theme}`
-        const fit = await page.evaluate(() => {
+        /* Attached first; whether it can be seen is then measured and said, and the picture is taken either way. */
+        await row.locator(MUST[state]).waitFor({ state: 'attached', timeout: 5000 })
+        await page.waitForTimeout(150)
+        if (state === 'updated') await row.locator('[data-module-updated]').focus()
+        const fit = await page.evaluate((must) => {
           const row = document.querySelector('[data-module-row="kehikot.example"]')
           const whatsNew = document.querySelector('[data-testid="updates-whats-new"]')
           const change = document.querySelector('[data-inline-update-change]')
+          const shown = row?.querySelector(must)?.getBoundingClientRect()
+          const size = (one) => (one ? `${Math.round(one.width)}x${Math.round(one.height)}` : null)
           return {
             scrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth,
             inside: Boolean(row && whatsNew && change && row.contains(whatsNew) && row.contains(change)),
             right: whatsNew ? whatsNew.getBoundingClientRect().right : 0,
+            seen: Boolean(shown && shown.width > 0 && shown.height > 0),
+            sizes: { row: size(row?.getBoundingClientRect()), change: size(change?.getBoundingClientRect()), must: size(shown) },
           }
-        })
-        if (fit.scrolls || !fit.inside || fit.right > width) failures.push(`${name}: ${JSON.stringify(fit)}`)
+        }, MUST[state])
+        if (fit.scrolls || !fit.inside || !fit.seen || fit.right > width) failures.push(`${name}: ${JSON.stringify(fit)}`)
         await page.screenshot({ path: join(OUT, `${name}.png`), fullPage: true })
         shots += 1
       }

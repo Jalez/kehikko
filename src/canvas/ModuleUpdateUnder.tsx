@@ -28,9 +28,9 @@ function releaseOf(engine: UpdatesEngine, id: string): ModuleRelease | undefined
 }
 
 /** Under a module's name, inside its row: its update, as `updateKindOf` says it. */
-export function ModuleUpdateUnder({ engine, id, name }: { engine: UpdatesEngine; id: string; name: string }) {
-  const kind = updateKindOf(engine, id)
-  if (!kind) return null
+export function ModuleUpdateUnder({ engine, id, name }: { engine: UpdatesEngine | null; id: string; name: string }) {
+  const kind = engine ? updateKindOf(engine, id) : null
+  if (!engine || !kind) return null
   if (kind === 'detail') {
     return (
       <div data-inline-update-detail="" className="pt-1">
@@ -43,25 +43,26 @@ export function ModuleUpdateUnder({ engine, id, name }: { engine: UpdatesEngine;
   if (!said) return null
   /* What the gist reads: the releases an offered update moves through, or the one it just moved to. */
   const tags = kind === 'plain' ? summaryTags(release) : release?.installed ? [release.installed] : []
+  /* The version change and "What's new" on one line, the gist on the next at the row's full width:
+     beside them it would be cut to nothing in a narrow list. */
   return (
-    <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11px]" data-inline-update-change="" data-kind={kind}>
-      <span className="shrink-0">{said}</span>
+    <div className="text-muted-foreground min-w-0 text-[11px]" data-inline-update-change="" data-kind={kind}>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className="min-w-0 truncate">{said}</span>
+        {hasNotes(release) ? <WhatsNew release={release} onShow={(opener) => engine.showModuleNotes(id, name, release, opener)} /> : null}
+      </div>
       {release && tags.length ? (
-        <>
-          <span aria-hidden className="shrink-0">
-            ·
-          </span>
+        <div className="flex min-w-0">
           <UpdateGist repo={release.repo} tags={tags} />
-        </>
+        </div>
       ) : null}
-      {hasNotes(release) ? <WhatsNew release={release} onShow={(opener) => engine.showModuleNotes(id, name, release, opener)} /> : null}
     </div>
   )
 }
 
 /** A module that was just updated: the release it moved to, and the tooltip's sentence. Null otherwise. */
-export function justUpdated(engine: UpdatesEngine, id: string): { tip: string } | null {
-  if (updateKindOf(engine, id) !== 'updated') return null
+export function justUpdated(engine: UpdatesEngine | null, id: string): { tip: string } | null {
+  if (!engine || updateKindOf(engine, id) !== 'updated') return null
   const outcome = engine.outcomes[id]
   if (outcome?.kind !== 'updated') return null
   const to = releaseOf(engine, id)?.installed ?? null

@@ -292,8 +292,8 @@ export function ModuleList({
                       refused={official.refused.get(row.id) ?? null}
                       onIntro={onIntro ? () => onIntro(row.id, { name: row.name, summary: row.summary }) : undefined}
                       update={updates ? <InlineUpdate engine={updates} id={row.id} /> : null}
-                      under={updates ? <ModuleUpdateUnder engine={updates} id={row.id} name={row.name} /> : null}
-                      updated={updates ? justUpdated(updates, row.id) : null}
+                      under={<ModuleUpdateUnder engine={updates} id={row.id} name={row.name} />}
+                      updated={justUpdated(updates, row.id)}
                       runs={
                         <>
                           {updates ? <ModuleVersionLine engine={updates} id={row.id} /> : null}
