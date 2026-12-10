@@ -15,7 +15,8 @@ import { spaceStore } from '../base/spaceStore.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID } from '../base/projectRoot.ts'
 import { spaceChanged, type SpaceChange } from './spaceChanges.ts'
 import { readSpaces, SPACES_FILE, unreadSaid, type SpacesFile } from './spacesFile.ts'
-import { droppedGoneListings, droppedHomeListing, editParentsOf, homeEdit, homeRemovalRefusal, rehomed, type SpaceParentEdit } from './spaceParents.ts'
+import { droppedGoneListings, droppedHomeListing, editParentsOf, homeEdit, homeRemovalRefusal, rehomed } from './spaceParents.ts'
+import type { SpaceEdit } from './spaceEditIn.ts'
 
 export { SPACES_FILE }
 
@@ -335,17 +336,11 @@ export function migrateSpaces(
 }
 
 /**
- * One edit of the tree. A path is the ids from the top-level space down. A create's `summary` (protocol 2.159.0) is
- * held to `summaryRefusal` when given; every way in a person, an agent or a module makes a space requires one
- * (`spaceRoutes.ts`, `editSpace.ts`, `spaces.create`) by that same check before it gets here.
+ * One edit of the tree (`spaceEditIn.ts`). A path is the ids from the top-level space down. A create's `summary`
+ * (protocol 2.159.0) is held to `summaryRefusal` when given; every way in a person, an agent or a module makes a space
+ * requires one (`spaceRoutes.ts`, `editSpace.ts`, `spaces.create`) by that same check before it gets here.
  */
-export type SpaceEdit =
-  | { create: { parent: string[]; name: string; id?: string; after?: string | null; summary?: string } }
-  | { rename: { path: string[]; name: string } }
-  | { move: { path: string[]; after?: string | null; parent?: string[] } }
-  | { remove: { path: string[]; confirm?: boolean } }
-  /* Protocol 2.159.0 (#675): where else a space is listed (`spaceParents.ts`). */
-  | SpaceParentEdit
+export type { SpaceEdit } from './spaceEditIn.ts'
 
 /** The page's alone, never in `spaceEditIn`: a deleted space back, and one deleted for good (`spaceLifecycle.ts`). */
 export type SpaceLifeEdit = { restore: { path: string[] } } | { purge: { path: string[] } }

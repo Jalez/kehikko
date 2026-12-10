@@ -1,5 +1,13 @@
-import type { SpaceEdit } from './spaces.ts'
-import { PARENT_OPS, parentEditIn } from './spaceParents.ts'
+import { PARENT_OPS, parentEditIn, type SpaceParentEdit } from './spaceParents.ts'
+
+/** One edit of the tree of spaces, as a request or a tool names it (the one writer is `editSpaces` in `spaces.ts`). */
+export type SpaceEdit =
+  | { create: { parent: string[]; name: string; id?: string; after?: string | null; summary?: string } }
+  | { rename: { path: string[]; name: string } }
+  | { move: { path: string[]; after?: string | null; parent?: string[] } }
+  | { remove: { path: string[]; confirm?: boolean } }
+  /* Protocol 2.160.0 (#675): where else a space is listed (`spaceParents.ts`). */
+  | SpaceParentEdit
 
 /** The edit in a request body or a tool's arguments that names exactly one, or null. Pure: read off the body, nothing more. */
 export function spaceEditIn(raw: unknown): SpaceEdit | null {
