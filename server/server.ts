@@ -1754,7 +1754,6 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
   },
   steps: stepFolders,
 })
-/* A space's worktree, made when its conversation asks (`my_worktree`); stacked on a blocker's branch where a link says so. */
 const worktreeOnDemand = new WorktreeOnDemand({ steps: stepFolders, starts: agentStarts, stackOn: (id, spaces) => watching?.watcher.stackedOn(id, spaces) ?? null, stacked: (id, start, blocker, branch) => watching?.watcher.stacked(id, start, blocker, branch) })
 /*
  * Parent spaces (protocol 2.128.0): a space's conversation runs its sub-spaces — the person's limits and switches,
@@ -2853,7 +2852,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     spacePreview: (project, path) => previewOf(previewDeps, project, path),
     finishSpace: (project, path, module) => checkoutCare.finishBy(project, path, module ? spokenName(module) : 'A conversation'),
     tidyWorktrees: (project, within) => checkoutCare.tidy(project, within),
-    worktree: worktreeOnDemand,
+    worktree: worktreeOnDemand, // a space's worktree, made when its conversation asks (`my_worktree`)
     epicsChanged: (project) => wakes.epicsChanged(project),
     spaceKehikotChanged: () => wakes.spaceKehikotChanged(),
     epicWritten: (project, slug) => {
