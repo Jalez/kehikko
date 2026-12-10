@@ -1,6 +1,10 @@
-import { CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, readBuild, START_HEADER, startVerdict, toolsForCaller, WELL_KNOWN } from 'kehikot-module-protocol'
+import { CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, START_HEADER, startVerdict, toolsForCaller } from 'kehikot-module-protocol'
 
-import { downSaid, silenceOf, slowSaid, stillWaitingSaid } from './liveness.ts'
+import { isMcpDoor, whenSent } from './doorUse.ts'
+import { askManifest, ownAsker, sawLine, type Asker, type Identity } from './identifyProbe.ts'
+import { stillWaitingSaid } from './liveness.ts'
+import { holdsOpen } from './ownConnection.ts'
+import { ProbeWatch } from './probeWatch.ts'
 import { REFUSAL_HEADER } from './quiet.ts'
 import { because, tag } from '../base/traffic.ts'
 import { ADDRESS_CHECK_PATH, frameOriginOf, isModuleHost, machineBaseFor, routeOf, type ModuleRoute } from '../../src/shared/moduleAddress.ts'
@@ -40,7 +44,9 @@ import { ADDRESS_CHECK_PATH, frameOriginOf, isModuleHost, machineBaseFor, routeO
  * keeps one module's frame from talking to another module through this host. Hop-by-hop headers go.
  * A `Location` that names the real origin is put back on the address the request came by.
  * Bodies stream both ways and nothing is buffered, so an event stream and a long MCP call pass as
- * they are. WebSockets are relayed frame by frame (`ModuleSockets`).
+ * they are. WebSockets are relayed frame by frame (`ModuleSockets`). The manifest check and every
+ * event stream (`holdsOpen`) go over a connection of their own (`ownConnection.ts`), never through
+ * `fetch`'s pool, which the streams once filled until every check waited behind them (#685).
  *
  * ## The program's address is for programs
  *
@@ -79,10 +85,10 @@ import { ADDRESS_CHECK_PATH, frameOriginOf, isModuleHost, machineBaseFor, routeO
  * The host stops a module nothing has open for its grace period, and an agent conversation that was
  * using its tools then found the door shut ("failed to reconnect"). So a request at the door that
  * finds nothing answering and nothing bringing the module up asks the host (`wake`): a module the
- * host itself stopped for being idle is started — the same start as opening a kehikko it is on — and
+ * host can start is started (`doorWake`) — the same start as opening a kehikko it is on — and
  * the request is held as above, up to `HOLD_MS`, until it answers. A module the person stopped stays
- * stopped, and the request is refused in words saying so and how to start it. Every request at the
- * door counts as use (`used`), so a module an agent keeps using is not stopped for being idle.
+ * stopped, and the request is refused in words saying so and how to start it. A door request is use
+ * until its answer ended (`using`, `doorUse.ts`): a module an agent holds a stream to is not idle.
  *
  * ## Slow is not stopped
  *
@@ -185,6 +191,8 @@ export interface ProxyDeps {
   /** This host's own port: the stable addresses are on it. */
   port: number
   fetch?: typeof fetch
+  /** What must not wait behind anything: the manifest check and event streams. Absent: a connection of its own each (`ownConnection.ts`). */
+  direct?: Asker
   now?: () => number
   /**
    * Whether the host is bringing this module up right now: a start, a restart or an update it is
@@ -197,11 +205,11 @@ export interface ProxyDeps {
    * A request at the module's MCP door found nothing answering and nothing bringing it up (see
    * "Woken by its door"): `{ ok: true }` when the host has just started it (the request is then held
    * like one during a restart), `{ ok: false, why }` to refuse it in those words (the person stopped
-   * it), null when this is not the host's to start (refused as before). Absent: null.
+   * it or its start failed), null when not the host's to start. Absent: null. May answer later (#707).
    */
-  wake?(id: string): { ok: true } | { ok: false; why: string } | null
-  /** Every request at the module's MCP door: an agent is using it (the host's idle stop counts this). */
-  used?(id: string): void
+  wake?(id: string): Promise<{ ok: true } | { ok: false; why: string } | null> | { ok: true } | { ok: false; why: string } | null
+  /** A request at the module's MCP door began: an agent is using it until the returned end, called once its answer ended. */
+  using?(id: string): () => void
   /**
    * The place of the token on a door's URL (`kehikot-place`), as far as a caller-step tool cares (protocol 2.124.0):
    * whether this host's own record of that conversation's start names a step. A `tools/list` answered through the
@@ -215,8 +223,10 @@ export interface ProxyDeps {
    * `readOnlyHint: true`, and a call of any other is refused in words before it reaches the module. Absent: never.
    */
   preparing?(): boolean
-  /** Where the one line per held request goes. */
+  /** Where the one line per held request, per check that got no answer, and per host-wide silence goes (`probeWatch.ts`). */
   log?: (line: string) => void
+  /** The host's one watch of its checks, shared with the sweep (`probeWatch.ts`). Absent: one of its own, logging to `log`. */
+  watch?: ProbeWatch
   /** `HOLD_MS` and `HOLD_POLL_MS`, for a test that cannot wait that long. */
   holdMs?: number
   pollMs?: number
@@ -238,8 +248,7 @@ export interface Upgrader {
   upgrade(request: Request, options: { data: SocketData; headers?: Record<string, string> }): boolean
 }
 
-/** What `identify` found at a module's origin. `slow`: it took the connection and did not answer in time (`liveness.ts`). */
-export type Identity = { ok: true } | { ok: false; status: 502 | 503; why: string; slow?: true }
+export type { Identity }
 
 /** What reaching a module came to: the target, or a refusal and whether it was for being slow. */
 type Reached = { ok: true; target: ProxyTarget; real: URL } | { ok: false; response: Response; slow?: true; origin?: string }
@@ -327,7 +336,10 @@ function backHeaders(answer: Headers, route: ModuleRoute, real: URL, port: numbe
 export class ModuleProxy {
   readonly #deps: ProxyDeps
   readonly #fetch: typeof fetch
+  readonly #direct: Asker
   readonly #now: () => number
+  /** Whether the checks that got no answer are one module's, or every module's at once. */
+  readonly #watch: ProbeWatch
   /** What `identify` last found, per module, for the origin and token it was found for. */
   readonly #found = new Map<string, { origin: string; token: string | null; at: number; identity: Identity; confirmed?: number }>()
   /** How many requests are held per module right now (`HOLD_MOST`). */
@@ -336,7 +348,9 @@ export class ModuleProxy {
   constructor(deps: ProxyDeps) {
     this.#deps = deps
     this.#fetch = deps.fetch ?? fetch
+    this.#direct = deps.direct ?? ownAsker
     this.#now = deps.now ?? Date.now
+    this.#watch = deps.watch ?? new ProbeWatch((line) => (deps.log ?? console.log)(line), this.#now)
   }
 
   /** Forget what was found about one module (all its versions), or all: its process changed. */
@@ -393,7 +407,13 @@ export class ModuleProxy {
       const now = this.#now()
       if (now - kept.at < KEEP_MS || (kept.confirmed !== undefined && now - kept.confirmed < CONFIRMED_MS)) return kept.identity
     }
-    const identity = await because(IDENTIFY_REASON, () => this.#ask(name, key.split('@')[0]!, target, patienceMs, signal))
+    const { identity, saw } = await because(IDENTIFY_REASON, () => askManifest(this.#direct, name, key.split('@')[0]!, target, patienceMs, signal))
+    /* The caller gave up: that says nothing about the module, so it is not counted, logged or kept. */
+    if (signal?.aborted) return identity
+    /* One module slow is that module's; every module slow at once is the host's, said once (`probeWatch.ts`). */
+    const slow = !identity.ok && identity.slow === true
+    this.#watch.saw(key, slow ? 'slow' : 'answered')
+    if (slow) this.#watch.line(sawLine(key, target.origin, saw))
     /* Slow is not stopped: what answered as the module a moment ago, at this origin and token, still does. */
     if (!identity.ok && identity.slow && same && kept.identity.ok && this.#now() - Math.max(kept.at, kept.confirmed ?? 0) < CONFIRMED_MS) return kept.identity
     this.#found.set(key, { origin: target.origin, token: target.token, at: this.#now(), identity })
@@ -404,41 +424,6 @@ export class ModuleProxy {
   #confirmed(key: string, target: ProxyTarget): void {
     const kept = this.#found.get(key)
     if (kept && kept.identity.ok && kept.origin === target.origin && kept.token === target.token) kept.confirmed = this.#now()
-  }
-
-  async #ask(name: string, id: string, target: ProxyTarget, patienceMs: number, signal?: AbortSignal): Promise<Identity> {
-    const control = new AbortController()
-    const timer = setTimeout(() => control.abort(), patienceMs)
-    const stop = () => control.abort()
-    signal?.addEventListener('abort', stop, { once: true })
-    let response: Response
-    try {
-      response = await this.#fetch(`${target.origin}${WELL_KNOWN}`, { signal: control.signal, redirect: 'manual' })
-    } catch (error) {
-      clearTimeout(timer)
-      signal?.removeEventListener('abort', stop)
-      /* Slow or not running, by the one rule. */
-      if (silenceOf(error) === 'slow') return { ok: false, status: 503, why: slowSaid(name, target.origin, patienceMs), slow: true }
-      return { ok: false, status: 503, why: downSaid(name, target.origin) }
-    }
-    signal?.removeEventListener('abort', stop)
-    try {
-      const stranger = `Something else is answering at ${target.origin}, where ${name} is registered, so nothing was sent there. ${name} is not running, or moved to another port.`
-      if (!response.ok) return { ok: false, status: 502, why: stranger }
-      const body = (await response.json().catch(() => null)) as { id?: unknown; build?: unknown } | null
-      if (!body || typeof body.id !== 'string' || body.id !== id) return { ok: false, status: 502, why: stranger }
-      const said = readBuild(body.build)?.start ?? response.headers.get(START_HEADER)
-      if (startVerdict(target.token, said) === 'other') {
-        return {
-          ok: false,
-          status: 502,
-          why: `The ${name} answering at ${target.origin} is not the process this host started there, so nothing was sent to it. It may be an older copy that is still running.`,
-        }
-      }
-      return { ok: true }
-    } finally {
-      clearTimeout(timer)
-    }
   }
 
   /**
@@ -479,15 +464,18 @@ export class ModuleProxy {
     return this.answer(request, route)
   }
 
-  /** Forward one HTTP request for a module. Never throws; every refusal is a sentence. */
+  /** Forward one HTTP request for a module. Never throws; every refusal is a sentence. A door request is use until its answer ended. */
   async answer(request: Request, route: ModuleRoute): Promise<Response> {
+    const end = isMcpDoor(route) ? this.#deps.using?.(route.id) : undefined
+    return end ? this.#answer(request, route).then((answer) => whenSent(answer, end), (error: unknown) => (end(), Promise.reject(error))) : this.#answer(request, route)
+  }
+
+  async #answer(request: Request, route: ModuleRoute): Promise<Response> {
     const machine = route.kind === 'machine'
     if (machine && fromABrowser(request.headers)) {
       return refused(403, 'This address is for programs on this computer. A page reaches a module at its own address.', true)
     }
     const door = isMcpDoor(route)
-    /* An agent using a module's tools is using the module: the host's idle stop counts it. */
-    if (door) this.#deps.used?.(route.id)
     /* What was found a moment ago may be the process that is going: while the host brings the
        module up, the door asks afresh, so a request is held rather than sent to the old one. */
     if (door && this.#deps.starting?.(route.id)) this.forget(route.id)
@@ -496,7 +484,7 @@ export class ModuleProxy {
       /* Nothing answers and nothing is bringing it up: one the host stopped is started for this
          request (and held below until it answers); one the person stopped is refused in words.
          A slow one is running, and is waited for below instead. */
-      const woke = this.#deps.wake?.(route.id) ?? null
+      const woke = (await this.#deps.wake?.(route.id)) ?? null
       if (woke && !woke.ok) reached = { ok: false, response: refused(503, woke.why) }
     }
     if (!reached.ok && door) reached = await this.#ride(request, route, reached)
@@ -531,7 +519,9 @@ export class ModuleProxy {
     }
     let answer: Response
     try {
-      answer = await this.#fetch(`${real.origin}${route.path}${url.search}`, init)
+      /* A stream stays open at the module's pace: on a connection of its own, never holding a place in `fetch`'s pool (#685). */
+      const client: Asker = holdsOpen(method, request.headers) ? this.#direct : this.#fetch
+      answer = await client(`${real.origin}${route.path}${url.search}`, { ...init, connectMs: SOCKET_OPEN_TIMEOUT_MS })
     } catch (error) {
       this.forget(route.id)
       if ((error as Error)?.name === 'AbortError') return refused(499, 'The request was given up before the module answered.', machine)
@@ -610,6 +600,7 @@ export class ModuleProxy {
     const began = this.#now()
     let origin = first.origin
     let came = 'gave up'
+    let rewoken = false
     try {
       for (;;) {
         if (request.signal.aborted) {
@@ -645,6 +636,11 @@ export class ModuleProxy {
             came = 'it was not running'
             return again
           }
+          /* What held it ended with nothing answering (a read at host start ends without a start): the door asks once more. */
+          if (!rewoken && (await this.#deps.wake?.(id))?.ok) {
+            rewoken = true
+            continue
+          }
           came = 'it stopped'
           return { ok: false, response: refused(503, `${said(route)} was starting and stopped again without answering, so the request was not sent.`) }
         }
@@ -654,7 +650,7 @@ export class ModuleProxy {
       if (left > 0) this.#holding.set(id, left)
       else this.#holding.delete(id)
       const why = wasStarting ? 'while it started' : 'while it was slow'
-      ;(this.#deps.log ?? console.log)(`kehikko: held ${request.method.toUpperCase()} ${route.path} for ${id} ${this.#now() - began} ms ${why}: ${came}`)
+      this.#watch.line(`kehikko: held ${request.method.toUpperCase()} ${route.path} for ${id} ${this.#now() - began} ms ${why}: ${came}`)
     }
   }
 
@@ -718,16 +714,6 @@ export class ModuleProxy {
 /** A route's program in words: the id, and the version when it is one. */
 function said(route: ModuleRoute): string {
   return route.version ? `${route.id} ${route.version}` : route.id
-}
-
-/**
- * Whether a route is a module's MCP door, on its program address: the address an agent's client is
- * given (`stableDoorUrl`), whose path the protocol's doors serve as `/mcp`. A pinned version's door
- * is not held: nothing restarts one in place.
- */
-export function isMcpDoor(route: ModuleRoute): boolean {
-  if (route.kind !== 'machine' || route.version) return false
-  return route.path === '/mcp' || route.path.endsWith('/mcp')
 }
 
 /** The most of a door call's body that is read before it is forwarded, to see whether it is a `tools/list`. */

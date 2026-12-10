@@ -118,10 +118,15 @@ export function showing(said: Said, found: Found | undefined, asked = true, rest
  * modules list does (`attention` in `moduleMenu.ts`) and the press is the
  * updates panel. Nothing the program printed goes under a refusal: the log
  * says it started, which is not in question — the sentence has the detail.
+ *
+ * Nothing for a module that is running and busy (`Presence.busy`): its sentence
+ * says "busy, not stopped", it comes back by itself, and Start would start what
+ * is already running. A person who wants it restarted has the Container menu's
+ * Restart, which asks for a second press.
  */
 export function noticeOf(
   notice: Extract<Showing, { kind: 'notice' }>,
-  presence: { refused?: true; remedy?: true; detail?: string[]; fit?: NoticeFit },
+  presence: { refused?: true; remedy?: true; busy?: true; detail?: string[]; fit?: NoticeFit },
 ): {
   line: string
   /** Above the line, for a module that does not fit: "Monitor needs a newer Kehikot". */
@@ -154,6 +159,7 @@ export function noticeOf(
   const more = notice.more ? { more: notice.more } : {}
   if (presence.refused) return { line: `${notice.line} Update the module to use it.`, offer: 'update', ...more }
   if (presence.remedy) return { line: notice.line, offer: null, ...more }
+  if (presence.busy) return { line: notice.line, offer: null, ...more }
   /* The server answers and its page went silent or failed: a new document, or the module restarted
      by the host that started it. Not Start: something is running, and it is not a start it needs. */
   if (notice.page) return { line: notice.line, offer: 'restart', reload: true, ...more }

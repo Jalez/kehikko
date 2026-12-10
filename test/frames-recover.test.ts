@@ -36,7 +36,8 @@ const frameRoute = (host: string, path: string) => {
 
 /** The host's proxy over a module that `moduleFetch` answers for, and the fetch `/host/quiet` gives `whyQuiet`. */
 function proxied(moduleFetch: typeof fetch, token: string | null = TOKEN_A) {
-  const proxy = new ModuleProxy({ port: PORT, target: () => ({ origin: OWN, token }), fetch: moduleFetch })
+  /* Every way the proxy reaches a module — `fetch`, and the check's own connection — answered by `moduleFetch`. */
+  const proxy = new ModuleProxy({ port: PORT, target: () => ({ origin: OWN, token }), fetch: moduleFetch, direct: moduleFetch })
   const plain = (async (input: string | URL | Request) => {
     throw new Error(`asked outside the proxy: ${String(input)}`)
   }) as unknown as typeof fetch

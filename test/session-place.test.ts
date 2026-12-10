@@ -281,7 +281,7 @@ describe('two conversations on two epics, and the person switching', () => {
 
   test('set_parts and read_tracker default to the conversation’s epic, not the one on screen', async () => {
     await issue(TOKEN_A, canvas.key)
-    const done = await text('set_parts', await doorFor(TOKEN_A), { add: { name: 'Analysis' } })
+    const done = await text('set_parts', await doorFor(TOKEN_A), { add: { name: 'Analysis', summary: 'What the results mean' } })
     expect(done.isError).toBeUndefined()
     /* Made as edit_space makes it: under the conversation's own top-level space. */
     expect(done.content[0]!.text).toContain('(methods/analysis)')

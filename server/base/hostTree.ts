@@ -7,7 +7,7 @@ import { makeUnderRoot } from './projectRoot.ts'
 import { spaceStore } from './spaceStore.ts'
 import { EPIC_FILE, SPACE_FILE, STATE_FILE, epicOwnerPath, recordOf, rootRecordOf, treeOfRecords } from './treeRecords.ts'
 
-import { sectionsOfNode, type HeldNode } from '../../src/shared/spaceHeld.ts'
+import { ownMarksOf, type HeldNode } from '../../src/shared/spaceHeld.ts'
 
 export { EPIC_FILE, SPACE_FILE, STATE_FILE, epicOwnerPath } from './treeRecords.ts'
 
@@ -179,7 +179,7 @@ export interface TreeWrite {
 }
 
 /** The marks of a space's record a write drops when the node has none: the rest of what a record says is kept. */
-const NODE_MARKS = ['held', 'deleted', 'sections', 'section'] as const
+const NODE_MARKS = ['held', 'deleted', 'sections', 'section', 'summary'] as const
 
 /** Root's moves log, oldest first, from Root's host folder (`treeHostDir`). */
 export function readMovesLog(hostDir: string): KehikotMove[] {
@@ -236,8 +236,8 @@ export function writeTreeAt(base: string, kept: readonly HeldNode[], options: Tr
   for (const { node, path } of eachSpace(kept)) {
     const above = path.slice(0, -1)
     const folder = spaceFolderIn(base, path)
-    const marks = sectionsOfNode(node)
-    const said = { name: node.name, order: node.children.map((one) => one.id), held: node.held ? { ...node.held } : undefined, deleted: node.deleted ?? undefined, sections: marks.sections, section: marks.section }
+    const marks = ownMarksOf(node)
+    const said = { name: node.name, order: node.children.map((one) => one.id), held: node.held ? { ...node.held } : undefined, deleted: node.deleted ?? undefined, sections: marks.sections, section: marks.section, summary: marks.summary }
     if (!isDir(folder)) {
       const beside = join(spaceFolderIn(base, above), TREE_SPACES, `.${node.id}.new-${process.pid}`)
       rmSync(beside, { recursive: true, force: true })

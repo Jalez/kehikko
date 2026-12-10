@@ -100,8 +100,8 @@ describe.skipIf(!inChild)('the rest of the waits', () => {
   })
 
   test('no header spinner turns without the motion-safe guard', async () => {
-    /* The header's menus, its rows, its pinned runs and its Container menu. */
-    const files = ['HeaderMenus.tsx', 'HeaderRow.tsx', 'PinnedRun.tsx', 'FrameMenu.tsx']
+    /* The header's menus, its rows, its pinned runs, its Container menu and its Restart row. */
+    const files = ['HeaderMenus.tsx', 'HeaderRow.tsx', 'PinnedRun.tsx', 'FrameMenu.tsx', 'RestartRow.tsx']
     const texts = await Promise.all(files.map((file) => Bun.file(new URL(`../src/canvas/${file}`, import.meta.url)).text()))
     const source = texts.join('\n')
     const spins = source.match(/LoaderCircle className="[^"]*"/g) ?? []

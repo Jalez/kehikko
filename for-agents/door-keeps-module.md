@@ -1,0 +1,2 @@
+- A module whose door your client holds open is no longer stopped for being idle, so its state and a call in flight survive.
+- A call at the door of a module that is not running starts it, after an app update too, unless the person stopped it or its last start failed; that refusal says so.

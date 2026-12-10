@@ -5,9 +5,10 @@ import {
   methodParams,
   spaceOfAsk,
   type PartsSetResult,
-  type SpacesCreateResult, type SpacesSectionsResult,
+  type SpacesCreateResult,
   type ResponseFailureReason,
 } from 'kehikot-module-protocol'
+import { NO_TREE_SAID, type SpaceAnswers } from './spaceAnswers.ts'
 import {
   ANSWERED_BY_THE_SERVER,
   ANSWERED_BY_THE_VIEW,
@@ -26,7 +27,7 @@ import type { Edit, Edited } from '../trackers/edit.ts'
 import type { Source } from '../trackers/sources.ts'
 import type { TrackerListing } from '../../src/shared/trackerSources.ts'
 import type { ReadSince } from '../../src/shared/trackerAge.ts'
-import type { MadeCheckout, SpacesLinksResult, SpacesStatesResult, SpacesTreeResult, PickedProject, RecordAddResult, RecordReadResult, ServiceProvider, StepsStatusResult, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
+import type { MadeCheckout, PickedProject, RecordAddResult, RecordReadResult, ServiceProvider, StepsStatusResult, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
 import type { TrafficDoor } from '../base/traffic.ts'
 
 /**
@@ -309,17 +310,8 @@ export interface AnswerDeps {
    * `server/projects/checkoutCare.ts`). Absent, it is refused with a sentence.
    */
   checkouts?: { list(root: string): Promise<MadeCheckout[]> } | null
-  /**
-   * The spaces' map (`spaces.tree`, `spaces.links`, `spaces.states`, protocol 2.132.0; `server/answers/spaceMap.ts`), read
-   * from the project's files and what the server holds live (null for a folder it holds no project at), and (2.158.0)
-   * `spaces.sections`, an edit by the tree's one writer (`spaceSections.ts`). Absent, each is refused with a sentence.
-   */
-  spaces?: {
-    tree(root: string): SpacesTreeResult | null
-    links(root: string): SpacesLinksResult | null
-    states(root: string, space?: readonly string[]): Promise<SpacesStatesResult | null>
-    sections?(root: string, params: unknown): SpacesSectionsResult
-  } | null
+  /** The spaces' map, read, and the edits of a space's own record (`spaceAnswers.ts`). Absent, each is refused with a sentence. */
+  spaces?: SpaceAnswers | null
 }
 
 /** A disposition kept nowhere: what `mark` says when the caller gave none. */
@@ -632,7 +624,9 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
     return nothingToShow('spaces.create', divide.create(root, asked, module))
   },
   /* Protocol 2.158.0: one edit of a space's sections at any depth, a page's or a server's alike (`spaceSections.ts`). */
-  'spaces.sections': ({ params, root, spaces }) => nothingToShow('spaces.sections', root && spaces?.sections ? spaces.sections(root, params) : { outcome: 'declined', why: 'This call stands in no project, or this host was not given its tree of spaces to edit. Nothing was changed.', section: null, sections: [] }),
+  'spaces.sections': ({ params, root, spaces }) => nothingToShow('spaces.sections', root && spaces?.sections ? spaces.sections(root, params) : { outcome: 'declined', why: NO_TREE_SAID, section: null, sections: [] }),
+  /* Protocol 2.159.0: a space's summary at any depth, a page's or a server's alike (`spaceSummary.ts`). */
+  'spaces.describe': ({ params, root, spaces }) => nothingToShow('spaces.describe', root && spaces?.describe ? spaces.describe(root, params) : { outcome: 'declined', why: NO_TREE_SAID, summary: null }),
 
   /**
    * The record of traffic: the rows after a cursor, with the budgets and, asked with `sample`, the

@@ -1,20 +1,16 @@
 import {
   AppWindow,
   Ellipsis,
-  LoaderCircle,
   Maximize2,
   MessageSquareText,
   Minimize2,
   Plug,
-  RotateCcw,
   ScrollText,
   Settings,
-  TriangleAlert,
   Unplug,
 } from 'lucide-react'
 import { scopeTooltip } from '@/shared/scope.ts'
 import { ScopeIcon } from './Scope.tsx'
-import { RESTART_LABEL } from '@/host/restartModule.ts'
 import { useRef } from 'react'
 
 import {
@@ -32,6 +28,7 @@ import { CONTROLS_TITLE, FRAME_TITLE, frameHint, type Control, type FrameEntry, 
 import { HELP_TITLE } from '@/host/helpMenu.ts'
 import { ControlRows, RemoveRow } from './HeaderControls.tsx'
 import { ReloadRow } from './Reloading.tsx'
+import { RestartRow } from './RestartRow.tsx'
 import { OverflowSection, OverflowSections, contentClass, onColumnKeys, useColumns, type OverflowPart } from './OverflowColumns.tsx'
 import { focusAfter, type Closing } from '@/shared/header.ts'
 import { focusIsInModule } from '@/host/headerFocus.ts'
@@ -223,47 +220,6 @@ export function FrameRows({ parts, entries }: { parts: FrameParts; entries: read
         </>
       ) : null}
     </>
-  )
-}
-
-/**
- * "Restart module": stop the process this host started for the module and start it again. A
- * spinner while a press is in hand, a mark after one that did not bring it back, and disabled with
- * the reason as text for a module this host did not start. Every string here is the host's.
- */
-function RestartRow({ name, restart }: { name: string; restart: NonNullable<FrameParts['restart']> }) {
-  const { can, state, onRestart } = restart
-  const busy = state?.kind === 'restarting'
-  const failed = state?.kind === 'failed'
-  const why = can.ok ? null : can.why
-  return (
-    <DropdownMenuItem
-      className={`${ROW} data-[disabled]:pointer-events-auto`}
-      title={why ?? (failed ? state.why : `stop ${name} and start it again; its page reloads once it answers`)}
-      data-frame="restart"
-      data-state-run={busy ? 'busy' : failed ? 'failed' : 'idle'}
-      disabled={why !== null || busy}
-      onSelect={onRestart}
-    >
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-2">
-          {busy ? (
-            <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-label="running" />
-          ) : failed ? (
-            <TriangleAlert className="text-destructive size-3.5" aria-label="failed" />
-          ) : (
-            <RotateCcw className="text-muted-foreground size-3.5" aria-hidden />
-          )}
-          <span className="flex-1">{RESTART_LABEL}</span>
-          {failed ? <span className="text-destructive shrink-0 text-[10px]">did not come back</span> : null}
-        </span>
-        {why ? (
-          <span className="text-[10px] leading-tight whitespace-normal" data-reason>
-            {why}
-          </span>
-        ) : null}
-      </span>
-    </DropdownMenuItem>
   )
 }
 

@@ -641,7 +641,7 @@ export interface Known {
   failed: { line: string; detail: string[] } | null
   /** Somebody else was running it and it has only just gone. See `THEIRS_TO_RESTART_MS`. */
   theirs: boolean
-  /** A process this host started for it is still running. */
+  /** A process this host started for it is still running, and has not answered since (one that answered and is slow now is busy: `slowSaid`). */
   held: boolean
   log: string
   /** The last of what that process printed. Asked only when it is shown. */
@@ -683,44 +683,6 @@ export function asleepLine(name: string, at: string): string {
     `so Kehikot stopped it to save memory. Nothing is wrong with it: open a kehikko it is on, or use its tools from an agent, ` +
     `and it starts again at ${at}.`
   )
-}
-
-/**
- * When each module was last needed.
- *
- * A map and a clock, kept by the server for as long as its process lives, and
- * deliberately not written down. It is a claim about what somebody has been
- * looking at in the last few minutes; a host that restarted and read that off a
- * file would be asserting something about a screen it has never seen. A fresh
- * process simply has nothing it may stop, which is the correct answer.
- */
-export class Idleness {
-  #lastNeeded = new Map<string, number>()
-
-  /** Everything on an open kehikko has been needed as of `now`. */
-  noted(needed: Iterable<string>, now = Date.now()): void {
-    for (const id of needed) this.#lastNeeded.set(id, now)
-  }
-
-  /**
-   * The moment to measure idleness from, given when the host started it.
-   *
-   * The later of the two, and the fallback matters: a module the host started
-   * for a kehikko that was closed a second later has never been "last needed"
-   * after the fact, and measuring from the epoch would stop it on the next tick.
-   */
-  since(id: string, startedAt: number | null): number | null {
-    const last = this.#lastNeeded.get(id)
-    if (last === undefined) return startedAt
-    if (startedAt === null) return last
-    return Math.max(last, startedAt)
-  }
-
-  /** A module that is no longer registered stops being remembered. */
-  forgetAllBut(ids: Iterable<string>): void {
-    const keep = new Set(ids)
-    for (const id of [...this.#lastNeeded.keys()]) if (!keep.has(id)) this.#lastNeeded.delete(id)
-  }
 }
 
 /**
@@ -789,17 +751,27 @@ export class ExitRestarts {
  *
  *  - `refuse`: the person stopped it (Stop in the modules menu). It stays stopped; the request is
  *    told so in words (`personStoppedDoorLine`).
- *  - `start`: the host stopped it for being idle, and it is registered and startable: started now,
- *    the same start as opening a kehikko it is on, and the request is held until it answers.
- *  - `none`: anything else (never started by this host, not startable, failed): refused as before.
+ *  - `start`: it is registered and startable: started now, the same start as opening a kehikko it is
+ *    on, and the request is held until it answers. Whoever stopped it — this host for being idle,
+ *    or the host before it on its way out (every app update) — an agent using its tools wants it.
+ *    It used to take this host's own idle stop, which a fresh host has none of (`sleeping` is
+ *    memory), so after an update an agent reconnecting was refused, gave the door up, and had no
+ *    tools until something else started the module.
+ *  - `none`: not startable, or the host's start failed (`failures`): refused as before, so a broken
+ *    module is not started again by every call.
  */
-export function doorWake(facts: { personStopped: boolean; idleStopped: boolean; registered: boolean; startable: boolean }): 'start' | 'refuse' | 'none' {
+export function doorWake(facts: { personStopped: boolean; failed: boolean; registered: boolean; startable: boolean }): 'start' | 'refuse' | 'none' {
   if (facts.personStopped) return 'refuse'
-  if (facts.idleStopped && facts.registered && facts.startable) return 'start'
+  if (!facts.failed && facts.registered && facts.startable) return 'start'
   return 'none'
 }
 
 /** Said to an agent at the MCP door of a module the person stopped. */
 export function personStoppedDoorLine(name: string): string {
   return `${name} was stopped by the person in Kehikot, so its tools are not available and Kehikot did not start it. To use it, the person presses Start on it in the Kehikko modules menu.`
+}
+
+/** Said to an agent at the MCP door of a module whose start failed: what failed, and that it is not started by every call. */
+export function failedDoorLine(name: string, failure: string): string {
+  return `${name} is not running: ${failure} Kehikot does not start it again on every call; the person presses Start or Restart on it in the Kehikko modules menu.`
 }
