@@ -766,6 +766,7 @@ export class Orchestration {
       this.deps.changed(project.id)
       return { text: `${got.why} It waits in your queue (${this.deps.store.queued(row.id).length} of ${ORCHESTRATION.QUEUED}) and starts when a limit frees.`, failed: false }
     }
+    this.deps.changed(project.id)
     return { text: got.why, failed: true }
   }
 
@@ -782,7 +783,7 @@ export class Orchestration {
         if (this.#held(project, row, one.start.space, '')) break // held by another parent's run: it waits, as for a limit (#675)
         const got = await this.deps.calls.parent({ project: project.id, parent, who, space: one.start.space, ...(one.start.step ? { step: one.start.step } : {}), title: one.start.title, brief: this.briefOf(project, row, who, one.start.brief) })
         if (got.outcome === 'limit') break
-        this.deps.store.dequeue(parent, one.id)
+        if (this.deps.store.dequeue(parent, one.id)) this.deps.changed(project.id) // left the queue, started or refused: news (`spaces.runs`, 2.161.0)
         if (one.log !== null) {
           this.deps.store.relog(
             one.log,
@@ -795,7 +796,6 @@ export class Orchestration {
     } finally {
       this.#draining.delete(parent)
     }
-    if (started) this.deps.changed(project.id)
     return started
   }
 
