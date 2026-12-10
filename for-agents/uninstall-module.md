@@ -1,0 +1,2 @@
+- `uninstall_module` uninstalls a module when the person asked you to, as their Uninstall press does. `request` quotes their words; their Inbox says you did it, with Reinstall. Kehikot itself is refused, and a module on your kehikko too unless their words name it.
+- It never stops a process Kehikot did not start: that refusal names the process (pid, command, folder). Tell the person, and call again once they have stopped it.
