@@ -526,8 +526,11 @@ describe('the host’s word reaches one session', () => {
   })
 
   test('the server hands the acts to the watcher, by parent', () => {
+    /* The orchestration is made in the agents' wiring; the watcher is made in `server.ts` and reached through `deps.watching`. */
+    const wiring = readFileSync(join(import.meta.dir, '..', 'server', 'agentsWiring.ts'), 'utf8')
+    expect(wiring).toContain('acted: (parent) => deps.watching()?.watcher.acted(parent)')
     const server = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
-    expect(server).toContain('acted: (parent) => watching?.watcher.acted(parent)')
+    expect(server).toContain('watching: () => watching,')
     const mcp = readFileSync(join(import.meta.dir, '..', 'server', 'mcp', 'mcp.ts'), 'utf8')
     expect(mcp).toContain('ORCHESTRATOR_TOOLS[name].acts && !answer.failed) door.orchestration?.acted?.(caller.parent)')
   })
