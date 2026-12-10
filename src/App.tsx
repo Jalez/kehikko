@@ -811,9 +811,9 @@ export function App() {
   /* What the grid reports after a drag, a resize or a fold: `onLayoutChange`, from `useDragResize`. */
   /* "new kehikko…" opens the layout picker (`Layouts.tsx`), whose first card
      is Blank; the picker makes the kehikko — in the project that is open, since
-     a kehikko in no project is one no dropdown lists — and hands it here. */
+     a kehikko in no project is one no dropdown lists — and hands it here. A duplicate comes again renamed. */
   const onMade = useCallback((made: Canvas) => {
-    setCanvases((was) => [...was, made])
+    setCanvases((was) => [...was.filter((one) => one.id !== made.id), made])
     setOpenId(made.id)
   }, [])
 
@@ -1538,12 +1538,12 @@ export function App() {
         onPlace={(id) => onPlaceRef.current(id)}
       />
 
-      {/* The host's settings windows, one per scope: the app's (the gear in
-          the strip, ⌘,), the open project's (the projects menu) and a
-          kehikko's (the gear on a kehikko menu row). A module's own settings
-          are its own window (`ModuleDialogs`). */}
+      {/* The host's settings windows, one per scope: the app's (the gear in the strip, ⌘,), a project's
+          (the gear on its row in the projects menu) and a kehikko's (the gear on a kehikko menu row).
+          A module's own settings are its own window (`ModuleDialogs`). */}
       <AgentSettingsHost
         project={project}
+        projects={projects}
         trackers={trackersDoor}
         modules={
           registry?.presences.map((p) => ({
