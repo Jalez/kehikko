@@ -83,9 +83,9 @@ afterEach(() => {
 describe('the space tools, in a project no page shows', () => {
   test('edit_space with project and no page open at all creates the space through the one writer', async () => {
     expect(listCanvases(db).filter((c) => c.project === other.id)).toHaveLength(0)
-    const top = await call('edit_space', { project: other.path, create: { parent: [], name: 'Collections' } }, door())
+    const top = await call('edit_space', { project: other.path, create: { parent: [], name: 'Collections', summary: 'Groups of saved items' } }, door())
     expect(top.failed).toBe(false)
-    const deep = await call('edit_space', { project: other.path, create: { parent: ['collections'], name: 'Sharing' } }, door())
+    const deep = await call('edit_space', { project: other.path, create: { parent: ['collections'], name: 'Sharing', summary: 'Sharing collections with others' } }, door())
     expect(deep.failed).toBe(false)
     expect(spaceTree(other.path).map((one) => [one.id, one.children.map((child) => child.id)])).toEqual([['collections', ['sharing']]])
     expect(spaceTree(shown.path)).toEqual([])
@@ -94,21 +94,21 @@ describe('the space tools, in a project no page shows', () => {
   })
 
   test('the project is named by its folder, its name or its id; read_canvas lists its spaces', async () => {
-    await call('edit_space', { project: other.name, create: { parent: [], name: 'Collections' } }, door())
+    await call('edit_space', { project: other.name, create: { parent: [], name: 'Collections', summary: 'Groups of saved items' } }, door())
     const byId = await call('read_canvas', { project: other.uid! }, door())
     expect(byId.failed).toBe(false)
     expect(byId.text).toContain(`project: ${other.name} at ${other.path}`)
     expect(byId.text).toContain('- Collections [collections]')
-    const made = await call('create_epic', { project: `${other.path}/`, title: 'Billing' }, door())
+    const made = await call('create_epic', { project: `${other.path}/`, title: 'Billing', summary: 'Charging people for it' }, door())
     expect(made.failed).toBe(false)
-    const parts = await call('set_parts', { project: other.path, epic: 'billing', add: { name: 'Invoices' } }, door())
+    const parts = await call('set_parts', { project: other.path, epic: 'billing', add: { name: 'Invoices', summary: 'Invoices sent to customers' } }, door())
     expect(parts.failed).toBe(false)
     expect(spaceTree(other.path).map((one) => one.id)).toContain('billing')
   })
 
   test('a kehikko of another project named with project is refused', async () => {
     const there = createCanvas(db, 'elsewhere', shown.id)
-    const done = await call('edit_space', { project: other.path, kehikko: there.id, create: { parent: [], name: 'X' } }, door())
+    const done = await call('edit_space', { project: other.path, kehikko: there.id, create: { parent: [], name: 'X', summary: 'A space' } }, door())
     expect(done.failed).toBe(true)
     expect(done.text).toContain(`is not in ${other.name}`)
     expect(spaceTree(other.path)).toEqual([])
@@ -118,7 +118,7 @@ describe('the space tools, in a project no page shows', () => {
 describe('what project may name', () => {
   test('a path with no folder is refused, and nothing is added', async () => {
     const before = listProjects(db).length
-    const done = await call('edit_space', { project: join(root, 'nowhere'), create: { parent: [], name: 'X' } }, door())
+    const done = await call('edit_space', { project: join(root, 'nowhere'), create: { parent: [], name: 'X', summary: 'A space' } }, door())
     expect(done.failed).toBe(true)
     expect(done.text).toContain('There is no folder at')
     expect(listProjects(db)).toHaveLength(before)
@@ -145,7 +145,7 @@ describe('what project may name', () => {
 
   test('a repository the host does not know is added as Add a project adds one, and the answer says so', async () => {
     const dir = folder('new-repo', ['.git'])
-    const done = await call('edit_space', { project: dir, create: { parent: [], name: 'First' } }, door())
+    const done = await call('edit_space', { project: dir, create: { parent: [], name: 'First', summary: 'The first space' } }, door())
     expect(done.failed).toBe(false)
     expect(listProjects(db).some((one) => one.path === dir)).toBe(true)
     const read = await call('read_canvas', { project: dir }, door())
@@ -158,7 +158,7 @@ describe('what project may name', () => {
 describe('refusals name project', () => {
   test('no page open and no place: the refusal says to pass project', async () => {
     createCanvas(db, 'k', shown.id)
-    const done = await call('edit_space', { create: { parent: [], name: 'X' } }, door({ here: null }))
+    const done = await call('edit_space', { create: { parent: [], name: 'X', summary: 'A space' } }, door({ here: null }))
     expect(done.failed).toBe(true)
     expect(done.text).toContain('pass project')
   })
@@ -187,7 +187,7 @@ describe('the other kinds of tool', () => {
     createCanvas(db, 'theirs', other.id)
     const skills = await call('kehikko_skills', { project: other.name }, door({ here: hereIn(shown, mine.id) }))
     expect(skills.failed).toBe(false)
-    await call('edit_space', { project: other.path, create: { parent: [], name: 'Collections' } }, door())
+    await call('edit_space', { project: other.path, create: { parent: [], name: 'Collections', summary: 'Groups of saved items' } }, door())
     let bound: { project: Project; place: { epic: string | null } } | null = null
     const placed = await call(
       'set_my_place',

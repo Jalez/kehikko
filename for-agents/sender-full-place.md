@@ -1,0 +1,1 @@
+- A message now keeps the sender's whole space as `from.place.space`, at any depth. A parent space's wake now hears a conversation three or more levels below it. Messages kept before this have no `space` and are read as they were.

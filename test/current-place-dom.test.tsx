@@ -494,18 +494,22 @@ describe('the space picker', () => {
 
   test('"new space…" makes a space in the space shown: the project at the root, the space gone into at any depth', async () => {
     await drawSpaces({ all: true })
-    const make = async (name: string) => {
+    const make = async (name: string, summary: string) => {
       await press(document.querySelector<HTMLElement>('[data-tour="new-space"]')!)
       const box = document.querySelector<HTMLInputElement>('[data-tour="space-form"]')!
       await typeIn(box, name)
+      await typeIn(document.querySelector<HTMLInputElement>('input[data-space-summary]')!, summary)
       await act(async () => box.focus())
       await key('Enter')
       return box.placeholder
     }
-    expect(await make('Search')).toBe('A space in Root')
+    expect(await make('Search', 'Finds things by their words')).toBe('A space in Root')
     await press(into('auth'))
-    expect(await make('Reset')).toBe('A space in Auth')
-    expect(heard).toEqual([JSON.stringify({ create: { parent: [], name: 'Search' } }), JSON.stringify({ create: { parent: ['auth'], name: 'Reset' } })])
+    expect(await make('Reset', 'Gets a forgotten password back')).toBe('A space in Auth')
+    expect(heard).toEqual([
+      JSON.stringify({ create: { parent: [], name: 'Search', summary: 'Finds things by their words' } }),
+      JSON.stringify({ create: { parent: ['auth'], name: 'Reset', summary: 'Gets a forgotten password back' } }),
+    ])
   })
 
   test('no others: one line says so; no actions where nothing may be edited', async () => {
