@@ -22,6 +22,7 @@ import type { messageDesk, MessageAsked } from './messageRoutes.ts'
 import type { Reach } from './reach.ts'
 import { sessionIdOf, type SessionKey } from './agentMessages.ts'
 import { addressWords } from './addresses.ts'
+import { gather, messagesFor, type Gathered, type Whom } from './knockWhom.ts'
 import { OUTSIDE } from '../../src/shared/outside.ts'
 import type { Project } from '../projects/projects.ts'
 
@@ -305,12 +306,12 @@ export function deliveryKnocker(deps: KnockerDeps) {
   const setTimer = deps.setTimer ?? ((run, ms) => setTimeout(run, ms))
   const last = new Map<number, number>()
   const held = new Set<number>()
-  /* What the next knock is about: messages, the notice board, or both. */
-  const about = new Map<number, { messages: boolean; notices: boolean; modules: Set<string> | null }>()
+  /* What the next knock is about: messages (for whom, `knockWhom.ts`), the notice board, or both. */
+  const about = new Map<number, { messages: boolean; notices: boolean; whom: Gathered }>()
 
   async function send(project: number): Promise<number> {
     last.set(project, now())
-    const news = about.get(project) ?? { messages: true, notices: false, modules: null }
+    const news = about.get(project) ?? { messages: true, notices: false, whom: null }
     about.delete(project)
     const path = deps.pathOf(project)
     if (!path) return 0
@@ -319,8 +320,10 @@ export function deliveryKnocker(deps: KnockerDeps) {
     for (const provider of deps.deliverers()) {
       if (!issuers.has(provider.module)) continue
       const notices = news.notices && (deps.saysNotices?.(provider.module) ?? false)
-      /* Messages for some modules' sessions only: the others have nothing new to read. */
-      const messages = news.messages && (news.modules === null || news.modules.has(provider.module))
+      /* Messages for some modules' sessions only: the others have nothing new to read. Named sessions: only those
+         (protocol 2.162.0); none named on a knock about the board alone (`[]`). */
+      const forIt = news.messages ? messagesFor(news.whom, provider.module) : { messages: false, sessions: [] }
+      const messages = forIt.messages
       if (!messages && !notices) continue
       const descriptor = serviceDescriptor(AGENT_DELIVERY, provider.descriptor)
       const origin = descriptor ? await deps.originOf(provider.module).catch(() => null) : null
@@ -329,7 +332,7 @@ export function deliveryKnocker(deps: KnockerDeps) {
         const response = await (deps.fetch ?? fetch)(new URL(descriptor.deliver, origin), {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ project: path, ...(notices ? { notices: true } : {}) }),
+          body: JSON.stringify({ project: path, ...(notices ? { notices: true } : {}), ...(messages ? (forIt.sessions ? { sessions: forIt.sessions } : {}) : { sessions: [] }) }),
           signal: AbortSignal.timeout(3000),
         })
         if (response.ok && agentDeliverResult.safeParse(await response.json().catch(() => null)).success) knocked++
@@ -343,15 +346,15 @@ export function deliveryKnocker(deps: KnockerDeps) {
   return {
     /**
      * Messages (or, with `notices`, the notice board) changed in this project: knock now, or once when the second is
-     * up. `modules`: the only modules messages are for (their sessions'); absent, every one; `[]`, none.
+     * up. `whom`: the only modules (and sessions) messages are for (`whomFor`); absent, every one; `[]`, none.
      */
-    knock(project: number, what: 'messages' | 'notices' = 'messages', modules?: readonly string[]): void {
-      const was = about.get(project) ?? { messages: false, notices: false, modules: new Set<string>() }
-      if (what === 'messages' && modules?.length === 0) {
+    knock(project: number, what: 'messages' | 'notices' = 'messages', whom?: readonly Whom[]): void {
+      const was = about.get(project) ?? { messages: false, notices: false, whom: new Map() }
+      if (what === 'messages' && whom?.length === 0) {
         if (!was.messages && !was.notices) return
       } else if (what === 'messages') {
         was.messages = true
-        was.modules = was.modules === null || modules === undefined ? null : new Set([...was.modules, ...modules])
+        was.whom = gather(was.whom, whom)
       } else was.notices = true
       about.set(project, was)
       const since = now() - (last.get(project) ?? -Infinity)
