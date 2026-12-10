@@ -171,7 +171,7 @@ try {
     const src = await (
       await page.waitForFunction(() => {
         /* Drawn: a page is hidden until the host has greeted it. */
-        const holder = [...document.querySelectorAll('[data-frame]')].find((one) => getComputedStyle(one).visibility === 'visible' && one.querySelector('iframe')?.src)
+        const holder = [...document.querySelectorAll('[data-frame]')].find((one) => getComputedStyle(one).opacity !== '0' && one.querySelector('iframe')?.src)
         return holder?.querySelector('iframe').src ?? null
       }, null, { timeout: 20000 })
     ).jsonValue()

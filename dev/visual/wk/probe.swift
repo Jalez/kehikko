@@ -1,16 +1,23 @@
 // A page that stays blank until it is scrolled, caught in the real engine. A WKWebView in an on-screen window — as
-// the desktop app is — shows dev/visual/wk/host.html: one page's wrapper placed and sized by the host's own rule
-// (src/host/frameBox.ts), with a long module page on another origin in it. After each sequence the WINDOW, as the
-// window server composited it, is captured (`screencapture -l`; `takeSnapshot` renders afresh and would hide the
+// the desktop app is — shows dev/visual/wk/host.html: one page's wrapper placed, sized and hidden by the host's own
+// rule (src/host/frameBox.ts), with a long module page on another origin in it. After each sequence the WINDOW, as
+// the window server composited it, is captured (`screencapture -l`; `takeSnapshot` renders afresh and would hide the
 // fault), then the page is scrolled one pixel and captured again.
 //
-// The fault (Jalez/kehikko-journeys, wkwebview-probe): a frame sized to 0×0 while its container is off screen, with
-// its page scrolled down, and sized back, is composited empty until the person scrolls. Every sequence here must be
-// drawn before any scroll; the run fails on one that is not.
+// The fault: in WebKit a page on another origin, scrolled down, whose wrapper is hidden with `visibility` (or, on a
+// module's real page, collapsed to 0×0) and shown again, is composited empty until the person scrolls. Two pages:
+//   plain   dev/visual/wk/module.html, a long document of text;
+//   module  a module's real page (React, Tailwind): the fixture page of a module, built in CI.
+// Each is taken through the rule (must be drawn) and through the fault set by hand (must still be blank until
+// scrolled: a probe that cannot see the fault proves nothing). The run fails on either.
 //
 //   bun build dev/visual/wk/frames.ts --outdir dev/visual/wk/out
 //   swiftc -O dev/visual/wk/probe.swift -o probe -framework AppKit -framework WebKit
-//   ./probe <host url> <module url> <out dir> [rounds]
+//   ./probe <host url> <plain page url> <module page url> <out dir> [rounds]
+//   ./probe cost <cost page url> <module page url> <out dir> <opacity|visibility|none> <frames> [seconds]
+//
+// `cost`: the WebKit processes' CPU and memory, idle, with that many pages kept hidden at full size by opacity or by
+// visibility (none: no pages), to price the rule.
 //
 // CI only (.github/workflows/visual.yml, `frames-wkwebview`): it opens a window, so never on a person's machine.
 
@@ -19,12 +26,14 @@ import ImageIO
 import WebKit
 
 struct Step { let js: String; let ms: Int }
+enum Page { case plain, module }
+enum Expect { case drawn, blankUntilScrolled }
 struct Sequence {
   let name: String
   let why: String
   let steps: [Step]
-  /* What the module page is given in its query (module.html: `css=`). */
-  var page: String = ""
+  let page: Page
+  let expect: Expect
 }
 
 func s(_ js: String, _ ms: Int = 0) -> Step { Step(js: js, ms: ms) }
@@ -34,38 +43,22 @@ let body = "{ x: 40, y: 60, width: 380, height: 600 }"
 let shown = s("probe.place(\(body), true)", 600)
 let scrolledDown = s("probe.tell({ probe: 'scroll', top: 2500 })", 300)
 let away = s("probe.place(null, false)", 250)
-let hiddenHere = s("probe.place(\(body), false)", 250)
 let back = s("probe.place(\(body), true)")
+func set(_ props: String, _ ms: Int = 250) -> Step { s("probe.set({ \(props) })", ms) }
 
-let sequences: [Sequence] = [
-  Sequence(name: "shown", why: "the control: a page placed and shown", steps: [shown]),
-  Sequence(name: "scrolled-while-shown", why: "the control: a page placed, shown and scrolled down", steps: [shown, scrolledDown]),
-  Sequence(name: "away-while-scrolled-back", why: "its container off screen (no rect) while the page is scrolled down, then back", steps: [shown, scrolledDown, away, back]),
-  Sequence(name: "away-at-top-back", why: "the same at the top of the page", steps: [shown, away, back]),
-  Sequence(name: "away-scroll-given-back-while-away", why: "the page's kept scroll given back while its container is off screen, then back", steps: [shown, away, s("probe.tell({ probe: 'scroll', top: 2500 })", 200), back]),
-  Sequence(name: "kept-size-while-away", why: "the control: hidden at its size while away, then shown", steps: [shown, scrolledDown, hiddenHere, back]),
-  Sequence(name: "never-measured-then-placed", why: "a page loaded before its container was measured, then placed and scrolled, away and back", steps: [s("probe.place(null, false)", 400), shown, scrolledDown, away, back]),
-] + oneChangeAtATime()
-
-/* Hiding a page scrolled down changes its visibility, its pointer-events and (by the old rule) its size at once.
-   Each alone, the others left as they were: which one leaves it blank. A function, not a global: top-level
-   globals here are set in order, and `sequences` reads this first. */
-func oneChangeAtATime() -> [Sequence] {
-  func set(_ props: String, _ ms: Int = 250) -> Step { s("probe.set({ \(props) })", ms) }
-  func hiding(_ page: String, _ label: String) -> [Sequence] {
-    let pre = page.isEmpty ? "" : "inner-"
-    return [
-      Sequence(name: "\(pre)only-hidden-shown", why: "visibility hidden and back, at its size (\(label))", steps: [shown, scrolledDown, set("visibility: 'hidden'"), set("visibility: 'visible'", 0)], page: page),
-      Sequence(name: "\(pre)only-zero-back", why: "0×0 and back, visible throughout (\(label))", steps: [shown, scrolledDown, set("width: '0px', height: '0px'"), set("width: '380px', height: '600px'", 0)], page: page),
-      Sequence(name: "\(pre)opacity-zero-back", why: "opacity 0 and back, at its size (\(label))", steps: [shown, scrolledDown, set("opacity: '0'"), set("opacity: ''", 0)], page: page),
-      Sequence(name: "\(pre)off-screen-back", why: "moved out of the window by transform and back, at its size (\(label))", steps: [shown, scrolledDown, set("transform: 'translate(-20000px, 60px)'"), set("transform: 'translate(40px, 60px)'", 0)], page: page),
-      Sequence(name: "\(pre)clipped-back", why: "clipped to nothing by clip-path and back, at its size (\(label))", steps: [shown, scrolledDown, set("clipPath: 'inset(50%)'"), set("clipPath: ''", 0)], page: page),
-    ]
+func sequences(_ page: Page) -> [Sequence] {
+  let label = page == .plain ? "plain" : "module"
+  var all = [
+    Sequence(name: "\(label)-shown", why: "the control: placed and shown", steps: [shown], page: page, expect: .drawn),
+    Sequence(name: "\(label)-scrolled-while-shown", why: "the control: placed, shown and scrolled down", steps: [shown, scrolledDown], page: page, expect: .drawn),
+    Sequence(name: "\(label)-away-while-scrolled-back", why: "THE RULE: its container off screen while the page is scrolled down, then back", steps: [shown, scrolledDown, away, back], page: page, expect: .drawn),
+    Sequence(name: "\(label)-scroll-given-back-while-away", why: "the rule: the page's kept scroll given back while its container is off screen, then back", steps: [shown, away, scrolledDown, back], page: page, expect: .drawn),
+    Sequence(name: "\(label)-fault-visibility", why: "the fault, by hand: visibility hidden while scrolled down, then visible", steps: [shown, scrolledDown, set("visibility: 'hidden'"), set("visibility: 'visible'", 0)], page: page, expect: .blankUntilScrolled),
+  ]
+  if page == .module {
+    all.append(Sequence(name: "module-fault-zero", why: "the fault, by hand: 0×0 while scrolled down, still visible, then its size", steps: [shown, scrolledDown, set("width: '0px', height: '0px'"), set("width: '380px', height: '600px'", 0)], page: page, expect: .blankUntilScrolled))
   }
-  return [
-    Sequence(name: "only-pointer-off-on", why: "pointer-events none and back, shown and at its size throughout", steps: [shown, scrolledDown, set("pointerEvents: 'none'"), set("pointerEvents: 'auto'", 0)]),
-    Sequence(name: "inner-away-while-scrolled-back", why: "away while scrolled, back (the page scrolls an element)", steps: [shown, scrolledDown, away, back], page: "css=inner"),
-  ] + hiding("", "the document scrolls") + hiding("css=inner", "the page scrolls an element")
+  return all
 }
 
 /* The page's place in the window's content, in points. */
@@ -73,21 +66,13 @@ let frameRect = CGRect(x: 40, y: 60, width: 380, height: 600)
 
 @MainActor
 final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
-  let host: String
-  let module: String
-  let out: URL
-  let rounds: Int
+  let args: [String]
   var window: NSWindow!
   var web: WKWebView!
   var loaded: CheckedContinuation<Void, Never>?
   var lines: [String] = []
 
-  init(host: String, module: String, out: URL, rounds: Int) {
-    self.host = host
-    self.module = module
-    self.out = out
-    self.rounds = rounds
-  }
+  init(args: [String]) { self.args = args }
 
   func applicationDidFinishLaunching(_ note: Notification) {
     window = NSWindow(contentRect: NSRect(x: 120, y: 120, width: 520, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
@@ -98,7 +83,7 @@ final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     window.contentView!.addSubview(web)
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
-    Task { await self.runAll() }
+    Task { if self.args[1] == "cost" { await self.cost() } else { await self.runAll() } }
   }
 
   nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -116,22 +101,28 @@ final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     }
   }
 
-  func load(_ page: String) async -> Bool {
-    var parts = URLComponents(string: host)!
-    parts.queryItems = [URLQueryItem(name: "module", value: page.isEmpty ? module : "\(module)?\(page)")]
+  func open(_ url: URL, until ready: String, tries: Int = 100) async -> Bool {
     await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
       loaded = done
-      web.load(URLRequest(url: parts.url!))
+      web.load(URLRequest(url: url))
     }
-    for _ in 0..<100 {
-      if (await js("window.probeReady === true")) as? Bool == true { return true }
+    for _ in 0..<tries {
+      if (await js(ready)) as? Bool == true { return true }
       await pause(100)
     }
     return false
   }
 
+  func hostURL(_ page: Page) -> URL {
+    var parts = URLComponents(string: args[1])!
+    parts.queryItems = page == .plain
+      ? [URLQueryItem(name: "module", value: args[2])]
+      : [URLQueryItem(name: "module", value: "\(args[3])?theme=dark"), URLQueryItem(name: "speaks", value: "fixture")]
+    return parts.url!
+  }
+
   /* What the window server has for the window now: `screencapture -l`, no shadow, no sound. */
-  func capture(_ name: String) async -> CGImage? {
+  func capture(_ out: URL, _ name: String) async -> CGImage? {
     let file = out.appendingPathComponent("\(name).png")
     let task = Process()
     task.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
@@ -191,11 +182,13 @@ final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
   }
 
   func runAll() async {
+    let out = URL(fileURLWithPath: args[4])
+    let rounds = args.count > 5 ? Int(args[5]) ?? 3 : 3
     try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     var wrong: [String] = []
     for round in 1...rounds {
-      for one in sequences {
-        guard await load(one.page) else {
+      for one in sequences(.plain) + sequences(.module) {
+        guard await open(hostURL(one.page), until: "window.probeReady === true") else {
           wrong.append("\(one.name) round \(round): the module page never answered")
           continue
         }
@@ -205,34 +198,96 @@ final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         }
         await pause(400)
         let name = "\(one.name)-\(round)"
-        let before = ink(await capture("\(name)-unscrolled"), inWindow: true)
+        let before = ink(await capture(out, "\(name)-unscrolled"), inWindow: true)
         let rendered = ink(await snapshot(), inWindow: false)
         let topBefore = await at()
         _ = await js("probe.tell({ probe: 'by', top: 1 }); true")
         await pause(400)
-        let after = ink(await capture("\(name)-after-1px"), inWindow: true)
+        let after = ink(await capture(out, "\(name)-after-1px"), inWindow: true)
         /* Blank: the window shows under a quarter of what a fresh render of the same page draws. */
         let blank = { (x: Double) in x >= 0 && rendered > 0.05 && x < rendered * 0.25 }
         let verdict = blank(before) ? (blank(after) ? "BLANK" : "BLANK UNTIL SCROLLED") : "drawn"
-        if verdict != "drawn" || before < 0 { wrong.append("\(one.name) round \(round) (\(one.why)): \(before < 0 ? "not captured" : verdict)") }
-        say(String(format: "%@ round %d: %.2f%% inked unscrolled, %.2f%% after a 1px scroll, a fresh render %.2f%%, scrollTop %@: %@", one.name, round, before * 100, after * 100, rendered * 100, topBefore, verdict))
+        let meant = one.expect == .drawn ? "drawn" : "BLANK UNTIL SCROLLED"
+        if before < 0 || verdict != meant {
+          let said = one.expect == .drawn ? "not drawn before a scroll" : "the probe no longer sees the fault"
+          wrong.append("\(one.name) round \(round) (\(one.why)): \(before < 0 ? "not captured" : "\(verdict), \(said)")")
+        }
+        say(String(format: "%@ round %d: %.2f%% inked unscrolled, %.2f%% after a 1px scroll, a fresh render %.2f%%, scrollTop %@: %@ (meant %@)", one.name, round, before * 100, after * 100, rendered * 100, topBefore, verdict, meant))
       }
     }
-    say(wrong.isEmpty ? "Every page was drawn before any scroll." : "Not drawn before a scroll:\n  " + wrong.joined(separator: "\n  "))
+    say(wrong.isEmpty ? "Every page was as meant: the rule drawn before any scroll, the fault still seen." : "Not as meant:\n  " + wrong.joined(separator: "\n  "))
     try? lines.joined(separator: "\n").write(to: out.appendingPathComponent("results.txt"), atomically: true, encoding: .utf8)
     exit(wrong.isEmpty ? 0 : 1)
+  }
+
+  /* CPU seconds and resident memory of WebKit's processes (and this one), by process name. */
+  func processes() -> [String: (cpu: Double, rssKB: Int)] {
+    let task = Process()
+    let pipe = Pipe()
+    task.executableURL = URL(fileURLWithPath: "/bin/ps")
+    task.arguments = ["-A", "-o", "pid=,rss=,time=,command="]
+    task.standardOutput = pipe
+    try? task.run()
+    let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    task.waitUntilExit()
+    let me = ProcessInfo.processInfo.processIdentifier
+    var sums: [String: (cpu: Double, rssKB: Int)] = [:]
+    for row in text.split(separator: "\n") {
+      let cols = row.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
+      guard cols.count == 4, let pid = Int32(cols[0]), let rss = Int(cols[1]) else { continue }
+      let command = String(cols[3])
+      let name: String
+      if pid == me { name = "app (UI process)" }
+      else if command.contains("com.apple.WebKit.") { name = String(command.split(separator: " ")[0].split(separator: "/").last ?? "") }
+      else { continue }
+      var seconds = 0.0
+      for part in cols[2].split(separator: ":") { seconds = seconds * 60 + (Double(part) ?? 0) }
+      let had = sums[name] ?? (0, 0)
+      sums[name] = (had.cpu + seconds, had.rssKB + rss)
+    }
+    return sums
+  }
+
+  func cost() async {
+    let out = URL(fileURLWithPath: args[4])
+    let mode = args[5]
+    let frames = Int(args[6]) ?? 12
+    let seconds = args.count > 7 ? Int(args[7]) ?? 30 : 30
+    try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    var parts = URLComponents(string: args[2])!
+    parts.queryItems = [URLQueryItem(name: "module", value: "\(args[3])?theme=dark"), URLQueryItem(name: "hide", value: mode), URLQueryItem(name: "n", value: mode == "none" ? "0" : "\(frames)")]
+    guard await open(parts.url!, until: "window.costReady === true", tries: 600) else {
+      say("cost \(mode): the pages never loaded")
+      exit(1)
+    }
+    await pause(10_000)
+    let first = processes()
+    await pause(seconds * 1000)
+    let last = processes()
+    let n = mode == "none" ? 0 : frames
+    var total = (cpu: 0.0, rss: 0)
+    for name in last.keys.sorted() {
+      let cpu = (last[name]!.cpu - (first[name]?.cpu ?? 0)) / Double(seconds) * 100
+      let mb = Double(last[name]!.rssKB) / 1024
+      total = (total.cpu + cpu, total.rss + last[name]!.rssKB)
+      say(String(format: "cost %@ %d pages: %@ cpu %.2f%% rss %.0f MB", mode, n, name, cpu, mb))
+    }
+    say(String(format: "cost %@ %d pages: TOTAL cpu %.2f%% rss %.0f MB (idle %d s)", mode, n, total.cpu, Double(total.rss) / 1024, seconds))
+    try? lines.joined(separator: "\n").write(to: out.appendingPathComponent("cost-\(mode)-\(UUID().uuidString.prefix(6)).txt"), atomically: true, encoding: .utf8)
+    exit(0)
   }
 }
 
 let args = CommandLine.arguments
-guard args.count >= 4 else {
-  print("usage: probe <host url> <module url> <out dir> [rounds]")
+guard args.count >= 5 else {
+  print("usage: probe <host url> <plain page url> <module page url> <out dir> [rounds]")
+  print("       probe cost <cost page url> <module page url> <out dir> <opacity|visibility|none> <frames> [seconds]")
   exit(64)
 }
 MainActor.assumeIsolated {
   let app = NSApplication.shared
   app.setActivationPolicy(.regular)
-  let probe = Probe(host: args[1], module: args[2], out: URL(fileURLWithPath: args[3]), rounds: args.count > 4 ? Int(args[4]) ?? 3 : 3)
+  let probe = Probe(args: args)
   app.delegate = probe
   app.run()
 }

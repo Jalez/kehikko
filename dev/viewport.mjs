@@ -117,7 +117,7 @@ const MEASURE = `() => {
     /* A hidden page is one on another kehikko or in a folded container. It is
        laid out at its real size and deliberately not positioned over anything,
        so measuring it would report a disagreement that is the design. */
-    if (frame.style.visibility === 'hidden') continue
+    if (frame.style.opacity === '0') continue
     const f = frame.getBoundingClientRect()
     const b = body.getBoundingClientRect()
     pairs.push({

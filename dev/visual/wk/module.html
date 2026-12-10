@@ -12,15 +12,11 @@
   body { margin: 0; padding: 12px 16px; font: 14px/1.6 ui-sans-serif, system-ui, sans-serif }
   h2 { font-size: 16px; margin: 18px 0 4px }
   p { margin: 0 0 8px }
-  /* ?css=inner: the page scrolls an element of its own, not its document, as many modules' pages do. */
-  .inner, .inner body { height: 100%; overflow: hidden; padding: 0 }
-  .inner main { height: 100%; overflow: auto; padding: 12px 16px; box-sizing: border-box }
 </style>
 </head>
 <body>
 <main id="main"></main>
 <script>
-  for (const one of (new URLSearchParams(location.search).get('css') ?? '').split(',')) if (one) document.documentElement.classList.add(one)
   const main = document.getElementById('main')
   for (let i = 1; i <= 120; i++) {
     const h = document.createElement('h2')
@@ -29,7 +25,7 @@
     p.textContent = `Paragraph ${i}. A journey is one document a person reads top to bottom; each step says what it waits on, who acts, and what done looks like, in words long enough to wrap over several lines of a narrow container.`
     main.append(h, p)
   }
-  const box = document.documentElement.classList.contains('inner') ? main : document.scrollingElement
+  const box = document.scrollingElement
   addEventListener('message', (event) => {
     const said = event.data || {}
     if (said.probe === 'scroll') box.scrollTop = said.top

@@ -81,15 +81,26 @@ jobs:
           if-no-files-found: error
 
   # A page blank until it is scrolled, in the real engine (`dev/visual/wk/probe.swift`): a WKWebView in an on-screen
-  # window shows one page placed and sized by the host's own rule (`src/host/frameBox.ts`) with a long module page on
+  # window shows one page placed, sized and hidden by the host's own rule (`src/host/frameBox.ts`) with a long page on
   # another origin, takes it off screen and back while scrolled down, and captures the window as composited before
-  # any scroll. Fails when a page is not drawn; the captures are kept as `frames-wkwebview`.
+  # any scroll. Two pages: a plain long document, and a module's real page (React, Tailwind) — the fixture page of a
+  # public module repository at a pinned commit, built here. Fails when the rule leaves a page blank, or when the
+  # fault set by hand is no longer seen. Then prices the rule: WebKit's CPU and memory, idle, with 12 pages hidden at
+  # full size by opacity, by visibility, and with none. Kept as `frames-wkwebview`.
   frames-wkwebview:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
+
+      # A module's real page: its fixture, from a commit that answers `{ fixture: 'scroll' | 'where' }`.
+      - uses: actions/checkout@v4
+        with:
+          repository: Jalez/kehikko-journeys
+          ref: 188fc8e2e0e324449f654718183211020cfda17a
+          path: module-page
           persist-credentials: false
 
       - uses: oven-sh/setup-bun@v2
@@ -100,18 +111,35 @@ jobs:
 
       - run: bun build dev/visual/wk/frames.ts --outdir dev/visual/wk/out
 
+      - name: Build the module's page
+        working-directory: module-page
+        run: |
+          bun install --frozen-lockfile
+          bunx vite build --config visual/vite.config.ts
+
       - run: swiftc -O dev/visual/wk/probe.swift -o "$RUNNER_TEMP/probe" -framework AppKit -framework WebKit
 
-      # Two origins, as the host page and a module are: one port each.
-      - name: Serve the host page and the module page
+      # Three origins, as the host page and its modules are: one port each.
+      - name: Serve the host page and the two pages
         run: |
           nohup python3 -m http.server 8711 --bind 127.0.0.1 --directory dev/visual/wk > "$RUNNER_TEMP/host.log" 2>&1 &
-          nohup python3 -m http.server 8712 --bind 127.0.0.1 --directory dev/visual/wk > "$RUNNER_TEMP/module.log" 2>&1 &
-          for port in 8711 8712; do
-            for i in $(seq 1 50); do curl -sf "http://127.0.0.1:$port/host.html" > /dev/null && break; sleep 0.2; done
+          nohup python3 -m http.server 8712 --bind 127.0.0.1 --directory dev/visual/wk > "$RUNNER_TEMP/plain.log" 2>&1 &
+          nohup python3 -m http.server 8713 --bind 127.0.0.1 --directory module-page/visual/out > "$RUNNER_TEMP/module.log" 2>&1 &
+          for url in http://127.0.0.1:8711/host.html http://127.0.0.1:8712/module.html http://127.0.0.1:8713/visual/index.html; do
+            for i in $(seq 1 50); do curl -sf "$url" > /dev/null && break; sleep 0.2; done
           done
 
-      - run: '"$RUNNER_TEMP/probe" http://127.0.0.1:8711/host.html http://127.0.0.1:8712/module.html "$RUNNER_TEMP/frames-wkwebview" 3'
+      - name: Probe
+        run: '"$RUNNER_TEMP/probe" http://127.0.0.1:8711/host.html http://127.0.0.1:8712/module.html http://127.0.0.1:8713/visual/index.html "$RUNNER_TEMP/frames-wkwebview" 3'
+
+      - name: Price the rule
+        if: always()
+        run: |
+          for round in 1 2; do
+            for hide in none opacity visibility; do
+              "$RUNNER_TEMP/probe" cost http://127.0.0.1:8711/cost.html http://127.0.0.1:8713/visual/index.html "$RUNNER_TEMP/frames-wkwebview" "$hide" 12 30
+            done
+          done
 
       - uses: actions/upload-artifact@v4
         if: always()

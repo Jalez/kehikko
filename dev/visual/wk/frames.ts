@@ -1,59 +1,63 @@
 /**
- * The host page's one page, driven by dev/visual/wk/probe.swift: placed and sized by the host's own rule
- * (`keeper`, `boxStyle` from `src/host/frameBox.ts`) and hidden with `visibility`, as `FrameBox` does it. Built with
+ * The host page's one page, driven by dev/visual/wk/probe.swift: placed, sized and hidden by the host's own rule
+ * (`keeper`, `boxStyle`, `seenStyle` from `src/host/frameBox.ts`), as `FrameBox` does it. Built with
  * `bun build dev/visual/wk/frames.ts --outdir dev/visual/wk/out` (CI only).
  *
  *   probe.place(rect | null, seen)   the container's body as `rects.ts` measured it (null: not on screen), and seen
- *   probe.tell(message)              a message to the module (see module.html)
+ *   probe.set(style)                 past the rule, to show the fault: properties of the wrapper set by hand
+ *   probe.tell(message)              `{ probe: 'scroll' | 'by' | 'where', top }` to the page (see module.html)
+ *
+ * `?module=` is the page; `?speaks=fixture` when it is a module's fixture page, which hears `{ fixture: ... }` and
+ * has no `by` (it is sent as a `scroll` from where the page last said it stood).
  */
-import { boxStyle, keeper } from '../../../src/host/frameBox.ts'
+import { boxStyle, keeper, seenStyle } from '../../../src/host/frameBox.ts'
 import type { Rect } from '../../../src/host/framing.ts'
 
 const params = new URLSearchParams(location.search)
+const speaks = params.get('speaks') ?? 'probe'
 const wrap = document.getElementById('wrap') as HTMLDivElement
 const frame = document.getElementById('frame') as HTMLIFrameElement
 
-const said = window as unknown as { probeReady: boolean; at: unknown; probe: unknown }
+type At = { top: number; height: number; client: number }
+const said = window as unknown as { probeReady: boolean; at: At | null; probe: unknown }
 said.probeReady = false
 said.at = null
+let lastTop = 0
 addEventListener('message', (event) => {
-  if ((event.data as { probe?: string } | null)?.probe !== 'at') return
-  said.at = event.data
+  const data = event.data as (At & Record<string, unknown>) | null
+  if (data?.[speaks] !== 'at') return
+  said.at = data
+  lastTop = data.top
   said.probeReady = true
 })
+const post = (message: Record<string, unknown>) => frame.contentWindow?.postMessage(message, '*')
 const knock = setInterval(() => {
   if (said.probeReady) return clearInterval(knock)
-  frame.contentWindow?.postMessage({ probe: 'where' }, '*')
+  post({ [speaks]: 'where' })
 }, 100)
 
 const box = keeper()
-said.probe = {
+const probe = {
   place(rect: Rect | null, show: boolean) {
     const style = boxStyle(box(rect))
     wrap.style.transform = style.transform
     wrap.style.width = `${style.width}px`
     wrap.style.height = `${style.height}px`
-    wrap.style.visibility = show ? 'visible' : 'hidden'
+    Object.assign(wrap.style, seenStyle(show))
     /* As `Frames.tsx`: a shown page takes the pointer (and so is a frame the person can scroll). */
     wrap.style.pointerEvents = show ? 'auto' : 'none'
   },
-  /* Past the rule, to take the fault apart: a box set by hand. */
-  raw(x: number, y: number, width: number, height: number, show: boolean) {
-    wrap.style.transform = `translate(${x}px, ${y}px)`
-    wrap.style.width = `${width}px`
-    wrap.style.height = `${height}px`
-    wrap.style.visibility = show ? 'visible' : 'hidden'
-    wrap.style.pointerEvents = show ? 'auto' : 'none'
-  },
-  /* One property of the wrapper at a time, to tell which change does it. */
   set(props: Record<string, string>) {
     Object.assign(wrap.style, props)
   },
-  tell(message: unknown) {
-    frame.contentWindow?.postMessage(message, '*')
+  tell(message: { probe: string; top?: number }) {
+    const { probe: what, ...rest } = message
+    if (what === 'by' && speaks !== 'probe') post({ [speaks]: 'scroll', top: lastTop + (rest.top ?? 0) })
+    else post({ [speaks]: what, ...rest })
   },
 }
+said.probe = probe
 
 /* As `FrameBox` on its first render: the page loads in the box the rule gives a container not measured yet. */
-;(said.probe as { place: (rect: Rect | null, show: boolean) => void }).place(null, false)
+probe.place(null, false)
 frame.src = params.get('module') ?? ''

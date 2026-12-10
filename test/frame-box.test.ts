@@ -2,12 +2,12 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
 import { hiddenFrame } from '@/canvas/Frames.tsx'
-import { boxStyle, keeper, UNMEASURED } from '@/host/frameBox.ts'
+import { boxStyle, keeper, seenStyle, UNMEASURED } from '@/host/frameBox.ts'
 
 /*
- * A page collapsed to 0×0 while its container is off screen, scrolled down, and sized back, is composited empty in
- * WebKit until it is scrolled (`frameBox.ts`; caught in a real WKWebView by `frames-wkwebview` in visual.yml). These
- * hold the rule that prevents it.
+ * A page scrolled down whose wrapper is hidden with `visibility`, or collapsed to 0×0, and then shown, is composited
+ * empty in WebKit until it is scrolled (`frameBox.ts`; caught in a real WKWebView by `frames-wkwebview` in
+ * visual.yml). These hold the rule that prevents it.
  */
 
 const here = { x: 40, y: 60, width: 380, height: 600 }
@@ -46,11 +46,18 @@ describe('where a page is drawn', () => {
     expect(boxStyle(here)).toEqual({ transform: 'translate(40px, 60px)', width: 380, height: 600 })
   })
 
+  test('hidden by opacity, never visibility', () => {
+    expect(seenStyle(true)).toEqual({ opacity: 1 })
+    expect(seenStyle(false)).toEqual({ opacity: 0 })
+  })
+
   test('every page goes through the one wrapper and the one rule, and nothing nudges its paint', () => {
     const src = readFileSync('src/canvas/Frames.tsx', 'utf8')
     expect(src).toContain('<FrameBox')
     expect(src).toContain('useRef(keeper()).current(rect)')
+    expect(src).toContain('...seenStyle(seen)')
     expect(src).not.toMatch(/rect\?\.(width|height) \?\? 0/)
+    expect(src).not.toMatch(/visibility:/)
     expect(src).not.toContain('Repaint')
   })
 })

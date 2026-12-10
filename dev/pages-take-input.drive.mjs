@@ -140,7 +140,7 @@ async function shownPages(page) {
     [...document.querySelectorAll('[data-frame]')]
       .filter((holder) => {
         const box = holder.getBoundingClientRect()
-        return getComputedStyle(holder).visibility === 'visible' && box.width > 40 && box.height > 40
+        return getComputedStyle(holder).opacity !== '0' && box.width > 40 && box.height > 40
       })
       .map((holder) => ({ id: holder.getAttribute('data-frame'), src: holder.querySelector('iframe')?.src ?? '' })),
   )
@@ -267,7 +267,7 @@ const WATCH = () => {
     if (seen.phases.at(-1) !== phase) seen.phases.push(phase)
     seen.frames += 1
     for (const holder of document.querySelectorAll('[data-frame]')) {
-      if (getComputedStyle(holder).visibility !== 'visible') continue
+      if (getComputedStyle(holder).opacity === '0') continue
       const box = holder.getBoundingClientRect()
       if (box.width < 40 || box.height < 40) continue
       const x = box.left + box.width / 2

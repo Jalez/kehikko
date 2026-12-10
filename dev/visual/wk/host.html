@@ -1,9 +1,10 @@
 <!doctype html>
 <!--
   The host's side of a page, for dev/visual/wk/probe.swift: the frames layer and one page's wrapper as
-  `src/canvas/Frames.tsx` draws them (absolute, overflow hidden, rounded bottom corners, `visibility` when not seen),
-  placed and sized by the host's own rule (`src/host/frameBox.ts`, bundled by `bun build` into out/frames.js), with
-  the iframe as `ModuleFrame.tsx` draws it. The module (?module=) is on another origin.
+  `src/canvas/Frames.tsx` draws them (absolute, overflow hidden, rounded bottom corners), placed, sized and hidden by
+  the host's own rule (`src/host/frameBox.ts`, bundled by `bun build` into out/frames.js; the wrapper has no style of
+  its own for it until then, and no page either), with the iframe as `ModuleFrame.tsx` draws it. The module
+  (?module=) is on another origin.
 -->
 <html style="background:#0a0a0a">
 <head>
@@ -12,7 +13,7 @@
 </head>
 <body>
 <div id="layer" style="pointer-events:none;position:absolute;inset:0">
-  <div id="wrap" style="position:absolute;top:0;left:0;overflow:hidden;border-bottom-left-radius:8px;border-bottom-right-radius:8px;visibility:hidden">
+  <div id="wrap" style="position:absolute;top:0;left:0;overflow:hidden;border-bottom-left-radius:8px;border-bottom-right-radius:8px">
     <iframe id="frame" style="width:100%;height:100%;border:0;background:#171717;color-scheme:light"></iframe>
   </div>
 </div>
