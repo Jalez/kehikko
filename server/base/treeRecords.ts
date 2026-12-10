@@ -1,6 +1,6 @@
-import { childSectionSchema, eachSpace, sectionsRead, type SpaceSection } from 'kehikot-module-protocol'
+import { childSectionSchema, eachSpace, sectionsRead, summaryRead, type SpaceSection } from 'kehikot-module-protocol'
 
-import { marksOfNode, ownsHeld, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
+import { ownMarksOf, ownsHeld, type Held, type HeldNode, type OwnMarks } from '../../src/shared/spaceHeld.ts'
 
 /**
  * What a space's records say, read off their text: pure, no disk. The tree's reader on disk (`readTreeFolders` in
@@ -47,9 +47,9 @@ export function rootRecordOf(raw: Record<string, unknown> | null): { migrated: s
   }
 }
 
-/** A space's marks as its record says them (sections, section, other parents), read leniently by the protocol's rules. */
-export function marksInRecord(raw: Record<string, unknown>): Pick<HeldNode, 'sections' | 'section' | 'alsoUnder'> {
-  return marksOfNode({ sections: sectionsRead(raw.sections), section: childSectionSchema.parse(raw.section), alsoUnder: Array.isArray(raw.alsoUnder) ? raw.alsoUnder : undefined })
+/** A space's own marks as its record says them — sections, section, summary, other parents — read leniently by the protocol's rules. */
+export function marksInRecord(raw: Record<string, unknown>): OwnMarks {
+  return ownMarksOf({ sections: sectionsRead(raw.sections), section: childSectionSchema.parse(raw.section), summary: summaryRead(raw.summary), alsoUnder: Array.isArray(raw.alsoUnder) ? raw.alsoUnder : undefined })
 }
 
 /**

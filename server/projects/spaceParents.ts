@@ -78,7 +78,7 @@ export function homeEdit<E extends object>(tree: readonly SpaceNode[], edit: E):
 
 /** The space an edit is about, by its path (a create: its parent), for whoever tells of it. */
 export function spaceEditPath(edit: object): string[] {
-  for (const op of ['create', 'rename', 'move', 'remove', 'restore', 'purge', ...PARENT_OPS] as const) {
+  for (const op of ['create', 'rename', 'move', 'remove', 'restore', 'purge', 'describe', ...PARENT_OPS] as const) {
     const body = (edit as Record<string, { path?: string[]; parent?: string[] } | undefined>)[op]
     if (body) return [...(op === 'create' ? (body.parent ?? []) : (body.path ?? []))]
   }

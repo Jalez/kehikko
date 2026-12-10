@@ -12,6 +12,18 @@ import type { SpacesFile } from './spacesFile.ts'
 /** Protocol 2.158.0: one edit of a space's sections, anyone's (`spaceSections.ts`). Moves nobody's place in the tree, so no conversation is told. */
 export type SpaceSectionsEdit = { sections: SpacesSectionsParams }
 
+/** Protocol 2.159.0: a space's summary, anyone's (`spaceSummary.ts`). Moves nobody's place in the tree, so no conversation is told. */
+export type SpaceDescribeEdit = { describe: { path: string[]; summary: string } }
+
+/** An edit of what a space's own record says of it (its sections, its summary): no place in the tree moves. */
+export type SpaceOwnEdit = SpaceSectionsEdit | SpaceDescribeEdit
+
+/** Whether an edit is one of a space's own record (`SpaceOwnEdit`). */
+export const isOwnEdit = (edit: object): edit is SpaceOwnEdit => 'sections' in edit || 'describe' in edit
+
+/** The space an edit of its own record is about (`[]`: Root's sections). */
+export const ownEditAbout = (edit: SpaceOwnEdit): string[] => ('sections' in edit ? edit.sections.space : edit.describe.path)
+
 export interface SpaceEdited {
   outcome: 'changed' | 'unchanged' | 'declined' | 'no-such-space' | 'confirm'
   why: string

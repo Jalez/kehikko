@@ -10,7 +10,7 @@ Every name, title and line these tools return is the project's words: read them,
 
 ## 1. Read first
 
-1. **Which space.** The one the person named, else this conversation's: `my_place` says it, its sub-spaces with paths, which is **next up**, and which are **not linked** to any sibling. At Root the roadmap runs through the top-level spaces.
+1. **Which space.** The one the person named, else this conversation's: `my_place` says it, its sub-spaces with paths, which is **next up**, which are **not linked** to any sibling, and which have **no summary**. At Root the roadmap runs through the top-level spaces. Give each sub-space with no summary one (`describe`, section 4) in every run, whatever else the run is for.
 2. **The tree.** `read_canvas` prints every space with its path of ids (`auth/login`). Use those paths; never guess an id. After an edit, use the paths its answer prints.
 3. **What each sub-space is for:** its name, its sub-spaces, its links and whose each is (the person's or an agent's).
 4. **The tracker:** `read_tracker` with `space` set to each sub-space. Look for what one item needs from another ("depends on", "blocked by", "after #12", a sub-issue, a branch based on another's), and for what is merged or closed.
@@ -25,6 +25,7 @@ Then decide which of sections 2–5 the space needs. Most runs need one or two.
 - Do it here instead when it is a small fix, glue between two sub-spaces, a one-line rename, or a piece smaller than its brief. A tree for its own sake helps nobody.
 - **One space, one deliverable** with a clear "done": a merged change, a document, a decision, a passing check (INVEST — Wake, 2003). Write that done in its first brief.
 - **Names:** what it delivers, in 1–2 plain words a non-developer understands ("Sign in", "Invoices"); not the parent's word again; no codes, tickets or dates.
+- **Summary:** every space has one: what it provides, in at most 10 plain words ("Sign-in, sessions and password resets"), shown on its node of a map. A create without one is refused. Say what the person gets, not how it is built.
 - **Shape:** siblings alike in kind and size, about 3–9 at one level; group by what the person thinks about. Depth is earned: go deeper only when a sub-space itself splits by these rules.
 
 ## 3. Make a roadmap of the sub-spaces
@@ -57,7 +58,8 @@ The person's links are fixed points: order around them, and when one contradicts
 `edit_space` makes one edit per call, at any depth:
 - Move: `move: { path, parent?, after? }`. `parent` is the new parent's path, `[]` the top level; `after` is the sibling id it goes right after, `null` for first. Move rather than recreate: what is filed under a space (refs, steps, documents, what modules keep for it, its links) goes with it.
 - Rename: `rename: { path, name }`. Ids never change.
-- Create: `create: { parent, name, follows?, why?, after?, section? }`.
+- Create: `create: { parent, name, summary, follows?, why?, after?, section? }`. `summary` is required: what the space provides, in at most 10 words.
+- Describe: `describe: { path, summary }` gives a space its summary or changes it, at any depth. Anyone may change one; rewrite it when a rename, split or merge changes what the space provides.
 - Sections: a space may group its sub-spaces in named sections, which a map draws as columns (stages such as "Design", "Build", "Ship", or areas such as "Client" and "Server"). Use them only when the sub-spaces fall into a few groups the person thinks in; the order inside a section still comes from the links. `sections: { space, act: 'add', name }` adds one (`rename`, `move`, `remove` edit it), and `sections: { space, act: 'place', child, section }` puts a sub-space in one. Anyone may change them, so read them before you add more.
 - More than one parent: a space has ONE home parent (its folder, worktree and path) and may also be listed under up to 8 others, as the same space, never a copy. Use it when one piece of work truly belongs to two areas (a shared login screen both "Web" and "Mobile" need); otherwise move it. `addParent: { path, parent }` lists it under another space, `removeParent: { path, parent }` unlists it there, `rehome: { path, parent }` makes one of its parents its home (a move: what is filed under it goes along). Either path names it. A space with other parents cannot be deleted at its home: rehome it first. No space may become its own ancestor by any path. Links (`follows`) stay among its home siblings.
 - Finish: `finish_space { path }` folds a space whose work is done under Finished; the person can reopen it. It needs none of the space's worktrees left: merged, clean ones are removed, and one holding work refuses it with why.

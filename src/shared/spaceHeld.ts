@@ -46,21 +46,32 @@ export interface HeldNode extends SpaceNode {
   sections?: SpaceSection[]
   /** Protocol 2.158.0: the id of its parent's section it is in. Absent: none. */
   section?: string
+  /** Protocol 2.159.0: what it provides, in at most 10 words (`space-summary.ts`). Absent: none (a space made before summaries). */
+  summary?: string
   /**
-   * Protocol 2.159.0 (#675): the ids of the other parents it is listed under, besides its home (the parent it is a
+   * Protocol 2.160.0 (#675): the ids of the other parents it is listed under, besides its home (the parent it is a
    * child of here). Kept on its own record; edited only by `addParent`, `removeParent` and `rehome`. Absent: none.
    */
   alsoUnder?: string[]
   children: HeldNode[]
 }
 
+/** The marks a space's own record keeps beside its name: its sections, the section it is in, its summary, its other parents. */
+export type OwnMarks = Pick<HeldNode, 'sections' | 'section' | 'summary' | 'alsoUnder'>
+
 /**
- * A node's marks as a record keeps them: its sections and section (protocol 2.158.0) and the other parents it is listed
- * under (`alsoUnder`, protocol 2.159.0, #675), each present only when it has them and the caller's own copy. Pure.
+ * A node's own marks as a record keeps them — sections, section (protocol 2.158.0), summary (2.159.0) and the other
+ * parents it is listed under (`alsoUnder`, 2.160.0, #675): present only when it has them, each the caller's own copy.
+ * The one list of what a space's record carries for itself. Pure.
  */
-export function marksOfNode(node: { sections?: readonly SpaceSection[]; section?: string | null; alsoUnder?: readonly unknown[] | null }): Pick<HeldNode, 'sections' | 'section' | 'alsoUnder'> {
+export function ownMarksOf(node: { sections?: readonly SpaceSection[]; section?: string | null; summary?: string | null; alsoUnder?: readonly unknown[] | null }): OwnMarks {
   const alsoUnder = alsoUnderOf(node)
-  return { ...(node.sections?.length ? { sections: node.sections.map((one) => ({ ...one })) } : {}), ...(node.section ? { section: node.section } : {}), ...(alsoUnder.length ? { alsoUnder } : {}) }
+  return {
+    ...(node.sections?.length ? { sections: node.sections.map((one) => ({ ...one })) } : {}),
+    ...(node.section ? { section: node.section } : {}),
+    ...(node.summary ? { summary: node.summary } : {}),
+    ...(alsoUnder.length ? { alsoUnder } : {}),
+  }
 }
 
 const same = (a: Held | null | undefined, b: Held | null | undefined): boolean => !!a && !!b && a.epic === b.epic && (a.part ?? null) === (b.part ?? null)

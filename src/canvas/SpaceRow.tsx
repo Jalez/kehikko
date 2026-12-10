@@ -1,4 +1,4 @@
-import { Check, ChevronRight, FolderInput, Link2, Pencil, Plus, Unlink, Workflow, X } from 'lucide-react'
+import { Check, ChevronRight, FileText, FolderInput, Link2, Pencil, Plus, Unlink, Workflow, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { Checkbox } from '@/components/ui/checkbox.tsx'
@@ -22,6 +22,8 @@ import { IconButton } from './IconButton.tsx'
 export interface SpaceRowActions {
   add?: () => void
   rename?: () => void
+  /** "Describe": what the space provides, in at most 10 words (protocol 2.159.0). Never on the root. */
+  describe?: () => void
   /** "Finish space": only on the space gone into, never on the root. */
   finish?: () => void
   /** "Move to…": only on the space gone into, never on the root; opens the destinations under the row. */
@@ -158,7 +160,7 @@ export function SpaceRow(props: SpaceRowProps) {
 
 /** A row's own actions, shown under the pointer or the keyboard: each only when it applies to this space. */
 function RowActions({ actions, name, tourAdd }: { actions: SpaceRowActions; name: string; tourAdd: boolean }) {
-  const { add, rename, finish, move, also, unlist, remove, parent } = actions
+  const { add, rename, describe, finish, move, also, unlist, remove, parent } = actions
   /* A space listed here from its home elsewhere (#675) is only unlisted here: everything else is done at its home. */
   if (unlist)
     return (
@@ -176,6 +178,11 @@ function RowActions({ actions, name, tourAdd }: { actions: SpaceRowActions; name
       {rename ? (
         <IconButton look="bare" tabIndex={-1} label={`rename ${name}`} shortcut="F2" onClick={rename}>
           <Pencil className="size-3" />
+        </IconButton>
+      ) : null}
+      {describe ? (
+        <IconButton look="bare" tabIndex={-1} label={`describe ${name}`} about="Say what it provides, in at most 10 words." data-space-describe onClick={describe}>
+          <FileText className="size-3" />
         </IconButton>
       ) : null}
       {finish ? (

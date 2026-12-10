@@ -7,8 +7,10 @@
 export type NewSpaceKehikko = { use: string } | { from: { kehikko: string } }
 
 export type SpaceEditAsked =
-  | { create: { parent: string[]; name: string; kehikko?: NewSpaceKehikko } }
+  /* Protocol 2.159.0: every new space says what it provides (`summary`); `describe` changes it. */
+  | { create: { parent: string[]; name: string; summary: string; kehikko?: NewSpaceKehikko } }
   | { rename: { path: string[]; name: string } }
+  | { describe: { path: string[]; summary: string } }
   | { remove: { path: string[]; confirm?: boolean } }
   | { move: { path: string[]; parent: string[] } }
   /* Protocol 2.159.0 (#675): "Also show under…" and "Remove from here" (`SpaceAlsoUnder.tsx`). */
