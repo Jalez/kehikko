@@ -1533,7 +1533,7 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
  * one, adopting tracker items, a module's call of another module's service, and parent spaces running
  * their sub-spaces. What is made further down is reached through functions.
  */
-const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, orchestratorStore, orchestration, planning, orchestratorRoutes, serviceCallRoutes } = agentsWiring({
+const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes } = agentsWiring({
   db,
   book,
   inbox,
@@ -1569,9 +1569,10 @@ const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls,
 })
 /* What wakes a parent space's conversation, and every space's notes: made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
-/** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue. */
+/** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue; the parents' acts say what came of it again (#721). */
 function drainSoon(project: number): void {
   watching?.watcher.soon(project, 'a start moved')
+  orchestration.sayInbox(project)
 }
 
 const registryMoved = async (): Promise<void> => void (await sweepSince(Date.now()).catch(() => null), wakes.registryChanged())
@@ -2392,9 +2393,10 @@ const spaceMap = new SpaceMap({
   parentRefusal: (here) => orchestration.editRefusal(here),
   linkedBy: (here, link) => orchestration.linkedBy(here, link),
 })
-/* What a page and a module's server ask of the spaces: the map, read, and one edit of a space's sections (protocol 2.158.0) or summary (2.159.0). */
-const spaceAnswers = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space), sections: spacesSections, describe: spacesDescribeAt((root) => spaceMap.projectAt(root), spacesEdited) }
-const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
+/* What a page and a module's server ask of the spaces: the map, read, and one edit of a space's sections (protocol 2.158.0) or summary
+   (2.159.0); the runs spaces started (2.161.0, `spaceRuns.ts`), and the person's cancel of a waiting start on their press. */
+const spaceAnswers = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space), sections: spacesSections, describe: spacesDescribeAt((root) => spaceMap.projectAt(root), spacesEdited), runs: (root: string, space?: readonly string[]) => spaceRuns.read(root, space) }
+const spaceMapRoutes = spaceMapDesk({ map: spaceMap, unqueue: (project, params) => spaceRuns.unqueue(project, params), known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
 /* What a module reading the spaces' map follows (`CONTENT_SPACES`), told at most once a second per project when what it is read
    from moved: a link or a parent (`map`), the tree (`epics`), which conversations are open where (`onTurned`), the steps' turns. */
 const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES)
@@ -2611,6 +2613,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     spacePreview: (project, path) => previewOf(previewDeps, project, path),
     finishSpace: (project, path, module) => checkoutCare.finishBy(project, path, module ? spokenName(module) : 'A conversation'),
     tidyWorktrees: (project, within) => checkoutCare.tidy(project, within),
+    worktree: worktreeOnDemand, // a space's worktree, made when its conversation asks (`my_worktree`)
     epicsChanged: (project) => wakes.epicsChanged(project),
     spaceKehikotChanged: () => wakes.spaceKehikotChanged(),
     epicWritten: (project, slug) => {
@@ -2650,7 +2653,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* Whose turn each step is (protocol 2.119.0), for read_canvas and my_place. `stepStatus.ts`. */
     stepTurns: stepStatus,
     spaceStates: { states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) },
-    spaceLinks: { links: (root) => spaceMap.links(root), edit: (project, raw, who) => spaceMap.edit(project, raw, who) },
+    spaceLinks: { links: (root) => spaceMap.links(root), edit: (project, raw, who) => spaceMap.edit(project, raw, who), byAgent: (project, params, who, here) => spaceMap.byAgent(project, params, who, here) },
     versions: {
       list: (module, kehikko) => pins.list(module, kehikko, true),
       pin: (kehikko, module, version) => pins.pin(kehikko, module, version),

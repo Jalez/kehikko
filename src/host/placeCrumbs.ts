@@ -1,18 +1,18 @@
-import type { Space, SpaceNode } from 'kehikot-module-protocol'
+import type { Space } from 'kehikot-module-protocol'
 
-import { keyOf, levelRows, ROOT_SPACE_NAME, type Crumb } from '../shared/spaces.ts'
+import { ROOT_SPACE_NAME, type Crumb } from '../shared/spaces.ts'
 
 /**
  * The breadcrumbs in the bar: `Project › Space › Sub-space › Where you are`, every part a place to go.
  *
  * One rule at every depth. The project is the root space (`ids` empty), the first part, called by the project's
- * name; every part but the last is two controls — its name, which goes there, and a chevron listing what is
- * beside it — and the last is one control listing what is beside it and what is inside it. The root is no
- * exception: what is beside the project is the other projects, and what is inside it is its top-level spaces,
- * exactly as for any space. What is beside and inside a space comes from the one tree walk (`levelRows`).
+ * name; every part but the last is two controls — its name, which goes there, and a chevron to what is beside it
+ * (for the project, the other projects) — and the last opens the space picker at where you are. Every list of
+ * spaces is the space picker's (`canvas/SpacePicker.tsx`), with its search and its grouping by when each space was
+ * touched; the projects menu holds only projects.
  *
  * As the bar narrows the middle folds into "…" (its menu lists what it holds), and at the narrowest only the
- * last part shows, its menu holding the whole way there on top (`crumbModeFor`). Pure, so the bar
+ * last part shows (`crumbModeFor`). Pure, so the bar
  * (`canvas/PlaceCrumbs.tsx`) and the tests share it.
  */
 
@@ -39,20 +39,6 @@ export function crumbsOf(project: { name: string } | null, here: Space | null, a
   if (all || !here) return { path: [root], picked: 0, via: null }
   const path = [root, ...here.path.map((step, index) => ({ ids: here.path.slice(0, index + 1).map((one) => one.id), name: step.name || step.id }))]
   return { path, picked: here.picked.length, via }
-}
-
-/** The spaces beside one (its siblings, itself left out). The root's are the other projects: not in the tree. */
-export function besideOf(tree: readonly SpaceNode[], ids: readonly string[]): Crumb[] {
-  if (!ids.length) return []
-  const self = keyOf(ids)
-  return levelRows(tree, ids.slice(0, -1))
-    .filter((row) => keyOf(row.ids) !== self)
-    .map((row) => ({ ids: row.ids, name: row.name || row.ids[row.ids.length - 1]! }))
-}
-
-/** The spaces inside one (its children); the root's are the project's top-level spaces. */
-export function insideOf(tree: readonly SpaceNode[], ids: readonly string[]): Crumb[] {
-  return levelRows(tree, ids).map((row) => ({ ids: row.ids, name: row.name || row.ids[row.ids.length - 1]! }))
 }
 
 /**
