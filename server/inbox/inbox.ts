@@ -924,12 +924,12 @@ export class Inbox {
    * session already, `inboxRoutes.ts`). Held against the `entered` it answered, and recorded in the
    * entry's timeline as an act (`inbox_moves.act = 'answered'`, the answer as its label), which the
    * state timeline (`moves`) leaves out. The entry stays open: it closes when its module withdraws
-   * it, as any other. Null when there is nothing open to answer.
+   * it, as any other. Null when there is nothing open to answer, or when it asks afresh what was pressed (`asked`, `retired.ts`).
    */
-  answer(project: number, module: string, id: string, text: string): { rev: number; entry: Entry } | null {
+  answer(project: number, module: string, id: string, text: string, asked?: { entered: number; text: string }): { rev: number; entry: Entry } | null {
     const run = this.db.transaction(() => {
       const was = this.entry(project, module, id)
-      if (!was || !isAskable(was)) return null
+      if (!was || !isAskable(was) || (asked && (was.entered !== asked.entered || was.question?.text !== asked.text))) return null
       const at = this.clock()
       const entry: Entry = { ...was, answered: { entered: was.entered, at, text } }
       this.#write(project, entry)

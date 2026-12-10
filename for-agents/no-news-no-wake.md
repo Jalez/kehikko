@@ -1,0 +1,1 @@
+- A sub-spaces wake is sent only when it has something new to say. The budget, the queue or the time since the last wake alone wake nobody: read_orchestration says them whenever you ask.

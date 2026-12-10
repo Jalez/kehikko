@@ -26,6 +26,7 @@ import { storage } from './tools/storage.ts'
 import { moveToTree } from './tools/moveToTree.ts'
 import { reloadContainer } from './tools/reloadContainer.ts'
 import { restartModule } from './tools/restartModule.ts'
+import { uninstallModule } from './tools/uninstallModule.ts'
 import { readTracker, setTrackerSource } from './tools/tracker.ts'
 import { moduleVersions, pinVersion } from './tools/versions.ts'
 
@@ -55,6 +56,8 @@ const REGISTERED: readonly Tool[] = [
   pressItem,
   reloadContainer,
   restartModule,
+  /* A module uninstalled on the person's word, marked in their Inbox with Reinstall. `agentUninstalls.ts`. */
+  uninstallModule,
   jump,
   offerJump,
   openAddress,
