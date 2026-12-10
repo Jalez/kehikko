@@ -369,6 +369,32 @@ describe("somebody else's module", () => {
     expect(w.wakes.length).toBeGreaterThan(0)
   })
 
+  test('a module of ours that was busy is told answering again when it answers, without a press', async () => {
+    /* Last seen busy: it took the connection and did not answer its manifest in time. */
+    const last = new Map<string, Presence>([[ID, { id: ID, name: 'A', at: URL_A, reached: true, condition: 'silent' } as Presence]])
+    const w = world({ overrides: { lastPresences: last } })
+    await w.look()
+    w.setReached(true)
+    await w.look()
+    const told = w.wakes.length
+    const standing = w.supervisor.standings([{ id: ID, name: 'A', at: URL_A, reached: true, condition: 'silent' } as Presence], w.now())
+    await w.supervisor.watch(standing)
+    expect(w.said).toContain(`kehikko: ${ID} is answering again — an open kehikko has it, so the host looked`)
+    expect(w.wakes.length).toBeGreaterThan(told)
+    expect(w.spawned).toHaveLength(1)
+  })
+
+  test('busy after answering: said as busy, never as a start that did not answer', async () => {
+    const w = world()
+    await w.look()
+    w.setReached(true)
+    await w.look()
+    const busy = { id: ID, name: 'A', at: URL_A, reached: true, condition: 'silent', line: 'A is running but did not answer within 2.5 s. It is busy, not stopped.' } as Presence
+    const said = w.supervisor.told({ presences: [busy] }).presences[0]!
+    expect(said.line).toBe(busy.line)
+    expect(said.line).not.toContain('has not answered')
+  })
+
   test('back inside the window: let go, and not started', async () => {
     const w = world()
     await theirsWent(w)

@@ -25,6 +25,7 @@ import {
   type Wanted,
 } from '../modules/lifecycle.ts'
 import { probe, type ManifestCache } from '../modules/manifests.ts'
+import { answersNow } from './answersNow.ts'
 import { installing, logFile, tail, trim } from '../base/moduleLog.ts'
 import type { Registration } from '../modules/registrations.ts'
 import { Tethers } from '../modules/tether.ts'
@@ -259,7 +260,7 @@ export class Supervisor<V extends Seen = Seen> {
           const said = silentSaid({ ...presence, name: presence.name ?? nameFromId(presence.id) }, {
             failed: failures.get(presence.id) ?? null,
             theirs: theirs.has(presence.id),
-            held: nursery.holds(presence.id),
+            held: nursery.holds(presence.id) && (states.starting.has(presence.id) || !presence.reached),
             log,
             printed: () => this.#logs.tail(log),
           })
@@ -666,7 +667,7 @@ export class Supervisor<V extends Seen = Seen> {
     const { manifests, registered } = this.#deps
     const ids = toWatch(standing).filter((id) => !only || only.has(id))
     if (ids.length === 0) return
-    const believed = new Map(standing.map((s) => [s.id, s.answering]))
+    const believed = new Map(standing.map((s) => [s.id, answersNow(s.answering, this.#deps.lastPresences.get(s.id))]))
     /* And WHICH process answered, where the module says: another one at the same
        address is a restart nobody told this host about, and the page framed from
        the old one is older than its server. See `stampOf`. */
@@ -680,15 +681,14 @@ export class Supervisor<V extends Seen = Seen> {
       const found = await Promise.all(
         ids.map(async (id) => {
           const registration = registered.get(id)
-          /* Unregistered since the standings were gathered. `standings` will
-             forget it on the next tick; there is nothing to ask. */
+          /* Unregistered since the standings were gathered: nothing to ask, and `standings` forgets it next tick. */
           if (!registration) return null
           const read = manifests.readAt(id)
           if (!only && read !== null && this.#now() - read < WATCH_EVERY_MS / 2) return { id, reached: true, stamp: manifests.stampOf(id) }
           const health = this.#deps.lastPresences.get(id)?.module?.health ?? null
           if (health) return { id, ...(await this.#probe(health)) }
           const presence = await manifests.read(registration, { fresh: true })
-          return { id, reached: presence.reached, stamp: presence.module?.build ? buildStamp(presence.module.build) : null }
+          return { id, reached: answersNow(presence.reached, presence), stamp: presence.module?.build ? buildStamp(presence.module.build) : null }
         }),
       )
 
