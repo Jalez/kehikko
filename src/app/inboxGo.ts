@@ -19,7 +19,8 @@ const TRY_MS = 150
 const TRIES = 20
 
 export interface InboxGoInputs {
-  module: string | null
+  /** The module that shows the Inbox, or null. */
+  inboxModule: { id: string } | null
   placedHere: boolean
   projectId: number | null
   rev: number
@@ -30,7 +31,8 @@ export interface InboxGoInputs {
 }
 
 /** Keep `inboxGo` pointed at this page's Inbox. Null from it: gone there; a sentence: why not. */
-export function useInboxGo({ module, placedHere, projectId, rev, presses, focusInbox, setInboxOpen, nextToldRef }: InboxGoInputs): void {
+export function useInboxGo({ inboxModule, placedHere, projectId, rev, presses, focusInbox, setInboxOpen, nextToldRef }: InboxGoInputs): void {
+  const module = inboxModule?.id ?? null
   inboxGo.current = (line) => {
     if (!module) return 'This page has no Inbox to show the line in.'
     const next = { module: line.module, id: line.id, ...(line.project !== projectId ? { project: line.project } : {}) }

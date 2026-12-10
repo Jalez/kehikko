@@ -543,7 +543,7 @@ export function useInboxWiring({
     focusInbox()
     presses.inbox(inboxModule.id, { kind: 'next', rev: inbox.rev, next })
   }
-  useInboxGo({ module: inboxModule?.id ?? null, placedHere: inboxPlacedHere, projectId, rev: inbox.rev, presses, focusInbox, setInboxOpen, nextToldRef })
+  useInboxGo({ inboxModule, placedHere: inboxPlacedHere, projectId, rev: inbox.rev, presses, focusInbox, setInboxOpen, nextToldRef })
   /* Alt+Shift+N. By `code`, so the Option key's dead keys on a Mac do not
      matter; not in a text field. The host keeps the chord; the Inbox module
      goes to the item (`chordGoes`). The desktop app's menu item does the same

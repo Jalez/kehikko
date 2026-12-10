@@ -33,7 +33,7 @@ describe('the page going to the line', () => {
     const opened: boolean[] = []
     const nextToldRef = { current: null as NextTold | null }
     useInboxGo({
-      module: 'kehikot.inbox',
+      inboxModule: { id: 'kehikot.inbox' },
       placedHere,
       projectId: 3,
       rev: 7,
