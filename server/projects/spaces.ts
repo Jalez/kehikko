@@ -3,7 +3,10 @@ import { join } from 'node:path'
 
 import { LIMITS, eachSpace, nodeAt, spaceIdFor, type SpaceNode } from 'kehikot-module-protocol'
 
-import { heldAt, ownsHeld, positionalHeld, stampFor, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
+import { heldAt, ownsHeld, positionalHeld, sectionsOfNode, stampFor, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
+import { editSectionsOf } from './spaceSections.ts'
+import type { MoveTools, SpaceEdited, SpaceSectionsEdit } from './spaceEdit.ts'
+import { MOVES_BACKUP, backupBeforeMoves } from './spacesKept.ts'
 import { createEpic, deleteEpic, editParts, listEpics, readParts, retitleEpic, type EpicSummary } from './holdings.ts'
 import { epicsDir, hostPath } from '../base/hostData.ts'
 import { treeSwitched, treeSync, writeTree, type TreeWrite } from '../base/hostTree.ts'
@@ -66,8 +69,8 @@ export { SPACES_FILE }
 /** Where the epic files are copied before the first `spaces.json` is written, under the host's folder. */
 export const SPACES_BACKUP = 'epics-before-spaces'
 
-/** Where `spaces.json` and the epic files are copied before the first move across the top two levels. */
-export const MOVES_BACKUP = 'spaces-before-moves'
+/* The copy before the first move, and Root's sections: kept beside the tree (`spacesKept.ts`). */
+export { MOVES_BACKUP, rootSections } from './spacesKept.ts'
 
 /** The epics with their parts, as the files say them. */
 function epicLevels(root: string, epics?: readonly EpicSummary[]): SpaceNode[] {
@@ -77,9 +80,6 @@ function epicLevels(root: string, epics?: readonly EpicSummary[]): SpaceNode[] {
     children: (epic.parts ?? []).map((part) => ({ id: part.id, name: part.heading || part.id, children: [] })),
   }))
 }
-
-const clone = (nodes: readonly HeldNode[]): HeldNode[] =>
-  nodes.map((node) => ({ id: node.id, name: node.name, ...(node.held ? { held: { ...node.held } } : {}), ...(node.deleted ? { deleted: node.deleted } : {}), children: clone(node.children) }))
 
 const heldKey = (held: Held): string => (held.part === undefined ? held.epic : `${held.epic}\u0000${held.part}`)
 
@@ -140,7 +140,7 @@ function visitSaved(nodes: readonly HeldNode[], parent: Held | null, files: File
     const as = owns ? shownAs(node, key, files, stamped) : { shown: true, name: node.name }
     if (owns) placed.add(heldKey(key))
     const below = visitSaved(node.children, key, files, stamped, placed)
-    const one = (children: HeldNode[], deleted?: number): HeldNode => ({ id: node.id, name: as.name, ...(node.held ? { held: { ...node.held } } : {}), ...(deleted ? { deleted } : {}), children })
+    const one = (children: HeldNode[], deleted?: number): HeldNode => ({ id: node.id, name: as.name, ...(node.held ? { held: { ...node.held } } : {}), ...(deleted ? { deleted } : {}), ...sectionsOfNode(node), children })
     kept.push(one(below.kept, node.deleted))
     /* A space marked deleted is kept in the file, where it was, and shown nowhere, nor is anything under it. */
     if (as.shown && !node.deleted) view.push(one(below.view))
@@ -232,18 +232,21 @@ function walkTree(root: string, epics?: readonly EpicSummary[]): HeldNode[] {
 function writeFile(root: string, file: SpacesFile, how: TreeWrite = {}): void {
   /* Each file and folder the write makes tells the store of the tree as it is made (`spaceStore.ts`), so a write that
      fails half way leaves the store saying what the disk says. */
+  /* Root's sections (protocol 2.158.0) are what the file says: every caller passes the ones it read, or the edit's. */
+  const sections = file.sections ?? []
   if (treeSwitched(root)) {
-    writeTree(root, file.spaces, { ...how, migrated: file.migrated || undefined }, (path) => treeWrites.noted?.(root, path))
+    writeTree(root, file.spaces, { ...how, migrated: file.migrated || undefined, sections }, (path) => treeWrites.noted?.(root, path))
     return
   }
-  writeText(root, `${JSON.stringify(file, null, 2)}\n`)
+  const { sections: _sections, ...rest } = file
+  writeText(root, `${JSON.stringify(sections.length ? { ...rest, sections } : rest, null, 2)}\n`)
 }
 
 /* On the tree, an epic writer's change is written into the folders at once (`syncTree`), through the one writer here. */
 treeSync.after = (root) => {
   const read = readSpaces(root)
   const file = read.state === 'read' ? read.file : null
-  writeFile(root, { version: 1, migrated: file?.migrated ?? '', spaces: merged(root, file).kept })
+  writeFile(root, { version: 1, migrated: file?.migrated ?? '', spaces: merged(root, file).kept, ...(file?.sections ? { sections: file.sections } : {}) })
 }
 
 /** Who is told of the files the tree writer touched, so the content watcher does not hear the host's own writes. Set by the server. */
@@ -329,33 +332,6 @@ export function migrateSpaces(
   }
 }
 
-/**
- * Before the first move across the top two levels: `spaces.json` and every epic file copied into
- * `MOVES_BACKUP`, once. Never moves or deletes one. False when the copy could not be made.
- */
-export function backupBeforeMoves(root: string): boolean {
-  /* On the tree a move is a folder rename, logged in `moves.json`, and the old files are kept as they were: nothing to copy. */
-  if (treeSwitched(root)) return true
-  const backup = hostPath(root, MOVES_BACKUP)
-  if (!backup) return false
-  if (existsSync(backup)) return true
-  try {
-    if (!makeUnderRoot(root, backup)) return false
-    const spaces = hostPath(root, SPACES_FILE)
-    if (spaces && existsSync(spaces)) copyFileSync(spaces, join(backup, SPACES_FILE))
-    let files: string[] = []
-    try {
-      files = readdirSync(epicsDir(root)).filter((file) => file.endsWith('.json'))
-    } catch {
-      /* No epics folder: nothing more to copy. */
-    }
-    for (const file of files) copyFileSync(join(epicsDir(root), file), join(backup, file))
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** One edit of the tree. A path is the ids from the top-level space down. */
 export type SpaceEdit =
   | { create: { parent: string[]; name: string; id?: string; after?: string | null } }
@@ -366,16 +342,7 @@ export type SpaceEdit =
 /** The page's alone, never in `spaceEditIn`: a deleted space back, and one deleted for good (`spaceLifecycle.ts`). */
 export type SpaceLifeEdit = { restore: { path: string[] } } | { purge: { path: string[] } }
 
-export interface SpaceEdited {
-  outcome: 'changed' | 'unchanged' | 'declined' | 'no-such-space' | 'confirm'
-  why: string
-  /** The space the edit was about, by its path, as it stands after (null when removed or refused). */
-  path: string[] | null
-  /** The tree as it reads after the call. */
-  tree: SpaceNode[]
-  /** For a move to another parent that was written: where it was and where it is. */
-  moved?: { from: string[]; to: string[] }
-}
+export type { MoveTools, SpaceEdited, SpaceSectionsEdit } from './spaceEdit.ts'
 
 const NAME_OK = (raw: unknown): string | null => {
   const name = typeof raw === 'string' ? raw.trim() : ''
@@ -479,7 +446,7 @@ function keysUnder(tree: readonly SpaceNode[], path: readonly string[]): Map<str
  * the top, at any depth), and remove (only with `confirm`, which the answer asks for by saying what would
  * go). Never throws; every refusal is a sentence in `why`.
  */
-export function editSpaces(root: string | null | undefined, edit: SpaceEdit | SpaceLifeEdit): SpaceEdited {
+export function editSpaces(root: string | null | undefined, edit: SpaceEdit | SpaceLifeEdit | SpaceSectionsEdit): SpaceEdited {
   const now = (): HeldNode[] => spaceTree(root)
   const refused = (outcome: SpaceEdited['outcome'], why: string): SpaceEdited => ({ outcome, why, path: null, tree: root ? now() : [] })
   if (!root) return refused('declined', 'There is no project open.')
@@ -494,7 +461,7 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit | Sp
   const migrated = file?.migrated || new Date().toISOString().slice(0, 10)
   const write = (tree: HeldNode[], how: TreeWrite = {}): string | null => {
     try {
-      writeFile(root, { version: 1, migrated, spaces: merged(root, { spaces: tree }).kept }, how)
+      writeFile(root, { version: 1, migrated, spaces: merged(root, { spaces: tree }).kept, sections: [...(how.sections ?? file?.sections ?? [])] }, how)
       return null
     } catch (error) {
       return `The spaces could not be written: ${(error as Error).message}`
@@ -563,13 +530,16 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit | Sp
     return save(tree, path)
   }
 
-  if ('move' in edit) return moveSpace(root, edit.move, { tree, view, file, refused, save, write, missing })
+  const tools: MoveTools = { tree, view, file, refused, save, write, missing }
+  if ('move' in edit) return moveSpace(root, edit.move, tools)
+  if ('sections' in edit) return editSectionsOf(edit.sections, tools)
+  if ('restore' in edit) return restoreSpace(root, edit.restore.path, tools)
+  if ('purge' in edit) return purgeSpace(root, edit.purge.path, tools)
+  return markDeleted(edit.remove, tools)
+}
 
-  if ('restore' in edit) return restoreSpace(root, edit.restore.path, { tree, view, file, refused, save, write, missing })
-  if ('purge' in edit) return purgeSpace(root, edit.purge.path, { tree, view, file, refused, save, write, missing })
-
-  /* Delete is a mark (`deleted` on the node): out of the tree and the picker, its id, files and kehikko kept, restored with one press. */
-  const { path, confirm } = edit.remove
+/* Delete is a mark (`deleted` on the node): out of the tree and the picker, its id, files and kehikko kept, restored with one press. */
+function markDeleted({ path, confirm }: { path: string[]; confirm?: boolean }, { tree, view, refused, save, missing }: MoveTools): SpaceEdited {
   const node = nodeAt(view, path)
   if (!node) return missing(path)
   if (!confirm) {
@@ -652,6 +622,7 @@ function restoreSpace(root: string, path: string[], { tree, view, refused, save,
   const parent = nodeAt(tree, from) as HeldNode
   parent.children = parent.children.filter((one) => one !== node)
   delete node.deleted
+  delete node.section
   if (stamp) node.held = stamp
   else delete node.held
   const failed = write([...tree, node], { moved: { from: path, to: [id] } })
@@ -689,16 +660,6 @@ function purgeSpace(root: string, path: string[], { tree, refused, save }: MoveT
   const list = childrenAt(tree, from) ?? []
   /* On the tree, its folder goes too: everything any module filed for it and the spaces under it (protocol 2.136.0). */
   return { ...told(root, save(setChildren(tree, from, list.filter((one) => one.id !== path[path.length - 1])), null, { removed: path }), { removed: path }), path: null }
-}
-
-interface MoveTools {
-  tree: HeldNode[]
-  view: HeldNode[]
-  file: SpacesFile | null
-  refused: (outcome: SpaceEdited['outcome'], why: string) => SpaceEdited
-  save: (tree: HeldNode[], path: string[] | null, how?: TreeWrite) => SpaceEdited
-  write: (tree: HeldNode[], how?: TreeWrite) => string | null
-  missing: (path: readonly string[]) => SpaceEdited
 }
 
 /**
@@ -765,6 +726,8 @@ function moveSpace(root: string, move: { path: string[]; after?: string | null; 
     const without = setChildren(tree, from, source.filter((one) => one !== node))
     if (stamp) node.held = stamp
     else delete node.held
+    /* Its section was one of its old parent's: under another it is in none until someone places it. */
+    delete node.section
     const next = placed(childrenAt(without, to)!, node, after)!
     const failed = write(setChildren(without, to, next), onTree ? { moved: { from: path, to: [...to, id] } } : {})
     if (failed) return refused('declined', failed)

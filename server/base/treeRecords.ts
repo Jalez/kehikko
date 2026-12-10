@@ -1,6 +1,6 @@
-import { eachSpace } from 'kehikot-module-protocol'
+import { childSectionSchema, eachSpace, sectionsRead, type SpaceSection } from 'kehikot-module-protocol'
 
-import { ownsHeld, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
+import { ownsHeld, sectionsOfNode, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
 
 /**
  * What a space's records say, read off their text: pure, no disk. The tree's reader on disk (`readTreeFolders` in
@@ -38,12 +38,18 @@ function heldOf(raw: unknown): Held | undefined {
   return { epic: said.epic, part: said.part, ...(said.inside === true ? { inside: true as const } : {}) }
 }
 
-/** Root's record: when the project moved (`migrated`) and its top-level order. */
-export function rootRecordOf(raw: Record<string, unknown> | null): { migrated: string; order: string[] } {
+/** Root's record: when the project moved (`migrated`), its top-level order and (protocol 2.158.0) Root's sections. */
+export function rootRecordOf(raw: Record<string, unknown> | null): { migrated: string; order: string[]; sections: SpaceSection[] } {
   return {
     migrated: typeof raw?.migrated === 'string' ? raw.migrated : '',
     order: Array.isArray(raw?.order) ? (raw!.order as unknown[]).filter((one): one is string => typeof one === 'string') : [],
+    sections: sectionsRead(raw?.sections),
   }
+}
+
+/** A space's sections and section as its record says them, read leniently by the protocol's one rule. */
+export function sectionsInRecord(raw: Record<string, unknown>): Pick<HeldNode, 'sections' | 'section'> {
+  return sectionsOfNode({ sections: sectionsRead(raw.sections), section: childSectionSchema.parse(raw.section) })
 }
 
 /**
@@ -60,7 +66,7 @@ export function treeOfRecords(found: readonly { ids: readonly string[]; raw: Rec
     const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name : id
     const held = heldOf(raw.held)
     const deleted = typeof raw.deleted === 'number' && Number.isFinite(raw.deleted) && raw.deleted > 0 ? Math.floor(raw.deleted) : undefined
-    nodes.set(key, { id, name, ...(held ? { held } : {}), ...(deleted ? { deleted } : {}), children: [], order: raw.order })
+    nodes.set(key, { id, name, ...(held ? { held } : {}), ...(deleted ? { deleted } : {}), ...sectionsInRecord(raw), children: [], order: raw.order })
     if (one.ids.length) {
       const parent = one.ids.slice(0, -1).join('/')
       const list = childrenOf.get(parent)
