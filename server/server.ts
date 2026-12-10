@@ -114,7 +114,7 @@ import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
 import { heldMessages } from './messages/heldMessages.ts'
 import { Orchestration } from './agents/orchestrator/orchestration.ts'
-import { orchestratorDesk } from './agents/orchestrator/routes.ts'
+import { orchestratorDesk, SpaceRuns } from './agents/orchestrator/routes.ts'
 import { Plannings, aliveIn } from './agents/orchestrator/planning.ts'
 import { retractUnshown } from './messages/retract.ts'
 import { ParentStore } from './agents/orchestrator/store.ts'
@@ -1800,6 +1800,7 @@ const planning = new Plannings({
   changed: (project) => wakes.mapChanged(project),
 })
 const orchestratorRoutes = orchestratorDesk({ db, orchestration, planning })
+const spaceRuns = new SpaceRuns({ store: orchestratorStore, starts: agentStarts, orchestration, projectAt: (root) => spaceMap.projectAt(root), nameOf: spokenName, changed: (project) => wakes.mapChanged(project) }) // `spaces.runs`, `spaces.unqueue` (2.161.0)
 /* What wakes a parent space's conversation, and every space's notes: made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
 /** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue. */
@@ -2635,8 +2636,8 @@ const spaceMap = new SpaceMap({
   linkedBy: (here, link) => orchestration.linkedBy(here, link),
 })
 /* What a page and a module's server ask of the spaces: the map, read, and one edit of a space's sections (protocol 2.158.0) or summary (2.159.0). */
-const spaceAnswers = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space), sections: spacesSections, describe: spacesDescribeAt((root) => spaceMap.projectAt(root), spacesEdited) }
-const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
+const spaceAnswers = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space), sections: spacesSections, describe: spacesDescribeAt((root) => spaceMap.projectAt(root), spacesEdited), runs: (root: string, space?: readonly string[]) => spaceRuns.read(root, space) }
+const spaceMapRoutes = spaceMapDesk({ map: spaceMap, unqueue: (project, params) => spaceRuns.unqueue(project, params), known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
 /* What a module reading the spaces' map follows (`CONTENT_SPACES`), told at most once a second per project when what it is read
    from moved: a link or a parent (`map`), the tree (`epics`), which conversations are open where (`onTurned`), the steps' turns. */
 const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES)
