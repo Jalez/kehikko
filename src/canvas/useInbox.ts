@@ -253,6 +253,8 @@ export function useInbox(options: {
   const sent = useRef(new Map<string, { json: string; at: number }>())
   /** Posts out, by project; a server answer replaces the page's guess of a project only when none of that project's is waiting. */
   const waiting = useRef(new Map<number, number>())
+  /** The last post out for each project: its answer is adopted before anything that waits on it here. */
+  const lastPost = useRef(new Map<number, Promise<unknown>>())
   const chain = useRef<Promise<unknown>>(Promise.resolve())
 
   /**
@@ -289,9 +291,11 @@ export function useInbox(options: {
       () => undefined,
       () => undefined,
     )
-    return run.finally(() => {
+    const out = run.finally(() => {
       waiting.current.set(id, (waiting.current.get(id) ?? 1) - 1)
     })
+    lastPost.current.set(id, out)
+    return out
   }, [])
 
   const open = useMemo<readonly Entry[]>(() => (project === null ? NONE : (snaps[project]?.open ?? NONE)), [project, snaps])
@@ -347,9 +351,20 @@ export function useInbox(options: {
     (id?: number, rev?: number | null) => {
       /* No id: the stream reopened, and anything may have changed anywhere. */
       const which = id === undefined ? [...new Set([...(projectRef.current === null ? [] : [projectRef.current]), ...projectsRef.current.map((one) => one.id)])] : [id]
-      for (const one of which) {
+      const read = (one: number): void => {
         /* The news names the revision it is about; this page may hold it already. */
-        if (rev != null && rev <= (snapsRef.current[one]?.rev ?? -1)) continue
+        if (rev != null && rev <= (snapsRef.current[one]?.rev ?? -1)) return
+        /* Or is about to: this page's own post to that project is out, and the news of what it changed can
+           come down the stream before its answer, which carries the record. Judged again once that answer
+           is adopted, so a page reporting a module's list does not read back what it was just answered. */
+        const out = lastPost.current.get(one)
+        if (rev != null && out && (waiting.current.get(one) ?? 0) > 0) {
+          void out.then(
+            () => read(one),
+            () => read(one),
+          )
+          return
+        }
         void fetchInbox(one).then((got) => {
           const was = snapsRef.current[one]
           if (!got) return
@@ -380,6 +395,7 @@ export function useInbox(options: {
           adopt(one, got)
         })
       }
+      for (const one of which) read(one)
     },
     [adopt, forward],
   )

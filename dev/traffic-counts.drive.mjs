@@ -28,7 +28,9 @@
  * change of what the host says it keeps, never on a timer — and says an agent's activity every second. With
  * CHECK=1 the run fails on any read the host answered the same more than `REPEATS_MOST` times within a
  * minute (`server/base/repeats.ts`, the "repeated read:" lines of the host's log): news told when nothing
- * changed, or anybody polling, cannot come back without this failing (#384, #548).
+ * changed, or anybody polling, cannot come back without this failing (#384, #548). And a page never reads
+ * back the Inbox its own report was answered with: past the loads, `GET /host/inbox` is asked at most once
+ * per report for each OTHER page (`refresh` in `src/canvas/useInbox.ts`), so with one page never.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -47,6 +49,12 @@ const MENU_OPEN_MS = Number(process.env.MENU_OPEN_MS ?? 3_000)
 const MENU_AFTER_MS = Number(process.env.MENU_AFTER_MS ?? 2_000)
 /* What a page load is: the first this many ms after a page is opened. */
 const LOAD_MS = Number(process.env.LOAD_MS ?? 15_000)
+/* The pages are opened this far apart. */
+const PAGE_GAP_MS = 3_000
+/* When the reading stand-in's agent starts saying what it does, after its page connects: past the LAST
+   page's load, so one page's agent is not news counted in another page's load. A second is allowed for
+   each page's own opening. */
+const AGENT_AFTER_MS = LOAD_MS + (PAGES - 1) * (PAGE_GAP_MS + 1_000) + 1_000
 const MANIFEST = '/.well-known/kehikot-module.json'
 
 /* What a load may ask, per page: once each, or `most` with the reason. */
@@ -149,7 +157,7 @@ try {
      answered the same again and again only when told to (`server/base/repeats.ts`). */
   const page = await bootHost('traffic-counts', {
     traffic: true,
-    standin: (id) => (id === 'kehikot.beta' ? { STANDIN_READS: '1' } : {}),
+    standin: (id) => (id === 'kehikot.beta' ? { STANDIN_READS: '1', STANDIN_AGENT_AFTER_MS: String(AGENT_AFTER_MS) } : {}),
     env: { HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', KEHIKOT_WATCH_REPEATS: '1' },
   })
   const dirs = scratchGit(scratch.root, scratch.modules.map((one) => one.name))
@@ -196,7 +204,7 @@ try {
     const one = await context.newPage()
     opened.push(Date.now())
     await one.goto(page, { waitUntil: 'domcontentloaded' })
-    if (n + 1 < PAGES) await one.waitForTimeout(3_000)
+    if (n + 1 < PAGES) await one.waitForTimeout(PAGE_GAP_MS)
   }
   say(`${PAGES} page(s) open on a scratch host with 3 stand-in modules; counting for ${Math.round(DURATION_MS / 1000)} s`)
   while (Date.now() - startAt < DURATION_MS) {
@@ -253,6 +261,13 @@ try {
     else say('  ok   no manifest fetched for /host/open or /host/watch')
     if (repeated.length > 0) failures.push(`${repeated.length} read(s) were answered the same again and again:\n    ${repeated.map((line) => line.trim()).join('\n    ')}`)
     else say('  ok   no read answered the same too often')
+    /* Past the loads only the agent's reports change the Inbox: each is news to every other page, never to
+       the page that posted it, which has the record in the answer. */
+    const after = fromPage.filter((row) => !inLoad(row))
+    const reported = after.filter((row) => row.kind === 'POST' && row.path === '/host/inbox/report').length
+    const readBack = after.filter((row) => row.kind === 'GET' && row.path.split('?')[0] === '/host/inbox').length
+    if (readBack > reported * (PAGES - 1)) failures.push(`GET /host/inbox was asked ${readBack} times past the loads for ${reported} report(s) with ${PAGES} page(s) open; at most ${reported * (PAGES - 1)}: a page read back the record its own report was answered with`)
+    else say(`  ok   GET /host/inbox past the loads: ${readBack} for ${reported} report(s), none read back by the page that posted`)
     const fetched = hostOut.filter((row) => row.kind === 'git fetch')
     if (fetched.length > 0) failures.push(`the automatic update check ran git fetch ${fetched.length} time(s); it compares with ls-remote`)
     else say('  ok   no git fetch on the automatic update check')

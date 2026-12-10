@@ -5,7 +5,7 @@
  */
 import { applyTheme, connect, keepInView } from 'kehikot-module-protocol/client'
 
-const { id, origins, jump, activity, footer, over, inbox, starts, reads } = (window as unknown as { __standin: { id: string; origins: string[]; jump: Record<string, unknown> | null; activity: unknown[] | null; footer: unknown[] | null; over?: boolean; inbox?: boolean; starts?: Record<string, unknown> | null; reads?: boolean } }).__standin
+const { id, origins, jump, activity, footer, over, inbox, starts, reads, agentAfter } = (window as unknown as { __standin: { id: string; origins: string[]; jump: Record<string, unknown> | null; activity: unknown[] | null; footer: unknown[] | null; over?: boolean; inbox?: boolean; starts?: Record<string, unknown> | null; reads?: boolean; agentAfter: number } }).__standin
 
 /* A terminal-like page (`reveal: 'over'`): what a pty would be told is every size this page sees, so
    it counts them — a `ResizeObserver` on its screen and the window's `resize` — for a driver to read
@@ -65,10 +65,11 @@ const connection = connect(
       if (inbox) void rows()
       if (reads) {
         readAll(context)
-        /* An agent at work: what it is doing, said again every second, a little different each time. From 16 s on,
-           past the page's load (`LOAD_MS` in the drive), so what a load asks is counted without it. */
+        /* An agent at work: what it is doing, said again every second, a little different each time. From
+           `agentAfter` on, past every page's load (`LOAD_MS` in the drive), so what a load asks is counted
+           without the news another page's agent makes. */
         let n = 0
-        setTimeout(() => setInterval(() => void connection.request('activity.set', { items: [{ id: 'work', state: 'working', label: `working ${(n += 1)}`, since: Date.now() }] }).catch(() => {}), 1000), 16_000)
+        setTimeout(() => setInterval(() => void connection.request('activity.set', { items: [{ id: 'work', state: 'working', label: `working ${(n += 1)}`, since: Date.now() }] }).catch(() => {}), 1000), agentAfter)
       }
       /* Its footer (protocol 2.38.0), only where the host says it draws one. */
       if (footer && facts?.footer === true) connection.footer(footer as Parameters<typeof connection.footer>[0])
