@@ -25,7 +25,15 @@
  * The JS heap at the tick before a stall and at the tick that heard it is in the line (`heap 250 → 180 MB`), read with
  * `process.memoryUsage()` (about 25 µs a tick while armed). A heap that shrank across the stall says the pause was
  * likely garbage collection, which no route or reason would name (Jalez/kehikko#611).
+ *
+ * How much of the stall the main thread itself ran is in the line too (`main thread ran 240 ms of it`,
+ * `mainThreadCpu.ts`, read with the heap at each tick while armed). A late timer is wall time: it grows when this
+ * host's code runs, when it waits in a synchronous call, and when the machine does not run the process at all — a
+ * loaded laptop, a shared CI runner. The main thread's own time is the part that was this code running; the rest it
+ * waited, on a synchronous call or for the machine. The start's test judges this host by that part
+ * (`test/boot-budget.test.ts`), and counts the synchronous programs it runs on their own, which hold the loop without running.
  */
+import { mainThreadCpuMs } from './mainThreadCpu.ts'
 
 /** A heap that lost at least this share across a stall: said as likely garbage collection. */
 export const GC_DROP = 0.05
@@ -41,6 +49,13 @@ export interface Stall {
   doing: string
   /** The JS heap used, in MB, at the tick before and the tick that heard it; absent when no heap is read. */
   heapMb?: { before: number; after: number }
+  /** How long the main thread ran, in ms, from the tick before to the tick that heard it; absent when no clock is read. */
+  ranMs?: number
+}
+
+/** ` (main thread ran 240 ms of it)`: the part of a stall that was this host's code running. */
+export function ranSaid(ran: number | undefined): string {
+  return ran === undefined ? '' : ` (main thread ran ${ran} ms of it)`
 }
 
 /** `heap 250 → 180 MB`, and whether that looks like garbage collection. */
@@ -67,6 +82,8 @@ export interface StallOptions {
   armedMs?: number
   /** The JS heap used, in bytes; null reads none. */
   heap?: (() => number) | null
+  /** The main thread's CPU time, in ms; null reads none. */
+  cpu?: (() => number) | null
 }
 
 const mb = (bytes: number) => Math.round(bytes / 1024 / 1024)
@@ -85,8 +102,11 @@ export class LoopStalls {
   readonly #keep: number
   readonly #armed: number
   readonly #heap: (() => number) | null
+  readonly #cpu: (() => number) | null
   /** The heap at the last tick, in bytes. */
   #lastHeap = 0
+  /** The main thread's CPU time at the last tick, in ms. */
+  #lastCpu = 0
   readonly #kept: Stall[] = []
   readonly #listeners = new Set<(stall: Stall) => void>()
   #timer: ReturnType<typeof setInterval> | null = null
@@ -108,6 +128,7 @@ export class LoopStalls {
     this.#keep = options.keep ?? 50
     this.#armed = options.armedMs ?? STALL_ARMED_MS
     this.#heap = options.heap === undefined ? heapUsed : options.heap
+    this.#cpu = options.cpu === undefined ? mainThreadCpuMs : options.cpu
   }
 
   /** Start listening, for `armedMs` and again whenever work wakes it. Never keeps the process alive by itself. */
@@ -125,6 +146,7 @@ export class LoopStalls {
     if (this.#timer) return
     this.#last = now
     if (this.#heap) this.#lastHeap = this.#heap()
+    if (this.#cpu) this.#lastCpu = this.#cpu()
     this.#timer = setInterval(() => this.tick(), this.#every)
     this.#timer.unref?.()
   }
@@ -158,9 +180,13 @@ export class LoopStalls {
     const before = this.#lastHeap
     const heap = this.#heap?.() ?? 0
     this.#lastHeap = heap
+    const ranBefore = this.#lastCpu
+    const ran = this.#cpu?.() ?? 0
+    this.#lastCpu = ran
     if (late <= this.#over) return
     const stall: Stall = { at: Math.round(now), ms: Math.round(late), doing: this.#doing() }
     if (this.#heap) stall.heapMb = { before: mb(before), after: mb(heap) }
+    if (this.#cpu) stall.ranMs = Math.round(ran - ranBefore)
     this.#kept.push(stall)
     if (this.#kept.length > this.#keep) this.#kept.shift()
     for (const heard of this.#listeners) heard(stall)
@@ -172,7 +198,7 @@ export class LoopStalls {
     this.#lineAt = now
     const also = this.#held ? ` (and ${this.#held} more since the last line)` : ''
     this.#held = 0
-    this.#log(`kehikko: the event loop was held for ${stall.ms} ms at ${stall.at} ms — last doing: ${stall.doing}${heapSaid(stall.heapMb)}${also}`)
+    this.#log(`kehikko: the event loop was held for ${stall.ms} ms at ${stall.at} ms${ranSaid(stall.ranMs)} — last doing: ${stall.doing}${heapSaid(stall.heapMb)}${also}`)
   }
 
   /** Told of every stall as it is heard, past the log's rate limit (a performance recording). Returns the way to stop. */

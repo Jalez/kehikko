@@ -11,7 +11,7 @@ describe('a held event loop', () => {
   test('a late timer is a stall, said with what the host was doing; an on-time one is not', () => {
     let now = 0
     const lines: string[] = []
-    const stalls = new LoopStalls({ everyMs: 50, overMs: 100, quietMs: 1_000, now: () => now, log: (line) => lines.push(line), doing: () => 'reading the registry', heap: null })
+    const stalls = new LoopStalls({ everyMs: 50, overMs: 100, quietMs: 1_000, now: () => now, log: (line) => lines.push(line), doing: () => 'reading the registry', heap: null, cpu: null })
     stalls.start()
     stalls.stop()
     now = 60
@@ -22,6 +22,29 @@ describe('a held event loop', () => {
     expect(stalls.list()).toEqual([{ at: 510, ms: 400, doing: 'reading the registry' }])
     expect(lines).toEqual(['kehikko: the event loop was held for 400 ms at 510 ms — last doing: reading the registry'])
     expect(stalls.worst).toBe(400)
+  })
+
+  /* A late timer is wall time; the main thread's own time says how much of it was this host's code (the rest: a synchronous wait, or the machine). */
+  test('a stall says how long the main thread itself ran in it', () => {
+    let now = 0
+    let cpu = 1_000
+    const lines: string[] = []
+    const stalls = new LoopStalls({ everyMs: 50, overMs: 100, quietMs: 0, now: () => now, log: (line) => lines.push(line), doing: () => 'x', heap: null, cpu: () => cpu })
+    stalls.start()
+    stalls.stop()
+    now = 50
+    cpu = 1_002
+    stalls.tick()
+    now = 50 + 50 + 300
+    cpu = 1_002 + 340.4
+    stalls.tick()
+    expect(stalls.list().at(-1)!.ranMs).toBe(340)
+    expect(lines.at(-1)).toBe('kehikko: the event loop was held for 300 ms at 400 ms (main thread ran 340 ms of it) — last doing: x')
+    /* The process was not run, or waited: the loop was late and the main thread hardly ran. */
+    now += 50 + 300
+    cpu += 3
+    stalls.tick()
+    expect(lines.at(-1)).toBe('kehikko: the event loop was held for 300 ms at 750 ms (main thread ran 3 ms of it) — last doing: x')
   })
 
   test('the heap before and after a stall is in the line, and a heap that shrank is said as likely garbage collection', () => {
@@ -83,6 +106,8 @@ describe('a held event loop', () => {
     stalls.stop()
     expect(stalls.worst).toBeGreaterThan(100)
     expect(lines.length).toBe(1)
+    /* The block was this thread running: its own clock says so. */
+    expect(stalls.list()[0]!.ranMs!).toBeGreaterThan(100)
   })
 
   /* An idle host wakes for nothing: a 50 ms timer that never stopped was most of an idle host's CPU (#548). */
