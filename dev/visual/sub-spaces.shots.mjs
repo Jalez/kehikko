@@ -5,7 +5,8 @@
  * Drawn by Vite from `dev/visual/sub-spaces.html`, with the real theme and components; run in GitHub Actions
  * (`.github/workflows/visual.yml`), which keeps the pictures as an artifact to be looked at.
  *
- * At every width it also fails when the row scrolls sideways or the control is cut off: the header is one row.
+ * At every width it also fails when the row scrolls sideways or the control is cut off: the header is one row. And
+ * when a tooltip or the menu is drawn past the window's edge.
  *
  *     node dev/visual/sub-spaces.shots.mjs     # SHOTS_DIR=<dir>, else a temporary directory
  */
@@ -51,6 +52,10 @@ try {
         /* Its words, in the tooltip a hover or focus opens. */
         await control.hover()
         await page.locator('[role="tooltip"]').first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: no tooltip`))
+        await page.waitForTimeout(250)
+        /* Drawn whole inside the window: the box Radix places, not its copy for a screen reader. */
+        const tip = await page.locator('[data-radix-popper-content-wrapper] > *').first().boundingBox()
+        if (!tip || tip.x < 0 || tip.x + tip.width > width) failures.push(`${name}-tooltip: past the window, ${JSON.stringify(tip)}`)
         await page.screenshot({ path: join(OUT, `${name}-tooltip.png`) })
         shots += 1
         if (state === 'start' || state === 'stop') {
