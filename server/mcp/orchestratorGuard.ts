@@ -61,6 +61,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
     acts: true,
     refuse: (args) => (args.remove !== undefined ? neverSaid('edit_space remove', `${NEVER.delete} anything`) : null),
   },
+  /* A link an agent made is its own to take back; the person's is never removed (`spaceLinkOwnerRefusal`). */
+  link_spaces: { kind: 'pinned', acts: true },
   /* It tells the spaces its own edit_space edits changed: in its own project, like those edits. */
   reorganization_complete: { kind: 'pinned', acts: true },
   /*
@@ -70,6 +72,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   finish_space: { kind: 'pinned', acts: true },
   /* The same removal, for its own subtree's spaces finished before that rule. */
   tidy_worktrees: { kind: 'pinned', acts: true },
+  /* Its own space's worktree, in its own project (it names none): made once, through the one maker and its limits. */
+  my_worktree: { kind: 'allowed', acts: true },
   mark_disposition: { kind: 'refused', acts: true, why: neverSaid('mark_disposition', 'marks why a ref closed: that is the person’s word') },
   read_tracker: { kind: 'pinned', acts: false },
   set_tracker_source: { kind: 'refused', acts: true, why: neverSaid('set_tracker_source', NEVER.settings) },

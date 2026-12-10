@@ -37,8 +37,9 @@ export const startInSpaceTool = doorTool({
   schema: {
     description:
       'For the conversation of a space with sub-spaces (or of the project itself, the root space): start work in YOUR space’s '
-      + 'subtree, at any depth — a new conversation with the kehikko’s agent, filed in that space and working in that space’s own '
-      + 'worktree (for a step of a plan, in a space of its own made for it). The person’s limits for spaces that run their sub-spaces hold; when one '
+      + 'subtree, at any depth — a new conversation with the kehikko’s agent, filed in that space (for a step of a plan, in a space '
+      + 'of its own made for it). It starts in the project folder and gets that space’s worktree only by asking my_worktree: say in '
+      + 'the brief whether it will change code. The person’s limits for spaces that run their sub-spaces hold; when one '
       + `is full the start waits in your queue (at most ${ORCHESTRATION.QUEUED}) and starts when a limit frees. Refused outside your `
       + 'subtree, the same start twice within ten minutes, and when the person said Never, switched your space’s running off or '
       + 'stopped it. my_place says whether you are a parent. '
