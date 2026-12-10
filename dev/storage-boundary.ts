@@ -166,8 +166,8 @@ export const ALLOW: ReadonlyArray<{ id: string; match: RegExp; reason: string; f
   {
     id: 'frame-db-open',
     match: /new Database\(file\b/,
-    file: /(^|\/)server\/projects\/canvases\.ts$/,
-    reason: 'the host opening the frame.sqlite path above (canvases.ts `frameDb`)',
+    file: /(^|\/)server\/projects\/canvasesSchema\.ts$/,
+    reason: 'the host opening the frame.sqlite path above (canvasesSchema.ts `open`)',
   },
   {
     id: 'space-worktrees',
