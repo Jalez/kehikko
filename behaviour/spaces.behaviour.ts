@@ -18,7 +18,7 @@ feature(
 
     outline('I can make a space inside any space', AT_EVERY_DEPTH, ({ path }) => [
       tree,
-      when<Kehikot>('an agent makes a space "Notes" in <space>', (w) => w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes' } })),
+      when<Kehikot>('an agent makes a space "Notes" in <space>', (w) => w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes', summary: 'Loose notes while working' } })),
       then<Kehikot>('"Notes" is in the tree directly under <space>', async (w) => {
         expect((await w.node(path)).children.map((one) => one.name)).toContain('Notes')
       }),
@@ -27,7 +27,7 @@ feature(
     outline('A new space gets a new kehikko of its own, named after it', AT_EVERY_DEPTH, ({ path }) => [
       tree,
       when<Kehikot>('an agent makes a space "Notes" in <space> without choosing a kehikko', (w) =>
-        w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes' } }),
+        w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes', summary: 'Loose notes while working' } }),
       ),
       then<Kehikot>('"Notes" uses a new kehikko called "Notes"', async (w) => {
         expect(await w.person.kehikkoOf([...path, 'notes'])).toBe('Notes')
@@ -42,7 +42,7 @@ feature(
       tree,
       and<Kehikot>('the project has a kehikko "Review"', (w) => w.person.newKehikko('Review')),
       when<Kehikot>('an agent makes a space "Notes" in <space> with the kehikko "Review"', (w) =>
-        w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes', kehikko: { use: 'Review' } } }),
+        w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes', summary: 'Loose notes while working', kehikko: { use: 'Review' } } }),
       ),
       then<Kehikot>('"Notes" uses "Review"', async (w) => {
         expect(await w.person.kehikkoOf([...path, 'notes'])).toBe('Review')
@@ -140,6 +140,42 @@ feature(
         expect(answer.text).toContain('cannot move into itself')
       }),
       and<Kehikot>('<space> is where it was', async (w) => {
+        expect((await w.node(path)).id).toBe(path[path.length - 1]!)
+      }),
+    ])
+
+    const summaryOf = async (w: Kehikot, path: readonly string[]) => ((await w.node([...path])) as { summary?: string | null }).summary ?? null
+
+    outline('A new space says what it provides, in at most 10 words', AT_EVERY_DEPTH, ({ path }) => [
+      tree,
+      when<Kehikot>('an agent makes a space "Notes" in <space> without a summary, and then with one of 11 words', async (w) => {
+        const none = await w.agent.call('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes' } })
+        const long = await w.agent.call('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes', summary: 'one two three four five six seven eight nine ten eleven' } })
+        w.kept.set('answers', [none, long])
+      }),
+      then<Kehikot>('both are refused, saying a space needs a summary of at most 10 words, and no "Notes" is made', async (w) => {
+        const [none, long] = w.kept.get('answers') as { text: string; failed: boolean }[]
+        expect(none!.failed).toBe(true)
+        expect(none!.text).toContain('A space needs a summary')
+        expect(long!.failed).toBe(true)
+        expect(long!.text).toContain('at most 10 words; this one has 11')
+        expect((await w.node(path)).children.map((one) => one.name)).not.toContain('Notes')
+      }),
+      when<Kehikot>('it makes "Notes" with the summary "Loose notes while working"', (w) =>
+        w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes', summary: 'Loose notes while working' } }),
+      ),
+      then<Kehikot>('"Notes" says it provides "Loose notes while working"', async (w) => {
+        expect(await summaryOf(w, [...path, 'notes'])).toBe('Loose notes while working')
+      }),
+    ])
+
+    outline('Anyone can change what a space says it provides', BELOW_ROOT, ({ path }) => [
+      tree,
+      when<Kehikot>('an agent describes <space> as "Does its part now"', (w) =>
+        w.agent.must('edit_space', { project: w.host.project, describe: { path, summary: 'Does its part now' } }),
+      ),
+      then<Kehikot>('<space> says it provides "Does its part now", and nothing else about it changed', async (w) => {
+        expect(await summaryOf(w, path)).toBe('Does its part now')
         expect((await w.node(path)).id).toBe(path[path.length - 1]!)
       }),
     ])

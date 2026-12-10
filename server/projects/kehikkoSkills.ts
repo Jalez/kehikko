@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { KEHIKKO_SKILL_LIMITS, isSkillName, kehikkoSkillIssue, kehikkoSkillText, LIMITS, type KehikkoSkill } from 'kehikot-module-protocol'
@@ -100,11 +101,8 @@ export function listKehikkoSkills(projectPath: string | null | undefined, key: s
     const file = join(folder, name, SKILL_FILE)
     try {
       if (!statSync(file).isFile() || statSync(file).size > LIMITS.SKILL_TEXT) continue
-      const raw = readFileSync(file, 'utf8')
-      const parts = readSkillText(raw)
-      if (!parts || kehikkoSkillIssue({ name, ...parts }) !== null) continue
-      /* As a session loads it: rebuilt from its parts, so a hand edit's spelling of the front matter is made safe. */
-      out.push({ name, description: parts.description.trim(), body: parts.body, text: kehikkoSkillText(name, parts.description, parts.body) })
+      const skill = skillFrom(name, readFileSync(file, 'utf8'))
+      if (skill) out.push(skill)
     } catch {
       continue
     }
@@ -112,9 +110,34 @@ export function listKehikkoSkills(projectPath: string | null | undefined, key: s
   return out
 }
 
-/** What a session is handed for a kehikko: each skill's name, description and SKILL.md. */
-export function skillsForSession(projectPath: string | null | undefined, key: string): KehikkoSkill[] {
-  return listKehikkoSkills(projectPath, key).map(({ name, description, text }) => ({ name, description, text }))
+/** One SKILL.md as a kept skill, or null when it does not read as one (`kehikkoSkillIssue`). */
+function skillFrom(name: string, raw: string): KeptSkill | null {
+  const parts = readSkillText(raw)
+  if (!parts || kehikkoSkillIssue({ name, ...parts }) !== null) return null
+  /* As a session loads it: rebuilt from its parts, so a hand edit's spelling of the front matter is made safe. */
+  return { name, description: parts.description.trim(), body: parts.body, text: kehikkoSkillText(name, parts.description, parts.body) }
+}
+
+/**
+ * What a session is handed for a kehikko: each skill's name, description and SKILL.md — the same skills
+ * `listKehikkoSkills` lists, read without holding the event loop. It is on the path of `POST /host/place`,
+ * which an agent module waits on when it starts or resumes a conversation (#691).
+ */
+export async function skillsForSession(projectPath: string | null | undefined, key: string): Promise<KehikkoSkill[]> {
+  const folder = skillsFolder(projectPath, key)
+  if (!folder) return []
+  const names = await readdir(folder).then((all) => all.filter(isSkillName).sort(), () => [] as string[])
+  const out: KehikkoSkill[] = []
+  for (const name of names) {
+    if (out.length >= KEHIKKO_SKILL_LIMITS.MOST) break
+    const file = join(folder, name, SKILL_FILE)
+    const about = await stat(file).catch(() => null)
+    if (!about?.isFile() || about.size > LIMITS.SKILL_TEXT) continue
+    const raw = await readFile(file, 'utf8').catch(() => null)
+    const skill = raw === null ? null : skillFrom(name, raw)
+    if (skill) out.push({ name: skill.name, description: skill.description, text: skill.text })
+  }
+  return out
 }
 
 /** Write a file whole or not at all: beside it first, then renamed over it. */

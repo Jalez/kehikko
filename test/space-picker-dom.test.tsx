@@ -18,7 +18,7 @@ const TREE: SpaceNode[] = [
  * The list itself, opened, in a DOM of its own process (the pattern of `onboarding-dom.test.tsx`).
  */
 const inChild = process.env.SPACE_PICKER_DOM === '1'
-const DOM_TESTS = 20
+const DOM_TESTS = 21
 
 if (!inChild) {
   test('the picker’s list, rendered in a process of its own', () => {
@@ -449,6 +449,12 @@ if (!inChild) {
           Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
           input.dispatchEvent(new Event('input', { bubbles: true }))
         })
+      const summarize = (text: string) =>
+        act(() => {
+          const input = document.querySelector('input[data-space-summary]') as HTMLInputElement
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        })
       const choose = (value: string) =>
         act(() => {
           const select = document.querySelector('select[data-new-space-kehikko]') as HTMLSelectElement
@@ -463,20 +469,65 @@ if (!inChild) {
       const options = [...document.querySelectorAll('select[data-new-space-kehikko] option')].map((one) => one.textContent)
       expect(options).toEqual(['its kehikko: a new empty one', 'Main', 'Wide', 'a copy of Main', 'a copy of Wide'])
       name('Tokens')
+      /* A new space says what it provides: none, or over 10 words, is said on the form and nothing is sent. */
+      expect(document.querySelector('[data-space-summary-count]')!.textContent).toContain('0/10 words')
+      await enter()
+      expect(edits).toEqual([])
+      expect(document.body.textContent).toContain('A space needs a summary')
+      summarize('one two three four five six seven eight nine ten eleven')
+      expect(document.querySelector('[data-space-summary-count]')!.textContent).toContain('at most 10 words; this one has 11')
+      expect(document.querySelector('input[data-space-summary]')!.getAttribute('aria-invalid')).toBe('true')
+      await enter()
+      expect(edits).toEqual([])
+      summarize('Issues and checks access tokens')
+      expect(document.querySelector('[data-space-summary-count]')!.textContent).toContain('5/10 words')
       await enter()
       click(row('auth').querySelector('[data-space-add]')!)
       name('Keys')
+      summarize('Signing keys')
       choose('use:wide')
       await enter()
       click(row('auth').querySelector('[data-space-add]')!)
       name('Audit')
+      summarize('Who did what, when')
       choose('from:main')
       await enter()
       expect(edits).toEqual([
-        { create: { parent: ['auth'], name: 'Tokens' } },
-        { create: { parent: ['auth'], name: 'Keys', kehikko: { use: 'wide' } } },
-        { create: { parent: ['auth'], name: 'Audit', kehikko: { from: { kehikko: 'main' } } } },
+        { create: { parent: ['auth'], name: 'Tokens', summary: 'Issues and checks access tokens' } },
+        { create: { parent: ['auth'], name: 'Keys', summary: 'Signing keys', kehikko: { use: 'wide' } } },
+        { create: { parent: ['auth'], name: 'Audit', summary: 'Who did what, when', kehikko: { from: { kehikko: 'main' } } } },
       ])
+      act(() => root.unmount())
+      host.remove()
+    })
+
+    test('a space’s summary is given or changed from its row: what it provides, said back as the describe edit', async () => {
+      const edits: unknown[] = []
+      const host = document.createElement('div')
+      document.body.appendChild(host)
+      const root = createRoot(host)
+      const onEdit = async (edit: unknown) => {
+        edits.push(edit)
+        return { outcome: 'changed', why: '', path: null }
+      }
+      act(() =>
+        root.render(
+          <TooltipProvider>
+            <SpacePicker tree={TREE} here={null} all={false} project={{ id: 1, name: 'Thesis' }} onPick={() => {}} onPickAll={() => {}} onEdit={onEdit} defaultOpen clock={() => NOW} />
+          </TooltipProvider>,
+        ),
+      )
+      click(row('auth').querySelector('[data-space-describe]')!)
+      const box = document.querySelector('input[data-space-summary]') as HTMLInputElement
+      expect(box.getAttribute('aria-label')).toBe('what Auth provides')
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'Sign-in, sessions and password resets')
+        box.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await act(async () => {
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+      expect(edits).toEqual([{ describe: { path: ['auth'], summary: 'Sign-in, sessions and password resets' } }])
       act(() => root.unmount())
       host.remove()
     })
