@@ -70,6 +70,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   finish_space: { kind: 'pinned', acts: true },
   /* The same removal, for its own subtree's spaces finished before that rule. */
   tidy_worktrees: { kind: 'pinned', acts: true },
+  /* Its own space's worktree, in its own project (it names none): made once, through the one maker and its limits. */
+  my_worktree: { kind: 'allowed', acts: true },
   mark_disposition: { kind: 'refused', acts: true, why: neverSaid('mark_disposition', 'marks why a ref closed: that is the person’s word') },
   read_tracker: { kind: 'pinned', acts: false },
   set_tracker_source: { kind: 'refused', acts: true, why: neverSaid('set_tracker_source', NEVER.settings) },

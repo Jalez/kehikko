@@ -22,6 +22,7 @@ import { spaceMapDesk } from './answers/spaceMapRoutes.ts'
 import { agentViews, agentViewsDesk } from './agents/agentViews.ts'
 import { followSpaceLinks } from './projects/spaceLinks.ts'
 import { StepFolders } from './agents/stepFolders.ts'
+import { WorktreeOnDemand } from './agents/worktreeOnDemand.ts'
 import { changedIn } from './git/ownCheckout.ts'
 import { runOwnGit } from './git/ownGit.ts'
 import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
@@ -1715,13 +1716,11 @@ const adoptDesk = adoptRoutes({
  */
 /* What conversations started, by whom: one store, what parent spaces started among it (protocol 2.128.0). */
 const agentStarts = new AgentStarts(db)
+const stepFolders = new StepFolders({ projectById: (id) => projectById(db, id), checkouts: spaceCheckouts, rows: spaceCheckoutRows, spaces: stepSpaces, changed: (folder) => changedIn(runOwnGit, folder) })
 const serviceCalls: ServiceCalls = new ServiceCalls({
   starts: agentStarts,
   /* A parent space's switch, stop and the person's limits for what it starts (protocol 2.128.0). `orchestrator/`. */
   parentOf: (parent) => orchestration.of(parent),
-  /* Stacked starts: a blocks link marked so lets a parent's next step start on the blocker's unmerged branch. */
-  stackOn: (project, spaces) => watching?.watcher.stackedOn(project, spaces) ?? null,
-  stacked: (project, start, blocker, branch) => watching?.watcher.stacked(project, start, blocker, branch),
   known: (module) => callers.has(module),
   may: (module, capability) => declared(module, capability),
   nameOf: personName,
@@ -1754,8 +1753,9 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
     drainSoon(project)
     orchestration.sayInbox(project)
   },
-  steps: new StepFolders({ projectById: (id) => projectById(db, id), checkouts: spaceCheckouts, rows: spaceCheckoutRows, spaces: stepSpaces, changed: (folder) => changedIn(runOwnGit, folder) }),
+  steps: stepFolders,
 })
+const worktreeOnDemand = new WorktreeOnDemand({ steps: stepFolders, starts: agentStarts, stackOn: (id, spaces) => watching?.watcher.stackedOn(id, spaces) ?? null, stacked: (id, start, blocker, branch) => watching?.watcher.stacked(id, start, blocker, branch) })
 /*
  * Parent spaces (protocol 2.128.0): a space's conversation runs its sub-spaces — the person's limits and switches,
  * the tools, its acts in the Inbox with Take back, Start and Stop, kept in frame.sqlite. Its writes are the page's alone. `server/agents/orchestrator/`.
@@ -2853,6 +2853,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     spacePreview: (project, path) => previewOf(previewDeps, project, path),
     finishSpace: (project, path, module) => checkoutCare.finishBy(project, path, module ? spokenName(module) : 'A conversation'),
     tidyWorktrees: (project, within) => checkoutCare.tidy(project, within),
+    worktree: worktreeOnDemand, // a space's worktree, made when its conversation asks (`my_worktree`)
     epicsChanged: (project) => wakes.epicsChanged(project),
     spaceKehikotChanged: () => wakes.spaceKehikotChanged(),
     epicWritten: (project, slug) => {
