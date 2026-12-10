@@ -181,13 +181,13 @@ describe('project on the message tools (#556)', () => {
   })
 
   test('a project the host does not hold is refused in words', async () => {
-    const said = await call('send_message', { body: 'x', project: 'no such project' }, ONE)
+    const said = await call('send_message', { body: 'x', to: { project: true }, project: 'no such project' }, ONE)
     expect(said.isError).toBe(true)
     expect(said.text).toContain('This host has no project no such project')
   })
 
   test('an argument the tool does not take is refused, not dropped', async () => {
-    const said = await call('send_message', { body: 'x', projet: paper.path }, ONE)
+    const said = await call('send_message', { body: 'x', to: { project: true }, projet: paper.path }, ONE)
     expect(said.isError).toBe(true)
     expect(said.text).toContain('send_message does not take "projet"')
     expect(store.count(thesis.id) + store.count(paper.id)).toBe(0)
@@ -198,7 +198,7 @@ describe('who a message reached (#557)', () => {
   test('a message to the project counts its sessions; read_messages says who was shown it once they were', async () => {
     working.set(LONG_TWO, false)
     await notes(B, TWO, thesis)
-    const said = await call('send_message', { body: 'to everyone' }, ONE)
+    const said = await call('send_message', { body: 'to everyone', to: { project: true } }, ONE)
     expect(said.text).toContain('To 1 session')
     expect(said.text).toContain('not in a turn now')
     expect((await call('read_messages', {}, ONE)).text).toContain('- #1: shown to 0 of 1.')

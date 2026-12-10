@@ -312,12 +312,12 @@ export class AgentMessages {
   }
 
   /**
-   * Keep one message, or say why not. `to` absent is the project. `extras`
-   * (protocol 2.50.0) were held by the params already. The person's messages
-   * (`from.person`) have their own bound; a session's, and a module's own, the
-   * per-sender one.
+   * Keep one message, or say why not. `to` is named, the project too (#665:
+   * `replyAddress`). `extras` (protocol 2.50.0) were held by the params already.
+   * The person's messages (`from.person`) have their own bound; a session's,
+   * and a module's own, the per-sender one.
    */
-  send(project: number, from: Sender, body: string, to: MessageTo | undefined, thread: string | null, extras: Extras = {}): { ok: true; id: number } | { ok: false; why: string } {
+  send(project: number, from: Sender, body: string, to: MessageTo, thread: string | null, extras: Extras = {}): { ok: true; id: number } | { ok: false; why: string } {
     const now = this.clock()
     const person = from.person === true
     if (person) {
@@ -325,7 +325,7 @@ export class AgentMessages {
         .query<{ n: number }, [number, string, number]>('select count(*) as n from agent_messages where project = ? and from_module = ? and person = 1 and at > ?')
         .get(project, from.module, now - 60_000)!.n
       if (recent >= LIMITS.PERSON_MESSAGES_PER_MINUTE) return { ok: false, why: MESSAGES_SAY.personRate() }
-    } else if (extras.notice && from.session === '' && to?.session) {
+    } else if (extras.notice && from.session === '' && to.session) {
       /* A module's notices are counted per receiving session: one busy session does not use up another's. */
       const target = JSON.stringify(messageToSchema.parse(to))
       const count = (since: number) =>
@@ -354,7 +354,7 @@ export class AgentMessages {
     }
     const text = keptBody(body)
     if (!text) return { ok: false, why: MESSAGES_SAY.empty }
-    const target = messageToSchema.parse(to ?? { project: true })
+    const target = messageToSchema.parse(to)
     const choices = extras.kind === 'question' && extras.choices?.length ? extras.choices : []
     const id = this.insert(project, now, {
       module: from.module,

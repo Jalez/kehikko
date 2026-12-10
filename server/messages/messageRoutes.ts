@@ -19,11 +19,13 @@ import { TELL_EVERY_MS } from 'kehikot-module-protocol/serve'
 import { OUTSIDE, OUTSIDE_BODY } from '../../src/shared/outside.ts'
 
 import type { AgentMessages, Extras, Reader, SessionKey } from './agentMessages.ts'
-import { isFor, sessionIdOf } from './agentMessages.ts'
-import { addressRefused, heard, knownElsewhere, knownIn, unreadTokens, type KnownSession } from './addresses.ts'
+import { sessionIdOf } from './agentMessages.ts'
+import { addressRefused, heard, knownElsewhere, knownIn, unreadTokens } from './addresses.ts'
 import { addressHeld, addressOf, issuerOf, projectByUid, type Here } from './doorPlaces.ts'
 import type { Database } from 'bun:sqlite'
 import { MessageMutes, MUTED_SAYS } from './messageMutes.ts'
+import { replyAddress } from './replyAddress.ts'
+import { reachOf } from './reach.ts'
 import { TRACKER_NEWS_FROM } from '../../src/shared/trackerNews.ts'
 import { at, type RouteTable } from '../base/routes.ts'
 import { projectById, type Project } from '../projects/projects.ts'
@@ -106,13 +108,6 @@ export interface MessageDeps {
   working?(project: number, session: SessionKey): boolean | null
 }
 
-/** Who a kept message is for and whether each was handed it yet (#557): what `send_message` and `read_messages` say. */
-export interface Reach {
-  project: Project
-  /** Each session of the project it is for that was heard from lately: handed it yet, and whether it is in a turn now. */
-  sessions: { module: string; session: string; shown: boolean; working: boolean | null }[]
-}
-
 /**
  * The modules a message is for, to knock on: one session's or one module's; every one (undefined) for a place. None
  * (`[]`) for the whole project — a message to everyone wakes no session unless the person wrote it (the protocol's
@@ -177,9 +172,9 @@ export const MESSAGE_ROUTES = {
 } as const satisfies RouteTable
 
 /** Why a message to a conversation outside Kehikot cannot reach it, or null: one to anybody else always may. */
-function unreachableIn(db: Database, to: MessageTo | undefined): string | null {
-  if (to?.module === OUTSIDE.module) return MESSAGE_ROUTE_SAYS.outsideEach
-  if (to?.session?.module === OUTSIDE.module && !addressHeld(db, to.session.session)) return MESSAGE_ROUTE_SAYS.outsideGone
+function unreachableIn(db: Database, to: MessageTo): string | null {
+  if (to.module === OUTSIDE.module) return MESSAGE_ROUTE_SAYS.outsideEach
+  if (to.session?.module === OUTSIDE.module && !addressHeld(db, to.session.session)) return MESSAGE_ROUTE_SAYS.outsideGone
   return null
 }
 
@@ -189,10 +184,10 @@ function unreachableIn(db: Database, to: MessageTo | undefined): string | null {
  * session of the project was heard to have is asked of the modules once (the project's tokens not read
  * lately) before it is refused, so a session that only slept is not refused for it.
  */
-async function refusedIn(deps: MessageDeps, saw: (here: Here | null, token: string) => void, project: Project, to: MessageTo | undefined): Promise<string | null> {
+async function refusedIn(deps: MessageDeps, saw: (here: Here | null, token: string) => void, project: Project, to: MessageTo): Promise<string | null> {
   const gone = unreachableIn(deps.db, to)
   if (gone) return gone
-  const asked = to?.session
+  const asked = to.session
   if (!asked || asked.module === OUTSIDE.module) return null
   if (judgeAddress(deps.db, project, to) === null) return null
   const stale = unreadTokens(deps.db, project.uid).filter((one) => one.module === asked.module)
@@ -201,34 +196,16 @@ async function refusedIn(deps: MessageDeps, saw: (here: Here | null, token: stri
 }
 
 /** The one address rule over what the host heard, with the other projects that have the session named. */
-function judgeAddress(db: Database, project: Project, to: MessageTo | undefined): string | null {
-  const elsewhere = knownElsewhere(db, to?.session?.session ?? '', project.uid).flatMap((one) => {
+function judgeAddress(db: Database, project: Project, to: MessageTo): string | null {
+  const elsewhere = knownElsewhere(db, to.session?.session ?? '', project.uid).flatMap((one) => {
     const there = projectByUid(db, one.projectUid)
     return there ? [{ session: one, project: there.name }] : []
   })
   return addressRefused(to, knownIn(db, project.uid), project, elsewhere)
 }
 
-/**
- * Who message `id` is for among the sessions of its project heard from lately, and whether each was handed
- * it yet (#557). The sender is none of them. Null when the message is not kept (any more).
- */
-function reachOf(deps: MessageDeps, project: Project, id: number, sender: SessionKey | null): Reach | null {
-  const message = deps.messages.one(project.id, id)
-  if (!message) return null
-  const shown = (one: SessionKey) => deps.messages.shown(project.id, one, id)
-  /* A conversation outside Kehikot is held by its connection, not a token: it is its own one recipient. */
-  const outsider = message.to.session?.module === OUTSIDE.module ? message.to.session : null
-  if (outsider) return { project, sessions: [{ ...outsider, shown: shown(outsider), working: null }] }
-  const isSender = (one: KnownSession) => sender?.module === one.module && sender.session === one.session
-  const sessions = knownIn(deps.db, project.uid)
-    .filter((one) => !isSender(one) && isFor(message.to, one.reader))
-    .map((one) => ({ module: one.module, session: one.session, shown: shown(one), working: deps.working?.(project.id, one) ?? null }))
-  return { project, sessions }
-}
-
 /** `refusedIn` for a project named by id; one the host does not hold has only the rule for outside conversations. */
-async function refusedById(deps: MessageDeps, saw: (here: Here | null, token: string) => void, id: number, to: MessageTo | undefined): Promise<string | null> {
+async function refusedById(deps: MessageDeps, saw: (here: Here | null, token: string) => void, id: number, to: MessageTo): Promise<string | null> {
   const held = projectById(deps.db, id)
   return held ? refusedIn(deps, saw, held, to) : unreachableIn(deps.db, to)
 }
@@ -238,6 +215,9 @@ function readerIn(here: Here, token: string, project: Project): Reader {
   const reader = readerOf(here, token)
   return project.id === here.project.id ? reader : { ...reader, alone: true }
 }
+
+/** A conversation outside Kehikot as a reader: its connection's address at the place it named, handed only its own mail. */
+const outsideReader = (here: Here, address: string): Reader => ({ module: OUTSIDE.module, session: address, epic: here.epic, kehikko: here.key, parts: here.parts, space: here.space ?? null, alone: true })
 
 /** The project a call acts in: the one the door named (#556), else the session's own. */
 const projectFor = (here: Here, into: Project | null): Project => into ?? here.project
@@ -272,9 +252,9 @@ export function messageDesk(deps: MessageDeps) {
     if (seenSessions.size > SESSIONS_SEEN_MAX) seenSessions.delete(seenSessions.keys().next().value as string)
   }
 
-  const refusedTo = (project: Project, to: MessageTo | undefined) => refusedIn(deps, saw, project, to)
+  const refusedTo = (project: Project, to: MessageTo) => refusedIn(deps, saw, project, to)
   /* By the project's id, as the page and the person name it. */
-  const refusedAt = (project: number, to: MessageTo | undefined) => refusedById(deps, saw, project, to)
+  const refusedAt = (project: number, to: MessageTo) => refusedById(deps, saw, project, to)
   const reach = (project: Project, id: number, sender: SessionKey | null) => reachOf(deps, project, id, sender)
 
   /** The session behind a token this module issued, or why not. */
@@ -422,7 +402,9 @@ export function messageDesk(deps: MessageDeps) {
       const { here } = found
       /* Into another project the door named (#556): sent from no place of it. */
       const project = projectFor(here, into)
-      const gone = await refusedTo(project, asked.data.to)
+      const address = replyAddress(messages, project.id, readerIn(here, asked.data.token, project), asked.data)
+      if ('why' in address) return { ok: true, data: messageSendResult.parse({ outcome: 'declined', why: address.why }) }
+      const gone = await refusedTo(project, address.to)
       if (gone) return { ok: true, data: messageSendResult.parse({ outcome: 'declined', why: gone }) }
       const sent = messages.send(
         project.id,
@@ -433,11 +415,11 @@ export function messageDesk(deps: MessageDeps) {
           ...placeIn(here, project),
         },
         asked.data.body,
-        asked.data.to,
+        address.to,
         asked.data.thread ?? null,
         extrasOf(asked.data),
       )
-      if (sent.ok) deps.changed(project.id, modulesFor(asked.data.to))
+      if (sent.ok) deps.changed(project.id, modulesFor(address.to))
       return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
     }
     const asked = messageReadParams.safeParse(params ?? {})
@@ -475,10 +457,13 @@ export function messageDesk(deps: MessageDeps) {
       const project = projectFor(here, into)
       const address = outside.address(here, session)
       if (!address) return { ok: false, reason: 'failed', error: MESSAGE_ROUTE_SAYS.noPlace }
-      /* The fields of a message to somebody (`messages.say`'s): no token, and absent `to` is the project, as `messages.send`'s. */
-      const asked = messageSayParams.safeParse({ ...params, to: params.to ?? { project: true } })
-      if (!asked.success) return { ok: false, reason: 'failed', error: clip(`send_message: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }
+      /* The fields of a message to somebody (`messages.say`'s, no token); `to` left out is said by `replyAddress`, as for a session (#665). */
+      const shaped = messageSayParams.innerType().partial({ to: true }).safeParse(params)
+      const to = shaped.success ? replyAddress(messages, project.id, outsideReader(here, address), shaped.data) : { to: params.to }
       const declined = (why: string): MessageAsked => ({ ok: true, data: messageSendResult.parse({ outcome: 'declined', why }) })
+      if ('why' in to) return declined(to.why)
+      const asked = messageSayParams.safeParse({ ...params, to: to.to })
+      if (!asked.success) return { ok: false, reason: 'failed', error: clip(`send_message: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }
       if (asked.data.body.length > OUTSIDE_BODY) return declined(MESSAGE_ROUTE_SAYS.outsideLong)
       const gone = await refusedTo(project, asked.data.to)
       if (gone) return declined(gone)
@@ -502,7 +487,7 @@ export function messageDesk(deps: MessageDeps) {
       if (!address) return failed(MESSAGE_ROUTE_SAYS.noPlace)
       const asked = messageReadParams.omit({ token: true }).safeParse(params)
       if (!asked.success) return failed(clip(`read_messages: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`))
-      const reader: Reader = { module: OUTSIDE.module, session: address, epic: here.epic, kehikko: here.key, parts: here.parts, space: here.space ?? null, alone: true }
+      const reader = outsideReader(here, address)
       const read = messages.read(project.id, reader, {
         unread: asked.data.unread,
         limit: asked.data.limit,
