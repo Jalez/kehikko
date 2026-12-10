@@ -3,7 +3,6 @@ import {
   AGENT_TASK_CALL_BRIEF_MAX,
   LIMITS,
   ORCHESTRATION,
-  doorSpace,
   findSpace,
   linkKey,
   orchestrationStepSchema,
@@ -24,6 +23,7 @@ import {
 } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
+import { spaceArgOf, spaceNamed } from '../../../src/shared/spaceAddress.ts'
 import {
   PARENT_ACT_LISTED_MS,
   PARENT_INBOX_MODULE,
@@ -692,11 +692,11 @@ export class Orchestration {
   /* ---- the door's tools ---- */
 
   #space(project: Project, raw: unknown): { ok: true; ids: string[]; names: string[] } | { ok: false; why: string } {
-    const asked = doorSpace({ space: raw })
-    if (!asked) return { ok: false, why: 'A space is named by its path of ids (["auth", "login"] or "auth/login"), or by one id.' }
-    const found = findSpace(this.deps.tree(project.path), asked)
+    const asked = spaceArgOf({ space: raw })
+    if (!asked) return { ok: false, why: 'A space is named by its path of ids (["auth", "login"] or "auth/login"), by one id, or [] for Root.' }
+    const found = spaceNamed(this.deps.tree(project.path), asked)
     if (!found.ok) return { ok: false, why: found.why }
-    return { ok: true, ids: found.path.map((one: SpaceStep) => one.id), names: found.path.map((one: SpaceStep) => one.name) }
+    return { ok: true, ids: found.ids, names: found.path.map((one: SpaceStep) => one.name) }
   }
 
   /**

@@ -95,7 +95,7 @@ export interface JumpAsk {
   kehikko?: string
   epic?: string
   parts?: string[]
-  /** A space deeper than a part, by its path of ids; its first id is `epic`. */
+  /** A space deeper than a part, by its path of ids; its first id is `epic`. `[]` is Root, the whole project, with no epic. */
   space?: string[]
   step?: number
   /** The step's title, when the server could read it, for the mark. */
@@ -150,9 +150,11 @@ export function planJump(ask: JumpAsk, now: Place, facts: JumpFacts): JumpPlan {
     return { kind: 'refused', why: `${held.name} has no such kehikko on this page, so nothing moved.` }
   }
   const there = away ? facts.subjectOf(project) : { epic: now.epic, scope: now.scope, parts: now.parts }
-  const scope: 'epic' | 'project' = ask.epic !== undefined ? 'epic' : there.scope === 'project' ? 'project' : 'epic'
-  const epic = ask.epic ?? (scope === 'project' ? null : there.epic)
-  const parts = ask.parts ?? (ask.epic === undefined || ask.epic === there.epic ? [...there.parts] : [])
+  /* Root, asked as `space: []`, is the whole project: "All spaces", the same place the person's picker calls Root. */
+  const root = ask.space !== undefined && ask.space.length === 0
+  const scope: 'epic' | 'project' = root ? 'project' : ask.epic !== undefined ? 'epic' : there.scope === 'project' ? 'project' : 'epic'
+  const epic = root ? null : (ask.epic ?? (scope === 'project' ? null : there.epic))
+  const parts = root ? [] : (ask.parts ?? (ask.epic === undefined || ask.epic === there.epic ? [...there.parts] : []))
   if ((ask.step !== undefined || ask.parts !== undefined) && epic === null) {
     return {
       kind: 'refused',
@@ -323,7 +325,7 @@ export function offerAsk(
     ...(place?.kehikko ? { kehikko: place.kehikko } : {}),
     ...(place?.epic ? { epic: place.epic } : {}),
     ...(place?.parts ? { parts: [...place.parts] } : {}),
-    ...(place?.space && place.space[0] === place.epic ? { space: [...place.space] } : {}),
+    ...(place?.space && (place.space.length === 0 || place.space[0] === place.epic) ? { space: [...place.space] } : {}),
     ...(entry.go?.step !== undefined ? { step: entry.go.step } : {}),
     ...(entry.go?.title ? { title: entry.go.title } : {}),
   }

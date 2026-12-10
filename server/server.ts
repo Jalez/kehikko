@@ -104,6 +104,7 @@ import { systemProcesses } from './modules/takeover.ts'
 import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
+import { adoptionDoor } from './agents/adoptionDoor.ts'
 import { heldMessages } from './messages/heldMessages.ts'
 import { decidingDesk } from './messages/decisionAnswers.ts'
 import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/orchestrator/wiring.ts'
@@ -1678,6 +1679,7 @@ tellUpdates = (presences) => {
 
 const placeRoutes = placeDesk({
   db,
+  inDoubt: (one) => agentStarts.inDoubt(one),
   inbox,
   hostUrl: () => own.url,
   /* What is kept of each module's door, never a sweep: an agent module waits 1.5 s for this answer (#691, `storedDoors.ts`). */
@@ -1754,10 +1756,10 @@ const messageRoutes = messageDesk({
     const presence = lastPresences.get(module)
     return presence?.module?.name ?? presence?.name ?? null
   },
-  changed: (project, modules) => {
+  changed: (project, whom) => {
     wakes.messagesChanged(project)
-    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only those a message is for. */
-    knocker.knock(project, 'messages', modules)
+    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only for the sessions a message is for (2.162.0). */
+    knocker.knock(project, 'messages', whom)
   },
   hasProject: (project) => projectById(db, project) !== null,
   known: (module) => callers.has(module),
@@ -2638,12 +2640,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* An agent closing its own conversation's Inbox items, or proposing clearing others to the person. `clearing.ts`. */
     clearing,
     /* Adopting at the door (`read_unadopted`, `adopt_item`, the `/kehikko-spaces` skill): the person undoes each from its line. `adoption.ts`. */
-    adoption: {
-      unadopted: (project) => adoption.unadopted(project),
-      idOf: (project, ref) => trackerNotices.idOfRef(project, ref),
-      adopt: (project, id, epic, parts, kehikko, also, space) => adoption.adopt(project, TRACKER_NOTICES_MODULE, id, epic, parts, kehikko, also, space),
-      untrack: (project, id) => adoption.untrack(project, TRACKER_NOTICES_MODULE, id),
-    },
+    adoption: adoptionDoor(adoption, (project, ref) => trackerNotices.idOfRef(project, ref)),
     /* An agent's offer filed in a project's Inbox (`offer_jump`): every page reads it again. */
     inboxChanged: (project, rev) => wakes.inboxChanged(project, rev),
     /* How many messages between agent sessions a project keeps (protocol 2.41.0), for my_place. Never their words. */

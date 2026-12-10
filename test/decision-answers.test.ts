@@ -9,7 +9,8 @@ import { Inbox } from '../server/inbox/inbox.ts'
 import { AgentMessages, type Sender } from '../server/messages/agentMessages.ts'
 import { decidingDesk, decisionSaid, DECISION_WAKE_MS } from '../server/messages/decisionAnswers.ts'
 import { reachWords } from '../server/messages/doorMessages.ts'
-import { modulesFor, ORCHESTRATION_FROM } from '../server/messages/messageRoutes.ts'
+import { ORCHESTRATION_FROM } from '../server/messages/messageRoutes.ts'
+import { whomFor } from '../server/messages/knockWhom.ts'
 import { open } from '../server/projects/canvases.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
 import { askedOf, needsPerson, type Entry } from '../src/shared/inbox.ts'
@@ -79,8 +80,8 @@ describe('a message to a conversation waiting at the person’s decision', () =>
     expect(needsPerson(marked)).toBe(false)
     expect(askedOf(marked)?.answered).toBe('An answer from a Root session was sent to it: Yes, set Request changes.')
     expect(revs).toHaveLength(1)
-    /* The knock the desk makes for it (`changed(project, modulesFor(to))`): the asker's module alone, which types it in. */
-    expect(modulesFor(toAsker)).toEqual([ASKER])
+    /* The knock the desk makes for it (`changed(project, whomFor(to))`): the asker's session alone, which types it in. */
+    expect(whomFor(toAsker)).toEqual([{ module: ASKER, session: 'c-asker' }])
   })
 
   test('from a conversation outside Kehikot: the same', () => {
