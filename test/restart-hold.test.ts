@@ -318,13 +318,17 @@ describe('what the host sees of the holder', () => {
 
 describe('the host’s wiring', () => {
   const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
-  const between = (from: string, to: string) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)))
+  /* The supervisor's wiring, the restart hold among it, is `supervisorWiring.ts`. */
+  const wiring = readFileSync(join(import.meta.dir, '..', 'server', 'supervisorWiring.ts'), 'utf8')
+  const between = (from: string, to: string, text = source) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)))
   test('every way a holder is in hand, and the host’s own states of it', () => {
-    const block = between('new RestartHold({', 'bootAt: restartEnv.bootAt')
+    expect(wiring.indexOf('new RestartHold({')).toBeGreaterThan(-1)
+    const block = between('new RestartHold({', 'bootAt: restartEnv.bootAt', wiring)
     for (const part of ['moduleInFlight(id)', 'working.has(id)', 'jobSteps.get(id)?.ended === false', 'stoppedByPerson.has(id) || failures.has(id)', 'uninstalledModules(db, new Set())', 'HOLD_LOOK_MS']) expect(block).toContain(part)
   })
   test('a holder is needed while it holds, so the host does not stop it for being idle', () => {
-    expect(between('function wantedNow(', '\n}\n')).toContain('out.needed.add(holder)')
+    expect(wiring.indexOf('function wantedNow(')).toBeGreaterThan(-1)
+    expect(between('function wantedNow(', '\n  }\n', wiring)).toContain('out.needed.add(holder)')
   })
   test('looked over on a timer', () => {
     expect(source).toMatch(/setInterval\(\(\) => void because\('[^']+', restartHoldOver\)\.catch\(\(\) => undefined\), HOLD_CHECK_MS\)/)

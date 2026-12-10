@@ -501,15 +501,16 @@ describe('built after an update', () => {
 describe('none at start', () => {
   /* What starts a module — `begin`, `run`, `start` — never builds; `begin`
      only waits for a build already under way of that one module. */
-  const server = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
+  /* The host's own `begin` is in the supervisor's wiring (`supervisorWiring.ts`), inside its factory. */
+  const wiring = readFileSync(join(import.meta.dir, '..', 'server', 'supervisorWiring.ts'), 'utf8')
   /* `begin` is the supervisor's (`supervisor/supervisor.ts`), a method there; `run` is `Processes.run`, and a press's start is `Restarts.bringUpOnce`. */
   const supervisor = readFileSync(join(import.meta.dir, '..', 'server', 'supervisor', 'supervisor.ts'), 'utf8')
   const processes = readFileSync(join(import.meta.dir, '..', 'server', 'supervisor', 'processes.ts'), 'utf8')
   const restarts = readFileSync(join(import.meta.dir, '..', 'server', 'supervisor', 'restarts.ts'), 'utf8')
   const body = (name: string) => {
-    const at = server.indexOf(`\nfunction ${name}(`)
+    const at = wiring.indexOf(`\n  function ${name}(`)
     expect(at).toBeGreaterThan(-1)
-    return server.slice(at, server.indexOf('\n}\n', at))
+    return wiring.slice(at, wiring.indexOf('\n  }\n', at))
   }
   const method = (source: string, name: string) => {
     const at = Math.max(source.indexOf(`\n  ${name}(`), source.indexOf(`\n  async ${name}(`))
