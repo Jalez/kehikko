@@ -29,17 +29,13 @@ export const runsAgentsOf =
   (module: string): boolean =>
     deliverers().some((one) => one.module === module)
 
-/** The watcher as `Orchestration` reads it: a parent's act after a wake, and `read_orchestration`'s held state. */
-export function watcherReads(
-  watcher: () => { acted(parent: number): void; runState(project: number, start: number): StepRunState | undefined } | undefined,
+/** `read_orchestration`'s held state, as `Orchestration` reads it: the watcher's last look, the kept messages, who runs conversations. */
+export function heldReadsOf(
+  watcher: () => { runState(project: number, start: number): StepRunState | undefined } | undefined,
   messages: (project: number) => readonly AgentMessage[],
   deliverers: () => readonly { module: string }[],
-): { acted(parent: number): void; held: HeldReads } {
-  return {
-    /* An act of a parent's after a wake: its heartbeat does not back off. */
-    acted: (parent) => watcher()?.acted(parent),
-    held: { runState: (project, start) => watcher()?.runState(project, start), messages, runsAgents: runsAgentsOf(deliverers) },
-  }
+): HeldReads {
+  return { runState: (project, start) => watcher()?.runState(project, start), messages, runsAgents: runsAgentsOf(deliverers) }
 }
 
 const DAY = 24 * 3_600_000

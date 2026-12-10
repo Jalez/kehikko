@@ -19,7 +19,7 @@ import type { ParentStore } from './store.ts'
 import { OrchestratorWatcher, type RunLook, type SpacesLook, type ThreadNews, type WatchedLink } from './watch.ts'
 import type { Database } from 'bun:sqlite'
 
-export { runsAgentsOf, watcherReads } from './heldReads.ts'
+export { heldReadsOf, runsAgentsOf } from './heldReads.ts'
 
 /**
  * The parents' watcher and every space's notes, made from what the host process holds (protocol 2.128.0), so

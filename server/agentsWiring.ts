@@ -20,7 +20,7 @@ import { Orchestration } from './agents/orchestrator/orchestration.ts'
 import { Plannings, aliveIn } from './agents/orchestrator/planning.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
 import { ParentStore } from './agents/orchestrator/store.ts'
-import { watcherReads, type orchestratorWatching } from './agents/orchestrator/wiring.ts'
+import { heldReadsOf, type orchestratorWatching } from './agents/orchestrator/wiring.ts'
 import type { placeDesk } from './agents/placeRoutes.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { ServiceCalls, taskAgentOn, type TaskAgentDeps } from './agents/serviceCalls.ts'
@@ -270,9 +270,10 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     nameOf: spokenName,
     changed: (project) => wakes.mapChanged(project),
     log: (line) => console.info(line),
-    /* A parent's act after a wake (its heartbeat does not back off), and read_orchestration's budget and reports
-       from held state: the watcher's last look and the kept messages (#689, #688). `heldReads.ts`. */
-    ...watcherReads(() => deps.watching()?.watcher, (project) => deps.watchedMessages(project), () => servicesHere(AGENT_DELIVERY, null, null)),
+    /* An act of a parent's after a wake: its heartbeat does not back off. */
+    acted: (parent) => deps.watching()?.watcher.acted(parent),
+    /* read_orchestration's budget and reports, from held state: the watcher's last look and the kept messages (#689, #688). */
+    held: heldReadsOf(() => deps.watching()?.watcher, (project) => deps.watchedMessages(project), () => servicesHere(AGENT_DELIVERY, null, null)),
     /* Its acts, with Take back, and the watcher's lines: ONE host list of the Inbox (`parentActItem`). */
     inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, PARENT_INBOX_MODULE, PARENT_INBOX_BY, items, { origin: 'host' }).rev),
     /* Start sub-spaces tells the space's conversation; the messages desk is made below, and this is called only after. */
