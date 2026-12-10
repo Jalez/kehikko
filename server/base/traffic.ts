@@ -218,6 +218,9 @@ export function recordingSpawn(record: TrafficRecord, inner: { spawn: Spawn; spa
 /** The record this process keeps, once `recordThisProcess` put it in place; null in a test that did not. */
 let processRecord: TrafficRecord | null = null
 
+/** A client that is not `fetch` (`ownFetch`), filing every call in this process's record as `fetch` does. */
+export const recordedHere = (inner: typeof fetch): typeof fetch => ((input: string | URL | Request, init?: RequestInit) => (processRecord ? recordingFetch(processRecord, inner)(input, init) : inner(input, init))) as typeof fetch
+
 /** Put both recorders in place, once, for this process. */
 export function recordThisProcess(record: TrafficRecord): void {
   const marked = globalThis as { __kehikotTraffic?: boolean }

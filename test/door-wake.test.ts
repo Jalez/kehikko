@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { routeOf } from '@/shared/moduleAddress.ts'
-import { doorWake, GRACE_MS, personStoppedDoorLine, toStop, type Standing } from '../server/modules/lifecycle.ts'
+import { doorWake, failedDoorLine, GRACE_MS, personStoppedDoorLine, toStop, type Standing } from '../server/modules/lifecycle.ts'
 import { Idleness } from '../server/modules/idleness.ts'
 import { ModuleProxy, type ProxyTarget } from '../server/modules/moduleProxy.ts'
 
@@ -166,6 +166,46 @@ describe('a request at the MCP door of a stopped module', () => {
     expect(answer.status).toBe(200)
     expect(((await answer.json()) as { id: number }).id).toBe(7)
     expect(lines[0]).toContain('forwarded to')
+  })
+
+  /* #707: a host that has not swept yet reads the registration before it answers. */
+  test('a wake that answers later (the registration read first) still starts the module and holds the call', async () => {
+    const state = { target: { origin: deadOrigin(), token: null } as ProxyTarget, starting: false }
+    const proxy = new ModuleProxy({
+      port: 4170,
+      target: () => state.target,
+      starting: () => state.starting,
+      wake: async () => {
+        await Bun.sleep(30)
+        state.starting = true
+        setTimeout(() => {
+          const fresh = aModule()
+          stops.push(fresh.stop)
+          state.target = { origin: fresh.origin, token: null }
+        }, 60)
+        return { ok: true }
+      },
+      holdMs: 5_000,
+      pollMs: 20,
+    })
+    const answer = await proxy.answer(rpc('tools/call', 5), route())
+    expect(answer.status).toBe(200)
+    expect(((await answer.json()) as { id: number }).id).toBe(5)
+  })
+
+  test('a module whose start failed is refused in words saying what failed, never a bare "nothing answers"', async () => {
+    const proxy = new ModuleProxy({
+      port: 4170,
+      target: () => ({ origin: deadOrigin(), token: null }),
+      starting: () => false,
+      wake: () => ({ ok: false, why: failedDoorLine('Example', 'Example stopped on its own (exit code 1).') }),
+      holdMs: 2_000,
+      pollMs: 20,
+    })
+    const body = (await (await proxy.answer(rpc('tools/list', 3), route())).json()) as { error: { message: string } }
+    expect(body.error.message).toContain('exit code 1')
+    expect(body.error.message).toContain('presses Start or Restart')
+    expect(body.error.message).not.toContain('nothing answers')
   })
 
   test('a module the host does not wake is refused at once, as before', async () => {
