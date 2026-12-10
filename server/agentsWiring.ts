@@ -295,7 +295,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     alive: (project, to) => aliveIn(inbox.open(project), to),
     changed: (project) => wakes.mapChanged(project),
   })
-  const orchestratorRoutes = orchestratorDesk({ db, orchestration, planning })
+  const orchestratorRoutes = orchestratorDesk({ db, orchestration, planning, limitsChanged: (project) => deps.watching()?.watcher.poke(project, 'the limits changed') })
   const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
 
   return { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, orchestratorStore, orchestration, planning, orchestratorRoutes, serviceCallRoutes }
