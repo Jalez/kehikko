@@ -1,7 +1,9 @@
 /*
- * Screenshots of the space header's sub-spaces control (`src/canvas/SubSpaces.tsx`) in its four states — Plan
- * sub-spaces, Organize, Start sub-spaces, Stop — at 380, 280 and 200 pixels, light and dark; with its tooltip (the
- * words, since the control is its icon alone under 640 pixels), and with the small menu beside Start and Stop open.
+ * Screenshots of the space header's sub-spaces control (`src/canvas/SubSpaces.tsx`) in its states — Plan sub-spaces,
+ * Organize, Start sub-spaces, Stop, and "Planning sub-spaces…" with its Cancel (`PlanningControl.tsx`) — at 380, 280
+ * and 200 pixels, light and dark; with its tooltip (the words, since the control is its icon alone under 640 pixels),
+ * with the small menu beside Start and Stop open, and for Planning: the Cancel button's tooltip ("Cancel planning")
+ * and the control after Cancel was pressed (Plan sub-spaces again, what came of it standing open in its tooltip).
  * Drawn by Vite from `dev/visual/sub-spaces.html`, with the real theme and components; run in GitHub Actions
  * (`.github/workflows/visual.yml`), which keeps the pictures as an artifact to be looked at.
  *
@@ -18,7 +20,7 @@ const HOST = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const OUT = process.env.SHOTS_DIR ?? join(tmpdir(), 'kehikko-sub-spaces-shots')
 const WIDTHS = [380, 280, 200]
 const THEMES = ['light', 'dark']
-const STATES = ['plan', 'organize', 'start', 'stop']
+const STATES = ['plan', 'organize', 'start', 'stop', 'planning']
 
 mkdirSync(OUT, { recursive: true })
 const { createServer } = await import('vite')
@@ -53,6 +55,24 @@ try {
         await page.locator('[role="tooltip"]').first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: no tooltip`))
         await page.screenshot({ path: join(OUT, `${name}-tooltip.png`) })
         shots += 1
+        if (state === 'planning') {
+          /* The X beside it: its tooltip says what it does, the same words as its accessible name. */
+          const cancel = page.locator('[data-sub-spaces-cancel]')
+          if ((await cancel.getAttribute('aria-label')) !== 'Cancel planning') failures.push(`${name}: the X is not named "Cancel planning"`)
+          await page.mouse.move(0, 200)
+          await cancel.hover()
+          const tip = page.locator('[role="tooltip"]').filter({ hasText: 'Cancel planning' }).first()
+          await tip.waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: the X has no tooltip`))
+          await page.screenshot({ path: join(OUT, `${name}-cancel-tooltip.png`) })
+          shots += 1
+          /* Pressed: the request is gone and the control is Plan sub-spaces again, with what came of it. */
+          await cancel.click()
+          await page.locator('[data-sub-spaces="plan"]').waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: Cancel did not end it`))
+          await page.mouse.move(0, 200)
+          await page.locator('[role="tooltip"]').filter({ hasText: 'Cancelled.' }).first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: Cancel said nothing`))
+          await page.screenshot({ path: join(OUT, `${name}-cancelled.png`) })
+          shots += 1
+        }
         if (state === 'start' || state === 'stop') {
           await page.mouse.move(0, 200)
           await page.locator('[data-sub-spaces-menu]').click()
