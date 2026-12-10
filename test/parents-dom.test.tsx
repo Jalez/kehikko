@@ -14,7 +14,7 @@ import type { ParentLine, ParentsView } from '../src/shared/orchestrator.ts'
  * needs a map. Nothing says "orchestrator".
  */
 const inChild = process.env.PARENTS_DOM === '1'
-const DOM_TESTS = 13
+const DOM_TESTS = 15
 
 const TREE: SpaceNode[] = [
   { id: 'auth', name: 'Auth', children: [{ id: 'login', name: 'Login', children: [] }, { id: 'store', name: 'Session store', children: [] }] },
@@ -162,6 +162,7 @@ if (!inChild) {
           start: async (_p: number, space: readonly string[]) => (pressed.push(`start ${space.join('/')}`), { ok: true as const, view: viewOf({}, [running]), said: 'Started.' }),
           stop: async (_p: number, parent: number) => (pressed.push(`stop ${parent}`), { ok: true as const, view: viewOf({}, [{ ...running, stoppedAt: Date.now() }]) }),
           ask: async () => ({ ok: false as const, why: '' }),
+          cancel: async () => ({ ok: false as const, why: '' }),
         }
         const draw = () => <SubSpaces project={1} space={at.ids} name={at.name} view={shown} onView={(next) => void (shown = next)} door={door} />
         const screen = mount(draw())
@@ -193,6 +194,7 @@ if (!inChild) {
         start: async () => ({ ok: false as const, why: '' }),
         stop: (_p: number, parent: number) => (pressed.push(parent), new Promise<Parameters<typeof answer>[0]>((done) => void (answer = done))),
         ask: async () => ({ ok: false as const, why: '' }),
+        cancel: async () => ({ ok: false as const, why: '' }),
       }
       const draw = () => (
         <TooltipProvider>
@@ -228,7 +230,7 @@ if (!inChild) {
     })
 
     test('Start says why it cannot: no conversation there, or Never; nothing before the view is read', async () => {
-      const door = { start: async () => ({ ok: false as const, why: '' }), stop: async () => ({ ok: false as const, why: '' }), ask: async () => ({ ok: false as const, why: '' }) }
+      const door = { start: async () => ({ ok: false as const, why: '' }), stop: async () => ({ ok: false as const, why: '' }), ask: async () => ({ ok: false as const, why: '' }), cancel: async () => ({ ok: false as const, why: '' }) }
       mount(<SubSpaces project={1} space={['auth']} name="Auth" view={viewOf({}, [lineOf({ live: [], conversation: null, atWork: 0, watches: [] })])} onView={() => {}} door={door} />)
       const start = $('[data-sub-spaces="start"]') as HTMLButtonElement
       expect(start.disabled).toBe(true)
@@ -248,7 +250,7 @@ if (!inChild) {
       { ids: ['auth', 'login'], name: 'Login', id: 9 },
     ]) {
       test(`${at.name}: always there — Plan sub-spaces with none, Organize when not one chain, Start, Stop; the small menu beside Start and Stop only`, () => {
-        const door = { start: async () => ({ ok: false as const, why: '' }), stop: async () => ({ ok: false as const, why: '' }), ask: async () => ({ ok: false as const, why: '' }) }
+        const door = { start: async () => ({ ok: false as const, why: '' }), stop: async () => ({ ok: false as const, why: '' }), ask: async () => ({ ok: false as const, why: '' }), cancel: async () => ({ ok: false as const, why: '' }) }
         const base = lineOf({ id: at.id, ids: at.ids, names: at.ids.length ? [at.name] : ['Root'], atWork: 0, watches: [], off: true })
         const states: [string, ParentLine[], string][] = [
           ['plan', [], 'Plan sub-spaces'],
@@ -274,6 +276,7 @@ if (!inChild) {
         start: async () => ({ ok: false as const, why: '' }),
         stop: async () => ({ ok: false as const, why: '' }),
         ask: (_p: number, space: readonly string[], kind: string, kehikko: string | null) => (asked.push([space.join('/'), kind, kehikko]), new Promise<Parameters<typeof answer>[0]>((done) => void (answer = done))),
+        cancel: async () => ({ ok: false as const, why: '' }),
       }
       mount(
         <TooltipProvider>
@@ -309,6 +312,7 @@ if (!inChild) {
         start: async () => ({ ok: false as const, why: '' }),
         stop: async () => ({ ok: false as const, why: '' }),
         ask: async (_p: number, space: readonly string[], kind: string) => (asked.push([space.join('/'), kind]), { ok: true as const, view: viewOf(), said: 'Asked.' }),
+        cancel: async () => ({ ok: false as const, why: '' }),
       }
       for (const running of [false, true]) {
         mount(
@@ -331,6 +335,56 @@ if (!inChild) {
       }
       expect(asked).toEqual([['auth', 'organize'], ['auth', 'organize']])
     })
+
+    for (const at of [
+      { ids: [] as string[], name: 'Root' },
+      { ids: ['auth', 'login'], name: 'Login' },
+    ]) {
+      test(`${at.name}: a request in hand, as the server holds it, is "Planning sub-spaces…" with an X that cancels it; then the control is itself again`, async () => {
+        const cancelled: string[] = []
+        let answer: (got: { ok: true; view: ParentsView; said: string } | { ok: false; why: string }) => void = () => {}
+        const planning = viewOf({ planning: [{ space: at.ids, kind: 'plan', at: 1 }] })
+        let shown = planning
+        const door = {
+          start: async () => ({ ok: false as const, why: '' }),
+          stop: async () => ({ ok: false as const, why: '' }),
+          ask: async () => ({ ok: false as const, why: '' }),
+          cancel: (_p: number, space: readonly string[]) => (cancelled.push(space.join('/')), new Promise<Parameters<typeof answer>[0]>((done) => void (answer = done))),
+        }
+        const draw = () => (
+          <TooltipProvider>
+            <SubSpaces project={1} space={at.ids} name={at.name} view={shown} onView={(next) => void (shown = next)} door={door} />
+          </TooltipProvider>
+        )
+        const screen = mount(draw())
+        const control = $('[data-sub-spaces="planning"]') as HTMLButtonElement
+        expect(control.textContent).toBe('Planning sub-spaces…')
+        expect(control.getAttribute('aria-label')).toBe(`Planning sub-spaces for ${at.name}…`)
+        expect([control.getAttribute('aria-busy'), control.getAttribute('aria-disabled')]).toEqual(['true', 'true'])
+        const x = () => $('[data-sub-spaces-cancel]') as HTMLButtonElement
+        expect(x().getAttribute('aria-label')).toBe('Cancel planning')
+        /* Another space's request is not this one's. */
+        shown = viewOf({ planning: [{ space: ['ci'], kind: 'plan', at: 1 }] })
+        screen.rerender(draw())
+        expect($('[data-sub-spaces-cancel]')).toBeNull()
+        shown = planning
+        screen.rerender(draw())
+        /* Cancel: busy while in hand, one press sent. */
+        click(x())
+        await settle()
+        expect(x().getAttribute('aria-label')).toBe('Cancelling…')
+        click(x())
+        await settle()
+        expect(cancelled).toEqual([at.ids.join('/')])
+        await act(async () => answer({ ok: true, view: viewOf({ planning: [] }, []), said: `Cancelled. ${at.name}’s conversation had not read the request yet, so it was taken back.` }))
+        await settle()
+        screen.rerender(draw())
+        expect($('[data-sub-spaces-cancel]')).toBeNull()
+        expect($('[data-sub-spaces]')?.textContent).toBe('Plan sub-spaces')
+        expect($('[data-word="noted"]')?.textContent).toContain('Cancelled.')
+        expect($('[data-sub-spaces-said]')?.textContent).toContain('so it was taken back')
+      })
+    }
 
     test('the parents are pushed, never polled: no timer, and read again on the spaces’ news and the page’s reads’ news', async () => {
       const { useParents } = await import('../src/canvas/SubSpaces.tsx')

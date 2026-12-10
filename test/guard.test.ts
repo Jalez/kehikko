@@ -264,6 +264,7 @@ describe('the routes that are the page’s alone', () => {
       '/host/notices/write',
       '/host/onboarding',
       '/host/orchestrator/ask',
+      '/host/orchestrator/cancel',
       '/host/orchestrator/settings',
       '/host/orchestrator/start',
       '/host/orchestrator/stop',
