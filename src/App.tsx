@@ -1,16 +1,12 @@
 import { TRACKER_NEWS_FROM } from '@/shared/trackerNews.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Layout } from 'react-grid-layout'
 import type { ModuleScope, Space } from 'kehikot-module-protocol'
-import { heldSpaceOf, spaceHere } from './shared/spaces.ts'
+import { spaceHere } from './shared/spaces.ts'
 
 import { Bar } from './canvas/Bar.tsx'
-import { Frames } from './canvas/Frames.tsx'
 import type { Framing } from './host/framing.ts'
-import { Underlay } from './canvas/Underlay.tsx'
 import { useCalmSwitch } from './canvas/useCalmSwitch.ts'
-import { foldsOnlyChanged, held as heldPages, layerStyle } from './host/switching.ts'
-import { registryBehind, Replacing } from './host/standing.ts'
+import { held as heldPages } from './host/switching.ts'
 import { Picking } from './canvas/Picking.tsx'
 import { Prompts } from './canvas/Prompts.tsx'
 import { setSettingsFileOpener } from './canvas/ModuleSettings.tsx'
@@ -21,16 +17,13 @@ import { WhatsNewHost } from './canvas/WhatsNew.tsx'
 import { fileOpenerFor } from './host/fileOpener.ts'
 import { openLayouts } from './host/onboardingClient.ts'
 import { projectPicked } from './host/tour.ts'
-import { Button } from './components/ui/button.tsx'
-import { LayoutTemplate } from 'lucide-react'
 import { rememberedModules } from './host/arriving.ts'
 import { decide } from './host/pageLog.ts'
 import { FrameUses } from './host/frameUse.ts'
-import { MissingProject } from './canvas/MissingProject.tsx'
 import { Locate } from './canvas/Locate.tsx'
 import { Followed } from './canvas/Followed.tsx'
 import { WentTo } from './canvas/WentTo.tsx'
-import type { CanvasControls, GotoAnswer } from './host/ask.ts'
+import type { CanvasControls } from './host/ask.ts'
 import { EventBus } from './host/events.ts'
 import { Presses } from './host/presses.ts'
 import { inProject, place, type Canvas, type Placement } from './shared/canvases.ts'
@@ -47,14 +40,13 @@ import { PARENTS_DOOR } from './host/parentsClient.ts'
 import { useDraftBeneath } from './app/useDraftConversations.tsx'
 import { targetOf } from './shared/pinnedPlaces.ts'
 import { canBeAsked } from './host/find.ts'
-import { findControls, useFinds } from './canvas/useFinds.ts'
+import { useFinds } from './canvas/useFinds.ts'
 import { treeOf } from './shared/projects.ts'
 import { fetchProjects } from './host/projectsClient.ts'
 import { useHeld } from './app/useHeld.ts'
 import { pointed } from '@/host/said.ts'
 import { located } from '@/shared/location.ts'
-import { ARRIVAL_WAIT_MS, NAVIGATE_SAYS, planJump, type HeldShow } from '@/shared/navigate.ts'
-import { navigatesOf, type ShowingManifest } from 'kehikot-module-protocol'
+import type { HeldShow } from '@/shared/navigate.ts'
 import { accepted, noteReacts, SHOWS_PAGES } from '@/shared/address.ts'
 import { AddressOffer } from './canvas/AddressOffer.tsx'
 import { openExternal } from './host/releaseNotes.ts'
@@ -70,30 +62,32 @@ import { editSubject } from './host/subjectClient.ts'
 import { scopeOfContainer, scopeToKeep } from './shared/scope.ts'
 import { useRects } from './host/rects.ts'
 import { useRestarts } from './canvas/useRestarts.ts'
-import { visitFor, type Here } from './shared/pickerOrder.ts'
-import { noteVisit } from './host/pickerStore.ts'
 import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './shared/trackerNotices.ts'
 import type { PinView, Presence, RegistryView } from './host/registry.ts'
 import { setRegisteredIcons } from './canvas/ModuleIcon.tsx'
-import { arranged as settledOn, drawnWidth, mostFor, mostUp } from './shared/columns.ts'
 import { FooterStore, useFooted } from './host/footerStore.ts'
 import { Reveals } from './host/reveal.ts'
-import { EXPANDED_BODY, shrinksOn, type Expanded as ExpandedOne } from './host/expand.ts'
-import { Expanded } from './canvas/Expanded.tsx'
+import type { Expanded as ExpandedOne } from './host/expand.ts'
 import { sawPress } from './host/gesture.ts'
 import { withMode, type ClickEvent, type ShowRows } from './shared/rows.ts'
 import { watchClicks } from './host/rowClicks.ts'
 import { NO_HEADERS, type Headers } from './shared/header.ts'
 import type { PressNote } from './canvas/HeaderMenus.tsx'
-import { CANVAS_ROWS, MIN_W, rowHeightFor } from './shared/fit.ts'
+import { rowHeightFor } from './shared/fit.ts'
 import { useAppearance, useDrawnTheme } from './host/appearanceStore.ts'
 import { useTrackerReading } from './app/useTrackerReading.ts'
 import { useAgentMarks } from './app/useAgentMarks.ts'
 import { useDialogs } from './app/useDialogs.ts'
 import { ModuleDialogs } from './app/ModuleDialogs.tsx'
 import { samePlacements, useDragResize } from './app/useDragResize.ts'
-import { CanvasGrid, MARGIN } from './app/CanvasGrid.tsx'
-import type { Live } from './app/live.ts'
+import { MARGIN } from './app/CanvasGrid.tsx'
+import { CanvasSurface } from './app/CanvasSurface.tsx'
+import { focusContainer, showLanded, useArrivals } from './app/landed.ts'
+import { useLaid } from './app/useLaid.ts'
+import { useStalePages } from './app/useStalePages.ts'
+import { useVisits } from './app/useVisits.ts'
+import { useGoto } from './app/useGoto.ts'
+import { useExpandedNow } from './app/useExpandedNow.ts'
 import { useAgentReloads } from './app/useAgentReloads.ts'
 import { useFrameStates, useFramings, useFrameWatchers } from './app/useFrames.ts'
 import { useCanvases } from './app/useCanvases.ts'
@@ -140,59 +134,7 @@ import { kehikkoChoices, kehikkoNamesIn, useSpaceKehikot, useSpaceMoves } from '
 
 /* Who the host's own pointing is filed under in `said`, `HOST_POINTS`: `app/useModuleContext.ts`. */
 
-/**
- * Ring the containers of these modules and bring the first into view.
- *
- * `scrollIntoView` with `nearest` moves the canvas only when the container is
- * off screen, and neither it nor the ring touches focus: a person typing in a
- * module goes on typing. The ring fades over 1.2 seconds (`[data-landed]` in
- * `index.css`); where motion is asked to be less it is a static outline that
- * clears on the next press or key, not on a timer.
- */
-/** Move focus into a module's container (its frame, else the container), once it is drawn. */
-function focusContainer(module: string): void {
-  let tries = 0
-  const find = () => {
-    const box = [...document.querySelectorAll<HTMLElement>('[data-module]')].find((one) => one.dataset.module === module)
-    if (!box && tries < 60) {
-      tries += 1
-      window.requestAnimationFrame(find)
-      return
-    }
-    const target = box?.querySelector<HTMLElement>('iframe') ?? box
-    target?.focus({ preventScroll: true })
-  }
-  find()
-}
-
-function showLanded(modules: readonly string[]): void {
-  let tries = 0
-  const find = () => {
-    const found = modules
-      .map((id) => [...document.querySelectorAll<HTMLElement>('[data-module]')].find((one) => one.dataset.module === id))
-      .filter((one): one is HTMLElement => one !== undefined)
-    if (found.length < modules.length && tries < 30) {
-      tries += 1
-      window.requestAnimationFrame(find)
-      return
-    }
-    if (found.length === 0) return
-    found[0]!.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    for (const one of found) one.setAttribute('data-landed', '')
-    const clear = () => {
-      for (const one of found) one.removeAttribute('data-landed')
-      document.removeEventListener('pointerdown', clear, true)
-      document.removeEventListener('keydown', clear, true)
-    }
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      document.addEventListener('pointerdown', clear, true)
-      document.addEventListener('keydown', clear, true)
-    } else {
-      window.setTimeout(clear, 1300)
-    }
-  }
-  window.requestAnimationFrame(find)
-}
+/* Ringing a container that landed, and moving focus into one: `app/landed.ts`. */
 
 export function App() {
   const [registry, setRegistry] = useState<RegistryView | null>(null)
@@ -1034,32 +976,8 @@ export function App() {
     },
   })
 
-  /**
-   * The pickers' "Recent": every place the page arrives at is a visit to its
-   * project, its epic and its kehikko, whichever way it was reached — a picker,
-   * a pinned place, Inbox Open, an agent's jump, Go back, a jump into another
-   * project all end in the screen showing a different place, and this is asked
-   * of that (`visitFor`, `shared/pickerOrder.ts`). The host stamps and keeps it
-   * (`server/projects/pickerOrder.ts`). A kehikko of another project, which shows for a
-   * moment while a switch settles, is not this project's visit.
-   */
-  const visitedHere: Here | null =
-    projectId === null
-      ? null
-      : {
-          project: projectId,
-          epic: about.scope === 'project' ? null : about.epic,
-          kehikko: open && open.project === projectId ? (open.key ?? null) : null,
-          /* The space stood in, as a path: a part picked alone is the child space it became. */
-          space: about.scope === 'project' ? null : (heldSpaceOf(about)?.ids ?? null),
-        }
-  const visitedSpace = visitedHere?.space?.join('/') ?? ''
-  const visitedBefore = useRef<Here | null>(null)
-  useEffect(() => {
-    const visit = visitFor(visitedBefore.current, visitedHere)
-    visitedBefore.current = visitedHere
-    if (visit) noteVisit(visit)
-  }, [visitedHere?.project, visitedHere?.epic, visitedHere?.kehikko, visitedSpace])
+  /* The pickers' "Recent": every place the page arrives at is a visit (`app/useVisits.ts`). */
+  useVisits(projectId, about, open)
 
   /* Undo an agent's arrangement: the arrangement before, exactly — only while it still stands. */
   const arrangeUndo = () => {
@@ -1115,44 +1033,7 @@ export function App() {
     }),
     [projectId, project?.home, projects, about.epic, about.scope, about.parts.length, here],
   )
-  /* The move within the open project (`gotoHere`) is `useProjectSwitch`'s. */
-
-  /**
-   * `view.goto`, as a module asks it (protocol 2.28.0 adds `project` and
-   * `show`; `shared/navigate.ts` holds every rule). Another project is switched
-   * to as the person's own switch does (`onProject`, the calm switch), and the
-   * rest of the call is gone to there once its epics are read; the answer waits
-   * for that.
-   */
-  gotoRef.current = (call, from) => {
-    const decline = (why: string): GotoAnswer => ({ outcome: 'declined', epic: about.epic, why })
-    const presence = from ? byIdRef.current.get(from) : undefined
-    const plan = planJump(call, {
-      name: presence?.name ?? presence?.module?.name ?? from ?? 'This module',
-      navigates: navigatesOf(presence?.module as ShowingManifest | undefined),
-      projects,
-      open: projectId,
-      press: {
-        onScreen: from !== undefined && (open?.placements ?? []).some((placement) => placement.i === from),
-        focused: document.visibilityState === 'visible' && document.hasFocus(),
-        agentPressedAt: from ? (agentPressedAt.current.get(from) ?? null) : null,
-        now: Date.now(),
-      },
-    })
-    if (plan.kind === 'decline') return decline(plan.why)
-    if (plan.kind === 'here') return gotoHere(plan.call, from)
-    const { project: target, call: rest } = plan
-    return new Promise<GotoAnswer>((resolve) => {
-      jumping.current?.resolve(decline(NAVIGATE_SAYS.notArrived(target.name)))
-      const timer = window.setTimeout(() => {
-        if (jumping.current?.timer !== timer) return
-        jumping.current = null
-        resolve({ outcome: 'declined', epic: null, why: NAVIGATE_SAYS.notArrived(target.name) })
-      }, ARRIVAL_WAIT_MS)
-      jumping.current = { project: target.id, call: rest, from, cleared: false, timer, resolve }
-      onProject(target.id)
-    })
-  }
+  /* The move within the open project (`gotoHere`) is `useProjectSwitch`'s; `view.goto` is `useGoto`'s, below. */
 
   const placements = useMemo(() => open?.placements ?? [], [open?.placements])
   const prompted = placements.find((p) => p.i === prompting) ?? null
@@ -1177,88 +1058,12 @@ export function App() {
      out here, and `Missing.tsx` for what is drawn in their rectangle. */
   const containers = placements
 
-  /*
-   * A fold or an unfold glides, whoever asked for it — the person's press, an
-   * agent at the door, a module's `view.fold` — so it is noticed here, where
-   * all three arrive, rather than at each press. Worked out during the render
-   * (React's own pattern for state derived from a change) because the glide
-   * must be switched on in the SAME commit as the new heights: a transition
-   * turned on a commit later starts after the change it was meant to animate.
-   * Only the open kehikko's own folds: a switch changes them all, and is not
-   * a fold.
-   */
-  const [foldsSeen, setFoldsSeen] = useState<{ open: number | null; placements: readonly Placement[] }>({ open: openId, placements })
-  if (foldsSeen.open !== openId || foldsSeen.placements !== placements) {
-    setFoldsSeen({ open: openId, placements })
-    if (foldsSeen.open === openId && foldsOnlyChanged(foldsSeen.placements, placements)) glide()
-  }
-
-  /*
-   * The arrangement as the grid is given it, with one thing added: how tall
-   * each container is allowed to become.
-   *
-   * `maxH` is what makes the bottom of a column something a person FEELS. The
-   * resize handle is constrained by it — `calcWH` clamps `h` to `maxH` and the
-   * handle's travel is bounded by `mixinResizable` — so pulling a container
-   * down past what its column can pay simply does not move any further, which
-   * is exactly what happens when you pull one past the last column. The
-   * alternative is a handle that travels, a container that grows, and a snap
-   * back to a smaller size on release: the same rule, discovered instead of
-   * felt.
-   *
-   * It agrees with `onResize` by construction rather than by care, because
-   * `mostFor` is `granted` asked with this container wishing for the whole
-   * canvas — see `columns.ts`. A `maxH` computed separately would eventually
-   * stop somewhere nothing happens.
-   *
-   * Recomputed whenever the arrangement changes, which is what it is a fact
-   * about. It is never written down: `onLayoutChange` builds its placements
-   * field by field, so nothing of this reaches the database.
-   *
-   * And the arrangement is the one the grid will SETTLE on — every height
-   * its stored wish is granted, at the top edge compaction gives it
-   * (`arranged` in `columns.ts`) — so a kehikko is drawn where it ends up, on its first frame.
-   */
-  const laid = useMemo(
-    () =>
-      settledOn(containers).map(
-        (one) =>
-          ({
-            ...one,
-            /* A bottom edge travels as far as the column below can pay; a top
-               edge as far as the containers on top can spare. */
-            maxH: pulling === one.i ? Math.min(CANVAS_ROWS, one.h + mostUp(containers, one.i)) : mostFor(containers, one.i),
-            /* A tile is drawn at a tile's width and is not resized: its own `w` is what it is restored to. */
-            ...(one.tiled ? { w: drawnWidth(one), isResizable: false } : {}),
-            /* No narrower than one of the old twelve columns (`MIN_W` in
-               `fit.ts`), so twenty-four columns add steps, not a sliver of a
-               container whose header has nowhere to go. One already narrower
-               is not widened by being drawn. */
-            minW: Math.min(MIN_W, drawnWidth(one)),
-          }) as Layout,
-      ),
-    [containers, pulling],
-  )
+  /* A fold's glide, and the arrangement as the grid is given it with how tall each container may become: `app/useLaid.ts`. */
+  const laid = useLaid({ openId, containers, glide, pulling })
   const placed = placements.map((p) => p.i)
 
-  /*
-   * Where a new container landed. One that appears on the kehikko already open
-   * (the add button, an agent's `place_modules`, anything else that adds one)
-   * is ringed for about a second and scrolled into view if it is off screen —
-   * `showLanded`. A kehikko opening or being filled for the first time is not
-   * an arrival: the ids are compared only within the same kehikko, and an
-   * empty one filled with several at once is skipped.
-   */
-  const arrivals = useRef<{ canvas: number | null; ids: Set<string> } | null>(null)
-  useEffect(() => {
-    const ids = new Set(placements.map((p) => p.i))
-    const was = arrivals.current
-    arrivals.current = { canvas: openId, ids }
-    if (!was || was.canvas !== openId) return
-    const added = [...ids].filter((one) => !was.ids.has(one))
-    if (added.length === 0 || (was.ids.size === 0 && added.length > 1)) return
-    showLanded(added)
-  }, [placements, openId])
+  /* Where a new container landed, ringed and brought into view: `useArrivals` in `app/landed.ts`. */
+  useArrivals(placements, openId)
 
   /* "Restart module" in the Container menu: one word per module while it is out, and a look when it is in. */
   const restarts = useRestarts(useCallback(() => void look(true), [look]))
@@ -1295,20 +1100,9 @@ export function App() {
   useInboxArrival(goElsewhere, projectId, held, placeGo.go)
   /* An agent's jump into another project, carried on there the same way (`useAgentArrival`). */
   useAgentArrival(agentArrival, projectId, held)
-  /* A module's `view.goto` into another project, gone to once that project's
-     epics are read there — `goElsewhere`'s rule. */
-  useEffect(() => {
-    const pending = jumping.current
-    if (!pending || pending.project !== projectId) return
-    if (held === null) {
-      pending.cleared = true
-      return
-    }
-    if (!pending.cleared) return
-    jumping.current = null
-    window.clearTimeout(pending.timer)
-    pending.resolve(gotoHereRef.current(pending.call, pending.from))
-  }, [projectId, held])
+  /* `view.goto`, as a module asks it, and one into another project gone to once that project's epics
+     are read there — `goElsewhere`'s rule: `app/useGoto.ts`. */
+  useGoto({ gotoRef, gotoHereRef, jumping, epic: about.epic, byIdRef, projects, projectId, open, agentPressedAt, gotoHere, onProject, held })
   /* "Next that needs me", the bar's count, "Messages to agents" and the Inbox a module's page is
      answered: see `useInboxWiring` in `app/useInboxWiring.ts`. */
   const { spaceActivity, inboxCount, messagesMuted, muteMessages, adoptionNews } = useInboxWiring({
@@ -1355,48 +1149,8 @@ export function App() {
      changes and again when the stream reopens: see `useHeaderPosting` in `app/useHeaders.ts`. */
   useHeaderPosting({ open, openId, headers, footerStore, codeAt, addressAt, repostRef })
 
-  /*
-   * A page older than its server: the page said which process served it, and
-   * the module's server now states another, later one — it was restarted under
-   * a frame that stayed mounted, by somebody other than this host (`Runs` sees
-   * the host's own restarts). The page's writes would all be refused. It gets
-   * a new document, once per server process, and is covered as restarting
-   * until that answers. See `isStale` and `Replacing` in `host/standing.ts`.
-   *
-   * Only for a container on the module's own checkout: one pinned to a version
-   * is framed from another process, which `live` does not tell apart.
-   */
-  const replacing = useRef(new Replacing())
-  const lookedFor = useRef(new Map<string, string>())
-  const pinnedHere = useMemo(() => new Set(placements.filter((p) => p.version).map((p) => p.i)), [placements])
-  const staleOf = useCallback(
-    (id: string, found: Live | undefined): boolean =>
-      !pinnedHere.has(id) && found?.condition === 'ready' && replacing.current.stale(id, found.build, byId.get(id)?.module?.build),
-    [pinnedHere, byId],
-  )
-  useEffect(() => {
-    const again: string[] = []
-    let behind = false
-    for (const [id, found] of Object.entries(live)) {
-      if (pinnedHere.has(id) || found.condition !== 'ready') continue
-      const server = byId.get(id)?.module?.build
-      if (replacing.current.take(id, found.build, server)) again.push(id)
-      /* The page is AHEAD of what the last sweep read: it reloaded itself onto
-         a restarted server before this page heard of it. Look, once per page. */
-      else if (registryBehind(found.build, server) && lookedFor.current.get(id) !== found.build!.started) {
-        lookedFor.current.set(id, found.build!.started)
-        behind = true
-      }
-    }
-    if (again.length) {
-      setGenerations((was) => {
-        const next = { ...was }
-        for (const id of again) next[id] = (next[id] ?? 0) + 1
-        return next
-      })
-    }
-    if (behind) void lookRef.current?.()
-  }, [live, byId, pinnedHere])
+  /* A page older than its server gets a new document, once per server process: `app/useStalePages.ts`. */
+  const staleOf = useStalePages({ placements, live, byId, setGenerations, lookRef })
 
   /* Every module page that has a document, and where each goes: see `useFramings` in `app/useFrames.ts`. */
   const framings = useFramings({
@@ -1433,24 +1187,8 @@ export function App() {
     framings,
     others: [asking],
   })
-  /* The container shown large now: on the open kehikko and showing its page. One that is not
-     (folded, removed, another kehikko, its page gone to a cover) is put back. */
-  const expandedNow = expanded !== null && open !== null && expanded.kehikko === open.id ? (framings.find((one) => one.module.id === expanded.id && one.shown) ?? null) : null
-  useEffect(() => {
-    if (expanded !== null && expandedNow === null) setExpanded(null)
-  }, [expanded, expandedNow])
-  /* Escape on the host's own page puts it back. One pressed inside the module's page is the module's
-     (a terminal's Escape is its own), and one a dialog or menu took is not this. */
-  useEffect(() => {
-    if (!expandedNow) return
-    const key = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !shrinksOn(event.key)) return
-      if (document.querySelector('[role=dialog]:not([data-expanded]), [role=menu]')) return
-      setExpanded(null)
-    }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [expandedNow !== null])
+  /* The container shown large now, put back when it no longer can be, or on Escape: `app/useExpandedNow.ts`. */
+  const expandedNow = useExpandedNow(expanded, setExpanded, open, framings)
 
   /*
    * A switch of kehikko or project, without the fidget: the kehikko being left
@@ -1605,226 +1343,92 @@ export function App() {
         }}
       />
 
-      {/*
-       * The canvas, and the only row of the shell that gives.
-       *
-       * `flex-1` takes whatever the strip above has not taken, and
-       * `overflow-auto` is what happens when the arrangement wants more than
-       * that: the CANVAS scrolls, and the window does not. Those are two
-       * different behaviours and only one of them is acceptable — a document
-       * that scrolls carries the strip, and the error line in it, off the
-       * screen, which is the one thing an always-visible strip must not do.
-       *
-       * `min-h-0` is the load-bearing class and it looks redundant. A flex item
-       * defaults to `min-height: auto`, which means "never shrink below your
-       * content" — so `flex-1` alone would let a tall arrangement push this
-       * row past the bottom of the window, and the `overflow-hidden` on the
-       * shell would then CLIP the containers at the bottom rather than letting
-       * anybody scroll to them, which is worse than the scrolling page it was
-       * meant to prevent. `overflow-auto` happens to force the same `0` today,
-       * so this is belt and braces; it is written down because the day
-       * somebody changes the overflow the failure is silent and the missing
-       * pixels are at the bottom of the screen where nobody is looking.
-       *
-       * ## And the pages still line up after a scroll
-       *
-       * Worth being explicit about, because this is where it could have gone
-       * wrong. Every module's page is positioned from a measured rectangle
-       * rather than by being inside its container — see `Frames.tsx` — and
-       * `host/rects.ts` measures in the SURFACE's content coordinates, adding
-       * `scrollTop` back to a viewport-relative reading. That is exactly the
-       * arithmetic a scrolling canvas needs: the frames layer is inside this
-       * element and scrolls with its content, so a page and its container move
-       * together and the offset cancels. Measured rather than assumed —
-       * `dev/viewport.mjs` scrolls the canvas to the middle of its travel and
-       * asserts every page is within zero pixels of its container's body.
-       */}
       {/* A step's own page, folded, after the view was taken to a step (protocol 2.124.0). `StepPage.tsx`. */}
       <StepDock project={projectId} registry={registry} theme={theme} context={context} canvas={controls} />
-      <main ref={surface} className="relative min-h-0 flex-1 overflow-auto">
-        {/* A project whose folder is gone opens on the sentence, not on a canvas
-            whose modules would be pointed at a path that is not there. */}
-        {project?.missing ? (
-          <MissingProject project={project} onLocate={() => setLocating(project.id)} />
-        ) : (
-          <>
-        {/* Not over the still copy of a kehikko being left: an empty kehikko
-            says so once it is the one shown. */}
-        {containers.length === 0 && !calm.holding ? (
-          <Nothing registry={registry} looking={looking} empty={open !== null && open.placements.length === 0} />
-        ) : null}
-
-        {/*
-         * Every module's page, loaded once and positioned to line up with the
-         * container that asked for it. Outside the grid, because the grid is what
-         * comes and goes when somebody switches kehikko — see `Frames.tsx`.
-         *
-         * UNDER the grid, and that is a correction. It used to be painted on
-         * top, which put an iframe over the bottom-right corner of every container —
-         * exactly where `react-grid-layout` puts its resize handle. The handle
-         * was still there and still worked; nothing could reach it. Containers could
-         * not be resized at all, which is also why they ended up stuck at
-         * whatever width they last had.
-         *
-         * So the pages sit beneath and the containers are transparent over them:
-         * see `Container.tsx` for the body that lets both light and the pointer
-         * through, and `index.css` for the grid item that does the same while
-         * keeping its handle live.
-         */}
-        {/*
-         * The kehikko arriving. Above the pages, so the container's own chrome
-         * — its header, its edge, and the resize handle in its corner — is never
-         * underneath one; the stacking is this element's, because while it
-         * fades its opacity makes it a stacking context of its own and the
-         * order has to hold through that.
-         *
-         * While a switch prepares it, it is drawn at its final size, invisible
-         * and `inert`: no click, no Tab, no screen reader reaches a kehikko
-         * that is not shown yet. See `canvas/useCalmSwitch.ts`.
-         *
-         * `pointer-events-none`, and that is the line this element cannot do
-         * without. It is as big as the canvas and stacked above the pages, so
-         * without it every click and wheel meant for a module's page landed on
-         * this div instead, and with no click there is no focus to type into:
-         * 0.1.54 and 0.1.55 shipped that, in every browser, and no module page
-         * took input. The rule in
-         * `index.css` that makes the grid transparent to the pointer covers
-         * the grid and its items, not a wrapper put around them — any layer
-         * added over the pages needs the same, and `dev/pages-take-input.drive.mjs`
-         * (run by `bun test`) is what proves it with a real pointer.
-         */}
-        <div
-          ref={calm.incomingRef}
-          data-switch={calm.phase}
-          inert={!calm.interactive}
-          className="pointer-events-none relative z-[1] h-full"
-          style={layerStyle(calm.incoming)}
-        >
-        {width === null ? null : (
-        <CanvasGrid
-          openId={openId}
-          width={width}
-          moving={moving}
-          gliding={gliding}
-          laid={laid}
-          rowHeight={rowHeight}
-          onLayoutChange={onLayoutChange}
-          gestures={gestures}
-          containers={containers}
-          wiring={{
-            beneath: draftBeneath,
-            byId,
-            registry,
-            lastModules,
-            pinViews,
-            live,
-            staleOf,
-            drawing,
-            loadingCovers,
-            askedFor,
-            restarts,
-            setGenerations,
-            look,
-            open,
-            openId,
-            about,
-            drawn,
-            signed,
-            arrangeMark,
-            body,
-            headers,
-            footerStore,
-            reveals,
-            presses,
-            pressNotes,
-            reloadMarks,
-            clearReloadMark,
-            inbox,
-            messagesMuted,
-            muteMessages,
-            expandedNow,
-            setExpanded,
-            finds,
-            dialogs: { openPrompts, openTools, openSkills, openHelp, openIntro, openSettings: openModuleSettings },
-            onUnplace,
-            onGrow,
-            onPin,
-            onCollapse,
-            onTile,
-            onPressItem,
-            onFooterPressItem,
-            onChooseFilter,
-            onEverything,
-            onRefreshEvery,
-            onSelect,
-          }}
-        />
-        )}
-        </div>
-
-        {/*
-         * The frames layer comes AFTER the grid, and that is a tab order rather
-         * than a stacking order.
-         *
-         * The pages still sit beneath the containers: `Grid` below is
-         * positioned with `zIndex: 1` and this layer is not, so painting is
-         * decided by z-index and is indifferent to which of them is written
-         * first. What DOM order decides is where the keyboard goes.
-         *
-         * Written first, this layer put every module's entire interior ahead of
-         * every container's own controls. Tabbing across a canvas of five
-         * modules meant traversing a paper reader, a diff and a live terminal —
-         * which swallows tab stops by the dozen — before reaching the first
-         * fold, pin or remove. Those controls are frequent and small, and they
-         * were effectively unreachable by keyboard on any busy canvas.
-         *
-         * So the chrome is reachable first and each module's interior after it,
-         * which is also the order a person would describe the canvas in: the
-         * containers, and then what is inside them.
-         */}
-
-        {calm.left ? (
-          <Underlay
-            from={[...calm.left.values()]}
-            to={framings.flatMap((one) => (one.shown && one.rect ? [one.rect] : []))}
-            look={calm.underlay}
-          />
-        ) : null}
-        <Frames
-          framings={drawnFramings}
-          context={calm.pagesStill ? heldContext.current : context}
-          contextsFor={calm.pagesStill ? heldContexts.current : contextsFor}
-          canvas={controls}
-          bus={bus}
-          presses={presses}
-          watcherFor={watcherFor}
-          onDocument={onDocument}
-          moving={moving}
-          reveals={reveals}
-          still={calm.pagesStill}
-          layer={layerStyle(calm.pages)}
-          raised={expandedNow?.module.id ?? null}
-        />
-        {/* The container shown large (`host/expand.ts`): its panel, whose hollow body the page above is laid over. */}
-        {expandedNow && open ? (
-          <Expanded
-            key={`${open.id}|${expandedNow.module.id}`}
-            id={expandedNow.module.id}
-            name={byId.get(expandedNow.module.id)?.name ?? expandedNow.module.id}
-            body={body(EXPANDED_BODY)}
-            onShrink={() => setExpanded(null)}
-            onMoved={remeasure}
-            find={findControls(finds, expandedNow.module.id)}
-          />
-        ) : null}
-          </>
-        )}
-        {/* The still copy of the kehikko being left, while the next is
-            prepared and as it fades. Filled and emptied by `useCalmSwitch`,
-            never by React. */}
-        <div ref={calm.outgoingRef} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-[1]" style={layerStyle(calm.outgoing)} />
-        {calm.slow ? <Arranging /> : null}
-      </main>
+      {/* The canvas: the grid, the pages beneath it, the container shown large. See `app/CanvasSurface.tsx`. */}
+      <CanvasSurface
+        surface={surface}
+        project={project}
+        onLocate={setLocating}
+        registry={registry}
+        looking={looking}
+        open={open}
+        calm={calm}
+        width={width}
+        openId={openId}
+        moving={moving}
+        gliding={gliding}
+        laid={laid}
+        rowHeight={rowHeight}
+        onLayoutChange={onLayoutChange}
+        gestures={gestures}
+        containers={containers}
+        framings={framings}
+        drawnFramings={drawnFramings}
+        context={context}
+        contextsFor={contextsFor}
+        heldContext={heldContext}
+        heldContexts={heldContexts}
+        controls={controls}
+        bus={bus}
+        presses={presses}
+        watcherFor={watcherFor}
+        onDocument={onDocument}
+        reveals={reveals}
+        expandedNow={expandedNow}
+        byId={byId}
+        body={body}
+        setExpanded={setExpanded}
+        remeasure={remeasure}
+        finds={finds}
+        wiring={{
+          beneath: draftBeneath,
+          byId,
+          registry,
+          lastModules,
+          pinViews,
+          live,
+          staleOf,
+          drawing,
+          loadingCovers,
+          askedFor,
+          restarts,
+          setGenerations,
+          look,
+          open,
+          openId,
+          about,
+          drawn,
+          signed,
+          arrangeMark,
+          body,
+          headers,
+          footerStore,
+          reveals,
+          presses,
+          pressNotes,
+          reloadMarks,
+          clearReloadMark,
+          inbox,
+          messagesMuted,
+          muteMessages,
+          expandedNow,
+          setExpanded,
+          finds,
+          dialogs: { openPrompts, openTools, openSkills, openHelp, openIntro, openSettings: openModuleSettings },
+          onUnplace,
+          onGrow,
+          onPin,
+          onCollapse,
+          onTile,
+          onPressItem,
+          onFooterPressItem,
+          onChooseFilter,
+          onEverything,
+          onRefreshEvery,
+          onSelect,
+        }}
+      />
 
       {/* A module asked to show a page and nothing here shows pages: the person
           chooses. Nothing is opened before a press. See `AddressOffer.tsx`. */}
@@ -1975,56 +1579,6 @@ export function App() {
           itself — the bar's notice (`WhatsNewNotice`) opens it. See `WhatsNew.tsx`. */}
       <WhatsNewHost project={projectId} />
 
-    </div>
-  )
-}
-
-/**
- * An empty canvas, explained.
- *
- * The one place the host says anything about itself, and it says it only when
- * there is nothing else on screen. A black rectangle with no modules on it and
- * no words is indistinguishable from a program that failed to start.
- */
-
-/**
- * The quiet word for a switch that is taking longer than it should: said only
- * after `slowMs` (`host/switching.ts`), so a switch that is quick never flashes
- * it. The kehikko being left is still on screen while it shows.
- */
-function Arranging() {
-  return (
-    <div role="status" className="text-muted-foreground pointer-events-none absolute inset-x-0 top-3 z-[2] flex justify-center text-xs">
-      <span className="bg-background/80 rounded-full px-2 py-0.5">arranging…</span>
-    </div>
-  )
-}
-
-function Nothing({ registry, looking, empty }: { registry: RegistryView | null; looking: boolean; empty: boolean }) {
-  const registered = registry?.presences.length ?? 0
-  return (
-    <div className="text-muted-foreground pointer-events-none absolute inset-x-0 top-1/3 flex flex-col items-center gap-3 text-center text-sm">
-      {looking && !registry ? (
-        <p>Asking every registered program what it is…</p>
-      ) : registered ? (
-        <p>
-          {registered} module{registered === 1 ? '' : 's'} registered, none on this kehikko. Put one here from
-          <span className="text-foreground"> Kehikko modules</span>, above right.
-        </p>
-      ) : (
-        <p>
-          Nothing is registered. A module is a program you run; a registration is a file saying where it
-          answers.
-        </p>
-      )}
-      {/* An empty kehikko is where a suggested layout helps most: one press
-          fills it, installing nothing without asking. */}
-      {empty && !(looking && !registry) ? (
-        <Button variant="outline" size="sm" className="pointer-events-auto" onClick={() => openLayouts('fill')} data-start-layout="">
-          <LayoutTemplate className="size-3.5" />
-          Start from a suggested layout
-        </Button>
-      ) : null}
     </div>
   )
 }
