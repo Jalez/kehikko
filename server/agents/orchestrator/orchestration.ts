@@ -42,7 +42,7 @@ import {
   type ParentsView,
   type StopRun,
 } from '../../../src/shared/orchestrator.ts'
-import { keyOf as nodeKey, ROOT_SPACE_NAME, spacesOfPlace } from '../../../src/shared/spaces.ts'
+import { keyOf as nodeKey, ROOT_SPACE_NAME, spaceOfPlace } from '../../../src/shared/spaces.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import { spaceStore } from '../../base/spaceStore.ts'
@@ -325,7 +325,7 @@ export class Orchestration {
     }
   }
 
-  /** Every live conversation by the key of each space it is placed in (Root's key: placed in no space), newest first, once each. */
+  /** Every live conversation by the key of the one space it is placed in (Root's key: placed in no space), newest first, once each. */
   #liveIndex(project: number): Map<string, { module: string; session: string }[]> {
     /* Each place read where its space is now, after any move (`relocate`). */
     const root = this.deps.projectById(project)?.path
@@ -334,17 +334,15 @@ export class Orchestration {
     const seen = new Set<string>()
     const live = [...this.deps.entries(project)].filter((entry) => isLive(entry) && entry.session).sort((a, b) => b.opened - a.opened)
     for (const entry of live) {
-      const spaces = spacesOfPlace(entry.place, tree)
-      const keys = new Set(spaces.length ? spaces.map((ids) => nodeKey(ids)) : [nodeKey([])])
+      /* Its own space, never a part it picked there (#672). */
+      const key = nodeKey(spaceOfPlace(entry.place, tree) ?? [])
       const one = { module: entry.module, session: entry.session!.slice(0, LIMITS.SHOW_ID) }
-      for (const key of keys) {
-        const at = `${key}\n${one.module}\n${one.session}`
-        if (seen.has(at)) continue
-        seen.add(at)
-        const list = out.get(key)
-        if (list) list.push(one)
-        else out.set(key, [one])
-      }
+      const at = `${key}\n${one.module}\n${one.session}`
+      if (seen.has(at)) continue
+      seen.add(at)
+      const list = out.get(key)
+      if (list) list.push(one)
+      else out.set(key, [one])
     }
     return out
   }
