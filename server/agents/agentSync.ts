@@ -30,7 +30,7 @@ import {
 } from '../settings/agentSettings.ts'
 import { agentSays, boundSays, nameFromId } from '../../src/shared/skills.ts'
 import { LOADED_SOMEWHERE, loadedWhere } from '../../src/shared/providers.ts'
-import { awarenessAt, connect, disconnect, repoint, runClaude, type Door, type Ran, type Runner } from './register.ts'
+import { awarenessAt, connect, disconnect, keyed, repoint, runClaude, type Door, type Ran, type Runner } from './register.ts'
 import { fetchSkillText, isMachineRegistry, readLocal, sha256, statusOf, syncSkill, thisRegistry } from './skills.ts'
 
 /**
@@ -174,6 +174,10 @@ const urlOf = (value: unknown): string | null =>
   value && typeof value === 'object' && typeof (value as { url?: unknown }).url === 'string' ? (value as { url: string }).url : null
 
 const failed = (ran: Ran) => ran.said || 'The claude command did not say why.'
+const remember = (db: Database, mine: Made | undefined, next: Made) => (!mine || mine.name !== next.name || mine.url !== next.url || mine.title !== next.title) && recordMade(db, next)
+/** The name it is told under when there is nothing to write: by hand, or carrying the key the door asks for (`keyed`, launch secret); else written again, with it. */
+const settled = (aw: ReturnType<typeof awarenessAt>, auto: boolean, known: Map<string, unknown>): string | null =>
+  aw.kind === 'told' && (!auto || keyed(known.get(aw.as))) ? aw.as : null
 
 /** One run: read, compare, act where the settings say so. */
 export async function syncOnce(deps: SyncDeps, settings: AgentSettings = readSettings(deps.db)): Promise<Ran1> {
@@ -231,24 +235,19 @@ export async function syncOnce(deps: SyncDeps, settings: AgentSettings = readSet
       if (auto) problems.push(one.refusal)
       return excepted ? 'excepted' : 'refused'
     }
-    /* Not running and no door remembered: nothing to connect yet. One that is
-       not running WITH a door is connected from it, as if it were. */
+    /* Not running and no door remembered: nothing to connect yet. One that is not running WITH a door is connected from it, as if it were. */
     if (!one.answering && !one.door) return excepted ? 'excepted' : 'asleep'
     const door = one.door
     if (!door) return null
     const aw = awarenessAt(door, known)
     const mine = made.get(one.id)
-    const record = (name: string) => {
-      const next: Made = { module: one.id, name, url: door.url, title: one.name }
-      if (!mine || mine.name !== name || mine.url !== door.url || mine.title !== one.name) recordMade(deps.db, next)
-    }
-
-    if (aw.kind === 'told') {
-      if (auto) record(aw.as)
+    const record = (name: string) => remember(deps.db, mine, { module: one.id, name, url: door.url, title: one.name })
+    const told = settled(aw, auto, known)
+    if (told !== null) {
+      if (auto) record(told)
       return 'connected'
     }
     if (!auto) return excepted ? 'excepted' : aw.kind === 'renamed' ? 'connected' : 'missing'
-
     const did = async (ran: Ran, line: string, name: string): Promise<ToolState> => {
       if (ran.ok) {
         record(name)
@@ -259,7 +258,7 @@ export async function syncOnce(deps: SyncDeps, settings: AgentSettings = readSet
       problems.push(`Could not connect ${one.name}’s tools for your agent: ${failed(ran)}`)
       return 'failed'
     }
-
+    if (aw.kind === 'told') return did(await repoint(aw.as, door, run), `Gave ${one.name}’s tools for your agent Kehikot’s key`, door.as)
     if (aw.kind === 'renamed') {
       /* Points at this door under the name it had; renamed only when Kehikot made it. */
       if (mine?.name !== aw.as) return 'connected'

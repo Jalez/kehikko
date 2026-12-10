@@ -254,6 +254,8 @@ export interface PlaceDeps {
    * person turned the module's notices off). Absent: this host keeps none.
    */
   noticesFor?(here: Here | null, token: string, module: string): unknown
+  /** What every handed door's program sends on each call: this start's launch secret (`launchHeaders`). Absent: none. */
+  doorHeaders?(): Record<string, string>
   /** Injected by tests. */
   fetch?: typeof fetch
 }
@@ -282,23 +284,39 @@ export function withToken(url: string, token: string): string {
   return at.toString()
 }
 
+/** A door as a session is handed it: where it is, and the headers its program sends every call with. */
+export interface HandedDoor {
+  module: string
+  name: string
+  url: string
+  transport: 'http' | 'sse'
+  /**
+   * What the session's program sends on every call to the door (protocol 2.148.0): the launch secret
+   * as `authorization: Bearer …`, the same for every door, the host's and every module's. Absent
+   * when this host minted no secret. The agent module writes it into its program's config.
+   */
+  headers?: Record<string, string>
+}
+
 /** Every door a session in this place gets: the host's, and those of the modules on the place's kehikko. */
 export function doorsFor(
   here: Pick<Here, 'canvas' | 'token'> & { token: string },
   hostUrl: string,
   seen: readonly DoorSeen[],
   known: Map<string, unknown>,
-): { module: string; name: string; url: string; transport: 'http' | 'sse' }[] {
+  headers: Record<string, string> = {},
+): HandedDoor[] {
   const on = new Set(here.canvas?.placements.map((p) => p.i) ?? [])
   const doors: DoorSeen[] = [{ module: HOST_ID, declared: null, url: hostUrl, transport: 'http' }, ...seen.filter((one) => on.has(one.module))]
   const named = new Set<string>()
-  const out: { module: string; name: string; url: string; transport: 'http' | 'sse' }[] = []
+  const out: HandedDoor[] = []
+  const carried = Object.keys(headers).length ? { headers } : {}
   for (const door of doors) {
     const name = nameFor(door, known)
     /* Two doors under one name would be one server in the config; the first keeps it. */
     if (named.has(name)) continue
     named.add(name)
-    out.push({ module: door.module, name, url: withToken(door.url, here.token), transport: door.transport })
+    out.push({ module: door.module, name, url: withToken(door.url, here.token), transport: door.transport, ...carried })
   }
   return out
 }
@@ -466,7 +484,7 @@ export function placeDesk(deps: PlaceDeps) {
       const canvas = kehikko === null ? null : (listCanvases(db).find((one) => one.project === project.id && one.key === kehikko) ?? null)
       /* The doors of modules whose tools the person switched off for this agent module here are
          not handed to its session (`doorsHanded`, `src/shared/connections.ts`). */
-      const doors = doorsHanded(canvas?.connections, module, doorsFor({ token, canvas }, deps.hostUrl(), await deps.doors(), deps.known()))
+      const doors = doorsHanded(canvas?.connections, module, doorsFor({ token, canvas }, deps.hostUrl(), await deps.doors(), deps.known(), deps.doorHeaders?.()))
       const about = deps.modules ? await deps.modules() : undefined
       const asker = about?.find((one) => one.id === module)
       const modules = about ? modulesOn(canvas, about, doors, loadsSkillsHere({ ...(asker?.manifest ?? {}), id: module })) : undefined

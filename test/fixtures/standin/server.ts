@@ -121,7 +121,7 @@ Bun.serve({
     if (trafficHost && pathname === '/traffic') {
       const since = Number(url.searchParams.get('since')) || 0
       const sample = url.searchParams.get('sample') === '1'
-      return askHost('traffic.read', { since, limit: 5000, ...(sample ? { sample: true } : {}) }, { module: id, env: { KEHIKOT_ORIGINS: trafficHost } }).then((read) =>
+      return askHost('traffic.read', { since, limit: 5000, ...(sample ? { sample: true } : {}) }, { module: id, env: { KEHIKOT_ORIGINS: trafficHost, ...(process.env.KEHIKOT_LAUNCH_SECRET ? { KEHIKOT_LAUNCH_SECRET: process.env.KEHIKOT_LAUNCH_SECRET } : {}) } }).then((read) =>
         Response.json(read, { status: read.ok ? 200 : 502 }),
       )
     }

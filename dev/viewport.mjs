@@ -82,9 +82,13 @@
  * scrolls.
  */
 
+import { sessionForRunning } from './launched.mjs'
+
 const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright')
 const CHROME = process.env.CHROME
 const PORT = process.env.PORT ?? '4181'
+/* The page's session (protocol 2.148.0), from the secret the host kept: run with its KEHIKOT_LAUNCH_DIR. */
+const SESSION = sessionForRunning(`http://127.0.0.1:${PORT}/`)
 
 /* A tall window where nothing should need to scroll, an ordinary laptop, and
    two short ones. The short ones are the case the owner asked about: a window
@@ -154,6 +158,7 @@ const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {})
 
 for (const [w, h] of SIZES) {
   const page = await browser.newPage({ viewport: { width: w, height: h } })
+  await page.context().addCookies([SESSION])
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'load' })
   /* The grid places every container twice -- once at `WidthProvider`'s
      hardcoded 1280 and once at the real width -- and the pages are positioned

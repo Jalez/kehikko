@@ -14,8 +14,7 @@ import type { Presses } from '@/host/presses.ts'
 import type { FramedModule } from '@/host/registry.ts'
 import { enterFullscreen, leaveFullscreen } from '@/host/surface.ts'
 import { framedAddress } from '@/host/theme.ts'
-import { whyFramed } from '@/host/addressCheck.ts'
-import { addressOnly } from '@/shared/logLine.ts'
+import { reloadCoded, useCodedAddress, useFramedLine } from './codedFrame.ts'
 import { decide } from '@/host/pageLog.ts'
 import { frameScheme, pageAppearance } from '@/shared/appearance.ts'
 import { useAppearance } from '@/host/appearanceStore.ts'
@@ -313,11 +312,11 @@ export function ModuleFrame({
         footer: (items) => watcherRef.current.footer?.(items),
         pointer: (phase, at) => watcherRef.current.pointer?.(phase, at),
         /* The page again, from the same address: setting `src` navigates even
-           when it is unchanged, and the new document is greeted on its `load`. */
+           when it is unchanged, and the new document is greeted on its `load`.
+           With a fresh frame code: the one it was opened with is used. */
         retry: () => {
           decide('quiet', `${framed.id}: its page did not answer; loading it again once before it is called silent`)
-          const src = frame.getAttribute('src')
-          if (src) frame.setAttribute('src', src)
+          reloadCoded(frame, framed.id, () => conversationRef.current === conversation)
         },
         /* The page is from an address the module left (`moved`): the canvas reads the modules
            again, and a new entry is a new frame (`Frames.tsx` keys on it). */
@@ -352,6 +351,8 @@ export function ModuleFrame({
        `App.tsx`), which is what makes `contextRef` current on the next line. */
     let loads = 0
     const onLoad = () => {
+      /* A frame still waiting for its code has no address: its blank document is nobody's to greet. */
+      if (!frame.getAttribute('src')) return
       if (loads++ > 0) onDocumentRef.current?.(framed.id, 'replaced')
       /* What this host will answer for THIS module, from the manifest it last
          read. A manifest not read gives `null`: unknown, never a wrong list. */
@@ -564,25 +565,21 @@ export function ModuleFrame({
    * build are read through refs and are NOT dependencies: a new `src` reloads
    * the module, and a person switching theme has not asked for every module on
    * the canvas to lose what it was showing. The switch reaches the page in
-   * `kehikot.context`, as it always has.
+   * `kehikot.context`, as it always has. Its frame code: `codedFrame.ts`.
    */
   const themeRef = useRef(context.theme)
   themeRef.current = context.theme
   const plumbedRef = useRef(!!framed.build)
   plumbedRef.current = !!framed.build
-  const src = useMemo(() => framedAddress(framed.entry, themeRef.current, plumbedRef.current), [framed.entry])
-  /* The page log's line for this frame's address and why (`addressCheck.ts`): origin and path, never the query. */
-  const framedHow = useRef(framed)
-  framedHow.current = framed
-  useEffect(() => {
-    decide('frames', `${framedHow.current.id}: framed at ${addressOnly(src)} — ${whyFramed(framedHow.current)}`)
-  }, [src])
+  const address = useMemo(() => framedAddress(framed.entry, themeRef.current, plumbedRef.current), [framed.entry])
+  const src = useCodedAddress(address, framed.id)
+  useFramedLine(src, framed)
 
   return (
     <iframe
       ref={frameRef}
       title={framed.name}
-      src={src}
+      src={src ?? undefined}
       /*
        * The theme's own card colour behind the document, never white.
        *

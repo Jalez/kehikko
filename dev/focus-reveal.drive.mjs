@@ -27,7 +27,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { appearance, bootHost, drawnIn, stop } from './scratch-host.mjs'
+import { appearance, bootHost, drawnIn, scratch, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 const SHOTS = process.env.FOCUS_REVEAL_SHOTS ?? process.env.SHOTS ?? '/tmp/kehikko-focus-reveal'
@@ -133,6 +133,7 @@ async function drive(kind, browserType) {
     for (const reduced of [false, true]) {
       const run = `${kind} ${scheme}${reduced ? ' reduced-motion' : ''}`
       const context = await browser.newContext({ viewport: { width: 1400, height: 800 }, colorScheme: scheme, reducedMotion: reduced ? 'reduce' : 'no-preference' })
+      await context.addCookies([scratch.cookie])
       /* When the rows show is one choice for every container, kept by the host. */
       await appearance({ rows: 'hover', theme: scheme })
       const page = await context.newPage()

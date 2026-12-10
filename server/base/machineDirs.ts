@@ -216,6 +216,23 @@ export function factoryDir(env: Env = process.env, platform: string = process.pl
 }
 
 /**
+ * Where each running host keeps its launch secret (protocol 2.148.0, `server/base/launchSecret.ts`):
+ * `launch/<port>`, one file per port, readable only by the user. Per port because two hosts can run
+ * on one machine at once (the app's and a development one) and each mints its own; whoever started a
+ * host — the desktop shell, `claim.ts` — knows its port and reads that one file. Machine-level for
+ * `keysDir`'s reason: a secret of this install, never a project's, never committed.
+ * `KEHIKOT_LAUNCH_DIR` overrides it (tests, scratch hosts).
+ */
+export function launchDir(env: Env = process.env, platform: string = process.platform): string {
+  return env.KEHIKOT_LAUNCH_DIR || join(machineDir(env, platform), 'launch')
+}
+
+/** The launch secret of the host on `port`: `launchDir()/<port>`. */
+export function launchSecretFile(port: number, env: Env = process.env, platform: string = process.platform): string {
+  return join(launchDir(env, platform), String(port))
+}
+
+/**
  * Where the Browser module keeps its Chromium profile, so its logins survive a
  * restart (kehikko-browser `browser/engine.ts`, `profileDir`). Not this host's
  * to write: the host only measures it for the storage overview

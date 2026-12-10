@@ -94,7 +94,8 @@ import { ManifestCache } from './modules/manifests.ts'
 import { gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv } from './modules/launch.ts'
 import { ModuleBook, portOfUrl } from './modules/moduleBook.ts'
 import { versionRunsFor } from './modules/versionHosting.ts'
-import { own as ownAddress, refusal } from './guard.ts'
+import { own as ownAddress } from './guard.ts'
+import { openLaunch } from './hostLaunch.ts'
 import { takesAnyPort } from './base/anyPort.ts'
 import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type Upgrader } from './modules/moduleProxy.ts'
 import { frameOriginFor, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
@@ -307,6 +308,8 @@ setHostOrigin(`http://127.0.0.1:${PORT}`)
 /* What a request must say about where it came from before any route below is
    chosen: the page's own origins and this host's own addresses. See `guard.ts`. */
 const OWN = ownAddress(process.env, PORT, PAGE_ORIGINS)
+/* The launch secret, kept for this port, and the gate every request passes (`hostLaunch.ts`). */
+const LAUNCH = await openLaunch(PORT, OWN, (url) => (BUNDLED ? '' : `http://${url.hostname}:${PORT + 1}`))
 
 /* `HOST_ID` — what this host calls itself at its own MCP door, and what its
    folder under a project's `.kehikot/` is named for — comes from `kehikot.ts`,
@@ -1115,6 +1118,9 @@ const versionRuns = versionRunsFor({
   log: (line) => console.log(line),
 })
 
+/* The origins the launch secret is carried to (`launchingFetch`): every registered module's, and every running version's. */
+LAUNCH.carryTo(() => [...[...registered.values()].map((one) => one.url), ...versionRuns.all().flatMap((one) => (one.origin ? [one.origin] : []))])
+
 /* Release notes from GitHub, for the app's own version and a module's tags —
    only for repositories this host knows: the app's, the official list's, and
    each registered module's own remote. See `releaseNotes.ts`. */
@@ -1913,6 +1919,7 @@ const placeRoutes = placeDesk({
   db,
   inbox,
   hostUrl: () => own.url,
+  doorHeaders: () => LAUNCH.doorHeaders(),
   doors: async () =>
     (await sweep()).presences.flatMap((presence) =>
       presence.module?.mcp
@@ -2435,6 +2442,7 @@ const ADDRESSES = addressesOn(process.env)
 /** What this host answers on the self-check path under any frame name: this start's, and no other host's. */
 const ADDRESS_CHECK = crypto.randomUUID()
 const moduleProxy = new ModuleProxy({
+  fetch: LAUNCH.relayingFetch,
   port: PORT,
   check: ADDRESS_CHECK,
   async target(wanted, fresh) {
@@ -2488,7 +2496,7 @@ function agentDoorUrl(id: string, url: string): string {
   return ADDRESSES ? (stableDoorUrl(id, url, PORT) ?? url) : url
 }
 
-/** A framed module with its frame address, when it has one and the addresses are on (the page decides whether to use it). */
+/** A framed module with its frame address, when it has one and the addresses are on (the page decides whether to use it; its code is asked at `POST /host/frame-code`). */
 function addressed<T extends { id: string; module?: FramedModule }>(presence: T, tag?: string): T {
   if (!ADDRESSES || !presence.module) return presence
   const address = frameOriginFor(presence.id, PORT, tag)
@@ -2716,6 +2724,7 @@ const moduleRoutes = moduleDesk({
   stoppedByPerson,
   startOnce: (id, registration, runnable, within) => restarts.startOnce(id, registration, runnable, within),
   answersWithinPressMs: ANSWERS_WITHIN_PRESS_MS,
+  frameCode: (id) => LAUNCH.frameCode(id),
 })
 const callRoutes = callDesk({
   db,
@@ -3069,10 +3078,10 @@ if (ADDRESSES) {
 async function answerRequest(request: Request): Promise<Response> {
     const url = new URL(request.url)
 
-    /* Before anything is routed: where this request came from. One check for
-       every route, so none can be added without it. See `guard.ts`. */
-    const refused = refusal({ method: request.method, pathname: url.pathname, headers: request.headers }, OWN)
-    if (refused) return json({ ok: false, error: refused.why, why: refused.why }, refused.status)
+    /* Before anything is routed: where this request came from, and whether it carries the launch
+       secret or the page's session; then the page's landing and its nonce (`hostLaunch.ts`). */
+    const gated = LAUNCH.gate(request, url)
+    if (gated) return gated
 
     /* The host's logs and self-checks: module addresses, the page's log, diagnostics (`logRoutes.ts`), and "Record performance" (`perfRoutes.ts`). */
     const logsAnswer = await logRoutes.route(request, url)
@@ -3274,6 +3283,7 @@ console.log(`registrations are read from ${registryDir()}`)
 console.log(`canvases are kept in ${databaseFile()}`)
 console.log(`this host speaks protocol ${PROTOCOL}`)
 console.log(`this host's own MCP door is at http://127.0.0.1:${server.port}/mcp`)
+if (!BUNDLED) LAUNCH.announce(`http://127.0.0.1:${server.port}`)
 /* Said out loud at start, in the terminal somebody is looking at, for the same
    reason `run.sh` says where the epics come from: a host that migrated three
    kehikot into a project silently would be a host whose one irreversible-

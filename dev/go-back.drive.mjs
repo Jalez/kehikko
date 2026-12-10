@@ -71,6 +71,7 @@ async function drive(kind, colorScheme) {
   await send('PATCH', '/host/subject', { project: a.id, epic: 'methods', selection: ['gh#7'] })
   const draft = (await send('POST', '/host/canvases', { name: 'Draft', project: a.id, placements: [{ i: 'kehikot.alpha', x: 0, y: 0, w: 24, h: 56 }] })).canvas.id
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme })
+  await context.addCookies([scratch.cookie])
   const page = await context.newPage()
   page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })

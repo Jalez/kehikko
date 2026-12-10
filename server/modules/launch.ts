@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process'
 import { accessSync, closeSync, constants, openSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve, sep } from 'node:path'
-import { DEFAULT_FRAME_ORIGINS } from 'kehikot-module-protocol/serve'
+import { DEFAULT_FRAME_ORIGINS, HOST_ENV } from 'kehikot-module-protocol/serve'
 import { START_TOKEN_ENV } from 'kehikot-module-protocol'
-import { HOST_ENV } from 'kehikot-module-protocol/serve'
+import { secretEnv } from '../base/launchSecret.ts'
 
 import type { Registration } from './registrations.ts'
 
@@ -450,7 +450,7 @@ export function start(run: Runnable, exited?: (code: number | null) => void): St
         ...restartEnvFor(run.id),
         /* Last, so nothing inherited or registered can name another host or another process's token. */
         [HOST_ENV]: ownHost ?? '',
-        ...hostEnv(),
+        ...secretEnv(),
         [START_TOKEN_ENV]: token,
       },
       detached: true,

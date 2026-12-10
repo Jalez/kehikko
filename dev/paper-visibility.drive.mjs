@@ -248,6 +248,7 @@ async function drive(kind, browserType, url, paper) {
   const browser = await browserType.launch()
   try {
     const context = await browser.newContext({ viewport: VIEW, colorScheme: 'light' })
+    await context.addCookies([scratch.cookie])
     await context.addCookies([{ name: 'kehikko.theme', value: 'light', url }])
     await context.addInitScript(WATCH_STREAMS, { origin: paper.origin })
     /* Nothing is asked of GitHub's release list for the What's new notice. */

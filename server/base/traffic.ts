@@ -303,6 +303,8 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/call': 'a module asks',
   '/host/watch': 'the page waits for news',
   '/host/modules': 'the page reads the modules',
+  '/host/frame-code': 'the page asks a fresh code to open a module’s frame with',
+  '/host/session': 'the page asks the nonce for its writes',
   '/host/module-addresses': 'the page reads whether modules have stable addresses',
   '/host/module-addresses/check': 'the page says whether a frame address reached this host',
   '/host/quiet': 'the page asks whether modules are quiet',

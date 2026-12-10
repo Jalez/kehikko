@@ -28,7 +28,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { untilPressable } from './module-page.mjs'
-import { appearance, bootHost, drawnIn, stop } from './scratch-host.mjs'
+import { appearance, bootHost, drawnIn, scratch, stop } from './scratch-host.mjs'
 
 const pw = await import('playwright-core')
 const SHOTS = process.env.SHOTS ?? null
@@ -79,6 +79,7 @@ async function clearFirstRun(page) {
 
 async function context(browser, { scheme = 'light', width = 1400, height = 900 } = {}) {
   const made = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, deviceScaleFactor: 2 })
+  await made.addCookies([scratch.cookie])
   await appearance({ theme: scheme })
   await made.addInitScript(SHELL)
   /* GitHub's release list never answers: the notice must not wait for it. */
