@@ -327,6 +327,22 @@ export function runCleanUp(dir: string, bun: string, env: Record<string, string 
   })
 }
 
+/* ---- what is said of an outcome ---- */
+
+/** The host log's line for one outcome, a refusal as well as a success: who it was for, and why. */
+export function outcomeSaid(id: string, by: string | undefined, done: UninstallOutcome): string {
+  const how = by ? `for ${by}` : 'on a press'
+  const which = ID.test(id) ? id : JSON.stringify(id.slice(0, 64))
+  return done.ok ? `kehikko: ${which} was uninstalled ${how} — ${done.said}` : `kehikko: ${which} was not uninstalled ${how} — ${done.why}`
+}
+
+/** A stop refused: nothing is touched, and the process that answers is named when there is one. */
+function stopRefused(stopped: { why: string; answerer?: Answerer }): UninstallRefused {
+  return { ok: false, why: `${stopped.why}. Nothing was removed.`, status: 409, ...(stopped.answerer ? { answerer: stopped.answerer } : {}) }
+}
+
+const registeredAt = (registration: UninstallRegistration | null): { url?: string } => (registration ? { url: registration.url } : {})
+
 /* ---- the desk ---- */
 
 export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now) {
@@ -402,9 +418,7 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
    */
   async function uninstall(id: string, options: { projects?: boolean; by?: string } = {}): Promise<UninstallOutcome> {
     const done = await attempt(id, options)
-    const how = options.by ? `for ${options.by}` : 'on a press'
-    const which = ID.test(id) ? id : JSON.stringify(id.slice(0, 64))
-    deps.log(done.ok ? `kehikko: ${which} was uninstalled ${how} — ${done.said}` : `kehikko: ${which} was not uninstalled ${how} — ${done.why}`)
+    deps.log(outcomeSaid(id, options.by, done))
     return done
   }
 
@@ -421,7 +435,7 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
       /* 1. Stopped, or nothing is touched. */
       if (found.registration) {
         const stopped = await deps.stop(id, found.registration)
-        if (!stopped.ok) return { ok: false, why: `${stopped.why}. Nothing was removed.`, status: 409, ...(stopped.answerer ? { answerer: stopped.answerer } : {}) }
+        if (!stopped.ok) return stopRefused(stopped)
       }
       deps.stopVersions(id)
 
@@ -482,7 +496,7 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
       for (const line of await deps.agentTidy()) removed.push({ what: line })
 
       const said = uninstallSaid(name, removed, left, freed, found.own)
-      return { ok: true, id, name, removed, left, freed, ...(found.own ? { own: found.own } : {}), ...(found.registration ? { url: found.registration.url } : {}), said }
+      return { ok: true, id, name, removed, left, freed, ...(found.own ? { own: found.own } : {}), ...registeredAt(found.registration), said }
     } finally {
       claimed.delete(id)
     }

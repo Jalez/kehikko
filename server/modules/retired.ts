@@ -108,6 +108,18 @@ const confirmItem = (one: Stoppable): ActivityItem => {
   return askedItem(words, [words.yes, words.no])
 }
 
+/** One refusal of an Uninstall, as the item keeps it. */
+const refusedOf = (one: { id: string; name: string }, done: Extract<UninstallOutcome, { ok: false }>): Failed => ({
+  id: one.id,
+  name: one.name,
+  why: done.why,
+  ...(done.answerer ? { answerer: done.answerer } : {}),
+})
+
+/** The log line of a Stop. */
+const stopSaid = (one: Stoppable, stopped: StoppedAnswerer): string =>
+  `kehikko: process ${one.answerer.pid}, answering as ${one.id}, ${stopped.ok ? `was stopped on a press${stopped.killed ? ' (it needed SIGKILL)' : ''}` : `was not stopped on a press — ${stopped.why}`}`
+
 export interface RetiredOfferDeps {
   inbox: Pick<Inbox, 'report' | 'entry' | 'openIn'>
   /** The projects to speak in (the open ones, else the first). */
@@ -129,40 +141,48 @@ export interface RetiredOfferDeps {
   log?(line: string): void
 }
 
+type Answered = { ok: true; said: string } | { ok: false; why: string }
+
 /** The offer: put up, taken down, and answered. */
-export function retiredOffer(deps: RetiredOfferDeps, clock: () => number = Date.now) {
-  let declined = false
+export class RetiredOffer {
+  readonly #deps: RetiredOfferDeps
+  readonly #clock: () => number
+  #declined = false
   /* The last press's refusals, and the Stop the person pressed and has yet to confirm. In memory: a host
      that starts again asks afresh, which is the safe way to forget. */
-  let failed: Failed[] = []
-  let armed: Stoppable | null = null
+  #failed: Failed[] = []
+  #armed: Stoppable | null = null
 
-  function list(project: number, items: ActivityItem[]): void {
-    const out = deps.inbox.report(project, RETIRED_INBOX_MODULE, BY.name, items, { origin: 'host' })
-    deps.changed(project, out.rev)
+  constructor(deps: RetiredOfferDeps, clock: () => number = Date.now) {
+    this.#deps = deps
+    this.#clock = clock
   }
 
-  /** The item in one project: as it should read, unless it already does. */
+  #list(project: number, items: ActivityItem[]): void {
+    const out = this.#deps.inbox.report(project, RETIRED_INBOX_MODULE, BY.name, items, { origin: 'host' })
+    this.#deps.changed(project, out.rev)
+  }
+
   /** The item in one project: as it should read, unless it already does. `fresh`: asked anew after a press. */
-  function raise(project: number, item: ActivityItem, fresh: boolean): void {
-    const was = deps.inbox.entry(project, RETIRED_INBOX_MODULE, RETIRED_ITEM)
+  #raise(project: number, item: ActivityItem, fresh: boolean): void {
+    const was = this.#deps.inbox.entry(project, RETIRED_INBOX_MODULE, RETIRED_ITEM)
     const answered = was !== null && isAnswered(was)
     /* One the host did not write (from before that was stored) is written again, whatever it says. */
     if (!fresh && was && isHostEntry(was) && isOpen(was) && was.label === item.label && !answered) return
     /* Answered, or asked anew after a press, and modules are still there: a new question, so it can be
        pressed (a press marks only the entry it pressed: `Inbox.answer`'s `asked`). */
-    list(project, [answered || fresh ? { ...item, since: Math.max(clock(), (was?.entered ?? 0) + 1) } : item])
+    this.#list(project, [answered || fresh ? { ...item, since: Math.max(this.#clock(), (was?.entered ?? 0) + 1) } : item])
   }
 
   /** The one item, in every project it is held in and where the person is: the confirm, the refusal, or the question. */
-  function put(names: readonly string[], fresh = false): void {
-    const held = deps.inbox.openIn(RETIRED_INBOX_MODULE, RETIRED_ITEM)
-    if (names.length === 0 || declined) {
-      for (const project of held) list(project, [])
+  #put(names: readonly string[], fresh = false): void {
+    const held = this.#deps.inbox.openIn(RETIRED_INBOX_MODULE, RETIRED_ITEM)
+    if (names.length === 0 || this.#declined) {
+      for (const project of held) this.#list(project, [])
       return
     }
-    const item = armed ? confirmItem(armed) : failed.length ? failedItem(failed) : retiredItem(names)
-    for (const project of new Set([...held, ...deps.where()])) raise(project, item, fresh)
+    const item = this.#armed ? confirmItem(this.#armed) : this.#failed.length ? failedItem(this.#failed) : retiredItem(names)
+    for (const project of new Set([...held, ...this.#deps.where()])) this.#raise(project, item, fresh)
   }
 
   /**
@@ -170,72 +190,77 @@ export function retiredOffer(deps: RetiredOfferDeps, clock: () => number = Date.
    * until its cause is gone — its module no longer registered, or, for a process Kehikot did not start,
    * the module no longer answering at the sweep — and the question comes back only then.
    */
-  async function look(fresh: boolean): Promise<void> {
-    const still = await deps.still()
+  async #look(fresh: boolean): Promise<void> {
+    const still = await this.#deps.still()
     if (!still) return
-    failed = failed.filter((one) => still.some((s) => s.id === one.id) && !(one.answerer && deps.answers?.(one.id) === false))
-    if (armed && !failed.some((one) => one.id === armed!.id)) armed = null
-    put(still.map((one) => one.name), fresh)
+    this.#failed = this.#failed.filter((one) => still.some((s) => s.id === one.id) && !(one.answerer && this.#deps.answers?.(one.id) === false))
+    if (this.#armed && !this.#failed.some((one) => one.id === this.#armed?.id)) this.#armed = null
+    this.#put(still.map((one) => one.name), fresh)
   }
-  const offer = (): Promise<void> => look(false)
+
+  offer(): Promise<void> {
+    return this.#look(false)
+  }
 
   /** Uninstall each, fully; a success is told, a refusal is kept for the item, which then says it in place of the question. */
-  async function run(modules: readonly { id: string; name: string }[]): Promise<{ ok: true; said: string }> {
+  async #run(modules: readonly { id: string; name: string }[]): Promise<{ ok: true; said: string }> {
     const lines: string[] = []
     const refused: Failed[] = []
     for (const one of modules) {
-      const done = await deps.uninstall(one.id)
-      if (done.ok) deps.tell(done.said)
-      else refused.push({ id: one.id, name: one.name, why: done.why, ...(done.answerer ? { answerer: done.answerer } : {}) })
+      const done = await this.#deps.uninstall(one.id)
+      if (done.ok) this.#deps.tell(done.said)
+      else refused.push(refusedOf(one, done))
       lines.push(done.ok ? done.said : `${one.name} was not uninstalled: ${done.why}`)
     }
-    failed = refused
-    armed = null
-    await look(true)
+    this.#failed = refused
+    this.#armed = null
+    await this.#look(true)
     return { ok: true, said: lines.join(' ') }
   }
 
   /** The confirmed Stop: that one process stopped, re-checked first, then the module uninstalled. */
-  async function stop(one: Stoppable): Promise<{ ok: true; said: string }> {
-    const stopped = deps.stopProcess ? await deps.stopProcess(one.id, one.answerer.pid) : ({ ok: false, why: 'This host cannot stop it. Nothing was stopped.' } as const)
-    deps.log?.(`kehikko: process ${one.answerer.pid}, answering as ${one.id}, ${stopped.ok ? `was stopped on a press${stopped.killed ? ' (it needed SIGKILL)' : ''}` : `was not stopped on a press — ${stopped.why}`}`)
-    if (stopped.ok) return run([one])
-    failed = failed.map((f) => (f.id === one.id ? { id: f.id, name: f.name, why: `${f.name} was not uninstalled: ${stopped.why}` } : f))
-    armed = null
-    await look(true)
+  async #stop(one: Stoppable): Promise<{ ok: true; said: string }> {
+    const stopped = this.#deps.stopProcess ? await this.#deps.stopProcess(one.id, one.answerer.pid) : ({ ok: false, why: 'This host cannot stop it. Nothing was stopped.' } as const)
+    this.#deps.log?.(stopSaid(one, stopped))
+    if (stopped.ok) return this.#run([one])
+    this.#failed = this.#failed.map((f) => (f.id === one.id ? { id: f.id, name: f.name, why: `${f.name} was not uninstalled: ${stopped.why}` } : f))
+    this.#armed = null
+    await this.#look(true)
     return { ok: true, said: stopped.why }
   }
 
+  /** A press on the confirmation of a Stop. */
+  #confirm(armed: Stoppable, names: readonly string[], text: string): Promise<Answered> | Answered {
+    const words = confirmWords(armed)
+    if (text === words.yes) return this.#stop(armed)
+    if (text !== words.no) return { ok: false, why: `Press “${words.yes}” or “${words.no}”.` }
+    this.#armed = null
+    this.#put(names, true)
+    return { ok: true, said: 'Nothing was stopped.' }
+  }
+
   /** The person's press on one of the item's choices, as the item reads now. */
-  async function answer(text: string): Promise<{ ok: true; said: string } | { ok: false; why: string }> {
-    const still = await deps.still()
+  async answer(text: string): Promise<Answered> {
+    const still = await this.#deps.still()
     if (!still) return { ok: false, why: 'Which modules are installed is not known yet. Press again in a moment.' }
     const names = still.map((one) => one.name)
-    if (armed) {
-      const words = confirmWords(armed)
-      if (text === words.no) {
-        armed = null
-        put(names, true)
-        return { ok: true, said: 'Nothing was stopped.' }
-      }
-      if (text !== words.yes) return { ok: false, why: `Press “${words.yes}” or “${words.no}”.` }
-      return stop(armed)
-    }
-    const words = failed.length ? failedWords(failed) : { ...retiredWords(names), stops: [] }
-    if (text === words.no) declined = true
+    if (this.#armed) return this.#confirm(this.#armed, names, text)
+    const words = this.#failed.length ? failedWords(this.#failed) : { ...retiredWords(names), stops: [] }
+    if (text === words.no) this.#declined = true
     if (text === words.no || still.length === 0) {
-      put([])
+      this.#put([])
       return { ok: true, said: '' }
     }
     const stopping = words.stops.find((one) => one.choice === text)?.failed
     if (stopping?.answerer) {
-      armed = { ...stopping, answerer: stopping.answerer }
-      put(names, true)
+      this.#armed = { ...stopping, answerer: stopping.answerer }
+      this.#put(names, true)
       return { ok: true, said: '' }
     }
     if (text !== words.yes) return { ok: false, why: `Press one of: ${[...words.stops.map((one) => one.choice), words.yes, words.no].map((one) => `“${one}”`).join(', ')}.` }
-    return run(still)
+    return this.#run(still)
   }
-
-  return { offer, answer }
 }
+
+/** The offer, as the server wires it. */
+export const retiredOffer = (deps: RetiredOfferDeps, clock: () => number = Date.now): RetiredOffer => new RetiredOffer(deps, clock)
