@@ -1568,9 +1568,10 @@ const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls,
 })
 /* What wakes a parent space's conversation, and every space's notes: made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
-/** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue. */
+/** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue; the parents' acts say what came of it again (#721). */
 function drainSoon(project: number): void {
   watching?.watcher.soon(project, 'a start moved')
+  orchestration.sayInbox(project)
 }
 
 const registryMoved = async (): Promise<void> => void (await sweepSince(Date.now()).catch(() => null), wakes.registryChanged())

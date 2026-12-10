@@ -54,8 +54,13 @@ export function startsCountOf(which: StartsCount, value: unknown): number | null
  *
  *  - `sameMs`: how long the same title and brief is the same start, for a conversation and for a press.
  *  - Depth is 1: a conversation that was started so starts none.
+ *  - `relayMs`: how long the host waits for an agent module's answer to a start (Jalez/kehikko#721). The module
+ *    asks this host whether it minted the call's pass before it reads the call (`vouchHost`), and may wait
+ *    `LIMITS.SERVER_ASK_MS` for that answer; a host that gave up sooner (`SERVICE_CALL_PROVIDER_MS`) cut the call
+ *    off while the module was still checking it, so the module never read it and started nothing, and the start
+ *    was left `unknown`. So the module's whole check, and then the protocol's own time to answer.
  */
-export const START_LIMITS = { hourMs: 60 * 60_000, sameMs: 10 * 60_000, countsMs: 24 * 60 * 60_000 } as const
+export const START_LIMITS = { hourMs: 60 * 60_000, sameMs: 10 * 60_000, countsMs: 24 * 60 * 60_000, relayMs: LIMITS.SERVER_ASK_MS + LIMITS.SERVICE_CALL_PROVIDER_MS } as const
 
 export const STARTS_WORDS = {
   title: 'Agents starting agents',

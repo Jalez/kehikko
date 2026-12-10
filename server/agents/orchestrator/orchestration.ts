@@ -23,6 +23,8 @@ import {
 } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
+import { startActNow, startActSaid, startPendingSaid } from './startAct.ts'
+import { namesOf } from './spaceNames.ts'
 import { spaceArgOf, spaceNamed } from '../../../src/shared/spaceAddress.ts'
 import {
   PARENT_ACT_LISTED_MS,
@@ -148,18 +150,6 @@ export { PARENT_SAYS }
 
 const clip = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
 
-/** A space's path, root first, as the tree names it; `[]` is the root, which is no node. */
-function namesOf(tree: readonly SpaceNode[], ids: readonly string[]): string[] {
-  const out: string[] = []
-  let level: readonly SpaceNode[] = tree
-  for (const id of ids) {
-    const node = level.find((one) => one.id === id)
-    out.push(node?.name || id)
-    level = node?.children ?? []
-  }
-  return out
-}
-
 /** Whether a space is a parent: the root while the project has spaces, a top-level space (its plan's steps are its sub-spaces), or a space with sub-spaces. */
 export function isParentSpace(tree: readonly SpaceNode[], ids: readonly string[]): boolean {
   /* Root is a node like any other: a parent while it has spaces. On the tree rooted once (`rootedOnce`): rooted again per call, the space states, the view's marks and the watch,
@@ -213,7 +203,7 @@ export class Orchestration {
     return this.deps.store
       .logged(row.id, 50)
       .filter((one) => one.takenBack === null && one.at >= since)
-      .map((one) => parentActItem(one, row.space, names))
+      .map((one) => parentActItem(startActNow(one, this.deps.starts), row.space, names))
   }
 
   /** The list said whole: every parent's acts, then the watcher's lines. */
@@ -760,10 +750,10 @@ export class Orchestration {
     if (held) return { text: held, failed: true }
     const got = await this.deps.calls.parent({ project: project.id, parent: row.id, who, space: ask.space, ...(ask.step ? { step: ask.step } : {}), title: ask.title, brief: this.briefOf(project, row, who, ask.brief) })
     if (got.outcome === 'started') {
-      const said = `Started “${clip(ask.title, 80)}” in ${where} with ${got.row.agent.name}`
+      const said = startActSaid(got.row, clip(ask.title, 80), where, got.row.agent.name)
       this.deps.store.log(row.id, 'start', said, { start: got.row.id })
       this.deps.changed(project.id)
-      return { text: `${said}: start ${got.row.id}. ${got.row.works || ''}`.trim(), failed: false }
+      return { text: [`${said}: start ${got.row.id}.`, got.row.outcome === 'started' ? '' : startPendingSaid(got.row.agent.name), got.row.works].filter(Boolean).join(' '), failed: false }
     }
     if (got.outcome === 'limit' && queuedId === undefined) {
       const log = this.deps.store.log(row.id, 'start', `Queued “${clip(ask.title, 80)}” in ${where}`, null)
@@ -797,7 +787,7 @@ export class Orchestration {
         if (one.log !== null) {
           this.deps.store.relog(
             one.log,
-            got.outcome === 'started' ? `Started “${clip(one.start.title, 80)}” in ${this.#said(project, one.start.space)} with ${got.row.agent.name}` : `Queued “${clip(one.start.title, 80)}” could not start: ${clip(got.why, 160)}`,
+            got.outcome === 'started' ? startActSaid(got.row, clip(one.start.title, 80), this.#said(project, one.start.space), got.row.agent.name) : `Queued “${clip(one.start.title, 80)}” could not start: ${clip(got.why, 160)}`,
             got.outcome === 'started' ? { start: got.row.id } : null,
           )
         }
