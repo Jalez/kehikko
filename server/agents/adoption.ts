@@ -413,7 +413,7 @@ export class Adoption {
     return { outcome: 'done', changed: out ? 1 : 0, why: '' }
   }
 
-  /** "Track again", from Settings › Trackers: the item's notice comes back. */
+  /** "Track again", from Project settings › Trackers: the item's notice comes back. */
   retrack(project: number, id: string): boolean {
     const out = this.deps.notices.track(project, id, true)
     const record = this.#record(project, id)

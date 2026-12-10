@@ -5,6 +5,7 @@ import { Loading } from '@/components/ui/loading.tsx'
 import { chordSaid, type HostScope, scopeLead, SECTION_SCOPE, settingsTitle, type SettingsAnswer, type SettingsSection } from '@/shared/agentSettings.ts'
 import { isSettingsChord, onMac, onOpenModuleSettings, onOpenProjectSettings, onOpenSettings } from '@/host/openSettings.ts'
 import { AUTO_UPDATES } from '@/shared/autoUpdates.ts'
+import { PROJECT_TRACKERS_PAGE } from '@/shared/settingsPlaces.ts'
 import { DevelopmentSetting } from './Development.tsx'
 import { LidClosedSettings } from './LidClosedSettings.tsx'
 import { fetchSettings, postSettings, useAgentSettings, type Change } from '@/host/settingsClient.ts'
@@ -190,7 +191,7 @@ const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { titl
   appearance: { title: 'Appearance', icon: Palette },
   about: { title: 'About', icon: KehikotMark },
   project: { title: 'Base branch', icon: FolderGit2 },
-  trackers: { title: 'Trackers', icon: CircleDot },
+  trackers: { title: PROJECT_TRACKERS_PAGE, icon: CircleDot },
 }
 
 /** A page's title and icon in the nav. */
