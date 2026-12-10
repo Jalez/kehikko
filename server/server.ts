@@ -308,7 +308,6 @@ setHostOrigin(`http://127.0.0.1:${PORT}`)
 /* What a request must say about where it came from before any route below is
    chosen: the page's own origins and this host's own addresses. See `guard.ts`. */
 const OWN = ownAddress(process.env, PORT, PAGE_ORIGINS)
-
 /* The launch secret, kept for this port, and the gate every request passes (`hostLaunch.ts`). */
 const LAUNCH = await openLaunch(PORT, OWN, (url) => (BUNDLED ? '' : `http://${url.hostname}:${PORT + 1}`))
 
@@ -1120,10 +1119,7 @@ const versionRuns = versionRunsFor({
 })
 
 /* The origins the launch secret is carried to (`launchingFetch`): every registered module's, and every running version's. */
-LAUNCH.carryTo(function* () {
-  for (const registration of registered.values()) yield registration.url
-  for (const instance of versionRuns.all()) if (instance.origin) yield instance.origin
-})
+LAUNCH.carryTo(() => [...[...registered.values()].map((one) => one.url), ...versionRuns.all().flatMap((one) => (one.origin ? [one.origin] : []))])
 
 /* Release notes from GitHub, for the app's own version and a module's tags —
    only for repositories this host knows: the app's, the official list's, and
