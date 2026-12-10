@@ -1,30 +1,16 @@
 import { realpath } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 
-import {
-  HOLDINGS_FILE,
-  HOST_FOLDER,
-  KEHIKOT_DIR,
-  LEGACY_HOST_FOLDER,
-  LIMITS,
-  MODULE_FOLDER,
-  PLAN_FILE,
-  SPACE_ID,
-  TREE_MODULES,
-  TREE_SPACES,
-  moduleFolder,
-  partDocument,
-  planIn,
-  spaceDirUnder,
-  spaceOwnIn,
-  type PartHoldings,
-} from 'kehikot-module-protocol'
+import { HOLDINGS_FILE, HOST_FOLDER, KEHIKOT_DIR, LEGACY_HOST_FOLDER, LIMITS, MODULE_FOLDER, PLAN_FILE, SPACE_ID, TREE_MODULES, TREE_SPACES } from 'kehikot-module-protocol'
+import { spaceDirUnder, type FolderDocument } from 'kehikot-module-protocol'
 import type { SpaceHoldings, SpacePlan } from 'kehikot-module-protocol/serve'
 
 import type { HeldNode } from '../../src/shared/spaceHeld.ts'
 import { hearKehikot } from './kehikotEvents.ts'
-import { key, readLater, readNow, readUnder, realOf, smallOf, storeReads, type Answer, type Ask, type StoredSpace } from './treeReading.ts'
+import { JOURNEYS_PATH, flatAsk, flatKept, flatUnder, key, readLater, readNow, readProject, readUnder, realOf, smallOf } from './treeReading.ts'
+import { storeReads, type Answer, type Ask, type Flat, type ProjectRead, type StoredSpace } from './treeReading.ts'
 import { EPIC_FILE, SPACE_FILE, epicPaths, recordOf, treeOfRecords } from './treeRecords.ts'
+import { found, holdingsOf, plansOf, under } from './treeViews.ts'
 
 export { storeReads, type StoredModule, type StoredSpace } from './treeReading.ts'
 
@@ -64,35 +50,53 @@ export { storeReads, type StoredModule, type StoredSpace } from './treeReading.t
  * tree, never one per epic. With `autoLoad` (the server) that ask also starts the project's load.
  */
 
+/** What a snapshot holds: every space folder by its key, and the flat files. */
+interface Held {
+  spaces: Map<string, StoredSpace>
+  flat: Flat
+}
+
+/** A whole read of a project (`readProject`), as a snapshot holds it. */
+const heldOf = (read: ProjectRead): Held => ({ spaces: new Map(read.spaces.map((one) => [key(one.ids), one])), flat: read.flat })
+
 /** One project's tree, as kept (or read for one computation). */
 export class Snapshot {
   version = 0
   readonly memo = new Map<string, { version: number; value: unknown }>()
-  #spaces: Map<string, StoredSpace> | null
-  #read: (() => Map<string, StoredSpace>) | null
+  #held: Held | null
+  #read: (() => Held) | null
   constructor(
     readonly root: string,
     /** The project folder, resolved: what a module's file must stay inside. */
     readonly real: string,
-    /** What it holds, or how to read it on first use (a computation that never looks at the tree reads nothing). */
-    spaces: Map<string, StoredSpace> | (() => Map<string, StoredSpace>),
+    /** What it holds, or how to read it on first use (a computation that never looks at the project reads nothing). */
+    held: Held | (() => Held),
     /** Kept by the store (true), or read for one computation (false). */
     readonly kept: boolean,
   ) {
-    this.#spaces = typeof spaces === 'function' ? null : spaces
-    this.#read = typeof spaces === 'function' ? spaces : null
+    this.#held = typeof held === 'function' ? null : held
+    this.#read = typeof held === 'function' ? held : null
+  }
+
+  #now(): Held {
+    if (!this.#held) {
+      this.#held = this.#read!()
+      this.#read = null
+    }
+    return this.#held
   }
 
   get spaces(): Map<string, StoredSpace> {
-    if (!this.#spaces) {
-      this.#spaces = this.#read!()
-      this.#read = null
-    }
-    return this.#spaces
+    return this.#now().spaces
   }
 
-  set spaces(next: Map<string, StoredSpace>) {
-    this.#spaces = next
+  /** The flat files at the top of `.kehikot/` (`Flat`). */
+  get flat(): Flat {
+    return this.#now().flat
+  }
+
+  set held(next: Held) {
+    this.#held = next
     this.#read = null
   }
 
@@ -116,20 +120,16 @@ const KEPT_MODULE_FILES = new Set([`${HOLDINGS_FILE}.json`, `${PLAN_FILE}.json`]
 const KEPT_HOST_FILES = new Set([SPACE_FILE, EPIC_FILE])
 
 /*
- * What a view derived per version (`derive`) reads besides what the store keeps: a module folder's `parts.json` and
- * `steps.json` at the top of `.kehikot/` (`readHoldings`, `readPlans`), the Journeys record
- * (`.kehikot/journeys/journeys.json`, `readJourneys`), and the host's own files (`spaces.json`, `space-links.json`,
- * epics and state, in any of the host's folders). A change to any of those moves the version, so a view reading them
- * is made again.
+ * Besides the tree's folders, the store keeps the flat files (`Flat`): a module folder's `parts.json` and `steps.json`
+ * at the top of `.kehikot/`, the Journeys record (`.kehikot/journeys/journeys.json`) and the links file. The host's
+ * other files (`spaces.json`, epics and state of the layout before the tree, in any of the host's folders) are not
+ * kept, but a change to any of them moves the version too (`other`), so a view reading them is made again.
  *
  * Everything else under `.kehikot/` is no input of any derived view and moves nothing (`unread`): the tracker reading,
  * rewritten whole on every refresh, and a module's own files (a paper's chapters, notes, history, a module's state).
  * Each such write used to make every view again (the epic listing, the tree, the holdings, the refs) for every reader
  * after it: on a project of ~400 spaces whose modules write every few seconds, all of the time (#611).
  */
-const READ_MODULE_FILES = new Set([`${HOLDINGS_FILE}.json`, `${PLAN_FILE}.json`])
-const JOURNEYS_FOLDER = 'journeys'
-const JOURNEYS_RECORD = 'journeys.json'
 /** The host's folders: today's, the one before protocol 2.2.0, and the one before the rename. Read whole. */
 const HOST_FOLDERS = new Set([HOST_FOLDER, LEGACY_HOST_FOLDER, 'roadmap'])
 /**
@@ -142,12 +142,6 @@ const UNREAD_HOST_FILES = new Set([READING_SHELF, `${READING_SHELF}.json`])
 /** Whether a module's own folder is one a derived view reads nothing of but its kept files. */
 const modulesOwn = (folder: string): boolean => MODULE_FOLDER.test(folder) && !HOST_FOLDERS.has(folder)
 
-/** Whether a path in a module's folder at the top of `.kehikot/` (`rest`, under the folder) is read by a derived view. */
-function flatModuleRead(folder: string, rest: readonly string[]): boolean {
-  if (rest.length !== 1) return false
-  return READ_MODULE_FILES.has(rest[0]!) || (folder === JOURNEYS_FOLDER && rest[0] === JOURNEYS_RECORD)
-}
-
 /** Where a path relative to `.kehikot/` is. A dot-file, a temporary file or an editor's leaving is ignored: its rename follows. */
 export function placeOf(rel: string): Place {
   const parts = rel.split(/[\\/]+/).filter(Boolean)
@@ -156,7 +150,7 @@ export function placeOf(rel: string): Place {
   if (parts.some((one) => UNREAD_HOST_FILES.has(one))) return { kind: 'unread' }
   /* A file in a module's folder at the top (the folder itself, made or removed, still counts). */
   if (parts.length > 1 && parts[0] !== TREE_SPACES && parts[0] !== TREE_MODULES && modulesOwn(parts[0]!)) {
-    return flatModuleRead(parts[0]!, parts.slice(1)) ? { kind: 'other' } : { kind: 'unread' }
+    return flatKept(parts.join('/')) ? { kind: 'other' } : { kind: 'unread' }
   }
   const ids: string[] = []
   let at = 0
@@ -181,7 +175,15 @@ export function placeOf(rel: string): Place {
 
 /* ---------- changes, applied to a snapshot's spaces ---------- */
 
-type Change = (spaces: Map<string, StoredSpace>) => void
+type Change = (spaces: Map<string, StoredSpace>, flat: Flat) => void
+
+/** A flat file now says this (`undefined` or null: there is none). */
+function flatChange(rel: string, said: Answer | undefined): Change {
+  return (_spaces, flat) => {
+    if (said == null) flat.delete(rel)
+    else flat.set(rel, said)
+  }
+}
 
 function spaceIn(spaces: Map<string, StoredSpace>, ids: readonly string[]): StoredSpace {
   /* A file written in a space means its folder, and every folder above it, is there. */
@@ -209,11 +211,6 @@ function fileChange(place: Extract<Place, { kind: 'file' }>, said: Answer): Chan
   }
 }
 
-/** What of a walk-ordered list is of the space at `from` or a space under it, in the same order. */
-function under<T extends { ids: readonly string[] }>(all: readonly T[], from: readonly string[]): T[] {
-  return all.filter((one) => one.ids.length >= from.length && from.every((id, at) => one.ids[at] === id))
-}
-
 function underKey(k: string, ids: readonly string[]): boolean {
   const top = key(ids)
   return top === '' ? true : k === top || k.startsWith(`${top}/`)
@@ -239,97 +236,7 @@ function moveChange(from: readonly string[], to: readonly string[]): Change {
   }
 }
 
-/* ---------- what is derived, per version ---------- */
-
-/** The space folders in the protocol's walk order (depth first, by name), bounded by `LIMITS.SPACES` as the walk is. */
-function found(snap: Snapshot): StoredSpace[] {
-  const children = new Map<string, StoredSpace[]>()
-  for (const one of snap.spaces.values()) {
-    if (!one.ids.length) continue
-    const parent = key(one.ids.slice(0, -1))
-    const list = children.get(parent)
-    if (list) list.push(one)
-    else children.set(parent, [one])
-  }
-  const top = snap.spaces.get('')
-  if (!top) return []
-  const out: StoredSpace[] = [top]
-  const walk = (k: string): void => {
-    const list = (children.get(k) ?? []).sort((a, b) => (a.ids.at(-1)! < b.ids.at(-1)! ? -1 : 1))
-    for (const one of list) {
-      if (out.length > LIMITS.SPACES) continue
-      out.push(one)
-      walk(key(one.ids))
-    }
-  }
-  walk('')
-  return out
-}
-
-/** The module folders of one space as the protocol's walk takes them: by name, at most `LIMITS.HOLDINGS_MODULES`. */
-const moduleNames = (space: StoredSpace): string[] => [...space.modules.keys()].sort().slice(0, LIMITS.HOLDINGS_MODULES)
-
-function listed(raw: unknown, one: (entry: unknown) => string | null, most: number): string[] {
-  const into: string[] = []
-  if (!Array.isArray(raw)) return into
-  for (const entry of raw) {
-    if (into.length >= most) break
-    const said = one(entry)
-    if (said !== null && !into.includes(said)) into.push(said)
-  }
-  return into
-}
-
-const refOf = (entry: unknown): string | null => {
-  if (typeof entry !== 'string') return null
-  const ref = entry.trim()
-  return ref && ref.length <= LIMITS.REF ? ref : null
-}
-
-/**
- * What one space's `parts.json` holds, as the protocol's `partHoldings` reads it (not exported by the protocol; held
- * to the protocol's reader by `test/space-store.test.ts`, which compares this store with `readSpaceHoldings`).
- */
-function partHoldingsOf(raw: Record<string, unknown> | null): PartHoldings | null {
-  if (!raw) return null
-  const held = { documents: listed(raw.documents, partDocument, LIMITS.PART_DOCUMENTS), refs: listed(raw.refs, refOf, LIMITS.PART_REFS) }
-  return held.documents.length + held.refs.length > 0 ? held : null
-}
-
-/** Every space's holdings, as `readSpaceHoldings` says them. */
-function holdingsOf(snap: Snapshot): SpaceHoldings[] {
-  const out: SpaceHoldings[] = []
-  for (const space of found(snap)) {
-    for (const folder of moduleNames(space)) {
-      const holdings = partHoldingsOf(space.modules.get(folder)!.parts)
-      if (holdings) out.push({ ids: space.ids, folder, holdings })
-    }
-  }
-  return out
-}
-
-/** Every space's plans, as `readSpacePlans` says them. */
-function plansOf(snap: Snapshot): SpacePlan[] {
-  const out: SpacePlan[] = []
-  for (const space of found(snap)) {
-    for (const folder of moduleNames(space)) {
-      const raw = space.modules.get(folder)!.steps
-      const own = raw ? spaceOwnIn(raw.own) : null
-      const plan = raw ? (planIn(raw.plan) ?? (own ? { phases: [], steps: [] } : null)) : null
-      if (!raw || !plan) continue
-      let module: string | null = null
-      try {
-        if (typeof raw.module === 'string' && moduleFolder(raw.module) === folder) module = raw.module
-      } catch {
-        /* Not a module id: the file names no module. */
-      }
-      out.push({ ids: space.ids, folder, module, plan, own })
-    }
-  }
-  return out
-}
-
-/* ---------- the store ---------- */
+/* ---------- the store (what is derived per version: `treeViews.ts`) ---------- */
 
 /** How long the events of one burst are gathered before they are read. */
 export const EVENTS_QUIET_MS = 20
@@ -413,7 +320,7 @@ export class SpaceStore {
         root,
         () => {
           storeReads.snapshots += 1
-          return new Map(readNow(readUnder(join(root, KEHIKOT_DIR), []), realOf(root)).map((one) => [key(one.ids), one]))
+          return heldOf(readNow(readProject(join(root, KEHIKOT_DIR)), realOf(root)))
         },
         false,
       )
@@ -483,6 +390,20 @@ export class SpaceStore {
   }
 
   /**
+   * Every top-level module folder's `<name>.json` (`parts`, `steps`) as kept, by folder: what the protocol's pure
+   * readers (`holdingsOfFolders`, `plansOfFolders`) take. Shared.
+   */
+  folderDocuments(root: string, name: string): FolderDocument[] {
+    const file = new RegExp(`^([^/]+)/${name}\\.json$`)
+    return this.derive(root, `flat ${name}`, (snap) => [...snap.flat].flatMap(([rel, document]) => (file.test(rel) ? [{ folder: rel.split('/')[0]!, document }] : [])))
+  }
+
+  /** The Journeys record at the top of `.kehikot/` as kept (`readJourneys`), or null. Shared. */
+  journeys(root: string): Record<string, unknown> | null {
+    return this.derive(root, 'flat journeys', (snap) => (snap.flat.get(JOURNEYS_PATH) as Record<string, unknown> | undefined) ?? null)
+  }
+
+  /**
    * What a kept file under a project's `.kehikot/` holds, when the store keeps it: `{ text }` (null: no such file).
    * Undefined when the store does not keep it, and the caller reads the disk.
    */
@@ -490,7 +411,11 @@ export class SpaceStore {
     for (const snap of this.#snapshots()) {
       const base = join(snap.root, KEHIKOT_DIR)
       if (!path.startsWith(base + sep)) continue
-      const place = placeOf(path.slice(base.length + 1))
+      const rel = path.slice(base.length + 1)
+      /* The links file, kept as text in the flat files (undefined: kept, and there is none; a module's file is no text). */
+      const flat = flatKept(rel) ? snap.flat.get(rel) : null
+      if (flat !== null) return typeof flat === 'object' ? undefined : { text: flat ?? null }
+      const place = placeOf(rel)
       if (place.kind !== 'file' || place.module !== HOST_FOLDER) return undefined
       const space = snap.spaces.get(key(place.ids))
       return { text: space ? (place.file === SPACE_FILE ? space.record : space.epic) : null }
@@ -529,10 +454,10 @@ export class SpaceStore {
       storeReads.loads += 1
       const real = await realpath(root).catch(() => root)
       const seq = this.#seq
-      const spaces = new Map((await readLater(readUnder(join(root, KEHIKOT_DIR), []), real)).map((one) => [key(one.ids), one]))
+      const held = heldOf(await readLater(readProject(join(root, KEHIKOT_DIR)), real))
       if (this.#kept.get(root) !== mine) return
-      this.#replay(mine, seq, spaces)
-      mine.snap = new Snapshot(root, real, spaces, true)
+      this.#replay(mine, seq, held)
+      mine.snap = new Snapshot(root, real, held, true)
       mine.loadMs = performance.now() - started
     })
       .catch((error: unknown) => this.log(`kehikko: the tree of ${root} could not be read: ${error instanceof Error ? error.message : String(error)}`))
@@ -621,8 +546,8 @@ export class SpaceStore {
   }
 
   /** This host's changes made since `seq`, applied again onto what a read found. */
-  #replay(kept: Kept, seq: number, spaces: Map<string, StoredSpace>): void {
-    for (const one of kept.journal) if (one.seq > seq) one.change(spaces)
+  #replay(kept: Kept, seq: number, held: Held): void {
+    for (const one of kept.journal) if (one.seq > seq) one.change(held.spaces, held.flat)
   }
 
   /* ---- what is heard ---- */
@@ -656,17 +581,16 @@ export class SpaceStore {
       const base = join(root, KEHIKOT_DIR)
       const seq = this.#seq
       const changes: Change[] = []
+      let fresh: Held | null = null
       if (whole) {
         /* Nothing says what moved: the whole project read again, and readers keep the version they had until it is. */
         const started = performance.now()
         storeReads.reloads += 1
-        const spaces = new Map((await readLater(readUnder(base, []), snap.real)).map((one) => [key(one.ids), one]))
+        fresh = heldOf(await readLater(readProject(base), snap.real))
         kept.loadMs = performance.now() - started
-        changes.push((into) => {
-          into.clear()
-          for (const [k, one] of spaces) into.set(k, one)
-        })
       } else {
+        /* A flat file named, or a folder above one that came or went: each such file read again. */
+        const flats = [...new Set(names.flatMap(flatUnder))]
         const subtrees: string[][] = []
         const files: Extract<Place, { kind: 'file' }>[] = []
         for (const name of names) {
@@ -682,26 +606,31 @@ export class SpaceStore {
         const tops: string[][] = []
         for (const ids of subtrees.sort((a, b) => a.length - b.length)) if (!tops.some((top) => underKey(key(ids), top))) tops.push(ids)
         const reread = files.filter((one) => !tops.some((ids) => underKey(key(one.ids), ids)))
+        const asks: Ask[] = [
+          ...reread.map((one) => ({ op: one.module === HOST_FOLDER ? ('text' as const) : ('small' as const), path: `${spaceDirUnder(base, one.ids)}/${TREE_MODULES}/${one.module}/${one.file}` })),
+          ...flats.map((rel) => flatAsk(base, rel)),
+        ]
         const [trees, texts] = await Promise.all([
           Promise.all(tops.map((ids) => readLater(readUnder(base, ids), snap.real))),
           readLater(
             (function* (): Generator<Ask[], Answer[], Answer[]> {
-              return yield reread.map((one) => ({ op: one.module === HOST_FOLDER ? ('text' as const) : ('small' as const), path: `${spaceDirUnder(base, one.ids)}/${TREE_MODULES}/${one.module}/${one.file}` }))
+              return yield asks
             })(),
             snap.real,
           ),
         ])
-        storeReads.patches += tops.length + reread.length
+        storeReads.patches += tops.length + asks.length
         tops.forEach((ids, n) => changes.push(subtreeChange(ids, trees[n]!)))
         reread.forEach((one, n) => changes.push(fileChange(one, texts[n] ?? null)))
+        flats.forEach((rel, n) => changes.push(flatChange(rel, texts[reread.length + n])))
       }
       if (this.#kept.get(root) !== kept) return
       if (this.#readAcrossShape(root, kept, seq, names, whole)) return
       /* What was read, then this host's own changes made while it was read (newer than what was read). */
-      const next = whole ? new Map<string, StoredSpace>() : new Map(snap.spaces)
-      for (const change of changes) change(next)
+      const next: Held = fresh ?? { spaces: new Map(snap.spaces), flat: new Map(snap.flat) }
+      for (const change of changes) change(next.spaces, next.flat)
       this.#replay(kept, seq, next)
-      snap.spaces = next
+      snap.held = next
       snap.version += 1
     })
   }
@@ -736,7 +665,7 @@ export class SpaceStore {
     const pinned = this.#pinned.get(root)
     if (pinned) snaps.add(pinned)
     for (const snap of snaps) {
-      if (change) change(snap.spaces)
+      if (change) change(snap.spaces, snap.flat)
       snap.version += 1
     }
   }
@@ -756,7 +685,8 @@ export class SpaceStore {
     if (!at) return
     const place = placeOf(at.rel)
     if (place.kind === 'unread') return
-    this.#changed(at.root, place.kind === 'file' ? fileChange(place, text) : null)
+    /* Of the flat files this host writes only the links file, whose text is what is kept. */
+    this.#changed(at.root, place.kind === 'file' ? fileChange(place, text) : flatKept(at.rel) ? flatChange(at.rel, text) : null)
   }
 
   /** This host renamed a space's folder (`.kehikot` = `base`) from one path of ids to another. */

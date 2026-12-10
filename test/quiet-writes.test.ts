@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TrackerRow } from 'kehikot-module-protocol'
@@ -16,7 +16,8 @@ import { addProject } from '../server/projects/projects.ts'
 import { instanceView } from '../src/shared/instances.ts'
 import type { Ran, Runner } from '../server/git/feedback.ts'
 import type { Adapter, Wanted } from '../server/trackers/common.ts'
-import { readingFolder, Trackers } from '../server/trackers/reading.ts'
+import { Trackers } from '../server/trackers/reading.ts'
+import { readingFile } from '../server/trackers/shelf.ts'
 import type { Source } from '../server/trackers/sources.ts'
 
 /**
@@ -278,9 +279,8 @@ describe('the tracker reading', () => {
   })
   afterEach(() => rmSync(folder, { recursive: true, force: true }))
 
-  /** Every file on the reading's shelf, with when it was last written and what it holds. */
-  const onShelf = (shelf: string): Record<string, { mtime: number; text: string }> =>
-    Object.fromEntries(readdirSync(shelf).map((name) => [name, { mtime: statSync(join(shelf, name)).mtimeMs, text: readFileSync(join(shelf, name), 'utf8') }]))
+  /** The reading's file, with when it was last written and what it holds. */
+  const onShelf = (file: string): { mtime: number; text: string } => ({ mtime: statSync(file).mtimeMs, text: readFileSync(file, 'utf8') })
   const ok = (out: string): Ran => ({ code: 0, out, err: '' })
   const remotes: Runner = async (argv) =>
     argv.join(' ').startsWith('git -C') ? ok('origin\thttps://github.com/Jalez/kehikko.git (fetch)\n') : { code: 1, out: '', err: 'no' }
@@ -313,9 +313,8 @@ describe('the tracker reading', () => {
     const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => new Date(clock), log: () => {} })
     await trackers.refresh(folder, { space: [] }, 'press')
     await trackers.ready(folder)
-    const shelf = readingFolder(folder)!
+    const shelf = readingFile(folder)!
     const before = onShelf(shelf)
-    expect(Object.keys(before).length).toBe(2)
     for (let i = 0; i < 3; i += 1) {
       clock += 60_000
       await trackers.refresh(folder, { space: [] }, 'press')
@@ -329,10 +328,9 @@ describe('the tracker reading', () => {
     /* Within the wait: held, then written on the way out with its times. */
     expect(onShelf(shelf)).toEqual(before)
     flushWrites()
-    const rowsFile = Object.keys(before).find((name) => name.startsWith('rows.'))!
-    const kept = JSON.parse(readFileSync(join(shelf, rowsFile), 'utf8')) as { rows: { title: string }[] }
+    const kept = JSON.parse(readFileSync(shelf, 'utf8')) as { at: string; rows: { title: string }[] }
     expect(kept.rows[0]!.title).toBe('One, renamed')
-    expect((JSON.parse(readFileSync(join(shelf, 'reading.json'), 'utf8')) as { at: string }).at).toBe(new Date(clock).toISOString())
+    expect(kept.at).toBe(new Date(clock).toISOString())
   })
 
   test('a reading on disk, read the same again by a new host, is not written', async () => {
@@ -346,7 +344,7 @@ describe('the tracker reading', () => {
     await first.refresh(folder, { space: [] }, 'press')
     await first.ready(folder)
     flushWrites()
-    const shelf = readingFolder(folder)!
+    const shelf = readingFile(folder)!
     const before = onShelf(shelf)
     const again = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => new Date(clock + 60_000), log: () => {} })
     await again.refresh(folder, { space: [] }, 'press')

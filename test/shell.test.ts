@@ -37,6 +37,7 @@ const code = (source: string) =>
   source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 
 const shell = code(app)
+const canvas = code(readFileSync(new URL('../src/app/CanvasSurface.tsx', import.meta.url), 'utf8'))
 const line = code(trouble)
 const strip = code(bar)
 
@@ -64,7 +65,10 @@ describe('the window is the whole of it', () => {
    * this is worth asserting — the redundancy is what makes it look deletable.
    */
   test('the canvas takes what is left, may shrink, and scrolls inside itself', () => {
-    const main = shell.slice(shell.indexOf('<main'), shell.indexOf('>', shell.indexOf('<main')))
+    /* The canvas row is `CanvasSurface`'s `<main>`, drawn in the shell through a fragment (no wrapper of its own). */
+    expect(shell).toContain('<CanvasSurface')
+    expect(canvas).toMatch(/return \(\s*<>\s*(\{\}\s*)*<main /)
+    const main = canvas.slice(canvas.indexOf('<main'), canvas.indexOf('>', canvas.indexOf('<main')))
     expect(main).toContain('flex-1')
     expect(main).toContain('min-h-0')
     expect(main).toContain('overflow-auto')
@@ -77,6 +81,7 @@ describe('the window is the whole of it', () => {
    */
   test('there is no footer, and the strip does not give up its height', () => {
     expect(shell).not.toContain('<Footer')
+    expect(canvas).not.toContain('<Footer')
     expect(strip).toContain('flex h-8 shrink-0')
   })
 

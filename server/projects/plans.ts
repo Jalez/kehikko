@@ -6,10 +6,11 @@ import {
   plansUnion,
   stepsFromSchema,
   type ProvidedPlan,
+  type PublishedPlans,
   type StepsFrom,
   type StepsListResult,
 } from 'kehikot-module-protocol'
-import { readJourneys, type PublishedPlans } from 'kehikot-module-protocol/serve'
+import { spaceStore } from '../base/spaceStore.ts'
 import { allPlans as readPlans } from './treeReaders.ts'
 
 import { folderSource } from './content.ts'
@@ -34,8 +35,8 @@ const HOST_ID = 'kehikko'
  * while modules move, and the day Journeys writes its file the fallback stops, file and all. It goes
  * in protocol 3.0 with `journey.ts`.
  *
- * Read on every call, like the rest of `holdings.ts`: the files are a module's, rewritten while this
- * host runs.
+ * Read from the store of the project (`spaceStore.ts`), which keeps these files and moves its version
+ * when a module rewrites one while this host runs.
  */
 
 /** The folder the Journeys module keeps its files in. */
@@ -70,7 +71,7 @@ export function epicPlans(
   dir: string,
   slug: string,
   own: Record<string, unknown>,
-  journeys: unknown = readJourneys(dir),
+  journeys: unknown = spaceStore.journeys(dir),
   published: readonly PublishedPlans[] = readPlans(dir),
 ): EpicPlans {
   const plans: EpicPlan[] = []

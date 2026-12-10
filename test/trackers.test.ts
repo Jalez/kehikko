@@ -14,7 +14,8 @@ import { addProject, forgetProject } from '../server/projects/projects.ts'
 import type { Adapter, Wanted } from '../server/trackers/common.ts'
 import { githubAdapter } from '../server/trackers/github.ts'
 import { BATCH, contributedIssues, declaredIssues, detailQuery, gitlabAdapter, refsQuery } from '../server/trackers/gitlab.ts'
-import { LOOK_CAP, LOOK_WINDOW_MS, readingFolder, Trackers } from '../server/trackers/reading.ts'
+import { LOOK_CAP, LOOK_WINDOW_MS, Trackers } from '../server/trackers/reading.ts'
+import { readingFile } from '../server/trackers/shelf.ts'
 import { refsInEpic } from '../server/trackers/spaceRefs.ts'
 import { readConfig, sourceFor, sourceOfRemote, sourcesOf, type Source } from '../server/trackers/sources.ts'
 import { toWireContext } from '../src/host/context.ts'
@@ -330,8 +331,8 @@ describe('one reading per project', () => {
     const trackers = new Trackers({ run: remotes, adapters: { github: fake(() => [ghRow(1)]) }, now: () => NOW })
     await trackers.refresh(folder, { space: [] }, 'press')
     await trackers.ready(folder)
-    expect(readingFolder(folder)).toBe(join(folder, '.kehikot', 'host', 'tracker-reading'))
-    expect(existsSync(join(readingFolder(folder)!, 'reading.json'))).toBe(true)
+    expect(readingFile(folder)).toBe(join(folder, '.kehikot', 'host', 'tracker-reading.json'))
+    expect(existsSync(readingFile(folder)!)).toBe(true)
     const ignore = readFileSync(join(folder, '.kehikot', 'host', '.gitignore'), 'utf8')
     expect(ignore).toContain('tracker-reading/')
     expect(ignore).toContain('tracker-reading.json')
@@ -1036,7 +1037,7 @@ describe('an issue carries every held change that declares it', () => {
     expect('closedByMerge' in rowOf(trackers, '#12')).toBe(false)
   })
 
-  test('a reading stored before this is linked when it is loaded, and put on the shelf with the old file left as it was', async () => {
+  test('a reading stored before this is linked when it is loaded, and read so again', async () => {
     const file = join(folder, '.kehikot', 'host', 'tracker-reading.json')
     mkdirSync(join(folder, '.kehikot', 'host'), { recursive: true })
     writeFileSync(file, JSON.stringify({
@@ -1049,14 +1050,9 @@ describe('an issue carries every held change that declares it', () => {
       detailed: [],
       notFound: [],
     }))
-    const old = readFileSync(file, 'utf8')
     const trackers = new Trackers({ run: glRemotes, adapters: { gitlab: twoReads(() => [], () => []) }, now: () => NOW })
     await trackers.ready(folder)
     expect(rowOf(trackers, '#12')).toMatchObject({ closedByMerge: true, links: [{ ref: '!7', relation: 'closed-by' }] })
-    expect(existsSync(join(readingFolder(folder)!, 'reading.json'))).toBe(true)
-    expect(readFileSync(file, 'utf8')).toBe(old)
-    /* Read from the shelf from now on: the old file is not read again. */
-    rmSync(file)
     const again = new Trackers({ run: glRemotes, adapters: { gitlab: twoReads(() => [], () => []) }, now: () => NOW })
     await again.ready(folder)
     expect(rowOf(again, '#12')).toMatchObject({ closedByMerge: true })

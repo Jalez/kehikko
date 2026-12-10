@@ -676,7 +676,7 @@ html.tour-rows .react-grid-item [data-rows='hide'] > .container-reveal:not([data
   }
 }
 
-/* A container that has just landed on the kehikko (`showLanded` in App): a ring
+/* A container that has just landed on the kehikko (`showLanded` in `app/landed.ts`): a ring
    that fades over about a second and a fifth. Under reduced motion it is a
    static outline, and App clears it on the next press or key. An outline, so
    nothing moves and nothing takes focus. */

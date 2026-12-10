@@ -47,6 +47,8 @@ export interface HostRouteDeps<View extends { presences: readonly Presence[] }> 
   govern(presences: readonly Presence[]): void
   /** Where each module stands now, for the lifecycle's decisions. */
   standings(presences: readonly Presence[], now: number): Standing[]
+  /** What `/host/modules` answers, from a sweep in hand: sent with news so no page asks for it again. */
+  pageView(view: View): Promise<unknown>
   wakes: Pick<Wakes, 'registryChanged' | 'listen'>
   versionRuns: Pick<VersionRuns, 'all'>
   moduleProxy: Pick<ModuleProxy, 'answer'>
@@ -67,7 +69,7 @@ function frameRouteOf(host: string, pathname: string): ModuleRoute | null {
 }
 
 export function hostDesk<View extends { presences: readonly Presence[] }>(deps: HostRouteDeps<View>): Desk {
-  const { startup, registered, manifests, sweep, govern, standings, wakes, versionRuns, moduleProxy, openness, arranging, patient, watchOpenProjects } = deps
+  const { startup, registered, manifests, sweep, govern, standings, pageView, wakes, versionRuns, moduleProxy, openness, arranging, patient, watchOpenProjects } = deps
   const { hostVersion: HOST_VERSION, port: PORT, bundled: BUNDLED, addresses: ADDRESSES } = deps
   const headerDesk = deps.headers
   return routes(HOST_ROUTES, {
@@ -264,13 +266,16 @@ export function hostDesk<View extends { presences: readonly Presence[] }>(deps: 
                now, whatever became of the page's own POST and sweep. A page
                that has made those makes nothing more until it is focused or
                pressed, and this stream is the one request it is sure to hold.
-               The pages are told only when something was started — a wake
-               makes every page sweep, and a stream opens on every switch. */
+               The pages are told only when something was started, and the
+               reading goes with the news (`registryIn` in `src/host/registry.ts`):
+               this sweep races the page's own POST to start the same modules,
+               and a bare wake made the page look a third time whenever the
+               stream won the race while the POST's answer also said "started". */
             void sweep()
-              .then((view) => {
+              .then(async (view) => {
                 const begins = toStart(standings(view.presences, Date.now())).length > 0
                 govern(view.presences)
-                if (begins) wakes.registryChanged()
+                if (begins) wakes.registryChanged(await pageView(view))
               })
               .catch(() => {
                 /* A sweep that failed is a decision not made, which is the safe one. */
