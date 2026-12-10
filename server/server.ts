@@ -4,6 +4,7 @@ import { cpus, homedir, release as osRelease, totalmem } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit, type SpaceSectionsEdit } from './projects/spaces.ts'
 import { spacesSectionsBy } from './projects/spaceSections.ts'
+import { homeEdit, spaceEditPath } from './projects/spaceParents.ts'
 import { previewOf, spaceLifeDesk, type PreviewDeps } from './projects/spaceLifecycle.ts'
 import { deletePreviewSaid, SPACES_INBOX_MODULE } from '../src/shared/spaceLifecycle.ts'
 import { setSpaceChanges } from './projects/spaceChanges.ts'
@@ -736,8 +737,10 @@ function spacesSections(root: string, params: unknown): SpacesSectionsResult {
  * its spaces again (`epicsChanged`), every container showing the top-level space is told (as for an
  * epic), and a project standing in a space that was removed moves up to what holds it.
  */
-function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | SpaceLifeEdit | SpaceSectionsEdit): SpaceEdited {
+function spacesEdited(project: { id: number; path: string }, asked: SpaceEdit | SpaceLifeEdit | SpaceSectionsEdit): SpaceEdited {
   const before = spaceTree(project.path)
+  /* Either path of a space listed under several parents names it: its home from here on (`spaceParents.ts`). */
+  const edit = homeEdit(before, asked)
   const done = editSpaces(project.path, edit)
   /* The first press of Delete space…: what is filed under it, counted per kind (`spaceLifecycle.ts`). */
   if (done.outcome === 'confirm' && 'remove' in edit) {
@@ -748,7 +751,7 @@ function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | S
   if (done.outcome !== 'changed') return done
   /* The person's own edit on the page: the spaces it changed are told at once (`reorganize.ts`). */
   if (!('restore' in edit) && !('purge' in edit) && !('sections' in edit)) reorganizations.edited(project, null, edit, before)
-  const about = 'create' in edit ? (done.path ?? edit.create.parent) : 'rename' in edit ? edit.rename.path : 'move' in edit ? edit.move.path : 'remove' in edit ? edit.remove.path : 'restore' in edit ? edit.restore.path : 'sections' in edit ? edit.sections.space : edit.purge.path
+  const about = 'create' in edit ? (done.path ?? edit.create.parent) : spaceEditPath(edit)
   if ('remove' in edit) {
     const now = readSubject(db, project.id)
     const here = now ? spaceOfSubject(now) : null

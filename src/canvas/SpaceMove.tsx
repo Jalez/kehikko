@@ -4,6 +4,7 @@ import type { SpaceNode } from 'kehikot-module-protocol'
 import { moveTargets } from '@/shared/spaceLifecycle.ts'
 import { keyOf, ROOT_SPACE_NAME, type LevelRow } from '@/shared/spaces.ts'
 import type { SpaceEditAnswer, SpaceEditAsked } from './spaceEdits.ts'
+import { useListing } from './SpaceAlsoUnder.tsx'
 
 /**
  * "Move to…" in the space picker, on the space gone into (beside Finish space and Delete space…): Root and every space
@@ -13,10 +14,15 @@ import type { SpaceEditAnswer, SpaceEditAsked } from './spaceEdits.ts'
  */
 
 export interface Moving {
-  /** The row action for the space with this key: whether its destinations are open, and the press that opens them. */
-  action(key: string): { open: boolean; press(): void }
-  /** The destinations under a row, while its are open. */
+  /**
+   * The row actions for the space with this key: Move to… (`move`) and Also show under… (`also`, `SpaceAlsoUnder.tsx`),
+   * each whether its list is open and the press that opens it.
+   */
+  actions(key: string): { move: { open: boolean; press(): void }; also: { open: boolean; press(): void } }
+  /** The destinations, or the parents to choose, under a row, while its are open. */
   targets(row: LevelRow): ReactNode
+  /** "Remove from here" (#675) for a space listed in the space shown, `at`, from its home elsewhere; nothing for one at its home. */
+  listed(row: LevelRow, at: readonly string[]): { unlist?: () => void }
   close(): void
 }
 
@@ -27,6 +33,7 @@ export function useMoving(
   stayOn: (path: string[]) => void,
 ): Moving {
   const [open, setOpen] = useState<string | null>(null)
+  const listing = useListing(onEdit, tree, say)
   const moveTo = async (ids: string[], parent: string[]) => {
     if (!onEdit) return
     const answer = await onEdit({ move: { path: ids, parent } })
@@ -36,9 +43,34 @@ export function useMoving(
     if (answer.path) stayOn(answer.path)
   }
   return {
-    action: (key) => ({ open: open === key, press: () => setOpen(open === key ? null : key) }),
-    targets: (row) => (open === keyOf(row.ids) ? <MoveTargets tree={tree} ids={row.ids} name={row.name} onMove={(parent) => void moveTo(row.ids, parent)} /> : null),
-    close: () => setOpen(null),
+    /* One list open at a time: opening one closes the other. */
+    actions: (key) => ({
+      move: {
+        open: open === key,
+        press: () => {
+          listing.close()
+          setOpen(open === key ? null : key)
+        },
+      },
+      also: {
+        open: listing.action(key).open,
+        press: () => {
+          setOpen(null)
+          listing.action(key).press()
+        },
+      },
+    }),
+    targets: (row) => (
+      <>
+        {open === keyOf(row.ids) ? <MoveTargets tree={tree} ids={row.ids} name={row.name} onMove={(parent) => void moveTo(row.ids, parent)} /> : null}
+        {listing.targets(row)}
+      </>
+    ),
+    listed: (row, at) => (row.home ? { unlist: () => listing.unlist(row, at) } : {}),
+    close: () => {
+      setOpen(null)
+      listing.close()
+    },
   }
 }
 

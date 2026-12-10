@@ -1,4 +1,4 @@
-import { epicPartsOf, nodeAt, spaceFromEpicParts, type SpaceNode, type SpaceSection } from 'kehikot-module-protocol'
+import { alsoUnderOf, epicPartsOf, nodeAt, spaceFromEpicParts, type SpaceNode, type SpaceSection } from 'kehikot-module-protocol'
 
 /**
  * Where a space's material is HELD, at any depth, after any move.
@@ -46,12 +46,21 @@ export interface HeldNode extends SpaceNode {
   sections?: SpaceSection[]
   /** Protocol 2.158.0: the id of its parent's section it is in. Absent: none. */
   section?: string
+  /**
+   * Protocol 2.159.0 (#675): the ids of the other parents it is listed under, besides its home (the parent it is a
+   * child of here). Kept on its own record; edited only by `addParent`, `removeParent` and `rehome`. Absent: none.
+   */
+  alsoUnder?: string[]
   children: HeldNode[]
 }
 
-/** A node's sections and section as a record keeps them: present only when it has them, each the caller's own copy. Pure. */
-export function sectionsOfNode(node: { sections?: readonly SpaceSection[]; section?: string | null }): Pick<HeldNode, 'sections' | 'section'> {
-  return { ...(node.sections?.length ? { sections: node.sections.map((one) => ({ ...one })) } : {}), ...(node.section ? { section: node.section } : {}) }
+/**
+ * A node's marks as a record keeps them: its sections and section (protocol 2.158.0) and the other parents it is listed
+ * under (`alsoUnder`, protocol 2.159.0, #675), each present only when it has them and the caller's own copy. Pure.
+ */
+export function marksOfNode(node: { sections?: readonly SpaceSection[]; section?: string | null; alsoUnder?: readonly unknown[] | null }): Pick<HeldNode, 'sections' | 'section' | 'alsoUnder'> {
+  const alsoUnder = alsoUnderOf(node)
+  return { ...(node.sections?.length ? { sections: node.sections.map((one) => ({ ...one })) } : {}), ...(node.section ? { section: node.section } : {}), ...(alsoUnder.length ? { alsoUnder } : {}) }
 }
 
 const same = (a: Held | null | undefined, b: Held | null | undefined): boolean => !!a && !!b && a.epic === b.epic && (a.part ?? null) === (b.part ?? null)

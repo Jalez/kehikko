@@ -80,6 +80,36 @@ jobs:
           path: ${{ runner.temp }}/primary-agent-shots
           if-no-files-found: error
 
+  # A space under two parents in the space picker (#675): "also under …", "home: …" with Remove from here, and Also show
+  # under… open, at 380, 280 and 200 pixels, light and dark (`dev/visual/space-parents.shots.mjs`). Fails when something
+  # does not fit; kept as `space-parents-shots`.
+  space-parents-shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - run: node node_modules/playwright-core/cli.js install --with-deps chromium
+
+      - run: node dev/visual/space-parents.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/space-parents-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: space-parents-shots
+          path: ${{ runner.temp }}/space-parents-shots
+          if-no-files-found: error
+
   # "Record performance" (Settings › About › Diagnostics) in its five states at 380, 280 and 200 pixels, light and
   # dark (`dev/visual/perf-recording.shots.mjs`). Fails when a button does not fit; kept as `perf-recording-shots`.
   perf-recording-shots:

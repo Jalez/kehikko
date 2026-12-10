@@ -1,9 +1,9 @@
 import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { LIMITS, eachSpace, nodeAt, spaceIdFor, type SpaceNode } from 'kehikot-module-protocol'
+import { LIMITS, eachSpace, nodeAt, reaches, spaceIdFor, type SpaceNode } from 'kehikot-module-protocol'
 
-import { heldAt, ownsHeld, positionalHeld, sectionsOfNode, stampFor, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
+import { heldAt, marksOfNode, ownsHeld, positionalHeld, stampFor, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
 import { editSectionsOf } from './spaceSections.ts'
 import type { MoveTools, SpaceEdited, SpaceSectionsEdit } from './spaceEdit.ts'
 import { MOVES_BACKUP, backupBeforeMoves } from './spacesKept.ts'
@@ -14,6 +14,7 @@ import { spaceStore } from '../base/spaceStore.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID } from '../base/projectRoot.ts'
 import { spaceChanged, type SpaceChange } from './spaceChanges.ts'
 import { readSpaces, SPACES_FILE, unreadSaid, type SpacesFile } from './spacesFile.ts'
+import { PARENT_OPS, droppedGoneListings, droppedHomeListing, editParentsOf, homeEdit, homeRemovalRefusal, parentEditIn, rehomed, type SpaceParentEdit } from './spaceParents.ts'
 
 export { SPACES_FILE }
 
@@ -140,7 +141,7 @@ function visitSaved(nodes: readonly HeldNode[], parent: Held | null, files: File
     const as = owns ? shownAs(node, key, files, stamped) : { shown: true, name: node.name }
     if (owns) placed.add(heldKey(key))
     const below = visitSaved(node.children, key, files, stamped, placed)
-    const one = (children: HeldNode[], deleted?: number): HeldNode => ({ id: node.id, name: as.name, ...(node.held ? { held: { ...node.held } } : {}), ...(deleted ? { deleted } : {}), ...sectionsOfNode(node), children })
+    const one = (children: HeldNode[], deleted?: number): HeldNode => ({ id: node.id, name: as.name, ...(node.held ? { held: { ...node.held } } : {}), ...(deleted ? { deleted } : {}), ...marksOfNode(node), children })
     kept.push(one(below.kept, node.deleted))
     /* A space marked deleted is kept in the file, where it was, and shown nowhere, nor is anything under it. */
     if (as.shown && !node.deleted) view.push(one(below.view))
@@ -338,6 +339,8 @@ export type SpaceEdit =
   | { rename: { path: string[]; name: string } }
   | { move: { path: string[]; after?: string | null; parent?: string[] } }
   | { remove: { path: string[]; confirm?: boolean } }
+  /* Protocol 2.159.0 (#675): where else a space is listed (`spaceParents.ts`). */
+  | SpaceParentEdit
 
 /** The page's alone, never in `spaceEditIn`: a deleted space back, and one deleted for good (`spaceLifecycle.ts`). */
 export type SpaceLifeEdit = { restore: { path: string[] } } | { purge: { path: string[] } }
@@ -355,8 +358,9 @@ const count = (nodes: readonly SpaceNode[]): number => nodes.reduce((sum, node) 
 export function spaceEditIn(raw: unknown): SpaceEdit | null {
   if (!raw || typeof raw !== 'object') return null
   const said = raw as Record<string, unknown>
-  const named = ['create', 'rename', 'move', 'remove'].filter((key) => said[key] !== undefined && said[key] !== null)
+  const named = ['create', 'rename', 'move', 'remove', ...PARENT_OPS].filter((key) => said[key] !== undefined && said[key] !== null)
   if (named.length !== 1) return null
+  if ((PARENT_OPS as readonly string[]).includes(named[0]!)) return parentEditIn(said, named[0]!)
   const body = said[named[0]!]
   if (!body || typeof body !== 'object') return null
   const ids = (value: unknown): string[] | null =>
@@ -446,7 +450,7 @@ function keysUnder(tree: readonly SpaceNode[], path: readonly string[]): Map<str
  * the top, at any depth), and remove (only with `confirm`, which the answer asks for by saying what would
  * go). Never throws; every refusal is a sentence in `why`.
  */
-export function editSpaces(root: string | null | undefined, edit: SpaceEdit | SpaceLifeEdit | SpaceSectionsEdit): SpaceEdited {
+export function editSpaces(root: string | null | undefined, asked: SpaceEdit | SpaceLifeEdit | SpaceSectionsEdit): SpaceEdited {
   const now = (): HeldNode[] => spaceTree(root)
   const refused = (outcome: SpaceEdited['outcome'], why: string): SpaceEdited => ({ outcome, why, path: null, tree: root ? now() : [] })
   if (!root) return refused('declined', 'There is no project open.')
@@ -476,6 +480,8 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit | Sp
   const tree = merged(root, file).kept
   const view = now()
   const missing = (path: readonly string[]) => refused('no-such-space', `There is no space ${path.join('/')} in this project.`)
+  /* A path through any parent a space is listed under names the one space: read as its home (#675). */
+  const edit = homeEdit(view, asked)
 
   if ('create' in edit) {
     const { parent, after } = edit.create
@@ -530,8 +536,18 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit | Sp
     return save(tree, path)
   }
 
-  const tools: MoveTools = { tree, view, file, refused, save, write, missing }
+  return editWith(root, edit, { tree, view, file, refused, save, write, missing })
+}
+
+/** The edits that move, list, mark or drop a space already there: each through its own function, with the same tools. */
+function editWith(root: string, edit: Exclude<SpaceEdit | SpaceLifeEdit | SpaceSectionsEdit, { create: unknown } | { rename: unknown }>, tools: MoveTools): SpaceEdited {
   if ('move' in edit) return moveSpace(root, edit.move, tools)
+  if ('rehome' in edit) {
+    /* One of its other parents becomes its home: a move there, its list set first so the one write says both. */
+    const why = rehomed(tools.view, tools.tree, edit.rehome.path, edit.rehome.parent)
+    return why ? tools.refused('declined', why) : moveSpace(root, edit.rehome, tools)
+  }
+  if ('addParent' in edit || 'removeParent' in edit) return editParentsOf(edit, tools)
   if ('sections' in edit) return editSectionsOf(edit.sections, tools)
   if ('restore' in edit) return restoreSpace(root, edit.restore.path, tools)
   if ('purge' in edit) return purgeSpace(root, edit.purge.path, tools)
@@ -542,6 +558,9 @@ export function editSpaces(root: string | null | undefined, edit: SpaceEdit | Sp
 function markDeleted({ path, confirm }: { path: string[]; confirm?: boolean }, { tree, view, refused, save, missing }: MoveTools): SpaceEdited {
   const node = nodeAt(view, path)
   if (!node) return missing(path)
+  /* Never from its home while another parent lists it, or a space under it: that parent would lose it (#675). */
+  const listed = homeRemovalRefusal(view, path)
+  if (listed) return refused('declined', listed)
   if (!confirm) {
     const under = count(node.children)
     return refused(
@@ -658,8 +677,12 @@ function purgeSpace(root: string, path: string[], { tree, refused, save }: MoveT
   }
   const from = path.slice(0, -1)
   const list = childrenAt(tree, from) ?? []
+  const gone = new Set(eachSpace([nodeAt(tree, path) as HeldNode]).map(({ node }) => node.id))
+  const next = setChildren(tree, from, list.filter((one) => one.id !== path[path.length - 1]))
+  /* A listing under a space now gone for good names no parent any more (#675). */
+  droppedGoneListings(next, gone)
   /* On the tree, its folder goes too: everything any module filed for it and the spaces under it (protocol 2.136.0). */
-  return { ...told(root, save(setChildren(tree, from, list.filter((one) => one.id !== path[path.length - 1])), null, { removed: path }), { removed: path }), path: null }
+  return { ...told(root, save(next, null, { removed: path }), { removed: path }), path: null }
 }
 
 /**
@@ -710,6 +733,8 @@ function moveSpace(root: string, move: { path: string[]; after?: string | null; 
   if (to.join('/') !== from.join('/')) {
     if (to.length && !nodeAt(view, to)) return missing(to)
     if (to.length >= path.length && path.every((one, at) => to[at] === one)) return refused('declined', 'A space cannot move into itself or a space under it.')
+    /* Nor under a space it holds through another parent it is listed under: no space is its own ancestor by any path (#675). */
+    if (to.length && reaches(view, path, to)) return refused('declined', `${to.join('/')} is under ${id} by another parent it is listed under, so ${id} cannot move into it: a space cannot be its own ancestor by any path.`)
     const target = childrenAt(tree, to)!
     if (target.some((one) => one.id === id)) return refused('declined', `${to.length ? to.join('/') : 'The top level'} already holds a space ${id}.`)
     const node = nodeAt(tree, path) as HeldNode
@@ -728,6 +753,7 @@ function moveSpace(root: string, move: { path: string[]; after?: string | null; 
     else delete node.held
     /* Its section was one of its old parent's: under another it is in none until someone places it. */
     delete node.section
+    droppedHomeListing(node, to)
     const next = placed(childrenAt(without, to)!, node, after)!
     const failed = write(setChildren(without, to, next), onTree ? { moved: { from: path, to: [...to, id] } } : {})
     if (failed) return refused('declined', failed)

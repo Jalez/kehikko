@@ -1,4 +1,4 @@
-import { epicPartsOf, nodeAt, spaceFromEpicParts, spaceIdsSchema, spaceOf, type ActivityItem, type Space, type SpaceNode } from 'kehikot-module-protocol'
+import { epicPartsOf, nodeOf, spaceFromEpicParts, spaceIdsSchema, spaceOf, type ActivityItem, type Space, type SpaceNode } from 'kehikot-module-protocol'
 
 import { heldPlace, positional, relocate } from './spaceHeld.ts'
 
@@ -113,6 +113,13 @@ export interface LevelRow {
   above: string[]
   /** The space the list shows, drawn above its children: where the list already is, so not gone into. */
   head?: true
+  /**
+   * Protocol 2.159.0 (#675): a space listed in this space from its home elsewhere: the names of its home parent's path
+   * (`[]` for Root). Its `ids` are its home's. Absent for a space at its home.
+   */
+  home?: string[]
+  /** Protocol 2.159.0: the other parents a space at its home is also listed under, each said as `A › B`. Absent for none. */
+  alsoUnder?: string[]
 }
 
 /** The keys of every branch on the way to a space: the ones that get the "contains the current space" mark. */
@@ -143,11 +150,20 @@ export function deepestOf(tree: readonly SpaceNode[], ids: readonly string[]): s
 
 /**
  * The rows of one space, in the tree's order: its children. The root space — no ids — is the project, and its
- * children are the project's top-level spaces. Nothing else differs between the root and any depth.
+ * children are the project's top-level spaces. Nothing else differs between the root and any depth. Protocol 2.159.0
+ * (#675): its children are its own, then those listed under it from their homes elsewhere (the protocol's `rooted`),
+ * each by its home ids and marked with its home; a space at its home says the other parents it is also under.
  */
 export function levelRows(tree: readonly SpaceNode[], at: readonly string[]): LevelRow[] {
-  const nodes = at.length ? (nodeAt(tree, at)?.children ?? []) : tree
-  return nodes.map((node) => ({ ids: [...at, node.id], name: node.name, children: node.children.length, above: [] }))
+  const nodes = nodeOf(tree, at)?.children ?? []
+  const said = (steps: readonly { id: string; name: string }[]): string => steps.map((step) => step.name || step.id).join(' › ')
+  return nodes.map((node) => ({
+    ids: [...node.ids],
+    name: node.name,
+    children: node.children.length,
+    above: [],
+    ...(node.also ? { home: node.path.slice(0, -1).map((step) => step.name || step.id) } : node.alsoUnder?.length ? { alsoUnder: node.alsoUnder.map(said) } : {}),
+  }))
 }
 
 /**
