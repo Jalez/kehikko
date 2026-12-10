@@ -79,6 +79,21 @@ describe('my roles on a row', () => {
       expect(rolesFor(row({ reviewers: [{ login: 'me', state }] }), 'me')).toEqual(['reviewer-done'])
     }
   })
+  test('a verdict holds at the head it was given on: a push after it asks the reviewer again (#745)', () => {
+    const verdict = (state: 'approved' | 'changes' | 'commented', reviewedAt?: string, lastPushAt?: string) =>
+      rolesFor(row({ reviewers: [{ login: 'me', state, ...(reviewedAt ? { reviewedAt } : {}) }], ...(lastPushAt ? { lastPushAt } : {}) }), 'me')
+    for (const state of ['approved', 'changes'] as const) {
+      expect(verdict(state, '2026-10-21T10:00:00.000Z', '2026-10-21T09:00:00.000Z')).toEqual(['reviewer-done'])
+      expect(verdict(state, '2026-10-21T10:00:00.000Z', '2026-10-21T10:00:00.000Z')).toEqual(['reviewer-done'])
+      expect(verdict(state, '2026-10-21T10:00:00.000Z', '2026-10-21T11:00:00.000Z')).toEqual(['reviewer-asked'])
+      /* Either time not known: the state alone answers. */
+      expect(verdict(state, undefined, '2026-10-21T11:00:00.000Z')).toEqual(['reviewer-done'])
+      expect(verdict(state, '2026-10-21T10:00:00.000Z')).toEqual(['reviewer-done'])
+    }
+    /* A review that only commented is done, push or not; one asked is asked. */
+    expect(verdict('commented', '2026-10-21T10:00:00.000Z', '2026-10-21T11:00:00.000Z')).toEqual(['reviewer-done'])
+    expect(rolesFor(row({ reviewers: [{ login: 'me', state: 'requested' }], lastPushAt: '2026-10-21T11:00:00.000Z' }), 'me')).toEqual(['reviewer-asked'])
+  })
   test('withRoles sets myRoles, [] when there are none, and the row still parses', () => {
     const none = withRoles(row(), 'me')
     expect(none.myRoles).toEqual([])
