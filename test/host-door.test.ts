@@ -214,7 +214,9 @@ describe('nothing writes to the agent’s configuration except a press', () => {
     /* And the sweep, specifically, names none of them. `survey` is where the
        host reads the agent's configuration once per sweep; it is the place a
        quiet write would be most tempting and most wrong. */
-    const survey = source.slice(source.indexOf('async function survey('), source.indexOf('type Swept ='))
+    const surveyFile = readFileSync(join(import.meta.dir, '..', 'server', 'agents', 'survey.ts'), 'utf8')
+    const survey = surveyFile.slice(surveyFile.indexOf('async function survey('))
+    expect(surveyFile.indexOf('async function survey(')).toBeGreaterThan(0)
     expect(survey.length).toBeGreaterThan(0)
     expect(survey).not.toMatch(/\b(connect|disconnect|repoint|runClaude)\(/)
   })
@@ -324,6 +326,7 @@ describe('the host’s server, running', () => {
         'mark_disposition',
         'module_settings',
         'module_versions',
+        'move_to_tree',
         'my_place',
         'offer_jump',
         'open_address',
@@ -340,6 +343,7 @@ describe('the host’s server, running', () => {
         'read_orchestration',
         'read_tracker',
         'read_unadopted',
+        'record_performance',
         'reload_container',
         'reorganization_complete',
         'restart_module',
@@ -350,6 +354,7 @@ describe('the host’s server, running', () => {
         'set_tracker_source',
         'start_in_space',
         'storage',
+        'tidy_worktrees',
         'watch',
       ])
 

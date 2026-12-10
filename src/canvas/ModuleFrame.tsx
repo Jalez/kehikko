@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { instanceFor, instanceSpaceOf } from '@/shared/instances.ts'
 import type { FilterChoice, ModuleContext, ModuleScope } from 'kehikot-module-protocol'
 
@@ -14,10 +14,7 @@ import type { Presses } from '@/host/presses.ts'
 import type { FramedModule } from '@/host/registry.ts'
 import { enterFullscreen, leaveFullscreen } from '@/host/surface.ts'
 import { framedAddress } from '@/host/theme.ts'
-import { whyFramed } from '@/host/addressCheck.ts'
-import { addressOnly } from '@/shared/logLine.ts'
-import { codedFrame } from '@/shared/moduleAddress.ts'
-import { freshFrameCode } from '@/host/frameCode.ts'
+import { reloadCoded, useCodedAddress, useFramedLine } from './codedFrame.ts'
 import { decide } from '@/host/pageLog.ts'
 import { frameScheme, pageAppearance } from '@/shared/appearance.ts'
 import { useAppearance } from '@/host/appearanceStore.ts'
@@ -52,42 +49,6 @@ import { coveredBy, useRevealed, type Covers, type Reveals } from '@/host/reveal
  * be greeted. It comes before that `loaded`, and before the greeting.
  */
 export type DocumentEvent = 'mounted' | 'loaded' | 'unmounted' | 'replaced'
-
-/**
- * A frame's address with a fresh frame code (protocol 2.151.0): asked for as the frame is made
- * (`freshFrameCode`), since a code is good once, for a minute, and so is never taken from a reading
- * of the modules. Null until it comes: the frame has no `src` until then, and is loaded once.
- */
-function useCodedAddress(address: string, id: string): string | null {
-  const [src, setSrc] = useState<string | null>(null)
-  useEffect(() => {
-    let live = true
-    void freshFrameCode(id).then((code) => {
-      if (live) setSrc(codedFrame(address, code))
-    })
-    return () => {
-      live = false
-    }
-  }, [address, id])
-  return src
-}
-
-/** The page log's line for this frame's address and why (`addressCheck.ts`): origin and path, never the query. */
-function useFramedLine(src: string | null, framed: FramedModule): void {
-  const framedHow = useRef(framed)
-  framedHow.current = framed
-  useEffect(() => {
-    if (src) decide('frames', `${framedHow.current.id}: framed at ${addressOnly(src)} — ${whyFramed(framedHow.current)}`)
-  }, [src])
-}
-
-/** The frame's page loaded again from its address, with a fresh code, while `still()` holds. */
-function reloadCoded(frame: HTMLIFrameElement, id: string, still: () => boolean): void {
-  void freshFrameCode(id).then((code) => {
-    const src = frame.getAttribute('src')
-    if (src && still()) frame.setAttribute('src', codedFrame(src, code))
-  })
-}
 
 export function ModuleFrame({
   module: framed,
@@ -604,13 +565,7 @@ export function ModuleFrame({
    * build are read through refs and are NOT dependencies: a new `src` reloads
    * the module, and a person switching theme has not asked for every module on
    * the canvas to lose what it was showing. The switch reaches the page in
-   * `kehikot.context`, as it always has.
-   *
-   * The frame code (protocol 2.151.0) is asked for as the frame is made
-   * (`freshFrameCode`), and again on each retry: a code is good once, for a
-   * minute, so it is never taken from a reading of the modules. Until it comes
-   * the frame has no `src` (and `onLoad` greets nothing), so the module's page
-   * is loaded once, with its code.
+   * `kehikot.context`, as it always has. Its frame code: `codedFrame.ts`.
    */
   const themeRef = useRef(context.theme)
   themeRef.current = context.theme

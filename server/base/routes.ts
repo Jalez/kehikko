@@ -77,6 +77,19 @@ export function routes<T extends RouteTable>(table: T, handlers: RouteHandlers<T
   }
 }
 
+/** One desk out of several, asked in order: the first that names the route answers. */
+export function desks(...each: readonly Desk[]): Desk {
+  return {
+    async route(request, url) {
+      for (const one of each) {
+        const answer = await one.route(request, url)
+        if (answer) return answer
+      }
+      return null
+    },
+  }
+}
+
 /** The paths of every route these tables declare `pageOnly`, once each. */
 export function pageOnlyPaths(...tables: readonly RouteTable[]): string[] {
   const paths = new Set<string>()

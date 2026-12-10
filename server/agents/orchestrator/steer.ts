@@ -1,6 +1,8 @@
-import { nodeOf, rooted, spaceAt, spaceSaid, type SessionFacts, type SpaceNode } from 'kehikot-module-protocol'
-import { readSpaceHoldings, type SpaceHoldings } from 'kehikot-module-protocol/serve'
+import { nodeOf, spaceAt, spaceSaid, type SessionFacts, type SpaceNode } from 'kehikot-module-protocol'
+import type { SpaceHoldings } from 'kehikot-module-protocol/serve'
 
+import { rootedOnce } from '../../../src/shared/orchestrator.ts'
+import { spaceStore } from '../../base/spaceStore.ts'
 import type { Here } from '../../messages/doorPlaces.ts'
 import type { Project } from '../../projects/projects.ts'
 import { spaceTree } from '../../projects/spaces.ts'
@@ -41,7 +43,7 @@ export function touchedChildren(
   refsOfChild: (ids: readonly string[]) => readonly string[],
   facts: Pick<SessionFacts, 'work' | 'refs'> | null,
 ): Touched[] {
-  const node = nodeOf(rooted([...tree]), [...space])
+  const node = nodeOf(rootedOnce(tree), [...space])
   if (!node || !node.children.length || !facts) return []
   const files = [...new Set((facts.work ?? []).flatMap((one) => one.changed ?? []))]
   const refs = [...new Set(facts.refs ?? [])]
@@ -103,7 +105,8 @@ export class Steer {
       if (!found) return null
       const space = spaceOfHere(found.here)
       const tree = (this.deps.tree ?? spaceTree)(project.path)
-      const held = (this.deps.holdings ?? ((root, from) => readSpaceHoldings(root, [...from])))(project.path, space)
+      /* From the store of the tree (`holdingsUnder`), not a walk of the subtree on the disk (#611). */
+      const held = (this.deps.holdings ?? ((root, from) => spaceStore.holdingsUnder(root, from)))(project.path, space)
       const touched = touchedChildren(tree, space, held, (ids) => this.deps.refsOf(project.path, ids, tree) ?? [], found.facts)
       const key = `${projectId}\n${module}\n${session}`
       const told = this.#told.get(key) ?? new Set<string>()

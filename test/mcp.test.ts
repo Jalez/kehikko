@@ -74,7 +74,7 @@ describe('the door says what it is and what it offers', () => {
     const reply = await mcp({ id: 1, method: 'initialize' }, door(), { name: 'kehikko', version: '0.1.0' })
     const result = (reply.body as { result: { serverInfo: { name: string }; capabilities: unknown } }).result
     expect(result.serverInfo.name).toBe('kehikko')
-    expect(result.capabilities).toEqual({ tools: {} })
+    expect(result.capabilities).toEqual({ tools: { listChanged: true } })
   })
 
   test('these tools and no more', async () => {
@@ -125,6 +125,7 @@ describe('the door says what it is and what it offers', () => {
       'mark_disposition',
       'module_settings',
       'module_versions',
+      'move_to_tree',
       'my_place',
       'offer_jump',
       'open_address',
@@ -141,6 +142,7 @@ describe('the door says what it is and what it offers', () => {
       'read_orchestration',
       'read_tracker',
       'read_unadopted',
+      'record_performance',
       'reload_container',
       'reorganization_complete',
       'restart_module',
@@ -151,6 +153,7 @@ describe('the door says what it is and what it offers', () => {
       'set_tracker_source',
       'start_in_space',
       'storage',
+      'tidy_worktrees',
       'watch',
     ])
   })

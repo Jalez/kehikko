@@ -1,11 +1,20 @@
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
+import { mapAtOnce } from '../base/atOnce.ts'
 import { explained } from './gitAuth.ts'
 import { spawnRunner, type Runner } from './feedback.ts'
 import { hostPath } from '../base/hostData.ts'
 import { makeUnderRoot, projectRootExists, projectWritable, refusedSaid } from '../base/projectRoot.ts'
 import { QUIET_ENV } from '../base/quietEnv.ts'
+
+/* Who is told a project's settings were written: the projects' kept descriptions (`projects.ts`, #625). */
+const written = new Set<(root: string) => void>()
+
+/** Be told whenever this module writes a project's settings (the base branch), with the project's folder. */
+export function onSettingsWritten(listener: (root: string) => void): void {
+  written.add(listener)
+}
 
 /**
  * A project's base branch: the branch agents start their work from and
@@ -22,7 +31,6 @@ import { QUIET_ENV } from '../base/quietEnv.ts'
 export const SETTINGS_FILE = 'settings.json'
 const VERSION = 1
 const NAME_MAX = 200
-const DEFAULT_TTL_MS = 30_000
 
 export interface BaseBranch {
   /** What the project's settings say, or null when nobody set one. */
@@ -86,7 +94,7 @@ export function branchNameProblem(name: string): string | null {
   return bad ? `${name} is not a branch name git would take.` : null
 }
 
-const defaults = new Map<string, { origin: string | null; at: number; asking?: true }>()
+const defaults = new Map<string, string | null>()
 
 /** Forget the default branches read so far; for tests. */
 export function forgetOriginDefaults(): void {
@@ -98,44 +106,32 @@ export function forgetOriginDefaults(): void {
  * (`refs/remotes/origin/HEAD`, set by a clone or `git remote set-head`).
  * Local and quick, and remembered, since every list of the projects asks.
  *
- * Asked of git once per project, synchronously (`read`) only for a folder the start did not ask
- * about (`askOriginDefaults`). After that, an answer older than `DEFAULT_TTL_MS` is still the
- * answer while git is asked again without holding the loop (`refresh`): a list of forty projects
- * used to be forty `spawnSync`s every thirty seconds, on whichever request asked first.
+ * Asked of git once per folder: at start for every project without holding the loop (`askOriginDefaults`),
+ * synchronously (`read`) only for a folder met later. It changes when the repository is made or cloned again, which
+ * a project's description hears at the folder's top and asks again without holding the loop (`askOriginAgain`).
  */
-export function originDefault(
-  root: string,
-  read: (root: string) => string | null = symbolicOriginHead,
-  now = Date.now(),
-  refresh: (root: string) => Promise<string | null> = askOriginHead,
-): string | null {
-  const known = defaults.get(root)
-  if (known && now - known.at < DEFAULT_TTL_MS) return known.origin
-  if (known) {
-    if (!known.asking) {
-      known.asking = true
-      void refresh(root).then(
-        (origin) => void defaults.set(root, { origin, at: now }),
-        () => void delete known.asking,
-      )
-    }
-    return known.origin
-  }
+export function originDefault(root: string, read: (root: string) => string | null = symbolicOriginHead): string | null {
+  if (defaults.has(root)) return defaults.get(root)!
   const origin = read(root)
-  defaults.set(root, { origin, at: now })
+  defaults.set(root, origin)
   return origin
 }
 
+/** Ask git again for a folder's default branch, without holding the loop: whether the answer changed. Never rejects. */
+export async function askOriginAgain(root: string, ask: (root: string) => Promise<string | null> = askOriginHead): Promise<boolean> {
+  const origin = await ask(root).catch(() => null)
+  const changed = defaults.get(root) !== origin
+  defaults.set(root, origin)
+  return changed
+}
+
 /** Ask git for each folder's default branch at once, a few at a time, without holding the loop. Never rejects. */
-export async function askOriginDefaults(roots: readonly string[], at = 12, now = Date.now()): Promise<void> {
+export async function askOriginDefaults(roots: readonly string[], at = 12): Promise<void> {
   const queue = [...new Set(roots)].filter((root) => !defaults.has(root) && projectRootExists(root))
-  const workers = Array.from({ length: Math.min(at, queue.length) }, async () => {
-    for (let root = queue.shift(); root !== undefined; root = queue.shift()) {
-      const origin = await askOriginHead(root).catch(() => null)
-      if (!defaults.has(root)) defaults.set(root, { origin, at: now })
-    }
+  await mapAtOnce(queue, at, async (root) => {
+    const origin = await askOriginHead(root).catch(() => null)
+    if (!defaults.has(root)) defaults.set(root, origin)
   })
-  await Promise.all(workers)
 }
 
 const ORIGIN_HEAD = (root: string) => ['git', '-C', root, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']
@@ -256,6 +252,8 @@ export async function setBaseBranch(
       writeFileSync(beside, `${JSON.stringify(Object.assign({ version: VERSION }, next, { version: kept }), null, 2)}\n`, 'utf8')
       renameSync(beside, file)
     }
+    /* A project described before said the old branch (`described`, #625). */
+    for (const listener of written) listener(root)
   } catch (error) {
     try {
       unlinkSync(beside)

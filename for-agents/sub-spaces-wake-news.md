@@ -1,0 +1,2 @@
+- A ⟦Sub-spaces · wake⟧ counts a message as news only if it is from a conversation in one of your sub-spaces and you were not shown it yet. Messages from your own space, module reports and replies from other spaces arrive only as ordinary messages.
+- Its "At work" counts only the starts in your sub-spaces.

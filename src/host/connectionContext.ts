@@ -1,4 +1,4 @@
-import type { ContentChange, Disposition, EpicPart, SharedAddress, SharedLocation, TrackerSignal } from 'kehikot-module-protocol'
+import type { ContentChange, ContextAgent, Disposition, EpicPart, SharedAddress, SharedLocation, TrackerSignal } from 'kehikot-module-protocol'
 
 import { toWireContext, type Subject, type WireContext } from './context.ts'
 import { withheldFor, type ConnectionsSetting } from '../shared/connections.ts'
@@ -37,6 +37,8 @@ export interface ContextFacts {
   parts: readonly EpicPart[]
   location: SharedLocation | null
   address: SharedAddress | null
+  /** The kehikko's agent (protocol 2.148.0). Never withheld: it is the kehikko's, not a module's word. */
+  agent?: ContextAgent | null
 }
 
 export function receiverContext(
@@ -74,5 +76,6 @@ export function receiverContext(
     parts: withheld.parts ? facts.parts.map((part) => ({ ...part, picked: false })) : facts.parts,
     location: withheld.location ? null : facts.location,
     address: withheld.address ? null : facts.address,
+    ...(facts.agent === undefined ? {} : { agent: facts.agent }),
   })
 }

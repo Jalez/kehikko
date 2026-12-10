@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
+import * as fs from 'node:fs'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -377,9 +378,21 @@ describe('the runner', () => {
       const first = stubbed({ file })
       await first.account.run(['gh', 'api', 'repos/a/b'])
       await first.account.run(['gh', 'api', 'repos/a/b'])
+      /* Written without holding the loop (#625): on disk once its write is done. */
+      await first.account.written()
+      /* And a charge never writes while the loop waits (#625): the spend goes to disk asynchronously. */
+      const sync = [spyOn(fs, 'writeFileSync'), spyOn(fs, 'renameSync'), spyOn(fs, 'mkdirSync')]
+      try {
+        await first.account.run(['gh', 'api', 'repos/a/b'])
+        await first.account.run(['gh', 'api', 'repos/a/b'])
+        expect(sync.reduce((sum, one) => sum + one.mock.calls.length, 0)).toBe(0)
+        await first.account.written()
+      } finally {
+        sync.forEach((one) => one.mockRestore())
+      }
       const second = stubbed({ file })
       await second.account.run(['gh', 'api', 'repos/a/b'])
-      expect(second.account.account()?.core?.share?.used).toBe(3)
+      expect(second.account.account()?.core?.share?.used).toBe(5)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

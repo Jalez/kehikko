@@ -8,7 +8,7 @@ import { createCanvas, deleteCanvas, listCanvases, open } from '../server/projec
 import { epicFile, epicsDir } from '../server/base/hostData.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
 import { editPinnedPlaces, ensurePinnedPlaces, readPinnedPlaces } from '../server/projects/pinnedPlaces.ts'
-import { addProject, forgetProject, type Project } from '../server/projects/projects.ts'
+import { addProject, forgetDescribed, forgetProject, type Project } from '../server/projects/projects.ts'
 import { planJump, sameView, type Place } from '../src/shared/jump.ts'
 import {
   isPinChord,
@@ -290,6 +290,8 @@ describe('the store', () => {
     test('a project folder gone', () => {
       pin(draft())
       rmSync(b.path, { recursive: true, force: true })
+      /* What the folder's watch tells the projects a moment later (`described`), told at once. */
+      forgetDescribed()
       expect(readPinnedPlaces(db)[0]!.stale).toBe('The folder of Paper is gone.')
     })
   })

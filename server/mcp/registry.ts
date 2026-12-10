@@ -2,7 +2,7 @@ import { listing, type Tool, type ToolSchema } from './tool.ts'
 import { arrangeModules } from './tools/arrangeModules.ts'
 import { closeMyItems, proposeClearing } from './tools/clearing.ts'
 import { createKehikko } from './tools/createKehikko.ts'
-import { finishSpace } from './tools/finishSpace.ts'
+import { finishSpace, tidyWorktrees } from './tools/finishSpace.ts'
 import { createEpicTool, editSpace, reorganizationComplete, setParts } from './tools/editSpace.ts'
 import { foldModules } from './tools/foldModules.ts'
 import { jump, offerJump } from './tools/jump.ts'
@@ -20,8 +20,10 @@ import { adoptItem, readUnadopted } from './tools/adoptItem.ts'
 import { readCanvas } from './tools/readCanvas.ts'
 import { readInbox } from './tools/readInbox.ts'
 import { readLogsTool } from './tools/readLogs.ts'
+import { recordPerformance } from './tools/recordPerformance.ts'
 import { selectModules } from './tools/selectModules.ts'
 import { storage } from './tools/storage.ts'
+import { moveToTree } from './tools/moveToTree.ts'
 import { reloadContainer } from './tools/reloadContainer.ts'
 import { restartModule } from './tools/restartModule.ts'
 import { readTracker, setTrackerSource } from './tools/tracker.ts'
@@ -38,7 +40,11 @@ const REGISTERED: readonly Tool[] = [
   myPlaceTool,
   setMyPlaceTool,
   storage,
+  /* A project still in the layout from before the tree of spaces: moved now, or offered to the person. `moveToTree.ts`. */
+  moveToTree,
   readLogsTool,
+  /* A performance recording of the host, for a report of slowness: started and waited for. `recordPerformance.ts`. */
+  recordPerformance,
   moduleSettings,
   kehikkoSkills,
   readCanvas,
@@ -58,6 +64,7 @@ const REGISTERED: readonly Tool[] = [
   editSpace,
   reorganizationComplete,
   finishSpace,
+  tidyWorktrees,
   createEpicTool,
   setParts,
   markDisposition,

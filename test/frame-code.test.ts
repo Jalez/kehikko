@@ -107,7 +107,8 @@ describe('POST /host/frame-code: a fresh code per frame, for the page alone', ()
 
   test('the frame asks for its code as it is made and on each retry, never from the modules reading', () => {
     const frame = readFileSync(join(ROOT, 'src/canvas/ModuleFrame.tsx'), 'utf8')
-    expect(frame.match(/freshFrameCode\(id\)/g)).toHaveLength(2)
+    const coded = readFileSync(join(ROOT, 'src/canvas/codedFrame.ts'), 'utf8')
+    expect(coded.match(/freshFrameCode\(id\)/g)).toHaveLength(2)
     expect(frame).toContain('useCodedAddress(address, framed.id)')
     expect(frame).toContain('reloadCoded(frame, framed.id,')
     expect(frame).not.toContain('framed.frameCode')

@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite'
 
 import { isReservedId } from '../../src/shared/hostIds.ts'
 import { listCanvases, readSubject, spaceOfSubject, type Canvas } from '../projects/canvases.ts'
-import { spaceTree } from '../projects/spaces.ts'
+import { spaceTreeView } from '../projects/spaces.ts'
 import { placeSpaceIds, spaceAgrees, spaceAt, spaceFromEpicParts, spaceSaid, type SpaceNode } from 'kehikot-module-protocol'
 import { relocate } from '../../src/shared/spaceHeld.ts'
 import { projectById, type Project } from '../projects/projects.ts'
@@ -131,6 +131,8 @@ export function ensureDoorPlaces(db: Database): void {
   if (!columns.some((one) => one.name === 'token')) db.exec('alter table door_sessions add column token text')
   /* The address a connection with no token is answered at (`addressOf`): absent from an older file. */
   if (!columns.some((one) => one.name === 'address')) db.exec('alter table door_sessions add column address text')
+  /* The revision of the tool list a connection was last given (`toolListChanged.ts`, #630): absent from an older file. */
+  if (!columns.some((one) => one.name === 'listed')) db.exec('alter table door_sessions add column listed text')
   /* The session a token was last read to be, and its place then (`addresses.ts`): absent from an older file. */
   const tokenColumns = db.query<{ name: string }, []>('pragma table_info(door_tokens)').all()
   if (!tokenColumns.some((one) => one.name === 'session')) db.exec('alter table door_tokens add column session text')
@@ -149,8 +151,9 @@ export function ensureDoorPlaces(db: Database): void {
  *    bound to it, so the conversation passes it once per connection.
  *  - the token this MCP session was bound to earlier, while it is still issued.
  *
- * Never a session id, never a guess: what is not an issued token is no identity at all. Revoked as soon
- * as its module's record no longer places it — `resolveHere` asks the module on every call.
+ * Never a session id, never a guess: what is not an issued token is no identity at all. Its place is
+ * what its module's record says now — `resolveHere` asks the module on every call — and the place said last while
+ * the module does not say one (#629); it ends when the module says the conversation is `closed`.
  */
 export function doorToken(db: Database, urlToken: unknown, session: unknown, args: unknown, now = Date.now()): string | null {
   if (typeof urlToken === 'string' && urlToken) return urlToken
@@ -240,8 +243,9 @@ export function tokensOf(db: Database, projectUid: string, limit = 64): { token:
  * What a token's module last said its record is, kept with the token (#566). A module that does not answer — it is
  * starting with the host after a restart, or busy past the ask's time — is answered for by this, so a conversation it
  * placed keeps its place, and with it what that place makes it (its space's parent), instead of being settled at Root
- * for a connection that is merely new. In `frame.sqlite`, so a restarted host has it; never in the project. A module
- * that answers "no record" is believed: `keepSaid(db, token, null)`.
+ * for a connection that is merely new. In `frame.sqlite`, so a restarted host has it; never in the project. So is one
+ * that answers a null place without `closed` (a record not read yet, #629). Only a module that says the conversation
+ * is `closed` is believed to have none: `keepSaid(db, token, null)`.
  */
 export function keepSaid(db: Database, token: string, said: Omit<Recorded, 'projectUid'> | null): void {
   const text = said ? JSON.stringify(said) : null
@@ -394,7 +398,7 @@ export function hereOf(db: Database, stored: Recorded, via: Here['via'], token: 
   const project = projectByUid(db, stored.projectUid)
   if (!project) return null
   const canvas = stored.kehikko === null ? null : (listCanvases(db).find((c) => c.project === project.id && c.key === stored.kehikko) ?? null)
-  return { token, via, module, conversation: stored.conversation ?? null, project, epic: stored.epic, parts: [...stored.parts], key: stored.kehikko, canvas, space: spaceOfRecord(stored, spaceTree(project.path)), ...(via === 'session' && stored.named === true ? { named: true } : {}) }
+  return { token, via, module, conversation: stored.conversation ?? null, project, epic: stored.epic, parts: [...stored.parts], key: stored.kehikko, canvas, space: spaceOfRecord(stored, spaceTreeView(project.path)), ...(via === 'session' && stored.named === true ? { named: true } : {}) }
 }
 
 /** Asks the module that issued a token what its record says now. Null: no record, or the module did not answer. */
@@ -484,7 +488,7 @@ export function sameAsLooking(here: Here, looking: Looking | null): boolean {
  */
 export function spaceWordsAt(projectPath: string, ids: readonly string[]): string {
   if (!ids.length) return 'Root (the whole project)'
-  const path = spaceAt(spaceTree(projectPath), ids)
+  const path = spaceAt(spaceTreeView(projectPath), ids)
   return `space ${path ? spaceSaid(path) : ids.join(' › ')} (${ids.join('/')})`
 }
 
@@ -523,7 +527,7 @@ export function doorPlaceOf(here: Here, looking: Looking | null): Record<string,
     kehikko: kehikko(here.canvas, here.key),
     /* The space with names, read off the project's tree (protocol 2.89.0); absent when the tree does not have it. */
     ...(() => {
-      const path = here.space ? spaceAt(spaceTree(here.project.path), here.space) : null
+      const path = here.space ? spaceAt(spaceTreeView(here.project.path), here.space) : null
       return path ? { space: path } : {}
     })(),
     looking: looking
@@ -533,7 +537,7 @@ export function doorPlaceOf(here: Here, looking: Looking | null): Record<string,
           epic: looking.epic,
           parts: looking.parts,
           ...(() => {
-            const path = looking.space && looking.project ? spaceAt(spaceTree(looking.project.path), looking.space) : null
+            const path = looking.space && looking.project ? spaceAt(spaceTreeView(looking.project.path), looking.space) : null
             return path ? { space: path } : {}
           })(),
           kehikko: kehikko(looking.canvas, looking.canvas.key ?? null),

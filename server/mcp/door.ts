@@ -265,7 +265,7 @@ export interface Door {
    */
   clearing?: Pick<ClearingDesk, 'close' | 'propose'>
   /**
-   * Adopting the tracker items no space names (`read_unadopted`, `adopt_item`; the `/kehikko-adopt` skill):
+   * Adopting the tracker items no space names (`read_unadopted`, `adopt_item`; the `/kehikko-spaces` skill):
    * the list, and each one placed in a space or not tracked, through the same writers as the person's own
    * acts (`adoption.ts`), so the item's line in the Inbox says it and its Undo takes it back. Absent: the
    * tools say so.
@@ -298,6 +298,11 @@ export interface Door {
    * and this machine's Kehikot data. Read-only. See `server/projects/storage.ts`.
    */
   storage?(fresh: boolean): Promise<StorageReport>
+  /**
+   * A project moved into the tree of spaces now, or — when git tracks its `.kehikot` — the person asked again in
+   * its Inbox, for `move_to_tree`. See `ask` in `server/inbox/treeOffer.ts`.
+   */
+  moveToTree?(project: Project): Answer
   /**
    * Modules' settings (protocol 2.15.0), for `module_settings`: READ only. A change is the
    * module's, at its own door; nothing here changes one. See `server/modules/moduleSettings.ts`.
@@ -345,8 +350,13 @@ export interface Door {
    */
   /** What is filed under a space and its sub-spaces, counted per kind: what `edit_space remove` without confirm says (`spaceLifecycle.ts`). */
   spacePreview?(project: Project, path: readonly string[]): SpacePreview | null
-  /** `finish_space`: a space folded under Finished by a conversation, said in its Inbox with Reopen; nothing is removed on its word (`checkoutCare.ts`). */
-  finishSpace?(project: number, path: readonly string[], module: string | null): { ok: true; said: string[] } | { ok: false; why: string }
+  /**
+   * `finish_space`: a space folded under Finished by a conversation, said in its Inbox with Reopen — only once none of
+   * its worktrees is left: the safe ones are removed, and one holding work refuses the finish (`checkoutCare.ts`).
+   */
+  finishSpace?(project: number, path: readonly string[], module: string | null): Promise<{ ok: true; said: string[] } | { ok: false; why: string }>
+  /** `tidy_worktrees`: the safe worktrees of the finished spaces at or under `within` removed, the rest said (`checkoutCare.ts`). */
+  tidyWorktrees?(project: number, within: readonly string[]): Promise<{ ok: true; said: string[] } | { ok: false; why: string }>
   reorganizations?: {
     edited(project: { id: number; path: string }, organizer: string | null, edit: SpaceEdit, before: readonly SpaceNode[]): number
     complete(project: number, organizer: string, summary: string | null): { told: { module: string; session: string; space: string }[] }

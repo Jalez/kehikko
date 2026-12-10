@@ -32,8 +32,10 @@ const shows = process.env.STANDIN_SHOWS === '1'
 const inbox = process.env.STANDIN_INBOX === '1'
 /* `STANDIN_READS=1`: this one reads as a module showing steps and spaces does, again on every change of what it was
    told and never on a timer (`epics.list`, `steps.status`, `spaces.tree`, `spaces.states`), and says an agent's
-   activity every second, as a conversation at work does (`dev/traffic-counts.drive.mjs`, #548). */
-const reads = process.env.STANDIN_READS === '1'
+   activity every second, as a conversation at work does (`dev/traffic-counts.drive.mjs`, #548), from
+   `STANDIN_AGENT_AFTER_MS` (16 s unless said) after its page connects. `STANDIN_READS=4`: four at work. */
+const reads = Number(process.env.STANDIN_READS ?? 0) || 0
+const agentAfter = Number(process.env.STANDIN_AGENT_AFTER_MS) || 16_000
 const activity = process.env.STANDIN_ACTIVITY ? (JSON.parse(process.env.STANDIN_ACTIVITY) as unknown[]) : null
 /* `STANDIN_EVENTS=<events as JSON>`: the Inbox events this one declares (protocol 2.31.0), for the events drive. */
 /* `STANDIN_FOOTER=<footer items as JSON>`: the footer this one declares (protocol 2.38.0) when the host
@@ -98,7 +100,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><title>${name}</t
 ${revealOver
   ? `<div id="screen" style="position:fixed;inset:0;overflow:hidden;font:12px ui-monospace,monospace;line-height:16px"><div id="lines" style="position:absolute;left:0;right:0;bottom:0;padding:0 6px">${Array.from({ length: 80 }, (_, i) => `<div>$ line ${i}</div>`).join('')}<div id="last">$ the prompt line_</div></div></div>`
   : `<div id="list">${Array.from({ length: 60 }, (_, i) => `<div>row ${i}</div>`).join('')}</div>`}
-<script>window.__standin = { id: ${json(id)}, origins: ${json(origins.split(' '))}, jump: ${json(jump)}, activity: ${json(activity)}, footer: ${json(footer)}, over: ${json(revealOver)}, inbox: ${json(inbox)}, starts: ${json(starts)}, reads: ${json(reads)} }</script>
+<script>window.__standin = { id: ${json(id)}, origins: ${json(origins.split(' '))}, jump: ${json(jump)}, activity: ${json(activity)}, footer: ${json(footer)}, over: ${json(revealOver)}, inbox: ${json(inbox)}, starts: ${json(starts)}, reads: ${json(reads)}, agentAfter: ${json(agentAfter)} }</script>
 <script type="module">${script}</script></body></html>`
 
 /*

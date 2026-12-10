@@ -8,6 +8,7 @@ import { reread, type FoldNote } from '@/host/folds.ts'
 import { arrive } from '@/host/looks.ts'
 import { chooseProject, readOpenProject, writeOpenProject, type Project } from '@/shared/projects.ts'
 import { spacesChanged } from '@/host/inboxNames.ts'
+import { ContentMoved, movesHoldings } from '@/host/contentMoved.ts'
 import type { Held } from './useHeld.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import type { Subjects } from '@/shared/subject.ts'
@@ -57,6 +58,17 @@ export interface CanvasInputs {
 }
 
 /**
+ * A project's epics or spaces changed: its names are drawn again (another project's are drawn too, on its items in
+ * the Inbox), and when it is THIS page's project its holdings are read again. A read that fails leaves the list the
+ * page has; nothing was lost.
+ */
+function rereadHeld(project: number, projectNow: () => number | null, readHeld: Held['readHeld']): void {
+  spacesChanged(project)
+  if (project !== projectNow()) return
+  readHeld(project, { still: () => project === projectNow() }).catch(() => undefined)
+}
+
+/**
  * The kehikot, from the server and back to it: the first read, the writes
  * (`Writer`), which kehikko and project this browser has open, the report of
  * it to the server and the sweep that follows, and the stream of news that
@@ -100,6 +112,8 @@ export function useCanvases({
   const [settled, setSettled] = useState(false)
   /* Whether this browser has never opened this host — see the effect below. */
   const firstVisit = useRef(false)
+  /* What each project's content news moved, by the newest instant per source (`contentMoved.ts`). */
+  const contentMoved = useMemo(() => new ContentMoved(), [])
 
   const writer = useMemo(() => new Writer(editCanvas, setTrouble), [])
   /* A page being closed mid-drag still has an unsent arrangement. This is the
@@ -352,18 +366,7 @@ export function useCanvases({
          reason `lookRef` is a ref: the stream must not be reopened because the
          open project changed. `held` is not cleared first: the list stays
          until the new one lands. */
-      wrote: (project) => {
-        /* Another project's names are drawn too, on its items in the Inbox. */
-        spacesChanged(project)
-        if (project !== later.projectNow()) return
-        void (async () => {
-          try {
-            await readHeld(project, { still: () => project === later.projectNow() })
-          } catch {
-            /* The list the page has is the list it had. Nothing was lost. */
-          }
-        })()
-      },
+      wrote: (project) => rereadHeld(project, later.projectNow, readHeld),
       /* A mark changed — a module's press, or an agent at the door — and the
          project's tracker reading started or landed a read: `useTrackerReading`
          re-reads, for `epics`' reason only when it is this page's project. */
@@ -374,9 +377,9 @@ export function useCanvases({
          with the news and goes straight into the context. */
       rewritten: (project, changes) => {
         later.heard.rewritten(project, changes)
-        spacesChanged(project)
-        if (project !== later.projectNow()) return
-        /* And the list of epics is read again, because the parts of an epic
+        /* News that cannot change what the project holds (whose turn a step is, a step's record, messages, or an
+           entry only dropped off the list) reads nothing again (#548). */
+        /* Otherwise the list of epics is read again, because the parts of an epic
            are read off it — the list in the epic's own file, and for each
            part what the modules hold. Somebody who has just added a part, or
            tied a chapter to one in a module, is looking at the bar to see it
@@ -385,13 +388,7 @@ export function useCanvases({
            (`parts.json`), and its change is the only news of it there is. The
            read is a few small local files, and a list that says what the last
            one said is kept as the same object, so nothing downstream moves. */
-        void (async () => {
-          try {
-            await readHeld(project, { still: () => project === later.projectNow() })
-          } catch {
-            /* The list the page has is the list it had. */
-          }
-        })()
+        if (movesHoldings(contentMoved.heard(project, changes))) rereadHeld(project, later.projectNow, readHeld)
       },
       /* An agent's `press_item`, handed to this page to make. */
       ordered: (order) => orderedRef.current?.(order),

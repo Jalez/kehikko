@@ -14,7 +14,8 @@ import { addProject, forgetProject } from '../server/projects/projects.ts'
 import type { Adapter, Wanted } from '../server/trackers/common.ts'
 import { githubAdapter } from '../server/trackers/github.ts'
 import { BATCH, contributedIssues, declaredIssues, detailQuery, gitlabAdapter, refsQuery } from '../server/trackers/gitlab.ts'
-import { LOOK_CAP, LOOK_WINDOW_MS, readingFile, Trackers } from '../server/trackers/reading.ts'
+import { LOOK_CAP, LOOK_WINDOW_MS, Trackers } from '../server/trackers/reading.ts'
+import { readingFile } from '../server/trackers/shelf.ts'
 import { refsInEpic } from '../server/trackers/spaceRefs.ts'
 import { readConfig, sourceFor, sourceOfRemote, sourcesOf, type Source } from '../server/trackers/sources.ts'
 import { toWireContext } from '../src/host/context.ts'
@@ -329,11 +330,15 @@ describe('one reading per project', () => {
   test('it is kept under .kehikot/host/, with an ignore line beside it', async () => {
     const trackers = new Trackers({ run: remotes, adapters: { github: fake(() => [ghRow(1)]) }, now: () => NOW })
     await trackers.refresh(folder, { space: [] }, 'press')
+    await trackers.ready(folder)
     expect(readingFile(folder)).toBe(join(folder, '.kehikot', 'host', 'tracker-reading.json'))
     expect(existsSync(readingFile(folder)!)).toBe(true)
-    expect(readFileSync(join(folder, '.kehikot', 'host', '.gitignore'), 'utf8')).toContain('tracker-reading.json')
+    const ignore = readFileSync(join(folder, '.kehikot', 'host', '.gitignore'), 'utf8')
+    expect(ignore).toContain('tracker-reading/')
+    expect(ignore).toContain('tracker-reading.json')
     /* And a second host process reads it back. */
     const again = new Trackers({ run: remotes, adapters: { github: fake(() => []) }, now: () => NOW })
+    await again.ready(folder)
     const got = again.get(folder, { space: [] })
     if ('refused' in got) throw new Error(got.refused)
     expect(got.rows.map((r) => r.ref)).toEqual(['gh#1'])
@@ -982,7 +987,9 @@ describe('an issue carries every held change that declares it', () => {
     expect(rowOf(trackers, '#12')).toMatchObject({ closedByMerge: true, links: [{ ref: '!7', relation: 'closed-by' }] })
     /* And a second host process reads it back linked, once the first wrote what it held back (on `exit`). */
     trackers.flush()
+    await trackers.ready(folder)
     const again = new Trackers({ run: glRemotes, adapters: { gitlab: twoReads(() => [], () => []) }, now: () => NOW })
+    await again.ready(folder)
     expect(rowOf(again, '#12').links).toEqual([{ ref: '!7', relation: 'closed-by', state: 'merged' }])
   })
 
@@ -1030,8 +1037,8 @@ describe('an issue carries every held change that declares it', () => {
     expect('closedByMerge' in rowOf(trackers, '#12')).toBe(false)
   })
 
-  test('a reading stored before this is linked when it is loaded', () => {
-    const file = readingFile(folder)!
+  test('a reading stored before this is linked when it is loaded, and read so again', async () => {
+    const file = join(folder, '.kehikot', 'host', 'tracker-reading.json')
     mkdirSync(join(folder, '.kehikot', 'host'), { recursive: true })
     writeFileSync(file, JSON.stringify({
       version: 1,
@@ -1044,7 +1051,11 @@ describe('an issue carries every held change that declares it', () => {
       notFound: [],
     }))
     const trackers = new Trackers({ run: glRemotes, adapters: { gitlab: twoReads(() => [], () => []) }, now: () => NOW })
+    await trackers.ready(folder)
     expect(rowOf(trackers, '#12')).toMatchObject({ closedByMerge: true, links: [{ ref: '!7', relation: 'closed-by' }] })
+    const again = new Trackers({ run: glRemotes, adapters: { gitlab: twoReads(() => [], () => []) }, now: () => NOW })
+    await again.ready(folder)
+    expect(rowOf(again, '#12')).toMatchObject({ closedByMerge: true })
   })
 
   test('GitHub the same: a listed issue is linked to a pull request read by ref, and keeps closers nobody holds', async () => {

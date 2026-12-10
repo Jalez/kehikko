@@ -6,12 +6,14 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { LIMITS, ignoresKehikot, withKehikotIgnored, withoutKehikotIgnored } from 'kehikot-module-protocol'
 
 import { createCanvas, listCanvases } from './canvases.ts'
+import { DescribedWatch } from './describedWatch.ts'
 import { baseBranchOf, readBaseBranch } from '../git/baseBranch.ts'
 import { showsSpaces, migrateHostData } from '../base/hostData.ts'
 import { treeSwitched } from '../base/hostTree.ts'
 import { migrateSpaces } from './spaces.ts'
 import { migrateTree } from './treeMigration.ts'
 import { scratchHost } from '../base/machineDirs.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 import { bookmarks, type Bookmarks } from '../base/bookmarks.ts'
 import { idFileIsOurs, isHome, mainFolderOf, projectFileTracked, readProjectId, sayIdentity, writeProjectId } from '../base/projectIdentity.ts'
 import { folderIdentity, looksMadeByAHost, MISSING_SAID, projectRootExists, READ_ONLY_SAID, setReadOnlyRoots, setRecordedFolders } from '../base/projectRoot.ts'
@@ -323,6 +325,14 @@ export function projectById(db: Database, id: number): Project | null {
   return row ? described(row) : null
 }
 
+/**
+ * Only the folder of a project, from its row: nothing read off the disk. For a caller that wants the path and
+ * not the project as the page sees it — `projectById` reads several files (and walks up for `.git`) to say that.
+ */
+export function projectPathById(db: Database, id: number): string | null {
+  return db.query<{ path: string }, [number]>('select path from projects where id = ?').get(id)?.path ?? null
+}
+
 /** A project's row, as stored. */
 type Row = { id: number; name: string; path: string; uid: string | null }
 
@@ -330,8 +340,28 @@ type Row = { id: number; name: string; path: string; uid: string | null }
 type Placed = Row & { folder: string | null; carries: string | null }
 const PLACED = 'id, name, path, uid, folder, carries'
 
-/** A row as the page and the agents see it, read off the disk now. */
-function described({ followed_from, picked, ...row }: Row & { followed_from?: string | null; picked?: number | null }): Project {
+/* What `described` read of the disk, kept until the folder says it changed, and the watches that say so: `describedWatch.ts`. */
+const kept = new DescribedWatch<Project>()
+
+/** What `described` kept, forgotten: for a writer that changes what it reads (the `.gitignore`, the settings). One folder, or every one. */
+export function forgetDescribed(path?: string): void {
+  if (path === undefined) kept.forgetAll()
+  else kept.forget(path)
+}
+
+/** A row as the page and the agents see it: read off the disk once, then kept until the folder changes. A copy each time. */
+function described(row: Row & { followed_from?: string | null; picked?: number | null }): Project {
+  /* The store's version of the project too: a space made or removed moves it (`holdsEpics`). */
+  const key = JSON.stringify([row.id, row.name, row.uid, row.followed_from ?? null, row.picked ?? null, spaceStore.version(row.path), process.env.HOME ?? null])
+  /* Watched first, then read: what changes while it is read is heard (`describedWatch.ts`). */
+  const held = kept.watched(row.path)
+  if (held?.value && held.key === key) return { ...held.value }
+  const project = describedNow(row)
+  if (held) Object.assign(held, { key, value: project })
+  return { ...project }
+}
+
+function describedNow({ followed_from, picked, ...row }: Row & { followed_from?: string | null; picked?: number | null }): Project {
   const missing = !projectRootExists(row.path)
   /* A folder that is gone has no history of its own; walking up from it would
      answer for whatever folder it used to sit in. */
@@ -505,6 +535,7 @@ export function forgetProject(db: Database, id: number): Forgotten {
     db.query<{ n: number }, [number]>('select count(*) as n from canvases where project_id = ?').get(id)?.n ?? 0
 
   db.query('delete from projects where id = ?').run(id)
+  kept.unwatch(project.path)
   return { ok: true, project, canvases }
 }
 
@@ -573,6 +604,7 @@ export function shareKehikot(db: Database, id: number, shared: boolean): Shared 
   if (after !== before) {
     try {
       writeFileSync(file, after, 'utf8')
+      forgetDescribed()
     } catch (error) {
       return { ok: false, why: `That .gitignore could not be written: ${(error as Error).message}`, status: 500 }
     }
@@ -999,7 +1031,7 @@ export function identifyAll(db: Database): void {
 export function vouch(db: Database, id: number, path: string): void {
   const identity = folderIdentity(path)
   if (identity === null) return
-  db.query('update projects set folder = ? where id = ? and (folder is null or folder <> ?)').run(identity, id, identity)
+  if (db.query('update projects set folder = ? where id = ? and (folder is null or folder <> ?)').run(identity, id, identity).changes) forgetDescribed(path)
 }
 
 /**
@@ -1027,6 +1059,8 @@ export function knowFolders(db: Database): void {
       return undefined
     }
   })
+  /* What tells a ghost changed: every kept description is read again (`described`). */
+  forgetDescribed()
 }
 
 export type Relinked = { ok: true; project: Project } | { ok: false; why: string; status: number; anyway?: boolean }
@@ -1206,7 +1240,11 @@ export function followProjects(
     .query<Placed & { bookmark: Uint8Array | null }, []>(`select ${PLACED}, bookmark from projects order by id`)
     .all()
   for (const row of rows) {
+    /* Described as there and watched since, with nothing heard: still there, without a `stat` every few seconds. */
+    if (!thorough && kept.of(row.path)?.value?.missing === false) continue
     const here = projectRootExists(row.path)
+    /* Seen gone just now: what was kept of it is not waited on from its watch (`described`). */
+    if (!here && kept.of(row.path)?.value?.missing === false) kept.forget(row.path)
     if (here && !thorough) continue
     const resolved = row.bookmark ? marks.resolve(row.bookmark) : null
     /* Still where it was, carrying its own id (or one not settled yet): the

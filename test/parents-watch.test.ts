@@ -64,8 +64,11 @@ let threads: ThreadNews[]
 let reports: Map<string, ReportSeen[]>
 let entries: Entry[]
 let watcher: OrchestratorWatcher
+/** How many looks asked the rule: once a look. */
+let lookCount = 0
 
 beforeEach(() => {
+  lookCount = 0
   folder = realpathSync(mkdtempSync(join(tmpdir(), 'parents-watch-')))
   db = open(join(folder, 'frame.sqlite'))
   ensureDoorPlaces(db)
@@ -120,7 +123,7 @@ function make(): OrchestratorWatcher {
     spaces: async () => ({ state: states, blockers: new Map([['auth/docs', ['auth/login']]]) }),
     step: async () => null,
     links: () => links,
-    threadNews: (_p, _self, after) => threads.filter((one) => one.id > after),
+    threadNews: (_p, _self, _space, after) => threads.filter((one) => one.id > after),
     reports: (_p, space) => reports.get(space.join('/')) ?? [],
     say: (_p, to, body) => {
       said.push({ to, body })
@@ -133,7 +136,10 @@ function make(): OrchestratorWatcher {
       return true
     },
     inbox: (_p, items) => void inboxed.push(items),
-    rule: () => 'limits',
+    rule: () => {
+      lookCount += 1
+      return 'limits'
+    },
     changed: () => {},
     now: () => now,
     timers: {
@@ -170,6 +176,27 @@ function entry(session: string, space: string[], state: Entry['state'], id = `e-
 /** One look, as Auth's part of it. */
 const look = async (): Promise<Looked> => (await watcher.look(project.id)).find((one) => one.parent === parent.id)!
 const later = (ms: number) => void (now += ms)
+
+describe('pokes come in bursts (#625)', () => {
+  test('a burst of triggers is one look a moment later (`soon`, the one debounce), and a poke looks at once', async () => {
+    await look()
+    const before = lookCount
+    for (let i = 0; i < 20; i += 1) watcher.soon(project.id, 'inbox')
+    await Bun.sleep(5)
+    expect(lookCount).toBe(before)
+    expect(timers.filter((one) => one.at === now + 1000)).toHaveLength(1)
+    now += 1000
+    const due = timers.filter((one) => one.at <= now)
+    timers = timers.filter((one) => one.at > now)
+    for (const one of due) one.run()
+    await Bun.sleep(5)
+    expect(lookCount).toBe(before + 1)
+    now += 5000
+    watcher.poke(project.id, 'message')
+    await Bun.sleep(5)
+    expect(lookCount).toBe(before + 2)
+  })
+})
 
 describe('pace: one wake a minute, twenty an hour', () => {
   test('news within the minute is merged into the next wake', async () => {
@@ -381,6 +408,18 @@ describe('a wait or a turn’s end is told once for as long as it lasts (#549)',
     later(ORCHESTRATION.WAKE_EVERY_MS)
     expect((await look()).facts.map((one) => one.kind)).toEqual(['child-finished'])
     expect(said.filter((one) => one.body.includes('Auth › Login finished its turn'))).toHaveLength(2)
+  })
+})
+
+describe('the budget a wake says (#666)', () => {
+  test('at work counts only the starts in its sub-spaces, never a run in its own space', async () => {
+    run('own', { state: 'working' }, ['auth'])
+    const login = run('login', { state: 'working' })
+    await look()
+    looks.set(login, { state: 'finished' })
+    later(ORCHESTRATION.WAKE_EVERY_MS)
+    expect((await look()).woke).not.toBeNull()
+    expect(said.at(-1)!.body).toMatch(/At work 1 of \d+;/)
   })
 })
 

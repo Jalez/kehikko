@@ -17,9 +17,9 @@ import {
   NONCE_REFUSAL,
   PageNonces,
   relayed,
+  secretEnv,
 } from '../server/base/launchSecret.ts'
 import { launchDir, launchSecretFile } from '../server/base/machineDirs.ts'
-import { secretEnv } from '../server/modules/launch.ts'
 import { doorsFor, placeDesk } from '../server/agents/placeRoutes.ts'
 import { createCanvas, open } from '../server/projects/canvases.ts'
 import { createEpic, editParts } from '../server/projects/holdings.ts'

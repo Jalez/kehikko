@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, jest, test } from 'bun:test'
 import { PROTOCOL, WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { look } from '../server/modules/discover.ts'
@@ -126,16 +126,31 @@ describe('a page that loads and never speaks', () => {
       { readyTimeoutMs: 30, quietForMs: 60 },
     )
 
-    /* Nothing is said before the greeting: a module cannot be silent in answer
-       to a word nobody has said yet. */
-    await Bun.sleep(60)
-    expect(said).toHaveLength(0)
+    /* On the test's own clock, never the machine's: a loaded runner's sleep(45) once took past
+       the 60 ms the page is given, and the margin, not the host, failed. */
+    jest.useFakeTimers()
+    try {
+      /* Each step moves the clock and lets what it woke (the host's look, then its next timer) run. */
+      const pass = async (ms: number) => {
+        jest.advanceTimersByTime(ms)
+        for (let i = 0; i < 20; i += 1) await Promise.resolve()
+      }
+      /* Nothing is said before the greeting: a module cannot be silent in answer
+         to a word nobody has said yet. */
+      await pass(60)
+      expect(said).toHaveLength(0)
 
-    conversation.greet(toWireContext({ epic: null, project: null }, 'dark'))
-    /* Not at the first deadline: a page that is only slow is not complained about. */
-    await Bun.sleep(45)
-    expect(said).toHaveLength(0)
-    await Bun.sleep(80)
+      conversation.greet(toWireContext({ epic: null, project: null }, 'dark'))
+      /* Not at the first deadline, nor a moment before the page's time is up: slow is not complained about. */
+      await pass(45)
+      expect(said).toHaveLength(0)
+      await pass(14)
+      expect(said).toHaveLength(0)
+      await pass(1)
+      await pass(1)
+    } finally {
+      jest.useRealTimers()
+    }
 
     expect(said).toHaveLength(1)
     expect(readsAsAbsent(said[0]!)).toBe(false)

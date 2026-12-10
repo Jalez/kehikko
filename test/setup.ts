@@ -50,6 +50,7 @@ import {
   modulesDir,
   myModulesFile,
   officialListFile,
+  updateFeedFile,
   versionsDir,
 } from '../server/base/machineDirs.ts'
 import { carryLaunch } from './launched.ts'
@@ -71,6 +72,7 @@ const LOCATIONS: ReadonlyArray<{ variable: string; scratch: string; resolved: ()
   { variable: 'KEHIKOT_VERSIONS_DIR', scratch: join(SCRATCH, 'versions'), resolved: () => versionsDir() },
   { variable: 'KEHIKOT_INSTALLS_DIR', scratch: join(SCRATCH, 'installed'), resolved: () => installsDir() },
   { variable: 'KEHIKOT_OFFICIAL_CACHE', scratch: join(SCRATCH, 'official-modules.json'), resolved: () => officialListFile() },
+  { variable: 'KEHIKOT_UPDATE_FEED_CACHE', scratch: join(SCRATCH, 'update-feed.json'), resolved: () => updateFeedFile() },
   { variable: 'KEHIKOT_APP_PROTOCOLS_CACHE', scratch: join(SCRATCH, 'app-protocols.json'), resolved: () => appProtocolsFile() },
   { variable: 'KEHIKOT_GITHUB_CACHE', scratch: join(SCRATCH, 'github-cache.json'), resolved: () => githubCacheFile() },
   { variable: 'KEHIKOT_GITHUB_ACCOUNT', scratch: join(SCRATCH, 'github-account.json'), resolved: () => githubAccountFile() },
@@ -93,6 +95,8 @@ function pointAtScratch(): void {
   for (const { variable, scratch } of LOCATIONS) process.env[variable] = scratch
   /* And no test asks GitHub for the official module list (`officialSource.ts`). */
   process.env.KEHIKOT_OFFICIAL_LIST = 'off'
+  /* Nor for the update feed (`updateFeed.ts`). */
+  process.env.KEHIKOT_UPDATE_FEED = 'off'
   /* Nor for the app tags that say which protocol each Kehikot shipped (`appProtocols.ts`). */
   process.env.KEHIKOT_APP_PROTOCOLS = 'off'
 }
@@ -119,3 +123,5 @@ carryLaunch()
 nothingIsReal('Before any test ran')
 beforeEach(() => nothingIsReal('Before this test'))
 afterEach(() => nothingIsReal('After this test'))
+/* A test's project folders go with it, unheard: their watches go too (`describedWatch.ts`). Loaded after the scratch is set. */
+afterEach(async () => (await import('../server/projects/describedWatch.ts')).unwatchEveryFolder())

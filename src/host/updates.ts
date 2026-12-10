@@ -6,6 +6,7 @@ import type { ModuleRelease } from '../shared/moduleReleases.ts'
 import type { WorksWith } from '../shared/worksWith.ts'
 import type { AutoTold } from '../shared/autoUpdates.ts'
 import { forgetRead } from './hostRead.ts'
+import { knowLines } from './summaryMemo.ts'
 
 /**
  * Whether the host and its modules are behind GitHub — the page's side of
@@ -79,6 +80,7 @@ const releaseSchema = z.object({
   /* Absent from an older host; one a later host words differently is dropped, not refused. */
   works: z.record(z.string(), worksSchema).optional().catch(undefined),
   back: z.object({ to: z.string(), ask: z.string().nullable() }).optional().catch(undefined),
+  lines: z.record(z.string(), z.array(z.string())).optional().catch(undefined),
 }) satisfies z.ZodType<ModuleRelease, z.ZodTypeDef, unknown>
 
 const checkoutSchema = z.object({
@@ -180,6 +182,8 @@ export async function fetchUpdates(fetch: boolean, signal?: AbortSignal, app?: s
       auto: autoToldSchema.nullable().default(null).catch(null),
     })
     .parse(await response.json())
+  /* The lines the update feed gave each row: in hand before any row is drawn, so opening the menu reads no notes. */
+  for (const one of body.checkouts) if ('release' in one && one.release) knowLines(one.release)
   return {
     checked: new Date(body.checked),
     checkouts: body.checkouts,

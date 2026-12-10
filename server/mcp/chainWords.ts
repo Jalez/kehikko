@@ -1,8 +1,9 @@
-import { chainOf, nextUpLine, sameSpace, spaceAt, spaceSaid, unconnectedLine, type SpaceChain, type SpaceNode } from 'kehikot-module-protocol'
+import { LIMITS, chainOf, nextUpLine, sameSpace, spaceAt, spaceSaid, unconnectedLine, type SpaceChain, type SpaceNode } from 'kehikot-module-protocol'
 
+import { rootedOnce } from '../../src/shared/orchestrator.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Project } from '../projects/projects.ts'
-import { spaceTree } from '../projects/spaces.ts'
+import { spaceTreeView } from '../projects/spaces.ts'
 import type { EditWho } from '../answers/spaceMap.ts'
 import type { Door } from './door.ts'
 
@@ -23,11 +24,11 @@ function edgesOf(door: ChainReads, root: string): { from: string[]; to: string[]
 }
 
 /** A space's chain now: its sub-spaces' order, the unconnected ones, what is next and whether it is done (a sub-space is done when its state is). */
-export async function chainAt(door: ChainReads, root: string, space: readonly string[]): Promise<{ tree: SpaceNode[]; chain: SpaceChain | null }> {
-  const tree = spaceTree(root)
+export async function chainAt(door: ChainReads, root: string, space: readonly string[]): Promise<{ tree: readonly SpaceNode[]; chain: SpaceChain | null }> {
+  const tree = spaceTreeView(root)
   const states = (await door.spaceStates?.states(root, space).catch(() => null)) ?? null
   const done = new Set((states?.states ?? []).filter((row) => row.state === 'done').map((row) => row.space.join('/')))
-  return { tree, chain: chainOf(tree, edgesOf(door, root), space, (ids) => done.has(ids.join('/'))) }
+  return { tree, chain: chainOf(rootedOnce(tree), edgesOf(door, root), space, (ids) => done.has(ids.join('/'))) }
 }
 
 /** What my_place says of a space's chain: "Next up: …" and the sub-spaces linked to no sibling. Empty when there is nothing to say. */
@@ -41,15 +42,26 @@ export async function chainWords(door: ChainDoor, root: string, space: readonly 
   }
 }
 
-/** Where a space goes in its parent's chain, as edit_space is asked: after one sibling (`follows`), before one (`precedes`), or both. */
+/**
+ * Where a space goes in its parent's chain, as edit_space is asked: after one sibling (`follows`), before one
+ * (`precedes`), or both; and `why` it waits there, in the caller's words — the same `why` link_spaces takes, kept on
+ * each link made, so the Map and the Inbox say the reason instead of the tool that was called.
+ */
 export interface ChainAsk {
   follows?: string
   precedes?: string
+  why?: string
 }
 
-/** `follows` / `precedes` of an edit_space body: each a sibling's id. Null for neither; a sentence for one that is no id. */
+/** Why a link was made, as `spaces.link` takes it: one line, at most `LIMITS.SPACE_LINK_WHY` characters. */
+const WHY_SAYS = `why is one line saying why it waits for that sibling, at most ${LIMITS.SPACE_LINK_WHY} characters.`
+
+/**
+ * `follows` / `precedes` / `why` of an edit_space body: each of the first two a sibling's id, `why` one line. Null for
+ * none; a sentence for a value that is not one, or a `why` with no link to say it of.
+ */
 export function chainAskIn(body: unknown): ChainAsk | string | null {
-  const said = body && typeof body === 'object' ? (body as { follows?: unknown; precedes?: unknown }) : {}
+  const said = body && typeof body === 'object' ? (body as { follows?: unknown; precedes?: unknown; why?: unknown }) : {}
   const ask: ChainAsk = {}
   for (const key of ['follows', 'precedes'] as const) {
     const value = said[key]
@@ -57,7 +69,15 @@ export function chainAskIn(body: unknown): ChainAsk | string | null {
     if (typeof value !== 'string' || !value.trim()) return `${key} is the id of a sibling space, as read_canvas prints it.`
     ask[key] = value.trim()
   }
-  return ask.follows === undefined && ask.precedes === undefined ? null : ask
+  const linked = ask.follows !== undefined || ask.precedes !== undefined
+  if (said.why !== undefined && said.why !== null) {
+    if (typeof said.why !== 'string') return WHY_SAYS
+    const why = said.why.replace(/\s+/g, ' ').trim()
+    if (why.length > LIMITS.SPACE_LINK_WHY) return WHY_SAYS
+    if (why && !linked) return 'why says why a space waits for a sibling: give it with follows or precedes.'
+    if (why) ask.why = why
+  }
+  return linked ? ask : null
 }
 
 /** Why a chain ask cannot be met under `parent` (the new or moved space's parent), before anything is changed; null when it can. */
@@ -88,11 +108,12 @@ export async function placeInChain(door: ChainDoor & Pick<Door, 'here'>, project
   const who = doorWho(door, fallback)
   const said: string[] = []
   const name = (ids: readonly string[]): string => {
-    const at = spaceAt(spaceTree(project.path), ids)
+    const at = spaceAt(spaceTreeView(project.path), ids)
     return `${at ? spaceSaid(at) : ids.join(' › ')} (${ids.join('/')})`
   }
   const link = (from: readonly string[], to: readonly string[], words: string): void => {
-    const done = door.spaceLinks!.edit(project, { act: 'add', from: [...from], to: [...to], kind: 'blocks', why: 'Placed in its parent’s chain with edit_space.' }, who)
+    /* The caller's own why, or none: never a sentence about the tool, which says nothing of why one waits for the other. */
+    const done = door.spaceLinks!.edit(project, { act: 'add', from: [...from], to: [...to], kind: 'blocks', ...(ask?.why ? { why: ask.why } : {}) }, who)
     said.push(done.outcome === 'declined' ? `It was not linked ${words}: ${done.why}` : `It comes ${words} in the chain${done.outcome === 'changed' ? ' (an agent’s link: the person keeps it or takes it back)' : ''}.`)
   }
   if (ask?.follows !== undefined) link([...parent, ask.follows], path, `after ${name([...parent, ask.follows])}`)

@@ -20,7 +20,11 @@ feature(
   ({ outline }) => {
     outline('Start sub-spaces becomes Stop, and Stop becomes Start sub-spaces', AT_EVERY_DEPTH, ({ path }) => [
       given<Kehikot>(`the project’s spaces are ${STARTING_TREE}`, (w) => w.startingTree()),
-      and<Kehikot>('<space> has a sub-space Next', (w) => w.agent.must('edit_space', { project: w.host.project, create: { parent: [...path], name: 'Next' } })),
+      /* Linked into one chain with the sub-spaces it already has: a roadmap, which is what Start runs (unlinked, the header offers Organize). */
+      and<Kehikot>('<space> has a sub-space Next, in one chain with its other sub-spaces', async (w) => {
+        const [first, second] = (await w.node(path)).children.map((one) => one.id)
+        await w.agent.must('edit_space', { project: w.host.project, create: { parent: [...path], name: 'Next', ...(first ? { follows: first } : {}), ...(second ? { precedes: second } : {}) } })
+      }),
       and<Kehikot>('a conversation of Alpha placed in <space> is live there and acts as its parent', async (w) => {
         await w.host.addModule('kehikot.alpha', 'Alpha')
         const token = `alpha-token-${'x'.repeat(24)}`

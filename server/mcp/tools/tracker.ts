@@ -202,6 +202,8 @@ async function readTrackerAt(
   }
   /* An agent's question starts no read, but of the one item whose text it asks and the reading does not hold (`Trackers.readOne`). */
   const one = text && 'refs' in scope && scope.refs?.length === 1 ? scope.refs[0]! : null
+  /* What is held is answered: right after a start, once the reading has loaded from disk. */
+  await door.trackers.ready?.(project.path)
   const readNow = one !== null && door.trackers.readOne ? await door.trackers.readOne(project.path, one) : null
   const own = await door.trackers.own(project.path)
   if (!projectById(door.db, project.id)) {

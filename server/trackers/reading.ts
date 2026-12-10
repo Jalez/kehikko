@@ -1,5 +1,3 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 import { fetchTrackerImage, shownAddress, type CliBytes, type ImageFetch } from './images.ts'
 import { spawnBytes } from '../git/feedback.ts'
 import {
@@ -23,20 +21,20 @@ import type { Runner } from '../git/feedback.ts'
 import { epicsIn, listEpics, readParts } from '../projects/holdings.ts'
 import { epicOwnRefs, projectRefs, refsOf } from './spaceRefs.ts'
 import type { EpicPlace } from '../../src/shared/trackerNews.ts'
-import { makeUnderRoot } from '../base/projectRoot.ts'
-import { LastWritten, Later, writeIfChanged } from '../base/quietWrites.ts'
+import { flushingNow, Later } from '../base/quietWrites.ts'
+import { loadReadingFile, ReadingWriter } from './shelf.ts'
 import { closerLink, withContributors, type Adapter, type Me } from './common.ts'
 import { githubAdapter } from './github.ts'
 import { branchesOn, columnsOn, gitlabAdapter } from './gitlab.ts'
 import { editTrackers, nextStep, startFresh, type Edit, type Edited } from './edit.ts'
 import { withRoles } from './roles.ts'
 import { withStacks } from './stacks.ts'
-import { fileSchema, VERSION, type FileStored, type Stored, type StoredBoards, type StoredBranches } from './stored.ts'
+import { VERSION, type FileStored, type Stored, type StoredBoards, type StoredBranches } from './stored.ts'
 import { detailCurrent, detailVersion } from './itemDetail.ts'
 import { EVERY_DEFAULT, listSources, readConfig, remotesNamed, refAt, remotesOf, rowKeys, sourceKey, sourcesOf, type Source, type TrackerConfig } from './sources.ts'
 import { readSince, type ReadSince } from '../../src/shared/trackerAge.ts'
 import { MODE_REFUSED, trackerModeOf, type TrackerListing, type TrackerMode } from '../../src/shared/trackerSources.ts'
-import { hostPath } from '../base/hostData.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 import { writtenReads } from '../../src/shared/trackerReads.ts'
 import { basename } from 'node:path'
 import { because } from '../base/traffic.ts'
@@ -57,10 +55,13 @@ export function trackerReason(root: string, scope: Scope): string {
  *
  * ## Where it is kept
  *
- * `<project>/.kehikot/host/tracker-reading.json`, spelled with `hostPath`
- * beside the project's other host files. It is a cache of what the trackers
- * said — nothing is lost by deleting it — so the host writes a `.gitignore`
- * line for it beside it, the way a module marks its own cache.
+ * In memory, and in one file: `<project>/.kehikot/host/tracker-reading.json`,
+ * spelled with `hostPath` beside the project's other host files (`shelf.ts`).
+ * It is a cache of what the trackers said — nothing is lost by deleting it —
+ * so the host writes a `.gitignore` line for it beside it, the way a module
+ * marks its own cache. It is loaded off the loop when the project is first
+ * asked about (`Trackers.ready`); until then the reading is empty, no read
+ * starts before it has loaded, and its landing is told like a read's.
  *
  * ## Never waits on a tracker to answer a module
  *
@@ -136,7 +137,6 @@ export function trackerReason(root: string, scope: Scope): string {
  * Another source's failure never touches it.
  */
 
-const FILE_NAME = 'tracker-reading'
 /** How many of each kind a listed source's listing reads. A module's number, measured there. */
 export const LIST_LIMIT = 400
 /** How soon after somebody first looks at a project nobody has read the schedule's tick reads it. */
@@ -180,29 +180,27 @@ const ME_KNOWN_MS = 12 * 60 * 60_000
 const ME_UNKNOWN_MS = 30 * 60_000
 export { WHOLE_EVERY_MS }
 /**
- * The most often a project's reading is written (it weighs up to a megabyte): a change is written at once
- * when none was this long ago, else at the end of it, and on the way out (`quietWrites.ts`).
+ * The most often a project's reading is written: a change is written at once when none was this long ago,
+ * else at the end of it, and on the way out (`quietWrites.ts`). Only a reading that changed apart from its
+ * times is written (`ReadingWriter`), off the loop's path.
  */
 export const READING_SAVE_MS = 3 * 60_000
 
 const empty = (): Stored => ({ version: VERSION, at: null, fullAt: null, sources: [], rows: [], asked: [], detailed: [], agentAsked: [], agentDetailed: [], notFound: [], boards: [], branches: [] })
 
-export function readingFile(projectPath: string): string | null {
-  return hostPath(projectPath, `${FILE_NAME}.json`)
-}
-
-/** The project's stored reading, or an empty one — a broken cache is a cache to rebuild, not a verdict to keep. */
-export function loadReading(projectPath: string): Stored {
-  const file = readingFile(projectPath)
-  if (!file) return empty()
-  try {
-    const parsed = fileSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')))
-    /* Linked again on the way in: a file written before the links were worked
-       out over the whole reading is put right without waiting for a read. */
-    return parsed.success ? { ...parsed.data, ...keptApart(parsed.data), rows: backLinked(parsed.data.rows) } : empty()
-  } catch {
-    return empty()
-  }
+/**
+ * The project's stored reading, or an empty one — a broken cache is a cache to rebuild, not a verdict to keep —
+ * and the writer that knows what the file holds, so the same is not written again.
+ */
+export async function loadReading(projectPath: string, log: (line: string) => void = () => {}): Promise<{ stored: Stored; writer: ReadingWriter }> {
+  const writer = new ReadingWriter(projectPath, log)
+  const stored = await loadReadingFile(projectPath)
+  if (!stored) return { stored: empty(), writer }
+  /* Linked again on the way in: a file written before the links were worked
+     out over the whole reading is put right without waiting for a read. */
+  const held = { ...stored, ...keptApart(stored), rows: backLinked(stored.rows) }
+  writer.loaded(held)
+  return { stored: held, writer }
 }
 
 /**
@@ -216,54 +214,32 @@ function keptApart(file: FileStored): Pick<Stored, 'asked' | 'detailed' | 'agent
   return { asked: file.asked, detailed: file.detailed, agentAsked: file.agentAsked, agentDetailed: file.agentDetailed ?? [] }
 }
 
-const IGNORE = `# What the host last read from GitHub and GitLab for this project. A cache:
-# nothing is lost by deleting it.
-${FILE_NAME}.json
-${FILE_NAME}.json.tmp
-`
-
-function saveReading(projectPath: string, stored: Stored): void {
-  const file = readingFile(projectPath)
-  if (!file) return
-  /* A cache, and the folder it would go in is gone: keep it in memory, make nothing. */
-  if (!makeUnderRoot(projectPath, dirname(file))) return
-  const ignore = join(dirname(file), '.gitignore')
-  try {
-    if (!existsSync(ignore)) writeFileSync(ignore, IGNORE)
-    else if (!readFileSync(ignore, 'utf8').includes(`${FILE_NAME}.json`)) {
-      writeFileSync(ignore, `${readFileSync(ignore, 'utf8').replace(/\n?$/, '\n')}${IGNORE}`)
-    }
-  } catch {
-    /* An ignore line is a courtesy; a read-only folder is not a reason to lose the reading. */
-  }
-  writeIfChanged(file, `${JSON.stringify(stored)}\n`)
-}
+export { rowIdentity }
 
 /**
- * A reading without the times a read moves however little it found — when it landed, when each source was
- * read and listed, when each row was read — : what tells a refresh that changed something from one that
- * only read the same again. Those times are kept in memory and written with the next real change, or on
- * the way out; a reading a little older than memory only asks a little more of the next read.
+ * A reading's rows by identity, made once per set of rows (#611). Every question about a ref (a notice's refs on each
+ * read of the board, whose turn a step is, `get`) built this map of every row again: for 2,000 rows and thirty
+ * notices, sixty thousand entries per read of the board. A read that lands replaces `rows` with a new array, so the
+ * map is made again then and never goes stale. Callers only read it.
  */
-const timeless = (stored: Stored): string =>
-  sortedJson({
-    ...stored,
-    at: null,
-    fullAt: null,
-    sources: stored.sources.map(({ at: _at, listedAt: _listed, wholeAt: _whole, ...source }) => source),
-    rows: stored.rows.map(({ readAt: _read, ...row }) => row),
-  })
-
-/** JSON with every object's keys in order: a reading read back from the file and one built by a read say the same in the same words. */
-function sortedJson(value: unknown): string {
-  return JSON.stringify(value, (_key, one: unknown) =>
-    one && typeof one === 'object' && !Array.isArray(one)
-      ? Object.fromEntries(Object.entries(one as Record<string, unknown>).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-      : one,
-  )
+const indexed = new WeakMap<readonly TrackerRow[], ReadonlyMap<string, TrackerRow>>()
+export function rowsById(rows: readonly TrackerRow[]): ReadonlyMap<string, TrackerRow> {
+  let byId = indexed.get(rows)
+  if (!byId) indexed.set(rows, (byId = new Map(rows.map((row) => [rowIdentity(row), row]))))
+  return byId
 }
 
-export { rowIdentity }
+/** A reading's rows without their detail, made once per set of rows, as `rowsById` is. Callers only read it. */
+const summarized = new WeakMap<readonly TrackerRow[], TrackerRow[]>()
+function summaries(rows: readonly TrackerRow[]): TrackerRow[] {
+  let out = summarized.get(rows)
+  if (!out) {
+    /* In identity order, as the whole project was answered before (`rowsById`'s values). */
+    out = [...rowsById(rows).values()].map(({ detail: _, ...row }) => row)
+    summarized.set(rows, out)
+  }
+  return [...out]
+}
 
 /**
  * Give each issue the changes in the reading that declare it, and say it was
@@ -410,13 +386,18 @@ function withBranches(rows: TrackerRow[], branches: readonly StoredBranches[]): 
 
 /** Which epic names each ref spelling, the first by slug: where a tracker notice belongs. */
 export function epicsByRef(root: string): Map<string, string> {
-  const out = new Map<string, string>()
-  const dir = epicsIn(root)
-  if (!dir) return out
-  for (const one of listEpics(dir)) {
-    for (const ref of epicOwnRefs(root, one.slug)) if (!out.has(ref)) out.set(ref, one.slug)
-  }
-  return out
+  /* Once per version of the tree (`spaceStore.derive`, #611): every read that lands asks it. A copy: the kept one is shared. */
+  return new Map(
+    spaceStore.derive(root, 'the epic of each ref', () => {
+      const out = new Map<string, string>()
+      const dir = epicsIn(root)
+      if (!dir) return out
+      for (const one of listEpics(dir)) {
+        for (const ref of epicOwnRefs(root, one.slug)) if (!out.has(ref)) out.set(ref, one.slug)
+      }
+      return out
+    }),
+  )
 }
 
 /**
@@ -426,6 +407,11 @@ export function epicsByRef(root: string): Map<string, string> {
  * told to nobody.
  */
 export function epicPlacesByRef(root: string): Map<string, EpicPlace[]> {
+  /* Once per version of the tree, as `epicsByRef`. */
+  return new Map(spaceStore.derive(root, 'the places of each ref', () => placesByRef(root)))
+}
+
+function placesByRef(root: string): Map<string, EpicPlace[]> {
   const out = new Map<string, EpicPlace[]>()
   const dir = epicsIn(root)
   if (!dir) return out
@@ -501,6 +487,10 @@ const configOr = (config: ReturnType<typeof readConfig>): TrackerConfig =>
 
 interface Held {
   stored: Stored
+  /** The file being read (`#load`), until it has been; every read waits for it. */
+  loading: Promise<void> | null
+  /** What writes this project's file, once it has been read. */
+  writer: ReadingWriter | null
   /**
    * Sources as last worked out, with their remotes: those read, then the repositories of refs only an agent
    * named, which are answered as held and read by nothing. Null until the first read works them out.
@@ -577,8 +567,7 @@ export class Trackers {
   #looksAt: number[] = []
   /** Who the person is per tracker host (`tracker|host`), and until when that is believed. */
   #me = new Map<string, { me: Me; until: number }>()
-  /** Each project's reading as last kept, without its times (`timeless`), and its write held back (`#save`). */
-  #kept = new LastWritten()
+  /** Each project's write held back (`#save`). */
   #saves = new Map<string, Later>()
 
   constructor(options: TrackersOptions) {
@@ -667,7 +656,9 @@ export class Trackers {
     let held = this.#held.get(root)
     if (!held) {
       held = {
-        stored: loadReading(root),
+        stored: empty(),
+        loading: null,
+        writer: null,
         sources: null,
         running: null,
         runningScope: null,
@@ -680,17 +671,55 @@ export class Trackers {
         lookTried: new Set(),
         peopleNotes: new Map(),
       }
-      /* What the file holds is what is kept: a refresh that reads the same again writes nothing. */
-      if (held.stored.at !== null) this.#kept.changed(root, timeless(held.stored))
       this.#held.set(root, held)
+      held.loading = this.#load(root, held)
     }
     return held
   }
 
-  /** The small half, for `context.tracker`. Asking for it counts as somebody looking. */
+  /**
+   * Read the project's file, off the loop's path, into what is held. What questions kept meanwhile (the
+   * asked refs) is kept beside what was loaded. Then every page standing in the project is told, so
+   * what asked before it landed asks again.
+   */
+  async #load(root: string, held: Held): Promise<void> {
+    let loaded: Awaited<ReturnType<typeof loadReading>>
+    try {
+      loaded = await loadReading(root, this.#log)
+    } catch {
+      loaded = { stored: empty(), writer: new ReadingWriter(root, this.#log) }
+    }
+    held.loading = null
+    held.writer = loaded.writer
+    if (this.#held.get(root) !== held) return
+    const was = held.stored
+    const union = (one: string[], two: string[]) => [...new Set([...one, ...two])].slice(-LIMITS.TRACKER_ROWS)
+    held.stored = {
+      ...loaded.stored,
+      asked: union(loaded.stored.asked, was.asked),
+      detailed: union(loaded.stored.detailed, was.detailed),
+      agentAsked: union(loaded.stored.agentAsked, was.agentAsked),
+      agentDetailed: union(loaded.stored.agentDetailed, was.agentDetailed),
+    }
+    if (held.stored.at !== null) this.#told(root, { at: held.stored.at, refreshing: held.running !== null })
+    else if (held.lookedAt > 0 && !held.running) this.#firstLook(root)
+  }
+
+  /**
+   * The project's reading has been loaded from its file, and every write asked for so far has finished.
+   * Starts the load when nothing has asked about the project yet.
+   */
+  async ready(root: string): Promise<void> {
+    const held = this.#of(root)
+    if (held.loading) await held.loading
+    await held.writer?.settled()
+  }
+
+  /** The small half, for `context.tracker`. Asking for it counts as somebody looking. While the shelf loads, nothing is read yet; its landing is told. */
   signal(root: string): TrackerSignal {
     const held = this.#of(root)
     held.lookedAt = Date.now()
+    if (held.loading) return { at: null, refreshing: held.running !== null }
     if (held.stored.at === null && !held.running) this.#firstLook(root)
     return { at: held.stored.at, refreshing: held.running !== null }
   }
@@ -916,7 +945,7 @@ export class Trackers {
   statesAmong(root: string, refs: readonly string[]): Map<string, TrackerRow['state']> {
     const held = this.#of(root)
     const sources = this.#sourcesFor(held)
-    const byId = new Map(held.stored.rows.map((row) => [rowIdentity(row), row]))
+    const byId = rowsById(held.stored.rows)
     const out = new Map<string, TrackerRow['state']>()
     for (const ref of refs) {
       const name = readTrackerRef(ref)
@@ -990,7 +1019,7 @@ export class Trackers {
     const held = this.#of(root)
     const name = readTrackerRef(ref)
     const at = refAt(this.#sourcesFor(held), ref)?.at
-    return name && at ? this.#find(new Map(held.stored.rows.map((row) => [rowIdentity(row), row])), at, name.kind, name.number) : undefined
+    return name && at ? this.#find(rowsById(held.stored.rows), at, name.kind, name.number) : undefined
   }
 
   /** Why the one item a reading was asked for has no text in it, when nothing more is being read for it. */
@@ -1015,7 +1044,7 @@ export class Trackers {
     held.lookedAt = Date.now()
     const sources = this.#sourcesFor(held)
     const known = sources.length > 0 || held.stored.at !== null
-    const byId = new Map(held.stored.rows.map((row) => [rowIdentity(row), row]))
+    const byId = rowsById(held.stored.rows)
     const notFound = new Set(held.stored.notFound)
     const keeping = this.#keeping(root, scope, asker)
 
@@ -1027,7 +1056,9 @@ export class Trackers {
     let rows: TrackerRow[] = []
     const missing: TrackerMissing[] = []
     if (wholeProject(scope)) {
-      rows = [...byId.values()]
+      /* A summary is a summary at every scope: the whole project's rows without their detail, as a ref's are (#611 —
+         a reading's detail is most of its megabytes, and every reader of the whole project was handed all of it). */
+      rows = detail === 'summary' ? summaries(held.stored.rows) : [...byId.values()]
       if (held.stored.at === null) this.#firstLook(root)
     } else {
       const refs = 'refs' in scope ? scope.refs : refsOf(root, scope.space)
@@ -1108,7 +1139,7 @@ export class Trackers {
       held: Held
       sources: readonly Source[]
       known: boolean
-      byId: Map<string, TrackerRow>
+      byId: ReadonlyMap<string, TrackerRow>
       notFound: ReadonlySet<string>
       detail: 'summary' | 'detail'
       keeping: Keeping
@@ -1243,7 +1274,7 @@ export class Trackers {
     return { generated: got.at, ...bags, links, ghLinks }
   }
 
-  #find(byId: Map<string, TrackerRow>, source: Pick<Source, 'tracker' | 'host' | 'repo'>, kind: 'issue' | 'change' | null, number: number) {
+  #find(byId: ReadonlyMap<string, TrackerRow>, source: Pick<Source, 'tracker' | 'host' | 'repo'>, kind: 'issue' | 'change' | null, number: number) {
     return byId.get(identity(source, kind, number))
   }
 
@@ -1373,6 +1404,8 @@ export class Trackers {
    */
   async #read(root: string, scope: Scope, by: ReadBy): Promise<TrackerRefreshResult> {
     const held = this.#of(root)
+    /* A read builds on what was held: never on an empty reading because the shelf had not loaded yet. */
+    if (held.loading) await held.loading
     const now = this.#now().toISOString()
     const nowMs = Date.parse(now)
     const whole = wholeProject(scope)
@@ -1532,30 +1565,39 @@ export class Trackers {
   }
 
   /**
-   * Keep a project's reading. A read that lands after its project was forgotten writes nothing. One whose
-   * rows, sources and the rest are what is kept already moved only its times: those wait in memory for the
-   * next real write, or the way out. A real change is written at most once per `READING_SAVE_MS`.
+   * Keep a project's reading. A read that lands after its project was forgotten writes nothing. A write is
+   * made at most once per `READING_SAVE_MS`, off the loop's path, and only when its rows, sources or the
+   * rest changed (`ReadingWriter`); one that moved only its times waits in memory for the next real write,
+   * or the way out — where it is written at once (`flushingNow`).
    */
   #save(root: string, held: Held): void {
-    if (this.#held.get(root) !== held) return
+    if (this.#held.get(root) !== held || !held.writer) return
     let save = this.#saves.get(root)
     if (!save) {
-      save = new Later(
+      const writer = held.writer
+      const later: Later = new Later(
         () => {
-          const now = this.#held.get(root)
-          if (now) saveReading(root, now.stored)
+          if (flushingNow()) return writer.writeNow(held.stored)
+          /* What it left (times alone moved) waits for the next write, or the way out — not once forgotten. */
+          void writer.write(held.stored).then((left) => {
+            if (left && this.#saves.get(root) === later) later.pend()
+          })
         },
         { everyMs: READING_SAVE_MS, log: this.#log },
       )
+      save = later
       this.#saves.set(root, save)
     }
-    if (this.#kept.changed(root, timeless(held.stored))) save.due()
-    else save.pend()
+    save.due()
   }
 
-  /** Write every reading held back now: what a restart would otherwise find older. */
+  /** Write every reading held back now, as the way out does: what a restart would otherwise find older. */
   flush(): void {
-    for (const save of this.#saves.values()) save.flush()
+    for (const [root, save] of this.#saves) {
+      save.drop()
+      const held = this.#held.get(root)
+      held?.writer?.writeNow(held.stored)
+    }
   }
 
   /**
@@ -1570,7 +1612,6 @@ export class Trackers {
     /* What was read before it was taken off is kept, as it would have been at once. */
     this.#saves.get(root)?.flush()
     this.#saves.delete(root)
-    this.#kept.forget(root)
     this.#held.delete(root)
   }
 

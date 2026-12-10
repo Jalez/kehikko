@@ -16,7 +16,8 @@ import { createCanvas, open } from '../server/projects/canvases.ts'
 import { editParts } from '../server/projects/holdings.ts'
 import { addProject } from '../server/projects/projects.ts'
 import type { Adapter, Wanted } from '../server/trackers/common.ts'
-import { LOOK_CAP, loadReading, readingFile, Trackers, type Asker } from '../server/trackers/reading.ts'
+import { LOOK_CAP, loadReading, Trackers, type Asker } from '../server/trackers/reading.ts'
+import { readingFile } from '../server/trackers/shelf.ts'
 import type { Source } from '../server/trackers/sources.ts'
 
 /**
@@ -109,9 +110,12 @@ function setUp(remote = 'https://github.com/acme/widgets.git') {
     at,
     trackers: () => trackers,
     /* A host going away writes what it held back (`quietWrites.ts`, on `exit`). */
-    restart: () => {
+    restart: async (meanwhile?: () => Promise<void>) => {
       trackers.flush()
+      await trackers.ready(folder)
+      await meanwhile?.()
       trackers = make()
+      await trackers.ready(folder)
     },
     later: (ms: number) => (clock += ms),
     ask: (args: Record<string, unknown>) => call('read_tracker', { kehikko, ...args }, door()),
@@ -155,7 +159,7 @@ describe('a ref an agent names, at the next scheduled read', () => {
     expect(t.at.names).toEqual([])
     expect(await t.read()).toEqual([])
     expect(t.at.touched).toEqual(['acme/widgets'])
-    t.restart()
+    await t.restart()
     expect(await t.read()).toEqual([])
     expect(new Set(t.at.touched)).toEqual(new Set(['acme/widgets']))
   })
@@ -289,7 +293,8 @@ describe('what a space or a module’s page names', () => {
     /* The item moves: its text as held is still answered, and the agent's asking does not have it read. */
     /* As a host going away keeps it (`flush`, on `exit`): the other repository's ref is the page's alone; the agent's own-source ref is kept apart. */
     t.trackers().flush()
-    const kept = loadReading(folder)
+    await t.trackers().ready(folder)
+    const kept = (await loadReading(folder)).stored
     expect(kept.asked).toEqual(['gh:other/else#11'])
     expect(kept.agentAsked).toEqual(['gh#1'])
   })
@@ -346,7 +351,8 @@ describe('a module’s server, which cannot say who named a ref', () => {
     expect(await t.read()).toContain('acme/widgets#1')
     expect(new Set(t.at.touched)).toEqual(new Set(['acme/widgets']))
     t.trackers().flush()
-    expect(loadReading(folder).asked).toEqual([])
+    await t.trackers().ready(folder)
+    expect((await loadReading(folder)).stored.asked).toEqual([])
   })
 
   test('another repository’s item, pending for a space, spends none of the one-item budget', async () => {
@@ -412,11 +418,11 @@ describe('a reading kept before agents’ refs were kept apart', () => {
     t.page(['gh:other/else#11', 'gh#1'], 'detail')
     await t.read()
     expect(t.at.details.sort()).toEqual(['acme/widgets#1', 'other/else#11'])
-    t.trackers().flush()
-    const at = readingFile(folder)!
-    const { agentAsked: _, agentDetailed: __, ...was } = JSON.parse(readFileSync(at, 'utf8')) as Record<string, unknown>
-    writeFileSync(at, JSON.stringify(was))
-    t.restart()
+    /* Such a reading is a file an older host wrote: its rows as held (their text too). */
+    await t.restart(async () => {
+      const { agentAsked: _, agentDetailed: __, ...was } = (await loadReading(folder)).stored
+      writeFileSync(readingFile(folder)!, JSON.stringify({ ...was, rows: t.trackers().rowsHeld(folder) }))
+    })
     /* Moved since, so a read of it would show. */
     t.at.updated = new Date(START + 60 * MIN).toISOString()
     return t

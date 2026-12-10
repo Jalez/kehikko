@@ -24,9 +24,10 @@ import { isLive, type Entry } from '../../src/shared/inbox.ts'
 import { keyOf, spacesOfPlace } from '../../src/shared/spaces.ts'
 import { epicsIn, readStepsAnswer } from './holdings.ts'
 import { LinkMarks } from './linkMarks.ts'
-import { readSpaceLinks, stackedOf } from './spaceLinks.ts'
-import { spaceTree } from './spaces.ts'
+import { readSpaceLinksView, stackedOf } from './spaceLinks.ts'
+import { spaceTreeView } from './spaces.ts'
 import { SpacePlanKeys } from './spacePlanKeys.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 
 /** How many top-level spaces one read works out in full (their steps' turns). */
 export const UNFOLD_MOST = 8
@@ -115,15 +116,18 @@ interface PlanStepRead {
 }
 
 /** The steps of one epic's plans, by `readStepsAnswer`; `[]` when it has none or they are kept elsewhere. */
-export function planStepsOf(root: string, epic: string): PlanStepRead[] {
-  const dir = epicsIn(root)
-  const said = dir ? readStepsAnswer(dir, epic) : null
-  const steps = Array.isArray(said?.steps) ? (said.steps as Record<string, unknown>[]) : []
-  return steps.flatMap((one) =>
-    typeof one.module === 'string' && typeof one.id === 'string'
-      ? [{ module: one.module, id: one.id, title: typeof one.title === 'string' ? one.title : one.id, after: Array.isArray(one.after) ? one.after.filter((a): a is string => typeof a === 'string') : [] }]
-      : [],
-  )
+export function planStepsOf(root: string, epic: string): readonly Readonly<PlanStepRead>[] {
+  /* Once per version of the tree (`spaceStore.derive`, #611): every view of the parents asks it of every top-level space. Shared: never changed. */
+  return spaceStore.derive(root, `the plan steps of ${epic}`, () => {
+    const dir = epicsIn(root)
+    const said = dir ? readStepsAnswer(dir, epic) : null
+    const steps = Array.isArray(said?.steps) ? (said.steps as Record<string, unknown>[]) : []
+    return steps.flatMap((one) =>
+      typeof one.module === 'string' && typeof one.id === 'string'
+        ? [{ module: one.module, id: one.id, title: typeof one.title === 'string' ? one.title : one.id, after: Array.isArray(one.after) ? one.after.filter((a): a is string => typeof a === 'string') : [] }]
+        : [],
+    )
+  })
 }
 
 /** Where each step of each epic is: its space's path when a start made one that is still in the tree, else its ghost. */
@@ -197,9 +201,10 @@ export interface StateDeps {
 /** The states of one project's spaces, with the top-level spaces `unfold` asks worked out in full. */
 export async function readSpaceStates(deps: StateDeps, unfold: readonly string[]): Promise<SpaceStates> {
   const { db, project } = deps
-  const tree = spaceTree(project.path)
-  const read = readSpaceLinks(project.path)
-  const links: SpaceLink[] = read.ok ? read.file.links : []
+  const tree = spaceTreeView(project.path)
+  /* The shared tree and links (`spaceTreeView`, `readSpaceLinksView`): looked at here, never changed (#611). */
+  const read = readSpaceLinksView(project.path)
+  const links: readonly SpaceLink[] = read.ok ? read.file.links : []
   const stacked = read.ok ? stackedOf(read.file) : new Set<string>()
   const unfolded = unfoldedOf(unfold, tree.map((one) => one.id))
   const sessions = sessionsBySpace(deps.entries)
@@ -235,7 +240,7 @@ export async function readSpaceStates(deps: StateDeps, unfold: readonly string[]
       to: keyOf(link.to),
       kind: link.kind,
       source: 'link',
-      ...(link.by ? { by: link.by } : {}),
+      ...(link.by ? { by: { ...link.by } } : {}),
       ...(link.by && mark ? { mark: { session: mark.session, why: mark.why ?? null } } : {}),
       ...(stacked.has(key) ? { stacked: true as const } : {}),
     })

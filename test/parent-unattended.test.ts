@@ -191,7 +191,7 @@ function makeWatcher(say: (project: number, to: { module: string; session: strin
     spaces: async () => ({ state: new Map(), blockers: new Map() }),
     step: async () => null,
     links: () => links,
-    threadNews: (id, self, after, since) => threadNewsOf(messages.all(id), self, after, since),
+    threadNews: (id, self, space, after, since) => threadNewsOf(messages.all(id), self, space, after, since, (n) => messages.shown(id, self, n)),
     reports: () => [],
     say,
     moduleUp: () => true,

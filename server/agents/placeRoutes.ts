@@ -38,6 +38,7 @@ import { projectAt, type Project } from '../projects/projects.ts'
 import { doorName } from './register.ts'
 import { placeStepOf, startedInOf } from './stepRecord.ts'
 import { prepareOfToken } from './prepareStarts.ts'
+import { oncePerKey } from '../base/atOnce.ts'
 
 /**
  * The routes of a conversation's place (protocol 2.4.0), and the asks in the Inbox.
@@ -364,24 +365,33 @@ export function placeDesk(deps: PlaceDeps) {
    * The last place each module said for a token is kept with the token in `frame.sqlite` (`keepSaid`, #566). A
    * module that did not answer (restarting, busy past `RECORD_ASK_MS`) is answered for by what it said last, so a
    * conversation it started keeps its place — across a restart of this host too — instead of losing it for one
-   * call. One that answers "no record" is believed.
+   * call. A null place is believed only with `closed` (protocol 2.114.0): the module held the conversation and the
+   * person took it off its place. A null place without it is a record not read yet (a module just restarted, a run
+   * not adopted again) or a token it does not know, and "ends nothing" — so it is answered for by what was said last
+   * too, and a conversation filed in a space keeps that place, and its parent role, across a restart (#629).
    */
 
+  /* One ask per token at a time (#548): the calls of one burst (a knock's reads, a tool call's several reads) wait
+     for the one answer instead of each asking the module before the first answer is kept. */
+  const asking = oncePerKey<Omit<Recorded, 'projectUid'> | null>()
   /** What the module that issued a token records for it now (`RECORDED_PLACE_PATH`). */
   const ask: AskRecord = async (module, token, project) => {
     const had = kept.get(token)
     if (had && Date.now() - had.at < RECORD_KEEP_MS) return had.said
+    return asking(`${module}\n${token}\n${project.path}`, () => askNow(module, token, project))
+  }
+  const askNow: AskRecord = async (module, token, project) => {
     const origin = await deps.originOf(module)
     if (!origin) return saidLast(db, token)
     const control = new AbortController()
     const timer = setTimeout(() => control.abort(), RECORD_ASK_MS)
     let said: Omit<Recorded, 'projectUid'> | null = null
-    let answered = false
+    let closed = false
     try {
       const url = `${origin}${RECORDED_PLACE_PATH}?${PLACE_PARAM}=${encodeURIComponent(token)}&project=${encodeURIComponent(project.path)}`
       const response = await (deps.fetch ?? fetch)(url, { signal: control.signal })
-      const body = response.ok ? ((await response.json()) as { ok?: unknown; place?: Record<string, unknown> | null }) : null
-      answered = body?.ok === true
+      const body = response.ok ? ((await response.json()) as { ok?: unknown; place?: Record<string, unknown> | null; closed?: unknown }) : null
+      closed = body?.ok === true && body.place === null && body.closed === true
       const place = body?.ok === true ? body.place : null
       if (place && wellFormed({ epic: place.epic ?? null, parts: place.parts ?? [], kehikko: place.kehikko ?? null })) {
         said = {
@@ -400,7 +410,7 @@ export function placeDesk(deps: PlaceDeps) {
     } finally {
       clearTimeout(timer)
     }
-    if (said || answered) keepSaid(db, token, said)
+    if (said || closed) keepSaid(db, token, said)
     else said = saidLast(db, token)
     kept.set(token, { at: Date.now(), said })
     if (kept.size > 500) kept.delete(kept.keys().next().value!)

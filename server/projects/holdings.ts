@@ -7,9 +7,9 @@ import {
   type ListedPart,
   type PartsSetResult,
   type ProjectHoldings,
+  type PublishedPlans,
   type StepsFrom,
 } from 'kehikot-module-protocol'
-import { readJourneys, type PublishedPlans } from 'kehikot-module-protocol/serve'
 import { allHoldings as readHoldings, allHoldingsSpoken as holdingsSpoken, allPlans as readPlans } from './treeReaders.ts'
 
 import { slugFrom } from '../../src/shared/epics.ts'
@@ -17,6 +17,7 @@ import { slugFrom } from '../../src/shared/epics.ts'
 import { edited, listedIn, partsHeld, type Part, type PartsEdit } from '../../src/shared/parts.ts'
 import { EPICS_REL, epicFile, epicFileSlugs, epicsDir, keepsEpics, newEpicFile, stateFile } from '../base/hostData.ts'
 import { syncTree } from '../base/hostTree.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 import { epicPlans, stepsAnswer } from './plans.ts'
 import { spaceChanged } from './spaceChanges.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../base/projectRoot.ts'
@@ -74,13 +75,11 @@ import { deletedHeldIn, partDeleted, type DeletedHeld } from './spaceDeleted.ts'
  * `hostData.ts`, which spells the path once and moves a legacy `data/epics`
  * over when a project is adopted or added.
  *
- * ## Read on every call, and cached not at all
+ * ## Read from the store of the project, never cached here
  *
- * A refresh rewrites those files while this host is running. Anything cached
- * here would be a copy of what the trackers said at some earlier moment,
- * presented as what they say now, which is the failure this whole codebase has
- * spent its time on. The files are small and local; reading them per call costs
- * nothing worth having.
+ * A refresh rewrites those files while this host is running, so nothing here
+ * keeps a copy: every view is made from what the store keeps (`spaceStore.ts`),
+ * once per version, and the version moves on every change it hears or is told.
  */
 
 /**
@@ -172,6 +171,11 @@ export function epicSlugs(root: string | null | undefined): Set<string> | null {
 }
 
 export function listEpics(dir: string): EpicSummary[] {
+  /* Made once per version of the project's tree (`spaceStore.ts`), out of what the store keeps. The caller's own copy. */
+  return structuredClone(spaceStore.derive(dir, 'epics', () => readListing(dir)))
+}
+
+function readListing(dir: string): EpicSummary[] {
   /* A space marked deleted keeps its file, and is no space anybody is told of until it is restored (`spaceDeleted.ts`). */
   const deleted = deletedHeldIn(dir)
   return readEpics(dir)
@@ -198,7 +202,7 @@ export function readEpics(dir: string): { summary: EpicSummary; epic: Record<str
      module's file and not a different one per row: a step saved between two
      rows would otherwise put an epic list on screen that was never true at
      any single moment. */
-  const journeys = readJourneys(dir)
+  const journeys = spaceStore.journeys(dir)
   /* And once for what the modules hold for the parts, and for every module's plan, for the same reason. */
   const holdings = readHoldings(dir)
   const plans = readPlans(dir)
@@ -342,8 +346,9 @@ export function readEpic(dir: string, slug: string): Record<string, unknown> | n
  * A host reading a module's file is a host parsing a private format, and the
  * day that module reorganised it this would find nothing and fall back to the
  * stale copy without a word. So the shape of the record is the protocol's
- * (`journey.ts`), and so are the two things done with it: `readJourneys`
- * opens the file — resolved, and not followed out of the project — and
+ * (`journey.ts`), and so are the two things done with it: the store keeps the
+ * file (`spaceStore.journeys`, read as `readJourneys` reads it: resolved, and
+ * not followed out of the project) and
  * `journeyIn` takes one record out of it, null for every way of there being
  * nothing to read. Null is the fallback, and the fallback is `own`.
  *
@@ -367,7 +372,7 @@ function epicOf(
   dir: string,
   slug: string,
   own: Record<string, unknown>,
-  journeys: unknown = readJourneys(dir),
+  journeys: unknown = spaceStore.journeys(dir),
   published: readonly PublishedPlans[] = readPlans(dir),
 ): Record<string, unknown> {
   const record = journeyIn(journeys, slug)
@@ -564,6 +569,7 @@ export function retitleEpic(root: string, slug: string, title: string): Retitled
 
   try {
     writeFileSync(path, next, 'utf8')
+    spaceStore.wrote(path, next)
   } catch (error) {
     return { ok: false, why: `${slug}.json could not be written: ${(error as Error).message}`, status: 500 }
   }
@@ -725,7 +731,9 @@ export function createEpic(
     /* `wx`: create, and fail if it appeared between the check above and this
        write. Two windows pressing `+` with the same slug at the same moment is
        unlikely and the cost of guarding it is one flag. */
-    writeFileSync(path, `${JSON.stringify(epic, null, 2)}\n`, { encoding: 'utf8', flag: 'wx' })
+    const text = `${JSON.stringify(epic, null, 2)}\n`
+    writeFileSync(path, text, { encoding: 'utf8', flag: 'wx' })
+    spaceStore.wrote(path, text)
   } catch (error) {
     return { ok: false, why: `${slug}.json could not be written: ${(error as Error).message}`, status: 500 }
   }
@@ -770,6 +778,7 @@ export function deleteEpic(root: string, slug: string): Deleted {
   }
   try {
     unlinkSync(path)
+    spaceStore.wrote(path, null)
   } catch (error) {
     return { ok: false, why: `${slug}.json could not be deleted: ${(error as Error).message}`, status: 500 }
   }
@@ -885,6 +894,7 @@ export function editParts(root: string | null | undefined, slug: unknown, edit: 
   try {
     writeFileSync(beside, next, 'utf8')
     renameSync(beside, path)
+    spaceStore.wrote(path, next)
   } catch (error) {
     try {
       unlinkSync(beside)
@@ -958,6 +968,7 @@ export function editEpicRef(root: string | null | undefined, slug: unknown, ref:
   try {
     writeFileSync(beside, next, 'utf8')
     renameSync(beside, path)
+    spaceStore.wrote(path, next)
   } catch (error) {
     try {
       unlinkSync(beside)
@@ -1227,6 +1238,9 @@ export function readSteps(dir: string, slug: string): unknown[] | null {
 
 function read(path: string): Record<string, unknown> | null {
   try {
+    /* An epic's record in a space is kept by the store of the tree (`spaceStore.ts`): read from there, never the disk. */
+    const kept = spaceStore.textAt(path)
+    if (kept) return kept.text === null ? null : parse(kept.text)
     return parse(readFileSync(path, 'utf8'))
   } catch {
     /* Absent, unreadable, or not JSON. All three mean the same thing to a

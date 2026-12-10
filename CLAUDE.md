@@ -119,7 +119,11 @@
   changes what git tracks): it is read flat and the Inbox offers "Move this
   project's data into the tree of spaces" (`server/inbox/treeOffer.ts`,
   host list `kehikko.tree`); the person's press does the same move and leaves
-  it as uncommitted changes. No tool presses it.
+  it as uncommitted changes. No tool presses it. `move_to_tree` (door) is
+  how an agent that meets a project not moved gets it moved now (`ask`: the
+  same `migrateTree` as at start, saying why when it refuses) or, for a
+  `.kehikot` git tracks, has the line shown to the person again; it never
+  moves a tracked `.kehikot` itself.
   The Storage view lists what is left from before and only the person removes
   it (`POST /host/storage/before`, `PAGE_ONLY`, no tool). Each module moves its
   own flat `.kehikot/<m>/` (`adoptRootFolder`/`copyIntoTree`, `moved.json`);
@@ -168,12 +172,12 @@
   bookmark is not followed into one, and "Locate…"/Add relink past it.
 - Machine-level state only where the allowlist in `dev/storage-boundary.ts`
   says so (`~/Library/Application Support/Kehikot/` — `modules/` registry,
-  `frame.sqlite`, `versions/`, `installed/`, `official-modules.json`, `app-protocols.json`, `my-modules.json`, the Browser module's `browser-profile/`, `keys/` (Review's Factory key), `factory/` (Factory's per-author re-review rules) `layouts/` (the person's own suggested layouts) and `lid-closed.json` (the desktop app's lid-closed setting and its undo record, written only by the app) — `~/.claude*`, `~/Library/Logs/Kehikot`, temp dirs), each with a one-line reason. A one-off exception needs
+  `frame.sqlite`, `versions/`, `installed/`, `official-modules.json`, `update-feed.json`, `app-protocols.json`, `my-modules.json`, the Browser module's `browser-profile/`, `keys/` (Review's Factory key), `factory/` (Factory's per-author re-review rules) `layouts/` (the person's own suggested layouts) and `lid-closed.json` (the desktop app's lid-closed setting and its undo record, written only by the app) — `~/Library/Caches/Kehikot/` (what a module can make again: Paper's builds, Browser's HTTP cache; XDG cache dir or `%LOCALAPPDATA%\Kehikot\Cache` elsewhere), `~/.claude*`, `~/Library/Logs/Kehikot`, temp dirs), each with a one-line reason. A one-off exception needs
   `// kehikot-storage: allow <reason>` on the line.
 - The machine directory is spelled once, in `server/base/machineDirs.ts`; use its
   helpers.
 - Environment: `KEHIKOT_FRAME_DB`, `KEHIKOT_MODULES_DIR`, `KEHIKOT_VERSIONS_DIR`,
-  `KEHIKOT_INSTALLS_DIR`, `KEHIKOT_OFFICIAL_CACHE`, `KEHIKOT_APP_PROTOCOLS_CACHE`,
+  `KEHIKOT_INSTALLS_DIR`, `KEHIKOT_OFFICIAL_CACHE`, `KEHIKOT_UPDATE_FEED` (a URL or `off`; the suite sets `off`), `KEHIKOT_UPDATE_FEED_CACHE`, `KEHIKOT_APP_PROTOCOLS_CACHE`,
   `KEHIKOT_APP_PROTOCOLS` (`off` reads no app tags; the suite sets it), `KEHIKOT_MY_MODULES`, `KEHIKOT_LAYOUTS_DIR`, `KEHIKOT_ONBOARDING` (`off`: the introduction counts as seen), `KEHIKOT_LOGS_DIR`, `KEHIKOT_BROWSER_PROFILE`, `KEHIKOT_KEYS_DIR`, `KEHIKOT_FACTORY_DIR`, `KEHIKOT_ORIGIN`,
   `KEHIKOT_ORIGINS` (the list passed to modules the host starts),
   `KEHIKOT_HOST` (this host's own origin, set last on every module it starts: the one host a
@@ -182,7 +186,8 @@
   `PATH`, its own `bun`; a module takes them off with the protocol's `personEnv`
   for what it starts on the person's behalf),
   `KEHIKOT_SEED_PROJECT`, `KEHIKOT_MODULE_ADDRESSES` (`0` turns the modules' stable
-  addresses off, `server/modules/moduleProxy.ts`; on by default). Process plumbing between the desktop shell and this host
+  addresses off, `server/modules/moduleProxy.ts`; on by default), `KEHIKOT_WATCH_REPEATS`
+  (`1`: the scratch drive's watch on reads answered the same, `server/base/repeats.ts`). Process plumbing between the desktop shell and this host
   (`KEHIKKO_RESTART_FILE`, and the shell's own `KEHIKKO_HOST_DIR`,
   `KEHIKKO_PORT`, `KEHIKKO_API_PORT`) keeps its `KEHIKKO_` name.
 - Run `bun run check:storage` before finishing; it scans this host,
@@ -219,6 +224,18 @@
   `fromThePage` and is bounded (64 KB a body, 100 lines a request, 1000 characters
   a line, 300 lines a minute). `read_logs` at the door and `GET /host/diagnostics`
   only read; they name a file by kind (host, page, a module id), never by path.
+- "Record performance" (Settings › About, `record_performance`, `/host/perf*`) writes
+  `performance-<date>/` there: the host's own CPU profile, taken in process
+  (`server/base/selfProfiler.ts`), and `summary.md`/`summary.json`
+  (`server/base/perfSummary.ts`). Nothing in it may name a space, a file or what a
+  person wrote: frames are tidied (`tidyUrl`), watcher paths are folders and depths
+  (`watchedFolder`), traffic is counted by reason, never by path. A tap it adds is a
+  null check while no recording runs. The sidecar keeps function names and embeds
+  its source map (`dev/build-sidecar.ts`) so the profile names source files; keep it so.
+- Every stall line carries the JS heap before and after (`heapSaid`, `loopStalls.ts`): a heap that shrank says garbage
+  collection. The host never wraps the global timers: the CPU profile names a timer's callback by its stack.
+- `/kehikko-performance` (`skills/kehikko-performance/SKILL.md`, one of `OWN_SKILLS`) is the agent's way in:
+  record through `record_performance`, explain the summary, post it to an issue only on the person's yes.
 
 ## Browser tests run on bee
 
@@ -692,8 +709,19 @@
   (`settleSwap`); never delete `container_state` or a placement's fields. Each frame is told `context.instance`.
 - A space IS its worktree: at most ONE for each repository, made by this host when work starts in the space and
   never before (a second piece of work is a sub-space). `SpaceCheckouts.spaceCheckout` (`server/projects/spaceCheckout.ts`)
-  is the ONE place that makes one; nothing in this host removes one. `POST /host/spaces/checkout` is `pageOnly` and
-  takes no folder, branch or commit; keep its body strict.
+  is the ONE place that makes one. `POST /host/spaces/checkout` is `pageOnly` and takes no folder, branch or commit;
+  keep its body strict.
+- A space is finished only with NONE of its worktrees left (issue #611: 246 worktrees froze a host). Its worktrees are
+  `spaceWorktrees` (`src/shared/checkouts.ts`, by `inSubtree`, so every space under it too): the one this host made,
+  one on the branch of a change the space holds, and one a live conversation filed in it works in. `clearWorktrees`
+  (`server/projects/finishWorktrees.ts`) is the ONE place this host removes a worktree: only one that is clean, not
+  locked, no other space's conversation inside, every commit on the remote's default branch (no fetch) or its pull
+  request merged at that very commit; `git worktree remove` (never `--force`), `update-ref -d` of its branch at the
+  commit judged, `prune`. Every finish goes through it (`finish`, `finishBy`, a quiet line's Finish in
+  `checkoutCare.ts`) and is refused, each worktree left said with folder, branch and why, while any holds work.
+  Spaces finished before the rule are swept only on a press: `tidy_worktrees`, or the one-time Inbox offer
+  (`offerTidy`). Never on a timer. A worktree with no live conversation and no change a space holds is not known
+  to be any space's, and is left alone.
   - Where: `<folder above>/<repository>-worktrees/<space ids joined by -->`, outside every enclosing working tree
     (`server/git/checkoutPlace.ts`), every step of the way `lstat`ed. Only for the project's own folder and the
     repositories directly in it, which is what an agent module runs in (protocol `taskFolder`).
@@ -730,6 +758,18 @@
   needing a newer app instead of installing it.
 - `KEHIKOT_OFFICIAL_LIST` is a URL to read the list from instead, or `off`
   for the built-in list only (the test suite sets `off`).
+- The update feed (`server/modules/updateFeed.ts`): one minisign-signed
+  `updates.json` on this repository's GitHub Pages, made by
+  `.github/workflows/update-feed.yml` (`dev/update-feed.ts`), holds every
+  official module's recent releases, protocol pins and notes lines. A check
+  reads it with one conditional GET; a bundled copy's releases and pins come
+  from it, and every row's lines come in the check's answer (`release.lines`),
+  so the Updates menu opens with no notes fetches. Only a feed signed by
+  `UPDATE_FEED_PUBLIC_KEY` is used; a bad, unsigned, older or slow one is
+  ignored whole and the check reads releases as before. It speaks only for a
+  repository the official list names. `KEHIKOT_UPDATE_FEED` is a URL or `off`
+  (off whenever `KEHIKOT_OFFICIAL_LIST` is); `KEHIKOT_UPDATE_FEED_CACHE` moves
+  its cache (`update-feed.json`).
 - Installing one (`server/modules/installs.ts`) clones it under the machine
   directory's `installed/<id>/`, checks out its newest release (stays on
   `main` when it has none), runs `bun install --frozen-lockfile` and writes its
@@ -1543,6 +1583,14 @@
   is behind, and a late one would be lost. What is cut for length is not told. `text: true`
   (`trackerText.ts`) is the held detail as prefixed lines: `Trackers.get` with `'agent'` is never
   `#look`'s exception, and the one read it may start is `readOne`, above.
+- A reading is held in memory and kept on its shelf, `<host folder>/tracker-reading/`
+  (`server/trackers/shelf.ts`): `reading.json` (everything but the rows) and the rows in
+  `rows.<repository>.<n>.json`, `BUCKETS` files per repository by row identity. Never one big
+  file again, never a row's `detail` on disk, never a synchronous read or write of it but the
+  way out (`writeNow`, from `flushWrites`; `test/tracker-shelf.test.ts` guards both). It loads
+  off the loop on the first question (`Trackers.ready`; every read waits for it), and a write
+  (`ShelfWriter.write`, held back by `READING_SAVE_MS`) writes only the files that changed apart
+  from their times. The old single `tracker-reading.json` is read once into it and left.
 - A reading holds at most `TRACKER_ROWS`; the rows somebody names are kept first
   (`keptRows`). A ref read by name and then cut would be read again on every
   question (#384).
@@ -1778,6 +1826,14 @@
 - Their text names no origin, so a development host and the app keep one
   install between them. A new one is a folder under `skills/` and an entry in
   `OWN_SKILLS`; `test/own-skills.test.ts` holds what each must say.
+- `/kehikko-spaces` is the ONE skill for getting spaces in shape: split, make a
+  roadmap of existing sub-spaces (restructure, order, link — host tools only, no
+  module needed), move/rename/nest, adopt items no space holds. It replaced
+  `/kehikko-structure-spaces`, `/kehikko-reorganize-spaces` and `/kehikko-adopt`,
+  which stay as user-only aliases that run it (`REPLACED_SKILLS`). **Remove the
+  three aliases, their folders and `REPLACED_SKILLS` in the next minor release
+  after the one that ships `/kehikko-spaces`.** Name `/kehikko-spaces` in new
+  words, never an old name.
 
 ## Settings: a module that is not running
 
@@ -2187,7 +2243,7 @@
 
 ## Adopting a tracker item
 
-- Adopting is ONE agent conversation with the host's `/kehikko-adopt` skill (`skills/kehikko-adopt/SKILL.md`,
+- Adopting is ONE agent conversation with the host's `/kehikko-spaces` skill (`skills/kehikko-spaces/SKILL.md`,
   one of `OWN_SKILLS`, so it reaches every agent module the way `/kehikko-jump` does), typed by the person
   in any conversation, the root space's included. The host starts NO conversation to adopt and draws no
   dialog or card for it: never add an adopt button, a dialog or a host-made start back.

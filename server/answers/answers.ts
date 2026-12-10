@@ -5,7 +5,7 @@ import {
   methodParams,
   spaceOfAsk,
   type PartsSetResult,
-  type SpacesCreateResult,
+  type SpacesCreateResult, type SpacesSectionsResult,
   type ResponseFailureReason,
 } from 'kehikot-module-protocol'
 import {
@@ -38,6 +38,8 @@ export interface TrackerDoor {
   get(root: string, scope: Scope, detail: 'summary' | 'detail', asker?: Asker): TrackerReading | { refused: string }
   /** The project's own sources, which are all an agent's question may name; see `Trackers.own`. */
   own(root: string): Promise<readonly Source[]>
+  /** The project's reading has been loaded from disk (`Trackers.ready`): an async question waits for it. Absent in a test's stand-in. */
+  ready?(root: string): Promise<void>
   refresh(root: string, scope: Scope, by: ReadBy): Promise<TrackerRefreshResult>
   /** The one item whose text an agent asked, read now if it is not held; see `Trackers.readOne`. Absent in a test's stand-in. */
   readOne?(root: string, ref: string): Promise<ReadOne>
@@ -308,14 +310,15 @@ export interface AnswerDeps {
    */
   checkouts?: { list(root: string): Promise<MadeCheckout[]> } | null
   /**
-   * The spaces' map (`spaces.tree`, `spaces.links`, `spaces.states`, protocol 2.132.0; `server/answers/spaceMap.ts`),
-   * read from the project's files and what the server holds live. Null for a folder it holds no project at. Absent,
-   * each is refused with a sentence.
+   * The spaces' map (`spaces.tree`, `spaces.links`, `spaces.states`, protocol 2.132.0; `server/answers/spaceMap.ts`), read
+   * from the project's files and what the server holds live (null for a folder it holds no project at), and (2.158.0)
+   * `spaces.sections`, an edit by the tree's one writer (`spaceSections.ts`). Absent, each is refused with a sentence.
    */
   spaces?: {
     tree(root: string): SpacesTreeResult | null
     links(root: string): SpacesLinksResult | null
     states(root: string, space?: readonly string[]): Promise<SpacesStatesResult | null>
+    sections?(root: string, params: unknown): SpacesSectionsResult
   } | null
 }
 
@@ -619,18 +622,17 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
   /**
    * Protocol 2.144.0: a new space in `space` (`[]`: a top-level one), at any depth, from a page on the person's press —
    * the same edit of the tree `edit_space`'s create makes, by the same writer (`editSpaces`), told the same way. Held to
-   * `parts:set` (`METHODS['spaces.create']`); every refusal is a `declined` answer with why.
+   * `parts:set` (`METHODS['spaces.create']`) as every method is (`kept`); every other refusal is a `declined` answer with why.
    */
   'spaces.create': ({ module, params, root, divide }) => {
     const asked = params as { space: string[]; name: string; after?: string | null }
     const declined = (why: string) => nothingToShow('spaces.create', { outcome: 'declined', space: null, why })
     if (!divide?.create) return declined('This host was not given the tree of spaces to edit. Nothing was made.')
-    if (!divide.may(module, METHODS['spaces.create'])) {
-      return declined(`This module’s manifest does not ask for ${METHODS['spaces.create']} (declares.uses), so this host makes no space for it.`)
-    }
     if (!root) return declined('This call is standing in no project, so there is no tree to make a space in.')
     return nothingToShow('spaces.create', divide.create(root, asked, module))
   },
+  /* Protocol 2.158.0: one edit of a space's sections at any depth, a page's or a server's alike (`spaceSections.ts`). */
+  'spaces.sections': ({ params, root, spaces }) => nothingToShow('spaces.sections', root && spaces?.sections ? spaces.sections(root, params) : { outcome: 'declined', why: 'This call stands in no project, or this host was not given its tree of spaces to edit. Nothing was changed.', section: null, sections: [] }),
 
   /**
    * The record of traffic: the rows after a cursor, with the budgets and, asked with `sample`, the

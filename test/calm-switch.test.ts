@@ -199,10 +199,12 @@ describe('the switch, phase by phase', () => {
     const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
     /* Released pages go where the containers are now, measured before the paint, not a frame later. */
     expect(app).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(calm\.phase === 'arriving'\) measure\(\)\s*\}, \[calm\.phase, measure\]\)/)
-    const wrapper = /<div\s+ref=\{calm\.incomingRef\}[^>]*>/.exec(app)?.[0] ?? ''
+    /* The layers themselves are drawn by `CanvasSurface`. */
+    const surface = readFileSync(new URL('../src/app/CanvasSurface.tsx', import.meta.url), 'utf8')
+    const wrapper = /<div\s+ref=\{calm\.incomingRef\}[^>]*>/.exec(surface)?.[0] ?? ''
     expect(wrapper).toContain('inert={!calm.interactive}')
     expect(wrapper).toMatch(/className="[^"]*\bpointer-events-none\b/)
-    const outgoing = /<div ref=\{calm\.outgoingRef\}[^>]*>/.exec(app)?.[0] ?? ''
+    const outgoing = /<div ref=\{calm\.outgoingRef\}[^>]*>/.exec(surface)?.[0] ?? ''
     expect(outgoing).toMatch(/className="[^"]*\bpointer-events-none\b/)
     const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\[data-outgoing\],\s*\[data-outgoing\] \*,\s*\[data-switch\]\[inert\] \* \{\s*pointer-events: none !important;/)
@@ -395,6 +397,8 @@ describe('what the grid animates', () => {
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   /* The grid itself, drawn by `CanvasGrid` and handed `moving`, `gliding` and the width by the page. */
   const grid = readFileSync(new URL('../src/app/CanvasGrid.tsx', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  /* The surface the grid is drawn in (`CanvasSurface`), handed them by the page. */
+  const surface = readFileSync(new URL('../src/app/CanvasSurface.tsx', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 
   test('nothing, unless the host says it is in motion', () => {
     expect(css).toMatch(/\.react-grid-layout:not\(\.in-motion\) \.react-grid-item \{\s*transition: none;/)
@@ -404,7 +408,8 @@ describe('what the grid animates', () => {
 
   test('in motion only for a drag or resize in hand, a glide after it, and a fold', () => {
     expect(grid).toContain("className={moving !== null || gliding ? 'min-h-full in-motion' : 'min-h-full'}")
-    expect(app).toMatch(/<CanvasGrid[\s\S]*?moving=\{moving\}\s+gliding=\{gliding\}/)
+    expect(surface).toMatch(/<CanvasGrid[\s\S]*?moving=\{moving\}\s+gliding=\{gliding\}/)
+    expect(app).toMatch(/<CanvasSurface[\s\S]*?moving=\{moving\}\s+gliding=\{gliding\}/)
     /* A switch never sets either: `moving` is the hand's, `gliding` a release's or a fold's. The
        hand's are in `useDragResize` (a drag let go of, a corner let go of, and `glide`, which the
        page calls for a fold and for nothing else). */
@@ -413,15 +418,21 @@ describe('what the grid animates', () => {
     expect(gliding).toBe(3)
     expect(hand).toContain('const glide = useCallback(() => setGliding((n) => n + 1), [])')
     expect(app).not.toContain('setGliding')
-    expect([...app.matchAll(/\bglide\(\)/g)].length).toBe(1)
-    expect(app).toMatch(/foldsOnlyChanged\(foldsSeen\.placements, placements\)\) glide\(\)/)
+    /* The page hands `glide` to `useLaid`, which calls it for a fold and nothing else. */
+    const laid = readFileSync(new URL('../src/app/useLaid.ts', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(laid).not.toContain('setGliding')
+    expect([...app.matchAll(/\bglide\(\)/g)].length).toBe(0)
+    expect(app).toContain('useLaid({ openId, containers, glide, pulling })')
+    expect([...laid.matchAll(/\bglide\(\)/g)].length).toBe(1)
+    expect(laid).toMatch(/foldsOnlyChanged\(foldsSeen\.placements, placements\)\) glide\(\)/)
   })
 
   test('the grid is told its width, so it is never born at the 1280 pixels it would guess', () => {
     expect(app).not.toContain('WidthProvider')
+    expect(surface).not.toContain('WidthProvider')
     expect(grid).not.toContain('WidthProvider')
     /* The page draws no grid until there is a width, and hands it on; the grid is told it. */
-    expect(app).toMatch(/\{width === null \? null : \(\s*<CanvasGrid[\s\S]*?width=\{width\}/)
+    expect(surface).toMatch(/\{width === null \? null : \(\s*<CanvasGrid[\s\S]*?width=\{width\}/)
     expect(grid).toContain('width={width}')
     expect(grid).toContain('width: number')
   })
@@ -500,7 +511,10 @@ describe('an epic switch is a switch', () => {
     const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
     expect(app).toMatch(/if \(movesEpic\(aboutRef\.current, edit, spaceTreeRef\.current\)\) leavingRef\.current\(true\)\s*\n\s*setSubjects\(/)
     expect(app).toContain('if (!calm.pagesStill) heldContext.current = context')
-    expect(app).toContain('context={calm.pagesStill ? heldContext.current : context}')
+    /* The pages are drawn by `CanvasSurface`, handed the held context and the live one. */
+    const surface = readFileSync(new URL('../src/app/CanvasSurface.tsx', import.meta.url), 'utf8')
+    expect(app).toContain('heldContext={heldContext}')
+    expect(surface).toContain('context={calm.pagesStill ? heldContext.current : context}')
   })
 })
 
@@ -525,11 +539,12 @@ describe('the underlay: no moment of bare canvas where a page was or is going', 
   })
 
   test('the page draws it only during a hand-over, under the pages', () => {
-    const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
-    const underlay = app.indexOf('<Underlay')
+    /* Drawn by `CanvasSurface`, where the pages are. */
+    const surface = readFileSync(new URL('../src/app/CanvasSurface.tsx', import.meta.url), 'utf8')
+    const underlay = surface.indexOf('<Underlay')
     expect(underlay).toBeGreaterThan(-1)
-    expect(app.slice(underlay - 40, underlay)).toContain('calm.left ? (')
-    expect(app.indexOf('<Frames', underlay)).toBeGreaterThan(underlay)
+    expect(surface.slice(underlay - 40, underlay)).toContain('calm.left ? (')
+    expect(surface.indexOf('<Frames', underlay)).toBeGreaterThan(underlay)
     const hook = readFileSync(new URL('../src/canvas/useCalmSwitch.ts', import.meta.url), 'utf8')
     expect(hook).toContain("left: phase === 'shown' ? null : seen.current")
   })

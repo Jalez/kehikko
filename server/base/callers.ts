@@ -169,7 +169,10 @@ export function owners(procs: readonly Proc[], roots: readonly Root[], self: num
   const children = new Map<number, number[]>()
   const parent = new Map<number, number>()
   for (const proc of procs) {
-    children.set(proc.ppid, [...(children.get(proc.ppid) ?? []), proc.pid])
+    /* Pushed, not copied (#611): launchd's hundreds of children made the copy quadratic on every look. */
+    const under = children.get(proc.ppid)
+    if (under) under.push(proc.pid)
+    else children.set(proc.ppid, [proc.pid])
     parent.set(proc.pid, proc.ppid)
   }
   const owner = new Map<number, string>()

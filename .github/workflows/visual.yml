@@ -1,0 +1,110 @@
+# Screenshots of the space header's controls, to be looked at: the sub-spaces
+# control in its states at 380, 280 and 200 pixels, light and dark, with its
+# tooltip and its small menu, and "Planning sub-spaces…" with its Cancel and
+# after Cancel (`dev/visual/sub-spaces.shots.mjs`). The job fails when the
+# control does not fit its one row, or Cancel is unnamed, has no tooltip or does
+# not end the request; the pictures are kept as the
+# `header-shots` artifact either way.
+#
+# Read-only, no secrets, and not pull_request_target: a fork's pull request runs
+# its own code with a read-only token.
+name: visual
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visual-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  header-shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - run: node node_modules/playwright-core/cli.js install --with-deps chromium
+
+      - run: node dev/visual/sub-spaces.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/header-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: header-shots
+          path: ${{ runner.temp }}/header-shots
+          if-no-files-found: error
+
+  # Where a kehikko's primary agent is chosen (#632): the kehikko menu with "kehikko settings…", Kehikko settings ›
+  # Agents empty and with three, and the question, at 380, 280 and 200 pixels, light and dark
+  # (`dev/visual/primary-agent.shots.mjs`). Fails when something does not fit; kept as `primary-agent-shots`.
+  primary-agent-shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - run: node node_modules/playwright-core/cli.js install --with-deps chromium
+
+      - run: node dev/visual/primary-agent.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/primary-agent-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: primary-agent-shots
+          path: ${{ runner.temp }}/primary-agent-shots
+          if-no-files-found: error
+
+  # "Record performance" (Settings › About › Diagnostics) in its five states at 380, 280 and 200 pixels, light and
+  # dark (`dev/visual/perf-recording.shots.mjs`). Fails when a button does not fit; kept as `perf-recording-shots`.
+  perf-recording-shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - run: node node_modules/playwright-core/cli.js install --with-deps chromium
+
+      - run: node dev/visual/perf-recording.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/perf-recording-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-recording-shots
+          path: ${{ runner.temp }}/perf-recording-shots
+          if-no-files-found: error

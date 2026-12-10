@@ -20,6 +20,9 @@ import { createHash } from 'node:crypto'
  * The scratch run (`dev/traffic-counts.drive.mjs` with CHECK=1, `test/traffic-counts.test.ts`) fails on
  * any such line, so a loop like these cannot come back without a test failing. Nothing is kept but the
  * prints and the times, in memory, for a minute.
+ *
+ * It is a guard, so it hashes answers only where one is looked for: under the scratch run
+ * (`KEHIKOT_WATCH_REPEATS=1`) and while a performance recording runs (`server.ts`).
  */
 
 /** How many times within the window the same read may be answered the same before it is said. */

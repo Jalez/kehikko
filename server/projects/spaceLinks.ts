@@ -1,9 +1,11 @@
-import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 import { emptySpaceLinks, linkKey, normalLink, spaceLinksFileSchema, type SpaceLink, type SpaceLinksFile } from 'kehikot-module-protocol'
 
 import { hostPath } from '../base/hostData.ts'
+import { spaceStore } from '../base/spaceStore.ts'
+import { SPACE_LINKS_FILE } from '../base/treeReading.ts'
 import { makeUnderRoot, projectWritable, refusedSaid } from '../base/projectRoot.ts'
 import type { SpaceChange } from './spaceChanges.ts'
 
@@ -26,7 +28,7 @@ import type { SpaceChange } from './spaceChanges.ts'
  * next write — the price of keeping the rest.
  */
 
-export const SPACE_LINKS_FILE = 'space-links.json'
+export { SPACE_LINKS_FILE }
 
 export type LinksRead =
   | { ok: true; file: SpaceLinksFile; exists: boolean }
@@ -35,13 +37,31 @@ export type LinksRead =
 /** The words for a file that will not read. */
 export const UNREADABLE_SAID = `.kehikot/host/${SPACE_LINKS_FILE} does not read, so the links between spaces are off and it is left as it is. Fix it or remove it.`
 
-/** The project's links as the file says them; no file is no links. Never throws. */
+/**
+ * The project's links as the file says them; no file is no links. Never throws. Read once per version of the project
+ * (`spaceStore.ts`: the writer below says what it wrote, and the watch of `.kehikot/` hears a hand edit); the caller's
+ * own copy.
+ */
 export function readSpaceLinks(root: string | null | undefined): LinksRead {
-  const path = root ? hostPath(root, SPACE_LINKS_FILE) : null
-  if (!path || !existsSync(path)) return { ok: true, file: emptySpaceLinks(), exists: false }
+  return structuredClone(readSpaceLinksView(root))
+}
+
+/**
+ * The same read, shared by every reader of this version of the project: for a reader that only looks. Never change
+ * what this returns; `readSpaceLinks` is the caller's own copy. The orchestrator's view and the spaces' states read
+ * the links on every request, and a copy each was a tenth of the host's time on a big project (#611).
+ */
+export function readSpaceLinksView(root: string | null | undefined): Readonly<LinksRead> {
+  return root ? spaceStore.derive(root, 'links', () => readLinksFile(root)) : readLinksFile(null)
+}
+
+function readLinksFile(root: string | null): LinksRead {
+  /* The store keeps the file (one of its flat files): read from there inside its `derive`, never off the disk. */
+  const text = root ? (spaceStore.textAt(hostPath(root, SPACE_LINKS_FILE)!)?.text ?? null) : null
+  if (text === null) return { ok: true, file: emptySpaceLinks(), exists: false }
   let raw: unknown
   try {
-    raw = JSON.parse(readFileSync(path, 'utf8'))
+    raw = JSON.parse(text)
   } catch {
     return { ok: false, why: UNREADABLE_SAID }
   }
@@ -56,8 +76,10 @@ function writeLinks(root: string, file: SpaceLinksFile): void {
   if (!existsSync(dirname(path)) && !makeUnderRoot(root, dirname(path))) throw new Error(refusedSaid(root))
   const beside = `${path}.tmp-${process.pid}`
   try {
-    writeFileSync(beside, `${JSON.stringify(file, null, 2)}\n`, 'utf8')
+    const text = `${JSON.stringify(file, null, 2)}\n`
+    writeFileSync(beside, text, 'utf8')
     renameSync(beside, path)
+    spaceStore.wrote(path, text)
   } catch (error) {
     try {
       unlinkSync(beside)

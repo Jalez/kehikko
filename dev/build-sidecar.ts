@@ -26,7 +26,16 @@
  * installed modules with it (`buildBun` in `server/modules/moduleBuilds.ts`). A
  * ready-built module needs `READY_BUILT_BUN` or later, so an older Bun is
  * refused here rather than shipped.
+ *
+ * ## Names kept, and a source map inside
+ *
+ * Minified for syntax only (`SIDECAR_FLAGS`), with the source map embedded: a CPU profile the host takes of itself
+ * ("Record performance", `server/base/perfRecorder.ts`) and every stack trace in its log then name the function and
+ * its source file and line (`server/base/spaceStore.ts:612`), not a mangled name on line 1 of the bundle. Measured on
+ * Bun 1.4: names AND files only with whitespace kept; `--minify` (or `--minify-whitespace`) with a source map still
+ * says bundle positions. It costs about 4 MB of an 87 MB binary.
  */
+const SIDECAR_FLAGS = ['--minify-syntax', '--sourcemap'] as const
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
@@ -88,7 +97,7 @@ if (olderBun(Bun.version, READY_BUILT_BUN)) {
 console.error(`build:sidecar: compiling with Bun ${Bun.version} (ready-built modules need ${READY_BUILT_BUN} or later)`)
 let forAgents: string
 try {
-  forAgents = assembleForAgents(ROOT)
+  forAgents = await assembleForAgents(ROOT)
 } catch (error) {
   console.error(`build:sidecar: what changed for agents could not be assembled: ${error instanceof Error ? error.message : String(error)}`)
   process.exit(1)
@@ -132,12 +141,14 @@ try {
     process.execPath,
     'build',
     '--compile',
-    '--minify',
+    ...SIDECAR_FLAGS,
     ...(target ? ['--target', target] : []),
     '--outfile',
     out,
     entry,
   ])
+  /* The map is inside the binary; the copy Bun also writes beside it is nobody's. */
+  rmSync(`${out}.map`, { force: true })
   console.error(`build:sidecar: ${out} (${files.length} page files embedded${target ? `, ${target}` : ''})`)
 } finally {
   rmSync(work, { recursive: true, force: true })

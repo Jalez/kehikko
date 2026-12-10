@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { CHANGED_SINCE_HEAD, placeDoorsSchema, sessionNotes, type NotesTold } from 'kehikot-module-protocol'
 
-import { changesOfCopy, hostChanges } from '../server/agents/agentChanges.ts'
+import { changesOfCopy, hostChanges, hostChangesWhenRead } from '../server/agents/agentChanges.ts'
 import { createCanvas, editCanvas, open, type Canvas } from '../server/projects/canvases.ts'
 import { createEpic } from '../server/projects/holdings.ts'
 import { modulesOn, placeDesk, type ModuleAbout } from '../server/agents/placeRoutes.ts'
@@ -75,6 +75,16 @@ describe('Kehikot’s own', () => {
       ],
     })
     expect(hostChanges('# For agents\n\nNothing yet.')).toBeNull()
+  })
+
+  /* A development host's start does not wait for git to assemble them (`hostNotes`): none until they are read. */
+  test('read without holding the start: none until the text is in', async () => {
+    let give: (text: string) => void = () => {}
+    const now = hostChangesWhenRead(() => new Promise<string>((done) => (give = done)))
+    expect(now()).toBeNull()
+    give('# For agents\n\n## 2\n- two\n')
+    await Bun.sleep(0)
+    expect(now()).toEqual({ version: '2.0.0', changes: [{ version: '2.0.0', lines: ['two'] }] })
   })
 
   test('FOR_AGENTS.md parses, and every number in it is said to agents', () => {

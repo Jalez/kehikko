@@ -103,7 +103,7 @@ export function Canvases({
       </Hint>
       <DropdownMenuContent
         align="start"
-        className="max-h-[60vh] w-64 overflow-auto"
+        className="max-h-[60vh] w-64 max-w-(--radix-dropdown-menu-content-available-width) overflow-auto"
         onCloseAutoFocus={() => {
           setArming(null)
         }}
@@ -145,6 +145,12 @@ export function Canvases({
         <AddItem onAdd={onCreate} tour="new-kehikko">
           new kehikko…
         </AddItem>
+        {/* The open one's settings, always shown: the row's gear appears only under the pointer or the keyboard, and a
+            person told to choose a primary agent in Kehikko settings did not find it there (#632). */}
+        <DropdownMenuItem onSelect={() => open && settings(open.id)} disabled={!open} data-kehikko-settings-item="">
+          <Settings className="text-muted-foreground size-3 shrink-0" />
+          kehikko settings…
+        </DropdownMenuItem>
         {/* The open one as a suggested layout — the project's, to travel
             with it, or the person's own. See `Layouts.tsx`. */}
         <DropdownMenuItem onSelect={() => openSaveLayout()} disabled={!open || open.placements.length === 0} data-save-layout-item="">

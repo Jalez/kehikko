@@ -2,13 +2,12 @@ import {
   LIMITS,
   ORCHESTRATION,
   concernsOf,
-  familyOf,
   heartbeatAfterMs,
   linkKey,
   nextUpLine,
   parentDigest,
-  rootFamily,
   spaceWithin,
+  strictlyBelow,
   wakePace,
   type ActivityItem,
   type DigestFact,
@@ -26,14 +25,15 @@ import {
 
 import { isLive, type Entry } from '../../../src/shared/inbox.ts'
 export { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../../../src/shared/orchestrator.ts'
-import { nextUpItem } from '../../../src/shared/orchestrator.ts'
+import { familyOnce, nextUpItem } from '../../../src/shared/orchestrator.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { keyOf as nodeKey, spacesOfPlace } from '../../../src/shared/spaces.ts'
 import type { Project } from '../../projects/projects.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
-import { isParentSpace, NEXT_UP_TOLD, type Orchestration } from './orchestration.ts'
+import { NEXT_UP_TOLD, type Orchestration } from './orchestration.ts'
 import type { OrchestratorQuestions } from './questions.ts'
 import type { ParentRow, ParentStore, WatchRow } from './store.ts'
+import { spaceStore } from '../../base/spaceStore.ts'
 
 /**
  * What wakes a parent space's conversation (protocol 2.128.0): ONLY its own business, never a stream of everything.
@@ -44,10 +44,10 @@ import type { ParentRow, ParentStore, WatchRow } from './store.ts'
  * ## What is looked at
  *
  * Its business and nothing else: the `agent_starts` rows of its tree, its open watches, the thread replies to its
- * conversation, its role facts (a limit freed while a start of its waits, the person taking back one of its acts, a
- * question its sub-spaces meant for the person while the person lets it answer, `questions.ts`), and its DIRECT
- * sub-spaces' conversations: one finished its turn or waits for the person (their own Inbox entries), or sent a report.
- * A grandchild is its own parent's business, never past it.
+ * conversation from its sub-spaces' conversations not handed to it yet (#666), its role facts (a limit freed while a
+ * start of its waits, the person taking back one of its acts, a question its sub-spaces meant for the person while the
+ * person lets it answer, `questions.ts`), and its DIRECT sub-spaces' conversations: one finished its turn or waits for
+ * the person (their own Inbox entries), or sent a report. A grandchild is its own parent's business, never past it.
  *
  * ## When
  *
@@ -145,7 +145,7 @@ export interface ThreadNews {
 export interface WatchDeps {
   store: ParentStore
   starts: Pick<AgentStarts, 'treeRows' | 'maybeAtWork' | 'underParents' | 'since' | 'get'>
-  orchestration: Pick<Orchestration, 'drain' | 'liveIn' | 'conversationOf' | 'of'>
+  orchestration: Pick<Orchestration, 'drain' | 'liveIn' | 'conversationOf' | 'of'> & Partial<Pick<Orchestration, 'batch'>>
   projectById(id: number): Project | null
   tree(root: string): readonly SpaceNode[]
   /** The Inbox's open entries of a project: its sub-spaces' conversations, finished or waiting. */
@@ -159,8 +159,8 @@ export interface WatchDeps {
   step(project: Project, step: OrchestrationStep): Promise<StepLook | null>
   /** The project's links between spaces, with their stacked marks; none when the file does not read. */
   links(project: Project): readonly WatchedLink[]
-  /** Replies to this session, and messages in threads it opened, after a message id and since then. */
-  threadNews(project: number, self: { module: string; session: string }, after: number, since: number): readonly ThreadNews[]
+  /** Replies to this session and in threads it opened, after an id and since then: from below `space`, not handed to it (#666). */
+  threadNews(project: number, self: { module: string; session: string }, space: readonly string[], after: number, since: number): readonly ThreadNews[]
   /** Reports sent by a conversation placed in exactly this space (`exact`) or in or below it, since then. */
   reports(project: number, space: readonly string[], since: number, exact?: boolean): readonly ReportSeen[]
   /** `hostSay`: the host's word to one session, then a knock. */
@@ -171,7 +171,7 @@ export interface WatchDeps {
   /** The parents' own lines in the Inbox (the hour's cap, each parent's next up), the whole list each time. */
   inbox(project: number, items: ActivityItem[]): void
   /** A space's chain of sub-spaces now, with the tree it was read from (`chainAt`); absent, no next up is said. */
-  chain?(project: Project, space: readonly string[]): Promise<{ tree: readonly SpaceNode[]; chain: SpaceChain | null }>
+  chain?(project: Project, space: readonly string[], reads?: Map<string, Promise<unknown>>): Promise<{ tree: readonly SpaceNode[]; chain: SpaceChain | null }>
   rule(): StartsRule
   /** Something of a project's parents changed: pages read it again. */
   changed(project: number): void
@@ -262,8 +262,6 @@ function judged(events: readonly { event: OrchestrationEvent; fact: DigestFact }
   return { said, facts, wakeKeys, quiet, firing, wakes }
 }
 
-const within = (path: readonly string[], above: readonly string[]): boolean => above.length <= path.length && above.every((id, at) => path[at] === id)
-
 export class OrchestratorWatcher {
   readonly #timers = new Map<string, unknown>()
   readonly #looking = new Map<number, Promise<Looked[]>>()
@@ -337,7 +335,7 @@ export class OrchestratorWatcher {
   }
 
   /** Something that may be a parent's business happened: look, once at a time per project; a poke while looking looks again after. */
-  poke(project: number, _why: string): void {
+  poke(project: number, why: string): void {
     if (this.#closed) return
     if (this.#looking.has(project)) {
       this.#again.add(project)
@@ -375,7 +373,7 @@ export class OrchestratorWatcher {
       if (link.kind !== 'blocks' || !link.stacked || !keys.has(nodeKey(link.to))) continue
       for (const row of rows) {
         const space = row.space ?? row.place?.space ?? null
-        if (space === null || !within(space, link.from)) continue
+        if (space === null || !spaceWithin(link.from, space)) continue
         const look = looks.get(row.id)
         if (look?.state === 'finished' && look.change === 'open' && look.branch) return { branch: look.branch, blocker: row.id }
       }
@@ -393,18 +391,28 @@ export class OrchestratorWatcher {
 
   /** The parents looked at: every row not switched off, and a row for each parent space that has a live conversation. */
   #parents(project: Project, tree: readonly SpaceNode[]): ParentRow[] {
+    /* One snapshot of the tree (`spaceStore.reading`), and the live conversations placed once (`batch`), for every parent
+       asked about: `liveIn` asks for both each time. */
+    const { orchestration } = this.deps
+    const look = () => this.#parentsIn(project, tree)
+    return spaceStore.reading(project.path, () => (orchestration.batch ? orchestration.batch(project.id, look) : look()))
+  }
+
+  #parentsIn(project: Project, tree: readonly SpaceNode[]): ParentRow[] {
     const { store } = this.deps
     const spaces: string[][] = tree.length ? [[]] : []
     const walk = (nodes: readonly SpaceNode[], ids: string[]) => {
       for (const node of nodes) {
         const here = [...ids, node.id]
-        if (isParentSpace(tree, here)) spaces.push(here)
+        if (node.children.length) spaces.push(here)
         walk(node.children, here)
       }
     }
     walk(tree, [])
-    for (const space of spaces) if (!store.find(project.id, space) && this.deps.orchestration.liveIn(project.id, space).length) store.of(project.id, space)
-    return store.all(project.id).filter((row) => !row.off && (row.space.length === 0 ? tree.length > 0 : familyOf(tree, row.space) !== null))
+    /* The rows read once, not a query per parent space on every look (#611). */
+    const had = new Set(store.all(project.id).map((row) => row.space.join('/')))
+    for (const space of spaces) if (!had.has(space.join('/')) && this.deps.orchestration.liveIn(project.id, space).length) store.of(project.id, space)
+    return store.all(project.id).filter((row) => !row.off && (row.space.length === 0 ? tree.length > 0 : familyOnce(tree, row.space) !== null))
   }
 
   async #lookNow(projectId: number): Promise<Looked[]> {
@@ -420,13 +428,15 @@ export class OrchestratorWatcher {
     const tree = this.deps.tree(project.path)
     const out: Looked[] = []
     const next = new Map<number, ActivityItem>()
+    /* What every parent's chain reads, shared by the parents of one look (`chain`): the spaces' states, once per top-level space. */
+    const reads = new Map<string, Promise<unknown>>()
     for (const row of this.#parents(project, tree)) {
       if (row.stoppedAt !== null) {
         for (const kind of ['pace', 'heart']) this.#clear(`${kind}:${row.id}`)
         continue
       }
       out.push(await this.#lookParent(project, row, tree))
-      await this.#nextUp(project, row, next)
+      await this.#nextUp(project, row, next, reads)
     }
     this.#next.set(projectId, next)
     this.#report(projectId)
@@ -465,7 +475,7 @@ export class OrchestratorWatcher {
     for (const one of rows) this.#rowEvents(one, looks.get(one.id), tree, now, add, untell)
     if (untell.length) store.untell(row.id, untell.filter((key) => store.told(row.id, key)))
 
-    const children = (row.space.length ? familyOf(tree, row.space)?.children : rootFamily(tree).children)?.map((child) => [...row.space, child.id]) ?? []
+    const children = (familyOnce(tree, row.space)?.children)?.map((child) => [...row.space, child.id]) ?? []
     this.#childEvents(project, row, children, rows, tree, now, add)
 
     const watches = store.openWatches(row.id)
@@ -603,11 +613,11 @@ export class OrchestratorWatcher {
     return { freed, takenBack, acts }
   }
 
-  /** Replies to its conversation, and in its threads: counted, never waking it alone. */
+  /** Replies to its conversation, and in its threads, from its sub-spaces' conversations: counted, never waking it alone. */
   #threadEvents(projectId: number, row: ParentRow, self: { module: string; session: string }, add: (event: OrchestrationEvent, fact?: Omit<DigestFact, 'kind'>) => void): number[] {
     const threads: number[] = []
     const after = Math.max(0, ...this.deps.store.toldKeys(row.id, 'thread-reply:').map((key) => Number(key.slice('thread-reply:'.length)) || 0))
-    for (const news of this.deps.threadNews(projectId, self, after, row.at)) {
+    for (const news of this.deps.threadNews(projectId, self, row.space, after, row.at)) {
       threads.push(news.thread)
       add({ kind: 'thread-reply', key: `thread-reply:${news.id}`, thread: news.thread, to: self }, { from: news.from, thread: news.thread, message: news.id })
     }
@@ -673,7 +683,7 @@ export class OrchestratorWatcher {
           const blockers = spaces?.blockers.get(at) ?? []
           if (blockers.length && blockers.every((one) => spaces?.state.get(one) === 'done')) event('unblocked')
         } else if (watch.when === 'merged') {
-          if (rows.some((row) => looks.get(row.id)?.change === 'merged' && within(row.space ?? row.place?.space ?? [], ids))) event('change-merged')
+          if (rows.some((row) => looks.get(row.id)?.change === 'merged' && spaceWithin(ids, row.space ?? row.place?.space ?? []))) event('change-merged')
         } else if (watch.when === 'report' && this.deps.reports(project.id, ids, watch.at).length) event('report')
         continue
       }
@@ -726,7 +736,7 @@ export class OrchestratorWatcher {
     const n = (last?.n ?? 0) + 1
     const settings = store.settings(project.id)
     const top = this.deps.orchestration.of(row.id)?.top ?? row.space
-    const atWork = this.deps.starts.underParents(project.id, top).filter((one) => one.outcome !== 'failed').length
+    const atWork = this.deps.starts.underParents(project.id, row.space).filter((one) => one.outcome !== 'failed' && strictlyBelow(row.space, one.space ?? one.place?.space ?? null)).length
     const hour = this.deps.starts.since(project.id, now - HOUR).filter((one) => one.asker !== null && one.parent !== null && spaceWithin(top, one.space ?? one.place?.space ?? [])).length
     const body = parentDigest({
       wake: n,
@@ -794,9 +804,9 @@ export class OrchestratorWatcher {
    * the chain moved since it was last told — a child done, or the person's Start sub-spaces letting the told value go.
    * The first look only notes it; with no live conversation it is noted and nobody is told. Starts nothing.
    */
-  async #nextUp(project: Project, row: ParentRow, next: Map<number, ActivityItem>): Promise<void> {
+  async #nextUp(project: Project, row: ParentRow, next: Map<number, ActivityItem>, reads?: Map<string, Promise<unknown>>): Promise<void> {
     if (!this.deps.chain) return
-    const read = await this.deps.chain(project, row.space).catch(() => null)
+    const read = await this.deps.chain(project, row.space, reads).catch(() => null)
     if (!read?.chain) return
     const { tree, chain } = read
     const names = (ids: readonly string[]): string[] => namedPath(tree, ids).map((one) => one.name)

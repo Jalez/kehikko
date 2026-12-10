@@ -21,7 +21,39 @@ const context = new AsyncLocalStorage<Context>()
 export function because<T>(reason: string, work: () => T): T {
   const said = reason.trim().slice(0, LIMITS.TRAFFIC_REASON) || null
   if (said) lastGiven = said
-  return context.run({ reason: said, quiet: context.getStore()?.quiet ?? false }, work)
+  workStarted?.()
+  const out = context.run({ reason: said, quiet: context.getStore()?.quiet ?? false }, work)
+  if (said && out instanceof Promise) {
+    const id = nextFlight++
+    flying.set(id, { reason: said, since: Date.now() })
+    const done = () => void flying.delete(id)
+    out.then(done, done)
+  }
+  return out
+}
+
+/* Work past its synchronous part, while it is in flight: what a stall line names beside the last reason (`loopStalls.ts`). */
+const flying = new Map<number, { reason: string; since: number }>()
+let nextFlight = 0
+
+/**
+ * The work in flight now, newest first, with how long each has been, in ms. Newest: what a stall line needs is the
+ * work that just ran, not a long wait (a module being started) that has held the first places for minutes.
+ */
+export const inFlight = (most = 5): { reason: string; ms: number }[] => {
+  const now = Date.now()
+  return [...flying.values()]
+    .slice(-most)
+    .reverse()
+    .map((one) => ({ reason: one.reason, ms: now - one.since }))
+}
+
+/* Told each time work is given a reason, so a watcher that matters only while work runs sleeps otherwise (`loopStalls.ts`). */
+let workStarted: (() => void) | null = null
+
+/** Have `listen` told each time work begins (`because`); null: nobody. One listener: the host's stall watcher. */
+export const whenWorkStarts = (listen: (() => void) | null): void => {
+  workStarted = listen
 }
 
 /* The reason most recently given to any work, for a line about a stall (`loopStalls.ts`): the timer that hears it runs outside that work. */

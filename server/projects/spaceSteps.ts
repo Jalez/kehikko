@@ -1,8 +1,8 @@
 import { nodeAt, plansUnion, sameSpace, type StatusStep } from 'kehikot-module-protocol'
-import { readSpacePlans } from 'kehikot-module-protocol/serve'
 
+import { spaceStore } from '../base/spaceStore.ts'
 import { epicsIn, readStepsAnswer } from './holdings.ts'
-import { spaceTree } from './spaces.ts'
+import { spaceTreeView } from './spaces.ts'
 
 /**
  * `steps.list`'s answer for ONE space, at any depth (protocol 2.138.0, `steps.list { space }`): the loose steps of
@@ -13,10 +13,11 @@ import { spaceTree } from './spaces.ts'
 export function readSpaceSteps(root: string, space: readonly string[]): Record<string, unknown> | null {
   const dir = epicsIn(root)
   const older = space.length === 1 && dir ? readStepsAnswer(dir, space[0]!) : null
-  const own = readSpacePlans(root, [...space]).filter((one) => sameSpace(one.ids, space) && one.module !== null)
+  /* From the store of the tree (`plansUnder`), never a walk of the disk per ask (#611). */
+  const own = spaceStore.plansUnder(root, space).filter((one) => sameSpace(one.ids, space) && one.module !== null)
   if (!own.length) {
     if (older) return older
-    return space.length === 0 || nodeAt(spaceTree(root), [...space]) ? { steps: [], phases: [], providers: [] } : null
+    return space.length === 0 || nodeAt(spaceTreeView(root), [...space]) ? { steps: [], phases: [], providers: [] } : null
   }
   const union = plansUnion(own.map((one) => ({ module: one.module!, plan: one.plan })))
   if (!older || !Array.isArray(older.steps)) return union

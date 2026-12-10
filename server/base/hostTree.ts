@@ -1,11 +1,15 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, sep } from 'node:path'
 
-import { HOST_FOLDER, KEHIKOT_DIR, LIMITS, MOVES_FILE, TREE_MODULES, TREE_SPACES, eachSpace, kehikotMovesSchema, moduleDir, moduleFolder, readKehikotMoves, spaceDirUnder, type KehikotMove } from 'kehikot-module-protocol'
+import { HOST_FOLDER, KEHIKOT_DIR, LIMITS, MOVES_FILE, TREE_MODULES, TREE_SPACES, eachSpace, kehikotMovesSchema, moduleDir, moduleFolder, readKehikotMoves, spaceDirUnder, type KehikotMove, type SpaceSection } from 'kehikot-module-protocol'
 import { spaceFoldersUnder } from 'kehikot-module-protocol/serve'
 import { makeUnderRoot } from './projectRoot.ts'
+import { spaceStore } from './spaceStore.ts'
+import { EPIC_FILE, SPACE_FILE, STATE_FILE, epicOwnerPath, recordOf, rootRecordOf, treeOfRecords } from './treeRecords.ts'
 
-import { ownsHeld, type Held, type HeldNode } from '../../src/shared/spaceHeld.ts'
+import { sectionsOfNode, type HeldNode } from '../../src/shared/spaceHeld.ts'
+
+export { EPIC_FILE, SPACE_FILE, STATE_FILE, epicOwnerPath } from './treeRecords.ts'
 
 /**
  * The host's side of `.kehikot/` mirroring the tree of spaces (protocol 2.136.0, `TREE_MODULES`).
@@ -43,21 +47,16 @@ import { ownsHeld, type Held, type HeldNode } from '../../src/shared/spaceHeld.t
  * `writeTree` is called only by `editSpaces` (through `spaces.ts`'s writer) and by the migration.
  */
 
-/** The host's record file in every space folder. */
-export const SPACE_FILE = 'space.json'
-/** The epic record a space holds, beside its `space.json`. */
-export const EPIC_FILE = 'epic.json'
-/** The tracker state from before, beside it (read only; nothing writes it any more). */
-export const STATE_FILE = 'state.json'
-
 /** `.kehikot/modules/host`: Root's host folder in the tree. */
 export function treeHostDir(root: string): string {
   return join(root, KEHIKOT_DIR, TREE_MODULES, HOST_FOLDER)
 }
 
-/** Whether a project's `.kehikot/` mirrors the tree: Root's `space.json` is there. */
+/** Whether a project's `.kehikot/` mirrors the tree: Root's `space.json` is there (as the store has it, when it has the project). */
 export function treeSwitched(root: string | null | undefined): boolean {
   if (!root) return false
+  const kept = spaceStore.switched(root)
+  if (kept !== undefined) return kept
   try {
     return statSync(join(treeHostDir(root), SPACE_FILE)).isFile()
   } catch {
@@ -88,104 +87,44 @@ function readJson(path: string): Record<string, unknown> | null {
   }
 }
 
-const ID = /^[a-z0-9][a-z0-9-]{0,79}$/
-
-/** A stamp as a `space.json` says it, or undefined. */
-function heldOf(raw: unknown): Held | undefined {
-  if (!raw || typeof raw !== 'object') return undefined
-  const said = raw as { epic?: unknown; part?: unknown; inside?: unknown }
-  if (typeof said.epic !== 'string' || !ID.test(said.epic)) return undefined
-  if (said.part === undefined) return { epic: said.epic }
-  if (typeof said.part !== 'string' || !ID.test(said.part)) return undefined
-  return { epic: said.epic, part: said.part, ...(said.inside === true ? { inside: true as const } : {}) }
+/** The project whose `.kehikot` a base is, or null for any other folder (a staging copy the migration builds in). */
+function projectOfBase(base: string): string | null {
+  return base.endsWith(`${sep}${KEHIKOT_DIR}`) ? base.slice(0, -(KEHIKOT_DIR.length + 1)) : null
 }
 
-/** Root's record of a base: when the project moved (`migrated`) and its top-level order. */
-export function rootRecord(base: string): { migrated: string; order: string[] } {
-  const raw = readJson(join(base, TREE_MODULES, HOST_FOLDER, SPACE_FILE))
-  return {
-    migrated: typeof raw?.migrated === 'string' ? raw.migrated : '',
-    order: Array.isArray(raw?.order) ? (raw!.order as unknown[]).filter((one): one is string => typeof one === 'string') : [],
-  }
+/** Root's record of a base: when the project moved (`migrated`), its top-level order and Root's sections. From the store for a project it has. */
+export function rootRecord(base: string): ReturnType<typeof rootRecordOf> {
+  const root = projectOfBase(base)
+  const snap = root ? spaceStore.snapshot(root) : null
+  if (snap) return rootRecordOf(recordOf(snap.spaces.get('')?.record))
+  return rootRecordOf(readJson(join(base, TREE_MODULES, HOST_FOLDER, SPACE_FILE)))
 }
 
 /**
  * The whole tree as the folders keep it, every node (deleted ones too), with stamps and marks: what
  * `spaces.json` held in the old layout. Bounded by `LIMITS.SPACES` and `LIMITS.SPACE_DEPTH`. Never throws.
+ * A project's own `.kehikot` is read from the store of the tree (`spaceStore.ts`); any other base (the
+ * migration's staging copy) from its folders, through the protocol's one walk. The caller's own copy.
  */
 export function readTreeFolders(base: string): HeldNode[] {
-  /* The protocol's one walk of the folders, Root included; each space's record says its name, marks and children's order. */
-  const found = spaceFoldersUnder(base, [])
-  const nodes = new Map<string, HeldNode & { order: unknown }>()
-  const childrenOf = new Map<string, string[]>()
-  for (const one of found) {
-    const key = one.ids.join('/')
-    const raw = readJson(join(hostIn(one.dir), SPACE_FILE)) ?? {}
-    const id = one.ids.at(-1) ?? ''
-    const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name : id
-    const held = heldOf(raw.held)
-    const deleted = typeof raw.deleted === 'number' && Number.isFinite(raw.deleted) && raw.deleted > 0 ? Math.floor(raw.deleted) : undefined
-    nodes.set(key, { id, name, ...(held ? { held } : {}), ...(deleted ? { deleted } : {}), children: [], order: raw.order })
-    if (one.ids.length) {
-      const parent = one.ids.slice(0, -1).join('/')
-      childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), key])
-    }
-  }
-  /* Order: as the parent's record lists them; a folder it does not list comes last, by name; a listed id with no folder is skipped. */
-  const build = (key: string): HeldNode[] => {
-    const parent = nodes.get(key)
-    const keys = childrenOf.get(key) ?? []
-    const byId = new Map(keys.map((one) => [nodes.get(one)!.id, one]))
-    const listed = (Array.isArray(parent?.order) ? (parent!.order as unknown[]) : []).filter((id): id is string => typeof id === 'string' && byId.has(id))
-    const seen = new Set(listed)
-    const ids = [...new Set(listed), ...[...byId.keys()].filter((id) => !seen.has(id)).sort()]
-    return ids.map((id) => {
-      const one = nodes.get(byId.get(id)!)!
-      const { order: _order, ...node } = one
-      return { ...node, children: build(byId.get(id)!) }
-    })
-  }
-  return nodes.has('') ? build('') : []
+  const root = projectOfBase(base)
+  if (root) return structuredClone(spaceStore.folders(root))
+  return treeOfRecords(spaceFoldersUnder(base, []).map((one) => ({ ids: one.ids, raw: readJson(join(hostIn(one.dir), SPACE_FILE)) })))
 }
 
-/**
- * Every space that holds an epic as its own (`ownsHeld`), in the tree's order, with its path. The protocol's one walk
- * (`eachSpace`) and the shared rule of what a space holds: nothing of either is repeated here.
- */
-function epicOwners(tree: readonly HeldNode[]): { epic: string; path: string[]; stamped: boolean }[] {
-  return eachSpace(tree).flatMap(({ node, path }) => {
-    const key = ownsHeld(tree, path)
-    return key && key.part === undefined ? [{ epic: key.epic, path: [...path], stamped: !!(node as HeldNode).held }] : []
-  })
-}
-
-/**
- * The path of the space holding an epic as its own, a stamped one first (as `ownerOf` in `spaces.ts`), or
- * null. Deleted spaces count: a deleted space still holds what it held.
- */
-export function epicOwnerPath(tree: readonly HeldNode[], epic: string): string[] | null {
-  const owners = epicOwners(tree).filter((one) => one.epic === epic)
-  return (owners.find((one) => one.stamped) ?? owners[0])?.path ?? null
-}
-
-/** Every epic a tree's spaces hold as their own whose folder has its record, slug → folder. */
+/** Every epic a tree's spaces hold as their own whose folder has its record, slug → folder. The caller's own map. */
 export function epicFolders(root: string): Map<string, string> {
   const base = join(root, KEHIKOT_DIR)
-  const out = new Map<string, string>()
-  for (const one of epicOwners(readTreeFolders(base))) {
-    const folder = hostIn(spaceFolderIn(base, one.path))
-    /* A stamped owner wins over a copy an older layout left (as `ownerOf`). */
-    if ((!out.has(one.epic) || one.stamped) && existsSync(join(folder, EPIC_FILE))) out.set(one.epic, folder)
-  }
-  return out
+  return new Map([...spaceStore.epicPaths(root)].map(([epic, path]) => [epic, hostIn(spaceFolderIn(base, path))]))
 }
 
-/** Write a text beside and rename it into place. */
+/** Write a text beside and rename it into place. The store of the tree is told what the file now says. */
 export function writeAtomic(path: string, text: string): void {
   const beside = `${path}.tmp-${process.pid}`
   try {
     writeFileSync(beside, text, 'utf8')
     renameSync(beside, path)
+    spaceStore.wrote(path, text)
   } catch (error) {
     try {
       unlinkSync(beside)
@@ -235,7 +174,12 @@ export interface TreeWrite {
   removed?: readonly string[]
   /** When the project moved, kept in Root's record. */
   migrated?: string
+  /** Protocol 2.158.0: Root's sections, kept in Root's record (`[]`: none). Absent: the record keeps what it says. */
+  sections?: readonly SpaceSection[]
 }
+
+/** The marks of a space's record a write drops when the node has none: the rest of what a record says is kept. */
+const NODE_MARKS = ['held', 'deleted', 'sections', 'section'] as const
 
 /** Root's moves log, oldest first, from Root's host folder (`treeHostDir`). */
 export function readMovesLog(hostDir: string): KehikotMove[] {
@@ -284,6 +228,7 @@ export function writeTreeAt(base: string, kept: readonly HeldNode[], options: Tr
     writeMovesLog(hostDir, [...readMovesLog(hostDir), logged])
     makeDir(join(parent, TREE_SPACES))
     renameSync(from, to)
+    spaceStore.moved(base, options.moved.from, options.moved.to)
     touched(to)
   }
 
@@ -291,16 +236,19 @@ export function writeTreeAt(base: string, kept: readonly HeldNode[], options: Tr
   for (const { node, path } of eachSpace(kept)) {
     const above = path.slice(0, -1)
     const folder = spaceFolderIn(base, path)
-    const said = { name: node.name, order: node.children.map((one) => one.id), held: node.held ? { ...node.held } : undefined, deleted: node.deleted ?? undefined }
+    const marks = sectionsOfNode(node)
+    const said = { name: node.name, order: node.children.map((one) => one.id), held: node.held ? { ...node.held } : undefined, deleted: node.deleted ?? undefined, sections: marks.sections, section: marks.section }
     if (!isDir(folder)) {
       const beside = join(spaceFolderIn(base, above), TREE_SPACES, `.${node.id}.new-${process.pid}`)
       rmSync(beside, { recursive: true, force: true })
       makeDir(hostIn(beside))
-      writeFileSync(join(hostIn(beside), SPACE_FILE), recordText(join(hostIn(beside), SPACE_FILE), said, ['held', 'deleted']), 'utf8')
+      const record = recordText(join(hostIn(beside), SPACE_FILE), said, NODE_MARKS)
+      writeFileSync(join(hostIn(beside), SPACE_FILE), record, 'utf8')
       renameSync(beside, folder)
+      spaceStore.made(base, path, record)
     } else {
       makeDir(hostIn(folder))
-      writeRecord(join(hostIn(folder), SPACE_FILE), said, ['held', 'deleted'])
+      writeRecord(join(hostIn(folder), SPACE_FILE), said, NODE_MARKS)
     }
     touched(join(hostIn(folder), SPACE_FILE))
   }
@@ -308,13 +256,18 @@ export function writeTreeAt(base: string, kept: readonly HeldNode[], options: Tr
   if (options.rootFile !== false) {
     const rootFile = join(hostDir, SPACE_FILE)
     const migrated = options.migrated ?? (rootRecord(base).migrated || new Date().toISOString().slice(0, 10))
-    writeRecord(rootFile, { migrated, order: kept.map((one) => one.id) })
+    /* Root's sections only when the writer says them (`[]`: none, so the key goes); left out, the record keeps its own. */
+    const sections = options.sections === undefined ? {} : { sections: options.sections.length ? options.sections.map((one) => ({ ...one })) : undefined }
+    writeRecord(rootFile, { migrated, order: kept.map((one) => one.id), ...sections })
     touched(rootFile)
   }
 
   if (options.removed?.length) {
     const gone = spaceFolderIn(base, options.removed)
-    if (gone.startsWith(join(base, TREE_SPACES)) && isDir(gone)) rmSync(gone, { recursive: true, force: true })
+    if (gone.startsWith(join(base, TREE_SPACES)) && isDir(gone)) {
+      rmSync(gone, { recursive: true, force: true })
+      spaceStore.removed(base, options.removed)
+    }
   }
 
   if (logged) {
@@ -340,15 +293,21 @@ export function syncTree(root: string): void {
   }
 }
 
+/** The host's folder of the space holding an epic with its record, in a project on the tree, or null. */
+function epicFolder(root: string, slug: string): string | null {
+  const path = spaceStore.epicPaths(root).get(slug)
+  return path ? hostIn(spaceFolderIn(join(root, KEHIKOT_DIR), path)) : null
+}
+
 /** Where an epic's record is in a project on the tree, or null when no space holds it with one. */
 export function treeEpicFile(root: string, slug: string): string | null {
-  const folder = epicFolders(root).get(slug)
+  const folder = epicFolder(root, slug)
   return folder ? join(folder, EPIC_FILE) : null
 }
 
 /** Where an epic's tracker state from before is in a project on the tree, or null. */
 export function treeStateFile(root: string, slug: string): string | null {
-  const folder = epicFolders(root).get(slug)
+  const folder = epicFolder(root, slug)
   return folder ? join(folder, STATE_FILE) : null
 }
 
@@ -368,8 +327,10 @@ export function placeTreeEpic(root: string, slug: string, title: string): string
   const beside = join(base, TREE_SPACES, `.${slug}.new-${process.pid}`)
   rmSync(beside, { recursive: true, force: true })
   makeDir(hostIn(beside))
-  writeFileSync(join(hostIn(beside), SPACE_FILE), `${JSON.stringify({ version: 1, name: title, order: [] }, null, 2)}\n`, 'utf8')
+  const made = `${JSON.stringify({ version: 1, name: title, order: [] }, null, 2)}\n`
+  writeFileSync(join(hostIn(beside), SPACE_FILE), made, 'utf8')
   renameSync(beside, folder)
+  spaceStore.made(base, [slug], made)
   const rootFile = join(treeHostDir(root), SPACE_FILE)
   const record = rootRecord(base)
   writeRecord(rootFile, { migrated: record.migrated, order: [...record.order.filter((one) => one !== slug), slug] })

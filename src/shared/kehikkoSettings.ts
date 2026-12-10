@@ -1,3 +1,4 @@
+import { contextAgentSchema, skillPrefixOf, type ContextAgent, type ProvidingManifest } from 'kehikot-module-protocol'
 import { z } from 'zod'
 
 
@@ -67,6 +68,26 @@ export function choiceDue(agents: readonly string[], settings: KehikkoSettings):
   return !agents.every((one) => settings.later.includes(one))
 }
 
+/**
+ * What every module on a kehikko is told of its agent (`context.agent`, protocol 2.148.0): the primary
+ * as the person reads it (`shownPrimary`: the chosen one, or the only one there), by the name the
+ * person knows it by, and how its program spells a skill when its manifest says
+ * (`declares.agentSessions.skillPrefix`). Null when there is no agent module, or several and none
+ * chosen. Read off the manifest, never the id: the host names no module. The same for a kehikko at
+ * Root and at any depth of the tree: a kehikko's settings do not depend on where it stands.
+ */
+export function agentOnWire(
+  primary: string | null,
+  agents: readonly Pick<AgentChoice, 'id' | 'name'>[],
+  manifestOf: (id: string) => Pick<ProvidingManifest, 'declares'> | null | undefined,
+): ContextAgent | null {
+  if (primary === null) return null
+  const name = agents.find((one) => one.id === primary)?.name
+  const prefix = skillPrefixOf(manifestOf(primary))
+  const said = contextAgentSchema.safeParse({ name, ...(prefix ? { skillPrefix: prefix } : {}) })
+  return said.success ? said.data : null
+}
+
 /** Whether news to a place is handed to a session of `module` at this kehikko. */
 export function takesPlaceNews(module: string, agents: readonly string[], settings: KehikkoSettings): boolean {
   const primary = routingPrimary(agents, settings)
@@ -79,11 +100,14 @@ export const PRIMARY_SAID = {
   lede: 'This kehikko has more than one agent. Choose the one that should get its shared news.',
   implications:
     'The primary agent gets this kehikko’s shared news: tracker news about the epic, and news modules send to the whole kehikko or epic. '
+    + 'It is also the agent that work started on this kehikko goes to, such as a sub-space a parent conversation starts. '
     + 'The other agents still work normally, and still get messages meant for them directly. You can change this in Kehikko settings.',
   none: 'No primary agent is chosen, so every agent here gets the shared news.',
   later: 'You chose Later: every agent here gets the shared news until you choose a primary one.',
   one: 'Only one agent is on this kehikko, so it gets the shared news. Add another and you will be asked which one is primary.',
-  zero: 'No agent is on this kehikko.',
+  zero:
+    'No agent module is on this kehikko, so it has no primary agent, and work an agent starts here cannot be given to one of the installed agents when several can do it. '
+    + 'Put the one to use on this kehikko (the modules menu, “put it on this kehikko”); with two or more on it, you choose the primary one here.',
 } as const
 
 /* ------------------------------------------------------------ the page's door */
@@ -94,6 +118,8 @@ export const kehikkoSettingsAnswerSchema = z.object({
   agents: z.array(agentChoiceSchema),
   primary: z.string().nullable(),
   due: z.boolean(),
+  /** What the modules on this kehikko are told of its agent (`agentOnWire`). Null from a server before it said one. */
+  agent: contextAgentSchema.nullable().catch(null).default(null),
 })
 export type KehikkoSettingsAnswer = z.infer<typeof kehikkoSettingsAnswerSchema>
 

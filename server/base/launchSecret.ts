@@ -45,6 +45,23 @@ export const NONCE_REFUSAL =
 export const SESSION_PATH = '/host/session'
 
 /**
+ * This start's launch secret, set once (`hostLaunch.ts`) before any module is started: handed to every
+ * module this host starts in `KEHIKOT_LAUNCH_SECRET` (`launch.ts`), and to nothing else this process
+ * runs. Set last over anything inherited, so a module never holds another host's — a host started from
+ * a terminal inside a module's session would otherwise pass on the secret of the host that started it.
+ */
+let ownSecret: string | null = null
+
+export function setLaunchSecret(secret: string): void {
+  ownSecret = secret
+}
+
+/** `KEHIKOT_LAUNCH_SECRET` for a module this host starts: this start's, or empty (never one inherited). */
+export function secretEnv(secret: string | null = ownSecret): Record<string, string> {
+  return { [LAUNCH_SECRET_ENV]: secret ?? '' }
+}
+
+/**
  * Write `secret` to `file`, readable only by this account: the folder 0700, the file created 0600
  * and set 0600 again (a file left by an earlier start keeps the mode it was made with, and an
  * umask can only take bits away). Awaited before the host listens, so whoever waits for

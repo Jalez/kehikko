@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -9,9 +9,16 @@ import { HOST_CALLER, SERVICE_CALLER_HEADER, type ActivityItem, type ServiceProv
 import { answerCall } from '../server/answers/answers.ts'
 import { QUIET_ENV } from '../server/base/quietEnv.ts'
 import { forgetOriginDefaults } from '../server/git/baseBranch.ts'
+import { runOwnGit, type OwnGit } from '../server/git/ownGit.ts'
+import type { PullState } from '../server/projects/finishWorktrees.ts'
+import type { CheckoutSession } from '../src/shared/checkouts.ts'
+import { spawnRunner } from '../server/git/feedback.ts'
+import { Worktrees } from '../server/git/worktrees.ts'
+import { checkoutDesk } from '../server/trackers/checkouts.ts'
 import { PAGE_ONLY } from '../server/guard.ts'
 import { open } from '../server/projects/canvases.ts'
-import { askKeeper, checkoutCareDesk, FinishedSpaces, madeOf, readCare, writeCare, type CareDeps } from '../server/projects/checkoutCare.ts'
+import { askKeeper, checkoutCareDesk, FinishedSpaces, madeOf, QUIET_MODULE, readCare, SESSIONS_UNREAD, TIDY_CHOICES, TIDY_OFFER, TIDY_RESULT, writeCare, type CareDeps } from '../server/projects/checkoutCare.ts'
+import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { createEpic, editParts } from '../server/projects/holdings.ts'
 import { addProject, listProjects, projectById } from '../server/projects/projects.ts'
 import { repositoryOf, SpaceCheckouts } from '../server/projects/spaceCheckout.ts'
@@ -81,6 +88,12 @@ function world() {
   }) as unknown as typeof fetch
   const provider: ServiceProvider = { module: 'kehikot.keeper', name: 'Keeper', descriptor: { name: 'Keeper', remove: '/api/keeper/remove', sizes: '/api/keeper/sizes' }, placed: null }
   let checkouts!: SpaceCheckouts
+  const listing = checkoutDesk({ db, worktrees: new Worktrees(), owned: (project) => checkouts.ownedIn(project), trackers: { rowsHeld: () => held, spelled: (_root, ref) => ref }, run: spawnRunner, sessionsMs: 200, sessions: () => (sessions === 'fails' ? Promise.reject(new Error('no answer')) : sessions === 'hangs' ? new Promise<never>(() => {}) : Promise.resolve(sessions)) })
+  let sessions: CheckoutSession[] | 'fails' | 'hangs' = []
+  let pull: PullState | null = null
+  /* Every git a finish runs, by its arguments: the removals are counted from here. */
+  const gits: string[][] = []
+  const spied: OwnGit = (folder, args, options) => (gits.push([folder, ...args]), runOwnGit(folder, args, options))
   const deps: CareDeps = {
     db,
     finished,
@@ -92,6 +105,8 @@ function world() {
       return found.ok ? found.repository.main : null
     },
     trackers: { rowsHeld: () => held },
+    worktreesOf: (project) => listing.factsOf(project),
+    clearing: () => ({ git: spied, pull: async () => pull }),
     keeper: { providers: () => [provider], originOf: async () => 'http://127.0.0.1:1', fetch: keeperFetch },
     remake: async (project, space, repository) => {
       const made = await checkouts.spaceCheckout(project, space, { repository, by: 'person', beyond: true })
@@ -124,6 +139,9 @@ function world() {
     setKeeper: (answer: typeof keeperAnswer) => (keeperAnswer = answer),
     make: (space: string, beyond = false) => checkouts.spaceCheckout(id, space.split('/'), { by: 'person', ...(beyond ? { beyond } : {}) }),
     uid: projectById(db, id)!.uid!,
+    setSessions: (now: CheckoutSession[] | 'fails' | 'hangs') => (sessions = now),
+    setPull: (now: PullState | null) => (pull = now),
+    gits,
   }
 }
 
@@ -173,11 +191,12 @@ describe('the keeper is the one remover', () => {
     expect(said.outcome).toBe('kept')
   })
 
-  test('this host deletes no folder itself: no rm, no rename, no Trash in its unused folders or care', () => {
-    for (const file of ['server/projects/unusedFolders.ts', 'server/projects/checkoutCare.ts']) {
+  test('this host deletes no folder itself: no rm, no rename, no Trash; a worktree goes only by git, in finishWorktrees.ts', () => {
+    for (const file of ['server/projects/unusedFolders.ts', 'server/projects/checkoutCare.ts', 'server/projects/finishWorktrees.ts']) {
       const text = readFileSync(join(import.meta.dir, '..', file), 'utf8')
-      expect(text).not.toMatch(/\brmSync\b|\brenameSync\b|osascript|\.Trash|worktree', 'remove'|unlinkSync/)
+      expect(text).not.toMatch(/\brmSync\b|\brm\(|\brenameSync\b|osascript|\.Trash|unlinkSync|'--force'|'-f'|'-D'/)
     }
+    expect(readFileSync(join(import.meta.dir, '../server/projects/checkoutCare.ts'), 'utf8')).not.toMatch(/worktree', 'remove'/)
   })
 
   test('Finish and Reopen are the page’s alone, and no agent tool reaches them', () => {
@@ -189,7 +208,7 @@ describe('the keeper is the one remover', () => {
 })
 
 describe('Finish and Reopen', () => {
-  test('Finish folds the space away and asks the keeper for its folder and those under it, as the host', async () => {
+  test('Finish removes the merged, clean worktrees of the space and every space under it, and their branches, then folds it', async () => {
     const one = world()
     editSpaces(one.dir, { create: { parent: ['auth', 'login'], name: 'Errors' } })
     const login = await one.make('auth/login')
@@ -197,23 +216,38 @@ describe('Finish and Reopen', () => {
     const billing = await one.make('billing')
     if (login.outcome === 'declined' || errors.outcome === 'declined' || billing.outcome === 'declined') throw new Error('not made')
     const done = await one.care.finish(one.id, ['auth', 'login'])
-    expect(done.ok).toBe(true)
+    expect(done).toEqual({ ok: true, said: ['2 worktrees whose work was merged were removed.'] })
     expect(one.finished.has(one.uid, ['auth', 'login'])).toBe(true)
-    expect(one.asked.map((a) => [a.why, a.folder, a.branch])).toEqual([
-      ['finish', login.checkout.folder, login.checkout.branch],
-      ['finish', errors.checkout.folder, errors.checkout.branch],
-    ])
+    expect(existsSync(login.checkout.folder)).toBe(false)
+    expect(existsSync(errors.checkout.folder)).toBe(false)
+    expect(existsSync(billing.checkout.folder)).toBe(true)
+    const branches = git(one.dir, 'branch', '--format=%(refname:short)')
+    expect(branches).not.toContain(login.checkout.branch)
+    expect(branches).not.toContain(errors.checkout.branch)
+    expect(branches).toContain(billing.checkout.branch)
+    /* Never the keeper: the one rule is the host's own. */
+    expect(one.asked).toEqual([])
     expect(one.care.finishedOf(one.id)).toEqual(['auth/login'])
   })
 
-  test('what the keeper kept is said, and the space is finished all the same', async () => {
+  test('an uncommitted change keeps its worktree and refuses the finish, saying folder, branch and why', async () => {
     const one = world()
     const made = await one.make('billing')
     if (made.outcome === 'declined') throw new Error(made.why)
-    one.setKeeper({ outcome: 'kept', why: 'it has 1 untracked file', branchDeleted: false, bytes: null })
+    writeFileSync(join(made.checkout.folder, 'draft.md'), 'x\n')
     const done = await one.care.finish(one.id, ['billing'])
-    expect(done.ok && done.said[0]).toContain('kept: it has 1 untracked file')
-    expect(one.finished.has(one.uid, ['billing'])).toBe(true)
+    expect(done.ok).toBe(false)
+    expect(!done.ok && done.why).toContain(`${made.checkout.folder} (branch ${made.checkout.branch}): 1 uncommitted or untracked change`)
+    expect(!done.ok && done.why).toContain('a space is finished only with none left')
+    expect(existsSync(join(made.checkout.folder, 'draft.md'))).toBe(true)
+    expect(one.finished.has(one.uid, ['billing'])).toBe(false)
+    /* Dealt with, and finished again. */
+    git(made.checkout.folder, 'add', '.')
+    git(made.checkout.folder, 'commit', '-qm', 'draft')
+    git(made.checkout.folder, 'push', '-q', 'origin', `HEAD:main`)
+    git(one.dir, 'fetch', '-q', 'origin')
+    expect((await one.care.finish(one.id, ['billing'])).ok).toBe(true)
+    expect(existsSync(made.checkout.folder)).toBe(false)
   })
 
   test('Reopen makes the folder again from its branch', async () => {
@@ -240,6 +274,136 @@ describe('Finish and Reopen', () => {
     expect([...one.finished.of(one.uid)]).toEqual(['billing/login'])
     one.finished.follow(one.uid, { removed: ['billing'] })
     expect([...one.finished.of(one.uid)]).toEqual([])
+  })
+})
+
+describe('a space is finished only with none of its worktrees left (issue #611)', () => {
+  const commit = (folder: string, file: string): string => {
+    writeFileSync(join(folder, file), `${file}\n`)
+    git(folder, 'add', '.')
+    git(folder, 'commit', '-qm', file)
+    return git(folder, 'rev-parse', 'HEAD').trim()
+  }
+
+  test('unmerged commits keep the worktree and refuse an agent’s finish; nothing is finished', async () => {
+    const one = world()
+    const made = await one.make('billing')
+    if (made.outcome === 'declined') throw new Error(made.why)
+    commit(made.checkout.folder, 'work.md')
+    const done = await one.care.finishBy(one.id, ['billing'], 'An agent')
+    expect(done.ok).toBe(false)
+    expect(!done.ok && done.why).toContain(`${made.checkout.folder} (branch ${made.checkout.branch}): commits not on origin/main`)
+    expect(existsSync(made.checkout.folder)).toBe(true)
+    expect(one.finished.has(one.uid, ['billing'])).toBe(false)
+  })
+
+  test('an open pull request keeps it; one merged at exactly that commit lets it go, one merged earlier does not', async () => {
+    const one = world()
+    const made = await one.make('billing')
+    if (made.outcome === 'declined') throw new Error(made.why)
+    const head = commit(made.checkout.folder, 'work.md')
+    one.setPull({ state: 'open', head })
+    expect((await one.care.finish(one.id, ['billing'])) as unknown).toMatchObject({ ok: false, why: expect.stringContaining('its pull request is open') })
+    one.setPull({ state: 'merged', head: SHA })
+    expect((await one.care.finish(one.id, ['billing'])) as unknown).toMatchObject({ ok: false, why: expect.stringContaining('commits after its pull request was merged') })
+    one.setPull({ state: 'merged', head })
+    expect((await one.care.finish(one.id, ['billing'])).ok).toBe(true)
+    expect(existsSync(made.checkout.folder)).toBe(false)
+    expect(git(one.dir, 'branch', '--format=%(refname:short)')).not.toContain(made.checkout.branch)
+  })
+
+  test('an agent’s own worktree is the space’s when a conversation filed under it works there; another space’s conversation keeps it', async () => {
+    const one = world()
+    editSpaces(one.dir, { create: { parent: ['auth', 'login'], name: 'Errors' } })
+    const agent = join(one.dir, '.claude', 'worktrees', 'fix')
+    git(one.dir, 'worktree', 'add', '-q', '-b', 'agent-fix', agent)
+    one.setSessions([
+      { key: 'a', folders: [agent], space: 'auth/login/errors' },
+      { key: 'b', folders: [agent], space: 'billing' },
+    ])
+    const kept = await one.care.finish(one.id, ['auth'])
+    expect(!kept.ok && kept.why).toContain(`${agent} (branch agent-fix): a live conversation of another space works in it`)
+    expect(existsSync(agent)).toBe(true)
+    one.setSessions([{ key: 'a', folders: [agent], space: 'auth/login/errors' }])
+    /* Counted at any depth under the space finished. */
+    expect(await one.care.finish(one.id, ['auth'])).toEqual({ ok: true, said: ['1 worktree whose work was merged was removed.'] })
+    expect(existsSync(agent)).toBe(false)
+    expect(git(one.dir, 'worktree', 'list', '--porcelain')).not.toContain('agent-fix')
+  })
+
+  test('spaces finished before the rule: one Inbox offer, removed only on the person’s press, and the result said', async () => {
+    const one = world()
+    const clean = await one.make('billing')
+    const busy = await one.make('auth')
+    if (clean.outcome === 'declined' || busy.outcome === 'declined') throw new Error('not made')
+    commit(busy.checkout.folder, 'work.md')
+    one.finished.finish(one.uid, ['billing'])
+    one.finished.finish(one.uid, ['auth'])
+    const project = projectById(one.db, one.id)!
+    await one.care.offerTidy(project)
+    const offer = one.items.at(-1)!.find((item) => item.id === TIDY_OFFER)!
+    expect(offer.label).toBe('2 worktrees of finished spaces are still on the disk')
+    expect(offer.question!.choices).toEqual([TIDY_CHOICES.remove, TIDY_CHOICES.later])
+    expect(isHostQuestion({ module: QUIET_MODULE, id: offer.id, origin: 'host' }, 'answer')).toBe(true)
+    /* Offering removes nothing. */
+    expect(existsSync(clean.checkout.folder)).toBe(true)
+    const answered = await one.care.answer(one.id, TIDY_OFFER, TIDY_CHOICES.remove)
+    expect(answered.ok).toBe(true)
+    expect(existsSync(clean.checkout.folder)).toBe(false)
+    expect(existsSync(busy.checkout.folder)).toBe(true)
+    const result = one.items.at(-1)!.find((item) => item.id === TIDY_RESULT)!
+    expect(result.label).toBe('Finished spaces’ worktrees: 1 removed, 1 kept')
+    expect(result.detail).toContain(`${busy.checkout.folder} (branch ${busy.checkout.branch}): commits not on origin/main`)
+    /* Once: answered, never offered again. */
+    await one.care.offerTidy(project)
+    expect(one.items.at(-1)!.some((item) => item.id === TIDY_OFFER)).toBe(false)
+  })
+
+  test('fails closed: when the modules do not say who works where, nothing is removed, the finish and the tidy are refused with why', async () => {
+    const one = world()
+    const made = await one.make('billing')
+    if (made.outcome === 'declined') throw new Error(made.why)
+    for (const silent of ['fails', 'hangs'] as const) {
+      one.setSessions(silent)
+      const done = await one.care.finish(one.id, ['billing'])
+      expect(!done.ok && done.why).toContain(`${made.checkout.folder} (branch ${made.checkout.branch}): ${SESSIONS_UNREAD}`)
+      expect(existsSync(made.checkout.folder)).toBe(true)
+      expect(one.finished.has(one.uid, ['billing'])).toBe(false)
+    }
+    /* Spaces finished before: the same. */
+    one.finished.finish(one.uid, ['billing'])
+    const tidied = await one.care.tidy(one.id, [])
+    expect(tidied.ok && tidied.said.join(' ')).toContain(SESSIONS_UNREAD)
+    expect(existsSync(made.checkout.folder)).toBe(true)
+    expect(one.gits.some((args) => args.includes('remove'))).toBe(false)
+    /* Heard again: it goes. */
+    one.setSessions([])
+    expect(await one.care.tidy(one.id, [])).toEqual({ ok: true, said: ['1 worktree of finished spaces was removed.'] })
+    expect(existsSync(made.checkout.folder)).toBe(false)
+  })
+
+  test('tidy_worktrees reaches only the finished spaces in the caller’s own subtree', async () => {
+    const one = world()
+    const billing = await one.make('billing')
+    const login = await one.make('auth/login')
+    if (billing.outcome === 'declined' || login.outcome === 'declined') throw new Error('not made')
+    one.finished.finish(one.uid, ['billing'])
+    one.finished.finish(one.uid, ['auth', 'login'])
+    const done = await one.care.tidy(one.id, ['auth'])
+    expect(done).toEqual({ ok: true, said: ['1 worktree of finished spaces was removed.'] })
+    expect(existsSync(login.checkout.folder)).toBe(false)
+    expect(existsSync(billing.checkout.folder)).toBe(true)
+  })
+
+  test('nothing is spawned synchronously, and no folder is read synchronously, on the way', () => {
+    for (const file of ['server/projects/finishWorktrees.ts', 'server/mcp/tools/finishSpace.ts', 'server/trackers/checkouts.ts']) {
+      const text = readFileSync(join(import.meta.dir, '..', file), 'utf8')
+      expect(text).not.toMatch(/spawnSync|execSync|execFileSync|Sync\(/)
+    }
+    const care = readFileSync(join(import.meta.dir, '../server/projects/checkoutCare.ts'), 'utf8')
+    const finishing = care.slice(care.indexOf('async #clear('), care.indexOf('async #answeredTidy('))
+    expect(finishing.length).toBeGreaterThan(1000)
+    expect(finishing).not.toMatch(/spawnSync|execSync|execFileSync|Sync\(|isThere\(/)
   })
 })
 

@@ -16,7 +16,7 @@ feature(
     scenario('A conversation outside any project can send a message once it names its place', [
       given<Kehikot>('a conversation that Kehikot does not know, in no project', (w) => w.agent.connect()),
       when<Kehikot>('it sends a message to the project', async (w) => {
-        w.kept.set('first', await w.agent.call('send_message', { body: 'Who owns the login page?' }))
+        w.kept.set('first', await w.agent.call('send_message', { body: 'Who owns the login page?', to: { project: true } }))
       }),
       then<Kehikot>('it is told to name its place first, and nothing is sent', (w) => {
         const first = w.kept.get('first') as { text: string; failed: boolean }
@@ -25,7 +25,7 @@ feature(
       }),
       when<Kehikot>('it names the project as its place and sends the message again', async (w) => {
         await w.agent.must('set_my_place', { project: w.host.project, epic: null })
-        w.kept.set('second', await w.agent.must('send_message', { body: 'Who owns the login page?' }))
+        w.kept.set('second', await w.agent.must('send_message', { body: 'Who owns the login page?', to: { project: true } }))
       }),
       then<Kehikot>('the message is sent', (w) => {
         expect(w.kept.get('second')).toContain('Sent (message #1)')
@@ -37,11 +37,11 @@ feature(
 
     scenario('Adopting is a skill any agent conversation can use', [
       when<Kehikot>('an agent module installs Kehikot’s adopt skill', async (w) => {
-        w.kept.set('skill', await w.agent.skill('kehikko-adopt'))
+        w.kept.set('skill', await w.agent.skill('kehikko-spaces'))
       }),
       then<Kehikot>('the skill says how to read what no space holds and how to place each item', (w) => {
         const skill = w.kept.get('skill') as string
-        expect(skill).toContain('name: kehikko-adopt')
+        expect(skill).toContain('name: kehikko-spaces')
         expect(skill).toContain('read_unadopted')
         expect(skill).toContain('adopt_item')
       }),

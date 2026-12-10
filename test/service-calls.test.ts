@@ -7,7 +7,6 @@ import { AGENT_TASKS, PREPARE_SAYS, SERVER_ASK_PATH, SERVICE_CALL_SAYS, type Act
 import { mintServerPass, serverPassReply, spendServerPass } from 'kehikot-module-protocol/serve'
 import { fakeServiceProvider, type FakeServiceProvider } from 'kehikot-module-protocol/testing'
 
-import { AskedReads } from '../server/base/settled.ts'
 import { STARTING_MOST_MS } from '../server/agents/agentSession.ts'
 import { AgentStarts } from '../server/agents/agentStarts.ts'
 import { atWork, type AtWork } from '../server/agents/atWork.ts'
@@ -24,6 +23,8 @@ import { ensureSettings, settingsRoute } from '../server/settings/agentSettings.
 import { readStartsMost, readStartsRule, writeStartsMost, writeStartsRule } from '../server/settings/startsRule.ts'
 import { ANSWERED_BY_THE_VIEW, answeredFor } from '../src/shared/division.ts'
 import {
+  chooseSaid,
+  PRIMARY_AT,
   START_LIMITS,
   START_SAYS,
   STARTS_MOST,
@@ -103,7 +104,7 @@ function boot(): void {
     nameOf: (module) => ({ [PLANNER]: 'Planner', [OTHER]: 'Other' })[module] ?? FIVE.find((one) => one.module === module)?.name ?? module,
     pathOf: (id) => (id === project.id ? project.path : id === elsewhere.id ? elsewhere.path : null),
     kehikkoAt: (id, key) => (id === project.id && (key === null || key === 'wide') ? { id: 7, key: 'wide', name: 'Wide' } : id === elsewhere.id ? { id: 8, key: 'far', name: 'Far' } : null),
-    taskAgent: (id, root, kehikko) => taskAgentOn({ providers, agentsOn: () => ({ agents: onKehikko, primary }) }, id, root, kehikko),
+    taskAgent: (id, root, kehikko) => taskAgentOn({ providers, agentsOn: () => ({ agents: onKehikko, primary, kehikko: 'Journey' }) }, id, root, kehikko),
     providers,
     originOf: async (module) => (agents.some((one) => one.module === module) ? `http://127.0.0.1:${server.port}` : null),
     wake: async (module) => {
@@ -461,7 +462,21 @@ describe('from a server: a conversation’s start', () => {
     const of = conversation(1)
     agents = FIVE.slice(0, 2)
     onKehikko = agents.map((one) => one.module)
-    expect(await asServer(of)).toEqual(declined(START_SAYS.choose))
+    /* #632: who they are, which kehikko, and where the person chooses — a place in the header they can find. */
+    const placed = await asServer(of)
+    expect(placed).toEqual(declined(chooseSaid('Journey', ['One', 'Two'], true)))
+    expect(placed).toEqual(declined('Nothing was started: One and Two can start work on the kehikko “Journey”, and none of them is its primary agent. The person chooses one in ' + PRIMARY_AT + '. Then ask again.'))
+    expect(PRIMARY_AT).toContain('“kehikko settings…”')
+    /* None of them is on that kehikko: it can have no primary, so the person is told to put one on it, not to choose one. */
+    onKehikko = []
+    const installed = await asServer(of)
+    expect(installed).toEqual(declined(chooseSaid('Journey', ['One', 'Two'], false)))
+    expect((installed as { why: string }).why).toContain('no agent module is on the kehikko “Journey”')
+    expect((installed as { why: string }).why).toContain('“put it on this kehikko”')
+    /* Said whole, not cut at the reason's limit, with five agents and a long kehikko name. */
+    const long = 'k'.repeat(60)
+    const five = ['Antigravity', 'Claude Code', 'Codex', 'OpenCode', 'Mistral Vibe']
+    for (const placedThere of [true, false]) expect(chooseSaid(long, five, placedThere).length).toBeLessThanOrEqual(400)
     agents = []
     onKehikko = []
     expect(await asServer(of)).toEqual({ outcome: 'unavailable', why: START_SAYS.noAgent, answer: null })
@@ -916,7 +931,7 @@ describe('with the protocol’s own stand-in provider, which asks the host wheth
 })
 
 describe('the routes', () => {
-  const desk = () => serviceCallDesk({ calls, hasProject: (id) => id === project.id, asked: new AskedReads() })
+  const desk = () => serviceCallDesk({ calls, hasProject: (id) => id === project.id })
   const post = async (path: string, body: unknown) => {
     const url = new URL(`http://127.0.0.1:4180${path}`)
     const response = (await desk().route(new Request(url, { method: 'POST', body: JSON.stringify(body) }), url))!
@@ -1411,7 +1426,7 @@ describe('preparing: a start that only reads, for a module’s draft', () => {
   test('the drafts route answers a project it holds', async () => {
     agents = [{ ...ONE, tasks: READER }]
     await press(DRAFTING)
-    const desk = serviceCallDesk({ calls, hasProject: (id) => id === project.id, asked: new AskedReads() })
+    const desk = serviceCallDesk({ calls, hasProject: (id) => id === project.id })
     const url = new URL(`http://127.0.0.1:4171${SERVICE_CALL_ROUTES.drafts.path}?project=${project.id}`)
     const said = (await (await desk.route(new Request(url), url))!.json()) as { drafts: unknown[] }
     expect(said.drafts).toHaveLength(1)

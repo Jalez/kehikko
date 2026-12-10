@@ -3,7 +3,6 @@ import { LIMITS } from 'kehikot-module-protocol'
 import { spendServerPass } from 'kehikot-module-protocol/serve'
 
 import type { Adoption } from './adoption.ts'
-import type { AskedReads } from '../base/settled.ts'
 
 /**
  * The routes of adopting a tracker item no epic names (protocol 2.88.0; `adoption.ts`):
@@ -15,7 +14,7 @@ import type { AskedReads } from '../base/settled.ts'
  *
  * Every one is the page's alone (`PAGE_ONLY` in `guard.ts`): conversation titles are read, and the
  * person's acts are taken, nowhere else. Agents adopt at the door instead (`read_unadopted`, `adopt_item`,
- * the `/kehikko-adopt` skill), and the host starts no conversation to adopt.
+ * the `/kehikko-spaces` skill), and the host starts no conversation to adopt.
  *
  *  - `GET  /host/server-pass?pass=P` — `{ ok, minted }`: whether this host minted a pass it sent a module
  *    with a service call (`HOST_PASS_PATH`, `vouchHost`). For programs; spent by the asking.
@@ -34,8 +33,6 @@ export interface AdoptRouteDeps {
   /** Items the person said not to track in a project. */
   untracked(project: number): { id: string; ref: string; title: string; at: number }[]
   hasProject(project: number): boolean
-  /** The page's reads, remembered by project so the host can tell when what they answer moved (#548, `server/base/settled.ts`). */
-  asked: Pick<AskedReads, 'read'>
 }
 
 const reply = (body: unknown, status = 200): Response =>
@@ -57,7 +54,7 @@ async function bodyOf(request: Request): Promise<unknown> {
 
 /** The GETs about one project, by path: each answers what it holds. */
 async function read(deps: AdoptRouteDeps, project: number, url: URL): Promise<Response> {
-  if (url.pathname === '/host/inbox/afters') return reply({ ok: true, afters: deps.asked.read(String(project), 'afters', () => deps.adoption.afters(project)) })
+  if (url.pathname === '/host/inbox/afters') return reply({ ok: true, afters: deps.adoption.afters(project) })
   if (url.pathname === '/host/inbox/untracked') return reply({ ok: true, untracked: deps.untracked(project) })
   return reply({ ok: false, error: `${url.pathname} answers POST.` }, 405)
 }

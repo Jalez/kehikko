@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process'
 import { accessSync, closeSync, constants, openSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve, sep } from 'node:path'
-import { DEFAULT_FRAME_ORIGINS } from 'kehikot-module-protocol/serve'
+import { DEFAULT_FRAME_ORIGINS, HOST_ENV } from 'kehikot-module-protocol/serve'
 import { START_TOKEN_ENV } from 'kehikot-module-protocol'
-import { HOST_ENV, LAUNCH_SECRET_ENV } from 'kehikot-module-protocol/serve'
+import { secretEnv } from '../base/launchSecret.ts'
 
 import type { Registration } from './registrations.ts'
 
@@ -396,24 +396,6 @@ export function setHostOrigin(origin: string): void {
   ownHost = origin
 }
 
-/**
- * This start's launch secret (protocol 2.148.0, `server/base/launchSecret.ts`), set once by `server.ts`
- * before any module is started: handed to every module this host starts in `KEHIKOT_LAUNCH_SECRET`,
- * and to nothing else this process runs. Set last over anything inherited, so a module never holds
- * another host's — a host started from a terminal inside a module's session would otherwise pass on
- * the secret of the host that started that module.
- */
-let ownSecret: string | null = null
-
-export function setLaunchSecret(secret: string): void {
-  ownSecret = secret
-}
-
-/** `KEHIKOT_LAUNCH_SECRET` for a module this host starts: this start's, or empty (never one inherited). */
-export function secretEnv(secret: string | null = ownSecret): Record<string, string> {
-  return { [LAUNCH_SECRET_ENV]: secret ?? '' }
-}
-
 /** `KEHIKOT_HOST` for a module this host starts: this host, or nothing when it is not known yet (and nothing inherited either). */
 export function hostEnv(origin: string | null = ownHost): Record<string, string> {
   return origin ? { [HOST_ENV]: origin } : {}
@@ -468,7 +450,6 @@ export function start(run: Runnable, exited?: (code: number | null) => void): St
         ...restartEnvFor(run.id),
         /* Last, so nothing inherited or registered can name another host or another process's token. */
         [HOST_ENV]: ownHost ?? '',
-        ...hostEnv(),
         ...secretEnv(),
         [START_TOKEN_ENV]: token,
       },

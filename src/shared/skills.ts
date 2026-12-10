@@ -25,22 +25,37 @@ export const OWN_SKILLS = [
     summary: 'Lets your agent take you to a project, kehikko, space or step when you ask, marked on the kehikko with Go back.',
   },
   {
-    name: 'kehikko-adopt',
-    summary: 'Type /kehikko-adopt in any agent conversation: it places the tracker items no space holds, each in its space, and asks you where it is unsure.',
+    name: 'kehikko-spaces',
+    summary: 'Type /kehikko-spaces: your agent makes a space’s sub-spaces a roadmap to done, one deliverable each, tidies the tree and places items no space holds, asking you before it restructures.',
   },
   {
     name: 'kehikko-spaces-work',
     summary: 'Type /kehikko-spaces-work (or $kehikko-spaces-work): your agent hands work down to the sub-space it fits and reports up to its parent space when done, stuck or needing a decision.',
   },
   {
+    name: 'kehikko-performance',
+    summary: 'Type /kehikko-performance, or tell your agent Kehikot is slow: it records two minutes while you work, explains in plain words what costs the time, and offers to add the summary to an issue you name.',
+  },
+  /*
+   * The three skills /kehikko-spaces replaced, kept as aliases that run it, so nothing that types an old name breaks.
+   * Remove them, their texts and `REPLACED_SKILLS` in the next minor release after the one that ships /kehikko-spaces.
+   */
+  {
     name: 'kehikko-structure-spaces',
-    summary: 'Type /kehikko-structure-spaces: your agent splits a space’s work into sub-spaces as an ordered chain to done, one deliverable each, links them and hands them out in turn.',
+    summary: 'Replaced by /kehikko-spaces; typing this old name runs it.',
   },
   {
     name: 'kehikko-reorganize-spaces',
-    summary: 'Type /kehikko-reorganize-spaces: your agent restructures a project’s spaces at any depth, asks you before big changes, and tells each moved space once at the end.',
+    summary: 'Replaced by /kehikko-spaces; typing this old name runs it.',
+  },
+  {
+    name: 'kehikko-adopt',
+    summary: 'Replaced by /kehikko-spaces; typing this old name runs it.',
   },
 ] as const
+
+/** The old names /kehikko-spaces replaced, each now an alias that runs it (removed in the next minor release). */
+export const REPLACED_SKILLS = ['kehikko-structure-spaces', 'kehikko-reorganize-spaces', 'kehikko-adopt'] as const
 
 /** Where to read how a module is built: the guide in the protocol's repository. */
 export const BUILD_A_MODULE_GUIDE = 'https://github.com/Jalez/kehikko-protocol/blob/main/docs/building-a-module.md'

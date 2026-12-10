@@ -159,7 +159,9 @@ the file from a newer Kehikot?"), and so never writes over it.
 project — is allowed only where `dev/storage-boundary.ts` lists it, each with a
 reason: the module registry and canvases cache under
 `~/Library/Application Support/Kehikot/`, Claude's own `~/.claude*` config,
-`~/Library/Logs/Kehikot`, and temp dirs. Anything else needs a
+`~/Library/Logs/Kehikot`, `~/Library/Caches/Kehikot/` (what a module can make
+again, such as builds and an HTTP cache; the XDG cache dir or
+`%LOCALAPPDATA%\Kehikot\Cache` elsewhere), and temp dirs. Anything else needs a
 `// kehikot-storage: allow <reason>` comment on the line, and a reviewer who
 agrees.
 
@@ -637,9 +639,10 @@ these tools:
 | `select_modules` | pick containers out, replacing what was picked before |
 | `place_modules` | put modules on a kehikko as new containers, where the `+` would put them; nothing already there moves |
 | `create_kehikko` | make a new kehikko in a project — `{ project?, name?, from?: { project?, kehikko }, take?: { general?, skills?, agents? } }` — empty, or copied from another project's kehikko: its arrangement (modules, places, sizes, folds and tiles) and, each unless `take` says false, its connection choices, its skills and its primary agent; never the other project's picked-out or pinned containers, filters, version pins, module state, epic, spaces or selection. A module not installed here keeps its container, drawn with the install card. The view does not move |
-| `edit_space` | one edit of the project's tree of spaces — create, rename, move or remove a space at any depth, by its path of ids; a move puts any space under any other (or at the top) and what is filed under it goes with it; a remove marks the space deleted (out of the tree, under Deleted in the picker, everything filed under it kept, restorable; only the person deletes permanently), and without `confirm` lists what is filed under it, per kind |
-| `finish_space` | finish a space whose work is done — the conversation's own space or one under it, never beyond: it folds under Finished, its Inbox says so with Reopen, and nothing is removed on its word (its worktree goes only when merged and nothing is left in it) |
-| `reorganization_complete` | a reorganization made with `edit_space` is done: the live conversations of the spaces it changed are told, one line each (if forgotten, when the conversation's turn ends); the `/kehikko-reorganize-spaces` skill says how |
+| `edit_space` | one edit of the project's tree of spaces — create, rename, move or remove a space at any depth, by its path of ids; a move puts any space under any other (or at the top) and what is filed under it goes with it; a remove marks the space deleted (out of the tree, under Deleted in the picker, everything filed under it kept, restorable; only the person deletes permanently), and without `confirm` lists what is filed under it, per kind; `sections` edits the named sections a space groups its sub-spaces in (add, rename, move, remove, or place a sub-space in one), the same edit a module asks with `spaces.sections` (protocol 2.158.0), and `create.section` puts a new space in one |
+| `finish_space` | finish a space whose work is done — the conversation's own space or one under it, never beyond: only with none of its worktrees left (its sub-spaces' included): each clean one whose commits are all merged is removed with its local branch, and while any holds uncommitted or unmerged work or an open pull request nothing is finished and each is listed (folder, branch, why); then it folds under Finished, and its Inbox says so with Reopen |
+| `tidy_worktrees` | remove the worktrees left by spaces already finished, at or under the conversation's own space, by the same rule as `finish_space`; what was kept is listed with why, and the person's Inbox gets the same report |
+| `reorganization_complete` | a reorganization made with `edit_space` is done: the live conversations of the spaces it changed are told, one line each (if forgotten, when the conversation's turn ends); the `/kehikko-spaces` skill says how |
 | `create_epic`, `set_parts` | older names, kept: create a top-level space (one file, `.kehikot/host/epics/<id>.json`, without opening it) / edit a top-level space's direct sub-spaces; `edit_space` is preferred |
 | `mark_disposition` | say why a closed ref closed — `done`, `wont-do`, `duplicate`, `superseded`, or `null` to take it back — in the project's `.kehikot/host/dispositions.json`, signed `agent (MCP)` |
 | `read_tracker` | the project's shared tracker reading; `new: true` lists only what is new since the conversation last asked, one line each, and `refs` with `text: true` what is written on those items, quoted as data |
@@ -700,7 +703,7 @@ by it. `server/page/headers.ts` and `server/mcp/mcp.ts` have the argument.
 
 `read_unadopted` and `adopt_item` are how an agent adopts the tracker items no
 space holds yet — what the Inbox lists under "Not in any space" — when the person
-asks: the `/kehikko-adopt` skill Kehikot installs makes the conversation the
+asks: the `/kehikko-spaces` skill Kehikot installs makes the conversation the
 adopter. It reads the list, places each item in a space at any depth
 (`adopt_item { ref, space }`, the conversations that worked on it coming along)
 or, when the person says so, stops tracking it (`track: false`), and asks the
@@ -722,13 +725,14 @@ with what each is for, and the `/kehikko-spaces-work` skill Kehikot installs
 Sub-space-driven work (#579): a space's own conversation plans, splits, hands
 out, reviews and integrates; the work goes to its sub-spaces. `my_place` and the
 door's instructions say that rule in one sentence (`SUB_SPACE_DRIVEN`) and point
-to the `/kehikko-structure-spaces` skill for how to split work into sub-spaces.
+to the `/kehikko-spaces` skill for how to split work into sub-spaces.
 The skill covers when to split and when not to, one deliverable per space, and
 an ordered chain to done that runs in parallel only for a stated reason. The
 chain uses the one "after" relation that already exists: the blocks links plus
 the plans' order. `edit_space` create and move take `follows` and `precedes`
 (sibling ids), each written through the links' one writer as an agent's link
-that the person keeps or takes back. `my_place` says which sub-space is next up
+that the person keeps or takes back, with the caller's `why` (one line, the same
+as `link_spaces` takes) kept on it, or none. `my_place` says which sub-space is next up
 (the protocol's `chainOf` and `nextUpLine`: the first one not done whose
 predecessors are done) and which are linked to no sibling, with where each
 would fit. That is a suggestion and is never forced. The same next up is one
@@ -741,6 +745,33 @@ or works on tracker items that a sub-space holds (`readSpaceHoldings` and
 `refsOf` over its subtree), the conversation is told once, at the end of the
 turn, which sub-space holds them and to hand that work out with
 `start_in_space`. Nothing is blocked (`server/agents/orchestrator/steer.ts`).
+
+The space's header has one sub-spaces control, always there and the same at Root
+and at every depth (`subSpacesControl`, `src/canvas/SubSpaces.tsx`). With no
+sub-spaces it says "Plan sub-spaces". With two or more that no chain covers
+(`subSpacesShapeOf`: the protocol's `chainOf` has some unconnected) it says
+"Organize". With a chain it says "Start sub-spaces", and while they run it
+says "Stop"; beside those two a small menu holds "Organize sub-spaces". Plan
+and Organize (`POST /host/orchestrator/ask`, page-only) tell the space's
+conversation one host line: run the spaces skill, spelled the way its
+program spells skills (`skillPrefixOf` of its module's manifest), propose the
+shape and wait for the person's yes. With no conversation in the space, one is
+started with the kehikko's agent and the same line is its brief
+(`ServiceCalls.byHost`). If no agent can start, the person is told why in words.
+While the request is in hand the control says "Planning sub-spaces…" (or
+"Organizing sub-spaces…") with an X beside it, "Cancel planning"
+(`src/canvas/PlanningControl.tsx`). The request is recorded as an event of its
+space's row in `frame.sqlite` (`parent_events`, kind `planning`), so a reload,
+every page and a restarted host show the same (`Plannings`,
+`server/agents/orchestrator/planning.ts`, carried in the view as `planning`). It
+ends when the space's conversation has read the line and its turn ends (it
+proposed), when the person cancels, or when that conversation is gone. Cancel
+(`POST /host/orchestrator/cancel`, page-only) takes the line back if nobody has
+read it yet (`server/messages/retract.ts`). Otherwise it tells the conversation,
+in one host line, that the person cancelled.
+The page reads the view again on the spaces' news and on the page's reads'
+news (the host re-reads it on inbox and tree news and tells only when it
+changed); it never polls.
 
 `jump` is how an agent takes the person somewhere when they ask ("take me to the
 auth space", "show me Login", "open the Wide kehikko in project X"), or step by

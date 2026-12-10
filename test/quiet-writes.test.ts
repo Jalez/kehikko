@@ -16,7 +16,8 @@ import { addProject } from '../server/projects/projects.ts'
 import { instanceView } from '../src/shared/instances.ts'
 import type { Ran, Runner } from '../server/git/feedback.ts'
 import type { Adapter, Wanted } from '../server/trackers/common.ts'
-import { readingFile, Trackers } from '../server/trackers/reading.ts'
+import { Trackers } from '../server/trackers/reading.ts'
+import { readingFile } from '../server/trackers/shelf.ts'
 import type { Source } from '../server/trackers/sources.ts'
 
 /**
@@ -278,6 +279,8 @@ describe('the tracker reading', () => {
   })
   afterEach(() => rmSync(folder, { recursive: true, force: true }))
 
+  /** The reading's file, with when it was last written and what it holds. */
+  const onShelf = (file: string): { mtime: number; text: string } => ({ mtime: statSync(file).mtimeMs, text: readFileSync(file, 'utf8') })
   const ok = (out: string): Ran => ({ code: 0, out, err: '' })
   const remotes: Runner = async (argv) =>
     argv.join(' ').startsWith('git -C') ? ok('origin\thttps://github.com/Jalez/kehikko.git (fetch)\n') : { code: 1, out: '', err: 'no' }
@@ -309,22 +312,23 @@ describe('the tracker reading', () => {
     } as unknown as Adapter
     const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => new Date(clock), log: () => {} })
     await trackers.refresh(folder, { space: [] }, 'press')
-    const file = readingFile(folder)!
-    const text = readFileSync(file, 'utf8')
-    const mtime = statSync(file).mtimeMs
+    await trackers.ready(folder)
+    const shelf = readingFile(folder)!
+    const before = onShelf(shelf)
     for (let i = 0; i < 3; i += 1) {
       clock += 60_000
       await trackers.refresh(folder, { space: [] }, 'press')
+      await trackers.ready(folder)
     }
-    expect(statSync(file).mtimeMs).toBe(mtime)
-    expect(readFileSync(file, 'utf8')).toBe(text)
+    expect(onShelf(shelf)).toEqual(before)
     title = 'One, renamed'
     clock += 60_000
     await trackers.refresh(folder, { space: [] }, 'press')
+    await trackers.ready(folder)
     /* Within the wait: held, then written on the way out with its times. */
-    expect(readFileSync(file, 'utf8')).toBe(text)
+    expect(onShelf(shelf)).toEqual(before)
     flushWrites()
-    const kept = JSON.parse(readFileSync(file, 'utf8')) as { at: string; rows: { title: string }[] }
+    const kept = JSON.parse(readFileSync(shelf, 'utf8')) as { at: string; rows: { title: string }[] }
     expect(kept.rows[0]!.title).toBe('One, renamed')
     expect(kept.at).toBe(new Date(clock).toISOString())
   })
@@ -336,12 +340,15 @@ describe('the tracker reading', () => {
       refs: async () => ({ ok: true, rows: [], notFound: [] }),
       detail: async () => new Map(),
     } as unknown as Adapter
-    await new Trackers({ run: remotes, adapters: { github: adapter }, now: () => new Date(clock), log: () => {} }).refresh(folder, { space: [] }, 'press')
+    const first = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => new Date(clock), log: () => {} })
+    await first.refresh(folder, { space: [] }, 'press')
+    await first.ready(folder)
     flushWrites()
-    const file = readingFile(folder)!
-    const mtime = statSync(file).mtimeMs
+    const shelf = readingFile(folder)!
+    const before = onShelf(shelf)
     const again = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => new Date(clock + 60_000), log: () => {} })
     await again.refresh(folder, { space: [] }, 'press')
-    expect(statSync(file).mtimeMs).toBe(mtime)
+    await again.ready(folder)
+    expect(onShelf(shelf)).toEqual(before)
   })
 })

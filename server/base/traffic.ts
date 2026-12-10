@@ -392,6 +392,7 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/logs': 'the last lines of a log',
   '/host/logs/open': 'the person opens the logs folder',
   '/host/diagnostics': 'the person copies recent diagnostics',
+  '/host/perf': 'the person records performance',
   '/host/tools': 'a module’s tools',
   '/host/skills': 'a module’s skills',
   '/host/versions': 'a module’s versions',

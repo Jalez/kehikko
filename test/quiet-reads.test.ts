@@ -1,18 +1,22 @@
-import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import type { Database } from 'bun:sqlite'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CONTENT_SPACES, CONTENT_STEP_STATUS } from 'kehikot-module-protocol'
+import { CONTENT_SPACES, type ActivityItem } from 'kehikot-module-protocol'
 
-import { NEWS_EVERY_MS, StepNews } from '../server/agents/stepStatus.ts'
+import { StepNews } from '../server/agents/stepStatus.ts'
 import { REPEAT_WINDOW_MS, REPEATS_MOST, RepeatWatch, answerOf, heardRead, questionOf, repeatLine } from '../server/base/repeats.ts'
-import { ASKED_FOR_MS, AskedReads, Told } from '../server/base/settled.ts'
 import { adoptRoutes } from '../server/agents/adoptRoutes.ts'
 import type { Adoption } from '../server/agents/adoption.ts'
+import { Inbox } from '../server/inbox/inbox.ts'
+import { open } from '../server/projects/canvases.ts'
+import { addProject } from '../server/projects/projects.ts'
 
 /*
  * #548 (and #384 before it): reads asked hundreds of times a minute, answered the same each time. Two
- * things keep it from coming back: news of "may have moved" is told only when what the readers read
- * changed (`AskedReads` + `StepNews` with `settle`), and every read answered the same too often is said
+ * things keep it from coming back: news is told by what its readers read from, when it moved — an agent's
+ * words in the Inbox are not a turn (`Inbox.onTurned`) — and every read answered the same too often is said
  * (`RepeatWatch`), which the scratch run fails on (`dev/traffic-counts.drive.mjs`).
  */
 
@@ -59,111 +63,113 @@ describe('a read answered the same again and again is said', () => {
   })
 })
 
-describe('news of "may have moved" is told only when what the readers read changed', () => {
+describe('an agent’s words in the Inbox are no news to what reads which conversations are where', () => {
   /*
-   * A minute of agents at work: something "may have moved" every 500 ms (an Inbox report, a start's row),
-   * and one reader that reads again on every news it is told, as the Inbox reads `steps.status`. Counted
-   * with and without `settle`, through the watch that fails the scratch run.
+   * A minute of agents at work: an agent's list every 500 ms whose words change each time, as a working
+   * conversation's label does. What follows the conversations (the parents' view, the spaces' map, the steps'
+   * turns) is told by `onTurned`, which hears only a turn: an entry opened, closed, or changed state, session or place.
    */
-  async function minute(settled: boolean, answers: (second: number) => string) {
-    let clock = 0
-    let second = 0
-    let reads = 0
-    const reads$ = new AskedReads(() => clock)
-    const watch = new RepeatWatch(() => {}, REPEATS_MOST, () => clock)
-    const read = () => reads$.read('/p', '["seam"]', () => ({ steps: answers(second) }))
-    const news = new StepNews(
-      () => {
-        reads += 1
-        watch.seen('reader', JSON.stringify(read()), { by: 'kehikot.reader', call: 'steps.status' })
-      },
-      () => clock,
-      CONTENT_STEP_STATUS,
-      settled ? () => reads$.print('/p') : undefined,
-    )
-    read()
-    for (let tick = 0; tick < 120; tick += 1) {
-      clock += NEWS_EVERY_MS / 2
-      second = Math.floor(clock / 1000)
-      /* Each whole second the last half-second's news is due: said at once, as the timer would. */
-      if (clock % NEWS_EVERY_MS === 0) news.moved('/p', null)
-      await flush()
-    }
-    news.close()
-    return { reads, said: watch.said.length }
-  }
+  let db: Database
+  let folder: string
+  let project: number
+  beforeEach(() => {
+    db = open(':memory:')
+    folder = mkdtempSync(join(tmpdir(), 'kehikko-quiet-reads-'))
+    const added = addProject(db, folder, 'a project')
+    if (!added.ok) throw new Error(added.why)
+    project = added.project.id
+  })
+  afterEach(() => {
+    db.close()
+    rmSync(folder, { recursive: true, force: true })
+  })
+  const item = (state: ActivityItem['state'], label: string, more: Partial<ActivityItem> = {}): ActivityItem => ({ id: 's1', state, label, session: 's1', ...more })
 
-  test('nothing changes: the reader is woken every second without it, never with it', async () => {
-    const before = await minute(false, () => 'same')
-    const after = await minute(true, () => 'same')
-    expect(before.reads).toBe(60)
-    expect(before.said).toBeGreaterThan(0)
-    /* The first print is told (nothing was told before); after it, nothing. */
-    expect(after.reads).toBeLessThanOrEqual(1)
-    expect(after.said).toBe(0)
-  })
-  test('it changes every ten seconds: each change is told, and only those', async () => {
-    const after = await minute(true, (second) => String(Math.floor(second / 10)))
-    expect(after.reads).toBeGreaterThanOrEqual(6)
-    expect(after.reads).toBeLessThanOrEqual(7)
-    expect(after.said).toBe(0)
-  })
-  test('a print that cannot be made tells the news; a read nobody asked for a while is forgotten', async () => {
-    const told: string[] = []
-    const news = new StepNews((root, source) => told.push(`${root} ${source}`), () => 0, CONTENT_SPACES, () => Promise.reject(new Error('no')))
-    news.moved('/p', null)
+  test('a minute of words is told as the turns it held, once each, after the write', async () => {
+    let clock = 1_000
+    const inbox = new Inbox(db, () => clock)
+    const turned: number[] = []
+    inbox.onTurned = (one) => turned.push(one)
+    inbox.report(project, 'kehikot.agent', 'Agent', [item('working', 'Reading 0')])
+    /* Told once the write is done, never inside it. */
+    expect(turned).toEqual([])
     await flush()
-    expect(told).toEqual([`/p ${CONTENT_SPACES}`])
-    let clock = 0
-    let asked = 0
-    const reads = new AskedReads(() => clock)
-    reads.read('/p', 'tree', () => ++asked)
-    await reads.print('/p')
-    expect(asked).toBe(2)
-    clock += ASKED_FOR_MS + 1
-    expect(await reads.print('/p')).toBe(await new AskedReads().print('/p'))
-    expect(asked).toBe(2)
+    expect(turned).toEqual([project])
+    for (let n = 1; n <= 120; n += 1) {
+      clock += 500
+      /* Half of them also say a new `since` in the same state: still no turn while nothing was seen. */
+      inbox.report(project, 'kehikot.agent', 'Agent', [item('working', `Reading ${n}`, n % 2 ? { since: clock } : {})])
+    }
+    await flush()
+    expect(turned).toEqual([project])
+    /* Its turn ends; then it moves to a space; then its list is empty and it closes: three turns. */
+    inbox.report(project, 'kehikot.agent', 'Agent', [item('attention', 'Needs you')])
+    await flush()
+    inbox.report(project, 'kehikot.agent', 'Agent', [item('attention', 'Needs you', { place: { epic: 'auth' } })])
+    await flush()
+    inbox.report(project, 'kehikot.agent', 'Agent', [])
+    await flush()
+    expect(turned).toEqual([project, project, project, project])
+  })
+
+  test('what the person does is a turn, told once however many it changed', async () => {
+    const inbox = new Inbox(db)
+    inbox.report(project, 'kehikot.agent', 'Agent', [item('attention', 'One'), { ...item('attention', 'Two'), id: 's2', session: 's2' }])
+    await flush()
+    const turned: number[] = []
+    inbox.onTurned = (one) => turned.push(one)
+    inbox.touched(project)
+    inbox.touched(project)
+    await flush()
+    expect(turned).toEqual([project])
   })
 })
 
-describe('the page’s reads alongside the Inbox follow what they answer', () => {
-  test('a print is news once, until it changes', () => {
-    const told = new Told()
-    expect(told.changed('1', 'a')).toBe(true)
-    expect(told.changed('1', 'a')).toBe(false)
-    expect(told.changed('2', 'a')).toBe(true)
-    expect(told.changed('1', 'b')).toBe(true)
+describe('the steps’ news is told on every move it is given, at most once a second', () => {
+  test('no reading again before telling: a move is told', async () => {
+    const told: string[] = []
+    const news = new StepNews((root, source) => told.push(`${root} ${source}`), () => 0, CONTENT_SPACES)
+    news.moved('/p', null)
+    await flush()
+    expect(told).toEqual([`/p ${CONTENT_SPACES}`])
+    news.close()
   })
-  test('the line after an adopt is remembered by project, so the host prints it again', async () => {
+})
+
+describe('the page’s reads alongside the Inbox answer what is held', () => {
+  test('the line after an adopt is read as it is now', async () => {
     let said = 'Added to Auth'
-    const asked = new AskedReads()
     const adoption = { afters: () => [{ module: 'm', id: 'i', said, undo: true }] } as unknown as Adoption
-    const route = adoptRoutes({ adoption, untracked: () => [], hasProject: () => true, asked })
+    const route = adoptRoutes({ adoption, untracked: () => [], hasProject: () => true })
     const url = new URL('http://127.0.0.1/host/inbox/afters?project=7')
-    expect(((await (await route(new Request(url), url))!.json()) as { afters: { said: string }[] }).afters[0]!.said).toBe('Added to Auth')
-    const before = await asked.print('7')
-    expect(before).not.toBe('')
-    expect(await asked.print('7')).toBe(before)
+    const read = async () => ((await (await route(new Request(url), url))!.json()) as { afters: { said: string }[] }).afters[0]!.said
+    expect(await read()).toBe('Added to Auth')
     said = 'Not tracked any more'
-    expect(await asked.print('7')).not.toBe(before)
+    expect(await read()).toBe('Not tracked any more')
   })
 })
 
 describe('how it is wired', () => {
   const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
-  test('the steps’ turns and the spaces’ map are told through what their readers asked', () => {
-    expect(source).toContain('return stepReads.print(root)')
-    expect(source).toContain("CONTENT_SPACES, (root) => spaceReads.print(root))")
-    /* Both answer tables (a page's `/host/call`, a module server's `/host/server-ask`) read through it. */
-    expect(source.match(/steps: stepsAsked,/g)?.length).toBe(2)
-    expect(source).not.toContain('steps: stepStatus,')
+  test('the steps’ turns and the spaces’ map are answered as they are, and told by what they are read from', () => {
+    /* Both answer tables (a page's `/host/call`, a module server's `/host/server-ask`) answer from the steps' status itself. */
+    expect(source.match(/steps: stepStatus,/g)?.length).toBe(2)
+    expect(source).not.toContain('AskedReads')
+    expect(source).toContain('const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES)')
+    /* A turn of the Inbox, never its every revision: an agent's words wake no reader (#548). */
+    expect(source).toContain('inbox.onTurned = (project) => {')
+    expect(source).toContain('const root = rootOf(said.map ?? said.epics)\n')
   })
-  test('the page’s reads alongside the Inbox are told by what they answer, on news of the Inbox', () => {
-    expect(source).toContain('if (pageReadsTold.changed(String(project), print)) wakes.readsChanged(project, print)')
-    expect(source.match(/asked: pageReads/g)?.length).toBe(2)
+  test('each of the page’s reads alongside the Inbox is told by what it is read from', () => {
+    expect(source).toContain("wakes.readsChanged(project, 'afters')")
+    expect(source).toContain("wakes.readsChanged(project, 'drafts')")
+    expect(source).toContain("wakes.readsChanged(project, 'parents')")
+    expect(source).toContain("wakes.readsChanged(said.epics, 'parents')")
   })
-  test('every answer of a read is seen by the watch, which says it in the log', () => {
-    expect(source).toContain('const question = questionOf(request)')
+  test('under the scratch drive or a recording, every answer of a read is seen by the watch, which says it in the log; otherwise none is hashed', () => {
+    expect(source).toContain("const question = WATCH_REPEATS || perfRecorder.state().state === 'recording' ? questionOf(request) : null")
+    /* The scratch drive turns it on (`traffic-counts.test.ts` holds the drive to it). */
+    expect(source).toContain("const WATCH_REPEATS = process.env.KEHIKOT_WATCH_REPEATS === '1'")
     expect(source).toContain('if (row && question && answer) heardRead(repeats, request, question, answer, row)')
     expect(source).toContain('console.warn(`[host] ${repeatLine(repeat)}`)')
   })
