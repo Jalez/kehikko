@@ -7,10 +7,10 @@ import {
   EXIT_RESTARTS_MAX,
   ExitRestarts,
   GRACE_MS,
-  Idleness,
   STARTING_FOR_MS,
   THEIRS_TO_RESTART_MS,
 } from '../server/modules/lifecycle.ts'
+import { Idleness } from '../server/modules/idleness.ts'
 import type { Waited } from '../server/modules/manifests.ts'
 import type { Registration } from '../server/modules/registrations.ts'
 import { Processes } from '../server/supervisor/processes.ts'
