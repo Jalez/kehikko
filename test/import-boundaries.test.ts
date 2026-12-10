@@ -47,7 +47,7 @@ const SERVER: Record<string, readonly string[]> = {
 }
 
 /** The files that put the server together, or are run by name (`claim.ts`, by `run.sh`). */
-const COMPOSITION = ['server.ts', 'supervisorWiring.ts', 'agentsWiring.ts','guard.ts', 'routeTables.ts', 'routeFailure.ts', 'claim.ts']
+const COMPOSITION = ['server.ts', 'supervisorWiring.ts', 'agentsWiring.ts', 'inboxWiring.ts', 'guard.ts', 'routeTables.ts', 'routeFailure.ts', 'claim.ts']
 
 /** The parts a file can be in; a file directly under `src/` is the page's entry. */
 export function partOf(file: string): string {
