@@ -1,4 +1,5 @@
 import { expect } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { browserTest } from './browser-gate.ts'
@@ -17,6 +18,8 @@ import { browserTest } from './browser-gate.ts'
  */
 browserTest('a page load asks each page endpoint once, no manifest is fetched for its reports, and no read is answered the same again and again', () => {
   const root = join(import.meta.dir, '..')
+  /* The repeat watch runs only on demand: the drive turns it on, or "no repeats" would hold trivially. */
+  expect(readFileSync(join(root, 'dev/traffic-counts.drive.mjs'), 'utf8')).toContain("KEHIKOT_WATCH_REPEATS: '1'")
   const run = Bun.spawnSync([process.env.NODE ?? 'node', join(root, 'dev/traffic-counts.drive.mjs')], {
     cwd: root,
     env: { ...process.env, BUN: process.execPath, CHECK: '1', PAGES: '1', DURATION_MS: '45000' },

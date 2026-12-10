@@ -98,7 +98,8 @@ describe('nobody writes it by hand any more', () => {
   const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 
   const callers = [
-    '../src/App.tsx',
+    /* The sweep, once in `App.tsx`. */
+    '../src/app/useRegistry.ts',
     '../src/canvas/Tools.tsx',
     '../src/canvas/Start.tsx',
   ]

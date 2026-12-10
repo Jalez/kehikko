@@ -18,7 +18,6 @@ const QUIET_TIMERS: Record<string, string> = {
   'server.ts: setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()': 'one stat per project; a moved one is relinked from its bookmark',
   'inbox/moduleQuiet.ts: setInterval(() => this.check(), every).unref?.()': 'reads what the supervisor and the last sweep hold in memory, and the database',
   'base/loopStalls.ts: setInterval(() => this.tick(), this.#every)': 'measures how late it fires and logs a line when the loop was held, only while work runs: no network, no program, no disk',
-  'base/cpuAccounting.ts: setInterval(() => this.sample(), SAMPLE_MS)': 'reads the process’s own CPU time and books it in memory, a log line at most every 10 minutes: no network, no program, no disk',
   'server.ts: setInterval(() => checkoutCare.sweep(), 6 * 60 * 60_000).unref?.()': 'stats the worktree folders this host made and reads the database and the tracker reading it holds: no network, no program',
 }
 

@@ -190,7 +190,7 @@ import { ownSkillAt, ownSkillDeclarations, withHost } from './agents/ownSkills.t
 import { ensureSettings, readSettings, settingsRoute } from './settings/agentSettings.ts'
 import { automatic } from '../src/shared/agentSettings.ts'
 import { AgentSync, settingsInbox, type ModuleSeen, type SyncDeps } from './agents/agentSync.ts'
-import { mcp } from './mcp/mcp.ts'
+import { holdsStaleList, mcp } from './mcp/mcp.ts'
 import { doorPaces } from './mcp/paces.ts'
 import { chainAt } from './mcp/chainWords.ts'
 import { Openness } from './page/open.ts'
@@ -249,8 +249,7 @@ import { appVersionsIn } from '../src/shared/worksWith.ts'
 import pkg from '../package.json' with { type: 'json' }
 import { JobSteps, SLOTS } from './base/jobSteps.ts'
 import { StartupTimeline } from './base/startupTimeline.ts'
-import { lastReason, whenWorkStarts } from './base/trafficContext.ts'
-import { cpuBooks, cpuSaid } from './base/cpuAccounting.ts'
+import { inFlight, lastReason, whenWorkStarts } from './base/trafficContext.ts'
 import { askGit } from './base/projectIdentity.ts'
 import { askOriginDefaults } from './git/baseBranch.ts'
 import { LoopStalls, doingSaid } from './base/loopStalls.ts'
@@ -258,9 +257,6 @@ import { takeSlowDisk } from './base/slowDisk.ts'
 import { perfRecorder } from './base/perfRecorder.ts'
 import { heardRoots } from './base/kehikotEvents.ts'
 import { perfDesk } from './page/perfRoutes.ts'
-import { readPerfAuto, writePerfAuto } from './base/perfAuto.ts'
-import { SLOW } from './base/slowWatch.ts'
-import { SLOW_INBOX_MODULE, slowOfferDesk } from './inbox/slowOffer.ts'
 
 /* When each step of this start happened, from the process's own start: `startupTimeline.ts`. */
 const startup = new StartupTimeline()
@@ -297,8 +293,10 @@ const BUNDLED = PAGE !== null
  */
 const traffic = new TrafficRecord()
 recordThisProcess(traffic)
-/* A read answered the same again and again, by whoever asked it: one line in the log a minute (#384, #548). `repeats.ts`. */
+/* A read answered the same again and again, by whoever asked it: one line in the log a minute (#384, #548). `repeats.ts`.
+   Hashing every answer is a guard, not a product: on only under the scratch drive (`KEHIKOT_WATCH_REPEATS=1`) or while recording. */
 const repeats = new RepeatWatch((repeat) => console.warn(`[host] ${repeatLine(repeat)}`))
+const WATCH_REPEATS = process.env.KEHIKOT_WATCH_REPEATS === '1'
 
 /* Every call to GitHub as the person goes through their signed-in `gh`, and
    through this: Kehikot keeps to a share of their account's limit, leaves a
@@ -345,8 +343,6 @@ function diagnosticFacts(): Record<string, string | number | boolean | null> {
     port: PORT,
     bundled: BUNDLED,
     logs: logsDir(),
-    /* Which of the host's reasons used its CPU over the last window (`cpuAccounting.ts`). */
-    cpu: cpuSaid(cpuBooks.reading()),
   }
 }
 
@@ -2180,10 +2176,7 @@ const inboxRoutes = inboxDesk({
             : /* An agent's ask to restart a module, or one agents' restarts did not bring back. `agentRestarts.ts`. */
               isHostQuestion(entry, 'answer') && entry.module === RESTARTS_MODULE
               ? agentRestarts.answer(project, entry, text)
-              : /* Kehikot has been slow: Record performance, Not now, Copy summary, Show folder, Done. `slowOffer.ts`. */
-                isHostQuestion(entry, 'answer') && entry.module === SLOW_INBOX_MODULE
-                ? slowOffer.answer(project, entry.id, text)
-                : null,
+              : null,
 })
 
 /*
@@ -2341,7 +2334,7 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
     return at && !at.missing && !isReadOnlyRoot(at.path) ? at.path : null
   },
   kehikkoAt: (project, key, space) => kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), spaceKehikot.all()),
-  taskAgent: (project, root, kehikko) => taskAgentOn(taskAgentDeps, project, root, kehikko),
+  taskAgent: (project, root, kehikko, asker) => taskAgentOn(taskAgentDeps, project, root, kehikko, asker),
   providers: (service, root) => servicesHere(service, root, null),
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   wake: (module, within) => wakeAgent(module, 'it is being started for work a module asked for', within),
@@ -3115,32 +3108,18 @@ function patient(request: Request): void {
 
 /* The page's routes, desk by desk (`routes.ts`): each declares its methods and paths, and which are the page's alone. */
 /* "Record performance": a window of the host's CPU profile, stalls and traffic, saved in the logs folder (`perfRecorder.ts`). */
-function revealFolder(dir: string): boolean {
-  try {
-    Bun.spawn(process.platform === 'darwin' ? ['open', '-R', dir] : ['xdg-open', dir], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
-    return true
-  } catch {
-    return false
-  }
-}
-/** Text onto this computer's clipboard, for the Inbox's Copy summary (the page copies its own). */
-function toClipboard(text: string): boolean {
-  if (process.platform !== 'darwin') return false
-  try {
-    const child = Bun.spawn(['pbcopy'], { stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' })
-    child.stdin.write(text)
-    void child.stdin.end()
-    return true
-  } catch {
-    return false
-  }
-}
 const perfRoutes = perfDesk({
   recorder: perfRecorder,
   origins: OWN.origins,
   patient,
-  reveal: revealFolder,
-  auto: { read: () => readPerfAuto(db), write: (on) => writePerfAuto(db, on) },
+  reveal: (dir) => {
+    try {
+      Bun.spawn(process.platform === 'darwin' ? ['open', '-R', dir] : ['xdg-open', dir], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
+      return true
+    } catch {
+      return false
+    }
+  },
 })
 /* The host's logs and self-checks, and the performance recording beside them: one desk to `answerRequest`. */
 const logRoutes = desks(
@@ -3150,7 +3129,6 @@ const logRoutes = desks(
     pageLog,
     origins: OWN.origins,
     diagnosticFacts,
-    cpu: () => cpuBooks.reading(),
   }),
   perfRoutes,
 )
@@ -3546,7 +3524,7 @@ const hostRoutes = hostDesk({
   patient,
   watchOpenProjects,
 })
-const mcpRoutes = mcpDesk({ mcp, door: mcpDoor, about: { name: HOST_ID, version: HOST_VERSION } })
+const mcpRoutes = mcpDesk({ mcp, stale: holdsStaleList, door: mcpDoor, patient, about: { name: HOST_ID, version: HOST_VERSION } })
 const restartRoutes = restartDesk({
   db,
   restartFile: RESTART_FILE,
@@ -3586,8 +3564,8 @@ const serving = {
     if (client) clientPorts.set(request, client.port)
     const fresh = client !== null && !peers.known(client.port)
     const finding: Promise<Found | null> | null = needsLookup(request, receivedFrom, client) ? peers.find(client!.port).catch(() => null) : null
-    /* A read, printed as it arrives, for the watch on reads answered the same again and again (`repeats.ts`). */
-    const question = questionOf(request)
+    /* A read, printed as it arrives, for the watch on reads answered the same again and again (`repeats.ts`): only under the scratch drive or a recording. */
+    const question = WATCH_REPEATS || perfRecorder.state().state === 'recording' ? questionOf(request) : null
     const heard = async (response: Response) => {
       const ms = performance.now() - began
       const answer = question ? answerOf(response) : null
@@ -3636,10 +3614,8 @@ startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
    was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline.
    It listens only while work runs: each piece of work given a reason wakes it, and it sleeps when none has for a while. */
-const stalls = new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), cpuBooks.inFlight(3), takeSlowDisk()) }).start()
+const stalls = new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), inFlight(3), takeSlowDisk()) }).start()
 whenWorkStarts(() => stalls.wake())
-/* Which reasons use the CPU, in memory; a line every 10 min when over a fifth of a core (`cpuAccounting.ts`). */
-cpuBooks.start()
 /* What a performance recording reads while it runs, and nothing while none does (`perfRecorder.ts`). */
 perfRecorder.configure({
   dir: () => logsDir(),
@@ -3657,28 +3633,6 @@ perfRecorder.configure({
   hostBy: TRAFFIC_HOST_BY,
   log: (line) => console.info(line),
 })
-/* "Kehikot has been slow": the Inbox offers a recording, once a day per project; it records by itself only when the person turned that on (`slowOffer.ts`). */
-const slowOffer = slowOfferDesk({
-  inbox,
-  open: () => {
-    const open = new Set(openness.every())
-    const ids = new Set<number>()
-    for (const canvas of listCanvases(db)) if (open.has(canvas.id) && canvas.project !== null) ids.add(canvas.project)
-    return [...ids].flatMap((id) => {
-      const project = projectById(db, id)
-      return project && !project.missing ? [{ id, name: project.name }] : []
-    })
-  },
-  recorder: perfRecorder,
-  auto: () => readPerfAuto(db),
-  copy: toClipboard,
-  reveal: revealFolder,
-  changed: (project, rev) => wakes.inboxChanged(project, rev),
-  by: HOST_BY.name,
-  log: (line) => console.info(line),
-})
-stalls.listen((stall) => slowOffer.stall(stall.ms))
-setInterval(() => because('performance: is Kehikot slow', () => slowOffer.tick()), SLOW.sampleMs).unref?.()
 hostLog.started({ app: process.env.KEHIKKO_APP_VERSION ?? null, host: HOST_VERSION, protocol: PACKAGE_VERSION, pid: process.pid, port: PORT, bundled: BUNDLED, runtime: `bun ${Bun.version}, ${process.platform}` })
 listeners.push(server)
 
