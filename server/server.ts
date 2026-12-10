@@ -1586,8 +1586,7 @@ const inboxRoutes = inboxDesk({
             : /* An agent's ask to restart a module, or one agents' restarts did not bring back. `agentRestarts.ts`. */
               isHostQuestion(entry, 'answer') && entry.module === RESTARTS_MODULE
               ? agentRestarts.answer(project, entry, text)
-              : /* A module an agent uninstalled on the person's word: Reinstall or keep it uninstalled. `agentUninstalls.ts`. */
-                entry.module === UNINSTALLS_MODULE ? agentUninstalls.answer(entry, text) : null,
+              : /* An agent's uninstall: Reinstall or keep it (`agentUninstalls.ts`). */ entry.module === UNINSTALLS_MODULE ? agentUninstalls.answer(entry, text) : null,
 })
 
 /*
@@ -1876,8 +1875,7 @@ const retiredOffers = retiredOffer({
       wakes.inboxChanged(project, out.rev)
     }
   },
-  /* A refusal stands while the last sweep saw the module answer; the confirmed Stop of one pid, checked again (#693). */
-  answers: (id) => lastPresences.get(id)?.reached ?? null,
+  answers: (id) => lastPresences.get(id)?.reached ?? null, // what the last sweep saw: no look of its own (#693)
   stopProcess: (id, pid) => stopAnswerer(registered.get(id) ?? { url: '' }, pid, systemProcesses),
   log: (line) => console.log(line),
 })
@@ -1886,7 +1884,6 @@ const agentUninstalls = new AgentUninstalls({
   db, inbox, where: settingsProjects, registry: registryDir(), registryChanged: registryMoved, changed: (project, rev) => wakes.inboxChanged(project, rev),
   registered: async () => (await readRegistrations()).registrations.map((r) => ({ id: r.id, name: spokenName(r.id) })),
   uninstall: (id, by) => uninstalling.uninstall(id, { by }),
-  /* From the list it came from, as a container's Reinstall: the official list, else the person's own. */
   install: async (id) => ((begun) => (begun.ok || begun.status !== 404 ? begun : mine.install(id)))(await installs.install(id)),
 })
 offerRetired = () => void retiredOffers.offer().catch(() => undefined)
