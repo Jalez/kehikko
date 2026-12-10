@@ -2894,7 +2894,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* Whose turn each step is (protocol 2.119.0), for read_canvas and my_place. `stepStatus.ts`. */
     stepTurns: stepStatus,
     spaceStates: { states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) },
-    spaceLinks: { links: (root) => spaceMap.links(root), edit: (project, raw, who) => spaceMap.edit(project, raw, who) },
+    spaceLinks: { links: (root) => spaceMap.links(root), edit: (project, raw, who) => spaceMap.edit(project, raw, who), byAgent: (project, params, who, here) => spaceMap.byAgent(project, params, who, here) },
     versions: {
       list: (module, kehikko) => pins.list(module, kehikko, true),
       pin: (kehikko, module, version) => pins.pin(kehikko, module, version),

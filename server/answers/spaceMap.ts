@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite'
+import type { z } from 'zod'
 import {
   linkKey,
   linkRefusal,
@@ -68,7 +69,11 @@ const HOUR = 3_600_000
 const DAY = 24 * HOUR
 
 /** Who an edit is for: the person, or an agent's conversation (its module and session id). */
-export type EditWho = { kind: 'person' } | { kind: 'agent'; module: string; session: string }
+export type EditWho = { kind: 'person' } | AgentWho
+/** An agent's conversation, by its module and session id: whose an agent's link is. */
+export type AgentWho = { kind: 'agent'; module: string; session: string }
+/** One edit of a link, as `spaces.link` takes it (protocol 2.132.0). */
+export type SpacesLinkParams = z.infer<typeof spacesLinkParams>
 
 export interface SpaceMapDeps {
   db: Database
@@ -372,10 +377,19 @@ export class SpaceMap {
     const by = here!
     if (asked.named && asked.project !== by.project.path) return declined(SPACE_MAP_SAYS.elsewhere)
     if (by.project.missing) return declined(SPACE_MAP_SAYS.noProject)
-    const held = this.deps.parentRefusal?.(by) ?? null
+    return this.byAgent(by.project, parsed.data, { kind: 'agent', module: by.module!, session: sessionIdOf(by.conversation, token!) }, by)
+  }
+
+  /**
+   * An agent's edit of the links, whichever way it came — a module's server (`fromServer`) or the door's `link_spaces`:
+   * held while the parent that started its conversation is stopped, made as the agent's (`edit`), and, when it is a
+   * parent's own link below it in the same project, logged with Take back. `here`: the conversation's place, when known.
+   */
+  byAgent(project: Project, params: SpacesLinkParams, who: AgentWho, here: Here | null): SpacesLinkResult {
+    const held = here ? (this.deps.parentRefusal?.(here) ?? null) : null
     if (held) return declined(held)
-    const done = this.edit(by.project, parsed.data, { kind: 'agent', module: by.module!, session: sessionIdOf(by.conversation, token!) })
-    if (done.outcome === 'changed' && parsed.data.act === 'add') this.deps.linkedBy?.(by, { from: [...parsed.data.from], to: [...parsed.data.to], kind: parsed.data.kind })
+    const done = this.edit(project, params, who)
+    if (done.outcome === 'changed' && params.act === 'add' && here && here.project.id === project.id) this.deps.linkedBy?.(here, { from: [...params.from], to: [...params.to], kind: params.kind })
     return done
   }
 

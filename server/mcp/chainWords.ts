@@ -4,7 +4,7 @@ import { rootedOnce } from '../../src/shared/orchestrator.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Project } from '../projects/projects.ts'
 import { spaceTreeView } from '../projects/spaces.ts'
-import type { EditWho } from '../answers/spaceMap.ts'
+import type { AgentWho } from '../answers/spaceMap.ts'
 import type { Door } from './door.ts'
 
 /**
@@ -91,7 +91,7 @@ export function chainAskRefusal(tree: readonly SpaceNode[], parent: readonly str
 }
 
 /** Who a link made through the door is: the conversation's module and session when Kehikot placed it, else the door itself. Always an agent's: the person keeps or takes it back. */
-export function doorWho(door: Pick<Door, 'here'>, fallback: string): EditWho {
+export function doorWho(door: Pick<Door, 'here'>, fallback: string): AgentWho {
   const here = door.here
   if (here?.via === 'token' && here.module && here.token) return { kind: 'agent', module: here.module, session: sessionIdOf(here.conversation, here.token) }
   return { kind: 'agent', module: 'kehikko', session: fallback }
