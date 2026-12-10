@@ -1749,9 +1749,7 @@ const serviceCalls: ServiceCalls = new ServiceCalls({
     /* A start's row moved, one for a step among them: whose turn that step is may have too (protocol 2.119.0). */
     const root = projectById(db, project)?.path
     if (root) stepNews.moved(root, null)
-    /* A run a parent started may have ended: what waits in its queue may start now. Its act says what came of it (#721). */
-    drainSoon(project)
-    orchestration.sayInbox(project)
+    startMoved(project)
   },
   steps: stepFolders,
 })
@@ -1803,9 +1801,10 @@ const planning = new Plannings({
 const orchestratorRoutes = orchestratorDesk({ db, orchestration, planning })
 /* What wakes a parent space's conversation, and every space's notes: made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
-/** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue. */
-function drainSoon(project: number): void {
+/** A start's row moved: the watcher looks and drains the queue; the parents' acts say what came of it again (#721). */
+function startMoved(project: number): void {
   watching?.watcher.soon(project, 'a start moved')
+  orchestration.sayInbox(project)
 }
 const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
 
