@@ -1,7 +1,6 @@
 [
   {"file":"server/server.ts","lines":4516},
   {"file":"src/App.tsx","lines":2030},
-  {"file":"server/projects/canvases.ts","lines":1861},
   {"file":"src/canvas/HeaderMenus.tsx","lines":1740},
   {"file":"src/canvas/Settings.tsx","lines":1657},
   {"file":"server/trackers/reading.ts","lines":1640},
@@ -18,6 +17,7 @@
   {"file":"server/agents/serviceCalls.ts","lines":1030},
   {"file":"server/answers/answers.ts","lines":1018},
   {"file":"server/modules/moduleProxy.ts","lines":972},
+  {"file":"server/projects/canvases.ts","lines":947},
   {"file":"server/agents/orchestrator/orchestration.ts","lines":931},
   {"file":"server/agents/orchestrator/watch.ts","lines":862},
   {"file":"src/host/ask.ts","lines":844},
