@@ -675,11 +675,11 @@ setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()
 /* Protocol 2.136.0, the tree: the host's own writes of space folders are noted, so the watcher does not hear itself. */
 treeWrites.noted = (root, path) => contentWatch.noted(root, path)
 
-/* A project whose `.kehikot` git tracks is not moved by itself: its Inbox offers the move, the person's press (`treeOffer.ts`). */
+/* A project that waits for its move (git tracks its `.kehikot`, or its move was refused): its Inbox line, the person's press (`treeOffer.ts`). */
 const treeOffer = treeOfferDesk({ inbox, projectById: (id) => projectById(db, id), changed: (project, rev) => wakes.inboxChanged(project, rev), by: HOST_BY.name })
 /* What the moves at start met is said now, once there is an Inbox to say it in (`hearTreeNotices`): an older Kehikot that
    changed the old files after a project moved to the tree, said once in that project's Inbox by the host, and a project
-   whose `.kehikot` git tracks, offered the move. */
+   that waits for its move (`treeWait`), its line. */
 hearTreeNotices({
   tell: (root, sentence) => {
     const project = listProjects(db).find((one) => one.path === root)
