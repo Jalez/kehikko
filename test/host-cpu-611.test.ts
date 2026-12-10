@@ -191,6 +191,8 @@ describe('a project described again and again (#625)', () => {
     const added = addProject(db, root)
     if (!added.ok) throw new Error(added.why)
     const id = added.project.id
+    /* Nothing of the add left to arrive and drop the description while this counts. */
+    expect(await branchHeard(root, id, 'development')).toBe(true)
     forgetDescribed()
     const count = counting()
     try {
