@@ -218,9 +218,8 @@ describe('who answers', () => {
       expect(asked(path, { origin: 'http://127.0.0.1:9999' })?.status).toBe(403)
       expect(asked(path, { origin })).toBeNull()
     }
-    /* The project orchestrator's start_in_space (protocol 2.122.0) is its own and answers it alone, through its own limits; it reaches no page route and no setting. cancel_start (#744) only takes a parent's own queued start out of its queue. */
-    /* cancel_start (#744) takes a parent's own queued start out of its queue: it names no limit and changes no setting. */
-    expect(TOOL_NAMES.filter((name) => /service|(^|_)start_/.test(name) && name !== 'start_in_space' && name !== 'cancel_start')).toEqual([])
+    /* The project orchestrator's start_in_space (protocol 2.122.0) is its own and answers it alone, through its own limits; it reaches no page route and no setting. */
+    expect(TOOL_NAMES.filter((name) => /service|(^|_)start_/.test(name) && name !== 'start_in_space')).toEqual([])
   })
 
   test('a server’s question without the capability is refused, with it answered, and one over 64 KB declined in words', async () => {
