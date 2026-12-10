@@ -9,7 +9,6 @@ import {
   orchestrationStepSchema,
   sameSpace,
   strictlyBelowAny,
-  spaceWithin,
   watchRefusal,
   watchRemoveSchema,
   watchSchema,
@@ -54,6 +53,7 @@ import type { AgentStarts, Seen } from '../agentStarts.ts'
 import type { ParentOf, ServiceCalls } from '../serviceCalls.ts'
 import { SUB_SPACE_DRIVEN } from '../../../src/shared/subSpaceRule.ts'
 import type { ParentRow, ParentStore, QueuedStart } from './store.ts'
+import { countedAtWork, startsInHour } from './counted.ts'
 import { NOT_PLACED, PARENT_SAYS } from './parentSays.ts'
 import { heldSaid, holderOf } from './spaceHold.ts'
 import { liveIndexOf } from './liveIndex.ts'
@@ -775,6 +775,7 @@ export class Orchestration {
       this.deps.changed(project.id)
       return { text: `${got.why} It waits in your queue (${this.deps.store.queued(row.id).length} of ${ORCHESTRATION.QUEUED}) and starts when a limit frees.`, failed: false }
     }
+    this.deps.changed(project.id)
     return { text: got.why, failed: true }
   }
 
@@ -791,7 +792,7 @@ export class Orchestration {
         if (this.#held(project, row, one.start.space, '')) break // held by another parent's run: it waits, as for a limit (#675)
         const got = await this.deps.calls.parent({ project: project.id, parent, who, space: one.start.space, ...(one.start.step ? { step: one.start.step } : {}), title: one.start.title, brief: this.briefOf(project, row, who, one.start.brief) })
         if (got.outcome === 'limit') break
-        this.deps.store.dequeue(parent, one.id)
+        if (this.deps.store.dequeue(parent, one.id)) this.deps.changed(project.id) // left the queue, started or refused: news (`spaces.runs`, 2.161.0)
         if (one.log !== null) {
           this.deps.store.relog(
             one.log,
@@ -804,7 +805,6 @@ export class Orchestration {
     } finally {
       this.#draining.delete(parent)
     }
-    if (started) this.deps.changed(project.id)
     return started
   }
 
@@ -851,8 +851,8 @@ export class Orchestration {
     const { store, starts } = this.deps
     const settings = store.settings(project.id)
     const top = this.#top(project.id, row.space)
-    const hour = starts.since(project.id, store.now() - 3_600_000).filter((one) => one.asker !== null && one.parent !== null && spaceWithin(top, one.space ?? one.place?.space ?? [])).length
-    const counted = starts.underParents(project.id, top).filter((one) => one.outcome !== 'failed').length
+    const hour = startsInHour(starts, project.id, top, store.now()).length
+    const counted = countedAtWork(starts, project.id, top).length
     const runs = starts.maybeAtWork(project.id, row.id)
     const tree = this.deps.tree(project.path)
     const children = familyOnce(tree, row.space)?.children ?? []

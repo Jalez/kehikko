@@ -1,4 +1,4 @@
-import type { SpacesDescribeResult, SpacesLinksResult, SpacesSectionsResult, SpacesStatesResult, SpacesTreeResult } from 'kehikot-module-protocol'
+import type { SpacesDescribeResult, SpacesLinksResult, SpacesRunsResult, SpacesSectionsResult, SpacesStatesResult, SpacesTreeResult } from 'kehikot-module-protocol'
 
 /**
  * What the answers (`answers.ts`) are given of a project's spaces: the spaces' map (`spaces.tree`, `spaces.links`,
@@ -12,6 +12,8 @@ export interface SpaceAnswers {
   states(root: string, space?: readonly string[]): Promise<SpacesStatesResult | null>
   sections?(root: string, params: unknown): SpacesSectionsResult
   describe?(root: string, params: unknown): SpacesDescribeResult
+  /** `spaces.runs` (2.161.0, `orchestrator/spaceRuns.ts`): the runs spaces started under `space`, at work and waiting, and the limits. */
+  runs?(root: string, space?: readonly string[]): SpacesRunsResult | null
 }
 
 /** Said for an edit of a space's own record when there is no project, or no tree to edit: nothing changed. */
