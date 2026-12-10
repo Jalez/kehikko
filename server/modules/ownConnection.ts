@@ -1,5 +1,7 @@
 import type { Socket } from 'bun'
 
+import { recordedHere } from '../base/traffic.ts'
+
 /**
  * One HTTP/1.1 request to a module over a TCP connection of its own, for what must never wait behind
  * anything else the host has open: the check of who answers at a module's address (`identify` in
@@ -229,9 +231,10 @@ export type CheckInit = RequestInit & { connectMs?: number; headMs?: number }
  * `ownConnection` called as `fetch` is: the client of every check the host makes of a module — the
  * door's manifest check, the sweep's manifests (`fetchManifest`), the health door (`probe`) — and of
  * the streams it relays. Only what those send is carried: a method, headers, a string body, a signal.
- * Redirects are never followed (a check reads the answer it got).
+ * Redirects are never followed (a check reads the answer it got). Every call is filed in the record of
+ * traffic as a `fetch` would be (`recordedHere`), with the reason it is asked under.
  */
-export const ownFetch = ((input: string | URL | Request, init: CheckInit = {}) =>
+export const ownFetch = recordedHere(((input: string | URL | Request, init: CheckInit = {}) =>
   ownConnection(input instanceof Request ? input.url : String(input), {
     method: init.method ?? 'GET',
     ...(init.headers ? { headers: init.headers } : {}),
@@ -239,7 +242,7 @@ export const ownFetch = ((input: string | URL | Request, init: CheckInit = {}) =
     signal: init.signal ?? null,
     ...(init.connectMs !== undefined ? { connectMs: init.connectMs } : {}),
     ...(init.headMs !== undefined ? { headMs: init.headMs } : {}),
-  })) as typeof fetch
+  })) as typeof fetch)
 
 /** The end of a head: CRLF CRLF. */
 const HEAD_END = new Uint8Array([13, 10, 13, 10])
