@@ -1,5 +1,7 @@
 import { ORCHESTRATION, PLACE_TOKEN_ARG, PLACE_TOKEN_LINE } from 'kehikot-module-protocol'
 
+import { SUB_SPACES_WORDS } from '../../../src/shared/orchestrator.ts'
+
 /**
  * What the parent tools say when they refuse (`Orchestration` in orchestration.ts), in one place so every tool,
  * `my_place` and the tests read the same words.
@@ -16,11 +18,21 @@ export const NOT_PLACED = 'A place a conversation named itself with set_my_place
 export const BY_KEY = (tool: string): string =>
   `If the person placed this conversation and Kehikot gave it a key (“${PLACE_TOKEN_LINE} …”), call ${tool} again with ${PLACE_TOKEN_ARG} set to that key: the place its agent module records wins over set_my_place on this connection from then on.`
 
+/** How the person places a conversation from inside it, in every agent module: one command, spelled as each program spells skills. */
+export const HERE_COMMAND = '/kehikot-here (or $kehikot-here, where the program spells skills with $)'
+
+/** The space header's control that lets a space's conversation run its sub-spaces again (`SUB_SPACES_WORDS.start`). */
+const START_SUB_SPACES = SUB_SPACES_WORDS.start
+
 export const PARENT_SAYS = {
   noSubSpaces: (tool: string, name: string) => `${tool} is for a conversation in a space with sub-spaces, over its own sub-spaces. ${name} has none. Ask its parent space’s conversation with send_message, or the person.`,
-  named: (tool: string) => `${tool} is for a conversation the person or a parent space placed in a space. ${NOT_PLACED} ${BY_KEY(tool)} Otherwise ask that space’s conversation with send_message, or the person.`,
-  off: (name: string) => `The person switched off ${name}’s running of its sub-spaces: this conversation is an ordinary one, and its sub-spaces work with the person directly. Nothing was done.`,
-  stopped: (name: string) => `The person stopped ${name}’s running of its sub-spaces. Nothing it or what it started asks is done until they resume it.`,
+  named: (tool: string) =>
+    `${tool} is for a conversation the person or a parent space placed in a space. ${NOT_PLACED} ${BY_KEY(tool)} `
+    + `If it has no key, the person places it: they type ${HERE_COMMAND} in this conversation, which gives it one. Otherwise ask that space’s conversation with send_message, or the person.`,
+  off: (name: string) =>
+    `The person switched off ${name}’s running of its sub-spaces: this conversation is an ordinary one, and its sub-spaces work with the person directly. Nothing was done. `
+    + `The person turns it on again with “${START_SUB_SPACES}” in ${name}’s header.`,
+  stopped: (name: string) => `The person stopped ${name}’s running of its sub-spaces. Nothing it or what it started asks is done until they resume it with “${START_SUB_SPACES}” in ${name}’s header.`,
   never: 'The person said agents may not start agents (Settings › Conversations). Nothing was started.',
   notUnder: (target: string, own: string) => `${target} is not under ${own}: a space’s conversation starts, links and watches only below it. Ask ${target}’s parent space’s conversation, or the person.`,
   queueFull: `Nothing was started, and the queue is full: at most ${ORCHESTRATION.QUEUED} starts wait for a limit. Wait for one to start, or the person.`,

@@ -1,12 +1,13 @@
 import type { Database } from 'bun:sqlite'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 
 import { LIMITS, ignoresKehikot, withKehikotIgnored, withoutKehikotIgnored } from 'kehikot-module-protocol'
 
 import { createCanvas, listCanvases } from './canvases.ts'
-import { baseBranchOf, onSettingsWritten, readBaseBranch, settingsFile } from '../git/baseBranch.ts'
+import { DescribedWatch } from './describedWatch.ts'
+import { baseBranchOf, readBaseBranch } from '../git/baseBranch.ts'
 import { showsSpaces, migrateHostData } from '../base/hostData.ts'
 import { treeSwitched } from '../base/hostTree.ts'
 import { migrateSpaces } from './spaces.ts'
@@ -339,102 +340,24 @@ type Row = { id: number; name: string; path: string; uid: string | null }
 type Placed = Row & { folder: string | null; carries: string | null }
 const PLACED = 'id, name, path, uid, folder, carries'
 
-/*
- * What `described` read of the disk, kept until the folder says it changed (#611, #625). Every project lookup describes
- * the project — its path, its place, its notices, each Inbox entry, every parent the orchestrator watch looks at — and
- * each description read the folder synchronously: a stat, a listing (the ghost check), a walk up for `.git`, the
- * `.gitignore`, a realpath, the settings. On the person's machine that was a third of the time frozen, in stalls of one
- * to two seconds every ten.
- *
- * So a description is kept per project folder and dropped when a watch of that folder (not recursive: a file or
- * folder at its top made, removed or renamed — `.git`, `.kehikot`, `.gitignore`, the folder itself gone) or of its
- * settings folder hears anything, when the store's version of the project moves (a space made or removed: `epics`),
- * and when a writer here changes what it read (`forgetDescribed`: the `.gitignore`, the base branch). A folder that
- * cannot be watched (missing, unreadable) is kept for this turn of the loop only, as before.
- */
-const kept = new Map<string, { key: string; project: Project; at: number }>()
-const watching = new Map<string, FSWatcher[]>()
-const turnOnly = new Set<string>()
-let clearing = false
-/** The longest a description is kept even when no watch said anything: a watch that misses (a network volume) costs a minute, not forever. */
-export const DESCRIBED_FOR_MS = 60_000
-
-onSettingsWritten((root) => forgetPath(root))
-
-function forgetPath(path: string): void {
-  kept.delete(path)
-  for (const one of watching.get(path) ?? []) {
-    try {
-      one.close()
-    } catch {
-      /* Closed already. */
-    }
-  }
-  watching.delete(path)
-}
+/* What `described` read of the disk, kept until the folder says it changed, and the watches that say so: `describedWatch.ts`. */
+const kept = new DescribedWatch<Project>()
 
 /** What `described` kept, forgotten: for a writer that changes what it reads (the `.gitignore`, the settings). One folder, or every one. */
 export function forgetDescribed(path?: string): void {
-  if (path !== undefined) return forgetPath(path)
-  for (const one of [...new Set([...kept.keys(), ...watching.keys()])]) forgetPath(one)
-}
-
-/** Watch a project folder (and its settings folder) for what drops its description; false when the folder cannot be watched. */
-function watchFor(path: string): boolean {
-  if (watching.has(path)) return true
-  const watchers: FSWatcher[] = []
-  const settings = settingsFile(path)
-  /* And where git keeps origin's default branch, when it is there (`originDefault`). */
-  /* `.kehikot` too: its settings folder made later is heard there, and the next description watches it. */
-  for (const dir of [path, join(path, '.kehikot'), settings ? dirname(settings) : null, join(path, '.git', 'refs', 'remotes', 'origin')]) {
-    if (!dir) continue
-    try {
-      const watcher = watch(dir, { persistent: false }, () => forgetPath(path))
-      watcher.on('error', () => forgetPath(path))
-      watchers.push(watcher)
-    } catch {
-      /* The settings folder may not be there yet: a base branch set later is a write here (`forgetDescribed`). */
-      if (dir === path) {
-        for (const one of watchers) one.close()
-        return false
-      }
-    }
-  }
-  /* A watch of a folder says nothing when the folder itself is removed or renamed: its parent's watch does. */
-  try {
-    const name = basename(path)
-    const parent = watch(dirname(path), { persistent: false }, (_event, changed) => {
-      if (changed === null || changed === undefined || String(changed) === name) forgetPath(path)
-    })
-    parent.on('error', () => forgetPath(path))
-    watchers.push(parent)
-  } catch {
-    /* No parent to watch (the filesystem's root): the folder's own watch is what there is. */
-  }
-  watching.set(path, watchers)
-  return true
+  if (path === undefined) kept.forgetAll()
+  else kept.forget(path)
 }
 
 /** A row as the page and the agents see it: read off the disk once, then kept until the folder changes. A copy each time. */
 function described(row: Row & { followed_from?: string | null; picked?: number | null }): Project {
   /* The store's version of the project too: a space made or removed moves it (`holdsEpics`). */
   const key = JSON.stringify([row.id, row.name, row.uid, row.followed_from ?? null, row.picked ?? null, spaceStore.version(row.path), process.env.HOME ?? null])
-  const held = kept.get(row.path)
-  const now = Date.now()
-  if (held && held.key === key && now - held.at < DESCRIBED_FOR_MS) return { ...held.project }
+  /* Watched first, then read: what changes while it is read is heard (`describedWatch.ts`). */
+  const held = kept.watched(row.path)
+  if (held?.value && held.key === key) return { ...held.value }
   const project = describedNow(row)
-  kept.set(row.path, { key, project, at: now })
-  if (!watchFor(row.path)) {
-    turnOnly.add(row.path)
-    if (!clearing) {
-      clearing = true
-      setImmediate(() => {
-        for (const one of turnOnly) if (!watching.has(one)) kept.delete(one)
-        turnOnly.clear()
-        clearing = false
-      })
-    }
-  }
+  if (held) Object.assign(held, { key, value: project })
   return { ...project }
 }
 
@@ -612,6 +535,7 @@ export function forgetProject(db: Database, id: number): Forgotten {
     db.query<{ n: number }, [number]>('select count(*) as n from canvases where project_id = ?').get(id)?.n ?? 0
 
   db.query('delete from projects where id = ?').run(id)
+  kept.unwatch(project.path)
   return { ok: true, project, canvases }
 }
 
@@ -1317,10 +1241,10 @@ export function followProjects(
     .all()
   for (const row of rows) {
     /* Described as there and watched since, with nothing heard: still there, without a `stat` every few seconds. */
-    if (!thorough && watching.has(row.path) && kept.get(row.path)?.project.missing === false) continue
+    if (!thorough && kept.of(row.path)?.value?.missing === false) continue
     const here = projectRootExists(row.path)
     /* Seen gone just now: what was kept of it is not waited on from its watch (`described`). */
-    if (!here && kept.get(row.path)?.project.missing === false) forgetPath(row.path)
+    if (!here && kept.of(row.path)?.value?.missing === false) kept.forget(row.path)
     if (here && !thorough) continue
     const resolved = row.bookmark ? marks.resolve(row.bookmark) : null
     /* Still where it was, carrying its own id (or one not settled yet): the

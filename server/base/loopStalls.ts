@@ -20,7 +20,7 @@
  * 50 ms that never stops is 12,000 wake-ups every 10 minutes of a host nobody is using: measured as the
  * whole of 0.7.67's idle regression, from about 1.2 to 3 CPU s per 10 minutes on a loaded machine
  * (Jalez/kehikko#548), and a laptop kept out of its deeper idle states. Work that was given no reason is not watched while
- * nothing else runs; `cpuAccounting.ts` names that share as `UNNAMED`.
+ * nothing else runs.
  *
  * The JS heap at the tick before a stall and at the tick that heard it is in the line (`heap 250 → 180 MB`), read with
  * `process.memoryUsage()` (about 25 µs a tick while armed). A heap that shrank across the stall says the pause was
@@ -194,18 +194,15 @@ export class LoopStalls {
 
 /**
  * The words a stall line says the host was doing: the last reason given, the last step of the start, and the work in
- * flight with how long each has been (`cpuAccounting.ts`): the last reason alone named whatever ran last, often not
+ * flight with how long each has been (`inFlight`, `trafficContext.ts`): the last reason alone named whatever ran last, often not
  * what held the loop.
  */
 export function doingSaid(
   reason: string | null,
   step: string | null,
   inFlight: readonly { reason: string; ms: number }[] = [],
-  slowDisk: readonly { what: string; path: string; ms: number }[] = [],
 ): string {
   const flying = inFlight.length ? `in flight: ${inFlight.map((one) => `“${one.reason}” ${Math.round(one.ms)} ms`).join(', ')}` : null
-  /* Synchronous disk work over a second (`slowDisk.ts`): what and where, which the reasons above cannot say. */
-  const disk = slowDisk.length ? `slow disk work: ${slowDisk.map((one) => `${one.what}${one.path ? ` of ${one.path}` : ''} ${one.ms} ms`).join(', ')}` : null
-  const parts = [reason ? `“${reason}”` : null, step ? `after the start step “${step}”` : null, flying, disk].filter(Boolean)
+  const parts = [reason ? `“${reason}”` : null, step ? `after the start step “${step}”` : null, flying].filter(Boolean)
   return parts.length ? parts.join(', ') : 'nothing named'
 }

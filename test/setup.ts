@@ -118,3 +118,5 @@ pointAtScratch()
 nothingIsReal('Before any test ran')
 beforeEach(() => nothingIsReal('Before this test'))
 afterEach(() => nothingIsReal('After this test'))
+/* A test's project folders go with it, unheard: their watches go too (`describedWatch.ts`). Loaded after the scratch is set. */
+afterEach(async () => (await import('../server/projects/describedWatch.ts')).unwatchEveryFolder())

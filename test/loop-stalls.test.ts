@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { LoopStalls, doingSaid } from '../server/base/loopStalls.ts'
-import { because, lastReason, whenWorkStarts } from '../server/base/trafficContext.ts'
+import { because, inFlight, lastReason, whenWorkStarts } from '../server/base/trafficContext.ts'
 import { StartupTimeline } from '../server/base/startupTimeline.ts'
 
 /* The event loop held past 100 ms is one line, with what was last running, rate-limited; kept in memory (`loopStalls.ts`). */
@@ -115,12 +115,22 @@ describe('a held event loop', () => {
     expect(stalls.listening).toBe(false)
   })
 
-  test('work given a reason wakes the watcher it is wired to, which hears a block that work makes', async () => {
+  /*
+   * The watcher is put to sleep by moving its clock past `armedMs` and ticking it, not by waiting: `whenWorkStarts` is
+   * the one hook for the whole process, and in a full run work left over from earlier files (a host still closing, a
+   * timer of its own) is given reasons too and wakes it, so "asleep after a real wait" was a race the test lost on CI.
+   * The block itself is real and measured on the real clock; the timer firing on its own is 'a real block of the loop is heard'.
+   */
+  test('work given a reason wakes the watcher it is wired to, which hears a block that work makes', () => {
     const lines: string[] = []
-    const stalls = new LoopStalls({ everyMs: 20, overMs: 100, armedMs: 60, doing: () => lastReason() ?? 'nothing', log: (line) => lines.push(line) }).start()
+    let ahead = 0
+    const stalls = new LoopStalls({ everyMs: 20, overMs: 100, armedMs: 60, now: () => performance.now() + ahead, doing: () => lastReason() ?? 'nothing', log: (line) => lines.push(line) }).start()
     whenWorkStarts(() => stalls.wake())
     try {
-      await Bun.sleep(200)
+      /* Past `armedMs` (60), and short of a stall: late by 70 − 20 = 50 ms, under `overMs` (100). */
+      ahead = 70
+      stalls.tick()
+      expect(lines).toEqual([])
       expect(stalls.listening).toBe(false)
       because('holding the loop on purpose', () => {
         const until = performance.now() + 250
@@ -129,7 +139,8 @@ describe('a held event loop', () => {
         }
       })
       expect(stalls.listening).toBe(true)
-      await Bun.sleep(40)
+      /* The tick the woken timer would fire next, taken at once: a timer of other leftover work, run first, could give a reason of its own. */
+      stalls.tick()
       expect(stalls.worst).toBeGreaterThan(100)
       expect(lines.length).toBe(1)
       expect(lines[0]).toContain('holding the loop on purpose')
@@ -150,5 +161,23 @@ describe('a held event loop', () => {
     timeline.mark('listening')
     expect(doingSaid(lastReason(), timeline.last())).toBe('“the official module list”, after the start step “listening”')
     expect(doingSaid(null, null)).toBe('nothing named')
+  })
+
+  test('a stall line names the work in flight, with its age, and work leaves the list when it settles', async () => {
+    let finish: () => void = () => {}
+    const flying = because('a module asks spaces.tree', () => new Promise<void>((done) => (finish = done)))
+    expect(inFlight().map((one) => one.reason)).toContain('a module asks spaces.tree')
+    finish()
+    await flying
+    expect(inFlight().map((one) => one.reason)).not.toContain('a module asks spaces.tree')
+    expect(doingSaid('a module asks', null, [{ reason: 'a module asks spaces.tree', ms: 12_000 }])).toBe('“a module asks”, in flight: “a module asks spaces.tree” 12000 ms')
+  })
+
+  /* #548's per-reason CPU books read the process's CPU twice per piece of work and every second; the recorder's profile answers that on demand. */
+  test('no always-on CPU books: work given a reason is not timed, and nothing reads the CPU on a timer', () => {
+    const context = readFileSync(join(import.meta.dir, '..', 'server', 'base', 'trafficContext.ts'), 'utf8')
+    expect(context).not.toContain('cpuUsage')
+    const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
+    expect(source).not.toMatch(/setInterval\([^)]*cpuUsage|cpuBooks/)
   })
 })

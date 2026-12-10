@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -68,13 +68,34 @@ describe('move_to_tree', () => {
   test('a move Kehikot refuses is said with its reason, and nothing changes', async () => {
     const { call, known, db } = host()
     const dir = oldProject()
-    /* A tree it cannot read: no space holds the epic, so the move is refused (at start it was only logged). */
+    /* A tree it cannot read: said as that, with what to do — not as "no space holds the epic catalog", which
+       sent the person looking for an epic that every space file in fact held (at start it was only logged). */
     writeFileSync(join(dir, '.kehikot', 'host', 'spaces.json'), 'not json')
     known(dir)
     const said = await call({ project: dir })
     expect(said.failed).toBe(true)
-    expect(said.text).toContain('was not moved into the tree of spaces: no space holds the epic catalog')
+    expect(said.text).toContain('was not moved into the tree of spaces: .kehikot/host/spaces.json will not read (it is not JSON)')
+    expect(said.text).toContain('fix that file, or move it aside to have the tree made again from the epic files, then ask again')
+    expect(said.text).not.toContain('no space holds the epic')
     expect(treeSwitched(dir)).toBe(false)
+    /* Moved aside, as it says: asked again, it moves, the tree made again from the epic files. */
+    renameSync(join(dir, '.kehikot', 'host', 'spaces.json'), join(dir, '.kehikot', 'host', 'spaces.json.broken'))
+    expect(await call({ project: dir })).toMatchObject({ failed: false })
+    expect(treeSwitched(dir)).toBe(true)
+    expect(existsSync(join(dir, '.kehikot', 'spaces', 'catalog', 'spaces', 'tools'))).toBe(true)
+    db.close()
+  })
+
+  test('the host folder from before protocol 2.2.0 is brought up first, as at start, and the project moves', async () => {
+    const { call, known, db } = host()
+    const dir = oldProject()
+    /* A project Kehikot never started with: its host data still in `.kehikot/kehikko/`, and no spaces.json yet. */
+    rmSync(join(dir, '.kehikot', 'host', 'spaces.json'))
+    renameSync(join(dir, '.kehikot', 'host'), join(dir, '.kehikot', 'kehikko'))
+    const project = known(dir)
+    expect(await call({ project: dir })).toEqual({ text: TREE_ASK_SAYS.moved(project.name), failed: false })
+    expect(treeSwitched(dir)).toBe(true)
+    expect(existsSync(join(dir, '.kehikot', 'spaces', 'catalog', 'spaces', 'tools'))).toBe(true)
     db.close()
   })
 

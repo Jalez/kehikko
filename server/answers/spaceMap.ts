@@ -144,17 +144,10 @@ export class SpaceMap {
      * module asked twice a second, and each answer walked every space for its kehikko (p50 639 ms on the person's
      * project). Never change what this returns. A project the store does not keep is worked out each time.
      */
-    const version = spaceStore.version(project.path)
     const finished = this.#finished(project)
-    const said = version === null ? null : JSON.stringify([project.id, memory, theirs.map((one) => [one.id, one.key, one.name]), finished])
-    const had = this.#trees.get(project.path)
-    if (said !== null && had && had.version === version && had.said === said) return had.answer
-    const answer = this.#treeNow(project, memory, theirs, finished)
-    if (said !== null && version !== null) this.#trees.set(project.path, { version, said, answer })
-    return answer
+    const said = JSON.stringify([project.id, memory, theirs.map((one) => [one.id, one.key, one.name]), finished])
+    return spaceStore.derive(project.path, `spaces.tree\n${said}`, () => this.#treeNow(project, memory, theirs, finished))
   }
-
-  #trees = new Map<string, { version: number; said: string; answer: SpacesTreeResult }>()
 
   #treeNow(project: Project, memory: ReturnType<SpaceKehikot['all']>, theirs: Canvas[], finished: string[][]): SpacesTreeResult {
     const said = (canvas: Canvas | null, own: boolean): SpaceKehikko | null =>

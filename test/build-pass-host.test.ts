@@ -26,10 +26,21 @@ let pageOrigin = ''
 let host: ReturnType<typeof Bun.spawn> | null = null
 let log = ''
 
+/*
+ * Every port this file hands out, chosen at once: each probe is held until all are chosen. One probe at a time, closed
+ * before the next, can hand out the same port twice (Linux did in 25 of 20,000 rounds of five, on bee): a copy
+ * registered on the port of `kehikot.wanted`, or of the host, then answers there, so the pass takes it for running
+ * and puts its build off, and the log never says that `kehikot.fails` failed.
+ */
+const PORTS = (() => {
+  const probes = Array.from({ length: 5 }, () => Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('') }))
+  const ports = probes.map((probe) => probe.port ?? 0)
+  for (const probe of probes) probe.stop(true)
+  return ports
+})()
 function freePort(): number {
-  const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('') })
-  const port = probe.port ?? 0
-  probe.stop(true)
+  const port = PORTS.shift()
+  if (port === undefined) throw new Error('more ports asked for than were chosen')
   return port
 }
 

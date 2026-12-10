@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
  */
 
 const inChild = process.env.KEHIKKO_SETTINGS_DOM === '1'
-const TESTS = 9
+const TESTS = 10
 
 if (!inChild) {
   test('kehikko settings, rendered in a process of its own', () => {
@@ -274,4 +274,25 @@ test('the kehikko menu: a gear on every row opens that kehikko’s settings; no 
   await act(async () => gear.click())
   await act(async () => new Promise((done) => setTimeout(done, 5)))
   expect(opened).toEqual([2])
+})
+
+test('the kehikko menu: “kehikko settings…” is always shown and opens the open kehikko’s settings (#632)', async () => {
+  if (!inChild) return
+  const opened: number[] = []
+  const canvas = (id: number, name: string) => ({ id, key: `k${id}`, name, project: 1, placements: [], connections: undefined }) as never
+  await mount(<Canvases canvases={[canvas(1, 'Journey'), canvas(2, 'Review')]} open={canvas(1, 'Journey')} onOpen={() => {}} onSettings={(id) => void opened.push(id)} onCreate={() => {}} onDelete={() => {}} />)
+  const trigger = document.querySelector<HTMLElement>('[aria-label="switch kehikko"]')!
+  await act(async () => {
+    trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
+    document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }))
+  })
+  const item = document.querySelector<HTMLElement>('[data-kehikko-settings-item]')!
+  expect(item).not.toBeNull()
+  expect(item.textContent).toBe('kehikko settings…')
+  /* Drawn as a menu item, not a row action that waits for the pointer. */
+  expect(item.getAttribute('role')).toBe('menuitem')
+  expect(item.className).not.toContain('opacity-0')
+  await act(async () => item.click())
+  await act(async () => new Promise((done) => setTimeout(done, 5)))
+  expect(opened).toEqual([1])
 })
