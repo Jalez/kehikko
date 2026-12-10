@@ -61,11 +61,11 @@ describe('this repository', () => {
     expect(createHash('sha256').update(SECTIONS).digest('hex')).toBe('ce1b855140646d72daab22520723237d297fd4671b0e2ff84d8a9d1735c237ad')
   })
 
-  test('the frozen sections are served byte for byte, whatever was added', () => {
-    const text = assembleForAgents()
+  test('the frozen sections are served byte for byte, whatever was added', async () => {
+    const text = await assembleForAgents()
     expect(text.endsWith(`\n\n${SECTIONS}`)).toBe(true)
     expect(text.startsWith(FROZEN.slice(0, -SECTIONS.length))).toBe(true)
-    expect(hostChanges()).toEqual(hostChanges(text))
+    expect(hostChanges(await hostNotes())).toEqual(hostChanges(text))
     /* Where there is room for them all, a session is told each of them as before. */
     const served = hostChanges(text)!.changes.filter((one) => Number.parseInt(one.version, 10) <= Number.parseInt(SECTIONS.slice(3), 10))
     expect(served).toEqual(hostChanges(FROZEN)!.changes.slice(0, served.length))
@@ -84,22 +84,22 @@ describe('this repository', () => {
 })
 
 describe('a number', () => {
-  test('is the place in main’s first-parent order of additions, whenever it was written', () => {
+  test('is the place in main’s first-parent order of additions, whenever it was written', async () => {
     const r = repo()
-    expect(r.text()).toBe(BASE)
+    expect(await r.text()).toBe(BASE)
     r.branch('early')
     r.add('early', '- early one\n- early two\n')
     r.branch('late')
     r.add('late')
     r.merge('late')
-    expect(r.text()).toBe('# For agents\n\nIntro.\n\n## 3\n\n- late changed\n\n## 2\n\n- two\n\n## 1\n\n- one\n')
+    expect(await r.text()).toBe('# For agents\n\nIntro.\n\n## 3\n\n- late changed\n\n## 2\n\n- two\n\n## 1\n\n- one\n')
     r.merge('early')
-    expect(r.text().match(/^## .*$/gm)).toEqual(['## 4', '## 3', '## 2', '## 1'])
-    expect(numbered(r.text())).toEqual({ 1: '- one', 2: '- two', 3: '- late changed', 4: '- early one\n- early two' })
-    expect(hostChanges(r.text())!.changes[0]).toEqual({ version: '4.0.0', lines: ['early one', 'early two'] })
+    expect((await r.text()).match(/^## .*$/gm)).toEqual(['## 4', '## 3', '## 2', '## 1'])
+    expect(numbered(await r.text())).toEqual({ 1: '- one', 2: '- two', 3: '- late changed', 4: '- early one\n- early two' })
+    expect(hostChanges(await r.text())!.changes[0]).toEqual({ version: '4.0.0', lines: ['early one', 'early two'] })
   })
 
-  test('adding a file never changes an existing one: merged, squashed, edited, deleted, added again', () => {
+  test('adding a file never changes an existing one: merged, squashed, edited, deleted, added again', async () => {
     const r = repo()
     const steps: (() => unknown)[] = [
       () => r.add('b'),
@@ -110,10 +110,10 @@ describe('a number', () => {
       () => r.add('d'),
       () => r.add('z', '- z is back\n'),
     ]
-    let before = numbered(r.text())
+    let before = numbered(await r.text())
     for (const step of steps) {
       step()
-      const after = numbered(r.text())
+      const after = numbered(await r.text())
       const kept = Object.entries(before).filter(([n, said]) => after[n] !== said)
       /* Only the reworded one and the dropped one say something else, under the number they had. */
       for (const [n, said] of kept) expect([n, said, after[n]!]).toEqual(said === '- b changed' ? ['3', said, '- b changed, reworded'] : ['6', '- z changed', ''])
@@ -122,15 +122,15 @@ describe('a number', () => {
     expect(before).toEqual({ 1: '- one', 2: '- two', 3: '- b changed, reworded', 4: '- m changed', 5: '- a changed', 6: '', 7: '- c changed', 8: '- d changed', 9: '- z is back' })
   })
 
-  test('the newest one stays the version when its file is taken out', () => {
+  test('the newest one stays the version when its file is taken out', async () => {
     const r = repo()
     r.add('a')
     r.git('rm', '-q', 'for-agents/a.md')
     r.commit('drop a')
-    expect(hostChanges(r.text())!.version).toBe('3.0.0')
+    expect(hostChanges(await r.text())!.version).toBe('3.0.0')
   })
 
-  test('a rename is refused by the check above, and is not a new change', () => {
+  test('a rename is refused by the check above, and is not a new change', async () => {
     const r = repo()
     r.add('a')
     r.add('b')
@@ -138,29 +138,45 @@ describe('a number', () => {
     r.git('mv', 'for-agents/a.md', 'for-agents/c.md')
     r.commit('rename')
     expect(renamed(r.dir, 'main')).toEqual(['for-agents/c.md'])
-    expect(numbered(r.text())).toEqual({ 1: '- one', 2: '- two', 3: '- a changed', 4: '- b changed' })
+    expect(numbered(await r.text())).toEqual({ 1: '- one', 2: '- two', 3: '- a changed', 4: '- b changed' })
   })
 })
 
 describe('nothing is numbered from part of the history', () => {
-  test('a shallow clone fails, and a development host there says the frozen sections only', () => {
+  test('a shallow clone fails, and a development host there says the frozen sections only', async () => {
     const r = repo()
     r.add('a')
     r.add('b')
     const shallow = join(scratch, 'shallow')
     r.git('clone', '-q', '--depth', '1', `file://${r.dir}`, shallow)
-    expect(() => assembleForAgents(shallow, BASE)).toThrow('shallow')
+    await expect(assembleForAgents(shallow, BASE)).rejects.toThrow('shallow')
     const warned = spyOn(console, 'warn').mockImplementation(() => {})
-    expect(hostNotes(shallow)).toBe(FROZEN)
+    expect(await hostNotes(shallow)).toBe(FROZEN)
     expect(warned).toHaveBeenCalledTimes(1)
     warned.mockRestore()
   })
 
-  test('nor outside a repository, or inside another one', () => {
+  test('nor outside a repository, or inside another one', async () => {
     const r = repo()
     mkdirSync(join(r.dir, 'unpacked'))
-    expect(() => assembleForAgents(join(r.dir, 'unpacked'), BASE)).toThrow('not the top')
-    expect(() => assembleForAgents(scratch, BASE)).toThrow()
+    await expect(assembleForAgents(join(r.dir, 'unpacked'), BASE)).rejects.toThrow('not the top')
+    await expect(assembleForAgents(scratch, BASE)).rejects.toThrow()
+  })
+
+  /* `git log` over the whole history grows with every merge: a development host's start never waits on it, nor holds the loop for it. */
+  test('assembled without a synchronous program', async () => {
+    const spawnSync = Bun.spawnSync
+    let ran = 0
+    ;(Bun as { spawnSync: unknown }).spawnSync = (...args: unknown[]) => {
+      ran++
+      return (spawnSync as (...a: unknown[]) => unknown)(...args)
+    }
+    try {
+      await assembleForAgents()
+    } finally {
+      ;(Bun as { spawnSync: unknown }).spawnSync = spawnSync
+    }
+    expect(ran).toBe(0)
   })
 
   test('the build stops there, and hands the text over before the server loads', () => {

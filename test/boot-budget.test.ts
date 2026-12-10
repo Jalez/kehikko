@@ -3,17 +3,32 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { STALL_OVER_MS } from '../server/base/loopStalls.ts'
+
 /*
  * The start's budget, on a fixture: twelve projects (half with a committed `.kehikot`, which the start
- * asks git about), and twenty registrations of modules that are not running. The page is served within
- * 800 ms of the process starting, by the host's own timeline (`GET /host/startup`), and nothing holds the
- * event loop past 100 ms while the start settles — the host's own stall line (`loopStalls.ts`) is the
- * judge. An audit measured a 5.4 s stall at one start: nine MCP requests gave up, and the official list
- * and the registry, both asynchronous, waited seconds behind synchronous git and file reads.
+ * asks git about), and twenty registrations of modules that are not running. Before the page is served
+ * the host's main thread runs at most 800 ms, by the host's own timeline (`GET /host/startup`, its `cpu`),
+ * and nothing this host runs holds the event loop past 100 ms while the start settles — the host's own
+ * stall line (`loopStalls.ts`), and the part of it the main thread ran, is the judge. An audit measured a
+ * 5.4 s stall at one start: nine MCP requests gave up, and the official list and the registry, both
+ * asynchronous, waited seconds behind synchronous git and file reads.
+ *
+ * The code's work, never the machine's wall clock. This test judged wall time once and failed on GitHub's
+ * macOS runners at 830–1087 ms while the same commits served the page in about 200 ms on a Mac (median of
+ * 30 starts, p95 221 ms, with no change between 9 and 10 December): a shared runner that does not run the
+ * process, or spawns git slowly, grows wall time while this host does nothing, and one 116 ms "stall" there
+ * was the runner. The main thread's own CPU time grows only with work this code does on the loop. Waiting
+ * on git is not the loop held. A synchronous program is — the loop held while the main thread does not
+ * run — so the fixture counts those, and there are none: the two `git` runs a development host made
+ * before serving the page (`forAgents.ts`, over the whole history) were most of the wall time between the
+ * trees of spaces read and listening, here and on the runners.
  */
 
 const PAGE_BUDGET_MS = 800
 const SETTLE_MS = 3_000
+/** A stall line's own words for the part the main thread ran (`ranSaid`, `loopStalls.ts`). */
+const RAN = /\(main thread ran (\d+) ms of it\)/
 
 const made: string[] = []
 afterAll(() => {
@@ -93,16 +108,23 @@ test('the page is served within its budget, and nothing holds the loop while the
     )
     expect(asked.every((status) => status === 200)).toBe(true)
     await Bun.sleep(SETTLE_MS)
-    const steps = ((await (await fetch(`${api}/host/startup`)).json()) as { steps: { step: string; at: number }[] }).steps
+    const steps = ((await (await fetch(`${api}/host/startup`)).json()) as { steps: { step: string; at: number; cpu?: number }[] }).steps
     expect((await (await fetch(`${api}/host/projects`)).json()).projects.length).toBe(12)
-    const served = steps.find((one) => one.step === 'page served')?.at ?? Infinity
-    if (served > PAGE_BUDGET_MS) console.error(steps.map((one) => `${one.at} ms ${one.step}`).join('\n'))
-    expect(served).toBeLessThan(PAGE_BUDGET_MS)
+    const served = steps.find((one) => one.step === 'page served')
+    /* Both said every time, so a run's numbers can be compared with the last: the wall clock is the machine's too, `cpu` is this code's. */
+    console.log(`boot budget: page served at ${served?.at} ms, the main thread ran ${served?.cpu} ms of it`)
+    if (!served || served.cpu === undefined || served.cpu >= PAGE_BUDGET_MS) console.error(steps.map((one) => `${one.at} ms (cpu ${one.cpu ?? '-'} ms) ${one.step}`).join('\n'))
+    expect(served?.cpu ?? Infinity).toBeLessThan(PAGE_BUDGET_MS)
   } finally {
     child.kill()
     await child.exited
     said = (await new Response(child.stdout).text()) + (await new Response(child.stderr).text())
   }
-  const stalls = said.split('\n').filter((line) => line.includes('the event loop was held'))
-  expect(stalls).toEqual([])
+  const lines = said.split('\n').filter((line) => line.includes('the event loop was held'))
+  if (lines.length) console.error(lines.join('\n'))
+  /* Held by this host: the main thread ran past the stall threshold in it. A line that does not say is counted. */
+  const held = lines.filter((line) => Number(RAN.exec(line)?.[1] ?? Infinity) > STALL_OVER_MS)
+  expect(held).toEqual([])
+  /* A synchronous program holds the loop without running it: none, counted by the fixture (`fixtures/boot/entry.ts`). */
+  expect(said.split('\n').filter((line) => line.startsWith('boot fixture: a synchronous program'))).toEqual([])
 }, 90_000)

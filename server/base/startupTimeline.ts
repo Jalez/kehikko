@@ -11,26 +11,35 @@
  * Times are milliseconds since the process began (`performance.now()`, whose
  * origin is the process start in Bun). A step is kept the first time it is
  * marked and never moved: a later sweep is not "the registry read".
+ *
+ * Each step the host marks itself also says how much of that time its main
+ * thread ran (`cpu`, `mainThreadCpu.ts`): the start's own work, which held the
+ * loop, apart from waiting on git or the disk and from a machine that stopped
+ * the process. Wall time says how long a person waited; `cpu` says how much of
+ * that was this code. A step a page reported carries no `cpu`: it ran there.
  */
+import { mainThreadCpuMs } from './mainThreadCpu.ts'
 
-export type Mark = { step: string; at: number }
+export type Mark = { step: string; at: number; cpu?: number }
 
 /** Steps that, once all of them are in, say the start has settled. */
 export type Settled = (marks: ReadonlyMap<string, number>) => boolean
 
 export class StartupTimeline {
-  private readonly marks = new Map<string, number>()
+  private readonly marks = new Map<string, Mark>()
   private logged = false
 
   constructor(
     private readonly now: () => number = () => performance.now(),
     private readonly log: (line: string) => void = (line) => console.log(line),
+    private readonly cpu: () => number = mainThreadCpuMs,
   ) {}
 
-  /** The first time `step` happened. `at`, when the caller measured it itself (a page's paint). */
+  /** The first time `step` happened. `at`, when the caller measured it itself (a page's paint): then it has no `cpu`. */
   mark(step: string, at?: number): void {
     if (this.marks.has(step)) return
-    this.marks.set(step, Math.max(0, Math.round(at ?? this.now())))
+    const when = Math.max(0, Math.round(at ?? this.now()))
+    this.marks.set(step, at === undefined ? { step, at: when, cpu: Math.round(this.cpu()) } : { step, at: when })
   }
 
   has(step: string): boolean {
@@ -38,26 +47,27 @@ export class StartupTimeline {
   }
 
   at(step: string): number | null {
-    return this.marks.get(step) ?? null
+    return this.marks.get(step)?.at ?? null
   }
 
   /** The step marked most recently, or null before any. */
   last(): string | null {
     let latest: Mark | null = null
-    for (const [step, at] of this.marks) if (!latest || at >= latest.at) latest = { step, at }
+    for (const mark of this.marks.values()) if (!latest || mark.at >= latest.at) latest = mark
     return latest?.step ?? null
   }
 
   /** Every step, in the order it happened. */
   list(): Mark[] {
-    return [...this.marks].map(([step, at]) => ({ step, at })).sort((a, b) => a.at - b.at)
+    return [...this.marks.values()].map((mark) => ({ ...mark })).sort((a, b) => a.at - b.at)
   }
 
-  /** The log's lines: one per step, with the gap since the one before. */
+  /** The log's lines: one per step, with the gap since the one before and the main thread's time by then. */
   lines(): string[] {
     let before = 0
-    return this.list().map(({ step, at }) => {
-      const line = `  ${String(at).padStart(6)} ms  (+${String(at - before).padStart(5)})  ${step}`
+    return this.list().map(({ step, at, cpu }) => {
+      const ran = cpu === undefined ? '' : `  cpu ${String(cpu).padStart(5)} ms`
+      const line = `  ${String(at).padStart(6)} ms  (+${String(at - before).padStart(5)})${ran}  ${step}`
       before = at
       return line
     })

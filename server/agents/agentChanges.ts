@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_CHANGES_MOST, agentChangesFrom, forAgentsOf, type AgentChange, type HostChanges } from 'kehikot-module-protocol'
 
+import { because } from '../base/trafficContext.ts'
 import { hostNotes } from './forAgents.ts'
 
 /**
@@ -75,10 +76,10 @@ function readCopy(dir: string): CopyChanges {
 }
 
 /**
- * Kehikot's own changes for agents, from the assembled text: the newest number as the version,
- * and the most recent changes. Null when it holds none.
+ * Kehikot's own changes for agents, from the assembled text (`hostNotes`, `forAgents.ts`): the newest
+ * number as the version, and the most recent changes. Null when it holds none.
  */
-export function hostChanges(text: string = hostNotes()): HostChanges | null {
+export function hostChanges(text: string): HostChanges | null {
   const changes: AgentChange[] = []
   let newest = 0
   const sections = text.replace(/\r\n?/g, '\n').split(/^##[ \t]+/m).slice(1)
@@ -94,4 +95,16 @@ export function hostChanges(text: string = hostNotes()): HostChanges | null {
   if (!newest) return null
   changes.sort((a, b) => Number.parseInt(b.version, 10) - Number.parseInt(a.version, 10))
   return { version: `${newest}.0.0`, changes: changes.slice(0, AGENT_CHANGES_MOST.releases) }
+}
+
+/**
+ * Kehikot's own changes, read once from now on: a development host assembles them from git without holding its start
+ * (`hostNotes`). The getter says null until they are read: no host source to compare yet, so nothing is recorded for it.
+ */
+export function hostChangesWhenRead(notes: () => Promise<string> = hostNotes): () => HostChanges | null {
+  let read: HostChanges | null = null
+  void because('assembling Kehikot’s changes for agents', async () => {
+    read = hostChanges(await notes())
+  })
+  return () => read
 }
