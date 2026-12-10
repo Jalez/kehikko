@@ -52,13 +52,20 @@ let sequences: [Sequence] = [
    globals here are set in order, and `sequences` reads this first. */
 func oneChangeAtATime() -> [Sequence] {
   func set(_ props: String, _ ms: Int = 250) -> Step { s("probe.set({ \(props) })", ms) }
+  func hiding(_ page: String, _ label: String) -> [Sequence] {
+    let pre = page.isEmpty ? "" : "inner-"
+    return [
+      Sequence(name: "\(pre)only-hidden-shown", why: "visibility hidden and back, at its size (\(label))", steps: [shown, scrolledDown, set("visibility: 'hidden'"), set("visibility: 'visible'", 0)], page: page),
+      Sequence(name: "\(pre)only-zero-back", why: "0×0 and back, visible throughout (\(label))", steps: [shown, scrolledDown, set("width: '0px', height: '0px'"), set("width: '380px', height: '600px'", 0)], page: page),
+      Sequence(name: "\(pre)opacity-zero-back", why: "opacity 0 and back, at its size (\(label))", steps: [shown, scrolledDown, set("opacity: '0'"), set("opacity: ''", 0)], page: page),
+      Sequence(name: "\(pre)off-screen-back", why: "moved out of the window by transform and back, at its size (\(label))", steps: [shown, scrolledDown, set("transform: 'translate(-20000px, 60px)'"), set("transform: 'translate(40px, 60px)'", 0)], page: page),
+      Sequence(name: "\(pre)clipped-back", why: "clipped to nothing by clip-path and back, at its size (\(label))", steps: [shown, scrolledDown, set("clipPath: 'inset(50%)'"), set("clipPath: ''", 0)], page: page),
+    ]
+  }
   return [
     Sequence(name: "only-pointer-off-on", why: "pointer-events none and back, shown and at its size throughout", steps: [shown, scrolledDown, set("pointerEvents: 'none'"), set("pointerEvents: 'auto'", 0)]),
-    Sequence(name: "only-hidden-shown", why: "visibility hidden and back, taking the pointer and at its size throughout", steps: [shown, scrolledDown, set("visibility: 'hidden'"), set("visibility: 'visible'", 0)]),
-    Sequence(name: "only-zero-back", why: "0×0 and back, shown and taking the pointer throughout", steps: [shown, scrolledDown, set("width: '0px', height: '0px'"), set("width: '380px', height: '600px'", 0)]),
-    Sequence(name: "hidden-pointer-off-on-shown", why: "hidden, then the pointer off and on while hidden, then shown", steps: [shown, scrolledDown, set("visibility: 'hidden'"), set("pointerEvents: 'none'"), set("pointerEvents: 'auto'"), set("visibility: 'visible'", 0)]),
-    Sequence(name: "pointer-on-after-shown", why: "hidden with the pointer off, shown, and only then the pointer on", steps: [shown, scrolledDown, set("visibility: 'hidden', pointerEvents: 'none'"), set("visibility: 'visible'"), set("pointerEvents: 'auto'", 0)]),
-  ]
+    Sequence(name: "inner-away-while-scrolled-back", why: "away while scrolled, back (the page scrolls an element)", steps: [shown, scrolledDown, away, back], page: "css=inner"),
+  ] + hiding("", "the document scrolls") + hiding("css=inner", "the page scrolls an element")
 }
 
 /* The page's place in the window's content, in points. */
