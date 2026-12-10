@@ -70,7 +70,8 @@ function useMenuReturn(): { quiet: MutableRefObject<boolean>; onCloseAutoFocus(e
 function CrumbButton({ hint, quiet, className, ...rest }: ComponentProps<typeof Button> & { hint: ReactNode; quiet?: MutableRefObject<boolean> }) {
   return (
     <Hint label={hint} align="start" quiet={quiet} className="max-w-[min(20rem,calc(100vw-1rem))]">
-      <Button type="button" variant="ghost" size="sm" className={cn('h-6 min-w-0 shrink gap-1 px-1 text-xs font-normal', className)} {...rest} />
+      {/* `has-[>svg]:px-1` too: the small button's own `has-[>svg]:px-2.5` would take ten pixels a side from the name. */}
+      <Button type="button" variant="ghost" size="sm" className={cn('h-6 min-w-0 shrink gap-1 px-1 text-xs font-normal has-[>svg]:px-1', className)} {...rest} />
     </Hint>
   )
 }
@@ -82,10 +83,11 @@ function CrumbButton({ hint, quiet, className, ...rest }: ComponentProps<typeof 
  * 220, where the chevron goes), and the projects' chevron beside it at the root and at the narrowest. The breadcrumbs as a whole hold the
  * sum, so no part is drawn past them, over the kehikko's control.
  */
-const FLOOR = { ancestor: 48, separator: 16, fold: 20, last: 64, lastNarrow: 44, lastNarrowest: 28, projects: 24, projectsNarrow: 20 } as const
+const FLOOR = { ancestor: 48, separator: 16, fold: 20, last: 64, lastNarrow: 44, lastNarrowest: 22, projects: 24, projectsNarrow: 20, projectsNarrowest: 16 } as const
 const lastFloor = (width: number) => (width < 220 ? FLOOR.lastNarrowest : width < 300 ? FLOOR.lastNarrow : FLOOR.last)
+const projectsFloor = (width: number) => (width < 220 ? FLOOR.projectsNarrowest : width < 400 ? FLOOR.projectsNarrow : FLOOR.projects)
 const floorOf = (before: number, folds: boolean, width: number, projects: boolean) =>
-  before * (FLOOR.ancestor + FLOOR.separator) + (folds ? FLOOR.fold + FLOOR.separator : 0) + lastFloor(width) + (projects ? (width < 400 ? FLOOR.projectsNarrow : FLOOR.projects) : 0)
+  before * (FLOOR.ancestor + FLOOR.separator) + (folds ? FLOOR.fold + FLOOR.separator : 0) + lastFloor(width) + (projects ? projectsFloor(width) : 0)
 
 export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrumbsProps) {
   const project = projectsMenu.open
@@ -162,7 +164,7 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
             <BreadcrumbSeparator className="text-muted-foreground shrink-0 px-0.5 [&>svg]:size-3" />
           </>
         ) : null}
-        <BreadcrumbItem className="min-w-16 gap-0 max-[300px]:min-w-11 max-[220px]:min-w-7" data-crumb-last="">
+        <BreadcrumbItem className="min-w-16 gap-0 max-[300px]:min-w-11 max-[220px]:min-w-[22px]" data-crumb-last="">
           {/* Where you are opens the space picker at your space; it is placed against this part. */}
           {project ? (
             <SpacePicker

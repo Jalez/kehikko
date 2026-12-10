@@ -155,7 +155,7 @@ export function Projects({
     )
 
   return (
-    <div className="flex min-w-6 shrink-[0.01] items-center max-[400px]:min-w-5">
+    <div className="flex min-w-6 shrink-[0.01] items-center max-[400px]:min-w-5 max-[220px]:min-w-4">
       <DropdownMenu
         open={shown}
         onOpenChange={(next) => {

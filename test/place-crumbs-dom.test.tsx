@@ -222,9 +222,10 @@ describe('the breadcrumbs', () => {
     await act(async () => void (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
     expect(heard).toEqual(['pick support/tools/review', 'pick support/bugs'])
     await click('[data-crumb-current]')
-    await wait(20)
-    await act(async () => void (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
-    await wait(20)
+    await wait(50)
+    /* Escape in the search box, where the keyboard is as the list opens. */
+    await act(async () => void $('[data-space-filter]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await wait(50)
     expect($('[data-space-picker]')).toBeNull()
   })
 
