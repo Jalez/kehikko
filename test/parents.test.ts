@@ -400,7 +400,9 @@ describe('the never-list holds for what a parent started, and adds nothing to th
 
   test('a settings change is read whole, inside its bounds, and names no space', () => {
     expect(parentChange({ project: 1, atWork: 3, depth: 2 })).toEqual({ ok: true, change: { atWork: 3, depth: 2 } })
-    expect(parentChange({ atWork: 11 }).ok).toBe(false)
+    /* The bound is 100 since protocol 2.164.0 (#741). */
+    expect(parentChange({ atWork: 11 }).ok).toBe(true)
+    expect(parentChange({ atWork: 101 }).ok).toBe(false)
     expect(parentChange({ startsAnHour: 0 }).ok).toBe(false)
     expect(parentChange({ depth: 4 }).ok).toBe(false)
     expect(parentChange({ answersForMe: 'yes' }).ok).toBe(false)

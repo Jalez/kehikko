@@ -21,9 +21,9 @@ export type ParentCount = keyof typeof ORCHESTRATOR_SETTINGS
 
 /** What the person set, each inside its bounds: one set per project, for every parent's subtree. */
 export interface ParentSettings {
-  /** Runs parents started that are at work at once, counted under the topmost running parent (1–10, 3). */
+  /** Runs parents started that are at work at once, counted under the topmost running parent (bounds in `ORCHESTRATOR_SETTINGS`: 1–100, 3). */
   atWork: number
-  /** Starts by parents in an hour, counted the same way (1–30, 8). */
+  /** Starts by parents in an hour, counted the same way (1–300, 8). What the person types past the bounds is refused in words (`countRead.ts`). */
   startsAnHour: number
   /** How deep a start may start again (1–3, 2): 1 is only the parent itself; 2 lets what it started start once more. */
   depth: number
@@ -43,15 +43,6 @@ export function parentCountOf(which: ParentCount, value: unknown): number | null
   if (typeof value !== 'number' || !Number.isInteger(value)) return null
   const bounds = ORCHESTRATOR_SETTINGS[which]
   return value >= bounds.min && value <= bounds.max ? value : null
-}
-
-/** What the person typed, clamped inside the bounds, or null when it is not a number. */
-export function parentCountFromInput(which: ParentCount, text: string): number | null {
-  if (text.trim() === '') return null
-  const n = Number(text)
-  if (!Number.isFinite(n)) return null
-  const bounds = ORCHESTRATOR_SETTINGS[which]
-  return Math.min(bounds.max, Math.max(bounds.min, Math.round(n)))
 }
 
 /** A change the settings route takes: any of the three numbers, and the answering switch. Anything else is refused whole. */
