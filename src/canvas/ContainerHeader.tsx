@@ -368,7 +368,7 @@ export function ContainerHeader({
         {/* The branch it runs from: quiet on main, marked anywhere else. See `Branch.tsx`. */}
         <BranchMark source={presence.source} text={fit.badgeText} quiet={fit.quiet} tight={!fit.quiet} />
         {/* No scope chip here: the scope is the Container menu's "Scope:" row, which opens the
-            settings window where it is picked (`FrameRows` in `HeaderMenus.tsx`). */}
+            settings window where it is picked (`FrameRows` in `FrameMenu.tsx`). */}
         {/* Folded with no page: the state as a word, its press in the Container menu (`Standing.tsx`). */}
         {collapsed && standing ? <StandingChip standing={standing} said={pressing.said} running={pressing.running} module={presence.id} name={name} /> : null}
         </span>
