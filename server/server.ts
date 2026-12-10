@@ -97,6 +97,7 @@ import { versionRunsFor } from './modules/versionHosting.ts'
 import { own as ownAddress, refusal } from './guard.ts'
 import { takesAnyPort } from './base/anyPort.ts'
 import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type Upgrader } from './modules/moduleProxy.ts'
+import { ProbeWatch } from './modules/probeWatch.ts'
 import { frameOriginFor, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
 import { addressesOn, moduleAddresses } from './modules/moduleAddresses.ts'
 import { systemProcesses } from './modules/takeover.ts'
@@ -1431,12 +1432,16 @@ watchRegistry(registryDir(), () => {
  * What `/host/modules` answers, from a sweep in hand: the host's words on it (`told`) and what each
  * pinned version is doing. Also what the host's wait for a module it started sends with its news.
  */
+/** One watch of how modules answer the host's checks, the door's and the sweep's: one host-wide line when they all go silent. */
+const hostChecks = new ProbeWatch((line) => console.log(line))
+
 async function pageView(view: Swept, press = false): Promise<Swept & { pins: Awaited<ReturnType<typeof pins.views>> }> {
   const open = new Set(openness.every())
   pins.recordLatest(open, view.presences)
   /* The pinned versions' manifests are kept as the registered modules' are (`Pins`): this
      answer is read on every look, and every look used to ask every running version. */
-  const page = supervisor.told(view)
+  /* Every module silent at once is the host's, said once and on each container (#685, `probeWatch.ts`). */
+  const page = hostChecks.view(view.presences, supervisor.told(view))
   const pinned = await pins.views(open, press)
   return {
     ...page,
@@ -2437,6 +2442,7 @@ const ADDRESS_CHECK = crypto.randomUUID()
 const moduleProxy = new ModuleProxy({
   port: PORT,
   check: ADDRESS_CHECK,
+  watch: hostChecks,
   async target(wanted, fresh) {
     if (wanted.version) {
       const tag = wanted.version

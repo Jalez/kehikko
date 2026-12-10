@@ -109,7 +109,9 @@ describe('a door call to a module that answers late', () => {
     expect(await answer.json()).toEqual({ jsonrpc: '2.0', id: 4, result: { method: 'tools/call' } })
     expect(slow.calls()).toBe(1)
     expect(woken()).toBe(0)
-    expect(lines[0]).toMatch(/while it was slow: forwarded to/)
+    /* #685: what the first check saw — it connected, and the answer did not come in time — then the held call. */
+    expect(lines[0]).toMatch(new RegExp(`the check of ${ID} at ${slow.origin} timed out: connected in [\\d.]+ ms, then no answer within \\d+ ms`))
+    expect(lines.at(-1)).toMatch(/while it was slow: forwarded to/)
   })
 
   test('that never answers is told it is still waiting, never that the module is not running', async () => {
@@ -136,7 +138,10 @@ describe('a door call to a module that answers late', () => {
     const answer = await proxy.answer(rpc('tools/call', 6), route())
     expect(answer.status).toBe(200)
     expect(module.calls()).toBe(2)
-    expect(lines).toHaveLength(0)
+    /* Not held; the check that timed out is still said. */
+    expect(lines.filter((line) => line.includes('held'))).toHaveLength(0)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('timed out: connected in')
   })
 
   test('a page’s request to it is told the module is busy, not stopped', async () => {
