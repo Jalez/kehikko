@@ -34,6 +34,7 @@ import {
   type Snapshot,
 } from '@/host/inboxClient.ts'
 import { unmuted } from '@/host/inboxUse.ts'
+import { inboxPosts } from './inboxPosts.ts'
 import { isMuted, isReservedId } from '@/shared/hostIds.ts'
 import { NOTICES_MODULE } from '@/shared/noticeBoard.ts'
 import { MENTIONS_MODULE } from '@/shared/whatsNewMentions.ts'
@@ -251,9 +252,9 @@ export function useInbox(options: {
   const loadedAt = useRef(Date.now())
   /** The last list sent for each (project, module) and when, to send an identical one once in `HEARD_EVERY_MS`. */
   const sent = useRef(new Map<string, { json: string; at: number }>())
-  /** Posts out, by project; a server answer replaces the page's guess of a project only when none of that project's is waiting. */
-  const waiting = useRef(new Map<number, number>())
-  const chain = useRef<Promise<unknown>>(Promise.resolve())
+  /** Posts out, by project (`inboxPosts.ts`). */
+  const [posts] = useState(inboxPosts)
+  const { queue } = posts
 
   /**
    * Every (project, module, id, state, entered) this page has held or told: the SAME item. A read
@@ -277,22 +278,11 @@ export function useInbox(options: {
       if (!snap) return
       for (const entry of snap.open) held.current.add(sameItem(id, entry))
       takeMuted(snap.muted)
-      if ((waiting.current.get(id) ?? 0) > 0) return
+      if (posts.waiting(id)) return
       setSnap(id, snap)
     },
-    [setSnap, takeMuted],
+    [posts, setSnap, takeMuted],
   )
-  const queue = useCallback(<T,>(id: number, work: () => Promise<T>): Promise<T> => {
-    waiting.current.set(id, (waiting.current.get(id) ?? 0) + 1)
-    const run = chain.current.then(work, work)
-    chain.current = run.then(
-      () => undefined,
-      () => undefined,
-    )
-    return run.finally(() => {
-      waiting.current.set(id, (waiting.current.get(id) ?? 1) - 1)
-    })
-  }, [])
 
   const open = useMemo<readonly Entry[]>(() => (project === null ? NONE : (snaps[project]?.open ?? NONE)), [project, snaps])
   /* What the person is shown: the record without the muted modules, and what identifies nothing in one row a module. */
@@ -347,9 +337,11 @@ export function useInbox(options: {
     (id?: number, rev?: number | null) => {
       /* No id: the stream reopened, and anything may have changed anywhere. */
       const which = id === undefined ? [...new Set([...(projectRef.current === null ? [] : [projectRef.current]), ...projectsRef.current.map((one) => one.id)])] : [id]
-      for (const one of which) {
+      const read = (one: number): void => {
         /* The news names the revision it is about; this page may hold it already. */
-        if (rev != null && rev <= (snapsRef.current[one]?.rev ?? -1)) continue
+        if (rev != null && rev <= (snapsRef.current[one]?.rev ?? -1)) return
+        /* Or is about to: its own post's answer, which the news can outrun. Judged again once it is adopted. */
+        if (rev != null && posts.afterPosts(one, () => read(one))) return
         void fetchInbox(one).then((got) => {
           const was = snapsRef.current[one]
           if (!got) return
@@ -380,8 +372,9 @@ export function useInbox(options: {
           adopt(one, got)
         })
       }
+      for (const one of which) read(one)
     },
-    [adopt, forward],
+    [adopt, forward, posts],
   )
 
   /* Every project's record, read once each project is known: what is going on elsewhere is the point. */
