@@ -146,7 +146,7 @@ describe('the record', () => {
   })
 
   test('unread: after the cursor, for the reader, never its own, delivered once', () => {
-    store.send(project.id, sender(A, 'a'), 'to everyone', undefined, null)
+    store.send(project.id, sender(A, 'a'), 'to everyone', { project: true }, null)
     store.send(project.id, sender(A, 'a'), 'to another module', { module: 'x.other' }, null)
     store.send(project.id, sender(B, 'b'), 'my own', { project: true }, null)
     const first = store.deliver(project.id, reader(B, 'b'))
@@ -157,8 +157,8 @@ describe('the record', () => {
   })
 
   test('at most eight per notes; the rest wait and are counted', () => {
-    for (let i = 0; i < 6; i++) store.send(project.id, sender(A, 'a'), `m${i}`, undefined, null)
-    for (let i = 6; i < 11; i++) store.send(project.id, sender(A, 'a2'), `m${i}`, undefined, null)
+    for (let i = 0; i < 6; i++) store.send(project.id, sender(A, 'a'), `m${i}`, { project: true }, null)
+    for (let i = 6; i < 11; i++) store.send(project.id, sender(A, 'a2'), `m${i}`, { project: true }, null)
     const out = store.deliver(project.id, reader(B, 'b'))
     expect(out.messages).toHaveLength(8)
     expect(out.more).toBe(3)
@@ -166,27 +166,27 @@ describe('the record', () => {
   })
 
   test('a session sends at most six a minute and sixty an hour', () => {
-    for (let i = 0; i < LIMITS.MESSAGES_PER_MINUTE; i++) expect(store.send(project.id, sender(A, 'a'), 'x', undefined, null).ok).toBe(true)
-    const refused = store.send(project.id, sender(A, 'a'), 'x', undefined, null)
+    for (let i = 0; i < LIMITS.MESSAGES_PER_MINUTE; i++) expect(store.send(project.id, sender(A, 'a'), 'x', { project: true }, null).ok).toBe(true)
+    const refused = store.send(project.id, sender(A, 'a'), 'x', { project: true }, null)
     expect(refused.ok).toBe(false)
     /* Another session is not held to this one's count. */
-    expect(store.send(project.id, sender(A, 'other'), 'x', undefined, null).ok).toBe(true)
+    expect(store.send(project.id, sender(A, 'other'), 'x', { project: true }, null).ok).toBe(true)
     now += 61_000
-    expect(store.send(project.id, sender(A, 'a'), 'x', undefined, null).ok).toBe(true)
+    expect(store.send(project.id, sender(A, 'a'), 'x', { project: true }, null).ok).toBe(true)
   })
 
   test('older than a day is not unread; older than two weeks is gone; past the cap the oldest go', () => {
-    store.send(project.id, sender(A, 'a'), 'old', undefined, null)
+    store.send(project.id, sender(A, 'a'), 'old', { project: true }, null)
     now += LIMITS.MESSAGES_UNREAD_MS + 1
     expect(store.unread(project.id, reader(B, 'b'))).toEqual([])
     expect(store.read(project.id, reader(B, 'b'), { unread: false, limit: 20 }).messages).toHaveLength(1)
     now += LIMITS.MESSAGES_KEPT_MS
-    store.send(project.id, sender(A, 'a'), 'new', undefined, null)
+    store.send(project.id, sender(A, 'a'), 'new', { project: true }, null)
     expect(store.all(project.id).map((one) => one.body)).toEqual(['new'])
   })
 
   test('a body keeps its line breaks and loses control characters; the person clears', () => {
-    store.send(project.id, sender(A, 'a'), 'one\r\ntwo\u0007', undefined, null)
+    store.send(project.id, sender(A, 'a'), 'one\r\ntwo\u0007', { project: true }, null)
     expect(store.all(project.id)[0]!.body).toBe('one\ntwo')
     expect(store.clear(project.id)).toBe(1)
     expect(store.count(project.id)).toBe(0)
@@ -228,7 +228,7 @@ describe('who may send and read', () => {
 
   test('clearing is the page’s alone; my_place says where messages go, never what they say', () => {
     expect(PAGE_ONLY).toContain('/host/messages/clear')
-    store.send(project.id, sender(A, 'a'), 'secret words', undefined, null)
+    store.send(project.id, sender(A, 'a'), 'secret words', { project: true }, null)
     const line = messagingWords({ messages: store }, { via: 'token', project })
     expect(line).toContain('send_message and read_messages')
     expect(line).toContain('1 is kept')
@@ -393,7 +393,7 @@ describe('news to the sessions at a place (protocol 2.75.0)', () => {
 
 describe('the person’s view', () => {
   test('lists every message newest first, with a count; clear empties it', async () => {
-    store.send(project.id, sender(A, 'a'), 'first', undefined, null)
+    store.send(project.id, sender(A, 'a'), 'first', { project: true }, null)
     store.send(project.id, sender(B, 'b'), 'second', { session: { module: A, session: 'a' } }, null)
     const got = (await (await net(`${HOST}/host/messages?project=${project.id}`)).json()) as { count: number; messages: AgentMessage[] }
     expect(got.count).toBe(2)
@@ -444,7 +444,7 @@ describe('end to end: stand-in module A sends to a place, B’s session is told 
     expect(sessionNotes({ place: { project: folder, epic: 'methods', parts: [], kehikko: { key: writing.key } }, modules: [], self, messages: again.messages ?? null }, 'prompt', notes.told).text).toBeNull()
 
     /* A module that does not ask moves nothing, and gets no messages field. */
-    store.send(project.id, sender(A, 'conv-alpha'), 'later', undefined, null)
+    store.send(project.id, sender(A, 'conv-alpha'), 'later', { project: true }, null)
     expect((await issue(B, TOKEN_B)).messages).toBeUndefined()
 
     /* B reads it with read_messages: the message, and its own address. */
