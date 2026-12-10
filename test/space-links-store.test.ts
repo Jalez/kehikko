@@ -15,7 +15,7 @@ import { setSpaceChanges } from '../server/projects/spaceChanges.ts'
  * The links between spaces (protocol 2.121.0): `.kehikot/host/space-links.json`, its one writer, how it follows a
  * space's move and removal, a file that will not read left alone, the states worked out from it and the plans, what
  * `read_canvas` says of a space's links, and the source guard that only the host writes the file. An agent's links
- * reach it through a module's server (`spaces.link`, `test/space-map.test.ts`); the door has no link tool.
+ * reach it through a module's server (`spaces.link`, `test/space-map.test.ts`) or the door's `link_spaces` (`test/link-spaces.test.ts`), one edit.
  */
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'kehikko-links-')))
