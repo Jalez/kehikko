@@ -9,6 +9,10 @@ import { ROOT, sources } from './importGraph.ts'
  * further. `file-size-allowlist.json` is the list of those that were, each with the lines it may not
  * exceed; it only shrinks. A file that does too many things is split by what it does (one reason to
  * change per file), not trimmed to the number: the way past a failure is to move a responsibility out.
+ *
+ * An entry is a ceiling. A split need not touch the allowlist: a listed file that shrank, fell under the
+ * limit or is gone passes with a note, and one tidy change lowers or deletes the entries after a batch of
+ * splits. Several splits landing at once then never fight over neighbouring lines of the one file.
  */
 const LIMIT = 600
 
@@ -45,13 +49,13 @@ export function judge(now: readonly Allowed[], allowed: readonly Allowed[], limi
     } else if (lines > may) {
       failures.push(`${file} has ${lines} lines; the allowlist holds it to ${may} (the limit is ${limit}). It may not grow: move a responsibility out of it.`)
     } else if (lines <= limit) {
-      failures.push(`${file} has ${lines} lines and is not over the limit of ${limit} now. Delete its entry from test/file-size-allowlist.json.`)
+      notes.push(`${file} has ${lines} lines, not over the limit of ${limit} now: delete its entry`)
     } else if (lines < may) {
       notes.push(`{"file":${JSON.stringify(file)},"lines":${lines}}  (was ${may})`)
     }
   }
   for (const { file } of allowed) {
-    if (!present.has(file)) failures.push(`${file} is on test/file-size-allowlist.json and there is no such file now. Delete its entry.`)
+    if (!present.has(file)) notes.push(`${file} is gone: delete its entry`)
   }
   return { failures, notes }
 }
@@ -80,9 +84,14 @@ describe('the judgement', () => {
     expect(held([at(20)], [at(30)])).toEqual({ failures: [], notes: [expect.stringContaining('"lines":20')] })
   })
 
-  test('an entry under the limit now, or for a file that is gone, fails until it is deleted', () => {
-    expect(held([at(10)], [at(30)]).failures).toEqual([expect.stringContaining('Delete its entry')])
-    expect(held([], [at(30)]).failures).toEqual([expect.stringContaining('no such file now')])
+  test('an entry under the limit now, or for a file that is gone, passes with a note to delete it', () => {
+    expect(held([at(10)], [at(30)])).toEqual({ failures: [], notes: [expect.stringContaining('delete its entry')] })
+    expect(held([], [at(30)])).toEqual({ failures: [], notes: [expect.stringContaining('is gone')] })
+  })
+
+  test('an entry is a ceiling: a split that leaves the allowlist alone still holds the file to it', () => {
+    expect(held([at(25)], [at(30)]).failures).toEqual([])
+    expect(held([at(31)], [at(30)]).failures).toEqual([expect.stringContaining('holds it to 30')])
   })
 
   test('lines are counted as an editor numbers them', () => {
@@ -103,7 +112,7 @@ describe('the source', () => {
     expect(files.length).toBeGreaterThan(500)
     const now = files.map((file) => ({ file, lines: linesOf(readFileSync(join(ROOT, file), 'utf8')) }))
     const { failures, notes } = judge(now, allowed, LIMIT)
-    if (notes.length) console.log(['The file-size allowlist can be lowered (test/file-size-allowlist.json):', ...notes].join('\n  '))
+    if (notes.length) console.log(['The file-size allowlist can be tidied (test/file-size-allowlist.json):', ...notes].join('\n  '))
     if (failures.length) throw new Error(`${failures.length} file(s) over what they may hold:\n\n${failures.join('\n\n')}`)
   })
 })

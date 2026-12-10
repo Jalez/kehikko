@@ -1,4 +1,4 @@
-import { LIMITS, linkKey, runStateOf, type ActivityItem, type AgentMessage, type SpaceChain, type SpaceNode, type StepRef, type StepsStatusResult } from 'kehikot-module-protocol'
+import { LIMITS, inSubtree, linkKey, runStateOf, sameSpace, strictlyBelow, type ActivityItem, type AgentMessage, type SpaceChain, type SpaceNode, type StepRef, type StepsStatusResult } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
@@ -36,6 +36,8 @@ export interface WatchWiring {
   facts(one: { module: string; token: string; project: string }, ms: number): Promise<FactsSaid>
   /** Every message of a project, newest first (`AgentMessages.all`). */
   messages(project: number): readonly AgentMessage[]
+  /** Whether a session was handed message `id` already (`AgentMessages.shown`): the one record of what it was told. */
+  shown(project: number, session: { module: string; session: string }, id: number): boolean
   entries(project: number): readonly Entry[]
   nameOf(module: string): string
   say(project: number, to: { module: string; session: string }, body: string): { ok: true; id: number } | { ok: false; why: string }
@@ -109,16 +111,33 @@ export function changeOf(refs: readonly StepRef[]): 'open' | 'merged' | 'closed'
 
 const iso = (at: number): string => new Date(at).toISOString()
 
+/** The space a message's sender was placed in when it sent, by its ids; null when it was placed in none. */
+const senderSpace =(one: AgentMessage): string[] | null =>
+  one.from.place.space?.length ? [...one.from.place.space] : one.from.place.epic ? [one.from.place.epic, ...one.from.place.parts.slice(0, 1)] : null
+
 /**
- * The messages that are its threads' news: sent to this one session, or a reply to a message it sent; never its own,
- * never the host's own, and never anybody else's traffic. The thread is the message replied to, or the message itself.
+ * The messages that are a parent space's threads' news (#666): sent to its conversation, or a reply to a message it
+ * sent — and only from a CONVERSATION placed in one of the space's sub-spaces, at any depth below (`strictlyBelow`), and
+ * only while its conversation has not been handed it. Never its own, never a module's or the host's own (no session),
+ * never one from its own space, a sibling's or anywhere else above or beside it: those reach it through its messages
+ * like any other, and are no news of its sub-spaces. What it was handed is the message store's word (`shown`, its
+ * cursor), never a second record. The thread is the message replied to, or the message itself.
  */
-export function threadNewsOf(all: readonly AgentMessage[], self: { module: string; session: string }, after: number, since: number): ThreadNews[] {
+export function threadNewsOf(
+  all: readonly AgentMessage[],
+  self: { module: string; session: string },
+  space: readonly string[],
+  after: number,
+  since: number,
+  shown: (id: number) => boolean,
+): ThreadNews[] {
   const own = (one: AgentMessage) => one.from.module === self.module && one.from.session === self.session
   const mine = new Set(all.filter(own).map((one) => one.id))
   return all
-    .filter((one) => one.id > after && Date.parse(one.at) >= since && one.from.module !== 'kehikot.host' && !own(one))
+    .filter((one) => one.id > after && Date.parse(one.at) >= since && one.from.session !== null && !one.from.person && !own(one))
+    .filter((one) => strictlyBelow(space, senderSpace(one)))
     .filter((one) => (one.to.session?.module === self.module && one.to.session.session === self.session) || (one.replyTo !== null && mine.has(one.replyTo)))
+    .filter((one) => !shown(one.id))
     .map((one) => ({ id: one.id, thread: one.replyTo ?? one.id, from: one.from.name }))
     .sort((a, b) => a.id - b.id)
 }
@@ -188,8 +207,6 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     for (const edge of read.edges) if (edge.kind === 'blocks') blockers.set(edge.to, [...(blockers.get(edge.to) ?? []), edge.from])
     return { state, blockers }
   }
-  const senderSpace = (one: AgentMessage): string[] | null => one.from.place.space?.length ? [...one.from.place.space] : one.from.place.epic ? [one.from.place.epic, ...one.from.place.parts.slice(0, 1)] : null
-  const within = (path: readonly string[], above: readonly string[]): boolean => above.length <= path.length && above.every((id, at) => path[at] === id)
 
   const spaces = new SpaceConcerns({
     store: w.store,
@@ -237,14 +254,14 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
       return found ? { turn: found.turn, change: changeOf(found.refs), waits: found.runs.some((one) => one.state === 'waits') } : null
     },
     links,
-    threadNews: (project, self, after, since) => threadNewsOf(w.messages(project), self, after, since),
+    threadNews: (project, self, space, after, since) => threadNewsOf(w.messages(project), self, space, after, since, (id) => w.shown(project, self, id)),
     reports: (project, space, since, exact) =>
       w
         .messages(project)
         .filter((one) => {
           if (one.kind !== 'report' || one.from.session === null || one.from.person || Date.parse(one.at) < since) return false
           const from = senderSpace(one)
-          return from !== null && (exact ? from.length === space.length && within(from, space) : within(from, space))
+          return from !== null && (exact ? sameSpace(space, from) : inSubtree(space, from))
         })
         .map((one) => ({ id: one.id, from: one.from.name, session: one.from.session!.slice(0, LIMITS.SHOW_ID) })),
     say: w.say,

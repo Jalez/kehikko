@@ -1,0 +1,37 @@
+import { OUTSIDE } from '../../src/shared/outside.ts'
+import type { Project } from '../projects/projects.ts'
+import type { Database } from 'bun:sqlite'
+import { isFor, type AgentMessages, type SessionKey } from './agentMessages.ts'
+import { knownIn, type KnownSession } from './addresses.ts'
+
+/** What it reads: the record, the sessions heard from, and whether each is in a turn now (`MessageDeps`'). */
+export interface ReachDeps {
+  db: Database
+  messages: Pick<AgentMessages, 'one' | 'shown'>
+  working?(project: number, session: SessionKey): boolean | null
+}
+
+/** Who a kept message is for and whether each was handed it yet (#557): what `send_message` and `read_messages` say. */
+export interface Reach {
+  project: Project
+  /** Each session of the project it is for that was heard from lately: handed it yet, and whether it is in a turn now. */
+  sessions: { module: string; session: string; shown: boolean; working: boolean | null }[]
+}
+
+/**
+ * Who message `id` is for among the sessions of its project heard from lately, and whether each was handed
+ * it yet (#557). The sender is none of them. Null when the message is not kept (any more).
+ */
+export function reachOf(deps: ReachDeps, project: Project, id: number, sender: SessionKey | null): Reach | null {
+  const message = deps.messages.one(project.id, id)
+  if (!message) return null
+  const shown = (one: SessionKey) => deps.messages.shown(project.id, one, id)
+  /* A conversation outside Kehikot is held by its connection, not a token: it is its own one recipient. */
+  const outsider = message.to.session?.module === OUTSIDE.module ? message.to.session : null
+  if (outsider) return { project, sessions: [{ ...outsider, shown: shown(outsider), working: null }] }
+  const isSender = (one: KnownSession) => sender?.module === one.module && sender.session === one.session
+  const sessions = knownIn(deps.db, project.uid)
+    .filter((one) => !isSender(one) && isFor(message.to, one.reader))
+    .map((one) => ({ module: one.module, session: one.session, shown: shown(one), working: deps.working?.(project.id, one) ?? null }))
+  return { project, sessions }
+}
