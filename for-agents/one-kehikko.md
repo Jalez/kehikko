@@ -1,2 +1,2 @@
-- One space has one kehikko. edit_space create takes kehikko: { use }, { from, take?, name? } or { name? }; left out, the new space uses its parent's kehikko. Work you start in a space runs on that space's kehikko, and the spaces' tree names each space's (spaces.tree, protocol 2.134.0).
+- One space has one kehikko. edit_space create takes kehikko: { use }, { from, take?, name? } or { name? }; left out, the new space gets a new empty kehikko. Work you start in a space runs on that space's kehikko, and the spaces' tree names each space's (spaces.tree, protocol 2.134.0).
 - A jump never swaps a space's kehikko: naming another kehikko than the space uses is refused; offer it with offer_jump. There is no link_kehikot.

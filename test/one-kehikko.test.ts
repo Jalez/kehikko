@@ -140,15 +140,8 @@ describe('the kehikko a new space starts with', () => {
     expect(rows()).toEqual({ auth: (given as { canvas: { key: string } }).canvas.key })
   })
 
-  test('edit_space create: none chosen uses the one above; {} makes one; use takes one of the project’s; from makes one from another; a bad choice makes no space', async () => {
-    const count = listCanvases(db).length
-    const inherited = await call('edit_space', { project: project.path, create: { parent: ['auth'], name: 'Errors', summary: 'Says what went wrong' } }, door())
-    expect(inherited.failed).toBe(false)
-    expect(inherited.text).toContain('It uses the kehikko of the space above it')
-    expect(listCanvases(db).length).toBe(count)
-    expect(rows()['auth/errors']).toBeUndefined()
-
-    const made = await call('edit_space', { project: project.path, create: { parent: ['auth'], name: 'Login', summary: 'Signs people in', kehikko: {} } }, door())
+  test('edit_space create: none chosen makes one; use takes one of the project’s; from makes one from another; a bad choice makes no space', async () => {
+    const made = await call('edit_space', { project: project.path, create: { parent: ['auth'], name: 'Login', summary: 'Signs people in' } }, door())
     expect(made.failed).toBe(false)
     expect(made.text).toContain('It has a new empty kehikko, Login')
     expect(rows()['auth/login']).toBe(named('Login').key)
