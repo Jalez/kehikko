@@ -300,6 +300,18 @@ describe('a project’s .kehikot, watched', () => {
     expect(one.heard).toEqual(['kehikot.journeys *'])
   })
 
+  /* Protocol 2.136.0, the tree: a module's folder in a space at any depth, and Root's, is that module's — never the
+     folder the path starts with (`spaces`, `modules`). One rule at every depth. */
+  for (const [label, ids] of [['Root', []], ['depth 1', ['app']], ['depth 3', ['app', 'auth', 'login']]] as const) {
+    test(`${label}: a module’s file in the tree is announced as that module’s`, async () => {
+      const space = ids.flatMap((id) => ['spaces', id])
+      const one = await project([join(...space, 'modules', 'journeys')])
+      writeFileSync(join(kehikotDir(one.root)!, ...space, 'modules', 'journeys', 'journeys.json'), '{"steps":[3]}\n')
+      await one.told()
+      expect(one.heard).toEqual(['kehikot.journeys *'])
+    })
+  }
+
   test('a module’s steps.json moving is said to be its steps (protocol 2.21.0)', async () => {
     const one = await project(['planner'])
     const planner = join(kehikotDir(one.root)!, 'planner')
