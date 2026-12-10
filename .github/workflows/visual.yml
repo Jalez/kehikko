@@ -80,6 +80,46 @@ jobs:
           path: ${{ runner.temp }}/primary-agent-shots
           if-no-files-found: error
 
+  # A page blank until it is scrolled, in the real engine (`dev/visual/wk/probe.swift`): a WKWebView in an on-screen
+  # window shows one page placed and sized by the host's own rule (`src/host/frameBox.ts`) with a long module page on
+  # another origin, takes it off screen and back while scrolled down, and captures the window as composited before
+  # any scroll. Fails when a page is not drawn; the captures are kept as `frames-wkwebview`.
+  frames-wkwebview:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - run: bun build dev/visual/wk/frames.ts --outdir dev/visual/wk/out
+
+      - run: swiftc -O dev/visual/wk/probe.swift -o "$RUNNER_TEMP/probe" -framework AppKit -framework WebKit
+
+      # Two origins, as the host page and a module are: one port each.
+      - name: Serve the host page and the module page
+        run: |
+          nohup python3 -m http.server 8711 --bind 127.0.0.1 --directory dev/visual/wk > "$RUNNER_TEMP/host.log" 2>&1 &
+          nohup python3 -m http.server 8712 --bind 127.0.0.1 --directory dev/visual/wk > "$RUNNER_TEMP/module.log" 2>&1 &
+          for port in 8711 8712; do
+            for i in $(seq 1 50); do curl -sf "http://127.0.0.1:$port/host.html" > /dev/null && break; sleep 0.2; done
+          done
+
+      - run: '"$RUNNER_TEMP/probe" http://127.0.0.1:8711/host.html http://127.0.0.1:8712/module.html "$RUNNER_TEMP/frames-wkwebview" 3'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frames-wkwebview
+          path: ${{ runner.temp }}/frames-wkwebview
+          if-no-files-found: error
+
   # "Record performance" (Settings › About › Diagnostics) in its five states at 380, 280 and 200 pixels, light and
   # dark (`dev/visual/perf-recording.shots.mjs`). Fails when a button does not fit; kept as `perf-recording-shots`.
   perf-recording-shots:

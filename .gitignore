@@ -21,3 +21,6 @@ dist-sidecar
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+
+# The WKWebView probe's page script, built in CI (`frames-wkwebview` in .github/workflows/visual.yml).
+dev/visual/wk/out

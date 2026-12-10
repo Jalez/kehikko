@@ -4,7 +4,8 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
 import type { CanvasControls } from '@/host/ask.ts'
 import type { ConversationWatcher } from '@/host/conversation.ts'
 import type { EventBus } from '@/host/events.ts'
-import type { Framing } from '@/host/framing.ts'
+import { boxStyle, keeper } from '@/host/frameBox.ts'
+import type { Framing, Rect } from '@/host/framing.ts'
 import type { Presses } from '@/host/presses.ts'
 import { revealHandlers, type Reveals } from '@/host/reveal.ts'
 import { ModuleFrame, type DocumentEvent } from './ModuleFrame.tsx'
@@ -198,6 +199,7 @@ export function Frames({
         return (
         <FrameBox
           seen={seen}
+          rect={rect}
           /* The entry is in the key, so a page whose container switched version
              — a different address, on the version's own port — is a new
              document rather than the old one pointed somewhere else. */
@@ -209,9 +211,6 @@ export function Frames({
           {...hiddenFrame(seen && !still)}
           className="absolute top-0 left-0 overflow-hidden rounded-b-lg"
           style={{
-            transform: `translate(${rect?.x ?? 0}px, ${rect?.y ?? 0}px)`,
-            width: rect?.width ?? 0,
-            height: rect?.height ?? 0,
             /* `visibility`, not `display`. A page laid out at its real size and
                hidden comes back exactly as it was; one collapsed to nothing
                reflows to zero, reflows back, and hands the module two resize
@@ -246,12 +245,19 @@ export function Frames({
   )
 }
 
-/** One page's wrapper; refreshes its paint whenever it is un-hidden (`repaint.ts`). */
-function FrameBox({ seen, children, ...rest }: { seen: boolean; children: ReactNode } & React.HTMLAttributes<HTMLDivElement> & Record<string, unknown>) {
+/** One page's wrapper, placed and sized by `frameBox.ts`; refreshes its paint whenever it is un-hidden (`repaint.ts`). */
+function FrameBox({
+  seen,
+  rect,
+  style,
+  children,
+  ...rest
+}: { seen: boolean; rect: Rect | null; style: CSSProperties; children: ReactNode } & React.HTMLAttributes<HTMLDivElement> & Record<string, unknown>) {
   const ref = useRef<HTMLDivElement>(null)
+  const box = useRef(keeper()).current(rect)
   useRepaintOnUncover(ref, seen)
   return (
-    <div ref={ref} {...rest}>
+    <div ref={ref} {...rest} style={{ ...boxStyle(box), ...style }}>
       {children}
     </div>
   )
