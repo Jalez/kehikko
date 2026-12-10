@@ -35,6 +35,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { PROJECT_MENU, projectName } from './bar-controls.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT ?? '/private/tmp/pw/node_modules/playwright-core/index.mjs')
 
@@ -149,7 +150,7 @@ function movesIn(samples, from = 0) {
 }
 
 async function press(kind, row) {
-  const trigger = page.locator(`button[aria-label="switch ${kind}"]`)
+  const trigger = kind === 'project' ? page.locator(PROJECT_MENU).first() : page.locator(`button[aria-label="switch ${kind}"]`)
   await trigger.click()
   const item = page.locator('[role="menuitem"]', { hasText: row }).first()
   await item.waitFor()
@@ -180,7 +181,7 @@ let failed = false
    somewhere already visited in this run is held to zero; a first visit is
    reported, not judged — its pages load for the first time, and a module that
    asks to grow when it is first greeted is making a change of its own. */
-const visited = new Set([`kehikko ${await page.locator('button[aria-label="switch kehikko"]').innerText()}`, `project ${await page.locator('button[aria-label="switch project"]').innerText()}`])
+const visited = new Set([`kehikko ${await page.locator('button[aria-label="switch kehikko"]').innerText()}`, `project ${await projectName(page)}`])
 for (const [kind, row] of STEPS) {
   const again = visited.has(`${kind} ${row}`)
   visited.add(`${kind} ${row}`)

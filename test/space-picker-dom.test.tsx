@@ -61,15 +61,23 @@ if (!inChild) {
       const host = document.createElement('div')
       document.body.appendChild(host)
       const root = createRoot(host)
+      /* Opened as the breadcrumbs' All spaces… opens it: from outside (`PlaceCrumbs.tsx`). */
+      let setOpen = (_: boolean) => {}
+      function Picker() {
+        const [open, setOpenNow] = React.useState(true)
+        setOpen = setOpenNow
+        return <SpacePicker tree={TREE} here={here} all={false} project={{ id: 1, name: 'Thesis' }} onPick={(ids, picked) => picks.push([ids, picked])} onPickAll={() => picks.push([[], undefined])} onEdit={opts.onEdit ?? null} open={open} onOpenChange={setOpenNow} activity={activity} clock={opts.clock ?? (() => NOW)} regroupEvery={opts.regroupEvery} kehikkoOf={opts.kehikkoOf} />
+      }
       act(() =>
         root.render(
           <TooltipProvider>
-            <SpacePicker tree={TREE} here={here} all={false} project={{ id: 1, name: 'Thesis' }} onPick={(ids, picked) => picks.push([ids, picked])} onPickAll={() => picks.push([[], undefined])} onEdit={opts.onEdit ?? null} defaultOpen activity={activity} clock={opts.clock ?? (() => NOW)} regroupEvery={opts.regroupEvery} kehikkoOf={opts.kehikkoOf} />
+            <Picker />
           </TooltipProvider>,
         ),
       )
       return {
         picks,
+        reopen: () => act(() => setOpen(true)),
         done: () => {
           act(() => root.unmount())
           host.remove()
@@ -225,7 +233,7 @@ if (!inChild) {
       const whole = draw(null)
       expect(head().getAttribute('aria-current')).toBe('location')
       expect(head().querySelector('[data-here]')).not.toBeNull()
-      expect(document.querySelector('nav[aria-label="space"]')!.textContent).toBe('Root')
+      /* In the bar the root is the project, by its name (`place-crumbs.test.ts`). */
       whole.done()
     })
 
@@ -267,7 +275,7 @@ if (!inChild) {
       click(into('billing'))
       expect(rowKeys()).toEqual(['billing/invoices'])
       act(() => void document.querySelector('[data-space-picker]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
-      act(() => void (document.querySelector('[data-tour="space"]') as HTMLElement).click())
+      view.reopen()
       expect(head().getAttribute('data-space-row')).toBe('auth/login')
       expect(rowKeys()).toEqual(['auth/login/errors'])
       view.done()
@@ -321,8 +329,7 @@ if (!inChild) {
       /* Gone into, the child shows its own. */
       act(() => (document.querySelector('[data-space-row="billing"] [data-space-into]') as HTMLElement).click())
       expect(dot('billing/invoices')!.getAttribute('aria-label')).toBe('Invoices — working')
-      /* The closed control says something goes on in another space. */
-      expect(document.querySelector('[aria-label="the space this project is on"] [data-activity]')!.getAttribute('data-activity')).toBe('attention')
+      /* The closed control saying something goes on in another space is the breadcrumbs' last part now (`place-crumbs-dom.test.tsx`). */
       view.done()
     })
 

@@ -1,5 +1,5 @@
 import { LayoutGrid, Settings as Gear } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
@@ -15,13 +15,14 @@ import { onOpenModuleList, type ModuleListAsk } from '@/host/moduleList.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import { ATTENTION, InboxCount, type InboxCountView } from './InboxCount.tsx'
 import { Canvases } from './Canvases.tsx'
-import { SpacePicker, type SpacePickerProps } from './SpacePicker.tsx'
+import type { SpacePickerProps } from './SpacePicker.tsx'
+import { PlaceCrumbs } from './PlaceCrumbs.tsx'
+import { PlaceNav, useWidthOf, type PlaceNavView } from './PlaceNav.tsx'
 import { ModuleList, ModuleListAsked, type IntroAbout } from './Modules.tsx'
 import { Updates, UpdatesProvider, useUpdates } from './Updates.tsx'
 import { WhatsNewNotice } from './WhatsNew.tsx'
 import { HelpMenu } from './Help.tsx'
 import { AppVersion } from './AppVersion.tsx'
-import { Projects } from './Projects.tsx'
 import { ToolsMark } from './Tools.tsx'
 import { KehikkoMark } from './Mark.tsx'
 import { Trouble } from './Trouble.tsx'
@@ -94,8 +95,11 @@ export function Bar({
   inbox = null,
   pinned = null,
   spaces,
+  nav,
   orchestrator = null,
 }: {
+  /** Back, Forward and "Reload this kehikko", before the breadcrumbs (`PlaceNav.tsx`). */
+  nav: PlaceNavView
   registry: RegistryView | null
   /** This project's kehikot, and no others. See `inProject`. */
   canvases: readonly Canvas[]
@@ -117,8 +121,8 @@ export function Bar({
   onOpen(id: number): void
   onCreate(): void
   onDelete(id: number): void
-  /** The space picker (`SpacePicker.tsx`): the project's spaces, at any depth. */
-  spaces: Omit<SpacePickerProps, 'project'>
+  /** The project's spaces, at any depth: the breadcrumbs' parts and the list of every space (`PlaceCrumbs.tsx`). */
+  spaces: Omit<SpacePickerProps, 'project' | 'open' | 'onOpenChange' | 'naming' | 'anchor'>
   onPlace(id: string): void
   onUnplace(id: string): void
   /** Open the window about the host's own MCP door. See the plug below. */
@@ -143,6 +147,8 @@ export function Bar({
   /** The space's Start sub-spaces / Stop (protocol 2.128.0), or null where there is none. See `SubSpaces.tsx`. */
   orchestrator?: ReactNode
 }) {
+  const strip = useRef<HTMLElement | null>(null)
+  const width = useWidthOf(strip)
   const presences = registry?.presences ?? []
   const onCanvas = new Set(placed)
   const modules = modulesButton(presences)
@@ -168,7 +174,7 @@ export function Bar({
        * Each truncates with an ellipsis rather than squeezing to an icon, and
        * the strip stays thirty-two pixels at every width.
        */}
-      <header data-testid="bar" className="bg-background flex h-8 shrink-0 items-center gap-1 overflow-hidden px-2 max-[480px]:gap-0.5 max-[480px]:px-1">
+      <header ref={strip} data-testid="bar" className="bg-background flex h-8 shrink-0 items-center gap-1 overflow-hidden px-2 max-[480px]:gap-0.5 max-[480px]:px-1">
         {/* Whose window this is, before anything it holds. The mark is the same
             one the update panel draws, still. */}
         <span className="text-foreground flex shrink-0 items-center gap-1.5 pr-1 text-xs font-medium select-none max-[480px]:hidden">
@@ -181,30 +187,22 @@ export function Bar({
         </span>
         <span className="bg-border mx-1 h-4 w-px shrink-0 max-[480px]:hidden" />
 
-        {/*
-         * The project. Everything else on this strip is inside it, so it comes
-         * first — see `Projects.tsx`, and the essay above on why the order is
-         * an argument rather than a preference.
-         */}
-        <Projects
-          projects={projects}
-          open={project}
-          onOpen={onProject}
-          onAdd={onAddProject}
-          onShare={onShareProject}
-          onForget={onForgetProject}
-          onLocate={onLocateProject}
-          storageViews={storageViews}
-        />
+        {/* Back, Forward and "Reload this kehikko"; one "⋯" at the narrowest. See `PlaceNav.tsx`. */}
+        <PlaceNav view={nav} width={width} />
 
         {/*
-         * What the project is about: one space of its tree, at any depth, for
-         * every kehikko in it (`host/context.ts` argues for exactly one). It
-         * sits between the project and the kehikko and depends on only the
-         * first: switching kehikko changes the layout and leaves this where it
-         * is. See `SpacePicker.tsx`.
+         * Where the page stands: the project, then one space of its tree at
+         * any depth, for every kehikko in it (`host/context.ts` argues for
+         * exactly one) — `Project › Space › Sub-space`, every part a place to
+         * go. The project comes first because everything else on this strip is
+         * inside it: the essay above on why the order is an argument rather
+         * than a preference. See `PlaceCrumbs.tsx`.
          */}
-        <SpacePicker {...spaces} project={project ? { id: project.id, name: project.name } : null} />
+        <PlaceCrumbs
+          width={width}
+          projects={{ projects, open: project, onOpen: onProject, onAdd: onAddProject, onShare: onShareProject, onForget: onForgetProject, onLocate: onLocateProject, storageViews }}
+          spaces={spaces}
+        />
 
         <span className="bg-border mx-1 h-4 w-px shrink-0 max-[480px]:hidden" />
 
