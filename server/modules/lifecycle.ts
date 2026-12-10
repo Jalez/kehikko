@@ -641,7 +641,7 @@ export interface Known {
   failed: { line: string; detail: string[] } | null
   /** Somebody else was running it and it has only just gone. See `THEIRS_TO_RESTART_MS`. */
   theirs: boolean
-  /** A process this host started for it is still running. */
+  /** A process this host started for it is still running, and has not answered since (one that answered and is slow now is busy: `slowSaid`). */
   held: boolean
   log: string
   /** The last of what that process printed. Asked only when it is shown. */
