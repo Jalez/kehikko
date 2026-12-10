@@ -2,11 +2,12 @@ import { readFileSync } from 'node:fs'
 
 import { join } from 'node:path'
 
-import { KEHIKOT_DIR, spaceTreeSchema, type SpaceNode } from 'kehikot-module-protocol'
+import { KEHIKOT_DIR, sectionsRead, spaceTreeSchema, type SpaceNode, type SpaceSection } from 'kehikot-module-protocol'
 
 import type { Held, HeldNode } from '../../src/shared/spaceHeld.ts'
 import { hostPath } from '../base/hostData.ts'
 import { readTreeFolders, rootRecord, treeSwitched } from '../base/hostTree.ts'
+import { sectionsInRecord } from '../base/treeRecords.ts'
 
 /**
  * THE reader of a project's `spaces.json` (`server/projects/spaces.ts` has the essay on what the file is). Everything
@@ -28,6 +29,8 @@ export interface SpacesFile {
   /** When this project's epics were first made spaces (ISO date). */
   migrated: string
   spaces: HeldNode[]
+  /** Protocol 2.158.0: Root's sections, which its top-level spaces' `section` names. Absent: none. */
+  sections?: SpaceSection[]
 }
 
 /** What reading the file found: none, one that will not read (and why), or the tree it says. */
@@ -58,7 +61,8 @@ function withStamps(nodes: readonly SpaceNode[], raw: unknown): HeldNode[] {
     const mine = was && was.id === node.id ? was : undefined
     const held = heldIn(mine?.held)
     const deleted = deletedIn(mine)
-    return { id: node.id, name: node.name, ...(held ? { held } : {}), ...(deleted ? { deleted } : {}), children: withStamps(node.children, mine?.children) }
+    const marks = mine ? sectionsInRecord(mine as Record<string, unknown>) : {}
+    return { id: node.id, name: node.name, ...(held ? { held } : {}), ...(deleted ? { deleted } : {}), ...marks, children: withStamps(node.children, mine?.children) }
   })
 }
 
@@ -67,7 +71,8 @@ export function readSpaces(root: string | null | undefined): SpacesRead {
   if (root && treeSwitched(root)) {
     try {
       const base = join(root, KEHIKOT_DIR)
-      return { state: 'read', file: { version: 1, migrated: rootRecord(base).migrated, spaces: readTreeFolders(base) } }
+      const record = rootRecord(base)
+      return { state: 'read', file: { version: 1, migrated: record.migrated, spaces: readTreeFolders(base), ...rootSectionsOf(record.sections) } }
     } catch (error) {
       return { state: 'unreadable', why: (error as Error).message }
     }
@@ -94,8 +99,12 @@ export function readSpaces(root: string | null | undefined): SpacesRead {
     const issue = tree.error.issues[0]
     return { state: 'unreadable', why: `its spaces are not a tree of spaces${issue ? ` (${issue.path.length ? `spaces.${issue.path.join('.')}: ` : ''}${issue.message})` : ''}` }
   }
-  return { state: 'read', file: { version: 1, migrated: typeof said.migrated === 'string' ? said.migrated : '', spaces: withStamps(tree.data, said.spaces) } }
+  const sections = rootSectionsOf(sectionsRead((raw as { sections?: unknown }).sections))
+  return { state: 'read', file: { version: 1, migrated: typeof said.migrated === 'string' ? said.migrated : '', spaces: withStamps(tree.data, said.spaces), ...sections } }
 }
+
+/** Root's sections as the file keeps them: the key only when there are some. */
+const rootSectionsOf = (sections: SpaceSection[]): Pick<SpacesFile, 'sections'> => (sections.length ? { sections } : {})
 
 /**
  * What a reader or the writer says of a project whose `spaces.json` will not read, or null when it reads (or there is
