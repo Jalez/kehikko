@@ -51,7 +51,9 @@ export function directActivity(items: readonly SpaceActivity[], now: number): Ma
   for (const item of items) {
     const at = item.live && item.state === 'working' ? Math.max(now, item.entered) : item.entered
     const ids = spaceOfPlace(item.place)
-    if (ids) out.set(keyOf(ids), Math.max(out.get(keyOf(ids)) ?? 0, at))
+    if (!ids) continue
+    const key = keyOf(ids)
+    out.set(key, Math.max(out.get(key) ?? 0, at))
   }
   return out
 }
