@@ -65,6 +65,11 @@ describe('where a jump lands: what is named moves, the rest stays', () => {
       target: { project: 2, kehikko: 'draft', epic: 'thesis', parts: [], step: 3 },
     })
   })
+  test('Root, asked as space []: all spaces, no epic, no parts, no step (#709)', () => {
+    expect(planJump({ space: [] }, here, facts)).toEqual({ kind: 'go', target: { project: 1, kehikko: 'main', epic: null, scope: 'project', parts: [], step: null } })
+    expect(planJump({ space: [] }, { ...here, epic: null, scope: 'project', parts: [], step: null }, facts).kind).toBe('ignored')
+    expect(planJump({ space: [], step: 2 }, here, facts).kind).toBe('refused')
+  })
   test('into a project on all epics without an epic named: all epics there', () => {
     const fromPaper: Place = { project: 2, kehikko: 'draft', epic: 'thesis', parts: [], step: null }
     expect(planJump({ project: 1 }, fromPaper, facts)).toEqual({ kind: 'go', target: { project: 1, kehikko: null, epic: null, scope: 'project', parts: [], step: null } })
@@ -375,6 +380,18 @@ describe('jump, the tool', () => {
     clock += JUMP_MIN_INTERVAL_MS
     await call('jump', { project: other.path }, door())
     expect(asked.at(-1)!.ask).toEqual({ project: other.id })
+  })
+
+  test('Root, named as [] or "/", is reached like any space: sent as space [] with no epic or parts (#709)', async () => {
+    const done = await call('jump', { space: [] }, door())
+    expect(done.failed).toBe(false)
+    expect(asked.at(-1)!.ask).toEqual({ space: [] })
+    expect(done.text).toContain('Jumped the view to Root, the whole project')
+    clock += JUMP_MIN_INTERVAL_MS
+    await call('jump', { space: '/' }, door())
+    expect(asked.at(-1)!.ask).toEqual({ space: [] })
+    clock += JUMP_MIN_INTERVAL_MS
+    expect((await call('jump', { space: [], step: 1 }, door())).text).toContain('name the space too')
   })
 
   test('the door writes nothing: no subject, kehikko or arrangement changes on the server', async () => {

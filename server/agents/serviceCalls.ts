@@ -36,7 +36,7 @@ import {
 } from 'kehikot-module-protocol'
 import { mintServerPass, relayServiceCall, type Relayed } from 'kehikot-module-protocol/serve'
 
-import type { Agent, TaskAgentPicked } from './taskAgent.ts'
+import { startAgentRefusal, type Agent, type TaskAgentPicked } from './taskAgent.ts'
 import { hold } from '../../src/shared/grants.ts'
 import {
   ORCHESTRATOR_START_SAYS,
@@ -680,7 +680,7 @@ export class ServiceCalls {
     /* One space has one kehikko: the work starts on the sub-space's own. */
     const at = this.deps.kehikkoAt(ask.project, null, ask.space)
     const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null, ask.who.module)
-    if (!picked?.agent) return declined(START_SAYS.unpicked(picked))
+    if (!picked?.agent || !picked.placed) return declined(startAgentRefusal(picked, at, ask.space) ?? START_SAYS.noAgent)
     const place = conversationPlaceSchema.safeParse({ epic: ask.space[0], parts: ask.space.length > 1 ? [ask.space[1]] : [], kehikko: at?.key ?? null, space: [...ask.space] })
     const asker = { module: ask.who.module, session: sessionIdOf(ask.who.conversation, ask.who.token) }
     const limits = this.#limitsOf(tree)

@@ -284,6 +284,8 @@ export interface Door {
       space: readonly string[] | null,
     ): Promise<InboxAdoptResult>
     untrack(project: number, id: string): { outcome: 'done' | 'declined'; changed: number; why: string }
+    /** An adopted item's ref moved to another space's holding key (`epic`, `parts`), said as moved to `where`. */
+    move?(project: number, id: string, epic: string, parts: readonly string[], where: string): InboxAdoptResult
   }
   /**
    * Messages between agent sessions (protocol 2.41.0): only how many a project

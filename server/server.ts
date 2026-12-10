@@ -1914,6 +1914,7 @@ tellUpdates = (presences) => {
 
 const placeRoutes = placeDesk({
   db,
+  inDoubt: (one) => agentStarts.inDoubt(one),
   inbox,
   hostUrl: () => own.url,
   /* What is kept of each module's door, never a sweep: an agent module waits 1.5 s for this answer (#691, `storedDoors.ts`). */
@@ -2884,6 +2885,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       idOf: (project, ref) => trackerNotices.idOfRef(project, ref),
       adopt: (project, id, epic, parts, kehikko, also, space) => adoption.adopt(project, TRACKER_NOTICES_MODULE, id, epic, parts, kehikko, also, space),
       untrack: (project, id) => adoption.untrack(project, TRACKER_NOTICES_MODULE, id),
+      move: (project, id, epic, parts, where) => adoption.move(project, id, epic, parts, where),
     },
     /* An agent's offer filed in a project's Inbox (`offer_jump`): every page reads it again. */
     inboxChanged: (project, rev) => wakes.inboxChanged(project, rev),
