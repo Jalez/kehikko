@@ -641,7 +641,7 @@ export interface Known {
   failed: { line: string; detail: string[] } | null
   /** Somebody else was running it and it has only just gone. See `THEIRS_TO_RESTART_MS`. */
   theirs: boolean
-  /** A process this host started for it is still running. */
+  /** A process this host started for it is still running, and has not answered since (one that answered and is slow now is busy: `slowSaid`). */
   held: boolean
   log: string
   /** The last of what that process printed. Asked only when it is shown. */
@@ -769,4 +769,9 @@ export function doorWake(facts: { personStopped: boolean; failed: boolean; regis
 /** Said to an agent at the MCP door of a module the person stopped. */
 export function personStoppedDoorLine(name: string): string {
   return `${name} was stopped by the person in Kehikot, so its tools are not available and Kehikot did not start it. To use it, the person presses Start on it in the Kehikko modules menu.`
+}
+
+/** Said to an agent at the MCP door of a module whose start failed: what failed, and that it is not started by every call. */
+export function failedDoorLine(name: string, failure: string): string {
+  return `${name} is not running: ${failure} Kehikot does not start it again on every call; the person presses Start or Restart on it in the Kehikko modules menu.`
 }

@@ -27,7 +27,7 @@ import { isLive, type Entry } from '../../../src/shared/inbox.ts'
 export { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../../../src/shared/orchestrator.ts'
 import { familyOnce, nextUpItem } from '../../../src/shared/orchestrator.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
-import { keyOf as nodeKey, spacesOfPlace } from '../../../src/shared/spaces.ts'
+import { keyOf as nodeKey, spaceOfPlace } from '../../../src/shared/spaces.ts'
 import type { Project } from '../../projects/projects.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
 import { NEXT_UP_TOLD, type Orchestration } from './orchestration.ts'
@@ -562,7 +562,7 @@ export class OrchestratorWatcher {
       if (!isLive(entry) || !entry.session || (entry.state !== 'done' && entry.state !== 'attention')) continue
       const session = entry.session.slice(0, LIMITS.SHOW_ID)
       if (runs.has(`${entry.module}\n${session}`)) continue
-      const child = spacesOfPlace(entry.place).map((ids) => keys.get(nodeKey(ids))).find((one) => one !== undefined)
+      const child = keys.get(nodeKey(spaceOfPlace(entry.place) ?? [])) // the sub-space it is placed in, never one it picked (#672)
       if (!child) continue
       const space = namedPath(tree, child)
       const from = this.deps.nameOf(entry.module)
