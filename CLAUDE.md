@@ -235,10 +235,6 @@
   collection. The host never wraps the global timers: the CPU profile names a timer's callback by its stack.
 - `/kehikko-performance` (`skills/kehikko-performance/SKILL.md`, one of `OWN_SKILLS`) is the agent's way in:
   record through `record_performance`, explain the summary, post it to an issue only on the person's yes.
-- When the host is slow (`server/base/slowWatch.ts`: over half a core for 5 minutes, or 3 stalls of 1 s in 5
-  minutes) its Inbox list `kehikko.performance` offers a recording (`server/inbox/slowOffer.ts`), once a day per
-  open project. It records only on the press, unless the person turned on "Record automatically when slow"
-  (`server/base/perfAuto.ts`, off by default, `POST /host/perf/auto`). Never record without one of the two.
 
 ## Browser tests run on bee
 
