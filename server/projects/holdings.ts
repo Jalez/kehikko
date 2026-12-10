@@ -7,9 +7,9 @@ import {
   type ListedPart,
   type PartsSetResult,
   type ProjectHoldings,
+  type PublishedPlans,
   type StepsFrom,
 } from 'kehikot-module-protocol'
-import { readJourneys, type PublishedPlans } from 'kehikot-module-protocol/serve'
 import { allHoldings as readHoldings, allHoldingsSpoken as holdingsSpoken, allPlans as readPlans } from './treeReaders.ts'
 
 import { slugFrom } from '../../src/shared/epics.ts'
@@ -17,7 +17,6 @@ import { slugFrom } from '../../src/shared/epics.ts'
 import { edited, listedIn, partsHeld, type Part, type PartsEdit } from '../../src/shared/parts.ts'
 import { EPICS_REL, epicFile, epicFileSlugs, epicsDir, keepsEpics, newEpicFile, stateFile } from '../base/hostData.ts'
 import { syncTree } from '../base/hostTree.ts'
-import { timedDisk } from '../base/slowDisk.ts'
 import { spaceStore } from '../base/spaceStore.ts'
 import { epicPlans, stepsAnswer } from './plans.ts'
 import { spaceChanged } from './spaceChanges.ts'
@@ -76,13 +75,11 @@ import { deletedHeldIn, partDeleted, type DeletedHeld } from './spaceDeleted.ts'
  * `hostData.ts`, which spells the path once and moves a legacy `data/epics`
  * over when a project is adopted or added.
  *
- * ## Read on every call, and cached not at all
+ * ## Read from the store of the project, never cached here
  *
- * A refresh rewrites those files while this host is running. Anything cached
- * here would be a copy of what the trackers said at some earlier moment,
- * presented as what they say now, which is the failure this whole codebase has
- * spent its time on. The files are small and local; reading them per call costs
- * nothing worth having.
+ * A refresh rewrites those files while this host is running, so nothing here
+ * keeps a copy: every view is made from what the store keeps (`spaceStore.ts`),
+ * once per version, and the version moves on every change it hears or is told.
  */
 
 /**
@@ -174,9 +171,8 @@ export function epicSlugs(root: string | null | undefined): Set<string> | null {
 }
 
 export function listEpics(dir: string): EpicSummary[] {
-  /* Made once per version of the project's tree (`spaceStore.ts`), out of what the store keeps; named in the stall line
-     when making it holds the loop (`slowDisk.ts`). The caller's own copy. */
-  return structuredClone(spaceStore.derive(dir, 'epics', () => timedDisk('a listing of the epics', dir, () => readListing(dir))))
+  /* Made once per version of the project's tree (`spaceStore.ts`), out of what the store keeps. The caller's own copy. */
+  return structuredClone(spaceStore.derive(dir, 'epics', () => readListing(dir)))
 }
 
 function readListing(dir: string): EpicSummary[] {
@@ -206,7 +202,7 @@ export function readEpics(dir: string): { summary: EpicSummary; epic: Record<str
      module's file and not a different one per row: a step saved between two
      rows would otherwise put an epic list on screen that was never true at
      any single moment. */
-  const journeys = structuredClone(spaceStore.derive(dir, 'flatJourneys', () => readJourneys(dir)))
+  const journeys = spaceStore.journeys(dir)
   /* And once for what the modules hold for the parts, and for every module's plan, for the same reason. */
   const holdings = readHoldings(dir)
   const plans = readPlans(dir)
@@ -350,8 +346,9 @@ export function readEpic(dir: string, slug: string): Record<string, unknown> | n
  * A host reading a module's file is a host parsing a private format, and the
  * day that module reorganised it this would find nothing and fall back to the
  * stale copy without a word. So the shape of the record is the protocol's
- * (`journey.ts`), and so are the two things done with it: `readJourneys`
- * opens the file — resolved, and not followed out of the project — and
+ * (`journey.ts`), and so are the two things done with it: the store keeps the
+ * file (`spaceStore.journeys`, read as `readJourneys` reads it: resolved, and
+ * not followed out of the project) and
  * `journeyIn` takes one record out of it, null for every way of there being
  * nothing to read. Null is the fallback, and the fallback is `own`.
  *
@@ -375,7 +372,7 @@ function epicOf(
   dir: string,
   slug: string,
   own: Record<string, unknown>,
-  journeys: unknown = readJourneys(dir),
+  journeys: unknown = spaceStore.journeys(dir),
   published: readonly PublishedPlans[] = readPlans(dir),
 ): Record<string, unknown> {
   const record = journeyIn(journeys, slug)
