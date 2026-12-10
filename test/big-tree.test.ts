@@ -171,9 +171,10 @@ describe('every derived view is made from what the store keeps (step 5)', () => 
     const dir = flatProject()
     await spaceStore.load(dir)
     everyView(dir)
-    const version = spaceStore.version(dir)
     writeFileSync(join(dir, '.kehikot', 'board', 'parts.json'), JSON.stringify({ version: 1, epics: { e1: { p0: { documents: [], refs: ['#2'] } } } }))
-    await waitFor(() => spaceStore.version(dir) !== version)
+    /* Waited for by what the write says, not by the version moving: a late event of the setup's own writes moved the
+       version before this write was heard (macOS CI), and the view then still said `#1`. */
+    await waitFor(() => allHoldings(dir).e1?.p0?.refs?.[0] === '#2')
     await spaceStore.settled(dir)
     expect(spaceFileReads(dir, () => expect(allHoldings(dir).e1?.p0?.refs).toEqual(['#2']), dirname(dir) + sep)).toEqual([])
     /* A module folder removed is heard as well: what it published goes with it. */
