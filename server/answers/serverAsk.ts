@@ -254,7 +254,7 @@ export function serverAskDesk(deps: ServerAskDeps) {
     if ('undeclared' in held) deps.undeclared?.(module, method, held.undeclared)
     /* Messages (protocol 2.41.0): the session, and so the project, is the one the token names. A
        token this host does not hold is refused as a project it does not hold: another host may. */
-    if (method === 'messages.send' || method === 'messages.read' || method === 'messages.notify' || method === 'messages.notifySession') {
+    if (method === 'messages.send' || method === 'messages.read' || method === 'messages.peek' || method === 'messages.notify' || method === 'messages.notifySession') {
       if (!deps.messages) return reply({ ok: false, reason: 'failed', error: 'This host keeps no messages.' })
       const said = await deps.messages(module, method, params)
       if (said.ok) return reply({ ok: true, data: said.data })
