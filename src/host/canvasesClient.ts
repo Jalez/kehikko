@@ -17,9 +17,9 @@ import { registryIn, type RegistryView } from './registry.ts'
 import { REASON_MOST, type FrameFacts } from '../shared/frameReload.ts'
 import type { Told } from '../shared/jump.ts'
 import { canvasSchema, type Canvas, type Placement } from '../shared/canvases.ts'
+import { inboxOrderIn, type InboxOrder } from '../shared/inboxLine.ts'
 
 /** The page's requests about kehikot, and the host's stream of news it listens to. The shapes and rules are `canvases.ts`. */
-
 /** Which canvas this browser had open. See below for why this one thing is local. */
 export const OPEN_KEY = 'kehikot.frame.open.v1'
 
@@ -602,7 +602,7 @@ export function addressOrderIn(value: unknown, page: string = pageId()): Address
  * screen. Anything absent is "stay where you are". `id` comes back with the
  * answer, through `answerPress`.
  */
-export interface JumpOrder {
+export interface JumpOrder extends Partial<InboxOrder> {
   id: string
   project?: number
   kehikko?: string
@@ -635,7 +635,7 @@ export function jumpOrderIn(value: unknown, page: string = pageId()): JumpOrder 
     ...(said.parts !== undefined ? { parts: [...new Set(said.parts as string[])] } : {}),
     ...(said.space !== undefined ? { space: [...(said.space as string[])] } : {}),
     ...(said.step !== undefined ? { step: said.step as number } : {}),
-    ...(title ? { title } : {}),
+    ...(title ? { title } : {}), ...inboxOrderIn(said.inbox),
   }
 }
 

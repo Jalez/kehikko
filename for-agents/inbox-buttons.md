@@ -1,0 +1,2 @@
+- Move it and Clear them are the person's presses. move_to_tree and propose_clearing now say where the line and its button are.
+- `jump` with inbox: { module, id } opens the person's Inbox at that line with its buttons lit, when they asked to do it.

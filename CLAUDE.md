@@ -1479,6 +1479,11 @@
   which item (`kehikot.opened`, protocol 2.35.0: `arrived` in `useGoToPlace`,
   `Conversation.sendOpened`). `attention` still ends only by the module's word;
   the message is how a module learns the person came for it.
+- A line of Kehikot's own that waits for the person (Move it, Clear them) is never pressed by an agent. The door says
+  where it is (`buttonWhere` in `src/shared/inboxLine.ts`), and `jump` with `inbox: { module, id }`
+  (`server/mcp/tools/jumpInbox.ts`) opens the person's Inbox at it, buttons lit, by the same `next` Next sends
+  (`src/app/inboxGo.ts`). The Inbox module's `HOST_ANSWERS` must list every list `HOST_QUESTIONS` answers with
+  `answer`, or that line shows no buttons at all (Jalez/kehikko#743).
 - Next that needs me is `Alt+Shift+N` (`src/app/useInboxWiring.ts`). Do not take that chord. The host
   keeps it, and so does the window event `kehikot:next` (`src/host/nextEvent.ts`, the desktop shell's menu
   item): with an Inbox module on the kehikko it focuses it and sends it

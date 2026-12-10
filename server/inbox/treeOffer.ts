@@ -1,4 +1,5 @@
 import type { ActivityItem } from 'kehikot-module-protocol'
+import { buttonWhere } from '../../src/shared/inboxLine.ts'
 
 import type { HOST_LISTS } from '../../src/shared/hostIds.ts'
 import { treeSwitched } from '../base/hostTree.ts'
@@ -56,7 +57,7 @@ export const TREE_ASK_SAYS = {
   moved: (name: string) =>
     `Moved ${name}’s data into the tree of spaces. The old folders are kept as they were; each module moves its own data the next time it reads the project.`,
   asked: (name: string) =>
-    `Git tracks ${name}’s .kehikot, so Kehikot does not move it without the person: its Inbox shows “${TREE_OFFER_SAYS.label}” to them now, and it moves when they press ${TREE_OFFER_SAYS.choices.move}. Nothing was moved.`,
+    `Git tracks ${name}’s .kehikot, so Kehikot does not move it without the person: its Inbox shows “${TREE_OFFER_SAYS.label}” to them now, and it moves when they press ${TREE_OFFER_SAYS.choices.move}. Nothing was moved. ${buttonWhere({ module: TREE_INBOX_MODULE, id: TREE_OFFER_ID }, TREE_OFFER_SAYS.label, TREE_OFFER_SAYS.choices.move)}`,
   notMoved: (name: string, why: string | undefined) =>
     `${name} was not moved into the tree of spaces: ${why ?? 'its folder is missing or read-only, or it has no .kehikot yet'}. Nothing was changed.`,
 } as const
