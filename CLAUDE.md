@@ -31,15 +31,19 @@
   enforces it. Nobody bumps the app's version by hand; you declare the kind.
 - Every PR's `## Release note` starts with one line:
   `Kind: breaking` (something removed, or no longer working the same way),
-  `Kind: feature` (something new), `Kind: fix`, or `Kind: none` (nothing a
-  person notices; no line after it). Then the one release-note line. The
-  `release note` check fails a PR without a valid kind.
+  `Kind: feature` (something a person can now do or see that they could not
+  before), `Kind: fix` (something that should already have worked now does),
+  or `Kind: none` (nothing a person notices; no line after it). Then the one
+  release-note line. The `release note` check fails a PR without a valid kind,
+  and warns at a fix whose words say something new ("can now", "adds"): a
+  feature filed as a fix gets a patch and is listed under "Fixed".
 - The app's next version is the largest kind among the merged PRs: while 0.x,
-  breaking → next minor (0.1.x → 0.2.0), feature or fix → next patch; from 1.0,
-  breaking → major, feature → minor, fix → patch. Removing something a person
-  or a module relies on — even moving it out to a module — is `breaking`.
-- Rules and the planner: Jalez/kehikko-desktop, CLAUDE.md "Versions follow
-  semver".
+  breaking or feature → next minor (0.7.100 → 0.8.0), fix → next patch; from
+  1.0, breaking → major, feature → minor, fix → patch. Removing something a
+  person or a module relies on — even moving it out to a module — is `breaking`.
+- The rule is the protocol's `bumpFor` (its release-notes doc), which the
+  desktop's planner and every module's version check use. Rules and the
+  planner: Jalez/kehikko-desktop, CLAUDE.md "Versions follow semver".
 
 ## Merge requests
 
