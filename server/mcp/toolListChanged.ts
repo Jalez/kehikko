@@ -100,6 +100,21 @@ export class ToolStreams {
     return new Response(stream, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' } })
   }
 
+  /** Tell every open stream whose session `which` names that its list changed (a late door's tools moved, #784). */
+  tell(which: (session: string) => boolean): void {
+    const said = this.#encoder.encode(eventOf(LIST_CHANGED))
+    for (const [session, held] of this.#open) {
+      if (!which(session)) continue
+      for (const controller of held) {
+        try {
+          controller.enqueue(said)
+        } catch {
+          this.#drop(session, controller)
+        }
+      }
+    }
+  }
+
   /** How many streams are open. */
   get size(): number {
     let n = 0

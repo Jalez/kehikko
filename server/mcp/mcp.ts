@@ -336,8 +336,9 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
   /* Protocol 2.126.0: a conversation that only reads, as this host recorded its start, is listed and may call only the tools that only read. */
   const readsOnly = door.readsOnly === true
   if (rpc.method === 'tools/list') {
-    /* Doors connected since this session started, read again: their tools are listed beside this door's (`lateDoors.ts`). */
-    await door.late?.refresh().catch(() => false)
+    /* Doors connected since this session started: listed from what is held, read again in the background and told
+       when they move; never waited on (#784, `lateDoors.ts`). */
+    door.late?.kick()
     const tools = listFor(readsOnly, door)
     /* Kept only by a door that keeps sessions (`places`): a session id is one it gave out. */
     if (door.places) keepListed(door.db, door.session, revisionOf(tools))
@@ -345,8 +346,9 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
   }
 
   if (rpc.method === 'tools/call') {
-    /* A door connected since this session started may have come: its list is then told as changed beside this answer. */
-    await door.late?.refresh().catch(() => false)
+    /* A door connected since this session started may have come: read in the background, never waited on (#784); its
+       list is told as changed beside a later answer, or on the session's stream. */
+    door.late?.kick()
     /* A module's tool relayed for a session that began before its door was connected (`lateDoors.ts`). */
     const name = String(rpc.params?.name ?? '')
     /* The host's own tools are always the host's: a relayed name is never one of them (`RESERVED`). */
