@@ -1,16 +1,16 @@
 import { ClipboardCopy, ExternalLink, FolderOpen, Hammer, HardDrive } from 'lucide-react'
 import { PACKAGE_VERSION } from 'kehikot-module-protocol'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 
 import { APP_NAME, APP_REPO, openExternal, releasePage } from '@/host/releaseNotes.ts'
 import { openStorage } from '@/host/openStorage.ts'
-import { announceShow, fetchShowSetting, onShowChanged, openWhatsNew, postWhatsNew } from '@/host/whatsNewClient.ts'
+import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { BUILD_A_MODULE_GUIDE } from '@/shared/skills.ts'
 import { useShownVersion } from './useShownVersion.ts'
 import { KehikkoMark } from './Mark.tsx'
 import { PerfRecording } from './PerfRecording.tsx'
 import type { IconLike } from './SettingsWindow.tsx'
-import { Heading, Rows, Summary, SwitchRow } from './settingsKit.tsx'
+import { Heading, Rows, Summary } from './settingsKit.tsx'
 
 /* App › About (`Settings.tsx` draws the window): which Kehikot this is, where to read more, and its own logs. */
 
@@ -25,7 +25,6 @@ export const PROTOCOL_MEANING = 'The version of the language Kehikot and its mod
 /** About: which Kehikot this is, the protocol it speaks, and where its notes and its data are. */
 export function About({ onClose }: { onClose(): void }) {
   const { shown } = useShownVersion()
-  const whatsNew = useWhatsNewSetting()
   return (
     <>
       <Heading id="about" lead="Which Kehikot this is, and where to read more.">
@@ -48,25 +47,11 @@ export function About({ onClose }: { onClose(): void }) {
           <dd>On this computer, for every project. The Project section’s settings are kept in the project itself.</dd>
         </dl>
       </Summary>
-      <div data-whats-new-setting className="divide-y rounded-lg border px-4">
-        <SwitchRow
-          label="Show What’s new after updates"
-          description="After Kehikot or a module updates, say what changed — once, when nothing else is open."
-          checked={whatsNew.show ?? true}
-          disabled={whatsNew.show === null}
-          onChange={whatsNew.set}
-        />
-      </div>
-      {whatsNew.trouble ? (
-        <p role="status" className="text-destructive text-xs" data-whats-new-trouble>
-          {whatsNew.trouble}
-        </p>
-      ) : null}
       <Rows>
         <LinkRow
           icon={KehikotMark}
           label="What’s new"
-          description="Kehikot and every module: the notes of what you have, and what changed since you last looked."
+          description="Kehikot and every module: the release notes of what you have. Updates themselves show in the modules menu."
           onPress={() => {
             onClose()
             setTimeout(openWhatsNew, 0)
@@ -146,38 +131,6 @@ function Diagnostics() {
       <PerfRecording />
     </div>
   )
-}
-
-/** "Show What's new after updates": read from the host, changed there, and told to whoever shows it. Null until read. */
-function useWhatsNewSetting(): { show: boolean | null; set(on: boolean): void; trouble: string | null } {
-  const [show, setShow] = useState<boolean | null>(null)
-  const [trouble, setTrouble] = useState<string | null>(null)
-  useEffect(() => {
-    const abort = new AbortController()
-    void fetchShowSetting(abort.signal).then((got) => !abort.signal.aborted && setShow(got ?? true))
-    const off = onShowChanged(setShow)
-    return () => {
-      abort.abort()
-      off()
-    }
-  }, [])
-  const kept = useRef<boolean | null>(null)
-  kept.current = show
-  const set = useCallback((on: boolean) => {
-    const was = kept.current
-    setShow(on)
-    void postWhatsNew({ show: on }).then((record) => {
-      if (record) {
-        setTrouble(null)
-        announceShow(record.show)
-      } else {
-        /* The switch says what is kept: it goes back, and the person is told in words. */
-        setShow(was)
-        setTrouble('Not saved: Kehikot did not answer. The switch is as it was. Try again.')
-      }
-    })
-  }, [])
-  return { show, set, trouble }
 }
 
 /** A row that opens something: the About section's links. */

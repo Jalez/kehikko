@@ -1703,40 +1703,31 @@
   `https:` only and open through `openExternal` (the desktop shell hands a
   new-window request to the default browser).
 
-## What's new after an update
+## What's new
 
-- One dialog for Kehikot and every module that moved (`src/canvas/WhatsNew.tsx`,
-  rules in `src/shared/whatsNew.ts`). What was last ACKNOWLEDGED — the app
-  version, each installed copy's release (or commit, on `main`) and the "Show
-  What's new after updates" setting — is one `settings` row in `frame.sqlite`
-  (`server/settings/whatsNew.ts`), never browser storage. `GET /host/whats-new` reads it
-  beside each copy (no network; `?only=record` for the setting alone); the
-  POST (`baseline`, `acknowledge`, `read`, `show`) is in `PAGE_ONLY`.
-- No record is the first run: what is here is recorded and nothing is shown.
-  A module the record does not name yet is recorded the same way. Nothing is
-  ever acknowledged backwards.
-- It never opens by itself. When anything is news, the bar's notice
-  (`WhatsNewNotice`, drawn in `Bar.tsx`; words by `noticeSaid`: "What's new in
-  0.1.61", "What's new · 3 modules", "What's new" at 1100 px, its icon at 900)
-  stands at once — never gated on GitHub's release list, which is read in the
-  background for the notes — takes no focus, and shows with focus in a module.
-  Pressing it opens the dialog and acknowledges what it shows; closing
-  acknowledges again. Do not bring back a quiet-moment or first-run gate.
-- A module the server is still updating (`updating`) is a "Preparing…" row,
-  counted by the notice, never acknowledged, filled in on `pokeWhatsNew` or
-  the re-read every `pollMs` while one stands (`mergeItems` drops one whose
-  update came to nothing). A failed update is left out. `show: false` means no
-  notice: what moved is acknowledged as it is. Settings → About and the
-  Updates menu open it by hand (`openWhatsNew`), everything installed listed.
-- The Updates menu reports notes read there (`readInUpdates`), which count as
-  acknowledged.
+- A viewer of release notes: Kehikot and every installed module, each at its
+  installed release (`src/canvas/WhatsNew.tsx`, rules in
+  `src/shared/whatsNew.ts`). It opens only when asked — Help, Settings ›
+  About, the Updates menu, a module's notes, an Inbox mention
+  (`openWhatsNew`). `GET /host/whats-new` lists the installed copies (no
+  network); there is no POST.
+- Nothing is kept about what the person read, and nothing tells of an update
+  by itself: the person asked for the header's "What's new" out, and its
+  notice, record, announcement and "Show What's new after updates" switch went
+  with it. The old `whats-new` row of `settings` in `frame.sqlite` is deleted on
+  start (`forgetWhatsNew`). Update news is the modules menu's: "Updated" on a
+  module that moved, a border on one that can. Do not bring a notice back.
+- A module the server is still updating (`updating`) is a "Preparing…" row
+  while the dialog is open, filled in on `pokeWhatsNew` or the host's news of
+  that update's steps, that module's copy alone read again.
 - Notes are drawn by `ReleaseSections` (`ReleaseNotes.tsx`), the same
   Markdown-only drawing; a failure that hit every release is said once.
 
 ## You're mentioned in What's new
 
-- When the notes of a release the person gets (What's new's news rows, plus the
-  app version the desktop app is downloading) mention their GitHub login as
+- When the notes of a release the person has (each installed module's release
+  and Kehikot's, plus the app version the desktop app is downloading — asked
+  again on every read and restart) mention their GitHub login as
   `@login` (any case, whole handle), the Inbox says so once: the host's own list
   `kehikko.whatsnew` (by-line "Kehikot"), one `done` item per release and handle
   (`mentionId`). Rules and words: `src/shared/whatsNewMentions.ts`; the store side:
