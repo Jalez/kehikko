@@ -243,10 +243,14 @@ describe('the breadcrumbs', () => {
     expect(document.activeElement?.getAttribute('role')).toBe('listbox')
     await act(async () => void (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
     expect(heard).toEqual(['pick support/tools/review', 'pick support/bugs'])
+    /* Escape, from a list just opened, with the keyboard in its search box. */
+    act(() => unmount?.())
+    document.body.innerHTML = ''
+    await drawCrumbs({ ids: ['sales'] })
     await click('[data-crumb-current]')
-    await wait(50)
-    /* Escape in the search box, where the keyboard is as the list opens. */
-    await act(async () => void $('[data-space-filter]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    for (let i = 0; i < 40 && document.activeElement !== $('[data-space-filter]'); i++) await wait(25)
+    expect(document.activeElement).toBe($('[data-space-filter]'))
+    await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
     /* Closed: gone, or on its way out (a slow machine may still be running its exit animation). */
     const closed = () => {
       const picker = $('[data-space-picker]')
