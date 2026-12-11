@@ -249,7 +249,8 @@ describe('the breadcrumbs', () => {
     await drawCrumbs({ ids: ['sales'] })
     await click('[data-crumb-current]')
     for (let i = 0; i < 40 && document.activeElement !== $('[data-space-filter]'); i++) await wait(25)
-    expect(document.activeElement).toBe($('[data-space-filter]'))
+    /* Booleans, so a failure does not print the whole element. */
+    expect(document.activeElement === $('[data-space-filter]')).toBe(true)
     await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
     /* Closed: gone, or on its way out (a slow machine may still be running its exit animation). */
     const closed = () => {
