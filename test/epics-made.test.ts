@@ -260,14 +260,13 @@ describe('one writer, two callers', () => {
     const { id, project: projectId } = kehikkoIn(dir)
     const done = await call('create_epic', { kehikko: id, title: 'Not opened', summary: 'A space nobody opens' }, door())
     expect(done.failed).toBe(false)
-    /* create_epic is edit_space create at the top (`partsAsSpaces.ts`): the same answer, and the space its own kehikko. */
+    /* create_epic is edit_space create at the top (`partsAsSpaces.ts`): the same answer, and the space on its parent's kehikko. */
     expect(done.text).toContain('Done: Not opened (not-opened)')
     expect(readSubject(db, projectId)?.epic).toBe('something-else')
     expect(listCanvases(db).some((c) => c.id === id)).toBe(true)
-    /* The page is told its epics changed. The kehikko on screen is not woken: it did not change; only the new
-       space's own kehikko is. */
-    expect(woken).not.toContain(id)
-    expect(woken).toHaveLength(1)
+    /* The page is told its epics changed. No kehikko is woken: none changed, and the new space uses its parent's
+       (Jalez/kehikko#731). */
+    expect(woken).toEqual([])
     expect(news).toContainEqual({ epics: projectId })
   })
 

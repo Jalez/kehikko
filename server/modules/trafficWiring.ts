@@ -4,7 +4,7 @@ import { idOfHost } from '../../src/shared/moduleAddress.ts'
 import { nameFromId } from '../../src/shared/skills.ts'
 import { anonymousBudget, budgetRows, type githubAccount } from '../git/githubAccount.ts'
 import type { githubGateway } from '../git/github.ts'
-import { PeerLookup, type Root } from '../base/callers.ts'
+import { PeerLookup, type FrontDeps, type Root } from '../base/callers.ts'
 import { trafficDoor, type ReceivedFrom, type TrafficRecord } from '../base/traffic.ts'
 import { ListenerTable, ProcessSampler } from '../base/trafficProcesses.ts'
 import type { Nursery } from './launch.ts'
@@ -29,6 +29,8 @@ export interface TrafficWiringDeps {
   traffic: TrafficRecord
   /** The port this host's API listens on. */
   port: number
+  /** The desktop shell's front, when it holds the public port (`server/base/front.ts`). */
+  front?: FrontDeps | null
   /** This host's own page's origins. */
   pageOrigins: readonly string[]
   book: Pick<ModuleBook, 'callers' | 'registered'>
@@ -95,6 +97,7 @@ export function trafficWiring(deps: TrafficWiringDeps) {
    */
   const peers = new PeerLookup({
     port: deps.port,
+    ...(deps.front ? { front: deps.front } : {}),
     listeners: () => portListeners.read(),
     started: startedRoots,
     unstarted: () => {

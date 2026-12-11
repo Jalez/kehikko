@@ -2,7 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 
 import type { Entry } from '../src/shared/inbox.ts'
-import type { InstalledModule, WhatsNewRecord } from '../src/shared/whatsNew.ts'
+import type { InstalledModule } from '../src/shared/whatsNew.ts'
 
 /*
  * "You're mentioned in What's new", rendered: the Inbox item opens What's new
@@ -35,7 +35,6 @@ let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let WhatsNew: typeof import('../src/canvas/WhatsNew.tsx')
-let Rules: typeof import('../src/shared/whatsNew.ts')
 let WhatsNewClient: typeof import('../src/host/whatsNewClient.ts')
 let Mentions: typeof import('../src/shared/whatsNewMentions.ts')
 let useInbox: typeof import('../src/canvas/useInbox.ts').useInbox
@@ -44,7 +43,6 @@ let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipPr
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
-let record: WhatsNewRecord
 let modules: InstalledModule[]
 let posted: { project: number; releases: { item: string; tag: string }[] }[]
 let inboxSnaps: Record<number, { rev: number; open: Entry[]; earlier: number }>
@@ -57,10 +55,7 @@ function answer(url: string, init?: RequestInit): Response {
     posted.push(JSON.parse(String(init?.body)))
     return json({ told: 0 })
   }
-  if (url.startsWith('/host/whats-new')) {
-    if (init?.method === 'POST') return json({ record })
-    return json({ record, modules, updating: [] })
-  }
+  if (url.startsWith('/host/whats-new')) return json({ modules, updating: [] })
   if (url.startsWith('/host/releases')) return json({ releases: [] })
   if (url.startsWith('/host/release-notes')) {
     const query = new URL(url, 'http://x').searchParams
@@ -84,7 +79,6 @@ beforeAll(async () => {
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
   WhatsNew = await import('../src/canvas/WhatsNew.tsx')
-  Rules = await import('../src/shared/whatsNew.ts')
   WhatsNewClient = await import('../src/host/whatsNewClient.ts')
   Mentions = await import('../src/shared/whatsNewMentions.ts')
   ;({ useInbox } = await import('../src/canvas/useInbox.ts'))
@@ -121,13 +115,12 @@ async function render(node: React.ReactNode) {
   return root
 }
 
-const module = (release: string, range: string[]): InstalledModule => ({
+const module = (release: string): InstalledModule => ({
   id: 'kehikot.example',
   name: 'Example',
   repo: 'o/example',
   follows: 'release',
   position: { release, commit: null },
-  range,
   works: {},
 })
 
@@ -139,9 +132,8 @@ function fresh() {
 if (inChild) {
   test('the item opens What’s new at its release, the mention marked as text', async () => {
     fresh()
-    /* Acknowledged already: opened on demand, the row would show its installed release alone. */
-    record = { app: null, modules: { 'kehikot.example': { release: 'v1.3.0', commit: null } }, show: true, told: Object.keys(Rules.NOTES) }
-    modules = [module('v1.3.0', [])]
+    /* Opened plainly, the row would show its installed release alone. */
+    modules = [module('v1.3.0')]
     await render(<WhatsNew.WhatsNewHost app={null} />)
     const id = Mentions.mentionId({ item: 'kehikot.example', tag: 'v1.2.0' }, 'tp-coder')!
     await act(async () => WhatsNewClient.openWhatsNew(Mentions.parseMentionId(id)!))
@@ -162,8 +154,7 @@ if (inChild) {
 
   test('opened without a release, nothing is marked', async () => {
     fresh()
-    record = { app: null, modules: { 'kehikot.example': { release: 'v1.3.0', commit: null } }, show: true, told: Object.keys(Rules.NOTES) }
-    modules = [module('v1.3.0', [])]
+    modules = [module('v1.3.0')]
     await render(<WhatsNew.WhatsNewHost app={null} />)
     await act(async () => WhatsNewClient.openWhatsNew())
     await until(() => !!document.querySelector('[data-tag="v1.3.0"] .release-notes'))
@@ -171,22 +162,13 @@ if (inChild) {
     expect(document.querySelector('[data-focus]')).toBeNull()
   })
 
-  test('the page names the releases the person gets, once, for the open project', async () => {
+  test('the page names the releases the person has, once per read, for the open project', async () => {
     fresh()
-    record = { app: null, modules: { 'kehikot.example': { release: 'v1.0.0', commit: null } }, show: true, told: Object.keys(Rules.NOTES) }
-    modules = [module('v1.2.0', ['v1.2.0', 'v1.1.0'])]
+    modules = [module('v1.2.0')]
     await render(<WhatsNew.WhatsNewHost app={null} project={7} />)
     await until(() => posted.length > 0)
     await tick(50)
-    expect(posted).toEqual([
-      {
-        project: 7,
-        releases: [
-          { item: 'kehikot.example', tag: 'v1.2.0' },
-          { item: 'kehikot.example', tag: 'v1.1.0' },
-        ],
-      },
-    ])
+    expect(posted).toEqual([{ project: 7, releases: [{ item: 'kehikot.example', tag: 'v1.2.0' }] }])
   })
 
   test('a mention filed in the open project is news the toast and chime hear; a tracker notice there, or a module’s item, is not', async () => {

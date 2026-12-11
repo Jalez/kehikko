@@ -258,12 +258,23 @@ describe('propose_clearing files one proposal of the host’s own; the person de
     expect(shown.go).toBeUndefined()
   })
 
-  test('one open proposal per conversation; five per project an hour', async () => {
+  test('one open proposal per conversation, which a second call adds to (#746); five new per project an hour', async () => {
     seed()
     expect((await call('propose_clearing', { ids: ['b.agent/j1'], why: 'a' }, doorOf(hereOf('c1')))).failed).toBe(false)
-    const twice = await call('propose_clearing', { ids: ['m.tests/t1'], why: 'b' }, doorOf(hereOf('c1')))
-    expect(twice.failed).toBe(true)
-    expect(twice.text).toContain('has a proposal open already')
+    const asked = inbox.entry(project.id, CLEARING_MODULE, 'proposal:1')!
+    clock += 1000
+    const twice = await call('propose_clearing', { ids: ['m.tests/t1', 'b.agent/j1'], why: 'b' }, doorOf(hereOf('c1')))
+    expect(twice.failed).toBe(false)
+    expect(twice.text).toContain('Added 1 item to your open proposal (proposal 1), which now names 2 items')
+    /* Still ONE proposal, naming both, with both reasons, and asked again. */
+    const open = inbox.open(project.id).filter((one) => one.module === CLEARING_MODULE)
+    expect(open.map((one) => one.id)).toEqual(['proposal:1'])
+    expect(open[0]!.label).toContain('proposes clearing 2 items')
+    expect(open[0]!.detail).toBe('Its reason: “a Also: b”')
+    expect(open[0]!.entered).toBeGreaterThan(asked.entered)
+    /* The same items again add nothing; past the limit adds nothing, and says so. */
+    expect((await call('propose_clearing', { ids: ['m.tests/t1'], why: 'b' }, doorOf(hereOf('c1')))).text).toContain('Nothing was added')
+    expect(inbox.open(project.id).filter((one) => one.module === CLEARING_MODULE)).toHaveLength(1)
     for (const conversation of ['c2', 'c3', 'c4', 'c5']) {
       expect((await call('propose_clearing', { ids: ['m.tests/t1'], why: 'b' }, doorOf(hereOf(conversation)))).failed).toBe(false)
     }
@@ -321,6 +332,21 @@ describe('the person answers a proposal, on a fresh press, from the page alone',
     expect(((await undone!.json()) as { result: unknown }).result).toEqual({ outcome: 'done', changed: 2, why: '' })
     expect(away()).toEqual([])
     expect(host()).toEqual([])
+  })
+
+  test('a press on a proposal as it was before items were added to it clears nothing (#746)', async () => {
+    seed()
+    await call('propose_clearing', { ids: ['m.tests/t1'], why: 'tidy' }, doorOf(hereOf('c1')))
+    const seen = inbox.entry(project.id, CLEARING_MODULE, 'proposal:1')!.entered
+    clock += 1000
+    await call('propose_clearing', { ids: ['a.agent/i3'], why: 'tidy' }, doorOf(hereOf('c1')))
+    const stale = await answer({ choice: 0, entered: seen, pressed: true })
+    expect(stale!.status).toBe(409)
+    expect(((await stale!.json()) as { why: string }).why).toContain('asked again since you saw it')
+    expect(away()).toEqual([])
+    const now = inbox.entry(project.id, CLEARING_MODULE, 'proposal:1')!.entered
+    expect((await answer({ choice: 0, entered: now, pressed: true }))!.status).toBe(200)
+    expect(away()).toEqual(['a.agent/i3', 'm.tests/t1'])
   })
 
   test('Keep them clears nothing; neither does a choice it does not offer', async () => {

@@ -5,6 +5,7 @@ import { Loading } from '@/components/ui/loading.tsx'
 import { chordSaid, type HostScope, scopeLead, SECTION_SCOPE, settingsTitle, type SettingsAnswer, type SettingsSection } from '@/shared/agentSettings.ts'
 import { isSettingsChord, onMac, onOpenModuleSettings, onOpenProjectSettings, onOpenSettings } from '@/host/openSettings.ts'
 import { AUTO_UPDATES } from '@/shared/autoUpdates.ts'
+import { PROJECT_TRACKERS_PAGE } from '@/shared/settingsPlaces.ts'
 import { DevelopmentSetting } from './Development.tsx'
 import { LidClosedSettings } from './LidClosedSettings.tsx'
 import { fetchSettings, postSettings, useAgentSettings, type Change } from '@/host/settingsClient.ts'
@@ -192,7 +193,7 @@ const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { titl
   project: { title: 'Base branch', icon: FolderGit2 },
   /* "Spaces that run their sub-spaces", short enough for the nav's 208 pixels (#700). */
   runs: { title: 'Sub-space runs', icon: Network },
-  trackers: { title: 'Trackers', icon: CircleDot },
+  trackers: { title: PROJECT_TRACKERS_PAGE, icon: CircleDot },
 }
 
 /** A page's title and icon in the nav. */

@@ -93,7 +93,7 @@ export function Hint({
   label: ReactNode
   /**
    * The one focus it does not open for: a menu handing focus back to its trigger as it closes (`returning` in
-   * `HeaderMenus.tsx`). Nobody asked what the trigger is — they have just used it. Marking the focus event as handled
+   * `menuFocus.ts`). Nobody asked what the trigger is — they have just used it. Marking the focus event as handled
    * is how a Radix handler is told to stand down. A trigger can say the same of itself, with `data-quiet-focus`.
    */
   quiet?: MutableRefObject<boolean>

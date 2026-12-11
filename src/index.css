@@ -64,6 +64,8 @@
   --destructive-foreground: oklch(0.99 0 0);
   /* Something just went right (a module was updated): a badge, never a sentence's only signal. */
   --success: oklch(0.5 0.13 150);
+  /* Something is waiting for a press (a module has an update): a row's border, never the only signal. */
+  --info: oklch(0.55 0.15 250);
 
   --border: oklch(0.9 0 0);
   --input: oklch(0.87 0 0);
@@ -91,6 +93,7 @@
   --destructive: oklch(0.66 0.16 27);
   --destructive-foreground: oklch(0.99 0 0);
   --success: oklch(0.76 0.14 150);
+  --info: oklch(0.72 0.13 250);
 
   --border: oklch(0.26 0 0);
   --input: oklch(0.28 0 0);
@@ -119,6 +122,7 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
+  --color-info: var(--info);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

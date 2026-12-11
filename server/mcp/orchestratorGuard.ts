@@ -103,6 +103,9 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   module_settings: { kind: 'allowed', acts: false },
   kehikko_skills: { kind: 'pinned', acts: false },
   create_kehikko: { kind: 'pinned', acts: true },
+  read_kehikot: { kind: 'pinned', acts: false },
+  /* Only a parent's own conversation renames or removes one (`kehikot.ts`): a run of a tree is refused there. */
+  edit_kehikko: { kind: 'pinned', acts: true },
   /* To agent sessions of its own project only: a message to a person is no tool of this door's. */
   send_message: { kind: 'pinned', acts: true },
   read_messages: { kind: 'allowed', acts: false },
@@ -117,6 +120,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   read_orchestration: { kind: 'allowed', acts: false },
   /* A parent's own act on a run it started that is done (#737); refused while the person has stopped it. */
   close_run: { kind: 'allowed', acts: true },
+  /* A parent's own act on a start it queued (#744); refused while the person has stopped the space above it. */
+  cancel_start: { kind: 'allowed', acts: true },
 }
 
 /** Whether an argument names a project other than this one: by `project`, or by a kehikko of another project. */

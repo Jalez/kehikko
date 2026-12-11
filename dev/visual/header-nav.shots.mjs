@@ -23,7 +23,8 @@ const HOST = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const OUT = process.env.SHOTS_DIR ?? join(tmpdir(), 'kehikko-header-nav-shots')
 const WIDTHS = [900, 380, 280, 200]
 const THEMES = ['light', 'dark']
-const STATES = ['deep', 'root']
+/* Three down, one down and the root: the root reads as any depth, `Project ▾ › Root ▾`. */
+const STATES = ['deep', 'one', 'root']
 
 mkdirSync(OUT, { recursive: true })
 const { createServer } = await import('vite')
@@ -68,11 +69,49 @@ try {
             mode: document.querySelector('[data-place-crumbs]')?.getAttribute('data-place-crumbs'),
             /* Its name is begun, not cut to nothing beside its chevron. */
             named: document.querySelector('[data-crumb-current] [data-crumb-name]')?.getBoundingClientRect().width ?? 0,
+            /* The project is one control, first, at every depth: its name begun from 300 pixels, its chevron below. */
+            project: document.querySelector('[data-crumb-project-name]')?.getBoundingClientRect().width ?? 0,
+            projectFirst: document.querySelector('[data-place-crumbs] button')?.hasAttribute('data-crumb-project') ?? false,
+            here: document.querySelector('[data-crumb-current] [data-crumb-name]')?.textContent ?? '',
           }
         })
-        if (fit.named < 14 || fit.scrolls || fit.overlaps || fit.height > 33 || !fit.last || fit.last.right > width || fit.last.width < 20 || !fit.nav) failures.push(`${name}: ${JSON.stringify(fit)}`)
+        const projectOk = fit.projectFirst && (width >= 300 ? fit.project >= 14 : fit.project === 0)
+        if (fit.named < 14 || fit.scrolls || fit.overlaps || fit.height > 33 || !fit.last || fit.last.right > width || fit.last.width < 20 || !fit.nav || !projectOk || (state === 'root' && fit.here !== 'Root'))
+          failures.push(`${name}: ${JSON.stringify(fit)}`)
         await page.screenshot({ path: join(OUT, `${name}.png`), clip: { x: 0, y: 0, width, height: 40 } })
         shots += 1
+
+        /* No app name, version or "What's new" in the header; the tracker is GitLab's mark and "5 m ago", the whole
+           sentence its accessible name — and under 420 pixels, where the bar has no room, it is not drawn (a reading
+           in trouble would be). */
+        const head = await page.evaluate(() => {
+          const bar = document.querySelector('[data-testid="bar"]')
+          const tracker = document.querySelector('[data-tracker-kind]')
+          const short = document.querySelector('[data-tracker-short]')
+          return {
+            appName: /Kehikot/.test(bar.textContent ?? '') || !!bar.querySelector('[data-testid="app-version"], [data-testid="whats-new-notice"]'),
+            mark: document.querySelector('[data-tracker-mark]')?.getAttribute('data-tracker-mark') ?? null,
+            label: tracker?.getAttribute('aria-label') ?? '',
+            short: short?.textContent ?? '',
+            shown: short ? short.getBoundingClientRect().width > 1 : false,
+            drawn: tracker ? tracker.getBoundingClientRect().width > 0 : false,
+          }
+        })
+        if (head.appName || head.mark !== 'gitlab' || !head.label.startsWith('trackers read') || head.short !== '5 m ago' || head.shown !== width >= 420 || head.drawn !== width >= 420) failures.push(`${name} header: ${JSON.stringify(head)}`)
+        /* The other forges' marks, the bar closed, where the tracker is drawn. */
+        if (state === 'root' && width >= 420) {
+          for (const forge of ['github', 'mixed']) {
+            await page.goto(`${origin}/dev/visual/header-nav.html?state=root&theme=${theme}&forge=${forge}`)
+            await page.locator('[data-tracker-mark]').waitFor({ state: 'visible', timeout: 10_000 })
+            const mark = await page.locator('[data-tracker-mark]').getAttribute('data-tracker-mark')
+            if (mark !== forge) failures.push(`${name}: the ${forge} source shows the ${mark} mark`)
+            await page.screenshot({ path: join(OUT, `${name}-tracker-${forge}.png`), clip: { x: 0, y: 0, width, height: 40 } })
+            shots += 1
+          }
+          await page.goto(`${origin}/dev/visual/header-nav.html?state=${state}&theme=${theme}`)
+          await here.waitFor({ state: 'visible', timeout: 30_000 })
+          await page.waitForTimeout(300)
+        }
 
         /* Back's tooltip (the three buttons), or the "⋯" holding them at the narrowest. */
         if (width >= 220) {

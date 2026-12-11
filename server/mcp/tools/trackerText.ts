@@ -3,6 +3,7 @@ import type { TrackerComment, TrackerReading, TrackerRow } from 'kehikot-module-
 import { LOOK_CAP, READ_ONE_MS, type ReadOne } from '../../trackers/reading.ts'
 import type { Answer } from '../door.ts'
 import { quoted } from '../words.ts'
+import { PROJECT_TRACKERS_AT } from '../../../src/shared/settingsPlaces.ts'
 
 /**
  * `read_tracker` with `text: true`: what is written on a few items — the description and the newest
@@ -54,7 +55,7 @@ const LATER = 'The next scheduled read (or the person’s Refresh all) brings it
 export function elsewhereSaid(refs: readonly string[]): string {
   if (!refs.length) return ''
   const which = refs.length === 1 ? `That repository is not one of this project’s sources, so nothing was read` : 'Those repositories are not among this project’s sources, so nothing of them was read'
-  return `Refused: ${refs.join(', ')}. ${which}, and nothing is kept to read later. The person adds sources in Settings › Trackers (set_tracker_source).`
+  return `Refused: ${refs.join(', ')}. ${which}, and nothing is kept to read later. The person adds sources in ${PROJECT_TRACKERS_AT}; an agent with set_tracker_source.`
 }
 
 /** What came of asking one item's text, as the line an answer starts with; empty when it was held. */
@@ -81,7 +82,7 @@ export function readOneSaid(one: ReadOne): string {
     case 'unknown':
       return 'It names no source this project reads, so it was not read.'
     case 'elsewhere':
-      return 'That repository is not one of this project’s sources, so nothing was read. The person adds sources in Settings › Trackers (set_tracker_source).'
+      return `That repository is not one of this project’s sources, so nothing was read. The person adds sources in ${PROJECT_TRACKERS_AT}; an agent with set_tracker_source.`
     case 'pending':
       return `It was not read. ${LATER}`
   }

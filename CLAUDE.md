@@ -610,7 +610,7 @@
   at a time in kehikko order (`toWarm`), and are never stopped while warm; the
   ordinary idle rule (`GRACE_MS`, `keep`, only what the host started) applies
   once the project closes. Watch and tether stay on the open kehikko's.
-- Settings › Project › "Keep this project's modules running" (default on; one
+- Project settings › Running modules › "Keep this project's modules running" (default on; one
   row per project in `frame.sqlite`, `project_keep_running`, never in the
   project's own `.kehikot/` because that is shared with everyone working on it
   and this is one person's memory choice; `server/modules/keepRunning.ts`,
@@ -1630,7 +1630,7 @@
 - The bar's Trackers menu (`src/canvas/TrackerReading.tsx`) only says what was
   read: the time, Refresh all, a line per source with Try again / Change limit,
   and "Tracker settings…". Every control — sources, reads, schedule, remotes,
-  tracker news — is Settings › Project › Trackers, and the GitHub share (one
+  tracker news — is Project settings › Trackers, and the GitHub share (one
   per machine) is Settings › This computer › Trackers
   (`src/canvas/TrackerSettings.tsx`); a link to one is `openSettings` with a
   `SETTINGS_TARGETS.tracker*` entry. Do not put a control back in the menu.
@@ -1703,40 +1703,31 @@
   `https:` only and open through `openExternal` (the desktop shell hands a
   new-window request to the default browser).
 
-## What's new after an update
+## What's new
 
-- One dialog for Kehikot and every module that moved (`src/canvas/WhatsNew.tsx`,
-  rules in `src/shared/whatsNew.ts`). What was last ACKNOWLEDGED — the app
-  version, each installed copy's release (or commit, on `main`) and the "Show
-  What's new after updates" setting — is one `settings` row in `frame.sqlite`
-  (`server/settings/whatsNew.ts`), never browser storage. `GET /host/whats-new` reads it
-  beside each copy (no network; `?only=record` for the setting alone); the
-  POST (`baseline`, `acknowledge`, `read`, `show`) is in `PAGE_ONLY`.
-- No record is the first run: what is here is recorded and nothing is shown.
-  A module the record does not name yet is recorded the same way. Nothing is
-  ever acknowledged backwards.
-- It never opens by itself. When anything is news, the bar's notice
-  (`WhatsNewNotice`, drawn in `Bar.tsx`; words by `noticeSaid`: "What's new in
-  0.1.61", "What's new · 3 modules", "What's new" at 1100 px, its icon at 900)
-  stands at once — never gated on GitHub's release list, which is read in the
-  background for the notes — takes no focus, and shows with focus in a module.
-  Pressing it opens the dialog and acknowledges what it shows; closing
-  acknowledges again. Do not bring back a quiet-moment or first-run gate.
-- A module the server is still updating (`updating`) is a "Preparing…" row,
-  counted by the notice, never acknowledged, filled in on `pokeWhatsNew` or
-  the re-read every `pollMs` while one stands (`mergeItems` drops one whose
-  update came to nothing). A failed update is left out. `show: false` means no
-  notice: what moved is acknowledged as it is. Settings → About and the
-  Updates menu open it by hand (`openWhatsNew`), everything installed listed.
-- The Updates menu reports notes read there (`readInUpdates`), which count as
-  acknowledged.
+- A viewer of release notes: Kehikot and every installed module, each at its
+  installed release (`src/canvas/WhatsNew.tsx`, rules in
+  `src/shared/whatsNew.ts`). It opens only when asked — Help, Settings ›
+  About, the Updates menu, a module's notes, an Inbox mention
+  (`openWhatsNew`). `GET /host/whats-new` lists the installed copies (no
+  network); there is no POST.
+- Nothing is kept about what the person read, and nothing tells of an update
+  by itself: the person asked for the header's "What's new" out, and its
+  notice, record, announcement and "Show What's new after updates" switch went
+  with it. The old `whats-new` row of `settings` in `frame.sqlite` is deleted on
+  start (`forgetWhatsNew`). Update news is the modules menu's: "Updated" on a
+  module that moved, a border on one that can. Do not bring a notice back.
+- A module the server is still updating (`updating`) is a "Preparing…" row
+  while the dialog is open, filled in on `pokeWhatsNew` or the host's news of
+  that update's steps, that module's copy alone read again.
 - Notes are drawn by `ReleaseSections` (`ReleaseNotes.tsx`), the same
   Markdown-only drawing; a failure that hit every release is said once.
 
 ## You're mentioned in What's new
 
-- When the notes of a release the person gets (What's new's news rows, plus the
-  app version the desktop app is downloading) mention their GitHub login as
+- When the notes of a release the person has (each installed module's release
+  and Kehikot's, plus the app version the desktop app is downloading — asked
+  again on every read and restart) mention their GitHub login as
   `@login` (any case, whole handle), the Inbox says so once: the host's own list
   `kehikko.whatsnew` (by-line "Kehikot"), one `done` item per release and handle
   (`mentionId`). Rules and words: `src/shared/whatsNewMentions.ts`; the store side:
@@ -2319,17 +2310,30 @@
   row, else the nearest space above it with one, else (page) stay where you are or (server) the project's
   first. Rows live in `space_kehikot` (`frame.sqlite`, `server/projects/spaceKehikot.ts`, following
   `spaceChanges.ts`), never in the project: a teammate's pull never moves the person's canvas.
-- A row is written by the space's creator once and by the person's swap, nothing else. `edit_space`
+- A row is written by the space's creator once, by the person's swap, and by a parent's `edit_space` swap, nothing else. `edit_space`
   create and the space picker's new space choose it (`server/projects/newSpaceKehikko.ts`: `{ use }`,
-  `{ from, take?, name? }` through `copyKehikko`, or a new empty kehikko named as the space when none is
-  chosen; the choice is checked before the space is made). The person swaps in the header (`Canvases.tsx`:
+  `{ from, take?, name? }` through `copyKehikko`, `{ name? }` a new empty one (the page sends that when none is
+  chosen; at the door none chosen makes none)). The choice is checked before the space is made. The person swaps in the header (`Canvases.tsx`:
   "This space's kehikko", "Use another kehikko here"), or by taking a jump, pin or Inbox item that names
   another kehikko: once shown, `useSpaceKehikot` keeps it when it is not the one the space uses
   (`swapsSpace`), and never writes a row for a space that only uses its parent's.
-- Only the person swaps. An agent's `jump` naming another kehikko than the target space uses is refused
-  (`swapRefusal` in `server/mcp/tools/jump.ts`), naming the spaces that use it and `offer_jump`. No MCP tool
-  writes `space_kehikot`; `POST /host/space-kehikot` stays `pageOnly`. The older `create_epic`/`set_parts`
+- A jump never swaps. An agent's `jump` naming another kehikko than the target space uses is refused
+  (`swapRefusal` in `server/mcp/tools/jump.ts`), naming the spaces that use it and `offer_jump`.
+  `POST /host/space-kehikot` stays `pageOnly`.
+- A parent space's conversation swaps a sub-space's kehikko (Jalez/kehikko#726): `edit_space` swap
+  (`server/mcp/tools/swapSpaceKehikko.ts`), only for a space strictly under its own, never while its running is
+  stopped, paced 20 an hour per conversation and 200 a day per project. It writes through `SpaceKehikot.remember`
+  (`server/projects/swapSpaceKehikko.ts`, no second path), and is logged as the parent's act `kehikko`: an Inbox
+  item whose Take back puts back exactly the row that was there, or none (`forget`), unless it was changed since.
+  A host that cannot log it (`door.parentLog` absent) makes no swap. The older `create_epic`/`set_parts`
   and module-made spaces get no row: they use their parent's until swapped.
+- A project's kehikot at the door (Jalez/kehikko#731): `read_kehikot` lists them with the spaces using each
+  (`kehikotLines` in `server/projects/kehikotTidy.ts`; a space with no row up to Root counts for the project's
+  first). `edit_kehikko` (`server/mcp/tools/kehikot.ts`) renames or removes one: Root's conversation for any; a
+  parent renames one only its subtree uses, and removes an unused one only after its own logged swap moved a
+  sub-space off it. A removal is refused while a space uses it or a page shows it, and keeps what it held in
+  `removed_kehikot` (`frame.sqlite`); Take back (`undoKehikkoAct`, acts `kehikko-name` / `kehikko-removed`)
+  makes it again under its key. `edit_space` create with no `kehikko` makes none: the space uses its parent's.
 - The server's defaults follow it: a parent's `start_in_space` and an adoption place the conversation on
   the target space's kehikko (`kehikkoAt(project, key, space)` → `kehikkoOf`), `set_my_place` with a space
   and no kehikko records the space's, and a call naming a project and nothing else answers about its root

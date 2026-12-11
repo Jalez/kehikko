@@ -1,0 +1,2 @@
+- A parent space's conversation swaps a sub-space's kehikko with `edit_space` swap: { path, kehikko: { use } or { from, take?, name? } }. Never its own space's, never while its running is stopped.
+- The person sees each swap in the Inbox and Take back restores exactly the kehikko the space had. Any other conversation offers a jump.

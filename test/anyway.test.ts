@@ -491,7 +491,8 @@ describe('an agent has no way to do it', () => {
       /* The project orchestrator's start_in_space (protocol 2.122.0) starts a conversation in a space, never a module. */
       /* restart_module (#465) restarts under the person's rule, by the press's own path, which refuses a kept module: never "anyway". */
       if (tool.name === 'restart_module') expect(tool.description).toContain('The person decides how far agents may go')
-      else if (tool.name !== 'start_in_space') expect(tool.name).not.toMatch(/(^|_)(restart|stop|kill|anyway|start)/i)
+      /* cancel_start (#744) takes a start a space's conversation queued out of its own queue: it stops no module and no run. */
+      else if (tool.name !== 'start_in_space' && tool.name !== 'cancel_start') expect(tool.name).not.toMatch(/(^|_)(restart|stop|kill|anyway|start)/i)
       else expect(tool.description).not.toMatch(/\b(restart|stop|kill)s? (a|the) module/i)
       expect(tool.description ?? '').not.toMatch(/restart-anyway|Restart anyway/i)
     }

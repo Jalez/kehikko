@@ -164,6 +164,8 @@ export async function postAnswer(body: {
   module: string
   item: string
   said: Said
+  /** The `entered` of the question as the person saw it: an answer to one asked again since is refused, not applied. */
+  entered?: number
   pressed: true
 }): Promise<{ ok: true; snapshot: Snapshot } | { ok: false; why: string }> {
   const { said, ...rest } = body

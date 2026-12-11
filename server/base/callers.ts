@@ -265,6 +265,19 @@ export interface LookupDeps {
   netstat?: boolean
   /** Which pid listens on each port, where netstat cannot say: one reading shared with the sampler (`ListenerTable`). */
   listeners?(): Promise<Map<number, number>>
+  /**
+   * The desktop shell's front, when it holds this host's public port and passes each connection on (`front.ts`):
+   * `port` is the public port the callers connect to, `pid` the shell's process, and `client` asks the shell
+   * which caller's port is behind one of its own connections to this host (null: none it holds). A connection
+   * from the shell whose caller it cannot name is UNKNOWN, never the shell's own (#748 follow-up).
+   */
+  front?: FrontDeps
+}
+
+export interface FrontDeps {
+  port: number
+  pid(): number | null
+  client(port: number): Promise<number | null>
 }
 
 /**
@@ -281,6 +294,8 @@ export class PeerLookup {
   #listing: Promise<{ at: number; list: Proc[]; owner: Map<number, string> }> | null = null
   #agentPaths = new Map<number, string | null>()
   #listeners = new Map<number, number>()
+  /** The callers' connections to the shell's front (`LookupDeps.front`), filed by the caller's port, as `#peers` is. */
+  #clients = new Map<number, { at: number; pid: number }>()
   #netstat: boolean
 
   constructor(deps: LookupDeps) {
@@ -315,30 +330,50 @@ export class PeerLookup {
       const listed = this.#netstat ? await this.#run(['netstat', '-anv', '-p', 'tcp']) : null
       const rows = parseNetstat(listed ?? '')
       const now = this.#now()
-      if (rows.length) {
-        this.#listeners.clear()
-        for (const row of rows) {
-          if (row.state === 'LISTEN' && !this.#listeners.has(row.localPort)) this.#listeners.set(row.localPort, row.pid)
-          else if (row.remotePort === this.#deps.port && isLoopback(row.remoteHost) && row.state !== 'LISTEN' && row.pid !== (this.#deps.self ?? process.pid)) {
-            this.#peers.set(row.localPort, { at: now, pid: row.pid })
-          }
-        }
-      } else {
-        /* No netstat that says pids (Linux), for good; one that did not answer this once is asked again next time. Meanwhile lsof, for the connections to this host's port. */
+      if (rows.length) this.#fileNetstat(rows, now)
+      else {
+        /* No netstat that says pids (Linux), for good; one that did not answer this once is asked again next time. Meanwhile lsof. */
         if (listed !== null) this.#netstat = false
-        for (const row of parseLsofPeers((await this.#run(['lsof', '-nP', `-iTCP:${this.#deps.port}`, '-sTCP:ESTABLISHED', '-F', 'pn'])) ?? '')) {
-          if (row.remotePort === this.#deps.port && row.pid !== (this.#deps.self ?? process.pid)) this.#peers.set(row.localPort, { at: now, pid: row.pid })
-        }
-        const listening = this.#deps.listeners
-          ? await this.#deps.listeners()
-          : parseListeners((await this.#run(['lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-F', 'pn'])) ?? '')
-        if (listening.size) this.#listeners = new Map(listening)
+        await this.#fileLsof(now)
       }
       if (this.#peers.size > PEERS_MAX) for (const [port, one] of this.#peers) if (now - one.at > PEERS_MS) this.#peers.delete(port)
+      if (this.#clients.size > PEERS_MAX) for (const [port, one] of this.#clients) if (now - one.at > PEERS_MS) this.#clients.delete(port)
     })().finally(() => {
       this.#running = null
     })
     return this.#running
+  }
+
+  /** One netstat listing filed: the listeners, the connections to this host's port, and the callers' to the front's. */
+  #fileNetstat(rows: readonly NetRow[], now: number): void {
+    const front = this.#deps.front
+    const self = this.#deps.self ?? process.pid
+    this.#listeners.clear()
+    for (const row of rows) {
+      if (row.state === 'LISTEN') {
+        if (!this.#listeners.has(row.localPort)) this.#listeners.set(row.localPort, row.pid)
+        continue
+      }
+      if (!isLoopback(row.remoteHost)) continue
+      if (row.remotePort === this.#deps.port && row.pid !== self) this.#peers.set(row.localPort, { at: now, pid: row.pid })
+      else if (front && row.remotePort === front.port && row.pid !== front.pid()) this.#clients.set(row.localPort, { at: now, pid: row.pid })
+    }
+  }
+
+  /** The connections to this host's port and to the front's, and the listeners, by lsof: where netstat does not say pids. */
+  async #fileLsof(now: number): Promise<void> {
+    const self = this.#deps.self ?? process.pid
+    for (const row of parseLsofPeers((await this.#run(['lsof', '-nP', `-iTCP:${this.#deps.port}`, '-sTCP:ESTABLISHED', '-F', 'pn'])) ?? '')) {
+      if (row.remotePort === this.#deps.port && row.pid !== self) this.#peers.set(row.localPort, { at: now, pid: row.pid })
+    }
+    const front = this.#deps.front
+    if (front) {
+      for (const row of parseLsofPeers((await this.#run(['lsof', '-nP', `-iTCP:${front.port}`, '-sTCP:ESTABLISHED', '-F', 'pn'])) ?? '')) {
+        if (row.remotePort === front.port && row.pid !== front.pid()) this.#clients.set(row.localPort, { at: now, pid: row.pid })
+      }
+    }
+    const listening = this.#deps.listeners ? await this.#deps.listeners() : parseListeners((await this.#run(['lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-F', 'pn'])) ?? '')
+    if (listening.size) this.#listeners = new Map(listening)
   }
 
   /** The processes and who owns each, kept `PROCS_MS`; `fresh` asks again. */
@@ -386,8 +421,31 @@ export class PeerLookup {
       if (!this.known(port)) this.#peers.set(port, { at: this.#now(), pid: null })
       return null
     }
+    /* Through the shell's front: the caller behind it, asked of the shell for THIS connection every time, never the shell. */
+    const front = this.#deps.front
+    if (front && pid === front.pid()) return this.#behind(front, port)
+    return this.#named(pid, this.#peers.get(port)?.at ?? 0)
+  }
+
+  /**
+   * The caller behind one of the front's connections to this host: the shell's record of it says the caller's port
+   * (written before the connection's first byte was passed on, gone when it closes), and that port's process is the
+   * caller. No record, or no process at that port: null, which every reader takes as unknown.
+   */
+  async #behind(front: FrontDeps, port: number): Promise<Found | null> {
+    const client = await front.client(port).catch(() => null)
+    if (client === null) return null
+    let at = this.#clients.get(client)
+    if (!at || this.#now() - at.at >= PEERS_MS) {
+      await this.#look()
+      at = this.#clients.get(client)
+    }
+    return at ? this.#named(at.pid, at.at) : null
+  }
+
+  /** A process, found and owned; null when it was gone. */
+  async #named(pid: number, seen: number): Promise<Found | null> {
     /* A listing from before the connection was seen may name the pid as what it was before an `exec` (a shell that became curl). */
-    const seen = this.#peers.get(port)?.at ?? 0
     let table = await this.#table()
     if (table.at < seen || !table.list.some((proc) => proc.pid === pid)) table = await this.#table(true)
     const proc = table.list.find((one) => one.pid === pid)
