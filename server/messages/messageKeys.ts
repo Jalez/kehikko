@@ -1,5 +1,4 @@
 import type { Database } from 'bun:sqlite'
-import { messageSendResult, type MessageSendResult } from 'kehikot-module-protocol'
 
 /**
  * A message's own key (Jalez/kehikko#795): what makes `send_message` safe to call again after a call that failed on its
@@ -56,13 +55,20 @@ export class MessageKeys {
   }
 }
 
-/** `messages.send` with a key a session used already: the message it became, answered as sent and `repeated`; else null. */
-export function sentWithKey(keys: Pick<MessageKeys, 'sent'> | undefined, project: number, sender: string, key: unknown): { ok: true; data: MessageSendResult } | null {
+/**
+ * Send once per key (protocol 2.174.0): a key this sender used already answers the message it became (`repeated`), never
+ * sending again; else `send` runs and what it kept is remembered under the key. No keys, or no key: `send` as it is.
+ */
+export function sendKeyed(
+  keys: Pick<MessageKeys, 'sent' | 'keep'> | undefined,
+  project: number,
+  sender: string,
+  key: unknown,
+  send: () => { ok: true; id: number } | { ok: false; why: string },
+): { ok: true; id: number; repeated?: true } | { ok: false; why: string } {
   const was = keys?.sent(project, sender, key) ?? null
-  return was === null ? null : { ok: true, data: messageSendResult.parse({ outcome: 'sent', id: was, repeated: true }) }
-}
-
-/** Keep what a sent message's key became, when there are keys to keep and it has one. */
-export function keepKey(keys: Pick<MessageKeys, 'keep'> | undefined, project: number, sender: string, key: unknown, message: number): void {
-  keys?.keep(project, sender, key, message)
+  if (was !== null) return { ok: true, id: was, repeated: true }
+  const sent = send()
+  if (sent.ok) keys?.keep(project, sender, key, sent.id)
+  return sent
 }

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { holdsStaleList, mcp, type Door } from '../server/mcp/mcp.ts'
 import { mcpDesk } from '../server/mcp/mcpRoutes.ts'
 import { answerDoorMessage, doorMessageTools, type DoorMessageDeps } from '../server/messages/doorMessages.ts'
-import { MESSAGE_KEY_KEEP_MS, MessageKeys } from '../server/messages/messageKeys.ts'
+import { MESSAGE_KEY_KEEP_MS, MessageKeys, sendKeyed } from '../server/messages/messageKeys.ts'
 import type { Here } from '../server/messages/doorPlaces.ts'
 import { open } from '../server/projects/canvases.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
@@ -76,6 +76,18 @@ describe('a message with a key of its own', () => {
     expect(keys.sent(project.id, 'kehikot.claude\nc-other', 'stand-down-1')).toBeNull()
     now += MESSAGE_KEY_KEEP_MS + 1
     expect(keys.sent(project.id, 'kehikot.claude\nc-root', 'stand-down-1')).toBeNull()
+  })
+
+  /* Protocol 2.174.0: a module's forwarder sends its key on `messages.send`; the host keeps it there too. */
+  test('messages.send with a key: once, then repeated with the message it became', () => {
+    const keys = new MessageKeys(db, () => now)
+    let sends = 0
+    const send = () => ({ ok: true as const, id: 70 + ++sends })
+    expect(sendKeyed(keys, project.id, 'kehikot.codex\ns1', 'k-forwarded-1', send)).toEqual({ ok: true, id: 71 })
+    expect(sendKeyed(keys, project.id, 'kehikot.codex\ns1', 'k-forwarded-1', send)).toEqual({ ok: true, id: 71, repeated: true })
+    expect(sendKeyed(keys, project.id, 'kehikot.codex\ns1', undefined, send)).toEqual({ ok: true, id: 72 })
+    expect(sendKeyed(undefined, project.id, 'kehikot.codex\ns1', 'k-forwarded-1', send)).toEqual({ ok: true, id: 73 })
+    expect(sends).toBe(3)
   })
 
   test('send_message lists the key', () => {

@@ -1,4 +1,4 @@
-import { keepKey, sentWithKey, type MessageKeys } from './messageKeys.ts'
+import { sendKeyed, type MessageKeys } from './messageKeys.ts'
 import {
   LIMITS,
   messageMineParams,
@@ -416,9 +416,7 @@ export function messageDesk(given: MessageDeps) {
       if ('why' in address) return { ok: true, data: messageSendResult.parse({ outcome: 'declined', why: address.why }) }
       /* Its own key (protocol 2.174.0, #795): sent already with it from this session, said and not sent again. */
       const sender = `${module}\n${sessionIdOf(here.conversation, asked.data.token)}`
-      const repeated = sentWithKey(deps.keys, project.id, sender, asked.data.key)
-      if (repeated) return repeated
-      const sent = messages.send(
+      const sent = sendKeyed(deps.keys, project.id, sender, asked.data.key, () => messages.send(
         project.id,
         {
           module,
@@ -430,12 +428,9 @@ export function messageDesk(given: MessageDeps) {
         address.to,
         asked.data.thread ?? null,
         extrasOf(asked.data),
-      )
-      if (sent.ok) {
-        deps.changed(project.id, whomFor(address.to))
-        keepKey(deps.keys, project.id, sender, asked.data.key, sent.id)
-      }
-      return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
+      ))
+      if (sent.ok) deps.changed(project.id, whomFor(address.to))
+      return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id, repeated: sent.repeated } : { outcome: 'declined', why: sent.why }) }
     }
     const asked = messageReadParams.safeParse(params ?? {})
     if (!asked.success) return { ok: false, reason: 'failed', error: clip(`messages.read: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }
