@@ -13,10 +13,10 @@ import type { Inline } from '@/shared/markdown.ts'
  */
 export function NoteItem({ item, mark, draw }: { item: readonly Inline[]; mark: string | null; draw(nodes: readonly Inline[]): ReactNode }) {
   const { headline, detail } = noteChange(item)
-  if (!headline) return <li className="break-words">{draw(item)}</li>
+  if (!headline) return <li>{draw(item)}</li>
   if (!detail.length) {
     return (
-      <li className="break-words" data-note-change="">
+      <li data-note-change="">
         <strong>{draw(headline)}</strong>
       </li>
     )
