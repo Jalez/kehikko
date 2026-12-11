@@ -163,7 +163,7 @@ export function ProjectModules({ project, answer, onChange }: { project: Setting
 }
 
 /**
- * Settings › Worktrees (`src/shared/checkoutCare.ts`): when the person is asked before another worktree folder is
+ * Project settings › Worktree folders (`src/shared/checkoutCare.ts`): when the person is asked before another worktree folder is
  * made, and how long work may be quiet before the Inbox asks to keep, finish or remove it. For this computer.
  */
 export function CheckoutCareSettings({ answer, onChange }: { answer: SettingsAnswer | null; onChange(what: Change): void }) {

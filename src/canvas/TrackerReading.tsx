@@ -81,8 +81,8 @@ export function WithLimitLink({ text, className, onRetry }: { text: string; clas
  * One line per source — its name, its kind, what it last read or why it could
  * not, with "Try again" and "Change limit" where they apply — and "Tracker
  * settings…". Nothing is changed here: the sources, how often they are read,
- * the git remotes, the GitHub share and the news to agents are Settings ›
- * Trackers (`TrackerSettings.tsx`), which the link opens.
+ * the git remotes, the GitHub share and the news to agents are Project
+ * settings › Trackers (`TrackerSettings.tsx`), which the link opens.
  */
 export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; onRefresh(): void }) {
   const now = useNow(30_000)
@@ -114,7 +114,7 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
             aria-label={since ? `${label} · ${since}` : label}
             data-tracker-kind={kind}
             /* Under 420 pixels the bar has no room for it: it goes, unless a source failed or the file will not read —
-               that is said on the strip at every width. The reading is in Settings › Trackers too. */
+               that is said on the strip at every width. The reading is in Project settings › Trackers too. */
             className={`h-6 gap-1 px-1.5 text-[11px] font-normal has-[>svg]:px-1.5 ${failed.length || broken ? 'text-destructive' : 'text-muted-foreground hover:text-foreground max-[420px]:hidden'}`}
           >
             {empty ? <Plus className="size-3" /> : <KindMark kind={kind} reading={tracker.refreshing} />}
