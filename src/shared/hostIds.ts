@@ -19,7 +19,7 @@
 const HOST = 'kehikko'
 
 /** The lists of the Inbox the host writes: exactly these. `Inbox` takes `'host'` for no other. */
-export const HOST_LISTS = ['kehikko', 'kehikko.modules', 'kehikko.trackers', 'kehikko.notices', 'kehikko.settings', 'kehikko.whatsnew', 'kehikko.starts', 'kehikko.clearing', 'kehikko.orchestrator', 'kehikko.spaces', 'kehikko.worktrees', 'kehikko.tree', 'kehikko.restarts', 'kehikko.uninstalls'] as const
+export const HOST_LISTS = ['kehikko', 'kehikko.modules', 'kehikko.trackers', 'kehikko.notices', 'kehikko.settings', 'kehikko.whatsnew', 'kehikko.starts', 'kehikko.clearing', 'kehikko.orchestrator', 'kehikko.spaces', 'kehikko.worktrees', 'kehikko.tree', 'kehikko.restarts', 'kehikko.uninstalls', 'kehikko.batches'] as const
 const LISTS: ReadonlySet<string> = new Set(HOST_LISTS)
 export const isHostList = (module: string): boolean => LISTS.has(module)
 
@@ -129,6 +129,8 @@ const HOST_QUESTIONS: readonly { list: (typeof HOST_LISTS)[number]; item: RegExp
   { list: 'kehikko.restarts', item: /^(?:ask|failed):[1-9]\d{0,14}$/, by: 'answer' },
   /* A module an agent uninstalled on the person's word: Reinstall / Keep it uninstalled (`server/modules/agentUninstalls.ts`). */
   { list: 'kehikko.uninstalls', item: /^uninstalled:[1-9]\d{0,14}$/, by: 'answer' },
+  /* Several refs moved to a space, or no longer tracked, in one act (protocol 2.172.0, `server/inbox/batches.ts`): Undo. */
+  { list: 'kehikko.batches', item: /^batch:[1-9]\d{0,14}$/, by: 'undo' },
 ]
 
 /** Whether the host wrote this entry AND it is one of its questions, answered that way. */

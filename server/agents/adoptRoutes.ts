@@ -3,6 +3,7 @@ import { LIMITS } from 'kehikot-module-protocol'
 import { spendServerPass } from 'kehikot-module-protocol/serve'
 
 import type { Adoption } from './adoption.ts'
+import type { Batches } from '../inbox/batches.ts'
 
 /**
  * The routes of adopting a tracker item no epic names (protocol 2.88.0; `adoption.ts`):
@@ -11,6 +12,9 @@ import type { Adoption } from './adoption.ts'
  *  - `POST /host/inbox/untrack` — `{ project, module, id }`.
  *  - `POST /host/inbox/undo` — `{ project, module, id }`: the Undo on an item's line, whoever adopted it.
  *  - `GET  /host/inbox/untracked?project=N`, `POST /host/inbox/retrack` `{ project, id }` — Project settings › Trackers.
+ *  - `POST /host/inbox/adopt-many` — `{ project, refs, epic, parts? }`, `POST /host/inbox/untrack-many` — `{ project, refs }`,
+ *    `POST /host/inbox/batch/undo` — `{ project, id }`: several refs as one act with one Undo (protocol 2.172.0,
+ *    `server/inbox/batches.ts`). The page posts them only for a module page's call on the person's fresh press.
  *
  * Every one is the page's alone (`PAGE_ONLY` in `guard.ts`): conversation titles are read, and the
  * person's acts are taken, nowhere else. Agents adopt at the door instead (`read_unadopted`, `adopt_item`,
@@ -26,10 +30,15 @@ export const ADOPT_ROUTES = [
   '/host/inbox/undo',
   '/host/inbox/untracked',
   '/host/inbox/retrack',
+  '/host/inbox/adopt-many',
+  '/host/inbox/untrack-many',
+  '/host/inbox/batch/undo',
 ] as const
 
 export interface AdoptRouteDeps {
   adoption: Adoption
+  /** Several refs as one act (protocol 2.172.0). Absent: those routes say so. */
+  batches?: Batches
   /** Items the person said not to track in a project. */
   untracked(project: number): { id: string; ref: string; title: string; at: number }[]
   hasProject(project: number): boolean
@@ -42,9 +51,9 @@ const project = z.number().int().positive()
 const key = z.object({ project, module: z.string().min(1).max(64), id: z.string().min(1).max(LIMITS.ACTIVITY_ID) })
 const BODY_MAX = 64 * 1024
 
-async function bodyOf(request: Request): Promise<unknown> {
+async function bodyOf(request: Request, max = BODY_MAX): Promise<unknown> {
   const text = await request.text()
-  if (text.length > BODY_MAX) return null
+  if (text.length > max) return null
   try {
     return JSON.parse(text)
   } catch {
@@ -60,6 +69,21 @@ async function read(deps: AdoptRouteDeps, project: number, url: URL): Promise<Re
 }
 
 const retrackBody = z.object({ project, id: z.string().min(1).max(LIMITS.ACTIVITY_ID) })
+const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(LIMITS.ACTIVITY_ID)
+const refs = z.array(z.string().min(1).max(LIMITS.REF)).min(1).max(LIMITS.BATCH_REFS)
+const adoptManyBody = z.object({ project, refs, epic: slug, parts: z.array(slug).max(LIMITS.PARTS).default([]) })
+const untrackManyBody = z.object({ project, refs })
+const BATCH_BODY_MAX = LIMITS.BATCH_REFS * (LIMITS.REF + 8) + 4096
+
+/** A batch act, refused in words when the body is not one or no store answers. */
+const onBatch =
+  <S extends z.ZodTypeAny>(schema: S, act: (batches: Batches, b: z.infer<S>) => unknown): Act =>
+  async (deps, raw) => {
+    const got = schema.safeParse(raw)
+    if (!got.success || !deps.hasProject((got.data as { project: number }).project)) return reply({ ok: false, error: 'That names no references of a project of yours.' }, 400)
+    if (!deps.batches) return reply({ ok: false, error: 'This Kehikot does not act on several references at once.' }, 400)
+    return reply({ ok: true, result: await act(deps.batches, got.data) })
+  }
 type Act = (deps: AdoptRouteDeps, raw: unknown) => Promise<Response> | Response
 
 /** An act on one item (`key`), refused in words when the body names none. */
@@ -80,6 +104,9 @@ const ACTS: Readonly<Record<string, Act>> = {
   },
   '/host/inbox/untrack': onItem((deps, b) => deps.adoption.untrack(b.project, b.module, b.id)),
   '/host/inbox/undo': onItem((deps, b) => deps.adoption.undo(b.project, b.module, b.id)),
+  '/host/inbox/adopt-many': onBatch(adoptManyBody, (batches, b) => batches.adoptMany(b.project, b.refs, b.epic, b.parts)),
+  '/host/inbox/untrack-many': onBatch(untrackManyBody, (batches, b) => batches.untrackMany(b.project, b.refs)),
+  '/host/inbox/batch/undo': onBatch(retrackBody, (batches, b) => batches.undo(b.project, b.id)),
 }
 
 export function adoptRoutes(deps: AdoptRouteDeps) {
@@ -96,6 +123,7 @@ export function adoptRoutes(deps: AdoptRouteDeps) {
     }
     if (request.method !== 'POST') return reply({ ok: false, error: `${url.pathname} answers GET or POST.` }, 405)
     const act = ACTS[url.pathname]
-    return act ? act(deps, await bodyOf(request)) : reply({ ok: false, error: `${url.pathname} answers GET.` }, 405)
+    const big = url.pathname === '/host/inbox/adopt-many' || url.pathname === '/host/inbox/untrack-many'
+    return act ? act(deps, await bodyOf(request, big ? BATCH_BODY_MAX : BODY_MAX)) : reply({ ok: false, error: `${url.pathname} answers GET.` }, 405)
   }
 }
