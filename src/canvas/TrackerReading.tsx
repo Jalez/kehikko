@@ -1,4 +1,4 @@
-import { Plus, RefreshCw } from 'lucide-react'
+import { Github, Gitlab, Plus, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import type { TrackerState } from '@/shared/projects.ts'
 import { ago, isTimedOutSaid, sourceName, statusSaid } from '@/shared/trackerSources.ts'
 import { ageSaid, type AgeSaid } from '@/shared/trackerAge.ts'
+import { shortLabel, trackerKind, type TrackerKind } from '@/shared/trackerStrip.ts'
 import { SETTINGS_TARGETS } from '@/shared/agentSettings.ts'
 import { openSettings } from '@/host/openSettings.ts'
 import { isShareNotice } from '@/shared/githubShare.ts'
@@ -63,6 +64,12 @@ export function WithLimitLink({ text, className, onRetry }: { text: string; clas
  * strip itself — never only inside the menu — because a reading that
  * quietly stopped updating looks exactly like one that is current.
  *
+ * The strip says it short: the mark of the project's forge (GitHub's, GitLab's,
+ * the neutral arrows for a mix; `trackerStrip.ts`) and "5 m ago" — the person's
+ * words: "just x m/h ago, no need for the 'tracker read' part". The whole
+ * sentence, "trackers read 5 min ago", is the control's accessible name and
+ * starts its tooltip.
+ *
  * The age is the last WHOLE read's (`fullAt`), not the last change: an agent
  * refreshing one item, or somebody opening one, reads that item and nothing
  * else, so "read just now" would be untrue of the rest. Items read since are
@@ -82,7 +89,8 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
   const [open, setOpen] = useState(false)
   const listing = tracker.listing ?? null
 
-  const { failed, wholeAt, said, empty, broken, label, since, tooltip } = stripWords(tracker, now)
+  const { failed, wholeAt, said, empty, broken, label, short, since, tooltip } = stripWords(tracker, now)
+  const kind = trackerKind(listing ? listing.sources : tracker.sources)
   const settings = empty ? SETTINGS_TARGETS.trackerAdd : SETTINGS_TARGETS.trackerSources
   const lines: Line[] = listing
     ? listing.sources.map((s) => ({ key: `${s.tracker}|${s.host}|${s.repo}`, name: sourceName(s), kind: s.tracker, error: s.off ? null : (s.error ?? null), said: statusSaid(s, now), off: s.off === true }))
@@ -97,17 +105,23 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Hint label={tooltip}>
+      {/* The whole sentence first ("trackers read 5 min ago"), then what the reading is. */}
+      <Hint label={`${since ? `${label} · ${since}` : label} — ${tooltip}`}>
         <PopoverTrigger asChild>
           <Button
             variant="ghost"
             size="sm"
             aria-label={since ? `${label} · ${since}` : label}
-            className={`h-6 gap-1 px-1.5 text-[11px] font-normal ${failed.length || broken ? 'text-destructive' : 'text-muted-foreground hover:text-foreground'}`}
+            data-tracker-kind={kind}
+            /* Under 420 pixels the bar has no room for it: it goes, unless a source failed or the file will not read —
+               that is said on the strip at every width. The reading is in Settings › Trackers too. */
+            className={`h-6 gap-1 px-1.5 text-[11px] font-normal has-[>svg]:px-1.5 ${failed.length || broken ? 'text-destructive' : 'text-muted-foreground hover:text-foreground max-[420px]:hidden'}`}
           >
-            {empty ? <Plus className="size-3" /> : <RefreshCw className={`size-3 ${tracker.refreshing ? 'animate-spin' : ''}`} />}
-            {/* Words go from sight, not from the control, under 640px: the bar must not outgrow the window. */}
-            <span className="max-[640px]:sr-only">{label}</span>
+            {empty ? <Plus className="size-3" /> : <KindMark kind={kind} reading={tracker.refreshing} />}
+            {/* Few words ("5 m ago"); they go from sight, not from the control, under 420px. */}
+            <span className="max-[420px]:sr-only" data-tracker-short>
+              {short}
+            </span>
             {/* "· 1 item since" is the first to go: under 900px only the age stays, under 640px nothing. */}
             {since ? (
               <span className="max-[900px]:hidden" data-tracker-since>
@@ -183,7 +197,8 @@ function stripWords(tracker: TrackerState, now: number) {
   const tooltip = empty
     ? 'no trackers — this project has no GitHub or GitLab remote; press to add one in Settings'
     : `the GitHub and GitLab reading every module on this project shows${since ? `; read since the whole read: ${sinceNames}` : ''} — press for what was read and Refresh all`
-  return { failed, wholeAt, said, empty, broken, label, since, tooltip }
+  const short = shortLabel({ refreshing: tracker.refreshing, broken: broken !== null, empty, failed: failed.length, age: said.age, since: said.since !== null, sources: tracker.sources.length })
+  return { failed, wholeAt, said, empty, broken, label, short, since, tooltip }
 }
 
 function stateLabel(tracker: TrackerState, is: { failed: number; broken: boolean; empty: boolean; age: string | null; since: boolean }): string {
@@ -194,6 +209,15 @@ function stateLabel(tracker: TrackerState, is: { failed: number; broken: boolean
   if (is.age) return `trackers read ${is.age}`
   if (is.since) return 'trackers not read whole yet'
   return tracker.sources.length ? 'trackers not read yet' : 'no trackers'
+}
+
+/**
+ * The mark of where the project's tracker is: GitHub's or GitLab's when every source is that forge, the neutral
+ * refresh arrows for a mix. Reading, the arrows turn and a forge's mark pulses.
+ */
+function KindMark({ kind, reading }: { kind: TrackerKind; reading: boolean }) {
+  const Mark = kind === 'github' ? Github : kind === 'gitlab' ? Gitlab : RefreshCw
+  return <Mark aria-hidden className={`size-3 ${reading ? (kind === 'mixed' ? 'animate-spin' : 'animate-pulse') : ''}`} data-tracker-mark={kind} />
 }
 
 /** The items read on their own since the whole read, in the menu: text only, a line each, newest first. */

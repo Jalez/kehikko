@@ -16,7 +16,7 @@ import { announceShow, fetchWhatsNew, onOpenWhatsNew, onPoke, onShowChanged, pos
 import { releasesToCheck, withTag, type Release } from '@/shared/whatsNewMentions.ts'
 import { postMentions } from '@/host/whatsNewMentionsClient.ts'
 import { watchApp } from '@/host/appUpdate.ts'
-import { useShownVersion } from './AppVersion.tsx'
+import { useShownVersion } from './useShownVersion.ts'
 import { Hint } from './Hint.tsx'
 import { KehikkoMark } from './Mark.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
