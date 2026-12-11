@@ -2279,11 +2279,16 @@
 
 - The host draws no map. The Map is a module (`kehikot.map`, on `modules.json`); everything it reads
   and edits goes through the protocol, so it stays out of the host: no `/host/map*` route, no Map
-  setting, no map tool on the door. Do not add host UI for links or a space's state.
+  setting, no map drawing on the door. Do not add host UI for links or a space's state.
+- The links are the host's data, not the map's: "Map is just the visual representation of the
+  underlying connections" (the person). The door's `link_spaces` (`server/mcp/tools/linkSpaces.ts`)
+  lets an agent link any two spaces at any depth, siblings or not, with `why`, through
+  `SpaceMap.byAgent` — the one agent edit a module's server reaches with `spaces.link` too. Never
+  a second path to the links for agents.
 - Links live in `<project>/.kehikot/host/space-links.json`, committed. Its ONE
   writer is `editSpaceLinks` in `server/projects/spaceLinks.ts` (and
-  `followSpaceLinks` for a space's move or removal); a module's `spaces.link`
-  (`server/answers/spaceMap.ts`) and a parent space's log Take back reach it. A file that will not
+  `followSpaceLinks` for a space's move or removal); a module's `spaces.link`, the door's
+  `link_spaces` (`server/answers/spaceMap.ts`) and a parent space's log Take back reach it. A file that will not
   read is never written over. A test reads the source to hold this.
 - A module reads and edits the spaces through the protocol (2.132.0): `spaces.tree`, `spaces.links`,
   `spaces.states` (`spaces:read`), `spaces.link` and `spaces.parent` (`spaces:links`), all in

@@ -6,6 +6,7 @@ import {
   type AddressIntent,
   type AddressOpenResult,
   type SharedAddress,
+  withSlotted,
 } from 'kehikot-module-protocol'
 
 /**
@@ -41,8 +42,12 @@ import {
  * Pure, so `test/address.test.ts` is a table.
  */
 
-/** The last address on each kehikko, by kehikko id. */
-export type Addresses = Readonly<Record<number, SharedAddress>>
+/**
+ * The last address on each kehikko, and (protocol 2.166.0) the newest per sender and slot there (`slotted`, what
+ * `context.addresses` carries: one pane each in a module that shows pages), by kehikko id.
+ */
+export type KeptAddress = SharedAddress & { slotted?: readonly SharedAddress[] }
+export type Addresses = Readonly<Record<number, KeptAddress>>
 
 export const NO_ADDRESSES: Addresses = {}
 
@@ -57,6 +62,8 @@ export interface Handing {
   url: string
   title?: string
   intent?: AddressIntent
+  /** 2.166.0. The sender's slot: a pane of its own beside its other slots. */
+  slot?: string
   asker: Asker
   /** When, ISO 8601. */
   at: string
@@ -102,7 +109,7 @@ export function freshAt(at: string, before: string | undefined): string {
  * object when nothing changed.
  */
 export function handed(was: Addresses, handing: Handing): Handed {
-  const { kehikko, url, title, intent, asker, at, readers } = handing
+  const { kehikko, url, title, intent, slot, asker, at, readers } = handing
   /* The protocol's schema already refused a bad address; asked again because an
      agent's call arrives here by another road, and this is the one that decides. */
   const refusal = addressRefusal(url)
@@ -135,11 +142,15 @@ export function handed(was: Addresses, handing: Handing): Handed {
     url,
     ...(title === undefined ? {} : { title }),
     intent: intent ?? 'show',
+    ...(slot === undefined ? {} : { slot }),
     ...asker,
     at: freshAt(at, was[kehikko]?.at),
   })
   if (!shared.success) return { next: was, answer: { outcome: 'declined', why: 'That address will not go into a context.' }, offer: null }
-  return { next: { ...was, [kehikko]: shared.data }, answer: { outcome: 'shown', why: '' }, offer: null }
+  /* A slotted address is also the newest of its sender's panes; an unslotted one leaves the panes as they were. */
+  const before = was[kehikko]?.slotted ?? []
+  const slotted = shared.data.slot === undefined ? before : withSlotted(before, shared.data)
+  return { next: { ...was, [kehikko]: { ...shared.data, ...(slotted.length ? { slotted } : {}) } }, answer: { outcome: 'shown', why: '' }, offer: null }
 }
 
 /**
@@ -194,7 +205,16 @@ export function noteReacts(seen: Map<string, readonly string[]>, sweep: readonly
 /** The address on one kehikko, or null. */
 export function addressOn(addresses: Addresses, kehikko: number | null): SharedAddress | null {
   if (kehikko === null) return null
-  return addresses[kehikko] ?? null
+  const kept = addresses[kehikko]
+  if (!kept) return null
+  const { slotted: _slotted, ...address } = kept
+  return address
+}
+
+/** 2.166.0. The newest address per sender and slot on one kehikko, newest first (`context.addresses`); `[]` for none. */
+export function slottedOn(addresses: Addresses, kehikko: number | null): readonly SharedAddress[] {
+  if (kehikko === null) return []
+  return addresses[kehikko]?.slotted ?? []
 }
 
 /** Whether "Open in your browser" may be offered for an address: `https:` only, as `openExternal` takes. */
