@@ -2373,7 +2373,11 @@
   switch, Root's by the same rule, is in that space's own menu in the space
   picker (`SpaceRowActions.parent`); the limits are Project settings › Sub-space runs
   (section `runs`, #700), a page of their own. An agent opens it for the person with `jump` settings
-  (`server/mcp/tools/jumpSettings.ts`, `src/shared/settingsJump.ts`), a field lit; only the person edits it. A module may switch one through `spaces.parent`. Nothing about
+  (`server/mcp/tools/jumpSettings.ts`, `src/shared/settingsJump.ts`), a field lit; only the person edits it.
+  The same page holds `send_message`'s limits a minute and an hour (#776, `server/messages/messageLimits.ts`,
+  table `message_limits`): Off or any whole number from 1, no fixed most; only kept messages count, and a
+  refusal says when the next send goes through (`retryAfterMs`). Every other agent pace counts successes only.
+  A module may switch one through `spaces.parent`. Nothing about
   parents waits on a map: orchestration reads the tree and the links itself.
 - `orchestratorGuard` (`server/mcp/orchestratorGuard.ts`) runs in door dispatch
   (`call` in `mcp.ts`) before any tool and holds ONLY runs a parent started

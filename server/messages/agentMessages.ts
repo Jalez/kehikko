@@ -14,6 +14,7 @@ import {
 import { tellDigest, TELL_EVERY_MS } from 'kehikot-module-protocol/serve'
 
 import { handed, OUTSIDE, OUTSIDE_TOGETHER } from '../../src/shared/outside.ts'
+import { sendRateRefusal } from './messageLimits.ts'
 import { MESSAGES_SAY } from './messagesSay.ts'
 import { MessageSeen } from './messageSeen.ts'
 
@@ -40,7 +41,8 @@ import { MessageSeen } from './messageSeen.ts'
  * handed to it — what "unread" is measured from.
  *
  * Bounded: `LIMITS.MESSAGES_KEPT` per project and `LIMITS.MESSAGES_KEPT_MS`;
- * a session sends at most `MESSAGES_PER_MINUTE` and `MESSAGES_PER_HOUR`.
+ * a session sends at most what the person set for the project (`messageLimits.ts`, #776; by default
+ * `MESSAGES_PER_MINUTE` and `MESSAGES_PER_HOUR`), counting only messages kept.
  *
  * ## News to a place (protocol 2.75.0, `messages.tell`)
  *
@@ -325,22 +327,10 @@ export class AgentMessages {
       if (count(now - 60_000) >= LIMITS.NOTICES_PER_MINUTE) return { ok: false, why: MESSAGES_SAY.noticeRate('minute') }
       if (count(now - 3_600_000) >= LIMITS.NOTICES_PER_HOUR) return { ok: false, why: MESSAGES_SAY.noticeRate('hour') }
       if (extras.observed && count(now - 3_600_000) >= LIMITS.OBSERVED_PER_HOUR) return { ok: false, why: MESSAGES_SAY.observedRate() }
-    } else if (from.module === OUTSIDE.module) {
-      const own = (since: number) =>
-        this.db.query<{ n: number }, [string, string, number]>('select count(*) as n from agent_messages where from_module = ? and from_session = ? and at > ?').get(from.module, from.session, since)!.n
-      const together = (since: number) =>
-        this.db.query<{ n: number }, [number, string, number]>('select count(*) as n from agent_messages where project = ? and from_module = ? and at > ?').get(project, from.module, since)!.n
-      if (own(now - 60_000) >= LIMITS.MESSAGES_PER_MINUTE) return { ok: false, why: MESSAGES_SAY.rate('minute') }
-      if (own(now - 3_600_000) >= LIMITS.MESSAGES_PER_HOUR) return { ok: false, why: MESSAGES_SAY.rate('hour') }
-      if (together(now - 60_000) >= OUTSIDE_TOGETHER * LIMITS.MESSAGES_PER_MINUTE) return { ok: false, why: MESSAGES_SAY.outsideRate('minute') }
-      if (together(now - 3_600_000) >= OUTSIDE_TOGETHER * LIMITS.MESSAGES_PER_HOUR) return { ok: false, why: MESSAGES_SAY.outsideRate('hour') }
     } else {
-      const count = (since: number) =>
-        this.db
-          .query<{ n: number }, [number, string, string, number]>('select count(*) as n from agent_messages where project = ? and from_module = ? and from_session = ? and person = 0 and tell = 0 and copy_of is null and at > ?')
-          .get(project, from.module, from.session, since)!.n
-      if (count(now - 60_000) >= LIMITS.MESSAGES_PER_MINUTE) return { ok: false, why: MESSAGES_SAY.rate('minute') }
-      if (count(now - 3_600_000) >= LIMITS.MESSAGES_PER_HOUR) return { ok: false, why: MESSAGES_SAY.rate('hour') }
+      /* The person's limits for the project (#776): only kept messages count, and the refusal says when to try again. */
+      const refused = sendRateRefusal(this.db, project, from, now, { module: OUTSIDE.module, together: OUTSIDE_TOGETHER })
+      if (refused) return { ok: false, why: refused }
     }
     const text = keptBody(body)
     if (!text) return { ok: false, why: MESSAGES_SAY.empty }

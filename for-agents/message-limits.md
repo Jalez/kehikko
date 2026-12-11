@@ -1,0 +1,1 @@
+- send_message's limits a minute and an hour are now the person's, per project (Project settings › Sub-space runs; each can be Off). A refusal says when to try again ("try again in 23 s"); refused sends never count.

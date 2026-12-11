@@ -13,6 +13,7 @@ import { notAnswering } from '@/host/reachable.ts'
 import { TARGET_ATTR } from '@/host/settingsTarget.ts'
 import type { Change } from '@/host/settingsClient.ts'
 import { cn } from '@/lib/utils'
+import { MessageLimits } from './MessageLimits.tsx'
 import { SETTINGS_TARGETS, SUB_SPACE_RUNS_TARGETS, type SettingsAnswer } from '@/shared/agentSettings.ts'
 import { CARE_BOUNDS, CARE_COUNTS, CARE_HEADING, careCountFromInput, type CareCount } from '@/shared/checkoutCare.ts'
 import { PARENT_WORDS, type ParentChange, type ParentsView } from '@/shared/orchestrator.ts'
@@ -265,6 +266,7 @@ export function ProjectParents({ project, door = PARENTS_DOOR }: { project: Sett
                 inputAttrs={{ 'data-parents-count': which, 'data-settings-target': SUB_SPACE_RUNS_TARGETS[which] }}
               />
             ))}
+            <MessageLimits settings={view.settings} save={save} trouble={setTrouble} />
             <div data-parents-answers>
               <SwitchRow label={W.answers} description={W.answersAbout} checked={view.settings.answersForMe} onChange={(next) => save({ answersForMe: next })} />
             </div>

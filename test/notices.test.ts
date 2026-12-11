@@ -367,6 +367,17 @@ describe('the caps', () => {
     expect((await post('an hour later')).isError).toBe(false)
   })
 
+  test('a refused post does not count: the next goes through when the minute frees one (#776)', async () => {
+    const start = now
+    for (const text of ['a', 'b', 'c']) expect((await post(text)).isError).toBe(false)
+    for (let i = 0; i < 10; i++) {
+      now += 5_000
+      expect((await post(`again ${i}`)).text).toContain(NOTICES_SAY.rate('minute'))
+    }
+    now = start + 60_001
+    expect((await post('now')).isError).toBe(false)
+  })
+
   test('five open a session, by its token too, and nothing of another’s is dropped to make room', async () => {
     const mine: number[] = []
     for (let i = 0; i < NOTICE_LIMITS.OPEN_PER_POSTER; i++) mine.push(await posted(`n${i}`))

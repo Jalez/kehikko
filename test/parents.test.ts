@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AGENT_TASKS, ORCHESTRATION, spaceDir, type AgentTasks, type SpaceNode } from 'kehikot-module-protocol'
+import { AGENT_TASKS, LIMITS, ORCHESTRATION, spaceDir, type AgentTasks, type SpaceNode } from 'kehikot-module-protocol'
 import { spendServerPass, writeSpaceOwn } from 'kehikot-module-protocol/serve'
 
 import { AgentStarts } from '../server/agents/agentStarts.ts'
@@ -902,7 +902,7 @@ describe('the chosen orchestrator of protocol 2.122.0 is gone', () => {
     old.exec(`create table orchestrator_log (id integer primary key)`)
     old.exec(`create table space_orchestration (project integer, space text)`)
     const parents = new ParentStore(old, () => now)
-    expect(parents.settings(project.id)).toEqual({ atWork: 5, startsAnHour: 12, depth: 3, answersForMe: true })
+    expect(parents.settings(project.id)).toEqual({ atWork: 5, startsAnHour: 12, depth: 3, answersForMe: true, messagesPerMinute: LIMITS.MESSAGES_PER_MINUTE, messagesPerHour: LIMITS.MESSAGES_PER_HOUR })
     const tables = old.query<{ name: string }, []>("select name from sqlite_master where type = 'table'").all().map((one) => one.name)
     for (const gone of ['orchestrators', 'orchestrator_log', 'space_orchestration']) expect(tables).not.toContain(gone)
   })

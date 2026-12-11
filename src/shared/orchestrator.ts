@@ -29,6 +29,12 @@ export interface ParentSettings {
   depth: number
   /** "A space's conversation may answer questions its sub-spaces meant for me": off unless the person turns it on. */
   answersForMe: boolean
+  /**
+   * Messages one conversation may send a minute and an hour (`send_message`, #776): a whole number from 1 with no fixed
+   * most, or null for Off. Kept apart, in `message_limits` (`server/messages/messageLimits.ts`); absent from an older host.
+   */
+  messagesPerMinute?: number | null
+  messagesPerHour?: number | null
 }
 
 export const PARENT_DEFAULTS: ParentSettings = {
@@ -60,6 +66,10 @@ export function parentChange(body: unknown): { ok: true; change: ParentChange } 
     } else if (key === 'answersForMe') {
       if (typeof value !== 'boolean') return { ok: false, why: 'answersForMe is true or false.' }
       change.answersForMe = value
+    } else if (key === 'messagesPerMinute' || key === 'messagesPerHour') {
+      /* Off (null), or any whole number from 1: no fixed most (#776, as #741 asked of the run limits). */
+      if (value !== null && !(typeof value === 'number' && Number.isSafeInteger(value) && value >= 1)) return { ok: false, why: `${key} is Off (null) or a whole number from 1.` }
+      change[key] = value
     } else return { ok: false, why: `${key.slice(0, 40)} is not a setting of spaces that run their sub-spaces.` }
   }
   return { ok: true, change }

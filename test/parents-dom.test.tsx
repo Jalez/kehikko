@@ -14,7 +14,7 @@ import type { ParentLine, ParentsView } from '../src/shared/orchestrator.ts'
  * needs a map. Nothing says "orchestrator".
  */
 const inChild = process.env.PARENTS_DOM === '1'
-const DOM_TESTS = 16
+const DOM_TESTS = 17
 
 const TREE: SpaceNode[] = [
   { id: 'auth', name: 'Auth', children: [{ id: 'login', name: 'Login', children: [] }, { id: 'store', name: 'Session store', children: [] }] },
@@ -143,6 +143,22 @@ if (!inChild) {
       await enter('30')
       expect(sent).toEqual([{ atWork: 30 }])
       expect($('[data-parents-settings] [role="alert"]')).toBeNull()
+    })
+
+    test('Settings: message limits, each Off or a number with no most; a switch turns one off or back on (#776)', async () => {
+      const { door, sent } = settingsDoor(viewOf({ settings: { atWork: 3, startsAnHour: 8, depth: 2, answersForMe: false, messagesPerMinute: 6, messagesPerHour: null } }))
+      mount(<ProjectParents project={PROJECT} door={door} />)
+      await settle()
+      expect(($('[data-message-limit-count="messagesPerMinute"]') as HTMLInputElement).value).toBe('6')
+      expect($('[data-message-limit-count="messagesPerHour"]')).toBeNull()
+      expect($('[data-message-limit-switch="messagesPerHour"]')?.getAttribute('aria-checked')).toBe('false')
+      click($('[data-message-limit-switch="messagesPerMinute"]')!)
+      await settle()
+      click($('[data-message-limit-switch="messagesPerHour"]')!)
+      await settle()
+      expect(sent).toEqual([{ messagesPerMinute: null }, { messagesPerHour: 60 }])
+      const input = $('[data-message-limit-count="messagesPerMinute"]') as HTMLInputElement | null
+      expect(input === null || input.max !== '100').toBe(true)
     })
 
     test('the space picker: a space with sub-spaces has its switch in its own menu, Root the same as any, and a press switches it', async () => {
