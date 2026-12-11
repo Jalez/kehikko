@@ -119,7 +119,8 @@ export interface CanvasWiring {
   onPin: ForModule<'onPin'>
   onCollapse: ForModule<'onCollapse'>
   onTile: ForModule<'onTile'>
-  onPressItem: ForModule<'onPress'>
+  /** A press of a header item; `byPerson`: the person's own click, so a run carries its pass (protocol 2.170.0). */
+  onPressItem: (id: string, press: Parameters<ForModule<'onPress'>>[1], byPerson?: boolean) => ReturnType<ForModule<'onPress'>>
   onFooterPressItem: ForModule<'onFooterPress'>
   onChooseFilter: ForModule<'onChoose'>
   onEverything: ForModule<'onEverything'>
@@ -281,7 +282,7 @@ function CanvasContainer({ placement, wiring }: { placement: Placement; wiring: 
       header={headers[presence.id] ?? NO_HEADER}
       /* A press on whichever frame is standing, judged against
          what is declared now — see `onPressItem`. */
-      onPress={(press) => onPressItem(presence.id, press)}
+      onPress={(press) => onPressItem(presence.id, press, true)}
       /* Its declared footer (protocol 2.38.0), pressed the same way with `place: 'footer'`. */
       footerSource={footerStore.source(presence.id)}
       onFooterPress={(press) => onFooterPressItem(presence.id, press)}
