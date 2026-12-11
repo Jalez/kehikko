@@ -1,0 +1,2 @@
+- A run that never started (no conversation, its agent said it failed or never confirmed it) does not count toward the at-work limit.
+- close_run { start } closes a run you started once it finished or never started, so it stops counting even after a restart. A run still at work, or waiting for the person, is refused. The person sees the close in their Inbox and may undo it.

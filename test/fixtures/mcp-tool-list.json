@@ -46,7 +46,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The space, at any depth: its path of ids from the top ([\"auth\", \"login\", \"errors\"] or \"auth/login/errors\"), or one id when it names one space. read_canvas prints them. Wins over the older epic and parts."
+            "description": "The space, at any depth: its path of ids from the top ([\"auth\", \"login\", \"errors\"] or \"auth/login/errors\"), or one id when it names one space; [] or \"/\" is Root, the whole project. read_canvas prints them. Wins over the older epic and parts."
           },
           "epic": {
             "type": [
@@ -487,7 +487,7 @@
     },
     {
       "name": "jump",
-      "description": "Jump the person’s view: to another project, kehikko, space (at any depth), or a step — any of these, and what you leave out stays where the person is. Use it when the person asks to be taken somewhere (\"take me to the auth space\", \"show me Login\", \"open the Wide kehikko in project X\"), or step by step during a walkthrough the person started; never on your own initiative otherwise — to show the person something they did not ask to see, use offer_jump, which lets them decide. It goes as the person’s own pickers go (another project with the same calm switch), on the page on screen; with no Kehikot page open nothing moves. One space has one kehikko: a jump goes to a space on its own kehikko, and naming another kehikko than the one that space uses is refused, since only the person swaps it (offer_jump lets them). A step walks every container on the kehikko to it (kehikot.goto): every container that follows a walk shows the step and says so, and the answer names them. Name the space with space: its path of ids or one id. epic and parts are older names, still accepted (the top-level space / its direct sub-spaces). Names are resolved strictly: an unknown project, kehikko, space or step is refused with the ones that exist (read_canvas and my_place list what is here). The page marks the jump on the kehikko (\"Jumped here by an agent\") with Go back, which restores exactly where the person was — project, kehikko, space and step; tell the person where you took them and that Go back undoes it. A jump to where the person already is is ignored, and jumps are at least a few seconds apart. This conversation’s own place (my_place) does not follow the jump; call set_my_place if it should. Changes no data and no arrangement. inbox: { module, id } instead opens the person’s Inbox at one of Kehikot’s own lines that waits for their press (Move it, Clear them), its buttons lit — when they asked to do it: only they press it.",
+      "description": "Jump the person’s view: to another project, kehikko, space (at any depth), or a step — any of these, and what you leave out stays where the person is. Use it when the person asks to be taken somewhere (\"take me to the auth space\", \"show me Login\", \"open the Wide kehikko in project X\"), or step by step during a walkthrough the person started; never on your own initiative otherwise — to show the person something they did not ask to see, use offer_jump, which lets them decide. It goes as the person’s own pickers go (another project with the same calm switch), on the page on screen; with no Kehikot page open nothing moves. One space has one kehikko: a jump goes to a space on its own kehikko, and naming another kehikko than the one that space uses is refused, since only the person swaps it (offer_jump lets them). A step walks every container on the kehikko to it (kehikot.goto): every container that follows a walk shows the step and says so, and the answer names them. Name the space with space: its path of ids or one id; [] or \"/\" is Root, the whole project. epic and parts are older names, still accepted (the top-level space / its direct sub-spaces). Names are resolved strictly: an unknown project, kehikko, space or step is refused with the ones that exist (read_canvas and my_place list what is here). The page marks the jump on the kehikko (\"Jumped here by an agent\") with Go back, which restores exactly where the person was — project, kehikko, space and step; tell the person where you took them and that Go back undoes it. A jump to where the person already is is ignored, and jumps are at least a few seconds apart. This conversation’s own place (my_place) does not follow the jump; call set_my_place if it should. Changes no data and no arrangement. inbox: { module, id } instead opens the person’s Inbox at one of Kehikot’s own lines that waits for their press (Move it, Clear them), its buttons lit — when they asked to do it: only they press it.",
       "annotations": {
         "title": "Jump the view",
         "readOnlyHint": false,
@@ -514,7 +514,7 @@
             "items": {
               "type": "string"
             },
-            "description": "A space at any depth: its path of ids from the top ([\"auth\", \"login\", \"errors\"] or \"auth/login/errors\"), or one id when it names one space, as read_canvas prints them. Wins over the older epic and parts."
+            "description": "A space at any depth: its path of ids from the top ([\"auth\", \"login\", \"errors\"] or \"auth/login/errors\"), or one id when it names one space, as read_canvas prints them; [] or \"/\" is Root, the whole project. Wins over the older epic and parts."
           },
           "epic": {
             "type": "string",
@@ -585,7 +585,7 @@
             "items": {
               "type": "string"
             },
-            "description": "A space at any depth: its path of ids from the top ([\"auth\", \"login\", \"errors\"] or \"auth/login/errors\"), or one id when it names one space, as read_canvas prints them. Wins over the older epic and parts."
+            "description": "A space at any depth: its path of ids from the top ([\"auth\", \"login\", \"errors\"] or \"auth/login/errors\"), or one id when it names one space, as read_canvas prints them; [] or \"/\" is Root, the whole project. Wins over the older epic and parts."
           },
           "epic": {
             "type": "string",
@@ -1065,6 +1065,74 @@
       }
     },
     {
+      "name": "link_spaces",
+      "description": "Link two spaces of a project, or take back a link you made: kind blocks (to waits until from is done) or shares (no direction). Two spaces that share are kept informed of each other, may read each other’s work, and are drawn as related; sharing never makes anything wait. Any two spaces at any depth may be linked, including ones under different parents; sibling sub-spaces share already, without a link, and edit_space’s follows / precedes put a space in its own parent’s chain. The order of the steps of one plan is that plan’s: change it with the module that keeps the plan. Refused, in words: a loop (named), a space and one it holds or is held by, a space that is not there, a link the person made (only they remove it), and more than 20 changes by one conversation in an hour. Every link you make is marked as an agent’s: the person keeps it or takes it back. why: one line the person reads on the link, saying what the later space needs from the earlier one.",
+      "annotations": {
+        "title": "Link two spaces",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+          },
+          "kehikko": {
+            "type": "number",
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+          },
+          "from": {
+            "type": [
+              "array",
+              "string"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "A space at any depth: its path of ids from the top ([\"auth\", \"login\"] or \"auth/login\"), or one id when it names one space. read_canvas and my_place print them."
+          },
+          "to": {
+            "type": [
+              "array",
+              "string"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "A space at any depth: its path of ids from the top ([\"auth\", \"login\"] or \"auth/login\"), or one id when it names one space. read_canvas and my_place print them."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "blocks",
+              "shares"
+            ]
+          },
+          "remove": {
+            "type": "boolean",
+            "description": "true: take back this link (one an agent made only)."
+          },
+          "stacked": {
+            "type": "boolean",
+            "description": "blocks only. true: once from’s run finished its turn and its change is open, to may start with its worktree based on from’s unmerged branch instead of waiting for the merge (never rebased by Kehikot). false: wait for the merge (the default). Given for a blocks link that is there already, it sets only this."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why, in one line of at most 120 characters."
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "kind"
+        ]
+      }
+    },
+    {
       "name": "reorganization_complete",
       "description": "Say that a reorganization of the tree of spaces you made with edit_space is complete. The live conversations of every space your edits changed — moved, renamed, a space above it moved or renamed, its sub-spaces changed, or removed — are then told, ONE line each, what changed for their space and that my_place gives its parent, siblings, sub-spaces and links. A reorder among siblings tells nobody, and you are not told your own edits. summary: one optional line saying why, quoted in each note. Until you call this, your edits are held; if you forget, they are told when your turn ends. The answer says who was told. Pass project when the edits were in another project.",
       "annotations": {
@@ -1149,6 +1217,21 @@
             "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
           }
         }
+      }
+    },
+    {
+      "name": "my_worktree",
+      "description": "Your space’s own worktree: its folder and branch, made now if your space has none yet (that can take a minute). You start in the project folder; call this before you change any file of the project, and only if you will — reading, planning, reviewing and writing through Kehikot’s tools need none, and a space that never changes files never gets one. Then work only in the folder it gives you (change to it, run git there), never in the project folder. Asking again, or another conversation of your space asking, gives the same one. Root is the project itself and has none; neither has a project with no git repository of its own. The person’s limit of folders holds.",
+      "annotations": {
+        "title": "My space’s worktree",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
       }
     },
     {
@@ -1359,7 +1442,7 @@
     },
     {
       "name": "adopt_item",
-      "description": "Adopt ONE tracker item no space holds (read_unadopted lists them): file it in a space of the kehikko’s project, at any depth, by the space’s path of ids from read_canvas (e.g. [\"auth\", \"login\"]). The conversations that confidently worked on it (created it, pushed its branch, worked on that branch) and are filed nowhere come along by themselves; name others in conversations (their session ids) to bring them too. One filed under another place is never moved. Or, only when the person said so, track: false: Kehikot tells nothing more about the item. Each is said on the item’s line in the person’s Inbox, with an Undo that is theirs. Ask the person before placing an item you are not sure of; a space that does not exist yet is made with edit_space first, when the person agrees. Never write .kehikot files by hand.",
+      "description": "Adopt ONE tracker item no space holds (read_unadopted lists them): file it in a space of the kehikko’s project, at any depth, by the space’s path of ids from read_canvas (e.g. [\"auth\", \"login\"]). The conversations that confidently worked on it (created it, pushed its branch, worked on that branch) and are filed nowhere come along by themselves; name others in conversations (their session ids) to bring them too. One filed under another place is never moved. An item already placed by adoption moves to another space with move: true (e.g. down into a sub-space made after it was placed); its conversations stay where they are. Or, only when the person said so, track: false: Kehikot tells nothing more about the item. Each is said on the item’s line in the person’s Inbox, with an Undo that is theirs. Ask the person before placing an item you are not sure of; a space that does not exist yet is made with edit_space first, when the person agrees. Never write .kehikot files by hand.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1376,11 +1459,18 @@
             "description": "The item’s ref, exactly as read_unadopted prints it."
           },
           "space": {
-            "type": "array",
+            "type": [
+              "array",
+              "string"
+            ],
             "items": {
               "type": "string"
             },
-            "description": "The space’s path of ids from the top, as read_canvas prints it."
+            "description": "The space’s path of ids from the top ([\"auth\", \"login\"] or \"auth/login\"), or one id when it names one space, as read_canvas prints it. Root holds no items of its own."
+          },
+          "move": {
+            "type": "boolean",
+            "description": "true: the item is already in a space by adoption, and moves to space. Leave out to adopt an item no space holds."
           },
           "conversations": {
             "type": "array",
@@ -2076,7 +2166,7 @@
     },
     {
       "name": "start_in_space",
-      "description": "For the conversation of a space with sub-spaces (or of the project itself, the root space): start work in YOUR space’s subtree, at any depth — a new conversation with the kehikko’s agent, filed in that space and working in that space’s own worktree (for a step of a plan, in a space of its own made for it). The person’s limits for spaces that run their sub-spaces hold; when one is full the start waits in your queue (at most 10) and starts when a limit frees. Refused outside your subtree, the same start twice within ten minutes, and when the person said Never, switched your space’s running off or stopped it. my_place says whether you are a parent. Delegate: work that fits a sub-space goes to it with this tool (or send_message to its live conversation), with a brief for just that task, rather than being done here or by your own subagents; its report comes back to you.",
+      "description": "For the conversation of a space with sub-spaces (or of the project itself, the root space): start work in YOUR space’s subtree, at any depth — a new conversation with the kehikko’s agent, filed in that space (for a step of a plan, in a space of its own made for it). It starts in the project folder and gets that space’s worktree only by asking my_worktree: say in the brief whether it will change code. The person’s limits for spaces that run their sub-spaces hold; when one is full the start waits in your queue (at most 10) and starts when a limit frees. Refused outside your subtree, the same start twice within ten minutes, and when the person said Never, switched your space’s running off or stopped it. my_place says whether you are a parent. Delegate: work that fits a sub-space goes to it with this tool (or send_message to its live conversation), with a brief for just that task, rather than being done here or by your own subagents; its report comes back to you.",
       "annotations": {
         "title": "Start work in a space",
         "readOnlyHint": false,
@@ -2222,6 +2312,29 @@
         "type": "object",
         "properties": {},
         "required": []
+      }
+    },
+    {
+      "name": "close_run",
+      "description": "For the conversation of a space with sub-spaces: close a run you started once it has finished or never started, so it no longer counts toward the person’s at-work limit. start: its number, as read_orchestration lists it (start N). Refused for a run that may still be at work or waits for the person, and for one another space started. It stops nothing and leaves its conversation as it is; the person sees the close in their Inbox and may undo it.",
+      "annotations": {
+        "title": "Close a finished run",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "integer",
+            "description": "The run’s start number (start N in read_orchestration)."
+          }
+        },
+        "required": [
+          "start"
+        ]
       }
     }
   ]

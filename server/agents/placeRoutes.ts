@@ -38,6 +38,7 @@ import { projectAt, type Project } from '../projects/projects.ts'
 import { doorName } from './register.ts'
 import { placeStepOf, startedInOf } from './stepRecord.ts'
 import { prepareOfToken } from './prepareStarts.ts'
+import { startedPlace, type StartsInDoubt } from './startedPlace.ts'
 import { oncePerKey } from '../base/atOnce.ts'
 
 /**
@@ -258,6 +259,8 @@ export interface PlaceDeps {
    * person turned the module's notices off). Absent: this host keeps none.
    */
   noticesFor?(here: Here | null, token: string, module: string): unknown
+  /** The starts a place token may be the conversation of (`AgentStarts.inDoubt`): where one is settled before its module has its record (#705). */
+  inDoubt?: StartsInDoubt
   /** Injected by tests. */
   fetch?: typeof fetch
 }
@@ -343,6 +346,19 @@ export interface SessionPlace {
   space?: string[]
 }
 
+/**
+ * The record a connection with none is settled in (`settle`): the project its token names, or else the one on screen
+ * (`settledPlace`); for a conversation this host started, calling before its module has its record, where the start
+ * put it (`startedPlace`, #705). Null when no project can be named.
+ */
+function settledRecord(db: Database, issued: { module: string; token: string; projectUid: string } | null, open: ReturnType<typeof lookingAt>, inDoubt: StartsInDoubt | undefined): Recorded | null {
+  const project = issued ? projectByUid(db, issued.projectUid) : (open?.project ?? null)
+  const place = settledPlace(project, project ? epicSlugs(project.path) : null, open?.canvas ?? null)
+  if (!place || !place.project.uid) return null
+  const started = issued ? startedPlace(inDoubt, issued, place.project.id) : null
+  return started ? { projectUid: place.project.uid, ...started } : { projectUid: place.project.uid, epic: place.epic, parts: place.parts, kehikko: place.kehikko }
+}
+
 export function placeDesk(deps: PlaceDeps) {
   const { db } = deps
   ensureDoorPlaces(db)
@@ -408,19 +424,15 @@ export function placeDesk(deps: PlaceDeps) {
 
   /**
    * Settle a connection with no readable record in a place, with nobody asked (`settledPlace`):
-   * the project its token names, or else the one on screen. Null when it has a record already,
-   * or no project can be named.
+   * the project its token names, or else the one on screen. A conversation this host started, calling
+   * before its module has its record, is settled where the start put it (`startedPlace`, #705). Null
+   * when it has a record already, or no project can be named.
    */
   function settle(session: string, token: unknown): Here | null {
     const had = sessionOf(db, session)
     if (!had || had.place) return null
-    const issued = issuerOf(db, token)
-    const open = lookingAt(db, deps.open())
-    const project = issued ? projectByUid(db, issued.projectUid) : (open?.project ?? null)
-    const place = settledPlace(project, project ? epicSlugs(project.path) : null, open?.canvas ?? null)
-    if (!place || !place.project.uid) return null
-    const stored: Recorded = { projectUid: place.project.uid, epic: place.epic, parts: place.parts, kehikko: place.kehikko }
-    return record(db, session, stored) ? hereOf(db, stored, 'session') : null
+    const stored = settledRecord(db, issuerOf(db, token), lookingAt(db, deps.open()), deps.inDoubt)
+    return stored && record(db, session, stored) ? hereOf(db, stored, 'session') : null
   }
 
   /**

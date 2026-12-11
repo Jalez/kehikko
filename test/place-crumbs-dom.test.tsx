@@ -7,11 +7,12 @@ import type { SpaceNode } from 'kehikot-module-protocol'
  * kehikko" (`PlaceNav.tsx`).
  *
  *   - a nav landmark, the last part `aria-current="page"`;
- *   - an ancestor's name goes there, its chevron opens what is beside it and goes nowhere;
- *   - the last part lists what is beside it and what is inside it;
- *   - the parts fold at 380, 280 and 200 pixels, the way there in the last part's menu at the narrowest;
- *   - what the old place picker did is all still reached: the projects menu, every space's list with its find,
- *     new space and the rest, and the dot saying another space has news;
+ *   - an ancestor's name goes there; its chevron opens the space picker at its level and goes nowhere;
+ *   - where you are opens the space picker at your space, its time headings ("what was touched when") the first
+ *     thing in its list, its search box focused and finding spaces at any depth, with the keyboard;
+ *   - the project's chevron is the projects menu and holds only projects, at the root too;
+ *   - the parts fold at 380, 280 and 200 pixels, and where you are still opens the picker;
+ *   - the dot saying another space has news;
  *   - Escape gives focus back to the trigger;
  *   - Back and Forward disabled at their ends, folded into "⋯" at the narrowest; reload only calls reload.
  *
@@ -106,6 +107,28 @@ const leaf = (id: string, name: string, children: SpaceNode[] = []): SpaceNode =
 const TREE = [leaf('support', 'SUPPORT', [leaf('tools', 'Tool requests', [leaf('drafting', 'Drafting'), leaf('review', 'Review')]), leaf('bugs', 'Bugs')]), leaf('sales', 'Sales')]
 const project = (id: number, name: string) => ({ id, name, path: `/p/${name}`, epics: true, git: true, shared: false })
 const PROJECTS = [project(1, 'Project'), project(2, 'Other')]
+/* A Wednesday noon, local time: "Today", "Last week" and "Not visited yet" each mean one thing. */
+const NOW = new Date(2026, 11, 9, 12, 0, 0).getTime()
+const DAY = 24 * 60 * 60 * 1000
+/* What was touched when: Bugs this morning, Tool requests last week, Sales an hour ago; nothing else. */
+function touched() {
+  store.noteVisit({ project: 1, epic: 'support', space: ['support', 'bugs'] }, NOW - 3 * 60 * 60 * 1000)
+  store.noteVisit({ project: 1, epic: 'support', space: ['support', 'tools'] }, NOW - 8 * DAY)
+  store.noteVisit({ project: 1, epic: 'sales' }, NOW - 30 * 60 * 1000)
+}
+const open = (selector: string) => act(async () => void $(selector)!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
+const click = (selector: string) => act(async () => void $(selector)!.click())
+/* The picker's list in its order: headings and rows, as the person reads it top to bottom. */
+const listed = () =>
+  all('[data-space-picker] [data-space-list] [data-space-heading], [data-space-picker] [data-space-list] [data-space-row]').map((one) =>
+    one.hasAttribute('data-space-heading') ? `# ${one.textContent}` : (one.getAttribute('data-space-row') ?? ''),
+  )
+const typeIn = (text: string) =>
+  act(async () => {
+    const input = $('[data-space-filter]') as HTMLInputElement
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
 
 function drawCrumbs({ ids = ['support', 'tools', 'drafting'], width = 1280, activity = [] }: { ids?: string[]; width?: number; activity?: unknown[] } = {}) {
   const here = ids.length ? spaceHere(TREE, { epic: ids[0]!, parts: ids.slice(1, 2), space: { ids, picked: [] } }) : null
@@ -124,6 +147,7 @@ function drawCrumbs({ ids = ['support', 'tools', 'drafting'], width = 1280, acti
           return { outcome: 'changed', why: '', path: null }
         },
         activity: activity as never,
+        clock: () => NOW,
       }}
     />,
   )
@@ -147,47 +171,85 @@ describe('the breadcrumbs', () => {
     expect(all('nav button').every((one) => one.tabIndex === 0)).toBe(true)
   })
 
-  test('an ancestor’s name goes there; its chevron opens the spaces beside it and goes nowhere', async () => {
+  test('an ancestor’s name goes there; its chevron opens the space picker at its level, by when each was touched, and goes nowhere', async () => {
+    touched()
     await drawCrumbs()
     await press($('[data-crumb-go="support"]'))
     await press($('[data-crumb-go=""]'))
     expect(heard).toEqual(['pick support', 'root'])
     heard = []
-    await act(async () => void $('[data-crumb-beside="support/tools"]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
+    await click('[data-crumb-beside="support/tools"]')
+    await wait(20)
     expect(heard).toEqual([])
-    expect(texts('[data-crumb-beside-row]')).toEqual(['Bugs'])
-    await press($('[data-crumb-beside-row="support/bugs"]'))
+    /* SUPPORT's level: Tool requests and the space beside it, Bugs, each under when it was last touched. */
+    expect($('[data-space-head]')!.getAttribute('data-space-row')).toBe('support')
+    expect(listed()).toEqual(['support', '# Today', 'support/bugs', '# Last week', 'support/tools'])
+    await click('[data-space-row="support/bugs"] button')
     expect(heard).toEqual(['pick support/bugs'])
-    /* The project's chevron is the projects menu: the other projects, and adding one. */
-    await act(async () => void $('[data-crumb-beside=""]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
-    expect(menu()!.textContent).toContain('Other')
-    expect($('[data-tour="add-project"]')).not.toBeNull()
   })
 
-  test('the last part lists what is beside it and what is inside it, and a row goes there', async () => {
-    await drawCrumbs({ ids: ['support', 'tools'] })
-    await act(async () => void $('[data-crumb-current]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
-    expect(menu()!.textContent).toContain('Beside it')
-    expect(menu()!.textContent).toContain('Inside it')
-    expect(texts('[data-crumb-beside-row]')).toEqual(['Bugs'])
-    expect(texts('[data-crumb-inside]')).toEqual(['Drafting', 'Review'])
-    await press($('[data-crumb-inside="support/tools/review"]'))
-    expect(heard).toEqual(['pick support/tools/review'])
-  })
-
-  test('at the root the last part is the project: the other projects beside it, its top-level spaces inside it', async () => {
+  test('where you are opens the space picker at your space: the time headings first, the search focused', async () => {
+    touched()
     await drawCrumbs({ ids: [] })
-    expect($('[data-crumb-current]')!.textContent).toContain('Project')
-    await act(async () => void $('[data-crumb-current]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
-    expect(menu()!.textContent).toContain('Other')
-    expect(texts('[data-crumb-inside]')).toEqual(['SUPPORT', 'Sales'])
+    await click('[data-crumb-current]')
+    await wait(20)
+    expect($('[data-space-picker]')).not.toBeNull()
+    /* What was touched when, first: the list's first rows under the picker's time headings, latest first. */
+    expect(listed()).toEqual(['', '# Last hour', 'sales', '# Today', 'support'])
+    /* The search box has the keyboard as the list opens, and nothing of the projects is in it. */
+    expect(document.activeElement).toBe($('[data-space-filter]'))
+    expect($('[data-space-picker]')!.textContent).not.toContain('Other')
+    /* And everything else the picker has: new space, + inside a row, the order switch. */
+    expect($('[data-tour="new-space"]')).not.toBeNull()
+    expect($('[data-tour="space-add"]')).not.toBeNull()
+    expect($('[data-space-picker] [data-sort-switch="epics"]')).not.toBeNull()
   })
 
-  test('they fold at 380, 280 and 200 pixels; at the narrowest the way there is in the last part’s menu', async () => {
+  test('the search finds a space at any depth, the keyboard picks it, and Escape closes', async () => {
+    await drawCrumbs({ ids: ['sales'] })
+    await click('[data-crumb-current]')
+    await wait(20)
+    await typeIn('revi')
+    /* Two levels down from where the list opened: not only the siblings. */
+    expect(all('[data-space-picker] [data-space-row]').map((one) => one.getAttribute('data-space-row'))).toEqual(['support/tools/review'])
+    await act(async () => void $('[data-space-filter]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+    expect(heard).toEqual(['pick support/tools/review'])
+    await click('[data-crumb-current]')
+    await wait(20)
+    await typeIn('bug')
+    await act(async () => void $('[data-space-filter]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })))
+    expect(document.activeElement?.getAttribute('role')).toBe('listbox')
+    await act(async () => void (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+    expect(heard).toEqual(['pick support/tools/review', 'pick support/bugs'])
+    await click('[data-crumb-current]')
+    await wait(50)
+    /* Escape in the search box, where the keyboard is as the list opens. */
+    await act(async () => void $('[data-space-filter]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await wait(50)
+    expect($('[data-space-picker]')).toBeNull()
+  })
+
+  test('the project’s chevron is the projects menu and holds only projects, at the root and below it', async () => {
+    for (const ids of [[], ['support', 'tools']]) {
+      await drawCrumbs({ ids })
+      await open('[data-crumb-beside=""]')
+      expect(menu()).not.toBeNull()
+      const items = all('[data-slot="dropdown-menu-content"] [role="menuitem"]').map((one) => one.textContent?.trim() ?? '')
+      expect(items.some((one) => one.includes('Other'))).toBe(true)
+      expect($('[data-tour="add-project"]')).not.toBeNull()
+      /* No space of the project, and no word of one. */
+      for (const word of ['SUPPORT', 'Sales', 'Tool requests', 'Inside it', 'Beside it']) expect(menu()!.textContent).not.toContain(word)
+      expect(all('[data-slot="dropdown-menu-content"] [data-space-row], [data-slot="dropdown-menu-content"] [data-crumb-inside]')).toEqual([])
+      act(() => unmount?.())
+      document.body.innerHTML = ''
+    }
+  })
+
+  test('they fold at 380, 280 and 200 pixels, and where you are still opens the picker, its own way up in it', async () => {
     await drawCrumbs({ width: 380 })
     expect($('nav')!.getAttribute('data-place-crumbs')).toBe('folded')
     expect(texts('[data-crumb-go]')).toEqual(['Project'])
-    await act(async () => void $('[data-crumb-fold]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
+    await open('[data-crumb-fold]')
     expect(texts('[data-crumb-way]')).toEqual(['SUPPORT', 'Tool requests'])
     act(() => unmount?.())
     document.body.innerHTML = ''
@@ -195,32 +257,14 @@ describe('the breadcrumbs', () => {
       await drawCrumbs({ width })
       expect($('nav')!.getAttribute('data-place-crumbs')).toBe('current')
       expect(all('[data-crumb-go], [data-crumb-fold]')).toEqual([])
-      await act(async () => void $('[data-crumb-current]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
-      expect(texts('[data-crumb-way]')).toEqual(['Project', 'SUPPORT', 'Tool requests'])
+      /* The projects are still one press away. */
+      expect($('[data-crumb-projects] [data-crumb-beside=""]')).not.toBeNull()
+      await click('[data-crumb-current]')
+      await wait(20)
+      expect(texts('[data-space-picker] [data-space-crumb]')).toEqual(['Root', 'SUPPORT', 'Tool requests'])
       act(() => unmount?.())
       document.body.innerHTML = ''
     }
-  })
-
-  test('every function of the old picker is still reached: All spaces… opens the list, with find, new space and the rest', async () => {
-    await drawCrumbs({ ids: ['support', 'tools'] })
-    await act(async () => void $('[data-crumb-current]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
-    await press($('[data-crumb-all]'))
-    await wait(20)
-    expect($('[data-space-picker]')).not.toBeNull()
-    expect($('[data-space-filter]')).not.toBeNull()
-    expect($('[data-tour="new-space"]')).not.toBeNull()
-    expect($('[data-tour="space-add"]')).not.toBeNull()
-    /* It opens at the space you are in, as the picker always did. */
-    expect($('[data-space-head]')!.getAttribute('data-space-row')).toBe('support/tools')
-    await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
-    await wait(10)
-    /* New space inside it… opens the same list, naming at once. */
-    await act(async () => void $('[data-crumb-current]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
-    expect($('[data-crumb-new]')!.textContent).toContain('New space inside Tool requests…')
-    await press($('[data-crumb-new]'))
-    await wait(20)
-    expect($('[data-tour="space-form"]')).not.toBeNull()
   })
 
   test('another space with news is said on the closed last part', async () => {
@@ -230,7 +274,7 @@ describe('the breadcrumbs', () => {
 
   test('Escape gives focus back to the trigger', async () => {
     await drawCrumbs()
-    const chevron = $('[data-crumb-beside="support"]')!
+    const chevron = $('[data-crumb-beside=""]')!
     chevron.focus()
     await act(async () => void chevron.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
     await wait(20)

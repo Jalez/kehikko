@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "install": ["bun install --frozen-lockfile"],
+  "processes": [
+    { "name": "api", "start": "bun run server/server.ts", "port": "PORT" },
+    {
+      "name": "web",
+      "start": "bunx vite --host 127.0.0.1 --port \"$PORT\" --strictPort",
+      "port": "PORT",
+      "env": { "HOST_PORT": "{port:api}" }
+    }
+  ],
+  "views": [{ "name": "Kehikot", "process": "web", "path": "/" }]
+}
