@@ -270,6 +270,14 @@ export class TrackerNotices {
   }
 
   /** The record of one item, by its Inbox id; null when not held. */
+  /** Each of `refs` that a held item answers for, to that item's id (protocol 2.172.0's batch acts name refs). */
+  idsOfRefs(project: number, refs: readonly string[]): Map<string, string> {
+    const wanted = new Set(refs)
+    const out = new Map<string, string>()
+    for (const [id, one] of this.#seen(project)) if (wanted.has(one.ref) && !out.has(one.ref)) out.set(one.ref, id)
+    return out
+  }
+
   seen(project: number, id: string): Seen | null {
     const row = this.db.query<{ data: string }, [number, string]>('select data from tracker_seen where project = ? and id = ?').get(project, id)
     if (!row) return null

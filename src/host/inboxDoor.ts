@@ -5,26 +5,12 @@ import {
   LIMITS,
   ROOT_SPACE_NAME,
   actNeedsPress,
-  inboxActResult,
-  inboxAnswerResult,
+  type InboxBatchResult,
   inboxItemSchema,
-  inboxLogResult,
   inboxLogRowSchema,
-  inboxOpenResult,
-  inboxReadResult,
-  inboxUseResult,
-  inboxNoticesResult,
-  inboxNoticeActResult,
-  inboxNoticeWriteResult,
-  inboxNoticeReplyResult,
-  inboxNoticeUseResult,
-  inboxAdoptionResult,
-  inboxAdoptResult,
-  inboxAdoptWithResult,
-  inboxUntrackResult,
-  inboxUndoResult,
   isModuleIcon,
   methodParams,
+  methodResults,
   placeIsRoot,
   type InboxItem,
   type InboxNextKey,
@@ -60,6 +46,7 @@ import {
 import { mayMute, mayMuteModule } from './inboxUse.ts'
 import { isHostEntry, isHostQuestion, moduleSaid } from '../shared/hostIds.ts'
 import { ADOPT_BY_SKILL } from '../shared/adoption.ts'
+import { BATCH_MODULE } from '../shared/batches.ts'
 import { clearedWords, clearingAfter } from '../shared/clearing.ts'
 import { PARENT_INBOX_MODULE, parentActAfter } from '../shared/orchestrator.ts'
 import { proposalOf } from '../shared/noticeBoard.ts'
@@ -135,6 +122,15 @@ export interface InboxDoor {
     untrack(key: { module: string; id: string }, project?: number): Promise<{ outcome: 'done' | 'declined'; changed: number; why: string }>
     undo(key: { module: string; id: string }, project?: number): Promise<{ outcome: 'done' | 'declined'; changed: number; why: string }>
   }
+  /**
+   * Several refs moved to a space, or no longer tracked, as one act with one Undo (protocol 2.172.0,
+   * `server/inbox/batches.ts`). Absent on a page built without it: the methods are declined.
+   */
+  batches?: {
+    adoptMany(params: { refs: readonly string[]; epic: string; parts: readonly string[] }, project?: number): Promise<InboxBatchResult>
+    untrackMany(refs: readonly string[], project?: number): Promise<InboxBatchResult>
+    undo(id: string, project?: number): Promise<{ outcome: 'done' | 'declined'; changed: number; why: string }>
+  }
 }
 
 /** The item the host's Next last told a page to go to (its `foundKey`, so its project too), and when; `null` before any. */
@@ -152,6 +148,7 @@ export const DOOR_SAYS = {
   noNotices: 'This Kehikot could not read the notice board now.',
   noAdopting: 'This Kehikot does not adopt items into spaces.',
   notAdoptable: 'That names no open item about a change that no space names.',
+  noBatches: 'This Kehikot does not act on several references at once.',
 } as const
 
 /*
@@ -473,37 +470,18 @@ export async function answerInbox(
   return checked(method, await answerUnchecked(method, rawParams, pressed, door, told, now))
 }
 
-/** The schema each method's answer is read with by a module. */
-const RESULTS: Record<string, { safeParse(data: unknown): { success: true; data: unknown } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }> = {
-  'inbox.read': inboxReadResult,
-  'inbox.log': inboxLogResult,
-  'inbox.act': inboxActResult,
-  'inbox.answer': inboxAnswerResult,
-  'inbox.open': inboxOpenResult,
-  'inbox.use': inboxUseResult,
-  'inbox.adoption': inboxAdoptionResult,
-  'inbox.adopt': inboxAdoptResult,
-  'inbox.adoptWith': inboxAdoptWithResult,
-  'inbox.untrack': inboxUntrackResult,
-  'inbox.undo': inboxUndoResult,
-  'inbox.notices': inboxNoticesResult,
-  'inbox.noticeAct': inboxNoticeActResult,
-  'inbox.noticeWrite': inboxNoticeWriteResult,
-  'inbox.noticeReply': inboxNoticeReplyResult,
-  'inbox.noticeUse': inboxNoticeUseResult,
-}
-
 /**
  * The last check before an answer goes: one the module would refuse is never sent. What is
  * repaired is repaired above; this is the guard for anything that was not, said in one line, and
  * answered as a failure naming the field rather than as a shape the module cannot read.
  */
 function checked(method: string, answer: Answer): Answer {
-  const schema = RESULTS[method]
+  /* The schema each method's answer is read with by a module: the protocol's own (`methodResults`). */
+  const schema = (methodResults as Record<string, { safeParse(data: unknown): { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } } }>)[method]
   if (!answer.ok || !schema) return answer
   const got = schema.safeParse(answer.data)
   if (got.success) return answer
-  const issue = got.error.issues[0]
+  const issue = got.error?.issues[0]
   const where = issue?.path.length ? issue.path.join('.') : 'the answer'
   console.warn(`[inbox] ${method}: not sent — ${where}: ${issue?.message ?? 'malformed'}`)
   return { ok: false, reason: 'failed', error: `The canvas could not answer ${method} in the protocol’s shape (${where}: ${issue?.message ?? 'malformed'}).` }
@@ -565,8 +543,25 @@ async function answerUnchecked(
     case 'inbox.adoptWith':
       /* Adopting is the `/kehikko-spaces` skill's, typed in any agent conversation: these three are declined and say so. */
       return declined(method, ADOPT_BY_SKILL)
+    case 'inbox.adoptMany':
+    case 'inbox.untrackMany': {
+      /* Protocol 2.172.0: several refs as one act, on the person's fresh press (held above, `actNeedsPress`). */
+      const batches = door.batches
+      if (!batches) return { ok: true, data: { outcome: 'declined', changed: 0, act: null, said: '', left: [], why: DOOR_SAYS.noBatches } }
+      const refs = params.refs as string[]
+      const got =
+        method === 'inbox.adoptMany'
+          ? await batches.adoptMany({ refs, epic: String(params.epic), parts: (params.parts as string[] | undefined) ?? [] }, project)
+          : await batches.untrackMany(refs, project)
+      return ok(got)
+    }
     case 'inbox.untrack':
     case 'inbox.undo': {
+      /* A batch act's item (protocol 2.172.0): its Undo is the batch's, named straight after the act, before the page has re-read the list. */
+      if (method === 'inbox.undo' && params.module === BATCH_MODULE) {
+        if (!door.batches) return declined(method, DOOR_SAYS.noBatches)
+        return ok(await door.batches.undo(String(params.id), project))
+      }
       /* What an agent closed or a proposal cleared (`src/shared/clearing.ts`): the host's own item, taken back by the host. */
       if (method === 'inbox.undo') {
         const entry = find(door, String(params.module), String(params.id), project)
