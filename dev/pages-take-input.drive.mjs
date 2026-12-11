@@ -51,6 +51,7 @@
  * The browsers are Playwright's own shared cache; if they are missing this
  * says the one command that installs them.
  */
+import { HERE, hereName } from './bar-controls.mjs'
 import { appearance, bootHost, drawnIn, lookedAt, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -140,7 +141,7 @@ async function shownPages(page) {
     [...document.querySelectorAll('[data-frame]')]
       .filter((holder) => {
         const box = holder.getBoundingClientRect()
-        return getComputedStyle(holder).visibility === 'visible' && box.width > 40 && box.height > 40
+        return getComputedStyle(holder).opacity !== '0' && box.width > 40 && box.height > 40
       })
       .map((holder) => ({ id: holder.getAttribute('data-frame'), src: holder.querySelector('iframe')?.src ?? '' })),
   )
@@ -267,7 +268,7 @@ const WATCH = () => {
     if (seen.phases.at(-1) !== phase) seen.phases.push(phase)
     seen.frames += 1
     for (const holder of document.querySelectorAll('[data-frame]')) {
-      if (getComputedStyle(holder).visibility !== 'visible') continue
+      if (getComputedStyle(holder).opacity === '0') continue
       const box = holder.getBoundingClientRect()
       if (box.width < 40 || box.height < 40) continue
       const x = box.left + box.width / 2
@@ -349,8 +350,8 @@ const MESSAGE_MS = 120
 async function chooseEpic(page, label, timed = false) {
   /* The other one: what a project is about is the host's to keep, so a second
      browser finds the epic the first one left it on. */
-  const trigger = page.locator('button[aria-label="the space this project is on"]')
-  const [title, slug] = (await trigger.innerText()).includes('Results') ? ['Methods', 'methods'] : ['Results', 'results']
+  const trigger = page.locator(HERE)
+  const [title, slug] = (await hereName(page)).includes('Results') ? ['Methods', 'methods'] : ['Results', 'results']
   await pressHost(page, trigger)
   /* The list opens at the space the person is in; these rows are Root's, one step up. */
   const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')

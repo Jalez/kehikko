@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { ModuleContext } from 'kehikot-module-protocol'
 
 import { makeAsk, type CanvasControls } from '@/host/ask.ts'
-import { readableBy } from '@/host/context.ts'
+import { readableBy } from '@/host/readableBy.ts'
 import { Conversation, type Ask, type ConversationWatcher } from '@/host/conversation.ts'
 import { waitForLanding, type Captured, type GoneTo } from '@/host/goToIt.ts'
 import type { FramedModule } from '@/host/registry.ts'

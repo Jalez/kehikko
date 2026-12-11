@@ -5,7 +5,7 @@ import { doorTool } from '../tool.ts'
 import { REF_WATCH, REF_WATCH_WHEN, RefWatches } from '../../answers/refWatches.ts'
 
 /**
- * A parent space's three tools on the host's door (protocol 2.128.0, `PARENT_TOOL_NAMES`), for every agent module
+ * A parent space's tools on the host's door (protocol 2.128.0, `PARENT_TOOL_NAMES`, and `close_run`, #737), for every agent module
  * alike. Listed to every conversation; only a conversation the person or a parent placed in a space with sub-spaces (or
  * a top-level space, or the project itself) is answered — the same one the space's parent wakes go to (`#claim`), over its own sub-spaces only, and anyone else is told why in words. What
  * each does is `Orchestration`'s (`server/agents/orchestrator/orchestration.ts`). No tool here, or anywhere on the door,
@@ -37,10 +37,12 @@ export const startInSpaceTool = doorTool({
   schema: {
     description:
       'For the conversation of a space with sub-spaces (or of the project itself, the root space): start work in YOUR space’s '
-      + 'subtree, at any depth — a new conversation with the kehikko’s agent, filed in that space and working in that space’s own '
-      + 'worktree (for a step of a plan, in a space of its own made for it). The person’s limits for spaces that run their sub-spaces hold; when one '
+      + 'subtree, at any depth — a new conversation with the kehikko’s agent, filed in that space (for a step of a plan, in a space '
+      + 'of its own made for it). It starts in the project folder and gets that space’s worktree only by asking my_worktree: say in '
+      + 'the brief whether it will change code. The person’s limits for spaces that run their sub-spaces hold; when one '
       + `is full the start waits in your queue (at most ${ORCHESTRATION.QUEUED}) and starts when a limit frees. Refused outside your `
-      + 'subtree, the same start twice within ten minutes, and when the person said Never, switched your space’s running off or '
+      + 'subtree, the same start twice within ten minutes, the same brief again in a space while your last run of it is blocked on a '
+      + 'permission prompt or stalled, and when the person said Never, switched your space’s running off or '
       + 'stopped it. my_place says whether you are a parent. '
       + DELEGATE_START,
     annotations: { title: 'Start work in a space', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -107,8 +109,9 @@ export const readOrchestrationTool = doorTool({
   name: 'read_orchestration',
   schema: {
     description:
-      'For the conversation of a space with sub-spaces: your sub-spaces and open business — the runs you started, the budget (at '
-      + 'work, starts left this hour, how deep what you start may start), your queue, your open watches, and your recent acts with '
+      'For the conversation of a space with sub-spaces: your sub-spaces and open business — the runs you started, each with its '
+      + 'session (send_message to that session reaches that run alone) and what holds it (blocked on a permission prompt, stalled), the budget (at '
+      + 'work, starts left this hour, how deep what you start may start), your queue (cancel_start takes one out), your open watches, and your recent acts with '
       + 'which the person took back. Read-only.',
     annotations: { title: 'Read your sub-spaces’ business', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: 'object', properties: {}, required: [] },
@@ -119,4 +122,38 @@ export const readOrchestrationTool = doorTool({
   },
 })
 
-export const orchestratorTools = [startInSpaceTool, watchTool, readOrchestrationTool]
+export const closeRunTool = doorTool({
+  name: 'close_run',
+  schema: {
+    description:
+      'For the conversation of a space with sub-spaces: close a run you started once it has finished or never started, so it no '
+      + 'longer counts toward the person’s at-work limit. start: its number, as read_orchestration lists it (start N). Refused for a '
+      + 'run that may still be at work or waits for the person, and for one another space started. It stops nothing and leaves its '
+      + 'conversation as it is; the person sees the close in their Inbox and may undo it.',
+    annotations: { title: 'Close a finished run', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: { type: 'object', properties: { start: { type: 'integer', description: 'The run’s start number (start N in read_orchestration).' } }, required: ['start'] },
+  },
+  run: async ({ door }, args) => {
+    const orchestration = of(door)
+    return orchestration ? orchestration.closeRun(door.here, orchestration.who(door.here), args) : unset('close_run')
+  },
+})
+
+export const cancelStartTool = doorTool({
+  name: 'cancel_start',
+  schema: {
+    description:
+      'For the conversation of a space with sub-spaces: take a start you queued out of your queue before it starts (for one the '
+      + 'work no longer needs, or that is being done another way). queued: its number, as read_orchestration lists it (queued N). '
+      + 'Only your own queued starts; a run that already started is not cancelled here. The person sees the cancel in their Inbox '
+      + 'and may take it back, which puts the start back in your queue.',
+    annotations: { title: 'Cancel a queued start', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: { type: 'object', properties: { queued: { type: 'integer', description: 'The queued start’s number (queued N in read_orchestration).' } }, required: ['queued'] },
+  },
+  run: async ({ door }, args) => {
+    const orchestration = of(door)
+    return orchestration ? orchestration.cancelStart(door.here, orchestration.who(door.here), args) : unset('cancel_start')
+  },
+})
+
+export const orchestratorTools = [startInSpaceTool, watchTool, readOrchestrationTool, closeRunTool, cancelStartTool]

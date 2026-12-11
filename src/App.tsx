@@ -2,6 +2,7 @@ import { TRACKER_NEWS_FROM } from '@/shared/trackerNews.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ModuleScope, Space } from 'kehikot-module-protocol'
 import { spaceHere } from './shared/spaces.ts'
+import { reloadedAll } from './host/kehikkoReload.ts'
 
 import { Bar } from './canvas/Bar.tsx'
 import type { Framing } from './host/framing.ts'
@@ -810,9 +811,9 @@ export function App() {
   /* What the grid reports after a drag, a resize or a fold: `onLayoutChange`, from `useDragResize`. */
   /* "new kehikko…" opens the layout picker (`Layouts.tsx`), whose first card
      is Blank; the picker makes the kehikko — in the project that is open, since
-     a kehikko in no project is one no dropdown lists — and hands it here. */
+     a kehikko in no project is one no dropdown lists — and hands it here. A duplicate comes again renamed. */
   const onMade = useCallback((made: Canvas) => {
-    setCanvases((was) => [...was, made])
+    setCanvases((was) => [...was.filter((one) => one.id !== made.id), made])
     setOpenId(made.id)
   }, [])
 
@@ -930,7 +931,6 @@ export function App() {
   /* An agent's `reload_container`, judged again here and made by this page: `app/useAgentReloads.ts`. */
   const { reloadMarks, clearReloadMark } = useAgentReloads({ uses: frameUses, headersRef, byIdRef, openRef, expandedRef, setGenerations, framedRef })
 
-
   /**
    * An agent's `open_address`, made by this page: into a container that shows
    * pages on the kehikko, and nowhere else — never an offer, never the person's
@@ -944,14 +944,15 @@ export function App() {
     void answerPress(order.id, out.outcome === 'shown' ? { ok: true, why: '' } : { ok: false, why: out.why })
   }
 
-  /* Going places — where the person is, `goPlace`, `gotoHere`, an agent's jump and Go back:
-     see `app/useProjectSwitch.ts`. */
-  const { placeNow, goPlace, gotoHere, agentArrival, origin, leaveMark, shownJumpMark, shownJumpGone, jumpBack, setJumpMark, takeOfferRef } = useProjectSwitch({
+  /* Going places — where the person is, `goPlace`, `gotoHere`, an agent's jump, and Back and Forward
+     (`history`, which the jump mark's Go back is): see `app/useProjectSwitch.ts`. */
+  const { placeNow, goPlace, gotoHere, agentArrival, origin, leaveMark, shownJumpMark, shownJumpGone, history, jumpBack, setJumpMark, takeOfferRef } = useProjectSwitch({
     projectId,
     openId,
     open,
     about,
     held,
+    heldFor: heldProject,
     spaceTree,
     projects,
     subjects,
@@ -1136,10 +1137,10 @@ export function App() {
         : { on: !messagesMuted.has(TRACKER_NEWS_FROM.module), onChange: (on: boolean) => muteMessages(TRACKER_NEWS_FROM.module, !on) },
     [projectId, messagesMuted, muteMessages],
   )
-  /* An edit in Settings › Trackers is kept by the page, not by the panel (which closing Settings
+  /* An edit in Project settings › Trackers is kept by the page, not by the panel (which closing Settings
      unmounts), and the panel's opening reads what the host holds: `onTrackerListing` and
      `onTrackerOpen`, from `useTrackerReading`. */
-  /* Settings › Trackers: the open project's reading, "Refresh all" and the news switch (`TrackerSettings.tsx`). */
+  /* Project settings › Trackers: the open project's reading, "Refresh all" and the news switch (`TrackerSettings.tsx`). */
   const trackersDoor = useMemo(
     () => (projectId === null ? null : { tracker, onRefresh: onRefreshTrackers, news: trackerNews, onListing: onTrackerListing, onOpen: onTrackerOpen }),
     [projectId, tracker, onRefreshTrackers, trackerNews, onTrackerListing, onTrackerOpen],
@@ -1291,8 +1292,7 @@ export function App() {
         open={open}
         placed={placed}
         subject={subject}
-        projects={projects}
-        project={project}
+        projects={projects} project={project}
         onProject={onProject}
         onAddProject={(path) => void onAddProject(path)}
         onShareProject={(id, shared) => void onShareProject(id, shared)}
@@ -1302,16 +1302,16 @@ export function App() {
         onOpen={setOpenId}
         onCreate={() => openLayouts('new')}
         onDelete={(id) => void onDelete(id)}
-        onPlace={onPlace}
-        onUnplace={onUnplace}
+        onPlace={onPlace} onUnplace={onUnplace}
         trouble={trouble}
         onLookAgain={() => void look(true)}
         onIntro={(id, about) => openIntro(id, about, true)}
         looking={looking}
         tracker={projectId === null ? null : tracker}
         onRefreshTrackers={onRefreshTrackers}
-        inbox={inboxCount}
-        pinned={pinned}
+        inbox={inboxCount} pinned={pinned}
+        /* Back, Forward (`history`) and "Reload this kehikko": a new document for every page on it (`host/kehikkoReload.ts`). */
+        nav={{ ...history, canReload: placements.length > 0, onReload: () => { placements.forEach((one) => clearReloadMark(one.i)); setGenerations((was) => reloadedAll(was, placements.map((one) => one.i))) } }}
         spaces={{
           tree: spaceTree,
           unread: held !== null && heldProject === projectId ? (held.unread ?? null) : null,
@@ -1505,7 +1505,7 @@ export function App() {
         />
         <WentTo note={placeGo.note} onClose={placeGo.clearNote} />
         {/* An agent's jump, signed, or a go from the Inbox, with Go back. See `JumpMark.tsx`. */}
-        <JumpMark mark={shownJumpMark} gone={shownJumpGone} onBack={jumpBack} onClose={() => setJumpMark(null)} />
+        <JumpMark mark={shownJumpMark} back={history.previous} gone={shownJumpGone} onBack={jumpBack} onClose={() => setJumpMark(null)} />
       </div>
 
       {/* The project picker a module gets instead of a listing. Owned by the
@@ -1538,12 +1538,12 @@ export function App() {
         onPlace={(id) => onPlaceRef.current(id)}
       />
 
-      {/* The host's settings windows, one per scope: the app's (the gear in
-          the strip, ⌘,), the open project's (the projects menu) and a
-          kehikko's (the gear on a kehikko menu row). A module's own settings
-          are its own window (`ModuleDialogs`). */}
+      {/* The host's settings windows, one per scope: the app's (the gear in the strip, ⌘,), a project's
+          (the gear on its row in the projects menu) and a kehikko's (the gear on a kehikko menu row).
+          A module's own settings are its own window (`ModuleDialogs`). */}
       <AgentSettingsHost
         project={project}
+        projects={projects}
         trackers={trackersDoor}
         modules={
           registry?.presences.map((p) => ({
@@ -1575,8 +1575,8 @@ export function App() {
           See `KehikkoSettings.tsx`. */}
       <KehikkoSettingsHost open={open} />
 
-      {/* "What's new" after Kehikot or a module updates: it never opens by
-          itself — the bar's notice (`WhatsNewNotice`) opens it. See `WhatsNew.tsx`. */}
+      {/* "What's new": it never opens by itself — Help, the Inbox and a
+          module's notes open it (`openWhatsNew`). See `WhatsNew.tsx`. */}
       <WhatsNewHost project={projectId} />
 
     </div>

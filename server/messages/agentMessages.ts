@@ -14,6 +14,8 @@ import {
 import { tellDigest, TELL_EVERY_MS } from 'kehikot-module-protocol/serve'
 
 import { handed, OUTSIDE, OUTSIDE_TOGETHER } from '../../src/shared/outside.ts'
+import { MESSAGES_SAY } from './messagesSay.ts'
+import { MessageSeen } from './messageSeen.ts'
 
 /**
  * Messages between agent sessions (protocol 2.41.0, `agents:message`): the one
@@ -257,15 +259,15 @@ export function isFor(to: MessageTo, reader: Reader): boolean {
   if (to.module) return to.module === reader.module
   if (to.session) return to.session.module === reader.module && to.session.session === reader.session
   if (to.place) {
-    if (to.place.epic !== undefined && to.place.epic !== reader.epic) return false
     if (to.place.kehikko !== undefined && to.place.kehikko !== reader.kehikko) return false
-    /* Protocol 2.89.0: to a space — a session in that space or ABOVE it (a session standing in a space
-       sees everything under it), never one deeper or beside it. */
+    /* Protocol 2.89.0 (`send_message`'s own words): to a space — a session in that space or UNDER it, never one
+       above it (its parent, Root) or beside it (#744). The space decides, not its stamped epic. Parts picked: at each. */
     if (to.place.space?.length) {
       const at = reader.space?.length ? reader.space : (spaceFromEpicParts(reader.epic, reader.parts ?? [])?.ids ?? [])
-      const picked = !reader.space?.length && (reader.parts?.length ?? 0) > 1 ? reader.parts! : []
-      return spaceWithin({ path: at.map((id) => ({ id })), picked }, to.place.space)
+      const picked = !reader.space?.length && (reader.parts?.length ?? 0) > 1 ? reader.parts!.map((part) => [...at, part]) : []
+      return [at, ...picked].some((one) => spaceWithin(to.place!.space, one))
     }
+    if (to.place.epic !== undefined && to.place.epic !== reader.epic) return false
     /* Protocol 2.75.0: to some parts of the epic — a session at any of them, or at the whole epic. */
     const parts = reader.parts ?? []
     if (to.place.parts?.length && parts.length && !parts.some((part) => to.place!.parts!.includes(part))) return false
@@ -275,6 +277,8 @@ export function isFor(to: MessageTo, reader: Reader): boolean {
 }
 
 const isOwn = (message: AgentMessage, reader: SessionKey): boolean => message.from.module === reader.module && message.from.session === reader.session
+/** Whether `read_messages` lists a message for this reader (sent by it, or `isFor` it): the ONE rule `read` and a parent's wake hold (#688). */
+export const mayRead = (message: AgentMessage, reader: Reader): boolean => isOwn(message, reader) || isFor(message.to, reader)
 
 /** Whether a message is addressed to this one session. */
 const toThisSession = (to: MessageTo, reader: SessionKey): boolean => to.session !== undefined && to.session.module === reader.module && to.session.session === reader.session
@@ -283,19 +287,6 @@ const toThisSession = (to: MessageTo, reader: SessionKey): boolean => to.session
 export function keptBody(body: string): string {
   return body.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim()
 }
-
-export const MESSAGES_SAY = {
-  rate: (per: 'minute' | 'hour') =>
-    `Too many messages from this session in the last ${per}: at most ${per === 'minute' ? LIMITS.MESSAGES_PER_MINUTE : LIMITS.MESSAGES_PER_HOUR}. Nothing was sent; send fewer, longer ones.`,
-  noticeRate: (per: 'minute' | 'hour') =>
-    `Too many notices from this module to that session in the last ${per}: at most ${per === 'minute' ? LIMITS.NOTICES_PER_MINUTE : LIMITS.NOTICES_PER_HOUR}. Nothing was sent; send fewer.`,
-  observedRate: () => `Too many notices from this module to that session in the last hour: at most ${LIMITS.OBSERVED_PER_HOUR} to a session that did not ask. Nothing was sent; send fewer.`,
-  tellRate: () => `Too much news from this module in the last hour: at most ${LIMITS.MESSAGES_PER_HOUR}. Nothing was sent; merge it into fewer messages.`,
-  outsideRate: (per: 'minute' | 'hour') =>
-    `Too many messages from conversations outside Kehikot to this project in the last ${per}: at most ${OUTSIDE_TOGETHER * (per === 'minute' ? LIMITS.MESSAGES_PER_MINUTE : LIMITS.MESSAGES_PER_HOUR)} from all of them together. Nothing was sent; send fewer, longer ones, later.`,
-  personRate: () => `Too many of your messages through this module in the last minute: at most ${LIMITS.PERSON_MESSAGES_PER_MINUTE}. Nothing was sent; wait a moment.`,
-  empty: 'A message says something: the body was empty once its control characters were taken out. Nothing was sent.',
-} as const
 
 export class AgentMessages {
   constructor(
@@ -570,6 +561,7 @@ export class AgentMessages {
     this.db
       .query('delete from agent_messages where project = ? and id not in (select id from agent_messages where project = ? order by id desc limit ?)')
       .run(project, project, LIMITS.MESSAGES_KEPT)
+    MessageSeen.of(this.db).trim(project)
   }
 
   private rows(project: number, after: number, reader: SessionKey): AgentMessage[] {
@@ -590,9 +582,9 @@ export class AgentMessages {
     )
   }
 
-  /** Whether this session was handed message `id` already (#557): its cursor went past it, which only a delivery or a read moves. */
+  /** Whether this session was handed message `id` already (#557): its cursor went past it, or a read listed it out of order (#697, `messageSeen.ts`). */
   shown(project: number, reader: SessionKey, id: number): boolean {
-    return this.cursor(project, reader) >= id
+    return this.cursor(project, reader) >= id || MessageSeen.of(this.db).has(project, reader, id)
   }
 
   /** One message of the project as the person's view lists it, or null. */
@@ -619,9 +611,9 @@ export class AgentMessages {
     this.introduce(project, reader)
     this.handTells(project, reader)
     const fresh = this.clock() - LIMITS.MESSAGES_UNREAD_MS
-    return this.rows(project, this.cursor(project, reader), reader).filter(
-      (one) => Date.parse(one.at) >= fresh && !isOwn(one, reader) && isFor(one.to, reader) && this.mayHand(project, one, reader),
-    )
+    const cursor = this.cursor(project, reader)
+    const seen = MessageSeen.of(this.db).after(project, reader, cursor)
+    return this.rows(project, cursor, reader).filter((one) => Date.parse(one.at) >= fresh && !isOwn(one, reader) && !seen.has(one.id) && isFor(one.to, reader) && this.mayHand(project, one, reader))
   }
 
   /**
@@ -649,12 +641,14 @@ export class AgentMessages {
       if (last) this.moveCursor(project, reader, last.id)
       return { messages, unread: this.unread(project, reader).length }
     }
-    const unread = this.unread(project, reader).length
-    const mine = this.rows(project, ask.since ?? 0, reader).filter(
-      (one) => (isOwn(one, reader) || (isFor(one.to, reader) && this.mayHand(project, one, reader))) && (ask.thread === undefined || one.thread === ask.thread),
-    )
+    const waiting = this.unread(project, reader)
+    const mine = this.rows(project, ask.since ?? 0, reader).filter((one) => mayRead(one, reader) && (isOwn(one, reader) || this.mayHand(project, one, reader)) && (ask.thread === undefined || one.thread === ask.thread))
     const messages = ask.since === undefined ? mine.slice(-ask.limit) : mine.slice(0, ask.limit)
-    return { messages, unread }
+    /* Asked for by since or thread, listed is shown: kept per message past the cursor, never news nor handed again (#697).
+       The latest few with neither is a module's peek before it types (`person-messages.test.ts`): it marks nothing. */
+    const listed = new Set(ask.since === undefined && ask.thread === undefined ? [] : messages.map((one) => one.id))
+    MessageSeen.of(this.db).mark(project, reader, messages.filter((one) => listed.has(one.id) && !isOwn(one, reader)).map((one) => one.id), this.cursor(project, reader))
+    return { messages, unread: waiting.filter((one) => !listed.has(one.id)).length }
   }
 
   /** The other projects where something waits unread for a reader handed only its own (`Reader.alone`), and how much: where its place was before. */

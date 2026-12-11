@@ -33,8 +33,12 @@ export interface SpaceRouteDeps {
   spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | SpaceDescribeEdit): SpaceEdited
 }
 
-/** A new space with its one kehikko, chosen by the person making it (`newSpaceKehikko.ts`): checked first, made after. */
+/**
+ * A new space with its one kehikko, chosen by the person making it (`newSpaceKehikko.ts`): checked first, made after.
+ * None chosen: no row, so it uses its parent's kehikko (Jalez/kehikko#731); `{}` asks for a new empty one.
+ */
 function createdWithKehikko(deps: SpaceRouteDeps, project: { id: number; path: string }, edit: Extract<SpaceEdit, { create: unknown }>, asked: unknown) {
+  if (asked === undefined || asked === null) return { ...deps.spacesEdited(project, edit), kehikko: null }
   const choice = kehikkoChoiceIn(asked)
   const plan = choice.ok ? kehikkoPlanOf(deps.db, project.id, choice.choice) : choice
   if (!plan.ok) return { outcome: 'declined', why: plan.why, path: null, tree: [] }

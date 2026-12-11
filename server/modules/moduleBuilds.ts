@@ -130,8 +130,8 @@ export interface BuildDeps {
   stamp(dir: string, commit: string): boolean
   /** Whether the copy has adopted ready-built copies (`adoptedReadyBuilt`): only those are built. */
   hasScript(dir: string): boolean
-  /** Whether the module is running now. A build never runs under it. */
-  running(id: string): Promise<boolean>
+  /** Whether a process runs THIS copy now (its folder, not just its id: a staged copy runs nowhere). Never built under one. */
+  running(copy: Copy): Promise<boolean>
   /** Why nothing may be built on this machine, or null. Asked once. */
   unable?(): Promise<string | null>
   /** Where the module's log is, for the one line that says a build failed. */
@@ -305,7 +305,7 @@ export class ModuleBuilds {
     }
     const failedBefore = this.#failed.get(copy.id)
     if (!job.retry && failedBefore?.commit === commit) return { kind: 'failed', why: failedBefore.why }
-    if (job.skip?.(copy.id) || (await this.#deps.running(copy.id))) {
+    if (job.skip?.(copy.id) || (await this.#deps.running(copy))) {
       this.#deferred.set(copy.id, copy)
       return { kind: 'deferred' }
     }

@@ -598,7 +598,8 @@ and keeps whatever rule it had.
 
 A project has a base branch: the branch agents start their work from and
 updates are pulled from — `development` for one project, `main` for most. It is
-set under Settings › Project, kept in `<project>/.kehikot/host/settings.json`
+set under Project settings › Base branch (from the gear on the project’s row in
+the projects menu), kept in `<project>/.kehikot/host/settings.json`
 (`{ "version": 1, "baseBranch": "development" }`), which travels with the
 repository, and checked against origin before it is taken (`git ls-remote`
 with the person's own credentials; origin's last fetch when origin cannot be
@@ -642,6 +643,7 @@ these tools:
 | `edit_space` | one edit of the project's tree of spaces — create, rename, move or remove a space at any depth, by its path of ids; a move puts any space under any other (or at the top) and what is filed under it goes with it; a remove marks the space deleted (out of the tree, under Deleted in the picker, everything filed under it kept, restorable; only the person deletes permanently), and without `confirm` lists what is filed under it, per kind; `sections` edits the named sections a space groups its sub-spaces in (add, rename, move, remove, or place a sub-space in one), the same edit a module asks with `spaces.sections` (protocol 2.158.0), and `create.section` puts a new space in one; every new space needs `summary` (what it provides, in at most 10 words, shown on its node of a map; refused with words when missing or longer), and `describe: { path, summary }` gives a space one or changes it at any depth — anyone may, the same edit a module asks with `spaces.describe` (protocol 2.159.0); a space made before summaries is read without one, and `my_place` names the sub-spaces that lack one |
 | `finish_space` | finish a space whose work is done — the conversation's own space or one under it, never beyond: only with none of its worktrees left (its sub-spaces' included): each clean one whose commits are all merged is removed with its local branch, and while any holds uncommitted or unmerged work or an open pull request nothing is finished and each is listed (folder, branch, why); then it folds under Finished, and its Inbox says so with Reopen |
 | `tidy_worktrees` | remove the worktrees left by spaces already finished, at or under the conversation's own space, by the same rule as `finish_space`; what was kept is listed with why, and the person's Inbox gets the same report |
+| `my_worktree` | the conversation's space's own worktree (folder and branch), made the first time it is asked for and the same one after: a start works in the project folder, and asks only when it will change files, so a space that only reads, plans or writes through Kehikot never gets one; Root and a project with no git repository have none; the person's limit of folders holds |
 | `reorganization_complete` | a reorganization made with `edit_space` is done: the live conversations of the spaces it changed are told, one line each (if forgotten, when the conversation's turn ends); the `/kehikko-spaces` skill says how |
 | `create_epic`, `set_parts` | older names, kept: create a top-level space (one file, `.kehikot/host/epics/<id>.json`, without opening it) / edit a top-level space's direct sub-spaces; `edit_space` is preferred |
 | `mark_disposition` | say why a closed ref closed — `done`, `wont-do`, `duplicate`, `superseded`, or `null` to take it back — in the project's `.kehikot/host/dispositions.json`, signed `agent (MCP)` |
