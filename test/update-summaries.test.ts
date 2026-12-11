@@ -38,14 +38,15 @@ describe('the bold summaries of release notes', () => {
     expect(noteSummaries(body)).toEqual(['Has an introduction.', 'Faster start'])
   })
 
-  test('a bullet with no bold part gives its first sentence, cut short', () => {
+  test('a bullet with no bold part gives its first sentence, and no line is ever cut', () => {
     expect(noteSummaries("### What's new\n- Reviewers who commented are shown as started. The rest is detail.")).toEqual([
       'Reviewers who commented are shown as started.',
     ])
-    const long = `- ${'word '.repeat(40)}end.`
-    const [line] = noteSummaries(long)
-    expect(line!.length).toBeLessThanOrEqual(90)
-    expect(line!.endsWith('…')).toBe(true)
+    const long = `${'word '.repeat(40)}end.`
+    expect(noteSummaries(`- ${long}`)).toEqual([long])
+    const bold = 'A conversation that was already open can now use a module that was installed or updated after it started'
+    expect(noteSummaries(`- **${bold}.** More.`)).toEqual([`${bold}.`])
+    expect(noteSummaries(`- ${long}`)[0]!.includes('…')).toBe(false)
     expect(firstSentence('No full stop at all')).toBe('No full stop at all')
   })
 

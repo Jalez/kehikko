@@ -154,7 +154,9 @@ describe('the notes, rendered safely', () => {
     expect(html).toContain('<strong>Download</strong>')
     expect(html).toMatch(/<code[^>]*>Kehikot_0.1.24_aarch64.dmg<\/code>/)
     expect(html).toMatch(/<h5[^>]*>What&#x27;s new<\/h5>/)
-    expect(html.match(/<li>/g)).toHaveLength(2)
+    /* Two bullets: one a headline with its detail folded (`NoteItem`), one from before the format, as it is. */
+    expect(html.match(/<li[ >]/g)).toHaveLength(2)
+    expect(html).toMatch(/<summary[^>]*><strong[^>]*>Modules from before the rename work again\.<\/strong>/)
     expect(html).toContain('href="https://github.com/Jalez/kehikko"')
     expect(html).not.toContain('<sub>')
     expect(html).toMatch(/<p class="text-muted-foreground[^"]*text-\[11px\]">Built from <a/)

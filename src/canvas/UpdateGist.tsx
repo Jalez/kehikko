@@ -14,7 +14,7 @@ export function UpdateGist({ repo, tags }: { repo: string | null; tags: readonly
   if (reading.kind === 'failed') {
     const said = notesFailedSaid(reading.why)
     return (
-      <span className="min-w-0 flex-1 truncate" data-testid="updates-gist-failed" title={said}>
+      <span className="min-w-0 flex-1 break-words" data-testid="updates-gist-failed">
         {said}
       </span>
     )
@@ -31,7 +31,7 @@ export function UpdateGist({ repo, tags }: { repo: string | null; tags: readonly
     )
   }
   return (
-    <span className="text-foreground min-w-0 flex-1 truncate" data-testid="updates-gist" data-tag={line.tag} title={line.text}>
+    <span className="text-foreground min-w-0 flex-1 break-words" data-testid="updates-gist" data-tag={line.tag}>
       {line.text}
     </span>
   )
