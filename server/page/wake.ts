@@ -1,5 +1,6 @@
 import type { ArrangeNote } from '../../src/shared/arrange.ts'
 import type { PageRead } from '../../src/shared/pageRead.ts'
+import type { SettingsOrder } from '../../src/shared/settingsJump.ts'
 import type { InboxOrder } from '../../src/shared/inboxLine.ts'
 import type { ContentChange } from 'kehikot-module-protocol'
 
@@ -220,7 +221,7 @@ export interface AddressOrder {
  * `PressOrder`, through `/host/pressed`, with who was told of a step. See
  * `src/shared/jump.ts`.
  */
-export interface JumpOrder extends Partial<InboxOrder> {
+export interface JumpOrder extends Partial<SettingsOrder>, Partial<InboxOrder> {
   id: string
   page: string
   /** The project's id in this host's database. */

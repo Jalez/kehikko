@@ -1,4 +1,4 @@
-import { Bell, Blocks, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Palette, Plug, LayoutGrid, Sparkles } from 'lucide-react'
+import { Bell, Blocks, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Network, Palette, Plug, LayoutGrid, Sparkles } from 'lucide-react'
 import { useEffect, useState, type ComponentProps } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
 
@@ -191,6 +191,8 @@ const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { titl
   appearance: { title: 'Appearance', icon: Palette },
   about: { title: 'About', icon: KehikotMark },
   project: { title: 'Base branch', icon: FolderGit2 },
+  /* "Spaces that run their sub-spaces", short enough for the nav's 208 pixels (#700). */
+  runs: { title: 'Sub-space runs', icon: Network },
   trackers: { title: PROJECT_TRACKERS_PAGE, icon: CircleDot },
 }
 
@@ -219,7 +221,7 @@ export function pagesOf(
     case 'app':
       return ['tools', 'skills', 'hook', ...(answer?.notices || answer?.github ? (['notices'] as const) : []), 'modules', 'computer', 'development', 'appearance', 'about']
     case 'project':
-      return [...(project ? (['project'] as const) : []), ...(trackers ? (['trackers'] as const) : [])]
+      return [...(project ? (['project'] as const) : []), ...(project && !project.home && !project.missing ? (['runs'] as const) : []), ...(trackers ? (['trackers'] as const) : [])]
     case 'kehikko':
       return kehikko ? kehikkoSectionsOf(kehikko).map((one) => `kehikko-${one}` as const) : []
   }
@@ -479,11 +481,12 @@ function PageView({ page, shown, answer, trouble, onChange, onClose, project, ba
       return project ? (
         <>
           <ProjectSettings project={project} door={baseBranch} />
-          <ProjectParents project={project} />
           <ProjectModules project={project} answer={answer} onChange={onChange} />
           <CheckoutCareSettings answer={answer} onChange={onChange} />
         </>
       ) : null
+    case 'runs':
+      return project ? <ProjectParents project={project} /> : null
     case 'modules':
       return <ModulesPage answer={answer} onChange={onChange} />
     case 'computer':

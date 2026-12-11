@@ -2369,8 +2369,9 @@
   Every write is a page-only route (`ORCHESTRATOR_ROUTES`). No MCP tool may
   change them; a test reads `tools/orchestrator.ts` for it. Every space's
   switch, Root's by the same rule, is in that space's own menu in the space
-  picker (`SpaceRowActions.parent`); the limits are in Project settings › Spaces that run their sub-spaces,
-  always shown. A module may switch one through `spaces.parent`. Nothing about
+  picker (`SpaceRowActions.parent`); the limits are Project settings › Sub-space runs
+  (section `runs`, #700), a page of their own. An agent opens it for the person with `jump` settings
+  (`server/mcp/tools/jumpSettings.ts`, `src/shared/settingsJump.ts`), a field lit; only the person edits it. A module may switch one through `spaces.parent`. Nothing about
   parents waits on a map: orchestration reads the tree and the links itself.
 - `orchestratorGuard` (`server/mcp/orchestratorGuard.ts`) runs in door dispatch
   (`call` in `mcp.ts`) before any tool and holds ONLY runs a parent started

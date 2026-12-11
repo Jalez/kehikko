@@ -1,0 +1,1 @@
+- The run limits for spaces that start their sub-spaces are now Project settings › Sub-space runs. jump with settings: { page: "sub-space-runs", field? } opens it for the person, a field lit; only they change the values.

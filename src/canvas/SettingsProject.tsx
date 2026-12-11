@@ -13,7 +13,7 @@ import { notAnswering } from '@/host/reachable.ts'
 import { TARGET_ATTR } from '@/host/settingsTarget.ts'
 import type { Change } from '@/host/settingsClient.ts'
 import { cn } from '@/lib/utils'
-import { SETTINGS_TARGETS, type SettingsAnswer } from '@/shared/agentSettings.ts'
+import { SETTINGS_TARGETS, SUB_SPACE_RUNS_TARGETS, type SettingsAnswer } from '@/shared/agentSettings.ts'
 import { CARE_BOUNDS, CARE_COUNTS, CARE_HEADING, careCountFromInput, type CareCount } from '@/shared/checkoutCare.ts'
 import { PARENT_WORDS, type ParentChange, type ParentsView } from '@/shared/orchestrator.ts'
 import { parentCountRead } from '@/shared/countRead.ts'
@@ -210,7 +210,7 @@ function CareCountField({ which, value, onChange }: { which: CareCount; value: n
 }
 
 /**
- * Project › Spaces that run their sub-spaces (protocol 2.128.0): the person's limits for what spaces start in their
+ * Project › Sub-space runs, its own page (#700) — "Spaces that run their sub-spaces" (protocol 2.128.0): the person's limits for what spaces start in their
  * sub-spaces, how deep that may start, and whether a space's conversation may answer questions its sub-spaces meant
  * for them. Each space's own switch — the root space's, Root, the same as every other — is in that space's menu in the
  * space picker. Machine-level (`frame.sqlite`), never in the project's folder. Every change is a page-only route; no
@@ -238,7 +238,7 @@ export function ProjectParents({ project, door = PARENTS_DOOR }: { project: Sett
   const W = PARENT_WORDS
   const counts = (['atWork', 'startsAnHour', 'depth'] as const).map((which) => ({ which, bounds: ORCHESTRATOR_SETTINGS[which], words: W[which] }))
   return (
-    <div data-parents-settings className="space-y-3">
+    <div data-parents-settings data-settings-target={SUB_SPACE_RUNS_TARGETS.page} className="space-y-3">
       <Heading id="project-parents" lead={W.lead}>
         {W.heading}
       </Heading>
@@ -262,7 +262,7 @@ export function ProjectParents({ project, door = PARENTS_DOOR }: { project: Sett
                   return got.ok ? got.value : null
                 }}
                 onChange={(next) => save({ [which]: next })}
-                inputAttrs={{ 'data-parents-count': which }}
+                inputAttrs={{ 'data-parents-count': which, 'data-settings-target': SUB_SPACE_RUNS_TARGETS[which] }}
               />
             ))}
             <div data-parents-answers>

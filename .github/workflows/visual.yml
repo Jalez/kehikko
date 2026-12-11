@@ -179,6 +179,36 @@ jobs:
           path: ${{ runner.temp }}/space-parents-shots
           if-no-files-found: error
 
+  # Project settings › Sub-space runs (#700): the run limits on a page of their own, and as an agent's jump opens it with a
+  # field lit, at 900, 380, 280 and 200 pixels, light and dark (`dev/visual/subspace-runs.shots.mjs`). Fails when a tab's
+  # title is cut short or something does not fit; kept as `subspace-runs-shots`.
+  subspace-runs-shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+
+      - run: node dev/visual/subspace-runs.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/subspace-runs-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: subspace-runs-shots
+          path: ${{ runner.temp }}/subspace-runs-shots
+          if-no-files-found: error
+
   # "Record performance" (Settings › About › Diagnostics) in its five states at 380, 280 and 200 pixels, light and
   # dark (`dev/visual/perf-recording.shots.mjs`). Fails when a button does not fit; kept as `perf-recording-shots`.
   perf-recording-shots:

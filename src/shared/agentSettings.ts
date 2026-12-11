@@ -322,6 +322,7 @@ export const SETTINGS_SECTIONS = [
   'appearance',
   'about',
   'project',
+  'runs',
   'trackers',
   'kehikko-general',
   'kehikko-skills',
@@ -354,6 +355,7 @@ export const SECTION_SCOPE: Record<SettingsSection, HostScope> = {
   appearance: 'app',
   about: 'app',
   project: 'project',
+  runs: 'project',
   trackers: 'project',
   'kehikko-general': 'kehikko',
   'kehikko-skills': 'kehikko',
@@ -410,6 +412,9 @@ export interface SettingsLink {
   target: string | null
 }
 
+/** Project › Sub-space runs' controls a link may name: the page's own heading, and each limit's field. */
+export const SUB_SPACE_RUNS_TARGETS = { page: 'sub-space-runs', atWork: 'sub-space-at-work', startsAnHour: 'sub-space-starts', depth: 'sub-space-depth' } as const
+
 /** The controls a button elsewhere can open Settings at. */
 export const SETTINGS_TARGETS = {
   /* Kehikot's share of the GitHub limit is the same for every project: App › Trackers. */
@@ -422,6 +427,11 @@ export const SETTINGS_TARGETS = {
   trackerRemotes: { section: 'trackers', target: 'tracker-remotes' },
   trackerNews: { section: 'trackers', target: 'tracker-news' },
   appearance: { section: 'appearance', target: APPEARANCE_TARGET },
+  /* Project › Sub-space runs (`ProjectParents`): the page, and each limit on it, as an agent's jump opens them (#700). */
+  subSpaceRuns: { section: 'runs', target: SUB_SPACE_RUNS_TARGETS.page },
+  subSpaceAtWork: { section: 'runs', target: SUB_SPACE_RUNS_TARGETS.atWork },
+  subSpaceStarts: { section: 'runs', target: SUB_SPACE_RUNS_TARGETS.startsAnHour },
+  subSpaceDepth: { section: 'runs', target: SUB_SPACE_RUNS_TARGETS.depth },
 } as const satisfies Record<string, { section: SettingsSection; target: string }>
 
 const TARGET_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
