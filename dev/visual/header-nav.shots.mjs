@@ -23,7 +23,8 @@ const HOST = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const OUT = process.env.SHOTS_DIR ?? join(tmpdir(), 'kehikko-header-nav-shots')
 const WIDTHS = [900, 380, 280, 200]
 const THEMES = ['light', 'dark']
-const STATES = ['deep', 'root']
+/* Three down, one down and the root: the root reads as any depth, `Project ▾ › Root ▾`. */
+const STATES = ['deep', 'one', 'root']
 
 mkdirSync(OUT, { recursive: true })
 const { createServer } = await import('vite')
@@ -68,9 +69,15 @@ try {
             mode: document.querySelector('[data-place-crumbs]')?.getAttribute('data-place-crumbs'),
             /* Its name is begun, not cut to nothing beside its chevron. */
             named: document.querySelector('[data-crumb-current] [data-crumb-name]')?.getBoundingClientRect().width ?? 0,
+            /* The project is one control, first, at every depth: its name begun from 300 pixels, its chevron below. */
+            project: document.querySelector('[data-crumb-project-name]')?.getBoundingClientRect().width ?? 0,
+            projectFirst: document.querySelector('[data-place-crumbs] button')?.hasAttribute('data-crumb-project') ?? false,
+            here: document.querySelector('[data-crumb-current] [data-crumb-name]')?.textContent ?? '',
           }
         })
-        if (fit.named < 14 || fit.scrolls || fit.overlaps || fit.height > 33 || !fit.last || fit.last.right > width || fit.last.width < 20 || !fit.nav) failures.push(`${name}: ${JSON.stringify(fit)}`)
+        const projectOk = fit.projectFirst && (width >= 300 ? fit.project >= 14 : fit.project === 0)
+        if (fit.named < 14 || fit.scrolls || fit.overlaps || fit.height > 33 || !fit.last || fit.last.right > width || fit.last.width < 20 || !fit.nav || !projectOk || (state === 'root' && fit.here !== 'Root'))
+          failures.push(`${name}: ${JSON.stringify(fit)}`)
         await page.screenshot({ path: join(OUT, `${name}.png`), clip: { x: 0, y: 0, width, height: 40 } })
         shots += 1
 

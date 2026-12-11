@@ -12,8 +12,8 @@ import { spaceHere } from '@/shared/spaces.ts'
 /*
  * The window's bar with its navigation — Back, Forward, "Reload this kehikko" and the breadcrumbs — drawn alone
  * for the screenshot workflow (`dev/visual/header-nav.shots.mjs`, `.github/workflows/visual.yml`): the real `Bar`,
- * the real theme and the real menus. `?state=deep` stands three spaces down (Project › SUPPORT › Tool requests ›
- * Drafting), `root` at the project itself; `&theme=light` for the light theme. Back has somewhere to go, Forward
+ * the real theme and the real menus. `?state=deep` stands three spaces down (Project › Root › SUPPORT › Tool requests ›
+ * Drafting), `one` in SUPPORT, `root` at the root (Project › Root); `&theme=light` for the light theme. Back has somewhere to go, Forward
  * does not. The tracker control reads a GitLab source five minutes ago (`&forge=github` or `mixed` for the
  * others). Nothing is fetched: every press answers nothing.
  */
@@ -48,7 +48,7 @@ noteVisit({ project: 1, epic: 'support', space: ['support', 'bugs'] }, at - 3 * 
 noteVisit({ project: 1, epic: 'support', space: ['support', 'tools'] }, at - 8 * 86_400_000)
 
 function Harness() {
-  const [ids, setIds] = useState(state === 'root' ? [] : ['support', 'tools', 'drafting'])
+  const [ids, setIds] = useState(state === 'root' ? [] : state === 'one' ? ['support'] : ['support', 'tools', 'drafting'])
   const here = ids.length ? spaceHere(TREE, { epic: ids[0]!, parts: ids.slice(1, 2), space: { ids, picked: [] } }) : null
   return (
     <div className="bg-background text-foreground w-full min-w-0">

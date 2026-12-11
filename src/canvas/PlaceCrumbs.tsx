@@ -17,23 +17,22 @@ import { Projects } from './Projects.tsx'
 import { SpacePicker, type SpacePickerProps } from './SpacePicker.tsx'
 
 /**
- * Where the page stands, in the bar: `Project › Space › Sub-space › Where you are`, shadcn's breadcrumb. Every rule
- * is `host/placeCrumbs.ts`; this draws.
+ * Where the page stands, in the bar: `Project ▾ › Root › Space › Where you are ▾`, shadcn's breadcrumb, the same at
+ * every depth — at the root `Project ▾ › Root ▾`. Every rule is `host/placeCrumbs.ts`; this draws.
  *
- *  - Every part but the last is TWO controls: its name goes straight to that space ("Go to <name>"), and the
- *    chevron beside it opens the spaces beside it ("Spaces beside <name>"). The project is the first part and the
- *    same: its name goes to its root, and its chevron is the projects menu (`Projects.tsx`) — the projects and
- *    their settings, and nothing else.
+ *  - The project is the first part and ONE control: its name and chevron open the projects menu (`Projects.tsx`)
+ *    — the projects and their settings, and nothing else — at every depth.
+ *  - Every space above the last is TWO controls: its name goes straight there ("Go to <name>"), and its chevron
+ *    opens the space picker at its level ("Spaces beside <name>"; Root's, "Spaces in Root").
  *  - The last part, where you are (`aria-current="page"`), opens the space picker (`SpacePicker.tsx`) at your
- *    space. At the root that is the project: its name opens the project's top-level spaces, and the projects are
- *    the chevron beside it, apart.
+ *    space. At the root it is Root, as the picker calls it (the person: the root shown "as the picked space").
  *  - Every list of spaces the breadcrumbs open is that one picker — an ancestor's chevron opens it at the level
  *    the ancestor is in — so each has what the picker has: the search box, focused, that finds a space at any
  *    depth; the spaces under Recent grouped by when each was last touched ("Today", "Last week", "Not visited
  *    yet" — the person's words: "the separation between what was touched when"); each one's activity dot, kehikko
  *    and checkout; going in and up; new space, rename, finish, move, delete, set aside; several picked side by side.
- *  - Narrower, the middle folds into "…" (its menu lists those parts), and at the narrowest only the last part
- *    shows, after the projects' chevron; the picker's own breadcrumb goes up from there.
+ *  - Narrower, the spaces above the last fold into "…" (its menu lists them), and at the narrowest only the last
+ *    part shows, after the project's chevron; the picker's own breadcrumb goes up from there.
  *  - A space reached through another of its parents (protocol 2.160.0's `alsoUnder`) shows its home path and a link
  *    mark on the last part, its tooltip naming the way the person came (`via`).
  *
@@ -83,15 +82,16 @@ function CrumbButton({ hint, quiet, className, ...rest }: ComponentProps<typeof 
  * 220, where the chevron goes), and the projects' chevron beside it at the root and at the narrowest. The breadcrumbs as a whole hold the
  * sum, so no part is drawn past them, over the kehikko's control.
  */
-const FLOOR = { ancestor: 48, separator: 16, fold: 20, last: 64, lastNarrow: 44, lastNarrowest: 22, projects: 24, projectsNarrow: 20, projectsNarrowest: 16 } as const
+const FLOOR = { ancestor: 48, separator: 16, fold: 20, last: 64, lastNarrow: 44, lastNarrowest: 22, project: 48, projectNarrow: 20, projectNarrowest: 16 } as const
 const lastFloor = (width: number) => (width < 220 ? FLOOR.lastNarrowest : width < 300 ? FLOOR.lastNarrow : FLOOR.last)
-const projectsFloor = (width: number) => (width < 220 ? FLOOR.projectsNarrowest : width < 400 ? FLOOR.projectsNarrow : FLOOR.projects)
-const floorOf = (before: number, folds: boolean, width: number, projects: boolean) =>
-  before * (FLOOR.ancestor + FLOOR.separator) + (folds ? FLOOR.fold + FLOOR.separator : 0) + lastFloor(width) + (projects ? projectsFloor(width) : 0)
+/* The project's part: its name begun and its chevron, then a separator; under 300 pixels its chevron alone. */
+const projectFloor = (width: number) => (width < 220 ? FLOOR.projectNarrowest : width < 300 ? FLOOR.projectNarrow : FLOOR.project + FLOOR.separator)
+const floorOf = (before: number, folds: boolean, width: number) =>
+  projectFloor(width) + before * (FLOOR.ancestor + FLOOR.separator) + (folds ? FLOOR.fold + FLOOR.separator : 0) + lastFloor(width)
 
 export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrumbsProps) {
   const project = projectsMenu.open
-  const crumbs = crumbsOf(project, spaces.here, spaces.all)
+  const crumbs = crumbsOf(spaces.here, spaces.all)
   const mode: CrumbMode = crumbModeFor(width, crumbs.path.length)
   const { before, folded, last } = laidOut(crumbs.path, mode)
   /* The space picker, open: at where you are (null), or at the level an ancestor's chevron asked for. */
@@ -129,18 +129,17 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
 
   return (
     <Breadcrumb data-place-crumbs={mode} data-project={project?.name ?? ''} className="flex min-w-0 shrink items-center"
-      style={{ minWidth: floorOf(before.length, mode === 'folded' && folded.length > 0, width, last.ids.length === 0 || mode === 'current') }}
+      style={{ minWidth: floorOf(before.length, mode === 'folded' && folded.length > 0, width) }}
     >
       <BreadcrumbList className="min-w-0 flex-nowrap gap-0 text-xs sm:gap-0">
-        {/* At the narrowest only where you are shows; the projects stay one press away, by their chevron alone
-            (no separator: there is no room for one, and the chevron is not a part of the path). */}
-        {mode === 'current' && last.ids.length ? (
-          <BreadcrumbItem className="shrink-0 gap-0" data-crumb-projects="">
-            <Projects {...projectsMenu} onCloseAutoFocus={ret.onCloseAutoFocus} />
-          </BreadcrumbItem>
-        ) : null}
+        {/* The project, one control at every depth: its name and chevron open the projects menu. At the narrowest
+            its chevron alone, with no separator (there is no room for one). */}
+        <BreadcrumbItem className="min-w-0 shrink-[3] gap-0" data-crumb-projects="">
+          <Projects {...projectsMenu} named onCloseAutoFocus={ret.onCloseAutoFocus} />
+        </BreadcrumbItem>
+        {mode === 'current' ? null : <BreadcrumbSeparator className="text-muted-foreground shrink-0 px-0.5 [&>svg]:size-3" />}
         {before.map((crumb) => (
-          <AncestorPart key={keyOf(crumb.ids)} crumb={crumb} go={go} ret={ret} projectsMenu={projectsMenu} onBeside={(at) => setPicking({ at })} />
+          <AncestorPart key={keyOf(crumb.ids)} crumb={crumb} go={go} ret={ret} onBeside={(at) => setPicking({ at })} />
         ))}
         {mode === 'folded' && folded.length ? (
           <>
@@ -178,25 +177,25 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
           ) : (
             lastTrigger
           )}
-          {last.ids.length === 0 ? <Projects {...projectsMenu} onCloseAutoFocus={ret.onCloseAutoFocus} /> : null}
         </BreadcrumbItem>
       </BreadcrumbList>
     </Breadcrumb>
   )
 }
 
-/** A part above the last: its name goes there, its chevron the spaces beside it (for the project, the projects). */
+/**
+ * A space above the last: its name goes there, its chevron opens the space picker at the level it is in — the
+ * spaces beside it; for Root, which has none beside it, Root and the spaces in it.
+ */
 function AncestorPart({
   crumb,
   go,
   ret,
-  projectsMenu,
   onBeside,
 }: {
   crumb: Crumb
   go(ids: readonly string[]): void
   ret: ReturnType<typeof useMenuReturn>
-  projectsMenu: PlaceCrumbsProps['projects']
   /** Open the space picker at the level this part is in: it and the spaces beside it. */
   onBeside(at: readonly string[]): void
 }) {
@@ -206,29 +205,19 @@ function AncestorPart({
     <>
       {/* Gives way before where you are does (`shrink-[3]`), down to its name begun and its chevron. */}
       <BreadcrumbItem className="min-w-12 shrink-[3] gap-0" data-crumb={key}>
-        <CrumbButton
-          hint={root && projectsMenu.open ? <>Go to {crumb.name}<span className="mt-0.5 block opacity-80">{projectsMenu.open.path}</span></> : `Go to ${crumb.name}`}
-          quiet={ret.quiet}
-          data-crumb-go={key}
-          className="text-muted-foreground hover:text-foreground max-w-40"
-          onClick={() => go(crumb.ids)}
-        >
+        <CrumbButton hint={`Go to ${crumb.name}`} quiet={ret.quiet} data-crumb-go={key} className="text-muted-foreground hover:text-foreground max-w-40" onClick={() => go(crumb.ids)}>
           <span className="min-w-0 truncate">{crumb.name}</span>
         </CrumbButton>
-        {root ? (
-          <Projects {...projectsMenu} onCloseAutoFocus={ret.onCloseAutoFocus} />
-        ) : (
-          <IconButton
-            label={`Spaces beside ${crumb.name}`}
-            align="start"
-            quiet={ret.quiet}
-            className="text-muted-foreground hover:text-foreground h-6 w-4 min-w-4"
-            data-crumb-beside={key}
-            onClick={() => onBeside(crumb.ids.slice(0, -1))}
-          >
-            <ChevronDown className="size-3" />
-          </IconButton>
-        )}
+        <IconButton
+          label={root ? `Spaces in ${crumb.name}` : `Spaces beside ${crumb.name}`}
+          align="start"
+          quiet={ret.quiet}
+          className="text-muted-foreground hover:text-foreground h-6 w-4 min-w-4"
+          {...(root ? { 'data-crumb-root': '' } : { 'data-crumb-beside': key })}
+          onClick={() => onBeside(crumb.ids.slice(0, -1))}
+        >
+          <ChevronDown className="size-3" />
+        </IconButton>
       </BreadcrumbItem>
       <BreadcrumbSeparator className="text-muted-foreground shrink-0 px-0.5 [&>svg]:size-3" />
     </>
