@@ -20,7 +20,7 @@ import type { SpaceNode } from 'kehikot-module-protocol'
  */
 
 const inChild = process.env.PLACE_CRUMBS_DOM === '1'
-const TESTS = 9
+const TESTS = 10
 
 if (!inChild) {
   test('the bar’s navigation, rendered in a process of its own', () => {
@@ -118,11 +118,6 @@ function touched() {
 }
 const open = (selector: string) => act(async () => void $(selector)!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
 const click = (selector: string) => act(async () => void $(selector)!.click())
-/* Whether nothing matches the selector, polled up to `ms`. */
-async function gone(selector: string, ms = 1000) {
-  for (let waited = 0; $(selector) && waited < ms; waited += 25) await wait(25)
-  return $(selector) === null
-}
 /* The picker's list in its order: headings and rows, as the person reads it top to bottom. */
 const listed = () =>
   all('[data-space-picker] [data-space-list] [data-space-heading], [data-space-picker] [data-space-list] [data-space-row]').map((one) =>
@@ -161,19 +156,41 @@ function drawCrumbs({ ids = ['support', 'tools', 'drafting'], width = 1280, acti
 describe('the breadcrumbs', () => {
   if (!inChild) return
 
-  test('a nav landmark, the project first and where you are last, marked as the current page', async () => {
+  test('a nav landmark: the project, Root and the path, where you are last, marked as the current page', async () => {
     await drawCrumbs()
     const nav = $('nav[aria-label="breadcrumb"]')!
     expect(nav).not.toBeNull()
     expect(nav.getAttribute('data-place-crumbs')).toBe('full')
-    expect(texts('[data-crumb-go]')).toEqual(['Project', 'SUPPORT', 'Tool requests'])
+    expect($('[data-crumb-project]')!.textContent).toBe('Project')
+    expect(texts('[data-crumb-go]')).toEqual(['Root', 'SUPPORT', 'Tool requests'])
     const last = $('[data-crumb-current]')!
     expect(last.getAttribute('aria-current')).toBe('page')
     expect(last.textContent).toContain('Drafting')
-    /* Left to right in the Tab order: each ancestor's name, then its chevron, then the last part. */
-    const order = all('nav button').map((one) => one.getAttribute('data-crumb-go') ?? one.getAttribute('data-crumb-beside') ?? (one.hasAttribute('data-crumb-current') ? 'last' : '?'))
-    expect(order).toEqual(['', '', 'support', 'support', 'support/tools', 'support/tools', 'last'])
+    /* Left to right in the Tab order: the project (one control), each space's name and its chevron, then the last part. */
+    const order = all('nav button').map((one) =>
+      one.hasAttribute('data-crumb-project') ? 'project' : (one.getAttribute('data-crumb-go') ?? one.getAttribute('data-crumb-beside') ?? (one.hasAttribute('data-crumb-root') ? 'root' : one.hasAttribute('data-crumb-current') ? 'last' : '?')),
+    )
+    expect(order).toEqual(['project', '', 'root', 'support', 'support', 'support/tools', 'support/tools', 'last'])
     expect(all('nav button').every((one) => one.tabIndex === 0)).toBe(true)
+  })
+
+  test('at the root it reads as any depth: `Project ▾ › Root ▾`, the project one control, Root the picked space', async () => {
+    await drawCrumbs({ ids: [] })
+    expect($('[data-crumb-project]')!.textContent).toBe('Project')
+    expect(all('[data-crumb-go]')).toEqual([])
+    expect($('[data-crumb-current] [data-crumb-name]')!.textContent).toBe('Root')
+    /* One control for the projects, and nothing else beside where you are: no second chevron. */
+    expect(all('nav [data-crumb-beside]').map((one) => one.hasAttribute('data-crumb-project'))).toEqual([true])
+    expect(all('[data-crumb-last] button').length).toBe(1)
+    /* Root opens the space picker at the root; the project opens the projects. */
+    await click('[data-crumb-current]')
+    await wait(20)
+    expect($('[data-space-picker] [data-space-head]')!.getAttribute('data-space-row')).toBe('')
+    act(() => unmount?.())
+    document.body.innerHTML = ''
+    await drawCrumbs({ ids: [] })
+    await open('[data-crumb-project]')
+    expect($('[data-tour="add-project"]')).not.toBeNull()
   })
 
   test('an ancestor’s name goes there; its chevron opens the space picker at its level, by when each was touched, and goes nowhere', async () => {
@@ -226,13 +243,22 @@ describe('the breadcrumbs', () => {
     expect(document.activeElement?.getAttribute('role')).toBe('listbox')
     await act(async () => void (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
     expect(heard).toEqual(['pick support/tools/review', 'pick support/bugs'])
+    /* Escape, from a list just opened, with the keyboard in its search box. */
+    act(() => unmount?.())
+    document.body.innerHTML = ''
+    await drawCrumbs({ ids: ['sales'] })
     await click('[data-crumb-current]')
-    await wait(50)
-    /* Escape in the search box, where the keyboard is as the list opens. */
-    await act(async () => void $('[data-space-filter]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
-    /* Closed within a second, polled: a loaded runner can take longer than a fixed wait. A boolean, so a failure
-       does not print the whole element. */
-    expect(await gone('[data-space-picker]')).toBe(true)
+    for (let i = 0; i < 40 && document.activeElement !== $('[data-space-filter]'); i++) await wait(25)
+    /* Booleans, so a failure does not print the whole element. */
+    expect(document.activeElement === $('[data-space-filter]')).toBe(true)
+    await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    /* Closed: gone, or on its way out (a slow machine may still be running its exit animation). */
+    const closed = () => {
+      const picker = $('[data-space-picker]')
+      return !picker || picker.getAttribute('data-state') === 'closed'
+    }
+    for (let i = 0; i < 40 && !closed(); i++) await wait(25)
+    expect(closed()).toBe(true)
   })
 
   test('the project’s chevron is the projects menu and holds only projects, at the root and below it', async () => {
@@ -254,9 +280,10 @@ describe('the breadcrumbs', () => {
   test('they fold at 380, 280 and 200 pixels, and where you are still opens the picker, its own way up in it', async () => {
     await drawCrumbs({ width: 380 })
     expect($('nav')!.getAttribute('data-place-crumbs')).toBe('folded')
-    expect(texts('[data-crumb-go]')).toEqual(['Project'])
+    expect($('[data-crumb-project]')).not.toBeNull()
+    expect(texts('[data-crumb-go]')).toEqual([])
     await open('[data-crumb-fold]')
-    expect(texts('[data-crumb-way]')).toEqual(['SUPPORT', 'Tool requests'])
+    expect(texts('[data-crumb-way]')).toEqual(['Root', 'SUPPORT', 'Tool requests'])
     act(() => unmount?.())
     document.body.innerHTML = ''
     for (const width of [280, 200]) {

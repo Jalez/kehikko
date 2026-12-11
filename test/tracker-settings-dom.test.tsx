@@ -196,11 +196,13 @@ test('one item refreshed since the whole read: the strip keeps the whole read’
   await render(<Reading.TrackerReading tracker={readWhole({ at: refreshed, since: [{ ref: '!5796', at: refreshed }], sinceCount: 1 })} onRefresh={() => {}} />)
   const trigger = document.querySelector('button[aria-label]') as HTMLButtonElement
   expect(trigger.getAttribute('aria-label')).toBe('trackers read 2 h ago · 1 item since')
-  expect(trigger.textContent).toBe('trackers read 2 h ago· 1 item since')
-  /* The "since" part is the first to go when the bar narrows; the age goes from sight only under 640px. */
+  /* In sight, short: the age alone, no "trackers read" (the whole sentence is the name above). */
+  expect(trigger.textContent).toBe('2 h ago· 1 item since')
+  /* The "since" part is the first to go when the bar narrows; under 420px the whole control goes, a reading in trouble aside. */
   const since = trigger.querySelector('[data-tracker-since]')!
   expect(since.className).toContain('max-[900px]:hidden')
-  expect(trigger.querySelector('span.max-\\[640px\\]\\:sr-only')!.textContent).toBe('trackers read 2 h ago')
+  expect(trigger.querySelector('span.max-\\[420px\\]\\:sr-only')!.textContent).toBe('2 h ago')
+  expect(trigger.className).toContain('max-[420px]:hidden')
   const menu = await openMenu()
   const whole = new Date(Date.now() - 2 * 3_600_000)
   /* The menu's time is the whole read's too, as `timeSaid` writes one: the time today, the date and time before. */

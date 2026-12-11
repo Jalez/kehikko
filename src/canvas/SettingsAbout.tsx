@@ -6,7 +6,7 @@ import { APP_NAME, APP_REPO, openExternal, releasePage } from '@/host/releaseNot
 import { openStorage } from '@/host/openStorage.ts'
 import { announceShow, fetchShowSetting, onShowChanged, openWhatsNew, postWhatsNew } from '@/host/whatsNewClient.ts'
 import { BUILD_A_MODULE_GUIDE } from '@/shared/skills.ts'
-import { useShownVersion } from './AppVersion.tsx'
+import { useShownVersion } from './useShownVersion.ts'
 import { KehikkoMark } from './Mark.tsx'
 import { PerfRecording } from './PerfRecording.tsx'
 import type { IconLike } from './SettingsWindow.tsx'
