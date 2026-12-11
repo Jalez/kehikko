@@ -267,7 +267,11 @@ export function agentsWiring(deps: AgentsWiringDeps) {
   const orchestratorStore = new ParentStore(db)
   const orchestration: Orchestration = new Orchestration({
     store: orchestratorStore,
-    swapped: () => wakes.spaceKehikotChanged(),
+    /* A kehikko act taken back (a swap, a rename, a removal): the pages read the kehikot and each space's again. */
+    swapped: () => {
+      wakes.spaceKehikotChanged()
+      wakes.woke(0)
+    },
     starts: agentStarts,
     calls: serviceCalls,
     projectById: (id) => projectById(db, id),
