@@ -156,6 +156,13 @@ export interface Door {
   epicsChanged(project: number): void
   /** Say that the host gave a space its kehikko: the pages read each space's kehikko again. See `wake.ts`. */
   spaceKehikotChanged?(): void
+  /**
+   * A parent space's log of its acts (`ParentStore.log`): each is an Inbox item with Take back (`parentActItem`). What
+   * `edit_space` swap logs a kehikko swap in. Absent: no swap is made, since the person would not see it.
+   */
+  parentLog?: { log(parent: number, act: 'kehikko', target: string, undo: Record<string, unknown> | null): number }
+  /** When each conversation and project swapped a space's kehikko (`paces.ts`). Absent: not paced. */
+  swaps?: Map<string, number[]>
   /** The door wrote this epic: every container showing it reads it again. See `server/projects/content.ts`. */
   epicWritten?(project: number, slug: string): void
   /** A project's dispositions file changed; see `dispositionsChanged` in `wake.ts`. */
