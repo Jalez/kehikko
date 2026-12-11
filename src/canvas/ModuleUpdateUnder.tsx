@@ -82,8 +82,7 @@ export function UpdatedBadge({ tip }: { tip: string }) {
 
 /**
  * The "Updated" badges stay until the person has seen them: the module list closing on one is that.
- * Each is then acknowledged in the one What's new record (`updatesSeen` → `readInUpdates`) and drops,
- * so the next open shows the module at rest. One rule, whichever way the update came.
+ * Each then drops (`updatesSeen`), so the next open shows the module at rest. One rule, whichever way the update came.
  */
 export function useUpdatedBadgesSeen(engine: UpdatesEngine | null): void {
   const shown = useRef(new Set<string>())
