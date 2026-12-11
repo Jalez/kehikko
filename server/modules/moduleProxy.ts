@@ -1,6 +1,7 @@
 import { CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, START_HEADER, startVerdict, toolsForCaller } from 'kehikot-module-protocol'
 
 import { isMcpDoor, wakesModule, whenSent } from './doorUse.ts'
+import { refusedConnect, sendAgain, type Again } from './sendAgain.ts'
 import { askManifest, ownAsker, sawLine, type Asker, type Identity } from './identifyProbe.ts'
 import { stillWaitingSaid } from './liveness.ts'
 import { holdsOpen } from './ownConnection.ts'
@@ -527,6 +528,9 @@ export class ModuleProxy {
     } catch (error) {
       this.forget(route.id)
       if ((error as Error)?.name === 'AbortError') return refused(499, 'The request was given up before the module answered.', machine)
+      /* Nothing of it was sent (the module went a moment ago, #770): woken, held and sent once more (`sendAgain.ts`). */
+      const again = work && refusedConnect(error) && typeof (init.body ?? '') === 'string' ? await sendAgain(this.#again, request, route, init) : null
+      if (again) return again
       return refused(503, `${said(route)} stopped answering at ${target.origin}.`, machine)
     }
     const verdict = startVerdict(target.token, answer.headers.get(START_HEADER))
@@ -553,6 +557,10 @@ export class ModuleProxy {
     const body = status === 204 || status === 304 || method === 'HEAD' ? null : answer.body
     return new Response(body, { status, statusText: answer.statusText, headers: backHeaders(answer.headers, route, real, this.#deps.port) })
   }
+
+  readonly #again: Again = { wake: (id) => this.#deps.wake?.(id) ?? null, forget: (id) => this.forget(id), send: (url, init) => (this.#fetch as Asker)(url, init),
+    ride: (request, route) => this.#ride(request, route, { ok: false, response: refused(503, 'gone') }),
+    forward: (request, route, real) => forwardHeaders(request.headers, route, real, this.#deps.port), back: (answer, route, real) => backHeaders(answer, route, real, this.#deps.port) }
 
   /** The tools each module's door last listed as only reading (2.126.0), by module id: what a caller that only reads may call. */
   readonly #readOnly = new Map<string, Set<string>>()
@@ -958,3 +966,4 @@ export const moduleSockets = {
     }
   },
 }
+

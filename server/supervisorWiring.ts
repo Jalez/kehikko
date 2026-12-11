@@ -66,6 +66,8 @@ export interface SupervisorWiringDeps extends Pick<Catalog, 'development' | 'bun
   startup: StartupTimeline
   manifests: ManifestCache
   idleness: Idleness
+  /** A module stopped, started or ended: what the proxy knows of where it answered is forgotten (#770). */
+  stopping?: (id: string) => void
   restartEnv: RestartEnv
   wakes: Wakes
   jobSteps: JobSteps
@@ -129,7 +131,8 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
     addresses: deps.addresses,
     namedPorts,
     startup,
-    manifests,
+    /* What a stop, start or end forgets of a module, the proxy forgets too: where it answered (#770). */
+    manifests: { forget: (id) => (manifests.forget(id), deps.stopping?.(id)) },
     staleness,
     onEnded: (id, at, code) => void supervisor.ended(id, at, code),
     started: (id, dir) => void (dir && isInstalled(dir) ? unbuilt.started({ id, name: knownName(id) ?? id, dir }) : null),
