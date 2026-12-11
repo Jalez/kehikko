@@ -133,6 +133,7 @@ import { UPDATED_FROM } from './messages/updateNews.ts'
 import { moduleDir, summaryRefusal, withoutForAgents } from 'kehikot-module-protocol'
 import { movedIntoTree } from 'kehikot-module-protocol/serve'
 import { AgentMessages } from './messages/agentMessages.ts'
+import { MessageKeys } from './messages/messageKeys.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
 import { noticeDesk } from './notices/noticeRoutes.ts'
 import { Notices } from './notices/notices.ts'
@@ -1764,6 +1765,8 @@ const placeRoutes = placeDesk({
  * module that runs a session, through its server; read whole by the person.
  * See `messageRoutes.ts`.
  */
+/* What a sender's message keys became: `send_message` called again after a reset never sends twice (#795). */
+const messageKeys = new MessageKeys(db)
 const messageRoutes = messageDesk({
   db,
   /* Stop of a parent space holds its tree's messages (protocol 2.128.0, `heldMessages.ts`); one to a conversation at the person's decision answers it (#694, `decisionAnswers.ts`). */
@@ -2625,6 +2628,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     places: placeRoutes.places,
     late: lateDoors,
     messaging: {
+      keys: messageKeys,
       serverAnswer: (module, method, params, into) => messageRoutes.serverAnswer(module, method, params, null, into ?? null),
       deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
       outside: messageRoutes.outside,

@@ -2028,6 +2028,10 @@
           "project": {
             "type": "string",
             "description": "Which project this is in: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. Left out: this conversation’s own project. Every answer names the project it acted in."
+          },
+          "key": {
+            "type": "string",
+            "description": "Optional: a key of your own for this message (8 to 64 letters, digits, - or _), new for each message. If a call fails on its way back (the connection reset, a timeout), call again with the same key: a message already sent is not sent twice, and the answer says it was sent and as which message."
           }
         },
         "required": [
