@@ -2,8 +2,8 @@ import type { AppUpdateStatus } from './appUpdate.ts'
 import { hostRead } from './hostRead.ts'
 
 /**
- * Release notes, the page's side: what the version beside "Kehikot" says,
- * Kehikot's releases as a read-only list, and the two requests behind them.
+ * Release notes, the page's side: Kehikot's version as Settings › About says
+ * it, release lists and notes, and the requests behind them.
  * The fetching, the allowlist and the cache are the server's —
  * `server/git/releaseNotes.ts`. The notes are drawn by `canvas/ReleaseNotes.tsx`
  * through the safe subset in `markdown.ts`.
@@ -27,7 +27,7 @@ export interface Release {
 export type ReleaseSummary = Omit<Release, 'body'>
 
 /**
- * The version beside the name.
+ * Kehikot's version, as Settings › About and "What's new" say it.
  *
  * Inside the desktop app it is the app's own version, as its updater says
  * (`update_status.current`). Anywhere else — a browser tab on a development
@@ -58,56 +58,9 @@ export function versionShown(input: {
   return null
 }
 
-/** What the version says when pointed at. */
-export function versionHintFor(shown: VersionShown): string {
-  return shown.kind === 'app'
-    ? `${APP_NAME} ${shown.version} — press for its releases and what's new`
-    : `This page is served by a development build (version ${shown.version}), not a ${APP_NAME} release — press for ${APP_NAME}'s releases`
-}
-
 /** The tag a version is released under: `0.1.24` → `v0.1.24`; a tag is left as it is. */
 export function tagFor(version: string): string {
   return /^v/i.test(version) ? version : `v${version}`
-}
-
-/** Whether a tag and a version name the same release (`v0.1.24` and `0.1.24`). */
-export function sameRelease(tag: string, version: string | null | undefined): boolean {
-  if (!version) return false
-  return tag.replace(/^v/i, '') === version.replace(/^v/i, '')
-}
-
-/** One row of Kehikot's releases. */
-export interface AppReleaseRow {
-  tag: string
-  /** `0.1.24`, without the v. */
-  version: string
-  publishedAt: string | null
-  prerelease: boolean
-  /** What this computer has to do with it, when anything. */
-  mark: 'installed' | 'downloading' | 'ready' | null
-}
-
-/**
- * Kehikot's releases, newest first as GitHub lists them, marked: the one this
- * app runs as `installed`, and an update on its way as `downloading` or
- * `ready`. Read-only — the app updates itself; nothing here installs one.
- */
-export function appReleaseRows(releases: readonly ReleaseSummary[], app: AppUpdateStatus | null): AppReleaseRow[] {
-  const pending =
-    app && app.version && (app.state === 'downloading' || app.state === 'installing' || app.state === 'ready')
-      ? { version: app.version, mark: app.state === 'ready' ? ('ready' as const) : ('downloading' as const) }
-      : null
-  return releases.map((one) => ({
-    tag: one.tag,
-    version: one.tag.replace(/^v/i, ''),
-    publishedAt: one.publishedAt,
-    prerelease: one.prerelease,
-    mark: sameRelease(one.tag, app?.current)
-      ? 'installed'
-      : pending && sameRelease(one.tag, pending.version)
-        ? pending.mark
-        : null,
-  }))
 }
 
 /** "What's new in Kehikot 0.1.24": the dialog's title. */

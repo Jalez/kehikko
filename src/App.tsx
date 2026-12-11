@@ -1575,8 +1575,8 @@ export function App() {
           See `KehikkoSettings.tsx`. */}
       <KehikkoSettingsHost open={open} />
 
-      {/* "What's new" after Kehikot or a module updates: it never opens by
-          itself — the bar's notice (`WhatsNewNotice`) opens it. See `WhatsNew.tsx`. */}
+      {/* "What's new": it never opens by itself — Help, the Inbox and a
+          module's notes open it (`openWhatsNew`). See `WhatsNew.tsx`. */}
       <WhatsNewHost project={projectId} />
 
     </div>

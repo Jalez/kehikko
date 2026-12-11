@@ -18,10 +18,11 @@ import { heldSpaceOf, keyOf, type HeldSpace } from './spaces.ts'
  * One row per project and space, at any depth; the root space (the project: none, or "All spaces") is one
  * more key, `NO_SPACE`. A space's kehikko is set by:
  *  - whoever creates the space (`edit_space` create, the space picker's new space): an existing kehikko,
- *    one made from another, or a new empty one when none is chosen (`server/projects/newSpaceKehikko.ts`);
+ *    one made from another, or a new empty one; none chosen, no row: it uses its parent's (`server/projects/newSpaceKehikko.ts`);
  *  - the person's swap in the header (`Canvases.tsx`), and a jump, pinned place or Inbox item the person
- *    takes that names another kehikko: once shown, it is the space's kehikko. Only the person swaps one; an
- *    agent offers a jump (`offer_jump`) and never swaps.
+ *    takes that names another kehikko: once shown, it is the space's kehikko. A parent space's conversation
+ *    swaps a sub-space's with `edit_space` swap, an act the person sees in the Inbox and takes back
+ *    (`server/projects/swapSpaceKehikko.ts`); any other agent offers a jump (`offer_jump`) and never swaps.
  *
  * A space with no row of its own (one made before this, or by the older `create_epic`/`set_parts`, or by a
  * module) uses the nearest space above it that has one, up to the root (`kehikkoOfSpace`), until the person

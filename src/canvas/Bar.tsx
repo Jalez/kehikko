@@ -20,11 +20,8 @@ import { PlaceCrumbs } from './PlaceCrumbs.tsx'
 import { PlaceNav, useWidthOf, type PlaceNavView } from './PlaceNav.tsx'
 import { ModuleList, ModuleListAsked, type IntroAbout } from './Modules.tsx'
 import { Updates, UpdatesProvider, useUpdates } from './Updates.tsx'
-import { WhatsNewNotice } from './WhatsNew.tsx'
 import { HelpMenu } from './Help.tsx'
-import { AppVersion } from './AppVersion.tsx'
 import { ToolsMark } from './Tools.tsx'
-import { KehikkoMark } from './Mark.tsx'
 import { Trouble } from './Trouble.tsx'
 import { TrackerReading } from './TrackerReading.tsx'
 import type { StorageViews } from './Storage.tsx'
@@ -164,28 +161,19 @@ export function Bar({
       <UpdatesProvider>
       {/*
        * In a narrow window the strip gives up decoration before names, and
-       * names before the picked part. At 640 px and under, the word "Kehikot",
-       * the chevrons and the icons inside the project, epic and kehikko
-       * controls go — each tooltip still says what its control is. At 480 and
-       * under, the mark, the dividers and the part's ✕ go too ("the whole
-       * epic" is the first row of its menu). Then the controls shrink: the
-       * epic's long title first, down to a floor; then the project's and the
-       * kehikko's names; the picked part only to the cap its own control sets.
+       * names before the picked part. At 640 px and under, the chevrons and the
+       * icons inside the controls go — each tooltip still says what its control
+       * is. At 480 and under, the dividers go too. Then the controls shrink:
+       * the breadcrumbs first, down to their floors; then the kehikko's name.
        * Each truncates with an ellipsis rather than squeezing to an icon, and
        * the strip stays thirty-two pixels at every width.
+       *
+       * The app's name and version, and "What's new", are not here: the person
+       * asked for them out of the header. The version is in Settings › About and
+       * the Updates menu; "What's new" opens from Help, the Inbox and a module's
+       * notes.
        */}
       <header ref={strip} data-testid="bar" className="bg-background flex h-8 shrink-0 items-center gap-1 overflow-hidden px-2 max-[480px]:gap-0.5 max-[480px]:px-1">
-        {/* Whose window this is, before anything it holds. The mark is the same
-            one the update panel draws, still. */}
-        <span className="text-foreground flex shrink-0 items-center gap-1.5 pr-1 text-xs font-medium select-none max-[480px]:hidden">
-          <KehikkoMark working={false} className="size-4" />
-          <span className="max-[640px]:hidden">Kehikot</span>
-          {/* Its version, as a module's sits beside its name; the first thing
-              the strip lets go of. Pressed, Kehikot's releases and their notes.
-              See `AppVersion.tsx`. */}
-          <AppVersion />
-        </span>
-        <span className="bg-border mx-1 h-4 w-px shrink-0 max-[480px]:hidden" />
 
         {/* Back, Forward and "Reload this kehikko"; one "⋯" at the narrowest. See `PlaceNav.tsx`. */}
         <PlaceNav view={nav} width={width} />
@@ -230,12 +218,6 @@ export function Bar({
         {orchestrator}
 
         <span className="flex-1" />
-
-        {/* "What's new in 0.1.61": there from the moment anything updated
-            until it is pressed, and pressing it is the only way the dialog
-            opens by itself — it never interrupts. "What's new" at 1100
-            pixels, its icon at 900. See `WhatsNew.tsx`. */}
-        <WhatsNewNotice />
 
         <Trouble trouble={trouble} onLookAgain={onLookAgain} looking={looking} />
 

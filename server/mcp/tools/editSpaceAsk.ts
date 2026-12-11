@@ -6,7 +6,7 @@
  */
 
 /** The edits edit_space takes, each an object. */
-const EDITS = ['create', 'rename', 'describe', 'move', 'remove', 'sections'] as const
+const EDITS = ['create', 'rename', 'describe', 'move', 'remove', 'sections', 'swap', 'addParent', 'removeParent', 'rehome'] as const
 
 export const EDIT_SPACE_ASK_SAYS = {
   none: 'No edit given (create, rename, describe, move or remove). If you passed one, your client holds an older list of this door’s tools: reconnect it.',

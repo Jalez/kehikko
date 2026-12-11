@@ -48,6 +48,7 @@ import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import { spaceStore } from '../../base/spaceStore.ts'
 import { spaceOfRecord, type Here } from '../../messages/doorPlaces.ts'
+import { isKehikotAct, undoKehikkoAct } from '../../projects/kehikotTidy.ts'
 import type { Project } from '../../projects/projects.ts'
 import { linkTakenBack } from './takeBackLink.ts'
 import { closeRunBy, closeTakenBack } from './closeRun.ts'
@@ -107,6 +108,7 @@ import { liveIndexOf } from './liveIndex.ts'
 
 export interface OrchestrationDeps {
   store: ParentStore
+  /** Take back put a space's kehikko back: the pages read each space's kehikko again. */ swapped?(): void
   starts: AgentStarts
   calls: Pick<ServiceCalls, 'parent' | 'stopTree' | 'unstopTree'>
   projectById(id: number): Project | null
@@ -663,6 +665,7 @@ export class Orchestration {
       const watch = typeof line.undo?.watch === 'string' ? line.undo.watch : null
       said = watch && this.deps.store.endWatch(row.id, watch) ? 'The watch was removed.' : 'That watch had ended.'
     } else if (line.act === 'close') said = closeTakenBack(this.deps.store.db, line)
+    else if (isKehikotAct(line.act)) { said = undoKehikkoAct(this.deps.store.db, project.id, line.act, line.undo); this.deps.swapped?.() }
     this.deps.store.takenBack(id)
     /* Kept for the parent to be told once, so it does not do it again (the watcher's, protocol `taken-back`). */
     this.deps.store.addEvent(row.id, 'taken-back', { act: String(id), kind: line.act })
