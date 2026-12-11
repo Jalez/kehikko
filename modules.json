@@ -9,8 +9,7 @@
     { "id": "kehikot.notes", "name": "Notes", "repo": "Jalez/kehikko-notes", "port": 7940, "icon": "lucide:notebook-pen", "tags": ["reading", "writing"], "summary": "Notes anchored to a place in a document, narrowing as the reader narrows." },
     { "id": "kehikot.learning", "name": "Quiz", "repo": "Jalez/kehikko-learning", "port": 7950, "icon": "lucide:graduation-cap", "tags": ["reading"], "summary": "Multiple-choice questions anchored to passages of a paper, and what a reader answered." },
     { "id": "kehikot.source", "name": "File Viewer", "repo": "Jalez/kehikko-source", "port": 7980, "icon": "lucide:file-code", "tags": ["code"], "summary": "The file the canvas is pointed at, with the range a passage carries highlighted. It reads and never writes." },
-    { "id": "kehikot.diff", "name": "Diff Viewer", "repo": "Jalez/kehikko-diff", "port": 7890, "icon": "lucide:git-compare", "tags": ["code", "review"], "summary": "The diff of whichever change is selected on the canvas, file by file." },
-    { "id": "kehikot.review", "name": "Review", "repo": "Jalez/kehikko-review", "port": 8000, "icon": "lucide:message-square-code", "tags": ["review", "code"], "summary": "Comment on exact lines of a change, commit by commit, and send it as one review with a verdict." },
+    { "id": "kehikot.review", "name": "Review", "repo": "Jalez/kehikko-review", "port": 8000, "icon": "lucide:message-square-code", "tags": ["review", "code"], "summary": "The selected change's diff, with every comment under its line: approve or decline an agent's, reply to other people's, and send it all as one review." },
     { "id": "kehikot.explorer", "name": "Explorer", "repo": "Jalez/kehikko-explorer", "port": 7970, "icon": "lucide:folder-tree", "tags": ["code"], "summary": "The working tree of the open project, read one directory at a time. Pressing a file points the canvas at it." },
     { "id": "kehikot.terminal", "name": "Terminal", "repo": "Jalez/kehikko-terminal", "port": 7920, "icon": "lucide:square-terminal", "tags": ["code"], "summary": "A real terminal on this machine. Your shell, in a container, with nothing else in it." },
     { "id": "kehikot.claude", "name": "Claude", "repo": "Jalez/kehikko-claude", "port": 8010, "icon": "brand:claude", "tags": ["agents", "code"], "summary": "A terminal that opens the Claude Code session belonging to the project, epic, picked parts and kehikko you are looking at." },
@@ -29,9 +28,11 @@
     { "id": "kehikot.worktrees", "name": "Worktrees", "repo": "Jalez/kehikko-worktrees", "port": 8150, "icon": "lucide:git-branch", "tags": ["worktrees", "git", "agents", "disk"], "summary": "Every git worktree of your projects with the disk it takes and its pull request, cleaned up once merged, and agents kept working in worktrees.", "protocol": "2.78.0" },
     { "id": "kehikot.inbox", "name": "Inbox", "repo": "Jalez/kehikko-inbox", "port": 7910, "icon": "lucide:inbox", "role": "inbox", "tags": ["agents", "planning"], "summary": "What your modules need from you, are doing and have finished, in every project: answer a question, dismiss it, or go to it.", "protocol": "2.79.0" },
     { "id": "kehikot.workitem", "name": "Work Item", "repo": "Jalez/kehikko-workitem", "port": 8160, "icon": "lucide:git-pull-request", "tags": ["review", "planning"], "summary": "One issue, merge request or pull request in full: description, discussion, checks, branches and links.", "protocol": "2.98.0" },
-    { "id": "kehikot.map", "name": "Map", "repo": "Jalez/kehikko-map", "port": 8170, "icon": "lucide:map", "tags": ["planning", "agents"], "summary": "The sub-spaces of the space you are in, as a flow: what blocks what, what shares, and where each one stands.", "protocol": "2.135.0" }
+    { "id": "kehikot.map", "name": "Map", "repo": "Jalez/kehikko-map", "port": 8170, "icon": "lucide:map", "tags": ["planning", "agents"], "summary": "The sub-spaces of the space you are in, as a flow: what blocks what, what shares, and where each one stands.", "protocol": "2.135.0" },
+    { "id": "kehikot.try", "name": "Try it", "repo": "Jalez/kehikko-try", "port": 8180, "icon": "lucide:flask-conical", "tags": ["review", "code"], "summary": "See the app as the picked pull or merge request has it: its own worktree, scratch data, a port from the Queue, its views in the module that shows pages.", "protocol": "2.165.0" }
   ],
   "retired": [
+    { "id": "kehikot.diff", "name": "Diff Viewer", "says": "Now part of Review, which shows the selected change's diff with or without a review to write.", "replacedBy": "kehikot.review" },
     { "id": "kehikot.notifications", "name": "Notifications", "says": "Replaced by the Inbox module.", "replacedBy": "kehikot.inbox" },
     { "id": "kehikot.atlas", "name": "Atlas", "says": "Replaced by Kehikot's own project and epic switching, and the agent jump." },
     { "id": "kehikot.tests", "name": "Tests", "says": "Replaced by Queue, which runs heavy work such as test suites, and Checklist, which holds what a change owes." },
@@ -79,8 +80,7 @@
       "containers": [
         { "module": "kehikot.references", "x": 0, "y": 0, "w": 3, "h": 28 },
         { "module": "kehikot.checklist", "x": 0, "y": 28, "w": 3, "h": 28 },
-        { "module": "kehikot.diff", "x": 3, "y": 0, "w": 5, "h": 32 },
-        { "module": "kehikot.review", "x": 3, "y": 32, "w": 5, "h": 24 },
+        { "module": "kehikot.review", "x": 3, "y": 0, "w": 5, "h": 56 },
         { "module": "kehikot.browser", "x": 8, "y": 0, "w": 4, "h": 32 },
         { "module": "kehikot.claude", "x": 8, "y": 32, "w": 4, "h": 24 }
       ]
