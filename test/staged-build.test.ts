@@ -9,13 +9,12 @@ import { ModuleBuilds, type BuildDeps, type Built, type Copy } from '../server/m
 import type { BundleDesk } from '../server/modules/moduleBundles.ts'
 import type { Official } from '../server/modules/official.ts'
 import { stagedUnbuilt } from '../server/modules/stagedBuild.ts'
-import { UNBUILT_SAYS, UnbuiltStarts } from '../server/modules/unbuiltStarts.ts'
 
 /*
  * An installed copy whose HEAD moves is built, or it is not put in place; and a copy that does start without its
  * build is said, never silent. The cause this guards: a release with no bundle was cloned beside a RUNNING module,
  * its build asked for by the module's id and put off because that module was running, and the copy was then swapped
- * in with no dist/ — its run.sh fell back to Vite.
+ * in with no dist/ — its run.sh fell back to Vite. A copy that does start without its build: `unbuilt-starts.test.ts`.
  */
 
 const queue: Official = { id: 'kehikot.queue', name: 'Queue', repo: 'Jalez/kehikko-queue', port: 8100, summary: 'Work.', tags: [] }
@@ -99,42 +98,5 @@ describe('a build is put off only under a process that runs that very folder', (
     expect(seen.map((one) => one.dir)).toEqual([staged])
     expect(await builds.build({ id: 'kehikot.queue', name: 'Queue', dir: installed })).toEqual({ kind: 'deferred' })
     expect(builds.owes('kehikot.queue')).toBe(true)
-  })
-})
-
-describe('a copy started without its build', () => {
-  test('warned once per commit, shown as a problem, built when it next stops; cleared once a start finds it built', async () => {
-    let head = 'a'.repeat(40)
-    const built = new Set<string>()
-    const warned: string[] = []
-    const asked: string[] = []
-    const unbuilt = new UnbuiltStarts({
-      head: async () => head,
-      adopted: () => true,
-      builtAt: (_dir, commit) => built.has(commit),
-      build: (copy) => asked.push(copy.id),
-      warn: (line) => warned.push(line),
-    })
-    const copy = { id: 'kehikot.queue', name: 'Queue', dir: '/installed/kehikot.queue' }
-    expect(await unbuilt.started(copy)).toBe(true)
-    expect(await unbuilt.started(copy)).toBe(true)
-    expect(warned).toEqual([UNBUILT_SAYS.log('Queue', head, copy.dir)])
-    expect(unbuilt.said()).toEqual({ 'kehikot.queue': { state: 'failed', why: UNBUILT_SAYS.why(head) } })
-    expect(asked).toEqual(['kehikot.queue', 'kehikot.queue'])
-    /* Another commit: said again. */
-    head = 'b'.repeat(40)
-    await unbuilt.started(copy)
-    expect(warned).toHaveLength(2)
-    /* Built now: the next start clears it. */
-    built.add(head)
-    expect(await unbuilt.started(copy)).toBe(false)
-    expect(unbuilt.said()).toEqual({})
-  })
-
-  test('a module that has not adopted ready-built copies runs from source as it always did: nothing said', async () => {
-    const warned: string[] = []
-    const unbuilt = new UnbuiltStarts({ head: async () => 'a'.repeat(40), adopted: () => false, builtAt: () => false, build: () => {}, warn: (line) => warned.push(line) })
-    expect(await unbuilt.started({ id: 'x', name: 'X', dir: '/x' })).toBe(false)
-    expect(warned).toEqual([])
   })
 })

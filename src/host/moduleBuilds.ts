@@ -16,6 +16,8 @@ import { z } from 'zod'
 export const buildToldSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('preparing') }),
   z.object({ state: z.literal('failed'), why: z.string() }),
+  /* Started from source because its build was missing; built beside it, served from its next start (#782). */
+  z.object({ state: z.literal('unbuilt'), built: z.boolean().default(false) }),
 ])
 
 export type BuildTold = z.infer<typeof buildToldSchema>
@@ -39,6 +41,13 @@ export function preparingSaid(name: string): string {
 /** Its build did not finish: it works, from source. */
 export function fromSourceSaid(name: string): string {
   return `${name} works, but its build didn't finish. The log says why.`
+}
+
+/** Started from source because its build was not there: never tried yet, being made, or made and served from its next start. */
+export function unbuiltSaid(name: string, built: boolean): string {
+  return built
+    ? `${name} runs from source until its next start, which serves the build just made.`
+    : `${name} runs from source: its build was never made. It is being built now, and its next start serves it.`
 }
 
 /** The module's details: which of the two it runs as. */

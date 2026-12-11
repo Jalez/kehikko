@@ -53,8 +53,8 @@ import { HOST_PATH_ENV } from 'kehikot-module-protocol/serve'
  * Builds are queued and run one after another, the ones a person is waiting
  * for (an install, an update) before the background pass. A build empties
  * `dist/` and takes the stamp off first, which a running built server would
- * answer with a 503, so a module that is running when its build comes up is
- * not built: it is marked, and built when it next stops. While one module's
+ * answer with a 503, so a module running its build when one comes up is marked, and built when it next
+ * stops (one that started from source never reads dist/: built at once, `unbuiltStarts.ts`). While one module's
  * build is running, that module is not started (`busy`); every other module
  * starts as it would.
  *
@@ -130,7 +130,7 @@ export interface BuildDeps {
   stamp(dir: string, commit: string): boolean
   /** Whether the copy has adopted ready-built copies (`adoptedReadyBuilt`): only those are built. */
   hasScript(dir: string): boolean
-  /** Whether a process runs THIS copy now (its folder, not just its id: a staged copy runs nowhere). Never built under one. */
+  /** Whether a process serves THIS copy's build now (its folder: a staged copy runs nowhere; one running source does not count). */
   running(copy: Copy): Promise<boolean>
   /** Why nothing may be built on this machine, or null. Asked once. */
   unable?(): Promise<string | null>
