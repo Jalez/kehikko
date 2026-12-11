@@ -17,6 +17,7 @@ import { createCanvas, listCanvases, open } from '../server/projects/canvases.ts
 import { addProject, type Project } from '../server/projects/projects.ts'
 import { CLEARING_ACTS, CLEARING_CHOICES, CLEARING_LIMITS, CLEARING_MODULE, clearingAfter, keyOf } from '../src/shared/clearing.ts'
 import { isHostEntry, isHostQuestion } from '../src/shared/hostIds.ts'
+import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { isDismissed, isLive, type Entry } from '../src/shared/inbox.ts'
 import { answerInbox, itemOf, logRowOf, type InboxDoor } from '../src/host/inboxDoor.ts'
 
@@ -237,6 +238,18 @@ describe('propose_clearing files one proposal of the host’s own; the person de
     await call('propose_clearing', { ids: ['b.agent/j1'], why: 'tidy' }, doorOf(hereOf('c1')))
     const again = await call('propose_clearing', { ids: [`${CLEARING_MODULE}/proposal:1`], why: 'tidy' }, doorOf(hereOf('c5')))
     expect(again.text).toContain('is Kehikot’s own')
+  })
+
+  /* #785: tracker notices are the host's own too, but the person would dismiss them one by one otherwise. */
+  test('a tracker notice may be proposed, and the person’s Clear them puts it away', async () => {
+    seed()
+    inbox.report(project.id, TRACKER_NOTICES_MODULE, 'Tracker', [item('gitlab:gitlab.example.org/group/app!5851', undefined, { label: '!5851 · review requested from you' })], { origin: 'host' })
+    const key = `${TRACKER_NOTICES_MODULE}/gitlab:gitlab.example.org/group/app!5851`
+    const proposed = await call('propose_clearing', { ids: [key], why: 'approved after the latest request' }, doorOf(hereOf('c1')))
+    expect(proposed.failed).toBe(false)
+    const record = host().find((one) => one.id === 'proposal:1')!
+    expect((await desk.answer(project.id, record, CLEARING_CHOICES.yes)).ok).toBe(true)
+    expect(away()).toEqual([key])
   })
 
   test('a hostile why is text: one line, nothing unseen, no markup drawn; past 200 refused; past 50 ids refused', async () => {

@@ -1,4 +1,5 @@
-import { isHostQuestion } from './hostIds.ts'
+import { isHostEntry, isHostQuestion } from './hostIds.ts'
+import { TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
 
 /**
  * An agent clearing items from the person's Inbox, in the two narrow ways the person allowed — the words
@@ -47,6 +48,13 @@ export const isClearingAct = (act: string | null | undefined): act is Exclude<Cl
 
 /** The choices of a proposal, exactly. */
 export const CLEARING_CHOICES = { yes: 'Clear them', no: 'Keep them' } as const
+
+/**
+ * Whether an item may be put away by an agent's clearing (a proposal the person accepts, or its Undo): any module's, and
+ * of the host's own only the tracker notices (#785) — what the person would dismiss by hand, one by one, otherwise. Never
+ * a question of the host's, its proposals or its other lists.
+ */
+export const clearable = (entry: { module: string; origin?: string }): boolean => !isHostEntry(entry) || entry.module === TRACKER_NOTICES_MODULE
 
 /** A key as `read_inbox` prints it. */
 export const keyText = (one: { module: string; id: string }): string => `${one.module}/${one.id}`
