@@ -1,6 +1,6 @@
 import { CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, START_HEADER, startVerdict, toolsForCaller } from 'kehikot-module-protocol'
 
-import { isMcpDoor, whenSent } from './doorUse.ts'
+import { isMcpDoor, wakesModule, whenSent } from './doorUse.ts'
 import { askManifest, ownAsker, sawLine, type Asker, type Identity } from './identifyProbe.ts'
 import { stillWaitingSaid } from './liveness.ts'
 import { holdsOpen } from './ownConnection.ts'
@@ -466,7 +466,7 @@ export class ModuleProxy {
 
   /** Forward one HTTP request for a module. Never throws; every refusal is a sentence. A door request is use until its answer ended. */
   async answer(request: Request, route: ModuleRoute): Promise<Response> {
-    const end = isMcpDoor(route) ? this.#deps.using?.(route.id) : undefined
+    const end = wakesModule(route, request.method) ? this.#deps.using?.(route.id) : undefined
     return end ? this.#answer(request, route).then((answer) => whenSent(answer, end), (error: unknown) => (end(), Promise.reject(error))) : this.#answer(request, route)
   }
 
@@ -476,18 +476,20 @@ export class ModuleProxy {
       return refused(403, 'This address is for programs on this computer. A page reaches a module at its own address.', true)
     }
     const door = isMcpDoor(route)
+    /* An agent at work: its door, and its session hooks (`wakesModule`, #766). */
+    const work = wakesModule(route, request.method)
     /* What was found a moment ago may be the process that is going: while the host brings the
        module up, the door asks afresh, so a request is held rather than sent to the old one. */
-    if (door && this.#deps.starting?.(route.id)) this.forget(route.id)
+    if (work && this.#deps.starting?.(route.id)) this.forget(route.id)
     let reached = await this.#reach(route)
-    if (!reached.ok && !reached.slow && door && !this.#deps.starting?.(route.id)) {
+    if (!reached.ok && !reached.slow && work && !this.#deps.starting?.(route.id)) {
       /* Nothing answers and nothing is bringing it up: one the host stopped is started for this
          request (and held below until it answers); one the person stopped is refused in words.
          A slow one is running, and is waited for below instead. */
       const woke = (await this.#deps.wake?.(route.id)) ?? null
       if (woke && !woke.ok) reached = { ok: false, response: refused(503, woke.why) }
     }
-    if (!reached.ok && door) reached = await this.#ride(request, route, reached)
+    if (!reached.ok && work) reached = await this.#ride(request, route, reached)
     if (!reached.ok) return machine ? sandbox(door ? await asRpcError(request, reached.response) : reached.response) : reached.response
     const { target, real } = reached
     const url = new URL(request.url)
