@@ -5,7 +5,7 @@ import { STARTS_MOST, STARTS_WORDS, type StartsCount } from './serviceCalls.ts'
 
 /**
  * What the person typed into one of the limits on agents' work: the limits of spaces that run their sub-spaces
- * (Settings › Project) and of agents starting agents (Settings › Agents). Read without guessing (#741). A number
+ * (Project settings › Spaces that run their sub-spaces) and of agents starting agents (Settings › Agents). Read without guessing (#741). A number
  * past the bounds is refused in words that name the bounds. It is not clamped to the nearest bound and saved, because
  * then the field showed what was typed while the queue checked the bound. What is no number at all puts the field
  * back with nothing said, as before. Pure.
