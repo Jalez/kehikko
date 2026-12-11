@@ -35,6 +35,15 @@ import { PLACE_PARAM, PLACE_TOKEN } from 'kehikot-module-protocol'
  *    two doors would both make, or longer than a tool name may be, is left out rather than cut or overridden. The
  *    host's own tools are always answered by the host.
  *  - **Time.** Nothing here runs on a timer or polls: the doors are read again when a session calls or opens its stream.
+ *
+ * ## Never waited on (Jalez/kehikko#784)
+ *
+ * `tools/list` and every call answer from what is held, at once: the host's own tools never wait on a module. A
+ * session's call or stream only starts a read in the background (`kick`, one at a time); the doors are asked side by
+ * side, each for at most `LIST_WAIT_MS`, and one that is slow or down is left out until it answers. A door that
+ * answered is not asked again until Kehikot connects it anew; one that did not is asked again no sooner than
+ * `RETRY_MS` after, at the next call. When the read moves what a session would be listed, that session is told on
+ * its open stream (`onMoved`), and it lists again.
  */
 
 export interface LateTool {
@@ -53,22 +62,29 @@ interface Door {
   /** When Kehikot connected it (ms). */
   at: number
   tools: LateTool[]
+  /** Whether it answered its list at this url and connection; if not, when it was last asked (ms). */
+  answered: boolean
+  asked: number
 }
 
 /** The separator between a door's name and its tool's: the host's own tools never have it. */
 export const LATE_SEP = '__'
 
-/** How long a relayed call or a list waits for the module, in ms. */
+/** How long a relayed call waits for the module, in ms. */
 const WAIT_MS = 30_000
+/** How long a background read of a door's tools waits for it, in ms: never anyone's wait. */
+export const LIST_WAIT_MS = 5_000
+/** How soon a door that did not answer its list is asked again, at the next call, in ms. */
+export const RETRY_MS = 60_000
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>
 
-async function rpc(fetcher: Fetch, url: string, method: string, params: Record<string, unknown>): Promise<unknown> {
+async function rpc(fetcher: Fetch, url: string, method: string, params: Record<string, unknown>, waitMs = WAIT_MS): Promise<unknown> {
   const response = await fetcher(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-    signal: AbortSignal.timeout(WAIT_MS),
+    signal: AbortSignal.timeout(waitMs),
   })
   const text = await response.text()
   /* A door may answer as an event stream: its last data line is the answer. */
@@ -80,41 +96,72 @@ async function rpc(fetcher: Fetch, url: string, method: string, params: Record<s
 
 export class LateDoors {
   #doors = new Map<string, Door>()
+  #reading: Promise<boolean> | null = null
+  /** Told the connection times (ms) of the doors whose tools moved, after a background read (`kick`). */
+  onMoved: ((at: readonly number[]) => void) | null = null
 
   constructor(
     private readonly db: Database,
     private readonly fetcher: Fetch = (url, init) => fetch(url, init),
+    private readonly now: () => number = () => Date.now(),
   ) {}
 
   /**
-   * Read again which doors Kehikot connected, and the tools of each that is new or moved. Called when the agent sync
-   * connected one; a door that does not answer keeps the tools it last listed, or has none yet.
+   * Start reading the doors again in the background, unless a read is under way; never waited on by a list or a call
+   * (#784). What it moves is told through `onMoved`.
+   */
+  kick(): void {
+    if (this.#reading) return
+    this.#reading = this.refresh().catch(() => false).finally(() => (this.#reading = null))
+  }
+
+  /**
+   * Read again which doors Kehikot connected, and the tools of each that is new, moved, or due to be asked again —
+   * side by side, each for at most `LIST_WAIT_MS`. A door that does not answer keeps the tools it last listed, or has
+   * none yet. Resolves whether anything moved; each move is told through `onMoved` as the door lands.
    */
   async refresh(): Promise<boolean> {
     const rows = this.db.query<{ module: string; name: string; url: string; title: string; at: number }, []>('select module, name, url, title, at from agent_made').all()
-    let moved = false
-    const seen = new Set<string>()
-    for (const row of rows) {
-      seen.add(row.module)
-      const had = this.#doors.get(row.module)
-      if (had && had.url === row.url && had.at === row.at && had.tools.length > 0) continue
-      let tools = had?.url === row.url ? had.tools : []
-      try {
-        const listed = (await rpc(this.fetcher, row.url, 'tools/list', {})) as { tools?: LateTool[] } | null
-        tools = (listed?.tools ?? []).filter((one) => typeof one?.name === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(one.name)).slice(0, 64)
-      } catch {
-        /* Not answering now: what it last listed, if anything. */
-      }
-      this.#doors.set(row.module, { ...row, tools })
-      moved = true
-    }
-    for (const module of [...this.#doors.keys()]) {
+    const movedAt: number[] = []
+    const seen = new Set(rows.map((row) => row.module))
+    const now = this.now()
+    await Promise.all(
+      rows.map(async (row) => {
+        const had = this.#doors.get(row.module)
+        const same = had !== undefined && had.url === row.url && had.at === row.at
+        if (same && (had.answered || now - had.asked < RETRY_MS)) return
+        let tools = had?.url === row.url ? had.tools : []
+        let answered = false
+        try {
+          const listed = (await rpc(this.fetcher, row.url, 'tools/list', {}, LIST_WAIT_MS)) as { tools?: LateTool[] } | null
+          tools = (listed?.tools ?? []).filter((one) => typeof one?.name === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(one.name)).slice(0, 64)
+          answered = true
+        } catch {
+          /* Not answering now: what it last listed, if anything, and asked again no sooner than `RETRY_MS`. */
+        }
+        this.#doors.set(row.module, { ...row, tools, answered, asked: now })
+        /* Told as each door lands: a quick door's tools are not held back by a slow one's. */
+        if (!same || JSON.stringify(had.tools) !== JSON.stringify(tools)) {
+          movedAt.push(row.at)
+          this.onMoved?.([row.at])
+        }
+      }),
+    )
+    const gone: number[] = []
+    for (const [module, door] of [...this.#doors]) {
       if (!seen.has(module)) {
         this.#doors.delete(module)
-        moved = true
+        gone.push(door.at)
       }
     }
-    return moved
+    if (gone.length) this.onMoved?.(gone)
+    return movedAt.length + gone.length > 0
+  }
+
+  /** The sessions holding a stream whose relayed tools a move of doors connected at `at` touches: made before one. */
+  touched(at: readonly number[], session: string): boolean {
+    const made = this.db.query<{ made: number }, [string]>('select made from door_sessions where id = ?').get(session)?.made
+    return made !== undefined && at.some((one) => one > made)
   }
 
   /** The doors a session does not have of its own: connected after it started. None for a session this host does not hold. */

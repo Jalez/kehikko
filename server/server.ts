@@ -2731,6 +2731,8 @@ const hostRoutes = hostDesk({
   watchOpenProjects,
 })
 const mcpRoutes = mcpDesk({ mcp, stale: holdsStaleList, door: mcpDoor, patient, about: { name: HOST_ID, version: HOST_VERSION } })
+/* A late door's tools moved in a background read: the sessions it touches are told on their streams (#784). */
+lateDoors.onMoved = (at) => mcpRoutes.streams.tell((session) => lateDoors.touched(at, session))
 const restartRoutes = restartDesk({
   db,
   restartFile: RESTART_FILE,
