@@ -238,6 +238,21 @@ jobs:
           path: ${{ runner.temp }}/module-updates-shots
           if-no-files-found: error
 
+      # The rows side by side: one with an update (its blue border) and one just updated (its "Updated" badge on the
+      # name's line where it fits), at 380, 280 and 200 pixels, light and dark (`dev/visual/module-rows.shots.mjs`).
+      # Fails when "Updated" drops under the name with room beside it, or the border is missing or moves the row.
+      - run: node dev/visual/module-rows.shots.mjs
+        if: always()
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/module-rows-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: module-rows-shots
+          path: ${{ runner.temp }}/module-rows-shots
+          if-no-files-found: error
+
   # The bar's navigation: Back, Forward, "Reload this kehikko" and the breadcrumbs, three spaces down and at the root,
   # at 380, 280 and 200 pixels (and 900), light and dark, with their menus, Back's tooltip and the list of every space
   # (`dev/visual/header-nav.shots.mjs`). Fails when the bar is not one row or a menu leaves the window; kept as

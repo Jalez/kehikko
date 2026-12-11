@@ -193,6 +193,7 @@ import { githubAccount, pressed, pressedRequest } from './git/githubAccount.ts'
 import { PageLog } from './base/pageLog.ts'
 import { logsDir } from './base/machineDirs.ts'
 import { answerOf, heardRead, questionOf, RepeatWatch, repeatLine } from './base/repeats.ts'
+import { frontOf } from './base/front.ts'
 import { because, fromThePage, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, TrafficRecord } from './base/traffic.ts'
 import { FIND_MS, HOLD_MS, NAMED_MS, placeSaid, trafficWiring } from './modules/trafficWiring.ts'
 import { readLogs } from './base/readLogs.ts'
@@ -282,6 +283,8 @@ const account = githubAccount({
 /* 4170 bundled, so the app's host and a development host on 4180 can run side
    by side on one machine without either claiming the other's port. */
 const PORT = Number(process.env.PORT ?? (BUNDLED ? 4170 : 4180))
+/* Behind the desktop shell's front, this host listens on a private port and `PORT` stays the public one (`base/front.ts`). */
+const FRONT = frontOf(process.env, PORT)
 /* Where this host's own page is, so a module it starts allows exactly that
    page in its `frame-ancestors` as well as the defaults — see `originEnv`. */
 const PAGE_ORIGINS = [`http://127.0.0.1:${BUNDLED ? PORT : PORT + 1}`, `http://localhost:${BUNDLED ? PORT : PORT + 1}`]
@@ -1083,7 +1086,8 @@ const versionNursery = new Nursery()
    the door `traffic.read`/`traffic.note` answer (`modules/trafficWiring.ts`). */
 const { portListeners, peers, receivedFrom, trafficReading } = trafficWiring({
   traffic,
-  port: PORT,
+  port: FRONT.listen,
+  front: FRONT.deps,
   pageOrigins: OWN.origins,
   book,
   nursery,
@@ -2796,7 +2800,7 @@ const serving = {
   },
 }
 
-const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: PORT, ...serving })
+const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: FRONT.listen, ...serving })
 startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
    was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline.
@@ -2829,7 +2833,9 @@ listeners.push(server)
  * this host holds both, nothing else can answer a frame's address. When `::1` cannot be held,
  * frames are not given those addresses (`moduleAddresses`).
  */
-if (ADDRESSES) {
+/* Behind the front the shell holds `::1` at the public port too, and passes it on here. */
+if (ADDRESSES && FRONT.deps) moduleAddresses.held(PORT)
+else if (ADDRESSES) {
   try {
     listeners.push(Bun.serve<SocketData>({ hostname: '::1', port: PORT, ...serving }))
     moduleAddresses.held(PORT)

@@ -43,7 +43,7 @@
   {"file":"src/canvas/AppearancePreview.tsx","name":"Example","score":62},
   {"file":"src/canvas/HeaderMenus.tsx","name":"HeaderMenus","score":65},
   {"file":"src/canvas/HeaderMenus.tsx","name":"Menu","score":79},
-  {"file":"src/canvas/HeaderMenus.tsx","name":"Row","score":63},
+  {"file":"src/canvas/HeaderRow.tsx","name":"Row","score":63},
   {"file":"src/canvas/Layouts.tsx","name":"LayoutPicker","score":92},
   {"file":"src/canvas/Modules.tsx","name":"ModuleList","score":104},
   {"file":"src/canvas/ReleaseNotes.tsx","name":"ReleaseSections","score":67},

@@ -203,16 +203,20 @@ describe('a row', () => {
     expect(toggle('me.long').parentElement).toBe(badges.parentElement)
     expect(toggle('me.long').contains(badges)).toBe(false)
     expect(toggle('me.long').textContent).not.toContain('Deprecated')
-    /* What does the wrapping: the line wraps, the badges are not cut or shrunk, the name wraps its own words. */
+    /* What does the wrapping: the line wraps, each badge is not cut or shrunk, the name wraps its own words. */
     expect(line.className).toContain('flex-wrap')
-    expect(badges.className).toContain('shrink-0')
-    expect(badges.className).not.toContain('truncate')
+    expect(badges.className).toBe('contents')
+    const each = [...badges.children]
+    expect(each.length).toBeGreaterThanOrEqual(2)
+    for (const one of each) {
+      expect(one.hasAttribute('data-module-badge')).toBe(true)
+      expect(one.className).toContain('shrink-0')
+      expect(one.className).not.toContain('truncate')
+    }
     expect(toggle('me.long').className).toContain('max-w-full')
     const name = toggle('me.long').querySelector('[data-module-name]')!
     expect(name.className).toContain('[overflow-wrap:anywhere]')
     expect(name.className).not.toContain('truncate')
-    /* Its short badges share the line too: the scope chip and the Deprecated one are in one group. */
-    expect(badges.children.length).toBeGreaterThanOrEqual(1)
   })
 
   test('Add to this kehikko keeps the keyboard on the module’s row, which moves to the first section without that button', async () => {
