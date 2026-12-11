@@ -31,6 +31,7 @@ import { WorktreeOnDemand } from './agents/worktreeOnDemand.ts'
 import type { StepNews } from './agents/stepStatus.ts'
 import { changedIn } from './git/ownCheckout.ts'
 import { runOwnGit } from './git/ownGit.ts'
+import { Batches } from './inbox/batches.ts'
 import type { Inbox } from './inbox/inbox.ts'
 import type { TrackerNotices } from './inbox/trackerNotices.ts'
 import type { AgentMessages } from './messages/agentMessages.ts'
@@ -44,6 +45,7 @@ import type { providersOf } from './modules/services.ts'
 import type { Wakes } from './page/wake.ts'
 import { listCanvases, type Canvas } from './projects/canvases.ts'
 import { editEpicRef, epicsIn, listEpics, readParts } from './projects/holdings.ts'
+import { epicRefHeld } from './projects/epicRefHeld.ts'
 import { readKehikkoSettings } from './projects/kehikkoSettings.ts'
 import { listProjects, projectById } from './projects/projects.ts'
 import type { SpaceCheckouts } from './projects/spaceCheckout.ts'
@@ -157,32 +159,33 @@ export function agentsWiring(deps: AgentsWiringDeps) {
    * agent with the `/kehikko-spaces` skill, at the door (`read_unadopted`, `adopt_item`); the person's Undo,
    * from the page only. `adoption.ts`.
    */
+  const adoptionEpics = (root: string) => {
+    const dir = epicsIn(root)
+    if (!dir) return []
+    return listEpics(dir).map((one) => {
+      let repo: string | undefined
+      try {
+        const own = JSON.parse(readFileSync(epicFile(root, one.slug), 'utf8')) as { repo?: unknown }
+        if (typeof own.repo === 'string') repo = own.repo
+      } catch {
+        /* No repository named. */
+      }
+      return {
+        epic: one.slug,
+        title: one.title ?? one.slug,
+        parts: (readParts(root, one.slug) ?? []).map((part) => ({ id: part.id, name: part.heading || part.id })),
+        refs: epicOwnRefs(root, one.slug),
+        ...(repo ? { repo } : {}),
+      }
+    })
+  }
   const adoption = new Adoption({
     db,
     notices: trackerNotices,
     entry: (project, module, id) => inbox.entry(project, module, id),
     open: (project) => inbox.open(project),
     pathOf: (project) => projectById(db, project)?.path ?? null,
-    epics: (root) => {
-      const dir = epicsIn(root)
-      if (!dir) return []
-      return listEpics(dir).map((one) => {
-        let repo: string | undefined
-        try {
-          const own = JSON.parse(readFileSync(epicFile(root, one.slug), 'utf8')) as { repo?: unknown }
-          if (typeof own.repo === 'string') repo = own.repo
-        } catch {
-          /* No repository named. */
-        }
-        return {
-          epic: one.slug,
-          title: one.title ?? one.slug,
-          parts: (readParts(root, one.slug) ?? []).map((part) => ({ id: part.id, name: part.heading || part.id })),
-          refs: epicOwnRefs(root, one.slug),
-          ...(repo ? { repo } : {}),
-        }
-      })
-    },
+    epics: adoptionEpics,
     rows: (root) => trackers.rowsHeld(root),
     editRef: (root, epic, ref, parts, add) => editEpicRef(root, epic, ref, parts, add),
     providers: (service, root) => servicesHere(service, root, null),
@@ -206,8 +209,27 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     },
     resting: restingAgents,
   }
+  /* Several refs moved to a space, or no longer tracked, as one act with one Undo (protocol 2.172.0). */
+  const batches = new Batches({
+    db,
+    inbox,
+    pathOf: (project) => projectById(db, project)?.path ?? null,
+    epics: adoptionEpics,
+    held: (root, epic, ref) => epicRefHeld(root, epic, ref),
+    editRef: (root, epic, ref, parts, add) => editEpicRef(root, epic, ref, parts, add),
+    notices: trackerNotices,
+    changed: (project) => {
+      const root = projectById(db, project)?.path
+      const out = trackerNotices.restateOne(project, root ? epicsByRef(root) : undefined)
+      wakes.inboxChanged(project, out.rev)
+      wakes.readsChanged(project, 'afters')
+    },
+    inboxChanged: (project, rev) => wakes.inboxChanged(project, rev),
+  })
+  batches.restate()
   const adoptDesk = adoptRoutes({
     adoption,
+    batches,
     untracked: (project) => trackerNotices.untracked(project),
     hasProject: (project) => projectById(db, project) !== null,
   })
@@ -330,5 +352,5 @@ export function agentsWiring(deps: AgentsWiringDeps) {
   })
   const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
 
-  return { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes }
+  return { taskReported, wakeAgent, adoption, batches, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes }
 }
