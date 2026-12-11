@@ -320,6 +320,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     /* At work as the parents' budget counts it (#712): by the watcher's last look, held in memory. */
     runState: (project, start) => deps.watching()?.watcher.runState(project, start),
     projectAt: (root) => listProjects(db).find((one) => one.path === root && !one.missing) ?? null,
+    projects: () => listProjects(db).filter((one) => !one.missing),
     nameOf: spokenName,
     changed: (project) => wakes.mapChanged(project),
   })
