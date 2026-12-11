@@ -150,9 +150,10 @@ export function mentionItem(release: Release, login: string, name: string, menti
 }
 
 /**
- * The releases the person gets, from What's new's rows: each row that is news
- * (not a "Preparing…" one, not an announcement), every tag it shows; and the
- * app version the desktop app is bringing (`next`), when there is one.
+ * The releases the person has, from What's new's rows: each installed row (not a
+ * "Preparing…" one), every tag it shows; and the app version the desktop app is
+ * bringing (`next`), when there is one. Asked again on every read and restart:
+ * the Inbox tells once per release and handle (`server/inbox/whatsNewMentions.ts`).
  */
 export function releasesToCheck(items: readonly NewsItem[], next: string | null = null): Release[] {
   const out: Release[] = []
@@ -165,7 +166,7 @@ export function releasesToCheck(items: readonly NewsItem[], next: string | null 
   }
   if (next && /^v?\d+\.\d+\.\d+$/.test(next)) add(APP_ITEM, `v${next.replace(/^v/, '')}`)
   for (const one of items) {
-    if (!one.news || one.preparing || one.kind === 'note') continue
+    if (one.preparing) continue
     if (one.kind === 'module' && !one.repo) continue
     for (const tag of one.tags) add(one.id, tag)
   }

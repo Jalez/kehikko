@@ -49,5 +49,8 @@ describe('edit_space with no edit it can read', () => {
     expect(editAskRefusal({ describe: { path: ['auth'], summary: 'Sign-in' } })).toBeNull()
     expect(editAskRefusal({ sections: { act: 'add', name: 'Now' } })).toBeNull()
     expect(editAskRefusal({ rename: { path: ['auth'], name: 'Auth' } })).toBeNull()
+    /* A parent's swap of a sub-space's kehikko (#726) and the edits of a space's parents (#675) are edits too. */
+    expect(editAskRefusal({ swap: { path: ['auth', 'login'], kehikko: { use: 'Review' } } })).toBeNull()
+    for (const key of ['addParent', 'removeParent', 'rehome']) expect(editAskRefusal({ [key]: { path: ['auth'], parent: ['billing'] } })).toBeNull()
   })
 })

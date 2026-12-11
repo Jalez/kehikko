@@ -4,7 +4,8 @@
  * A new space's one kehikko, as the person chose it beside its name (`server/projects/newSpaceKehikko.ts`): one of
  * the project's kehikot, a new one made from one of them, or (left out) a new empty kehikko named as the space.
  */
-export type NewSpaceKehikko = { use: string } | { from: { kehikko: string } }
+/** `{}`: a new empty one. Left out of a create: its parent's (Jalez/kehikko#731). */
+export type NewSpaceKehikko = { use: string } | { from: { kehikko: string } } | Record<string, never>
 
 export type SpaceEditAsked =
   /* Protocol 2.159.0: every new space says what it provides (`summary`); `describe` changes it. */
