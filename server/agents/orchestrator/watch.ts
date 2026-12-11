@@ -1,3 +1,4 @@
+import { RepeatTurns } from './repeatTurns.ts'
 import {
   LIMITS,
   ORCHESTRATION,
@@ -260,6 +261,7 @@ function judged(events: readonly { event: OrchestrationEvent; fact: DigestFact }
 }
 
 export class OrchestratorWatcher {
+  readonly repeats = new RepeatTurns()
   readonly #timers = new Map<string, unknown>()
   readonly #looking = new Map<number, Promise<Looked[]>>()
   readonly #again = new Set<number>()
@@ -552,8 +554,7 @@ export class OrchestratorWatcher {
     const keys = new Map(children.map((one) => [nodeKey(one), one]))
     const runs = new Set(rows.flatMap((one) => [one.conversation, one.handle].filter((id): id is string => id !== null).map((id) => `${one.agent.module}\n${id.slice(0, LIMITS.SHOW_ID)}`)))
     /* The first look at a parent tells nothing of what finished or was reported before; what waits is told. */
-    const first = !store.told(row.id, 'children:seeded')
-    const quiet: string[] = []
+    const first = !store.told(row.id, 'children:seeded'), quiet: string[] = []
     /* A turn's end or a wait is told once for as long as it lasts: keyed by the entry and its state, never by the
        time its module says it began (a module that says a new `since` on each report would make each look a new
        fact). The key is let go once the entry is seen in another state or is gone, so the next end or wait is told. */
@@ -567,9 +568,8 @@ export class OrchestratorWatcher {
       const space = namedPath(tree, child)
       const from = this.deps.nameOf(entry.module)
       if (entry.state === 'done') {
-        const key = `child-finished:${entry.module}:${entry.id}`
-        standing.add(key)
-        if (first) quiet.push(key)
+        const key = `child-finished:${entry.module}:${entry.id}`; standing.add(key)
+        if (first || (!store.told(row.id, key) && this.repeats.again(row.id, entry, now))) quiet.push(key) // a repeat is no news (#794, `repeatTurns.ts`)
         else add({ kind: 'child-finished', key, space: child, session }, { space, from, session })
       } else {
         const key = `child-waits:${entry.module}:${entry.id}`
@@ -587,7 +587,7 @@ export class OrchestratorWatcher {
         else add({ kind: 'child-report', key, space: child, session: report.session }, { space: namedPath(tree, child), from: report.from, session: report.session, message: report.id })
       }
     }
-    if (first) store.tell(row.id, [...quiet, 'children:seeded'])
+    if (quiet.length || first) store.tell(row.id, first ? [...quiet, 'children:seeded'] : quiet)
   }
 
   /** Role facts: a limit freed (a queued start of its started), the person taking an act back — kept until told. */
