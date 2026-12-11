@@ -24,17 +24,29 @@ feature(
       }),
     ])
 
-    outline('A new space gets a new kehikko of its own, named after it', AT_EVERY_DEPTH, ({ path }) => [
+    outline('A new space uses its parent’s kehikko unless one is chosen', AT_EVERY_DEPTH, ({ path }) => [
       tree,
+      and<Kehikot>('I count the project’s kehikot', async (w) => {
+        w.kept.set('count', (await w.person.kehikot()).length)
+      }),
       when<Kehikot>('an agent makes a space "Notes" in <space> without choosing a kehikko', (w) =>
         w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes', summary: 'Loose notes while working' } }),
       ),
+      then<Kehikot>('"Notes" uses the kehikko of <space>', async (w) => {
+        expect(await w.person.kehikkoOf([...path, 'notes'])).toBe(await w.person.kehikkoOf(path))
+      }),
+      and<Kehikot>('no kehikko was made', async (w) => {
+        expect((await w.person.kehikot()).length).toBe(w.kept.get('count') as number)
+      }),
+    ])
+
+    outline('A new space asked to have a new empty kehikko gets one named after it', AT_EVERY_DEPTH, ({ path }) => [
+      tree,
+      when<Kehikot>('an agent makes a space "Notes" in <space> with kehikko: {}', (w) =>
+        w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes', summary: 'Loose notes while working', kehikko: {} } }),
+      ),
       then<Kehikot>('"Notes" uses a new kehikko called "Notes"', async (w) => {
         expect(await w.person.kehikkoOf([...path, 'notes'])).toBe('Notes')
-      }),
-      and<Kehikot>('it is not a copy of the kehikko of the space it was made in', async (w) => {
-        const notes = await w.person.kehikkoOf([...path, 'notes'])
-        expect(notes).not.toBe(await w.person.kehikkoOf(path))
       }),
     ])
 

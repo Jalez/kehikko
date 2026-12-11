@@ -856,10 +856,8 @@ describe('the tour in the app', () => {
     await openMenu(document.querySelector('[data-tour="project"]'))
     expect(document.querySelector('[data-tour="add-project"]')?.textContent).toContain('add a project…')
     await escape()
-    /* The last part's menu has New space inside it…; All spaces… opens the list: its tree, + on a row for a space inside it, and new space… for one at the top. */
-    await openMenu(document.querySelector('[data-tour="space"]'))
-    expect(document.querySelector('[data-tour="new-space-menu"]')?.textContent).toContain('New space inside One…')
-    await press(document.querySelector('[data-crumb-all]'))
+    /* Where you are opens the space picker: its tree, + on a row for a space inside it, and new space… for one at the top. */
+    await press(document.querySelector('[data-tour="space"]'))
     await settle()
     expect(document.querySelector('[data-tour="space-add"]')).not.toBeNull()
     expect(document.querySelector('[data-tour="new-space"]')?.textContent).toContain('new space…')

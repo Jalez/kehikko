@@ -10,9 +10,11 @@ export const TOOL_NAMES = [
   'create_epic',
   'set_parts',
   'edit_space',
+  'link_spaces',
   'reorganization_complete',
   'finish_space',
   'tidy_worktrees',
+  'my_worktree',
   'mark_disposition',
   'read_tracker',
   'set_tracker_source',
@@ -41,6 +43,8 @@ export const TOOL_NAMES = [
   'module_settings',
   'kehikko_skills',
   'create_kehikko',
+  'read_kehikot',
+  'edit_kehikko',
   'send_message',
   'read_messages',
   'post_notice',
@@ -49,5 +53,6 @@ export const TOOL_NAMES = [
   'start_in_space',
   'watch',
   'read_orchestration',
+  'close_run',
 ] as const
 export type ToolName = (typeof TOOL_NAMES)[number]

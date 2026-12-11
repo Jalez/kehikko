@@ -120,19 +120,16 @@ describe('the item', () => {
     expect(long!.label.length).toBeLessThanOrEqual(120)
   })
 
-  test('the releases looked at are the ones the person gets', () => {
+  test('the releases looked at are the ones the person has: every installed row, and the app on its way', () => {
     const row = (over: Partial<NewsItem>): NewsItem => ({
       id: 'kehikot.example',
       kind: 'module',
       name: 'Example',
       repo: 'o/r',
-      from: '1.0.0',
       to: '1.2.0',
-      tags: ['v1.2.0', 'v1.1.0'],
+      tags: ['v1.2.0'],
       follows: 'release',
       works: {},
-      ack: { module: { release: 'v1.2.0', commit: null } },
-      news: true,
       preparing: false,
       ...over,
     })
@@ -141,7 +138,7 @@ describe('the item', () => {
         [
           row({ id: APP_ITEM, kind: 'app', repo: null, tags: ['v0.1.89'] }),
           row({}),
-          row({ id: 'kehikot.shown', news: false }),
+          row({ id: 'kehikot.other', tags: ['v2.0.0'] }),
           row({ id: 'kehikot.coming', preparing: true }),
           row({ id: 'kehikot.elsewhere', repo: null }),
         ],
@@ -151,7 +148,7 @@ describe('the item', () => {
       { item: APP_ITEM, tag: 'v0.1.90' },
       { item: APP_ITEM, tag: 'v0.1.89' },
       { item: 'kehikot.example', tag: 'v1.2.0' },
-      { item: 'kehikot.example', tag: 'v1.1.0' },
+      { item: 'kehikot.other', tag: 'v2.0.0' },
     ])
   })
 
@@ -241,6 +238,17 @@ describe('told once, in the Inbox', () => {
     /* The release without a mention is read again (its notes are cached by the release-notes desk); the told ones are not. */
     expect(reads).toEqual(['Jalez/kehikko-desktop@v0.1.89', 'Jalez/kehikko-desktop@v0.1.89'])
     expect(inbox.open(other)).toEqual([])
+  })
+
+  test('asked on every read and after a restart, the same release is still told once: the Inbox record keys it on release and handle', async () => {
+    expect((await desk().check(project, releases)).told).toBe(2)
+    /* The page now asks with every installed release each time it reads (no "new to you" any more), and the host restarts. */
+    for (let again = 0; again < 3; again += 1) {
+      clock += 60_000
+      inbox = new Inbox(db, () => clock)
+      expect((await desk().check(project, releases)).told).toBe(0)
+    }
+    expect(inbox.open(project).filter((one) => one.module === MENTIONS_MODULE)).toHaveLength(2)
   })
 
   test('put away, it stays told: seen and dismissed items close and never come back', async () => {

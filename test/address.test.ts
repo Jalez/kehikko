@@ -23,6 +23,7 @@ import {
   offerWords,
   opensOutside,
   readersOn,
+  slottedOn,
   type Addresses,
   type Handing,
 } from '@/shared/address.ts'
@@ -234,7 +235,7 @@ describe('the method', () => {
     const { controls, calls } = canvas()
     const out = await makeAsk('kehikot.flows', controls, (c) => c === 'address:open')('address.open', { url: URL_, title: ' Design ' })
     expect(out).toEqual({ ok: true, data: { outcome: 'offered', why: 'asked the person' } })
-    expect(calls).toEqual([['kehikot.flows', URL_, 'Design', undefined]])
+    expect(calls).toEqual([['kehikot.flows', URL_, 'Design', undefined, undefined]])
   })
 
   test('a bad address never reaches the canvas', async () => {
@@ -253,6 +254,42 @@ describe('the method', () => {
     expect(out.ok).toBe(false)
     if (!out.ok) expect(out.error).toContain('address:open')
     expect(calls).toEqual([])
+  })
+})
+
+describe('slots (protocol 2.166.0)', () => {
+  const at = (n: number) => `2026-10-23T10:00:0${n}.000Z`
+  const views = (was: Addresses) => slottedOn(was, 1).map((one) => `${one.slot}=${one.url}`)
+
+  test('each slot is a pane of its own: the newest per sender and slot, newest first; the last is still context.address', () => {
+    let was = handed(NO_ADDRESSES, handing({ url: 'http://127.0.0.1:5281/', slot: 'view-0', asker: { by: 'kehikot.try' }, at: at(1) })).next
+    was = handed(was, handing({ url: 'http://127.0.0.1:5282/app', slot: 'view-1', asker: { by: 'kehikot.try' }, at: at(2) })).next
+    was = handed(was, handing({ url: 'http://127.0.0.1:5283/', slot: 'view-0', asker: { by: 'kehikot.try' }, at: at(3) })).next
+    expect(views(was)).toEqual(['view-0=http://127.0.0.1:5283/', 'view-1=http://127.0.0.1:5282/app'])
+    expect(addressOn(was, 1)).toEqual({ url: 'http://127.0.0.1:5283/', intent: 'show', slot: 'view-0', by: 'kehikot.try', at: at(3) })
+  })
+
+  test('two senders’ same slot are two panes; an unslotted address leaves the panes as they were', () => {
+    let was = handed(NO_ADDRESSES, handing({ slot: 'a', asker: { by: 'kehikot.try' }, at: at(1) })).next
+    was = handed(was, handing({ slot: 'a', asker: { by: 'kehikot.flows' }, at: at(2) })).next
+    was = handed(was, handing({ url: 'https://example.com/other', at: at(3) })).next
+    expect(slottedOn(was, 1).map((one) => one.by)).toEqual(['kehikot.flows', 'kehikot.try'])
+    expect(addressOn(was, 1)?.slot).toBeUndefined()
+  })
+
+  test('the context carries the panes, each checked on its own, and keeps them through the fallback', () => {
+    const subject: Subject = { epic: null, project: null, scope: 'epic' } as unknown as Subject
+    const pane: SharedAddress = { url: 'http://127.0.0.1:5281/', intent: 'show', slot: 'view-0', by: 'kehikot.try', at: AT }
+    const bad = { url: 'javascript:alert(1)', intent: 'show', slot: 'x', at: AT } as SharedAddress
+    expect(toWireContext(subject, 'light', { addresses: [pane, bad] }).addresses).toEqual([pane])
+    expect(toWireContext(subject, 'light', {}).addresses).toEqual([])
+  })
+
+  test('the method passes the slot to the canvas', async () => {
+    const calls: unknown[][] = []
+    const controls = { openAddress: (...args: unknown[]) => (calls.push(args), { outcome: 'shown', why: '' }) } as unknown as CanvasControls
+    await makeAsk('kehikot.try', controls, (c) => c === 'address:open')('address.open', { url: URL_, slot: 'view-1' })
+    expect(calls).toEqual([['kehikot.try', URL_, undefined, undefined, 'view-1']])
   })
 })
 

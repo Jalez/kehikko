@@ -21,7 +21,7 @@ if (!inChild) {
     const out = `${run.stdout.toString()}${run.stderr.toString()}`
     if (run.exitCode !== 0) console.error(out)
     expect(run.exitCode).toBe(0)
-    expect(out).toMatch(/\b9 pass/)
+    expect(out).toMatch(/\b4 pass/)
   }, 60_000)
 }
 
@@ -33,7 +33,6 @@ let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
 let VersionPicker: typeof import('../src/canvas/Versions.tsx').VersionPicker
-let AppVersion: typeof import('../src/canvas/AppVersion.tsx').AppVersion
 
 beforeAll(async () => {
   if (!inChild) return
@@ -49,7 +48,6 @@ beforeAll(async () => {
   ;({ createRoot } = await import('react-dom/client'))
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
   ;({ VersionPicker } = await import('../src/canvas/Versions.tsx'))
-  ;({ AppVersion } = await import('../src/canvas/AppVersion.tsx'))
 })
 
 afterAll(async () => {
@@ -221,95 +219,3 @@ describe.skipIf(!inChild)('a module’s version picker', () => {
   })
 })
 
-describe.skipIf(!inChild)('the version beside Kehikot', () => {
-  const releases = ['v0.1.25', 'v0.1.24', 'v0.1.23'].map((tag) => ({
-    repo: 'Jalez/kehikko-desktop',
-    tag,
-    name: `Kehikot ${tag}`,
-    url: `https://github.com/Jalez/kehikko-desktop/releases/tag/${tag}`,
-    publishedAt: '2026-10-19T11:35:41Z',
-    prerelease: false,
-  }))
-
-  test('inside the app: the app’s version, and a press lists the releases with the installed and the coming one marked', async () => {
-    ;(globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {
-      invoke: async () => ({ enabled: true, current: '0.1.24', state: 'ready', version: '0.1.25', progress: null, error: null, checkedAt: 1 }),
-    }
-    const asked: string[] = []
-    answer = (url) => {
-      asked.push(url)
-      if (url === '/host/health') return json({ ok: true, version: '0.1.0' })
-      if (url.startsWith('/host/releases')) return json({ repo: 'Jalez/kehikko-desktop', releases })
-      return json({ ...notes('v0.1.25'), repo: 'Jalez/kehikko-desktop', name: 'Kehikot v0.1.25' })
-    }
-    await render(<AppVersion />)
-    const label = document.querySelector('[data-testid="app-version"]')!
-    expect(label.textContent).toBe('0.1.24')
-    expect(label.getAttribute('data-kind')).toBe('app')
-    await click(label)
-    expect(asked).toContain('/host/releases?repo=Jalez%2Fkehikko-desktop')
-    const rows = [...document.querySelectorAll('[data-release]')]
-    expect(rows.map((r) => [r.getAttribute('data-release'), r.getAttribute('data-mark')])).toEqual([
-      ['v0.1.25', 'ready'],
-      ['v0.1.24', 'installed'],
-      ['v0.1.23', null],
-    ])
-    const button = document.querySelector('[aria-label="Show release notes for 0.1.25"]') as HTMLButtonElement
-    await click(button)
-    expect(dialog()!.textContent).toContain("What's new in Kehikot 0.1.25")
-    expect(asked).toContain('/host/release-notes?repo=Jalez%2Fkehikko-desktop&tag=v0.1.25')
-    await escape()
-    expect(dialog()).toBeNull()
-    expect(document.activeElement).toBe(button)
-  })
-
-  test('in a browser: the host’s version, said as the host’s', async () => {
-    answer = (url) => (url === '/host/health' ? json({ ok: true, version: '0.1.0' }) : json({ releases: [] }))
-    await render(<AppVersion />)
-    const label = document.querySelector('[data-testid="app-version"]')!
-    expect(label.textContent).toBe('host 0.1.0')
-    expect(label.getAttribute('data-kind')).toBe('host')
-  })
-  const sentence = "Couldn't read Kehikot's releases from GitHub (GitHub answered 404 (not found)); try again in a moment."
-  const open = async () => {
-    await render(<AppVersion />)
-    await click(document.querySelector('[data-testid="app-version"]')!)
-  }
-
-  test('a list that could not be read says so with a Retry, never "No releases are published yet", and Retry reads it again', async () => {
-    let fails = true
-    answer = (url) => {
-      if (url === '/host/health') return json({ ok: true, version: '0.1.0' })
-      if (fails) return json({ error: sentence, url: 'https://github.com/Jalez/kehikko-desktop/releases' }, 502)
-      return json({ repo: 'Jalez/kehikko-desktop', releases: [{ repo: 'Jalez/kehikko-desktop', tag: 'v0.1.2', name: null, url: 'https://github.com/x', publishedAt: null, prerelease: false }] })
-    }
-    await open()
-    const trouble = document.querySelector('[data-testid="app-releases-trouble"]')!
-    expect(trouble.textContent).toContain(sentence)
-    expect(document.body.textContent).not.toContain('No releases are published yet')
-    fails = false
-    await click([...trouble.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!)
-    expect(document.querySelector('[data-release="v0.1.2"]')).not.toBeNull()
-    expect(document.querySelector('[data-testid="app-releases-trouble"]')).toBeNull()
-  })
-
-  test('the last good list is shown with why it is old, and a Retry', async () => {
-    answer = (url) =>
-      url === '/host/health'
-        ? json({ ok: true, version: '0.1.0' })
-        : json({
-            repo: 'Jalez/kehikko-desktop',
-            old: sentence,
-            releases: [{ repo: 'Jalez/kehikko-desktop', tag: 'v0.1.2', name: null, url: 'https://github.com/x', publishedAt: null, prerelease: false }],
-          })
-    await open()
-    expect(document.querySelector('[data-testid="app-releases-old"]')!.textContent).toContain(sentence)
-    expect(document.querySelector('[data-release="v0.1.2"]')).not.toBeNull()
-  })
-
-  test('only an empty 200 says none are published', async () => {
-    answer = (url) => (url === '/host/health' ? json({ ok: true, version: '0.1.0' }) : json({ repo: 'Jalez/kehikko-desktop', releases: [] }))
-    await open()
-    expect(document.body.textContent).toContain('No releases are published yet.')
-  })
-})

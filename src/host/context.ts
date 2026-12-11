@@ -1,7 +1,6 @@
 import {
   contextSchema,
   KEHIKKO_KEY,
-  partsFor,
   partsSchema,
   PROJECT_ID,
   passageSchema,
@@ -319,6 +318,17 @@ export interface WireExtras {
    */
   address?: SharedAddress | null
   /**
+   * 2.166.0. The newest address per sender and slot on this kehikko (`context.addresses`), newest first: one pane
+   * each in a module that shows pages. Each checked on its own; one that will not parse is left out. Survives the
+   * fallback with the kehikko, as `address` does.
+   */
+  addresses?: readonly SharedAddress[]
+  /**
+   * 2.166.0. The branch the open space works on (`context.space.branch`): its worktree's branch, or null for none.
+   * Goes with the space, so not where no space is said.
+   */
+  spaceBranch?: string | null
+  /**
    * The kehikko's agent (protocol 2.148.0, `agentOnWire` in `shared/kehikkoSettings.ts`), or null for
    * none. Left out when not given. Part of the kehikko, not of the subject: the same at Root and at every
    * depth, and it survives a bad epic slug like the kehikko does. Its schema catches what does not
@@ -357,6 +367,8 @@ export function toWireContext(subject: Subject, theme: 'light' | 'dark', extras:
     parts = [],
     location = null,
     address = null,
+    addresses = [],
+    spaceBranch = null,
   } = extras
   const agent = extras.agent === undefined ? {} : { agent: extras.agent }
   /**
@@ -384,6 +396,11 @@ export function toWireContext(subject: Subject, theme: 'light' | 'dark', extras:
 
   /* The address, failed separately for the passage's reason. */
   const handed = address !== null && sharedAddressSchema.safeParse(address).success ? address : null
+  /* The panes (2.166.0), each failed separately for the same reason. */
+  const panes = addresses.filter((one) => sharedAddressSchema.safeParse(one).success)
+  /* The space, with the branch it works on when it has one (2.166.0). */
+  const standing = spaceOnWire(subject)
+  const space = standing && spaceBranch ? { ...standing, branch: spaceBranch } : standing
 
   /* The parts, failed separately for the passage's reason. A list that will
      not parse becomes no parts — nothing narrowed, the state every module
@@ -425,12 +442,13 @@ export function toWireContext(subject: Subject, theme: 'light' | 'dark', extras:
     passage: pointing,
     location: placed,
     address: handed,
+    addresses: panes,
     containers,
     dispositions,
     tracker,
     content,
     parts: whole ? [] : divided,
-    space: spaceOnWire(subject),
+    space,
     ...agent,
   })
   if (parsed.success) return withBaseBranch(parsed.data, told.project)
@@ -483,8 +501,9 @@ export function toWireContext(subject: Subject, theme: 'light' | 'dark', extras:
     selection: [],
     kehikko: wire,
     passage: pointing,
-    /* The address survives with the kehikko it was handed to. */
+    /* The address survives with the kehikko it was handed to, and its panes with it. */
     address: handed,
+    addresses: panes,
     /* The containers survive with the kehikko, for the kehikko's reason: they
        are the arrangement, and the arrangement has nothing to do with whether
        an epic slug parses. The selection inside a setter's row goes with the
@@ -667,25 +686,4 @@ export function whileFrozen(
         }
       : {}),
   }
-}
-
-/**
- * One context, as ONE module can read it.
- *
- * The context is composed once for the canvas, and since protocol 1.2.0 it
- * may list up to `LIMITS.PARTS` (128) parts. A module built with a package
- * from before that parses it with a schema that stops at 32, and a context
- * that fails to parse is not a context with fewer parts: it is no context at
- * all — the module is never told the epic, the project or the theme. So what
- * is sent is cut per module by the package version in its own manifest
- * (`build.protocol`), with the protocol's `partsFor`: every picked part kept,
- * the rest in the epic's order, up to what that build takes. A module with no
- * build stamp is treated as an old one.
- *
- * The same object back when nothing is cut, so a frame's memo does not see a
- * new context where there is none.
- */
-export function readableBy(context: ModuleContext, builtWith: string | null | undefined): ModuleContext {
-  const parts = partsFor(context.parts, builtWith)
-  return parts.length === context.parts.length ? context : { ...context, parts }
 }

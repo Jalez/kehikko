@@ -278,6 +278,8 @@ describe('taking an offer', () => {
     const now: Place = { project: 1, kehikko: 'main', epic: 'other', parts: [], step: null }
     expect(offerAsk(offer, 1, 1)).toEqual({ epic: 'auth', parts: ['p3'], step: 2, title: 'Fix the test' })
     expect(offerAsk({}, 2, 1)).toEqual({ project: 2 })
+    /* Root, offered as space [] (#709): carried as asked, with no epic. */
+    expect(offerAsk({ place: { space: [] } }, 1, 1)).toEqual({ space: [] })
     const plan = planJump(offerAsk(offer, 1, 1), now, facts)
     expect(plan).toEqual({ kind: 'go', target: { project: 1, kehikko: 'main', epic: 'auth', parts: ['p3'], step: 2 } })
     if (plan.kind !== 'go') throw new Error('no plan')
