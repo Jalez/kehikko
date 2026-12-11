@@ -81,16 +81,21 @@ describe('a sub-space’s report, woken and read (#688)', () => {
     expect(read(parent.reader, id - 1)).toEqual([id])
   })
 
-  test('a report to the place of the space it is in reaches a parent at Root, as it reaches one at any other depth', () => {
+  test('a report to the place of the space it is in reaches that space and under it, not its parent: never named to a parent that cannot read it, at Root as at any depth (#744)', () => {
     const root = parentAt([])
     const auth = parentAt(['auth'])
     /* The door stamps the space's first id as the epic (`withEpicFromSpace`). */
     const atAuth = report(outsider(['auth']), { place: { epic: 'auth', space: ['auth'] } })
     const atLogin = report(outsider(['auth', 'login']), { place: { epic: 'auth', space: ['auth', 'login'] } })
-    expect(named(root, ['auth'])).toEqual([atAuth])
-    expect(read(root.reader, 0)).toEqual([atAuth, atLogin])
-    expect(named(auth, ['auth', 'login'])).toEqual([atLogin])
-    expect(read(auth.reader, atAuth)).toEqual([atLogin])
+    expect(named(root, ['auth'])).toEqual([])
+    expect(read(root.reader, 0)).toEqual([])
+    expect(named(auth, ['auth', 'login'])).toEqual([])
+    /* Auth reads what is addressed to its own place, from any depth below it; not Login's place. */
+    expect(read(auth.reader, 0)).toEqual([atAuth])
+    /* Addressed to the parent's place, a sub-space's report is named to it and read. */
+    const toParent = report(outsider(['auth', 'login']), { place: { epic: 'auth', space: ['auth'] } })
+    expect(named(auth, ['auth', 'login'])).toEqual([toParent])
+    expect(read(auth.reader, atLogin)).toEqual([toParent])
   })
 
   test('a report addressed to anybody else is never named to the parent, which could not read it', () => {
@@ -104,10 +109,10 @@ describe('a sub-space’s report, woken and read (#688)', () => {
     expect(read(parent.reader, 0)).toEqual([])
   })
 
-  test('a place beside the parent’s never reaches it, at Root’s children as at any depth', () => {
+  test('a place beside or under the parent’s never reaches it, at Root as at any depth (#744)', () => {
     const auth = parentAt(['auth'])
     const ci = report(outsider(['ci']), { place: { epic: 'ci', space: ['ci'] } })
     expect(read(auth.reader, 0)).not.toContain(ci)
-    expect(read(parentAt([]).reader, 0)).toEqual([ci])
+    expect(read(parentAt([]).reader, 0)).toEqual([])
   })
 })

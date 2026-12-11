@@ -610,7 +610,7 @@
   at a time in kehikko order (`toWarm`), and are never stopped while warm; the
   ordinary idle rule (`GRACE_MS`, `keep`, only what the host started) applies
   once the project closes. Watch and tether stay on the open kehikko's.
-- Settings › Project › "Keep this project's modules running" (default on; one
+- Project settings › Running modules › "Keep this project's modules running" (default on; one
   row per project in `frame.sqlite`, `project_keep_running`, never in the
   project's own `.kehikot/` because that is shared with everyone working on it
   and this is one person's memory choice; `server/modules/keepRunning.ts`,
@@ -1630,7 +1630,7 @@
 - The bar's Trackers menu (`src/canvas/TrackerReading.tsx`) only says what was
   read: the time, Refresh all, a line per source with Try again / Change limit,
   and "Tracker settings…". Every control — sources, reads, schedule, remotes,
-  tracker news — is Settings › Project › Trackers, and the GitHub share (one
+  tracker news — is Project settings › Trackers, and the GitHub share (one
   per machine) is Settings › This computer › Trackers
   (`src/canvas/TrackerSettings.tsx`); a link to one is `openSettings` with a
   `SETTINGS_TARGETS.tracker*` entry. Do not put a control back in the menu.
@@ -2364,7 +2364,7 @@
   Every write is a page-only route (`ORCHESTRATOR_ROUTES`). No MCP tool may
   change them; a test reads `tools/orchestrator.ts` for it. Every space's
   switch, Root's by the same rule, is in that space's own menu in the space
-  picker (`SpaceRowActions.parent`); the limits are in Settings › Project,
+  picker (`SpaceRowActions.parent`); the limits are in Project settings › Spaces that run their sub-spaces,
   always shown. A module may switch one through `spaces.parent`. Nothing about
   parents waits on a map: orchestration reads the tree and the links itself.
 - `orchestratorGuard` (`server/mcp/orchestratorGuard.ts`) runs in door dispatch

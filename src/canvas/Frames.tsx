@@ -4,11 +4,11 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
 import type { CanvasControls } from '@/host/ask.ts'
 import type { ConversationWatcher } from '@/host/conversation.ts'
 import type { EventBus } from '@/host/events.ts'
-import type { Framing } from '@/host/framing.ts'
+import { boxStyle, keeper, seenStyle } from '@/host/frameBox.ts'
+import type { Framing, Rect } from '@/host/framing.ts'
 import type { Presses } from '@/host/presses.ts'
 import { revealHandlers, type Reveals } from '@/host/reveal.ts'
 import { ModuleFrame, type DocumentEvent } from './ModuleFrame.tsx'
-import { useRepaintOnUncover } from './repaint.ts'
 
 /**
  * Every module's page, loaded once, positioned over the container that asked for it.
@@ -60,7 +60,9 @@ import { useRepaintOnUncover } from './repaint.ts'
  *     rather than merely unlikely.
  *
  *   - **A page that is switched away from is hidden, not removed.** It keeps
- *     its size, so it is not reflowed to nothing and back; it keeps running,
+ *     its size and is hidden by opacity (`frameBox.ts`), so it is not
+ *     reflowed to nothing and back and WebKit draws it whole when it is
+ *     shown again; it keeps running,
  *     which is the whole point; and it stops receiving the pointer. It is
  *     `inert` too, so no Tab lands in a page nobody can see, and it is not
  *     told the open kehikko's context (`away`, `whileAway`). It is told
@@ -197,7 +199,7 @@ export function Frames({
         const seen = visible && !veiled
         return (
         <FrameBox
-          seen={seen}
+          rect={rect}
           /* The entry is in the key, so a page whose container switched version
              — a different address, on the version's own port — is a new
              document rather than the old one pointed somewhere else. */
@@ -209,14 +211,11 @@ export function Frames({
           {...hiddenFrame(seen && !still)}
           className="absolute top-0 left-0 overflow-hidden rounded-b-lg"
           style={{
-            transform: `translate(${rect?.x ?? 0}px, ${rect?.y ?? 0}px)`,
-            width: rect?.width ?? 0,
-            height: rect?.height ?? 0,
-            /* `visibility`, not `display`. A page laid out at its real size and
-               hidden comes back exactly as it was; one collapsed to nothing
-               reflows to zero, reflows back, and hands the module two resize
-               events it did nothing to deserve. */
-            visibility: seen ? 'visible' : 'hidden',
+            /* Opacity, not `visibility` or `display` (`frameBox.ts`): in WebKit
+               a page scrolled down that was hidden with `visibility` comes back
+               composited empty until it is scrolled. Out of reach while hidden
+               by `pointerEvents` and `hiddenFrame`. */
+            ...seenStyle(seen),
             pointerEvents: seen && moving === null && !still ? 'auto' : 'none',
             ...(raised === module.id ? { zIndex: 41 } : {}),
           }}
@@ -246,12 +245,16 @@ export function Frames({
   )
 }
 
-/** One page's wrapper; refreshes its paint whenever it is un-hidden (`repaint.ts`). */
-function FrameBox({ seen, children, ...rest }: { seen: boolean; children: ReactNode } & React.HTMLAttributes<HTMLDivElement> & Record<string, unknown>) {
-  const ref = useRef<HTMLDivElement>(null)
-  useRepaintOnUncover(ref, seen)
+/**
+ * One page's wrapper, placed and sized by `frameBox.ts`: at its container's body, or — while its container
+ * is not on screen — at the last box it had, never 0×0. Nothing is done to its paint when it is un-hidden:
+ * a page kept at its size and hidden by opacity is composited whole when it is shown again (`frameBox.ts`
+ * has the measurement).
+ */
+function FrameBox({ rect, style, children, ...rest }: { rect: Rect | null; style: CSSProperties; children: ReactNode } & React.HTMLAttributes<HTMLDivElement> & Record<string, unknown>) {
+  const box = useRef(keeper()).current(rect)
   return (
-    <div ref={ref} {...rest}>
+    <div {...rest} style={{ ...boxStyle(box), ...style }}>
       {children}
     </div>
   )

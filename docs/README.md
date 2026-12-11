@@ -598,7 +598,8 @@ and keeps whatever rule it had.
 
 A project has a base branch: the branch agents start their work from and
 updates are pulled from — `development` for one project, `main` for most. It is
-set under Settings › Project, kept in `<project>/.kehikot/host/settings.json`
+set under Project settings › Base branch (from the gear on the project’s row in
+the projects menu), kept in `<project>/.kehikot/host/settings.json`
 (`{ "version": 1, "baseBranch": "development" }`), which travels with the
 repository, and checked against origin before it is taken (`git ls-remote`
 with the person's own credentials; origin's last fetch when origin cannot be
