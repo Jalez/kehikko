@@ -118,6 +118,11 @@ function touched() {
 }
 const open = (selector: string) => act(async () => void $(selector)!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
 const click = (selector: string) => act(async () => void $(selector)!.click())
+/* Whether nothing matches the selector, polled up to `ms`. */
+async function gone(selector: string, ms = 1000) {
+  for (let waited = 0; $(selector) && waited < ms; waited += 25) await wait(25)
+  return $(selector) === null
+}
 /* The picker's list in its order: headings and rows, as the person reads it top to bottom. */
 const listed = () =>
   all('[data-space-picker] [data-space-list] [data-space-heading], [data-space-picker] [data-space-list] [data-space-row]').map((one) =>
@@ -225,8 +230,9 @@ describe('the breadcrumbs', () => {
     await wait(50)
     /* Escape in the search box, where the keyboard is as the list opens. */
     await act(async () => void $('[data-space-filter]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
-    await wait(50)
-    expect($('[data-space-picker]')).toBeNull()
+    /* Closed within a second, polled: a loaded runner can take longer than a fixed wait. A boolean, so a failure
+       does not print the whole element. */
+    expect(await gone('[data-space-picker]')).toBe(true)
   })
 
   test('the project’s chevron is the projects menu and holds only projects, at the root and below it', async () => {
