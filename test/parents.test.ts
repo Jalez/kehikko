@@ -25,7 +25,7 @@ import { editSpaceLinks, readSpaceLinks } from '../server/projects/spaceLinks.ts
 import { ensureSettings } from '../server/settings/agentSettings.ts'
 import { writeStartsMost } from '../server/settings/startsRule.ts'
 import { ORCHESTRATOR_START_SAYS, START_SAYS, type StartsRule } from '../src/shared/serviceCalls.ts'
-import { PARENT_INBOX_MODULE, SUB_SPACES_WORDS, parentActItem, parentChange, stopSaid, subSpacesControl, subSpacesShapeOf } from '../src/shared/orchestrator.ts'
+import { PARENT_INBOX_MODULE, PARENT_WORDS, SUB_SPACES_WORDS, parentActItem, parentChange, stopSaid, subSpacesControl, subSpacesShapeOf } from '../src/shared/orchestrator.ts'
 import { activityItemSchema, type ActivityItem } from 'kehikot-module-protocol'
 import type { Entry } from '../src/shared/inbox.ts'
 
@@ -400,7 +400,9 @@ describe('the never-list holds for what a parent started, and adds nothing to th
 
   test('a settings change is read whole, inside its bounds, and names no space', () => {
     expect(parentChange({ project: 1, atWork: 3, depth: 2 })).toEqual({ ok: true, change: { atWork: 3, depth: 2 } })
-    expect(parentChange({ atWork: 11 }).ok).toBe(false)
+    /* The bound is 100 since protocol 2.164.0 (#741). */
+    expect(parentChange({ atWork: 11 }).ok).toBe(true)
+    expect(parentChange({ atWork: 101 }).ok).toBe(false)
     expect(parentChange({ startsAnHour: 0 }).ok).toBe(false)
     expect(parentChange({ depth: 4 }).ok).toBe(false)
     expect(parentChange({ answersForMe: 'yes' }).ok).toBe(false)
@@ -420,6 +422,9 @@ describe('depth and limits, counted under the topmost running parent', () => {
     const third = await serverStart(grandchild, 'Helper of a helper')
     expect(third.outcome).toBe('declined')
     expect(third.why).toBe(ORCHESTRATOR_START_SAYS.depth(2))
+    /* Where the limit is set, by the heading the page shows it under and the window's own title (#700). */
+    expect(third.why).toContain(`Project settings › ${PARENT_WORDS.heading}, from the gear on the project’s row in the projects menu`)
+    expect(third.why).not.toContain('Settings › Project')
     orchestration.configure(project, { depth: 3 })
     expect((await serverStart(grandchild, 'Helper of a helper')).outcome).toBe('answered')
     expect(starts.treeRows(project.id, parent, 0).map((one) => one.depth)).toEqual([1, 2, 3])

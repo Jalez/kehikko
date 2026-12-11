@@ -7,6 +7,7 @@ import { HOST_REPO, meetsProtocol, officialOf, type Official } from './official.
 import type { Standing } from './officialSource.ts'
 import { buildBun, markInstalled } from './moduleBuilds.ts'
 import { INCOMING, isBundle, sizeSaid, type BundleDesk } from './moduleBundles.ts'
+import { buildStaged } from './stagedBuild.ts'
 import { Cancelled, gitFraction, type Job, type JobSteps, type StepName } from '../base/jobSteps.ts'
 import { splitRemote } from '../trackers/sources.ts'
 import type { ReleaseFollower } from './updatePlaces.ts'
@@ -294,11 +295,9 @@ export function installDesk(deps: Deps) {
     const installed = await deps.run([own.bun, 'install', '--frozen-lockfile'], { cwd: dir, env: own.env, timeoutMs: INSTALL_TIMEOUT_MS, watch: job ? job.watch() : undefined })
     if (!installed.ok) return { ok: false, why: `${entry.name} ${tag}'s dependencies could not be installed: ${installed.why}` }
     markInstalled(dir)
-    if (deps.build) {
-      job?.say('building')
-      await deps.build({ id, name: entry.name, dir }).catch(() => null)
-    }
-    return { ok: true, dir }
+    /* Built here, or not swapped in: a copy with no build would start in development mode. The installed one stays. */
+    const unbuilt = await buildStaged(deps, { id, name: entry.name, dir }, tag, job)
+    return unbuilt ? { ok: false, why: unbuilt } : { ok: true, dir }
   }
 
   async function steps(entry: Installable, job: Job | null, registers = true): Promise<void> {

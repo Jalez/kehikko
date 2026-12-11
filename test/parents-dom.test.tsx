@@ -14,7 +14,7 @@ import type { ParentLine, ParentsView } from '../src/shared/orchestrator.ts'
  * needs a map. Nothing says "orchestrator".
  */
 const inChild = process.env.PARENTS_DOM === '1'
-const DOM_TESTS = 15
+const DOM_TESTS = 16
 
 const TREE: SpaceNode[] = [
   { id: 'auth', name: 'Auth', children: [{ id: 'login', name: 'Login', children: [] }, { id: 'store', name: 'Session store', children: [] }] },
@@ -119,6 +119,30 @@ if (!inChild) {
       await settle()
       expect(sent).toEqual([{ answersForMe: true }])
       expect(count('select')).toBe(0)
+    })
+
+    test('Settings: a limit past its bounds is refused in words and not saved; one inside them is saved as typed (#741)', async () => {
+      const { door, sent } = settingsDoor(viewOf())
+      mount(<ProjectParents project={PROJECT} door={door} />)
+      await settle()
+      const input = $('[data-parents-count="atWork"]') as HTMLInputElement
+      expect(input.max).toBe('100')
+      const enter = async (text: string) => {
+        await act(async () => {
+          input.focus()
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        await act(async () => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+        await settle()
+      }
+      await enter('101')
+      expect(sent).toEqual([])
+      expect(input.value).toBe('3')
+      expect($('[data-parents-settings] [role="alert"]')?.textContent).toBe('At work at once: 101 is more than 100, the most Kehikot allows. It is still what it was.')
+      await enter('30')
+      expect(sent).toEqual([{ atWork: 30 }])
+      expect($('[data-parents-settings] [role="alert"]')).toBeNull()
     })
 
     test('the space picker: a space with sub-spaces has its switch in its own menu, Root the same as any, and a press switches it', async () => {
