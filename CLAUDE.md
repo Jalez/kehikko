@@ -2327,7 +2327,8 @@
   `POST /host/space-kehikot` stays `pageOnly`.
 - A parent space's conversation swaps a sub-space's kehikko (Jalez/kehikko#726): `edit_space` swap
   (`server/mcp/tools/swapSpaceKehikko.ts`), only for a space strictly under its own, never while its running is
-  stopped, paced 20 an hour per conversation and 200 a day per project. It writes through `SpaceKehikot.remember`
+  stopped, not paced (the person: no swap limit). `paths` swaps several in one act: one Inbox item, one Take back
+  that puts back each space's own (`{ swaps: [...] }`, `swapUndosOf`). It writes through `SpaceKehikot.remember`
   (`server/projects/swapSpaceKehikko.ts`, no second path), and is logged as the parent's act `kehikko`: an Inbox
   item whose Take back puts back exactly the row that was there, or none (`forget`), unless it was changed since.
   A host that cannot log it (`door.parentLog` absent) makes no swap. The older `create_epic`/`set_parts`
@@ -2338,7 +2339,8 @@
   parent renames one only its subtree uses, and removes an unused one only after its own logged swap moved a
   sub-space off it. A removal is refused while a space uses it or a page shows it, and keeps what it held in
   `removed_kehikot` (`frame.sqlite`); Take back (`undoKehikkoAct`, acts `kehikko-name` / `kehikko-removed`)
-  makes it again under its key. `edit_space` create with no `kehikko` makes none: the space uses its parent's.
+  makes it again under its key. `kehikot: [...]` with remove removes several as one act (`{ many: [...] }`); neither
+  rename nor remove is paced. `edit_space` create with no `kehikko` makes none: the space uses its parent's.
 - The server's defaults follow it: a parent's `start_in_space` and an adoption place the conversation on
   the target space's kehikko (`kehikkoAt(project, key, space)` → `kehikkoOf`), `set_my_place` with a space
   and no kehikko records the space's, and a call naming a project and nothing else answers about its root

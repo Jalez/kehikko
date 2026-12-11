@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { call, type Door } from '../server/mcp/mcp.ts'
-import { doorPaces } from '../server/mcp/paces.ts'
 import { EDIT_KEHIKKO_SAYS } from '../server/mcp/tools/kehikot.ts'
 import { createCanvas, editCanvas, listCanvases, open, type Canvas } from '../server/projects/canvases.ts'
 import { kehikotLines, undoKehikkoAct, type KehikotAct } from '../server/projects/kehikotTidy.ts'
@@ -60,7 +59,6 @@ function world(space: string[] = [], options: { caller?: ParentCaller; open?: nu
       },
       logged: () => logged,
     },
-    swaps: doorPaces().swaps,
     which: () => ({ ok: false, why: 'none' }),
     watched: () => options.open ?? [],
     wake: () => {},
@@ -166,5 +164,42 @@ describe('edit_kehikko', () => {
     expect((await edit(one, one.spare, {})).text).toBe(EDIT_KEHIKKO_SAYS.shape)
     expect((await edit(one, one.spare, { remove: true, rename: { name: 'x' } })).text).toBe(EDIT_KEHIKKO_SAYS.shape)
     for (const each of [none, stopped, held, one]) expect(each.named('Spare')).toBeDefined()
+  })
+
+  test('not paced: as many renames as asked (the person, 11 Dec 2026)', async () => {
+    const one = world()
+    for (let at = 0; at < 25; at++) expect((await edit(one, one.main, { rename: { name: `Main ${at}` } })).failed).toBe(false)
+    expect(one.logged).toHaveLength(25)
+  })
+})
+
+describe('edit_kehikko kehikot: several removed as one act', () => {
+  test('one Inbox act; Take back restores every one whole under its key', async () => {
+    const one = world()
+    const extra = createCanvas(one.db, 'Extra', one.project.id)
+    const done = await call('edit_kehikko', { project: one.project.path, kehikot: [one.spare.id, extra.id], remove: true }, one.door)
+    expect(done.failed).toBe(false)
+    expect(done.text).toContain('Removed 2 kehikot: Spare, Extra')
+    expect(one.named('Spare')).toBeUndefined()
+    expect(one.named('Extra')).toBeUndefined()
+    expect(one.logged).toHaveLength(1)
+    expect(one.logged[0]).toMatchObject({ act: 'kehikko-removed', target: 'Removed 2 kehikot: Spare, Extra' })
+    undo(one)
+    expect(one.named('Spare')!.key).toBe(one.spare.key)
+    expect(one.named('Spare')!.placements.map((p) => p.i)).toEqual(['kehikot.notes'])
+    expect(one.named('Extra')!.key).toBe(extra.key)
+  })
+
+  test('one refused (in use, on screen, not here), none removed', async () => {
+    const one = world()
+    const ask = (ids: number[]) => call('edit_kehikko', { project: one.project.path, kehikot: ids, remove: true }, one.door)
+    expect((await ask([one.spare.id, one.main.id])).text).toContain('Main: Nothing was changed — Root, auth, auth/login, billing use that kehikko')
+    expect((await ask([one.spare.id, 9999])).text).toBe(EDIT_KEHIKKO_SAYS.notHere(9999))
+    ;(one.door as { watched: () => number[] }).watched = () => [one.spare.id]
+    expect((await ask([one.review.id, one.spare.id])).text).toContain('Spare: Nothing was changed — that kehikko is open')
+    expect((await call('edit_kehikko', { project: one.project.path, kehikot: [one.spare.id] }, one.door)).text).toBe(EDIT_KEHIKKO_SAYS.shape)
+    expect(one.named('Spare')).toBeDefined()
+    expect(one.named('Review')).toBeDefined()
+    expect(one.logged).toEqual([])
   })
 })

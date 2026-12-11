@@ -62,19 +62,39 @@ export function swapUndoOf(raw: Record<string, unknown> | null | undefined): Swa
   return { space: raw.space, before: raw.before as string | null, after: raw.after }
 }
 
+/** Every swap one act made: one space's (`SwapUndo` itself), or several made at once (`{ swaps: [...] }`). */
+export function swapUndosOf(raw: Record<string, unknown> | null | undefined): SwapUndo[] {
+  if (raw && Array.isArray(raw.swaps)) {
+    const all = raw.swaps.map((one) => (one && typeof one === 'object' ? swapUndoOf(one as Record<string, unknown>) : null))
+    return all.every((one) => one !== null) ? (all as SwapUndo[]) : []
+  }
+  const one = swapUndoOf(raw)
+  return one ? [one] : []
+}
+
 /**
- * The person's Take back of a swap: the space's own kehikko put back exactly as it was before — that kehikko, or none
- * (it uses the one above it again) — by the same writer. A space whose kehikko was changed again since is left alone.
+ * The person's Take back of a swap act: each space's own kehikko put back exactly as it was before — that kehikko, or
+ * none (it uses the one above it again) — by the same writer. A space whose kehikko was changed again since is left
+ * alone; the others are still put back.
  */
 export function undoSwap(db: Database, project: number, raw: Record<string, unknown> | null | undefined): string {
-  const undo = swapUndoOf(raw)
-  if (!undo) return SWAP_SAYS.gone
+  const undos = swapUndosOf(raw)
+  if (!undos.length) return SWAP_SAYS.gone
   const kept = new SpaceKehikot(db)
   const theirs = listCanvases(db).filter((one) => one.project === project)
   const nameOf = (key: string | null) => (key === null ? null : (theirs.find((one) => one.key === key)?.name ?? key))
-  const now = kept.ownOf(project, undo.space)
-  if (now !== undo.after) return SWAP_SAYS.changed(nameOf(now) ?? 'the one above it')
-  if (undo.before === null) kept.forget(project, undo.space)
-  else kept.remember(project, undo.space, undo.before)
-  return SWAP_SAYS.back(nameOf(undo.before))
+  const said: string[] = []
+  let back = 0
+  for (const undo of undos) {
+    const now = kept.ownOf(project, undo.space)
+    if (now !== undo.after) {
+      said.push(undos.length === 1 ? SWAP_SAYS.changed(nameOf(now) ?? 'the one above it') : `${undo.space}: ${SWAP_SAYS.changed(nameOf(now) ?? 'the one above it')}`)
+      continue
+    }
+    if (undo.before === null) kept.forget(project, undo.space)
+    else kept.remember(project, undo.space, undo.before)
+    back += 1
+    if (undos.length === 1) said.push(SWAP_SAYS.back(nameOf(undo.before)))
+  }
+  return undos.length === 1 ? said.join(' ') : [`${back} of ${undos.length} spaces use the kehikko each had before again.`, ...said].join(' ')
 }

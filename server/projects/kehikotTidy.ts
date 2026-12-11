@@ -143,6 +143,10 @@ export function restoreKehikko(db: Database, project: number, removed: number): 
 /** The person's Take back of a kehikko act of a parent's: a swap, a rename or a removal, each put back exactly. */
 export function undoKehikkoAct(db: Database, project: number, act: KehikotAct, undo: Record<string, unknown> | null | undefined): string {
   if (act === 'kehikko') return undoSwap(db, project, undo)
+  if (act === 'kehikko-removed' && Array.isArray(undo?.many)) {
+    const ids = undo.many.map((one) => (one && typeof one === 'object' ? (one as { removed?: unknown }).removed : null))
+    return ids.every((one) => typeof one === 'number') ? ids.map((one) => restoreKehikko(db, project, one as number)).join(' ') : TIDY_SAYS.gone
+  }
   if (act === 'kehikko-removed') return typeof undo?.removed === 'number' ? restoreKehikko(db, project, undo.removed) : TIDY_SAYS.gone
   if (typeof undo?.key !== 'string' || typeof undo.before !== 'string' || typeof undo.after !== 'string') return TIDY_SAYS.gone
   const canvas = listCanvases(db).find((one) => one.project === project && one.key === undo.key)

@@ -2,6 +2,7 @@ import { strictlyBelow } from 'kehikot-module-protocol'
 
 import { listCanvases, type Canvas } from '../../projects/canvases.ts'
 import { kehikotLines, removeKehikko, renameKehikko, type KehikkoLine } from '../../projects/kehikotTidy.ts'
+import { swapUndosOf } from '../../projects/swapSpaceKehikko.ts'
 import { projectById, type Project } from '../../projects/projects.ts'
 import type { Door } from '../door.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
@@ -62,7 +63,7 @@ function readKehikotAt(canvas: Canvas, door: Door): { text: string; failed: bool
 }
 
 export const EDIT_KEHIKKO_SAYS = {
-  shape: 'Nothing was changed — name the kehikko (its number, as read_kehikot prints it) and one of rename: { name } or remove: true.',
+  shape: 'Nothing was changed — name the kehikko (its number, as read_kehikot prints it) and one of rename: { name } or remove: true; or kehikot (several numbers) with remove: true.',
   notParent: 'Nothing was changed — only Root’s conversation, or a parent space’s conversation within its subtree, renames or removes a kehikko. Ask the person.',
   stopped: 'Nothing was changed — the person stopped this space’s running of its sub-spaces.',
   held: 'Nothing was changed — the person stopped the space that started this work.',
@@ -71,11 +72,11 @@ export const EDIT_KEHIKKO_SAYS = {
   notYours: 'Nothing was changed — no space uses that kehikko, and you did not swap one of your sub-spaces away from it; only Root’s conversation removes it.',
   onScreen: 'Nothing was changed — that kehikko is open on the person’s screen, so it stays.',
   unseen: 'Nothing was changed — this host cannot show the act in the person’s Inbox, so it makes none.',
-  slow: 'You renamed or removed 20 kehikot in the last hour; ask the person before more. Nothing was changed.',
+  notHere: (id: number) => `Nothing was changed — ${id} is not a kehikko of this project (read_kehikot lists them).`,
 } as const
 
-const PER_HOUR = 20
-const HOUR = 3_600_000
+/** The most kehikot one call removes. */
+export const REMOVE_MAX = 64
 
 export const editKehikko = kehikkoTool({
   name: 'edit_kehikko',
@@ -85,8 +86,9 @@ export const editKehikko = kehikkoTool({
       + 'renames one only every space using it is under its own, and removes one no space uses only after swapping one of '
       + 'its sub-spaces away from it (edit_space swap). kehikko (required): its number from read_kehikot. rename: { name } '
       + '(at most 60 characters). remove: true — refused while any space uses it or a page shows it; what it held '
-      + '(containers, their places and state, its settings and skills) is kept. Every act is in the person’s Inbox, and '
-      + 'Take back renames it back or restores it.',
+      + '(containers, their places and state, its settings and skills) is kept. kehikot: [numbers] with remove: true removes '
+      + `several (at most ${REMOVE_MAX}) in one act, each held to the same rules, none if one is refused. Every act is one item in the person’s Inbox, and `
+      + 'Take back renames it back or restores what it removed.',
     annotations: { title: 'Rename or remove a kehikko', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: 'object',
@@ -94,8 +96,9 @@ export const editKehikko = kehikkoTool({
         ...KEHIKKO_PROPERTY,
         rename: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
         remove: { type: 'boolean' },
+        kehikot: { type: 'array', items: { type: 'number' }, description: 'Several kehikot to remove in one act, by their numbers from read_kehikot; with remove: true, instead of kehikko.' },
       },
-      required: ['kehikko'],
+      required: [],
     },
   },
   run: ({ door, canvas }, args) => editKehikkoAt(canvas, args, door),
@@ -113,23 +116,15 @@ function mayAct(door: Door, project: Project, line: KehikkoLine, removing: boole
   const below = (key: string) => key !== '' && strictlyBelow(caller.space, key.split('/'))
   if (!removing) return line.spaces.length && line.spaces.every(below) ? { ok: true, parent: caller.parent } : { ok: false, why: EDIT_KEHIKKO_SAYS.outside }
   const swappedAway = (door.parentLog?.logged(caller.parent, 200) ?? []).some(
-    (one) => one.act === 'kehikko' && one.takenBack === null && one.undo?.before === line.key && typeof one.undo?.space === 'string' && below(one.undo.space),
+    (one) => one.act === 'kehikko' && one.takenBack === null && swapUndosOf(one.undo).some((swap) => swap.before === line.key && below(swap.space)),
   )
   return swappedAway ? { ok: true, parent: caller.parent } : { ok: false, why: EDIT_KEHIKKO_SAYS.notYours }
-}
-
-function paced(door: Door, project: Project): boolean {
-  const key = `tidy:${door.here?.module ?? ''}:${door.here?.conversation ?? ''}:${project.id}`
-  const now = Date.now()
-  const recent = (door.swaps?.get(key) ?? []).filter((at) => now - at < HOUR)
-  if (recent.length >= PER_HOUR) return false
-  door.swaps?.set(key, [...recent, now])
-  return true
 }
 
 function editKehikkoAt(canvas: Canvas, args: Record<string, unknown>, door: Door): { text: string; failed: boolean } {
   const project = projectOf(canvas, door)
   if ('failed' in project) return project
+  if (args.kehikot !== undefined && args.kehikot !== null) return removeManyAt(project, args, door)
   const rename = args.rename as { name?: unknown } | undefined
   const removing = args.remove === true
   if (typeof args.kehikko !== 'number' || (rename === undefined) === !removing || (rename !== undefined && (typeof rename !== 'object' || rename === null))) return { text: EDIT_KEHIKKO_SAYS.shape, failed: true }
@@ -137,13 +132,8 @@ function editKehikkoAt(canvas: Canvas, args: Record<string, unknown>, door: Door
   if (!line) return { text: EDIT_KEHIKKO_SAYS.shape, failed: true }
   const may = mayAct(door, project, line, removing)
   if (!may.ok) return { text: may.why, failed: true }
-  if (removing) {
-    const which = door.which()
-    const open = door.watched ? door.watched() : which.ok ? [which.id] : []
-    if (open.includes(canvas.id)) return { text: EDIT_KEHIKKO_SAYS.onScreen, failed: true }
-  }
+  if (removing && onScreen(door).includes(canvas.id)) return { text: EDIT_KEHIKKO_SAYS.onScreen, failed: true }
   if (!door.parentLog) return { text: EDIT_KEHIKKO_SAYS.unseen, failed: true }
-  if (!paced(door, project)) return { text: EDIT_KEHIKKO_SAYS.slow, failed: true }
   const done = removing ? removeKehikko(door.db, canvas) : renameKehikko(door.db, canvas, rename!.name)
   if (!done.ok) return { text: `Nothing was changed — ${done.why}`, failed: true }
   door.parentLog.log(may.parent, removing ? 'kehikko-removed' : 'kehikko-name', done.said, done.undo)
@@ -151,4 +141,51 @@ function editKehikkoAt(canvas: Canvas, args: Record<string, unknown>, door: Door
   door.spaceKehikotChanged?.()
   const left = listCanvases(door.db).filter((one) => one.project === project.id).length
   return { text: `${done.said} The person sees it in their Inbox and can take it back. ${project.name} has ${left} kehikot now.`, failed: false }
+}
+
+/** Every kehikko a page of this host has open. */
+function onScreen(door: Door): number[] {
+  const which = door.which()
+  return door.watched ? door.watched() : which.ok ? [which.id] : []
+}
+
+/** `kehikot` with remove: several removed as one act, each held to the rules first; one refused, none removed. */
+function removeManyAt(project: Project, args: Record<string, unknown>, door: Door): { text: string; failed: boolean } {
+  const ids = args.kehikot
+  if (args.remove !== true || args.rename !== undefined || !Array.isArray(ids) || !ids.length || ids.length > REMOVE_MAX || !ids.every((one) => Number.isInteger(one))) {
+    return { text: EDIT_KEHIKKO_SAYS.shape, failed: true }
+  }
+  const lines = kehikotLines(door.db, project.id, project.path)
+  const open = onScreen(door)
+  let parent: number | null = null
+  for (const id of new Set(ids as number[])) {
+    const line = lines.find((one) => one.id === id)
+    if (!line) return { text: EDIT_KEHIKKO_SAYS.notHere(id), failed: true }
+    const may = mayAct(door, project, line, true)
+    if (!may.ok) return { text: `${line.name}: ${may.why}`, failed: true }
+    if (open.includes(id)) return { text: `${line.name}: ${EDIT_KEHIKKO_SAYS.onScreen}`, failed: true }
+    parent = may.parent
+  }
+  if (!door.parentLog || parent === null) return { text: EDIT_KEHIKKO_SAYS.unseen, failed: true }
+  const canvases = listCanvases(door.db)
+  const removed: Record<string, unknown>[] = []
+  const names: string[] = []
+  const trouble: string[] = []
+  for (const id of new Set(ids as number[])) {
+    const canvas = canvases.find((one) => one.id === id)!
+    const done = removeKehikko(door.db, canvas)
+    if (done.ok) {
+      removed.push(done.undo)
+      names.push(canvas.name)
+    } else trouble.push(`${canvas.name}: ${done.why}`)
+  }
+  if (!removed.length) return { text: `Nothing was changed — ${trouble.join(' ')}`, failed: true }
+  door.parentLog.log(parent, 'kehikko-removed', `Removed ${removed.length} kehikot: ${names.join(', ')}`, { many: removed })
+  door.wake(0)
+  door.spaceKehikotChanged?.()
+  const left = listCanvases(door.db).filter((one) => one.project === project.id).length
+  return {
+    text: `Removed ${removed.length} kehikot: ${names.join(', ')}; what each held is kept. ${trouble.length ? `Not removed: ${trouble.join(' ')} ` : ''}The person sees it in their Inbox as one item, and Take back restores them all. ${project.name} has ${left} kehikot now.`,
+    failed: false,
+  }
 }

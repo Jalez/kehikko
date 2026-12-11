@@ -4,8 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { Door } from '../server/mcp/door.ts'
-import { doorPaces } from '../server/mcp/paces.ts'
-import { SWAP_SAYS, SWAPS_PER_CONVERSATION_HOUR, swapSpaceAt } from '../server/mcp/tools/swapSpaceKehikko.ts'
+import { SWAP_SAYS, swapSpaceAt } from '../server/mcp/tools/swapSpaceKehikko.ts'
 import { createCanvas, listCanvases, open } from '../server/projects/canvases.ts'
 import { addProject, projectById, type Project } from '../server/projects/projects.ts'
 import { SpaceKehikot } from '../server/projects/spaceKehikot.ts'
@@ -43,14 +42,12 @@ function world(caller: ParentCaller | null = null) {
   const logged: Logged[] = []
   const woke: number[] = []
   let told = 0
-  const paces = doorPaces()
   const who = caller ?? { role: 'parent', project: project.id, parent: 7, space: ['auth'], on: true }
   const door = {
     db,
     here: { token: 't', via: 'token', module: 'kehikot.claude', conversation: 'c1', project, epic: 'auth', parts: [], key: null, canvas: null, space: ['auth'] },
     orchestration: { who: () => who },
     parentLog: { log: (parent: number, act: string, target: string, undo: Record<string, unknown> | null) => (logged.push({ parent, act, target, undo }), logged.length) },
-    swaps: paces.swaps,
     wake: (id: number) => woke.push(id),
     spaceKehikotChanged: () => told++,
   } as unknown as Door
@@ -136,9 +133,63 @@ describe('edit_space swap', () => {
     expect(one.kept.ownOf(one.project.id, 'auth/login')).toBe(one.main.key)
   })
 
-  test('paced per conversation, as links are', () => {
+  test('not paced: as many swaps as asked, each its own act (the person, 11 Dec 2026)', () => {
     const one = world()
-    for (let at = 0; at < SWAPS_PER_CONVERSATION_HOUR; at++) expect(swap(one, ['auth', 'login'], { use: at % 2 ? 'Main' : 'Review' }).failed).toBe(false)
-    expect(swap(one, ['auth', 'login'], { use: 'Main' }).text).toBe(SWAP_SAYS.slowMine)
+    for (let at = 0; at < 30; at++) expect(swap(one, ['auth', 'login'], { use: at % 2 ? 'Main' : 'Review' }).failed).toBe(false)
+    expect(one.logged).toHaveLength(30)
+  })
+})
+
+const atRoot = () => world({ role: 'parent', project: 0, parent: 3, space: [], on: true })
+const swapMany = (one: ReturnType<typeof world>, paths: string[][], kehikko: unknown) => swapSpaceAt(one.project, { swap: { paths, kehikko } }, one.door)!
+
+describe('edit_space swap with paths: several spaces, one act', () => {
+  test('one Inbox act for all; Take back restores each space’s own previous kehikko, or none', () => {
+    const one = atRoot()
+    one.kept.remember(one.project.id, 'auth/login', one.main.key)
+    const done = swapMany(one, [['auth', 'login'], ['billing'], ['auth', 'login']], { use: 'Review' })
+    expect(done.failed).toBe(false)
+    expect(done.text).toContain('2 spaces use the kehikko Review now')
+    expect(one.logged).toEqual([
+      {
+        parent: 3,
+        act: 'kehikko',
+        target: 'Swapped the kehikko of 2 spaces to Review',
+        undo: { swaps: [{ space: 'auth/login', before: one.main.key, after: one.review.key }, { space: 'billing', before: null, after: one.review.key }] },
+      },
+    ])
+    expect(undoSwap(one.db, one.project.id, one.logged[0]!.undo)).toBe('2 of 2 spaces use the kehikko each had before again.')
+    expect(one.kept.ownOf(one.project.id, 'auth/login')).toBe(one.main.key)
+    expect(one.kept.ownOf(one.project.id, 'billing')).toBeNull()
+  })
+
+  test('Take back of a batch leaves only a space changed since, and puts back the rest', () => {
+    const one = atRoot()
+    swapMany(one, [['auth', 'login'], ['billing']], { use: 'Review' })
+    one.kept.remember(one.project.id, 'billing', one.main.key)
+    const said = undoSwap(one.db, one.project.id, one.logged[0]!.undo)
+    expect(said).toContain('1 of 2 spaces')
+    expect(said).toContain('billing: The space’s kehikko was changed again since')
+    expect(one.kept.ownOf(one.project.id, 'auth/login')).toBeNull()
+    expect(one.kept.ownOf(one.project.id, 'billing')).toBe(one.main.key)
+  })
+
+  test('a template is copied once and shared by every space named', () => {
+    const one = atRoot()
+    const before = listCanvases(one.db).length
+    expect(swapMany(one, [['auth', 'login'], ['billing']], { from: { kehikko: 'Review' }, name: 'Shared' }).failed).toBe(false)
+    expect(listCanvases(one.db).length).toBe(before + 1)
+    const shared = listCanvases(one.db).find((c) => c.name === 'Shared')!.key
+    expect([one.kept.ownOf(one.project.id, 'auth/login'), one.kept.ownOf(one.project.id, 'billing')]).toEqual([shared, shared])
+  })
+
+  test('one space refused, none swapped; the shape is path or paths, not both', () => {
+    const one = world()
+    expect(swapMany(one, [['auth', 'login'], ['billing']], { use: 'Review' }).text).toContain('is not under Auth')
+    expect(swapMany(one, [['auth', 'login'], ['auth']], { use: 'Review' }).text).toBe(SWAP_SAYS.own)
+    expect(one.kept.all()).toEqual({})
+    expect(swapSpaceAt(one.project, { swap: { path: ['auth', 'login'], paths: [['auth', 'login']], kehikko: { use: 'Review' } } }, one.door)!.text).toBe(SWAP_SAYS.shape)
+    expect(swapMany(one, [], { use: 'Review' }).text).toBe(SWAP_SAYS.shape)
+    expect(one.logged).toEqual([])
   })
 })
