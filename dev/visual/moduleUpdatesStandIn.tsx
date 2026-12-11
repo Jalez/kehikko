@@ -13,6 +13,7 @@ import type { ModuleRelease } from '@/shared/moduleReleases.ts'
  * update engine: what the DOM test (`test/module-update-notes-dom.test.tsx`) and the screenshot page
  * (`dev/visual/module-updates.tsx`) both draw. "What's new" opens the real notes dialog
  * (`useModuleNotes`), which reads `/host/release-notes` through whatever `fetch` the caller set.
+ * `useStandInEngine` is the engine alone, for a list of several modules (`moduleRowsStandIn.tsx`).
  */
 
 export const REPO = 'owner/kehikko-example'
@@ -30,10 +31,11 @@ export function level(installed: string): ModuleRelease {
 
 export const RESTARTED: Outcome = { kind: 'updated', note: 'Updated and restarted; anything it was running was ended.', restart: null, installFailed: null }
 
-const checkout = (release: ModuleRelease) => ({
-  id: ID,
-  name: 'Example',
-  dir: `/installed/${ID}`,
+/** A module's checkout as the update engine reads it, on `release`. */
+export const checkout = (release: ModuleRelease, id = ID, name = 'Example') => ({
+  id,
+  name,
+  dir: `/installed/${id}`,
   branch: null,
   commit: 'bb57b0c',
   dirty: false,
@@ -45,6 +47,8 @@ const checkout = (release: ModuleRelease) => ({
   blocked: release.target ? null : 'already up to date',
   release,
 })
+
+type Checkout = ReturnType<typeof checkout>
 
 const AT = 'http://127.0.0.1:7870'
 const registry = {
@@ -64,14 +68,39 @@ export interface StandIn {
 
 /** The list, with the one engine stand-in its rows read. */
 export function StandInList({ release, outcome, onSeen }: StandIn): ReactNode {
+  const one = checkout(release)
+  const engine = useStandInEngine({ attention: [one], ready: outcome ? [] : [one], outcomes: outcome ? { [ID]: outcome } : {}, onSeen })
+  return (
+    <TooltipProvider>
+      <UpdatesContext.Provider value={engine}>
+        <ModuleList registry={registry} onCanvas={new Set()} onPlace={() => {}} onUnplace={() => {}} />
+      </UpdatesContext.Provider>
+    </TooltipProvider>
+  )
+}
+
+/**
+ * An update engine stand-in: `attention` (the modules with an update, offered or just finished), `ready`
+ * (those it is offered for) and `outcomes` (how each finished one went).
+ */
+export function useStandInEngine({
+  attention,
+  ready,
+  outcomes,
+  onSeen,
+}: {
+  attention: Checkout[]
+  ready: Checkout[]
+  outcomes: Record<string, Outcome>
+  onSeen?(ids: readonly string[]): void
+}): UpdatesEngine {
   const notes = useModuleNotes()
   const [, again] = useState(0)
-  const one = checkout(release)
-  const engine = {
-    attention: [one],
-    ready: outcome ? [] : [one],
+  return {
+    attention,
+    ready,
     level: [],
-    outcomes: outcome ? { [ID]: outcome } : {},
+    outcomes,
     updating: null,
     mine: () => false,
     updateAll: async () => {},
@@ -94,7 +123,7 @@ export function StandInList({ release, outcome, onSeen }: StandIn): ReactNode {
     app: null,
     endsAll: null,
     skipped: [],
-    everything: outcome ? 0 : 1,
+    everything: ready.length,
     unfetchedOnes: [],
     checkAll: () => {},
     now: new Date(),
@@ -104,13 +133,6 @@ export function StandInList({ release, outcome, onSeen }: StandIn): ReactNode {
     moduleNotes: notes,
     updatesSeen: (ids: readonly string[]) => onSeen?.(ids),
   } as unknown as UpdatesEngine
-  return (
-    <TooltipProvider>
-      <UpdatesContext.Provider value={engine}>
-        <ModuleList registry={registry} onCanvas={new Set()} onPlace={() => {}} onUnplace={() => {}} />
-      </UpdatesContext.Provider>
-    </TooltipProvider>
-  )
 }
 
 /** The notes of a release as `/host/release-notes` answers them: the 1.63.12 release's own words for that tag. */
