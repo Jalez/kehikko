@@ -3,7 +3,7 @@ import type { HelpEntry } from './headerOffer.ts'
 /**
  * The words of the two Help menus — the app's ("?" in the bar, `canvas/Help.tsx`) and each
  * container's (`HELP_ENTRIES` in `host/headerOffer.ts`, drawn by `HelpRows` in
- * `canvas/HeaderMenus.tsx`) — spelled once, so the menus cannot drift apart. A person who found
+ * `canvas/HeaderHelp.tsx`) — spelled once, so the menus cannot drift apart. A person who found
  * "What's new…" under the app's "?" finds the module's under the container's "?", in the same place.
  *
  * Same title, same icon (the circled question mark), same order: Introduction first, then how to

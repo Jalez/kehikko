@@ -3,7 +3,7 @@ import type { Presence } from './registry.ts'
 
 /**
  * "Restart module", a row the host draws in every container's Container menu
- * (`FrameRows` in `canvas/HeaderMenus.tsx`, the `restart` entry of
+ * (`FrameRows` in `canvas/FrameMenu.tsx`, the `restart` entry of
  * `FRAME_ENTRIES`), and so in the one "⋯" when the header is narrow.
  *
  * It is the host's, for every module, whatever the module declared: the module
