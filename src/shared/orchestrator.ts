@@ -327,7 +327,7 @@ export const parentActAfter = (entry: { module: string; id: string; origin?: str
 export const PARENT_INBOX_MODULE = 'kehikko.orchestrator'
 export const PARENT_INBOX_BY = 'Kehikot'
 
-/** What Settings › Project and a space's own menu in the space picker say of parent spaces. */
+/** What Project settings › Spaces that run their sub-spaces and a space's own menu in the space picker say of parent spaces. */
 export const PARENT_WORDS = {
   heading: 'Spaces that run their sub-spaces',
   lead:

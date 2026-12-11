@@ -27,6 +27,12 @@ export const OUTSIDE_HEAD =
 /** How long its message may be: with the head it is still a message. */
 export const OUTSIDE_BODY = LIMITS.MESSAGE_BODY - OUTSIDE_HEAD.length - 1
 
+/**
+ * That limit in words (#706): the ONE sentence send_message's description adds to the protocol's `MESSAGE_BODY` and
+ * the refusal says, so what is documented is what is enforced.
+ */
+export const OUTSIDE_LIMIT_SAID = `A message from a conversation outside Kehikot (no placeToken) is at most ${OUTSIDE_BODY} characters, not ${LIMITS.MESSAGE_BODY}: Kehikot says before it whose it is not.`
+
 /** All such conversations together send at most this many times what one session may, per project: a new connection costs nothing to open. */
 export const OUTSIDE_TOGETHER = 2
 

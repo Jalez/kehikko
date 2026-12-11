@@ -1137,10 +1137,10 @@ export function App() {
         : { on: !messagesMuted.has(TRACKER_NEWS_FROM.module), onChange: (on: boolean) => muteMessages(TRACKER_NEWS_FROM.module, !on) },
     [projectId, messagesMuted, muteMessages],
   )
-  /* An edit in Settings › Trackers is kept by the page, not by the panel (which closing Settings
+  /* An edit in Project settings › Trackers is kept by the page, not by the panel (which closing Settings
      unmounts), and the panel's opening reads what the host holds: `onTrackerListing` and
      `onTrackerOpen`, from `useTrackerReading`. */
-  /* Settings › Trackers: the open project's reading, "Refresh all" and the news switch (`TrackerSettings.tsx`). */
+  /* Project settings › Trackers: the open project's reading, "Refresh all" and the news switch (`TrackerSettings.tsx`). */
   const trackersDoor = useMemo(
     () => (projectId === null ? null : { tracker, onRefresh: onRefreshTrackers, news: trackerNews, onListing: onTrackerListing, onOpen: onTrackerOpen }),
     [projectId, tracker, onRefreshTrackers, trackerNews, onTrackerListing, onTrackerOpen],

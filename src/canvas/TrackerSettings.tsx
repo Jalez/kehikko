@@ -43,7 +43,7 @@ import { useNow, WithLimitLink } from './TrackerReading.tsx'
 import { ChoiceRow, Rows, SubSection, SwitchRow } from './settingsKit.tsx'
 
 /**
- * Settings › Trackers, the open project's part: its sources and how they are read. Everything a
+ * Project settings › Trackers, the open project's part: its sources and how they are read. Everything a
  * person can change about the project's trackers is here, and the bar's Trackers menu only says
  * what was read (`TrackerReading.tsx`).
  *
@@ -59,7 +59,7 @@ export interface TrackerNewsSwitch {
   onChange(on: boolean): void
 }
 
-/** What Settings › Trackers is handed for the open project: its reading, "Refresh all", and the news switch. */
+/** What Project settings › Trackers is handed for the open project: its reading, "Refresh all", and the news switch. */
 export interface TrackersDoor {
   tracker: TrackerState
   onRefresh(): void
