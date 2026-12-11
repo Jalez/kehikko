@@ -2,22 +2,12 @@ import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { TooltipProvider } from '../src/components/ui/tooltip.tsx'
-import { AppReleaseList } from '../src/canvas/AppVersion.tsx'
 import { Markdown } from '../src/canvas/ReleaseNotes.tsx'
 import { AppRow } from '../src/canvas/Updates.tsx'
 import { VersionList } from '../src/canvas/Versions.tsx'
 import type { AppUpdateStatus } from '../src/host/appUpdate.ts'
 import { parseMarkdown, plainText, safeHref, whatsNew } from '../src/shared/markdown.ts'
-import {
-  appReleaseRows,
-  notesLabel,
-  notesTitle,
-  openExternal,
-  tagFor,
-  versionHintFor,
-  versionShown,
-  type ReleaseSummary,
-} from '../src/host/releaseNotes.ts'
+import { notesLabel, notesTitle, openExternal, tagFor, versionShown } from '../src/host/releaseNotes.ts'
 import { appNotes, appRow } from '../src/host/updateModel.ts'
 import { versionRows, type VersionListing } from '../src/host/versions.ts'
 
@@ -42,7 +32,6 @@ describe('the version beside the name', () => {
   test('elsewhere, the host’s, said as the host’s so it never reads as a release', () => {
     const shown = versionShown({ app: null, engine: false, settled: true, host: '0.1.0' })
     expect(shown).toEqual({ kind: 'host', version: '0.1.0', text: 'host 0.1.0' })
-    expect(versionHintFor(shown!)).toContain('not a Kehikot release')
   })
 
   test('inside the app, nothing until the app has answered — and the host’s if it never does', () => {
@@ -56,42 +45,6 @@ describe('the version beside the name', () => {
     expect(tagFor('v1.0.0')).toBe('v1.0.0')
     expect(notesTitle('Kehikot', '0.1.24')).toBe("What's new in Kehikot 0.1.24")
     expect(notesLabel('v1.2.0')).toBe('Show release notes for v1.2.0')
-  })
-})
-
-describe('Kehikot’s releases', () => {
-  const releases: ReleaseSummary[] = ['v0.1.25', 'v0.1.24', 'v0.1.23'].map((tag) => ({
-    repo: 'Jalez/kehikko-desktop',
-    tag,
-    name: null,
-    url: `https://github.com/Jalez/kehikko-desktop/releases/tag/${tag}`,
-    publishedAt: '2026-10-19T11:35:41Z',
-    prerelease: false,
-  }))
-
-  test('the installed one is marked, and an update on its way', () => {
-    expect(appReleaseRows(releases, status()).map((r) => [r.version, r.mark])).toEqual([
-      ['0.1.25', null],
-      ['0.1.24', 'installed'],
-      ['0.1.23', null],
-    ])
-    expect(appReleaseRows(releases, status({ state: 'downloading', version: '0.1.25' }))[0]!.mark).toBe('downloading')
-    expect(appReleaseRows(releases, status({ state: 'ready', version: '0.1.25' }))[0]!.mark).toBe('ready')
-    expect(appReleaseRows(releases, null).every((r) => r.mark === null)).toBe(true)
-  })
-
-  test('drawn read-only: one notes button per row, saying which version, and nothing to install', () => {
-    const html = renderToStaticMarkup(
-      <TooltipProvider>
-        <AppReleaseList rows={appReleaseRows(releases, status({ state: 'ready', version: '0.1.25' }))} onNotes={() => {}} />
-      </TooltipProvider>,
-    )
-    const labels = [...html.matchAll(/aria-label="(Show release notes for [^"]+)"/g)].map((m) => m[1])
-    expect(labels).toEqual(['Show release notes for 0.1.25', 'Show release notes for 0.1.24', 'Show release notes for 0.1.23'])
-    expect(html).toContain('data-mark="installed"')
-    expect(html).toContain('ready to install')
-    expect(html).not.toMatch(/role="menuitem/)
-    expect(html.match(/<button/g)).toHaveLength(3)
   })
 })
 

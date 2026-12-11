@@ -10,6 +10,7 @@
  * A space is named the way the person names it, by its path of names from Root (`Space`); these objects turn
  * that into ids. Every request goes through `Host.fetch`, so a 500 behind any step fails the scenario.
  */
+import { kehikkoOfSpace } from '../../src/shared/spaceKehikot.ts'
 import { expect } from 'bun:test'
 import { skillPath } from 'kehikot-module-protocol'
 
@@ -86,14 +87,13 @@ export class Person {
   /** The kehikko each space uses, by the space's path key (`''` is Root): the kehikko's name. */
   async kehikkoOf(path: Path): Promise<string | null> {
     const project = await this.project()
-    const remembered = (await body(await this.host.fetch('/host/space-kehikot'))).remembered?.[String(project.id)] ?? {}
-    const key = remembered[path.join('/')]
-    if (!key) return null
-    return (await this.kehikot()).find((one) => one.key === key)?.name ?? null
+    /* The rule the page and the server keep: its own, else the nearest space above it with one. */
+    const remembered = (await body(await this.host.fetch('/host/space-kehikot'))).remembered ?? {}
+    return kehikkoOfSpace(remembered, project.id, path.join('/'), await this.kehikot())?.name ?? null
   }
 
   /** The project's kehikot: id, key and name. */
-  async kehikot(): Promise<{ id: number; key: string; name: string }[]> {
+  async kehikot(): Promise<{ id: number; key: string; name: string; project: number }[]> {
     const project = await this.project()
     return ((await body(await this.host.fetch('/host/canvases'))).canvases as { id: number; key: string; name: string; project: number }[]).filter((one) => one.project === project.id)
   }

@@ -1,0 +1,2 @@
+- `read_kehikot` lists a project's kehikot with their containers and the spaces using each. `edit_kehikko` renames or removes one (Root's conversation, or a parent within its subtree); each act has Take back in the Inbox.
+- `edit_space` create with no kehikko now uses the kehikko of the space above; pass kehikko: {} for a new empty one.
