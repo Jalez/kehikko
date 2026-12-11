@@ -13,29 +13,23 @@ import { compareVersions, satisfies, worksWithDetail, worksWithSaid } from '../s
 
 /** How many summary lines a row shows before "+N more". */
 export const SUMMARY_CAP = 3
-/** The longest a line drawn from a bullet with no bold part may be. */
-export const SUMMARY_MAX = 90
 
 /** A sub-bullet: indented two or more spaces (or a tab) under another. Its parent's summary covers it. */
 const NESTED = /^(?: {2,}|\t+)(?:[-*+]|\d{1,9}[.)])\s/
 
-/** The first sentence of a text, cut to `max` characters with an ellipsis. */
-export function firstSentence(text: string, max = SUMMARY_MAX): string {
+/** The first sentence of a text, whole: a line wraps where it is drawn, and is never cut. */
+export function firstSentence(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim()
   const end = /[.!?](?=\s|$)/.exec(flat)
-  const sentence = end ? flat.slice(0, end.index + 1) : flat
-  if (sentence.length <= max) return sentence
-  const cut = sentence.slice(0, max - 1)
-  const space = cut.lastIndexOf(' ')
-  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.–—-]+$/, '')}…`
+  return end ? flat.slice(0, end.index + 1) : flat
 }
 
-/** One bullet's line: its leading bold part, else its first sentence. */
+/** One bullet's line: its headline (the leading bold part), else its first sentence. */
 function bulletLine(item: readonly Inline[]): string | null {
   const first = item.find((one) => !(one.kind === 'text' && !one.text.trim()))
   if (first?.kind === 'strong') {
     const bold = plainText(first.children).replace(/\s+/g, ' ').trim()
-    if (bold) return bold.length > SUMMARY_MAX ? firstSentence(bold) : bold
+    if (bold) return bold
   }
   const said = firstSentence(plainText(item))
   return said || null

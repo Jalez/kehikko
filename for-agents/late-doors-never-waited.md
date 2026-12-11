@@ -1,0 +1,1 @@
+- The kehikko door lists its own tools at once. The tools of a module connected after your conversation started arrive in the background, and you're told the list changed when they do. A module that is slow or down is left out until it answers.
