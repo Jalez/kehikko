@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, CornerLeftUp, FolderGit2, FolderPlus, FolderSearch, HardDrive, Layers, Settings } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
@@ -9,7 +9,6 @@ import {
   DropdownMenuCheck,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
@@ -53,7 +52,8 @@ import { Storage, type StorageViews } from './Storage.tsx'
  * In the bar it is the project's part of the breadcrumbs (`PlaceCrumbs.tsx`):
  * the project's name goes to its root, and this menu opens from the chevron
  * beside it — the projects beside this one, as any part's chevron lists what is
- * beside it.
+ * beside it. Projects only, at every depth: the spaces are the other parts'
+ * menus, never mixed in here.
  */
 export const PROJECTS_LABEL = 'Other projects'
 
@@ -66,9 +66,6 @@ export function Projects({
   onForget,
   onLocate,
   storageViews,
-  trigger,
-  above,
-  inside,
   onCloseAutoFocus,
 }: {
   projects: readonly Project[]
@@ -97,15 +94,6 @@ export function Projects({
   onLocate?(id: number): void
   /** Which modules on the open kehikko offer their own storage view, for the Storage dialog. */
   storageViews?: StorageViews
-  /**
-   * What opens the menu. Absent: the chevron beside the project's name in the bar's breadcrumbs ("Other projects",
-   * `PlaceCrumbs.tsx`); the project as the last part — the page stands at its root — gives its own.
-   */
-  trigger?: ReactElement
-  /** Rows above the projects: the whole way to where the page stands, when only the last part shows. */
-  above?: ReactNode
-  /** Rows under them: what is inside the project, when it is where the page stands. */
-  inside?: ReactNode
   /** Where focus goes as the menu closes (`useMenuReturn`). */
   onCloseAutoFocus?: (event: Event) => void
 }) {
@@ -167,8 +155,7 @@ export function Projects({
     )
 
   return (
-    /* Given a trigger, the breadcrumbs' last part: it gives way as that part does (`PlaceCrumbs.tsx`). */
-    <div className={trigger ? 'flex min-w-0 shrink items-center' : 'flex min-w-6 shrink-[0.01] items-center max-[400px]:min-w-5'}>
+    <div className="flex min-w-6 shrink-[0.01] items-center max-[400px]:min-w-5 max-[220px]:min-w-4">
       <DropdownMenu
         open={shown}
         onOpenChange={(next) => {
@@ -185,11 +172,9 @@ export function Projects({
             byKey.current = false
           }}
         >
-          {trigger ?? (
-            <IconButton label={PROJECTS_LABEL} align="start" className="text-muted-foreground hover:text-foreground h-6 w-4 min-w-4" data-crumb-beside="" data-tour="project">
-              <ChevronDown className="size-3" />
-            </IconButton>
-          )}
+          <IconButton label={PROJECTS_LABEL} align="start" className="text-muted-foreground hover:text-foreground h-6 w-4 min-w-4" data-crumb-beside="" data-tour="project">
+            <ChevronDown className="size-3" />
+          </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
@@ -201,8 +186,6 @@ export function Projects({
             event.currentTarget.querySelector<HTMLElement>('[role="menuitemradio"], [data-tour="add-project"]')?.focus({ preventScroll: true })
           }}
         >
-          {above}
-          {above ? <DropdownMenuLabel className="text-muted-foreground px-2 py-1 text-[11px] font-normal">Beside it</DropdownMenuLabel> : null}
           {listed.length > 1 ? <SortSwitch picker="projects" label="projects" /> : null}
           {/* Every project, the open one in its place among them with its eye (`MenuRow`), no choice. */}
           {listed.map((project) => {
@@ -341,7 +324,6 @@ export function Projects({
               )}
             </>
           )}
-          {inside}
         </DropdownMenuContent>
       </DropdownMenu>
 

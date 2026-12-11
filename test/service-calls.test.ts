@@ -33,7 +33,6 @@ import {
   startLabel,
   startOfItem,
   startSaid,
-  startsCountFromInput,
   startsMostChange,
   startsRuleChange,
   type StartsMost,
@@ -413,17 +412,20 @@ describe('from a page: the person’s press on Start', () => {
     }
   })
 
-  test('one that answers after the protocol’s wait is not known to have started', async () => {
-    /* Answered here, once the wait is over, and under a name of its own: an answer on a timer came in a
+  test('one that answers after the start’s wait is not known to have started', async () => {
+    /* The start's wait is the module's check of the pass and then the protocol's own (`START_LIMITS.relayMs`, #721).
+       Answered here, once the wait is over, and under a name of its own: an answer on a timer came in a
        later test on a slow machine and took that test's `h-1`. */
     let late: (answer: Response) => void = () => {}
     answers = () => new Promise<Response>((done) => (late = done))
     const said = await press()
-    expect(said).toMatchObject({ phase: 'unknown', why: expect.stringContaining('did not answer in time') })
+    /* The page is answered first (`ANSWER_WITHIN_MS`), still starting; the rest is news. */
+    for (let waited = 0; calls.state(project.id, said.id)?.phase === 'starting' && waited < START_LIMITS.relayMs + 1000; waited += 50) await Bun.sleep(50)
+    expect(calls.state(project.id, said.id)).toMatchObject({ phase: 'unknown', why: expect.stringContaining('did not answer in time') })
     late(Response.json({ outcome: 'started', session: 'h-late', pending: true }))
     await Bun.sleep(1)
     expect(calls.state(project.id, said.id)).toMatchObject({ phase: 'unknown' })
-  }, 8000)
+  }, START_LIMITS.relayMs + 5000)
 
 })
 
@@ -1013,11 +1015,11 @@ describe('Settings: how many agents may start', () => {
   }
   const read = async () => ((await (await route()(new Request(url), url))!.json()) as { starts: { rule: StartsRule; most: StartsMost } }).starts
 
-  test('four and twelve unless the person says others, within 1 to 10 and 1 to 60', async () => {
-    expect(STARTS_MOST).toEqual({ running: { min: 1, max: 10, default: 4 }, hour: { min: 1, max: 60, default: 12 } })
+  test('four and twelve unless the person says others, within 1 to 100 and 1 to 300 (#741)', async () => {
+    expect(STARTS_MOST).toEqual({ running: { min: 1, max: 100, default: 4 }, hour: { min: 1, max: 300, default: 12 } })
     expect(await read()).toEqual({ rule: 'limits', most: { running: 4, hour: 12 } })
     expect(kept()).toBeNull()
-    for (const most of [{ running: 1, hour: 1 }, { running: 10, hour: 60 }]) {
+    for (const most of [{ running: 1, hour: 1 }, { running: 100, hour: 300 }]) {
       expect((await post({ most })).body.starts).toEqual({ rule: 'limits', most })
       expect(readStartsMost(db)).toEqual(most)
     }
@@ -1026,10 +1028,10 @@ describe('Settings: how many agents may start', () => {
   test('hostile values are refused in words and change nothing', async () => {
     await post({ most: { running: 6, hour: 30 } })
     const before = kept()
-    const numbers = [0, -1, 11, 1.5, 1e9, '6', null, true, [6], { valueOf: 6 }, '']
+    const numbers = [0, -1, 101, 1.5, 1e9, '6', null, true, [6], { valueOf: 6 }, '']
     const bodies: unknown[] = [
       ...numbers.map((running) => ({ most: { running } })),
-      ...[0, 61, -5, 12.5, '12', null, false, [12]].map((hour) => ({ most: { hour } })),
+      ...[0, 301, -5, 12.5, '12', null, false, [12]].map((hour) => ({ most: { hour } })),
       { most: {} },
       { most: null },
       { most: 6 },
@@ -1048,11 +1050,11 @@ describe('Settings: how many agents may start', () => {
     for (const body of bodies) {
       const got = await post(body)
       expect([body, got.status]).toEqual([body, 400])
-      expect(got.body.why).toContain('1 to 10')
+      expect(got.body.why).toContain('1 to 100')
       expect(startsMostChange(body)).toBeNull()
     }
     /* As it comes over the wire: what JSON can say and an object literal cannot. */
-    for (const raw of ['{"starts":"limits"}', '{"starts":{"most":{"__proto__":{"running":9}}}}', '{"starts":{"__proto__":{"most":{"running":9}}}}', '{"starts":{"most":{"running":1e400}}}', '{"starts":{"most":{"running":9,"running":99}}}', '{"starts":{"most":{"constructor":4}}}']) expect((await post(raw)).status).toBe(400)
+    for (const raw of ['{"starts":"limits"}', '{"starts":{"most":{"__proto__":{"running":9}}}}', '{"starts":{"__proto__":{"most":{"running":9}}}}', '{"starts":{"most":{"running":1e400}}}', '{"starts":{"most":{"running":9,"running":999}}}', '{"starts":{"most":{"constructor":4}}}']) expect((await post(raw)).status).toBe(400)
     expect(kept()).toBe(before)
     expect(await read()).toEqual({ rule: 'limits', most: { running: 6, hour: 30 } })
   })
@@ -1065,7 +1067,7 @@ describe('Settings: how many agents may start', () => {
       ['[]', STARTS_MOST_DEFAULT],
       ['7', STARTS_MOST_DEFAULT],
       ['"x"', STARTS_MOST_DEFAULT],
-      ['{"running":99,"hour":"12"}', STARTS_MOST_DEFAULT],
+      ['{"running":999,"hour":"12"}', STARTS_MOST_DEFAULT],
       ['{"running":0,"hour":0}', STARTS_MOST_DEFAULT],
       ['{"running":1e400,"hour":-1}', STARTS_MOST_DEFAULT],
       ['{"running":2}', { running: 2, hour: 12 }],
@@ -1235,10 +1237,7 @@ describe('Settings: how many agents may start', () => {
     for (const said of [START_SAYS.running(7), START_SAYS.hour(7)]) expect(said).not.toMatch(/\b(4|12|four|twelve)\b/)
   })
 
-  test('what is typed: clamped to the bounds, or nothing', () => {
-    for (const [text, running, hour] of [['3', 3, 3], ['0', 1, 1], ['-4', 1, 1], ['999', 10, 60], ['2.6', 3, 3], [' 5 ', 5, 5], ['1e1', 10, 10]] as const) expect([startsCountFromInput('running', text), startsCountFromInput('hour', text)]).toEqual([running, hour])
-    for (const text of ['', ' ', 'ten', 'NaN', 'Infinity', '5; 6']) expect(startsCountFromInput('running', text)).toBeNull()
-  })
+  /* What is typed: taken inside the bounds, refused in words past them (`countRead.ts`, test/run-limit.test.ts, #741). */
 
   test('no agent changes them: the page’s alone, and no tool of the host’s door names them', () => {
     expect(PAGE_ONLY).toContain('/host/settings')
