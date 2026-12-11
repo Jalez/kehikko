@@ -16,7 +16,7 @@ import {
 } from 'kehikot-module-protocol'
 import { TELL_EVERY_MS } from 'kehikot-module-protocol/serve'
 
-import { OUTSIDE, OUTSIDE_BODY } from '../../src/shared/outside.ts'
+import { OUTSIDE, OUTSIDE_BODY, OUTSIDE_LIMIT_SAID } from '../../src/shared/outside.ts'
 
 import type { AgentMessages, Extras, Reader, Sender, SessionKey } from './agentMessages.ts'
 import { sessionIdOf } from './agentMessages.ts'
@@ -142,7 +142,7 @@ export const MESSAGE_ROUTE_SAYS = {
   noPress: 'A message as the person goes only on their press in this module, and none came with it. Nothing was sent.',
   outsideGone: 'No conversation outside Kehikot is held at that address any more (it ended, connected again, or the address is mistyped). Nothing was sent.',
   outsideEach: 'Conversations outside Kehikot are each reached at their own address (to: { session }), never all at once. Nothing was sent.',
-  outsideLong: `A message from a conversation outside Kehikot is at most ${OUTSIDE_BODY} characters: Kehikot says before it whose it is not. Nothing was sent.`,
+  outsideLong: `${OUTSIDE_LIMIT_SAID} Nothing was sent.`,
   unknownSession: 'This host has not seen an agent session by that id lately: no module that runs agent sessions has filed it. Nothing was sent.',
 } as const
 

@@ -15,6 +15,7 @@ import { kehikkoTool } from '../tool.ts'
 import { missingSaid } from '../words.ts'
 import { askedNew, NEW_PROPERTIES, readNew } from './trackerNew.ts'
 import { elsewhereSaid, readOneSaid, readText, TEXT_PROPERTY, TEXT_REFS } from './trackerText.ts'
+import { PROJECT_TRACKERS_AT } from '../../../src/shared/settingsPlaces.ts'
 
 export const readTracker = kehikkoTool({
   name: 'read_tracker',
@@ -281,7 +282,7 @@ async function setTrackerSourceAt(
     edit = { kind: 'add', input: source, ...(tracker ? { tracker } : {}), ...(host ? { host } : {}), ...(value ? { default: true } : {}) }
   } else {
     const now = await trackers.describe(project.path)
-    if (now.broken) return { text: `${now.broken.file} will not read (${now.broken.why}); the person can start it fresh in Settings › Trackers. Nothing was changed.`, failed: true }
+    if (now.broken) return { text: `${now.broken.file} will not read (${now.broken.why}); the person can start it fresh in ${PROJECT_TRACKERS_AT}. Nothing was changed.`, failed: true }
     const wanted = source.toLowerCase()
     const found = now.sources.filter((s) => {
       const name = sourceName(s).toLowerCase()

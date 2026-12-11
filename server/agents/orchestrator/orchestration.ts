@@ -474,7 +474,7 @@ export class Orchestration {
   }
 
   /**
-   * What Settings › Project, a space's header and the space picker show: the root, then every space with sub-spaces,
+   * What Project settings › Spaces that run their sub-spaces, a space's header and the space picker show: the root, then every space with sub-spaces,
    * each with how its sub-spaces stand (`subSpacesShapeOf`). A space it does not list has none: its header plans them.
    */
   view(project: Project): ParentsView {
@@ -519,7 +519,7 @@ export class Orchestration {
     return out
   }
 
-  /** The person's limits and answering switch (Settings › Project), one set per project. */
+  /** The person's limits and answering switch (Project settings › Spaces that run their sub-spaces), one set per project. */
   configure(project: Project, change: ParentChange): { ok: true } | { ok: false; why: string } {
     if (Object.keys(change).length) this.deps.store.setSettings(project.id, change)
     this.deps.changed(project.id)

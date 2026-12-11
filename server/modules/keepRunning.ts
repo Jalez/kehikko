@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 
 /**
- * "Keep this project's modules running" (Settings › Project).
+ * "Keep this project's modules running" (Project settings › Running modules).
  *
  * On, a module on any kehikko of THIS project, while a page has the project
  * open, is started in the background and kept running, so switching kehikko
