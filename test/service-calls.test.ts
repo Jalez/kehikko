@@ -1250,8 +1250,8 @@ describe('Settings: how many agents may start', () => {
     /* Everything that writes the row, in the whole server: the settings route, and nothing under the door. */
     const writers = [...new Bun.Glob('**/*.ts').scanSync(join(import.meta.dir, '../server'))].filter((path) => /writeStarts(?:Most|Rule)|agents-start-agents/.test(readFileSync(join(import.meta.dir, '../server', path), 'utf8')))
     expect(writers.sort()).toEqual(['settings/agentSettings.ts', 'settings/startsRule.ts'])
-    /* The project orchestrator's start_in_space (protocol 2.122.0) is its own and answers it alone, through its own limits; it reaches no page route and no setting. */
-    expect(TOOL_NAMES.filter((name) => /(^|_)start|limit/.test(name) && name !== 'start_in_space')).toEqual([])
+    /* The project orchestrator's start_in_space (protocol 2.122.0) is its own and answers it alone, through its own limits; it reaches no page route and no setting. cancel_start (#744) only takes a parent's own queued start out of its queue. */
+    expect(TOOL_NAMES.filter((name) => /(^|_)start|limit/.test(name) && name !== 'start_in_space' && name !== 'cancel_start')).toEqual([])
   })
 })
 

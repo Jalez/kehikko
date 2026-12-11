@@ -244,8 +244,8 @@ export function newsReport(items: readonly NewsItem[]): { tells: NewsTell[]; qui
       else perEpic.set(one.epic, new Set([...(was ?? []), ...one.parts]))
     }
     for (const [epic, parts] of perEpic) {
-      /* With the space it is about (protocol 2.89.0): news for a space reaches the sessions in that space or above
-         it. Several parts are no one space, and are told as before (the sessions at any of them, or the whole epic). */
+      /* With the space it is about (protocol 2.89.0): news for a space reaches the sessions in that space or under
+         it (`isFor`, #744). Several parts are no one space, and are told as before (the sessions at any of them, or the whole epic). */
       const place =
         parts === null
           ? { epic, space: [epic] }
