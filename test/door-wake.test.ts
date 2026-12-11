@@ -363,3 +363,76 @@ describe('an agent session’s hook at a stopped module’s stable address', () 
     expect(answer.status).not.toBe(204)
   })
 })
+
+/*
+ * #770: a call sent to a module that was stopped a moment ago (an idle stop between the host's look and the send)
+ * found nothing taking the connection. Nothing of it was sent, so it is held while the module is woken and sent to the
+ * new process, once, instead of failing.
+ */
+describe('a call whose module went just before it was sent', () => {
+  test('is woken, held and answered by the new process — not refused, not reset', async () => {
+    const old = aModule()
+    stops.push(old.stop)
+    const state = { target: { origin: old.origin, token: null } as ProxyTarget | null, starting: false }
+    const woken: string[] = []
+    let sends = 0
+    const proxy = new ModuleProxy({
+      port: 4170,
+      target: () => state.target,
+      starting: () => state.starting,
+      wake: (id) => {
+        woken.push(id)
+        state.starting = true
+        setTimeout(() => {
+          const fresh = aModule()
+          stops.push(fresh.stop)
+          state.target = { origin: fresh.origin, token: null }
+        }, 100)
+        return { ok: true }
+      },
+      /* The first send finds the old process gone: refused, as a socket nothing listens on is. */
+      fetch: (async (url: string, init?: RequestInit) => {
+        sends += 1
+        if (sends === 1) throw Object.assign(new Error('Unable to connect. Is the computer able to access the url?'), { code: 'ConnectionRefused' })
+        return fetch(url, init)
+      }) as typeof fetch,
+      log: () => {},
+      holdMs: 5_000,
+      pollMs: 20,
+    })
+    const sent = JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call' })
+    /* With its length, as an agent's client sends a call: read whole, so it can be sent again. */
+    const call = new Request(`http://127.0.0.1:4170${DOOR}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'content-length': String(sent.length) },
+      body: sent,
+    })
+    const answer = await proxy.answer(call, route())
+    expect(woken).toEqual([ID])
+    expect(answer.status).toBe(200)
+    expect(((await answer.json()) as { id: number }).id).toBe(7)
+    expect(sends).toBe(2)
+  })
+
+  test('a send that failed after it may have reached the module is not sent again', async () => {
+    const live = aModule()
+    stops.push(live.stop)
+    let sends = 0
+    const proxy = new ModuleProxy({
+      port: 4170,
+      target: () => ({ origin: live.origin, token: null }),
+      starting: () => false,
+      wake: () => ({ ok: true }),
+      fetch: (async () => {
+        sends += 1
+        throw Object.assign(new Error('The socket connection was closed unexpectedly.'), { code: 'ECONNRESET' })
+      }) as unknown as typeof fetch,
+      log: () => {},
+      holdMs: 500,
+      pollMs: 20,
+    })
+    const answer = await proxy.answer(rpc('tools/call', 8), route())
+    expect(sends).toBe(1)
+    expect(answer.status).not.toBe(200)
+  })
+})
