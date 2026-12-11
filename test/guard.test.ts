@@ -274,6 +274,7 @@ describe('the routes that are the page’s alone', () => {
       '/host/perf/reveal',
       '/host/perf/stop',
       '/host/pinned-places',
+    '/host/press-pass',
       '/host/pressed',
       '/host/projects/followed',
       '/host/projects/locate',

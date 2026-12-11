@@ -49,6 +49,7 @@ import { kehikkoDesk } from './projects/kehikkoRoutes.ts'
 import { projectDesk } from './projects/projectRoutes.ts'
 import { spaceDesk } from './projects/spaceRoutes.ts'
 import { checkoutDesk } from './trackers/checkouts.ts'
+import { PressPasses, pressPassDesk } from './page/pressPasses.ts'
 import { Worktrees } from './git/worktrees.ts'
 import { workOf } from './notices/workFacts.ts'
 import { ANSWERS_WITHIN_UPDATE_MS } from './supervisor/restarts.ts'
@@ -2487,6 +2488,8 @@ const workingIn = workOf({
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   now: Date.now,
 })
+/* Passes for the person's own presses of a module's run (`page/pressPasses.ts`). */
+const pressPassRoutes = pressPassDesk(new PressPasses())
 const checkoutRoutes = checkoutDesk({
   db,
   worktrees: new Worktrees(),
@@ -2495,6 +2498,8 @@ const checkoutRoutes = checkoutDesk({
   run: spawnRunner,
   sessions: async (project) => (await workingIn(project)).map((one) => ({ ...one, space: one.space && keyOf(one.space) })),
 })
+/* Asked as one, so the request's road gains no turn (`desks`). */
+const checkoutAndPressRoutes = desks(checkoutRoutes, pressPassRoutes)
 const moduleRoutes = moduleDesk({
   startup,
   sweep,
@@ -2923,8 +2928,9 @@ async function answerRequest(request: Request): Promise<Response> {
     const careAnswer = await lifecycleRoutes.route(request, url)
     if (careAnswer) return careAnswer
 
-    /* Which git checkouts each space has. `trackers/checkouts.ts`. */
-    const checkoutsAnswer = await checkoutRoutes.route(request, url)
+    /* Which git checkouts each space has (`trackers/checkouts.ts`), and a person's press, proven: a pass minted on the
+       page's own press, vouched for any program (`page/pressPasses.ts`, protocol 2.170.0). */
+    const checkoutsAnswer = await checkoutAndPressRoutes.route(request, url)
     if (checkoutsAnswer) return checkoutsAnswer
 
     /* A project's tracker reading, its sources, and Refresh all. `trackerRoutes.ts`. */

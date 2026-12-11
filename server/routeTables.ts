@@ -9,6 +9,7 @@ import { CHECKOUT_ROUTES } from './trackers/checkouts.ts'
 import { CARE_ROUTES } from './projects/checkoutCare.ts'
 import { DEVELOPMENT_ROUTES } from './modules/developmentRoutes.ts'
 import { HEADER_ROUTES } from './page/headers.ts'
+import { PRESS_PASS_ROUTES } from './page/pressPasses.ts'
 import { HOST_ROUTES } from './page/hostRoutes.ts'
 import { INBOX_ROUTES } from './inbox/inboxRoutes.ts'
 import { CLEARING_ROUTES } from './inbox/clearing.ts'
@@ -62,6 +63,7 @@ export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   CLEARING_ROUTES,
   DEVELOPMENT_ROUTES,
   HEADER_ROUTES,
+  PRESS_PASS_ROUTES,
   HOST_ROUTES,
   INBOX_ROUTES,
   KEHIKKO_ROUTES,

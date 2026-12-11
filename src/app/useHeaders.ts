@@ -5,7 +5,8 @@ import type { StorageViews } from '@/canvas/Storage.tsx'
 import { answerPress, postHeaders, type PressOrder } from '@/host/canvasesClient.ts'
 import { agentFooterRefusal, footerPressing, type Footers as HeldFooters } from '@/shared/footer.ts'
 import type { FooterStore } from '@/host/footerStore.ts'
-import { agentRefusal, NO_HEADER, pressing, type Headers, type Pressed, type Pressing } from '@/shared/header.ts'
+import { agentRefusal, NO_HEADER, pressing, wantsPressPass, type Headers, type Pressed, type Pressing } from '@/shared/header.ts'
+import { mintPressPass } from '@/host/pressPassClient.ts'
 import { PostingGate, postingKey } from '@/shared/headerPostings.ts'
 import type { Presses } from '@/host/presses.ts'
 import type { Presence } from '@/host/registry.ts'
@@ -39,23 +40,37 @@ export interface HeaderPressInputs {
   orderedRef: MutableRefObject<((order: PressOrder) => void) | null>
   /** A run was pressed in a module's header or footer, or text was submitted in its footer: its page may now hold or run something (`host/frameUse.ts`). */
   onUse?(id: string): void
+  /** Mints the pass for a person's own press of a run (protocol 2.170.0). Tests pass their own. */
+  mintPass?(module: string, item: string): Promise<string | null>
 }
 
 /** Whether a press may leave something in the page: a run, or text submitted. A switch, a toggle and a jump leave a view. */
 const leavesSomething = (items: readonly { id: string; kind: string }[], press: Pressing): boolean =>
   press.text !== undefined || items.some((item) => item.id === press.item && item.kind === 'run')
 
+/** A press with the host's pass for the person's own press of a run (protocol 2.170.0); as it was otherwise. */
+async function withPressPass(items: Parameters<typeof wantsPressPass>[0], press: Pressing, byPerson: boolean, mint: () => Promise<string | null>): Promise<Pressing> {
+  if (!wantsPressPass(items, press, byPerson)) return press
+  const pass = await mint()
+  return pass ? { ...press, pass } : press
+}
+
 /** A press on a header or footer item, the person's or an agent's. It runs no effect. */
-export function useHeaderPresses({ headers, headersRef, footerStore, presses, byIdRef, openRef, setPressNotes, orderedRef, onUse }: HeaderPressInputs) {
+export function useHeaderPresses({ headers, headersRef, footerStore, presses, byIdRef, openRef, setPressNotes, orderedRef, onUse, mintPass = mintPressPass }: HeaderPressInputs) {
   const onUseRef = useRef(onUse)
   onUseRef.current = onUse
+  /**
+   * A press of a module's header item. `byPerson`: the person's own click (the menus, a pinned run), never an agent's
+   * `press_item`: then a run carries the host's one-time pass proving it was theirs (protocol 2.170.0).
+   */
   const onPressItem = useCallback(
-    (id: string, press: Pressing): Promise<Pressed> => {
+    async (id: string, press: Pressing, byPerson = false): Promise<Pressed> => {
       const items = headersRef.current[id] ?? NO_HEADER
       if (leavesSomething(items, press)) onUseRef.current?.(id)
-      return pressing(items, press, byIdRef.current.get(id)?.name ?? id, (one) => presses.item(id, one))
+      const sent = await withPressPass(items, press, byPerson, () => mintPass(id, press.item))
+      return pressing(items, sent, byIdRef.current.get(id)?.name ?? id, (one) => presses.item(id, one))
     },
-    [presses],
+    [presses, mintPass],
   )
   /* A press on a footer item: the same road, judged against the footer and sent with `place: 'footer'`. */
   const onFooterPressItem = useCallback(
