@@ -51,6 +51,7 @@
  * The browsers are Playwright's own shared cache; if they are missing this
  * says the one command that installs them.
  */
+import { HERE, hereName } from './bar-controls.mjs'
 import { appearance, bootHost, drawnIn, lookedAt, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -349,8 +350,8 @@ const MESSAGE_MS = 120
 async function chooseEpic(page, label, timed = false) {
   /* The other one: what a project is about is the host's to keep, so a second
      browser finds the epic the first one left it on. */
-  const trigger = page.locator('button[aria-label="the space this project is on"]')
-  const [title, slug] = (await trigger.innerText()).includes('Results') ? ['Methods', 'methods'] : ['Results', 'results']
+  const trigger = page.locator(HERE)
+  const [title, slug] = (await hereName(page)).includes('Results') ? ['Methods', 'methods'] : ['Results', 'results']
   await pressHost(page, trigger)
   /* The list opens at the space the person is in; these rows are Root's, one step up. */
   const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')

@@ -424,9 +424,10 @@ test('Agents starting agents: the rule, and the person’s two numbers, each a l
   }
   expect([called(field('running')), called(field('hour'))]).toEqual(['At most … at work at once', 'At most … an hour'])
   expect([field('running').value, field('hour').value]).toEqual(['4', '12'])
-  expect(['min', 'max', 'type'].map((one) => field('running').getAttribute(one))).toEqual(['1', '10', 'number'])
-  expect(['min', 'max', 'type'].map((one) => field('hour').getAttribute(one))).toEqual(['1', '60', 'number'])
-  expect(document.getElementById(field('hour').getAttribute('aria-describedby')!)!.textContent).toBe('In each project. 1 to 60; 12 unless you change it.')
+  /* The bounds are the protocol's for spaces that run their sub-spaces (#741). */
+  expect(['min', 'max', 'type'].map((one) => field('running').getAttribute(one))).toEqual(['1', '100', 'number'])
+  expect(['min', 'max', 'type'].map((one) => field('hour').getAttribute(one))).toEqual(['1', '300', 'number'])
+  expect(document.getElementById(field('hour').getAttribute('aria-describedby')!)!.textContent).toBe('In each project. 1 to 300; 12 unless you change it.')
   expect(rule().textContent).toContain('at most 4 at work at once and 12 an hour in a project')
   expect(document.querySelector('[data-settings]')!.textContent).toContain('A smaller number ends none that is at work.')
 
@@ -437,15 +438,20 @@ test('Agents starting agents: the rule, and the person’s two numbers, each a l
   await type('hour', '25', 'leave')
   expect(saved.at(-1)).toEqual({ starts: { most: { hour: 25 } } })
   expect(rule().textContent).toContain('at most 7 at work at once and 25 an hour')
-  /* Past the bounds is the bound; no number, or the same one, is no change. */
-  await type('running', '400', 'enter')
-  expect([saved.at(-1), field('running').value]).toEqual([{ starts: { most: { running: 10 } } }, '10'])
-  await type('hour', '0', 'leave')
-  expect([saved.at(-1), field('hour').value]).toEqual([{ starts: { most: { hour: 1 } } }, '1'])
+  /* Past the bounds is refused in words and saves nothing (#741); no number, or the same one, is no change. */
   const many = saved.length
+  await type('running', '400', 'enter')
+  expect([saved.length, field('running').value]).toEqual([many, '7'])
+  expect(document.querySelector('[data-agent-starts-most] [role="alert"]')!.textContent).toBe('Started by agents, at work at once: 400 is more than 100, the most Kehikot allows. It is still what it was.')
+  await type('hour', '0', 'leave')
+  expect([saved.length, field('hour').value]).toEqual([many, '25'])
+  expect(document.querySelectorAll('[data-agent-starts-most] [role="alert"]')).toHaveLength(2)
+  await type('running', '7', 'enter')
+  expect(document.querySelectorAll('[data-agent-starts-most] [role="alert"]')).toHaveLength(1)
   await type('hour', '', 'leave')
-  await type('hour', '1', 'enter')
-  expect([saved.length, field('hour').value]).toEqual([many, '1'])
+  await type('hour', '25', 'enter')
+  expect([saved.length, field('hour').value]).toEqual([many, '25'])
+  expect(document.querySelector('[data-agent-starts-most] [role="alert"]')).toBeNull()
 
   /* Never stays Never when a number changes, and the numbers can be set under it. */
   await act(async () => document.querySelector<HTMLInputElement>('[data-agent-starts] input[value="never"]')!.click())
@@ -454,7 +460,7 @@ test('Agents starting agents: the rule, and the person’s two numbers, each a l
   await type('running', '2', 'enter')
   expect(saved.at(-1)).toEqual({ starts: { most: { running: 2 } } })
   expect(rule().getAttribute('data-agent-starts')).toBe('never')
-  expect(kept).toEqual({ rule: 'never', most: { running: 2, hour: 1 } })
+  expect(kept).toEqual({ rule: 'never', most: { running: 2, hour: 25 } })
   /* One that was not saved is said, and the rule goes on saying what is kept. */
   await type('running', '9', 'enter')
   expect(document.querySelector('[data-settings]')!.textContent).toContain('Kehikot did not save that change.')
@@ -836,6 +842,7 @@ test('every entry opens only its own scope’s window, the page’s tab focused;
       <Settings.AgentSettingsHost
         load={async () => answer({ ...SCOPED, setup: held })}
         project={PROJECT}
+        projects={[PROJECT, { ...PROJECT, id: 9, name: 'thesis' }]}
         modules={MODULE_REFS}
         kehikko={KEHIKKO}
         kehikot={[KEHIKKO, { id: 5, name: 'Review', project: 4 }]}
@@ -863,13 +870,27 @@ test('every entry opens only its own scope’s window, the page’s tab focused;
   expect(document.activeElement).toBe(active())
   await escape()
 
-  /* "project settings…" in the projects menu: the project's only. */
-  await act(async () => OpenSettings.openSettings('project'))
+  /* The gear on the open project's row in the projects menu: the project's only. */
+  await act(async () => OpenSettings.openProjectSettings(4))
   await act(async () => {})
   expect(shown()).toBe('project')
   expect(title()).toBe('Project settings: kollekti')
   expect(tabs()).toEqual(['project', 'trackers'])
   expect(active()!.getAttribute('data-section')).toBe('project')
+  await escape()
+
+  /* The gear on another project's row: that project's window, without the open project's Trackers. */
+  await act(async () => OpenSettings.openProjectSettings(9))
+  await act(async () => {})
+  expect(shown()).toBe('project')
+  expect(title()).toBe('Project settings: thesis')
+  expect(tabs()).not.toContain('trackers')
+  await escape()
+
+  /* A link to the project's section after that is the open project's again. */
+  await act(async () => OpenSettings.openSettings('project'))
+  await act(async () => {})
+  expect(title()).toBe('Project settings: kollekti')
   await escape()
 
   /* The tracker notice's "Change sources": the project's Trackers, at the control. */

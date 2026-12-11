@@ -16,6 +16,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { openAllSpaces } from './bar-controls.mjs'
 import { bootHost, scratch } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -134,8 +135,7 @@ async function drive(kind) {
   const picker = page.locator('[data-space-picker]')
   const openList = async () => {
     await settle()
-    await page.locator('[data-tour="space"]').click({ timeout: CEILING })
-    await picker.waitFor({ timeout: CEILING })
+    await openAllSpaces(page, CEILING)
     /* The list opens at the space the person is in; these rows are Root's, one step up. */
     const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
     if (await up.count()) await up.click()

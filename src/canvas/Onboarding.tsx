@@ -8,6 +8,7 @@ import { fetchOnboarding, onOpenIntro, onOpenLayouts, onOpenSaveLayout, onOpenTo
 import { installOfficial } from '@/host/official.ts'
 import { EXPLORING, NO_FACTS, type Facts } from '@/host/tour.ts'
 import { IntroDialog } from './Intro.tsx'
+import { DuplicateKehikko } from './DuplicateKehikko.tsx'
 import { LayoutPicker, SaveLayoutDialog } from './Layouts.tsx'
 import type { CopyTake, ElsewhereKehikko } from '@/shared/fromProject.ts'
 import { copyKehikko } from '@/host/fromProjectClient.ts'
@@ -237,6 +238,7 @@ export function OnboardingHost({
         onCopy={copy}
       />
       <SaveLayoutDialog open={saving} onOpenChange={setSaving} kehikko={open} />
+      <DuplicateKehikko project={project} open={open} onMade={onMade} />
     </>
   )
 }

@@ -10,6 +10,7 @@
  * list stays on Results where it now is, while the project still stands on Methods. Then Results is deleted again,
  * and "Delete permanently…" asks once and deletes it for good.
  */
+import { openAllSpaces, openProjects, projectName, untilHere } from './bar-controls.mjs'
 import { bootHost, fixtureEpic, scratch } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -57,18 +58,16 @@ async function drive(kind, first) {
   page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
-  const picker = page.locator('button[aria-label="the space this project is on"]')
-  const projectName = await page.locator('button[aria-label="switch project"]').innerText()
-  if (!projectName.includes('project-a')) {
-    await page.locator('button[aria-label="switch project"]').click()
+  if (!(await projectName(page)).includes('project-a')) {
+    await openProjects(page, CEILING)
     await page.locator('[role="menuitem"]', { hasText: 'project-a' }).first().click()
   }
-  await page.waitForFunction(() => document.querySelector('button[aria-label="the space this project is on"]')?.textContent?.includes('Methods'), null, { timeout: CEILING })
+  await untilHere(page, 'Methods', CEILING)
   const shot = async (name) => {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${kind}.png` })
   }
   const open = async () => {
-    if (!(await page.locator('[data-space-picker]').isVisible().catch(() => false))) await picker.click()
+    if (!(await page.locator('[data-space-picker]').isVisible().catch(() => false))) await openAllSpaces(page, CEILING)
     await page.locator('[data-space-picker]').waitFor({ state: 'visible', timeout: CEILING })
     /* The list opens at the space the person is in; these rows are Root's, one step up. */
     const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')

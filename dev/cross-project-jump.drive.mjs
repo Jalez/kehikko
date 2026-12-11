@@ -15,6 +15,7 @@
  * Then, back in project-a, a place pinned in project-b is picked from the bar's Pinned menu: it
  * must go by the same calm switch to epic `plan`, and the Pin button must be filled there.
  */
+import { openProjects, projectName, untilProject } from './bar-controls.mjs'
 import { SAMPLER, movesAfterShown, movesSaid, shownAtIn, stopSampling } from './calm-samples.mjs'
 import { bootHost, fixtureEpic, scratch } from './scratch-host.mjs'
 
@@ -65,11 +66,11 @@ async function drive(kind) {
   page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
-  const project = () => page.locator('button[aria-label="switch project"]').innerText()
+  const project = () => projectName(page)
   const switchTo = async (row) => {
-    await page.locator('button[aria-label="switch project"]').click()
+    await openProjects(page)
     await page.locator('[role="menuitem"]', { hasText: row }).first().click()
-    await page.waitForFunction((want) => document.querySelector('button[aria-label="switch project"]')?.textContent?.includes(want), row, { timeout: 15000 })
+    await untilProject(page, row)
     await page.waitForTimeout(1500)
   }
   /* project-b once by the person's own switch, so the jump back to it is a revisit. */
@@ -90,9 +91,7 @@ async function drive(kind) {
   expect((await standing()) === 'greeted on methods', `${kind}: Alpha's page is greeted, on project-a's epic methods (${await standing()})`)
   await page.evaluate(SAMPLER)
   await alpha.locator('#jump').click()
-  const arrived = await page
-    .waitForFunction(() => document.querySelector('button[aria-label="switch project"]')?.textContent?.includes('project-b'), null, { timeout: 15000 })
-    .then(() => true, () => false)
+  const arrived = await untilProject(page, 'project-b').then(() => true, () => false)
   expect(arrived, `${kind}: the jump switched to project-b`)
   await page.waitForTimeout(1800)
   const seen = await stopSampling(page)
@@ -121,9 +120,7 @@ async function drive(kind) {
   expect(listed, `${kind}: the Pinned menu lists the place pinned in project-b`)
   if (listed) {
     await row.click()
-    const there = await page
-      .waitForFunction(() => document.querySelector('button[aria-label="switch project"]')?.textContent?.includes('project-b'), null, { timeout: 15000 })
-      .then(() => true, () => false)
+    const there = await untilProject(page, 'project-b').then(() => true, () => false)
     expect(there, `${kind}: picking the pinned place switched to project-b`)
     await page.waitForTimeout(1800)
     const pinSeen = await stopSampling(page)
