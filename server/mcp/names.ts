@@ -54,5 +54,6 @@ export const TOOL_NAMES = [
   'watch',
   'read_orchestration',
   'close_run',
+  'cancel_start',
 ] as const
 export type ToolName = (typeof TOOL_NAMES)[number]
