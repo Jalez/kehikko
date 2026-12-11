@@ -106,6 +106,7 @@ import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
 import { adoptionDoor } from './agents/adoptionDoor.ts'
 import { heldMessages } from './messages/heldMessages.ts'
+import { decidingDesk } from './messages/decisionAnswers.ts'
 import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/orchestrator/wiring.ts'
 import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
@@ -1749,8 +1750,8 @@ const placeRoutes = placeDesk({
  */
 const messageRoutes = messageDesk({
   db,
-  /* The person's Stop of a parent space holds its tree's messages (protocol 2.128.0). `heldMessages.ts`. */
-  messages: heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)),
+  /* Stop of a parent space holds its tree's messages (protocol 2.128.0, `heldMessages.ts`); one to a conversation at the person's decision answers it (#694, `decisionAnswers.ts`). */
+  ...decidingDesk(heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)), inbox, (project, rev) => wakes.inboxChanged(project, rev)),
   resolve: (token) => placeRoutes.resolve(token, null),
   nameOf: (module) => {
     const presence = lastPresences.get(module)
