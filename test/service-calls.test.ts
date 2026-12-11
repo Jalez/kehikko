@@ -412,17 +412,20 @@ describe('from a page: the person’s press on Start', () => {
     }
   })
 
-  test('one that answers after the protocol’s wait is not known to have started', async () => {
-    /* Answered here, once the wait is over, and under a name of its own: an answer on a timer came in a
+  test('one that answers after the start’s wait is not known to have started', async () => {
+    /* The start's wait is the module's check of the pass and then the protocol's own (`START_LIMITS.relayMs`, #721).
+       Answered here, once the wait is over, and under a name of its own: an answer on a timer came in a
        later test on a slow machine and took that test's `h-1`. */
     let late: (answer: Response) => void = () => {}
     answers = () => new Promise<Response>((done) => (late = done))
     const said = await press()
-    expect(said).toMatchObject({ phase: 'unknown', why: expect.stringContaining('did not answer in time') })
+    /* The page is answered first (`ANSWER_WITHIN_MS`), still starting; the rest is news. */
+    for (let waited = 0; calls.state(project.id, said.id)?.phase === 'starting' && waited < START_LIMITS.relayMs + 1000; waited += 50) await Bun.sleep(50)
+    expect(calls.state(project.id, said.id)).toMatchObject({ phase: 'unknown', why: expect.stringContaining('did not answer in time') })
     late(Response.json({ outcome: 'started', session: 'h-late', pending: true }))
     await Bun.sleep(1)
     expect(calls.state(project.id, said.id)).toMatchObject({ phase: 'unknown' })
-  }, 8000)
+  }, START_LIMITS.relayMs + 5000)
 
 })
 

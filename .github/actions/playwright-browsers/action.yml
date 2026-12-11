@@ -2,6 +2,12 @@
 # through apt (`--with-deps`), which fails now and then on a runner ("Failed to
 # install browsers", exit code 100) for no fault of the code, so it is tried up
 # to three times, with `apt-get update` and a short wait before each retry.
+#
+# Some runners come up with no Ubuntu archive in apt's sources at all (only
+# packages.microsoft.com), and then every font package is "Unable to locate"
+# however often it is retried. So before each attempt, when no source names
+# the Ubuntu archive or the runner's mirror list, one is added for the
+# runner's own release and the lists are read again.
 # Run it after `bun install`: it uses node_modules/playwright-core.
 name: playwright browsers
 description: Install Playwright Chromium with system dependencies, retrying a transient apt failure.
@@ -18,7 +24,23 @@ runs:
 
     - shell: bash
       run: |
+        ensure_archive() {
+          if grep -rqsE 'archive\.ubuntu\.com|apt-mirrors\.txt' /etc/apt/sources.list /etc/apt/sources.list.d/; then
+            return 0
+          fi
+          . /etc/os-release
+          echo "::warning::apt has no Ubuntu archive source; adding one for $VERSION_CODENAME"
+          printf '%s\n' \
+            'Types: deb' \
+            'URIs: http://azure.archive.ubuntu.com/ubuntu/' \
+            "Suites: $VERSION_CODENAME $VERSION_CODENAME-updates $VERSION_CODENAME-backports $VERSION_CODENAME-security" \
+            'Components: main restricted universe multiverse' \
+            'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' \
+            | sudo tee /etc/apt/sources.list.d/ubuntu-archive.sources >/dev/null
+          sudo apt-get update || true
+        }
         for attempt in 1 2 3; do
+          ensure_archive
           if node node_modules/playwright-core/cli.js install --with-deps chromium; then
             exit 0
           fi

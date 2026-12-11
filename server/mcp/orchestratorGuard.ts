@@ -115,6 +115,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   start_in_space: { kind: 'allowed', acts: true },
   watch: { kind: 'allowed', acts: true },
   read_orchestration: { kind: 'allowed', acts: false },
+  /* A parent's own act on a run it started that is done (#737); refused while the person has stopped it. */
+  close_run: { kind: 'allowed', acts: true },
 }
 
 /** Whether an argument names a project other than this one: by `project`, or by a kehikko of another project. */

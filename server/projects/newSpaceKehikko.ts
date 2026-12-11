@@ -14,7 +14,7 @@ import { SpaceKehikot } from './spaceKehikot.ts'
  * empty one. Nothing chosen: a new empty kehikko named as the space. There is no automatic copy of the parent's.
  *
  * Choosing at creation is not a swap: a parent space's conversation may do it through `edit_space` create, and
- * the person through the space picker's new space (`POST /host/spaces`). Swapping later stays the person's.
+ * the person through the space picker's new space (`POST /host/spaces`). Swapping later is the person's, or a parent space's conversation's over a sub-space (`swapSpaceKehikko.ts`).
  * The choice is read and checked BEFORE the space is made (`kehikkoPlanOf`), so a bad one changes nothing; the
  * kehikko is made and assigned after (`giveSpaceKehikko`).
  */
