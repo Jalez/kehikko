@@ -13,6 +13,8 @@ import { level, notesAnswer, offered, RESTARTED, StandInList } from './moduleUpd
  *  - `reading`: the notes not read yet — "Reading what's new…".
  *  - `failed`: the notes could not be read, and why.
  *  - `updated`: just updated — the "Updated" badge, the release it runs and "What's new".
+ *  - `long`: a release whose headline is a long sentence — the gist wraps, whole.
+ *  - `notes`: the same release's What's new, open (the shots press it): headlines, the long detail opened.
  */
 
 const state = new URLSearchParams(location.search).get('state') ?? 'offer'
@@ -24,7 +26,13 @@ window.fetch = (async (url: string) => {
   return notesAnswer(at)
 }) as typeof fetch
 
-const release = state === 'updated' ? level('v1.63.12') : state === 'several' ? offered('v1.63.11', ['v1.63.14', 'v1.63.13', 'v1.63.12']) : offered('v1.63.11', ['v1.63.12'])
+const RELEASES: Record<string, () => ReturnType<typeof level>> = {
+  updated: () => level('v1.63.12'),
+  several: () => offered('v1.63.11', ['v1.63.14', 'v1.63.13', 'v1.63.12']),
+  long: () => offered('v1.63.11', ['v1.63.20']),
+  notes: () => offered('v1.63.11', ['v1.63.20']),
+}
+const release = (RELEASES[state] ?? (() => offered('v1.63.11', ['v1.63.12'])))()
 
 createRoot(document.getElementById('root')!).render(
   <div className="bg-background text-foreground min-h-screen w-full min-w-0 p-1" data-shot-page>

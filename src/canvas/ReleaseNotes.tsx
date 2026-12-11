@@ -21,6 +21,7 @@ import {
   type Release,
 } from '@/host/releaseNotes.ts'
 import { IconButton } from './IconButton.tsx'
+import { NoteItem } from './NoteItem.tsx'
 
 /**
  * Release notes: a small icon beside a version, and the dialog it opens.
@@ -477,9 +478,7 @@ function drawBlock(block: Block, key: number, mark: string | null = null): React
       const List = block.ordered ? 'ol' : 'ul'
       return (
         <List key={key} className={`${block.ordered ? 'list-decimal' : 'list-disc'} space-y-1 pl-5`}>
-          {block.items.map((item, i) => (
-            <li key={i}>{drawInline(item)}</li>
-          ))}
+          {block.items.map((item, i) => (block.ordered ? <li key={i}>{drawInline(item)}</li> : <NoteItem key={i} item={item} mark={mark} draw={drawInline} />))}
         </List>
       )
     }

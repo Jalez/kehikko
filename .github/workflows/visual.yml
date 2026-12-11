@@ -239,8 +239,9 @@ jobs:
           if-no-files-found: error
 
   # A module's update in the module list: the offer with its gist and "What's new", several releases, reading, a
-  # failed read and the "Updated" badge, at 380, 280 and 200 pixels, light and dark (`dev/visual/module-updates.shots.mjs`).
-  # Fails when the update is not inside its module's row or does not fit; kept as `module-updates-shots`.
+  # failed read, the "Updated" badge, a long headline and its What's new open, at 380, 280 and 200 pixels, light and
+  # dark (`dev/visual/module-updates.shots.mjs`). Fails when the update is not inside its module's row, does not fit,
+  # or a line of the notes is cut instead of wrapped; kept as `module-updates-shots`.
   module-updates-shots:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
