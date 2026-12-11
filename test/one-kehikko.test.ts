@@ -199,7 +199,7 @@ describe('an agent’s jump never swaps a space’s kehikko', () => {
     store.remember(project.id, 'billing', named('Review').key)
     const refused = await call('jump', { space: ['auth'], kehikko: 'Review' }, door())
     expect(refused.failed).toBe(true)
-    expect(refused.text).toContain('only the person swaps it')
+    expect(refused.text).toContain('a jump never swaps it')
     expect(refused.text).toContain('Review is the kehikko of space')
     expect(refused.text).toContain('offer_jump')
     expect(asked).toEqual([])
@@ -207,6 +207,6 @@ describe('an agent’s jump never swaps a space’s kehikko', () => {
     expect((await call('jump', { space: ['auth'], kehikko: 'Main' }, door())).failed).toBe(false)
     setSubject(db, project.id, { epic: 'billing' })
     /* No space named: the one open there, billing, uses Review. */
-    expect((await call('jump', { kehikko: 'Main' }, door())).text).toContain('only the person swaps it')
+    expect((await call('jump', { kehikko: 'Main' }, door())).text).toContain('a jump never swaps it')
   })
 })

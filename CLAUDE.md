@@ -2310,16 +2310,22 @@
   row, else the nearest space above it with one, else (page) stay where you are or (server) the project's
   first. Rows live in `space_kehikot` (`frame.sqlite`, `server/projects/spaceKehikot.ts`, following
   `spaceChanges.ts`), never in the project: a teammate's pull never moves the person's canvas.
-- A row is written by the space's creator once and by the person's swap, nothing else. `edit_space`
+- A row is written by the space's creator once, by the person's swap, and by a parent's `edit_space` swap, nothing else. `edit_space`
   create and the space picker's new space choose it (`server/projects/newSpaceKehikko.ts`: `{ use }`,
   `{ from, take?, name? }` through `copyKehikko`, or a new empty kehikko named as the space when none is
   chosen; the choice is checked before the space is made). The person swaps in the header (`Canvases.tsx`:
   "This space's kehikko", "Use another kehikko here"), or by taking a jump, pin or Inbox item that names
   another kehikko: once shown, `useSpaceKehikot` keeps it when it is not the one the space uses
   (`swapsSpace`), and never writes a row for a space that only uses its parent's.
-- Only the person swaps. An agent's `jump` naming another kehikko than the target space uses is refused
-  (`swapRefusal` in `server/mcp/tools/jump.ts`), naming the spaces that use it and `offer_jump`. No MCP tool
-  writes `space_kehikot`; `POST /host/space-kehikot` stays `pageOnly`. The older `create_epic`/`set_parts`
+- A jump never swaps. An agent's `jump` naming another kehikko than the target space uses is refused
+  (`swapRefusal` in `server/mcp/tools/jump.ts`), naming the spaces that use it and `offer_jump`.
+  `POST /host/space-kehikot` stays `pageOnly`.
+- A parent space's conversation swaps a sub-space's kehikko (Jalez/kehikko#726): `edit_space` swap
+  (`server/mcp/tools/swapSpaceKehikko.ts`), only for a space strictly under its own, never while its running is
+  stopped, paced 20 an hour per conversation and 200 a day per project. It writes through `SpaceKehikot.remember`
+  (`server/projects/swapSpaceKehikko.ts`, no second path), and is logged as the parent's act `kehikko`: an Inbox
+  item whose Take back puts back exactly the row that was there, or none (`forget`), unless it was changed since.
+  A host that cannot log it (`door.parentLog` absent) makes no swap. The older `create_epic`/`set_parts`
   and module-made spaces get no row: they use their parent's until swapped.
 - The server's defaults follow it: a parent's `start_in_space` and an adoption place the conversation on
   the target space's kehikko (`kehikkoAt(project, key, space)` → `kehikkoOf`), `set_my_place` with a space
