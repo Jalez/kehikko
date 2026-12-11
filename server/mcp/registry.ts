@@ -2,6 +2,7 @@ import { listing, type Tool, type ToolSchema } from './tool.ts'
 import { arrangeModules } from './tools/arrangeModules.ts'
 import { closeMyItems, proposeClearing } from './tools/clearing.ts'
 import { createKehikko } from './tools/createKehikko.ts'
+import { editKehikko, readKehikot } from './tools/kehikot.ts'
 import { finishSpace, tidyWorktrees } from './tools/finishSpace.ts'
 import { createEpicTool, editSpace, reorganizationComplete, setParts } from './tools/editSpace.ts'
 import { foldModules } from './tools/foldModules.ts'
@@ -66,6 +67,8 @@ const REGISTERED: readonly Tool[] = [
   selectModules,
   placeModules,
   createKehikko,
+  readKehikot,
+  editKehikko,
   editSpace,
   /* Links between spaces, any two at any depth: the host's data, through the one edit a module's server asks too. `linkSpaces.ts`. */
   linkSpaces,

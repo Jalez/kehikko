@@ -214,7 +214,7 @@ import { agentOnWire, choiceDue, shownPrimary } from '../src/shared/kehikkoSetti
 import { ensureOnboarding } from './settings/onboarding.ts'
 import { moduleIntros } from './modules/moduleIntros.ts'
 import { ensurePinnedPlaces } from './projects/pinnedPlaces.ts'
-import { ensureWhatsNew } from './settings/whatsNew.ts'
+import { forgetWhatsNew } from './settings/whatsNew.ts'
 import { appVersionsIn } from '../src/shared/worksWith.ts'
 import pkg from '../package.json' with { type: 'json' }
 import { JobSteps } from './base/jobSteps.ts'
@@ -432,7 +432,8 @@ ensureSettings(db)
 ensureKeepRunning(db)
 ensurePickerOrder(db)
 ensureOnboarding(db)
-ensureWhatsNew(db)
+/* "What's new" keeps nothing now: the row it kept goes. `settings/whatsNew.ts`. */
+forgetWhatsNew(db)
 /* The person's pinned places, across projects. `pinnedPlaces.ts`. */
 ensurePinnedPlaces(db)
 
@@ -2534,7 +2535,7 @@ const stepPageRoutes = stepPageDesk({
     return out
   },
 })
-const personRoutes = personDesk({ db, intros, installedCopies, follower, progress, auto, mentions, wakes })
+const personRoutes = personDesk({ db, intros, installedCopies, follower, progress, mentions, wakes })
 const settingsRoutes = settingsRouteDesk({ db, storage, settingsListed, moduleSettings, personGrants, setupDeps, agentSync })
 const developmentRoutes = developmentRouteDesk({
   uninstalling,
@@ -2611,8 +2612,10 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     arranging: (kehikko) => arranging.busy(kehikko),
     arranges: paces.arranges,
     jumps: paces.jumps,
+    swaps: paces.swaps,
     /* Parent spaces: the guard on what they started and their three tools (protocol 2.128.0). `orchestratorGuard.ts`. */
     orchestration,
+    parentLog: orchestratorStore,
     refWatches,
     reorganizations,
     /* What a delete would take, and an agent's Finish (`spaceLifecycle.ts`, `checkoutCare.ts`). */

@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, CornerLeftUp, FolderGit2, FolderPlus, FolderSearch, HardDrive, Layers, Settings } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
@@ -67,6 +67,7 @@ export function Projects({
   onLocate,
   storageViews,
   onCloseAutoFocus,
+  named = false,
 }: {
   projects: readonly Project[]
   open: Project | null
@@ -96,6 +97,11 @@ export function Projects({
   storageViews?: StorageViews
   /** Where focus goes as the menu closes (`useMenuReturn`). */
   onCloseAutoFocus?: (event: Event) => void
+  /**
+   * The breadcrumbs' first part (`PlaceCrumbs.tsx`): the project's name and its chevron as one control, the
+   * name going from sight under 300 pixels. Absent: the chevron alone.
+   */
+  named?: boolean
 }) {
   /* Which project has been asked about but not yet confirmed. One at a time:
      arming a second forgets the first, because two armed destructive controls
@@ -155,7 +161,7 @@ export function Projects({
     )
 
   return (
-    <div className="flex min-w-6 shrink-[0.01] items-center max-[400px]:min-w-5 max-[220px]:min-w-4">
+    <div className={named ? 'flex min-w-12 shrink-[3] items-center max-[300px]:min-w-5 max-[220px]:min-w-4' : 'flex min-w-6 shrink-[0.01] items-center max-[400px]:min-w-5 max-[220px]:min-w-4'}>
       <DropdownMenu
         open={shown}
         onOpenChange={(next) => {
@@ -172,9 +178,13 @@ export function Projects({
             byKey.current = false
           }}
         >
-          <IconButton label={PROJECTS_LABEL} align="start" className="text-muted-foreground hover:text-foreground h-6 w-4 min-w-4" data-crumb-beside="" data-tour="project">
-            <ChevronDown className="size-3" />
-          </IconButton>
+          {named ? (
+            <ProjectCrumb open={open} />
+          ) : (
+            <IconButton label={PROJECTS_LABEL} align="start" className="text-muted-foreground hover:text-foreground h-6 w-4 min-w-4" data-crumb-beside="" data-tour="project">
+              <ChevronDown className="size-3" />
+            </IconButton>
+          )}
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
@@ -559,5 +569,23 @@ function Row({
         </Button>
       </Hint>
     </li>
+  )
+}
+
+/**
+ * The breadcrumbs' first part: the project's name and chevron, one control that opens the projects menu at every
+ * depth (`named`). Under 300 pixels the chevron alone. Its props come from the menu's trigger (`asChild`).
+ */
+function ProjectCrumb({ open, ...trigger }: { open: Project | null } & ComponentProps<typeof Button>) {
+  const name = open?.name ?? 'no project'
+  return (
+    <Hint label={open ? <>Projects — {name}<span className="mt-0.5 block opacity-80">{open.path}</span></> : 'Projects'} align="start">
+      <Button type="button" variant="ghost" size="sm" aria-label={`${name}: projects`} data-crumb-beside="" data-crumb-project="" data-tour="project" className="text-muted-foreground hover:text-foreground h-6 min-w-0 shrink gap-1 px-1 text-xs font-normal has-[>svg]:px-1" {...trigger}>
+        <span className="min-w-0 truncate max-[300px]:hidden" data-crumb-project-name="">
+          {name}
+        </span>
+        <ChevronDown className="size-3 shrink-0" />
+      </Button>
+    </Hint>
   )
 }
