@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TrackerRow } from 'kehikot-module-protocol'
+import type { Checkouts } from '../src/shared/checkouts.ts'
 
 import { spawnRunner } from '../server/git/feedback.ts'
 import { Worktrees } from '../server/git/worktrees.ts'
@@ -388,5 +389,25 @@ describe('my_place', () => {
     expect(none.text).toBe(without.text)
     expect(broken.text).toBe(without.text)
     expect(without.text).not.toContain('git checkout')
+  })
+})
+
+describe('the branch a space works on (protocol 2.166.0)', () => {
+  const one = (over: Partial<Checkouts['checkouts'][number]>) => ({
+    repository: null, folder: 'x', inside: false, branch: null, head: null, locked: null, gone: false, changes: [], agents: 0, space: null, madeOn: null, about: [], ...over,
+  })
+  test('its own checkout’s branch, else what it was made on; none for a gone folder or no checkout', async () => {
+    const { spaceBranchOf } = await import('../src/shared/checkouts.ts')
+    const checkouts: Checkouts = {
+      checkouts: [one({ branch: 'space/auth', space: 'auth' }), one({ madeOn: 'space/ui', space: 'ui' }), one({ branch: 'space/old', space: 'old', gone: true })],
+      spaces: { auth: { at: [0], agents: 0 }, ui: { at: [1], agents: 0 }, old: { at: [2], agents: 0 } },
+      loose: [],
+      unread: 0,
+    }
+    expect(spaceBranchOf(checkouts, 'auth')).toBe('space/auth')
+    expect(spaceBranchOf(checkouts, 'ui')).toBe('space/ui')
+    expect(spaceBranchOf(checkouts, 'old')).toBeNull()
+    expect(spaceBranchOf(checkouts, 'nope')).toBeNull()
+    expect(spaceBranchOf(null, 'auth')).toBeNull()
   })
 })

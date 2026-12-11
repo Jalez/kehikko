@@ -3,8 +3,9 @@
 import { cpus, homedir, release as osRelease, totalmem } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit, type SpaceOwnEdit } from './projects/spaces.ts'
-import { isOwnEdit, ownEditAbout } from './projects/spaceEdit.ts'
+import { isOwnEdit } from './projects/spaceEdit.ts'
 import { spacesSectionsBy } from './projects/spaceSections.ts'
+import { homeEdit, spaceEditPath } from './projects/spaceParents.ts'
 import { spacesDescribeAt } from './projects/spaceSummary.ts'
 import { previewOf, spaceLifeDesk, type PreviewDeps } from './projects/spaceLifecycle.ts'
 import { deletePreviewSaid } from '../src/shared/spaceLifecycle.ts'
@@ -103,8 +104,11 @@ import { systemProcesses } from './modules/takeover.ts'
 import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
+import { adoptionDoor } from './agents/adoptionDoor.ts'
 import { heldMessages } from './messages/heldMessages.ts'
-import { conversationAsker, orchestratorWatching } from './agents/orchestrator/wiring.ts'
+import { decidingDesk } from './messages/decisionAnswers.ts'
+import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/orchestrator/wiring.ts'
+import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { spaceTree } from './projects/spaces.ts'
@@ -118,6 +122,7 @@ import { STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
 import { BY as HOST_BY, RETIRED_INBOX_MODULE, retiredOffer, retiredStill } from './modules/retired.ts'
 import { runCleanUp, uninstallDesk } from './modules/uninstall.ts'
+import { agentUninstallsDesk, refusedStop, retiredStops } from './modules/uninstallWiring.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
 import { storedDoors } from './agents/storedDoors.ts'
 import { changesOfCopy, hostChangesWhenRead } from './agents/agentChanges.ts'
@@ -408,6 +413,8 @@ const spaceCheckouts = new SpaceCheckouts({
   log: (line) => console.log(line),
   /* Past the person's limit of folders a project has, they are asked before another is made. `checkoutCare.ts`. */
   care: { limit: () => readCare(db).folders, crowd: (project) => checkoutCare.crowd(project) },
+  /* A space's worktree made, however asked (`my_worktree` included): its branch is news for the pages (protocol 2.166.0). */
+  made: (project) => wakes.mapChanged(project),
 })
 /* Each project's notice board (protocol 2.114.0): what is true there for a while. `notices.ts`. */
 const noticeBoard = new Notices(db)
@@ -719,8 +726,10 @@ function spacesSections(root: string, params: unknown): SpacesSectionsResult {
  * its spaces again (`epicsChanged`), every container showing the top-level space is told (as for an
  * epic), and a project standing in a space that was removed moves up to what holds it.
  */
-function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | SpaceLifeEdit | SpaceOwnEdit): SpaceEdited {
+function spacesEdited(project: { id: number; path: string }, asked: SpaceEdit | SpaceLifeEdit | SpaceOwnEdit): SpaceEdited {
   const before = spaceTree(project.path)
+  /* Either path of a space listed under several parents names it: its home from here on (`spaceParents.ts`). */
+  const edit = homeEdit(before, asked)
   const done = editSpaces(project.path, edit)
   /* The first press of Delete space…: what is filed under it, counted per kind (`spaceLifecycle.ts`). */
   if (done.outcome === 'confirm' && 'remove' in edit) {
@@ -731,7 +740,7 @@ function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | S
   if (done.outcome !== 'changed') return done
   /* The person's own edit on the page: the spaces it changed are told at once (`reorganize.ts`). */
   if (!('restore' in edit) && !('purge' in edit) && !isOwnEdit(edit)) reorganizations.edited(project, null, edit, before)
-  const about = 'create' in edit ? (done.path ?? edit.create.parent) : 'rename' in edit ? edit.rename.path : 'move' in edit ? edit.move.path : 'remove' in edit ? edit.remove.path : 'restore' in edit ? edit.restore.path : isOwnEdit(edit) ? ownEditAbout(edit) : edit.purge.path
+  const about = 'create' in edit ? (done.path ?? edit.create.parent) : spaceEditPath(edit)
   if ('remove' in edit) {
     const now = readSubject(db, project.id)
     const here = now ? spaceOfSubject(now) : null
@@ -1312,7 +1321,7 @@ const {
   startable,
   auto,
   boot,
-  builds,
+  builds, buildProblems,
   buildPlace,
   copiesPass,
   halt,
@@ -1518,6 +1527,7 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
   checkoutCare: () => checkoutCare,
   agentRestarts: () => agentRestarts,
   retiredOffers: () => retiredOffers,
+  agentUninstalls: () => agentUninstalls,
 })
 
 /*
@@ -1525,7 +1535,7 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
  * one, adopting tracker items, a module's call of another module's service, and parent spaces running
  * their sub-spaces. What is made further down is reached through functions.
  */
-const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, orchestratorStore, orchestration, planning, orchestratorRoutes, serviceCallRoutes } = agentsWiring({
+const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes } = agentsWiring({
   db,
   book,
   inbox,
@@ -1549,6 +1559,7 @@ const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls,
   messageRoutes: () => messageRoutes,
   spaceMap: () => spaceMap,
   watching: () => watching,
+  watchedMessages,
   drainSoon,
   supervisor,
   begin,
@@ -1560,13 +1571,15 @@ const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls,
 })
 /* What wakes a parent space's conversation, and every space's notes: made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
-/** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue. */
+/** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue; the parents' acts say what came of it again (#721). */
 function drainSoon(project: number): void {
   watching?.watcher.soon(project, 'a start moved')
+  orchestration.sayInbox(project)
 }
 
-/* Uninstall, for any module, on a person's press (`/host/uninstall`): everything Kehikot put on this
-   computer for it, its own clean-up run, and a summary in words. See `uninstall.ts`. */
+const registryMoved = async (): Promise<void> => void (await sweepSince(Date.now()).catch(() => null), wakes.registryChanged())
+/* Uninstall, for any module, on a person's press (`/host/uninstall`) or their word (`uninstall_module`): everything
+   Kehikot put on this computer for it, its own clean-up run, and a summary in words. See `uninstall.ts`. */
 const uninstalling = uninstallDesk({
   db,
   installed: installsDir(),
@@ -1584,12 +1597,7 @@ const uninstalling = uninstallDesk({
     starting.delete(id)
     failures.delete(id)
     const registration = registered.get(id) ?? (await readRegistrations()).registrations.find((r) => r.id === id) ?? null
-    if (!nursery.holds(id)) {
-      if (registration && (await look(registration)).reached) {
-        return { ok: false, why: `${spokenName(id)} answers at ${registration.url} and Kehikot did not start it: stop it where it runs, then press Uninstall again` }
-      }
-      return { ok: true }
-    }
+    if (!nursery.holds(id)) return registration && (await look(registration)).reached ? refusedStop(spokenName(id), registration, systemProcesses) : { ok: true }
     halt(id)
     if (registration) await gone(registration.url, WELL_KNOWN)
     return { ok: true }
@@ -1600,10 +1608,7 @@ const uninstalling = uninstallDesk({
     return runCleanUp(dir, own.bun, { ...process.env, ...originEnv(process.env), ...own.env, ...hostEnv() })
   },
   agentModule: (id) => declared(id, 'agents:message'),
-  registryChanged: async () => {
-    await sweepSince(Date.now()).catch(() => null)
-    wakes.registryChanged()
-  },
+  registryChanged: () => registryMoved(),
   /* The host's own entries in the agent for a module no longer registered: removed by the agent sync,
      and what it said is said with the summary. */
   agentTidy: async () => {
@@ -1637,6 +1642,11 @@ const retiredOffers = retiredOffer({
       wakes.inboxChanged(project, out.rev)
     }
   },
+  ...retiredStops((id) => lastPresences.get(id)?.reached ?? null, (id) => registered.get(id), systemProcesses),
+})
+const agentUninstalls = agentUninstallsDesk({
+  db, inbox, where: settingsProjects, registry: registryDir(), registryChanged: registryMoved, changed: (project, rev) => wakes.inboxChanged(project, rev),
+  registrations: readRegistrations, nameOf: spokenName, uninstalling, official: (id) => installs.install(id), own: (id) => mine.install(id),
 })
 offerRetired = () => void retiredOffers.offer().catch(() => undefined)
 offerRetired()
@@ -1672,6 +1682,7 @@ tellUpdates = (presences) => {
 
 const placeRoutes = placeDesk({
   db,
+  inDoubt: (one) => agentStarts.inDoubt(one),
   inbox,
   hostUrl: () => own.url,
   /* What is kept of each module's door, never a sweep: an agent module waits 1.5 s for this answer (#691, `storedDoors.ts`). */
@@ -1741,17 +1752,17 @@ const placeRoutes = placeDesk({
  */
 const messageRoutes = messageDesk({
   db,
-  /* The person's Stop of a parent space holds its tree's messages (protocol 2.128.0). `heldMessages.ts`. */
-  messages: heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)),
+  /* Stop of a parent space holds its tree's messages (protocol 2.128.0, `heldMessages.ts`); one to a conversation at the person's decision answers it (#694, `decisionAnswers.ts`). */
+  ...decidingDesk(heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)), inbox, (project, rev) => wakes.inboxChanged(project, rev)),
   resolve: (token) => placeRoutes.resolve(token, null),
   nameOf: (module) => {
     const presence = lastPresences.get(module)
     return presence?.module?.name ?? presence?.name ?? null
   },
-  changed: (project, modules) => {
+  changed: (project, whom) => {
     wakes.messagesChanged(project)
-    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only those a message is for. */
-    knocker.knock(project, 'messages', modules)
+    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only for the sessions a message is for (2.162.0). */
+    knocker.knock(project, 'messages', whom)
   },
   hasProject: (project) => projectById(db, project) !== null,
   known: (module) => callers.has(module),
@@ -1816,6 +1827,7 @@ watching = orchestratorWatching({
   messages: (project) => watchedMessages(project),
   shown: (project, session, id) => agentMessages.shown(project, session, id),
   entries: (project) => inbox.open(project),
+  runsAgents: runsAgentsOf(() => servicesHere(AGENT_DELIVERY, null, null)),
   nameOf: spokenName,
   say: (project, to, body) => messageRoutes.hostSay(project, to, body),
   moduleUp: answering,
@@ -1827,16 +1839,7 @@ watching = orchestratorWatching({
      out every space of the project, and a look asked it of every parent, on every move of a live conversation. A chain
      reads only which sub-spaces are done, which depends on nothing else of the space asked. */
   chain: async (project, space, reads) => {
-    const states = reads
-      ? {
-          states: (root: string, asked?: readonly string[]) => {
-            const key = `states\n${root}\n${asked?.[0] ?? ''}`
-            let held = reads.get(key) as ReturnType<typeof spaceMap.states> | undefined
-            if (!held) reads.set(key, (held = spaceMap.states(root, asked)))
-            return held
-          },
-        }
-      : spaceMap
+    const states = { states: (root: string, asked?: readonly string[]) => readOnce(reads, `states\n${root}\n${asked?.[0] ?? ''}`, () => spaceMap.states(root, asked)) }
     return chainAt({ spaceLinks: spaceMap, spaceStates: states }, project.path, space)
   },
   projectById: (id) => projectById(db, id),
@@ -1851,10 +1854,11 @@ watching = orchestratorWatching({
     return done !== null
   },
 })
-/* Its triggers: only what may be its business, a burst looked at once (`watch.ts`). Never a stream of everything to it: the rule is `concernsOf`. */
+/* Its triggers: only what may be its business, a burst looked at once (`watch.ts`). Never a stream of everything to it: the rule is `concernsOf`.
+   The Inbox is its business when it turned (`inbox.onTurned`), never when an agent's words alone moved (#548). */
 wakes.listen((news) => {
-  const said = news as { map?: number; epics?: number; inbox?: number; messages?: number; tracker?: number; refreshing?: boolean }
-  const project = said.map ?? said.epics ?? said.inbox ?? said.messages ?? (said.tracker !== undefined && said.refreshing === false ? said.tracker : undefined)
+  const said = news as { map?: number; epics?: number; messages?: number; tracker?: number; refreshing?: boolean }
+  const project = said.map ?? said.epics ?? said.messages ?? (said.tracker !== undefined && said.refreshing === false ? said.tracker : undefined)
   if (typeof project === 'number') watching?.watcher.soon(project, 'news')
 })
 watching.watcher.start()
@@ -2327,7 +2331,7 @@ const updateRoutes = updateDesk({
   pinned: () => pinSummary(listCanvases(db)),
   keptAndRunning,
   holds: () => [...registered.keys()].filter((id) => holdsShells({ id, holds: sweeper.holdsSaid.get(id) })),
-  builds,
+  builds: buildProblems,
   registrationOf,
   isInstalled,
   buildOf: copiesPass.buildOf,
@@ -2391,9 +2395,10 @@ const spaceMap = new SpaceMap({
   parentRefusal: (here) => orchestration.editRefusal(here),
   linkedBy: (here, link) => orchestration.linkedBy(here, link),
 })
-/* What a page and a module's server ask of the spaces: the map, read, and one edit of a space's sections (protocol 2.158.0) or summary (2.159.0). */
-const spaceAnswers = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space), sections: spacesSections, describe: spacesDescribeAt((root) => spaceMap.projectAt(root), spacesEdited) }
-const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
+/* What a page and a module's server ask of the spaces: the map, read, and one edit of a space's sections (protocol 2.158.0) or summary
+   (2.159.0); the runs spaces started (2.161.0, `spaceRuns.ts`), and the person's cancel of a waiting start on their press. */
+const spaceAnswers = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space), sections: spacesSections, describe: spacesDescribeAt((root) => spaceMap.projectAt(root), spacesEdited), runs: (root: string, space?: readonly string[]) => spaceRuns.read(root, space) }
+const spaceMapRoutes = spaceMapDesk({ map: spaceMap, unqueue: (project, params) => spaceRuns.unqueue(project, params), known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
 /* What a module reading the spaces' map follows (`CONTENT_SPACES`), told at most once a second per project when what it is read
    from moved: a link or a parent (`map`), the tree (`epics`), which conversations are open where (`onTurned`), the steps' turns. */
 const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES)
@@ -2404,6 +2409,7 @@ const messagesNews = new StepNews((root, source, epic) => void contents.announce
    step (whose facts the turn is read from), the steps' turns (protocol 2.119.0) are read from it. */
 inbox.onTurned = (project) => {
   wakes.readsChanged(project, 'parents')
+  watching?.watcher.soon(project, 'inbox')
   const root = projectById(db, project)?.path
   if (root) spacesNews.moved(root, null)
   if (root && hasStepRuns(db, project)) stepNews.moved(root, null)
@@ -2611,6 +2617,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     spacePreview: (project, path) => previewOf(previewDeps, project, path),
     finishSpace: (project, path, module) => checkoutCare.finishBy(project, path, module ? spokenName(module) : 'A conversation'),
     tidyWorktrees: (project, within) => checkoutCare.tidy(project, within),
+    worktree: worktreeOnDemand, // a space's worktree, made when its conversation asks (`my_worktree`)
     epicsChanged: (project) => wakes.epicsChanged(project),
     spaceKehikotChanged: () => wakes.spaceKehikotChanged(),
     epicWritten: (project, slug) => {
@@ -2626,6 +2633,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     },
     headers: headerDesk.door,
     restarts: { desk: agentRestarts, module: restartOurs },
+    uninstalls: { desk: agentUninstalls, nameOf: spokenName },
     reloads: {
       record: agentReloads,
       module: reloadSeen,
@@ -2639,12 +2647,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* An agent closing its own conversation's Inbox items, or proposing clearing others to the person. `clearing.ts`. */
     clearing,
     /* Adopting at the door (`read_unadopted`, `adopt_item`, the `/kehikko-spaces` skill): the person undoes each from its line. `adoption.ts`. */
-    adoption: {
-      unadopted: (project) => adoption.unadopted(project),
-      idOf: (project, ref) => trackerNotices.idOfRef(project, ref),
-      adopt: (project, id, epic, parts, kehikko, also, space) => adoption.adopt(project, TRACKER_NOTICES_MODULE, id, epic, parts, kehikko, also, space),
-      untrack: (project, id) => adoption.untrack(project, TRACKER_NOTICES_MODULE, id),
-    },
+    adoption: adoptionDoor(adoption, (project, ref) => trackerNotices.idOfRef(project, ref)),
     /* An agent's offer filed in a project's Inbox (`offer_jump`): every page reads it again. */
     inboxChanged: (project, rev) => wakes.inboxChanged(project, rev),
     /* How many messages between agent sessions a project keeps (protocol 2.41.0), for my_place. Never their words. */
@@ -2654,7 +2657,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* Whose turn each step is (protocol 2.119.0), for read_canvas and my_place. `stepStatus.ts`. */
     stepTurns: stepStatus,
     spaceStates: { states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) },
-    spaceLinks: { links: (root) => spaceMap.links(root), edit: (project, raw, who) => spaceMap.edit(project, raw, who) },
+    spaceLinks: { links: (root) => spaceMap.links(root), edit: (project, raw, who) => spaceMap.edit(project, raw, who), byAgent: (project, params, who, here) => spaceMap.byAgent(project, params, who, here) },
     versions: {
       list: (module, kehikko) => pins.list(module, kehikko, true),
       pin: (kehikko, module, version) => pins.pin(kehikko, module, version),

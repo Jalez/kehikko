@@ -61,6 +61,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
     acts: true,
     refuse: (args) => (args.remove !== undefined ? neverSaid('edit_space remove', `${NEVER.delete} anything`) : null),
   },
+  /* A link an agent made is its own to take back; the person's is never removed (`spaceLinkOwnerRefusal`). */
+  link_spaces: { kind: 'pinned', acts: true },
   /* It tells the spaces its own edit_space edits changed: in its own project, like those edits. */
   reorganization_complete: { kind: 'pinned', acts: true },
   /*
@@ -70,6 +72,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   finish_space: { kind: 'pinned', acts: true },
   /* The same removal, for its own subtree's spaces finished before that rule. */
   tidy_worktrees: { kind: 'pinned', acts: true },
+  /* Its own space's worktree, in its own project (it names none): made once, through the one maker and its limits. */
+  my_worktree: { kind: 'allowed', acts: true },
   mark_disposition: { kind: 'refused', acts: true, why: neverSaid('mark_disposition', 'marks why a ref closed: that is the person’s word') },
   read_tracker: { kind: 'pinned', acts: false },
   set_tracker_source: { kind: 'refused', acts: true, why: neverSaid('set_tracker_source', NEVER.settings) },
@@ -81,6 +85,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   reload_container: { kind: 'pinned', acts: true },
   /* Its ask goes to its own project's Inbox; the person's rule for the module holds for every conversation. */
   restart_module: { kind: 'pinned', acts: true },
+  /* On the person's word only, and nobody typed what a run of a tree does: it deletes, so never. */
+  uninstall_module: { kind: 'refused', acts: true, why: neverSaid('uninstall_module', `${NEVER.delete} anything, and uninstall_module takes a module off this computer`) },
   jump: { kind: 'pinned', acts: true },
   offer_jump: { kind: 'pinned', acts: true },
   read_unadopted: { kind: 'pinned', acts: false },
@@ -112,6 +118,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   start_in_space: { kind: 'allowed', acts: true },
   watch: { kind: 'allowed', acts: true },
   read_orchestration: { kind: 'allowed', acts: false },
+  /* A parent's own act on a run it started that is done (#737); refused while the person has stopped it. */
+  close_run: { kind: 'allowed', acts: true },
 }
 
 /** Whether an argument names a project other than this one: by `project`, or by a kehikko of another project. */

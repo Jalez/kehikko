@@ -13,18 +13,20 @@ import type { DoorNoticeDeps } from '../notices/doorNotices.ts'
 import type { Here, Looking, Unrecorded } from '../messages/doorPlaces.ts'
 import type { AgentReloads } from '../modules/agentReloads.ts'
 import type { AgentRestarts } from '../modules/agentRestarts.ts'
+import type { AgentUninstalls } from '../modules/agentUninstalls.ts'
 import type { Came } from '../page/headers.ts'
 import type { Inbox } from '../inbox/inbox.ts'
 import type { ClearingDesk } from '../inbox/clearing.ts'
 import type { Unadopted } from '../../src/shared/adoption.ts'
 import type { WhichKehikko } from '../page/open.ts'
 import type { Pinned, VersionListing } from '../modules/pins.ts'
-import type { EditWho } from '../answers/spaceMap.ts'
+import type { AgentWho, EditWho, SpacesLinkParams } from '../answers/spaceMap.ts'
 import type { Project } from '../projects/projects.ts'
 import type { RefWatches } from '../answers/refWatches.ts'
 import type { SpaceEdit } from '../projects/spaces.ts'
 import type { ArrangeNote, FoldNote, FrameOrder } from '../page/wake.ts'
 import type { ParentCaller } from '../../src/shared/orchestrator.ts'
+import type { WorktreeHad } from '../../src/shared/worktreeOnDemand.ts'
 
 import type { SpacePreview } from '../../src/shared/spaceLifecycle.ts'
 /**
@@ -50,6 +52,7 @@ export interface OrchestrationDoor {
   startInSpace(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Promise<Answer>
   watch(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Answer
   readOrchestration(here: Here | null | undefined, caller: ParentCaller): Promise<Answer>
+  closeRun(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Answer
   /** An acting call of a parent's answered: its watcher's heartbeat does not back off. */
   acted?(parent: number): void
   /** A conversation named a place of its own (`set_my_place`): parent records naming its token let it go. */
@@ -237,6 +240,11 @@ export interface Door {
     desk: AgentRestarts
     module(id: string): Promise<{ notOurs: string | null; stopped: boolean }>
   }
+  /** `uninstall_module`: the desk (`agentUninstalls.ts`) and a module's registered name, for who called. Absent: the tool says so. */
+  uninstalls?: {
+    desk: Pick<AgentUninstalls, 'run'>
+    nameOf(module: string): string
+  }
   /**
    * When an agent last jumped the view (key 0), for the pace `jump` keeps. The server hands every
    * request the one map it made at start (`doorPaces` in `paces.ts`). Absent: nothing is remembered
@@ -259,9 +267,14 @@ export interface Door {
   /**
    * The links between spaces (`spaces.links`, plans' order included) and their one edit (`SpaceMap.edit`, held to
    * `linkRefusal` and marked with whose it is): what a sub-space's place in its parent's chain is read from and written
-   * through (`edit_space`'s follows/precedes, my_place's next up). Absent: neither is said nor made.
+   * through (`edit_space`'s follows/precedes, my_place's next up). `byAgent` is an agent's own edit (`link_spaces`), the
+   * same one a module's server asks for its conversation with `spaces.link`. Absent: neither is said nor made.
    */
-  spaceLinks?: { links(root: string): SpacesLinksResult | null; edit(project: Project, raw: unknown, who: EditWho): SpacesLinkResult }
+  spaceLinks?: {
+    links(root: string): SpacesLinksResult | null
+    edit(project: Project, raw: unknown, who: EditWho): SpacesLinkResult
+    byAgent?(project: Project, params: SpacesLinkParams, who: AgentWho, here: Here | null): SpacesLinkResult
+  }
   /** The clock `jump`'s pace reads. Absent: `Date.now`. */
   now?(): number
   /**
@@ -294,6 +307,8 @@ export interface Door {
       space: readonly string[] | null,
     ): Promise<InboxAdoptResult>
     untrack(project: number, id: string): { outcome: 'done' | 'declined'; changed: number; why: string }
+    /** An adopted item's ref moved to another space's holding key (`epic`, `parts`), said as moved to `where`. */
+    move?(project: number, id: string, epic: string, parts: readonly string[], where: string): InboxAdoptResult
   }
   /**
    * Messages between agent sessions (protocol 2.41.0): only how many a project
@@ -367,6 +382,8 @@ export interface Door {
   finishSpace?(project: number, path: readonly string[], module: string | null): Promise<{ ok: true; said: string[] } | { ok: false; why: string }>
   /** `tidy_worktrees`: the safe worktrees of the finished spaces at or under `within` removed, the rest said (`checkoutCare.ts`). */
   tidyWorktrees?(project: number, within: readonly string[]): Promise<{ ok: true; said: string[] } | { ok: false; why: string }>
+  /** `my_worktree`: the asking conversation's space's worktree, made the first time it is asked for (`worktreeOnDemand.ts`). */
+  worktree?: { mine(here: Here | null | undefined): Promise<WorktreeHad> }
   reorganizations?: {
     edited(project: { id: number; path: string }, organizer: string | null, edit: SpaceEdit, before: readonly SpaceNode[]): number
     complete(project: number, organizer: string, summary: string | null): { told: { module: string; session: string; space: string }[] }

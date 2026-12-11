@@ -1,8 +1,9 @@
-import { doorSpace, epicPartsOf, findSpace, LIMITS, spaceWords as placeSpaceWords } from 'kehikot-module-protocol'
+import { epicPartsOf, findSpace, LIMITS, spaceWords as placeSpaceWords } from 'kehikot-module-protocol'
 import { createHash } from 'node:crypto'
 
 import { isReservedId, reservedSaid } from '../../../src/shared/hostIds.ts'
 import { JUMP_SIGNED, paceRefusal, toldWords } from '../../../src/shared/jump.ts'
+import { spaceArgOf, spaceNamed } from '../../../src/shared/spaceAddress.ts'
 import { listCanvases, readSubject, spaceOfSubject, type Canvas } from '../../projects/canvases.ts'
 import { SpaceKehikot } from '../../projects/spaceKehikot.ts'
 import { belongsWords } from '../../messages/doorPlaces.ts'
@@ -27,7 +28,7 @@ export const jump = doorTool({
       + 'moves. One space has one kehikko: a jump goes to a space on its own kehikko, and naming another kehikko than '
       + 'the one that space uses is refused: a jump never swaps it (offer_jump lets the person; a parent space’s conversation swaps a sub-space’s with edit_space swap). A step walks every container on the kehikko to it (kehikot.goto): every container that follows a '
       + 'walk shows the step and says so, and the answer names them. Name the space with space: its path of ids or '
-      + 'one id. epic and parts are older names, still accepted (the top-level space / its direct sub-spaces). '
+      + 'one id; [] or "/" is Root, the whole project. epic and parts are older names, still accepted (the top-level space / its direct sub-spaces). '
       + 'Names are resolved strictly: an unknown project, kehikko, space or step is refused with the ones that '
       + 'exist (read_canvas and my_place list what is here). The page marks the jump on the kehikko ("Jumped here '
       + 'by an agent") with Go back, which restores exactly where the person was — project, kehikko, space and '
@@ -57,7 +58,7 @@ export const jump = doorTool({
         space: {
           type: ['array', 'string'],
           items: { type: 'string' },
-          description: 'A space at any depth: its path of ids from the top (["auth", "login", "errors"] or "auth/login/errors"), or one id when it names one space, as read_canvas prints them. Wins over the older epic and parts.',
+          description: 'A space at any depth: its path of ids from the top (["auth", "login", "errors"] or "auth/login/errors"), or one id when it names one space, as read_canvas prints them; [] or "/" is Root, the whole project. Wins over the older epic and parts.',
         },
         epic: {
           type: 'string',
@@ -123,7 +124,7 @@ export const offerJump = doorTool({
         space: {
           type: ['array', 'string'],
           items: { type: 'string' },
-          description: 'A space at any depth: its path of ids from the top (["auth", "login", "errors"] or "auth/login/errors"), or one id when it names one space, as read_canvas prints them. Wins over the older epic and parts.',
+          description: 'A space at any depth: its path of ids from the top (["auth", "login", "errors"] or "auth/login/errors"), or one id when it names one space, as read_canvas prints them; [] or "/" is Root, the whole project. Wins over the older epic and parts.',
         },
         epic: {
           type: 'string',
@@ -151,6 +152,7 @@ export const offerJump = doorTool({
  * the call named no space, epic or parts.
  */
 function targetSpaceWords(askedEpic: string | undefined, epic: string | null, parts: string[] | undefined, space: string[] | undefined): string | null {
+  if (space && !space.length) return 'Root, the whole project'
   if (askedEpic !== undefined && epic !== null) {
     const words = placeSpaceWords({ epic, parts: parts ?? [], space: space ?? null })
     return parts !== undefined && parts.length === 0 && !space ? `${words} (the whole space, no sub-spaces picked)` : words
@@ -175,7 +177,7 @@ interface Target {
   title: string | undefined
   /** The epic's steps are kept where this host cannot read them, so the step was not checked. */
   unchecked: boolean
-  /** The space to stand in, by its path of ids, when the call named one deeper than epic and parts say (2.89.0). */
+  /** The space to stand in, by its path of ids, when the call named one deeper than epic and parts say (2.89.0); `[]`: Root. */
   space?: string[]
 }
 
@@ -217,12 +219,13 @@ function resolveTarget(
   let deep: string[] | undefined
   let spaceParts: string[] | undefined
   if (askedSpace) {
-    const found = findSpace(spaceTree(project.path), askedSpace)
+    const found = spaceNamed(spaceTree(project.path), askedSpace)
     if (!found.ok) return refuse(`${found.why} The spaces of ${project.name}:\n${spacesText(spaceTree(project.path))}`)
-    const ids = found.path.map((one) => one.id)
-    epic = ids[0]!
-    spaceParts = epicPartsOf(ids).parts
-    if (ids.length > 2) deep = ids
+    const ids = found.ids
+    /* Root ([] or "/") is a space like any other: no epic, no parts, the whole project. */
+    epic = ids[0] ?? null
+    spaceParts = ids.length ? epicPartsOf(ids).parts : undefined
+    if (ids.length > 2 || !ids.length) deep = ids
   }
   if (askedEpic !== undefined && !askedSpace) {
     const found = epicNamed(epics, project, askedEpic)
@@ -273,7 +276,7 @@ interface TargetArgs {
   askedProject: string | undefined
   askedKehikko: string | undefined
   askedEpic: string | undefined
-  askedSpace: ReturnType<typeof doorSpace>
+  askedSpace: ReturnType<typeof spaceArgOf>
   askedParts: string[] | undefined
   step: number | null
 }
@@ -293,8 +296,8 @@ export function targetArgsOf(args: Record<string, unknown>, verb: string): Targe
   if (askedProject === null) return { why: 'project, when given, is a project’s name, folder or id, as my_place prints it.' }
   if (askedKehikko === null) return { why: 'kehikko, when given, is a kehikko’s name or key, as read_canvas prints it.' }
   if (askedEpic === null) return { why: 'epic (older name of a top-level space), when given, is a top-level space’s id, e.g. "share-links". space takes a space at any depth.' }
-  const askedSpace = doorSpace(args)
-  if (args.space !== undefined && args.space !== null && !askedSpace) return { why: 'space, when given, is a path of space ids (["auth", "login"] or "auth/login") or one id, as read_canvas prints them.' }
+  const askedSpace = spaceArgOf(args)
+  if (askedSpace === null) return { why: 'space, when given, is a path of space ids (["auth", "login"] or "auth/login") or one id, as read_canvas prints them; [] or "/" is Root, the whole project.' }
   let askedParts: string[] | undefined
   if (args.parts !== undefined && args.parts !== null) {
     if (!Array.isArray(args.parts) || args.parts.length > 64 || !args.parts.every((one) => typeof one === 'string' && one.trim() && one.length <= 200)) {
@@ -338,6 +341,7 @@ export function projectNamed(projects: readonly Project[], asked: string): Proje
 
 /** The space a target stands the project in, by its path of ids: the one it names, else the one open there; [] is the root space. */
 function targetSpaceIds(door: Door, target: Target): string[] {
+  if (target.space && !target.space.length) return []
   if (target.askedEpic !== undefined && target.epic !== null) return target.space ?? (target.parts?.length === 1 ? [target.epic, target.parts[0]!] : [target.epic])
   const subject = readSubject(door.db, target.project.id)
   return subject ? (spaceOfSubject(subject)?.ids ?? []) : []
@@ -356,7 +360,7 @@ function swapRefusal(door: Door, target: Target): string | null {
   if (!own || own.id === target.kehikko.id) return null
   const tree = spaceTree(target.project.path)
   const named = (key: string) => {
-    if (key === '') return `the root space (${target.project.name})`
+    if (key === '') return `the root space (${target.project.name}; space: [] or "/")`
     const found = findSpace(tree, { ids: key.split('/') })
     return found.ok ? `space ${placeSpaceWords({ epic: key.split('/')[0]!, parts: [], space: key.split('/') })} (${key})` : null
   }

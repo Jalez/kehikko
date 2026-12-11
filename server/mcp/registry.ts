@@ -8,6 +8,7 @@ import { createEpicTool, editSpace, reorganizationComplete, setParts } from './t
 import { foldModules } from './tools/foldModules.ts'
 import { jump, offerJump } from './tools/jump.ts'
 import { kehikkoSkills } from './tools/kehikkoSkills.ts'
+import { linkSpaces } from './tools/linkSpaces.ts'
 import { markDisposition } from './tools/markDisposition.ts'
 import { messageTools } from './tools/messages.ts'
 import { moduleSettings } from './tools/moduleSettings.ts'
@@ -27,8 +28,10 @@ import { storage } from './tools/storage.ts'
 import { moveToTree } from './tools/moveToTree.ts'
 import { reloadContainer } from './tools/reloadContainer.ts'
 import { restartModule } from './tools/restartModule.ts'
+import { uninstallModule } from './tools/uninstallModule.ts'
 import { readTracker, setTrackerSource } from './tools/tracker.ts'
 import { moduleVersions, pinVersion } from './tools/versions.ts'
+import { myWorktreeTool } from './tools/myWorktree.ts'
 
 /**
  * Every tool of the host's door, each in a module of its own under `tools/` (one per tool or per small
@@ -56,6 +59,8 @@ const REGISTERED: readonly Tool[] = [
   pressItem,
   reloadContainer,
   restartModule,
+  /* A module uninstalled on the person's word, marked in their Inbox with Reinstall. `agentUninstalls.ts`. */
+  uninstallModule,
   jump,
   offerJump,
   openAddress,
@@ -65,9 +70,13 @@ const REGISTERED: readonly Tool[] = [
   readKehikot,
   editKehikko,
   editSpace,
+  /* Links between spaces, any two at any depth: the host's data, through the one edit a module's server asks too. `linkSpaces.ts`. */
+  linkSpaces,
   reorganizationComplete,
   finishSpace,
   tidyWorktrees,
+  /* A space's worktree, made the first time its conversation asks: a start works in the project folder. `myWorktree.ts`. */
+  myWorktreeTool,
   createEpicTool,
   setParts,
   markDisposition,

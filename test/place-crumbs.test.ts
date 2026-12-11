@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import type { SpaceNode } from 'kehikot-module-protocol'
 
-import { besideOf, crumbModeFor, crumbsOf, insideOf, laidOut, navModeFor } from '../src/host/placeCrumbs.ts'
+import { crumbModeFor, crumbsOf, laidOut, navModeFor } from '../src/host/placeCrumbs.ts'
 import { spaceHere } from '../src/shared/spaces.ts'
 
 /*
- * The breadcrumbs' rules (`host/placeCrumbs.ts`): the parts, what is beside and inside each, and how they fold
+ * The breadcrumbs' rules (`host/placeCrumbs.ts`): the parts, and how they fold
  * as the bar narrows to 380, 280 and 200 pixels.
  */
 
@@ -28,19 +28,6 @@ describe('the parts', () => {
   test('a space reached through another parent says the way it came, kept for `alsoUnder` (protocol 2.160.0)', () => {
     const via = [{ ids: [], name: 'Project' }, { ids: ['sales'], name: 'Sales' }]
     expect(crumbsOf({ name: 'Project' }, deep, false, via).via).toEqual(via)
-  })
-})
-
-describe('beside and inside', () => {
-  test('beside a part are its siblings, itself left out; the project has none in the tree (the other projects are)', () => {
-    expect(names(besideOf(TREE, ['support']))).toEqual(['Sales'])
-    expect(names(besideOf(TREE, ['support', 'tools', 'drafting']))).toEqual(['Review'])
-    expect(besideOf(TREE, [])).toEqual([])
-  })
-  test('inside a part are its children; inside the project its top-level spaces', () => {
-    expect(names(insideOf(TREE, ['support', 'tools']))).toEqual(['Drafting', 'Review'])
-    expect(names(insideOf(TREE, []))).toEqual(['SUPPORT', 'Sales'])
-    expect(insideOf(TREE, ['sales'])).toEqual([])
   })
 })
 

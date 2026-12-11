@@ -14,6 +14,9 @@ export type SpaceEditAsked =
   | { describe: { path: string[]; summary: string } }
   | { remove: { path: string[]; confirm?: boolean } }
   | { move: { path: string[]; parent: string[] } }
+  /* Protocol 2.159.0 (#675): "Also show under…" and "Remove from here" (`SpaceAlsoUnder.tsx`). */
+  | { addParent: { path: string[]; parent: string[] } }
+  | { removeParent: { path: string[]; parent: string[] } }
 
 /** What the server said to an edit: whether it changed, and its sentence when not. */
 export interface SpaceEditAnswer {

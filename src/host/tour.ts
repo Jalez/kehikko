@@ -148,7 +148,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
         align: 'start',
       },
       {
-        selectors: ['[data-tour="new-space"]', '[data-tour="new-space-menu"]'],
+        selectors: ['[data-tour="new-space"]'],
         title: 'Create your first space',
         body: 'Choose new space… to make one — or pick a space the project already has.',
         side: 'right',
@@ -188,7 +188,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       {
         selectors: ['[data-tour="space"]'],
         title: 'Spaces hold spaces — if you like',
-        body: 'A space can be divided into spaces of its own. Open this menu and choose All spaces…, then press + on a row to make one. This one is optional.',
+        body: 'A space can be divided into spaces of its own. Open this list and press + on a row to make one. This one is optional.',
         side: 'bottom',
         align: 'start',
       },
@@ -237,7 +237,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     kind: 'show',
     frames: [
       {
-        selectors: ['[data-tour="project"]', '[data-crumb-last] [data-tour="space"]' /* at the root, the projects menu */],
+        selectors: ['[data-tour="project"]'],
         title: 'Your projects',
         body:
           'The path starts with the project: its name goes to the project itself, its arrow switches project or adds another folder with add a project…. Order the list A–Z or by Recent.',
@@ -254,7 +254,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
         selectors: ['[data-tour="space"]'],
         title: 'Where you are',
         body:
-          'The path to the space you are in. Every module works in the space picked here. A name goes there, an arrow lists the spaces beside it, and where you are lists what is beside and inside it — All spaces… finds any of them.',
+          'The path to the space you are in. Every module works in the space picked here. A name goes there, an arrow lists the spaces beside it, and where you are opens your space: its spaces by when each was last touched, and a search that finds any of them.',
         side: 'bottom',
         align: 'start',
       },

@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client'
 import type { SpaceNode } from 'kehikot-module-protocol'
 
 import { Bar } from '@/canvas/Bar.tsx'
+import { DuplicateKehikko } from '@/canvas/DuplicateKehikko.tsx'
+import { noteVisit } from '@/host/pickerStore.ts'
 import { spaceHere } from '@/shared/spaces.ts'
 
 /*
@@ -26,6 +28,13 @@ const TREE = [
 const project = { id: 1, name: 'Project', path: '/work/project', epics: true, git: true, shared: false }
 const projects = [project, { ...project, id: 2, name: 'Thesis', path: '/work/thesis' }]
 const canvas = { id: 1, key: 'drafting', name: 'Drafting board', project: 1, placements: [{ i: 'stand.one' }] }
+
+/* What was touched when, so the space picker's time headings are drawn: Sales half an hour ago, Bugs this morning,
+   Tool requests last week, Research never. */
+const at = Date.now()
+noteVisit({ project: 1, epic: 'sales' }, at - 30 * 60_000)
+noteVisit({ project: 1, epic: 'support', space: ['support', 'bugs'] }, at - 3 * 3_600_000)
+noteVisit({ project: 1, epic: 'support', space: ['support', 'tools'] }, at - 8 * 86_400_000)
 
 function Harness() {
   const [ids, setIds] = useState(state === 'root' ? [] : ['support', 'tools', 'drafting'])
@@ -55,6 +64,13 @@ function Harness() {
         looking={false}
         nav={{ back: nothing, forward: nothing, canBack: true, canForward: false, onReload: nothing, canReload: true }}
         spaces={{ tree: TREE, here, all: false, onPick: (next) => setIds(next), onPickAll: () => setIds([]), onEdit: async () => ({ outcome: 'changed', why: '', path: null }) }}
+      />
+      {/* The kehikko menu's "duplicate this kehikko…", answered as the host would: a copy named "(copy)". */}
+      <DuplicateKehikko
+        project={1}
+        open={canvas as never}
+        onMade={nothing}
+        copy={async () => ({ canvas: { ...canvas, id: 2, key: 'drafting-copy', name: 'Drafting board (copy)' } as never, said: '' })}
       />
     </div>
   )
