@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { ContentMoved, movesHoldings } from '../src/host/contentMoved.ts'
-import { modulesFor } from '../server/messages/messageRoutes.ts'
+import { whomFor } from '../server/messages/knockWhom.ts'
 
 /**
  * #548, the 2026-12-08 table: the repeats that were the host's own. Each test fails if its repeat comes back.
@@ -56,20 +56,20 @@ describe('content news reads the holdings again only when they may have moved', 
 
 describe('a knock goes only to modules whose sessions a message may wake', () => {
   test('to the whole project: nobody (it wakes no session; the person’s own knocks every module itself)', () => {
-    expect(modulesFor({ project: true } as never)).toEqual([])
-    expect(modulesFor(null)).toEqual([])
+    expect(whomFor({ project: true } as never)).toEqual([])
+    expect(whomFor(null)).toEqual([])
   })
 
   test('to a session, a module or a place: as before', () => {
-    expect(modulesFor({ session: { module: 'kehikot.a' } })).toEqual(['kehikot.a'])
-    expect(modulesFor({ module: 'kehikot.b' })).toEqual(['kehikot.b'])
-    expect(modulesFor({ place: { epic: 'auth' } })).toBeUndefined()
+    expect(whomFor({ session: { module: 'kehikot.a', session: 's1' } })).toEqual([{ module: 'kehikot.a', session: 's1' }])
+    expect(whomFor({ module: 'kehikot.b' })).toEqual([{ module: 'kehikot.b' }])
+    expect(whomFor({ place: { epic: 'auth' } })).toBeUndefined()
   })
 
   test('the host’s note to one session knocks only its module, and a module’s post goes through the rule', () => {
     const source = readFileSync(join(import.meta.dir, '..', 'server', 'messages', 'messageRoutes.ts'), 'utf8')
     const note = source.slice(source.indexOf('function hostNote('))
-    expect(note.slice(0, note.indexOf('\n}\n'))).toContain('deps.changed(project, [to.module])')
-    expect(source).toContain('deps.changed(project, modulesFor(asked.data.to))')
+    expect(note.slice(0, note.indexOf('\n}\n'))).toContain('deps.changed(project, [to])')
+    expect(source).toContain('deps.changed(project, whomFor(asked.data.to))')
   })
 })

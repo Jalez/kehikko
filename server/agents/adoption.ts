@@ -135,6 +135,8 @@ interface Record_ {
   brought: Brought[]
   said: string
   undone: boolean
+  /** A move (`move`): the adopt it replaced, which its Undo puts back as it was. Absent: not a move. */
+  before?: Record_
 }
 
 const CALL_MS = 8000
@@ -144,6 +146,8 @@ export const ADOPTION_SAYS = {
   noProject: 'That names no project of yours.',
   inEpic: 'A space names it already.',
   nothingToUndo: 'There is nothing to undo for that item.',
+  /** `move` names an item that no adopt placed: what a space's own record names is that space's to let go. */
+  notAdopted: 'That item was not placed in a space by adoption, so Kehikot does not move it: it is in the space whose own record names it.',
 } as const
 
 export class Adoption {
@@ -350,9 +354,9 @@ export class Adoption {
     /** Sessions named to bring along (the adopter's, or the person's), confident or not; never one filed elsewhere. */
     also: readonly string[] = [],
     /**
-     * The space to adopt into, at any depth (protocol 2.89.0), by its path of ids; its first id is `epic`.
-     * The ref is filed where refs are kept — the top-level space and the space under it that holds the
-     * chosen one (`epicPartsOf`) — and the conversations brought are filed under the space itself.
+     * The space to adopt into, at any depth (protocol 2.89.0), by its path of ids. `epic` and `parts` are where
+     * the ref is kept: the space's holding key in the tree (`refsHeldAt` in `src/shared/spaceAddress.ts`), which a
+     * space moved under another parent keeps. The conversations brought are filed under the space itself.
      */
     space: readonly string[] | null = null,
   ): Promise<InboxAdoptResult> {
@@ -364,14 +368,15 @@ export class Adoption {
     const epics = this.deps.epics(root)
     const target = epics.find((one) => one.epic === epic)
     if (!target) return declined(`This project has no space ${epic}.`)
-    const into = space && space.length && space[0] === epic ? [...space] : null
-    if (into) parts = epicPartsOf(into).parts
+    const into = space && space.length ? [...space] : null
     const written = this.deps.editRef(root, epic, seen.ref, parts, true)
     if (written.outcome === 'declined') return declined(written.why)
 
     /* One space has one kehikko: the conversations brought are placed on the kehikko of the space they go to. */
     const placedIn = into ?? (parts.length === 1 ? [epic, parts[0]!] : [epic])
-    const to: ConversationPlace = { epic, parts: [...parts], kehikko: this.#at(project, null, placedIn)?.key ?? kehikko, ...(into && into.length > 2 ? { space: into } : {}) }
+    /* A conversation's place says its space by position, with the path kept (`conversationPlaceAt`'s rule): never the holding key. */
+    const at = this.#at(project, null, placedIn)?.key ?? kehikko
+    const to: ConversationPlace = into ? { ...epicPartsOf(into), kehikko: at, ...(into.length > 1 ? { space: into } : {}) } : { epic, parts: [...parts], kehikko: at }
     const { found } = await this.#candidates(root, seen, this.#limit('findMs') + 500)
     const brought: Brought[] = []
     const bring = async (one: { module: string; session: string; title: string; program: string }) => {
@@ -403,6 +408,32 @@ export class Adoption {
     }
   }
 
+  /**
+   * An adopted item moved to another space (#703): its ref out of the space the last adopt filed it in and into
+   * `epic`/`parts` (the new space's holding key), in one act said on its line, whose Undo puts it back where it was.
+   * Only an item an adopt placed, and only its ref: the conversations brought with it stay where they are filed.
+   */
+  move(project: number, id: string, epic: string, parts: readonly string[], where: string): InboxAdoptResult {
+    const declined = (why: string): InboxAdoptResult => ({ outcome: 'declined', said: '', brought: [], why })
+    const root = this.deps.pathOf(project)
+    if (!root) return declined(ADOPTION_SAYS.noProject)
+    const was = this.#record(project, id)
+    if (!was || was.kind !== 'adopt' || was.undone || !was.epic) return declined(ADOPTION_SAYS.notAdopted)
+    const same = was.epic === epic && [...was.parts].sort().join('+') === [...parts].sort().join('+')
+    if (same) return { outcome: 'adopted', said: was.said, brought: [], why: '' }
+    const out = this.deps.editRef(root, was.epic, was.ref, [], false)
+    if (out.outcome === 'declined') return declined(out.why)
+    const into = this.deps.editRef(root, epic, was.ref, parts, true)
+    if (into.outcome === 'declined') {
+      this.deps.editRef(root, was.epic, was.ref, was.parts, true)
+      return declined(into.why)
+    }
+    const said = `Moved to ${where}`
+    this.#keep(project, id, { kind: 'adopt', ref: was.ref, epic, parts: [...parts], brought: [], said, undone: false, before: was })
+    this.deps.changed(project)
+    return { outcome: 'adopted', said, brought: [], why: '' }
+  }
+
   /** `inbox.untrack`: tell nothing more about this item's ref here. */
   untrack(project: number, module: string, id: string): { outcome: 'done' | 'declined'; changed: number; why: string } {
     const seen = this.#item(project, module, id)
@@ -431,6 +462,16 @@ export class Adoption {
     const record = this.#undoable(project, module, id) ? this.#record(project, id) : null
     if (!root || !record || record.undone) return { outcome: 'declined', changed: 0, why: ADOPTION_SAYS.nothingToUndo }
     let changed = 0
+    if (record.before?.epic) {
+      /* A move's Undo: the ref back where the adopt it replaced filed it, and that adopt standing again. */
+      const out = this.deps.editRef(root, record.epic!, record.ref, [], false)
+      if (out.outcome === 'declined') return { outcome: 'declined', changed: 0, why: out.why }
+      const back = this.deps.editRef(root, record.before.epic, record.ref, record.before.parts, true)
+      if (back.outcome === 'declined') return { outcome: 'declined', changed: 0, why: back.why }
+      this.#keep(project, id, record.before)
+      this.deps.changed(project)
+      return { outcome: 'done', changed: 1, why: '' }
+    }
     if (record.kind === 'untrack') {
       if (this.deps.notices.track(project, id, true)) changed += 1
     } else if (record.epic) {

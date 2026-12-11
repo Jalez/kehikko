@@ -15,7 +15,7 @@ import { setSpaceChanges } from '../server/projects/spaceChanges.ts'
  * The links between spaces (protocol 2.121.0): `.kehikot/host/space-links.json`, its one writer, how it follows a
  * space's move and removal, a file that will not read left alone, the states worked out from it and the plans, what
  * `read_canvas` says of a space's links, and the source guard that only the host writes the file. An agent's links
- * reach it through a module's server (`spaces.link`, `test/space-map.test.ts`); the door has no link tool.
+ * reach it through a module's server (`spaces.link`, `test/space-map.test.ts`) or the door's `link_spaces` (`test/link-spaces.test.ts`), one edit.
  */
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'kehikko-links-')))
@@ -156,6 +156,75 @@ describe('the spaces’ states, worked out', () => {
     expect(map.unfolded).toEqual(['auth'])
   })
 
+  /*
+   * #672: a conversation counts in the space it is placed in, never in the parts it picked there. P with sub-spaces A → B → C
+   * (blocks links); the same rule at the top level and deeper, as the agent kit says a place (`space` beside epic and parts).
+   */
+  describe('a conversation is at work only where it is placed (#672)', () => {
+    const working = (place: Record<string, unknown>, id = 'w') => ({ module: 'kehikot.claude', name: 'Claude', id, state: 'working', label: 'works', priority: 'normal', refs: [], entered: 1, opened: 1, closed: null, how: null, seen: null, dismissed: null, origin: 'module', session: id, place }) as never
+    /* The place an agent module says for a conversation in `space` with `picked` picked there (the kit's `activityPlace`). */
+    const at = (space: string[], picked: string[] = []) => ({ epic: space[0], parts: space.length === 1 ? picked : [space[1]], space })
+    const deep = () => {
+      const dir = project()
+      for (const name of ['A', 'B', 'C']) editSpaces(dir, { create: { parent: ['auth', 'login'], name } })
+      return dir
+    }
+    const cases = [
+      { depth: 'top level', make: () => project(), p: ['auth'], kids: ['login', 'store', 'docs'], names: ['Login', 'Session store', 'Docs'] },
+      { depth: 'deeper', make: deep, p: ['auth', 'login'], kids: ['a', 'b', 'c'], names: ['A', 'B', 'C'] },
+    ]
+    for (const one of cases) {
+      const states = async (entries: unknown[]) => {
+        const { readSpaceStates } = await import('../server/projects/spaceStates.ts')
+        const dir = one.make()
+        const [a, b, c] = one.kids.map((id) => [...one.p, id])
+        editSpaceLinks(dir, { add: link(a!, b!) })
+        editSpaceLinks(dir, { add: link(b!, c!) })
+        const db = openDb(':memory:')
+        const map = await readSpaceStates({ db, project: { id: 1, path: dir, uid: null }, entries: entries as never, nameOf: (id) => id }, [one.p[0]!])
+        const find = (path: string[]) => {
+          let level = map.nodes
+          let node: (typeof map.nodes)[number] | undefined
+          for (let i = 1; i <= path.length; i += 1) {
+            node = level.find((n) => n.key === path.slice(0, i).join('/'))
+            level = node?.children ?? []
+          }
+          return node!
+        }
+        return [one.p, a!, b!, c!].map((path) => [find(path).state, find(path).why])
+      }
+      const [A, B] = one.names
+
+      test(`${one.depth}: P at work with A picked — P working, A idle, B and C still blocked`, async () => {
+        const [p, a, b, c] = await states([working(at(one.p, [one.kids[0]!]))])
+        expect(p![0]).toBe('working')
+        expect(a![0]).toBe('idle')
+        expect(b).toEqual(['blocked', `It waits for ${A}.`])
+        expect(c).toEqual(['blocked', `It waits for ${B}.`])
+      })
+
+      test(`${one.depth}: P at work with several parts picked counts in none of them`, async () => {
+        const [p, a, b, c] = await states([working(at(one.p, one.kids.slice(0, 2)))])
+        expect([p![0], a![0], b![0], c![0]]).toEqual(['working', 'idle', 'blocked', 'blocked'])
+      })
+
+      /* An older place, epic and parts with no `space` beside them (a top-level P only: deeper needs a space): several parts are picked in the epic. */
+      if (one.p.length === 1) {
+        test(`${one.depth}: epic and several parts with no space — P at work, not each part`, async () => {
+          const [p, a, b] = await states([working({ epic: one.p[0], parts: one.kids.slice(0, 2) })])
+          expect([p![0], a![0], b![0]]).toEqual(['working', 'idle', 'blocked'])
+        })
+      }
+
+      test(`${one.depth}: a conversation placed in A counts there`, async () => {
+        const [p, a, b] = await states([working(at([...one.p, one.kids[0]!]))])
+        expect(p![0]).toBe('idle')
+        expect(a![0]).toBe('working')
+        expect(b).toEqual(['blocked', `It waits for ${A}.`])
+      })
+    }
+  })
+
   test('a stacked blocks link says so, and a parent’s watch is counted on what it names', async () => {
     const { readSpaceStates } = await import('../server/projects/spaceStates.ts')
     const db = openDb(':memory:')
@@ -225,9 +294,9 @@ describe('only the host writes the links file', () => {
     expect(naming.sort()).toEqual(['server/base/treeReading.ts', 'server/projects/spaceLinks.ts'])
     expect(readFileSync(join(repo, 'server/base/treeReading.ts'), 'utf8')).not.toMatch(/\b(writeFile|rename|unlink|rm)(Sync)?\(/)
     const writing = sources.filter((path) => /\beditSpaceLinks\(|\bfollowSpaceLinks\(/.test(readFileSync(path, 'utf8'))).map((path) => relative(repo, path)).sort()
-    /* The orchestrator's log removes a link it made on the person's Take back (protocol 2.122.0, a page-only route).
+    /* The orchestrator's log removes a link it made on the person's Take back (protocol 2.122.0, a page-only route; `takeBackLink.ts`).
        `spaceMap.ts`: a module's `spaces.link` (protocol 2.132.0), the person's from the page-only route, an agent's for its conversation. */
-    expect(writing).toEqual(['server/agents/orchestrator/orchestration.ts', 'server/answers/spaceMap.ts', 'server/projects/spaceLinks.ts', 'server/server.ts'])
+    expect(writing).toEqual(['server/agents/orchestrator/takeBackLink.ts', 'server/answers/spaceMap.ts', 'server/projects/spaceLinks.ts', 'server/server.ts'])
     /* The page never writes it: it presses through the page-only route. */
     const page = sources.filter((path) => path.includes(`${join(repo, 'src')}`) && /writeFileSync|space-links/.test(readFileSync(path, 'utf8')))
     expect(page).toEqual([])

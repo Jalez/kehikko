@@ -38,6 +38,7 @@ import { projectAt, type Project } from '../projects/projects.ts'
 import { doorName } from './register.ts'
 import { placeStepOf, startedInOf } from './stepRecord.ts'
 import { prepareOfToken } from './prepareStarts.ts'
+import { startedPlace, type StartsInDoubt } from './startedPlace.ts'
 import { oncePerKey } from '../base/atOnce.ts'
 
 /**
@@ -226,17 +227,21 @@ export interface PlaceDeps {
   inbox?: Inbox
   /** The host's own door. */
   hostUrl(): string
-  /** Every registered module's MCP door, as the last sweep saw it. */
+  /**
+   * Every registered module's MCP door, from what this host keeps (`storedDoors.ts`). Never waits on a sweep: an agent
+   * module waits for this answer only so long before it starts its conversation without its doors (#691).
+   */
   doors(): Promise<DoorSeen[]>
-  /** Every registered module, as the last sweep saw it: what a session is told of the ones on its kehikko. */
-  modules?(): Promise<ModuleAbout[]>
+  /** Every registered module, as the last sweep that ended saw it: what a session is told of the ones on its kehikko. Null: none has ended yet, so nothing is said. */
+  modules?(): Promise<ModuleAbout[] | null>
   /**
    * The skills this host keeps for every conversation, as said to `asker` (`everywhereFor` in
-   * skills.ts, protocol 2.23.0). Asked only for a module that installs skills itself.
+   * skills.ts, protocol 2.23.0). Asked only for a module that installs skills itself. Null: not known
+   * yet (no sweep has ended), so not said.
    */
-  everywhere?(asker: string): Promise<EverywhereSkill[]>
-  /** What the person's agent config holds (`agentKnows`). */
-  known(): Map<string, unknown>
+  everywhere?(asker: string): Promise<EverywhereSkill[] | null>
+  /** What the person's agent config holds (`agentKnowsRead`: read without holding the event loop, on this request path). */
+  known(): Map<string, unknown> | Promise<Map<string, unknown>>
   /** The kehikko a page has open, or null. */
   open(): number | null
   /** The project's inbox changed. */
@@ -254,6 +259,8 @@ export interface PlaceDeps {
    * person turned the module's notices off). Absent: this host keeps none.
    */
   noticesFor?(here: Here | null, token: string, module: string): unknown
+  /** The starts a place token may be the conversation of (`AgentStarts.inDoubt`): where one is settled before its module has its record (#705). */
+  inDoubt?: StartsInDoubt
   /** Injected by tests. */
   fetch?: typeof fetch
 }
@@ -339,6 +346,19 @@ export interface SessionPlace {
   space?: string[]
 }
 
+/**
+ * The record a connection with none is settled in (`settle`): the project its token names, or else the one on screen
+ * (`settledPlace`); for a conversation this host started, calling before its module has its record, where the start
+ * put it (`startedPlace`, #705). Null when no project can be named.
+ */
+function settledRecord(db: Database, issued: { module: string; token: string; projectUid: string } | null, open: ReturnType<typeof lookingAt>, inDoubt: StartsInDoubt | undefined): Recorded | null {
+  const project = issued ? projectByUid(db, issued.projectUid) : (open?.project ?? null)
+  const place = settledPlace(project, project ? epicSlugs(project.path) : null, open?.canvas ?? null)
+  if (!place || !place.project.uid) return null
+  const started = issued ? startedPlace(inDoubt, issued, place.project.id) : null
+  return started ? { projectUid: place.project.uid, ...started } : { projectUid: place.project.uid, epic: place.epic, parts: place.parts, kehikko: place.kehikko }
+}
+
 export function placeDesk(deps: PlaceDeps) {
   const { db } = deps
   ensureDoorPlaces(db)
@@ -404,19 +424,15 @@ export function placeDesk(deps: PlaceDeps) {
 
   /**
    * Settle a connection with no readable record in a place, with nobody asked (`settledPlace`):
-   * the project its token names, or else the one on screen. Null when it has a record already,
-   * or no project can be named.
+   * the project its token names, or else the one on screen. A conversation this host started, calling
+   * before its module has its record, is settled where the start put it (`startedPlace`, #705). Null
+   * when it has a record already, or no project can be named.
    */
   function settle(session: string, token: unknown): Here | null {
     const had = sessionOf(db, session)
     if (!had || had.place) return null
-    const issued = issuerOf(db, token)
-    const open = lookingAt(db, deps.open())
-    const project = issued ? projectByUid(db, issued.projectUid) : (open?.project ?? null)
-    const place = settledPlace(project, project ? epicSlugs(project.path) : null, open?.canvas ?? null)
-    if (!place || !place.project.uid) return null
-    const stored: Recorded = { projectUid: place.project.uid, epic: place.epic, parts: place.parts, kehikko: place.kehikko }
-    return record(db, session, stored) ? hereOf(db, stored, 'session') : null
+    const stored = settledRecord(db, issuerOf(db, token), lookingAt(db, deps.open()), deps.inDoubt)
+    return stored && record(db, session, stored) ? hereOf(db, stored, 'session') : null
   }
 
   /**
@@ -466,20 +482,20 @@ export function placeDesk(deps: PlaceDeps) {
       const canvas = kehikko === null ? null : (listCanvases(db).find((one) => one.project === project.id && one.key === kehikko) ?? null)
       /* The doors of modules whose tools the person switched off for this agent module here are
          not handed to its session (`doorsHanded`, `src/shared/connections.ts`). */
-      const doors = doorsHanded(canvas?.connections, module, doorsFor({ token, canvas }, deps.hostUrl(), await deps.doors(), deps.known()))
-      const about = deps.modules ? await deps.modules() : undefined
+      const doors = doorsHanded(canvas?.connections, module, doorsFor({ token, canvas }, deps.hostUrl(), await deps.doors(), await deps.known()))
+      const about = (deps.modules ? await deps.modules() : null) ?? undefined
       const asker = about?.find((one) => one.id === module)
       const modules = about ? modulesOn(canvas, about, doors, loadsSkillsHere({ ...(asker?.manifest ?? {}), id: module })) : undefined
       /* And the installed ones not on it that say something there (2.36.0): only with a kehikko. */
       const absent = about && canvas ? absentFrom(canvas, about, module) : undefined
       /* A module that installs skills for its own agent is told which ones the person keeps in every conversation (2.23.0). */
-      const everywhere = deps.everywhere && asker?.manifest && installsSkills(asker.manifest) ? await deps.everywhere(module) : undefined
+      const everywhere = deps.everywhere && asker?.manifest && installsSkills(asker.manifest) ? ((await deps.everywhere(module)) ?? undefined) : undefined
       /* Its unread messages, for the notes (2.41.0): only to a module that says it says them, and only then counted delivered. */
       const told = body.messages === true && deps.messagesFor ? deps.messagesFor((await resolve(token, null)).here, token) : undefined
       /* The project's notice board for it (2.114.0): only to a module that says it, which keeps what was told. */
       const notices = body.notices === true && deps.noticesFor ? deps.noticesFor((await resolve(token, null)).here, token, module) : undefined
       /* The person's skills for that kehikko (2.53.0): to every module, whatever epic the session is on. Read on every ask, so an edit reaches the next one. */
-      const kehikkoSkills = canvas ? skillsForSession(project.path, canvas.key) : undefined
+      const kehikkoSkills = canvas ? await skillsForSession(project.path, canvas.key) : undefined
       /* What an update changed for agents is not in this answer: the host says it once as its message (`agentNews.ts`, #578). */
       /* The guards of the modules placed there (2.61.0): only placed ones, none without a kehikko. */
       const guards = about ? guardsOn(canvas, about) : undefined

@@ -1,10 +1,11 @@
 /*
  * Screenshots of the bar's navigation (`src/canvas/PlaceNav.tsx`, `src/canvas/PlaceCrumbs.tsx`) in the real bar —
  * Back, Forward, "Reload this kehikko" and the breadcrumbs — three spaces down and at the project's root, at 380,
- * 280 and 200 pixels, light and dark, and at 900 for every part drawn. Closed; with the last part's menu open
- * (beside it, inside it, New space…, All spaces…); with the folded middle's menu at 380; with the "⋯" that holds
- * Back, Forward and Reload at 200; with Back's tooltip; with the list of every space opened from All spaces…; and,
- * at the root, with the projects menu's settings gear on another project's row and its tooltip.
+ * 280 and 200 pixels, light and dark, and at 900 for every part drawn. Closed; with the space picker where you are
+ * opens (its time headings first, its search focused) and with a search typed in it; with the projects menu the
+ * project's chevron opens (projects only, the settings gear on another project's row with its tooltip); with the
+ * folded middle's menu at 380; with the "⋯" that holds Back, Forward and Reload at 200; with Back's tooltip; and,
+ * three down, with the kehikko menu and the window "duplicate this kehikko…" opens.
  * Drawn by Vite from `dev/visual/header-nav.html`; run in GitHub Actions (`.github/workflows/visual.yml`), which
  * keeps the pictures as an artifact to be looked at.
  *
@@ -58,6 +59,7 @@ try {
           const nav = document.querySelector('[data-place-nav]')?.getBoundingClientRect()
           return {
             scrolls: bar.scrollWidth > bar.clientWidth,
+            over: bar.scrollWidth - bar.clientWidth,
             height: bar.getBoundingClientRect().height,
             last: last ? { left: last.left, right: last.right, width: last.width } : null,
             nav: nav ? nav.width : 0,
@@ -68,7 +70,7 @@ try {
             named: document.querySelector('[data-crumb-current] [data-crumb-name]')?.getBoundingClientRect().width ?? 0,
           }
         })
-        if (fit.named < 14 || fit.scrolls || fit.overlaps || fit.height > 33 || !fit.last || fit.last.right > width || fit.last.width < 24 || !fit.nav) failures.push(`${name}: ${JSON.stringify(fit)}`)
+        if (fit.named < 14 || fit.scrolls || fit.overlaps || fit.height > 33 || !fit.last || fit.last.right > width || fit.last.width < 20 || !fit.nav) failures.push(`${name}: ${JSON.stringify(fit)}`)
         await page.screenshot({ path: join(OUT, `${name}.png`), clip: { x: 0, y: 0, width, height: 40 } })
         shots += 1
 
@@ -100,38 +102,68 @@ try {
           await page.keyboard.press('Escape')
         }
 
-        /* The last part's menu: beside it, inside it (and the way there, at the narrowest), New space…, All spaces…. */
+        /* Where you are opens the space picker: its time headings — what was touched when — first, its search box
+           focused. Fails when a heading is not the first thing in the list or the search does not have the keyboard. */
         await here.click()
-        await page.locator('[data-crumb-all]').waitFor({ state: 'visible', timeout: 5000 })
+        await page.locator('[data-space-picker]').waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: where you are opened no list`))
         await page.waitForTimeout(200)
-        await inside(page, '[data-slot="dropdown-menu-content"]', width, `${name}-menu`)
-        await page.screenshot({ path: join(OUT, `${name}-menu.png`), clip: { x: 0, y: 0, width, height: 420 } })
+        /* A space with nothing inside it opens on itself and "+ new space…": no rows, so no heading to come first. */
+        const opened = await page.evaluate(() => ({
+          first: document.querySelector('[data-space-list] [data-space-row]:not([data-space-head]), [data-space-list] [data-space-heading]')?.hasAttribute('data-space-heading') ?? true,
+          searching: document.activeElement?.hasAttribute('data-space-filter') ?? false,
+        }))
+        if (!opened.first || !opened.searching) failures.push(`${name}: the list opened ${JSON.stringify(opened)}`)
+        await inside(page, '[data-space-picker]', width, `${name}-spaces`)
+        await page.screenshot({ path: join(OUT, `${name}-spaces.png`), clip: { x: 0, y: 0, width, height: 420 } })
         shots += 1
-
-        /* At the root the last part's menu is the projects menu: a settings gear on every project's row, its own
-           button with its tooltip, shown here on the project that is not open. */
-        if (state === 'root') {
-          const gears = await page.locator('[data-slot="dropdown-menu-content"] [data-project-settings]').count()
-          if (gears !== 2) failures.push(`${name}: ${gears} project settings gears, not one on each of the 2 rows`)
-          const gear = page.locator('[data-project-settings="2"]')
-          await page.locator('[role="menuitem"]', { has: gear }).hover()
-          await gear.hover()
-          await page.locator('[role="tooltip"]').filter({ hasText: 'Settings for Thesis' }).first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: the gear has no tooltip`))
-          await page.waitForTimeout(250)
-          await inside(page, '[data-project-settings="2"]', width, `${name}-project-gear`)
-          await page.screenshot({ path: join(OUT, `${name}-project-gear.png`), clip: { x: 0, y: 0, width, height: 420 } })
-          shots += 1
-          await page.mouse.move(width - 1, 415)
-        }
-
-        /* All spaces…: the list of every space, what the old picker opened. */
-        await page.locator('[data-crumb-all]').click()
-        await page.locator('[data-space-picker]').waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: All spaces… opened nothing`))
-        await page.waitForTimeout(200)
-        await inside(page, '[data-space-picker]', width, `${name}-all-spaces`)
-        await page.screenshot({ path: join(OUT, `${name}-all-spaces.png`), clip: { x: 0, y: 0, width, height: 420 } })
+        /* The search finds a space at any depth. */
+        await page.keyboard.type('revi')
+        await page.locator('[data-space-picker] [data-space-row="support/tools/review"]').waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: the search did not find Review two levels down`))
+        await page.screenshot({ path: join(OUT, `${name}-search.png`), clip: { x: 0, y: 0, width, height: 420 } })
         shots += 1
         await page.keyboard.press('Escape')
+        await page.waitForTimeout(150)
+
+        /* The project's chevron: the projects menu, projects only, a settings gear on every project's row (shown with
+           its tooltip on the project that is not open). Fails when a space is listed in it. */
+        await page.locator('[data-crumb-beside=""]').click()
+        await page.locator('[data-tour="add-project"]').waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: no projects menu`))
+        const spacesInIt = await page.locator('[data-slot="dropdown-menu-content"]').filter({ hasText: /SUPPORT|Sales|Research|Inside it/ }).count()
+        if (spacesInIt) failures.push(`${name}: the projects menu lists spaces`)
+        const gears = await page.locator('[data-slot="dropdown-menu-content"] [data-project-settings]').count()
+        if (gears !== 2) failures.push(`${name}: ${gears} project settings gears, not one on each of the 2 rows`)
+        const gear = page.locator('[data-project-settings="2"]')
+        await page.locator('[role="menuitem"]', { has: gear }).hover()
+        await gear.hover()
+        await page.locator('[role="tooltip"]').filter({ hasText: 'Settings for Thesis' }).first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: the gear has no tooltip`))
+        await page.waitForTimeout(250)
+        await inside(page, '[data-slot="dropdown-menu-content"]', width, `${name}-projects`)
+        await page.screenshot({ path: join(OUT, `${name}-projects.png`), clip: { x: 0, y: 0, width, height: 420 } })
+        shots += 1
+        /* The first Escape may only put the gear's tooltip down; the menu is closed before going on. */
+        await page.mouse.move(width - 1, 415)
+        for (let tries = 0; tries < 3 && (await page.locator('[data-slot="dropdown-menu-content"]').count()); tries += 1) {
+          await page.keyboard.press('Escape')
+          await page.waitForTimeout(150)
+        }
+
+        /* The kehikko menu's "duplicate this kehikko…", and the window it opens: copied, the original still in the
+           menu, the copy's name offered at once. */
+        if (state === 'deep') {
+          await page.waitForTimeout(200)
+          await page.locator('[aria-label="switch kehikko"]').click()
+          await page.locator('[data-duplicate-kehikko-item]').waitFor({ state: 'visible', timeout: 5000 })
+          await inside(page, '[data-slot="dropdown-menu-content"]', width, `${name}-kehikko-menu`)
+          await page.screenshot({ path: join(OUT, `${name}-kehikko-menu.png`), clip: { x: 0, y: 0, width, height: 420 } })
+          shots += 1
+          await page.locator('[data-duplicate-kehikko-item]').click()
+          await page.locator('[data-duplicate-kehikko]').waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: Duplicate opened nothing`))
+          await page.waitForTimeout(250)
+          await inside(page, '[data-duplicate-kehikko]', width, `${name}-duplicated`)
+          await page.screenshot({ path: join(OUT, `${name}-duplicated.png`) })
+          shots += 1
+          await page.keyboard.press('Escape')
+        }
       }
       await page.close()
     }

@@ -16,7 +16,7 @@ import { DAY, HOUR, MINUTE } from './relativeTime.ts'
 import { placeOpened, placeSplit, type Namer } from './activity.ts'
 import { isHostEntry, isHostList, isReservedId, isUnverified, moduleSaid, unverifiedName } from './hostIds.ts'
 import { NOTICES_MODULE } from './noticeBoard.ts'
-import { spacePathNow, spacesOfPlace } from './spaces.ts'
+import { spaceOfPlace, spacePathNow } from './spaces.ts'
 import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
 
 /**
@@ -131,13 +131,12 @@ export interface EntryAnswer {
   at: number
   text: string
   /**
-   * Who answered when it was not the person: `space`, the conversation of the asking conversation's parent space,
-   * which the person let answer questions its sub-spaces meant for them (protocol 2.128.0,
-   * `server/agents/orchestrator/questions.ts`). Its answer went to the asking conversation as its own message, never as
-   * the person's. Absent: the person.
+   * Who answered when it was not the person, as its own message to the asking conversation, never as the person's:
+   * `space`, its parent space's conversation the person let answer for them (protocol 2.128.0, `orchestrator/questions.ts`);
+   * `session`, another conversation's message to it alone while it waited (#694, `messages/decisionAnswers.ts`). Absent: the person.
    */
-  by?: 'space'
-  /** That parent space's name, as the person wrote it (the project's name for the root). */
+  by?: 'space' | 'session'
+  /** Who, by name: that parent space's, as the person wrote it (the project's for the root), or the sending conversation's by-line. */
   space?: string
 }
 
@@ -349,9 +348,10 @@ export function answerFor(entry: Entry, said: { answer?: unknown; choice?: unkno
   return { ok: true, text }
 }
 
-/** The row's words once the person — or a parent space's conversation they let answer for them — answered. */
+/** The row's words once the person — or a parent space's conversation they let answer for them, or another conversation — answered. */
 export const answeredWords = (answer: Pick<EntryAnswer, 'text' | 'by' | 'space'>): string =>
-  answer.by === 'space' ? `Answered by ${answer.space ? `${answer.space}’s conversation` : 'the space above’s conversation'}: ${answer.text}` : `Answered: ${answer.text}`
+  answer.by === 'space' ? `Answered by ${answer.space ? `${answer.space}’s conversation` : 'the space above’s conversation'}: ${answer.text}`
+  : answer.by === 'session' ? `An answer from ${answer.space || 'another conversation'} was sent to it: ${answer.text}` : `Answered: ${answer.text}`
 
 /** What a row or a toast draws of an entry's question: the whole text, its choices, and the answer once given. Null for none. */
 export function askedOf(entry: Entry): { text: string; choices: string[]; answered: string | null } | null {
@@ -557,8 +557,8 @@ export interface Present {
 
 /**
  * Whether a place names a kehikko or a space the project does not have: its kehikko, its epic, or — with the
- * project's tree — any space it names at any depth (`spacesOfPlace`, read where the space is now). A place
- * naming neither is never gone.
+ * project's tree — the space it names at any depth (`spaceOfPlace`, read where the space is now; a part it only
+ * picked there is not its place). A place naming neither is never gone.
  */
 export function placeGone(place: Place | undefined, present: Pick<Present, 'kehikot' | 'epics' | 'tree'>): boolean {
   if (!place) return false
@@ -569,8 +569,8 @@ export function placeGone(place: Place | undefined, present: Pick<Present, 'kehi
   /* A space said by its path is that space, where it is now (`spacePathNow`, as Go to it reads it). */
   if (place.space?.length) return spacePathNow(place.space, place, tree) === null
   if (place.epic) {
-    const paths = spacesOfPlace(place, tree)
-    if (paths.length === 0 || paths.some((path) => nodeAt(tree, path) === null)) return true
+    const path = spaceOfPlace(place, tree)
+    if (path === null || nodeAt(tree, path) === null) return true
   }
   return false
 }
