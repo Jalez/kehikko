@@ -1,6 +1,6 @@
 import type { AppUpdateStatus } from './appUpdate.ts'
 import { waitSaid, type AutoWait } from '../shared/autoUpdates.ts'
-import { fromSourceSaid, preparingSaid, type BuildTold } from './moduleBuilds.ts'
+import { fromSourceSaid, preparingSaid, unbuiltSaid, type BuildTold } from './moduleBuilds.ts'
 import { releaseSaid, releaseVersion, type ModuleRelease } from '../shared/moduleReleases.ts'
 import { hasUpdate, isCheckout, runsReleases, type Outcome, type Phase, type PinCount, type Preview, type Reading } from './updates.ts'
 
@@ -174,6 +174,7 @@ export function moduleRow(
   if (phase) return { ...row, state: 'updating', activity: phase }
   /* Not a failure of anything a person did: it works, from source. Said beside whatever else is true. */
   if (told.build?.state === 'failed') row.fromSource = fromSourceSaid(reading.name)
+  if (told.build?.state === 'unbuilt') row.fromSource = unbuiltSaid(reading.name, told.build.built)
   /* Why the switch has not taken it yet, said beside whatever else is true. */
   /* `until: 'app'` is the release that needs a newer Kehikot: the row says that once, with the release (`needsNewerSaid`). */
   if (told.auto && told.auto.until !== 'app') {

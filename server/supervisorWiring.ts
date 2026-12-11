@@ -457,6 +457,8 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
       const registration = registered.get(id)
       /* A copy staged beside the installed one (`gitCopy` in `installs.ts`) is a folder nothing runs: built now, never put off. */
       if (registration?.dir && !isUnder(dir, registration.dir)) return false
+      /* A process that started from source, its build missing, never reads dist/: built beside it (`unbuiltStarts.ts`, #782). */
+      if (unbuilt.fromSource(id)) return false
       if (nursery.holds(id)) return true
       /* Through the kept manifests: the backfill asks this of every installed copy. */
       return registration ? (await manifests.read(registration)).reached : false
@@ -478,8 +480,8 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
     },
   })
 
-  /* An installed copy started without its build: warned once per commit, shown in the Updates menu, built when it next stops. */
-  const unbuilt = new UnbuiltStarts({ head: headOf, adopted: adoptedReadyBuilt, builtAt, build: (copy) => void builds.build(copy).catch(() => null), warn: (line) => console.warn(line) })
+  /* An installed copy started without its build: warned once per commit, shown in the Updates menu, built now beside it (#782). */
+  const unbuilt = new UnbuiltStarts({ head: headOf, adopted: adoptedReadyBuilt, builtAt, failedAt: (id, commit) => builds.failure(id)?.commit === commit, build: (copy) => builds.build(copy), warn: (line) => console.warn(line) })
   /** Every build that did not finish, and every copy running without its build, for the Updates menu. */
   const buildProblems = { said: () => ({ ...unbuilt.said(), ...builds.said() }) }
 
