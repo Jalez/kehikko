@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ORCHESTRATION, SPACE_EDIT_SAYS, SERVER_ASK_PATH, spacesRunsResult, spacesUnqueueResult, spacesParentResult, type SpaceNode, type StepRunState } from 'kehikot-module-protocol'
+import { ORCHESTRATION, ORCHESTRATOR_SETTINGS, SPACE_EDIT_SAYS, SERVER_ASK_PATH, spacesRunsResult, spacesUnqueueResult, spacesParentResult, type SpaceNode, type StepRunState } from 'kehikot-module-protocol'
 
 import { AgentStarts, type StartRow } from '../server/agents/agentStarts.ts'
 import { budgetOf } from '../server/agents/orchestrator/budget.ts'
@@ -86,7 +86,7 @@ beforeEach(() => {
   }
   orchestration = new Orchestration(deps)
   looks = new Map()
-  runs = new SpaceRuns({ store, starts, orchestration, runState: (_project, start) => looks.get(start), projectAt: (at) => (at === project.path ? project : null), nameOf: deps.nameOf, changed: deps.changed })
+  runs = new SpaceRuns({ store, starts, orchestration, runState: (_project, start) => looks.get(start), projectAt: (at) => (at === project.path ? project : null), projects: () => [project], nameOf: deps.nameOf, changed: deps.changed })
 })
 
 /** The root's conversation, placed by its token: the parent of the top-level spaces. */
@@ -307,5 +307,54 @@ describe('news', () => {
     /* A limit changed. */
     orchestration.configure(project, { atWork: 4 })
     expect(told()).toBe(1)
+  })
+})
+
+describe('spaces.runs everywhere (protocol 2.168.0)', () => {
+  /** A second project this host holds, with nothing running: left out of `projects`. */
+  const another = (): Project => {
+    const added = addProject(db, mkdtempSync(join(root, 'other-')), 'Other', true)
+    if (!added.ok) throw new Error(added.why)
+    return added.project
+  }
+  const machineWide = (open: Project | null, held: Project[]) => {
+    const wide = new SpaceRuns({ store, starts, orchestration, runState: (_project, start) => looks.get(start), projectAt: (at) => held.find((one) => one.path === at) ?? null, projects: () => held, nameOf: (module) => module, changed: () => {} })
+    return { wide, said: () => spacesRunsResult.parse(wide.everywhere(open?.path ?? null)) }
+  }
+
+  test('every project’s runs and waiting starts, each marked with its project; projects by name with their own limits; none of a project with nothing', async () => {
+    const parent = store.of(project.id, []).id
+    store.setSettings(project.id, { atWork: 2 })
+    run(['auth', 'login'], 'Login form', parent)
+    await queue(['auth'], 'Later')
+    const other = another()
+    const { said } = machineWide(other, [project, other])
+    const got = said()
+    expect(project.uid).toBeTruthy()
+    expect(got.runs.map((one) => [one.title, one.project])).toEqual([['Login form', project.uid!]])
+    expect(got.waiting.map((one) => [one.title, one.project])).toEqual([['Later', project.uid!]])
+    expect(got.projects).toEqual([{ id: project.uid!, name: project.name, limits: expect.objectContaining({ atWork: 2 }) }])
+    /* `limits` is the open project's own. */
+    expect(got.limits.atWork).toBe(store.settings(other.id).atWork)
+  })
+
+  test('with no project open, the defaults stand as `limits`; the answer goes through the answers table', async () => {
+    const { said, wide } = machineWide(null, [project])
+    expect(said().limits).toEqual({ atWork: ORCHESTRATOR_SETTINGS.atWork.default, startsAnHour: ORCHESTRATOR_SETTINGS.startsAnHour.default, depth: ORCHESTRATOR_SETTINGS.depth.default, queued: ORCHESTRATION.QUEUED })
+    const spaces = { tree: () => null, links: () => null, states: async () => null, runsEverywhere: (root: string | null) => wide.everywhere(root) }
+    const answered = await answerCall(ME, 'spaces.runs', { everywhere: true }, { knownModule: (id) => id === ME, grants: { may: (_m, capability) => capability === 'spaces:read' }, root: null, spaces })
+    expect(answered.ok).toBe(true)
+    if (answered.ok) expect(spacesRunsResult.parse(answered.data).projects).toEqual([])
+  })
+
+  test('a cancel from a machine-wide list finds its start in whichever project holds it', async () => {
+    store.of(project.id, [])
+    await queue(['auth'], 'Later')
+    const other = another()
+    const { wide, said } = machineWide(other, [project, other])
+    const [waiting] = said().waiting
+    /* Asked while another project is open: still the start of the project that holds it. */
+    expect(await wide.unqueue(other, { id: waiting!.id })).toEqual({ outcome: 'changed', why: '' })
+    expect(said().waiting).toEqual([])
   })
 })
