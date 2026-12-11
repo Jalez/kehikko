@@ -106,6 +106,7 @@ import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
 import { adoptionDoor } from './agents/adoptionDoor.ts'
 import { heldMessages } from './messages/heldMessages.ts'
+import { decidingDesk } from './messages/decisionAnswers.ts'
 import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/orchestrator/wiring.ts'
 import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
@@ -412,6 +413,8 @@ const spaceCheckouts = new SpaceCheckouts({
   log: (line) => console.log(line),
   /* Past the person's limit of folders a project has, they are asked before another is made. `checkoutCare.ts`. */
   care: { limit: () => readCare(db).folders, crowd: (project) => checkoutCare.crowd(project) },
+  /* A space's worktree made, however asked (`my_worktree` included): its branch is news for the pages (protocol 2.166.0). */
+  made: (project) => wakes.mapChanged(project),
 })
 /* Each project's notice board (protocol 2.114.0): what is true there for a while. `notices.ts`. */
 const noticeBoard = new Notices(db)
@@ -1749,8 +1752,8 @@ const placeRoutes = placeDesk({
  */
 const messageRoutes = messageDesk({
   db,
-  /* The person's Stop of a parent space holds its tree's messages (protocol 2.128.0). `heldMessages.ts`. */
-  messages: heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)),
+  /* Stop of a parent space holds its tree's messages (protocol 2.128.0, `heldMessages.ts`); one to a conversation at the person's decision answers it (#694, `decisionAnswers.ts`). */
+  ...decidingDesk(heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)), inbox, (project, rev) => wakes.inboxChanged(project, rev)),
   resolve: (token) => placeRoutes.resolve(token, null),
   nameOf: (module) => {
     const presence = lastPresences.get(module)
@@ -2604,8 +2607,10 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     arranging: (kehikko) => arranging.busy(kehikko),
     arranges: paces.arranges,
     jumps: paces.jumps,
+    swaps: paces.swaps,
     /* Parent spaces: the guard on what they started and their three tools (protocol 2.128.0). `orchestratorGuard.ts`. */
     orchestration,
+    parentLog: orchestratorStore,
     refWatches,
     reorganizations,
     /* What a delete would take, and an agent's Finish (`spaceLifecycle.ts`, `checkoutCare.ts`). */
