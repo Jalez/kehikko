@@ -174,9 +174,9 @@ function run(title: string, look: RunLook, space = ['auth', 'login']): number {
 }
 
 /** A conversation's own entry in the Inbox, placed in a space. */
-function entry(session: string, space: string[], state: Entry['state'], id = `e-${session}`): void {
+function entry(session: string, space: string[], state: Entry['state'], id = `e-${session}`, label = session): void {
   entries = entries.filter((one) => one.id !== id)
-  entries.push({ module: AGENT, name: 'One', id, label: session, state, priority: 'normal', refs: [], place: { epic: space[0]!, parts: space.slice(1, 2), space }, session, entered: now, opened: now, closed: null, how: null, seen: null, dismissed: null, origin: 'module' } as unknown as Entry)
+  entries.push({ module: AGENT, name: 'One', id, label, state, priority: 'normal', refs: [], place: { epic: space[0]!, parts: space.slice(1, 2), space }, session, entered: now, opened: now, closed: null, how: null, seen: null, dismissed: null, origin: 'module' } as unknown as Entry)
 }
 
 /** One look, as Auth's part of it. */
@@ -418,20 +418,38 @@ describe('a wait or a turn’s end is told once for as long as it lasts (#549)',
     expect(said.filter((one) => one.body.includes('Session store waits for someone'))).toHaveLength(1)
   })
 
-  test('the same finished turn is told once; a later turn, after it worked again, is told again', async () => {
+  test('the same finished turn is told once; a later turn, after it worked again and says something new, is told again', async () => {
     await look()
-    entry('s-login', ['auth', 'login'], 'done')
+    entry('s-login', ['auth', 'login'], 'done', 'e-s-login', 'login form done')
     expect((await look()).facts.map((one) => one.kind)).toEqual(['child-finished'])
     later(ORCHESTRATION.WAKE_EVERY_MS)
-    entry('s-login', ['auth', 'login'], 'done')
+    entry('s-login', ['auth', 'login'], 'done', 'e-s-login', 'login form done')
     expect((await look()).woke).toBeNull()
     entry('s-login', ['auth', 'login'], 'working')
     later(ORCHESTRATION.WAKE_EVERY_MS)
     await look()
-    entry('s-login', ['auth', 'login'], 'done')
+    entry('s-login', ['auth', 'login'], 'done', 'e-s-login', 'tests added')
     later(ORCHESTRATION.WAKE_EVERY_MS)
     expect((await look()).facts.map((one) => one.kind)).toEqual(['child-finished'])
     expect(said.filter((one) => one.body.includes('Auth › Login finished its turn'))).toHaveLength(2)
+  })
+
+  /* #794: a conversation with its doors down was woken about once a minute and ended each turn at once; its parent was
+     told and woken every time. Turns that finish saying the same thing are told once, and counted. */
+  test('turn after turn finished with nothing new: told once, the parent woken once, the turns counted', async () => {
+    await look()
+    let wakes = 0
+    for (let n = 0; n < 11; n += 1) {
+      entry('s-support', ['auth', 'login'], 'working', 'e-support', 'blocked: no Kehikot tools')
+      later(ORCHESTRATION.WAKE_EVERY_MS)
+      await look()
+      entry('s-support', ['auth', 'login'], 'done', 'e-support', 'blocked: no Kehikot tools')
+      later(ORCHESTRATION.WAKE_EVERY_MS)
+      if ((await look()).woke !== null) wakes += 1
+    }
+    expect(wakes).toBe(1)
+    expect(said.filter((one) => one.body.includes('s-support'))).toHaveLength(1)
+    expect(watcher.repeats.turns(parent.id, AGENT, 's-support')?.turns).toBe(11)
   })
 })
 
