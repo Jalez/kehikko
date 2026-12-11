@@ -230,6 +230,31 @@ describe('the reaper', () => {
     expect(w.nursery.holds(ID)).toBe(true)
   })
 
+  /* #770: the standings are read a moment before the stop. A call that began in between keeps the module. */
+  test('a call that arrived after the stop was decided keeps the module', async () => {
+    const real = new Idleness()
+    let calledSince = false
+    const idleness = {
+      noted: real.noted.bind(real),
+      since: real.since.bind(real),
+      forgetAllBut: real.forgetAllBut.bind(real),
+      usedWithin: (id: string, grace: number, at?: number) => calledSince || real.usedWithin(id, grace, at),
+    }
+    const w = world({ overrides: { idleness: idleness as unknown as SupervisorDeps['idleness'] } })
+    await w.look()
+    w.setReached(true)
+    await w.look()
+    w.setNeeded([])
+    await w.advance(GRACE_MS)
+    calledSince = true
+    await w.supervisor.tick()
+    expect(w.said).not.toContain(STOPPED)
+    expect(w.nursery.holds(ID)).toBe(true)
+    calledSince = false
+    await w.supervisor.tick()
+    expect(w.said).toContain(STOPPED)
+  })
+
   test('decides nothing before the first sweep', async () => {
     const w = world()
     await w.supervisor.tick()

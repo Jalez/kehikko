@@ -1338,6 +1338,8 @@ const {
   startup,
   manifests,
   idleness,
+  /* Read when a stop happens, long after the proxy below exists. */
+  stopping: (id) => moduleProxy.forget(id),
   restartEnv,
   wakes,
   jobSteps,

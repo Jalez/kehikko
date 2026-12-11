@@ -14,7 +14,7 @@ import {
   STARTING_FOR_MS,
   THEIRS_TO_RESTART_MS,
   toStart,
-  toStop,
+  toStop, GRACE_MS,
   toWarm,
   toWatch,
   WATCH_EVERY_MS,
@@ -58,7 +58,7 @@ export interface SupervisorDeps<V extends Seen = Seen> {
   /** What each module was when the page last looked. */
   lastPresences: ReadonlyMap<string, Presence>
   manifests: Pick<ManifestCache, 'wait' | 'forget' | 'read' | 'readAt' | 'stampOf'>
-  idleness: Pick<Idleness, 'noted' | 'since' | 'forgetAllBut'>
+  idleness: Pick<Idleness, 'noted' | 'since' | 'forgetAllBut' | 'usedWithin'>
   /** Which modules run older code than their checkout (`stale.ts`): forgotten for a module whose registration is gone. */
   staleness: { forgetAllBut(ids: Iterable<string>): void }
   /**
@@ -567,7 +567,7 @@ export class Supervisor<V extends Seen = Seen> {
        looked for the grace period. See `versionRuns.ts`. */
     this.#deps.reconcileVersions(now, mayStart)
 
-    for (const id of toStop(standing, now)) {
+    for (const id of toStop(standing, now).filter((one) => !this.#deps.idleness.usedWithin(one, GRACE_MS, this.#now()))) {
       const was = this.#deps.processes.halt(id)
       if (was !== 'stopped') continue
       states.sleeping.set(id, now)
