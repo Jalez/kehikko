@@ -75,7 +75,8 @@ try {
         shots += 1
 
         /* No app name, version or "What's new" in the header; the tracker is GitLab's mark and "5 m ago", the whole
-           sentence its accessible name, the words out of sight under 400 pixels. */
+           sentence its accessible name — and under 420 pixels, where the bar has no room, it is not drawn (a reading
+           in trouble would be). */
         const head = await page.evaluate(() => {
           const bar = document.querySelector('[data-testid="bar"]')
           const tracker = document.querySelector('[data-tracker-kind]')
@@ -86,11 +87,12 @@ try {
             label: tracker?.getAttribute('aria-label') ?? '',
             short: short?.textContent ?? '',
             shown: short ? short.getBoundingClientRect().width > 1 : false,
+            drawn: tracker ? tracker.getBoundingClientRect().width > 0 : false,
           }
         })
-        if (head.appName || head.mark !== 'gitlab' || !head.label.startsWith('trackers read') || head.short !== '5 m ago' || head.shown !== width >= 400) failures.push(`${name} header: ${JSON.stringify(head)}`)
-        /* The other forges' marks, the bar closed. */
-        if (state === 'root') {
+        if (head.appName || head.mark !== 'gitlab' || !head.label.startsWith('trackers read') || head.short !== '5 m ago' || head.shown !== width >= 420 || head.drawn !== width >= 420) failures.push(`${name} header: ${JSON.stringify(head)}`)
+        /* The other forges' marks, the bar closed, where the tracker is drawn. */
+        if (state === 'root' && width >= 420) {
           for (const forge of ['github', 'mixed']) {
             await page.goto(`${origin}/dev/visual/header-nav.html?state=root&theme=${theme}&forge=${forge}`)
             await page.locator('[data-tracker-mark]').waitFor({ state: 'visible', timeout: 10_000 })

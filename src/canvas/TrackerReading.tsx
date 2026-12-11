@@ -113,11 +113,13 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
             size="sm"
             aria-label={since ? `${label} · ${since}` : label}
             data-tracker-kind={kind}
-            className={`h-6 gap-1 px-1.5 text-[11px] font-normal has-[>svg]:px-1.5 ${failed.length || broken ? 'text-destructive' : 'text-muted-foreground hover:text-foreground'}`}
+            /* Under 420 pixels the bar has no room for it: it goes, unless a source failed or the file will not read —
+               that is said on the strip at every width. The reading is in Settings › Trackers too. */
+            className={`h-6 gap-1 px-1.5 text-[11px] font-normal has-[>svg]:px-1.5 ${failed.length || broken ? 'text-destructive' : 'text-muted-foreground hover:text-foreground max-[420px]:hidden'}`}
           >
             {empty ? <Plus className="size-3" /> : <KindMark kind={kind} reading={tracker.refreshing} />}
-            {/* Few words ("5 m ago"); they go from sight, not from the control, under 400px. */}
-            <span className="max-[400px]:sr-only" data-tracker-short>
+            {/* Few words ("5 m ago"); they go from sight, not from the control, under 420px. */}
+            <span className="max-[420px]:sr-only" data-tracker-short>
               {short}
             </span>
             {/* "· 1 item since" is the first to go: under 900px only the age stays, under 640px nothing. */}
