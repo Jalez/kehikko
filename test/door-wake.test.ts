@@ -26,6 +26,7 @@ function aModule() {
     async fetch(request): Promise<Response> {
       const path = new URL(request.url).pathname
       if (path === WELL_KNOWN) return Response.json({ id: ID })
+      if (path === '/api/guard') return new Response(null, { status: 204 })
       if (path === '/mcp') {
         const body = (await request.json()) as { id: number; method: string }
         return Response.json({ jsonrpc: '2.0', id: body.id, result: { method: body.method, port } })
@@ -311,5 +312,54 @@ describe('door traffic counts as use', () => {
     })
     await proxy.answer(new Request(`http://127.0.0.1:4170/m/${ID}/api/x`), routeOf(null, `/m/${ID}/api/x`)!)
     expect(used).toEqual([])
+  })
+})
+
+/*
+ * #766: once an agent's client had given up on its doors after a restart, only its session hooks still reached its
+ * module — through the host's stable address — and a hook never woke a module the host had stopped. Every hook
+ * said "Kehikot did not answer (it may be restarting)" for hours while the host was up.
+ */
+describe('an agent session’s hook at a stopped module’s stable address', () => {
+  function sleeping() {
+    const state = { target: { origin: deadOrigin(), token: null } as ProxyTarget | null, starting: false, asleep: true }
+    const woken: string[] = []
+    const proxy = new ModuleProxy({
+      port: 4170,
+      target: () => state.target,
+      starting: () => state.starting,
+      wake: (id) => {
+        if (!state.asleep) return null
+        woken.push(id)
+        state.asleep = false
+        state.starting = true
+        setTimeout(() => {
+          const fresh = aModule()
+          stops.push(fresh.stop)
+          state.target = { origin: fresh.origin, token: null }
+        }, 100)
+        return { ok: true }
+      },
+      log: () => {},
+      holdMs: 5_000,
+      pollMs: 20,
+    })
+    return { proxy, woken }
+  }
+  const hook = (method: string) =>
+    new Request(`http://127.0.0.1:4170/m/${ID}/api/guard?session=s`, { method, headers: { 'content-type': 'application/json' }, ...(method === 'POST' ? { body: '{}' } : {}) })
+
+  test('a POST wakes it, is held while it starts, and is answered by the new process', async () => {
+    const { proxy, woken } = sleeping()
+    const answer = await proxy.answer(hook('POST'), routeOf(null, `/m/${ID}/api/guard`)!)
+    expect(woken).toEqual([ID])
+    expect(answer.status).toBe(204)
+  })
+
+  test('a GET is no agent at work: it wakes nothing', async () => {
+    const { proxy, woken } = sleeping()
+    const answer = await proxy.answer(hook('GET'), routeOf(null, `/m/${ID}/api/guard`)!)
+    expect(woken).toEqual([])
+    expect(answer.status).not.toBe(204)
   })
 })
