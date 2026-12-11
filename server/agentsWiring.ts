@@ -14,6 +14,7 @@ import { Adoption, kehikkoOf } from './agents/adoption.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { AcceptedTasks, reportSaid } from './agents/agentSession.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
+import { survivedRestart, type RestartDeps } from './agents/restartRuns.ts'
 import { wakeForTask } from './agents/agentWake.ts'
 import { atWork } from './agents/atWork.ts'
 import { Orchestration } from './agents/orchestrator/orchestration.ts'
@@ -94,6 +95,8 @@ export interface AgentsWiringDeps
   watchedMessages: (project: number) => readonly AgentMessage[]
   /** A start's row moved: the watcher looks, and drains the queue (`drainSoon` in `server.ts`). */
   drainSoon: (project: number) => void
+  /** When this host started a module's running process, and whether a restart of it ends its sessions: what a restart ended (`restartRuns.ts`, #790). */
+  restarts: Pick<RestartDeps, 'startedAt' | 'endsSessions'>
 }
 
 /**
@@ -215,6 +218,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
    */
   /* What conversations started, by whom: one store, what parent spaces started among it (protocol 2.128.0). */
   const agentStarts = new AgentStarts(db)
+  agentStarts.survived = (rows) => survivedRestart({ ...deps.restarts, entries: (project) => inbox.open(project) }, rows)
   const stepFolders = new StepFolders({ projectById: (id) => projectById(db, id), checkouts: spaceCheckouts, rows: spaceCheckoutRows, spaces: stepSpaces, changed: (folder) => changedIn(runOwnGit, folder) })
   const serviceCalls: ServiceCalls = new ServiceCalls({
     starts: agentStarts,

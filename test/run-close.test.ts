@@ -193,6 +193,37 @@ describe('close_run: the parent closes a run it started that is done', () => {
     expect(close(mine.id).failed).toBe(true)
   })
 
+  test('a run nothing says anything of — its state unknown, or stalled — is closed with Undo; one waiting for the person is not (#790)', async () => {
+    const auth = store.of(project.id, ['auth']).id
+    const unknown = started(auth, 'unknown')
+    starts.answered(unknown.id, 'c-unknown', false)
+    states.set(unknown.id, 'unknown')
+    const closed = close(unknown.id)
+    expect(closed.failed).toBe(false)
+    expect(closed.text).toContain(`Closed start ${unknown.id} “unknown” in Auth › Login: its state is unknown, so it no longer counts toward the limit`)
+
+    /* Its module's record still says a turn runs, and the watcher told the parent it stalled. */
+    const stalled = started(auth, 'stalled')
+    starts.answered(stalled.id, 'c-stalled', false)
+    states.set(stalled.id, 'working')
+    expect(close(stalled.id).failed).toBe(true)
+    store.tell(auth, [`run-stalled:${stalled.id}`])
+    expect(close(stalled.id).text).toContain('it stalled')
+    expect(counted()).toEqual([])
+
+    /* Stalled, and waiting for the person: theirs to answer, not closed. */
+    const waits = started(auth, 'waits')
+    starts.answered(waits.id, 'c-waits', false)
+    states.set(waits.id, 'waits')
+    store.tell(auth, [`run-stalled:${waits.id}`])
+    expect(close(waits.id).text).toContain('it waits for the person')
+
+    /* Each close is the parent's act, taken back one at a time. */
+    const act = store.logged(auth).find((line) => line.act === 'close' && line.undo?.close === stalled.id)!
+    expect(await orchestration.takeBack(project, act.id)).toEqual({ ok: true, said: 'The run counts again as whatever it is.' })
+    expect(counted()).toEqual([stalled.id, waits.id])
+  })
+
   test('held to the orchestrator guard as an act: a run of a tree may call it, and not while its parent is stopped', () => {
     expect(ORCHESTRATOR_TOOLS.close_run).toEqual({ kind: 'allowed', acts: true })
   })
