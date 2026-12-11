@@ -15,6 +15,7 @@ import { addProject } from '../server/projects/projects.ts'
 import { readNotices, TrackerNotices, writeNotices } from '../server/inbox/trackerNotices.ts'
 import type { Adapter, Wanted } from '../server/trackers/common.ts'
 import { epicsByRef, Trackers } from '../server/trackers/reading.ts'
+import { rolesFor } from '../server/trackers/roles.ts'
 import type { Source } from '../server/trackers/sources.ts'
 import { outsideHow, planGo } from '../src/host/goToPlace.ts'
 import { isLive } from '../src/shared/inbox.ts'
@@ -74,6 +75,9 @@ const gl = (number: number, over: Partial<TrackerRow> = {}): TrackerRow => ({
 
 const at = (ms: number) => new Date(ms).toISOString()
 
+/** A row's fields with the person's roles as the reading works them out (`rolesFor`). */
+const withRolesOf = (over: Partial<TrackerRow>): Partial<TrackerRow> => ({ ...over, myRoles: rolesFor({ reviewers: over.reviewers, authorLogin: over.authorLogin, assigneeLogins: over.assigneeLogins, lastPushAt: over.lastPushAt }, ME) })
+
 /** A Seen as the store would hold it after a reading of `row` at `when`. */
 const seenOf = (row: TrackerRow, when = T0, over: Partial<Seen> = {}): Seen => ({
   id: itemId(row),
@@ -111,6 +115,21 @@ describe('what changed between two readings', () => {
     const now = gh(8, { authorLogin: 'mona', myRoles: ['reviewer-asked'], reviewers: [{ login: ME, state: 'requested' }] })
     expect(kinds(happenings(seenOf(was), now, ME, NOW, LAST))).toEqual(['review-requested'])
     expect(happenings(seenOf(now), now, ME, NOW, LAST)).toEqual([])
+  })
+
+  test('your review handled once your verdict is on the current head, and asked again when the author pushes (#745)', () => {
+    const asked = gl(5542, withRolesOf({ authorLogin: 'mona', reviewers: [{ login: ME, state: 'requested' }], lastPushAt: at(T0 - 7_200_000) }))
+    const held = seenOf(asked, T0, { events: [{ kind: 'review-requested', at: T0 }], since: T0 })
+    expect(noticeItem(held, DEFAULT_NOTICES)).toMatchObject({ state: 'attention' })
+    /* The person requested changes: the item no longer needs them. */
+    const changes = gl(5542, withRolesOf({ authorLogin: 'mona', reviewers: [{ login: ME, state: 'changes', reviewedAt: at(T0 - 3_600_000) }], lastPushAt: at(T0 - 7_200_000) }))
+    const handled: Seen = { ...held, facts: factsOf(changes) }
+    expect(noticeItem(handled, DEFAULT_NOTICES)).toBeNull()
+    /* The author pushed after it: their review is asked again, as news, and needs them. */
+    const pushed = gl(5542, withRolesOf({ authorLogin: 'mona', reviewers: [{ login: ME, state: 'changes', reviewedAt: at(T0 - 3_600_000) }], lastPushAt: at(T0 + 60_000) }))
+    const fresh = happenings({ ...handled, events: [] }, pushed, ME, NOW, LAST)
+    expect(kinds(fresh)).toContain('review-requested')
+    expect(noticeItem({ ...handled, facts: factsOf(pushed), events: fresh, since: NOW }, DEFAULT_NOTICES)).toMatchObject({ state: 'attention' })
   })
 
   test('somebody else commented; your own comment is not told, nor one whose author is unknown', () => {

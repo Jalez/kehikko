@@ -554,7 +554,7 @@ export function useInbox(options: {
       if (!pressed) return { ok: false, why: 'An answer is sent only on your own press.' }
       const id = inProject ?? projectRef.current
       if (id === null) return { ok: false, why: 'No project is open.' }
-      const got = await queue(id, () => postAnswer({ project: id, module: entry.module, item: entry.id, said, pressed: true }))
+      const got = await queue(id, () => postAnswer({ project: id, module: entry.module, item: entry.id, said, entered: entry.entered, pressed: true }))
       if (!got.ok) return got
       adopt(id, got.snapshot)
       return { ok: true }
