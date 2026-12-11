@@ -55,6 +55,11 @@ export interface CanvasControlInputs {
   }
 }
 
+/* An address's optional words, only those given: a key left out rather than set to undefined. */
+function givenOf(title: string | undefined, intent: 'show' | undefined, slot: string | undefined) {
+  return { ...(title === undefined ? {} : { title }), ...(intent === undefined ? {} : { intent }), ...(slot === undefined ? {} : { slot }) }
+}
+
 /**
  * What a module may ask the canvas to do (`CanvasControls`, `host/ask.ts`), and
  * the page's half of each ask: an address shown (`address.open`, an agent's
@@ -118,9 +123,7 @@ export function useCanvasControls({
     const out = handed(addressesRef.current, {
       kehikko: openId,
       url,
-      ...(title === undefined ? {} : { title }),
-      ...(intent === undefined ? {} : { intent }),
-      ...(slot === undefined ? {} : { slot }),
+      ...givenOf(title, intent, slot),
       asker,
       at: new Date().toISOString(),
       /* Only the readers that take this asker's pages here (`readersFor`): with none, it is an offer. */
