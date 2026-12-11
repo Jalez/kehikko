@@ -16,7 +16,7 @@ import { AddItem } from './Menu.tsx'
 /*
  * Feedback on a module, or on Kehikot itself: the GitHub issues this person opened in its
  * repository, each with its live status, and a way to open a new one. The "Feedback" row of a Help
- * menu — the bar's for Kehikot (`Help.tsx`), a container's for its module (`HeaderMenus.tsx`) — with
+ * menu — the bar's for Kehikot (`Help.tsx`), a container's for its module (`HeaderHelp.tsx`) — with
  * the list beside it. A host control rather than the module's: every module has a repository and
  * none has to ask for this. The repository and the account are the server's business; see
  * `server/git/feedback.ts`.

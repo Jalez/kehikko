@@ -13,6 +13,7 @@ import type { FactsSaid } from '../stepStatus.ts'
 import type { QuestionWaits } from '../../../src/shared/orchestrator.ts'
 import type { Orchestration } from './orchestration.ts'
 import { OrchestratorQuestions } from './questions.ts'
+import { blockedOf, withBlocked } from './runBlocked.ts'
 import { readOnce } from './lookReads.ts'
 import { SpaceConcerns } from './spaces.ts'
 import { fromAConversation, onceEach, parentReader, senderSpace, subSpaceReports } from './subSpaceReports.ts'
@@ -173,8 +174,23 @@ export function stepRunLook(row: StartRow, status: StepsStatusResult | null | un
   }
 }
 
-/** What each run of a parent's tree is doing now: a step's from `steps.status`'s cache, any other's from its module's facts. */
-export async function runsOf(w: Pick<WatchWiring, 'status' | 'facts'>, project: Project, rows: readonly StartRow[], reads?: Map<string, Promise<unknown>>): Promise<Map<number, RunLook>> {
+/**
+ * What each run of a parent's tree is doing now: a step's from `steps.status`'s cache, any other's from its module's facts.
+ * A run whose own Inbox entry says it waits on a permission prompt waits for the person's permission, whatever its facts
+ * could not tell (#742, `runBlocked.ts`): never "stalled".
+ */
+export async function runsOf(w: Pick<WatchWiring, 'status' | 'facts'> & Partial<Pick<WatchWiring, 'entries'>>, project: Project, rows: readonly StartRow[], reads?: Map<string, Promise<unknown>>): Promise<Map<number, RunLook>> {
+  const out = await looksOf(w, project, rows, reads)
+  const entries = w.entries?.(project.id) ?? []
+  for (const row of rows) {
+    const look = out.get(row.id)
+    const over = look?.state === 'finished' || look?.state === 'failed'
+    if (!over && blockedOf(entries, row)) out.set(row.id, { ...look, state: 'waits', waits: 'permission' })
+  }
+  return out
+}
+
+async function looksOf(w: Pick<WatchWiring, 'status' | 'facts'>, project: Project, rows: readonly StartRow[], reads?: Map<string, Promise<unknown>>): Promise<Map<number, RunLook>> {
   const out = new Map<number, RunLook>()
   const epics = [...new Set(rows.flatMap((row) => (row.step ? [row.step.epic] : [])))]
   const statuses = new Map(await Promise.all(epics.map(async (epic) => [epic, await readOnce(reads, `status\n${epic}`, () => w.status(project.path, epic).catch(() => null))] as const)))
@@ -274,7 +290,14 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
         to ? (id) => w.shown(project, to.self, id) : undefined,
         runsAgents(),
       ),
-    say: w.say,
+    /* A run that waits on a permission prompt is said as blocked on it, with its command when its module said it (#742). */
+    say: (project, to, body) => {
+      const row = (start: string) => w.starts.get(Number(start))
+      return w.say(project, to, withBlocked(body, (start) => {
+        const one = row(start)
+        return one && one.project === project ? blockedOf(w.entries(project), one) : null
+      }))
+    },
     moduleUp: w.moduleUp,
     wakeModule: w.wakeModule,
     inbox: w.inbox,

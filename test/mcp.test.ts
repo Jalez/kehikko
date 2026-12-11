@@ -113,6 +113,7 @@ describe('the door says what it is and what it offers', () => {
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       'adopt_item',
       'arrange_modules',
+      'cancel_start',
       'close_my_items',
       'close_run',
       'create_epic',

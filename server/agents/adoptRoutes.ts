@@ -10,7 +10,7 @@ import type { Adoption } from './adoption.ts'
  *  - `GET  /host/inbox/afters?project=N` — each item's line after its last adopt or untrack.
  *  - `POST /host/inbox/untrack` — `{ project, module, id }`.
  *  - `POST /host/inbox/undo` — `{ project, module, id }`: the Undo on an item's line, whoever adopted it.
- *  - `GET  /host/inbox/untracked?project=N`, `POST /host/inbox/retrack` `{ project, id }` — Settings › Trackers.
+ *  - `GET  /host/inbox/untracked?project=N`, `POST /host/inbox/retrack` `{ project, id }` — Project settings › Trackers.
  *
  * Every one is the page's alone (`PAGE_ONLY` in `guard.ts`): conversation titles are read, and the
  * person's acts are taken, nowhere else. Agents adopt at the door instead (`read_unadopted`, `adopt_item`,
