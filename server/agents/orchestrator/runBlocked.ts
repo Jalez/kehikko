@@ -36,7 +36,7 @@ export function permissionAsked(text: string | null | undefined): Blocked | null
 }
 
 /** Whether an Inbox entry is the run's own: its module, and its conversation by the id its module reported. */
-const isRun = (entry: Entry, row: Pick<StartRow, 'agent' | 'conversation' | 'handle'>): boolean => {
+export const isRunEntry = (entry: Entry, row: Pick<StartRow, 'agent' | 'conversation' | 'handle'>): boolean => {
   if (entry.module !== row.agent.module || !entry.session) return false
   const session = entry.session.slice(0, LIMITS.SHOW_ID)
   return [row.conversation, row.handle].some((id) => id !== null && id.slice(0, LIMITS.SHOW_ID) === session)
@@ -45,7 +45,7 @@ const isRun = (entry: Entry, row: Pick<StartRow, 'agent' | 'conversation' | 'han
 /** What a run is blocked on, by its own live `attention` entry in the Inbox; null when it says no permission prompt. */
 export function blockedOf(entries: readonly Entry[], row: Pick<StartRow, 'agent' | 'conversation' | 'handle'>): Blocked | null {
   for (const entry of entries) {
-    if (entry.state !== 'attention' || !isLive(entry) || !isRun(entry, row)) continue
+    if (entry.state !== 'attention' || !isLive(entry) || !isRunEntry(entry, row)) continue
     const said = permissionAsked(entry.detail) ?? permissionAsked(entry.question?.text) ?? permissionAsked(entry.label)
     if (said) return said
   }

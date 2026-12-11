@@ -1342,6 +1342,10 @@ const {
   idleness,
   /* Read when a stop happens, long after the proxy below exists. */
   stopping: (id) => moduleProxy.forget(id),
+  /* A restart of a module that runs sessions ends the runs started before it: the watcher looks, and drains what that frees (#790). */
+  moduleStarted: (id) => {
+    if (holdsShells({ id, holds: lastPresences.get(id)?.module?.holds ?? sweeper.holdsSaid.get(id) })) for (const one of listProjects(db)) if (!one.missing) watching?.watcher.soon(one.id, `${id} started`)
+  },
   restartEnv,
   wakes,
   jobSteps,
@@ -1570,6 +1574,7 @@ const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls,
   watching: () => watching,
   watchedMessages,
   drainSoon,
+  restarts: { startedAt: (id) => nursery.startedAt(id), endsSessions: (id) => holdsShells({ id, holds: lastPresences.get(id)?.module?.holds ?? sweeper.holdsSaid.get(id) }) },
   supervisor,
   begin,
   startable,

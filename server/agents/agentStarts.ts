@@ -311,6 +311,8 @@ export { phaseOf }
 export class AgentStarts {
   /** Reports that came before the answer to the start they are about. */
   readonly #early = new Map<string, TasksReportParams>()
+  /** Of rows that may be at work, those a restart of their module did not end (`restartRuns.ts`, #790); set by the wiring. */
+  survived: (rows: StartRow[]) => StartRow[] = (rows) => rows
 
   constructor(
     private readonly db: Database,
@@ -431,9 +433,9 @@ export class AgentStarts {
    * Left out: every one.
    */
   maybeAtWork(project: number, parent?: number | null): StartRow[] {
-    return this.#since(project, this.clock() - START_LIMITS.countsMs).filter(
+    return this.survived(this.#since(project, this.clock() - START_LIMITS.countsMs).filter(
       (row) => row.asker !== null && !(row.outcome === 'failed' && row.handle === null) && (parent === undefined || row.parent === parent) && row.stopped === null,
-    )
+    ))
   }
 
   /** The starts parents made that may be at work, in a space under `top` (`[]`: anywhere): what a parent's limits count. */

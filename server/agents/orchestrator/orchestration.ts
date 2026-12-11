@@ -60,7 +60,7 @@ import { heldLines, type HeldReads } from './heldReads.ts'
 import { heldSaid, holderOf } from './spaceHold.ts'
 import { liveIndexOf } from './liveIndex.ts'
 import { orchestrationRead } from './orchestrationRead.ts'
-import { briefKey, restartRefusal } from './restartRefusal.ts'
+import { briefKey, restartRefusal, stalledNow } from './restartRefusal.ts'
 import { cancelQueued, requeued } from './cancelStart.ts'
 
 /**
@@ -706,11 +706,11 @@ export class Orchestration {
     return { ok: true, project, row, space, name, seen }
   }
 
-  /** `close_run`: a run this parent started that finished or never started stops counting, with Undo in the Inbox (#737). */
+  /** `close_run`: a run this parent started that finished, never started, stalled or is unknown stops counting, with Undo in the Inbox (#737, #790). */
   closeRun(here: Here | null | undefined, _caller: Caller, args: Record<string, unknown>): Answer {
     const me = this.#asParent(here, 'close_run')
     if (!me.ok) return { text: me.why, failed: true }
-    return closeRunBy({ db: this.deps.store.db, starts: this.deps.starts, store: this.deps.store, runState: (start) => this.deps.held?.runState(me.project.id, start), said: (ids) => this.#said(me.project, ids), changed: () => this.deps.changed(me.project.id) }, me, args.start)
+    return closeRunBy({ db: this.deps.store.db, starts: this.deps.starts, store: this.deps.store, runState: (start) => this.deps.held?.runState(me.project.id, start), stalled: (row) => stalledNow(this.deps.store, this.deps.entries(me.project.id), me.row.id, row), said: (ids) => this.#said(me.project, ids), changed: () => this.deps.changed(me.project.id) }, me, args.start)
   }
 
   async startInSpace(here: Here | null | undefined, _caller: Caller, args: Record<string, unknown>): Promise<Answer> {

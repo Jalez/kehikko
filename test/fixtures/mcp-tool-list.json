@@ -2424,7 +2424,7 @@
     },
     {
       "name": "close_run",
-      "description": "For the conversation of a space with sub-spaces: close a run you started once it has finished or never started, so it no longer counts toward the person’s at-work limit. start: its number, as read_orchestration lists it (start N). Refused for a run that may still be at work or waits for the person, and for one another space started. It stops nothing and leaves its conversation as it is; the person sees the close in their Inbox and may undo it.",
+      "description": "For the conversation of a space with sub-spaces: close a run you started once it has finished or never started, or once nothing says what it does (its state is unknown, or it stalled), so it no longer counts toward the person’s at-work limit. start: its number, as read_orchestration lists it (start N). Refused for a run a turn of which runs or that waits for the person, and for one another space started. It stops nothing and leaves its conversation as it is; the person sees the close in their Inbox and may undo it.",
       "annotations": {
         "title": "Close a finished run",
         "readOnlyHint": false,
